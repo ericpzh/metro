@@ -355,30 +355,31 @@ namespace Metro.View {
 
         static AnimeOutfitDef[] BuildAll() {
             var list = new List<AnimeOutfitDef>(35);
-            void Day(int idx, string id, string label, string sex, int bagHex, bool flared = false) {
+            void Day(int idx, string id, string label, string sex, int bagHex, bool flared = false, bool adultOnly = false) {
                 bool w = sex == null || sex == "female";
                 bool m = sex == null || sex == "male";
                 list.Add(new AnimeOutfitDef(
                     id, label, AnimeOutfitKind.Daywear, idx, AnimeStreetwearLook.None,
                     supportsBags: true, bagColorHex: bagHex, hasHat: false, flared: flared,
-                    woman: w, man: m, boy: m, girl: w));
+                    woman: w, man: m, boy: !adultOnly && m, girl: !adultOnly && w));
             }
-            void Street(AnimeStreetwearLook look, string id, string label, bool hasHat, bool flared,
+            void Street(AnimeStreetwearLook look, string id, string label, int bagHex, bool hasHat, bool flared,
                         bool w, bool m, bool b, bool g) {
                 list.Add(new AnimeOutfitDef(
                     id, label, AnimeOutfitKind.Streetwear, -1, look,
-                    supportsBags: false, bagColorHex: 0xffffff, hasHat: hasHat, flared: flared,
+                    supportsBags: true, bagColorHex: bagHex, hasHat: hasHat, flared: flared,
                     woman: w, man: m, boy: b, girl: g));
             }
 
-            // 25 Daywear designs in exact PassengerOutfits.cs order (indices 0..24).
+            // 25 Daywear designs in exact PassengerOutfits.cs order (indices 0..24),
+            // updated for Blender Phase 2 unisex swaps and Phase 3 adult-only formal suits.
             Day(0,  "commuter",        "Commuter jacket",          null,     0xc29b54);
             Day(1,  "stripe",          "Striped explorer",         null,     0xd5ad55);
-            Day(2,  "trail",           "Pink trail jacket",        "female", 0x24b9aa);
-            Day(3,  "beach",           "Summer stripes",           "male",   0xedd18a);
-            Day(4,  "navy-suit",       "Navy suit",                null,     0x614b3d);
-            Day(5,  "charcoal-suit",   "Charcoal suit",            null,     0x423c37);
-            Day(6,  "beige-blazer",    "Beige blazer",             null,     0x78573e);
+            Day(2,  "trail",           "Pink trail jacket",        null,     0x24b9aa);
+            Day(3,  "beach",           "Summer stripes",           null,     0xedd18a);
+            Day(4,  "navy-suit",       "Navy suit",                null,     0x614b3d, adultOnly: true);
+            Day(5,  "charcoal-suit",   "Charcoal suit",            null,     0x423c37, adultOnly: true);
+            Day(6,  "beige-blazer",    "Beige blazer",             null,     0x78573e, adultOnly: true);
             Day(7,  "tee-shorts",      "Cotton T-shirt & shorts",  null,     0xa27c49);
             Day(8,  "polo-shorts",     "Polo & chino shorts",      null,     0x65533f);
             Day(9,  "sport-shorts",    "Sport T-shirt & shorts",   "male",   0x778c8b);
@@ -386,31 +387,30 @@ namespace Metro.View {
             Day(11, "tee-skirt",       "T-shirt & skirt",          "female", 0xa27c49, flared: true);
             Day(12, "blouse-skirt",    "Blouse & midi skirt",      "female", 0x65533f, flared: true);
             Day(13, "white-denim",     "White tee & denim shorts", null,     0x8e6949);
-            Day(14, "navy-sand",       "Navy tee & sand shorts",   null,     0xa98559);
-            Day(15, "sage-stone",      "Sage tee & stone shorts",  null,     0x755f49);
+            Day(14, "navy-sand",       "Navy tee & sand shorts",   null,     0xa98559, flared: true);
+            Day(15, "sage-stone",      "Sage tee & stone shorts",  null,     0x755f49, flared: true);
             Day(16, "coral-navy",      "Coral tee & navy shorts",  null,     0xaa8b60);
             Day(17, "blue-cream",      "Blue polo & cream shorts", null,     0x7b6148);
-            Day(18, "burgundy-sand",   "Burgundy polo & sand shorts", null,  0x655044);
+            Day(18, "burgundy-sand",   "Burgundy polo & sand shorts", null,  0x655044, flared: true);
             Day(19, "cream-navy",      "Cream shirt & navy trousers", null,  0x99744e);
-            Day(20, "olive-charcoal",  "Olive shirt & charcoal trousers", null, 0x776049);
+            Day(20, "olive-charcoal",  "Olive shirt & charcoal trousers", null, 0x776049, flared: true);
             Day(21, "black-khaki",     "Black tee & khaki shorts", "male",   0x8e7855);
-            Day(22, "slate-suit",      "Slate suit & blue tie",    "male",   0x645345);
+            Day(22, "slate-suit",      "Slate suit & blue tie",    null,     0x645345);
             Day(23, "blue-navy-skirt", "Blue tee & navy skirt",    "female", 0xa58257, flared: true);
             Day(24, "rose-slate-skirt","Rose blouse & slate skirt","female", 0x70564b, flared: true);
 
-            // 10 Streetwear designs (01..10) with body/sex eligibility.
-            // Woman: 10, Man: 7 (excludes skirt cardigan, pink hoodie, pink-pack raincoat),
-            // Girl: 8 (excludes adult trench & business suit), Boy: 5.
-            Street(AnimeStreetwearLook.Trench,   "street-trench",   "Trench & jeans",     hasHat: false, flared: true,  w: true,  m: true,  b: false, g: false);
-            Street(AnimeStreetwearLook.Suit,     "street-suit",     "Business suit",      hasHat: false, flared: false, w: true,  m: true,  b: false, g: false);
-            Street(AnimeStreetwearLook.Field,    "street-field",    "Field parka",        hasHat: false, flared: false, w: true,  m: true,  b: true,  g: true);
-            Street(AnimeStreetwearLook.Cardigan, "street-cardigan", "Cardigan & pleats",  hasHat: false, flared: true,  w: true,  m: false, b: false, g: true);
-            Street(AnimeStreetwearLook.Denim,    "street-denim",    "Denim & hood",       hasHat: false, flared: false, w: true,  m: true,  b: true,  g: true);
-            Street(AnimeStreetwearLook.Vest,     "street-vest",     "Puffer vest",        hasHat: false, flared: false, w: true,  m: true,  b: true,  g: true);
-            Street(AnimeStreetwearLook.Rain,     "street-rain",     "Raincoat & wellies", hasHat: false, flared: true,  w: true,  m: false, b: false, g: true);
-            Street(AnimeStreetwearLook.Breton,   "street-breton",   "Breton stripes",     hasHat: false, flared: false, w: true,  m: true,  b: true,  g: true);
-            Street(AnimeStreetwearLook.Hoodie,   "street-hoodie",   "Hoodie & cargos",    hasHat: false, flared: false, w: true,  m: false, b: false, g: true);
-            Street(AnimeStreetwearLook.Bomber,   "street-bomber",   "Quilted bomber",     hasHat: true,  flared: false, w: true,  m: true,  b: true,  g: true);
+            // 10 Streetwear designs (01..10) with Phase 2/3 body eligibility & decoupled modular bag tints.
+            // Woman: 10, Man: 8, Girl: 8 (excludes adult trench & business suit), Boy: 6.
+            Street(AnimeStreetwearLook.Trench,   "street-trench",   "Trench & jeans",     0x5c4334, hasHat: false, flared: true,  w: true,  m: true,  b: false, g: false);
+            Street(AnimeStreetwearLook.Suit,     "street-suit",     "Business suit",      0x3b3c42, hasHat: false, flared: false, w: true,  m: true,  b: false, g: false);
+            Street(AnimeStreetwearLook.Field,    "street-field",    "Field parka",        0x6b5842, hasHat: false, flared: false, w: true,  m: true,  b: true,  g: true);
+            Street(AnimeStreetwearLook.Cardigan, "street-cardigan", "Cardigan & pleats",  0x7a5540, hasHat: false, flared: true,  w: true,  m: false, b: false, g: true);
+            Street(AnimeStreetwearLook.Denim,    "street-denim",    "Denim & hood",       0x3d4a5e, hasHat: false, flared: false, w: true,  m: true,  b: true,  g: true);
+            Street(AnimeStreetwearLook.Vest,     "street-vest",     "Puffer vest",        0x4c4743, hasHat: false, flared: false, w: true,  m: true,  b: true,  g: true);
+            Street(AnimeStreetwearLook.Rain,     "street-rain",     "Raincoat & wellies", 0x7c4f38, hasHat: false, flared: true,  w: true,  m: true,  b: true,  g: true);
+            Street(AnimeStreetwearLook.Breton,   "street-breton",   "Breton stripes",     0x354861, hasHat: false, flared: false, w: true,  m: true,  b: true,  g: true);
+            Street(AnimeStreetwearLook.Hoodie,   "street-hoodie",   "Hoodie & cargos",    0x5a4d54, hasHat: false, flared: false, w: true,  m: false, b: false, g: true);
+            Street(AnimeStreetwearLook.Bomber,   "street-bomber",   "Quilted bomber",     0x3c4452, hasHat: true,  flared: false, w: true,  m: true,  b: true,  g: true);
 
             return list.ToArray();
         }

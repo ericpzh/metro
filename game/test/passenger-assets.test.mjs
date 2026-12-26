@@ -14,8 +14,9 @@ test('all baked anime-crowd binary packs and texture sheets stay strictly below 
     meta.sharedTextures.hairRamp,
     meta.sharedTextures.bagAtlas,
     ...meta.outfitSheets,
+    ...(meta.hairSheets ?? []),
     ...Object.values(meta.staffCitySheets),
-    ...Object.values(meta.tiers).flatMap(t => [t.crowdFile, t.staffFile]),
+    ...Object.values(meta.tiers).flatMap(t => [t.crowdFile, ...(t.hairsFile ? [t.hairsFile] : []), t.staffFile]),
   ]
   for (const rel of files) {
     const url = new URL(rel, CROWD_DIR)
@@ -30,7 +31,11 @@ test('all baked anime-crowd binary packs and texture sheets stay strictly below 
 
   for (const tierName of ['high', 'balanced', 'low']) {
     const tier = meta.tiers[tierName]
-    const [outfits, hairs, bags] = parseAnimeMeshPack(readFileSync(new URL(tier.crowdFile, CROWD_DIR)))
+    const crowdPools = parseAnimeMeshPack(readFileSync(new URL(tier.crowdFile, CROWD_DIR)))
+    const outfits = crowdPools[0]
+    const [hairs, bags] = tier.hairsFile
+      ? parseAnimeMeshPack(readFileSync(new URL(tier.hairsFile, CROWD_DIR)))
+      : [crowdPools[1], crowdPools[2]]
     const [staff] = parseAnimeMeshPack(readFileSync(new URL(tier.staffFile, CROWD_DIR)))
     assert.equal(outfits.partCount, tier.outfits.parts)
     assert.equal(hairs.partCount, tier.hairs.parts)

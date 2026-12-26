@@ -141,7 +141,7 @@ let playing = true;
 let speed = 1.0;
 const previousRoot = new T.Vector3();
 
-let modelSource = 'blender'; // 'current' | 'blender' | 'side-by-side'
+let modelSource = 'current'; // 'current' (Shipped In-Game) | 'blender' (Staging .preview) | 'side-by-side'
 let pageView = 'studio'; // 'studio' | 'blender-compare'
 let blenderCatalog = null;
 let lastSeenStagingStamp = null;
@@ -187,16 +187,27 @@ function updateBlenderStatusBanner(catalog) {
   const pill = $('#blender-status-pill');
   const sum = $('#blender-status-summary');
   const navPill = $('#bc-nav-pill');
-  if (!catalog?.status) return;
+  const shippedTotal = (manifest.hairs?.length ? 20 : 0)
+    + (manifest.outfitDefs?.length ?? 0)
+    + (manifest.cities?.length ?? 0) * (manifest.staffRoles?.length ?? 0);
+  if (navPill) navPill.textContent = String(shippedTotal);
+  if (!catalog?.status) {
+    if (pill) {
+      pill.textContent = 'Shipped · Live';
+      pill.className = 'status-pill ready';
+    }
+    if (sum) {
+      sum.textContent = `Live in Unity & Web: 20H · ${manifest.outfitDefs.length}O (${manifest.outfitMeshes.length}) · ${manifest.bagMeshes.length}B · 84S`;
+    }
+    return;
+  }
   const st = catalog.status;
-  const totalStaged = (st.stagedCounts?.hairs ?? 0) + (st.stagedCounts?.outfits ?? 0) + (st.stagedCounts?.staff ?? 0);
-  if (navPill) navPill.textContent = String(totalStaged);
   if (pill) {
-    pill.textContent = st.blender?.available ? `Blender ${st.blender.version}` : 'Blender offline';
+    pill.textContent = st.blender?.available ? `Live · Blender ${st.blender.version}` : 'Live · Shipped';
     pill.className = `status-pill ${st.blender?.available && st.templatesReady ? 'ready' : 'batch'}`;
   }
   if (sum) {
-    sum.textContent = `${st.stagedCounts.hairs} hairs · ${st.stagedCounts.outfits} outfits · ${st.stagedCounts.staff ?? 0} staff staged · ${st.sourceCounts.hairs}H/${st.sourceCounts.outfits}O/${st.sourceCounts.staffPairs ?? 0}S sources`;
+    sum.textContent = `Shipped: 20H · ${manifest.outfitDefs.length}O (${manifest.outfitMeshes.length}) · ${manifest.bagMeshes.length}B · 84S · Staging: ${st.stagedCounts.hairs}H/${st.stagedCounts.outfits}O/${st.stagedCounts.staff ?? 0}S`;
   }
 }
 
@@ -216,6 +227,7 @@ function syncUiFromSpec() {
 
   const labels = hairLabelsForBody(manifest, spec.body);
   const hairEl = $('#haircut');
+  const showStagingMarks = modelSource !== 'current';
   const stagedHairs = new Set(
     [...(blenderCatalog?.femaleHairs ?? []), ...(blenderCatalog?.maleHairs ?? [])]
       .filter(h => h.blender)
@@ -228,13 +240,15 @@ function syncUiFromSpec() {
     const allowedCuts = eligibleStaffCuts(manifest, spec.body, spec.role, Boolean(info?.hasHat));
     hairEl.replaceChildren(...allowedCuts.map(i => {
       const code = `${sexPrefix}${String(i + 1).padStart(2, '0')}`;
-      return new Option(`${stagedHairs.has(code) ? '✦ ' : ''}${labels[i]}`, String(i));
+      const mark = showStagingMarks && stagedHairs.has(code) ? '✦ ' : '';
+      return new Option(`${mark}${labels[i]}`, String(i));
     }));
     if (!allowedCuts.includes(spec.cutIndex)) spec.cutIndex = allowedCuts[0];
   } else {
     hairEl.replaceChildren(...labels.map((lbl, i) => {
       const code = `${sexPrefix}${String(i + 1).padStart(2, '0')}`;
-      return new Option(`${stagedHairs.has(code) ? '✦ ' : ''}${lbl}`, String(i));
+      const mark = showStagingMarks && stagedHairs.has(code) ? '✦ ' : '';
+      return new Option(`${mark}${lbl}`, String(i));
     }));
   }
   hairEl.value = String(spec.cutIndex);
@@ -249,7 +263,7 @@ function syncUiFromSpec() {
   }
 
   if (!isStaff) {
-    const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
+    const activeBlenderCat = showStagingMarks ? blenderCatalog : null;
     const stagedOutfits = new Set(
       (blenderCatalog?.outfits ?? [])
         .filter(o => o.blender?.variants?.[spec.body])
@@ -259,7 +273,7 @@ function syncUiFromSpec() {
     const outfitEl = $('#outfit');
     outfitEl.replaceChildren(...eligible.map(o => {
       const prefix = o.kind === 'streetwear' ? '★ ' : '';
-      const mark = stagedOutfits.has(o.id) ? '✦ ' : '';
+      const mark = showStagingMarks && stagedOutfits.has(o.id) ? '✦ ' : '';
       return new Option(`${mark}${prefix}${o.label}`, o.id);
     }));
     if (!eligible.some(o => o.id === spec.outfitId)) spec.outfitId = eligible[0].id;
@@ -283,14 +297,14 @@ function syncUiFromSpec() {
     );
     const cityEl = $('#city');
     cityEl.replaceChildren(...manifest.cities.map(c => {
-      const mark = stagedStaff.has(`${c}-${spec.role}`) ? '✦ ' : '';
+      const mark = showStagingMarks && stagedStaff.has(`${c}-${spec.role}`) ? '✦ ' : '';
       return new Option(`${mark}${CITY_LABELS[c] ?? c}`, c);
     }));
     cityEl.value = spec.city;
 
     const roleEl = $('#role');
     roleEl.replaceChildren(...manifest.staffRoles.map(r => {
-      const mark = stagedStaff.has(`${spec.city}-${r.key}`) ? '✦ ' : '';
+      const mark = showStagingMarks && stagedStaff.has(`${spec.city}-${r.key}`) ? '✦ ' : '';
       return new Option(`${mark}${r.label}`, r.key);
     }));
     roleEl.value = spec.role;
@@ -331,9 +345,13 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
 
     const badge = $('#blender-meta-badge');
     if (badge) {
-      badge.textContent = hasBlender
-        ? `Staged match: ${blenderParts.join(' + ')}`
-        : 'No staged Blender model for this slot yet';
+      if (modelSource === 'current') {
+        badge.textContent = 'Shipped · Unity 2048/1024/512 · Web 512 px';
+      } else {
+        badge.textContent = hasBlender
+          ? `Staging match: ${blenderParts.join(' + ')}`
+          : 'No staged .preview override for this slot';
+      }
     }
 
     // Enable sidebar quick re-export buttons whenever a .blend source exists for the active hair/outfit
@@ -393,16 +411,16 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
     const verts = (activeRig.bodyMesh?.geometry.attributes.position.count ?? 0)
       + (activeRig.hairMesh?.geometry.attributes.position.count ?? 0)
       + (activeRig.bagMesh?.geometry.attributes.position.count ?? 0);
-    const currentLabel = hasCurrentOutfit ? 'Current' : 'Current (tee-shorts fallback)';
+    const currentLabel = hasCurrentOutfit ? 'Shipped' : 'Shipped (tee-shorts fallback)';
     const sourceTag = modelSource === 'current'
-      ? (hasCurrentOutfit ? 'CURRENT PROCEDURAL' : 'CURRENT · tee-shorts fallback')
+      ? (hasCurrentOutfit ? 'SHIPPED IN-GAME (BLENDER 5.3)' : 'SHIPPED · tee-shorts fallback')
       : modelSource === 'side-by-side'
         ? (hasBlender
-          ? `SIDE-BY-SIDE · L:${currentLabel} vs R:Blender (${blenderParts.join(' + ')})`
-          : 'SIDE-BY-SIDE · No staged Blender model for this slot yet')
+          ? `SIDE-BY-SIDE · L:${currentLabel} vs R:Staging (${blenderParts.join(' + ')})`
+          : 'SIDE-BY-SIDE · No staged .preview override for this slot')
         : (hasBlender
-          ? `BLENDER STAGED (${blenderParts.join(' + ')})`
-          : 'BLENDER (fallback to Current — no staged model for this slot)');
+          ? `STAGING (.preview · ${blenderParts.join(' + ')})`
+          : 'STAGING (fallback to Shipped — no .preview override)');
     const bodyImg = activeRig.bodyMat?.uniforms?.uAtlas?.value?.image;
     const hairImg = activeRig.hairMat?.uniforms?.uAtlas?.value?.image;
     const texInfo = bodyImg
@@ -756,7 +774,7 @@ async function runQuickReexport(btn, kind) {
   const orig = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Exporting…';
-  $('#status').textContent = `Exporting ${kind} ${id} from Blender 5.3 (1024 px)…`;
+  $('#status').textContent = `Exporting ${kind} ${id} from Blender 5.3 (2048 px)…`;
   try {
     const res = await fetch('/api/blender/export', {
       method: 'POST',
@@ -805,6 +823,7 @@ $('#download').onclick = async () => {
 };
 
 allControls.forEach(el => { el.disabled = false; });
+updateBlenderStatusBanner(null);
 await blenderCompareBoard.refresh().catch(() => {});
 await applyCurrentSpec();
 

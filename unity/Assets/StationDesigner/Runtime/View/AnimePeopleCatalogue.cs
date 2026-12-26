@@ -42,13 +42,14 @@ namespace Metro.View {
         }
     }
 
-    /// <summary>One modular hairstyle mesh bound to a body archetype's articulated skeleton.</summary>
+    /// <summary>One modular hairstyle mesh (and optional per-cut ink-line atlas) bound to a body archetype's articulated skeleton.</summary>
     [Serializable]
     public sealed class AnimeHairMeshAsset {
         public AnimePersonBody body;
         public int cutIndex;
         public bool hatCompressed;
         public Mesh mesh;
+        public Texture2D atlas;
     }
 
     /// <summary>One modular Daywear bag mesh bound to a body archetype's articulated skeleton.</summary>
@@ -131,6 +132,7 @@ namespace Metro.View {
 
         Dictionary<AnimePersonBody, AnimeBodyRigAsset> bodyMap;
         Dictionary<(AnimePersonBody, int, bool), Mesh> hairMap;
+        Dictionary<(AnimePersonBody, int), Texture2D> hairAtlasMap;
         Dictionary<(AnimePersonBody, string), Mesh> bagMap;
         Dictionary<(AnimePersonBody, string), AnimeOutfitAsset> outfitMap;
         Dictionary<string, AnimeStaffCityPack> staffPacks;
@@ -141,6 +143,7 @@ namespace Metro.View {
         public void Invalidate() {
             bodyMap = null;
             hairMap = null;
+            hairAtlasMap = null;
             bagMap = null;
             outfitMap = null;
             staffPacks = null;
@@ -178,10 +181,14 @@ namespace Metro.View {
                 }
             }
             hairMap = new Dictionary<(AnimePersonBody, int, bool), Mesh>(hairs != null ? hairs.Length : 0);
+            hairAtlasMap = new Dictionary<(AnimePersonBody, int), Texture2D>(hairs != null ? hairs.Length / 2 : 0);
             if (hairs != null) {
                 for (int i = 0; i < hairs.Length; i++) {
                     var h = hairs[i];
-                    if (h != null && h.mesh != null) hairMap[(h.body, h.cutIndex, h.hatCompressed)] = h.mesh;
+                    if (h != null && h.mesh != null) {
+                        hairMap[(h.body, h.cutIndex, h.hatCompressed)] = h.mesh;
+                        if (h.atlas != null) hairAtlasMap[(h.body, h.cutIndex)] = h.atlas;
+                    }
                 }
             }
             bagMap = new Dictionary<(AnimePersonBody, string), Mesh>(bags != null ? bags.Length : 0);
@@ -210,6 +217,13 @@ namespace Metro.View {
             if (hairMap.TryGetValue((body, cutIndex, hatCompressed), out mesh) && mesh != null) return true;
             if (hatCompressed && hairMap.TryGetValue((body, cutIndex, false), out mesh) && mesh != null) return true;
             return false;
+        }
+
+        public bool TryGetHairAtlas(AnimePersonBody body, int cutIndex, out Texture2D atlas) {
+            EnsureIndex();
+            if (hairAtlasMap.TryGetValue((body, cutIndex), out atlas) && atlas != null) return true;
+            atlas = hairRamp;
+            return atlas != null;
         }
 
         public bool TryGetBag(AnimePersonBody body, string bagId, out Mesh mesh) {

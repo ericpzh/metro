@@ -7,3 +7,4 @@
 *.jpeg binary
 *.woff binary
 *.woff2 binary
+unity/Assets/StationDesigner/Generated/AnimePeople/Staff/anime-staff-meshes.asset filter=lfs diff=lfs merge=lfs -text

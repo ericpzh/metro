@@ -885,12 +885,80 @@ export class World {
         }
       }
       out[o + 2] = z
-      out[o + 3] = a.state === STATE_RIDING && a.rideWalking ? AgentRenderState.StairWalking : a.state
+      out[o + 3] = a.state === STATE_RIDING && a.rideWalking
+        ? (a.liftServer >= 0 ? AgentRenderState.Walking : AgentRenderState.StairWalking)
+        : a.state
       out[o + 4] = this.activityTransfer(a)
       out[o + 5] = a.id
       n++
     }
     return n
+  }
+
+  private liftDoorOutYaw(car: NonNullable<ServerDef['lift']>, refNode: number): number {
+    const [fx, fy] = liftDoorDir(car.rot)
+    const front = refNode >= 0 && refNode < this.graph.nodeX.length
+      ? liftLandingSide(car, this.graph.nodeX[refNode], this.graph.nodeY[refNode]) === 1
+      : true
+    return Math.atan2(front ? fy : -fy, front ? fx : -fx)
+  }
+
+  private queueFacingYaw(a: Agent, s: ServerDef | undefined): number {
+    if (!s) return a.activityYaw
+    const g = this.graph
+    if (s.ramp && s.exitNode >= 0) {
+      if (a.rampApproach && a.rampApproach.length > 0) {
+        const dx = g.nodeX[a.rampApproach[0]] - a.x
+        const dy = g.nodeY[a.rampApproach[0]] - a.y
+        if (dx * dx + dy * dy > 1e-6) return Math.atan2(dy, dx)
+      }
+      const rdx = g.nodeX[s.exitNode] - g.nodeX[s.node]
+      const rdy = g.nodeY[s.exitNode] - g.nodeY[s.node]
+      const rlen = Math.hypot(rdx, rdy)
+      if (rlen > 1e-4) {
+        const ux = rdx / rlen
+        const uy = rdy / rlen
+        const ex = g.nodeX[s.node] + s.ramp.dx
+        const ey = g.nodeY[s.node] + s.ramp.dy
+        const tx = ex + ux * 0.85
+        const ty = ey + uy * 0.85
+        const ahead = (ex - a.x) * ux + (ey - a.y) * uy
+        if ((ahead <= 0.65 && Math.hypot(ex - a.x, ey - a.y) <= 1.25)
+          || (tx - a.x) * ux + (ty - a.y) * uy <= 0.15) {
+          return Math.atan2(uy, ux)
+        }
+        return Math.atan2(ty - a.y, tx - a.x)
+      }
+    }
+    if (s.kind === 'lift' && s.lift) {
+      const car = s.lift
+      const refNode = a.liftBoard >= 0 ? a.liftBoard : s.node
+      const [fx, fy] = liftDoorDir(car.rot)
+      const front = refNode >= 0 && refNode < g.nodeX.length
+        ? liftLandingSide(car, g.nodeX[refNode], g.nodeY[refNode]) === 1
+        : true
+      const ox = front ? fx : -fx
+      const oy = front ? fy : -fy
+      const doorX = car.x + car.size / 2 + ox * (car.size / 2)
+      const doorY = car.y + car.size / 2 + oy * (car.size / 2)
+      if (Math.hypot(doorX - a.x, doorY - a.y) <= 1.5
+        || (a.x - doorX) * ox + (a.y - doorY) * oy <= 0.1) {
+        return Math.atan2(-oy, -ox)
+      }
+      return Math.atan2(doorY - a.y, doorX - a.x)
+    }
+    if (s.stop && s.stop.x !== undefined && s.stop.y !== undefined) {
+      const dx = s.stop.x - a.x
+      const dy = s.stop.y - a.y
+      if (dx * dx + dy * dy < 0.35 * 0.35) return s.stop.yaw ?? a.activityYaw
+      return Math.atan2(dy, dx)
+    }
+    const dx = g.nodeX[s.node] - a.x
+    const dy = g.nodeY[s.node] - a.y
+    if (dx * dx + dy * dy < 0.15 * 0.15 && s.kind === 'door' && s.platformInward) {
+      return Math.atan2(-s.platformInward[1], -s.platformInward[0])
+    }
+    return dx * dx + dy * dy > 1e-6 ? Math.atan2(dy, dx) : a.activityYaw
   }
 
   private activityTransfer(a: Agent): number {
@@ -904,9 +972,16 @@ export class World {
         : dwellTimeline(elapsed,a.activityTotal,a.activity)
       return packActivity(a.activity, time, a.activityYaw)
     }
+    if (a.state === STATE_RIDING && a.liftServer >= 0 && a.liftPhase === 1 && !a.rideWalking) {
+      const car = this.graph.servers[a.liftServer]?.lift
+      if (car) {
+        const yaw = this.liftDoorOutYaw(car, a.liftDest >= 0 ? a.liftDest : a.liftBoard)
+        return packActivity(12, (this.tick * SIM_DT + a.id * .71) % 12, yaw)
+      }
+    }
     if (a.state === STATE_QUEUING || a.state === STATE_WAITING) {
       const s = this.graph.servers[a.server]
-      const yaw = s ? Math.atan2(this.graph.nodeY[s.node] - a.y, this.graph.nodeX[s.node] - a.x) : a.activityYaw
+      const yaw = this.queueFacingYaw(a, s)
       return packActivity(s?.kind === 'door' ? 13 : 12, (this.tick * SIM_DT + a.id * .71) % 12, yaw)
     }
     return 0
@@ -1949,6 +2024,8 @@ export class World {
       // Start the step-out: interpolate from the cabin to the landing node.
       a.liftPhase = 2
       a.liftT = 0
+      a.activity = 0
+      a.rideWalking = true
       a.server = -1
       a.rideFromX = a.x
       a.rideFromY = a.y
@@ -1975,9 +2052,10 @@ export class World {
       const selects = !car.riders.some(id => pool.get(id)?.liftDest === a.liftDest)
       car.riders.push(a.id)
       if (selects && filled === 0 && !passengerIsChild(a.id)) {
-        a.activity = 8; a.activityStart = this.tick + LIFT_BOARD_S; a.activityTotal = 5
-        const [fx,fy] = liftDoorDir(car.rot)
-        a.activityYaw = Math.atan2(fy,fx)
+        a.activity = 8
+        a.activityStart = this.tick + Math.max(1, Math.ceil(LIFT_BOARD_S))
+        a.activityTotal = 5
+        a.activityYaw = this.liftDoorOutYaw(car, a.liftDest >= 0 ? a.liftDest : a.liftBoard)
       }
       a.liftServer = s.id
       a.liftPhase = 0
@@ -1988,7 +2066,7 @@ export class World {
       a.rideFromZ = a.z
       a.server = s.id
       a.state = STATE_RIDING
-      a.rideWalking = false
+      a.rideWalking = true
       filled++
     }
   }
@@ -1999,6 +2077,7 @@ export class World {
     const car = s?.lift
     if (!car) {
       a.state = STATE_WALKING
+      a.rideWalking = false
       a.server = -1
       a.liftServer = -1
       return
@@ -2010,7 +2089,8 @@ export class World {
     const cabinX = car.x + car.size / 2 + sx
     const cabinY = car.y + car.size / 2 + sy
     if (a.liftPhase === 0) {
-      // Stepping in: from where the queue left the passenger to its cabin slot.
+      // Stepping in: walk forward from the landing into the assigned cabin slot.
+      a.rideWalking = true
       a.liftT += SIM_DT
       const k = clamp(a.liftT / LIFT_BOARD_S, 0, 1)
       a.x = a.rideFromX + (cabinX - a.rideFromX) * k
@@ -2020,12 +2100,14 @@ export class World {
       return
     }
     if (a.liftPhase === 1) {
+      a.rideWalking = false
       a.x = cabinX
       a.y = cabinY
       a.z = car.z
       return
     }
-    // Stepping out: from the cabin to the landing node, then resume the path.
+    // Stepping out: walk forward from the cabin to the landing node, then resume.
+    a.rideWalking = true
     a.liftT += SIM_DT
     const k = clamp(a.liftT / LIFT_BOARD_S, 0, 1)
     a.x = a.rideFromX + (a.rideToX - a.rideFromX) * k
@@ -2037,6 +2119,7 @@ export class World {
       a.liftBoard = -1
       a.liftDest = -1
       a.liftPhase = 0
+      a.rideWalking = false
       a.state = STATE_WALKING
       this.onArrive(a)
     }
@@ -3868,17 +3951,16 @@ export class World {
           a.liftBoard = cur
           a.liftDest = next
           const car = g.servers[server].lift
-          // The stop node is the landing tile in front of a door; stand the
-          // queue just off the threshold (toward the landing, away from the car),
-          // so the crowd visibly funnels through the doorway when it opens. A
-          // through-floor has a landing on each face, so the outward direction is
-          // read off whichever face this stop sits on, not just the front.
+          // The stop node is the landing tile in front of a door (0.5 m outside the
+          // door face along outward `(ox, oy)`). Stand the queue slightly outward
+          // from the threshold (0.65 m outside the door, inside the landing cell)
+          // so bodies never press into the closed door glass and visibly walk in.
           const [fx, fy] = liftDoorDir(car?.rot ?? 0)
           const front = liftLandingSide(car ?? { x: 0, y: 0 }, g.nodeX[cur], g.nodeY[cur]) === 1
           const ox = front ? fx : -fx
           const oy = front ? fy : -fy
-          a.liftWaitX = g.nodeX[cur] - ox * 0.45
-          a.liftWaitY = g.nodeY[cur] - oy * 0.45
+          a.liftWaitX = g.nodeX[cur] + ox * 0.15
+          a.liftWaitY = g.nodeY[cur] + oy * 0.15
         }
         this.joinServer(a, server)
         return true

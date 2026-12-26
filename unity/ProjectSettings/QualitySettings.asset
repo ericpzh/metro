@@ -79,7 +79,7 @@ QualitySettings:
     globalTextureMipmapLimit: 0
     textureMipmapLimitSettings:
     - serializedVersion: 0
-      limitBiasMode: 0
+      limitBiasMode: 1
       limitBias: 0
     anisotropicTextures: 2
     antiAliasing: 0

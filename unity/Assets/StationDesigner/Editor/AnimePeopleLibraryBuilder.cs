@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using Metro.Build;
 using Metro.View;
+using Newtonsoft.Json.Linq;
 using Unity.Pipeline.Commands;
 using UnityEditor;
 using UnityEngine;
@@ -12,24 +13,226 @@ using Debug = UnityEngine.Debug;
 namespace Metro.Editor {
     /// <summary>
     /// Bakes the modular runtime <see cref="AnimePeopleCatalogue"/> (4 shared articulated body rigs,
-    /// 49 procedural clips per body, 80 modular hair meshes + 1 shared hair ramp, 40 modular bag
-    /// meshes + 1 shared neutral bag atlas, 110 passenger body+outfit assets, and 12 per-city
-    /// staff uniform packs covering all 7 roles × 2 adult bodies).
+    /// 49 procedural clips per body, 80 modular hair meshes + 20 per-hair 2048×2048 ink atlases + shared
+    /// hair ramp, 40 sculpted modular bag meshes + 1 shared neutral bag atlas, 112 passenger body+outfit
+    /// assets, and 12 per-city staff uniform packs covering all 7 roles × 2 adult bodies).
     ///
+    /// Automatically imports promoted Blender 5.3 ANPM v1/v2 meshes and 2048×2048 atlases from
+    /// <c>.preview/blender-anime/promote-manifest.json</c> when staged, falling back to
+    /// <see cref="TurnaroundPassenger"/> for any slot without a staged override.
     /// Zero third-party assets are touched or referenced.
     /// </summary>
     public static class AnimePeopleLibraryBuilder {
         public const string GeneratedRoot = "Assets/StationDesigner/Generated/AnimePeople";
         public const string ResourcesRoot = AnimePeopleCatalogue.ResourceRoot;
         public const string StaffResourcesRoot = ResourcesRoot + "/Staff";
+        const uint AnpmMagic = 0x4D504E41u; // "ANPM"
+
+        sealed class BlenderPromotionIndex {
+            public string StagingRoot;
+            public readonly Dictionary<string, string> HairAtlases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public readonly Dictionary<(string body, int cut, bool hat), (string mesh, string atlas)> Hairs =
+                new Dictionary<(string, int, bool), (string, string)>();
+            public readonly Dictionary<(string body, string bagId), string> Bags =
+                new Dictionary<(string, string), string>();
+            public readonly Dictionary<(string body, string outfitId), (string mesh, string atlas)> Outfits =
+                new Dictionary<(string, string), (string, string)>();
+            public readonly Dictionary<(string city, string role, string body), (string mesh, string atlas)> Staff =
+                new Dictionary<(string, string, string), (string, string)>();
+        }
+
+        static BlenderPromotionIndex TryLoadBlenderPromotion() {
+            string stagingRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", ".preview", "blender-anime"));
+            string manifestPath = Path.Combine(stagingRoot, "promote-manifest.json");
+            if (!File.Exists(manifestPath)) return null;
+
+            var root = JObject.Parse(File.ReadAllText(manifestPath));
+            var idx = new BlenderPromotionIndex { StagingRoot = stagingRoot };
+
+            if (root["hairAtlases"] is JObject haObj) {
+                foreach (var prop in haObj.Properties()) {
+                    string rel = prop.Value?.ToString();
+                    if (!string.IsNullOrEmpty(rel)) idx.HairAtlases[prop.Name] = Path.Combine(stagingRoot, rel);
+                }
+            }
+            if (root["hairs"] is JArray hairsArr) {
+                foreach (var item in hairsArr) {
+                    string body = item["body"]?.ToString();
+                    int cut = item["cutIndex"]?.Value<int>() ?? -1;
+                    bool hat = item["hatCompressed"]?.Value<bool>() ?? false;
+                    string mesh = item["mesh"]?.ToString();
+                    string atlas = item["atlas"]?.ToString();
+                    if (!string.IsNullOrEmpty(body) && cut >= 0 && !string.IsNullOrEmpty(mesh)) {
+                        idx.Hairs[(body, cut, hat)] = (
+                            Path.Combine(stagingRoot, mesh),
+                            string.IsNullOrEmpty(atlas) ? null : Path.Combine(stagingRoot, atlas));
+                    }
+                }
+            }
+            if (root["bags"] is JArray bagsArr) {
+                foreach (var item in bagsArr) {
+                    string body = item["body"]?.ToString();
+                    string bagId = item["bagId"]?.ToString();
+                    string mesh = item["mesh"]?.ToString();
+                    if (!string.IsNullOrEmpty(body) && !string.IsNullOrEmpty(bagId) && !string.IsNullOrEmpty(mesh)) {
+                        idx.Bags[(body, bagId)] = Path.Combine(stagingRoot, mesh);
+                    }
+                }
+            }
+            if (root["outfits"] is JArray outfitsArr) {
+                foreach (var item in outfitsArr) {
+                    string body = item["body"]?.ToString();
+                    string outfitId = item["outfitId"]?.ToString();
+                    string mesh = item["mesh"]?.ToString();
+                    string atlas = item["atlas"]?.ToString();
+                    if (!string.IsNullOrEmpty(body) && !string.IsNullOrEmpty(outfitId) &&
+                        !string.IsNullOrEmpty(mesh) && !string.IsNullOrEmpty(atlas)) {
+                        idx.Outfits[(body, outfitId)] = (Path.Combine(stagingRoot, mesh), Path.Combine(stagingRoot, atlas));
+                    }
+                }
+            }
+            if (root["staff"] is JArray staffArr) {
+                foreach (var item in staffArr) {
+                    string city = item["city"]?.ToString();
+                    string role = item["role"]?.ToString();
+                    string body = item["body"]?.ToString();
+                    string mesh = item["mesh"]?.ToString();
+                    string atlas = item["atlas"]?.ToString();
+                    if (!string.IsNullOrEmpty(city) && !string.IsNullOrEmpty(role) && !string.IsNullOrEmpty(body) &&
+                        !string.IsNullOrEmpty(mesh) && !string.IsNullOrEmpty(atlas)) {
+                        idx.Staff[(city, role, body)] = (Path.Combine(stagingRoot, mesh), Path.Combine(stagingRoot, atlas));
+                    }
+                }
+            }
+            return idx;
+        }
+
+        /// <summary>
+        /// Load a right-handed Three.js/Blender ANPM v1 or v2 binary mesh into a Unity left-handed
+        /// <see cref="Mesh"/> bound to <paramref name="bindposes"/> (X negated, winding flipped,
+        /// UV v flipped, and all <c>SeatedDrape</c> blendshape frames preserved).
+        /// </summary>
+        static Mesh LoadAnpmMesh(string filePath, Matrix4x4[] bindposes, string meshName) {
+            using var fs = File.OpenRead(filePath);
+            using var br = new BinaryReader(fs);
+            uint magic = br.ReadUInt32();
+            if (magic != AnpmMagic) throw new InvalidOperationException($"Invalid ANPM magic in {filePath}: 0x{magic:X8}");
+            uint version = br.ReadUInt32();
+            if (version != 1u && version != 2u) throw new InvalidOperationException($"Unsupported ANPM version {version} in {filePath}");
+            int vCount = (int)br.ReadUInt32();
+            int iCount = (int)br.ReadUInt32();
+
+            var verts = new Vector3[vCount];
+            for (int i = 0; i < vCount; i++) {
+                float x = br.ReadSingle();
+                float y = br.ReadSingle();
+                float z = br.ReadSingle();
+                verts[i] = new Vector3(-x, y, z);
+            }
+            var norms = new Vector3[vCount];
+            for (int i = 0; i < vCount; i++) {
+                float nx = br.ReadSingle();
+                float ny = br.ReadSingle();
+                float nz = br.ReadSingle();
+                var n = new Vector3(-nx, ny, nz);
+                norms[i] = n.sqrMagnitude > 1e-8f ? n.normalized : Vector3.up;
+            }
+            var uv0 = new Vector2[vCount];
+            for (int i = 0; i < vCount; i++) {
+                float u = br.ReadSingle();
+                float v = br.ReadSingle();
+                uv0[i] = new Vector2(u, 1f - v);
+            }
+            var uv1 = new Vector2[vCount];
+            for (int i = 0; i < vCount; i++) {
+                float u = br.ReadSingle();
+                float v = br.ReadSingle();
+                uv1[i] = new Vector2(u, v);
+            }
+            var rawIdx = br.ReadBytes(vCount * 4);
+            var weights = new BoneWeight[vCount];
+            for (int i = 0; i < vCount; i++) {
+                float w0 = br.ReadSingle();
+                float w1 = br.ReadSingle();
+                float w2 = br.ReadSingle();
+                float w3 = br.ReadSingle();
+                float sum = w0 + w1 + w2 + w3;
+                float inv = sum > 1e-6f ? 1f / sum : 1f;
+                weights[i] = new BoneWeight {
+                    boneIndex0 = rawIdx[i * 4 + 0],
+                    boneIndex1 = rawIdx[i * 4 + 1],
+                    boneIndex2 = rawIdx[i * 4 + 2],
+                    boneIndex3 = rawIdx[i * 4 + 3],
+                    weight0 = sum > 1e-6f ? w0 * inv : 1f,
+                    weight1 = sum > 1e-6f ? w1 * inv : 0f,
+                    weight2 = sum > 1e-6f ? w2 * inv : 0f,
+                    weight3 = sum > 1e-6f ? w3 * inv : 0f,
+                };
+            }
+            var tris = new int[iCount];
+            for (int i = 0; i + 2 < iCount; i += 3) {
+                int a = (int)br.ReadUInt32();
+                int b = (int)br.ReadUInt32();
+                int c = (int)br.ReadUInt32();
+                tris[i + 0] = a;
+                tris[i + 1] = c;
+                tris[i + 2] = b;
+            }
+
+            var mesh = new Mesh {
+                name = meshName,
+                indexFormat = vCount > 65535 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16,
+            };
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.uv = uv0;
+            mesh.uv2 = uv1;
+            mesh.boneWeights = weights;
+            mesh.bindposes = bindposes;
+            mesh.SetTriangles(tris, 0, calculateBounds: true);
+
+            if (version >= 2u && fs.Position + 4 <= fs.Length) {
+                int frames = br.ReadInt32();
+                for (int f = 0; f < frames; f++) {
+                    float stop = br.ReadSingle();
+                    var dp = new Vector3[vCount];
+                    var dn = new Vector3[vCount];
+                    while (true) {
+                        int vi = br.ReadInt32();
+                        if (vi < 0) break;
+                        float dx = br.ReadSingle(), dy = br.ReadSingle(), dz = br.ReadSingle();
+                        float dnx = br.ReadSingle(), dny = br.ReadSingle(), dnz = br.ReadSingle();
+                        if ((uint)vi < (uint)vCount) {
+                            dp[vi] = new Vector3(-dx, dy, dz);
+                            dn[vi] = new Vector3(-dnx, dny, dnz);
+                        }
+                    }
+                    mesh.AddBlendShapeFrame("SeatedDrape", stop * 100f, dp, dn, null);
+                }
+            }
+            return mesh;
+        }
+
+        static void CopyPngFile(string srcFullPath, string destAssetPath) {
+            string destFull = Path.GetFullPath(destAssetPath);
+            string dir = Path.GetDirectoryName(destFull);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.Copy(srcFullPath, destFull, overwrite: true);
+        }
 
         [MenuItem("Metro/Passengers/Build Anime People Runtime Library")]
         public static void BuildAll() {
             var sw = Stopwatch.StartNew();
+            var promoted = TryLoadBlenderPromotion();
+            if (promoted != null) {
+                Debug.Log($"[AnimePeopleLibraryBuilder] Using promoted Blender 5.3 assets from {promoted.StagingRoot} " +
+                    $"(hairs={promoted.Hairs.Count}, hairAtlases={promoted.HairAtlases.Count}, bags={promoted.Bags.Count}, outfits={promoted.Outfits.Count}, staff={promoted.Staff.Count})");
+            }
             EnsureFolder("Assets/StationDesigner/Generated");
             EnsureFolder(GeneratedRoot);
             EnsureFolder(GeneratedRoot + "/Bodies");
             EnsureFolder(GeneratedRoot + "/Textures");
+            EnsureFolder(GeneratedRoot + "/Textures/Hair");
             EnsureFolder(GeneratedRoot + "/Outfits");
             EnsureFolder(GeneratedRoot + "/Staff");
             for (int bi = 0; bi < 4; bi++) EnsureFolder($"{GeneratedRoot}/Outfits/{AnimeHairCatalog.BodyKey((AnimePersonBody)bi)}");
@@ -99,28 +302,43 @@ namespace Metro.Editor {
                     }
                 }
 
-                // 3. Build 80 modular hair meshes (4 bodies × 10 cuts × 2 hat-compressed flags)
-                var hairAssets = new List<AnimeHairMeshAsset>(80);
+                // 3. Build 80 modular hair meshes (4 bodies × 10 cuts × 2 hat-compressed flags) + 20 per-hair 2048×2048 ink atlases
+                var hairAtlasAssetPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (promoted != null) {
+                    foreach (var kv in promoted.HairAtlases) {
+                        string codeLower = kv.Key.ToLowerInvariant();
+                        string destPath = $"{GeneratedRoot}/Textures/Hair/{codeLower}.png";
+                        CopyPngFile(kv.Value, destPath);
+                        pendingTexturePaths.Add((destPath, false, true));
+                        hairAtlasAssetPaths[kv.Key] = destPath;
+                    }
+                }
+                var hairEntries = new List<(AnimePersonBody body, int cut, bool hat, Mesh mesh, string atlasPath)>(80);
                 var hairMeshes = new List<Mesh>(80);
+                int promotedHairs = 0;
                 for (int bi = 0; bi < 4; bi++) {
                     var body = (AnimePersonBody)bi;
+                    string bodyKey = AnimeHairCatalog.BodyKey(body);
                     for (int cut = 0; cut < AnimeHairCatalog.CutsPerSex; cut++) {
+                        string code = AnimeHairCatalog.Code(body, cut);
+                        hairAtlasAssetPaths.TryGetValue(code, out string hairAtlasPath);
                         for (int hatFlag = 0; hatFlag < 2; hatFlag++) {
                             bool hat = hatFlag == 1;
-                            var mesh = TurnaroundPassenger.BuildRuntimeHairMesh(body, cut, hat, bodyBindposes[bi]);
+                            Mesh mesh;
+                            if (promoted != null && promoted.Hairs.TryGetValue((bodyKey, cut, hat), out var ph) && File.Exists(ph.mesh)) {
+                                mesh = LoadAnpmMesh(ph.mesh, bodyBindposes[bi], $"hair-{bodyKey}-{code}{(hat ? "-hat" : "")}");
+                                promotedHairs++;
+                            } else {
+                                mesh = TurnaroundPassenger.BuildRuntimeHairMesh(body, cut, hat, bodyBindposes[bi]);
+                            }
                             hairMeshes.Add(mesh);
-                            hairAssets.Add(new AnimeHairMeshAsset {
-                                body = body,
-                                cutIndex = cut,
-                                hatCompressed = hat,
-                                mesh = mesh,
-                            });
+                            hairEntries.Add((body, cut, hat, mesh, hairAtlasPath));
                         }
                     }
                 }
                 SaveSubAssets(GeneratedRoot + "/Bodies/anime-hair-meshes.asset", hairMeshes.ToArray(), "hair-meshes");
 
-                // 4. Build 40 modular Daywear bag meshes + 1 shared 512×512 neutral bag atlas
+                // 4. Build 40 modular sculpted bag meshes + 1 shared neutral bag atlas
                 var bagAtlasTemp = TurnaroundPassenger.BuildRuntimeBagLibrary(bodyBindposes, out var bagAssets);
                 string bagAtlasPath = GeneratedRoot + "/Textures/AnimeBagAtlas.png";
                 try {
@@ -129,28 +347,61 @@ namespace Metro.Editor {
                 } finally {
                     UnityEngine.Object.DestroyImmediate(bagAtlasTemp);
                 }
+                int promotedBags = 0;
                 var bagMeshes = new Mesh[bagAssets.Count];
-                for (int i = 0; i < bagAssets.Count; i++) bagMeshes[i] = bagAssets[i].mesh;
+                for (int i = 0; i < bagAssets.Count; i++) {
+                    string bodyKey = AnimeHairCatalog.BodyKey(bagAssets[i].body);
+                    if (promoted != null && promoted.Bags.TryGetValue((bodyKey, bagAssets[i].bagId), out string bagMeshPath) && File.Exists(bagMeshPath)) {
+                        UnityEngine.Object.DestroyImmediate(bagAssets[i].mesh);
+                        bagAssets[i].mesh = LoadAnpmMesh(bagMeshPath, bodyBindposes[(int)bagAssets[i].body], $"bag-{bodyKey}-{bagAssets[i].bagId}");
+                        promotedBags++;
+                    }
+                    bagMeshes[i] = bagAssets[i].mesh;
+                }
                 SaveSubAssets(GeneratedRoot + "/Bodies/anime-bag-meshes.asset", bagMeshes, "bag-meshes");
 
-                // 5. Build 110 passenger body+outfit meshes + 512×512 PNG atlases
-                var outfitEntries = new List<(AnimePersonBody body, string outfitId, Mesh mesh, string texPath)>(110);
+                // 5. Build passenger body+outfit meshes + 2048×2048 PNG atlases
+                var outfitEntries = new List<(AnimePersonBody body, string outfitId, Mesh mesh, string texPath)>(112);
+                int promotedOutfits = 0;
                 for (int bi = 0; bi < 4; bi++) {
                     var body = (AnimePersonBody)bi;
                     string key = AnimeHairCatalog.BodyKey(body);
                     string bodyTexDir = $"{GeneratedRoot}/Outfits/{key}";
                     EnsureFolder(bodyTexDir);
                     var eligible = AnimeOutfitCatalog.EligibleFor(body);
+                    var eligibleIds = new HashSet<string>(StringComparer.Ordinal);
+                    for (int oi = 0; oi < eligible.Length; oi++) eligibleIds.Add(eligible[oi].Id);
+
+                    // Prune stale outfit atlases no longer eligible for this body (e.g. adult-only suits on boy/girl).
+                    string bodyTexFullDir = Path.GetFullPath(bodyTexDir);
+                    if (Directory.Exists(bodyTexFullDir)) {
+                        foreach (string existingPng in Directory.GetFiles(bodyTexFullDir, "*.png")) {
+                            string stem = Path.GetFileNameWithoutExtension(existingPng);
+                            if (!eligibleIds.Contains(stem)) {
+                                AssetDatabase.DeleteAsset($"{bodyTexDir}/{stem}.png");
+                            }
+                        }
+                    }
+
                     var bodyMeshes = new Mesh[eligible.Length];
                     for (int oi = 0; oi < eligible.Length; oi++) {
                         var outfit = eligible[oi];
-                        var mesh = TurnaroundPassenger.BuildRuntimePassengerOutfit(body, outfit, bodyBindposes[bi], out var atlas);
                         string texPath = $"{bodyTexDir}/{outfit.Id}.png";
-                        try {
-                            WritePng(texPath, atlas);
+                        Mesh mesh;
+                        if (promoted != null && promoted.Outfits.TryGetValue((key, outfit.Id), out var po) &&
+                            File.Exists(po.mesh) && File.Exists(po.atlas)) {
+                            mesh = LoadAnpmMesh(po.mesh, bodyBindposes[bi], $"outfit-{key}-{outfit.Id}");
+                            CopyPngFile(po.atlas, texPath);
                             pendingTexturePaths.Add((texPath, false, true));
-                        } finally {
-                            UnityEngine.Object.DestroyImmediate(atlas);
+                            promotedOutfits++;
+                        } else {
+                            mesh = TurnaroundPassenger.BuildRuntimePassengerOutfit(body, outfit, bodyBindposes[bi], out var atlas);
+                            try {
+                                WritePng(texPath, atlas);
+                                pendingTexturePaths.Add((texPath, false, true));
+                            } finally {
+                                UnityEngine.Object.DestroyImmediate(atlas);
+                            }
                         }
                         bodyMeshes[oi] = mesh;
                         outfitEntries.Add((body, outfit.Id, mesh, texPath));
@@ -161,7 +412,8 @@ namespace Metro.Editor {
                 // 6. Build 12 per-city staff uniform packs (14 atlases per city, sharing bit-identical uniform meshes across cities)
                 var staffCityEntries = new List<(string city, List<(AnimePersonBody body, StaffRole role, Mesh mesh, string texPath)> rows)>();
                 var uniqueStaffMeshes = new Dictionary<ulong, List<Mesh>>();
-                var sharedStaffMeshList = new List<Mesh>(64);
+                var sharedStaffMeshList = new List<Mesh>(128);
+                int promotedStaff = 0;
                 foreach (var city in StationCityStyles.CityIds) {
                     // Clean up any legacy per-city mesh container from earlier bakes.
                     string legacyMeshContainer = $"{GeneratedRoot}/Staff/anime-staff-meshes-{city}.asset";
@@ -172,15 +424,26 @@ namespace Metro.Editor {
                     var rows = new List<(AnimePersonBody body, StaffRole role, Mesh mesh, string texPath)>(14);
                     foreach (var body in new[] { AnimePersonBody.Woman, AnimePersonBody.Man }) {
                         int bi = (int)body;
+                        string bodyKey = AnimeHairCatalog.BodyKey(body);
                         foreach (StaffRole role in Enum.GetValues(typeof(StaffRole))) {
+                            string roleKey = StaffRoleNames.Key(role);
                             var spec = StationStaffUniforms.For(city, role);
-                            var mesh = TurnaroundPassenger.BuildRuntimeStaffUniform(body, role, spec, city, bodyBindposes[bi], out var atlas);
-                            string texPath = $"{cityTexDir}/{StaffRoleNames.Key(role)}-{AnimeHairCatalog.BodyKey(body)}.png";
-                            try {
-                                WritePng(texPath, atlas);
+                            string texPath = $"{cityTexDir}/{roleKey}-{bodyKey}.png";
+                            Mesh mesh;
+                            if (promoted != null && promoted.Staff.TryGetValue((city, roleKey, bodyKey), out var ps) &&
+                                File.Exists(ps.mesh) && File.Exists(ps.atlas)) {
+                                mesh = LoadAnpmMesh(ps.mesh, bodyBindposes[bi], $"staff-{city}-{roleKey}-{bodyKey}");
+                                CopyPngFile(ps.atlas, texPath);
                                 pendingTexturePaths.Add((texPath, false, true));
-                            } finally {
-                                UnityEngine.Object.DestroyImmediate(atlas);
+                                promotedStaff++;
+                            } else {
+                                mesh = TurnaroundPassenger.BuildRuntimeStaffUniform(body, role, spec, city, bodyBindposes[bi], out var atlas);
+                                try {
+                                    WritePng(texPath, atlas);
+                                    pendingTexturePaths.Add((texPath, false, true));
+                                } finally {
+                                    UnityEngine.Object.DestroyImmediate(atlas);
+                                }
                             }
                             var shared = DeduplicateMesh(mesh, uniqueStaffMeshes, sharedStaffMeshList);
                             rows.Add((body, role, shared, texPath));
@@ -246,7 +509,21 @@ namespace Metro.Editor {
                 catalogue.bodies = bodyAssets;
                 catalogue.hairRamp = savedTextures[hairRampPath];
                 catalogue.bagAtlas = savedTextures[bagAtlasPath];
-                catalogue.hairs = hairAssets.ToArray();
+                var finalHairs = new AnimeHairMeshAsset[hairEntries.Count];
+                for (int i = 0; i < hairEntries.Count; i++) {
+                    var he = hairEntries[i];
+                    Texture2D hairAtlas = !string.IsNullOrEmpty(he.atlasPath) && savedTextures.TryGetValue(he.atlasPath, out var ha)
+                        ? ha
+                        : catalogue.hairRamp;
+                    finalHairs[i] = new AnimeHairMeshAsset {
+                        body = he.body,
+                        cutIndex = he.cut,
+                        hatCompressed = he.hat,
+                        mesh = he.mesh,
+                        atlas = hairAtlas,
+                    };
+                }
+                catalogue.hairs = finalHairs;
                 catalogue.bags = bagAssets.ToArray();
 
                 var finalOutfits = new AnimeOutfitAsset[outfitEntries.Count];
@@ -269,7 +546,7 @@ namespace Metro.Editor {
                     throw new InvalidOperationException("AnimePeopleCatalogue verification failed: " + string.Join("; ", report.Problems));
                 }
                 sw.Stop();
-                Debug.Log($"ANIME_PEOPLE_LIBRARY_OK {report} staffCities={staffCityEntries.Count} uniqueStaffMeshes={sharedStaffMeshList.Count} elapsedMs={sw.ElapsedMilliseconds}");
+                Debug.Log($"ANIME_PEOPLE_LIBRARY_OK {report} promoted(hairs={promotedHairs},bags={promotedBags},outfits={promotedOutfits},staff={promotedStaff}) staffCities={staffCityEntries.Count} uniqueStaffMeshes={sharedStaffMeshList.Count} elapsedMs={sw.ElapsedMilliseconds}");
             } finally {
                 if (inAssetEdit) AssetDatabase.StopAssetEditing();
             }

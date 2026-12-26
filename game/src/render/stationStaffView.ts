@@ -5,6 +5,7 @@ import { hashString } from '../sim/rng.ts'
 import { trainScaleForStorey } from '../sim/stock.ts'
 import { MECHANIC_INSPECTION_SECONDS, OFFICE_SHIFT_SECONDS, type StaffPoint, type StaffPost, type StaffRole } from '../sim/stationStaff.ts'
 import { levelSide } from './levelSlicing.ts'
+import { ANIME_META } from './animeCrowdMeta.ts'
 import { generateAnimeStaff, type AnimeStaffSpec } from './animePeopleGenerator.ts'
 import { passengerFrames, passengerMesh, type PassengerDetail } from './passengerModel.ts'
 import type { ModelDetail } from './detailPolicy.ts'
@@ -84,6 +85,8 @@ function writeStaffParts(mesh: StaffMesh, hair: StaffMesh, slot: number, spec: A
   mesh.geometry.getAttribute('animePart').setXYZW(slot, spec.staffMeshIndex, spec.bodyIndex, 0, 1)
   mesh.geometry.getAttribute('animeTile').setXYZW(slot, spec.tileX, spec.tileY, 0, 0)
   hair.geometry.getAttribute('animePart').setXYZW(slot, spec.hairIndex, spec.bodyIndex, 0, 1)
+  const hMeta = ANIME_META.hairs[spec.hairIndex]
+  hair.geometry.getAttribute('animeTile').setXYZW(slot, hMeta?.tileX ?? 0, hMeta?.tileY ?? 0, hMeta?.sheet ?? -1, 0)
 }
 
 function writeStaff(
@@ -123,7 +126,7 @@ function uploadPair(draw: StaffDraw): void {
   for (const name of ['passengerPose', 'passengerActivity', 'animePart', 'animeTile']) {
     mesh.geometry.getAttribute(name).needsUpdate = true
   }
-  for (const name of ['passengerPose', 'passengerActivity', 'animePart']) {
+  for (const name of ['passengerPose', 'passengerActivity', 'animePart', 'animeTile']) {
     hair.geometry.getAttribute(name).needsUpdate = true
   }
 }
@@ -138,6 +141,7 @@ export function updateTrainDriverCity(driver: StaffMesh, city: unknown): void {
   driver.geometry.getAttribute('animePart').needsUpdate = true
   driver.geometry.getAttribute('animeTile').needsUpdate = true
   hair.geometry.getAttribute('animePart').needsUpdate = true
+  hair.geometry.getAttribute('animeTile').needsUpdate = true
 }
 
 /** A single anime crew member, parented to the leading cab so it interpolates with the train. */
@@ -312,6 +316,7 @@ export class StationStaffView {
           draw.mesh.geometry.getAttribute('animePart').needsUpdate = true
           draw.mesh.geometry.getAttribute('animeTile').needsUpdate = true
           draw.hair.geometry.getAttribute('animePart').needsUpdate = true
+          draw.hair.geometry.getAttribute('animeTile').needsUpdate = true
         }
       }
     }

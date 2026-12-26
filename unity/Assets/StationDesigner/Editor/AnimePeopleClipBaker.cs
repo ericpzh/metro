@@ -512,11 +512,15 @@ namespace Metro.Editor {
                     return Atan2(v.z, v.y) * Rad2Deg;
                 }
                 float leftPitch = Pitch("Left"), rightPitch = Pitch("Right");
-                float frontAngle = Lerp(Min(leftPitch, rightPitch) * .82f, -68f, sit);
-                float backAngle = Lerp(Max(leftPitch, rightPitch) * .72f, 12f, sit);
-                J("SkirtFront").localRotation = Quaternion.Euler(frontAngle + (walking ? 2.5f * bob : 0f), 0f, walking ? 2f * wave : 0f);
-                J("SkirtBack").localRotation = Quaternion.Euler(backAngle + (walking ? 2.0f * bob : 0f), 0f, walking ? -2f * wave : 0f);
-                J("Satchel").localRotation = Quaternion.Euler(walking ? 5f * Sin(t - .5f) : 0f, 0f, walking ? 3f * wave : 0f);
+                // Contact-driven skirt motion: wait until advancing thigh clears rest curtain (~7 deg)
+                // before riding forward so skirts never kick out prematurely ahead of the leg.
+                float walkFront = Min(0f, Min(leftPitch, rightPitch) + 7f) * .72f;
+                float walkBack = Max(0f, Max(leftPitch, rightPitch) - 6f) * .65f;
+                float frontAngle = Lerp(walkFront, -68f, sit);
+                float backAngle = Lerp(walkBack, 12f, sit);
+                J("SkirtFront").localRotation = Quaternion.Euler(frontAngle + (walking ? 1.4f * bob : 0f), 0f, walking ? 1.2f * wave : 0f);
+                J("SkirtBack").localRotation = Quaternion.Euler(backAngle + (walking ? 1.2f * bob : 0f), 0f, walking ? -1.2f * wave : 0f);
+                J("Satchel").localRotation = Quaternion.Euler(walking ? 3.5f * Sin(t - .5f) : 0f, 0f, walking ? 2.0f * wave : 0f);
             }
 
             void KeepCarryUpright(float cycle, bool walking) {

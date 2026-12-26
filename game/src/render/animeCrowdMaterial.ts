@@ -12,6 +12,7 @@ const HAIR_MIDS = meta.hairColors.map(c => new THREE.Vector3(c.mid[0], c.mid[1],
 const HAIR_HIGHLIGHTS = meta.hairColors.map(c => new THREE.Vector3(c.highlight[0], c.highlight[1], c.highlight[2]))
 const BODY_IDLE_FRAMES = meta.bodies.map(b => b.clips.Idle.startFrame)
 const SHEET_COUNT = meta.outfitSheets.length
+const HAIR_SHEET_COUNT = meta.hairSheets?.length ?? 0
 const STAFF_CLIP_COUNT = meta.staffClipNames.length
 const STAFF_SAMPLES = meta.staffSamples
 const STAFF_DURATIONS = meta.staffClipNames.map(name => meta.staffClips.woman[name].duration)
@@ -115,6 +116,9 @@ export function createAnimeCrowdMaterial(
     sharedUniforms.uStaffSheet = { value: animeCrowdAssets.getStaffCitySheet(city) }
   } else if (kind === 'hair') {
     sharedUniforms.uHairRamp = { value: animeCrowdAssets.getHairRamp() }
+    for (let s = 0; s < HAIR_SHEET_COUNT; s++) {
+      sharedUniforms[`uHairSheet${s}`] = { value: animeCrowdAssets.getHairSheet(s) }
+    }
   } else {
     sharedUniforms.uBagAtlas = { value: animeCrowdAssets.getBagAtlas() }
   }
@@ -136,6 +140,9 @@ export function createAnimeCrowdMaterial(
       sharedUniforms.uStaffSheet.value = animeCrowdAssets.getStaffCitySheet(city)
     } else if (kind === 'hair') {
       sharedUniforms.uHairRamp.value = animeCrowdAssets.getHairRamp()
+      for (let s = 0; s < HAIR_SHEET_COUNT; s++) {
+        sharedUniforms[`uHairSheet${s}`].value = animeCrowdAssets.getHairSheet(s)
+      }
     } else {
       sharedUniforms.uBagAtlas.value = animeCrowdAssets.getBagAtlas()
     }
@@ -150,6 +157,7 @@ export function createAnimeCrowdMaterial(
   } else {
     animeCrowdAssets.ensureCrowdTier(detail)
     if (kind === 'outfit') animeCrowdAssets.ensureOutfitSheets()
+    if (kind === 'hair') animeCrowdAssets.ensureHairSheets()
   }
 
   const unsubscribe = animeCrowdAssets.subscribe(syncTextures)
@@ -191,7 +199,7 @@ export function createAnimeCrowdMaterial(
     : isStaff
       ? 'uniform sampler2D uStaffSheet;'
       : isHair
-        ? 'uniform sampler2D uHairRamp;'
+        ? ['uniform sampler2D uHairRamp;', ...Array.from({ length: HAIR_SHEET_COUNT }, (_, s) => `uniform sampler2D uHairSheet${s};`)].join('\n')
         : 'uniform sampler2D uBagAtlas;'
 
   const samplePigmentGlsl = isOutfit
@@ -217,7 +225,20 @@ export function createAnimeCrowdMaterial(
       vec4 pigment = texture2D(uStaffSheet, tileUv);
     `
       : isHair
-        ? 'vec4 pigment = texture2D(uHairRamp, clamp(vAnimeUv, vec2(0.002), vec2(0.998)));'
+        ? (HAIR_SHEET_COUNT > 0
+          ? `
+      vec4 pigment = texture2D(uHairRamp, clamp(vAnimeUv, vec2(0.002), vec2(0.998)));
+      if (vAnimeTile.z >= 0.0) {
+        vec2 clampedUv = clamp(vAnimeUv, vec2(0.5 / 512.0), vec2(511.5 / 512.0));
+        vec2 tileUv = (vAnimeTile.xy + clampedUv) * 0.25;
+        int hSheet = int(vAnimeTile.z + 0.5);
+        ${Array.from({ length: HAIR_SHEET_COUNT }, (_, s) =>
+          `${s === 0 ? 'if' : 'else if'} (hSheet == ${s}) pigment = texture2D(uHairSheet${s}, tileUv);`,
+        ).join('\n        ')}
+        else pigment = texture2D(uHairSheet0, tileUv);
+      }
+    `
+          : 'vec4 pigment = texture2D(uHairRamp, clamp(vAnimeUv, vec2(0.002), vec2(0.998)));')
         : 'vec4 pigment = texture2D(uBagAtlas, clamp(vAnimeUv, vec2(0.001), vec2(0.999)));'
 
   material.onBeforeCompile = (shader) => {
@@ -566,7 +587,7 @@ export function createAnimeCrowdMaterial(
       ${samplePigmentGlsl}
       vec3 animeSrgb = ${isBag ? 'pigment.rgb' : 'applyAnimeHairDye(pigment, int(vAnimeHairColor + 0.5))'};
       ${isBag ? `
-      #ifdef USE_INSTANCING_COLOR
+      #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA ) || defined( USE_INSTANCING_COLOR )
         animeSrgb *= vColor.rgb;
       #endif
       ` : ''}

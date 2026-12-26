@@ -125,7 +125,8 @@ namespace Metro.App.Views {
         AnimeBodyRigAsset animeManRig;
         AnimeBodyRigAsset animeWomanRig;
         Shader animeShader;
-        Material animeHairMaterial;
+        readonly Dictionary<Texture2D, Material> animeHairMaterials = new Dictionary<Texture2D, Material>();
+        Material animeFallbackHairMaterial;
         readonly Dictionary<Texture2D, Material> animeStaffMaterials = new Dictionary<Texture2D, Material>();
         static readonly int AtlasProp = Shader.PropertyToID("_Atlas");
         static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
@@ -188,19 +189,22 @@ namespace Metro.App.Views {
             return animeShader;
         }
 
-        Material GetAnimeHairMaterial() {
-            if (animeHairMaterial != null) return animeHairMaterial;
-            animeHairMaterial = new Material(ResolveAnimeShader()) {
-                name = "anime-staff-hair-black",
+        Material GetAnimeHairMaterial(AnimePersonBody body, int cutIndex) {
+            Texture2D atlas = null;
+            animeCatalogue?.TryGetHairAtlas(body, cutIndex, out atlas);
+            if (atlas != null && animeHairMaterials.TryGetValue(atlas, out var cached) && cached != null) return cached;
+            if (atlas == null && animeFallbackHairMaterial != null) return animeFallbackHairMaterial;
+            var mat = new Material(ResolveAnimeShader()) {
+                name = "anime-staff-hair-" + (atlas != null ? atlas.name : "black"),
                 enableInstancing = false,
             };
-            if (animeCatalogue?.hairRamp != null && animeHairMaterial.HasProperty(AtlasProp)) {
-                animeHairMaterial.SetTexture(AtlasProp, animeCatalogue.hairRamp);
-            }
-            if (animeHairMaterial.HasProperty(BaseColorProp)) animeHairMaterial.SetColor(BaseColorProp, Color.white);
-            if (animeHairMaterial.HasProperty(TintColorProp)) animeHairMaterial.SetColor(TintColorProp, Color.white);
-            if (animeHairMaterial.HasProperty(ToneProp)) animeHairMaterial.SetFloat(ToneProp, 1f);
-            return animeHairMaterial;
+            if (atlas != null && mat.HasProperty(AtlasProp)) mat.SetTexture(AtlasProp, atlas);
+            if (mat.HasProperty(BaseColorProp)) mat.SetColor(BaseColorProp, Color.white);
+            if (mat.HasProperty(TintColorProp)) mat.SetColor(TintColorProp, Color.white);
+            if (mat.HasProperty(ToneProp)) mat.SetFloat(ToneProp, 1f);
+            if (atlas != null) animeHairMaterials[atlas] = mat;
+            else animeFallbackHairMaterial = mat;
+            return mat;
         }
 
         Material GetAnimeStaffMaterial(Texture2D atlas) {
@@ -218,7 +222,11 @@ namespace Metro.App.Views {
         }
 
         void DisposeAnimeMaterials() {
-            if (animeHairMaterial != null) { DestroyNow(animeHairMaterial); animeHairMaterial = null; }
+            if (animeFallbackHairMaterial != null) { DestroyNow(animeFallbackHairMaterial); animeFallbackHairMaterial = null; }
+            foreach (var mat in animeHairMaterials.Values) {
+                if (mat != null) DestroyNow(mat);
+            }
+            animeHairMaterials.Clear();
             foreach (var mat in animeStaffMaterials.Values) {
                 if (mat != null) DestroyNow(mat);
             }
@@ -307,6 +315,9 @@ namespace Metro.App.Views {
                 bool hasHair = animeCatalogue.TryGetHair(spec.Body, spec.HairCut, spec.WearsHat, out var hairMesh);
                 actor.HairSkin.sharedMesh = hasHair ? hairMesh : null;
                 actor.HairSkin.gameObject.SetActive(hasHair);
+                var hairMats = new[] { GetAnimeHairMaterial(spec.Body, spec.HairCut) };
+                if (actor.Target != null) actor.Target.SetBaseMaterials(actor.HairSkin, hairMats, applyToRenderer: true);
+                if (world == null || actor.Target == null) actor.HairSkin.sharedMaterials = hairMats;
             }
         }
 
@@ -325,6 +336,9 @@ namespace Metro.App.Views {
                 bool hasHair = animeCatalogue.TryGetHair(spec.Body, spec.HairCut, spec.WearsHat, out var hairMesh);
                 driver.HairSkin.sharedMesh = hasHair ? hairMesh : null;
                 driver.HairSkin.gameObject.SetActive(hasHair);
+                var hairMats = new[] { GetAnimeHairMaterial(spec.Body, spec.HairCut) };
+                if (driver.Target != null) driver.Target.SetBaseMaterials(driver.HairSkin, hairMats, applyToRenderer: true);
+                if (world == null || driver.Target == null) driver.HairSkin.sharedMaterials = hairMats;
             }
         }
 
@@ -445,7 +459,7 @@ namespace Metro.App.Views {
 
             bool hasHair = animeCatalogue.TryGetHair(spec.Body, spec.HairCut, spec.WearsHat, out var hairMesh);
             hairSkin.sharedMesh = hasHair ? hairMesh : null;
-            hairSkin.sharedMaterials = new[] { GetAnimeHairMaterial() };
+            hairSkin.sharedMaterials = new[] { GetAnimeHairMaterial(spec.Body, spec.HairCut) };
             hairSkin.gameObject.SetActive(hasHair);
             hairSkin.forceRenderingOff = true;
 
@@ -932,7 +946,7 @@ namespace Metro.App.Views {
 
             bool hasHair = animeCatalogue.TryGetHair(spec.Body, spec.HairCut, spec.WearsHat, out var hairMesh);
             hairSkin.sharedMesh = hasHair ? hairMesh : null;
-            hairSkin.sharedMaterials = new[] { GetAnimeHairMaterial() };
+            hairSkin.sharedMaterials = new[] { GetAnimeHairMaterial(spec.Body, spec.HairCut) };
             hairSkin.gameObject.SetActive(hasHair);
 
             var target = root.AddComponent<StationVisibilityTarget>();

@@ -10,7 +10,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addEquipment, createModule, extendLift, liftInColumn, toState } from '../src/build/model.ts'
-import { LIFT_EXTEND, LIFT_RISE, LIFT_STEP, liftExtendedDown, liftExtendedUp, liftFootprintCells, liftLandingCells, liftModule } from '../src/sim/lifts.ts'
+import { LIFT_EXTEND, LIFT_RISE, LIFT_STEP, liftDoorDir, liftExtendedDown, liftExtendedUp, liftFootprintCells, liftLandingCells, liftLandingSide, liftModule, liftWithDoorSide } from '../src/sim/lifts.ts'
+import { unpackActivity } from '../src/sim/activities.ts'
+import { AgentRenderState } from '../src/sim/types.ts'
 import { buildGraph, EDGE_KIND } from '../src/sim/station.ts'
 import { liftAt, moduleEnvelope, placementBlocked, placementColliders } from '../src/sim/placement.ts'
 import { World } from '../src/sim/world.ts'
@@ -367,4 +369,64 @@ test('lift envelope matches physical shaft [lo + 1, hi + 1] so clearing escalato
   assert.deepEqual(placementColliders([lift5], escUpperClear), [], 'upper-storey escalator clearing a 5 m lift is allowed')
   assert.deepEqual(placementColliders([lift5], stairUpperClear), [], 'upper-storey stair clearing a 5 m lift is allowed')
   assert.equal(placementBlocked([lift5], escUpperClip), true, 'upper-storey escalator dipping into a 5 m lift cap is blocked')
+})
+
+test('lift passengers face into the door while queuing, walk forward boarding and alighting, and face out inside the cabin', () => {
+  for (let rot = 0; rot < 4; rot++) for (const doorSide of ['front', 'back']) {
+    const base = twoStorey(2, 2, 0, rot)
+    const mod = liftWithDoorSide(liftWithDoorSide(base, 0, doorSide), LIFT_STEP, doorSide)
+    const w = new World({ name: 'lift-facing', seed: 1, cells: floors([0, LIFT_STEP, LIFT_STEP * 2]), modules: [mod], lines: [] }, 1)
+    const g = w.graph
+    const s = g.servers.find((x) => x.kind === 'lift')
+    const car = s.lift
+    const board = car.stops[0]
+    const dest = car.stops[1]
+    const [fx, fy] = liftDoorDir(car.rot)
+    const front = liftLandingSide(car, g.nodeX[board], g.nodeY[board]) === 1
+    const ox = front ? fx : -fx, oy = front ? fy : -fy
+    const intoDoorYaw = Math.atan2(-oy, -ox)
+    const outOfDoorYaw = Math.atan2(oy, ox)
+
+    const a = w.pool.spawn({ origin: '', stops: [], dest: '' }, g.nodeX[board] + ox * 0.15, g.nodeY[board] + oy * 0.15, g.nodeZ[board], 0)
+    a.liftBoard = board
+    a.liftDest = dest
+    a.liftWaitX = g.nodeX[board] + ox * 0.15
+    a.liftWaitY = g.nodeY[board] + oy * 0.15
+    w.joinServer(a, s.id)
+
+    const out = new Float32Array(6)
+    w.writeTransfer(out)
+    const [qKind, , qYaw] = unpackActivity(out[4])
+    assert.equal(qKind, 12, `rot=${rot} ${doorSide} queuing passenger packs Wait activity`)
+    assert.ok(Math.cos(qYaw - intoDoorYaw) > 0.99, `rot=${rot} ${doorSide} queuing passenger must face INTO elevator door, got cos=${Math.cos(qYaw - intoDoorYaw).toFixed(3)}`)
+
+    let sawBoardWalk = false
+    let sawCabinFacingOut = false
+    let sawExitWalk = false
+    for (let t = 0; t < 160; t++) {
+      const prevPhase = a.liftPhase
+      const prevServer = a.liftServer
+      w.tickOnce()
+      w.writeTransfer(out)
+      const renderState = out[3]
+      const [actKind, , actYaw] = unpackActivity(out[4])
+      if (prevServer < 0 && a.liftServer >= 0) {
+        // Boarding tick: moving from landing into cabin must animate Walking with no backwards override.
+        assert.equal(renderState, AgentRenderState.Walking, `rot=${rot} ${doorSide} boarding tick must walk, not slide`)
+        assert.equal(actKind, 0, `rot=${rot} ${doorSide} boarding tick must not override yaw with Lift/Wait`)
+        sawBoardWalk = true
+      } else if (prevPhase === 1 && a.liftPhase === 1 && a.liftServer >= 0) {
+        assert.equal(renderState, AgentRenderState.Riding, `rot=${rot} ${doorSide} cabin ride stands still`)
+        assert.ok(actKind === 8 || actKind === 12, `rot=${rot} ${doorSide} cabin rider faces door via Lift/Wait, got ${actKind}`)
+        assert.ok(Math.cos(actYaw - outOfDoorYaw) > 0.99, `rot=${rot} ${doorSide} cabin rider must face OUT door`)
+        sawCabinFacingOut = true
+      } else if (prevServer >= 0 && a.liftServer < 0) {
+        assert.equal(renderState, AgentRenderState.Walking, `rot=${rot} ${doorSide} alighting tick must walk out`)
+        assert.equal(actKind, 0, `rot=${rot} ${doorSide} alighting tick clears cabin activity`)
+        sawExitWalk = true
+        break
+      }
+    }
+    assert.ok(sawBoardWalk && sawCabinFacingOut && sawExitWalk, `rot=${rot} ${doorSide} full lift cycle observed`)
+  }
 })

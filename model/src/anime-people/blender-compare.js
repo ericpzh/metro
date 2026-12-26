@@ -73,7 +73,7 @@ export function stagedBodies(row) {
 
 function renderBodyButtons(row, kind) {
   return stagedBodies(row).map(body => `
-    <button type="button" class="bc-btn" data-load-${kind}="${esc(row.code ?? row.id)}" data-body="${body}" data-source="blender">${body[0].toUpperCase() + body.slice(1)} 3D</button>
+    <button type="button" class="bc-btn" data-load-${kind}="${esc(row.code ?? row.id)}" data-body="${body}" data-source="current">${body[0].toUpperCase() + body.slice(1)} 3D</button>
   `).join('');
 }
 
@@ -84,7 +84,7 @@ export function createBlenderCompareBoard({
   onCatalogUpdated,
 }) {
   let catalog = null;
-  let activeTab = 'hairs'; // 'hairs' | 'swaps' | 'all35' | 'staff' | 'phase3' | 'upgrades'
+  let activeTab = 'hairs'; // 'hairs' | 'swaps' | 'all35' | 'staff' | 'phase3'
   let phase3Section = 'all'; // 'all' | 'seated' | 'footwear' | 'bags' | 'suits'
   let filterAction = 'all';
   let filterBody = 'all';
@@ -205,38 +205,27 @@ export function createBlenderCompareBoard({
 
     return `
       <div class="bc-hair-row ${decCls}">
-        <div class="bc-col">
-          <div class="bc-head">
-            <strong>${esc(h.label)}</strong>
-            <span class="bc-badge ${esc(h.status)}">${esc(h.status.toUpperCase())}</span>
-          </div>
-          <div class="bc-thumb-box" ${h.currentImg ? `data-zoom-title="Current · ${esc(h.label)}" data-zoom-url="${esc(h.currentImg)}"` : ''}>
-            ${h.currentImg
-              ? `<img loading="lazy" src="${esc(h.currentImg)}" alt="${esc(h.label)}">`
-              : `<div class="bc-empty-thumb">Current 3D<br><small>${esc(h.code)}</small></div>`}
-          </div>
-          <div class="bc-note">${esc(h.note || h.gameLabel)}</div>
-          <div class="bc-actions">
-            <button type="button" class="bc-btn" data-load-hair="${esc(h.code)}" data-body="${defaultBody}" data-source="current">View Current 3D</button>
-          </div>
-        </div>
-
         <div class="bc-col bc-col-blender">
           <div class="bc-head">
-            <span class="bc-badge ${hasBlender ? 'staged' : 'unbuilt'}">${hasBlender ? 'BLENDER STAGED' : (hasBlendSrc ? 'BLEND READY' : 'NOT BUILT YET')}</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong>${esc(h.label)}</strong>
+              <span class="bc-badge ${hasBlender ? 'staged' : 'unbuilt'}">${hasBlender ? 'SHIPPED · BLENDER 5.3' : (hasBlendSrc ? 'BLEND READY' : 'NOT BUILT YET')}</span>
+            </div>
             ${hasBlender ? `<span class="bc-mono">${h.blender.triangles.toLocaleString()} tris · ${h.blender.vertices.toLocaleString()} verts</span>` : ''}
           </div>
+          ${h.note ? `<div class="bc-note">${esc(h.note)}</div>` : ''}
           ${hasBlender
-            ? renderTurnaroundStrip(h.blender.renders, defaultBody, `Blender · ${h.code}`)
+            ? renderTurnaroundStrip(h.blender.renders, defaultBody, `Blender 5.3 · ${h.code}`)
             : `<div class="bc-scaffold-hint">
                 <p>No Blender candidate exported yet for <code>${esc(h.code)}</code>.</p>
                 <code>npm run blender:new-hair -- --cut ${esc(h.code)} --from-current</code>
                 <code>npm run blender:export-hair -- --cut ${esc(h.code)}</code>
               </div>`}
           <div class="bc-actions">
+            <button type="button" class="bc-btn btn-primary" data-load-hair="${esc(h.code)}" data-body="${defaultBody}" data-source="current">View Live 3D</button>
             ${hasBlender ? `
-              <button type="button" class="bc-btn btn-primary" data-load-hair="${esc(h.code)}" data-body="${defaultBody}" data-source="side-by-side">Side-by-Side 3D</button>
               ${renderBodyButtons(h, 'hair')}
+              <button type="button" class="bc-btn" data-load-hair="${esc(h.code)}" data-body="${defaultBody}" data-source="side-by-side">Staging Compare</button>
             ` : ''}
             ${hasBlendSrc ? `
               <button type="button" class="bc-btn" data-export-kind="hair" data-export-id="${esc(h.code)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
@@ -259,8 +248,8 @@ export function createBlenderCompareBoard({
               : '<div class="bc-note">No local reference image mapped.</div>'}
           </div>
           <div class="bc-dec-bar">
-            <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="hair:${esc(h.code)}" data-dec-val="approve">✓ Approve</button>
-            <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="hair:${esc(h.code)}" data-dec-val="keep">↺ Keep Current</button>
+            <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="hair:${esc(h.code)}" data-dec-val="approve">✓ Approved</button>
+            <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="hair:${esc(h.code)}" data-dec-val="keep">⚑ Needs Polish</button>
           </div>
         </div>
       </div>
@@ -271,8 +260,8 @@ export function createBlenderCompareBoard({
     const stagedCount = [...catalog.femaleHairs, ...catalog.maleHairs].filter(h => h.blender).length;
     return `
       <div class="bc-subbar">
-        <span><strong>Phase 1 · Hairstyles (20 cuts)</strong> — Compare Current Procedural vs. Staged Blender 5.3 Candidates vs. Reference Targets.</span>
-        <span>Staged in Blender: <strong>${stagedCount} / 20</strong></span>
+        <span><strong>Phase 1 · Hairstyles (20 cuts)</strong> — <strong>Shipped Blender 5.3 Models</strong> vs. Reference Targets.</span>
+        <span>Shipped &amp; live: <strong>${stagedCount} / 20</strong></span>
       </div>
       <h3 class="bc-section-title">Female Hairstyles (F01–F10) <span class="bc-badge">woman · girl</span></h3>
       <div class="bc-hair-list">${catalog.femaleHairs.map(renderHairRow).join('')}</div>
@@ -284,14 +273,14 @@ export function createBlenderCompareBoard({
   function renderOutfitSwapsTab() {
     const swaps = catalog.outfitSwaps ?? [];
     if (!swaps.length) {
-      return `<div class="bc-subbar">No swap reference dataset loaded (<code>.preview/genshin-human-ref/compare-data.js</code> not present). Use the <strong>All 35 Outfits</strong> tab to inspect Phase 2 Blender outfits.</div>`;
+      return `<div class="bc-subbar">No featured outfit reference dataset loaded (<code>.preview/genshin-human-ref/compare-data.js</code> not present). Use the <strong>All 35 Outfits</strong> tab to inspect Blender outfits.</div>`;
     }
     const approved = swaps.filter(o => decisions[`outfit:${o.id}`] === 'approve').length;
-    const kept = swaps.filter(o => decisions[`outfit:${o.id}`] === 'keep').length;
+    const polish = swaps.filter(o => decisions[`outfit:${o.id}`] === 'keep').length;
     return `
       <div class="bc-subbar">
-        <span><strong>Phase 2 · 12 Proposed Outfit Swaps</strong> — Replace redundant plain recolors with layered Blender outfits.</span>
-        <span>Reviewed: <strong>${approved} approved</strong> · <strong>${kept} keep-current</strong> · ${swaps.length - approved - kept} undecided</span>
+        <span><strong>Phase 2 · 12 Layered Flagship Outfits</strong> — <strong>Shipped Blender 5.3 Models</strong> vs. Target References.</span>
+        <span>Reviewed: <strong>${approved} approved</strong> · <strong>${polish} needs polish</strong> · ${swaps.length - approved - polish} unreviewed</span>
       </div>
       <div class="bc-swap-list">
         ${swaps.map(o => {
@@ -304,46 +293,33 @@ export function createBlenderCompareBoard({
           const busy = exportingKey === `outfit:${o.id}`;
           return `
             <div class="bc-swap-row ${decCls}">
-              <div class="bc-col">
-                <div class="bc-head">
-                  <span class="bc-badge swap">SWAP OUT</span>
-                  <span class="bc-mono">${esc(o.id)}</span>
-                </div>
-                <div class="bc-thumb-box" ${o.currentImg ? `data-zoom-title="${esc(o.label)} (${esc(o.id)})" data-zoom-url="${esc(o.currentImg)}"` : ''}>
-                  ${o.currentImg
-                    ? `<img loading="lazy" src="${esc(o.currentImg)}" alt="${esc(o.label)}">`
-                    : `<div class="bc-empty-thumb">${esc(o.label)}</div>`}
-                </div>
-                <strong>${esc(o.label)}</strong>
-                <div class="bc-note">${esc(o.swap.outReason)}</div>
-                <div class="bc-tags">${o.bodies.map(b => `<span class="bc-badge body">${b}</span>`).join('')}</div>
-                <div class="bc-actions">
-                  <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="current">Current 3D</button>
-                </div>
-              </div>
-
               <div class="bc-col bc-col-blender">
                 <div class="bc-head">
-                  <span class="bc-badge ${hasBlender ? 'staged' : 'unbuilt'}">${hasBlender ? 'BLENDER STAGED' : (hasBlendSrc ? 'BLEND READY' : 'NOT BUILT YET')}</span>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <strong>${esc(o.swap.inTitle)}</strong>
+                    <span class="bc-badge ${hasBlender ? 'staged' : 'unbuilt'}">${hasBlender ? 'SHIPPED · BLENDER 5.3' : (hasBlendSrc ? 'BLEND READY' : 'NOT BUILT YET')}</span>
+                    <span class="bc-mono">${esc(o.id)}</span>
+                  </div>
                   ${hasBlender ? `<span class="bc-mono">${o.blender.triangles.toLocaleString()} tris</span>` : ''}
                 </div>
-                <strong>${esc(o.swap.inTitle)}</strong>
+                <div class="bc-tags">${(bodies.length ? bodies : o.bodies).map(b => `<span class="bc-badge body">${b}</span>`).join('')}</div>
                 <div class="bc-note">${esc(o.swap.inWhy)}</div>
                 ${hasBlender
                   ? (o.blender.renders?.woman && o.blender.renders?.man
                     ? `<div class="bc-note" style="margin:4px 0 2px"><strong>Female (woman)</strong></div>
-                       ${renderTurnaroundStrip(o.blender.renders, 'woman', `Blender · ${o.id} (woman)`)}
+                       ${renderTurnaroundStrip(o.blender.renders, 'woman', `Blender 5.3 · ${o.id} (woman)`)}
                        <div class="bc-note" style="margin:6px 0 2px"><strong>Male (man)</strong></div>
-                       ${renderTurnaroundStrip(o.blender.renders, 'man', `Blender · ${o.id} (man)`)}`
-                    : renderTurnaroundStrip(o.blender.renders, o.sampleBody, `Blender · ${o.id}`))
+                       ${renderTurnaroundStrip(o.blender.renders, 'man', `Blender 5.3 · ${o.id} (man)`)}`
+                    : renderTurnaroundStrip(o.blender.renders, o.sampleBody, `Blender 5.3 · ${o.id}`))
                   : `<div class="bc-scaffold-hint">
                       <code>npm run blender:new-outfit -- --outfit ${esc(o.id)}</code>
                       <code>npm run blender:export-outfit -- --outfit ${esc(o.id)}</code>
                     </div>`}
                 <div class="bc-actions">
+                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody || o.sampleBody)}" data-source="current">View Live 3D</button>
                   ${primaryBody ? `
-                    <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody)}" data-source="side-by-side">Side-by-Side 3D</button>
                     ${renderBodyButtons(o, 'outfit')}
+                    <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody)}" data-source="side-by-side">Staging Compare</button>
                   ` : ''}
                   ${hasBlendSrc ? `
                     <button type="button" class="bc-btn" data-export-kind="outfit" data-export-id="${esc(o.id)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
@@ -362,8 +338,8 @@ export function createBlenderCompareBoard({
                   `).join('')}
                 </div>
                 <div class="bc-dec-bar">
-                  <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="outfit:${esc(o.id)}" data-dec-val="approve">✓ Approve Swap</button>
-                  <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="outfit:${esc(o.id)}" data-dec-val="keep">↺ Keep Current</button>
+                  <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="outfit:${esc(o.id)}" data-dec-val="approve">✓ Approved</button>
+                  <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="outfit:${esc(o.id)}" data-dec-val="keep">⚑ Needs Polish</button>
                 </div>
               </div>
             </div>
@@ -386,9 +362,9 @@ export function createBlenderCompareBoard({
         <span>Showing <strong>${list.length}</strong> of ${catalog.outfits.length} outfits</span>
         <div class="bc-filters">
           <select id="bc-f-action">
-            <option value="all" ${filterAction === 'all' ? 'selected' : ''}>Action: All</option>
-            <option value="swap" ${filterAction === 'swap' ? 'selected' : ''}>Proposed Swaps</option>
-            <option value="keep" ${filterAction === 'keep' ? 'selected' : ''}>Keep / Refine</option>
+            <option value="all" ${filterAction === 'all' ? 'selected' : ''}>Group: All (35)</option>
+            <option value="swap" ${filterAction === 'swap' ? 'selected' : ''}>Layered Flagships (12)</option>
+            <option value="keep" ${filterAction === 'keep' ? 'selected' : ''}>Core Commuter (23)</option>
           </select>
           <select id="bc-f-body">
             <option value="all" ${filterBody === 'all' ? 'selected' : ''}>Body: All</option>
@@ -410,8 +386,7 @@ export function createBlenderCompareBoard({
           const loadBody = filterBody !== 'all' ? filterBody
             : bodies.includes(o.sampleBody) ? o.sampleBody : bodies[0];
           const renderBody = resolveBlenderRenderBody(o.blender?.renders, loadBody);
-          const thumb = (renderBody && (o.blender?.renders?.[renderBody]?.['three-quarter'] || o.blender?.renders?.[renderBody]?.front))
-            || o.currentImg;
+          const thumb = renderBody && (o.blender?.renders?.[renderBody]?.['three-quarter'] || o.blender?.renders?.[renderBody]?.front);
           return `
             <div class="bc-outfit-card ${o.blender ? 'is-staged' : ''}">
               <div class="bc-thumb-box" ${thumb ? `data-zoom-title="${esc(o.label)} (${esc(o.id)} · ${esc(renderBody || o.sampleBody)})" data-zoom-url="${esc(thumb)}"` : ''}>
@@ -420,7 +395,7 @@ export function createBlenderCompareBoard({
               <div class="bc-card-meta">
                 <div class="bc-head">
                   <strong>${esc(o.label)}</strong>
-                  <span class="bc-badge ${o.blender ? 'staged' : o.action}">${o.blender ? 'BLENDER' : esc(o.action.toUpperCase())}</span>
+                  <span class="bc-badge ${o.blender ? 'staged' : o.action}">${o.blender ? 'SHIPPED' : esc(o.action.toUpperCase())}</span>
                 </div>
                 <span class="bc-mono">${esc(o.id)} · ${bodies.join('/')}</span>
                 <div class="bc-tags">
@@ -429,10 +404,10 @@ export function createBlenderCompareBoard({
                   ${o.blenderSupportsBags && o.kind === 'streetwear' ? `<span class="bc-badge body">ALL BAGS</span>` : ''}
                 </div>
                 <div class="bc-actions">
+                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="current">View Live 3D</button>
                   ${o.blender
-                    ? `<button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="blender">Blender 3D</button>
-                       <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="side-by-side">Compare 3D</button>`
-                    : `<button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="current">Current 3D</button>`}
+                    ? `<button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="side-by-side">Staging Compare</button>`
+                    : ''}
                 </div>
               </div>
             </div>
@@ -459,7 +434,7 @@ export function createBlenderCompareBoard({
 
     return `
       <div class="bc-subbar">
-        <span><strong>Phase 2 · Staff Uniforms (${allStaff.length})</strong> — Showing <strong>${list.length}</strong> · Staged: <strong>${stagedCount} / ${allStaff.length}</strong></span>
+        <span><strong>Phase 2 · Staff Uniforms (${allStaff.length})</strong> — Showing <strong>${list.length}</strong> · Shipped &amp; live: <strong>${stagedCount} / ${allStaff.length}</strong></span>
         <div class="bc-filters">
           <select id="bc-f-staff-city">
             <option value="all" ${filterStaffCity === 'all' ? 'selected' : ''}>City: All (12)</option>
@@ -491,11 +466,11 @@ export function createBlenderCompareBoard({
           const cutLabel = s.blender?.cut || '';
           const hatBadge = s.hasHat ? s.hat : 'No Hat';
           return `
-            <div class="bc-swap-row ${decCls}">
+            <div class="bc-staff-row ${decCls}">
               <div class="bc-col">
                 <div class="bc-head">
                   <strong>${esc(s.city)} · ${esc(s.roleLabel || s.role)}</strong>
-                  <span class="bc-badge ${hasBlender ? 'staged' : 'unbuilt'}">${hasBlender ? 'BLENDER STAGED' : (hasBlendSrc ? 'BLEND READY' : 'NOT BUILT YET')}</span>
+                  <span class="bc-badge ${hasBlender ? 'staged' : 'unbuilt'}">${hasBlender ? 'SHIPPED · BLENDER 5.3' : (hasBlendSrc ? 'BLEND READY' : 'NOT BUILT YET')}</span>
                 </div>
                 <div class="bc-tags">
                   <span class="bc-badge body">${esc(s.id)}</span>
@@ -504,20 +479,18 @@ export function createBlenderCompareBoard({
                 </div>
                 ${hasBlender && s.blender.triangles ? `<div class="bc-mono" style="margin-top:6px">${s.blender.triangles.toLocaleString()} tris · ${s.blender.vertices?.toLocaleString() ?? ''} verts</div>` : ''}
                 <div class="bc-actions" style="margin-top:8px">
+                  <button type="button" class="bc-btn btn-primary" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="woman" data-source="current">Woman 3D</button>
+                  <button type="button" class="bc-btn" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="man" data-source="current">Man 3D</button>
                   ${hasBlender ? `
-                    <button type="button" class="bc-btn btn-primary" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="woman" data-source="side-by-side">Side-by-Side 3D</button>
-                    <button type="button" class="bc-btn" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="woman" data-source="blender">Woman 3D</button>
-                    <button type="button" class="bc-btn" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="man" data-source="blender">Man 3D</button>
-                  ` : `
-                    <button type="button" class="bc-btn" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="woman" data-source="current">Current 3D</button>
-                  `}
+                    <button type="button" class="bc-btn" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="woman" data-source="side-by-side">Staging Compare</button>
+                  ` : ''}
                   ${hasBlendSrc ? `
                     <button type="button" class="bc-btn" data-export-kind="staff" data-export-id="${esc(s.id)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
                   ` : ''}
                 </div>
                 <div class="bc-dec-bar">
-                  <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="staff:${esc(s.id)}" data-dec-val="approve">✓ Approve</button>
-                  <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="staff:${esc(s.id)}" data-dec-val="keep">↺ Keep Current</button>
+                  <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="staff:${esc(s.id)}" data-dec-val="approve">✓ Approved</button>
+                  <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="staff:${esc(s.id)}" data-dec-val="keep">⚑ Needs Polish</button>
                 </div>
               </div>
 
@@ -534,66 +507,6 @@ export function createBlenderCompareBoard({
                   ? renderTurnaroundStrip(s.blender.renders, 'man', `Staff · ${s.id} (man)`)
                   : `<div class="bc-scaffold-hint"><code>npm run blender:export-staff -- --role ${esc(s.role)} --sidecar</code></div>`}
               </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `;
-  }
-
-  function renderUpgradesTab() {
-    const diags = catalog.diagnostics ?? [];
-    if (!diags.length) {
-      return `<div class="bc-subbar">No diagnostics reference dataset found.</div>`;
-    }
-    return `
-      <div class="bc-subbar">
-        <span><strong>Phase 3 · 4 Structural Model Upgrades</strong> — Current Procedural vs. <strong>Latest Blender 5.3</strong> vs. Target Reference (SeatedDrape v2, Decoupled Bags, Adult-Only Suits, Footwear Variety).</span>
-      </div>
-      <div class="bc-diag-grid">
-        ${diags.map(d => {
-          const hasBl = Boolean(d.blenderUrl);
-          const lbl = d.blenderLoad?.btnLabel || 'View Blender 3D';
-          const extraAttrs = [
-            d.blenderLoad?.actionId ? `data-action-id="${esc(d.blenderLoad.actionId)}"` : '',
-            typeof d.blenderLoad?.time === 'number' ? `data-action-time="${esc(d.blenderLoad.time)}"` : '',
-            d.blenderLoad?.bagId ? `data-bag-id="${esc(d.blenderLoad.bagId)}"` : '',
-          ].filter(Boolean).join(' ');
-          const loadBtn = d.blenderLoad
-            ? (d.blenderLoad.kind === 'hair'
-              ? `<button type="button" class="bc-btn btn-primary" data-load-hair="${esc(d.blenderLoad.code)}" data-body="${esc(d.blenderLoad.body)}" data-source="blender" ${extraAttrs}>${esc(lbl)}</button>`
-              : `<button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(d.blenderLoad.outfitId)}" data-body="${esc(d.blenderLoad.body)}" data-source="blender" ${extraAttrs}>${esc(lbl)}</button>`)
-            : '';
-          return `
-            <div class="bc-diag-card">
-              <div class="bc-head">
-                <h3>${esc(d.title)}</h3>
-                ${hasBl ? `<span class="bc-badge staged">BLENDER LATEST</span>` : ''}
-              </div>
-              <span class="bc-mono">${esc(d.file)}</span>
-              <div class="bc-diag-pair ${hasBl ? 'has-blender' : ''}">
-                ${d.beforeUrl ? `
-                  <div class="bc-diag-shot" data-zoom-title="${esc(d.beforeCap)}" data-zoom-url="${esc(d.beforeUrl)}">
-                    <img loading="lazy" src="${esc(d.beforeUrl)}" alt="${esc(d.beforeCap)}">
-                    <span>${esc(d.beforeCap)}</span>
-                  </div>
-                ` : ''}
-                ${hasBl ? `
-                  <div class="bc-diag-shot is-blender" data-zoom-title="${esc(d.blenderCap)}" data-zoom-url="${esc(d.blenderUrl)}">
-                    <img loading="lazy" src="${esc(d.blenderUrl)}" alt="${esc(d.blenderCap)}">
-                    <span>${esc(d.blenderCap)}</span>
-                  </div>
-                ` : ''}
-                ${d.afterUrl ? `
-                  <div class="bc-diag-shot" data-zoom-title="${esc(d.afterCap)}" data-zoom-url="${esc(d.afterUrl)}">
-                    <img loading="lazy" src="${esc(d.afterUrl)}" alt="${esc(d.afterCap)}">
-                    <span>${esc(d.afterCap)}</span>
-                  </div>
-                ` : ''}
-              </div>
-              <p class="bc-note"><strong>Problem:</strong> ${esc(d.problem)}</p>
-              <p class="bc-note"><strong>Blender / Target Fix:</strong> ${esc(d.fix)}</p>
-              ${loadBtn ? `<div class="bc-actions">${loadBtn}</div>` : ''}
             </div>
           `;
         }).join('')}
@@ -644,8 +557,8 @@ export function createBlenderCompareBoard({
                 <span class="bc-mono">${esc(item.outfitId)} · ${esc(item.body)}</span>
                 <p class="bc-note">${esc(item.style)}</p>
                 <div class="bc-actions">
-                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="blender" data-action-id="Sit" data-action-time="4" data-bag-id="purse-left">Sit 3D (4s)</button>
-                  <button type="button" class="bc-btn" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="blender" data-action-id="Walk">Walk 3D</button>
+                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="current" data-action-id="Sit" data-action-time="4" data-bag-id="purse-left">Sit 3D (4s)</button>
+                  <button type="button" class="bc-btn" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="current" data-action-id="Walk">Walk 3D</button>
                 </div>
               </div>
             </div>
@@ -673,11 +586,10 @@ export function createBlenderCompareBoard({
                   <span class="bc-badge staged">${esc(item.body)}</span>
                 </div>
                 <span class="bc-mono">${esc(item.outfitId)}</span>
-                <p class="bc-note"><strong>Before:</strong> ${esc(item.beforeStyle)}</p>
-                <p class="bc-note"><strong>After:</strong> ${esc(item.afterStyle)}</p>
+                <p class="bc-note"><strong>Silhouette:</strong> ${esc(item.afterStyle)}</p>
                 <div class="bc-actions">
-                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="blender">Blender 3D</button>
-                  <button type="button" class="bc-btn" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="side-by-side">Compare 3D</button>
+                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="current">View Live 3D</button>
+                  <button type="button" class="bc-btn" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="side-by-side">Staging Compare</button>
                 </div>
               </div>
             </div>
@@ -702,7 +614,7 @@ export function createBlenderCompareBoard({
                 <span class="bc-mono"><span class="bc-color-dot" style="background:${esc(item.bagColorHex)}"></span>${esc(item.bagLabel)} · ${esc(item.bagColorHex)}</span>
                 <p class="bc-note">${esc(item.note)}</p>
                 <div class="bc-actions">
-                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="blender" data-bag-id="${esc(item.bagId)}" data-action-id="Walk">Test Bag 3D</button>
+                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="current" data-bag-id="${esc(item.bagId)}" data-action-id="Walk">Test Bag 3D</button>
                 </div>
               </div>
             </div>
@@ -731,8 +643,8 @@ export function createBlenderCompareBoard({
                 </div>
                 <span class="bc-mono">${esc(item.outfitId)} · allowed: ${item.allowedBodies.join('/')} · excluded: ${item.excludedBodies.join('/')}</span>
                 <div class="bc-actions">
-                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="woman" data-source="blender">Woman 3D</button>
-                  <button type="button" class="bc-btn" data-load-outfit="${esc(item.outfitId)}" data-body="man" data-source="blender">Man 3D</button>
+                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="woman" data-source="current">Woman 3D</button>
+                  <button type="button" class="bc-btn" data-load-outfit="${esc(item.outfitId)}" data-body="man" data-source="current">Man 3D</button>
                 </div>
               </div>
             </div>
@@ -758,8 +670,7 @@ export function createBlenderCompareBoard({
     else if (activeTab === 'swaps') bodyHtml = renderOutfitSwapsTab();
     else if (activeTab === 'all35') bodyHtml = renderAll35Tab();
     else if (activeTab === 'staff') bodyHtml = renderStaffTab();
-    else if (activeTab === 'phase3') bodyHtml = renderPhase3Tab();
-    else bodyHtml = renderUpgradesTab();
+    else bodyHtml = renderPhase3Tab();
 
     const staffCount = (catalog.staff ?? []).length;
 
@@ -767,14 +678,13 @@ export function createBlenderCompareBoard({
       <div class="bc-toolbar">
         <div class="bc-tabs" role="tablist">
           <button type="button" class="bc-tab ${activeTab === 'hairs' ? 'active' : ''}" data-bc-tab="hairs">Phase 1 · Hairstyles (20)</button>
-          <button type="button" class="bc-tab ${activeTab === 'swaps' ? 'active' : ''}" data-bc-tab="swaps">Phase 2 · Outfit Swaps (${catalog.outfitSwaps.length})</button>
+          <button type="button" class="bc-tab ${activeTab === 'swaps' ? 'active' : ''}" data-bc-tab="swaps">Phase 2 · Layered Outfits (${catalog.outfitSwaps.length})</button>
           <button type="button" class="bc-tab ${activeTab === 'all35' ? 'active' : ''}" data-bc-tab="all35">All 35 Outfits</button>
           <button type="button" class="bc-tab ${activeTab === 'staff' ? 'active' : ''}" data-bc-tab="staff">Staff Uniforms (${staffCount})</button>
           <button type="button" class="bc-tab ${activeTab === 'phase3' ? 'active' : ''}" data-bc-tab="phase3">Phase 3 · Polish &amp; Upgrades</button>
-          <button type="button" class="bc-tab ${activeTab === 'upgrades' ? 'active' : ''}" data-bc-tab="upgrades">Model Upgrades (${catalog.diagnostics.length})</button>
         </div>
         <div class="bc-tools-right">
-          <span class="status-pill ${st.blender?.available && st.templatesReady ? 'ready' : 'batch'}">${esc(blenderText)} · ${st.stagedCounts.hairs}H / ${st.stagedCounts.outfits}O / ${st.stagedCounts.staff ?? 0}S staged</span>
+          <span class="status-pill ${st.blender?.available && st.templatesReady ? 'ready' : 'batch'}">Shipped · ${esc(blenderText)} · ${st.stagedCounts.hairs}H / ${st.stagedCounts.outfits}O / ${st.stagedCounts.staff ?? 0}S</span>
           <button type="button" id="bc-refresh" class="bc-btn">↻ Refresh</button>
           <button type="button" id="bc-export-decisions" class="bc-btn">⬇ Decisions JSON</button>
         </div>

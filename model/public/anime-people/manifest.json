@@ -3737,7 +3737,8 @@
       "code": "F01",
       "label": "F01  Silk curtains",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/woman/cut-00.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-00.mesh.bin",
+      "atlas": "textures/hairs/f01.png"
     },
     {
       "body": "woman",
@@ -3745,7 +3746,8 @@
       "code": "F01",
       "label": "F01  Silk curtains",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/woman/cut-00-hat.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-00-hat.mesh.bin",
+      "atlas": "textures/hairs/f01.png"
     },
     {
       "body": "woman",
@@ -3753,7 +3755,8 @@
       "code": "F02",
       "label": "F02  Tulip bob",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/woman/cut-01.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-01.mesh.bin",
+      "atlas": "textures/hairs/f02.png"
     },
     {
       "body": "woman",
@@ -3761,7 +3764,8 @@
       "code": "F02",
       "label": "F02  Tulip bob",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/woman/cut-01-hat.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-01-hat.mesh.bin",
+      "atlas": "textures/hairs/f02.png"
     },
     {
       "body": "woman",
@@ -3769,7 +3773,8 @@
       "code": "F03",
       "label": "F03  High cascade",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/woman/cut-02.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-02.mesh.bin",
+      "atlas": "textures/hairs/f03.png"
     },
     {
       "body": "woman",
@@ -3777,7 +3782,8 @@
       "code": "F03",
       "label": "F03  High cascade",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/woman/cut-02-hat.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-02-hat.mesh.bin",
+      "atlas": "textures/hairs/f03.png"
     },
     {
       "body": "woman",
@@ -3785,7 +3791,8 @@
       "code": "F04",
       "label": "F04  Flipped layers",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/woman/cut-03.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-03.mesh.bin",
+      "atlas": "textures/hairs/f04.png"
     },
     {
       "body": "woman",
@@ -3793,7 +3800,8 @@
       "code": "F04",
       "label": "F04  Flipped layers",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/woman/cut-03-hat.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-03-hat.mesh.bin",
+      "atlas": "textures/hairs/f04.png"
     },
     {
       "body": "woman",
@@ -3801,7 +3809,8 @@
       "code": "F05",
       "label": "F05  Twin ribbons",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/woman/cut-04.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-04.mesh.bin",
+      "atlas": "textures/hairs/f05.png"
     },
     {
       "body": "woman",
@@ -3809,7 +3818,8 @@
       "code": "F05",
       "label": "F05  Twin ribbons",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/woman/cut-04-hat.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-04-hat.mesh.bin",
+      "atlas": "textures/hairs/f05.png"
     },
     {
       "body": "woman",
@@ -3817,7 +3827,8 @@
       "code": "F06",
       "label": "F06  Side pixie",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/woman/cut-05.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-05.mesh.bin",
+      "atlas": "textures/hairs/f06.png"
     },
     {
       "body": "woman",
@@ -3825,7 +3836,8 @@
       "code": "F06",
       "label": "F06  Side pixie",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/woman/cut-05-hat.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-05-hat.mesh.bin",
+      "atlas": "textures/hairs/f06.png"
     },
     {
       "body": "woman",
@@ -3833,7 +3845,8 @@
       "code": "F07",
       "label": "F07  Low chignon",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/woman/cut-06.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-06.mesh.bin",
+      "atlas": "textures/hairs/f07.png"
     },
     {
       "body": "woman",
@@ -3841,7 +3854,8 @@
       "code": "F07",
       "label": "F07  Low chignon",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/woman/cut-06-hat.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-06-hat.mesh.bin",
+      "atlas": "textures/hairs/f07.png"
     },
     {
       "body": "woman",
@@ -3849,7 +3863,8 @@
       "code": "F08",
       "label": "F08  Princess fringe",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/woman/cut-07.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-07.mesh.bin",
+      "atlas": "textures/hairs/f08.png"
     },
     {
       "body": "woman",
@@ -3857,7 +3872,8 @@
       "code": "F08",
       "label": "F08  Princess fringe",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/woman/cut-07-hat.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-07-hat.mesh.bin",
+      "atlas": "textures/hairs/f08.png"
     },
     {
       "body": "woman",
@@ -3865,7 +3881,8 @@
       "code": "F09",
       "label": "F09  Double buns",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/woman/cut-08.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-08.mesh.bin",
+      "atlas": "textures/hairs/f09.png"
     },
     {
       "body": "woman",
@@ -3873,7 +3890,8 @@
       "code": "F09",
       "label": "F09  Double buns",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/woman/cut-08-hat.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-08-hat.mesh.bin",
+      "atlas": "textures/hairs/f09.png"
     },
     {
       "body": "woman",
@@ -3881,7 +3899,8 @@
       "code": "F10",
       "label": "F10  Side braid",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/woman/cut-09.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-09.mesh.bin",
+      "atlas": "textures/hairs/f10.png"
     },
     {
       "body": "woman",
@@ -3889,7 +3908,8 @@
       "code": "F10",
       "label": "F10  Side braid",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/woman/cut-09-hat.mesh.bin"
+      "mesh": "meshes/hairs/woman/cut-09-hat.mesh.bin",
+      "atlas": "textures/hairs/f10.png"
     },
     {
       "body": "man",
@@ -3897,7 +3917,8 @@
       "code": "M01",
       "label": "M01  Side part",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/man/cut-00.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-00.mesh.bin",
+      "atlas": "textures/hairs/m01.png"
     },
     {
       "body": "man",
@@ -3905,7 +3926,8 @@
       "code": "M01",
       "label": "M01  Side part",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/man/cut-00-hat.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-00-hat.mesh.bin",
+      "atlas": "textures/hairs/m01.png"
     },
     {
       "body": "man",
@@ -3913,7 +3935,8 @@
       "code": "M02",
       "label": "M02  Tousled crop",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/man/cut-01.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-01.mesh.bin",
+      "atlas": "textures/hairs/m02.png"
     },
     {
       "body": "man",
@@ -3921,7 +3944,8 @@
       "code": "M02",
       "label": "M02  Tousled crop",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/man/cut-01-hat.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-01-hat.mesh.bin",
+      "atlas": "textures/hairs/m02.png"
     },
     {
       "body": "man",
@@ -3929,7 +3953,8 @@
       "code": "M03",
       "label": "M03  Centre wings",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/man/cut-02.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-02.mesh.bin",
+      "atlas": "textures/hairs/m03.png"
     },
     {
       "body": "man",
@@ -3937,7 +3962,8 @@
       "code": "M03",
       "label": "M03  Centre wings",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/man/cut-02-hat.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-02-hat.mesh.bin",
+      "atlas": "textures/hairs/m03.png"
     },
     {
       "body": "man",
@@ -3945,7 +3971,8 @@
       "code": "M04",
       "label": "M04  Long sweep",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/man/cut-03.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-03.mesh.bin",
+      "atlas": "textures/hairs/m04.png"
     },
     {
       "body": "man",
@@ -3953,7 +3980,8 @@
       "code": "M04",
       "label": "M04  Long sweep",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/man/cut-03-hat.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-03-hat.mesh.bin",
+      "atlas": "textures/hairs/m04.png"
     },
     {
       "body": "man",
@@ -3961,7 +3989,8 @@
       "code": "M05",
       "label": "M05  Brush up",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/man/cut-04.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-04.mesh.bin",
+      "atlas": "textures/hairs/m05.png"
     },
     {
       "body": "man",
@@ -3969,7 +3998,8 @@
       "code": "M05",
       "label": "M05  Brush up",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/man/cut-04-hat.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-04-hat.mesh.bin",
+      "atlas": "textures/hairs/m05.png"
     },
     {
       "body": "man",
@@ -3977,7 +4007,8 @@
       "code": "M06",
       "label": "M06  Wolf cut",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/man/cut-05.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-05.mesh.bin",
+      "atlas": "textures/hairs/m06.png"
     },
     {
       "body": "man",
@@ -3985,7 +4016,8 @@
       "code": "M06",
       "label": "M06  Wolf cut",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/man/cut-05-hat.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-05-hat.mesh.bin",
+      "atlas": "textures/hairs/m06.png"
     },
     {
       "body": "man",
@@ -3993,7 +4025,8 @@
       "code": "M07",
       "label": "M07  Topknot",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/man/cut-06.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-06.mesh.bin",
+      "atlas": "textures/hairs/m07.png"
     },
     {
       "body": "man",
@@ -4001,7 +4034,8 @@
       "code": "M07",
       "label": "M07  Topknot",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/man/cut-06-hat.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-06-hat.mesh.bin",
+      "atlas": "textures/hairs/m07.png"
     },
     {
       "body": "man",
@@ -4009,7 +4043,8 @@
       "code": "M08",
       "label": "M08  Round crop",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/man/cut-07.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-07.mesh.bin",
+      "atlas": "textures/hairs/m08.png"
     },
     {
       "body": "man",
@@ -4017,7 +4052,8 @@
       "code": "M08",
       "label": "M08  Round crop",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/man/cut-07-hat.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-07-hat.mesh.bin",
+      "atlas": "textures/hairs/m08.png"
     },
     {
       "body": "man",
@@ -4025,7 +4061,8 @@
       "code": "M09",
       "label": "M09  Windswept",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/man/cut-08.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-08.mesh.bin",
+      "atlas": "textures/hairs/m09.png"
     },
     {
       "body": "man",
@@ -4033,7 +4070,8 @@
       "code": "M09",
       "label": "M09  Windswept",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/man/cut-08-hat.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-08-hat.mesh.bin",
+      "atlas": "textures/hairs/m09.png"
     },
     {
       "body": "man",
@@ -4041,7 +4079,8 @@
       "code": "M10",
       "label": "M10  Tied layers",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/man/cut-09.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-09.mesh.bin",
+      "atlas": "textures/hairs/m10.png"
     },
     {
       "body": "man",
@@ -4049,7 +4088,8 @@
       "code": "M10",
       "label": "M10  Tied layers",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/man/cut-09-hat.mesh.bin"
+      "mesh": "meshes/hairs/man/cut-09-hat.mesh.bin",
+      "atlas": "textures/hairs/m10.png"
     },
     {
       "body": "boy",
@@ -4057,7 +4097,8 @@
       "code": "M01",
       "label": "M01  Side part",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/boy/cut-00.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-00.mesh.bin",
+      "atlas": "textures/hairs/m01.png"
     },
     {
       "body": "boy",
@@ -4065,7 +4106,8 @@
       "code": "M01",
       "label": "M01  Side part",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/boy/cut-00-hat.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-00-hat.mesh.bin",
+      "atlas": "textures/hairs/m01.png"
     },
     {
       "body": "boy",
@@ -4073,7 +4115,8 @@
       "code": "M02",
       "label": "M02  Tousled crop",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/boy/cut-01.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-01.mesh.bin",
+      "atlas": "textures/hairs/m02.png"
     },
     {
       "body": "boy",
@@ -4081,7 +4124,8 @@
       "code": "M02",
       "label": "M02  Tousled crop",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/boy/cut-01-hat.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-01-hat.mesh.bin",
+      "atlas": "textures/hairs/m02.png"
     },
     {
       "body": "boy",
@@ -4089,7 +4133,8 @@
       "code": "M03",
       "label": "M03  Centre wings",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/boy/cut-02.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-02.mesh.bin",
+      "atlas": "textures/hairs/m03.png"
     },
     {
       "body": "boy",
@@ -4097,7 +4142,8 @@
       "code": "M03",
       "label": "M03  Centre wings",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/boy/cut-02-hat.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-02-hat.mesh.bin",
+      "atlas": "textures/hairs/m03.png"
     },
     {
       "body": "boy",
@@ -4105,7 +4151,8 @@
       "code": "M04",
       "label": "M04  Long sweep",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/boy/cut-03.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-03.mesh.bin",
+      "atlas": "textures/hairs/m04.png"
     },
     {
       "body": "boy",
@@ -4113,7 +4160,8 @@
       "code": "M04",
       "label": "M04  Long sweep",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/boy/cut-03-hat.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-03-hat.mesh.bin",
+      "atlas": "textures/hairs/m04.png"
     },
     {
       "body": "boy",
@@ -4121,7 +4169,8 @@
       "code": "M05",
       "label": "M05  Brush up",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/boy/cut-04.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-04.mesh.bin",
+      "atlas": "textures/hairs/m05.png"
     },
     {
       "body": "boy",
@@ -4129,7 +4178,8 @@
       "code": "M05",
       "label": "M05  Brush up",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/boy/cut-04-hat.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-04-hat.mesh.bin",
+      "atlas": "textures/hairs/m05.png"
     },
     {
       "body": "boy",
@@ -4137,7 +4187,8 @@
       "code": "M06",
       "label": "M06  Wolf cut",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/boy/cut-05.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-05.mesh.bin",
+      "atlas": "textures/hairs/m06.png"
     },
     {
       "body": "boy",
@@ -4145,7 +4196,8 @@
       "code": "M06",
       "label": "M06  Wolf cut",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/boy/cut-05-hat.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-05-hat.mesh.bin",
+      "atlas": "textures/hairs/m06.png"
     },
     {
       "body": "boy",
@@ -4153,7 +4205,8 @@
       "code": "M07",
       "label": "M07  Topknot",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/boy/cut-06.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-06.mesh.bin",
+      "atlas": "textures/hairs/m07.png"
     },
     {
       "body": "boy",
@@ -4161,7 +4214,8 @@
       "code": "M07",
       "label": "M07  Topknot",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/boy/cut-06-hat.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-06-hat.mesh.bin",
+      "atlas": "textures/hairs/m07.png"
     },
     {
       "body": "boy",
@@ -4169,7 +4223,8 @@
       "code": "M08",
       "label": "M08  Round crop",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/boy/cut-07.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-07.mesh.bin",
+      "atlas": "textures/hairs/m08.png"
     },
     {
       "body": "boy",
@@ -4177,7 +4232,8 @@
       "code": "M08",
       "label": "M08  Round crop",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/boy/cut-07-hat.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-07-hat.mesh.bin",
+      "atlas": "textures/hairs/m08.png"
     },
     {
       "body": "boy",
@@ -4185,7 +4241,8 @@
       "code": "M09",
       "label": "M09  Windswept",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/boy/cut-08.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-08.mesh.bin",
+      "atlas": "textures/hairs/m09.png"
     },
     {
       "body": "boy",
@@ -4193,7 +4250,8 @@
       "code": "M09",
       "label": "M09  Windswept",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/boy/cut-08-hat.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-08-hat.mesh.bin",
+      "atlas": "textures/hairs/m09.png"
     },
     {
       "body": "boy",
@@ -4201,7 +4259,8 @@
       "code": "M10",
       "label": "M10  Tied layers",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/boy/cut-09.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-09.mesh.bin",
+      "atlas": "textures/hairs/m10.png"
     },
     {
       "body": "boy",
@@ -4209,7 +4268,8 @@
       "code": "M10",
       "label": "M10  Tied layers",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/boy/cut-09-hat.mesh.bin"
+      "mesh": "meshes/hairs/boy/cut-09-hat.mesh.bin",
+      "atlas": "textures/hairs/m10.png"
     },
     {
       "body": "girl",
@@ -4217,7 +4277,8 @@
       "code": "F01",
       "label": "F01  Silk curtains",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/girl/cut-00.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-00.mesh.bin",
+      "atlas": "textures/hairs/f01.png"
     },
     {
       "body": "girl",
@@ -4225,7 +4286,8 @@
       "code": "F01",
       "label": "F01  Silk curtains",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/girl/cut-00-hat.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-00-hat.mesh.bin",
+      "atlas": "textures/hairs/f01.png"
     },
     {
       "body": "girl",
@@ -4233,7 +4295,8 @@
       "code": "F02",
       "label": "F02  Tulip bob",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/girl/cut-01.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-01.mesh.bin",
+      "atlas": "textures/hairs/f02.png"
     },
     {
       "body": "girl",
@@ -4241,7 +4304,8 @@
       "code": "F02",
       "label": "F02  Tulip bob",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/girl/cut-01-hat.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-01-hat.mesh.bin",
+      "atlas": "textures/hairs/f02.png"
     },
     {
       "body": "girl",
@@ -4249,7 +4313,8 @@
       "code": "F03",
       "label": "F03  High cascade",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/girl/cut-02.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-02.mesh.bin",
+      "atlas": "textures/hairs/f03.png"
     },
     {
       "body": "girl",
@@ -4257,7 +4322,8 @@
       "code": "F03",
       "label": "F03  High cascade",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/girl/cut-02-hat.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-02-hat.mesh.bin",
+      "atlas": "textures/hairs/f03.png"
     },
     {
       "body": "girl",
@@ -4265,7 +4331,8 @@
       "code": "F04",
       "label": "F04  Flipped layers",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/girl/cut-03.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-03.mesh.bin",
+      "atlas": "textures/hairs/f04.png"
     },
     {
       "body": "girl",
@@ -4273,7 +4340,8 @@
       "code": "F04",
       "label": "F04  Flipped layers",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/girl/cut-03-hat.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-03-hat.mesh.bin",
+      "atlas": "textures/hairs/f04.png"
     },
     {
       "body": "girl",
@@ -4281,7 +4349,8 @@
       "code": "F05",
       "label": "F05  Twin ribbons",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/girl/cut-04.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-04.mesh.bin",
+      "atlas": "textures/hairs/f05.png"
     },
     {
       "body": "girl",
@@ -4289,7 +4358,8 @@
       "code": "F05",
       "label": "F05  Twin ribbons",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/girl/cut-04-hat.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-04-hat.mesh.bin",
+      "atlas": "textures/hairs/f05.png"
     },
     {
       "body": "girl",
@@ -4297,7 +4367,8 @@
       "code": "F06",
       "label": "F06  Side pixie",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/girl/cut-05.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-05.mesh.bin",
+      "atlas": "textures/hairs/f06.png"
     },
     {
       "body": "girl",
@@ -4305,7 +4376,8 @@
       "code": "F06",
       "label": "F06  Side pixie",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/girl/cut-05-hat.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-05-hat.mesh.bin",
+      "atlas": "textures/hairs/f06.png"
     },
     {
       "body": "girl",
@@ -4313,7 +4385,8 @@
       "code": "F07",
       "label": "F07  Low chignon",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/girl/cut-06.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-06.mesh.bin",
+      "atlas": "textures/hairs/f07.png"
     },
     {
       "body": "girl",
@@ -4321,7 +4394,8 @@
       "code": "F07",
       "label": "F07  Low chignon",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/girl/cut-06-hat.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-06-hat.mesh.bin",
+      "atlas": "textures/hairs/f07.png"
     },
     {
       "body": "girl",
@@ -4329,7 +4403,8 @@
       "code": "F08",
       "label": "F08  Princess fringe",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/girl/cut-07.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-07.mesh.bin",
+      "atlas": "textures/hairs/f08.png"
     },
     {
       "body": "girl",
@@ -4337,7 +4412,8 @@
       "code": "F08",
       "label": "F08  Princess fringe",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/girl/cut-07-hat.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-07-hat.mesh.bin",
+      "atlas": "textures/hairs/f08.png"
     },
     {
       "body": "girl",
@@ -4345,7 +4421,8 @@
       "code": "F09",
       "label": "F09  Double buns",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/girl/cut-08.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-08.mesh.bin",
+      "atlas": "textures/hairs/f09.png"
     },
     {
       "body": "girl",
@@ -4353,7 +4430,8 @@
       "code": "F09",
       "label": "F09  Double buns",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/girl/cut-08-hat.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-08-hat.mesh.bin",
+      "atlas": "textures/hairs/f09.png"
     },
     {
       "body": "girl",
@@ -4361,7 +4439,8 @@
       "code": "F10",
       "label": "F10  Side braid",
       "hatCompressed": false,
-      "mesh": "meshes/hairs/girl/cut-09.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-09.mesh.bin",
+      "atlas": "textures/hairs/f10.png"
     },
     {
       "body": "girl",
@@ -4369,7 +4448,8 @@
       "code": "F10",
       "label": "F10  Side braid",
       "hatCompressed": true,
-      "mesh": "meshes/hairs/girl/cut-09-hat.mesh.bin"
+      "mesh": "meshes/hairs/girl/cut-09-hat.mesh.bin",
+      "atlas": "textures/hairs/f10.png"
     }
   ],
   "bagMeshes": [
@@ -4615,8 +4695,8 @@
       "flared": false,
       "eligible": {
         "woman": true,
-        "man": false,
-        "boy": false,
+        "man": true,
+        "boy": true,
         "girl": true
       }
     },
@@ -4629,10 +4709,10 @@
       "hasHat": false,
       "flared": false,
       "eligible": {
-        "woman": false,
+        "woman": true,
         "man": true,
         "boy": true,
-        "girl": false
+        "girl": true
       }
     },
     {
@@ -4646,8 +4726,8 @@
       "eligible": {
         "woman": true,
         "man": true,
-        "boy": true,
-        "girl": true
+        "boy": false,
+        "girl": false
       }
     },
     {
@@ -4661,8 +4741,8 @@
       "eligible": {
         "woman": true,
         "man": true,
-        "boy": true,
-        "girl": true
+        "boy": false,
+        "girl": false
       }
     },
     {
@@ -4676,8 +4756,8 @@
       "eligible": {
         "woman": true,
         "man": true,
-        "boy": true,
-        "girl": true
+        "boy": false,
+        "girl": false
       }
     },
     {
@@ -4792,7 +4872,7 @@
       "supportsBags": true,
       "bagColorHex": "#a98559",
       "hasHat": false,
-      "flared": false,
+      "flared": true,
       "eligible": {
         "woman": true,
         "man": true,
@@ -4807,7 +4887,7 @@
       "supportsBags": true,
       "bagColorHex": "#755f49",
       "hasHat": false,
-      "flared": false,
+      "flared": true,
       "eligible": {
         "woman": true,
         "man": true,
@@ -4852,7 +4932,7 @@
       "supportsBags": true,
       "bagColorHex": "#655044",
       "hasHat": false,
-      "flared": false,
+      "flared": true,
       "eligible": {
         "woman": true,
         "man": true,
@@ -4882,7 +4962,7 @@
       "supportsBags": true,
       "bagColorHex": "#776049",
       "hasHat": false,
-      "flared": false,
+      "flared": true,
       "eligible": {
         "woman": true,
         "man": true,
@@ -4914,10 +4994,10 @@
       "hasHat": false,
       "flared": false,
       "eligible": {
-        "woman": false,
+        "woman": true,
         "man": true,
         "boy": true,
-        "girl": false
+        "girl": true
       }
     },
     {
@@ -4954,8 +5034,8 @@
       "id": "street-trench",
       "label": "Trench & jeans",
       "kind": "streetwear",
-      "supportsBags": false,
-      "bagColorHex": "#ffffff",
+      "supportsBags": true,
+      "bagColorHex": "#5c4334",
       "hasHat": false,
       "flared": true,
       "eligible": {
@@ -4969,8 +5049,8 @@
       "id": "street-suit",
       "label": "Business suit",
       "kind": "streetwear",
-      "supportsBags": false,
-      "bagColorHex": "#ffffff",
+      "supportsBags": true,
+      "bagColorHex": "#3b3c42",
       "hasHat": false,
       "flared": false,
       "eligible": {
@@ -4984,8 +5064,8 @@
       "id": "street-field",
       "label": "Field parka",
       "kind": "streetwear",
-      "supportsBags": false,
-      "bagColorHex": "#ffffff",
+      "supportsBags": true,
+      "bagColorHex": "#6b5842",
       "hasHat": false,
       "flared": false,
       "eligible": {
@@ -4999,8 +5079,8 @@
       "id": "street-cardigan",
       "label": "Cardigan & pleats",
       "kind": "streetwear",
-      "supportsBags": false,
-      "bagColorHex": "#ffffff",
+      "supportsBags": true,
+      "bagColorHex": "#7a5540",
       "hasHat": false,
       "flared": true,
       "eligible": {
@@ -5014,8 +5094,8 @@
       "id": "street-denim",
       "label": "Denim & hood",
       "kind": "streetwear",
-      "supportsBags": false,
-      "bagColorHex": "#ffffff",
+      "supportsBags": true,
+      "bagColorHex": "#3d4a5e",
       "hasHat": false,
       "flared": false,
       "eligible": {
@@ -5029,8 +5109,8 @@
       "id": "street-vest",
       "label": "Puffer vest",
       "kind": "streetwear",
-      "supportsBags": false,
-      "bagColorHex": "#ffffff",
+      "supportsBags": true,
+      "bagColorHex": "#4c4743",
       "hasHat": false,
       "flared": false,
       "eligible": {
@@ -5044,14 +5124,14 @@
       "id": "street-rain",
       "label": "Raincoat & wellies",
       "kind": "streetwear",
-      "supportsBags": false,
-      "bagColorHex": "#ffffff",
+      "supportsBags": true,
+      "bagColorHex": "#7c4f38",
       "hasHat": false,
       "flared": true,
       "eligible": {
         "woman": true,
-        "man": false,
-        "boy": false,
+        "man": true,
+        "boy": true,
         "girl": true
       }
     },
@@ -5059,8 +5139,8 @@
       "id": "street-breton",
       "label": "Breton stripes",
       "kind": "streetwear",
-      "supportsBags": false,
-      "bagColorHex": "#ffffff",
+      "supportsBags": true,
+      "bagColorHex": "#354861",
       "hasHat": false,
       "flared": false,
       "eligible": {
@@ -5074,8 +5154,8 @@
       "id": "street-hoodie",
       "label": "Hoodie & cargos",
       "kind": "streetwear",
-      "supportsBags": false,
-      "bagColorHex": "#ffffff",
+      "supportsBags": true,
+      "bagColorHex": "#5a4d54",
       "hasHat": false,
       "flared": false,
       "eligible": {
@@ -5089,8 +5169,8 @@
       "id": "street-bomber",
       "label": "Quilted bomber",
       "kind": "streetwear",
-      "supportsBags": false,
-      "bagColorHex": "#ffffff",
+      "supportsBags": true,
+      "bagColorHex": "#3c4452",
       "hasHat": true,
       "flared": false,
       "eligible": {
@@ -5119,6 +5199,12 @@
       "outfitId": "trail",
       "mesh": "meshes/outfits/woman/trail.mesh.bin",
       "atlas": "textures/outfits/woman/trail.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "beach",
+      "mesh": "meshes/outfits/woman/beach.mesh.bin",
+      "atlas": "textures/outfits/woman/beach.png"
     },
     {
       "body": "woman",
@@ -5212,6 +5298,12 @@
     },
     {
       "body": "woman",
+      "outfitId": "slate-suit",
+      "mesh": "meshes/outfits/woman/slate-suit.mesh.bin",
+      "atlas": "textures/outfits/woman/slate-suit.png"
+    },
+    {
+      "body": "woman",
       "outfitId": "blue-navy-skirt",
       "mesh": "meshes/outfits/woman/blue-navy-skirt.mesh.bin",
       "atlas": "textures/outfits/woman/blue-navy-skirt.png"
@@ -5293,6 +5385,12 @@
       "outfitId": "stripe",
       "mesh": "meshes/outfits/man/stripe.mesh.bin",
       "atlas": "textures/outfits/man/stripe.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "trail",
+      "mesh": "meshes/outfits/man/trail.mesh.bin",
+      "atlas": "textures/outfits/man/trail.png"
     },
     {
       "body": "man",
@@ -5434,6 +5532,12 @@
     },
     {
       "body": "man",
+      "outfitId": "street-rain",
+      "mesh": "meshes/outfits/man/street-rain.mesh.bin",
+      "atlas": "textures/outfits/man/street-rain.png"
+    },
+    {
+      "body": "man",
       "outfitId": "street-breton",
       "mesh": "meshes/outfits/man/street-breton.mesh.bin",
       "atlas": "textures/outfits/man/street-breton.png"
@@ -5458,27 +5562,15 @@
     },
     {
       "body": "boy",
+      "outfitId": "trail",
+      "mesh": "meshes/outfits/boy/trail.mesh.bin",
+      "atlas": "textures/outfits/boy/trail.png"
+    },
+    {
+      "body": "boy",
       "outfitId": "beach",
       "mesh": "meshes/outfits/boy/beach.mesh.bin",
       "atlas": "textures/outfits/boy/beach.png"
-    },
-    {
-      "body": "boy",
-      "outfitId": "navy-suit",
-      "mesh": "meshes/outfits/boy/navy-suit.mesh.bin",
-      "atlas": "textures/outfits/boy/navy-suit.png"
-    },
-    {
-      "body": "boy",
-      "outfitId": "charcoal-suit",
-      "mesh": "meshes/outfits/boy/charcoal-suit.mesh.bin",
-      "atlas": "textures/outfits/boy/charcoal-suit.png"
-    },
-    {
-      "body": "boy",
-      "outfitId": "beige-blazer",
-      "mesh": "meshes/outfits/boy/beige-blazer.mesh.bin",
-      "atlas": "textures/outfits/boy/beige-blazer.png"
     },
     {
       "body": "boy",
@@ -5584,6 +5676,12 @@
     },
     {
       "body": "boy",
+      "outfitId": "street-rain",
+      "mesh": "meshes/outfits/boy/street-rain.mesh.bin",
+      "atlas": "textures/outfits/boy/street-rain.png"
+    },
+    {
+      "body": "boy",
       "outfitId": "street-breton",
       "mesh": "meshes/outfits/boy/street-breton.mesh.bin",
       "atlas": "textures/outfits/boy/street-breton.png"
@@ -5614,21 +5712,9 @@
     },
     {
       "body": "girl",
-      "outfitId": "navy-suit",
-      "mesh": "meshes/outfits/girl/navy-suit.mesh.bin",
-      "atlas": "textures/outfits/girl/navy-suit.png"
-    },
-    {
-      "body": "girl",
-      "outfitId": "charcoal-suit",
-      "mesh": "meshes/outfits/girl/charcoal-suit.mesh.bin",
-      "atlas": "textures/outfits/girl/charcoal-suit.png"
-    },
-    {
-      "body": "girl",
-      "outfitId": "beige-blazer",
-      "mesh": "meshes/outfits/girl/beige-blazer.mesh.bin",
-      "atlas": "textures/outfits/girl/beige-blazer.png"
+      "outfitId": "beach",
+      "mesh": "meshes/outfits/girl/beach.mesh.bin",
+      "atlas": "textures/outfits/girl/beach.png"
     },
     {
       "body": "girl",
@@ -5701,6 +5787,12 @@
       "outfitId": "olive-charcoal",
       "mesh": "meshes/outfits/girl/olive-charcoal.mesh.bin",
       "atlas": "textures/outfits/girl/olive-charcoal.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "slate-suit",
+      "mesh": "meshes/outfits/girl/slate-suit.mesh.bin",
+      "atlas": "textures/outfits/girl/slate-suit.png"
     },
     {
       "body": "girl",
@@ -5855,7 +5947,13 @@
     "meshes/staff/staff-88.mesh.bin",
     "meshes/staff/staff-89.mesh.bin",
     "meshes/staff/staff-90.mesh.bin",
-    "meshes/staff/staff-91.mesh.bin"
+    "meshes/staff/staff-91.mesh.bin",
+    "meshes/staff/staff-92.mesh.bin",
+    "meshes/staff/staff-93.mesh.bin",
+    "meshes/staff/staff-94.mesh.bin",
+    "meshes/staff/staff-95.mesh.bin",
+    "meshes/staff/staff-96.mesh.bin",
+    "meshes/staff/staff-97.mesh.bin"
   ],
   "staffCities": {
     "guangzhou": {
@@ -6279,11 +6377,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 46,
+          "meshIndex": 54,
           "atlas": "textures/staff/chengdu/cleaner-woman.png"
         },
         "man": {
-          "meshIndex": 47,
+          "meshIndex": 55,
           "atlas": "textures/staff/chengdu/cleaner-man.png"
         }
       }
@@ -6293,11 +6391,11 @@
         "hasHat": true,
         "hat": "Peaked",
         "woman": {
-          "meshIndex": 26,
+          "meshIndex": 56,
           "atlas": "textures/staff/chongqing/security-woman.png"
         },
         "man": {
-          "meshIndex": 27,
+          "meshIndex": 57,
           "atlas": "textures/staff/chongqing/security-man.png"
         }
       },
@@ -6305,11 +6403,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 54,
+          "meshIndex": 58,
           "atlas": "textures/staff/chongqing/ticketing-woman.png"
         },
         "man": {
-          "meshIndex": 55,
+          "meshIndex": 59,
           "atlas": "textures/staff/chongqing/ticketing-man.png"
         }
       },
@@ -6317,11 +6415,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 56,
+          "meshIndex": 60,
           "atlas": "textures/staff/chongqing/driver-woman.png"
         },
         "man": {
-          "meshIndex": 57,
+          "meshIndex": 61,
           "atlas": "textures/staff/chongqing/driver-man.png"
         }
       },
@@ -6391,11 +6489,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 58,
+          "meshIndex": 62,
           "atlas": "textures/staff/wuhan/ticketing-woman.png"
         },
         "man": {
-          "meshIndex": 59,
+          "meshIndex": 63,
           "atlas": "textures/staff/wuhan/ticketing-man.png"
         }
       },
@@ -6415,11 +6513,11 @@
         "hasHat": true,
         "hat": "Cap",
         "woman": {
-          "meshIndex": 60,
+          "meshIndex": 64,
           "atlas": "textures/staff/wuhan/store-woman.png"
         },
         "man": {
-          "meshIndex": 61,
+          "meshIndex": 65,
           "atlas": "textures/staff/wuhan/store-man.png"
         }
       },
@@ -6427,11 +6525,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 62,
+          "meshIndex": 66,
           "atlas": "textures/staff/wuhan/office-woman.png"
         },
         "man": {
-          "meshIndex": 63,
+          "meshIndex": 67,
           "atlas": "textures/staff/wuhan/office-man.png"
         }
       },
@@ -6439,11 +6537,11 @@
         "hasHat": true,
         "hat": "HardHat",
         "woman": {
-          "meshIndex": 64,
+          "meshIndex": 68,
           "atlas": "textures/staff/wuhan/mechanic-woman.png"
         },
         "man": {
-          "meshIndex": 65,
+          "meshIndex": 69,
           "atlas": "textures/staff/wuhan/mechanic-man.png"
         }
       },
@@ -6465,11 +6563,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 66,
+          "meshIndex": 70,
           "atlas": "textures/staff/nanjing/security-woman.png"
         },
         "man": {
-          "meshIndex": 67,
+          "meshIndex": 71,
           "atlas": "textures/staff/nanjing/security-man.png"
         }
       },
@@ -6489,11 +6587,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 56,
+          "meshIndex": 60,
           "atlas": "textures/staff/nanjing/driver-woman.png"
         },
         "man": {
-          "meshIndex": 57,
+          "meshIndex": 61,
           "atlas": "textures/staff/nanjing/driver-man.png"
         }
       },
@@ -6501,11 +6599,11 @@
         "hasHat": true,
         "hat": "Cap",
         "woman": {
-          "meshIndex": 68,
+          "meshIndex": 72,
           "atlas": "textures/staff/nanjing/store-woman.png"
         },
         "man": {
-          "meshIndex": 69,
+          "meshIndex": 73,
           "atlas": "textures/staff/nanjing/store-man.png"
         }
       },
@@ -6537,11 +6635,11 @@
         "hasHat": true,
         "hat": "Cap",
         "woman": {
-          "meshIndex": 70,
+          "meshIndex": 74,
           "atlas": "textures/staff/nanjing/cleaner-woman.png"
         },
         "man": {
-          "meshIndex": 71,
+          "meshIndex": 75,
           "atlas": "textures/staff/nanjing/cleaner-man.png"
         }
       }
@@ -6551,11 +6649,11 @@
         "hasHat": true,
         "hat": "Peaked",
         "woman": {
-          "meshIndex": 72,
+          "meshIndex": 76,
           "atlas": "textures/staff/tianjin/security-woman.png"
         },
         "man": {
-          "meshIndex": 73,
+          "meshIndex": 77,
           "atlas": "textures/staff/tianjin/security-man.png"
         }
       },
@@ -6563,11 +6661,11 @@
         "hasHat": true,
         "hat": "Peaked",
         "woman": {
-          "meshIndex": 74,
+          "meshIndex": 78,
           "atlas": "textures/staff/tianjin/ticketing-woman.png"
         },
         "man": {
-          "meshIndex": 75,
+          "meshIndex": 79,
           "atlas": "textures/staff/tianjin/ticketing-man.png"
         }
       },
@@ -6575,11 +6673,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 56,
+          "meshIndex": 80,
           "atlas": "textures/staff/tianjin/driver-woman.png"
         },
         "man": {
-          "meshIndex": 57,
+          "meshIndex": 81,
           "atlas": "textures/staff/tianjin/driver-man.png"
         }
       },
@@ -6599,11 +6697,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 76,
+          "meshIndex": 82,
           "atlas": "textures/staff/tianjin/office-woman.png"
         },
         "man": {
-          "meshIndex": 77,
+          "meshIndex": 83,
           "atlas": "textures/staff/tianjin/office-man.png"
         }
       },
@@ -6623,11 +6721,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 46,
+          "meshIndex": 54,
           "atlas": "textures/staff/tianjin/cleaner-woman.png"
         },
         "man": {
-          "meshIndex": 47,
+          "meshIndex": 55,
           "atlas": "textures/staff/tianjin/cleaner-man.png"
         }
       }
@@ -6649,11 +6747,11 @@
         "hasHat": true,
         "hat": "Peaked",
         "woman": {
-          "meshIndex": 78,
+          "meshIndex": 84,
           "atlas": "textures/staff/hangzhou/ticketing-woman.png"
         },
         "man": {
-          "meshIndex": 79,
+          "meshIndex": 85,
           "atlas": "textures/staff/hangzhou/ticketing-man.png"
         }
       },
@@ -6673,11 +6771,11 @@
         "hasHat": true,
         "hat": "Cap",
         "woman": {
-          "meshIndex": 68,
+          "meshIndex": 72,
           "atlas": "textures/staff/hangzhou/store-woman.png"
         },
         "man": {
-          "meshIndex": 69,
+          "meshIndex": 73,
           "atlas": "textures/staff/hangzhou/store-man.png"
         }
       },
@@ -6685,11 +6783,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 80,
+          "meshIndex": 86,
           "atlas": "textures/staff/hangzhou/office-woman.png"
         },
         "man": {
-          "meshIndex": 81,
+          "meshIndex": 87,
           "atlas": "textures/staff/hangzhou/office-man.png"
         }
       },
@@ -6709,11 +6807,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 82,
+          "meshIndex": 88,
           "atlas": "textures/staff/hangzhou/cleaner-woman.png"
         },
         "man": {
-          "meshIndex": 83,
+          "meshIndex": 89,
           "atlas": "textures/staff/hangzhou/cleaner-man.png"
         }
       }
@@ -6771,11 +6869,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 84,
+          "meshIndex": 90,
           "atlas": "textures/staff/xian/office-woman.png"
         },
         "man": {
-          "meshIndex": 85,
+          "meshIndex": 91,
           "atlas": "textures/staff/xian/office-man.png"
         }
       },
@@ -6783,11 +6881,11 @@
         "hasHat": true,
         "hat": "Cap",
         "woman": {
-          "meshIndex": 86,
+          "meshIndex": 92,
           "atlas": "textures/staff/xian/mechanic-woman.png"
         },
         "man": {
-          "meshIndex": 87,
+          "meshIndex": 93,
           "atlas": "textures/staff/xian/mechanic-man.png"
         }
       },
@@ -6809,11 +6907,11 @@
         "hasHat": true,
         "hat": "Peaked",
         "woman": {
-          "meshIndex": 88,
+          "meshIndex": 94,
           "atlas": "textures/staff/zhengzhou/security-woman.png"
         },
         "man": {
-          "meshIndex": 89,
+          "meshIndex": 95,
           "atlas": "textures/staff/zhengzhou/security-man.png"
         }
       },
@@ -6821,11 +6919,11 @@
         "hasHat": true,
         "hat": "Peaked",
         "woman": {
-          "meshIndex": 74,
+          "meshIndex": 78,
           "atlas": "textures/staff/zhengzhou/ticketing-woman.png"
         },
         "man": {
-          "meshIndex": 75,
+          "meshIndex": 79,
           "atlas": "textures/staff/zhengzhou/ticketing-man.png"
         }
       },
@@ -6833,11 +6931,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 56,
+          "meshIndex": 60,
           "atlas": "textures/staff/zhengzhou/driver-woman.png"
         },
         "man": {
-          "meshIndex": 57,
+          "meshIndex": 61,
           "atlas": "textures/staff/zhengzhou/driver-man.png"
         }
       },
@@ -6857,11 +6955,11 @@
         "hasHat": false,
         "hat": "None",
         "woman": {
-          "meshIndex": 90,
+          "meshIndex": 96,
           "atlas": "textures/staff/zhengzhou/office-woman.png"
         },
         "man": {
-          "meshIndex": 91,
+          "meshIndex": 97,
           "atlas": "textures/staff/zhengzhou/office-man.png"
         }
       },

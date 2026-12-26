@@ -11,6 +11,7 @@ namespace Metro.App.Views {
         readonly Transform[] b;
         readonly Hand left, right;
         readonly float ankle, hipHeight;
+        readonly Vector3 satchelRestLocal;
         public float StrideScale { get; }
 
         public AnimeContactRig(Transform root, Transform[] bones) {
@@ -19,6 +20,7 @@ namespace Metro.App.Views {
             hips = b[0];
             hipHeight = hips.localPosition.y;
             ankle = Local(b[7]).y;
+            satchelRestLocal = b.Length > 19 && b[19] != null ? b[19].localPosition : Vector3.zero;
             StrideScale = hipHeight * 699f / (412f * 1.70f);
             left = new Hand(this, -1, 11, AnimePeopleCatalogue.ClipBoneCount);
             right = new Hand(this, 1, 15, AnimePeopleCatalogue.ClipBoneCount + 14);
@@ -158,6 +160,42 @@ namespace Metro.App.Views {
                 carry.rotation = keep;
             }
 
+            public void RestOutsideSideBag(bool isShoulder, float scale, float hipY) {
+                // Keep the bag-side arm calmly outside crossbody/shoulder bags with minimal sway,
+                // resting the forearm and relaxed hand lightly against the outer face of the bag.
+                var sh = rig.Local(arm);
+                var curWrist = rig.Local(wrist);
+                float baseX = Abs(sh.x);
+                float outX = baseX + (isShoulder ? 0.088f : 0.076f) * scale;
+                float bagZ = (isShoulder ? -0.044f : -0.068f) * scale;
+                float calmZ = Lerp(bagZ, curWrist.z, 0.22f);
+                float targetY = hipY - (isShoulder ? 0.145f : 0.135f) * scale;
+                var target = new Vector3(side * outX, targetY, calmZ);
+                var pole = new Vector3(side * 0.45f, -0.82f, -0.38f);
+                var keepCarry = carry.rotation;
+                rig.Solve(arm, fore, wrist, target, pole, 1f);
+                var dir = Vector3.Lerp((rig.Local(wrist) - rig.Local(fore)).normalized, Vector3.down, 0.35f).normalized;
+                wrist.rotation = rig.root.rotation * Orient(dir, new Vector3(side * 0.28f, 0f, -1f));
+                carry.rotation = keepCarry;
+            }
+
+            public void PlaceSeatedHandheldBag(bool isPurse, float scale, float benchTopY, float seatBlend) {
+                // Place handheld handbag/purse cleanly beside the outer thigh/skirt resting ON TOP OF
+                // the bench slats via relaxed-elbow 2-bone arm IK while keeping the curled grip locked.
+                float bagBodyH = (isPurse ? 0.145f : 0.195f) * scale;
+                float handleRise = (isPurse ? 0.055f : 0.072f) * scale;
+                float outX = (isPurse ? 0.215f : 0.232f) * scale;
+                float targetY = benchTopY + 0.004f + bagBodyH + handleRise;
+                float targetZ = 0.055f * scale;
+                var target = new Vector3(side * outX, targetY, targetZ);
+                var pole = new Vector3(side * 0.22f, -0.78f, -0.58f);
+                rig.Solve(arm, fore, wrist, target, pole, seatBlend);
+                var wristGoal = rig.root.rotation * Orient(Vector3.down, new Vector3(side * 0.16f, 0f, -1f));
+                wrist.rotation = Quaternion.Slerp(wrist.rotation, wristGoal, seatBlend);
+                var carryGoal = rig.root.rotation * Quaternion.Euler(0f, 0f, -side * 8f * seatBlend);
+                carry.rotation = Quaternion.Slerp(carry.rotation, carryGoal, seatBlend);
+            }
+
             Vector3 Pad(int digit) {
                 int end = start + 4 + digit * 3;
                 return wrist.InverseTransformPoint(b[end].TransformPoint(digit == 0 ? tip : b[end].localPosition * .8f));
@@ -216,11 +254,12 @@ namespace Metro.App.Views {
                     var railPad = handFwd * palmAlong - railNorm * (.018f * handScale);
                     var railGoal = palmTarget - railPad;
 
-                    // Keep the elbow naturally down-and-back between shoulder and rail on descent, clear of glass uphill.
+                    // Keep the elbow naturally down-and-back between shoulder and rail on descent, clear of glass uphill,
+                    // lifting slightly on short children so the forearm flows cleanly into descending handrails.
                     float above = Clamp01((railGoal.y - sh.y + .04f) / .12f);
                     float downBias = InverseLerp(.05f, -.25f, railDir.y);
                     float poleX = (Lerp(-.20f, -.78f, upFrac) - .25f * above * downBias) * side;
-                    float poleY = Lerp(-.75f, -1.00f, upFrac);
+                    float poleY = Lerp(child ? -.35f : -.75f, -1.00f, upFrac);
                     float poleZ = Lerp(-1.00f, -.50f, upFrac);
                     var railPole = new Vector3(poleX, poleY, poleZ);
                     var keepRailCarry = carry.rotation;
@@ -306,8 +345,24 @@ namespace Metro.App.Views {
         public void Apply(in AnimeContact contact, bool neutral, string bag = null) {
             if (payment && (contact.Amount <= 0 || contact.Mode is not (AnimeContact.Kind.Reader or AnimeContact.Kind.Phone)))
                 payment.gameObject.SetActive(false);
+            if (b.Length > 19 && b[19] != null) b[19].localPosition = satchelRestLocal;
             left.Relax(neutral, bag is "handbag-left" or "purse-left");
             right.Relax(neutral, bag is "handbag-right" or "purse-right");
+
+            // Walking / Idle outside-of-bag carry for crossbody & shoulder bags (yields to live IK on that arm).
+            if (neutral && !string.IsNullOrEmpty(bag)) {
+                bool isLeftSide = bag is "crossbody-left" or "shoulder-left";
+                bool isRightSide = bag is "crossbody-right" or "shoulder-right";
+                if (isLeftSide || isRightSide) {
+                    int bagSide = isLeftSide ? -1 : 1;
+                    bool busy = contact.Amount > 1e-4f && contact.Mode != AnimeContact.Kind.Stairs && contact.Side == bagSide;
+                    if (!busy) {
+                        bool isShoulder = bag.StartsWith("shoulder-", System.StringComparison.Ordinal);
+                        (isLeftSide ? left : right).RestOutsideSideBag(isShoulder, hipHeight / 0.972f, hipHeight);
+                    }
+                }
+            }
+
             if (contact.Mode == AnimeContact.Kind.Stairs) {
                 Stairs(contact);
                 return;
@@ -319,6 +374,39 @@ namespace Metro.App.Views {
                 ? root.localToWorldMatrix.transpose.MultiplyVector(contact.Direction)
                 : root.InverseTransformVector(contact.Direction);
             hand.Reach(root.InverseTransformPoint(contact.Target), axis.normalized, contact.Amount, contact.Mode);
+        }
+
+        public void ApplySeatedBag(string bag, string clipName) {
+            if (string.IsNullOrEmpty(clipName) || string.IsNullOrEmpty(bag) || bag == "none") return;
+            bool isSit = clipName.StartsWith("Sit", System.StringComparison.Ordinal);
+            bool isToilet = clipName.StartsWith("Toilet", System.StringComparison.Ordinal);
+            if (!isSit && !isToilet) return;
+            var axis = b[5].localRotation * b[6].localPosition + b[8].localRotation * b[9].localPosition;
+            float thighPitch = Clamp01(Atan2(axis.z, -axis.y) * (2f / PI));
+            float seatBlend = SmoothStep(0f, 1f, InverseLerp(0.28f, 0.92f, thighPitch));
+            if (seatBlend <= 1e-4f) return;
+
+            float scale = hipHeight / 0.972f;
+            float benchTopY = isToilet ? 0.432f : 0.492f;
+            if (bag is "crossbody-left" or "crossbody-right" or "shoulder-left" or "shoulder-right") {
+                if (b.Length > 19 && b[19] != null) {
+                    int side = bag.EndsWith("-left", System.StringComparison.Ordinal) ? -1 : 1;
+                    bool isShoulder = bag.StartsWith("shoulder-", System.StringComparison.Ordinal);
+                    float leanDeg = (isShoulder ? 41f : 32f) * seatBlend;
+                    // Pivot Satchel so the top leans inward toward the torso while the bottom rests flush on the bench slats.
+                    b[19].localRotation = Quaternion.Slerp(b[19].localRotation, Quaternion.Euler(0f, 0f, side * leanDeg), seatBlend);
+                    float liftY = (isShoulder ? 0.088f : 0.068f) * scale * seatBlend;
+                    float outX = side * (isShoulder ? 0.048f : 0.036f) * scale * seatBlend;
+                    float fwdZ = 0.025f * scale * seatBlend;
+                    b[19].localPosition = satchelRestLocal + new Vector3(outX, liftY, fwdZ);
+                }
+                return;
+            }
+            if (bag is "handbag-left" or "handbag-right" or "purse-left" or "purse-right") {
+                bool isLeft = bag.EndsWith("-left", System.StringComparison.Ordinal);
+                bool isPurse = bag.StartsWith("purse-", System.StringComparison.Ordinal);
+                (isLeft ? left : right).PlaceSeatedHandheldBag(isPurse, scale, benchTopY, seatBlend);
+            }
         }
 
         public static float StairWalkTime(in AnimeContact c, float clipLength) {
@@ -411,6 +499,22 @@ namespace Metro.App.Views {
                 var footGoal = root.rotation * Quaternion.AngleAxis(g.pitchRad * Rad2Deg, Vector3.right);
                 b[h + 2].rotation = Quaternion.Slerp(b[h + 2].rotation, footGoal, weight);
             }
+
+            // Layer subtle upper-body stair weight transfer (chest lean, midstance sway, twist)
+            // with counter-stabilized head gaze and shoulder-hung arms (Unity LH port of contact-rig.js).
+            float transferPhase = PI * (u + uShift);
+            float load = Sin(transferPhase - 0.18f);
+            float turn = Cos(transferPhase - 0.24f);
+            float drive = Cos(2f * transferPhase - (rise > 0f ? 0.55f : 1.65f));
+            float gain = weight * SmoothStep(0f, 1f, InverseLerp(-0.15f, pitch, Min(c.Along, c.Run - c.Along)));
+            float leanDeg = gain * (rise > 0f ? 4.6f + 1.05f * drive : 1.1f + 0.65f * drive);
+            float swayDeg = gain * (rise > 0f ? 1.45f : 1.15f) * load;
+            float twistDeg = -gain * 1.35f * turn;
+            b[1].localRotation *= Quaternion.Euler(leanDeg, 0f, 0f) * Quaternion.Euler(0f, twistDeg, 0f) * Quaternion.Euler(0f, 0f, swayDeg);
+            b[2].localRotation *= Quaternion.Euler(0f, 0f, -0.8f * swayDeg) * Quaternion.Euler(0f, -0.75f * twistDeg, 0f)
+                * Quaternion.Euler(gain * (rise > 0f ? 1.5f : 5.0f) - 0.85f * leanDeg, 0f, 0f);
+            b[11].localRotation *= Quaternion.Euler(0f, 0f, -0.65f * swayDeg) * Quaternion.Euler(-0.8f * leanDeg, 0f, 0f);
+            b[15].localRotation *= Quaternion.Euler(0f, 0f, -0.65f * swayDeg) * Quaternion.Euler(-0.8f * leanDeg, 0f, 0f);
         }
     }
 }

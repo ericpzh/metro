@@ -19,17 +19,16 @@ namespace Metro.View {
             // pendulum bones to the walk and standing clips.
             bones[20].localRotation = bones[21].localRotation = Quaternion.identity;
 
-            // Keep the relaxed fingers on the fabric. A hand-held bag lies
-            // across the lap instead of hanging straight through the skirt.
+            // Keep non-bag relaxed fingers gently above the seated lap without twisting
+            // handheld bags sideways through the thigh (handled by AnimeContactRig).
             float settle = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.58f, .94f, pitch));
             bool child = bones[6].localPosition.magnitude < .36f;
             for (int side = -1; side <= 1; side += 2) {
                 int fore = side < 0 ? 12 : 16;
                 bool held = side < 0 ? bag is "purse-left" or "handbag-left" : bag is "purse-right" or "handbag-right";
-                float lift = (child ? 8 : 2) + (held ? 6 : 0);
+                if (held) continue;
+                float lift = child ? 8f : 2f;
                 bones[fore].rotation = Quaternion.AngleAxis(-lift * settle, hips.right) * bones[fore].rotation;
-                if (held) bones[fore + 2].rotation = Quaternion.Slerp(bones[fore + 2].rotation,
-                    hips.rotation * Quaternion.Euler(0, 0, side * 90), settle);
             }
         }
     }

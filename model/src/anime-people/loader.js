@@ -137,7 +137,10 @@ export class AnimePeopleAssetStore {
 
   async loadTexture(relPath) {
     if (this.textures.has(relPath)) return this.textures.get(relPath);
-    const promise = this._loadTextureAbsolute(`${this.baseUrl}${relPath}`, { highRes: false });
+    // Shipped Blender 5.3 character atlases (outfits, staff, per-cut hair, bags) are 2048x2048
+    // with generous >=16 px UV padding; keep mipmaps off only for the legacy 256x64 hair ramp.
+    const highRes = !String(relPath || '').endsWith('AnimeHairRamp.png');
+    const promise = this._loadTextureAbsolute(`${this.baseUrl}${relPath}`, { highRes });
     this.textures.set(relPath, promise);
     return promise;
   }
@@ -448,7 +451,7 @@ export class AnimeCharacterRig {
         : (hairEntry ? this.store.loadGeometry(hairEntry.mesh) : Promise.resolve(null)),
       overrides?.hairAtlasUrl
         ? this.store.loadTextureUrl(overrides.hairAtlasUrl, { bustCache: bust })
-        : this.store.loadTexture(manifest.sharedTextures.hairRamp),
+        : this.store.loadTexture(hairEntry?.atlas || manifest.sharedTextures.hairRamp),
       bagEntry ? this.store.loadGeometry(bagEntry.mesh) : Promise.resolve(null),
       bagEntry ? this.store.loadTexture(manifest.sharedTextures.bagAtlas) : Promise.resolve(null),
     ]);
@@ -470,9 +473,7 @@ export class AnimeCharacterRig {
     }
 
     this._skirtProfile = this._analyzeSkirtGeometry(bodyGeo);
-    if (overrides?.outfitMeshUrl) {
-      this.garmentContact = new GarmentContact(bodyGeo, this.skeleton, this.bindPositions[0].y, this._skirtProfile);
-    }
+    this.garmentContact = new GarmentContact(bodyGeo, this.skeleton, this.bindPositions[0].y, this._skirtProfile);
     const fittedBody = this.garmentContact?.geometry ?? bodyGeo;
     this.bodyMesh = this._makeSkinned(fittedBody, this.bodyMat, 'AnimeBody', true);
     this.bodyOutline = this._makeSkinned(fittedBody, this.bodyOutlineMat, 'AnimeBodyOutline', false);
@@ -480,12 +481,10 @@ export class AnimeCharacterRig {
     this._skirtState = this._skirtProfile ? this._createSkirtState() : null;
 
     if (hairGeo) {
-      if (overrides?.hairMeshUrl && overrides?.outfitMeshUrl) {
-        this.hairContact = new HairContact(hairGeo, fittedBody, this.skeleton,
-          spec.hatCompressed, this.bodyDef.baseHeightMetres);
-        this.root.updateMatrixWorld(true);
-        this.hairContact.update();
-      }
+      this.hairContact = new HairContact(hairGeo, fittedBody, this.skeleton,
+        spec.hatCompressed, this.bodyDef.baseHeightMetres);
+      this.root.updateMatrixWorld(true);
+      this.hairContact.update();
       const fittedHair = this.hairContact?.geometry ?? hairGeo;
       this.hairMesh = this._makeSkinned(fittedHair, this.hairMat, 'AnimeHair', true);
       this.hairOutline = this._makeSkinned(fittedHair, this.hairOutlineMat, 'AnimeHairOutline', false);

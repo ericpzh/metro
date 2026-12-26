@@ -77,6 +77,9 @@ export interface AnimeHairEntryMeta {
   readonly code: string
   readonly label: string
   readonly hatCompressed: boolean
+  readonly sheet?: number
+  readonly tileX?: number
+  readonly tileY?: number
   readonly highTriangles: number
   readonly balancedTriangles: number
   readonly lowTriangles: number
@@ -106,8 +109,10 @@ export interface AnimeTierPoolMeta {
 
 export interface AnimeTierMeta {
   readonly crowdFile: string
+  readonly hairsFile?: string
   readonly staffFile: string
   readonly crowdBytes: number
+  readonly hairsBytes?: number
   readonly staffBytes: number
   readonly bytes: number
   readonly outfits: AnimeTierPoolMeta
@@ -135,6 +140,7 @@ export interface AnimeCrowdMeta {
     readonly bagAtlas: string
   }
   readonly outfitSheets: readonly string[]
+  readonly hairSheets?: readonly string[]
   readonly staffCitySheets: Readonly<Record<string, string>>
   readonly hairColors: readonly AnimeHairColorSwatch[]
   readonly hairLabels: {

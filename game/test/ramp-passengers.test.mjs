@@ -407,3 +407,40 @@ test('escalator riders follow the rendered incline and exit landing height acros
     }
   }
 })
+
+test('passengers queuing at escalators and stairs always face into the ramp, never backwards', () => {
+  for (const [type, width] of [['escalator', 1], ['escalator', 2], ['stair-straight', STAIR_WIDTH_DOUBLE]]) {
+    for (let rot = 0; rot < 4; rot++) for (const dir of ['up', 'down']) {
+      if (type !== 'escalator' && dir === 'down') continue
+      const { w, s } = setup(type, width, rot, dir)
+      const g = w.graph
+      const rdx = g.nodeX[s.exitNode] - g.nodeX[s.node]
+      const rdy = g.nodeY[s.exitNode] - g.nodeY[s.node]
+      const rlen = Math.hypot(rdx, rdy)
+      const ux = rdx / rlen, uy = rdy / rlen
+      const rampYaw = Math.atan2(uy, ux)
+      const out = new Float32Array(6)
+      // Standing slightly behind, slightly past the entry node toward the comb plate, or laterally offset:
+      for (const [along, side] of [[-0.4, 0], [0.25, 0], [0.1, 0.45], [0.1, -0.45]]) {
+        const a = w.pool.spawn(
+          { origin: '', stops: [], dest: '' },
+          g.nodeX[s.node] + s.ramp.dx + ux * along + uy * side,
+          g.nodeY[s.node] + s.ramp.dy + uy * along - ux * side,
+          g.nodeZ[s.node],
+          0,
+        )
+        w.joinServer(a, s.id)
+        w.writeTransfer(out)
+        const [kind, , yaw] = unpackActivity(out[4])
+        assert.equal(kind, 12, `${type} rot=${rot} dir=${dir} should pack Wait queue activity`)
+        assert.ok(
+          Math.cos(yaw - rampYaw) > 0.98,
+          `${type} rot=${rot} dir=${dir} offset=(${along},${side}) must face into ramp: cos=${Math.cos(yaw - rampYaw).toFixed(3)}`,
+        )
+        a.dead = true
+        w.pool.compact()
+        s.queue.length = 0
+      }
+    }
+  }
+})

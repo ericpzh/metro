@@ -1,6 +1,6 @@
 ---
 name: metro-blender-human
-description: Author, inspect, export, and visually compare Blender 5.3 anime human models (Phase 1 hairstyles, Phase 2 passenger outfits & 12-city x 7-role staff uniforms, and Phase 3 polish & upgrades) against Station Designer's procedural character catalogue via blender/anime-people/, tools/blender-anime/, and http://localhost:5175/anime-people.html. Use for Blender mannequin templates, curve-to-mesh anime hair, layered garments, city/role staff uniforms, ANPM v2 seated skirt drape, footwear variety, bag decoupling, headless bpy automation, weight transfer, and staged side-by-side comparison before promoting models in-game.
+description: Author, inspect, export, promote, and polish Blender 5.3 anime human models (Phase 1 hairstyles, Phase 2 passenger outfits & 12-city x 7-role staff uniforms, and Phase 3 polish & upgrades) shipped live in Unity 6 URP and Web via blender/anime-people/, tools/blender-anime/, tools/promote-blender-anime.mjs, and http://localhost:5175/anime-people.html. Use for Blender mannequin templates, curve-to-mesh anime hair, layered garments, city/role staff uniforms, ANPM v2 seated skirt drape, footwear variety, sculpted bags, headless bpy automation, weight transfer, and promoting updates in-game.
 ---
 
 # Blender 5.3 Anime Human Pipeline (`metro-blender-human`)
@@ -19,7 +19,7 @@ Hybrid authoring pipeline that offloads **Phase 1 (Hairstyles)**, **Phase 2 (35 
   - `hair/*.mesh.bin` (`ANPM` v1) + `*.atlas.png` + `*.glb` + `2048×2048` `renders/hair/<cut-body>/{front,three-quarter,side,back}.png`.
   - `outfits/*.mesh.bin` (`ANPM` v1/v2) + `*.atlas.png` + `*.glb` + `1024×1024` `renders/outfits/<id-body>/{front,three-quarter,side,back}.png`.
   - `staff/<role>/*.mesh.bin` (`ANPM` v1) + `*.atlas.png` + `*.glb` + per-role sidecar `staff/manifest-<role>.json` + `1024×1024` `renders/staff/<role>/<city>-<role>-<body>/{front,three-quarter,side,back}.png`.
-- **In-game isolation:** Nothing in `tools/blender-anime/` modifies `unity/Assets/StationDesigner/Resources/AnimePeople/`, `model/public/anime-people/`, or `game/public/anime-crowd/`. All candidates stage under `.preview/blender-anime/` and load live in `http://localhost:5175/anime-people.html` for direct comparison.
+- **Live promotion boundary:** Authoring commands in `tools/blender-anime/` stage exports under `.preview/blender-anime/` first so edits can be inspected in `http://localhost:5175/anime-people.html` (**Staging (.preview)** / **Side-by-Side 3D**) before running `node tools/promote-blender-anime.mjs` + Unity rebuild & Web bake to promote into `unity/Assets/StationDesigner/{Generated,Resources}/AnimePeople/`, `model/public/anime-people/`, and `game/public/anime-crowd/`. All 20 hairstyles (`80` variants + `20` `2048×2048` per-cut hair atlases), `35` outfits (`112` variants, adult-only suits age-gated), `40` sculpted soft-fabric bags, and `84` staff uniforms (`168` variants) are promoted and live in-game.
 
 ## Direct Agentic CLI Commands
 
@@ -231,20 +231,28 @@ Use `blender/anime-people/outfits/build_evening_seabreeze.py` together with `too
 
 ## Verification & Model Studio Wiring
 
-- Studio UI (`http://localhost:5175/anime-people.html`) is dedicated to the Blender 5.3 workbench (direct Unity URP capture UI and `anime-compare.html` were removed):
-  - `Character studio` sidebar preserves all body, hair, 7 dye swatches, outfit, bag, city/role, 36 actions, playback, equipment, outline, skeleton, and GLB download controls, adding `✦` staged Blender markers (including city/role staff dropdowns) and quick `↻ <Hair>` / `↻ <Outfit>` / `↻ <city>-<role>` re-export buttons.
-  - Switching to **Blender & Ref Compare** or refocusing the browser tab automatically re-fetches `/api/blender/catalog` and busts image/mesh/atlas caches via `?v=<stagingUpdatedAt>`. The **Staff Uniforms (84)** tab provides City/Role/Hat/Blender filters, woman & man 4-angle Eevee turnarounds with lightbox zoom, quick re-export, and direct `Side-by-Side 3D` / `Woman 3D` / `Man 3D` studio launch (`resolveBlenderOverridesForSpec` resolves staged `spec.type === 'staff'` uniforms + `-hat` compressed hair).
+- Studio UI (`http://localhost:5175/anime-people.html`) defaults directly to **`Shipped (In-Game)`** (`model/public/anime-people/`, full `2048×2048` mipmapped/16×-anisotropic atlases with live `GarmentContact`, `HairContact`, and `BagArmContact`) alongside **`Staging (.preview)`** and **`Side-by-Side 3D`** for local edits:
+  - `Character studio` sidebar preserves all body, hair, 7 dye swatches, outfit, bag, city/role, 36 actions, playback, equipment, outline, skeleton, and GLB download controls, showing clean labels in Shipped mode (`✦` staged markers only in Staging/Side-by-Side) and quick `↻ <Hair>` / `↻ <Outfit>` / `↻ <city>-<role>` re-export buttons.
+  - **Catalogue & Workbench** (`data-page-view="blender-compare"`) drops legacy procedural before-screenshots and the old `Model Upgrades (4)` tab, presenting 5 active Blender 5.3 review tabs — **Phase 1 · Hairstyles (20)**, **Phase 2 · Layered Outfits (12)**, **All 35 Outfits**, **Staff Uniforms (84)**, and **Phase 3 · Polish & Upgrades** — with 2-column Blender 4-angle turnaround vs. Reference Target rows (3-column Info + Woman + Man on Staff), **`✓ Approved`** / **`⚑ Needs Polish`** markers, primary **`View Live 3D`** launches, and automatic `?v=<stagingUpdatedAt>` cache busting on refocus.
 - Studio endpoints in `model/vite.config.js`:
   - `GET /api/blender/status` — Blender 5.3 detection, templates, staged counts (`hairs`, `outfits`, `staff`).
-  - `GET /api/blender/catalog` — unified Hair (20) + Outfit (35) + Outfit Swaps + Staff Uniforms (84) + Phase 3 Showcase (`seatedDrape`, `footwearUpgrades`, `bagDecoupling`, `adultOnlySuits`) + Diagnostics catalog merging `model/public/anime-people/manifest.json`, `.preview/blender-anime/manifest.json`, and optional `.preview/genshin-human-ref/compare-data.js`.
+  - `GET /api/blender/catalog` — unified Hair (20) + Outfit (35) + Layered Flagships (12) + Staff Uniforms (84) + Phase 3 Showcase (`seatedDrape`, `footwearUpgrades`, `bagDecoupling`, `adultOnlySuits`) catalog merging `model/public/anime-people/manifest.json`, `.preview/blender-anime/manifest.json`, and optional `.preview/genshin-human-ref/compare-data.js`.
   - `POST /api/blender/export` — trigger headless re-export for `{ kind: 'hair' | 'outfit' | 'staff', id }` directly from the studio UI.
   - `GET /blender-staging/*` (`no-store`) and `GET /ref-assets/*`.
 - Run tests: `node --test model/test/blender-pipeline.test.mjs` and `npm --prefix model test`.
 - Build check: `npm run build:model`.
 
-## Future In-Game Promotion (When Ready)
+## Promoting Blender Models In-Game (Unity + Web)
 
-When approved candidates are ready to ship in-game:
-1. Promote approved `.glb` / `.atlas.png` files from `.preview/blender-anime/` into a tracked Unity source directory (e.g. `unity/Assets/StationDesigner/Source/AnimeBlender/`).
-2. Add an override check in `AnimePeopleLibraryBuilder.cs` to prefer the promoted Blender mesh/atlas over `TurnaroundPassenger.cs` for that slot.
-3. Run `npm run sync:anime-people -- --rebuild-unity` + `node tools/sync-anime-unity-lods.mjs` so both Unity and Web (`High`/`Balanced`/`Low` LOD packs) rebuild cleanly from the updated catalogue.
+Whenever Blender 5.3 hairstyles, outfits, staff uniforms, or sculpted bags are updated and ready to ship:
+1. Stage the promotion bundle + 40 sculpted soft-fabric bag `.mesh.bin` files (`4 bodies × 10 bags` fitted via `bag-mesh.js` + `bag-fit.js`) into `.preview/blender-anime/promote-manifest.json`:
+   ```powershell
+   node tools/promote-blender-anime.mjs
+   ```
+2. Rebuild Unity `Generated/AnimePeople/` (`301` `2048×2048` PNGs in the `AnimePeople` mipmap limit group: `High = 2048`, `Balanced = 1024`, `Low = 512`), `Resources/AnimePeople/AnimePeopleCatalogue.asset`, and all 12 `Staff/<city>.asset` packs (`AnimePeopleLibraryBuilder.TryLoadBlenderPromotion` reads `.preview/blender-anime/promote-manifest.json` + `ANPM` v1/v2 meshes & `SeatedDrape` blendshapes), then sync to Web (`model/public/anime-people/` + `game/public/anime-crowd/` 3-tier packs split into `crowd`, `hairs`, `staff` with `512×512` tiles) and stage Unity LOD packs:
+   ```powershell
+   npm run sync:anime-people -- --rebuild-unity
+   node tools/sync-anime-unity-lods.mjs
+   node tools/unity-assets/ensure-meta.mjs
+   ```
+3. Verify Unity C# compile + EditMode (`AnimePeopleGeneratorTests` + `AnimeContactTests`), `npm --prefix model test`, `game/test/passenger-*.test.mjs` / `station-staff` / `ramp-passengers`, and `npm run test:unity`.

@@ -118,7 +118,7 @@ export interface AnimePassengerSpec {
   bagId: string
   bagIndex: number
   bagColorHex: string
-  bagType: 'none' | 'backpack' | 'crossbody' | 'purse' | 'handbag'
+  bagType: 'none' | 'backpack' | 'shoulder' | 'crossbody' | 'purse' | 'handbag'
   bagSide: 'none' | 'left' | 'right'
   hasHat: boolean
   hasDrape: boolean
@@ -146,12 +146,13 @@ export interface AnimeStaffSpec {
 }
 
 export function animeBagMeta(bagId: string): {
-  type: 'none' | 'backpack' | 'crossbody' | 'purse' | 'handbag'
+  type: 'none' | 'backpack' | 'shoulder' | 'crossbody' | 'purse' | 'handbag'
   side: 'none' | 'left' | 'right'
 } {
   if (!bagId || bagId === 'none') return { type: 'none', side: 'none' }
   if (bagId.startsWith('purse-')) return { type: 'purse', side: bagId.endsWith('-left') ? 'left' : 'right' }
   if (bagId.startsWith('handbag-')) return { type: 'handbag', side: bagId.endsWith('-left') ? 'left' : 'right' }
+  if (bagId.startsWith('shoulder-')) return { type: 'shoulder', side: bagId.endsWith('-left') ? 'left' : 'right' }
   if (bagId.startsWith('crossbody-')) return { type: 'crossbody', side: bagId.endsWith('-left') ? 'left' : 'right' }
   return { type: 'backpack', side: 'none' }
 }

@@ -523,26 +523,26 @@ export function buildBlenderCatalog() {
     return rel ? `/blender-staging/${rel}${vQuery}` : null;
   };
 
-  // Map each of the 4 structural upgrade diagnostics to its live latest staged Blender 5.3 render + 3D test pose
+  // Map each of the 4 structural upgrade diagnostics to its shipped Blender 5.3 render + 3D test pose
   const diagBlenderMap = [
     {
       url: pickHairRender('F01', 'woman', 'three-quarter'),
-      cap: 'Latest Blender 5.3 · F01 Silk curtains (multi-layer strands, 2048 px dye-safe ink atlas)',
-      load: { kind: 'hair', code: 'F01', body: 'woman', btnLabel: 'View Blender 3D' },
+      cap: 'Shipped Blender 5.3 · F01 Silk curtains (multi-layer strands, 2048 px dye-safe ink atlas)',
+      load: { kind: 'hair', code: 'F01', body: 'woman', btnLabel: 'View Live 3D' },
     },
     {
       url: pickOutfitRender('burgundy-sand', 'man', 'three-quarter'),
-      cap: 'Latest Blender 5.3 · Autumn Academia (3D rolled collar, knit vest & welded sleeves)',
-      load: { kind: 'outfit', outfitId: 'burgundy-sand', body: 'man', btnLabel: 'View Blender 3D' },
+      cap: 'Shipped Blender 5.3 · Autumn Academia (3D rolled collar, knit vest & welded sleeves)',
+      load: { kind: 'outfit', outfitId: 'burgundy-sand', body: 'man', btnLabel: 'View Live 3D' },
     },
     {
       url: pickOutfitRender('blouse-skirt', 'woman', 'three-quarter'),
-      cap: 'Latest Blender 5.3 · Footwear variety (Mary Janes, loafers, Oxfords, boots, sandals) + ANPM v2 SeatedDrape',
+      cap: 'Shipped Blender 5.3 · Footwear variety (Mary Janes, loafers, Oxfords, boots, sandals) + ANPM v2 SeatedDrape',
       load: { kind: 'outfit', outfitId: 'blouse-skirt', body: 'girl', actionId: 'Sit', time: 4.0, bagId: 'purse-left', btnLabel: 'Test Seated Skirt 3D' },
     },
     {
       url: pickOutfitRender('street-rain', 'woman', 'three-quarter'),
-      cap: 'Latest Blender 5.3 · All 35 outfits decoupled for 11 modular bags + adult-only suits + SeatedDrape',
+      cap: 'Shipped Blender 5.3 · All 35 outfits decoupled for 11 modular bags + adult-only suits + SeatedDrape',
       load: { kind: 'outfit', outfitId: 'street-rain', body: 'woman', bagId: 'daypack', actionId: 'Walk', btnLabel: 'Test Streetwear + Bag 3D' },
     },
   ];

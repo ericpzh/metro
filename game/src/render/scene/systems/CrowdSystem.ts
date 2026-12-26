@@ -23,6 +23,7 @@ import {
 } from '../../passengerModel.ts'
 import type { PassengerAppearance } from '../../passengerModel.ts'
 import type { AnimePassengerSpec } from '../../animePeopleGenerator.ts'
+import { ANIME_META } from '../../animeCrowdMeta.ts'
 import { isDenseStation, type ModelDetail } from '../../detailPolicy.ts'
 import { readHumanLodCamera, useFarHumanLod } from '../../humanLod.ts'
 import { passengerWalkProfile } from '../../../sim/walking.ts'
@@ -31,7 +32,7 @@ import { passengerActivityOffset } from '../../passengerActivities.ts'
 import { StationStaffView, type StaffTarget, type VisitStaffTarget } from '../../stationStaffView.ts'
 import { approachesPublicDoor } from '../../swingDoorMotion.ts'
 import { setGateWing } from '../../models.ts'
-import { AgentState } from '../../../sim/types.ts'
+import { AgentRenderState, AgentState } from '../../../sim/types.ts'
 import { PASSENGER_CULL_RADIUS_SCALE, PASSENGER_INSTANCE_CAPACITY } from '../../../sim/constants.ts'
 import { floorBand, floorsKey, groundDisplayBand, hasGroundFloor } from '../../../sim/floors.ts'
 import { ZONE_PAINT_LIST } from '../../../sim/zones.ts'
@@ -108,6 +109,7 @@ interface FarCrowdDraw {
   hairPose: THREE.InstancedBufferAttribute
   hairActivity: THREE.InstancedBufferAttribute
   hairPart: THREE.InstancedBufferAttribute
+  hairTile: THREE.InstancedBufferAttribute
   ids: Float64Array
   count: number
   appearance: boolean
@@ -283,6 +285,7 @@ export class CrowdSystem extends SceneSystem {
       hairPose: hairMesh.geometry.getAttribute('passengerPose') as THREE.InstancedBufferAttribute,
       hairActivity: hairMesh.geometry.getAttribute('passengerActivity') as THREE.InstancedBufferAttribute,
       hairPart: hairMesh.geometry.getAttribute('animePart') as THREE.InstancedBufferAttribute,
+      hairTile: hairMesh.geometry.getAttribute('animeTile') as THREE.InstancedBufferAttribute,
       bagPose: bagMesh.geometry.getAttribute('passengerPose') as THREE.InstancedBufferAttribute,
       bagActivity: bagMesh.geometry.getAttribute('passengerActivity') as THREE.InstancedBufferAttribute,
       bagPart: bagMesh.geometry.getAttribute('animePart') as THREE.InstancedBufferAttribute,
@@ -308,6 +311,7 @@ export class CrowdSystem extends SceneSystem {
       hairPose: hairMesh.geometry.getAttribute('passengerPose') as THREE.InstancedBufferAttribute,
       hairActivity: hairMesh.geometry.getAttribute('passengerActivity') as THREE.InstancedBufferAttribute,
       hairPart: hairMesh.geometry.getAttribute('animePart') as THREE.InstancedBufferAttribute,
+      hairTile: hairMesh.geometry.getAttribute('animeTile') as THREE.InstancedBufferAttribute,
       ids: new Float64Array(PASSENGER_INSTANCE_CAPACITY).fill(-1),
       count: 0,
       appearance: false,
@@ -989,9 +993,16 @@ export class CrowdSystem extends SceneSystem {
       pos.set(px + (cx - px) * alpha, py + (cy - py) * alpha, pz + (cz - pz) * alpha)
       const dx = cx - px
       const dy = cy - py
-      if (dx * dx + dy * dy > 1e-6) this.yaws[i] = Math.atan2(dy, dx)
+      const curState = this.cur[o + 3]
       const activity = unpackActivity(this.cur[o + 4], this.activityScratch)
       const priorActivity = unpackActivity(this.previousActivities[i], this.previousActivityScratch)
+      if (dx * dx + dy * dy > 1e-6) {
+        const moveYaw = Math.atan2(dy, dx)
+        const rampSnap = !activity[0] && priorActivity[0] === 12
+          && (curState === AgentRenderState.StairWalking || curState === AgentState.Riding)
+          && Math.abs(cz - pz) < 1e-3
+        this.yaws[i] = rampSnap && Math.cos(moveYaw - priorActivity[2]) < 0.5 ? priorActivity[2] : moveYaw
+      }
       let activityKind = activity[0], activityTime = activity[1]
       if (activityKind && priorActivity[0] === activityKind) {
         // Idle loops wrap; service timelines keep their authored transitions.
@@ -999,15 +1010,16 @@ export class CrowdSystem extends SceneSystem {
         const wraps = (activityKind === 12 || activityKind === 13) && activityTime < before
         activityTime = before + (activityTime - before + (wraps ? ACTIVITY_DURATION[activityKind] : 0)) * alpha
         if (wraps) activityTime %= ACTIVITY_DURATION[activityKind]
-      } else if (!activityKind && priorActivity[0] && alpha < 1) {
+      } else if (!activityKind && priorActivity[0] && alpha < 1 - 1e-6 && priorActivity[0] !== 12 && priorActivity[0] !== 13) {
         activityKind = priorActivity[0]
         activityTime = priorActivity[1] + (activityEndTime(activityKind,priorActivity[1]) - priorActivity[1]) * alpha
         activity[2] = priorActivity[2]
       }
       const spec = this.agentSpecs[i] ?? passengerSpec(id, this.specScratch)
       const rawActivityKind = activityKind
+      const retiringMove = !activity[0] && Boolean(rawActivityKind) && (dx * dx + dy * dy > 1e-4)
       activityKind = passengerDisplayedActivity(activityKind, id, activityTime)
-      if (rawActivityKind && rawActivityKind !== 5 && rawActivityKind !== 6 && rawActivityKind !== 11) this.yaws[i] = activity[2]
+      if (rawActivityKind && !retiringMove && rawActivityKind !== 5 && rawActivityKind !== 6 && rawActivityKind !== 11) this.yaws[i] = activity[2]
       const travelled = passengerWalkDistance(this.cur[o + 3], dx, dy, cz - pz)
       const moving = travelled > 1e-5 ? 1 : 0
       this.gaitWeights[i] += (moving - this.gaitWeights[i]) * Math.min(1, dt * 12)
@@ -1071,6 +1083,8 @@ export class CrowdSystem extends SceneSystem {
             ? (spec.bagSide === 'left' ? 1 : -1) : 0
           target.animeTile.setXYZW(slot, lib.tileX, lib.tileY, lib.sheet, grip)
           target.hairPart.setXYZW(slot, spec.hairIndex, spec.bodyIndex, spec.hairColorIndex, spec.tone)
+          const hMeta = ANIME_META.hairs[spec.hairIndex]
+          target.hairTile.setXYZW(slot, hMeta?.tileX ?? 0, hMeta?.tileY ?? 0, hMeta?.sheet ?? -1, 0)
           this.passengerColor.setRGB(appearance[4], appearance[4], appearance[4])
           target.mesh.setColorAt(slot, this.passengerColor)
         }
@@ -1165,7 +1179,7 @@ export class CrowdSystem extends SceneSystem {
         target.hairPose, target.hairActivity, target.hairMesh.instanceMatrix,
       ]
       if (target.appearance) {
-        attributes.push(target.outfit, target.animePart, target.animeTile, target.hairPart)
+        attributes.push(target.outfit, target.animePart, target.animeTile, target.hairPart, target.hairTile)
         if (target.mesh.instanceColor) attributes.push(target.mesh.instanceColor)
       }
       for (const attr of attributes) {

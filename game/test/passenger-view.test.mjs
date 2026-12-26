@@ -482,3 +482,28 @@ test('first person mouse look requires a held button and stops immediately on re
   assert.ok(look(cam).distanceTo(dragged)<1e-10,'new click does not jump to the old pointer position')
   cam.endEyeView();cam.dispose()
 })
+
+test('leaving a queue onto stairs or into a lift never carries stale Wait yaw or snaps sideways on lane alignment', () => {
+  const ctx = { scene: new THREE.Scene(), mats: { blob: new THREE.MeshBasicMaterial() }, activeZ: 0, levelBase: 0, ghost: false, hideUI: true, stateIntervalMs: 1000 }
+  const crowd = new CrowdSystem(ctx)
+  const id = 42
+  let yaw = 0
+  crowd.followAgentId = id
+  crowd.onEyePose = (_x, _y, _z, y) => { yaw = y }
+
+  // 1. Queued at stair entrance facing +X (yaw = 0), then landing lane-alignment shifts sideways (+Y) at k=0 (dz=0):
+  crowd.setAgents(new Float32Array([0, 0, 1, AgentState.Queuing, packActivity(12, 1, 0), id]), 1, 1000)
+  crowd.renderAgents(ctx.lastStateTime + 1000, undefined, true)
+  crowd.setAgents(new Float32Array([0, 0.4, 1, AgentRenderState.StairWalking, 0, id]), 1, 1000)
+  crowd.renderAgents(ctx.lastStateTime + 500, undefined, true)
+  assert.ok(Math.cos(yaw - 0) > 0.99, `stair lane-alignment snap must keep facing forward (+X), got yaw=${yaw}`)
+  assert.equal(crowd.renderedActivities[0], 0, 'leaving Wait queue must not carry over Wait pose onto stairs')
+
+  // 2. Queued facing -Y (-PI/2), then walking forward into lift (+Y, +PI/2):
+  crowd.setAgents(new Float32Array([0, 0, 1, AgentState.Queuing, packActivity(12, 2, -Math.PI / 2), id]), 1, 1000)
+  crowd.renderAgents(ctx.lastStateTime + 1000, undefined, true)
+  crowd.setAgents(new Float32Array([0, 1.2, 1, AgentState.Walking, 0, id]), 1, 1000)
+  crowd.renderAgents(ctx.lastStateTime + 500, undefined, true)
+  assert.ok(Math.cos(yaw - Math.PI / 2) > 0.99, `walking from queue must face travel direction (+Y), got yaw=${yaw}`)
+  crowd.dispose(); ctx.mats.blob.dispose()
+})

@@ -87,6 +87,7 @@ namespace Metro.Editor {
             Directory.CreateDirectory(Path.Combine(outputRoot, "meshes", "bags"));
             Directory.CreateDirectory(Path.Combine(outputRoot, "meshes", "outfits"));
             Directory.CreateDirectory(Path.Combine(outputRoot, "meshes", "staff"));
+            Directory.CreateDirectory(Path.Combine(outputRoot, "textures", "hairs"));
             Directory.CreateDirectory(Path.Combine(outputRoot, "textures", "outfits"));
             Directory.CreateDirectory(Path.Combine(outputRoot, "textures", "staff"));
 
@@ -110,14 +111,24 @@ namespace Metro.Editor {
                 bodiesJson.Add(bodyObj);
             }
 
-            // 3. Export 80 modular hair meshes
+            // 3. Export 80 modular hair meshes + per-cut ink-line atlases
             var hairsJson = new JArray();
+            var exportedHairAtlases = new Dictionary<Texture2D, string>();
             int hairCount = 0;
             for (int bi = 0; bi < 4; bi++) {
                 var body = (AnimePersonBody)bi;
                 string bodyKey = AnimeHairCatalog.BodyKey(body);
                 Directory.CreateDirectory(Path.Combine(outputRoot, "meshes", "hairs", bodyKey));
                 for (int cut = 0; cut < AnimeHairCatalog.CutsPerSex; cut++) {
+                    string code = AnimeHairCatalog.Code(body, cut);
+                    string hairAtlasRel = hairRampRel;
+                    if (catalogue.TryGetHairAtlas(body, cut, out var hairAtlasTex) && hairAtlasTex != null && hairAtlasTex != catalogue.hairRamp) {
+                        if (!exportedHairAtlases.TryGetValue(hairAtlasTex, out hairAtlasRel)) {
+                            hairAtlasRel = $"textures/hairs/{code.ToLowerInvariant()}.png";
+                            CopyTextureAsset(hairAtlasTex, Path.Combine(outputRoot, hairAtlasRel));
+                            exportedHairAtlases[hairAtlasTex] = hairAtlasRel;
+                        }
+                    }
                     for (int hatFlag = 0; hatFlag < 2; hatFlag++) {
                         bool hat = hatFlag == 1;
                         if (!catalogue.TryGetHair(body, cut, hat, out var mesh)) continue;
@@ -126,10 +137,11 @@ namespace Metro.Editor {
                         hairsJson.Add(new JObject {
                             ["body"] = bodyKey,
                             ["cutIndex"] = cut,
-                            ["code"] = AnimeHairCatalog.Code(body, cut),
+                            ["code"] = code,
                             ["label"] = AnimeHairCatalog.Label(body, cut),
                             ["hatCompressed"] = hat,
                             ["mesh"] = rel,
+                            ["atlas"] = hairAtlasRel,
                         });
                         hairCount++;
                     }

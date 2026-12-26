@@ -269,6 +269,8 @@ class AnimeCrowdAssetStore {
 
   private outfitSheets: (THREE.Texture | null)[] = Array(meta.outfitSheets.length).fill(null)
   private outfitSheetPromise: Promise<void> | null = null
+  private hairSheets: (THREE.Texture | null)[] = Array(meta.hairSheets?.length ?? 0).fill(null)
+  private hairSheetPromise: Promise<void> | null = null
   private hairRampTex: THREE.Texture | null = null
   private bagAtlasTex: THREE.Texture | null = null
   private sharedTexPromise: Promise<void> | null = null
@@ -343,6 +345,10 @@ class AnimeCrowdAssetStore {
     return this.outfitSheets[index] ?? this.getPlaceholderRgba()
   }
 
+  getHairSheet(index: number): THREE.Texture {
+    return this.hairSheets[index] ?? this.getPlaceholderRgba()
+  }
+
   getHairRamp(): THREE.Texture {
     return this.hairRampTex ?? this.getPlaceholderRgba()
   }
@@ -404,9 +410,18 @@ class AnimeCrowdAssetStore {
     if (!this.canFetchInBrowser()) return Promise.resolve(null)
     let promise = this.crowdTierPromises.get(detail)
     if (!promise) {
-      const file = meta.tiers[detail].crowdFile
-      promise = this.fetchBytes(file).then(bytes => {
-        const [outfits, hairs, bags] = parseAnimeMeshPack(bytes)
+      const tierMeta = meta.tiers[detail]
+      const load = tierMeta.hairsFile
+        ? Promise.all([this.fetchBytes(tierMeta.crowdFile), this.fetchBytes(tierMeta.hairsFile)]).then(([cb, hb]) => {
+            const [outfits] = parseAnimeMeshPack(cb)
+            const [hairs, bags] = parseAnimeMeshPack(hb)
+            return [outfits, hairs, bags] as const
+          })
+        : this.fetchBytes(tierMeta.crowdFile).then(bytes => {
+            const [outfits, hairs, bags] = parseAnimeMeshPack(bytes)
+            return [outfits, hairs, bags] as const
+          })
+      promise = load.then(([outfits, hairs, bags]) => {
         const gpuOutfits = buildGpuMeshPool(outfits)
         const gpuHairs = buildGpuMeshPool(hairs)
         const gpuBags = buildGpuMeshPool(bags)
@@ -484,6 +499,22 @@ class AnimeCrowdAssetStore {
     return this.outfitSheetPromise
   }
 
+  ensureHairSheets(): Promise<void> {
+    const sheets = meta.hairSheets
+    if (!sheets || sheets.length === 0 || !this.canFetchInBrowser()) return Promise.resolve()
+    if (!this.hairSheetPromise) {
+      this.hairSheetPromise = Promise.all(
+        sheets.map((rel, i) =>
+          this.loadPngTexture(rel).then(tex => {
+            this.hairSheets[i] = tex
+            this.notify()
+          }),
+        ),
+      ).then(() => undefined)
+    }
+    return this.hairSheetPromise
+  }
+
   ensureStaffCitySheet(city: unknown): Promise<THREE.Texture | null> {
     const normalized = normalizeCityStyle(city)
     const cached = this.staffCityTextures.get(normalized)
@@ -512,6 +543,7 @@ class AnimeCrowdAssetStore {
       this.ensureStaffTier(detail),
       this.ensureSharedTextures(),
       this.ensureOutfitSheets(),
+      this.ensureHairSheets(),
       this.ensureStaffCitySheet(city),
     ])
   }
@@ -550,6 +582,11 @@ class AnimeCrowdAssetStore {
       this.outfitSheets[i] = null
     }
     this.outfitSheetPromise = null
+    for (let i = 0; i < this.hairSheets.length; i++) {
+      this.hairSheets[i]?.dispose()
+      this.hairSheets[i] = null
+    }
+    this.hairSheetPromise = null
     this.hairRampTex?.dispose()
     this.hairRampTex = null
     this.bagAtlasTex?.dispose()

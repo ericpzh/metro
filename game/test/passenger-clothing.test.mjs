@@ -32,8 +32,8 @@ test('flared skirt outfits retain SeatedDrape deltas and hat outfits pair with h
     assert.ok(nonZero > 10, `${meta.outfits[idx].body}/${meta.outfits[idx].outfitId} has real SeatedDrape vertex deltas`)
   }
 
-  // Verify hat outfits get hat-compressed hair and streetwear gets no modular bag
-  let sawHat = 0, sawDaywearBag = 0, sawStreetwear = 0
+  // Verify hat outfits get hat-compressed hair and all 35 decoupled outfits (Daywear + Streetwear) support modular bags
+  let sawHat = 0, sawDaywearBag = 0, sawStreetwear = 0, sawStreetwearBag = 0
   const defById = new Map(meta.outfitDefs.map(d => [d.id, d]))
   for (let id = 0; id < 2000; id++) {
     const spec = generateAnimePassenger(id)
@@ -44,10 +44,12 @@ test('flared skirt outfits retain SeatedDrape deltas and hat outfits pair with h
     }
     if (def.kind === 'streetwear') {
       sawStreetwear++
-      assert.equal(spec.bagIndex, -1, 'streetwear outfits do not layer duplicate modular bags')
+      assert.equal(def.supportsBags, true, 'decoupled Blender streetwear supports modular bags')
+      assert.notEqual(def.bagColorHex.toLowerCase(), '#ffffff', 'streetwear bag tint is harmonized')
+      if (spec.bagIndex >= 0) sawStreetwearBag++
     } else if (spec.bagIndex >= 0) {
       sawDaywearBag++
     }
   }
-  assert.ok(sawHat > 0 && sawDaywearBag > 0 && sawStreetwear > 0)
+  assert.ok(sawHat > 0 && sawDaywearBag > 0 && sawStreetwear > 0 && sawStreetwearBag > 0)
 })

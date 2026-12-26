@@ -124,7 +124,7 @@ matching rendered treads/handrails across top and bottom halves before restoring
 `rideEndNodeZ` on dismount, and `World.writeTransfer` applies `+EXIT_BASE_HEIGHT` on exit
 head-house decks for pop-free transitions in parity with Unity `StationRidePath`/`DeckTop`),
 flat step-free moving walkways (`sim/walkways.ts`),
-multi-storey mixed-interval lifts (`sim/lifts.ts`), gate policies, forecasts, and non-blocking
+multi-storey mixed-interval lifts (`sim/lifts.ts`; `World.queueFacingYaw` aims escalator/stair/walkway queues into the ramp throat and lift queues at their floor's `front`/`back` doorway from `+0.15 m` outward on the landing, while `World.stepLiftRide` emits `AgentRenderState.Walking` with `activity = 0` during boarding/alighting and faces all settled cabin riders out their exit door), gate policies, forecasts, and non-blocking
 turnstile queueing/cabinet clearance (`sim/gates.ts`, `sim/gateTraffic.ts`, `sim/gateQueue.ts`:
 spaced rank slots `> PERSONAL_SPACE` with organic stagger, tail-joining, solid cabinet collision
 envelopes, lane-centreline `+0.15 m` passage steering, opposing exit-runway clearance, and

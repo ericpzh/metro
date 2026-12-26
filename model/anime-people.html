@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Anime people — Blender Model Lab · Station Designer</title>
+  <title>Anime people — Character Studio · Station Designer</title>
   <link rel="stylesheet" href="/src/anime-people/style.css">
 </head>
 <body>
@@ -18,13 +18,13 @@
     <section class="intro">
       <div class="intro-row">
         <div>
-          <p class="eyebrow">MODEL LAB · 动漫角色与动作库 · BLENDER 5.3 WORKBENCH</p>
+          <p class="eyebrow">MODEL LAB · 动漫角色与动作库 · BLENDER 5.3 LIVE LIBRARY</p>
           <h1>Anime people</h1>
-          <p>Blender 5.3 hairstyle &amp; outfit improvement lab · 50-bone rig · all 36 passenger &amp; staff animations · live side-by-side 3D &amp; 2048 px reference comparison</p>
+          <p>Shipped Blender 5.3 character library (20 hairstyles · 35 outfits / 112 variants · 40 sculpted bags · 84 staff uniforms) · 50-bone rig · all 36 animations · Unity 2048/1024/512 px &amp; Web 512 px</p>
         </div>
         <div class="page-switch" role="tablist" aria-label="Studio view">
           <button type="button" data-page-view="studio" class="active">Live 3D Studio</button>
-          <button type="button" data-page-view="blender-compare">Blender &amp; Ref Compare <span id="bc-nav-pill" class="nav-count">0</span></button>
+          <button type="button" data-page-view="blender-compare">Catalogue &amp; Workbench <span id="bc-nav-pill" class="nav-count">0</span></button>
         </div>
       </div>
     </section>
@@ -35,13 +35,13 @@
 
         <div class="filter-banner" id="blender-status-box">
           <div class="unity-box-head">
-            <strong style="font-size:12px;color:#1e4d41">Blender 5.3 Pipeline</strong>
+            <strong style="font-size:12px;color:#1e4d41">Blender 5.3 Library</strong>
             <span id="blender-status-pill" class="status-pill">Checking…</span>
           </div>
-          <p id="blender-status-summary" class="filter-summary">Scanning staged Blender models…</p>
+          <p id="blender-status-summary" class="filter-summary">Scanning shipped &amp; staged models…</p>
           <div class="buttons" style="margin:8px 0 2px">
-            <button id="blender-reexport-hair" type="button" disabled title="Re-export active hairstyle from Blender">↻ Hair</button>
-            <button id="blender-reexport-outfit" type="button" disabled title="Re-export active outfit from Blender">↻ Outfit</button>
+            <button id="blender-reexport-hair" type="button" disabled title="Re-export active hairstyle from Blender to staging">↻ Hair</button>
+            <button id="blender-reexport-outfit" type="button" disabled title="Re-export active outfit from Blender to staging">↻ Outfit</button>
           </div>
         </div>
 
@@ -114,7 +114,7 @@
           <button id="download">Download GLB / 下载模型</button>
         </div>
 
-        <p class="note">Dedicated Blender 5.3 character workbench. Author in <code>blender/anime-people/</code>, export to <code>.preview/blender-anime/</code>, and compare live against current procedural models before promoting in-game.</p>
+        <p class="note">Live in-game Blender 5.3 character library (<code>model/public/anime-people/</code>, 2048 px master atlases; Unity 2048/1024/512 px, Web 512 px). Edit sources in <code>blender/anime-people/</code>, test in <strong>Staging (.preview)</strong>, and promote to Unity &amp; Web.</p>
 
         <details>
           <summary>Generator distribution rules</summary>
@@ -126,13 +126,13 @@
       <div id="stage" data-mode="web">
         <div class="stage-bar">
           <div class="seg" role="group" aria-label="3D Model source">
-            <button type="button" data-model-source="current" title="Current in-game procedural model">Current</button>
-            <button type="button" data-model-source="blender" class="active" title="Staged Blender 5.3 candidate">Blender</button>
-            <button type="button" data-model-source="side-by-side" title="Current (left) vs Blender (right) live 3D">Side-by-Side 3D</button>
+            <button type="button" data-model-source="current" class="active" title="Promoted in-game Blender 5.3 library (model/public/anime-people/)">Shipped (In-Game)</button>
+            <button type="button" data-model-source="blender" title="Local Blender 5.3 workbench staging (.preview/blender-anime/)">Staging (.preview)</button>
+            <button type="button" data-model-source="side-by-side" title="Shipped (left) vs Staging (right) live 3D">Side-by-Side 3D</button>
           </div>
           <div class="stage-tools">
-            <button type="button" id="blender-reload-btn" class="meta-btn" title="Refresh staged Blender candidates">↻ Refresh Blender</button>
-            <span id="blender-meta-badge" class="meta-pill">Blender: checking…</span>
+            <button type="button" id="blender-reload-btn" class="meta-btn" title="Refresh local Blender workbench staging">↻ Refresh Staging</button>
+            <span id="blender-meta-badge" class="meta-pill">Shipped: Unity 2048/1024/512 · Web 512 px</span>
           </div>
         </div>
 

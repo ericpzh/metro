@@ -34,6 +34,8 @@ namespace Metro.View {
         sealed class TierState {
             public PoolData[] CrowdPools;
             public bool CrowdAttempted;
+            public PoolData[] HairsPools;
+            public bool HairsAttempted;
             public PoolData StaffPool;
             public bool StaffAttempted;
         }
@@ -124,6 +126,15 @@ namespace Metro.View {
             return state.CrowdPools;
         }
 
+        PoolData[] EnsureHairsPools(ModelDetailTier tier) {
+            var state = GetTier(tier);
+            if (!state.HairsAttempted) {
+                state.HairsAttempted = true;
+                state.HairsPools = LoadPack(ResourcePrefix + TierPrefix(tier) + "-hairs");
+            }
+            return state.HairsPools;
+        }
+
         PoolData EnsureStaffPool(ModelDetailTier tier) {
             var state = GetTier(tier);
             if (!state.StaffAttempted) {
@@ -153,9 +164,14 @@ namespace Metro.View {
                 (!hatCompressed || !hairIndex.TryGetValue((body, cutIndex, false), out partIdx))) {
                 return false;
             }
-            var pools = EnsureCrowdPools(tier);
-            if (pools == null || pools.Length < 2) return false;
-            mesh = GetOrBuildPart(pools[1], partIdx, highReference, stripPaymentProps: false, label: $"hair-{tier}-{body}-{cutIndex}");
+            var hairPools = EnsureHairsPools(tier);
+            PoolData pool = hairPools != null && hairPools.Length >= 1 ? hairPools[0] : null;
+            if (pool == null) {
+                var crowdPools = EnsureCrowdPools(tier);
+                if (crowdPools != null && crowdPools.Length >= 2) pool = crowdPools[1];
+            }
+            if (pool == null) return false;
+            mesh = GetOrBuildPart(pool, partIdx, highReference, stripPaymentProps: false, label: $"hair-{tier}-{body}-{cutIndex}");
             return mesh != null;
         }
 
@@ -164,9 +180,14 @@ namespace Metro.View {
             if (tier == ModelDetailTier.High || highReference == null) return false;
             EnsureIndex();
             if (!bagIndex.TryGetValue((body, bagId), out int partIdx)) return false;
-            var pools = EnsureCrowdPools(tier);
-            if (pools == null || pools.Length < 3) return false;
-            mesh = GetOrBuildPart(pools[2], partIdx, highReference, stripPaymentProps: false, label: $"bag-{tier}-{body}-{bagId}");
+            var hairPools = EnsureHairsPools(tier);
+            PoolData pool = hairPools != null && hairPools.Length >= 2 ? hairPools[1] : null;
+            if (pool == null) {
+                var crowdPools = EnsureCrowdPools(tier);
+                if (crowdPools != null && crowdPools.Length >= 3) pool = crowdPools[2];
+            }
+            if (pool == null) return false;
+            mesh = GetOrBuildPart(pool, partIdx, highReference, stripPaymentProps: false, label: $"bag-{tier}-{body}-{bagId}");
             return mesh != null;
         }
 
@@ -186,6 +207,7 @@ namespace Metro.View {
         public void ReleaseTier(ModelDetailTier tier) {
             if (!tiers.TryGetValue(tier, out var state)) return;
             DestroyPoolArray(state.CrowdPools);
+            DestroyPoolArray(state.HairsPools);
             DestroyPool(state.StaffPool);
             tiers.Remove(tier);
         }
@@ -199,6 +221,7 @@ namespace Metro.View {
         public void ReleaseAll() {
             foreach (var state in tiers.Values) {
                 DestroyPoolArray(state.CrowdPools);
+                DestroyPoolArray(state.HairsPools);
                 DestroyPool(state.StaffPool);
             }
             tiers.Clear();

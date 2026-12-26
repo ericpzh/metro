@@ -10,17 +10,18 @@ description: Work on the model/ anime-people Blender workbench & studio, Unity-t
 `/` routed to `sounds.html`, started by `npm start` or standalone via
 `npm run dev:model`):
 
-- `model/anime-people.html` — dedicated **Blender 5.3** anime human workbench
-  & **Character studio** for Station Designer's 50-bone character library
-  (universal passenger/staff generator, all 36 passenger & staff actions
+- `model/anime-people.html` — dedicated **Blender 5.3** anime human studio &
+  workbench for Station Designer's promoted 50-bone character library
+  (defaults to **`Shipped (In-Game)`** at full `2048×2048` mipmapped/anisotropic
+  texture quality with `GarmentContact`, `HairContact`, and `BagArmContact`;
+  universal passenger/staff generator, all 36 passenger & staff actions
   covering 46 baked Unity clips + Stairs Up/Down IK + Escalator Up/Down + all 14
   staff work occupations + 28-bone live hand/contact IK, 7 hair dye swatches, 12
-  city staff packs, posed GLB download, `✦` staged Blender markers, quick
-  `↻ <Hair>` / `↻ <Outfit>` / `↻ <city>-<role>` re-export, `Current | Blender | Side-by-Side 3D`
-  lockstep viewport modes, and the **Blender & Ref Compare** review board for
-  Phase 1 Hairstyles, Phase 2 Outfit Swaps, All 35 Outfits, Staff Uniforms (84),
-  and Phase 3 Polish & Upgrades backed by `.preview/blender-anime/`
-  and `/api/blender/*`).
+  city staff packs, posed GLB download, `Shipped (In-Game) | Staging (.preview) | Side-by-Side 3D`
+  lockstep viewport modes, quick `↻ <Hair>` / `↻ <Outfit>` / `↻ <city>-<role>`
+  re-export, and the legacy-free **Catalogue & Workbench** board covering
+  Phase 1 Hairstyles, Phase 2 Layered Outfits, All 35 Outfits, Staff Uniforms (84),
+  and Phase 3 Polish & Upgrades backed by `.preview/blender-anime/` and `/api/blender/*`).
 - `model/sounds.html` — audition the six selected interaction cues, camera-aware
   spatial ambience + simulation-speed lab, and eight background music excerpts.
 
@@ -66,22 +67,25 @@ npm run bake:anime-game   # alias: npm run bake:passengers
 `metro export_anime_compare_snapshots`), or falls back to a single Unity batchmode launch
 (`-force-d3d11` when rendering snapshots: `AnimePeopleWebExporter.ExportAllAndCompareBatch` /
 `RebuildAndExportAllBatch`), then runs `tools/bake-anime-game-pack.mjs` (3 independent
-`High`/`Balanced`/`Low` LOD mesh packs split into `crowd` + `staff` binaries below the 25 MiB
-per-file limit, `clips.bin`, and 4×4 PNG sheets built by exact non-premultiplied `4×4`
-box-downsampling of the `2048×2048` studio PNGs into `512×512` game tiles under
-`game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`),
-`model/test/anime-people.test.mjs`, and `npm run build:model`. Options: `--skip-compare`,
+`High`/`Balanced`/`Low` LOD mesh packs split into `crowd` `[outfits]`, `hairs` `[hairs, bags]`,
+and `staff` binaries each strictly below Cloudflare's 25 MiB per-file limit, `clips.bin`, and
+4×4 `2048×2048` PNG sheets for `outfits-0..6`, `hairs-0..1`, `staff-<city>`, plus `512×512`
+`bag-atlas.png` built by exact non-premultiplied `4×4` box-downsampling of the `2048×2048`
+studio PNGs so every Web character texture is `512×512` under `game/public/anime-crowd/` +
+`game/src/assets/anime-crowd-meta.ts`), `model/test/anime-people.test.mjs`, and `npm run build:model`.
+Follow with `node tools/sync-anime-unity-lods.mjs` to stage all 6 Unity runtime LOD packs
+(`{balanced,low}-{crowd,hairs,staff}.bytes` + `lod-index.txt`). Options: `--skip-compare`,
 `--skip-game-bake`, `--skip-build`, `--batch`.
 
 | Module | Ownership |
 | --- | --- |
 | `generator.js` | Exact JS port of `AnimePeopleGenerator.cs`: passengers (40% Man / 40% Woman / 10% Boy / 10% Girl, independent uniform hair & outfit + Daywear bag, 5% Woman / 1% Man / 0% Child dyed across 6 shades) and staff (60% Man / 40% Woman, 100% black hair, 12 cities × 7 roles). |
 | `material.js` | Three.js `ShaderMaterial` port of `StationAnimePerson.shader`: linear-sampled sRGB atlases (`NoColorSpace`, `generateMipmaps = false` to avoid 2 px gutter bleeding on the face centerline UV seam), `DoubleSide` + `gl_FrontFacing` normal flip for double-sided garment panels, hairline-safe `applyAnimeHairDye`, `1 - uv1.y` atlas-tinted `AnimeOutline`, and CPU texture baking for GLB downloads. |
-| `loader.js` | Reads `ANPM` v1 meshes and v2 meshes with sparse seated skirt position and normal deltas. Keep the outline and body morph weights synchronized. `AnimeCharacterRig` preserves bind-pose inverses during outfit swaps. |
+| `loader.js` | Reads `ANPM` v1 meshes and v2 meshes with sparse seated skirt position and normal deltas, loads per-cut `2048×2048` hair atlases (`hairEntry?.atlas`), enables `LinearMipmapNearestFilter` + `16×` anisotropy for all shipped `2048×2048` Blender atlases (keeping mipmaps off only for legacy `AnimeHairRamp.png`), and runs `GarmentContact`, `HairContact`, and `BagArmContact` on both Shipped and Staging rigs while preserving bind-pose inverses during outfit swaps. |
 | `actions.js` | Canonical 36-action registry across 4 groups (`locomotion`, `vertical` Stairs Up/Down & Escalator Up/Down, `activity`, and all 14 `staff` work occupations). |
 | `capture-filter.js` | Pure matching (`findBestCapture`, `resolveFilteredCapture`) and inventory summarization (`summarizeCapturedInventory`) powering the **Unity captured only** cascading filter and auto-match in `/anime-people`. |
 | `contact-rig.js` | Faithful Three.js RH port of Unity's `AnimeContactRig.cs` + `AnimeContact.cs` + `StationStaffWorkPoser.cs`: 28-bone articulated fingers (relaxed curl + wrist swing, pointing index button press, arm-only gate reader reach with wrist alignment, escalator up/down handrail palm rest, `applyStairs` direct `X - 1 → X + 1` single-arc stair gait with upright tread-level pelvis, soft stance knee, ball-of-foot pitch, `stairWalkTime` 1:1 contralateral arm-swing sync, and layered upper-body stair weight transfer on `Chest`/`Head`/upper arms, `applyStaffWork` across all 14 staff occupations + seated keyboard typing for `office`, `screeningDesk`, `ticketBooth`, and `helpDesk`) and live equipment contact targets (`resolveLabContact`, keeping `QR`/`Card` gate legs in static `Idle` whenever the body is stationary and driving `Walk` strictly from `3.8–7.2 s` root travel in parity with `AnimePeopleStudioCapture.cs`, and standing `Lift` riders on the `0.1015 m` cabin granite floor to press the `+X` main COP or `-X` tilted accessible panel). |
-| `main.js`, `blender-compare.js` | Interactive `/anime-people.html` studio (`Current | Blender | Side-by-Side 3D` lockstep viewport, Blender-adapted `Character studio` sidebar with `✦` staged markers and quick `↻` re-export for hair/outfit/staff, and the **Blender & Ref Compare** Phase 1 Hairstyles / Phase 2 Outfit Swaps / All 35 Outfits / Staff Uniforms (84) / Phase 3 Polish & Upgrades / Diagnostics board backed by `/api/blender/*` and `/blender-staging/*`). |
+| `main.js`, `blender-compare.js` | Interactive `/anime-people.html` studio defaulting to **`Shipped (In-Game)`** (`Shipped | Staging | Side-by-Side 3D` lockstep viewport, clean `Character studio` sidebar with quick `↻` re-export for hair/outfit/staff, and the legacy-free **Catalogue & Workbench** 5-tab board: Phase 1 Hairstyles / Phase 2 Layered Outfits / All 35 Outfits / Staff Uniforms (84) / Phase 3 Polish & Upgrades backed by `/api/blender/*` and `/blender-staging/*`). |
 | `../animation/staff-work.js`, `../animation/interactions.js`, `../interaction-equipment.js` | Shared staff occupation clip table (consumed by `tools/bake-anime-game-pack.mjs`), interaction timing helpers, and equipment preview props for `/anime-people` (including full `4 × 3` ticket booth & help desk models with keyboard worktops and swivel chairs aligned to workstation 0, and the glazed `LiftModel` with `style: 'glass'`, `rises: [3, 3]` rooted at `z = 0`, `preview: false` to hide the placement arrow, and synchronized telescoping landing + cabin glass doors driven by `setDoors`/`setDoorsSides` + `animateLift`). |
 
 ### CLI Unity URP 4K Batch Capture (`tools/unity-anime-capture.mjs` & `AnimePeopleStudioCapture.cs`)

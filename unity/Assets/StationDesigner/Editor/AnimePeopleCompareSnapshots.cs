@@ -223,6 +223,7 @@ namespace Metro.Editor {
                 }
 
                 catalogue.TryGetHair(subj.Body, subj.CutIndex, hatCompressed, out var hairMesh);
+                catalogue.TryGetHairAtlas(subj.Body, subj.CutIndex, out var hairAtlas);
                 Mesh bagMesh = null;
                 if (subj.Type == AnimePersonType.Passenger && !string.IsNullOrEmpty(subj.BagId) && subj.BagId != "none") {
                     catalogue.TryGetBag(subj.Body, subj.BagId, out bagMesh);
@@ -230,7 +231,7 @@ namespace Metro.Editor {
 
                 var anglesJson = new JArray();
                 RenderSubjectAngles(
-                    subj, bodyRig, shader, bodyMesh, bodyAtlas, hairMesh, catalogue.hairRamp,
+                    subj, bodyRig, shader, bodyMesh, bodyAtlas, hairMesh, hairAtlas ?? catalogue.hairRamp,
                     bagMesh, catalogue.bagAtlas, bagColorHex,
                     targetY, radius, camOffsetY,
                     contactRigType, contactStructType, applyMethod,
@@ -370,8 +371,12 @@ namespace Metro.Editor {
                     ? AnimePeopleStudioCapture.LoadFullResolutionLinearAtlas(bagAtlas, createdTextures)
                     : null;
 
+                var hiResHairAtlas = hairRamp != null
+                    ? AnimePeopleStudioCapture.LoadFullResolutionLinearAtlas(hairRamp, createdTextures)
+                    : null;
+
                 AddPart("Body", bodyMesh, hiResBodyAtlas, applyDye: true);
-                AddPart("Hair", hairMesh, hairRamp, applyDye: true);
+                AddPart("Hair", hairMesh, hiResHairAtlas ?? hairRamp, applyDye: true);
                 if (bagMesh != null && hiResBagAtlas != null && ColorUtility.TryParseHtmlString(bagColorHex, out var bagCol)) {
                     AddPart("Bag", bagMesh, hiResBagAtlas, applyDye: false, tint: bagCol);
                 }

@@ -691,7 +691,8 @@ namespace Metro.App.Views {
         AnimePeopleCatalogue animeCatalogue;
         ModelDetailTier lastActiveDetailTier = (ModelDetailTier)(-1);
         Shader animeShader;
-        Material animeHairMaterial;
+        readonly Dictionary<Texture2D, Material> animeHairMaterials = new Dictionary<Texture2D, Material>();
+        Material animeFallbackHairMaterial;
         Material animeBagMaterial;
         readonly Dictionary<Texture2D, Material> animeOutfitMaterials = new Dictionary<Texture2D, Material>();
         MaterialPropertyBlock animePropBlock;
@@ -757,19 +758,24 @@ namespace Metro.App.Views {
             return mat;
         }
 
-        Material GetAnimeHairMaterial() {
-            if (animeHairMaterial != null) return animeHairMaterial;
-            animeHairMaterial = new Material(ResolveAnimeShader()) {
-                name = "anime-hair-shared",
+        Material GetAnimeHairMaterial(AnimePersonBody body, int cutIndex) {
+            Texture2D atlas = null;
+            animeCatalogue?.TryGetHairAtlas(body, cutIndex, out atlas);
+            if (atlas != null && animeHairMaterials.TryGetValue(atlas, out var cached) && cached != null) return cached;
+            if (atlas == null && animeFallbackHairMaterial != null) return animeFallbackHairMaterial;
+            var mat = new Material(ResolveAnimeShader()) {
+                name = "anime-hair-" + (atlas != null ? atlas.name : "shared"),
                 enableInstancing = false,
             };
-            if (animeCatalogue?.hairRamp != null && animeHairMaterial.HasProperty(AtlasProp)) {
-                animeHairMaterial.SetTexture(AtlasProp, animeCatalogue.hairRamp);
+            if (atlas != null && mat.HasProperty(AtlasProp)) {
+                mat.SetTexture(AtlasProp, atlas);
             }
-            if (animeHairMaterial.HasProperty(BaseColorProp)) animeHairMaterial.SetColor(BaseColorProp, Color.white);
-            if (animeHairMaterial.HasProperty(TintColorProp)) animeHairMaterial.SetColor(TintColorProp, Color.white);
-            if (animeHairMaterial.HasProperty(ToneProp)) animeHairMaterial.SetFloat(ToneProp, 1f);
-            return animeHairMaterial;
+            if (mat.HasProperty(BaseColorProp)) mat.SetColor(BaseColorProp, Color.white);
+            if (mat.HasProperty(TintColorProp)) mat.SetColor(TintColorProp, Color.white);
+            if (mat.HasProperty(ToneProp)) mat.SetFloat(ToneProp, 1f);
+            if (atlas != null) animeHairMaterials[atlas] = mat;
+            else animeFallbackHairMaterial = mat;
+            return mat;
         }
 
         Material GetAnimeBagMaterial() {
@@ -788,7 +794,11 @@ namespace Metro.App.Views {
         }
 
         void DisposeAnimeMaterials() {
-            if (animeHairMaterial != null) { DestroyNow(animeHairMaterial); animeHairMaterial = null; }
+            if (animeFallbackHairMaterial != null) { DestroyNow(animeFallbackHairMaterial); animeFallbackHairMaterial = null; }
+            foreach (var mat in animeHairMaterials.Values) {
+                if (mat != null) DestroyNow(mat);
+            }
+            animeHairMaterials.Clear();
             if (animeBagMaterial != null) { DestroyNow(animeBagMaterial); animeBagMaterial = null; }
             foreach (var mat in animeOutfitMaterials.Values) {
                 if (mat != null) DestroyNow(mat);
@@ -1144,7 +1154,7 @@ namespace Metro.App.Views {
                 bool hasHair = animeCatalogue.TryGetHair(spec.Body, spec.HairCut, spec.WearsHat, out var hairMesh);
                 actor.HairSkin.sharedMesh = hasHair ? hairMesh : null;
                 actor.HairSkin.gameObject.SetActive(hasHair);
-                var hairMats = new[] { GetAnimeHairMaterial() };
+                var hairMats = new[] { GetAnimeHairMaterial(spec.Body, spec.HairCut) };
                 if (actor.Target != null) {
                     actor.Target.SetBaseMaterials(actor.HairSkin, hairMats, applyToRenderer: true);
                 }
@@ -1365,7 +1375,7 @@ namespace Metro.App.Views {
 
             bodySkin.sharedMesh = outfitAsset.mesh;
             bodySkin.sharedMaterials = new[] { GetAnimeOutfitMaterial(outfitAsset.atlas) };
-            hairSkin.sharedMaterials = new[] { GetAnimeHairMaterial() };
+            hairSkin.sharedMaterials = new[] { GetAnimeHairMaterial(spec.Body, spec.HairCut) };
             bagSkin.sharedMaterials = new[] { GetAnimeBagMaterial() };
 
             var target = root.GetComponent<StationVisibilityTarget>() ?? root.AddComponent<StationVisibilityTarget>();
@@ -1726,6 +1736,7 @@ namespace Metro.App.Views {
                 if (actor.IsAnime) {
                     actor.ContactRig.Apply(in contact, walking || clipName == IdleClipName, actor.AnimeSpec.BagId);
                     AnimeSkirtDrape.Apply(actor.Skin, actor.AnimeBones, clipName, actor.AnimeSpec.BagId);
+                    actor.ContactRig.ApplySeatedBag(actor.AnimeSpec.BagId, clipName);
                     if (actor.ContactRig.PaymentRenderer != null) actor.ContactRig.PaymentRenderer.forceRenderingOff = actor.ForceRenderingOff;
                     actor.LastContact = contact.Mode;
                     actor.SampleActivity = pose.ActivitySeconds;

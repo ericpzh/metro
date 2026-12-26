@@ -63,7 +63,7 @@ const NORM_SCALE = 32767;
 const UV_SCALE = 32767;
 
 const BALANCED_RATIO = 0.42;
-const LOW_RATIO = 0.095;
+const LOW_RATIO = 0.090;
 
 await MeshoptSimplifier.ready;
 
@@ -681,8 +681,8 @@ function simplifyMesh(mesh, ratio, isLow) {
     }
     if (kept.length >= 36) cleaned = new Uint32Array(kept);
   }
-  // Enforce strict <= 10% triangle cap for Low
-  const hardMax = Math.floor(origTris * 0.10) * 3;
+  // Enforce strict <= 9.5% pre-payment triangle cap for Low so post-payment outfits stay strictly <= 10%
+  const hardMax = Math.floor(origTris * 0.095) * 3;
   if (isLow && cleaned.length > hardMax && hardMax >= 3) {
     cleaned = cleaned.subarray(0, hardMax);
   }
@@ -911,24 +911,29 @@ const clipsBytes = writeChecked(resolve(OUT_PUBLIC, 'clips.bin'), clipsDeflated)
 const tierStats = {};
 for (const [tierName, poolMeshes] of Object.entries(tiers)) {
   const packed = poolMeshes.map(packPool);
-  const crowdDeflated = serializeTierPack([packed[0], packed[1], packed[2]]);
+  const crowdDeflated = serializeTierPack([packed[0]]);
+  const hairsDeflated = serializeTierPack([packed[1], packed[2]]);
   const staffDeflated = serializeTierPack([packed[3]]);
   const crowdFile = `meshes-${tierName}-crowd.bin`;
+  const hairsFile = `meshes-${tierName}-hairs.bin`;
   const staffFile = `meshes-${tierName}-staff.bin`;
   const crowdBytes = writeChecked(resolve(OUT_PUBLIC, crowdFile), crowdDeflated);
+  const hairsBytes = writeChecked(resolve(OUT_PUBLIC, hairsFile), hairsDeflated);
   const staffBytes = writeChecked(resolve(OUT_PUBLIC, staffFile), staffDeflated);
   tierStats[tierName] = {
     crowdFile,
+    hairsFile,
     staffFile,
     crowdBytes,
+    hairsBytes,
     staffBytes,
-    bytes: crowdBytes + staffBytes,
+    bytes: crowdBytes + hairsBytes + staffBytes,
     outfits: { parts: packed[0].partCount, vertices: packed[0].totalVertices, maxTriangles: packed[0].maxCorners / 3, partTriangles: Array.from(packed[0].partTriangleCounts) },
     hairs: { parts: packed[1].partCount, vertices: packed[1].totalVertices, maxTriangles: packed[1].maxCorners / 3, partTriangles: Array.from(packed[1].partTriangleCounts) },
     bags: { parts: packed[2].partCount, vertices: packed[2].totalVertices, maxTriangles: packed[2].maxCorners / 3, partTriangles: Array.from(packed[2].partTriangleCounts) },
     staff: { parts: packed[3].partCount, vertices: packed[3].totalVertices, maxTriangles: packed[3].maxCorners / 3, partTriangles: Array.from(packed[3].partTriangleCounts) },
   };
-  console.log(`[bake:anime-game] ${crowdFile}=${(crowdBytes / 1048576).toFixed(2)} MiB, ${staffFile}=${(staffBytes / 1048576).toFixed(2)} MiB | max tris: body=${packed[0].maxCorners / 3}, hair=${packed[1].maxCorners / 3}, bag=${packed[2].maxCorners / 3}, staff=${packed[3].maxCorners / 3}`);
+  console.log(`[bake:anime-game] ${crowdFile}=${(crowdBytes / 1048576).toFixed(2)} MiB, ${hairsFile}=${(hairsBytes / 1048576).toFixed(2)} MiB, ${staffFile}=${(staffBytes / 1048576).toFixed(2)} MiB | max tris: body=${packed[0].maxCorners / 3}, hair=${packed[1].maxCorners / 3}, bag=${packed[2].maxCorners / 3}, staff=${packed[3].maxCorners / 3}`);
 }
 
 // ============================================================================
@@ -1027,13 +1032,38 @@ for (const city of manifest.cities) {
   staffCitySheets[city] = rel;
 }
 
+// Pack unique per-cut 2048x2048 hair ink-line atlases (excluding shared non-square hairRamp)
+const uniqueHairAtlases = [];
+const hairAtlasSlot = new Map();
+for (const h of manifest.hairs) {
+  if (!h.atlas || h.atlas === manifest.sharedTextures.hairRamp) continue;
+  if (!hairAtlasSlot.has(h.atlas)) {
+    const slotIdx = uniqueHairAtlases.length;
+    uniqueHairAtlases.push(h.atlas);
+    hairAtlasSlot.set(h.atlas, {
+      sheet: Math.floor(slotIdx / SHEET_CAP),
+      tileX: (slotIdx % SHEET_CAP) % SHEET_TILES,
+      tileY: Math.floor((slotIdx % SHEET_CAP) / SHEET_TILES),
+    });
+  }
+}
+const hairSheetFiles = [];
+const hairSheetCount = Math.ceil(uniqueHairAtlases.length / SHEET_CAP);
+let hairTexBytes = 0;
+for (let s = 0; s < hairSheetCount; s++) {
+  const slice = uniqueHairAtlases.slice(s * SHEET_CAP, (s + 1) * SHEET_CAP);
+  const rel = `textures/hairs-${s}.png`;
+  hairTexBytes += await packSheet(slice, resolve(OUT_PUBLIC, rel));
+  hairSheetFiles.push(rel);
+}
+
 copyFileSync(resolve(SOURCE_ROOT, manifest.sharedTextures.hairRamp), resolve(OUT_TEX, 'hair-ramp.png'));
 const bagTile = await loadTileRgba(manifest.sharedTextures.bagAtlas);
 const bagPng = await sharp(bagTile, { raw: { width: TILE_SIZE, height: TILE_SIZE, channels: 4 } })
   .png({ compressionLevel: 9 })
   .toBuffer();
 writeChecked(resolve(OUT_TEX, 'bag-atlas.png'), bagPng);
-console.log(`[bake:anime-game] Packed ${outfitSheetFiles.length} outfit sheets (${(outfitTexBytes / 1048576).toFixed(2)} MiB) + ${manifest.cities.length} staff city sheets (${(staffTexBytes / 1048576).toFixed(2)} MiB)`);
+console.log(`[bake:anime-game] Packed ${outfitSheetFiles.length} outfit sheets (${(outfitTexBytes / 1048576).toFixed(2)} MiB) + ${hairSheetFiles.length} hair sheets (${(hairTexBytes / 1048576).toFixed(2)} MiB) + ${manifest.cities.length} staff city sheets (${(staffTexBytes / 1048576).toFixed(2)} MiB)`);
 
 // ============================================================================
 // 4. Write Lightweight Metadata JSON (`game/src/assets/anime-crowd-meta.json`)
@@ -1052,17 +1082,23 @@ const outfitsMeta = manifest.outfitMeshes.map((o, idx) => ({
   lowTriangles: tierStats.low.outfits.partTriangles[idx],
 }));
 
-const hairsMeta = manifest.hairs.map((h, idx) => ({
-  body: h.body,
-  bodyIndex: BODY_ORDER.indexOf(h.body),
-  cutIndex: h.cutIndex,
-  code: h.code,
-  label: h.label,
-  hatCompressed: Boolean(h.hatCompressed),
-  highTriangles: tierStats.high.hairs.partTriangles[idx],
-  balancedTriangles: tierStats.balanced.hairs.partTriangles[idx],
-  lowTriangles: tierStats.low.hairs.partTriangles[idx],
-}));
+const hairsMeta = manifest.hairs.map((h, idx) => {
+  const slot = h.atlas ? hairAtlasSlot.get(h.atlas) : null;
+  return {
+    body: h.body,
+    bodyIndex: BODY_ORDER.indexOf(h.body),
+    cutIndex: h.cutIndex,
+    code: h.code,
+    label: h.label,
+    hatCompressed: Boolean(h.hatCompressed),
+    sheet: slot ? slot.sheet : -1,
+    tileX: slot ? slot.tileX : 0,
+    tileY: slot ? slot.tileY : 0,
+    highTriangles: tierStats.high.hairs.partTriangles[idx],
+    balancedTriangles: tierStats.balanced.hairs.partTriangles[idx],
+    lowTriangles: tierStats.low.hairs.partTriangles[idx],
+  };
+});
 
 const bagsMeta = manifest.bagMeshes.map((b, idx) => ({
   body: b.body,
@@ -1100,6 +1136,7 @@ const recipeSha256 = sha256(JSON.stringify({
   tiers: Object.fromEntries(Object.entries(tierStats).map(([k, v]) => [k, v.bytes])),
   clipsBytes,
   outfitTexBytes,
+  hairTexBytes,
   staffTexBytes,
 }));
 
@@ -1122,6 +1159,7 @@ const metaJson = {
     bagAtlas: 'textures/bag-atlas.png',
   },
   outfitSheets: outfitSheetFiles,
+  hairSheets: hairSheetFiles,
   staffCitySheets,
   hairColors: manifest.hairColors,
   hairLabels: manifest.hairLabels,
@@ -1139,8 +1177,10 @@ const metaJson = {
   staffCities: staffCitiesMeta,
   tiers: Object.fromEntries(Object.entries(tierStats).map(([k, v]) => [k, {
     crowdFile: v.crowdFile,
+    hairsFile: v.hairsFile,
     staffFile: v.staffFile,
     crowdBytes: v.crowdBytes,
+    hairsBytes: v.hairsBytes,
     staffBytes: v.staffBytes,
     bytes: v.bytes,
     outfits: { parts: v.outfits.parts, vertices: v.outfits.vertices, maxTriangles: v.outfits.maxTriangles },

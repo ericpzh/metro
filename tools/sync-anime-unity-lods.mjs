@@ -18,8 +18,10 @@ mkdirSync(OUT_DIR, { recursive: true });
 
 const files = [
   ['meshes-low-crowd.bin', 'low-crowd.bytes'],
+  ['meshes-low-hairs.bin', 'low-hairs.bytes'],
   ['meshes-low-staff.bin', 'low-staff.bytes'],
   ['meshes-balanced-crowd.bin', 'balanced-crowd.bytes'],
+  ['meshes-balanced-hairs.bin', 'balanced-hairs.bytes'],
   ['meshes-balanced-staff.bin', 'balanced-staff.bytes'],
 ];
 
@@ -56,4 +58,4 @@ for (const [city, roles] of Object.entries(meta.staffCities)) {
 }
 
 writeFileSync(resolve(OUT_DIR, 'lod-index.txt'), lines.join('\n') + '\n', 'utf8');
-console.log(`[sync-anime-unity-lods] Staged 4 binary packs + lod-index.txt (${lines.length - 1} entries) -> ${OUT_DIR}`);
+console.log(`[sync-anime-unity-lods] Staged ${files.length} binary packs + lod-index.txt (${lines.length - 1} entries) -> ${OUT_DIR}`);
