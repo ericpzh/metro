@@ -42,7 +42,13 @@ in presentation so they leave route timing and simulation positions intact.
   in `StationStaffPlanner.cs`).
 - For stair toes, raised exits and rail clearance, compare the projected
   `StationRidePath.Flight`, rail width and deck height with the rendered geometry.
-  Check both directions on adults and children. `AnimeContact.Resolve` seats riders
+  Check both directions on adults and children. `AnimeContactRig.Stairs` swings
+  each foot in one continuous diagonal arc directly from step `X - 1` to `X + 1`
+  (clamped at flight ends) with upright tread-level pelvis, subtle walking bob,
+  `0.988 × legLength` soft stance reach, and ball-of-foot push-off/touchdown pitch;
+  `AnimeContactRig.StairWalkTime` (`uEff * 0.5` cycles, mirrored in `PassengerCrowdView`,
+  `AnimePeopleStudioCapture`, and Web `contact-rig.js` `stairWalkTime`) locks the base
+  `Walk` arm-swing cycle 1:1 contralaterally to the stair step cadence. `AnimeContact.Resolve` seats riders
   at `0.355 m` (adults) / `0.275 m` (children) from the rail with crown target
   `1.03 * Sqrt(1 + slope^2)`, and `AnimeContactRig` `Kind.Rail` reaches forward along
   `railDir` with a forearm-aligned palm atop the 102 mm rubber belt and cupped fingers

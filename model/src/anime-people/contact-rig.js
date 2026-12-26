@@ -566,8 +566,9 @@ export class AnimeContactRig {
   }
 
   /**
-   * Port of Unity's AnimeContactRig.Stairs: exact alternating tread-hugging foot IK
-   * with nosing clearance for both ascending (rise > 0) and descending (rise < 0) stairs.
+   * Port of Unity's AnimeContactRig.Stairs: fluid walking stair gait swinging each foot
+   * directly from X-1 to X+1 in one continuous diagonal arc (clamped at flight ends)
+   * with upright tread-level pelvis, subtle walking bob, and gentle ball-of-foot pitch.
    */
   applyStairs(c) {
     this.left.relax(true);
@@ -575,6 +576,7 @@ export class AnimeContactRig {
     const steps = Math.max(2, Math.round(Math.abs(c.rise) / (1 / 6)));
     const pitch = c.run / steps;
     const rise = c.rise / steps;
+    const stepH = Math.abs(rise);
     const u = c.along / pitch;
     const weight = ease(-0.38, -0.10, Math.min(c.along, c.run - c.along));
     if (weight <= 1e-4) {
@@ -582,57 +584,105 @@ export class AnimeContactRig {
       return;
     }
 
+    const scale = this.strideScale;
+    const uShift = rise > 0 ? 0.30 : 0.0;
+    const toeLen = 0.056 + 0.128 * scale;
+    const heelLen = 0.022 + 0.036 * scale;
+    const toeClear = toeLen + 0.028;
+    const heelClear = heelLen + 0.028;
+    const inset = rise > 0
+      ? Math.min(pitch * 0.5 - 0.055 * scale, pitch - toeClear)
+      : Math.max(pitch * 0.5 + 0.035 * scale, heelClear + 0.088);
+
     const goalFor = (foot) => {
       // foot 0 = Left (+X in RH), foot 1 = Right (-X in RH)
-      const phase = repeat(u - foot, 2);
-      const index = Math.floor((u - foot) / 2) * 2 + foot;
+      const uEff = u + uShift;
+      const phase = repeat(uEff - foot, 2);
+      const index = Math.floor((uEff - foot) / 2) * 2 + foot;
       const swing = clamp01(phase - 1);
-      const advance = ease(0.14, 0.86, swing);
+      const advance = rise > 0 ? ease(0.14, 0.94, swing) : ease(0.0, 0.92, swing);
       const before = clamp(index + (rise > 0 ? 1 : 0), 0, steps);
       const after = clamp(index + 2 + (rise > 0 ? 1 : 0), 0, steps);
-      const up = rise > 0 ? ease(0, 0.29, swing) : ease(0.71, 1, swing);
-      const y = c.startY + lerp(before, after, up) * rise + 0.052 * Math.sin(Math.PI * swing);
-      const scale = this.strideScale;
-      const inset = rise > 0
-        ? Math.min(pitch * 0.5 - 0.058 * scale, pitch - 0.025 - 0.225 * scale)
-        : Math.max(pitch * 0.5 - 0.058 * scale, 0.025 + 0.108 * scale);
-      const z = (index + 2 * advance - u) * pitch + inset;
-      return new T.Vector3(
-        (foot === 0 ? 1 : -1) * 0.079 * scale,
-        y - this.root.position.y + 0.006 + this.ankle,
-        z
-      );
+      const alongFoot = (index + 2 * advance) * pitch + inset;
+      const z = alongFoot - c.along;
+
+      let vert;
+      let footPitch;
+      let arc;
+      const slopeWeight = clamp01(Math.abs(after - before) * 0.5);
+      if (rise > 0) {
+        vert = 1 - Math.pow(1 - swing, 2.2);
+        const pushOff = ease(0.45, 0.95, phase) * (1 - ease(1.02, 1.45, phase));
+        footPitch = pushOff * 0.36 * slopeWeight;
+        arc = 0.045 * Math.sin(Math.PI * swing);
+      } else {
+        vert = Math.pow(swing, 1.70);
+        const reachDown = ease(1.48, 1.90, phase) + (phase < 1 ? 1 - ease(0, 0.45, phase) : 0);
+        footPitch = clamp01(reachDown) * 0.32 * slopeWeight;
+        arc = 0.034 * Math.sin(Math.PI * swing);
+      }
+
+      const stepVal = lerp(before, after, vert);
+      const ankleLift = Math.max(0, toeLen * Math.sin(footPitch) - this.ankle * (1 - Math.cos(footPitch)));
+      const y = c.startY + stepVal * rise + arc + ankleLift;
+      return {
+        pos: new T.Vector3(
+          (foot === 0 ? 1 : -1) * 0.079 * scale,
+          y - this.root.position.y + 0.006 + this.ankle,
+          z
+        ),
+        pitchRad: footPitch,
+      };
     };
 
     const lGoal = goalFor(0);
     const rGoal = goalFor(1);
 
     const b = this.bones;
-    const targetPelvisY = this.hipHeight - 0.028 * this.strideScale;
+    const bobPhase = repeat(u + uShift, 1);
+    const treadBias = (rise > 0 ? 0.5 + uShift + 0.12 : 0.52) * stepH;
+    const targetPelvisY = this.hipHeight + treadBias - (0.022 - 0.012 * Math.sin(Math.PI * bobPhase)) * this.strideScale;
     this.hips.position.y = lerp(this.hips.position.y, targetPelvisY, weight);
     this.root.updateMatrixWorld(true);
 
     for (let i = 0; i < 2; i++) {
       const h = 5 + i * 3;
       const hipPos = getRigLocalPosition(this.root, b[h], new T.Vector3());
-      const goal = i === 0 ? lGoal : rGoal;
+      const goal = i === 0 ? lGoal.pos : rGoal.pos;
       const delta = hipPos.sub(goal);
-      const length = b[h + 1].position.length() + b[h + 2].position.length() - 0.003;
+      const length = (b[h + 1].position.length() + b[h + 2].position.length()) * 0.988;
       const drop = delta.y - Math.sqrt(Math.max(0, length * length - delta.x * delta.x - delta.z * delta.z));
       this.hips.position.y -= weight * Math.max(0, drop);
     }
     this.root.updateMatrixWorld(true);
 
     const rootWorldQ = getWorldQuaternion(this.root, new T.Quaternion());
+    const xAxis = new T.Vector3(1, 0, 0);
     for (let i = 0; i < 2; i++) {
       const h = 5 + i * 3;
-      solveTwoBoneIk(this.root, b[h], b[h + 1], b[h + 2], i === 0 ? lGoal : rGoal, new T.Vector3(0, 0, 1), weight);
+      const g = i === 0 ? lGoal : rGoal;
+      solveTwoBoneIk(this.root, b[h], b[h + 1], b[h + 2], g.pos, new T.Vector3(0, 0, 1), weight);
       const footQ = getWorldQuaternion(b[h + 2], new T.Quaternion());
-      footQ.slerp(rootWorldQ, weight);
+      const pitchQ = new T.Quaternion().setFromAxisAngle(xAxis, g.pitchRad);
+      const goalQ = rootWorldQ.clone().multiply(pitchQ);
+      footQ.slerp(goalQ, weight);
       setWorldQuaternion(b[h + 2], footQ);
     }
     this.root.updateMatrixWorld(true);
   }
+}
+
+/**
+ * Sync the base Walk clip's arm-swing cycle 1:1 with the stair step cadence:
+ * one full 2-step stair cycle (left + right step) equals one full Walk clip cycle,
+ * with contralateral arm swing (Right arm forward when Left foot lands forward).
+ */
+export function stairWalkTime(c, clipDuration = 1.12) {
+  if (clipDuration <= 0 || !c || !(c.run > 1e-4)) return 0;
+  const steps = Math.max(2, Math.round(Math.abs(c.rise) / (1 / 6)));
+  const pitch = c.run / steps;
+  const uEff = c.along / pitch + (c.rise > 0 ? 0.30 : 0.0);
+  return repeat(uEff * 0.5, 1) * clipDuration;
 }
 
 /**
@@ -658,14 +708,15 @@ export function resolveLabContact(actionId, time, rig, equipment, spec, handSuff
     const z = ascending ? along - run * 0.5 : run * 0.5 - along;
     rig.root.position.set(0, y, z);
     rig.root.rotation.set(0, ascending ? 0 : Math.PI, 0);
-    return {
+    const contact = {
       mode: 'stairs',
       run,
       rise,
       along,
       startY,
-      walkTime: (clampedT * 0.74 / Math.max(0.4, (rig.contactRig?.strideScale ?? 1) * 1.288)) * 1.12,
     };
+    contact.walkTime = stairWalkTime(contact, 1.12);
+    return contact;
   }
 
   if (actionId === 'QR' || actionId === 'Card') {

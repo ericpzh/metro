@@ -321,47 +321,95 @@ namespace Metro.App.Views {
             hand.Reach(root.InverseTransformPoint(contact.Target), axis.normalized, contact.Amount, contact.Mode);
         }
 
+        public static float StairWalkTime(in AnimeContact c, float clipLength) {
+            if (clipLength <= 0f || c.Run <= 1e-4f) return 0f;
+            int steps = Max(2, RoundToInt(Abs(c.Rise) / (1f / 6f)));
+            float pitch = c.Run / steps;
+            float uEff = c.Along / pitch + (c.Rise > 0f ? .30f : 0f);
+            return Repeat(uEff * .5f, 1f) * clipLength;
+        }
+
         void Stairs(AnimeContact c) {
             int steps = Max(2, RoundToInt(Abs(c.Rise) / (1f / 6f)));
-            float pitch = c.Run / steps, rise = c.Rise / steps;
+            float pitch = c.Run / steps, rise = c.Rise / steps, stepH = Abs(rise);
             float u = c.Along / pitch;
             float weight = SmoothStep(0, 1, InverseLerp(-.38f, -.10f, Min(c.Along, c.Run - c.Along)));
-            // A tread i spans [i, i+1]. Ascending, its top is (i+1)*rise.
-            // Alternate planted feet and move the swing foot only after clearing the nosing.
-            Vector3 Goal(int foot) {
-                float phase = Repeat(u - foot, 2);
-                float index = Floor((u - foot) / 2) * 2 + foot;
+            if (weight <= 1e-4f) return;
+
+            float scale = root.localScale.z * StrideScale;
+            float ankleWorld = ankle * root.localScale.y;
+            float uShift = rise > 0 ? .30f : 0f;
+            // Conservative shoe toe/heel extents across adults and children.
+            float toeLen = .056f + .128f * scale;
+            float heelLen = .022f + .036f * scale;
+            float toeClear = toeLen + .028f;
+            float heelClear = heelLen + .028f;
+            // Place the shoe cleanly on each tread (against the uphill edge ascending,
+            // forward toward the nosing descending) without colliding with risers.
+            float inset = rise > 0
+                ? Min(pitch * .5f - .055f * scale, pitch - toeClear)
+                : Max(pitch * .5f + .035f * scale, heelClear + .088f);
+
+            // Swing each foot in one continuous diagonal arc straight from X-1 to X+1
+            // (clamped to the landing at flight ends) with no intermediate stop on step X.
+            (Vector3 pos, float pitchRad) Goal(int foot) {
+                float uEff = u + uShift;
+                float phase = Repeat(uEff - foot, 2);
+                float index = Floor((uEff - foot) / 2) * 2 + foot;
                 float swing = Clamp01(phase - 1);
-                float advance = SmoothStep(0, 1, InverseLerp(.14f, .86f, swing));
+                float advance = rise > 0
+                    ? SmoothStep(0, 1, InverseLerp(.14f, .94f, swing))
+                    : SmoothStep(0, 1, InverseLerp(0f, .92f, swing));
                 float before = Clamp(index + (rise > 0 ? 1 : 0), 0, steps);
                 float after = Clamp(index + 2 + (rise > 0 ? 1 : 0), 0, steps);
-                float up = rise > 0 ? SmoothStep(0, 1, InverseLerp(0, .29f, swing))
-                    : SmoothStep(0, 1, InverseLerp(.71f, 1, swing));
-                float y = c.StartY + Lerp(before, after, up) * rise + .052f * Sin(PI * swing);
-                // Put the shoe against the uphill edge. On short treads the
-                // opposite end may overhang the lower tread, never the riser.
-                float scale = root.localScale.z * StrideScale;
-                float inset = rise > 0 ? Min(pitch * .5f - .058f * scale, pitch - .025f - .225f * scale)
-                    : Max(pitch * .5f - .058f * scale, .025f + .108f * scale);
-                float z = (index + 2 * advance - u) * pitch + inset;
-                return RigSpace(new Vector3((foot == 0 ? -1 : 1) * .079f * StrideScale, y - root.position.y + .006f, z))
+                float alongFoot = (index + 2 * advance) * pitch + inset;
+                float z = alongFoot - c.Along;
+
+                float vert, footPitch, arc;
+                float slopeWeight = Clamp01(Abs(after - before) * .5f);
+                if (rise > 0) {
+                    vert = 1f - Pow(1f - swing, 2.2f);
+                    float pushOff = SmoothStep(0, 1, InverseLerp(.45f, .95f, phase))
+                        * (1f - SmoothStep(0, 1, InverseLerp(1.02f, 1.45f, phase)));
+                    footPitch = pushOff * .36f * slopeWeight;
+                    arc = .045f * Sin(PI * swing);
+                } else {
+                    vert = Pow(swing, 1.70f);
+                    float reachDown = SmoothStep(0, 1, InverseLerp(1.48f, 1.90f, phase))
+                        + (phase < 1f ? 1f - SmoothStep(0, 1, InverseLerp(0f, .45f, phase)) : 0f);
+                    footPitch = Clamp01(reachDown) * .32f * slopeWeight;
+                    arc = .034f * Sin(PI * swing);
+                }
+
+                float stepVal = Lerp(before, after, vert);
+                float ankleLift = Max(0f, toeLen * Sin(footPitch) - ankleWorld * (1f - Cos(footPitch)));
+                float y = c.StartY + stepVal * rise + arc + ankleLift;
+                var target = RigSpace(new Vector3((foot == 0 ? -1 : 1) * .079f * StrideScale, y - root.position.y + .006f, z))
                     + Vector3.up * ankle;
+                return (target, footPitch);
             }
-            Vector3 l = Goal(0), r = Goal(1);
+            var l = Goal(0);
+            var r = Goal(1);
+            // Keep the pelvis upright above the tread plane with a subtle stride-synced
+            // walking bob and soft knee clearance so the stance leg never locks stiff.
+            float bobPhase = Repeat(u + uShift, 1f);
+            float treadBias = (rise > 0 ? .5f + uShift + .12f : .52f) * stepH / Max(.001f, root.localScale.y);
             var pelvis = hips.localPosition;
-            pelvis.y = hipHeight - .028f * StrideScale;
+            pelvis.y = hipHeight + treadBias - (.022f - .012f * Sin(PI * bobPhase)) * StrideScale;
             hips.localPosition = Vector3.Lerp(hips.localPosition, pelvis, weight);
             for (int i = 0; i < 2; i++) {
                 int h = 5 + i * 3;
-                var delta = Local(b[h]) - (i == 0 ? l : r);
-                float length = b[h + 1].localPosition.magnitude + b[h + 2].localPosition.magnitude - .003f;
+                var delta = Local(b[h]) - (i == 0 ? l.pos : r.pos);
+                float length = (b[h + 1].localPosition.magnitude + b[h + 2].localPosition.magnitude) * .988f;
                 float drop = delta.y - Sqrt(Max(0, length * length - delta.x * delta.x - delta.z * delta.z));
                 hips.localPosition -= Vector3.up * (weight * Max(0, drop));
             }
             for (int i = 0; i < 2; i++) {
                 int h = 5 + i * 3;
-                Solve(b[h], b[h + 1], b[h + 2], i == 0 ? l : r, Vector3.forward, weight);
-                b[h + 2].rotation = Quaternion.Slerp(b[h + 2].rotation, root.rotation, weight);
+                var g = i == 0 ? l : r;
+                Solve(b[h], b[h + 1], b[h + 2], g.pos, Vector3.forward, weight);
+                var footGoal = root.rotation * Quaternion.AngleAxis(g.pitchRad * Rad2Deg, Vector3.right);
+                b[h + 2].rotation = Quaternion.Slerp(b[h + 2].rotation, footGoal, weight);
             }
         }
     }

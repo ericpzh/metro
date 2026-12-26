@@ -1214,9 +1214,11 @@ namespace Metro.Editor {
                 rigGo.transform.localPosition = new Vector3(0f, y, z);
                 rigGo.transform.localRotation = Quaternion.Euler(0f, ascending ? 0f : 180f, 0f);
 
-                float strideScale = Mathf.Max(0.4f, ContactRefl.GetStrideScale(contactRig));
                 var walkClip = bodyRig.Clip("Walk");
-                float walkT = Mathf.Repeat((clampedT * 0.74f / (strideScale * 1.288f)) * 1.12f, walkClip.length);
+                int stairSteps = Mathf.Max(2, Mathf.RoundToInt(Mathf.Abs(rise) / (1f / 6f)));
+                float stairPitch = StairRun / stairSteps;
+                float uEff = along / stairPitch + (ascending ? 0.30f : 0f);
+                float walkT = Mathf.Repeat(uEff * 0.5f, 1f) * walkClip.length;
                 walkClip.SampleAnimation(rigGo, Mathf.Clamp(walkT, 0f, Mathf.Max(0f, walkClip.length - 0.0001f)));
 
                 var stairsContact = ContactRefl.CreateContact(

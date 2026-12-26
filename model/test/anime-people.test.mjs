@@ -489,19 +489,64 @@ test('all 36 human actions cover locomotion, stairs, escalators, activities, and
   }
 
   // Exercise StairsUp, StairsDown, and all 14 staff work animations on a real rig.
+  const T = await import('three');
+  const { stairWalkTime } = await import('../src/anime-people/contact-rig.js');
   const rig = new AnimeCharacterRig(fileStore(m));
   await rig.applySpec(generateAnimePerson(m, { type: 'passenger', seed: 101, body: 'woman' }));
   for (const dir of [1, -1]) {
-    rig.root.position.set(0, dir > 0 ? 1.0 : 1.5, 0);
-    rig.sampleClip('Walk', 0.35, {
-      mode: 'stairs',
-      run: 3.5,
-      rise: dir * 2.5,
-      along: 1.4,
-      startY: dir > 0 ? 0 : 2.5,
-    });
-    for (const b of rig.bones) {
-      assert.ok(b.quaternion.toArray().every(Number.isFinite), `Non-finite bone quat in stairs (${dir})`);
+    let maxFwdThighDeg = 0;
+    let maxFwdKneeDeg = 0;
+    for (let s = 0; s < 24; s++) {
+      const along = 1.2 + s * 0.03;
+      const rootY = (dir > 0 ? 0 : 2.5) + (along / 3.5) * (dir * 2.5);
+      rig.root.position.set(0, rootY, 0);
+      const stairContact = {
+        mode: 'stairs',
+        run: 3.5,
+        rise: dir * 2.5,
+        along,
+        startY: dir > 0 ? 0 : 2.5,
+      };
+      rig.sampleClip('Walk', stairWalkTime(stairContact, 1.12), stairContact);
+      for (const b of rig.bones) {
+        assert.ok(b.quaternion.toArray().every(Number.isFinite), `Non-finite bone quat in stairs (${dir})`);
+      }
+      for (const h of [5, 8]) {
+        const hip = rig.root.worldToLocal(rig.bones[h].getWorldPosition(new T.Vector3()));
+        const knee = rig.root.worldToLocal(rig.bones[h + 1].getWorldPosition(new T.Vector3()));
+        const foot = rig.root.worldToLocal(rig.bones[h + 2].getWorldPosition(new T.Vector3()));
+        const upper = knee.clone().sub(hip).normalize();
+        const lower = foot.clone().sub(knee).normalize();
+        const thighFwdDeg = Math.atan2(upper.z, -upper.y) * 180 / Math.PI;
+        const kneeBendDeg = Math.acos(Math.max(-1, Math.min(1, upper.dot(lower)))) * 180 / Math.PI;
+        maxFwdThighDeg = Math.max(maxFwdThighDeg, thighFwdDeg);
+        if (foot.z > 0.02) maxFwdKneeDeg = Math.max(maxFwdKneeDeg, kneeBendDeg);
+      }
+    }
+    assert.ok(maxFwdThighDeg < 45, `Stair thigh lift too dramatic (dir=${dir}): ${maxFwdThighDeg.toFixed(1)}°`);
+    assert.ok(maxFwdKneeDeg < 74, `Stair front knee bend too dramatic (dir=${dir}): ${maxFwdKneeDeg.toFixed(1)}°`);
+
+    // Arm swing stays synced 1:1 contralaterally with each stair step:
+    // at uEff = 6 (left foot forward) -> right wrist forward; at uEff = 7 (right foot forward) -> left wrist forward.
+    const pitch = 3.5 / 15;
+    const uShift = dir > 0 ? 0.30 : 0.0;
+    for (const [uEff, expectRightArmFwd] of [[6.0, true], [7.0, false]]) {
+      const along = (uEff - uShift) * pitch;
+      const rootY = (dir > 0 ? 0 : 2.5) + (along / 3.5) * (dir * 2.5);
+      rig.root.position.set(0, rootY, 0);
+      const c = { mode: 'stairs', run: 3.5, rise: dir * 2.5, along, startY: dir > 0 ? 0 : 2.5 };
+      rig.sampleClip('Walk', stairWalkTime(c, 1.12), c);
+      const lFoot = rig.root.worldToLocal(rig.bones[7].getWorldPosition(new T.Vector3()));
+      const rFoot = rig.root.worldToLocal(rig.bones[10].getWorldPosition(new T.Vector3()));
+      const lWrist = rig.root.worldToLocal(rig.bones[13].getWorldPosition(new T.Vector3()));
+      const rWrist = rig.root.worldToLocal(rig.bones[17].getWorldPosition(new T.Vector3()));
+      if (expectRightArmFwd) {
+        assert.ok(lFoot.z > rFoot.z + 0.08, `Expected left foot forward at uEff=${uEff} (dir=${dir})`);
+        assert.ok(rWrist.z > lWrist.z + 0.15, `Expected right arm forward when left foot steps forward (dir=${dir})`);
+      } else {
+        assert.ok(rFoot.z > lFoot.z + 0.08, `Expected right foot forward at uEff=${uEff} (dir=${dir})`);
+        assert.ok(lWrist.z > rWrist.z + 0.15, `Expected left arm forward when right foot steps forward (dir=${dir})`);
+      }
     }
   }
 
@@ -518,7 +563,6 @@ test('all 36 human actions cover locomotion, stairs, escalators, activities, and
   }
 
   // Ticket booth and help desk staff sit and type with alternating fingers right on the booth keyboard.
-  const T = await import('three');
   rig.root.position.set(0, 0, 0);
   await rig.applySpec(generateAnimePerson(m, { type: 'staff', seed: 203, body: 'woman', city: 'guangzhou', role: 'ticketing' }));
   for (const task of ['ticketBooth', 'helpDesk']) {

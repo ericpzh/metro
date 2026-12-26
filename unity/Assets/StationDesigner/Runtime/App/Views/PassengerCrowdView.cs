@@ -1675,15 +1675,18 @@ namespace Metro.App.Views {
                 if (stand) {
                     clipName = IdleClipName;
                     time = 0f;
+                    chosen = ResolveClip(actor, clipName, out _);
                 } else {
                     // WalkDistance already includes the simulation multiplier. Account for
                     // the stride actually baked for each skeleton, especially children.
                     double distance = pose.WalkDistance / actor.ContactRig.StrideScale;
                     var gait = PassengerAppearance.Gait(in actor.Look, distance, pose.WalkPhase, pose.WalkWeight);
                     clipName = PassengerAppearance.WalkClipName(actor.Look.WalkProfile);
-                    time = (float)gait.SampleTime;
+                    chosen = ResolveClip(actor, clipName, out float walkClipLength);
+                    time = contact.Mode == AnimeContact.Kind.Stairs
+                        ? AnimeContactRig.StairWalkTime(in contact, walkClipLength > 0f ? walkClipLength : 1.12f)
+                        : (float)gait.SampleTime;
                 }
-                chosen = ResolveClip(actor, clipName, out _);
             } else {
                 int hand = AnimePeopleGenerator.ActionMode(in actor.AnimeSpec, activity, pose.PreferredHand);
                 clipName = CachedActivityClipName(activity, actor.Look.WalkProfile, hand);
