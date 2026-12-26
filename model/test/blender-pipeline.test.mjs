@@ -14,6 +14,8 @@ import {
   runBlenderPythonSync,
 } from '../../tools/blender-anime/catalog.mjs';
 import { parseAnimeMeshBinary, AnimeCharacterRig } from '../src/anime-people/loader.js';
+import { HairContact } from '../src/anime-people/hair-contact.js';
+import { Bone, BufferGeometry, Float32BufferAttribute, Skeleton } from 'three';
 import {
   generateAnimePerson,
   eligibleOutfitsForBody,
@@ -326,6 +328,37 @@ test('resolveBlenderOverridesForSpec resolves hair, hat fallback, and outfit ove
   assert.equal(staffStagedRes.outfit.id, 'guangzhou-security');
 });
 
+test('HairContact preserves forehead bangs and temple side locks under hats', () => {
+  function makeGeo(points, bone) {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(points.flat(), 3));
+    g.setAttribute('skinIndex', new Float32BufferAttribute(points.flatMap(() => [bone, 0, 0, 0]), 4));
+    g.setAttribute('skinWeight', new Float32BufferAttribute(points.flatMap(() => [1, 0, 0, 0]), 4));
+    g.setAttribute('uv', new Float32BufferAttribute(points.flatMap(() => [0.75, 0.1]), 2));
+    g.setIndex([0, 1, 2]);
+    return g;
+  }
+  const bones = Array.from({ length: 5 }, () => new Bone());
+  bones[0].add(bones[1]);
+  bones[1].add(bones[2]);
+  bones[2].position.y = 1.372;
+  bones[2].add(bones[3], bones[4]);
+  bones[0].updateMatrixWorld(true);
+  const skel = new Skeleton(bones);
+
+  // Forehead bang (+Z=0.118, y=1.55), temple side lock outside crown footprint (x=0.120, y=1.55), tall spike (y=1.70)
+  const hair = makeGeo([[0, 1.55, 0.118], [0.120, 1.55, 0.01], [0, 1.70, 0]], 2);
+  // Even with a tight inner rim sample (r=0.110), HairContact clamps innerRadius >= 0.122*scale
+  const hat = makeGeo([[0.110, 1.56, 0], [-0.110, 1.56, 0], [0, 1.66, 0]], 2);
+  const solver = new HairContact(hair, hat, skel, true, 1.644);
+  solver.update();
+  const pos = solver.geometry.attributes.position;
+  assert.ok(solver.innerRadius >= 0.121, `innerRadius ${solver.innerRadius} must stay >= 0.122*scale skull clearance`);
+  assert.ok(Math.abs(pos.getZ(0) - 0.118) < 1e-6, `Forehead bang must not be crushed behind skull (got ${pos.getZ(0)})`);
+  assert.ok(Math.abs(pos.getY(1) - 1.55) < 1e-6, `Temple side lock outside crown roof must not be squashed down (got ${pos.getY(1)})`);
+  assert.ok(pos.getY(2) < 1.66, 'Tall crown spike inside hat roof should tuck cleanly beneath crown');
+});
+
 test('Phase 2 Staff catalogue, common builder, and ANPM export contract', {
   skip: !detectBlender().available,
 }, () => {
@@ -346,17 +379,38 @@ test('Phase 2 Staff catalogue, common builder, and ANPM export contract', {
         'scm.staff_atlas_path = lambda c, r, b: tmp / f"{c}-{r}-{b}_atlas.png"',
         'es.staff_blend_path = scm.staff_blend_path',
         'es.STAFF_STAGING_DIR = tmp / "staged"',
-        'built = scm.build_staff_uniform("guangzhou", "security", "woman", run_audit=True)',
+        'built_sec = scm.build_staff_uniform("guangzhou", "security", "woman", run_audit=True)',
+        'built_sto = scm.build_staff_uniform("guangzhou", "store", "woman", run_audit=True)',
+        'built_mec = scm.build_staff_uniform("guangzhou", "mechanic", "woman", run_audit=True)',
+        'built_tkt = scm.build_staff_uniform("guangzhou", "ticketing", "woman", run_audit=True)',
         'spec = sc.get_staff_spec("guangzhou", "security")',
         'manifest = es.load_game_manifest()',
         'var_meta, _ = es.export_single_variant(spec, "woman", manifest, {}, no_render=True, render_size=512)',
-        'print("METRO_BLENDER_JSON:" + json.dumps({"ok": True, "audit": built["audit"]["ok"], "meshPath": str(es.STAGING_ROOT / var_meta["mesh"]), "vertices": var_meta["vertices"], "triangles": var_meta["triangles"]}))',
+        'print("METRO_BLENDER_JSON:" + json.dumps({"ok": True, "audits": [built_sec["audit"]["ok"], built_sto["audit"]["ok"], built_mec["audit"]["ok"], built_tkt["audit"]["ok"]], "secMetrics": built_sec["audit"]["metrics"], "mecMetrics": built_mec["audit"]["metrics"], "tktMetrics": built_tkt["audit"]["metrics"], "meshPath": str(es.STAGING_ROOT / var_meta["mesh"]), "vertices": var_meta["vertices"], "triangles": var_meta["triangles"]}))',
       ].join('\n'),
       'utf8'
     );
     const res = runBlenderPythonSync(pyScript);
     assert.equal(res.ok, true);
-    assert.equal(res.audit, true);
+    assert.deepEqual(res.audits, [true, true, true, true]);
+    assert.equal(res.secMetrics.beltPiercingTopVerts, 0);
+    assert.ok(res.secMetrics.beltMaxRx <= 0.165, `Belt expanded too wide: ${res.secMetrics.beltMaxRx}`);
+    assert.ok(res.secMetrics.waistBeltOverhangMm.vsUnderX <= 6.5);
+    assert.ok(res.secMetrics.waistBeltOverhangMm.vsTopAboveX <= 10.5);
+    assert.ok(res.secMetrics.waistBeltOverhangMm.beltTopVsBotRxMm < 0, 'Belt must taper smoothly upward along waist');
+    assert.ok(res.tktMetrics.neckwearGapsMm.ScarfKnot.minMm <= 2.5);
+    assert.ok(res.tktMetrics.neckwearGapsMm.ScarfTail_0.p50Mm <= 8.5);
+    assert.ok(res.secMetrics.hatMaxRx >= 0.132, `Hat crown too narrow: ${res.secMetrics.hatMaxRx}`);
+    assert.ok(res.secMetrics.shoePolys >= 600, `Security footwear must be sculpted (${res.secMetrics.shoePolys})`);
+    assert.equal(res.secMetrics.shoeBottomsOverlap, 0);
+    assert.equal(res.secMetrics.shoeUvOutOfZone, 0);
+    assert.equal(res.secMetrics.footSymmetry.LeftFoot, res.secMetrics.footSymmetry.RightFoot);
+    assert.ok(res.secMetrics.footSymmetry.LeftFoot > 0);
+    assert.ok(res.mecMetrics.sleeveTexelDensity.vPxPerM >= 1500);
+    assert.ok(res.mecMetrics.sleeveTexelDensity.uvAspect <= 1.35);
+    assert.ok(res.mecMetrics.maxWaistHipDrxDz <= 0.72);
+    assert.ok(res.mecMetrics.shoePolys >= 600, `Mechanic footwear must be sculpted (${res.mecMetrics.shoePolys})`);
+    assert.equal(res.mecMetrics.shoeBottomsOverlap, 0);
     assert.ok(res.triangles > 500);
     const buf = readFileSync(res.meshPath);
     const geo = parseAnimeMeshBinary(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));

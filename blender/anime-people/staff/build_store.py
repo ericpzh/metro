@@ -62,20 +62,24 @@ from staff_common import (
     build_role_uniforms,
     build_tube_along_spine,
     bone_pos,
+    measure_torso_cross_section_at_z,
     snap_points_to_mesh,
     transfer_weights_from_mesh,
 )
 
 # -----------------------------------------------------------------------------
-# Store-Specific Aspect-Matched Right-Half UV Zones (reclaiming unused neckwear/
-# lanyard/belt/glove/inner-shirt slots so StripedApron stripes stay razor-sharp!)
+# Store-Specific Aspect-Matched Right-Half UV Zones (100% disjoint from
+# ZONE_BOTTOM, ZONE_SHOE, ZONE_BELT, ZONE_SLEEVE, ZONE_HAT_* in staff_common!)
+# Uses STAFF_ZONES["APRON_SKIRT"], STAFF_ZONES["APRON_BIB"], unused
+# ZONE_NECKWEAR+ZONE_LANYARD (u in [0.78, 1.00], v in [0.64, 1.00]), and
+# unused ZONE_INNER_SHIRT (u in [0.90, 1.00], v in [0.10, 0.20]).
 # -----------------------------------------------------------------------------
-ZONE_STORE_SKIRT = ((0.64, 1.00), (0.44, 0.64))       # 369 x 410 px (~1:1 for front apron skirt)
-ZONE_STORE_BIB = ((0.78, 1.00), (0.64, 0.92))         # 225 x 573 px (tall portrait for chest bib)
-ZONE_STORE_POCKET = ((0.78, 1.00), (0.92, 1.00))      # 225 x 164 px (front divided utility pocket)
-ZONE_STORE_WAISTBAND = ((0.36, 0.60), (0.08, 0.16))   # 246 x 164 px (waist tie band + back bow)
-ZONE_STORE_STRAP = ((0.36, 0.60), (0.00, 0.08))       # 246 x 164 px (continuous shoulder/back straps)
-ZONE_STORE_INNER = ((0.60, 0.86), (0.00, 0.08))       # 266 x 164 px (clean single-color apron interior)
+ZONE_STORE_SKIRT = STAFF_ZONES["APRON_SKIRT"]         # ((0.72, 1.00), (0.36, 0.64)) = 287 x 573 px
+ZONE_STORE_BIB = STAFF_ZONES["APRON_BIB"]             # ((0.72, 1.00), (0.20, 0.36)) = 287 x 328 px
+ZONE_STORE_POCKET = ((0.78, 1.00), (0.82, 1.00))      # 225 x 369 px (front divided utility pocket)
+ZONE_STORE_WAISTBAND = ((0.78, 1.00), (0.72, 0.82))   # 225 x 205 px (waist tie band + back bow)
+ZONE_STORE_STRAP = ((0.78, 1.00), (0.64, 0.72))       # 225 x 164 px (continuous X-back shoulder straps)
+ZONE_STORE_INNER = STAFF_ZONES["INNER_SHIRT"]         # ((0.90, 1.00), (0.10, 0.20)) = 102 x 205 px
 
 
 def _clamp01(x: float) -> float:
@@ -162,25 +166,26 @@ def store_atlas_hook(
         blend_rgb(sub, (1.0 - smoothstep(0.82, 1.12, db)) * 0.80, j_pal["ink"])
         blend_rgb(sub, (1.0 - smoothstep(0.45, 0.75, db)) * 0.88, pal["white"]["lit"])
 
-    # 2. Refine ZONE_SLEEVE rolled cuffs (match PassengerUniforms.cs: accent contrast turn-up cuff!)
+    # 2. Refine portrait ZONE_SLEEVE (369 x 901 px, arc-length-linear V with cuff seam at v=0.140)
+    #    Paint accent contrast turn-up rolled cuff matching PassengerUniforms.cs!
     sub, u, v = zone_slice(STAFF_ZONES["SLEEVE"])
-    cuff_v = 0.165
-    in_cuff = 1.0 - smoothstep(cuff_v - 0.005, cuff_v + 0.005, v)
+    cuff_v = 0.140
+    in_cuff = 1.0 - smoothstep(cuff_v - 0.004, cuff_v + 0.004, v)
     blend_rgb(sub, in_cuff, ap_pal["mid"])
     outer_hi = (1.0 - smoothstep(0.08, 0.34, np.abs(u - 0.50))) * in_cuff
     inner_ao = (1.0 - smoothstep(0.04, 0.24, np.minimum(u, 1.0 - u))) * in_cuff
     blend_rgb(sub, outer_hi * 0.42, ap_pal["lit"])
     blend_rgb(sub, inner_ao * 0.48, ap_pal["shd"])
     # Subtle contrast trim stitch along rolled cuff fold
-    fold_line = 1.0 - smoothstep(0.004, 0.009, np.abs(v - cuff_v))
+    fold_line = 1.0 - smoothstep(0.003, 0.007, np.abs(v - cuff_v))
     blend_rgb(sub, fold_line * 0.85, ap_pal["ink"])
     if spec.has_mark("CollarAndCuffs"):
-        trim_pip = (1.0 - smoothstep(0.008, 0.014, np.abs(v - (cuff_v - 0.022)))) * in_cuff
+        trim_pip = (1.0 - smoothstep(0.006, 0.011, np.abs(v - (cuff_v - 0.018)))) * in_cuff
         blend_rgb(sub, trim_pip, tr_pal["lit"])
-    blend_rgb(sub, (1.0 - smoothstep(0.004, 0.010, v)) * 0.85, ap_pal["ink"])
-    apply_soft_fabric_weave(sub, u, v, strength=0.010, weave_freq_u=140.0, weave_freq_v=110.0, fleece_mottle=0.008, seed=103)
+    blend_rgb(sub, (1.0 - smoothstep(0.003, 0.008, v)) * 0.85, ap_pal["ink"])
+    apply_soft_fabric_weave(sub, u, v, strength=0.010, weave_freq_u=95.0, weave_freq_v=230.0, fleece_mottle=0.008, seed=103)
 
-    # 3. ZONE_STORE_SKIRT (369 x 410 px — ~1:1 aspect ratio for razor-sharp apron skirt!)
+    # 3. ZONE_STORE_SKIRT (287 x 573 px inside ZONE_APRON_SKIRT — razor-sharp apron skirt!)
     sub, u, v = zone_slice(ZONE_STORE_SKIRT)
     sub[..., :3] = ap_pal["mid"]
     sub[..., 3] = 1.0
@@ -191,7 +196,7 @@ def store_atlas_hook(
     blend_rgb(sub, smoothstep(0.88, 0.99, v) * 0.36, ap_pal["shd"])
 
     if is_striped:
-        # 11 razor-sharp vertical pinstripes across 369 px (~33.5 px repeat, ~6 px crisp stripe!)
+        # 11 razor-sharp vertical pinstripes across 287 px (~26 px repeat, ~5 px crisp stripe!)
         n_stripes = 11.0
         phase = ((u - 0.50) * n_stripes + 0.50) % 1.0
         ps_m = 1.0 - smoothstep(0.085, 0.125, np.abs(phase - 0.50))
@@ -230,9 +235,9 @@ def store_atlas_hook(
                    shadow_width=0.028, highlight_width=0.020, ink_width=0.0026,
                    shadow_side=1.0, shadow_strength=0.34, highlight_strength=0.22, ink_strength=0.38,
                    ink_rgb=ap_pal["ink"])
-    apply_soft_fabric_weave(sub, u, v, strength=0.022, weave_freq_u=135.0, weave_freq_v=145.0, fleece_mottle=0.014, seed=107)
+    apply_soft_fabric_weave(sub, u, v, strength=0.022, weave_freq_u=115.0, weave_freq_v=185.0, fleece_mottle=0.014, seed=107)
 
-    # 4. ZONE_STORE_BIB (225 x 573 px — clean understated chest bib, ZERO logos/mascots!)
+    # 4. ZONE_STORE_BIB (287 x 328 px inside ZONE_APRON_BIB — clean understated chest bib!)
     sub, u, v = zone_slice(ZONE_STORE_BIB)
     sub[..., :3] = ap_pal["mid"]
     sub[..., 3] = 1.0
@@ -258,9 +263,9 @@ def store_atlas_hook(
                     width=0.0045, ink_rgb=ap_pal["ink"], ink_strength=0.65, stitch_dash_count=18)
     paint_seam_line(sub, u, v, (0.955, 0.04), (0.955, 0.50), (0.955, 0.93),
                     width=0.0045, ink_rgb=ap_pal["ink"], ink_strength=0.65, stitch_dash_count=18)
-    # Subtle brass strap rivets at upper corners
+    # Subtle brass strap rivets at upper corners (round aspect for 287x328 zone)
     for gx in (0.14, 0.86):
-        dg = np.sqrt(((u - gx) / 0.036) ** 2 + ((v - 0.90) / 0.015) ** 2)
+        dg = np.sqrt(((u - gx) / 0.028) ** 2 + ((v - 0.90) / 0.024) ** 2)
         blend_rgb(sub, 1.0 - smoothstep(0.85, 1.15, dg), ap_pal["ink"])
         blend_rgb(sub, 1.0 - smoothstep(0.55, 0.82, dg), pal["hardware"]["lit"])
     # Soft chest contour cel folds
@@ -272,9 +277,9 @@ def store_atlas_hook(
                    shadow_width=0.050, highlight_width=0.034, ink_width=0.0042,
                    shadow_side=1.0, shadow_strength=0.38, highlight_strength=0.24, ink_strength=0.40,
                    ink_rgb=ap_pal["ink"])
-    apply_soft_fabric_weave(sub, u, v, strength=0.022, weave_freq_u=95.0, weave_freq_v=175.0, fleece_mottle=0.014, seed=109)
+    apply_soft_fabric_weave(sub, u, v, strength=0.022, weave_freq_u=115.0, weave_freq_v=125.0, fleece_mottle=0.014, seed=109)
 
-    # 5. ZONE_STORE_POCKET (225 x 164 px — 3D sculpted double-compartment utility pocket!)
+    # 5. ZONE_STORE_POCKET (225 x 369 px — 3D sculpted double-compartment utility pocket!)
     sub, u, v = zone_slice(ZONE_STORE_POCKET)
     sub[..., :3] = ap_pal["mid"]
     sub[..., 3] = 1.0
@@ -308,44 +313,41 @@ def store_atlas_hook(
         1.0 - smoothstep(0.012, 0.028, np.minimum(u, 1.0 - u)),
     )
     blend_rgb(sub, p_edge * 0.85, ap_pal["ink"])
-    apply_soft_fabric_weave(sub, u, v, strength=0.020, weave_freq_u=90.0, weave_freq_v=65.0, fleece_mottle=0.012, seed=113)
+    apply_soft_fabric_weave(sub, u, v, strength=0.020, weave_freq_u=90.0, weave_freq_v=145.0, fleece_mottle=0.012, seed=113)
 
-    # 6. ZONE_STORE_WAISTBAND (246 x 164 px — clean solid canvas waist tie band + rear bow)
+    # 6. ZONE_STORE_WAISTBAND (225 x 205 px — clean solid canvas waist tie band + rear bow)
     sub, u, v = zone_slice(ZONE_STORE_WAISTBAND)
     sub[..., :3] = ap_pal["shd"]
     sub[..., 3] = 1.0
-    # Slight luminous lift along middle of waist strap + top/bottom edge shadow & double stitch
     blend_rgb(sub, (1.0 - smoothstep(0.10, 0.44, np.abs(v - 0.50))) * 0.65, ap_pal["mid"])
     blend_rgb(sub, (1.0 - smoothstep(0.08, 0.30, np.abs(v - 0.58))) * 0.28, ap_pal["lit"])
     blend_rgb(sub, (1.0 - smoothstep(0.03, 0.08, np.minimum(v, 1.0 - v))) * 0.82, ap_pal["ink"])
-    # Crisp fine contrast/topstitch lines along top & bottom of waist band
     for sv in (0.18, 0.82):
         st_m = (1.0 - smoothstep(0.012, 0.024, np.abs(v - sv))) * (0.45 + 0.55 * (((u * 36.0) % 1.0) < 0.60))
         blend_rgb(sub, st_m * 0.55, tr_pal["lit"] if is_striped else ap_pal["lit"])
-    apply_soft_fabric_weave(sub, u, v, strength=0.020, weave_freq_u=110.0, weave_freq_v=55.0, fleece_mottle=0.012, seed=127)
+    apply_soft_fabric_weave(sub, u, v, strength=0.020, weave_freq_u=100.0, weave_freq_v=75.0, fleece_mottle=0.012, seed=127)
 
-    # 7. ZONE_STORE_STRAP (246 x 164 px — tailored heavy cotton-twill apron shoulder straps)
+    # 7. ZONE_STORE_STRAP (225 x 164 px — tailored heavy cotton-twill apron shoulder straps)
     sub, u, v = zone_slice(ZONE_STORE_STRAP)
     sub[..., :3] = ap_pal["mid"]
     sub[..., 3] = 1.0
     blend_rgb(sub, (1.0 - smoothstep(0.12, 0.42, np.abs(u - 0.50))) * 0.38, ap_pal["lit"])
     blend_rgb(sub, (1.0 - smoothstep(0.04, 0.14, np.minimum(u, 1.0 - u))) * 0.65, ap_pal["ink"])
-    # Subtle contrast twill edge piping inside strap borders
     for su in (0.16, 0.84):
         s_pip = 1.0 - smoothstep(0.018, 0.034, np.abs(u - su))
         blend_rgb(sub, s_pip * 0.58, tr_pal["mid"])
     apply_soft_fabric_weave(sub, u, v, strength=0.018, weave_freq_u=65.0, weave_freq_v=90.0, fleece_mottle=0.010, seed=131)
 
-    # 8. ZONE_STORE_INNER (266 x 164 px — clean single-color shaded interior for ApronSkirtInner)
+    # 8. ZONE_STORE_INNER (102 x 205 px inside ZONE_INNER_SHIRT — clean single-color shaded interior)
     sub, u, v = zone_slice(ZONE_STORE_INNER)
     sub[..., :3] = ap_pal["shd"]
     sub[..., 3] = 1.0
 
-    # 9. Refine Visor/Cap brim accent piping for store hats (subtle, understated, zero loud logos)
+    # 9. Refine Visor brim accent piping (STAFF_ZONES["HAT_BRIM"] outer face is v < 0.78)
     if spec.hat == "Visor":
         sub, u, v = zone_slice(STAFF_ZONES["HAT_BRIM"])
-        out_b = 1.0 - smoothstep(0.80, 0.82, v)
-        rim_pip = (1.0 - smoothstep(0.020, 0.034, np.abs(v - 0.74))) * out_b
+        out_b = 1.0 - smoothstep(0.78, 0.80, v)
+        rim_pip = (1.0 - smoothstep(0.018, 0.032, np.abs(v - 0.72))) * out_b
         blend_rgb(sub, rim_pip * 0.82, tr_pal["lit"])
 
 
@@ -516,7 +518,7 @@ def store_mesh_hook(
             Vector((sgn * x_sh,  0.006 * s, sh_z + 0.042 * s)),                 # 3: trapezius shoulder crest
             Vector((xu_b, yu_b + 0.010 * s, sh_z - 0.014 * s)),                 # 4: upper shoulder blade
             Vector((sgn * 0.004 * s, yb_mid + 0.010 * s, 0.54 * sh_z + 0.46 * hips_z)),  # 5: center back X-cross
-            Vector((-sgn * x_bk_lo, yb_lo + 0.012 * s, hips_z + 0.004 * s)),    # 6: opposite rear waistband
+            Vector((-sgn * x_bk_lo, yb_lo + 0.012 * s, hips_z + 0.012 * s)),    # 6: opposite rear waistband
         ]
 
         n_sv = 25
@@ -585,68 +587,71 @@ def store_mesh_hook(
         transfer_weights_from_mesh(st_obj, top_obj, bone_names)
 
     # -------------------------------------------------------------------------
-    # 3. Wrap-Around Apron Waist Tie Band + Rear Waist Tie Bow/Knot (Layer 3/4)
-    #    Snapped cleanly outside BOTH TopWhole and BottomsWhole so it bridges
-    #    ApronBib and ApronSkirt seamlessly with ZERO gap or clipping!
+    # 3. Smooth 48-seg Analytical Wrap-Around Apron Waist Tie Band + Rear Bow
+    #    Uses `measure_torso_cross_section_at_z(bottoms_obj, z_w)` per ring +
+    #    slim +3.0 mm offset so ApronWaistBand tapers seamlessly along the new
+    #    continuous hourglass & lumbar S-curve with ZERO side/back shelf and
+    #    ZERO white shirt sliver peeking under the rear bow!
     # -------------------------------------------------------------------------
-    z_wb_bot = hips_z - 0.018 * s
-    z_wb_top = hips_z + 0.018 * s
     wb_rings: list[list[Vector]] = []
-    wb_vs = [0.00, 0.35, 0.65, 1.00]
-    wb_zs = [z_wb_bot, hips_z - 0.005 * s, hips_z + 0.006 * s, z_wb_top]
-    n_wu = 36
-    outer_refs = [top_obj, bottoms_obj]
-    for z_w in wb_zs:
-        yf, yb, rx = body.torso_draped(z_w, ease_x=0.015 * s, ease_front=0.015 * s, ease_back=0.017 * s, waist_fill=0.05)
-        raw = [
-            Vector((*body.eval_torso_xy(-math.pi + 2.0 * math.pi * iu / float(n_wu), yf, yb, rx), z_w))
+    wb_vs = [0.00, 0.14, 0.50, 0.86, 1.00]
+    wb_specs = [
+        (hips_z - 0.011 * s, -0.0025 * s),  # bottom inner beveled return
+        (hips_z - 0.012 * s,  0.0030 * s),  # bottom outer edge (hugs upper hip)
+        (hips_z + 0.006 * s,  0.0034 * s),  # mid waist tie band
+        (hips_z + 0.024 * s,  0.0030 * s),  # top outer edge (+2 mm above z_waist_top, slim hourglass!)
+        (hips_z + 0.022 * s, -0.0025 * s),  # top inner beveled return (OutlineTaper=1.0)
+    ]
+    n_wu = 48
+    for z_w, pad in wb_specs:
+        yf_loc, yb_loc, rx_loc = measure_torso_cross_section_at_z(bottoms_obj, z_w, exclude_arm_verts=False)
+        wb_rings.append([
+            Vector((*body.eval_torso_xy(-math.pi + 2.0 * math.pi * iu / float(n_wu), yf_loc - pad, yb_loc + pad, rx_loc + pad), z_w))
             for iu in range(n_wu)
-        ]
-        wb_rings.append(_snap_to_outermost(outer_refs, raw, offset=0.0088 * s))
+        ])
 
     wb_obj = build_loft_mesh(
         f"{stem}_ApronWaistBand", wb_rings, ZONE_STORE_WAISTBAND, outfit_col, mat,
         bone_names, w_hips, closed_u=True, taper_val=0.08, v_coords=wb_vs,
+        inner_v_taper_cut=0.90,
     )
 
-    # Subtle tailored rear apron waist tie knot + two short tied ribbon tails on back center!
-    back_anchor = wb_rings[1][0].copy()  # iu=0 is exact back center (az=-pi)
+    # Subtle tailored rear apron waist tie knot + two short tied ribbon tails flush on back center!
+    back_anchor = wb_rings[2][0].copy()  # iu=0 is exact back center (az=-pi) at mid-waistband!
     knot_spine = [
-        back_anchor + Vector((-0.010 * s, 0.005 * s, 0.001 * s)),
-        back_anchor + Vector((0.000,      0.009 * s, 0.001 * s)),
-        back_anchor + Vector((0.010 * s,  0.005 * s, 0.001 * s)),
+        back_anchor + Vector((-0.009 * s, 0.0035 * s, 0.001 * s)),
+        back_anchor + Vector((0.000,      0.0065 * s, 0.001 * s)),
+        back_anchor + Vector((0.009 * s,  0.0035 * s, 0.001 * s)),
     ]
     build_tube_along_spine(
-        f"{stem}_ApronTieKnot", knot_spine, [0.0075 * s, 0.0105 * s, 0.0075 * s],
-        ZONE_STORE_WAISTBAND, outfit_col, mat, bone_names, w_hips, nu=8, flatten_y=0.62, taper_val=0.16,
+        f"{stem}_ApronTieKnot", knot_spine, [0.0065 * s, 0.0090 * s, 0.0065 * s],
+        ZONE_STORE_WAISTBAND, outfit_col, mat, bone_names, w_hips, nu=8, flatten_y=0.55, taper_val=0.16,
     )
     for sgn, tag in ((1.0, "L"), (-1.0, "R")):
-        # Short compact bow loop + gentle downward ribbon tail resting flush over back seat
         loop_spine = [
-            back_anchor + Vector((0.0,             0.007 * s, 0.002 * s)),
-            back_anchor + Vector((sgn * 0.022 * s, 0.010 * s, 0.010 * s)),
-            back_anchor + Vector((sgn * 0.036 * s, 0.009 * s, 0.000)),
-            back_anchor + Vector((sgn * 0.024 * s, 0.008 * s, -0.009 * s)),
-            back_anchor + Vector((0.0,             0.006 * s, -0.002 * s)),
+            back_anchor + Vector((0.0,             0.0045 * s, 0.002 * s)),
+            back_anchor + Vector((sgn * 0.020 * s, 0.0065 * s, 0.009 * s)),
+            back_anchor + Vector((sgn * 0.032 * s, 0.0055 * s, 0.000)),
+            back_anchor + Vector((sgn * 0.022 * s, 0.0050 * s, -0.008 * s)),
+            back_anchor + Vector((0.0,             0.0040 * s, -0.002 * s)),
         ]
         build_tube_along_spine(
             f"{stem}_ApronTieLoop_{tag}", loop_spine,
-            [0.0052 * s, 0.0072 * s, 0.0076 * s, 0.0066 * s, 0.0052 * s],
-            ZONE_STORE_WAISTBAND, outfit_col, mat, bone_names, w_hips, nu=8, flatten_y=0.42, taper_val=0.18,
-        )
-        tail_raw = [
-            back_anchor + Vector((sgn * 0.006 * s, 0.008 * s, -0.004 * s)),
-            back_anchor + Vector((sgn * 0.013 * s, 0.010 * s, -0.036 * s)),
-            back_anchor + Vector((sgn * 0.020 * s, 0.011 * s, -0.072 * s)),
-            back_anchor + Vector((sgn * 0.026 * s, 0.010 * s, -0.104 * s)),
-        ]
-        tail_snapped = snap_points_to_mesh(bottoms_obj, tail_raw, offset=0.0075 * s, default_normal=Vector((0.0, 1.0, 0.0)))
-        tail_obj = build_tube_along_spine(
-            f"{stem}_ApronTieTail_{tag}", tail_snapped,
-            [0.0065 * s, 0.0078 * s, 0.0082 * s, 0.0060 * s],
+            [0.0046 * s, 0.0064 * s, 0.0068 * s, 0.0058 * s, 0.0046 * s],
             ZONE_STORE_WAISTBAND, outfit_col, mat, bone_names, w_hips, nu=8, flatten_y=0.38, taper_val=0.18,
         )
-        # Keep tie tails purely Hips-weighted above the crotch bend so they hang neatly at the back waist!
+        tail_raw = [
+            back_anchor + Vector((sgn * 0.006 * s, 0.0055 * s, -0.004 * s)),
+            back_anchor + Vector((sgn * 0.012 * s, 0.0065 * s, -0.034 * s)),
+            back_anchor + Vector((sgn * 0.018 * s, 0.0070 * s, -0.068 * s)),
+            back_anchor + Vector((sgn * 0.024 * s, 0.0065 * s, -0.098 * s)),
+        ]
+        tail_snapped = snap_points_to_mesh(bottoms_obj, tail_raw, offset=0.0048 * s, default_normal=Vector((0.0, 1.0, 0.0)))
+        tail_obj = build_tube_along_spine(
+            f"{stem}_ApronTieTail_{tag}", tail_snapped,
+            [0.0058 * s, 0.0070 * s, 0.0074 * s, 0.0052 * s],
+            ZONE_STORE_WAISTBAND, outfit_col, mat, bone_names, w_hips, nu=8, flatten_y=0.34, taper_val=0.18,
+        )
         _ = tail_obj
 
     # -------------------------------------------------------------------------
@@ -680,7 +685,7 @@ def store_mesh_hook(
         )
 
     # Measure exact front & lateral bounds of ApronWaistBand at z = hips_z for seamless top join
-    wb_mid_ring = wb_rings[1]
+    wb_mid_ring = wb_rings[2]
     wb_rx_ref = max(abs(p.x) for p in wb_mid_ring)
     wb_yf_ref = min(p.y for p in wb_mid_ring)
 
@@ -691,8 +696,8 @@ def store_mesh_hook(
         z_cur = z_apron_hem + (z_apron_top - z_apron_hem) * t
         drop_f = 1.0 - t
 
-        # Smooth flare ramp: tucked cleanly at waistband (t=1.0), reaching full thigh clearance by 5 cm down
-        flare_env = _sstep(0.0, 0.22, drop_f)
+        # Smooth flare ramp: tucked cleanly at waistband (t=1.0), reaching full thigh clearance smoothly
+        flare_env = _sstep(0.0, 0.28, drop_f)
 
         yf_t, _, rx_t = body.torso_draped(
             max(z_cur, body.z_pelv_bot),

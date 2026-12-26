@@ -62,7 +62,12 @@ export class HairContact {
         this.roof = roof;
       }
       this.rim = rim;
-      this.innerRadius = innerRadius - 0.004 * scale;
+      // Never shrink innerRadius inside the forehead/temple skull clearance (~0.122 * scale),
+      // so forehead bangs and temple side locks are never pulled behind the anime face mesh.
+      const minSkullClearR = 0.122 * scale;
+      this.innerRadius = Number.isFinite(innerRadius)
+        ? Math.max(minSkullClearR, innerRadius - 0.004 * scale)
+        : minSkullClearR;
     }
     for (let i = 0; i < this.source.position.count; i++) {
       const y = this.source.position.getY(i);
@@ -156,15 +161,26 @@ export class HairContact {
         p.fromBufferAttribute(dst, i).applyMatrix4(blend(skin, matrices, source, i));
         const r = Math.hypot(p.x, p.z);
         const excess = Math.max(0, r - this.innerRadius);
-        const tuck = MathUtils.smoothstep(p.y - this.rim, -0.04 * scale, 0);
+        // Protect front forehead bangs (Three.js +Z forward) near/below hat rim from radial crush
+        const frontBangProtect = MathUtils.smoothstep(p.z, 0.03 * scale, 0.075 * scale)
+          * (1 - MathUtils.smoothstep(p.y - this.rim, 0.015 * scale, 0.048 * scale));
+        const tuck = MathUtils.smoothstep(p.y - this.rim, -0.015 * scale, 0.025 * scale) * (1 - frontBangProtect);
+        let moved = false;
         if (excess > 0 && tuck > 0) {
           const factor = 1 - tuck * excess / r;
           p.x *= factor;
           p.z *= factor;
+          moved = true;
         }
-        const limit = this.roof ? this.rim + this.roof.at(p.x, p.z) - 0.006 * scale : Infinity;
-        if (p.y <= limit && !excess) continue;
-        p.y = Math.min(p.y, limit);
+        // Only apply roof height cap where the hat actually has overhead crown coverage (hRoof > 0);
+        // outside the crown footprint (hRoof == 0), never squash side locks or bangs down to rim!
+        const hRoof = this.roof ? this.roof.at(p.x, p.z) : 0;
+        const limit = (this.roof && hRoof > 0.005 * scale) ? (this.rim + hRoof - 0.006 * scale) : Infinity;
+        if (p.y > limit) {
+          p.y = limit;
+          moved = true;
+        }
+        if (!moved) continue;
         p.applyMatrix4(skin.invert());
         dst.setXYZ(i, p.x, p.y, p.z);
       }

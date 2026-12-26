@@ -66,9 +66,10 @@ from staff_catalogue import ADULT_BODIES, CITIES, StaffUniformSpec
 from staff_common import (
     SUBZONE_BADGE_BAR,
     SUBZONE_BUTTON,
+    SUBZONE_COLLAR,
+    SUBZONE_LAPEL,
     SUBZONE_LANYARD_CARD,
     SUBZONE_LANYARD_STRAP,
-    ZONE_COLLAR,
     ZONE_NECKWEAR,
     ZONE_SLEEVE,
     ZONE_TORSO,
@@ -79,17 +80,14 @@ from staff_common import (
     build_loft_mesh,
     build_role_uniforms,
     build_tube_along_spine,
+    raycast_front_surface,
     snap_points_to_mesh,
     transfer_weights_from_mesh,
 )
 
-# Dedicated non-overlapping portrait sub-zones carved out of ZONE_COLLAR ((0.86, 1.00), (0.29, 0.44))
-SUBZONE_TICKET_COLLAR = ((0.860, 0.932), (0.29, 0.44))  # 74 x 307 px (portrait shirt/blazer collar)
-SUBZONE_TICKET_LAPEL = ((0.932, 1.000), (0.29, 0.44))   # 70 x 307 px (portrait 3D notched blazer lapel)
-
 # Canonical V-opening parameters shared identically between atlas painting & 3D mesh placement
-BLAZER_V_OPEN_BOT = 0.540
-VEST_V_OPEN_BOT = 0.505
+BLAZER_V_OPEN_BOT = 0.565
+VEST_V_OPEN_BOT = 0.525
 BLAZER_V_SLOPE = 0.285
 DOUBLE_BREASTED_V_SLOPE = 0.235
 VEST_V_SLOPE = 0.305
@@ -122,15 +120,15 @@ def _torso_v_to_z(v_uv: float, z_hem: float, sh_z: float, neck_z: float, s: floa
     span_lo = (sh_z - 0.088 * s) - z_hem
     z_top_rim = neck_z - 0.002 * s
     knots = [
-        (0.012, z_hem),
-        (0.085, z_hem + span_lo * 0.12),
-        (0.165, z_hem + span_lo * 0.24),
-        (0.245, z_hem + span_lo * 0.36),
-        (0.325, z_hem + span_lo * 0.48),
-        (0.405, z_hem + span_lo * 0.60),
-        (0.485, z_hem + span_lo * 0.72),
-        (0.560, z_hem + span_lo * 0.84),
-        (0.610, z_hem + span_lo * 0.92),
+        (0.014, z_hem),
+        (0.095, z_hem + span_lo * 0.12),
+        (0.180, z_hem + span_lo * 0.24),
+        (0.265, z_hem + span_lo * 0.36),
+        (0.350, z_hem + span_lo * 0.48),
+        (0.435, z_hem + span_lo * 0.60),
+        (0.515, z_hem + span_lo * 0.72),
+        (0.585, z_hem + span_lo * 0.84),
+        (0.625, z_hem + span_lo * 0.92),
         (0.660, sh_z - 0.088 * s),
         (0.745, sh_z - 0.044 * s),
         (0.825, sh_z - 0.006 * s),
@@ -156,15 +154,15 @@ def _torso_z_to_v(z_q: float, z_hem: float, sh_z: float, neck_z: float, s: float
     span_lo = (sh_z - 0.088 * s) - z_hem
     z_top_rim = neck_z - 0.002 * s
     knots = [
-        (0.012, z_hem),
-        (0.085, z_hem + span_lo * 0.12),
-        (0.165, z_hem + span_lo * 0.24),
-        (0.245, z_hem + span_lo * 0.36),
-        (0.325, z_hem + span_lo * 0.48),
-        (0.405, z_hem + span_lo * 0.60),
-        (0.485, z_hem + span_lo * 0.72),
-        (0.560, z_hem + span_lo * 0.84),
-        (0.610, z_hem + span_lo * 0.92),
+        (0.014, z_hem),
+        (0.095, z_hem + span_lo * 0.12),
+        (0.180, z_hem + span_lo * 0.24),
+        (0.265, z_hem + span_lo * 0.36),
+        (0.350, z_hem + span_lo * 0.48),
+        (0.435, z_hem + span_lo * 0.60),
+        (0.515, z_hem + span_lo * 0.72),
+        (0.585, z_hem + span_lo * 0.84),
+        (0.625, z_hem + span_lo * 0.92),
         (0.660, sh_z - 0.088 * s),
         (0.745, sh_z - 0.044 * s),
         (0.825, sh_z - 0.006 * s),
@@ -394,10 +392,10 @@ def ticketing_atlas_hook(
     apply_soft_fabric_weave(sub, u, v, strength=0.010, weave_freq_u=40.0, weave_freq_v=180.0, fleece_mottle=0.006, seed=23)
 
     # =========================================================================
-    # 3. SUBZONE_TICKET_COLLAR & SUBZONE_TICKET_LAPEL (Crisp Portrait Zones!)
+    # 3. SUBZONE_COLLAR & SUBZONE_LAPEL (Imported Portrait Zones from staff_common!)
     # =========================================================================
     col_pal = pal["accent"] if spec.has_mark("CollarAndCuffs") else (pal["blouse"] if (spec.is_vest or spec.is_blazer) else pal["jacket"])
-    sub, u, v = zone_slice(SUBZONE_TICKET_COLLAR)
+    sub, u, v = zone_slice(SUBZONE_COLLAR)
     sub[..., :3] = col_pal["mid"]
     sub[..., 3] = 1.0
     out_c = 1.0 - smoothstep(0.80, 0.82, v)
@@ -411,7 +409,7 @@ def ticketing_atlas_hook(
     apply_soft_fabric_weave(sub, u, v, strength=0.012, weave_freq_u=45.0, weave_freq_v=85.0, fleece_mottle=0.008, seed=31)
 
     # Dedicated portrait Lapel zone (`u=0` inner V-opening fold -> `u=1` outer lapel edge, `v=0` apex -> `v=1` neck)
-    sub, u, v = zone_slice(SUBZONE_TICKET_LAPEL)
+    sub, u, v = zone_slice(SUBZONE_LAPEL)
     sub[..., :3] = j_pal["mid"]
     sub[..., 3] = 1.0
     # Crisp rolled-lapel sheen along center-inner crest + tailored shadow toward fold
@@ -430,21 +428,21 @@ def ticketing_atlas_hook(
     apply_soft_fabric_weave(sub, u, v, strength=0.014, weave_freq_u=45.0, weave_freq_v=140.0, fleece_mottle=0.008, seed=37)
 
     # =========================================================================
-    # 4. ZONE_SLEEVE — Extra crisp CuffBands (Beijing) & CollarAndCuffs (Shanghai)
+    # 4. ZONE_SLEEVE (369x901 px PORTRAIT) — Extra crisp CuffBands (Beijing) & CollarAndCuffs (Shanghai)
     # =========================================================================
     if spec.has_cuff_bands or spec.has_mark("CollarAndCuffs"):
         sub, u, v = zone_slice(ZONE_SLEEVE)
         sl_pal = pal["sleeve"]
         if spec.has_cuff_bands:
-            # Double razor-sharp gold officer cuff bands cleanly framed with ink
-            for vb in (0.115, 0.175):
-                cb_m = 1.0 - smoothstep(0.011, 0.016, np.abs(v - vb))
-                cb_edge = 1.0 - smoothstep(0.0025, 0.0055, np.abs(np.abs(v - vb) - 0.015))
+            # Double razor-sharp gold officer cuff bands cleanly framed with ink (synced to cuff_v=0.14)
+            for vb in (0.105, 0.165):
+                cb_m = 1.0 - smoothstep(0.009, 0.012, np.abs(v - vb))
+                cb_edge = 1.0 - smoothstep(0.0018, 0.0038, np.abs(np.abs(v - vb) - 0.011))
                 blend_rgb(sub, cb_m, pal["hardware"]["lit"])
-                blend_rgb(sub, cb_edge * 0.75, sl_pal["ink"])
+                blend_rgb(sub, cb_edge * 0.78, sl_pal["ink"])
         if spec.has_mark("CollarAndCuffs"):
-            # Crisp contrasting cuff trim line near wrist cuff top
-            blend_rgb(sub, (1.0 - smoothstep(0.003, 0.007, np.abs(v - 0.145))) * 0.65, pal["white"]["lit"])
+            # Crisp contrasting cuff trim line just inside wrist cuff seam (cuff_v=0.14)
+            blend_rgb(sub, (1.0 - smoothstep(0.0020, 0.0045, np.abs(v - 0.128))) * 0.68, pal["white"]["lit"])
 
 
 # -----------------------------------------------------------------------------
@@ -496,34 +494,9 @@ def ticketing_mesh_hook(
         return {"Chest": 1.0 - t_hd, "Head": t_hd}
 
     # -------------------------------------------------------------------------
-    # 0. Shirt-cut Waistband Tuck (guangzhou, shanghai, xian):
-    #    Ensure the tucked dress-shirt lower hem sits strictly INSIDE BottomsWhole
-    #    and DutyBelt with ZERO fabric sliver poking below the belt at front/back!
-    # -------------------------------------------------------------------------
-    if not spec.is_blazer and not spec.is_vest:
-        vg_hips = top_obj.vertex_groups.get("Hips")
-        vg_chest = top_obj.vertex_groups.get("Chest")
-        torso_gids = {vg.index for vg in (vg_hips, vg_chest) if vg is not None}
-        for v in top_obj.data.vertices:
-            if v.co.z < hips_z + 0.010 * s:
-                torso_w = sum(g.weight for g in v.groups if g.group in torso_gids)
-                if torso_w < 0.50:
-                    continue
-                t_tuck = _sstep(hips_z + 0.010 * s, hips_z - 0.016 * s, v.co.z)
-                v.co.x *= (1.0 - 0.16 * t_tuck)
-                v.co.y *= (1.0 - 0.22 * t_tuck)
-                if v.co.z < hips_z - 0.010 * s:
-                    v.co.z = hips_z - 0.010 * s + 0.25 * (v.co.z - (hips_z - 0.010 * s))
-        top_obj.data.update()
-
-    # -------------------------------------------------------------------------
     # A. Layer 4a: Tailored Collar — Strictly separated from NeckSkin AND ScarfWrap!
-    #    - When wearing a Scarf (11 cities): ScarfWrap sits cleanly around the neck at
-    #      r = 1.20..1.32*nk_r, while the tailored open-front Collar flares cleanly OUTSIDE
-    #      (compact inside Blazer/Vest V-opening so zero white collar wing pokes outside
-    #      shoulder seams; classic turn-down collar on Shirt cuts!) with >= 5 mm radial gap.
-    #    - When wearing a Tie (Shenzhen Vest+Tie): Crisp closed dress-shirt turn-down collar
-    #      with a tidy front V-slot seating the 3D TieKnot snugly!
+    #    (Note: smooth pelvis + tucked-shirt waist step + tapered analytical
+    #     DutyBelt/DutyBuckle are handled cleanly inside staff_common.py!)
     # -------------------------------------------------------------------------
     if spec.has_scarf:
         # Open-front tailored collar curving from front-left collar point -> back -> front-right collar point
@@ -561,7 +534,7 @@ def ticketing_mesh_hook(
             col_rings.append(ring)
             col_vs.append(v_uv)
         build_loft_mesh(
-            f"{stem}_Collar", col_rings, SUBZONE_TICKET_COLLAR, outfit_col, mat,
+            f"{stem}_Collar", col_rings, SUBZONE_COLLAR, outfit_col, mat,
             bone_names, w_collar, closed_u=False, taper_val=0.06, v_coords=col_vs,
             inner_v_taper_cut=0.82,
         )
@@ -588,7 +561,7 @@ def ticketing_mesh_hook(
             col_rings.append(ring)
             col_vs.append(v_uv)
         build_loft_mesh(
-            f"{stem}_Collar", col_rings, SUBZONE_TICKET_COLLAR, outfit_col, mat,
+            f"{stem}_Collar", col_rings, SUBZONE_COLLAR, outfit_col, mat,
             bone_names, w_collar, closed_u=True, taper_val=0.05, v_coords=col_vs,
             inner_v_taper_cut=0.82,
         )
@@ -648,7 +621,7 @@ def ticketing_mesh_hook(
                 vs.append(t)
 
             lap = build_loft_mesh(
-                f"{stem}_BlazerLapel_{tag}", rings, SUBZONE_TICKET_LAPEL, outfit_col, mat,
+                f"{stem}_BlazerLapel_{tag}", rings, SUBZONE_LAPEL, outfit_col, mat,
                 bone_names, w_chest, closed_u=False, taper_val=0.14, v_coords=vs,
             )
             transfer_weights_from_mesh(lap, top_obj, bone_names)
@@ -724,36 +697,34 @@ def ticketing_mesh_hook(
         )
         scarf_objs.append(scarf_wrap)
 
-        # 2. Sculpted airline/metro silk knot at front-left throat (x = +0.020*s, proud of collar opening!)
-        # Snapped relative to TopWhole chest contour so it never clips into neck/shirt/collar!
+        # 2. Sculpted airline/metro silk knot at front-left throat (x = +0.020*s),
+        #    seated 100% flush against TopWhole + ScarfWrap via exact +Y raycast (0 mm air gap!)
+        bpy.context.view_layer.update()
         knot_x = 0.020 * s
         knot_z = neck_z - 0.016 * s
-        yf_k, yb_k, rx_k = body.torso_draped(knot_z, ease_x=0.009 * s, ease_front=0.012 * s, ease_back=0.010 * s, waist_fill=0.08)
-        knot_y = min(-nk_r * 1.56, yf_k - 0.014 * s)
-        knot_c = Vector((knot_x, knot_y, knot_z))
+        knot_surf = raycast_front_surface([top_obj, scarf_wrap], knot_x, knot_z, offset=0.0010 * s)
+        knot_c = Vector((knot_x, knot_surf.y - 0.0020 * s, knot_z))
         knot_spine = [
-            knot_c + Vector((-0.003 * s, 0.004 * s, 0.015 * s)),
-            knot_c + Vector((0.000 * s, -0.004 * s, 0.002 * s)),
-            knot_c + Vector((0.002 * s, -0.002 * s, -0.012 * s)),
+            knot_c + Vector((-0.002 * s, 0.0026 * s, 0.012 * s)),
+            knot_c + Vector((0.000 * s, -0.0018 * s, 0.001 * s)),
+            knot_c + Vector((0.002 * s, 0.0018 * s, -0.011 * s)),
         ]
         scarf_knot = build_tube_along_spine(
-            f"{stem}_ScarfKnot", knot_spine, [0.010 * s, 0.0155 * s, 0.0105 * s],
-            ZONE_NECKWEAR, outfit_col, mat, bone_names, w_chest, nu=12, flatten_y=0.68, taper_val=0.12,
+            f"{stem}_ScarfKnot", knot_spine, [0.0082 * s, 0.0108 * s, 0.0078 * s],
+            ZONE_NECKWEAR, outfit_col, mat, bone_names, w_chest, nu=12, flatten_y=0.52, taper_val=0.14,
         )
+        transfer_weights_from_mesh(scarf_knot, top_obj, bone_names)
         scarf_objs.append(scarf_knot)
 
-        # 3. Two gracefully draped, double-sided silk tails fanning cleanly from the knot!
-        # Tail 1 (under-tail, slightly longer, sweeps gently toward center-right) at +7.0 mm proud
-        # Tail 0 (over-tail, slightly shorter, sweeps gently left-forward) at +9.6 mm proud
-        # Both clear TopWhole AND BlazerLapels cleanly with zero Z-fighting!
+        # 3. Two gracefully draped silk tails seated flush along TopWhole + BlazerLapels via +Y raycast!
+        # Tail 1 (under-tail, slightly longer, sweeps gently toward center-right) at +2.4 mm proud
+        # Tail 0 (over-tail, slightly shorter, sweeps gently left-forward) at +4.0 mm proud
         tail_configs = [
             # (idx, dir_x, tail_len, base_offset, hw_top, hw_bot)
-            (1, -0.58, 0.132 * s, 0.0072 * s, 0.011 * s, 0.025 * s),
-            (0,  0.52, 0.104 * s, 0.0098 * s, 0.011 * s, 0.023 * s),
+            (1, -0.58, 0.132 * s, 0.0024 * s, 0.011 * s, 0.024 * s),
+            (0,  0.52, 0.104 * s, 0.0040 * s, 0.011 * s, 0.022 * s),
         ]
-        # Snap target check: ensure tails clear both TopWhole and any BlazerLapel in front
-        bpy.context.view_layer.update()
-        snap_targets = [top_obj] + lapel_objs
+        tail_surfs = [top_obj] + lapel_objs
 
         for idx, dir_x, tail_len, base_off, hw_top, hw_bot in tail_configs:
             rings = []
@@ -762,36 +733,19 @@ def ticketing_mesh_hook(
             for iv in range(n_tv):
                 t = iv / float(n_tv - 1)
                 z_t = (knot_z - 0.004 * s) - tail_len * t
-                # Gentle curved silk sweep out from knot
                 x_mid = knot_x + dir_x * (0.044 * s * (t ** 0.85))
                 hw = hw_top + (hw_bot - hw_top) * (t ** 0.78)
-                # Taper tip into a crisp oblique silk scarf point on the last segment
                 if t > 0.86:
                     hw *= 1.0 - 0.55 * ((t - 0.86) / 0.14)
-                yf, yb, rx = body.torso_draped(z_t, ease_x=0.010 * s, ease_front=0.014 * s, ease_back=0.010 * s, waist_fill=0.12)
                 ring = []
                 for iu in range(6):
                     fu = iu / 5.0
                     x_p = x_mid + (fu - 0.5) * 2.0 * hw
-                    az = math.asin(_clamp01(abs(x_p) / max(0.05, rx))) * (1.0 if x_p >= 0 else -1.0)
-                    _, y_s = body.eval_torso_xy(az, yf, yb, rx)
-                    # Oblique silk scarf tip cut
                     z_oblique = z_t + (fu - 0.5) * (0.009 * s * (1.0 if idx == 0 else -1.0)) * t
-                    probe = Vector((x_p, y_s - 0.010 * s, z_oblique))
-                    # Take the MOST-FORWARD snapped point across TopWhole & BlazerLapels so tail NEVER clips lapels!
-                    best_pt = snap_points_to_mesh(top_obj, [probe], offset=base_off, prefer_front=True)[0]
-                    for lap in lapel_objs:
-                        ok, loc, nrm, _fi = lap.closest_point_on_mesh(probe)
-                        if ok and (loc - probe).length < 0.028 * s:
-                            n_out = nrm.normalized() if nrm.length_squared > 1e-8 else Vector((0.0, -1.0, 0.0))
-                            if n_out.y > 0.0:
-                                n_out = Vector((n_out.x, -abs(n_out.y), n_out.z)).normalized()
-                            cand = loc + n_out * (0.0038 * s + (0.0026 * s if idx == 0 else 0.0))
-                            if cand.y < best_pt.y:
-                                best_pt = Vector((x_p, cand.y, z_oblique))
-                    # Soft silk center-billow camber
-                    billow = -0.0030 * s * math.sin(fu * math.pi) * (0.4 + 0.6 * math.sin(t * math.pi))
-                    ring.append(Vector((best_pt.x, best_pt.y + billow, best_pt.z)))
+                    p_hit = raycast_front_surface(tail_surfs, x_p, z_oblique, offset=base_off)
+                    # Subtle center-billow camber while staying flush to the chest slope
+                    billow = -0.0010 * s * math.sin(fu * math.pi) * (0.4 + 0.6 * math.sin(t * math.pi))
+                    ring.append(Vector((p_hit.x, p_hit.y + billow, p_hit.z)))
                 rings.append(ring)
                 vs.append(1.0 - t)  # v=0 at bottom tip -> gold/trim border frames tip cleanly!
 
@@ -803,20 +757,23 @@ def ticketing_mesh_hook(
             scarf_objs.append(tail_front)
     else:
         # Shenzhen Vest + Tailored Necktie:
-        # 1. Crisp 3D TieKnot nested prominently right inside the dress-shirt collar V-slot
-        knot_c = Vector((0.0, -nk_r * 1.48, neck_z - 0.022 * s))
+        # 1. Crisp 3D TieKnot seated 100% flush inside the dress-shirt collar V-slot via +Y raycast
+        knot_z = neck_z - 0.020 * s
+        knot_surf = raycast_front_surface([top_obj], 0.0, knot_z, offset=0.0012 * s)
+        knot_c = Vector((0.0, knot_surf.y - 0.0020 * s, knot_z))
         knot_spine = [
-            knot_c + Vector((0.0, 0.002 * s, 0.014 * s)),
-            knot_c + Vector((0.0, -0.006 * s, 0.002 * s)),
-            knot_c + Vector((0.0, 0.000 * s, -0.012 * s)),
+            knot_c + Vector((0.0, 0.0024 * s, 0.011 * s)),
+            knot_c + Vector((0.0, -0.0018 * s, 0.001 * s)),
+            knot_c + Vector((0.0, 0.0018 * s, -0.010 * s)),
         ]
-        build_tube_along_spine(
-            f"{stem}_TieKnot", knot_spine, [0.012 * s, 0.0138 * s, 0.009 * s],
-            ZONE_NECKWEAR, outfit_col, mat, bone_names, w_chest, nu=10, flatten_y=0.68, taper_val=0.20,
+        tk_obj = build_tube_along_spine(
+            f"{stem}_TieKnot", knot_spine, [0.0090 * s, 0.0105 * s, 0.0072 * s],
+            ZONE_NECKWEAR, outfit_col, mat, bone_names, w_chest, nu=10, flatten_y=0.52, taper_val=0.18,
         )
+        transfer_weights_from_mesh(tk_obj, top_obj, bone_names)
 
-        # 2. Tapered 3D TieBlade stopping cleanly right at the Vest V-opening apex (ZERO overlap over buttons!)
-        z_tie_top = neck_z - 0.025 * s
+        # 2. Tapered 3D TieBlade seated flush via +Y raycast, stopping cleanly at the Vest V-opening apex
+        z_tie_top = knot_z - 0.004 * s
         z_tie_bot = (z_open_apex + 0.004 * s) if (spec.is_blazer or spec.is_vest) else (hips_z + 0.032 * s)
         rings = []
         vs = []
@@ -827,21 +784,17 @@ def ticketing_mesh_hook(
             if t < 0.06 and not (spec.is_blazer or spec.is_vest):
                 hw = 0.002 * s + 0.021 * s * (t / 0.06)
             elif spec.is_blazer or spec.is_vest:
-                # Gently tucks narrower right at the V-apex so tie blade sits cleanly inside V-opening!
                 hw = (0.0175 - 0.0075 * t) * s * (0.72 + 0.28 * _sstep(0.0, 0.14, t))
             else:
                 hw = (0.022 - 0.012 * ((t - 0.06) / 0.94)) * s
-            yf, yb, rx = body.torso_draped(z_cur, ease_x=0.008 * s, ease_front=0.010 * s, ease_back=0.008 * s, waist_fill=0.08)
-            raw = []
+            ring = []
             for iu in range(6):
                 fu = iu / 5.0
                 x_p = (fu - 0.5) * 2.0 * hw
-                az = math.asin(_clamp01(abs(x_p) / max(0.05, rx))) * (1.0 if x_p >= 0 else -1.0)
-                _, y_s = body.eval_torso_xy(az, yf, yb, rx)
-                bevel = -0.0025 * s * math.sin(fu * math.pi)
-                raw.append(Vector((x_p, y_s - 0.006 * s + bevel, z_cur)))
-            snapped = snap_points_to_mesh(top_obj, raw, offset=0.0048 * s, prefer_front=True)
-            rings.append(snapped)
+                p_hit = raycast_front_surface([top_obj], x_p, z_cur, offset=0.0026 * s)
+                p_hit.y -= 0.0010 * s * math.sin(fu * math.pi)
+                ring.append(p_hit)
+            rings.append(ring)
             vs.append(t)
         tie_obj = build_loft_mesh(
             f"{stem}_TieBlade", rings, ZONE_NECKWEAR, outfit_col, mat,
@@ -850,62 +803,61 @@ def ticketing_mesh_hook(
         transfer_weights_from_mesh(tie_obj, top_obj, bone_names)
 
     # -------------------------------------------------------------------------
-    # D. Layer 4d: Chongqing 3D Lanyard + Framed Vertical ID Card (Strictly ABOVE Scarf & Lapels!)
+    # D. Layer 4d: Chongqing 3D Lanyard + Chest-Conformal Tilted ID Card (Flush via +Y Raycast!)
     # -------------------------------------------------------------------------
     if spec.has_lanyard:
         bpy.context.view_layer.update()
         z_top = neck_z - 0.002 * s
-        # Seat the metallic clasp cleanly below the silk scarf tail tips so ID card reads unobstructed!
         z_clip = min(chest_z + 0.022 * s, z_open_apex - 0.010 * s)
-        proud_base = 0.0115 * s
-        obs_meshes = [top_obj] + lapel_objs + scarf_objs
+        lan_surfs = [top_obj] + lapel_objs + scarf_objs
+        strap_off = 0.0026 * s
 
         for sgn, tag in ((1.0, "L"), (-1.0, "R")):
             spine = []
             rads = []
-            for k in range(9):
-                t = k / 8.0
+            for k in range(10):
+                t = k / 9.0
                 z_p = z_top + (z_clip - z_top) * t
                 x_p = sgn * ((0.055 if not is_male else 0.063) * s * (1.0 - t) + 0.004 * s * t)
-                yf, yb, rx = body.torso_draped(z_p, ease_x=0.011 * s, ease_front=0.014 * s, ease_back=0.010 * s, waist_fill=0.14)
-                az = math.asin(_clamp01(abs(x_p) / max(0.05, rx))) * sgn
-                _, y_s = body.eval_torso_xy(az, yf, yb, rx)
-                probe = Vector((x_p, y_s - 0.012 * s, z_p))
-                best = snap_points_to_mesh(top_obj, [probe], offset=proud_base, prefer_front=True)[0]
-                for om in lapel_objs + scarf_objs:
-                    ok, loc, nrm, _fi = om.closest_point_on_mesh(probe)
-                    if ok and (loc - probe).length < 0.032 * s:
-                        n_out = nrm.normalized() if nrm.length_squared > 1e-8 else Vector((0.0, -1.0, 0.0))
-                        if n_out.y > 0.0:
-                            n_out = Vector((n_out.x, -abs(n_out.y), n_out.z)).normalized()
-                        cand = loc + n_out * (0.0045 * s)
-                        if cand.y < best.y:
-                            best = Vector((x_p, cand.y, z_p))
-                spine.append(best)
-                rads.append(0.0040 * s)
+                pt = raycast_front_surface(lan_surfs, x_p, z_p, offset=strap_off)
+                spine.append(pt)
+                rads.append(0.0036 * s)
             strap = build_tube_along_spine(
                 f"{stem}_LanyardStrap_{tag}", spine, rads, SUBZONE_LANYARD_STRAP,
-                outfit_col, mat, bone_names, w_chest, nu=8, flatten_y=0.42, taper_val=0.22,
+                outfit_col, mat, bone_names, w_chest, nu=8, flatten_y=0.45, taper_val=0.22,
             )
             transfer_weights_from_mesh(strap, top_obj, bone_names)
 
-        # Framed vertical ID card hanging below clasp, cleanly proud of front jacket & buttons
+        # Chest-conformal tilted vertical ID card (raycast top/mid/bottom so card hugs chest slope!)
         card_w = 0.028 * s
         card_h = 0.044 * s
-        card_t = 0.0028 * s
-        z_card_mid = z_clip - card_h * 0.5 - 0.006 * s
-        yf_c, _, _ = body.torso_draped(z_card_mid, ease_x=0.011 * s, ease_front=0.014 * s, ease_back=0.010 * s, waist_fill=0.14)
-        c_anchor = snap_points_to_mesh(
-            top_obj, [Vector((0.0, yf_c - 0.010 * s, z_card_mid))], offset=proud_base + 0.003 * s, prefer_front=True
-        )[0]
+        card_off = 0.0030 * s
+        z_c_top = z_clip - 0.004 * s
+        z_c_bot = z_c_top - card_h
+
+        def _card_row_y(z_q: float) -> float:
+            return min(
+                raycast_front_surface(lan_surfs, x_q, z_q, offset=card_off).y
+                for x_q in (-card_w * 0.45, 0.0, card_w * 0.45)
+            )
+
+        y_bot = _card_row_y(z_c_bot)
+        y_mid = _card_row_y(0.5 * (z_c_bot + z_c_top))
+        y_top = _card_row_y(z_c_top)
+        y_mid_line = 0.5 * (y_bot + y_top)
+        if y_mid < y_mid_line:
+            dy_push = y_mid - y_mid_line
+            y_bot += dy_push
+            y_top += dy_push
+
         front_rings = [
             [
-                Vector((c_anchor.x - card_w * 0.5, c_anchor.y - card_t, c_anchor.z - card_h * 0.5)),
-                Vector((c_anchor.x + card_w * 0.5, c_anchor.y - card_t, c_anchor.z - card_h * 0.5)),
+                Vector((-card_w * 0.5, y_bot, z_c_bot)),
+                Vector(( card_w * 0.5, y_bot, z_c_bot)),
             ],
             [
-                Vector((c_anchor.x - card_w * 0.5, c_anchor.y - card_t, c_anchor.z + card_h * 0.5)),
-                Vector((c_anchor.x + card_w * 0.5, c_anchor.y - card_t, c_anchor.z + card_h * 0.5)),
+                Vector((-card_w * 0.5, y_top, z_c_top)),
+                Vector(( card_w * 0.5, y_top, z_c_top)),
             ],
         ]
         card_front = build_loft_mesh(
@@ -915,28 +867,25 @@ def ticketing_mesh_hook(
         transfer_weights_from_mesh(card_front, top_obj, bone_names)
 
     # -------------------------------------------------------------------------
-    # E. Layer 4e: Crisp Rectangular Ticketing Nameplate Badge (Char-Right Chest, opposite Scarf Knot!)
+    # E. Layer 4e: Crisp Rectangular Ticketing Nameplate Badge (Char-Right Chest, Flush via +Y Raycast!)
     # -------------------------------------------------------------------------
     if spec.has_insignia:
-        # Placed cleanly on char-right chest (-X), well clear of the char-left scarf knot & lapels!
         z_mid = sh_z - 0.098 * s
         bw = 0.030 * s
         bh = 0.0125 * s
         x_c = -(0.064 if not is_male else 0.074) * s
-        yf, yb, rx = body.torso_draped(z_mid, ease_x=0.010 * s, ease_front=0.013 * s, ease_back=0.010 * s, waist_fill=0.10)
+        badge_surfs = [top_obj] + lapel_objs
         rings = []
         vs = []
         for iv in range(4):
             fv = iv / 3.0
             z_p = z_mid - bh * 0.5 + bh * fv
-            raw = []
+            ring = []
             for iu in range(4):
                 fu = iu / 3.0
                 xp = x_c + (fu - 0.5) * bw
-                az = math.asin(_clamp01(abs(xp) / max(0.05, rx))) * (1.0 if xp >= 0 else -1.0)
-                _, y_s = body.eval_torso_xy(az, yf, yb, rx)
-                raw.append(Vector((xp, y_s - 0.006 * s, z_p)))
-            rings.append(snap_points_to_mesh(top_obj, raw, offset=0.0044 * s, prefer_front=True))
+                ring.append(raycast_front_surface(badge_surfs, xp, z_p, offset=0.0028 * s))
+            rings.append(ring)
             vs.append(fv)
 
         badge = build_loft_mesh(

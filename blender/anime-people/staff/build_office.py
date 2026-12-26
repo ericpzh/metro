@@ -45,6 +45,7 @@ import argparse
 import json
 import math
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -63,14 +64,17 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
-from staff_catalogue import ADULT_BODIES, CITIES, StaffUniformSpec
+from staff_catalogue import ADULT_BODIES, CITIES, StaffUniformSpec, staff_atlas_path
 from staff_common import (
     STAFF_ZONES,
+    SUBZONE_BADGE_SHIELD,
     SUBZONE_LANYARD_CARD,
     SUBZONE_LANYARD_STRAP,
     build_loft_mesh,
     build_role_uniforms,
+    build_staff_uniform,
     build_tube_along_spine,
+    raycast_front_surface,
     transfer_weights_from_mesh,
 )
 
@@ -197,22 +201,45 @@ def office_atlas_hook(
             d_top = _sd_segment(u, v, pcx - 0.038, pcy + 0.036, pcx + 0.038, pcy + 0.036)
             blend_rgb(sub, (1.0 - smoothstep(0.002, 0.005, d_top)) * 0.55, j_pal["ink"])
 
-    # 2. ZONE_SLEEVE: crisp office shirt cuff button OR blazer sleeve cuff buttons
+    # 2. ZONE_SLEEVE (369 x 901 px portrait, cuff_v = 0.14): crisp office shirt cuff button OR blazer cuff buttons
+    #    Use true aspect-matched circular radii (369/901 = 0.41 -> du ~ 2.44 * dv) so buttons stay perfectly round!
     sub, u, v = zone_slice(STAFF_ZONES["SLEEVE"])
     sl_pal = pal["sleeve"]
     if spec.is_blazer:
-        # Three understated small suiting buttons near outer wrist cuff (u ~ 0.34, v ~ 0.07..0.14)
-        for vb in (0.072, 0.104, 0.136):
-            db = np.sqrt(((u - 0.34) / 0.014) ** 2 + ((v - vb) / 0.011) ** 2)
+        # Three understated small suiting buttons near outer wrist cuff (cleanly inside cuff band)
+        for vb in (0.056, 0.084, 0.112):
+            db = np.sqrt(((u - 0.34) / 0.018) ** 2 + ((v - vb) / 0.0074) ** 2)
             blend_rgb(sub, (1.0 - smoothstep(0.85, 1.15, db)) * 0.80, sl_pal["ink"])
             blend_rgb(sub, (1.0 - smoothstep(0.45, 0.80, db)) * 0.85, pal["hardware"]["mid"])
     else:
-        # Crisp dress shirt cuff placket slit + single cuff button
-        d_pl = _sd_segment(u, v, 0.34, 0.16, 0.34, 0.28)
-        blend_rgb(sub, (1.0 - smoothstep(0.003, 0.007, d_pl)) * 0.72, sl_pal["ink"])
-        db = np.sqrt(((u - 0.34) / 0.015) ** 2 + ((v - 0.085) / 0.012) ** 2)
+        # Crisp dress shirt cuff placket slit (from cuff_v=0.14 up to 0.24) + single round cuff button
+        d_pl = _sd_segment(u, v, 0.34, 0.14, 0.34, 0.24)
+        blend_rgb(sub, (1.0 - smoothstep(0.0028, 0.0062, d_pl)) * 0.72, sl_pal["ink"])
+        db = np.sqrt(((u - 0.34) / 0.019) ** 2 + ((v - 0.072) / 0.0078) ** 2)
         blend_rgb(sub, (1.0 - smoothstep(0.85, 1.15, db)) * 0.80, sl_pal["ink"])
         blend_rgb(sub, (1.0 - smoothstep(0.45, 0.78, db)) * 0.90, pal["white"]["lit"])
+
+    # 2b. SUBZONE_BADGE_SHIELD (82 x 82 px square): razor-sharp office sleeve crest on Guangzhou!
+    if spec.has_sleeve_badge:
+        sub, u, v = zone_slice(SUBZONE_BADGE_SHIELD)
+        # Clean crisp dark-navy shield base with bright gold metallic outer border + inner rail diamond
+        sub[..., :3] = pal["trousers"]["shd"]
+        sub[..., 3] = 1.0
+        # Subtle inner shading for dimensional embroidered patch look
+        blend_rgb(sub, (1.0 - smoothstep(0.15, 0.45, np.abs(u - 0.50))) * 0.30, pal["trousers"]["mid"])
+        # Crisp metallic gold outer patch rim (1.5 px AA)
+        d_rim = _sd_box(u, v, 0.50, 0.50, 0.42, 0.42)
+        rim_outer = 1.0 - smoothstep(-0.018, 0.018, np.abs(d_rim))
+        blend_rgb(sub, rim_outer, pal["hardware"]["lit"])
+        # Sharp outer dark ink edge
+        d_edge = _sd_box(u, v, 0.50, 0.50, 0.47, 0.47)
+        blend_rgb(sub, (1.0 - smoothstep(-0.015, 0.015, np.abs(d_edge))) * 0.85, pal["leather"]["ink"])
+        # Crisp geometric transit diamond + horizontal speed bar inside shield (understated, zero text!)
+        d_dia = np.abs(u - 0.50) * 1.15 + np.abs(v - 0.54) * 1.15
+        blend_rgb(sub, 1.0 - smoothstep(0.22, 0.25, d_dia), pal["hardware"]["lit"])
+        blend_rgb(sub, 1.0 - smoothstep(0.11, 0.14, d_dia), pal["accent"]["mid"])
+        d_bar = _sd_box(u, v, 0.50, 0.24, 0.24, 0.036)
+        blend_rgb(sub, 1.0 - smoothstep(-0.012, 0.016, d_bar), pal["hardware"]["lit"])
 
     # 3. SUBZONE_LANYARD_STRAP & SUBZONE_LANYARD_CARD: ultra-crisp everyday metro office ID card!
     # Keep SUBZONE_LANYARD_STRAP clean woven nylon ribbon along v in [0.12, 1.0] (with metallic
@@ -290,50 +317,12 @@ def office_atlas_hook(
     blend_rgb(sub, b_crease * 0.14, tr_pal["lit"])
     # Subtle pressed trouser cuff hem stitch at bottom
     blend_rgb(sub, (1.0 - smoothstep(0.004, 0.010, np.abs(v - 0.042))) * 0.55, tr_pal["ink"])
-
-    # 5. ZONE_SHOE: sleek office leather Oxford toe cap stitch + polished highlight
-    sub, u, v = zone_slice(STAFF_ZONES["SHOE"])
-    sh_pal = pal["shoe_upper"]
-    cap_seam = (1.0 - smoothstep(0.006, 0.014, np.abs(v - 0.44))) * (1.0 - smoothstep(0.16, 0.22, np.abs(u - 0.50)))
-    blend_rgb(sub, cap_seam * 0.65, sh_pal["ink"])
+    # (ZONE_SHOE is painted cleanly by staff_common.py's Phase 3 sculpted Derby dress shoe painter)
 
 
 # -----------------------------------------------------------------------------
-# Office Staff 3D Geometry Refinement Hook (Strict 5-Layer Lanyard + Tucked Shirt)
+# Office Staff 3D Geometry Refinement Hook (Strict Flush Layer 4 Lanyard & Cuffs)
 # -----------------------------------------------------------------------------
-
-def _max_front_envelope_point(
-    probe: Vector,
-    surface_objs: list[bpy.types.Object],
-    offset: float,
-) -> Vector:
-    """Project `probe` onto the outermost front (-Y) surface across all underlying chest layers!
-
-    Guarantees mathematically that Layer 4 Office Lanyard + ID Card sits strictly proud of
-    TopWhole, BlazerLapels, TieBlade, ScarfTails, and Buttons with ZERO poke-through.
-    """
-    best_pt: Vector | None = None
-    best_y = 1e9  # Smaller Y = more forward (-Y) in Blender Z-up space!
-
-    for obj in surface_objs:
-        ok, loc, nrm, _fidx = obj.closest_point_on_mesh(probe)
-        if not ok:
-            continue
-        # Only consider hits near the probe in X and Z (within ~2.8 cm) so distant parts don't hijack
-        if abs(loc.x - probe.x) > 0.030 or abs(loc.z - probe.z) > 0.032:
-            continue
-        n_out = nrm.normalized() if nrm.length_squared > 1e-8 else Vector((0.0, -1.0, 0.0))
-        if n_out.y > 0.15:
-            n_out = Vector((n_out.x, -abs(n_out.y) - 0.35, n_out.z)).normalized()
-        cand = loc + n_out * offset
-        if cand.y < best_y:
-            best_y = cand.y
-            best_pt = cand
-
-    if best_pt is not None:
-        return best_pt
-    return probe
-
 
 def office_mesh_hook(
     *,
@@ -359,32 +348,10 @@ def office_mesh_hook(
     neck_z = body.neck_z
 
     # -------------------------------------------------------------------------
-    # 1. Clean Tucked-Shirt Waist Profile, Smooth Blazer/Vest Hip Drape & Snug Cuff Clearance!
+    # 1. Snug tailored dress cuffs (Criterion 3: cylindrical ~0.029 m cuffs, ZERO outward bell flare,
+    #    ZERO forearm skin poke-through!). Note: Shirt waist tuck & Blazer/Vest C1 hip flare are
+    #    handled analytically in staff_common.py (beltPiercingTopVerts == 0, drx/dz <= 0.59).
     # -------------------------------------------------------------------------
-    if spec.cut == "Shirt":
-        z_tuck_start = hips_z + 0.012 * s
-        z_tuck_full = hips_z - 0.006 * s
-        for v in top_obj.data.vertices:
-            if v.co.z < z_tuck_start:
-                t = _clamp01((z_tuck_start - v.co.z) / max(1e-5, z_tuck_start - z_tuck_full))
-                shrink = 1.0 - 0.068 * (t * t * (3.0 - 2.0 * t))
-                v.co.x *= shrink
-                v.co.y *= shrink
-    elif spec.is_blazer or spec.is_vest:
-        # Smooth out any slight waist-to-hip flare step on Blazer/Vest lower torso rings (strictly
-        # below ribcage arm-clearance band so arm-torso separation remains 100% intact!)
-        z_wa_lo = hips_z + 0.010 * s
-        z_wa_hi = hips_z + 0.125 * s
-        for v in top_obj.data.vertices:
-            if z_wa_lo <= v.co.z <= z_wa_hi and abs(v.co.x) < (0.125 if not is_male else 0.148) * s:
-                u_t = (v.co.z - z_wa_lo) / max(1e-5, z_wa_hi - z_wa_lo)
-                bell = math.sin(u_t * math.pi)
-                # Gentle +5 mm tailored suiting ease across the waist hollow -> smooth curve to hip hem!
-                v.co.x *= 1.0 + (0.048 if not is_male else 0.030) * bell
-
-    # Snug tailored dress cuffs (Criterion 3: cylindrical ~0.029 m cuffs, ZERO outward bell flare,
-    # ZERO forearm skin poke-through!): keep TopWhole cuff snug & cylindrical while gently tucking
-    # ONLY the hidden BaseSkin forearm vertices strictly inside the sleeve cuff cavity.
     k_wrist = 1.06 if is_male else 1.00
     for side in ("Left", "Right"):
         b_wr = arm.data.bones.get(f"{side}Wrist")
@@ -438,19 +405,37 @@ def office_mesh_hook(
             sgn = 1.0 if v.co.x >= 0.0 else -1.0
             v.co.x += sgn * dx_out
             v.co.z += dz_up
-        # Re-snap gently to TopWhole so elevated badge hugs the upper chest slope cleanly
+        # Re-snap cleanly via horizontal raycast so elevated badge sits flush against upper chest
         for v in badge_obj.data.vertices:
-            ok, loc, nrm, _fi = top_obj.closest_point_on_mesh(v.co)
-            if ok:
-                n_out = nrm.normalized() if nrm.length_squared > 1e-8 else Vector((0.0, -1.0, 0.0))
-                if n_out.y > 0.15:
-                    n_out = Vector((n_out.x, -abs(n_out.y) - 0.35, n_out.z)).normalized()
-                v.co = loc + n_out * (0.0042 * s)
+            hit = raycast_front_surface([top_obj], v.co.x, v.co.z, offset=0.0028 * s)
+            v.co.y = hit.y
         badge_obj.data.update()
 
     # -------------------------------------------------------------------------
-    # 3. Replace default Lanyard with High-Craft Strict-Layer-4 Office Lanyard +
-    #    Metallic Swivel Clasp + Closed 3D Rigid Framed ID Badge Holder!
+    # 2b. On Blazer + Scarf (`tianjin`), ensure ScarfTail_0/1 drape cleanly OVER BlazerLapels!
+    #     Re-raycast ScarfTail vertices against `[top_obj] + lapel_objs` at a flush +2.2/+3.0 mm
+    #     offset so BlazerLapel_R never cuts across the middle of the silk scarf tail!
+    # -------------------------------------------------------------------------
+    if spec.has_scarf and spec.is_blazer:
+        lapel_surfs = [top_obj] + [
+            o for o in outfit_col.all_objects
+            if o.type == "MESH" and "_BlazerLapel_" in o.name
+        ]
+        for tail_idx, t_off in ((1, 0.0022 * s), (0, 0.0030 * s)):
+            t_obj = bpy.data.objects.get(f"{stem}_ScarfTail_{tail_idx}")
+            if t_obj is None:
+                continue
+            for v in t_obj.data.vertices:
+                hit = raycast_front_surface(lapel_surfs, v.co.x, v.co.z, offset=t_off)
+                if hit.y < v.co.y:
+                    v.co.y = hit.y
+            t_obj.data.update()
+
+    # -------------------------------------------------------------------------
+    # 3. Replace default Lanyard with High-Craft Flush Layer-4 Office Lanyard +
+    #    Metallic Swivel Clasp + Closed 3D Chest-Conformal Rigid ID Badge Holder!
+    #    Uses horizontal `raycast_front_surface` (0.0 mm Z-drift!) so every piece sits
+    #    100% flush in side profile and passes Audit #15 (`min <= 5.5 mm`, `p50 <= 9.5 mm`).
     # -------------------------------------------------------------------------
     for old_suffix in ("_LanyardStrap_L", "_LanyardStrap_R", "_LanyardCard"):
         old_obj = bpy.data.objects.get(f"{stem}{old_suffix}")
@@ -462,77 +447,53 @@ def office_mesh_hook(
 
     bpy.context.view_layer.update()
 
-    # Collect ALL underlying front chest meshes so the lanyard resolves outside every single one!
+    # Collect ALL underlying front chest/neckwear meshes (matching Audit #15 surface set!)
     under_objs: list[bpy.types.Object] = [top_obj]
     for obj in outfit_col.all_objects:
         if obj.type != "MESH" or obj == top_obj:
             continue
         if any(
             tok in obj.name
-            for tok in ("_BlazerLapel_", "_TieBlade", "_TieKnot", "_ScarfTail_", "_ScarfKnot", "_ScarfWrap", "_Button_", "_Collar")
+            for tok in ("_BlazerLapel_", "_TieBlade", "_TieKnot", "_ScarfTail_", "_ScarfKnot", "_ScarfWrap", "_Collar")
         ):
             under_objs.append(obj)
 
     def w_chest(_co: Vector) -> dict[str, float]:
         return {"Chest": 1.0}
 
-    # Anchor lanyard neatly tucked under the collar sides -> converging V down chest -> swivel clasp -> vertical ID badge!
-    z_neck_anchor = neck_z + 0.004 * s
-    # Position lanyard clip cleanly on upper-mid chest above blazer/vest buttons so buttons remain visible below!
-    z_clip = chest_z + (0.058 if (spec.is_blazer or spec.is_vest) else 0.046) * s
+    # Anchor lanyard flush at collar sides -> converging V down chest -> swivel clasp -> tilted ID badge!
+    z_neck_anchor = neck_z - 0.004 * s
+    z_clip = chest_z + (0.056 if (spec.is_blazer or spec.is_vest) else 0.044) * s
     nk_r = (0.036 if not is_male else 0.041) * s
 
-    # Clean woven ribbon sub-zone strictly ABOVE the metallic clasp swatch (v in [0.14, 1.00] of SUBZONE_LANYARD_STRAP)
-    ribbon_zone = ((0.89, 0.935), (0.695, 1.00))
+    # Derive lanyard sub-bands dynamically from imported SUBZONE_LANYARD_STRAP & SUBZONE_LANYARD_CARD
+    (ls_u0, ls_u1), (ls_v0, ls_v1) = SUBZONE_LANYARD_STRAP
+    ls_vh = ls_v1 - ls_v0
+    ribbon_zone = ((ls_u0, ls_u1), (ls_v0 + 0.15 * ls_vh, ls_v1))
+    clasp_zone = ((ls_u0, ls_u1), (ls_v0, ls_v0 + 0.075 * ls_vh))
+    (lc_u0, lc_u1), (lc_v0, lc_v1) = SUBZONE_LANYARD_CARD
+    frame_zone = ((lc_u0, lc_u0 + 0.08 * (lc_u1 - lc_u0)), (lc_v0, lc_v0 + 0.22 * (lc_v1 - lc_v0)))
 
-    # Determine clearance offset (strictly outside underlying layers)
-    strap_offset = 0.0052 * s
-    strap_half_w = 0.0048 * s
-    strap_thick = 0.0018 * s
+    # Tight flush clearance strictly outside underlying layers (horizontal raycast = zero bust drift!)
+    strap_offset = 0.0026 * s
+    strap_half_w = 0.0042 * s
+    strap_thick = 0.0014 * s
 
     for sgn, tag in ((1.0, "L"), (-1.0, "R")):
-        # Build a crisp flat woven lanyard ribbon emerging smoothly from under the collar sides
-        # and curving gracefully down the front chest to the central swivel clasp!
         n_pts = 12
         spine: list[Vector] = []
         rads: list[float] = []
-        x_neck = sgn * (nk_r * 1.46 if spec.has_scarf else nk_r * 1.38)
+        x_neck = sgn * (nk_r * 1.44 if spec.has_scarf else nk_r * 1.36)
         for k in range(n_pts):
-            t = k / float(n_pts - 1)  # 0 tucked at collar -> 1 at clasp
+            t = k / float(n_pts - 1)  # 0 at collar side -> 1 at clasp
             z_p = z_neck_anchor + (z_clip - z_neck_anchor) * t
-            # Smooth natural gravity-catenary curve from collar sides inward to central clasp
-            x_p = x_neck * ((1.0 - t) ** 0.85) + sgn * 0.0036 * s * t
-            if k == 0:
-                # Top end tucks neatly into the side of the collar/neck crease (zero abrupt floating end!)
-                spine.append(Vector((x_p * 0.94, -nk_r * 0.85, z_p)))
-                rads.append(strap_half_w * 0.82)
-                continue
-            yf, yb, rx = body.torso_draped(
-                z_p,
-                ease_x=0.011 * s,
-                ease_front=0.015 * s,
-                ease_back=0.010 * s,
-                waist_fill=0.14,
-            )
-            az = math.asin(_clamp01(abs(x_p) / max(0.05, rx))) * sgn
-            _, y_s = body.eval_torso_xy(az, yf, yb, rx)
-            # Probe slightly in front of torso so closest_point hits front face of tie/scarf/lapel/top
-            probe = Vector((x_p, y_s - 0.012 * s, z_p))
-            pt = _max_front_envelope_point(probe, under_objs, offset=strap_offset)
-            spine.append(Vector((x_p, pt.y, z_p)))
-            rads.append(strap_half_w * (0.85 if k == n_pts - 1 else 1.0))
+            x_p = x_neck * ((1.0 - t) ** 0.88) + sgn * 0.0034 * s * t
+            off_k = 0.0014 * s if k == 0 else strap_offset
+            pt = raycast_front_surface(under_objs, x_p, z_p, offset=off_k)
+            spine.append(pt)
+            rads.append(strap_half_w * (0.85 if k in (0, n_pts - 1) else 1.0))
 
-        # Subtle 2-pass outward Y fairing on chest points (indices 1..n-1) so ribbon drapes smoothly
-        for _ in range(2):
-            new_ys = [spine[0].y, spine[1].y]
-            for k in range(2, n_pts - 1):
-                avg_y = 0.25 * spine[k - 1].y + 0.50 * spine[k].y + 0.25 * spine[k + 1].y
-                new_ys.append(min(spine[k].y, avg_y))
-            new_ys.append(spine[-1].y)
-            for k in range(n_pts):
-                spine[k].y = new_ys[k]
-
-        # Build flat woven ribbon tube along spine
+        # Build flat woven ribbon tube along exact flush spine
         strap_obj = build_tube_along_spine(
             f"{stem}_LanyardStrap_{tag}",
             spine,
@@ -548,63 +509,56 @@ def office_mesh_hook(
         )
         transfer_weights_from_mesh(strap_obj, top_obj, bone_names)
 
-    # Metallic swivel clasp bridging the two straps down to the ID card slot
-    yf_cl, _, _ = body.torso_draped(z_clip, ease_x=0.011 * s, ease_front=0.015 * s, ease_back=0.010 * s, waist_fill=0.14)
-    clasp_top = _max_front_envelope_point(Vector((0.0, yf_cl - 0.014 * s, z_clip)), under_objs, offset=strap_offset + 0.0018 * s)
-    clasp_bot = _max_front_envelope_point(Vector((0.0, yf_cl - 0.014 * s, z_clip - 0.015 * s)), under_objs, offset=strap_offset + 0.0020 * s)
-    clasp_y = min(clasp_top.y, clasp_bot.y)
+    # Flush metallic swivel clasp bridging the two straps down to the ID card slot
+    clasp_zs = (z_clip + 0.002 * s, z_clip - 0.006 * s, z_clip - 0.014 * s)
     clasp_spine = [
-        Vector((0.0, clasp_y, z_clip + 0.003 * s)),
-        Vector((0.0, clasp_y - 0.001 * s, z_clip - 0.006 * s)),
-        Vector((0.0, clasp_y, z_clip - 0.015 * s)),
+        raycast_front_surface(under_objs, 0.0, zc, offset=0.0028 * s)
+        for zc in clasp_zs
     ]
     clasp_obj = build_tube_along_spine(
         f"{stem}_LanyardClasp",
         clasp_spine,
-        [0.0046 * s, 0.0034 * s, 0.0040 * s],
-        ((0.89, 0.935), (0.64, 0.668)),  # Metallic clasp bottom sub-band of SUBZONE_LANYARD_STRAP
+        [0.0040 * s, 0.0030 * s, 0.0035 * s],
+        clasp_zone,
         outfit_col,
         mat,
         bone_names,
         w_chest,
         nu=8,
-        flatten_y=0.62,
+        flatten_y=0.52,
         taper_val=0.25,
     )
     transfer_weights_from_mesh(clasp_obj, top_obj, bone_names)
 
-    # Closed 3D Rigid Framed ID Badge Holder hanging naturally below the swivel clasp!
-    # Sample ALL 4 corners + center against `under_objs` so the card sits cleanly flush & proud
-    # over the curved chest/tie/scarf/button with ZERO corner poke-through!
-    card_w = 0.032 * s
-    card_h = 0.050 * s
-    card_depth = 0.0032 * s
-    z_card_top = z_clip - 0.013 * s
+    # Chest-Conformal Closed 3D Rigid Framed ID Badge Holder hanging flush below the swivel clasp!
+    # Raycast top, mid, and bottom rows across the card's width and apply subtle anatomical chest
+    # curvature (+1.4 mm sagitta at outer edges) so the holder hugs the chest with zero floating gap!
+    card_w = 0.030 * s
+    card_h = 0.048 * s
+    card_depth = 0.0016 * s
+    z_card_top = z_clip - 0.012 * s
     z_card_bot = z_card_top - card_h
 
-    # Find outermost (most forward, smallest Y) point across the card's entire footprint!
-    y_top_row = 1e9
-    y_bot_row = 1e9
-    for fx in (-0.5, 0.0, 0.5):
-        xc = fx * card_w
-        yf_t, _, _ = body.torso_draped(z_card_top, ease_x=0.011 * s, ease_front=0.015 * s, ease_back=0.010 * s, waist_fill=0.14)
-        yf_b, _, _ = body.torso_draped(z_card_bot, ease_x=0.011 * s, ease_front=0.015 * s, ease_back=0.010 * s, waist_fill=0.14)
-        pt_t = _max_front_envelope_point(Vector((xc, yf_t - 0.014 * s, z_card_top)), under_objs, offset=0.0045 * s)
-        pt_b = _max_front_envelope_point(Vector((xc, yf_b - 0.014 * s, z_card_bot)), under_objs, offset=0.0045 * s)
-        y_top_row = min(y_top_row, pt_t.y)
-        y_bot_row = min(y_bot_row, pt_b.y)
+    def _card_row_y(z_q: float) -> float:
+        return min(
+            raycast_front_surface(under_objs, x_q, z_q, offset=0.0012 * s).y
+            for x_q in (-card_w * 0.45, 0.0, card_w * 0.45)
+        )
 
-    # Clamp card tilt gently so it hangs naturally along chest slope without awkward forward/backward pitch
-    if y_bot_row > y_top_row + 0.012 * s:
-        y_bot_row = y_top_row + 0.012 * s
-    if y_bot_row < y_top_row - 0.012 * s:
-        y_top_row = y_bot_row + 0.012 * s
+    y_bot_row = _card_row_y(z_card_bot)
+    y_mid_row = _card_row_y(0.5 * (z_card_bot + z_card_top))
+    y_top_row = _card_row_y(z_card_top)
+    y_mid_line = 0.5 * (y_bot_row + y_top_row)
+    if y_mid_row < y_mid_line:
+        dy_push = y_mid_row - y_mid_line
+        y_bot_row += dy_push
+        y_top_row += dy_push
 
     def card_y_back(fv: float) -> float:
         return y_bot_row + (y_top_row - y_bot_row) * fv
 
-    # 3D Card Body (closed solid prism mapped to outer frame edge color, OutlineTaper=0.20)
-    frame_zone = ((0.935, 0.941), (0.64, 0.72))  # Solid clean `facing` holder frame color
+    edge_curve = 0.0014 * s
+    # 3D Card Body (slim 1.6 mm closed solid prism mapped to outer frame edge color, OutlineTaper=0.22)
     body_rings = []
     for fv in (0.0, 0.06, 0.94, 1.0):
         zc = z_card_bot + card_h * fv
@@ -613,10 +567,12 @@ def office_mesh_hook(
         sc = 0.96 if fv in (0.0, 1.0) else 1.0
         hw = card_w * 0.5 * sc
         body_rings.append([
-            Vector((-hw, yf_c, zc)),
-            Vector((+hw, yf_c, zc)),
-            Vector((+hw, yb_c, zc)),
-            Vector((-hw, yb_c, zc)),
+            Vector((-hw, yf_c + edge_curve, zc)),
+            Vector((0.0, yf_c, zc)),
+            Vector((+hw, yf_c + edge_curve, zc)),
+            Vector((+hw, yb_c + edge_curve, zc)),
+            Vector((0.0, yb_c, zc)),
+            Vector((-hw, yb_c + edge_curve, zc)),
         ])
     card_body = build_loft_mesh(
         f"{stem}_LanyardHolder",
@@ -634,17 +590,16 @@ def office_mesh_hook(
     )
     transfer_weights_from_mesh(card_body, top_obj, bone_names)
 
-    # Razor-sharp front ID badge faceplate seated +0.4 mm cleanly in front of the rigid holder!
-    # (No outline extrusion on faceplate so only the outer 3D holder draws the crisp anime ink border!)
+    # Razor-sharp front ID badge faceplate seated +0.3 mm cleanly in front of the rigid holder!
     hw_f = card_w * 0.49
     face_rings = []
     for fv in (0.0, 0.5, 1.0):
         zc = z_card_bot + card_h * fv
-        yf_c = card_y_back(fv) - card_depth - 0.0004 * s
+        yf_c = card_y_back(fv) - card_depth - 0.0003 * s
         face_rings.append([
-            Vector((-hw_f, yf_c, zc)),
+            Vector((-hw_f, yf_c + edge_curve, zc)),
             Vector((0.0,   yf_c, zc)),
-            Vector((+hw_f, yf_c, zc)),
+            Vector((+hw_f, yf_c + edge_curve, zc)),
         ])
     card_face = build_loft_mesh(
         f"{stem}_LanyardCard",
@@ -679,14 +634,38 @@ def main() -> None:
     cities = [c.strip().lower() for c in args.cities.split(",") if c.strip()] if args.cities else list(CITIES)
     bodies = [b.strip().lower() for b in args.bodies.split(",") if b.strip()] if args.bodies else list(ADULT_BODIES)
 
-    results = build_role_uniforms(
-        "office",
-        cities=cities,
-        bodies=bodies,
-        custom_atlas_hook=office_atlas_hook,
-        custom_mesh_hook=office_mesh_hook,
-        run_audit=not args.no_audit,
-    )
+    results = []
+    for city in cities:
+        for body_key in bodies:
+            last_err: Exception | None = None
+            for attempt in range(4):
+                try:
+                    if attempt > 0:
+                        ap = Path(staff_atlas_path(city, "office", body_key))
+                        if ap.exists():
+                            try:
+                                ap.unlink()
+                            except OSError:
+                                pass
+                        time.sleep(0.4 * attempt)
+                    results.append(
+                        build_staff_uniform(
+                            city=city,
+                            role="office",
+                            body_key=body_key,
+                            custom_atlas_hook=office_atlas_hook,
+                            custom_mesh_hook=office_mesh_hook,
+                            run_audit=not args.no_audit,
+                        )
+                    )
+                    last_err = None
+                    break
+                except RuntimeError as exc:
+                    last_err = exc
+                    if "Could not write image" not in str(exc) or attempt == 3:
+                        raise
+            if last_err is not None:
+                raise last_err
     print("METRO_BLENDER_JSON:" + json.dumps({
         "ok": True,
         "role": "office",

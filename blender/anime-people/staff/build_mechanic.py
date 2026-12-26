@@ -37,6 +37,7 @@ import argparse
 import json
 import math
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -56,7 +57,7 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
-from staff_catalogue import ADULT_BODIES, CITIES, StaffUniformSpec
+from staff_catalogue import ADULT_BODIES, CITIES, StaffUniformSpec, staff_atlas_path
 from staff_common import (
     STAFF_ZONES,
     SUBZONE_BELT_POUCH,
@@ -66,7 +67,6 @@ from staff_common import (
     ZONE_BOTTOM,
     ZONE_HAT_BRIM,
     ZONE_HAT_CROWN,
-    ZONE_SHOE,
     ZONE_SLEEVE,
     ZONE_TORSO,
     _clamp01,
@@ -74,6 +74,7 @@ from staff_common import (
     _sd_segment,
     build_loft_mesh,
     build_role_uniforms,
+    build_staff_uniform,
     snap_points_to_mesh,
     transfer_weights_from_mesh,
 )
@@ -188,84 +189,65 @@ def mechanic_atlas_hook(
     apply_soft_fabric_weave(sub, u, v, strength=0.012, weave_freq_u=220.0, weave_freq_v=220.0, fleece_mottle=0.008, seed=101)
 
     # =========================================================================
-    # 2. ZONE_SLEEVE — Crisp bicep reflective micro-prism + elbow stitch + cuff snap
+    # 2. ZONE_SLEEVE (369 x 901 px PORTRAIT, arc-length V, cuff_v=0.14)
+    #    Crisp bicep reflective micro-prism matching torso sharpness + cuff snap
     # =========================================================================
     sub, u, v = zone_slice(ZONE_SLEEVE)
-    r_core = 1.0 - smoothstep(0.019, 0.025, np.abs(v - 0.64))
-    _paint_reflective_microprism(sub, u, v, r_core, sil_lit, sil_mid, freq_u=85.0, freq_v=65.0)
-    for dv in (0.022, 0.046):
-        edge = 1.0 - smoothstep(0.0025, 0.0055, np.abs(np.abs(v - 0.64) - dv))
-        blend_rgb(sub, edge * 0.78, sl_pal["ink"])
-    # Subtle metallic snap stud on outer wrist cuff (u=0.50, v=0.08)
-    d_cstud = np.sqrt(((u - 0.50) / 0.012) ** 2 + ((v - 0.082) / 0.015) ** 2)
+    r_core = 1.0 - smoothstep(0.019, 0.0215, np.abs(v - 0.64))
+    _paint_reflective_microprism(sub, u, v, r_core, sil_lit, sil_mid, freq_u=46.0, freq_v=112.0)
+    for dv in (0.0205, 0.042):
+        edge = 1.0 - smoothstep(0.0014, 0.0030, np.abs(np.abs(v - 0.64) - dv))
+        blend_rgb(sub, edge * 0.84, sl_pal["ink"])
+    # Subtle metallic snap stud on outer wrist cuff (u=0.50, v=0.070, circular in 369x901 px)
+    d_cstud = np.sqrt(((u - 0.50) / 0.020) ** 2 + ((v - 0.070) / 0.0085) ** 2)
     blend_rgb(sub, 1.0 - smoothstep(0.85, 1.15, d_cstud), sl_pal["ink"])
     blend_rgb(sub, 1.0 - smoothstep(0.45, 0.80, d_cstud), hw_lit)
 
     # =========================================================================
-    # 3. ZONE_BOTTOM — Articulated reinforced knee pads, outer cargo pocket & reflective shin tape
+    # 3. ZONE_BOTTOM (369 x 696 px PORTRAIT) — Articulated reinforced knee pads,
+    #    outer cargo pocket & razor-sharp reflective shin tape matching torso!
     # =========================================================================
     sub, u, v = zone_slice(ZONE_BOTTOM)
     # Articulated horizontal knee-pad double-needle seams + corner bar-tacks (u~0.75, v~0.49)
     in_knee_u = 1.0 - smoothstep(0.132, 0.142, np.abs(u - 0.75))
     for v_dart in (0.525, 0.455):
-        d_dart = 1.0 - smoothstep(0.0025, 0.0055, np.abs(v - v_dart))
-        blend_rgb(sub, d_dart * in_knee_u * 0.72, tr_pal["ink"])
+        d_dart = 1.0 - smoothstep(0.0015, 0.0032, np.abs(v - v_dart))
+        blend_rgb(sub, d_dart * in_knee_u * 0.76, tr_pal["ink"])
     # Subtle highlight ridge on center of reinforced knee pad so it reads as padded canvas
     knee_hi = (1.0 - smoothstep(0.03, 0.11, np.abs(u - 0.75))) * (1.0 - smoothstep(0.015, 0.045, np.abs(v - 0.49)))
     blend_rgb(sub, knee_hi * 0.24, tr_pal["mid"])
     # Corner reinforcement bar-tacks
     for ku in (0.625, 0.875):
         for kv in (0.415, 0.565):
-            d_bt = _sd_box(u, v, ku, kv, 0.008, 0.005)
-            blend_rgb(sub, (1.0 - smoothstep(-0.001, 0.003, d_bt)) * 0.80, tr_pal["ink"])
+            d_bt = _sd_box(u, v, ku, kv, 0.009, 0.0045)
+            blend_rgb(sub, (1.0 - smoothstep(-0.001, 0.0025, d_bt)) * 0.82, tr_pal["ink"])
 
     # Outer-thigh work cargo pocket outline (centered at outer leg u=0.50, v=0.72)
     d_cargo = _sd_box(u, v, 0.50, 0.72, 0.092, 0.072)
-    blend_rgb(sub, (1.0 - smoothstep(-0.003, 0.005, d_cargo)) * 0.20, tr_pal["shd"])
-    blend_rgb(sub, (1.0 - smoothstep(0.003, 0.007, np.abs(d_cargo))) * 0.76, tr_pal["ink"])
+    blend_rgb(sub, (1.0 - smoothstep(-0.002, 0.004, d_cargo)) * 0.20, tr_pal["shd"])
+    blend_rgb(sub, (1.0 - smoothstep(0.0020, 0.0044, np.abs(d_cargo))) * 0.78, tr_pal["ink"])
     d_cflap = _sd_segment(u, v, 0.412, 0.758, 0.588, 0.758)
-    blend_rgb(sub, (1.0 - smoothstep(0.003, 0.007, d_cflap)) * 0.82, tr_pal["ink"])
-    d_csnap = np.sqrt(((u - 0.50) / 0.010) ** 2 + ((v - 0.772) / 0.009) ** 2)
+    blend_rgb(sub, (1.0 - smoothstep(0.0020, 0.0044, d_cflap)) * 0.82, tr_pal["ink"])
+    d_csnap = np.sqrt(((u - 0.50) / 0.014) ** 2 + ((v - 0.772) / 0.0075) ** 2)
     blend_rgb(sub, 1.0 - smoothstep(0.80, 1.15, d_csnap), tr_pal["ink"])
     blend_rgb(sub, 1.0 - smoothstep(0.40, 0.75, d_csnap), hw_lit)
 
     # Crisp retro-reflective lower-leg safety band (v = 0.18) with dark stitched borders
-    r_leg_s = 1.0 - smoothstep(0.013, 0.018, np.abs(v - 0.18))
-    _paint_reflective_microprism(sub, u, v, r_leg_s, sil_lit, sil_mid, freq_u=75.0, freq_v=60.0)
-    for dv in (0.016, 0.036):
-        edge = 1.0 - smoothstep(0.0025, 0.0055, np.abs(np.abs(v - 0.18) - dv))
-        blend_rgb(sub, edge * 0.82, tr_pal["ink"])
+    r_leg_s = 1.0 - smoothstep(0.014, 0.0165, np.abs(v - 0.18))
+    _paint_reflective_microprism(sub, u, v, r_leg_s, sil_lit, sil_mid, freq_u=48.0, freq_v=90.0)
+    for dv in (0.0155, 0.034):
+        edge = 1.0 - smoothstep(0.0015, 0.0032, np.abs(np.abs(v - 0.18) - dv))
+        blend_rgb(sub, edge * 0.84, tr_pal["ink"])
 
-    # =========================================================================
-    # 4. ZONE_SHOE — Rugged Lugged Work Boots (welt stitch, steel-toe seam, lace hooks)
-    # =========================================================================
-    sh_pal = pal["shoe_upper"]
-    sub, u, v = zone_slice(ZONE_SHOE)
-    # Rugged lugged rubber tread grooves along bottom rubber sole (v < 0.18)
-    lug_wave = np.sin(u * 26.0 * math.pi * 2.0)
-    in_tread = 1.0 - smoothstep(0.14, 0.18, v)
-    blend_rgb(sub, smoothstep(0.25, 0.85, lug_wave) * in_tread * 0.55, (0.07, 0.075, 0.095))
-    # Heavy work-boot welt contrast stitch line right above rubber sole (v = 0.255)
-    welt_dash = (np.sin(u * 44.0 * math.pi * 2.0) > 0.0).astype(np.float32)
-    welt_line = (1.0 - smoothstep(0.006, 0.012, np.abs(v - 0.258))) * welt_dash
-    blend_rgb(sub, welt_line * 0.72, hw_lit)
-    # Reinforced steel-toe cap curved stitch seam across front vamp (u~0.50, v~0.44)
-    toe_curve_v = 0.46 - 0.14 * ((u - 0.50) / 0.24) ** 2
-    in_toe_arc = 1.0 - smoothstep(0.20, 0.24, np.abs(u - 0.50))
-    toe_seam = (1.0 - smoothstep(0.006, 0.013, np.abs(v - toe_curve_v))) * in_toe_arc
-    blend_rgb(sub, toe_seam * 0.82, sh_pal["ink"])
-    # Metallic boot lace eyelets flanking lace bars
-    for lv in (0.60, 0.68, 0.76, 0.82):
-        for eu in (0.405, 0.595):
-            de = np.sqrt(((u - eu) / 0.012) ** 2 + ((v - lv) / 0.013) ** 2)
-            blend_rgb(sub, 1.0 - smoothstep(0.65, 1.05, de), hw_lit)
+    # (ZONE_SHOE is painted cleanly by staff_common.py for Phase 3 sculpted 3D `work_boot`
+    #  with lug outsole, gold Goodyear welt, rubber toe bumper, 3D laces & 3D brass eyelets.)
 
     # =========================================================================
     # 5. ZONE_HAT_CROWN & ZONE_HAT_BRIM — Crisp HardHat ridge flutes & reflective band / Cap topstitch
     # =========================================================================
     hat_pal = pal["hat"]
     sub, u, v = zone_slice(ZONE_HAT_CROWN)
-    out_m = 1.0 - smoothstep(0.825, 0.840, v)
+    out_m = 1.0 - smoothstep(0.835, 0.850, v)
     if spec.hat == "HardHat":
         # Twin crisp molded-ABS shadow flutes flanking the raised center crown ridge
         for sgn in (-1.0, 1.0):
@@ -273,43 +255,35 @@ def mechanic_atlas_hook(
             blend_rgb(sub, flute * 0.52, hat_pal["shd"])
         # Clean ink outlines framing the lower reflective helmet safety stripe (v = 0.22)
         # Critical on white/yellow helmets (Wuhan, Guangzhou, Shanghai, Nanjing) so band reads crisply!
-        hh_core = (1.0 - smoothstep(0.020, 0.027, np.abs(v - 0.22))) * out_m
-        _paint_reflective_microprism(sub, u, v, hh_core, sil_lit, sil_mid, freq_u=70.0, freq_v=50.0)
-        for dv in (0.025,):
-            edge = (1.0 - smoothstep(0.003, 0.008, np.abs(np.abs(v - 0.22) - dv))) * out_m
-            blend_rgb(sub, edge * 0.75, hat_pal["ink"])
+        hh_core = (1.0 - smoothstep(0.019, 0.025, np.abs(v - 0.22))) * out_m
+        _paint_reflective_microprism(sub, u, v, hh_core, sil_lit, sil_mid, freq_u=64.0, freq_v=46.0)
+        edge = (1.0 - smoothstep(0.003, 0.007, np.abs(np.abs(v - 0.22) - 0.024))) * out_m
+        blend_rgb(sub, edge * 0.78, hat_pal["ink"])
         # Crisp anime cel highlight ribbon along upper shell (never a soft blurry oval)
         dome_glint = (1.0 - smoothstep(0.022, 0.032, np.abs(v - 0.62))) * (
             1.0 - smoothstep(0.14, 0.17, np.abs(u - 0.48))
         ) * out_m
-        blend_rgb(sub, dome_glint * 0.32, (1.0, 1.0, 1.0))
+        blend_rgb(sub, dome_glint * 0.30, (1.0, 1.0, 1.0))
     else:
         # Transit Work Cap: crown top button & clean front sweatband seam
-        top_btn = smoothstep(0.76, 0.80, v) * out_m
+        top_btn = smoothstep(0.77, 0.81, v) * out_m
         blend_rgb(sub, top_btn * 0.65, hat_pal["shd"])
         band_seam = (1.0 - smoothstep(0.006, 0.014, np.abs(v - 0.14))) * out_m
         blend_rgb(sub, band_seam * 0.62, hat_pal["ink"])
 
         sub_b, ub, vb = zone_slice(ZONE_HAT_BRIM)
-        out_b = 1.0 - smoothstep(0.80, 0.82, vb)
-        for v_arc in (0.48, 0.62):
+        out_b = 1.0 - smoothstep(0.78, 0.80, vb)
+        for v_arc in (0.46, 0.60):
             st_arc = (1.0 - smoothstep(0.008, 0.018, np.abs(vb - v_arc))) * out_b
             blend_rgb(sub_b, st_arc * 0.45, hat_pal["ink"])
 
     # =========================================================================
     # 6. SUBZONE_BELT_STRAP & SUBZONE_BELT_POUCH — Utility keepers, brass rivets & tool loop
+    #    (Leaves staff_common.py's crisp SUBZONE_BUCKLE untouched!)
     # =========================================================================
     sub, u, v = zone_slice(SUBZONE_BELT_STRAP)
-    # Repaint belt strap cleanly across u=0.50 so BeltBuckle3D is the single crisp 3D buckle!
-    belt_pal = pal["trousers"]
-    sub[..., :3] = belt_pal["mid"]
-    blend_rgb(sub, (1.0 - smoothstep(0.04, 0.12, np.minimum(v, 1.0 - v))) * 0.65, belt_pal["ink"])
-    # Subtle top & bottom contrast utility belt stitch lines
-    for vs in (0.20, 0.80):
-        st_b = 1.0 - smoothstep(0.015, 0.030, np.abs(v - vs))
-        blend_rgb(sub, st_b * 0.50, belt_pal["ink"])
-    # Dark stitched belt loops spaced evenly around waist
-    for lu in (0.14, 0.34, 0.44, 0.56, 0.66, 0.86):
+    # Dark stitched belt loops spaced cleanly around waist (outside center DutyBuckle)
+    for lu in (0.14, 0.34, 0.43, 0.57, 0.66, 0.86):
         d_lp = _sd_box(u, v, lu, 0.50, 0.014, 0.44)
         blend_rgb(sub, (1.0 - smoothstep(-0.004, 0.006, d_lp)) * 0.78, lth_ink)
 
@@ -329,12 +303,12 @@ def mechanic_atlas_hook(
         blend_rgb(sub, 1.0 - smoothstep(0.75, 1.15, dr), hw_lit)
 
     # =========================================================================
-    # 7. SUBZONE_HARNESS — Crisp reflective center micro-prism + stitched edges
+    # 7. SUBZONE_HARNESS (56 x 82 px) — Crisp reflective center micro-prism + stitched edges
     # =========================================================================
     if spec.has_harness:
         sub, u, v = zone_slice(SUBZONE_HARNESS)
         h_core = 1.0 - smoothstep(0.18, 0.24, np.abs(u - 0.50))
-        _paint_reflective_microprism(sub, u, v, h_core, sil_lit, sil_mid, freq_u=45.0, freq_v=85.0)
+        _paint_reflective_microprism(sub, u, v, h_core, sil_lit, sil_mid, freq_u=16.0, freq_v=24.0)
         for du in (0.21, 0.44):
             edge = 1.0 - smoothstep(0.016, 0.032, np.abs(np.abs(u - 0.50) - du))
             blend_rgb(sub, edge * 0.75, pal["accent"]["ink"])
@@ -377,6 +351,22 @@ def mechanic_mesh_hook(
                 v.co.x *= 0.74
                 v.co.y *= 0.74
         neck_obj.data.update()
+
+    # 0a. Strictly tuck hidden upper pelvis of BottomsWhole cleanly inboard of the untucked mechanic
+    #     work jacket (above z_hem + 1.5 cm) so 24-gon trouser pelvis faces NEVER poke a sawtooth
+    #     through the 48-gon curved back seat of TopWhole right below DutyBelt!
+    if bottoms_obj is not None and bottoms_obj.type == "MESH":
+        z_tuck_lo = z_hem + 0.012 * s
+        z_tuck_hi = hips_z - 0.010 * s
+        span_t = max(0.02 * s, z_tuck_hi - z_tuck_lo)
+        for v in bottoms_obj.data.vertices:
+            if v.co.z > z_tuck_lo:
+                t = _clamp01((v.co.z - z_tuck_lo) / span_t)
+                t_sm = t * t * (3.0 - 2.0 * t)
+                scale_in = 1.0 - 0.085 * t_sm
+                v.co.x *= scale_in
+                v.co.y *= scale_in
+        bottoms_obj.data.update()
 
     # 0b. Reposition ChestBadge cleanly ABOVE the left chest pocket flap (Guangzhou, Chongqing, Xian)
     badge_obj = bpy.data.objects.get(f"{stem}_ChestBadge")
@@ -471,50 +461,29 @@ def mechanic_mesh_hook(
         )
         transfer_weights_from_mesh(clasp_obj, top_obj, bone_names)
 
-    # 2. 3D Beveled Metallic Duty-Belt Buckle Plate (front center of DutyBelt, Hips-weighted)
+    # 2. Grounded 3D Belt-Keeper Loops anchoring both BeltPouch_L & BeltPouch_R onto
+    #    staff_common.py's analytical 48-seg DutyBelt (keeping DutyBelt & DutyBuckle untouched!)
     z_belt = hips_z + 0.006 * s
-    yf_b, _, _ = body.torso_draped(
-        z_belt, ease_x=0.012 * s, ease_front=0.012 * s, ease_back=0.014 * s, waist_fill=0.06
-    )
-    b_anchor = snap_points_to_mesh(
-        top_obj, [Vector((0.0, yf_b - 0.006 * s, z_belt))], offset=0.0052 * s, prefer_front=True
-    )[0]
-    bw, bh, bt = 0.044 * s, 0.035 * s, 0.0055 * s
-    bkl_rings = []
-    for z_off, sc in ((-bh * 0.5, 0.88), (-bh * 0.36, 1.0), (bh * 0.36, 1.0), (bh * 0.5, 0.88)):
-        zc = b_anchor.z + z_off
-        bkl_rings.append([
-            Vector((b_anchor.x - bw * 0.5 * sc, b_anchor.y + 0.001 * s, zc)),
-            Vector((b_anchor.x + bw * 0.5 * sc, b_anchor.y + 0.001 * s, zc)),
-            Vector((b_anchor.x + bw * 0.46 * sc, b_anchor.y - bt, zc)),
-            Vector((b_anchor.x - bw * 0.46 * sc, b_anchor.y - bt, zc)),
-        ])
-    build_loft_mesh(
-        f"{stem}_BeltBuckle3D", bkl_rings, SUBZONE_BUTTON,
-        outfit_col, mat, bone_names, w_hips, closed_u=True, taper_val=0.20,
-        cap_bottom=True, cap_top=True,
-    )
-
-    # 3. Grounded 3D Belt-Keeper Loops anchoring both BeltPouch_L & BeltPouch_R onto DutyBelt
-    #    (visually bridges the top of each hip tool pouch directly over the waist belt!)
+    duty_belt_obj = bpy.data.objects.get(f"{stem}_DutyBelt")
+    keeper_anchor_mesh = duty_belt_obj if duty_belt_obj is not None else top_obj
     for side_sgn, side_tag in ((1.0, "L"), (-1.0, "R")):
         az_c = side_sgn * math.radians(66.0)
         out_dir = Vector((math.sin(az_c), -math.cos(az_c), 0.0)).normalized()
         tan_dir = Vector((math.cos(az_c), math.sin(az_c), 0.0)).normalized()
         yf_p, yb_p, rx_p = body.torso_draped(
-            z_belt, ease_x=0.012 * s, ease_front=0.012 * s, ease_back=0.014 * s, waist_fill=0.06
+            z_belt, ease_x=0.016 * s, ease_front=0.016 * s, ease_back=0.018 * s, waist_fill=0.06
         )
         px, py = body.eval_torso_xy(az_c, yf_p, yb_p, rx_p)
-        kp_anchor = snap_points_to_mesh(top_obj, [Vector((px, py, z_belt))], offset=0.0046 * s)[0]
-        kw, kh, kd = 0.014 * s, 0.042 * s, 0.011 * s
+        kp_anchor = snap_points_to_mesh(keeper_anchor_mesh, [Vector((px, py, z_belt))], offset=0.0012 * s)[0]
+        kw, kh, kd = 0.014 * s, 0.040 * s, 0.009 * s
         for k_idx, t_off in enumerate((-0.016 * s, 0.016 * s)):
             c_lp = kp_anchor + tan_dir * t_off
             lp_rings = []
             for z_off in (-kh * 0.5, 0.0, kh * 0.5):
                 zc = c_lp.z + z_off
                 lp_rings.append([
-                    c_lp + Vector((0.0, 0.0, zc - c_lp.z)) - tan_dir * (kw * 0.5) - out_dir * (0.002 * s),
-                    c_lp + Vector((0.0, 0.0, zc - c_lp.z)) + tan_dir * (kw * 0.5) - out_dir * (0.002 * s),
+                    c_lp + Vector((0.0, 0.0, zc - c_lp.z)) - tan_dir * (kw * 0.5) - out_dir * (0.003 * s),
+                    c_lp + Vector((0.0, 0.0, zc - c_lp.z)) + tan_dir * (kw * 0.5) - out_dir * (0.003 * s),
                     c_lp + Vector((0.0, 0.0, zc - c_lp.z)) + tan_dir * (kw * 0.45) + out_dir * kd,
                     c_lp + Vector((0.0, 0.0, zc - c_lp.z)) - tan_dir * (kw * 0.45) + out_dir * kd,
                 ])
@@ -543,14 +512,38 @@ def main() -> None:
     cities = [c.strip().lower() for c in args.cities.split(",") if c.strip()] if args.cities else list(CITIES)
     bodies = [b.strip().lower() for b in args.bodies.split(",") if b.strip()] if args.bodies else list(ADULT_BODIES)
 
-    results = build_role_uniforms(
-        "mechanic",
-        cities=cities,
-        bodies=bodies,
-        custom_atlas_hook=mechanic_atlas_hook,
-        custom_mesh_hook=mechanic_mesh_hook,
-        run_audit=not args.no_audit,
-    )
+    results = []
+    for city in cities:
+        for body_key in bodies:
+            atlas_p = Path(staff_atlas_path(city, "mechanic", body_key))
+            last_err: Exception | None = None
+            for attempt in range(6):
+                try:
+                    if atlas_p.exists():
+                        try:
+                            atlas_p.unlink()
+                        except OSError:
+                            pass
+                    results.append(
+                        build_staff_uniform(
+                            city=city,
+                            role="mechanic",
+                            body_key=body_key,
+                            custom_atlas_hook=mechanic_atlas_hook,
+                            custom_mesh_hook=mechanic_mesh_hook,
+                            run_audit=not args.no_audit,
+                        )
+                    )
+                    last_err = None
+                    break
+                except RuntimeError as err:
+                    if "Could not write image" in str(err) and attempt < 5:
+                        last_err = err
+                        time.sleep(0.6 * (attempt + 1))
+                        continue
+                    raise
+            if last_err is not None:
+                raise last_err
     print("METRO_BLENDER_JSON:" + json.dumps({
         "ok": True,
         "role": "mechanic",

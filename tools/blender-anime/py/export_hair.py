@@ -104,14 +104,37 @@ def fit_position_between_heads(
     ))
 
     if hat_compressed:
-        # Gently compress upper crown volume radially & vertically so hats/caps never poke through.
-        brim_z = dst_hm["crown_z"] - dst_hm["head_height"] * 0.34
+        # Skull-safe hat compression: preserve front forehead bangs and temple side locks 100%
+        # outside the skull while gently tucking excess upper-crown puffiness/tall buns/quiffs
+        # inside the spacious hat crown (`rx_rim ~= 0.139..0.142 m`).
+        hb = dst_hm["head_depth"] / 0.13688
+        brim_z = dst_hm["crown_z"] - dst_hm["head_height"] * 0.28
         if fitted.z > brim_z:
             t = smoothstep(brim_z, dst_hm["crown_z"], fitted.z)
-            radial_scale = 1.0 - 0.14 * t
-            fitted.x = dst_hm["head"].x + (fitted.x - dst_hm["head"].x) * radial_scale
-            fitted.y = dst_hm["head"].y + (fitted.y - dst_hm["head"].y) * radial_scale
-            fitted.z -= dst_hm["head_height"] * 0.06 * t
+            dx = fitted.x - dst_hm["head"].x
+            dy = fitted.y - (dst_hm["head"].y + 0.002 * hb)
+            r_xy = math.hypot(dx, dy)
+            # Protect front forehead bangs (Blender -Y is forward) below upper crown so bangs
+            # NEVER get pushed behind the forehead skull!
+            front_protect = (
+                smoothstep(-0.012 * hb, -0.048 * hb, dy)
+                * (1.0 - smoothstep(brim_z + 0.028 * hb, dst_hm["crown_z"] - 0.008 * hb, fitted.z))
+            )
+            # Only tuck radial volume that exceeds spacious inner hat clearance (`0.123 * hb`),
+            # never pulling close-fitting hair inward toward the skull!
+            r_safe_cap = 0.123 * hb
+            if r_xy > r_safe_cap:
+                tuck = t * (1.0 - front_protect)
+                target_r = r_xy + (r_safe_cap - r_xy) * (0.85 * tuck)
+                scale_r = target_r / max(1e-6, r_xy)
+                fitted.x = dst_hm["head"].x + dx * scale_r
+                fitted.y = (dst_hm["head"].y + 0.002 * hb) + dy * scale_r
+            # Gently cap tall crown volume/topknots/buns above crown_z so they never poke through
+            z_cap_start = dst_hm["crown_z"] - 0.022 * hb
+            z_cap_max = dst_hm["crown_z"] + 0.004 * hb
+            if fitted.z > z_cap_start:
+                over = fitted.z - z_cap_start
+                fitted.z = z_cap_start + (z_cap_max - z_cap_start) * math.tanh(over / max(0.015, z_cap_max - z_cap_start))
 
     return blender_to_three_pos(fitted)
 

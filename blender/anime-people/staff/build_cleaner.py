@@ -4,29 +4,31 @@ Builds all 12 cities x 2 adult bodies (`woman`, `man`) = 24 `.blend` + `2048x204
 pairs under `blender/anime-people/staff/cleaner/` obeying all 8 Phase 2 Outfit Acceptance Criteria:
 
   Cities & Cleaner Variants:
-    - guangzhou : Trades Shirt + 3D Reflective Harness + Gloves + Right Utility Pouch
-    - shenzhen  : Trades Shirt + CollarAndCuffs + Open Sun Visor (`#b92e42`) + Gloves
+    - guangzhou : Trades Shirt + 3D Reflective H-Harness + Gloves + Right Utility Pouch
+    - shenzhen  : Trades Shirt + CollarAndCuffs + Spacious Open Sun Visor (`#b92e42`) + Gloves
     - shanghai  : Trades Shirt + ChestStripe + 3D Chest Badge + Gloves
     - beijing   : TwoTone Work Shirt + Reflective Bands (torso & sleeves) + Gloves
     - chengdu   : Trades Shirt + CollarAndCuffs + 3D Left Armband + Gloves
     - chongqing : TwoTone Work Shirt + Double Rolled-Cuff Bands + Gloves
     - wuhan     : Trades Shirt + CollarAndCuffs + Gloves
-    - nanjing   : Trades Shirt + CollarAndCuffs + 6-Panel Service Cap (`#c5c4b6`) + Gloves
+    - nanjing   : Trades Shirt + CollarAndCuffs + Spacious 6-Panel Service Cap (`#c5c4b6`) + 3D Emblem + Gloves
     - tianjin   : Trades Shirt + 3D Left Armband + Double Rolled-Cuff Bands + Gloves
     - hangzhou  : HighVisibility Vest + Reflective Bands + 3D Harness + Gloves
     - xian      : Trades Shirt + CollarAndCuffs + 3D Chest Badge + Gloves
     - zhengzhou : Trades Shirt + Mark.Gloves + CollarAndCuffs + Gloves
 
   Role-Authentic Cleaner Craftsmanship:
-    - ALL 12 cities wear rolled short work sleeves over bare forearms (`2.8 cm` forearm tuck)
-      and full protective cleaning gloves preserving 100% of the canonical 28-bone hand rigging
-      (`LeftWrist`/`RightWrist` + all 10 finger chains) with 3D beaded glove cuff collars.
-    - Trades work shirt tailoring: front center zip placket, twin chest pockets (when not vest),
-      understated upper-back reflective safety bar (zero loud logos), crisp double-needle hems.
-    - Utility DutyBelt + right-side accent cleaner pouch snapped cleanly to waist/hips.
-    - Work trousers with crisp stitched accent lower-hem safety band & durable non-slip work shoes.
-    - Continuous 3D over-shoulder harness bridge straps on Harness / HighVisibility variants so
-      front & back straps connect seamlessly over the trapezius without gaps or clipping.
+    - ALL 12 cities wear rolled short work sleeves over `staff_common.py`'s seamless unbroken
+      `BaseSkin` bare arm+elbow+forearm skin (zero elbow bridge tube, zero mid-forearm step or
+      color seam) transitioning cleanly into protective cleaning gloves preserving 100% of the
+      canonical 28-bone hand rigging (`LeftWrist`/`RightWrist` + all 10 finger chains) with 3D
+      beaded `GloveCuff` collars.
+    - Razor-sharp portrait `ZONE_SLEEVE` (`369x901 px`, arc-length V, `cuff_v = 0.14`) and
+      `ZONE_BOTTOM` (`369x696 px`) texel density matching `ZONE_TORSO` so TwoTone sleeve caps,
+      bicep reflective bands, rolled-cuff bands, and lower-leg hem bands stay crisp at close-up.
+    - Smooth C1 untucked trades waist-to-hip flare, analytical double-walled `DutyBelt` + 3D
+      `DutyBuckle` + right-side accent cleaner pouch, and spacious 40-seg `Cap`/`Visor` + 3D
+      `HatEmblem` preserving full forehead bangs.
 
 Run via:
   & 'C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe' --background --factory-startup --python blender/anime-people/staff/build_cleaner.py
@@ -45,7 +47,6 @@ HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "blender-anime" / "py"))
 
-import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -53,14 +54,10 @@ from mathutils import Vector
 from anime_cloth import (
     apply_soft_fabric_weave,
     blend_rgb,
-    paint_cel_fold,
-    paint_seam_line,
     smoothstep,
 )
 from staff_catalogue import ADULT_BODIES, CITIES, StaffUniformSpec
 from staff_common import (
-    HAND_BONE_NAMES,
-    STAFF_ZONES,
     SUBZONE_BELT_POUCH,
     SUBZONE_BELT_STRAP,
     SUBZONE_HARNESS,
@@ -85,20 +82,8 @@ def _sd_box(px: np.ndarray, py: np.ndarray, cx: float, cy: float, hx: float, hy:
     return out + np.minimum(np.maximum(dx, dy), 0.0)
 
 
-def _sd_segment(px: np.ndarray, py: np.ndarray, ax: float, ay: float, bx: float, by: float) -> np.ndarray:
-    pax = px - ax
-    pay = py - ay
-    bax = bx - ax
-    bay = by - ay
-    denom = max(1e-8, bax * bax + bay * bay)
-    h = np.clip((pax * bax + pay * bay) / denom, 0.0, 1.0)
-    dx = pax - bax * h
-    dy = pay - bay * h
-    return np.sqrt(dx * dx + dy * dy)
-
-
 # -----------------------------------------------------------------------------
-# Cleaner-Specific 2048x2048 Atlas Refinements
+# Cleaner-Specific 2048x2048 Atlas Refinements (Aligned to Portrait UV Repack)
 # -----------------------------------------------------------------------------
 
 def cleaner_atlas_hook(
@@ -111,18 +96,17 @@ def cleaner_atlas_hook(
 ) -> None:
     """Layer role-authentic Cleaner workwear details onto the 2048x2048 cel+weave atlas."""
 
-    # 1. ZONE_TORSO: Understated trades upper-back reflective tab + crisp zip-pull + hem topstitching
+    # 1. ZONE_TORSO (799 x 737 px): Understated trades upper-back reflective tab + hem topstitching
     sub, u, v = zone_slice(ZONE_TORSO)
     j_pal = pal["jacket"]
 
-    # Subtle trades back safety reflective bar centered on upper back (u near 0.0 / 1.0, v ~ 0.65)
-    # Matches PassengerUniforms.cs trades back reflective detail with zero commercial text/logos.
+    # Subtle trades back safety reflective bar centered on upper back (u near 0.0 / 1.0, v ~ 0.655)
     u_back = np.minimum(u, 1.0 - u)
     d_btab = _sd_box(u_back, v, 0.0, 0.655, 0.088, 0.024)
     in_btab = 1.0 - smoothstep(-0.002, 0.004, d_btab)
     blend_rgb(sub, in_btab * 0.92, pal["leather"]["mid"])
     blend_rgb(sub, (1.0 - smoothstep(0.002, 0.005, np.abs(d_btab))) * 0.85, j_pal["ink"])
-    # 3 clean segmented silver safety ticks inside the dark back tab
+    # 3 clean segmented silver safety ticks inside the dark back tab (zero commercial text/logos)
     in_bar_y = 1.0 - smoothstep(0.010, 0.014, np.abs(v - 0.655))
     seg_x = (1.0 - smoothstep(0.068, 0.072, u_back)) * (
         (1.0 - smoothstep(0.014, 0.018, u_back))
@@ -134,8 +118,8 @@ def cleaner_atlas_hook(
     hem_st = 1.0 - smoothstep(0.002, 0.005, np.abs(v - 0.042))
     blend_rgb(sub, hem_st * 0.42, j_pal["ink"])
 
-    # For HighVisibility vest (Hangzhou), add crisp dark inner armhole/hem binding so the
-    # hi-vis vest reads cleanly as a separate Layer 3 shell over the navy work shirt!
+    # For HighVisibility vest (Hangzhou), add crisp dark armhole/hem binding so the hi-vis vest
+    # reads cleanly as a separate Layer 3 shell over the navy work shirt!
     if spec.cut == "HighVisibility":
         arm_bind_u = np.minimum(np.abs(u - 0.25), np.abs(u - 0.75))
         arm_bind = (1.0 - smoothstep(0.052, 0.060, arm_bind_u)) * smoothstep(0.60, 0.64, v)
@@ -144,44 +128,45 @@ def cleaner_atlas_hook(
         blend_rgb(sub, hem_bind * 0.92, pal["shirt"]["shd"])
         blend_rgb(sub, (1.0 - smoothstep(0.003, 0.006, np.abs(v - 0.026))) * 0.85, j_pal["ink"])
 
-    # 2. ZONE_SLEEVE: Cleaner rolled short-sleeve accent turnback cuff + CuffBands on rolled cuffs
+    # 2. ZONE_SLEEVE (369 x 901 px PORTRAIT, arc-length V, cuff crease at v = 0.14):
+    #    Crisp accent rolled-cuff turnback + razor-sharp rolled-sleeve CuffBands (Chongqing/Tianjin)
     sub, u, v = zone_slice(ZONE_SLEEVE)
     sl_pal = pal["sleeve"]
-    cuff_v = 0.165
-    in_cuff = 1.0 - smoothstep(cuff_v - 0.006, cuff_v + 0.006, v)
+    cuff_v = 0.140
+    in_cuff = 1.0 - smoothstep(cuff_v - 0.0025, cuff_v + 0.0025, v)
 
     # All cleaners wear accent-trimmed rolled cuffs (matching PassengerUniforms.cs `rolled` rule).
-    # On HighVisibility (Hangzhou), accent is hi-vis lime while sleeve is dark navy -> crisp contrast!
     cuff_pal = pal["accent"]
     blend_rgb(sub, in_cuff, cuff_pal["mid"])
     outer_hi = (1.0 - smoothstep(0.08, 0.34, np.abs(u - 0.50))) * in_cuff
     inner_ao = (1.0 - smoothstep(0.04, 0.24, np.minimum(u, 1.0 - u))) * in_cuff
     blend_rgb(sub, outer_hi * 0.42, cuff_pal["lit"])
     blend_rgb(sub, inner_ao * 0.48, cuff_pal["shd"])
-    # Crisp rolled-fold shadow right above the cuff turnback & topstitching line
-    fold_ao = smoothstep(cuff_v, cuff_v + 0.050, v) * (1.0 - smoothstep(cuff_v + 0.050, cuff_v + 0.090, v))
-    blend_rgb(sub, (1.0 - smoothstep(cuff_v, cuff_v + 0.050, v)) * smoothstep(cuff_v - 0.005, cuff_v + 0.005, v) * 0.38, sl_pal["shd"])
-    blend_rgb(sub, (1.0 - smoothstep(0.004, 0.010, np.abs(v - cuff_v))) * 0.88, sl_pal["ink"])
-    blend_rgb(sub, (1.0 - smoothstep(0.004, 0.010, np.abs(v - 0.090))) * 0.35, cuff_pal["ink"])
-    blend_rgb(sub, (1.0 - smoothstep(0.004, 0.011, v)) * 0.85, cuff_pal["ink"])
+    # Crisp rolled-fold shadow right above the cuff turnback & clean topstitching at 901 px density
+    blend_rgb(
+        sub,
+        (1.0 - smoothstep(cuff_v, cuff_v + 0.036, v)) * smoothstep(cuff_v - 0.002, cuff_v + 0.002, v) * 0.36,
+        sl_pal["shd"],
+    )
+    blend_rgb(sub, (1.0 - smoothstep(0.0020, 0.0045, np.abs(v - cuff_v))) * 0.88, sl_pal["ink"])
+    blend_rgb(sub, (1.0 - smoothstep(0.0020, 0.0045, np.abs(v - 0.078))) * 0.34, cuff_pal["ink"])
+    blend_rgb(sub, (1.0 - smoothstep(0.0020, 0.0050, v)) * 0.86, cuff_pal["ink"])
 
-    # Rolled-sleeve CuffBands (Chongqing & Tianjin cleaners!): twin crisp hardware/trim bands
-    # sitting cleanly right above the rolled cuff crease so they are never dropped by has_rolled_sleeves!
+    # Rolled-sleeve CuffBands (Chongqing & Tianjin cleaners): twin razor-sharp hardware trim bands
+    # right above the rolled cuff crease (`v = 0.190, 0.245`) calibrated to 901 px vertical density!
     if spec.has_cuff_bands:
-        for vb in (0.215, 0.275):
-            cb_m = 1.0 - smoothstep(0.013, 0.019, np.abs(v - vb))
+        for vb in (0.190, 0.245):
+            cb_m = 1.0 - smoothstep(0.0095, 0.0120, np.abs(v - vb))
             blend_rgb(sub, cb_m, pal["hardware"]["lit"])
-            cb_edge = 1.0 - smoothstep(0.003, 0.006, np.abs(np.abs(v - vb) - 0.016))
-            blend_rgb(sub, cb_edge * 0.65, sl_pal["ink"])
+            cb_edge = 1.0 - smoothstep(0.0016, 0.0036, np.abs(np.abs(v - vb) - 0.0108))
+            blend_rgb(sub, cb_edge * 0.72, sl_pal["ink"])
 
-    # 3. ZONE_GLOVE: High-craft protective cleaning gloves (distinct cuff bead, grip shading, crisp seam)
+    # 3. ZONE_GLOVE (164 x 164 px square): Protective cleaning gloves with distinct beaded gauntlet cuff
     sub, u, v = zone_slice(ZONE_GLOVE)
     gl_pal = pal["accent"]
     sub[..., :3] = gl_pal["mid"]
     sub[..., 3] = 1.0
 
-    # Smooth rubber/nitrile work-glove shading: luminous highlight along back of hand/fingers,
-    # deeper tone on inner palm & subtle fingertip reinforcement tint (v < 0.20)
     hand_hi = (1.0 - smoothstep(0.08, 0.34, np.abs(u - 0.50))) * (1.0 - smoothstep(0.66, 0.72, v))
     hand_ao = (1.0 - smoothstep(0.04, 0.22, np.minimum(u, 1.0 - u))) * (1.0 - smoothstep(0.68, 0.74, v))
     blend_rgb(sub, hand_hi * 0.44, gl_pal["lit"])
@@ -191,11 +176,11 @@ def cleaner_atlas_hook(
     tip_grip = 1.0 - smoothstep(0.16, 0.24, v)
     blend_rgb(sub, tip_grip * 0.30, gl_pal["shd"])
 
-    # Subtle knuckle crease line across back of hand (v ~ 0.38)
+    # Subtle knuckle crease across back of hand (v ~ 0.38)
     knuckle_l = (1.0 - smoothstep(0.008, 0.020, np.abs(v - 0.38))) * (1.0 - smoothstep(0.14, 0.36, np.abs(u - 0.50)))
     blend_rgb(sub, knuckle_l * 0.30, gl_pal["ink"])
 
-    # Reinforced glove gauntlet cuff band (v >= 0.71): always visually distinct even when trim == accent!
+    # Reinforced glove gauntlet cuff band (v >= 0.71): visually distinct even when trim == accent!
     in_gcuff = smoothstep(0.695, 0.725, v)
     if spec.trim != spec.accent:
         cuff_base = pal["trim"]["mid"]
@@ -210,32 +195,28 @@ def cleaner_atlas_hook(
     blend_rgb(sub, in_gcuff, cuff_base)
     blend_rgb(sub, in_gcuff * (1.0 - smoothstep(0.08, 0.34, np.abs(u - 0.50))) * 0.40, cuff_lit)
     blend_rgb(sub, in_gcuff * (1.0 - smoothstep(0.04, 0.22, np.minimum(u, 1.0 - u))) * 0.45, cuff_shd)
-    # Crisp double wrist-seam groove (v ~ 0.71) + rolled rubber cuff bead highlight near top rim (v ~ 0.90)
     blend_rgb(sub, (1.0 - smoothstep(0.010, 0.022, np.abs(v - 0.71))) * 0.88, cuff_ink)
     blend_rgb(sub, (1.0 - smoothstep(0.018, 0.036, np.abs(v - 0.90))) * 0.55, cuff_lit)
     blend_rgb(sub, (1.0 - smoothstep(0.010, 0.022, np.abs(v - 0.955))) * 0.82, cuff_ink)
-    apply_soft_fabric_weave(sub, u, v, strength=0.010, weave_freq_u=110.0, weave_freq_v=90.0, fleece_mottle=0.007, seed=73)
+    apply_soft_fabric_weave(sub, u, v, strength=0.010, weave_freq_u=75.0, weave_freq_v=75.0, fleece_mottle=0.007, seed=73)
 
-    # 4. ZONE_BOTTOM: Sharpen Cleaner trouser lower-hem accent safety band + stitched borders
+    # 4. ZONE_BOTTOM (369 x 696 px PORTRAIT): Razor-sharp Cleaner trouser accent lower-hem band
     sub, u, v = zone_slice(ZONE_BOTTOM)
     tr_pal = pal["trousers"]
-    hem_c = 0.092
-    hem_hw = 0.026
-    hem_band = 1.0 - smoothstep(hem_hw - 0.003, hem_hw + 0.003, np.abs(v - hem_c))
+    hem_c = 0.090
+    hem_hw = 0.022
+    hem_band = 1.0 - smoothstep(hem_hw - 0.0020, hem_hw + 0.0020, np.abs(v - hem_c))
     blend_rgb(sub, hem_band, pal["accent"]["mid"])
-    # Preserve cylindrical front/back sheen across the accent hem band so it never looks pasted-on
     front_hi = (1.0 - smoothstep(0.04, 0.22, np.abs(u - 0.74))) * hem_band
     inner_ao = (1.0 - smoothstep(0.04, 0.24, np.minimum(u, 1.0 - u))) * hem_band
     blend_rgb(sub, front_hi * 0.40, pal["accent"]["lit"])
     blend_rgb(sub, inner_ao * 0.45, pal["accent"]["shd"])
-    # Razor-crisp top & bottom ink seam borders around the hem accent band
     for vb in (hem_c - hem_hw, hem_c + hem_hw):
-        blend_rgb(sub, (1.0 - smoothstep(0.0025, 0.006, np.abs(v - vb))) * 0.82, tr_pal["ink"])
+        blend_rgb(sub, (1.0 - smoothstep(0.0018, 0.0040, np.abs(v - vb))) * 0.82, tr_pal["ink"])
 
-    # 5. SUBZONE_BELT_STRAP & SUBZONE_BELT_POUCH: Practical cleaner utility belt loops & stitched pouch flap
+    # 5. SUBZONE_BELT_STRAP & SUBZONE_BELT_POUCH: Cleaner belt keeper loops & stitched pouch flap
     sub, u, v = zone_slice(SUBZONE_BELT_STRAP)
     belt_pal = pal["trousers"]
-    # Crisp evenly spaced keeper loops along belt
     for lu in (0.16, 0.34, 0.66, 0.84):
         lp = 1.0 - smoothstep(0.012, 0.018, np.abs(u - lu))
         blend_rgb(sub, lp * 0.75, belt_pal["shd"])
@@ -244,14 +225,13 @@ def cleaner_atlas_hook(
 
     sub, u, v = zone_slice(SUBZONE_BELT_POUCH)
     pch_pal = pal["accent"]
-    # Add crisp double topstitch border on cleaner pouch flap & subtle lower pocket shadow
     d_flap = _sd_box(u, v, 0.50, 0.76, 0.40, 0.18)
     blend_rgb(sub, (1.0 - smoothstep(0.006, 0.014, np.abs(d_flap))) * 0.72, pch_pal["ink"])
     blend_rgb(sub, (1.0 - smoothstep(0.02, 0.14, v)) * 0.35, pch_pal["shd"])
 
 
 # -----------------------------------------------------------------------------
-# Cleaner-Specific 3D Geometry Refinements
+# Cleaner-Specific 3D Geometry Refinements (Continuous Over-Shoulder H-Harness)
 # -----------------------------------------------------------------------------
 
 def cleaner_mesh_hook(
@@ -270,157 +250,45 @@ def cleaner_mesh_hook(
     base_skin_obj: bpy.types.Object,
     z_hem: float,
 ) -> None:
-    """Refine Cleaner 3D geometry:
-      1. Clean wrist-to-glove UV transition boundary strictly inside the 3D GloveCuff so zero
-         glove-colored triangles ever peek above the cuff rim onto the bare forearm.
-      2. Continuous over-shoulder reflective harness bridge straps on Harness / HighVisibility
-         variants (Guangzhou & Hangzhou) so front & back straps connect seamlessly with zero gap.
-      3. Snap cleaner BeltPouch_R tightly against DutyBelt so there is zero floating gap.
+    """Add seamless over-shoulder Harness bridges & Guangzhou 360-deg waist harness band.
+
+    Relies directly on `staff_common.py`'s seamless unbroken `BaseSkin` rolled-sleeve arm,
+    preserved 28-bone gloved hands + `GloveCuff`, smooth C1 untucked hip flare, analytical
+    `DutyBelt` + 3D `DutyBuckle`, and spacious 40-seg `Cap`/`Visor` + 3D `HatEmblem`.
     """
     s = body.s
 
-    # 1. Replace the partial BareElbowBridge + jagged MannequinBody mid-forearm with ONE continuous,
-    #    silky-smooth 20-seg bare forearm+elbow mesh per side extending from deep inside the rolled
-    #    short sleeve cuff (0.72 upper arm) smoothly down inside the 3D GloveCuff (0.97 forearm).
-    #    Meanwhile, cull ONLY the bare proximal forearm faces above the glove cuff (`along < -0.024*s`)
-    #    from BaseSkin while keeping 100% of the exact 28-bone gloved hands & wrists untouched!
-    p_wr_l = bone_pos(arm, "LeftWrist")
-    p_el_l = bone_pos(arm, "LeftForearm")
-    p_wr_r = bone_pos(arm, "RightWrist")
-    p_el_r = bone_pos(arm, "RightForearm")
-    arm_dir_l = (p_wr_l - p_el_l).normalized()
-    arm_dir_r = (p_wr_r - p_el_r).normalized()
+    # 1. Keep covered upper pelvis of BottomsWhole strictly inboard of the untucked trades TopWhole
+    #    above z_hem so the female glute curve never pokes dark triangles below DutyBelt in back view!
+    for v in bottoms_obj.data.vertices:
+        if v.co.z > z_hem + 0.008 * s:
+            t_in = min(1.0, (v.co.z - (z_hem + 0.008 * s)) / (0.036 * s))
+            t_in = t_in * t_in * (3.0 - 2.0 * t_in)
+            v.co.x *= 1.0 - 0.035 * t_in
+            v.co.y *= 1.0 - 0.055 * t_in
+    bottoms_obj.data.update()
 
-    vg_names = {vg.index: vg.name for vg in base_skin_obj.vertex_groups}
-    bm = bmesh.new()
-    bm.from_mesh(base_skin_obj.data)
-    bm.verts.ensure_lookup_table()
-    uv_layer = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.active
-    deform_layer = bm.verts.layers.deform.active
-    if uv_layer is not None and deform_layer is not None:
-        to_del = []
-        for f in bm.faces:
-            c = f.calc_center_median()
-            dom_bones = []
-            for v in f.verts:
-                d = v[deform_layer]
-                if len(d) > 0:
-                    best_g = max(d.items(), key=lambda kv: kv[1])[0]
-                    dom_bones.append(vg_names.get(best_g, ""))
-            dom = max(set(dom_bones), key=dom_bones.count) if dom_bones else ""
-            if dom in ("LeftForearm", "RightForearm"):
-                is_left = c.x >= 0.0
-                p_wr = p_wr_l if is_left else p_wr_r
-                arm_dir = arm_dir_l if is_left else arm_dir_r
-                along = (c - p_wr).dot(arm_dir)
-                if along < -0.024 * s:
-                    # Cull proximal bare forearm faces replaced by smooth continuous BareForearm mesh
-                    to_del.append(f)
-                else:
-                    # Ensure distal forearm inside glove cuff cleanly carries ZONE_GLOVE
-                    for loop in f.loops:
-                        v_co = loop.vert.co
-                        a_v = (v_co - p_wr).dot(arm_dir)
-                        v01 = max(0.0, min(1.0, 0.70 - (a_v / (0.145 * s)) * 0.65))
-                        rel = v_co - p_wr
-                        u01 = 0.5 + 0.45 * math.atan2(rel.y, rel.x * (1.0 if is_left else -1.0)) / math.pi
-                        loop[uv_layer].uv = zone_uv(u01, v01, ZONE_GLOVE)
-        if to_del:
-            bmesh.ops.delete(bm, geom=to_del, context="FACES")
-    bm.to_mesh(base_skin_obj.data)
-    bm.free()
-    base_skin_obj.data.update()
-
-    # Remove the shorter BareElbowBridge meshes so our full-length BareForearm replaces them cleanly
-    for obj in list(outfit_col.objects):
-        if "_BareElbowBridge_" in obj.name:
-            mesh_data = obj.data
-            bpy.data.objects.remove(obj, do_unlink=True)
-            if mesh_data and mesh_data.users == 0:
-                bpy.data.meshes.remove(mesh_data)
-
-    # Build full-length continuous bare forearms (tucked inside rolled sleeve AND inside GloveCuff!)
-    k_fa = 1.07 if is_male else 1.00
-    z_skin_zone = STAFF_ZONES["NECK_SKIN"]
+    # 2. Extend the upper rim of GloveCuff_{Left,Right} +7 mm further up the distal forearm so
+    #    every distal BaseSkin triangle mapped to ZONE_GLOVE stays 100% concealed inside the 3D cuff!
     for side in ("Left", "Right"):
-        p_sh = bone_pos(arm, f"{side}Arm")
+        cuff_obj = next((o for o in outfit_col.objects if o.name.endswith(f"_GloveCuff_{side}")), None)
+        if cuff_obj is None:
+            continue
         p_el = bone_pos(arm, f"{side}Forearm")
         p_wr = bone_pos(arm, f"{side}Wrist")
-        sgn = 1.0 if side == "Left" else -1.0
+        tang = (p_wr - p_el).normalized()
+        for v in cuff_obj.data.vertices:
+            along = (v.co - p_wr).dot(tang)
+            if along < -0.022 * s:
+                t_up = min(1.0, (-0.022 * s - along) / (0.014 * s))
+                v.co -= tang * (0.0075 * s * t_up)
+        cuff_obj.data.update()
 
-        du = p_el - p_sh
-        lu = max(0.05, du.length)
-        du_n = du / lu
-        df = p_wr - p_el
-        lf = max(0.05, df.length)
-        df_n = df / lf
-
-        fa_profile = [
-            (p_el.lerp(p_wr, 0.96), 0.0195 * s * k_fa, 0.05),  # tucked cleanly inside 3D GloveCuff!
-            (p_el.lerp(p_wr, 0.80), 0.0210 * s * k_fa, 0.16),
-            (p_el.lerp(p_wr, 0.58), 0.0240 * s * k_fa, 0.30),
-            (p_el.lerp(p_wr, 0.34), 0.0272 * s * k_fa, 0.44),
-            (p_el.lerp(p_wr, 0.14), 0.0290 * s * k_fa, 0.56),
-            (p_el,                  0.0295 * s * k_fa, 0.65),  # smooth anatomical elbow
-            (p_sh.lerp(p_el, 0.88), 0.0312 * s * k_fa, 0.78),
-            (p_sh.lerp(p_el, 0.72), 0.0325 * s * k_fa, 0.92),  # tucked deep inside rolled short sleeve!
-        ]
-        pts_only = [item[0] for item in fa_profile]
-        fa_rings = []
-        fa_vs = []
-        n_fa_u = 20
-        for idx, (pt, rad, v_uv) in enumerate(fa_profile):
-            tang = (pts_only[min(len(pts_only) - 1, idx + 1)] - pts_only[max(0, idx - 1)]).normalized()
-            out_ax = Vector((sgn, 0.0, 0.0)) - tang * (sgn * tang.x)
-            if out_ax.length_squared < 1e-8:
-                out_ax = Vector((sgn, 0.0, 0.0))
-            out_ax.normalize()
-            fwd_ax = tang.cross(out_ax).normalized()
-            if fwd_ax.y > 0.0:
-                fwd_ax = -fwd_ax
-            fa_rings.append([
-                pt + out_ax * (math.cos(2.0 * math.pi * iu / float(n_fa_u)) * rad)
-                + fwd_ax * (math.sin(2.0 * math.pi * iu / float(n_fa_u)) * rad * 0.92)
-                for iu in range(n_fa_u)
-            ])
-            # Keep v strictly in [0.10, 0.58] of ZONE_NECK_SKIN (pure uniform cheek skin, below chin shadow!)
-            fa_vs.append(0.10 + 0.48 * v_uv)
-
-        def make_fa_w(sn=side, psh=p_sh, pel=p_el, dun=du_n, lun=lu, dfn=df_n, lfn=lf):
-            def w_fn(co: Vector) -> dict[str, float]:
-                tf = (co - pel).dot(dfn) / lfn
-                if tf <= -0.18:
-                    return {f"{sn}Arm": 1.0}
-                if tf < 0.18:
-                    t_el = max(0.0, min(1.0, (tf + 0.18) / 0.36))
-                    t_el = t_el * t_el * (3.0 - 2.0 * t_el)
-                    return {f"{sn}Arm": 1.0 - t_el, f"{sn}Forearm": t_el}
-                if tf < 0.86:
-                    return {f"{sn}Forearm": 1.0}
-                t_wr = 0.35 * max(0.0, min(1.0, (tf - 0.86) / 0.14))
-                return {f"{sn}Forearm": 1.0 - t_wr, f"{sn}Wrist": t_wr}
-            return w_fn
-
-        build_loft_mesh(
-            f"{stem}_BareForearm_{side}",
-            fa_rings,
-            z_skin_zone,
-            outfit_col,
-            mat,
-            bone_names,
-            make_fa_w(),
-            closed_u=True,
-            taper_val=0.0,
-            v_coords=fa_vs,
-        )
-
-    # 2. Seamless over-shoulder Harness Top Bridge & clean H-harness waist termination
     if spec.has_harness:
         sh_z = body.sh_z
         w_chest = lambda _co: {"Chest": 1.0}
-        z_h_belt = body.hips_z + 0.038 * s
-        # Keep Guangzhou vertical harness straps terminating cleanly at Harness_WaistBand
-        # (never dangling down past the waist harness strap onto the DutyBelt!)
+        # Seat Guangzhou's reflective waist harness strap cleanly above DutyBelt's top rim!
+        z_h_belt = body.hips_z + 0.042 * s
         if spec.cut != "HighVisibility" and not spec.has_reflective:
             for obj in list(outfit_col.objects):
                 if "_Harness_" in obj.name and ("_Front" in obj.name or "_Back" in obj.name):
@@ -431,7 +299,6 @@ def cleaner_mesh_hook(
                     obj.data.update()
 
         for sgn, tag in ((1.0, "L"), (-1.0, "R")):
-            # Bridge over the trapezius crest connecting Harness_{tag}_Front top -> Harness_{tag}_Back top
             x_mid = sgn * (0.068 if not is_male else 0.078) * s
             hw_x = 0.0155 * s
             rings = []
@@ -464,9 +331,9 @@ def cleaner_mesh_hook(
             )
             transfer_weights_from_mesh(bridge, top_obj, bone_names)
 
-        # Crisp horizontal waist reflective strap on Guangzhou Harness (classic full H-harness)
+        # Crisp horizontal 360-deg waist reflective strap on Guangzhou Harness (classic H-harness)
         if spec.cut != "HighVisibility" and not spec.has_reflective:
-            hb_h = 0.028 * s
+            hb_h = 0.026 * s
             hb_rings = []
             hb_vs = [0.0, 0.5, 1.0]
             for dz in (-hb_h * 0.5, 0.0, hb_h * 0.5):
@@ -503,17 +370,6 @@ def cleaner_mesh_hook(
                     v_norm = (item.uv.y - sv0) / max(1e-6, sv1 - sv0)
                     item.uv.x, item.uv.y = zone_uv(v_norm, u_norm, SUBZONE_HARNESS)
             transfer_weights_from_mesh(h_belt, top_obj, bone_names)
-
-    # 3. Shenzhen Open Visor & Nanjing Cap: nudge front headband/crown & brim slightly outward
-    #    so F01-hat / M02-hat forehead bangs never kiss or poke through the front panel!
-    if spec.hat in ("Visor", "Cap"):
-        for obj in list(outfit_col.objects):
-            if "_HatCrown" in obj.name or "_HatBrim" in obj.name or "_HatInner" in obj.name:
-                for v in obj.data.vertices:
-                    v.co.x *= 1.032 if spec.hat == "Visor" else 1.022
-                    if v.co.y < 0.0:
-                        v.co.y -= (0.0045 if spec.hat == "Visor" else 0.0038) * s
-                obj.data.update()
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
