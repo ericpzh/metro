@@ -16,7 +16,9 @@ function intersect(a, b, c, d, e, f) {
 function visit(mesh, position, ids, callback) {
   const indices = mesh.geometry.index.array, vertices = [];
   for (const i of ids) {
-    vertices[i] = mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i));
+    vertices[i] = position === mesh.geometry.attributes.position && mesh.morphTargetInfluences?.some(w => w)
+      ? mesh.getVertexPosition(i, new Vector3())
+      : mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i));
   }
   for (let i = 0; i < indices.length; i += 3) {
     const a = vertices[indices[i]], b = vertices[indices[i + 1]], c = vertices[indices[i + 2]];

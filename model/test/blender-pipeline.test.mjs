@@ -14,6 +14,7 @@ import {
   runBlenderPythonSync,
 } from '../../tools/blender-anime/catalog.mjs';
 import { parseAnimeMeshBinary, AnimeCharacterRig } from '../src/anime-people/loader.js';
+import { resolveLabContact } from '../src/anime-people/contact-rig.js';
 import { HairContact } from '../src/anime-people/hair-contact.js';
 import { Bone, BufferGeometry, Float32BufferAttribute, Skeleton } from 'three';
 import {
@@ -166,10 +167,73 @@ test('walking folds follow the advancing thigh locally and release on seek', {
   }
   const repeat = posed.array.slice();
   rig.sampleClip('Sit', 4);
+  assert.notDeepEqual(posed.array, original);
+  rig.sampleClip('Wait', 0);
   assert.deepEqual(posed.array, original);
   rig.sampleClip('Walk', rig.clipMap.get('Walk').duration / 2);
   assert.deepEqual(posed.array, repeat);
   assert.deepEqual(rest.array, original);
+});
+
+test('stair contact fits the pleats to the final raised knee on ascent and descent', {
+  skip: !existsSync(resolve(STAGING_ROOT, 'outfits', 'blouse-skirt-woman.mesh.bin')),
+}, async () => {
+  const { manifest, staging, rig } = stagedRig();
+  for (const [outfitId, body] of [['blouse-skirt', 'woman'], ['rose-slate-skirt', 'girl'], ['street-rain', 'girl'], ['street-cardigan', 'girl']]) {
+    const variant = staging.outfits[outfitId]?.variants[body];
+    if (!variant) continue;
+    const spec = generateAnimePerson(manifest, { type: 'passenger', body, outfitId, bagId: 'none' });
+    await rig.applySpec(spec, null, { outfitMeshUrl: variant.mesh });
+    const { shell, legs } = rig.garmentContact;
+    for (const action of ['StairsUp', 'StairsDown']) {
+      for (const frame of [7, 21, 35, 38, 42, 45, 47]) {
+        const contact = resolveLabContact(action, frame * 5.2 / 48, rig, null, spec, '');
+        rig.sampleClip('Walk', contact.walkTime, contact);
+        assert.equal(posedCrossings(rig.bodyMesh, shell)(rig.bodyMesh, legs), 0,
+          outfitId + ' ' + action + ' frame ' + frame);
+      }
+    }
+  }
+});
+
+const seatExamples = ['coral-navy', 'street-trench', 'street-rain', 'polo-shorts'];
+test('seated passengers keep tails above the seat and relax lap folds on seek', {
+  skip: !seatExamples.every(id => existsSync(resolve(STAGING_ROOT, 'outfits', id + '-woman.mesh.bin'))),
+}, async () => {
+  const { manifest, staging, rig } = stagedRig();
+  for (const outfitId of seatExamples) {
+    const spec = generateAnimePerson(manifest, { type: 'passenger', body: 'woman', outfitId, bagId: 'none' });
+    await rig.applySpec(spec, null, { outfitMeshUrl: staging.outfits[outfitId].variants.woman.mesh });
+    const mesh = rig.bodyMesh, g = rig.garmentContact;
+    const p = rig.root.position.clone();
+    const rest = g.source.attributes.position;
+    for (const [clip, height] of [['Sit', 0.490], ['Toilet', 0.458]]) {
+      rig.sampleClip(clip, 4);
+      const { panels, lower } = g.seated;
+      const posed = mesh.geometry.attributes.position.array.slice();
+      let min = Infinity, maxWidth = 0, lapTop = -Infinity;
+      for (const i of lower) {
+        mesh.getVertexPosition(i, p);
+        if (p.z < 0.105) min = Math.min(min, p.y);
+        if (panels.has(i)) maxWidth = Math.max(maxWidth, Math.abs(p.x));
+        if (rest.getZ(i) > 0.06 && Math.abs(rest.getY(i) - g.hip + 0.1) < 0.025) {
+          lapTop = Math.max(lapTop, p.y);
+        }
+      }
+      assert.ok(min >= height && min < height + 0.012, outfitId + ' seat support');
+      if (outfitId === 'polo-shorts') {
+        const thigh = rig.bones[5].getWorldPosition(p).y;
+        assert.ok(lapTop > thigh + 0.05 && lapTop < thigh + 0.085, 'no pinched hip crease');
+      } else {
+        assert.ok(panels.size > 100);
+        if (outfitId === 'street-rain') assert.ok(maxWidth < 0.20, 'draw unsupported sides in');
+      }
+      rig.sampleClip('Walk', 0.25);
+      if (!g.panels.length) assert.deepEqual(mesh.geometry.attributes.position.array, rest.array);
+      rig.sampleClip(clip, 4);
+      assert.deepEqual(mesh.geometry.attributes.position.array, posed);
+    }
+  }
 });
 
 const flaredSwaps = ['rose-slate-skirt', 'burgundy-sand', 'olive-charcoal', 'street-rain', 'sage-stone', 'navy-sand'];

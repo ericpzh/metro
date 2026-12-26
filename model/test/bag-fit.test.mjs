@@ -292,6 +292,10 @@ test('BagArmContact keeps bag-side arm, sleeve, and hand clear of crossbody & sh
           const sh = new T.Vector3().setFromMatrixPosition(bones[shIdx].matrixWorld);
           const el = new T.Vector3().setFromMatrixPosition(bones[elIdx].matrixWorld);
           const abd = Math.atan2(side * (el.x - sh.x), sh.y - el.y) * 180 / Math.PI;
+          if (bagId.startsWith('crossbody') && clipName === 'Walk') {
+            const wrist = bones[elIdx + 1].getWorldPosition(new T.Vector3());
+            assert.ok(wrist.z > el.z, 'wrist should lead the elbow outside the satchel');
+          }
           if (prevAbd !== null) maxStepDelta = Math.max(maxStepDelta, Math.abs(abd - prevAbd));
           prevAbd = abd;
 
@@ -390,6 +394,14 @@ test('BagArmContact.fitSeated keeps handheld and side bags on the bench surface 
       root.updateMatrixWorld(true);
       bagArm.fitSeated(root, contactRig, 'Sit', bodyMesh, null);
       root.updateMatrixWorld(true);
+
+      if (bagArm.handheldBag) {
+        const wrist = bones[bagArm.wristBoneIdx];
+        const carry = bones[bagArm.carryBoneIdx];
+        const hand = new T.Vector3(0, -1, 0).transformDirection(wrist.matrixWorld);
+        const down = new T.Vector3(0, -1, 0).transformDirection(carry.matrixWorld);
+        assert.ok(hand.z > 0.85 && down.y < -0.95, 'hand reaches forward while bag stays upright');
+      }
 
       // Verify bottom rests cleanly ON TOP of the 0.490 m bench surface (zero bench penetration!)
       const bPos = bagGeo.attributes.position;

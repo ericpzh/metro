@@ -621,9 +621,12 @@ export class AnimeCharacterRig {
 
     const poseName = poseMeta.name;
     // Free swings yield to clothing before IK takes ownership of targeted hands.
-    const freeSwing = this.garmentContact && (poseName === 'Idle' || poseName.startsWith('Walk'));
+    const stairs = contact?.mode === 'stairs';
+    const freeSwing = this.garmentContact && (stairs || poseName === 'Idle' || poseName.startsWith('Walk'));
+    // Stair IK changes both knees and the pelvis after the walking sample.
+    if (stairs) this.contactRig.applyStairs(contact);
     if (freeSwing) {
-      this.garmentContact.fit(this.contactRig);
+      this.garmentContact.fit(this.contactRig, stairs);
       if (this._skirtProfile) {
         this._clearSkirtSwing(this.contactRig.left);
         this._clearSkirtSwing(this.contactRig.right);
@@ -639,16 +642,13 @@ export class AnimeCharacterRig {
         this.contactRig.applyOfficeTyping(contact.time ?? time, contact.task ?? 'office');
       } else if (contact?.mode === 'staff-work') {
         this.contactRig.applyStaffWork(contact.task, contact.time ?? time);
-      } else if (contact?.mode === 'stairs') {
-        this.contactRig.applyStairs(contact);
-      } else {
+      } else if (!stairs) {
         const neutral = poseName === 'Idle' || poseName.startsWith('Walk');
         this.contactRig.apply(contact, neutral);
       }
     }
 
-    // Keep the bag-side arm calmly outside crossbody/shoulder bags with the forearm resting
-    // vertically against the outer bag face (damped walking sway, zero bag/strap clipping).
+    // Keep the relaxed arm outside the bag and strap through the stride.
     this.bagArmContact?.fit(this.contactRig, poseName, contact);
 
     const held = /^(?:handbag|purse)-(left|right)$/.exec(this.currentSpec?.bagId);
@@ -659,13 +659,18 @@ export class AnimeCharacterRig {
         hand.wrist.updateWorldMatrix(false, true);
       }
     }
-    if (this._skirtProfile && !freeSwing) {
+    const seated = this.garmentContact && /^(Sit|Toilet)/.test(poseName);
+    if (this._skirtProfile && !freeSwing && !seated) {
       const seatHandledByMorph = Boolean(this.bodyMesh?.geometry.userData.drape) && /^(Sit|Toilet)/.test(poseName);
       if (!seatHandledByMorph) {
         this._solveSkirtContactPhysics(poseMeta, poseSample.floats, poseSample.strideFloats, poseSample.t);
       }
     }
     if (this.bodyMesh?.geometry.userData.drape) this._seatSkirt(poseName);
+    if (seated) {
+      this.root.updateMatrixWorld(true);
+      this.garmentContact.sit(this.bodyMesh, poseName, contact, this.bagArmContact?.side);
+    }
     // Seated bag contact physics (side bags lean inward on bench surface; handheld bags rest
     // cleanly beside the outer thigh/skirt on the bench with handle locked in curled grip).
     this.bagArmContact?.fitSeated(this.root, this.contactRig, poseName, this.bodyMesh, contact);

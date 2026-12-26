@@ -114,10 +114,8 @@ const Z_AXIS = new T.Vector3(0, 0, 1);
  * Natural bag pose & contact physics across locomotion AND seated poses:
  *
  *  A) Idle & Walking (`crossbody-left/right`, `shoulder-left/right`):
- *     1) Massively damps the bag-side walking swing (~22% amplitude around ~-3.5 deg).
- *     2) Positions upper arm (`arm`) just outside the strap and bag's upper corner.
- *     3) Drops forearm (`fore`) vertically at the elbow so cuff & relaxed hand rest flush
- *        against the outer face of the bag.
+ *     Damp the walking swing and lead with the wrist. Share lateral
+ *     clearance between shoulder and elbow, then refine against the strap.
  *
  *  B) Seated on bench (`Sit`, `Toilet`):
  *     1) Side bags (`crossbody-*`, `shoulder-*`): tilts the bag inward toward the torso at
@@ -378,13 +376,7 @@ export class BagArmContact {
     return reqAng;
   }
 
-  /**
-   * Runs right after `contactRig.apply()` on free-swing clips (`Idle`, `Walk*`):
-   *  1) Massively damps bag-side walk swing (~22% amplitude right beside the bag).
-   *  2) Positions upper arm (`arm`) just outside the strap and bag's upper outer edge.
-   *  3) Drops forearm (`fore`) vertically at the elbow and hugs it inward so the cuff
-   *     and relaxed hand actually rest flush against the outer face of the bag!
-   */
+  // Preserve targeted hands and the stair pose.
   fit(contactRig, clipName, contact = null) {
     if (!this.sideBag || !contactRig) return;
     if (!(clipName === 'Idle' || clipName.startsWith('Walk'))) return;
@@ -411,7 +403,7 @@ export class BagArmContact {
       _vElb.setFromMatrixPosition(fore.matrixWorld).applyMatrix4(_mFrame);
       const armDy = Math.max(0.05 * s, _vSh.y - _vElb.y);
       const curPitch = Math.atan2(_vElb.z - _vSh.z, armDy);
-      const restPitch = -0.06;
+      const restPitch = 0.155;
       const clipMidPitch = -0.10;
       const targetPitch = restPitch + (curPitch - clipMidPitch) * 0.22;
       const dPitch = targetPitch - curPitch;
@@ -420,22 +412,17 @@ export class BagArmContact {
       }
     }
 
-    // ── Stage 2: Upper Arm (`arm`) Seats Elbow Directly Above Outer Bag Wall ───────────
-    // Place the elbow center directly outside `bagInfo.bodyMaxX` by the forearm's inner radius
-    // (~3.2 cm) so the forearm can drop STRAIGHT DOWN VERTICALLY right against the outer bag
-    // without needing to flare outward at the wrist!
+    // Share the lateral reach across both arm segments.
     this._updateMatrices();
     _vSh.setFromMatrixPosition(arm.matrixWorld).applyMatrix4(_mFrame);
     _vElb.setFromMatrixPosition(fore.matrixWorld).applyMatrix4(_mFrame);
-    const armLenY = Math.max(0.10 * s, _vSh.y - _vElb.y);
-    const curElbX = side * _vElb.x;
-    const targetElbX = bagInfo.bodyMaxX + 0.036 * s;
+    const shX = side * _vSh.x;
+    const reach = bagInfo.bodyMaxX + 0.018 * s - shX;
+    const armLen = _vSh.distanceTo(_vElb);
+    const target = Math.asin(clamp(0.73 * reach / armLen, 0, 0.64));
+    const current = Math.asin(clamp((side * _vElb.x - shX) / armLen, -1, 1));
+    rotateArmInHips(chestQ, arm, Z_AXIS, side * (target - current));
     let totalArmAbd = 0;
-    if (targetElbX > curElbX) {
-      const initAbd = clamp(Math.atan2(targetElbX - curElbX, armLenY), 0, 0.44);
-      rotateArmInHips(chestQ, arm, Z_AXIS, side * initAbd);
-      totalArmAbd += initAbd;
-    }
 
     // Fine upper-arm clearance against the strap and upper bag rim
     const yCore = 0.010 * s;
@@ -456,20 +443,20 @@ export class BagArmContact {
       totalArmAbd += step;
     }
 
-    // ── Stage 3: Forearm (`fore`) Drops Straight Down & Touches Outer Bag Face ─────────
-    // Rotate forearm INWARD at the elbow to dead-vertical (-1.5 deg hug) so the sleeve cuff
-    // and relaxed hand sit flush right against the outer face of the bag!
+    // Aim just outside the satchel, then refine against cuffs and straps.
     this._updateMatrices();
     _vElb.setFromMatrixPosition(fore.matrixWorld).applyMatrix4(_mFrame);
     _vWri.setFromMatrixPosition(wrist.matrixWorld).applyMatrix4(_mFrame);
-    const curForeAbd = Math.atan2(side * (_vWri.x - _vElb.x), Math.max(0.05 * s, _vElb.y - _vWri.y));
-    const targetInwardForeAbd = -0.05; // slightly inward so outward contact stop kisses the bag!
-    const dropInward = clamp(curForeAbd - targetInwardForeAbd, 0, 0.65);
-    if (dropInward > 1e-4) {
-      rotateForeInHips(chestQ, arm, fore, Z_AXIS, -side * dropInward);
-    }
-
-    // Re-align relaxed wrist & fingers cleanly along the vertical forearm
+    // Let the hand lead the elbow slightly, clearing the front rim
+    // without lifting the whole upper arm sideways.
+    const pitch = Math.atan2(_vWri.z - _vElb.z, _vElb.y - _vWri.y);
+    rotateForeInHips(chestQ, arm, fore, X_AXIS, (pitch - 0.41) * 0.78);
+    this._updateMatrices();
+    _vWri.setFromMatrixPosition(wrist.matrixWorld).applyMatrix4(_mFrame);
+    const dy = Math.max(0.05 * s, _vElb.y - _vWri.y);
+    const currentFore = Math.atan2(side * (_vWri.x - _vElb.x), dy);
+    const aim = Math.atan2(shX + reach - side * _vElb.x, dy);
+    rotateForeInHips(chestQ, arm, fore, Z_AXIS, side * (aim - currentFore));
     contactRig[this.sideName]?.relax(true);
 
     // Push forearm back out JUST enough (tiny 5 mm contact margin, ignoring upper-elbow
@@ -483,7 +470,7 @@ export class BagArmContact {
         bagInfo, 0.0055 * s, 0.007 * s, 0.011 * s, 0.024 * s, 0.016 * s, 0.048 * s, true
       );
       if (reqFore < 1e-4) break;
-      const step = Math.min(reqFore, 0.30 - totalForeOut);
+      const step = Math.min(reqFore, 0.045 - totalForeOut);
       if (step <= 1e-4) break;
       rotateForeInHips(chestQ, arm, fore, Z_AXIS, side * step);
       totalForeOut += step;
@@ -733,10 +720,10 @@ export class BagArmContact {
       const hipsPos = new T.Vector3().setFromMatrixPosition(bones[0].matrixWorld).applyMatrix4(_mRigInv);
       const outerThighX = this._measureSeatedOuterThighX(bodyMesh, benchTopY, hipsPos.y);
 
-      // Gentle resting lean (~8 deg) inward at top so bag sits solidly upright beside the thigh
+      // Gentle resting lean (~3 deg) inward at top so bag sits solidly upright beside the thigh
       const rootWorldQ = new T.Quaternion();
       root.getWorldQuaternion(rootWorldQ);
-      const leanZ = side * 0.14;
+      const leanZ = side * 0.045;
       const yawY = -side * 0.08;
       _eTmp.set(0, yawY, leanZ, 'YXZ');
       const qTargetRig = new T.Quaternion().setFromEuler(_eTmp);
@@ -760,24 +747,32 @@ export class BagArmContact {
       const targetCarryY = targetMinY - rotMinY;
       // Seat cleanly outside the thigh/skirt and comfortably on top of the bench slats
       const desiredCarryAbsX = clamp(outerThighX + 0.014 * s - rotMinSX, 0.15 * s, 0.32);
-      const targetCarryZ = clamp(hipsPos.z + 0.16 * s, -0.14, 0.04);
+      const targetCarryZ = clamp(hipsPos.z + 0.205 * s, -0.14, 0.04);
 
-      const carryOffsetRig = carry.position.clone().applyQuaternion(qTargetRig);
+      // Pitch the hand around the grip while the bag hangs upright.
+      const handQ = qTargetRig.clone().multiply(new T.Quaternion().setFromAxisAngle(X_AXIS, -1.45));
+      const handWorld = rootWorldQ.clone().multiply(handQ);
+      const counterRotation = handWorld.clone().invert().multiply(qTargetWorld);
+      const grip = new T.Vector3(-side * 0.0185, 0.0075, 0).multiplyScalar(carry.position.length() / 0.0785);
+      const carryOffsetRig = carry.position.clone().add(grip).applyQuaternion(handQ)
+        .sub(grip.clone().applyQuaternion(qTargetRig));
       const targetWrist = new T.Vector3(
         side * desiredCarryAbsX - carryOffsetRig.x,
         targetCarryY - carryOffsetRig.y,
         targetCarryZ - carryOffsetRig.z
       );
-      const pole = new T.Vector3(side * 0.22, -0.78, -0.58).normalize();
+      const pole = new T.Vector3(side * 0.05, -0.85, -0.6).normalize();
 
       // Solve 2-bone arm IK + align wrist & curled fingers (keeping carry locked to wrist!)
+      const carryBind = carry.position.clone();
       const applyHandPose = (wTarget) => {
         solveTwoBoneArmIk(root, arm, fore, wrist, wTarget, pole, seatBlend);
         const curWristQ = new T.Quaternion();
         wrist.getWorldQuaternion(curWristQ);
-        curWristQ.slerp(qTargetWorld, seatBlend);
+        curWristQ.slerp(handWorld, seatBlend);
         setBoneWorldQuaternion(wrist, curWristQ);
-        carry.quaternion.identity();
+        carry.quaternion.identity().slerp(counterRotation, seatBlend);
+        carry.position.copy(carryBind).add(grip).sub(grip.clone().applyQuaternion(carry.quaternion));
         contactRig[this.sideName]?.grip();
         wrist.updateWorldMatrix(false, true);
       };

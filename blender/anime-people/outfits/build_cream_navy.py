@@ -504,7 +504,7 @@ def build_cream_navy_atlas(
                     width=0.0030, ink_rgb=PAL["navy_ink"], ink_strength=0.76)
 
     # Crisp tailored trouser outer side seams (u=0.25 and u=0.75, continuous 1:1 with leg u=0.50!)
-    for u_sd in (0.25, 0.75):
+    for u_sd in (0.254, 0.746):
         paint_seam_line(sub, u, v, (u_sd, 0.78), (u_sd, 0.40), (u_sd, 0.02),
                         width=0.0028, ink_rgb=PAL["navy_ink"], ink_strength=0.70)
 
@@ -602,6 +602,27 @@ def build_cream_navy_atlas(
     blend_rgb(sub, (1.0 - smoothstep(0.004, 0.012, v)) * 0.85, PAL["navy_ink"])
 
     apply_soft_fabric_weave(sub, u, v, strength=0.022, weave_freq_u=165.0, weave_freq_v=185.0, fleece_mottle=0.018, seed=61)
+
+    # Match the cloth colour across welded UV boundaries. The 0.8% padding
+    # in _zone_uv moves the hip side seams to 0.254/0.746. The outer half
+    # of each leg covers a full half of the pelvis at the same texel scale.
+    for zone in (ZONE_PELVIS, ZONE_BOTTOM):
+        sub, u, v = zone_slice(zone)
+        pelvis = zone == ZONE_PELVIS
+        distance = np.abs(np.abs(u - 0.5) - 0.246) if pelvis else np.abs(u - 0.5)
+        band = 1.0 - smoothstep(0.025, 0.32 if pelvis else 0.12, v if pelvis else 1.0 - v)
+        blend_rgb(sub, band, PAL["navy_mid"])
+        blend_rgb(sub, band * smoothstep(0.02, 0.15, distance) * 0.32, PAL["navy_lit"])
+        blend_rgb(sub, band * (1.0 - smoothstep(0.002, 0.005, distance)) * 0.68, PAL["navy_ink"])
+
+    # Feather the two different painted highlights into the same cotton at
+    # the armhole perimeter. Leave the collar, yoke centre and bust intact.
+    sub, u, v = zone_slice(ZONE_TORSO)
+    du = np.abs(np.abs(u - 0.5) - 0.246)
+    armhole = (1.0 - smoothstep(0.089, 0.145, du)) * smoothstep(0.57, 0.65, v)
+    blend_rgb(sub, armhole, PAL["cream_mid"])
+    sub, u, v = zone_slice(ZONE_SLEEVE)
+    blend_rgb(sub, smoothstep(0.79, 0.98, v), PAL["cream_mid"])
 
     # =========================================================================
     # ZONE E1: Cognac Leather Belt (rich leather sheen + top/bottom stitch + brass eyelets)
@@ -1321,6 +1342,7 @@ def build_cream_navy_body(body_key: str, out_stem: str) -> dict[str, Any]:
         mat=mat,
         bone_names=bone_names,
         weight_fn=w_shirt_whole,
+        shoulder_fairing=0.50,
         taper_val=0.0,
     )
     # Disable inverted-hull outlines on hidden neckline return (`v >= 0.96`), tucked waist return (`v <= 0.03`),

@@ -201,6 +201,7 @@ def build_welded_top_with_sleeves(
     bone_names: list[str],
     weight_fn: Callable[[Vector, str], dict[str, float]],
     taper_val: float = 0.0,
+    shoulder_fairing: float = 0.0,
 ) -> bpy.types.Object:
     """Build ONE continuous welded manifold hoodie/top mesh (torso + left & right sleeves)!
 
@@ -373,6 +374,13 @@ def build_welded_top_with_sleeves(
 
         # Gentle 1-pass fairing on the tilted deltoid ring so normal transition is buttery smooth
         bmesh.ops.smooth_vert(bm, verts=slv_bm_rings[-2], factor=0.25, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+
+        if shoulder_fairing:
+            # Relax both sides of the welded armhole together. Keep the
+            # neckline and the sleeve below the cap at their authored size.
+            for _ in range(2):
+                bmesh.ops.smooth_vert(bm, verts=best_aligned + slv_bm_rings[-2] + slv_bm_rings[-3],
+                                      factor=shoulder_fairing, use_axis_x=True, use_axis_y=True, use_axis_z=True)
 
     # Recalc consistent outward normals across the entire unified manifold surface!
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)

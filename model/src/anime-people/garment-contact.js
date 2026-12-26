@@ -1,12 +1,14 @@
 import { DynamicDrawUsage, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { Surface, blend } from './contact-surface.js';
+import { SeatedGarment } from './seated-garment.js';
 
 // In the hips' bind frame, a posed thigh can displace a patch of cloth
 // without pitching the whole front or lifting the opposite hem.
 export class GarmentContact {
   constructor(source, skeleton, hip, profile) {
     this.source = source;
-    this.geometry = profile ? source.clone() : source;
+    this.geometry = source.clone();
+    this.geometry.attributes.position.setUsage(DynamicDrawUsage);
     this.skeleton = skeleton;
     this.hip = hip;
     const s = this.scale = hip / 0.972;
@@ -20,7 +22,6 @@ export class GarmentContact {
     this.legs = [];
     this.panels = [];
     if (profile) {
-      this.geometry.attributes.position.setUsage(DynamicDrawUsage);
       // Long cloth bridges the bend from thigh to shin. Spread knee contact
       // across that bend, keeping short pleats close to the advancing thigh.
       const overKnee = MathUtils.smoothstep((hip - profile.hemY) / profile.thighLen, 1, 1.2);
@@ -81,7 +82,15 @@ export class GarmentContact {
       .applyMatrix4(blend(this.skin, this.matrices, attrs, i));
   }
 
-  fit(rig) {
+  sit(mesh, clip, contact, bagSide) {
+    this.seated ??= new SeatedGarment(this);
+    this.active = this.seated.fit(mesh, clip, contact, bagSide);
+  }
+
+  fit(rig, stairs = false) {
+    // Skirts restore the bind array in drape(). Trousers and hip-weighted
+    // coats also need to release seated corrections on the first free swing.
+    if (!this.push) this.reset();
     const { bones, boneInverses } = this.skeleton;
     if (this.push) {
       for (const i of [20, 21]) {
@@ -93,7 +102,7 @@ export class GarmentContact {
     for (let i = 0; i < bones.length; i++) {
       this.matrices[i].multiplyMatrices(this.frame, bones[i].matrixWorld).multiply(boneInverses[i]);
     }
-    if (this.push) this.drape();
+    if (this.push) this.drape(stairs);
     for (const side of this.sides) side.data.fill(0);
     for (const i of this.core) {
       const p = this.posed(i);
@@ -122,23 +131,29 @@ export class GarmentContact {
     arm.updateMatrixWorld(true);
   }
 
-  drape() {
+  drape(stairs) {
     const dst = this.geometry.attributes.position, src = this.source.attributes.position;
     dst.array.set(src.array);
     for (const i of this.legs) this.posed(i).toArray(this.samples, 3 * i);
-    this.project(0, 2);
-    this.project(2, 0);
+    this.project(0, 2, stairs);
+    this.project(2, 0, stairs);
     this.active = true;
     dst.needsUpdate = true;
   }
 
   // First clear the side seams, then use the resulting panel width to
   // find the front and rear folds actually touched by a leg.
-  project(axis, across) {
+  project(axis, across, stairs = false) {
     const { depth, push, scale: s, hip } = this;
     const dst = this.geometry.attributes.position.array;
     const lateral = axis === 0;
-    const margin = (lateral ? 0.016 : 0.020) * s;
+    // Steep thigh angles put the knee crest between two panel rows.
+    // Spread contact across that interval and release closer to the waist.
+    const margin = (lateral ? (stairs ? 0.024 : 0.016) : (stairs ? 0.034 : 0.020)) * s;
+    const drop = depth.drop;
+    if (stairs) depth.drop = depth.step * (lateral ? 0.25 : 0.63);
+    const pushDrop = push.drop;
+    if (stairs && !lateral) push.drop = push.step * 0.73;
     for (const sign of [1, -1]) {
       depth.data.fill(0);
       push.data.fill(0);
@@ -149,7 +164,7 @@ export class GarmentContact {
       depth.spread();
       sampleEdges(this.panelEdges, dst, (x, y, z) => {
         const u = lateral ? z : x, r = sign * (lateral ? x : z);
-        if (lateral ? r > 0.08 * s && Math.abs(u) < 0.058 * s : r > 0.038 * s) {
+        if (lateral ? r > 0.08 * s && Math.abs(u) < (stairs ? 0.093 : 0.058) * s : r > 0.038 * s) {
           push.deposit(u, y, depth.at(u, y) + margin - r);
         }
       });
@@ -167,10 +182,12 @@ export class GarmentContact {
       for (const i of this.panels) {
         const u = dst[i * 3 + across], y = dst[i * 3 + 1], r = sign * dst[i * 3 + axis];
         if (r <= 0) continue;
-        const shift = push.at(u, y) * MathUtils.smoothstep(hip - y, 0, 0.075 * s);
+        const shift = push.at(u, y) * MathUtils.smoothstep(hip - y, stairs ? -0.012 * s : 0, (stairs ? 0.023 : 0.075) * s);
         dst[i * 3 + axis] += sign * shift * MathUtils.smoothstep(r, 0, (lateral ? 0.12 : 0.06) * s);
       }
     }
+    depth.drop = drop;
+    push.drop = pushDrop;
   }
 }
 

@@ -732,7 +732,7 @@ function fitCrossbodyBag(surf, bagId) {
 
   const topY = surf.hipY - 0.006 * s;
   // Seat slim satchel snugly just below the waistline so the forearm drops vertically onto the flap
-  const bagCenterZ = -0.046 * s;
+  const bagCenterZ = -0.072 * s;
   const halfW = 0.030 * s;
   const halfD = 0.088 * s;
 

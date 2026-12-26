@@ -928,7 +928,10 @@ def open_blazer_v_front(
         c = f.calc_center_median()
         if c.y >= -0.025 * s:
             continue
-        if c.z > z_btn1 and abs(c.x) < x_v_open_fn(c.z):
+        # Cut the same two centre columns on every row. Selecting faces
+        # by width produces a staircase with overlapping side returns.
+        u = sum(loop[uv_layer].uv.x for loop in f.loops) / len(f.loops)
+        if c.z > z_btn1 and abs(u - 0.75) < 0.0103:
             to_del.append(f)
     if to_del:
         bmesh.ops.delete(bm, geom=to_del, context="FACES")
@@ -939,7 +942,7 @@ def open_blazer_v_front(
         if len(e.link_faces) != 1:
             continue
         c = 0.5 * (e.verts[0].co + e.verts[1].co)
-        is_v_front = (c.y < -0.02 * s) and (c.z > z_btn1 - 0.012 * s) and (abs(c.x) < 0.125 * s)
+        is_v_front = (c.y < -0.01 * s) and (c.z > z_btn1 - 0.012 * s) and (abs(c.x) < x_v_open_fn(c.z) + 0.004 * s)
         is_hem = (c.z < z_hem + 0.022 * s) and (abs(c.x) < 0.22 * s)
         if is_v_front or is_hem:
             open_edges.append(e)
@@ -1339,6 +1342,12 @@ def build_beige_blazer_body(body_key: str, out_stem: str) -> dict[str, Any]:
         for iu in range(n_u):
             az = -math.pi + (2.0 * math.pi * iu) / float(n_u)
             w_mod = 0.0012 * s * drape_amt * math.sin(6.0 * az + v_uv * 7.0) * (abs(math.sin(az)) ** 0.7)
+            if z_ring >= z_btn1 and 0 < abs(az) < math.pi / 2:
+                # Redistribute the front columns from the opening to the
+                # side seam so the return cannot fold over adjacent quads.
+                start = math.asin(min(0.90, x_v_open(z_ring) / rx))
+                t = (abs(iu - n_u // 2) - 1) / (n_u // 4 - 1)
+                az = math.copysign(start + (math.pi / 2 - start) * t, az)
             x_p, y_p = body.eval_torso_xy(az, yf - w_mod, yb + w_mod, rx + w_mod)
             z_cur = z_ring
             if v_uv < 0.16:
@@ -1460,6 +1469,7 @@ def build_beige_blazer_body(body_key: str, out_stem: str) -> dict[str, Any]:
         mat=mat,
         bone_names=bone_names,
         weight_fn=w_blazer_whole,
+        shoulder_fairing=0.36,
         taper_val=0.0,
     )
 
@@ -1559,7 +1569,7 @@ def build_beige_blazer_body(body_key: str, out_stem: str) -> dict[str, Any]:
     bcol_vs = [0.00, 0.22, 0.50, 0.78, 0.90, 1.00]
     bcol_tapers = [1.0, 0.04, 0.04, 0.04, 1.0, 1.0]
     n_bc_u = 37
-    az_bc = [0.48 + (2.0 * math.pi - 0.96) * (iu / float(n_bc_u - 1)) for iu in range(n_bc_u)]
+    az_bc = [0.86 + (2.0 * math.pi - 1.72) * (iu / float(n_bc_u - 1)) for iu in range(n_bc_u)]
     z_gorge = sh_z - (0.014 if not is_male else 0.016) * s
     for v_uv, (dr_out, dz_off, is_in) in zip(
         bcol_vs,
@@ -1578,9 +1588,9 @@ def build_beige_blazer_body(body_key: str, out_stem: str) -> dict[str, Any]:
             abs_a = abs(az_w)
             cf = math.cos(az_w)
             leaf_w = 0.74 + 0.50 * _sstep(math.radians(135.0), math.radians(44.0), abs_a)
-            tip_t = _sstep(0.48, 0.66, abs_a)
-            z_stand = (neck_z + 0.014 * s) * (1.0 - _sstep(math.radians(95.0), math.radians(28.0), abs_a) * 0.28)
-            front_drop = _sstep(math.radians(82.0), math.radians(28.0), abs_a) * (z_stand - (z_gorge + 0.018 * s))
+            tip_t = _sstep(0.86, 1.04, abs_a)
+            z_stand = neck_z + 0.014 * s
+            front_drop = _sstep(math.radians(82.0), 0.86, abs_a) * (z_stand - (z_gorge + 0.018 * s))
             z_cur = z_stand - front_drop + dz_off * leaf_w * (0.50 + 0.50 * tip_t)
 
             rx_c = nk_r * 1.42 + dr_out * leaf_w * (0.58 + 0.42 * tip_t)
@@ -1600,13 +1610,17 @@ def build_beige_blazer_body(body_key: str, out_stem: str) -> dict[str, Any]:
     )
 
     # (b) 3D Sculpted Notched Blazer Lapels (`BlazerLapel_Left` & `BlazerLapel_Right`)
-    lapel_w_max = (0.044 if not is_male else 0.050) * s
+    lapel_w_max = (0.037 if not is_male else 0.042) * s
     for sgn, tag in ((1.0, "Left"), (-1.0, "Right")):
         lap_stations = [
             (0.00, 0.10, 0.65),
+            (0.08, 0.25, 0.92),
             (0.14, 0.35, 0.92),
+            (0.22, 0.46, 1.00),
             (0.32, 0.58, 1.00),
+            (0.42, 0.69, 1.00),
             (0.52, 0.80, 1.00),
+            (0.62, 0.90, 1.00),
             (0.72, 0.98, 1.00),
             (0.83, 1.12, 1.08),
             (0.91, 0.58, 0.92),
@@ -1635,12 +1649,13 @@ def build_beige_blazer_body(body_key: str, out_stem: str) -> dict[str, Any]:
             row_v = []
             for u_w, prd, _vt, _tp in xsec:
                 x_raw = sgn * (x_in + w_cur * u_w)
-                az_raw = math.asin(_clamp01(abs(x_raw) / max(0.05, rx_b))) * sgn
-                xp, yp = body.eval_torso_xy(az_raw, yf_b, yb_b, rx_b)
-                p_final, _ = snap_front_ray(
-                    blazer_obj, xp, z_cur, prd * p_sc,
-                    Vector((xp, yp - prd * p_sc, z_cur)),
-                )
+                # Probe inside the fabric, away from the open edge. Hold
+                # each cross section at one height even on the bust slope.
+                probe = sgn * max(abs(x_raw), x_v_open(z_cur) + 0.002 * s)
+                hit, loc, _, _ = blazer_obj.ray_cast(Vector((probe, -0.35 * s, z_cur)),
+                                                    Vector((0, 1, 0)), distance=0.35 * s)
+                yf = loc.y if hit else yf_b * math.sqrt(max(0.1, 1 - (probe / rx_b) ** 2))
+                p_final = Vector((x_raw, yf - prd * p_sc, z_cur))
                 row_v.append(lap_bm.verts.new(p_final))
             v_grid.append(row_v)
 
@@ -1698,6 +1713,8 @@ def build_beige_blazer_body(body_key: str, out_stem: str) -> dict[str, Any]:
         Vector((0.0, yf_k - 0.009 * s, z_knot_top - 0.012 * s)),
         Vector((0.0, yf_k - 0.006 * s, z_knot_top - 0.023 * s)),
     ], offset=0.0068 * s)
+    knot_pts[0].y -= 0.006 * s
+    knot_pts[1].y -= 0.003 * s
     o_knot = build_ribbon_strip(
         f"{out_stem}_TieKnot", knot_pts,
         [0.0125 * s, 0.0118 * s, 0.0082 * s] if not is_male else [0.0142 * s, 0.0132 * s, 0.0092 * s],
@@ -1709,6 +1726,7 @@ def build_beige_blazer_body(body_key: str, out_stem: str) -> dict[str, Any]:
     blade_zs = [
         z_knot_top - 0.021 * s,
         z_knot_top - 0.056 * s,
+        sh_z - 0.075 * s,
         chest_z + 0.018 * s,
         z_btn1 + 0.044 * s,
         z_btn1 + 0.012 * s,
@@ -1720,8 +1738,8 @@ def build_beige_blazer_body(body_key: str, out_stem: str) -> dict[str, Any]:
     w_t = 1.00 if not is_male else 1.14
     o_blade = build_ribbon_strip(
         f"{out_stem}_TieBlade", blade_pts,
-        [0.0082 * s * w_t, 0.0120 * s * w_t, 0.0148 * s * w_t, 0.0165 * s * w_t, 0.0155 * s * w_t, 0.0120 * s * w_t],
-        [0.0030 * s, 0.0034 * s, 0.0034 * s, 0.0032 * s, 0.0026 * s, 0.0018 * s],
+        [0.0082 * s * w_t, 0.0120 * s * w_t, 0.0135 * s * w_t, 0.0148 * s * w_t, 0.0165 * s * w_t, 0.0155 * s * w_t, 0.0120 * s * w_t],
+        [0.0030 * s, 0.0034 * s, 0.0034 * s, 0.0034 * s, 0.0032 * s, 0.0026 * s, 0.0018 * s],
         ZONE_TIE, outfit_col, mat, bone_names, w_chest_only, taper_val=0.16,
     )
     transfer_weights_from_mesh(o_blade, inner_shirt_obj, bone_names)
