@@ -8,6 +8,7 @@ import {
   eligibleStaffCuts,
 } from '../src/anime-people/generator.js';
 import { parseAnimeMeshBinary, AnimeCharacterRig } from '../src/anime-people/loader.js';
+import { resolveLabContact } from '../src/anime-people/contact-rig.js';
 import { ALL_ACTIONS, ACTION_GROUPS, getActionById } from '../src/anime-people/actions.js';
 import { STAFF_WORK } from '../src/animation/staff-work.js';
 import {
@@ -346,6 +347,71 @@ test('Reader reach leaves the walking body and opposite arm untouched', async ()
       assert.equal(rig.contactRig.payment.parent, rig.bones[arm + 2]);
       rig.sampleClip('Walk', 0.5);
       assert.equal(rig.contactRig.payment.visible, false);
+    }
+  }
+});
+
+test('QR and Card gate animations keep legs still while standing to scan and walk only when the body moves', async () => {
+  const m = loadManifest();
+  const rig = new AnimeCharacterRig(fileStore(m));
+  const legBoneIndices = [0, 5, 6, 7, 8, 9, 10]; // Hips + Left/Right Thigh, Leg, Foot
+
+  for (const body of ['woman', 'man', 'girl', 'boy']) {
+    const spec = generateAnimePerson(m, { type: 'passenger', seed: 101, body });
+    await rig.applySpec(spec);
+
+    for (const actionId of ['QR', 'Card']) {
+      // 1. Stationary scanning phase (0.0 .. 3.8 s): body does not move, so legs must not move.
+      const c0 = resolveLabContact(actionId, 0.0, rig, null, spec, '');
+      const s0 = rig.sampleClip(actionId, 0.0, c0);
+      assert.equal(s0.duration, 8, `${body} ${actionId} keeps 8s duration`);
+      assert.equal(s0.loop, false, `${body} ${actionId} stays non-looping`);
+      const z0 = rig.root.position.z;
+      const standHip = rig.bones[0].position.clone();
+      const standQuats = legBoneIndices.map(i => rig.bones[i].quaternion.clone());
+
+      for (const t of [0.8, 1.5, 2.2, 3.0, 3.8]) {
+        const c = resolveLabContact(actionId, t, rig, null, spec, '');
+        rig.sampleClip(actionId, t, c);
+        assert.equal(rig.root.position.z, z0, `${body} ${actionId} body stationary at t=${t}`);
+        assert.ok(rig.bones[0].position.distanceTo(standHip) < 1e-6, `${body} ${actionId} hips still at t=${t}`);
+        for (let k = 0; k < legBoneIndices.length; k++) {
+          const b = rig.bones[legBoneIndices[k]];
+          assert.ok(b.quaternion.angleTo(standQuats[k]) < 1e-5, `${body} ${actionId} ${b.name} still at t=${t}`);
+        }
+        if (t >= 1.5 && t <= 3.0) {
+          assert.equal(rig.contactRig.payment?.visible, true, `${body} ${actionId} holds payment prop while scanning at t=${t}`);
+        }
+      }
+
+      // 2. Walk-through phase (3.8 .. 7.2 s): body advances and legs stride.
+      let maxThighDelta = 0;
+      for (const t of [4.6, 5.2, 5.8, 6.4]) {
+        const c = resolveLabContact(actionId, t, rig, null, spec, '');
+        rig.sampleClip(actionId, t, c);
+        assert.ok(rig.root.position.z > z0 + 0.05, `${body} ${actionId} body moving at t=${t}`);
+        maxThighDelta = Math.max(
+          maxThighDelta,
+          rig.bones[5].quaternion.angleTo(standQuats[1]),
+          rig.bones[8].quaternion.angleTo(standQuats[4]),
+        );
+      }
+      assert.ok(maxThighDelta > 0.12, `${body} ${actionId} legs should stride while walking through gate, got ${maxThighDelta}`);
+
+      // 3. Post-gate stop (7.2 .. 8.0 s): body stopped again, so legs must not move.
+      const cStop = resolveLabContact(actionId, 7.2, rig, null, spec, '');
+      rig.sampleClip(actionId, 7.2, cStop);
+      const zStop = rig.root.position.z;
+      const stopQuats = legBoneIndices.map(i => rig.bones[i].quaternion.clone());
+      for (const t of [7.5, 8.0]) {
+        const c = resolveLabContact(actionId, t, rig, null, spec, '');
+        rig.sampleClip(actionId, t, c);
+        assert.equal(rig.root.position.z, zStop, `${body} ${actionId} body stopped at t=${t}`);
+        for (let k = 0; k < legBoneIndices.length; k++) {
+          const b = rig.bones[legBoneIndices[k]];
+          assert.ok(b.quaternion.angleTo(stopQuats[k]) < 1e-5, `${body} ${actionId} ${b.name} still after stop at t=${t}`);
+        }
+      }
     }
   }
 });

@@ -1255,13 +1255,38 @@ namespace Metro.Editor {
 
             if (actionId == "QR" || actionId == "Card") {
                 bool isQr = actionId == "QR";
-                float travel = Mathf.Lerp(-0.15f, 1.55f, Ease(3.8f, 7.2f, time));
+                float progress = Ease(3.8f, 7.2f, time);
+                float travel = Mathf.Lerp(-0.15f, 1.55f, progress);
                 rigGo.transform.localPosition = new Vector3(0.04f, 0f, travel);
                 if (showEquipment && equipState.GateMotion != null) {
                     equipState.GateMotion.ApplyGate(Ease(3.5f, 4.5f, time) * (1f - Ease(7.0f, 7.8f, time)));
                 }
-                // Match Unity runtime: keep walking legs during gate payment if walking phase active, else activity clip.
-                activeClip.SampleAnimation(rigGo, sampleT);
+                // Keep legs still while standing to scan, and drive walking legs strictly from body travel.
+                float walkWeight = Ease(3.8f, 4.15f, time) * Ease(7.2f, 6.85f, time);
+                var idleClip = bodyRig.Clip("Idle") ?? activeClip;
+                var walkClip = bodyRig.Clip("Walk") ?? activeClip;
+                if (walkWeight <= 1e-4f) {
+                    idleClip.SampleAnimation(rigGo, 0f);
+                } else {
+                    float strideScale = Mathf.Max(0.4f, ContactRefl.GetStrideScale(contactRig));
+                    float walkT = Mathf.Repeat((1.70f * progress / (strideScale * 1.288f)) * 1.12f, walkClip.length);
+                    float clampedWalkT = Mathf.Clamp(walkT, 0f, Mathf.Max(0f, walkClip.length - 0.0001f));
+                    if (walkWeight >= 1f - 1e-4f) {
+                        walkClip.SampleAnimation(rigGo, clampedWalkT);
+                    } else {
+                        idleClip.SampleAnimation(rigGo, 0f);
+                        var idleHip = bones[0].localPosition;
+                        int clipBones = AnimePeopleCatalogue.ClipBoneCount;
+                        var idleRots = new Quaternion[clipBones];
+                        for (int bi = 0; bi < clipBones; bi++) idleRots[bi] = bones[bi].localRotation;
+                        walkClip.SampleAnimation(rigGo, clampedWalkT);
+                        bones[0].localPosition = Vector3.Lerp(idleHip, bones[0].localPosition, walkWeight);
+                        for (int bi = 0; bi < clipBones; bi++)
+                            bones[bi].localRotation = Quaternion.Slerp(idleRots[bi], bones[bi].localRotation, walkWeight);
+                    }
+                }
+                neutral = true;
+                resolvedClip = walkWeight > 1e-4f ? "Walk" : "Idle";
                 float amount = Ease(0.4f, 1.4f, time) * Ease(4.2f, 3.3f, time);
                 // Unity LH: Right hand = +1 (+X), Left hand = -1 (-X).
                 float side = handSuffix == "_Left" ? -1f : 1f;

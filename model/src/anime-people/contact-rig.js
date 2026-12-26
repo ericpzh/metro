@@ -665,9 +665,14 @@ export function resolveLabContact(actionId, time, rig, equipment, spec, handSuff
 
   if (actionId === 'QR' || actionId === 'Card') {
     const isQr = actionId === 'QR';
-    const travel = lerp(-0.15, 1.55, ease(3.8, 7.2, time));
+    const progress = ease(3.8, 7.2, time);
+    const travel = lerp(-0.15, 1.55, progress);
     rig.root.position.set(-0.04, 0, travel);
     const amount = ease(0.4, 1.4, time) * ease(4.2, 3.3, time);
+    const walked = 1.70 * progress;
+    const stride = Math.max(0.4, (rig.contactRig?.strideScale ?? 1) * 1.288);
+    const walkTime = (walked / stride) * 1.12;
+    const walkWeight = ease(3.8, 4.15, time) * ease(7.2, 6.85, time);
     // Gate reader sits on +X side of the aisle (character's Left in RH) or -X side (Right)
     const side = defaultSide ?? -1;
     const normal = isQr ? new T.Vector3(0, 0, -1) : new T.Vector3(0, .170, -.232).normalize();
@@ -686,7 +691,15 @@ export function resolveLabContact(actionId, time, rig, equipment, spec, handSuff
       });
     }
     target.addScaledVector(normal, isQr ? .08 : .016);
-    return { mode: isQr ? 'phone' : 'reader', side, target, direction: normal, amount };
+    return {
+      mode: isQr ? 'phone' : 'reader',
+      side,
+      target,
+      direction: normal,
+      amount,
+      walkWeight,
+      walkTime,
+    };
   }
 
   if (!equipment?.root?.visible) return null;

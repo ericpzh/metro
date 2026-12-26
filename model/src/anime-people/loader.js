@@ -526,11 +526,7 @@ export class AnimeCharacterRig {
     return Boolean(this.clipMap.get(clipName)?.loop);
   }
 
-  sampleClip(clipName, time, contact = null) {
-    if (!this.clipBuffer || !this.bones.length) return { t: 0, duration: 1 };
-    const meta = this.clipMap.get(clipName) ?? this.bodyDef.clips[0];
-    if (!meta) return { t: 0, duration: 1 };
-
+  _samplePoseIntoBones(meta, time, blend = 1) {
     const duration = meta.duration;
     const t = meta.loop
       ? (((time % duration) + duration) % duration)
@@ -548,6 +544,44 @@ export class AnimeCharacterRig {
     const base0 = f0 * strideFloats;
     const base1 = f1 * strideFloats;
 
+    const hx = floats[base0] + (floats[base1] - floats[base0]) * alpha;
+    const hy = floats[base0 + 1] + (floats[base1 + 1] - floats[base0 + 1]) * alpha;
+    const hz = floats[base0 + 2] + (floats[base1 + 2] - floats[base0 + 2]) * alpha;
+    if (blend >= 1) {
+      this.bones[0].position.set(hx, hy, hz);
+    } else {
+      _vTmp1.set(hx, hy, hz);
+      this.bones[0].position.lerp(_vTmp1, blend);
+    }
+
+    for (let b = 0; b < clipBones; b++) {
+      const o0 = base0 + 3 + b * 4;
+      const o1 = base1 + 3 + b * 4;
+      _qA.set(floats[o0], floats[o0 + 1], floats[o0 + 2], floats[o0 + 3]);
+      _qB.set(floats[o1], floats[o1 + 1], floats[o1 + 2], floats[o1 + 3]);
+      _qOut.copy(_qA).slerp(_qB, alpha);
+      if (blend >= 1) {
+        this.bones[b].quaternion.copy(_qOut);
+      } else {
+        this.bones[b].quaternion.slerp(_qOut, blend);
+      }
+    }
+
+    return { t, floats, strideFloats };
+  }
+
+  sampleClip(clipName, time, contact = null) {
+    if (!this.clipBuffer || !this.bones.length) return { t: 0, duration: 1 };
+    const meta = this.clipMap.get(clipName) ?? this.bodyDef.clips[0];
+    if (!meta) return { t: 0, duration: 1 };
+
+    const duration = meta.duration;
+    const t = meta.loop
+      ? (((time % duration) + duration) % duration)
+      : Math.max(0, Math.min(duration, time));
+
+    const clipBones = this.store.manifest.clipBoneCount;
+
     // Reset non-hip positions and finger rotations to bind pose
     for (let i = 1; i < this.bones.length; i++) {
       this.bones[i].position.copy(this.bindPositions[i]);
@@ -556,27 +590,32 @@ export class AnimeCharacterRig {
       this.bones[i].quaternion.identity();
     }
 
-    // Hips position lerp
-    this.bones[0].position.set(
-      floats[base0] + (floats[base1] - floats[base0]) * alpha,
-      floats[base0 + 1] + (floats[base1 + 1] - floats[base0 + 1]) * alpha,
-      floats[base0 + 2] + (floats[base1 + 2] - floats[base0 + 2]) * alpha
-    );
-
-    // 22 core bone quaternion slerp
-    for (let b = 0; b < clipBones; b++) {
-      const o0 = base0 + 3 + b * 4;
-      const o1 = base1 + 3 + b * 4;
-      _qA.set(floats[o0], floats[o0 + 1], floats[o0 + 2], floats[o0 + 3]);
-      _qB.set(floats[o1], floats[o1 + 1], floats[o1 + 2], floats[o1 + 3]);
-      _qOut.copy(_qA).slerp(_qB, alpha);
-      this.bones[b].quaternion.copy(_qOut);
+    let poseMeta = meta;
+    let poseSample;
+    if (contact && Number.isFinite(contact.walkWeight)) {
+      const walkWeight = T.MathUtils.clamp(contact.walkWeight, 0, 1);
+      const idleMeta = this.clipMap.get('Idle') ?? meta;
+      const walkMeta = this.clipMap.get('Walk') ?? meta;
+      if (walkWeight <= 1e-4) {
+        poseMeta = idleMeta;
+        poseSample = this._samplePoseIntoBones(idleMeta, 0, 1);
+      } else if (walkWeight >= 1 - 1e-4) {
+        poseMeta = walkMeta;
+        poseSample = this._samplePoseIntoBones(walkMeta, contact.walkTime ?? 0, 1);
+      } else {
+        this._samplePoseIntoBones(idleMeta, 0, 1);
+        poseMeta = walkMeta;
+        poseSample = this._samplePoseIntoBones(walkMeta, contact.walkTime ?? 0, walkWeight);
+      }
+    } else {
+      poseSample = this._samplePoseIntoBones(meta, t, 1);
     }
 
     this.root.updateMatrixWorld(true);
 
+    const poseName = poseMeta.name;
     // Start free arm swings outside flared skirts. Contact IK still owns any targeted hand.
-    if (this._clearSkirtHands && (meta.name === 'Idle' || meta.name.startsWith('Walk'))) {
+    if (this._clearSkirtHands && (poseName === 'Idle' || poseName.startsWith('Walk'))) {
       this._clearSkirtSwing(this.contactRig.left);
       this._clearSkirtSwing(this.contactRig.right);
     }
@@ -591,14 +630,14 @@ export class AnimeCharacterRig {
       } else if (contact?.mode === 'stairs') {
         this.contactRig.applyStairs(contact);
       } else {
-        const neutral = clipName === 'Idle' || clipName.startsWith('Walk');
+        const neutral = poseName === 'Idle' || poseName.startsWith('Walk');
         this.contactRig.apply(contact, neutral);
       }
     }
 
     // Keep the bag-side arm calmly outside crossbody/shoulder bags with the forearm resting
     // vertically against the outer bag face (damped walking sway, zero bag/strap clipping).
-    this.bagArmContact?.fit(this.contactRig, meta.name, contact);
+    this.bagArmContact?.fit(this.contactRig, poseName, contact);
 
     const held = /^(?:handbag|purse)-(left|right)$/.exec(this.currentSpec?.bagId);
     if (held && this.contactRig) {
@@ -609,12 +648,12 @@ export class AnimeCharacterRig {
       }
     }
     if (this._skirtProfile) {
-      const seatHandledByMorph = Boolean(this.bodyMesh?.geometry.userData.drape) && /^(Sit|Toilet)/.test(meta.name);
+      const seatHandledByMorph = Boolean(this.bodyMesh?.geometry.userData.drape) && /^(Sit|Toilet)/.test(poseName);
       if (!seatHandledByMorph) {
-        this._solveSkirtContactPhysics(meta, floats, strideFloats, t);
+        this._solveSkirtContactPhysics(poseMeta, poseSample.floats, poseSample.strideFloats, poseSample.t);
       }
     }
-    if (this.bodyMesh?.geometry.userData.drape) this._seatSkirt(meta.name);
+    if (this.bodyMesh?.geometry.userData.drape) this._seatSkirt(poseName);
     if (this.hairContact) {
       this.root.updateMatrixWorld(true);
       this.hairContact.update();
