@@ -5,11 +5,10 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { drawCityTrainAtlas } from '../../../game/src/render/cityBranding.ts';
 import { drawNanjingLogo } from '../../../game/src/render/nanjingBranding.ts';
 import { drawChongqingTrainBadge } from '../../../game/src/render/chongqingBranding.ts';
+import { createTrackAndPlatformGuides } from './track.js';
 
 const CAR_GAP = 0.55;
-const CABIN_FLOOR_Y = 0.62;
 const CAB_ACCENT_WHITE_MIX = 0.514;
-const RAIL_GAUGE = 1.435;
 
 /** Harmonise Type B's lower cab accent strip with any line colour in sRGB space. */
 function deriveCabAccent(hex) {
@@ -22,60 +21,6 @@ function deriveCabAccent(hex) {
     rgb.b + (1 - rgb.b) * CAB_ACCENT_WHITE_MIX,
     THREE.SRGBColorSpace,
   );
-}
-
-/** Build track rails, sleepers, and platform edge guide in glTF Y-up space. */
-function createTrackAndPlatformGuides() {
-  const group = new THREE.Group();
-  group.name = 'StudioTrackPlatformGuides';
-
-  const trackLen = 84;
-  // Subtle studio ground plane below rails (wheel flange bottoms sit near Y = -0.70)
-  const ballast = new THREE.Mesh(
-    new THREE.PlaneGeometry(trackLen, 12),
-    new THREE.MeshStandardMaterial({ color: 0xc2cbc8, roughness: 0.92, metalness: 0.0 }),
-  );
-  ballast.rotation.x = -Math.PI / 2;
-  ballast.position.y = -0.72;
-  group.add(ballast);
-
-  // Two 1435mm gauge rails at wheel-bottom contact height
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x5c676e, roughness: 0.35, metalness: 0.85 });
-  const railGeo = new THREE.BoxGeometry(trackLen, 0.14, 0.068);
-  for (const s of [-1, 1]) {
-    const rail = new THREE.Mesh(railGeo, railMat);
-    rail.position.set(0, -0.63, s * (RAIL_GAUGE / 2));
-    group.add(rail);
-  }
-
-  // Concrete sleepers every 0.65m
-  const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x8e9896, roughness: 0.9, metalness: 0.0 });
-  const sleeperGeo = new THREE.BoxGeometry(0.24, 0.12, 2.3);
-  const sleeperCount = Math.floor(trackLen / 0.7);
-  const sleepers = new THREE.InstancedMesh(sleeperGeo, sleeperMat, sleeperCount);
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < sleeperCount; i++) {
-    dummy.position.set(-trackLen / 2 + 0.35 + i * 0.7, -0.70, 0);
-    dummy.updateMatrix();
-    sleepers.setMatrixAt(i, dummy.matrix);
-  }
-  group.add(sleepers);
-
-  // Platform deck along glTF -Z (which corresponds to Blender +Y platform door bank!)
-  const platGroup = new THREE.Group();
-  platGroup.name = 'PlatformEdgeGuide';
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0xd9dfd9, roughness: 0.85, metalness: 0.0 });
-  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xe6b800, roughness: 0.65, metalness: 0.0 });
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(trackLen, 1.34, 3.2), deckMat);
-  deck.position.set(0, CABIN_FLOOR_Y - 0.67, -(1.6 + 0.06));
-  platGroup.add(deck);
-  const tactile = new THREE.Mesh(new THREE.BoxGeometry(trackLen, 0.012, 0.30), yellowMat);
-  tactile.position.set(0, CABIN_FLOOR_Y + 0.006, -0.45);
-  platGroup.add(tactile);
-  group.add(platGroup);
-
-  group.userData.platformGroup = platGroup;
-  return group;
 }
 
 export class TrainViewport {
