@@ -213,8 +213,8 @@ export class TrainViewport {
       this.modelRoot.add(wrap);
 
       gltf.scene.traverse(o => {
+        if (/^Train[A-Z0-9]+Door\d+$/i.test(o.name)) doors++;
         if (o.isMesh) {
-          if (/Door\d+$/i.test(o.name)) doors++;
           meshes++;
           const g = o.geometry;
           triangles += Math.round((g.index ? g.index.count : g.attributes.position.count) / 3);
@@ -363,10 +363,16 @@ export class TrainViewport {
           target: new THREE.Vector3(noseX - noseSign * 1.55, 1.68, -1.1),
         };
       case 'driver-cab':
-        // Inside driver cab looking forward over console & windscreen (Class 700/0 POV)
+        // Inside driver cab looking forward over wrap-around console & windscreen (Class 700/0 POV)
+        if (this.currentStock === 'D') {
+          return {
+            eye: new THREE.Vector3(noseX - noseSign * 3.55, 2.50, 0.0),
+            target: new THREE.Vector3(noseX - noseSign * 2.10, 1.96, 0.0),
+          };
+        }
         return {
-          eye: new THREE.Vector3(noseX - noseSign * 2.15, 2.15, 0.0),
-          target: new THREE.Vector3(noseX - noseSign * 0.4, 1.62, 0.0),
+          eye: new THREE.Vector3(noseX - noseSign * 2.48, 2.02, 0.0),
+          target: new THREE.Vector3(noseX - noseSign * 1.15, 1.44, 0.0),
         };
       case 'doorway': {
         const dx = kind === 'cab' ? noseX - noseSign * 5.2 : 0;

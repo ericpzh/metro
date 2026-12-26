@@ -86,34 +86,37 @@ Every Unity formation (`50` formations + `@zoo`), `TrainDoorRig.cs`, `TrainLiver
 
 ## How to Modify Train Models in Blender
 
+### Automated Hero Upgrade Pass (`tools/blender-trains/py/upgrade_train_models.py`)
+All 15 car `.blend` files (`A`/`B`/`C`/`D`/`L` × `cab-lead`, `cab-trail`, `mid`) have been upgraded with an **idempotent** headless Blender 5.3 modeling pass (`tools/blender-trains/py/upgrade_train_models.py`, tagged via `metro_upgrade_v1` / `scene["metro_crew_cut_v1"]` / `scene["metro_hero_upgrade_v1"]`). Re-run or iterate on any car via:
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --factory-startup blender/trains/type-a/train-a-cab-lead.blend --python tools/blender-trains/py/upgrade_train_models.py -- --save
+npm run blender:trains:export -- --formations --jobs 4
+```
+
 ### 1. Grooved & Recessed Passenger Doors
-1. Open `blender/trains/type-<a>/train-a-cab-lead.blend` (or `train-a-mid.blend`) in Blender 5.3.
-2. Turn on `Hardpoints` in the viewport so `Ref_DoorCentre_*`, `Ref_DoorSill_Z057`, `Ref_DoorHead_Z263`, and `Ref_PlatformEdge_*` are visible.
-3. **Door pocket recess (`TrainBody`):** Cut/inset the doorway opening in the bodyside shell `30–50 mm` inward with chamfered/beveled jambs, top rain-gutter drip rail, stepped threshold sill, and dark rubber pocket seal (`rubber` material) so doorways read as real recessed grooves rather than flat painted lines.
-4. **Curved/beveled plug-door leaves (`DoorsPlus` / `DoorsMinus`):** Edit or replace each `<PartId>Door<NN>` mesh geometry *in Edit Mode* (or copy mesh data onto the existing door object) so the leaf's object name, closed origin, and `metro_*` custom properties stay intact:
-   - Match the bodyside curvature profile cleanly, add a `10–15 mm` chamfered perimeter reveal, recessed vertical window frame with rubber gasket (`rubber`), central meeting-edge rubber nosing, and interior grab recess.
-   - Keep outward projection within `Ref_PlatformEdge_*` (`≤ +0.06 m` plug travel must clear the platform screen door!).
+1. Open `blender/trains/type-<a>/train-a-cab-lead.blend` (or `train-a-mid.blend`) in Blender 5.3 and turn on `Hardpoints` (`Ref_DoorCentre_*`, `Ref_DoorSill_Z057`, `Ref_DoorHead_Z263`, `Ref_PlatformEdge_*`).
+2. **Unified multi-material door leaves (`DoorsPlus` / `DoorsMinus`):** Rebuild or edit each `<PartId>Door<NN>` mesh *in place* as **one unified multi-material mesh** (outer `trainBody`, interior `cabinLining`, `rubber` seals/gaskets, `glass`, `cabinBrushedMetal` kickplates/pulls/lock plates, `trainDark` grooves) so its object name, closed origin, and `metro_*` custom properties stay intact and the entire door leaf (including glass & seals) plugs out and slides cleanly in `OpenPlus`/`OpenMinus`. Never leave orphaned legacy sub-meshes (`train-door-window*`, `train-door-perimeter-seal*`, `d-door-window-*`) detached in `TrainBody`.
+3. **Curvature & interior flatness:** Use the canonical stock bodyside profile (`sample_bodyside_profile(..., stock_cls)` in `upgrade_train_models.py`) rather than re-sampling meshes with window cutouts. Subdivide straight edges around the window ring so lower tumblehome (`A/B/C/L`) and full drum (`D`) curves stay silky-smooth, recess the outer face `12 mm` with a chamfered perimeter reveal groove, and keep the interior `cabinLining` face cleanly vertical down to `CABIN_FLOOR_Z = 0.62 m`. Keep outward plug travel (`+0.06 m`) strictly inside `Ref_PlatformEdge_*`.
+4. **Doorway pocket surround (`TrainBody`):** Add stepped curved pocket jambs (`darkSteel` + `rubber` seal), extruded top rain-gutter drip rails above `DOOR_HEAD_Z = 2.63 m`, and grooved metallic threshold sills tucked strictly inside the lower skirt curve (do not duplicate existing interior door-post grab handles).
 
 ### 2. Non-Flat Recessed Driver Doors
-1. Work in `TrainBody` (outer bodyside recess) and `DriverCab` (driver crew door panel & frame) on `train-<stock>-cab-lead.blend`.
-2. Cut a real `35–45 mm` stepped door surround recess into the cab side shell instead of sticking a flat plate onto the exterior skin.
-3. Model the driver door inset flush inside the groove with:
-   - Chamfered perimeter reveal seam (`6–8 mm` dark shadow gap),
-   - Recessed exterior vertical grab-handle pocket & push-latch handle,
-   - Recessed drop-window frame with rounded rubber seal (`rubber`) and real glazed pane (`trainGlass`),
-   - Interior trim panel & kick-plate visible from inside the driver cab.
+1. Work in `TrainBody` (outer bodyside pocket & steps) and `DriverCab` (inset crew door leaf) on `A`, `B`, `L` `cab-lead` / `cab-trail` (`C` has a front emergency door + side cab windows; `D` has single end doors).
+2. Cut a real rectangular opening via `bmesh.ops.bisect_plane` through `cab-shell`, `driver-cab-lining`, and any overlapping cab paint layers (`cab-face-paint`, `cab-livery-paint`), guarded by `scene["metro_crew_cut_v1"]` so re-runs stay idempotent.
+3. Seal the opening with a stepped `48 mm` recessed rounded-corner pocket surround, top drip eyebrow, recessed aft vertical stainless boarding handrail inside a dark bezel slot, and twin recessed under-door boarding footstep stirrups.
+4. Set the sculpted crew door panel `18 mm` recessed inside the groove with beveled perimeter reveal, a true pierced drop-window framed by stepped `rubber` gaskets and clear `glass` (revealing the driver seat & cab interior from outside), recessed exterior flush latch cup + paddle handle, and interior grab bar + kick-plate.
 
 ### 3. High-Detail Driver Cab Interior (Class 700 / Guangzhou A8 Standard)
-1. Work in `DriverCab` on `train-<stock>-cab-lead.blend` (reference `.preview/wiki-train-ref/index.html` → filter `Driver Cab`).
-2. Author clean layered cab architecture:
-   - **Wrap-around angled console** following the cab nose curve, with separate recessed hoods for 3–5 MFD displays (`driverCabDisplay` emissive texture atlas) and angled side auxiliary wings.
-   - **Physical controls (`DetailHighOnly`):** Master traction/brake controller lever, red mushroom emergency stop button with yellow collar, illuminated pushbuttons, rotary selectors, analog air-brake gauge, horn/AWS switches.
-   - **Cab envelope:** Curved A-pillars framing the windscreen, dark anti-glare glare-shield brow, recessed green/blue grab handles, louvered side HVAC vents, tread-plate/ribbed floor deck at `CABIN_FLOOR_Z = 0.62 m`, sculpted ergonomic driver seat with armrests, and rear cab partition with glazed observation door.
-3. Put small switches/fasteners/louvers into `DetailHighOnly` so `High` looks hero-grade up close while `Balanced` & `Low` stay within frame-time budgets.
+1. Work in `DriverCab` on `train-<stock>-cab-lead.blend` and `cab-trail.blend` (anchored to the stock's console/seat/floor bounds — note Type D sits on a raised cab platform at `Z = 1.09 m` vs `0.62 m` for `A/B/C/L`).
+2. Author layered wrap-around cockpit architecture:
+   - **Wrap-around horseshoe console (`cabConsoleWhite`)** with ergonomic knee-well cutout, twin pedestals, and dark anti-glare glare-shield brow (`trainDark`).
+   - **5 angled recessed instrument pods** with packed procedural textures (`MetroCabMFDAtlas` 4-screen atlas on `driverCabDisplay`, `MetroCabGaugeFace` dual-needle analog air-brake gauge, `MetroCabHazardPlacard`, `MetroCabChecklist`), plus a prominent red mushroom emergency stop with yellow collar and centered T-handle master power/brake controller.
+   - **Normal orientation guard:** Always run `bmesh.ops.recalc_face_normals` on solid console/pod meshes *before* appending single-sided UV-mapped MFD screens, gauge dials, checklists, and placards with explicit driver-facing normals so screens never flip backward.
+   - **Cab envelope & `DetailHighOnly`:** Put fine micro-controls (F-keys, illuminated pushbuttons, rotary switches, laminated checklist, louvered HVAC vents, left-cheek green recessed grab handle, yellow HV placard, blue crew rail) in the `DetailHighOnly` sub-collection (`metro_lod_min = "high"`) so `High` is showcase-grade while `Balanced` and `Low` stay lightweight.
 
 ### 4. Keeping `cab-lead` and `cab-trail` Synchronized
-- Author cab shell, driver doors, driver cab interior, and passenger doors on `train-<stock>-cab-lead.blend` first.
-- When `cab-lead` is approved, update `train-<stock>-cab-trail.blend` by mirroring/rotating the updated cab geometry `180°` around Z (so the nose faces `-X`), swapping `headlight` material assignments to `taillight`, verifying `Train<Stock>CabTrailDoor<NN>` names & `metro_*` properties, and running `npm run blender:trains:inspect -- train-<stock>-cab-trail`.
+- `upgrade_train_models.py` reads `metro_train_lamp` (`head` → `+X`, `tail` → `-X` rotated `180°` around Z) so running it on both `train-<stock>-cab-lead.blend` and `train-<stock>-cab-trail.blend` keeps both ends 100% synchronized.
+- For manual edits in Blender, mirror/rotate cab edits `180°` around Z onto `cab-trail`, swap `headlight` → `taillight`, verify `Train<Stock>CabTrailDoor<NN>` names & `metro_*` properties, and run `npm run blender:trains:inspect -- train-<stock>-cab-trail`.
 
 ## Export, Review & Promote to Unity
 
