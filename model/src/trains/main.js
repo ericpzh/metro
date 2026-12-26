@@ -98,6 +98,7 @@ const state = {
   doorDir: 1,
   camPreset: 'cab-nose',
   bust: Date.now(),
+  hosted: false,
 };
 
 const modal = document.getElementById('modal-dlg');
@@ -158,7 +159,9 @@ function getActivePart() {
 }
 
 function buildGlbUrl(source, tier, file) {
-  if (source === 'shipped') return `./train-unity-models/${file}?v=${state.bust}`;
+  if (source === 'shipped') {
+    return state.hosted ? `./train-unity-models/${file}` : `./train-unity-models/${file}?v=${state.bust}`;
+  }
   return `./train-blender-staging/${tier}/${file}?v=${state.bust}`;
 }
 
@@ -335,6 +338,7 @@ function switchPageView(view) {
 }
 
 function applyHostedReadOnlyMode() {
+  state.hosted = true;
   state.source = 'shipped';
   const pageSwitch = document.querySelector('.page-switch');
   if (pageSwitch) pageSwitch.hidden = true;

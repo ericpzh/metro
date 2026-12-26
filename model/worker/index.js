@@ -53,14 +53,34 @@ function normalizeR2Key(pathname) {
   return stripped;
 }
 
-async function serveFromR2(request, bucket, key, hasVersionQuery) {
+async function serveFromR2(request, env, ctx, key, hasVersionQuery) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
   }
 
+  const bucket = env.STUDIO_ASSETS;
   const cacheControl = hasVersionQuery
     ? 'public, max-age=31536000, immutable'
-    : 'public, max-age=86400';
+    : 'public, max-age=86400, s-maxage=604800';
+
+  const hasRange = request.headers.has('range');
+  const edgeCache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
+  // Canonicalize cache key so /studio/ and /studio/en/ share one Edge Cache entry per R2 object.
+  const cacheKey = edgeCache && request.method === 'GET' && !hasRange
+    ? new Request(`https://studio-r2-cache.internal/${key}`, { method: 'GET' })
+    : null;
+
+  if (cacheKey) {
+    const cached = await edgeCache.match(cacheKey);
+    if (cached) {
+      const inm = request.headers.get('if-none-match');
+      const etag = cached.headers.get('etag');
+      if (inm && etag && inm === etag) {
+        return new Response(null, { status: 304, headers: cached.headers });
+      }
+      return cached;
+    }
+  }
 
   if (request.method === 'HEAD') {
     const head = await bucket.head(key);
@@ -75,7 +95,6 @@ async function serveFromR2(request, bucket, key, hasVersionQuery) {
     return new Response(null, { status: 200, headers });
   }
 
-  const hasRange = request.headers.has('range');
   const obj = await bucket.get(key, {
     onlyIf: request.headers,
     ...(hasRange ? { range: request.headers } : {}),
@@ -103,11 +122,17 @@ async function serveFromR2(request, bucket, key, hasVersionQuery) {
   }
 
   headers.set('Content-Length', String(obj.size));
-  return new Response(obj.body, { status: 200, headers });
+  const response = new Response(obj.body, { status: 200, headers });
+  if (cacheKey) {
+    const putPromise = edgeCache.put(cacheKey, response.clone());
+    if (ctx?.waitUntil) ctx.waitUntil(putPromise);
+    else await putPromise;
+  }
+  return response;
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const prefix = env.ASSET_PREFIX ?? '';
     const mine = prefix !== '' && (url.pathname === prefix || url.pathname.startsWith(prefix + '/'));
@@ -150,11 +175,11 @@ export default {
       rest = '/anime-people.html';
     }
 
-    // Heavy 3D binaries & textures are served from Cloudflare R2
+    // Heavy 3D binaries & textures are served from Cloudflare R2 (with Edge Cache)
     if (isR2AssetPath(rest) && env.STUDIO_ASSETS) {
       const key = normalizeR2Key(rest);
       if (!key) return new Response('Bad Request', { status: 400 });
-      return serveFromR2(request, env.STUDIO_ASSETS, key, url.searchParams.has('v'));
+      return serveFromR2(request, env, ctx, key, url.searchParams.has('v'));
     }
 
     url.pathname = rest;
