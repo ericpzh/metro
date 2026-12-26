@@ -326,8 +326,8 @@ class OutfitSurface {
     return best;
   }
 
-  probeAlongNormal(ox, oy, oz, nx, ny, nz, bx, by, bz, hw) {
-    const offsets = [-0.70 * hw, 0, 0.70 * hw];
+  probeAlongNormal(ox, oy, oz, nx, ny, nz, bx, by, bz, hw, edge = 0.70) {
+    const offsets = [-edge * hw, 0, edge * hw];
     let bestD = -Infinity;
     let anyHit = false;
     const tris = this.tris, aabbs = this.aabbs, n = this.triCount;
@@ -721,6 +721,58 @@ function computeBindWorldPositions(bones, bindPositions) {
   return world;
 }
 
+function roundStrapContacts(pts, normals, first = 1, last = pts.length - 1) {
+  const nTotal = pts.length;
+  // Round sharp trim contacts and spread the lost clearance across the
+  // neighboring rings, keeping the webbing taut over pockets and collars.
+  const rounded = smoothVec3Array(pts, 6);
+  const lift = pts.map((p, i) => Math.max(0, p.dot(normals[i]) - rounded[i].dot(normals[i])));
+  for (let i = first; i < last; i++) {
+    let height = 0;
+    for (let j = Math.max(1, i - 5); j <= Math.min(nTotal - 2, i + 5); j++) {
+      height = Math.max(height, lift[j] * smoothstep(6, 0, Math.abs(i - j)));
+    }
+    pts[i].copy(rounded[i]).addScaledVector(normals[i], height * smoothstep(0, 4, Math.min(i, nTotal - 1 - i)));
+  }
+}
+
+// A loaded strap bridges hollows in the waist. Work from each fixed ring
+// toward the shoulder, retaining the outer contact points as supports.
+function tensionSideStrap(pts, normals, count, surf) {
+  roundStrapContacts(pts, normals, count - 6, pts.length - count + 6);
+  for (const sign of [1, -1]) {
+    const at = i => pts[sign > 0 ? i : pts.length - 1 - i];
+    const supports = [0];
+    for (let i = 1; i < count; i++) {
+      const end = at(i);
+      if (end.y <= at(i - 1).y) break; // Start of the shoulder crest
+      while (supports.length > 1) {
+        const a = at(supports.at(-2)), b = at(supports.at(-1));
+        const chord = lerp(a.z, end.z, (b.y - a.y) / (end.y - a.y));
+        if (sign * (b.z - chord) > 0) break;
+        supports.pop();
+      }
+      supports.push(i);
+    }
+    for (let k = 1; k < supports.length; k++) {
+      const lo = supports[k - 1], hi = supports[k];
+      const a = at(lo), b = at(hi);
+      for (let i = lo + 1; i < hi; i++) {
+        const p = at(i);
+        p.z = lerp(a.z, b.z, (p.y - a.y) / (b.y - a.y));
+      }
+    }
+  }
+
+  // Distribute ring movement over the free span when the bag swings or
+  // settles on a bench, keeping the shoulder arch attached to the chest.
+  const ringY = pts[0].y;
+  return p => {
+    const t = clamp((p.y - ringY) / (surf.chestY + 0.055 * surf.s - ringY), 0, 1);
+    return makeWeights(19, 1 - t, 1, t);
+  };
+}
+
 /**
  * 1) Crossbody Messenger Satchel (`crossbody-left`, `crossbody-right`)
  *    Soft flap-over satchel + 3D brass D-rings + smooth untangled diagonal strap anchored
@@ -810,16 +862,7 @@ function fitCrossbodyBag(surf, bagId) {
   finalPts[0].copy(frontAnchor);
   finalPts[nTotal - 1].copy(backAnchor);
 
-  const weightFn = (c) => {
-    if (c.y >= surf.chestY + 0.04 * s) return makeWeights(1, 1);
-    if (c.y >= surf.hipY + 0.02 * s) {
-      const wChest = smoothstep(surf.hipY + 0.02 * s, surf.chestY + 0.04 * s, c.y);
-      return makeWeights(1, wChest, 0, 1 - wChest);
-    }
-    const wSat = smoothstep(surf.hipY + 0.02 * s, frontLug.y + 0.02 * s, c.y);
-    return makeWeights(19, wSat, 0, 1 - wSat);
-  };
-
+  const weightFn = tensionSideStrap(finalPts, finalN, nFront, surf);
   const strap = buildStrapRibbonMesh(finalPts, finalN, hw, thick, STRAP_UVS.crossbody, weightFn, { maxRollDeg: 5.0 });
   const strapStartVert = satchel.mesh.positions.length / 3;
   return rawPartsToGeometry([satchel.mesh, strap], {
@@ -946,16 +989,7 @@ function fitShoulderBag(surf, bagId) {
   finalPts[0].copy(frontAnchor);
   finalPts[nTotal - 1].copy(backAnchor);
 
-  const weightFn = (c) => {
-    if (c.y >= surf.chestY + 0.04 * s) return makeWeights(1, 1);
-    if (c.y >= surf.hipY + 0.02 * s) {
-      const wChest = smoothstep(surf.hipY + 0.02 * s, surf.chestY + 0.04 * s, c.y);
-      return makeWeights(1, wChest, 0, 1 - wChest);
-    }
-    const wSat = smoothstep(surf.hipY + 0.02 * s, frontLug.y + 0.02 * s, c.y);
-    return makeWeights(19, wSat, 0, 1 - wSat);
-  };
-
+  const weightFn = tensionSideStrap(finalPts, finalN, nFront, surf);
   const strap = buildStrapRibbonMesh(finalPts, finalN, hw, thick, STRAP_UVS.shoulder, weightFn, { maxRollDeg: 4.5 });
   const strapStartVert = tote.mesh.positions.length / 3;
   return rawPartsToGeometry([tote.mesh, strap], {
@@ -982,16 +1016,19 @@ function fitBackpack(surf, bagId) {
   const probeHalfW = 0.115 * s;
   const probeYLo = surf.hipY + 0.03 * s;
   const probeYHi = Math.min(surf.shY + 0.01 * s, surf.hipY + 0.34 * s);
-  let minBackZ = 0;
+  const back = [];
   for (const fx of [-0.65, -0.32, 0, 0.32, 0.65]) {
     for (const fy of [0.15, 0.38, 0.62, 0.85]) {
       const bz = surf.queryZ(fx * probeHalfW, lerp(probeYLo, probeYHi, fy), -1);
-      if (bz !== null && bz < minBackZ) minBackZ = bz;
+      if (bz !== null && bz < -0.04 * s) back.push(bz);
     }
   }
-  const backSurfaceZ = minBackZ < -0.04 * s ? minBackZ : -0.092 * s;
+  // A projecting waistband or hood should only compress the local padding.
+  back.sort((a, b) => a - b);
+  const backSurfaceZ = back[Math.floor(back.length / 2)] ?? -0.092 * s;
 
-  const pack = buildSculptedBackpack(isHiking, s, backSurfaceZ, surf.hipY, surf.shY);
+  const pack = buildSculptedBackpack(isHiking, s, backSurfaceZ, surf.hipY, surf.shY,
+    (x, y) => surf.queryZ(x, y, -1));
   const shStrapX = clamp(surf.armX * 0.62, 0.064 * s, 0.106 * s);
   const hw = 0.015 * s;
   const thick = 0.0044 * s;
@@ -1097,6 +1134,27 @@ function fitBackpack(surf, bagId) {
       smooth3DIters: 4,
       skipEndProbe: 2,
     });
+    // Relax the actual ribbon against the outer garment. Probe across
+    // its transported width, including the downhill edge on each shoulder.
+    for (let pass = 0; pass < 2; pass++) {
+      const { binormals } = buildUntangledFrames(finalPts, finalN);
+      const floors = finalPts.map((p, i) => {
+        if (i < 2 || i >= nTotal - 2) return 0;
+        const n = finalN[i], b = binormals[i];
+        const hit = surf.probeAlongNormal(p.x, p.y, p.z, n.x, n.y, n.z, b.x, b.y, b.z, hw, 1);
+        return hit === null ? 0 : Math.max(-0.012 * s, hit + clear);
+      });
+      const anchors = finalPts.map(p => p.clone());
+      for (let it = 0; it < 18; it++) {
+        for (let i = 1; i < nTotal - 1; i++) {
+          const p = finalPts[i], n = finalN[i];
+          p.lerp(finalPts[i - 1], 1 / 3).lerp(finalPts[i + 1], 0.25);
+          const deficit = anchors[i].dot(n) + floors[i] - p.dot(n);
+          if (deficit > 0) p.addScaledVector(n, deficit);
+        }
+      }
+    }
+    roundStrapContacts(finalPts, finalN);
     // Ensure the last 3 rings curve seamlessly right INTO the sculpted lower-side anchor tab!
     finalPts[0].copy(upperAnchor);
     finalPts[nTotal - 1].copy(lowerAnchor);

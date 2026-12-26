@@ -273,7 +273,7 @@ function buildTubeArc(pts, radiusX, radiusY, uvRect, boneIdx, { radialSegs = 8, 
  * 1) Sculpted Soft-Fabric Commuter Daypack & Technical Hiking Pack
  *    Returns `{ mesh, sockets: { upperLeft, upperRight, lowerLeft, lowerRight }, packFrontZ, packTopY, packBotY, packHalfW }`
  */
-export function buildSculptedBackpack(isHiking, s, backSurfaceZ, hipY, shY) {
+export function buildSculptedBackpack(isHiking, s, backSurfaceZ, hipY, shY, backAt) {
   const parts = [];
   const boneIdx = 1; // Chest
 
@@ -283,13 +283,15 @@ export function buildSculptedBackpack(isHiking, s, backSurfaceZ, hipY, shY) {
   const packTopY = Math.min(shY + 0.025 * s, hipY + (isHiking ? 0.375 : 0.348) * s);
   const packBotY = packTopY - packHeight;
   const packMidY = 0.5 * (packTopY + packBotY);
-  // Front-facing backpad kisses `backSurfaceZ` cleanly (zero floating off the back!)
-  const packFrontZ = backSurfaceZ + 0.004 * s;
+  const packFrontZ = backSurfaceZ;
   const packCenterZ = packFrontZ - packDepth * 0.5;
   const packBackZ = packFrontZ - packDepth;
 
-  // A. Main soft pillowed dome-top canvas backpack body (32 x 20 smooth fabric mesh!)
-  const mainBody = buildClosedLoft(32, 20, (u, v) => {
+  // Redistribute rings toward mid-back where the fractional height power
+  // otherwise leaves a long straight span across waistband and yoke details.
+  const mainBody = buildClosedLoft(32, 28, (u, row) => {
+    const t = 2 * row - 1;
+    const v = 0.5 + 0.5 * spow(t, 2);
     const theta = u * Math.PI * 2;
     const phi = lerp(-Math.PI * 0.5, Math.PI * 0.5, v);
     const cPhi = Math.cos(phi);
@@ -322,7 +324,17 @@ export function buildSculptedBackpack(isHiking, s, backSurfaceZ, hipY, shY) {
 
     const x = packHalfW * widthScale * rHoriz * sx;
     const y = packMidY + (packHeight * 0.5) * sy;
-    const z = packCenterZ + (packDepth * 0.5) * depthScale * rHoriz * sz + (isFrontPad ? 0 : foldWave);
+    let z = packCenterZ + (packDepth * 0.5) * depthScale * rHoriz * sz + (isFrontPad ? 0 : foldWave);
+    // Only the soft inner panel conforms. Feather into the rounded gusset
+    // and dome so the pocket, hardware and outer shell retain their shape.
+    if (isFrontPad && backAt) {
+      const contact = smoothstep(0.28, 0.85, sz) * smoothstep(0.55, 0.89, rHoriz);
+      const surface = backAt(x, y);
+      if (surface != null) {
+        const pad = Math.min(surface + 0.001 * s, packFrontZ + 0.026 * s);
+        z = lerp(z, pad, contact);
+      }
+    }
     return new T.Vector3(x, y, z);
   }, ATLAS_UV.softFabric, boneIdx);
   parts.push(mainBody);

@@ -122,6 +122,7 @@ test('fitBagGeometryToOutfit keeps untangled straps, non-crossing lanes, and tig
   }
   const staging = JSON.parse(fs.readFileSync(stagingPath, 'utf8'));
   const checks = [
+    ['cream-navy', 'woman'],
     ['beach', 'man'],
     ['street-bomber', 'man'],
     ['street-rain', 'woman'],
@@ -135,7 +136,7 @@ test('fitBagGeometryToOutfit keeps untangled straps, non-crossing lanes, and tig
     const { bones, bindPositions } = makeSkeleton(bodyKey);
     const bodyGeo = loadAnpm(path.join(stagingRoot, variant.mesh));
 
-    for (const bagId of ['daypack', 'hiking', 'shoulder-left', 'crossbody-left']) {
+    for (const bagId of ['daypack', 'hiking', 'shoulder-left', 'crossbody-left', 'shoulder-right', 'crossbody-right']) {
       const bEntry = manifest.bagMeshes.find(b => b.body === bodyKey && b.bagId === bagId);
       const rawBag = loadAnpm(path.join(publicRoot, bEntry.mesh));
       const fitted = fitBagGeometryToOutfit(rawBag, bodyGeo, bagId, bones, bindPositions);
@@ -180,6 +181,17 @@ test('fitBagGeometryToOutfit keeps untangled straps, non-crossing lanes, and tig
         assert.ok(dL < 0.002 && dR < 0.002, `${outfitId}/${bodyKey}/${bagId}: lower straps anchored inside side tabs`);
         assert.ok(maxRollDeg < 26, `${outfitId}/${bodyKey}/${bagId}: untangled harness strap (maxRoll=${maxRollDeg.toFixed(1)}deg)`);
       } else {
+        // At the waist neither strand should scoop inward behind the line
+        // from its ring to the chest, even when the jacket narrows there.
+        for (const sign of [1, -1]) {
+          const at = i => centers[sign > 0 ? i : nRings - 1 - i];
+          const a = at(0), b = at(17);
+          for (let i = 1; i < 17; i++) {
+            const p = at(i);
+            const chord = T.MathUtils.lerp(a.z, b.z, (p.y - a.y) / (b.y - a.y));
+            assert.ok(sign * (p.z - chord) >= -0.002, `${outfitId}/${bagId}: slack at ring ${i}`);
+          }
+        }
         const dF = meta.strapEnds[0].distanceTo(meta.sockets.frontLug);
         const dB = meta.strapEnds[1].distanceTo(meta.sockets.backLug);
         assert.ok(dF < 0.006 && dB < 0.006, `${outfitId}/${bodyKey}/${bagId}: straps anchored directly inside brass D-rings`);
@@ -194,6 +206,39 @@ test('fitBagGeometryToOutfit keeps untangled straps, non-crossing lanes, and tig
       rawBag.dispose();
     }
     bodyGeo.dispose();
+  }
+});
+
+test('both backpack pads follow the staged outfit back from waist to shoulder blades', t => {
+  const stagingPath = path.join(stagingRoot, 'manifest.json');
+  if (!fs.existsSync(stagingPath)) return t.skip('No staged Blender manifest available');
+  const staging = JSON.parse(fs.readFileSync(stagingPath, 'utf8'));
+  for (const [outfitId, entry] of Object.entries(staging.outfits)) {
+    for (const [bodyKey, variant] of Object.entries(entry.variants)) {
+      const { bones, bindPositions } = makeSkeleton(bodyKey);
+      const bodyGeo = loadAnpm(path.join(stagingRoot, variant.mesh));
+      for (const bagId of ['daypack', 'hiking']) {
+        const raw = new T.BufferGeometry();
+        const fitted = fitBagGeometryToOutfit(raw, bodyGeo, bagId, bones, bindPositions);
+        // Probe the actual padded surface, independent of its nominal depth.
+        const material = new T.MeshBasicMaterial({ side: T.DoubleSide });
+        const outfit = new T.Mesh(bodyGeo, material);
+        const pack = new T.Mesh(fitted, material);
+        const scale = bindPositions[0].y / 0.972;
+        for (const offset of [0.12, 0.17, 0.22]) {
+          const y = bindPositions[0].y + offset * scale;
+          const ray = new T.Raycaster(new T.Vector3(0, y, -1), new T.Vector3(0, 0, 1));
+          const back = ray.intersectObject(outfit)[0].point.z;
+          const pad = ray.intersectObject(pack).at(-1).point.z;
+          assert.ok(Math.abs(back - pad) < 0.006 * scale,
+            `${outfitId}/${bodyKey}/${bagId}: back contact at ${offset} (gap ${back - pad})`);
+        }
+        material.dispose();
+        fitted.dispose();
+        raw.dispose();
+      }
+      bodyGeo.dispose();
+    }
   }
 });
 

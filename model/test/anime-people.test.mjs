@@ -530,6 +530,22 @@ test('all 36 human actions cover locomotion, stairs, escalators, activities, and
     // at uEff = 6 (left foot forward) -> right wrist forward; at uEff = 7 (right foot forward) -> left wrist forward.
     const pitch = 3.5 / 15;
     const uShift = dir > 0 ? 0.30 : 0.0;
+    // Compare against the same Walk sample so its baked sway cannot pass
+    // for stair weight transfer. Check both support legs at midstance.
+    for (const phase of [6.5, 7.5]) {
+      const along = (phase - uShift) * pitch;
+      const c = { mode: 'stairs', run: 3.5, rise: dir * 2.5, along, startY: dir > 0 ? 0 : 2.5 };
+      rig.root.position.set(0, c.startY + along * c.rise / c.run, 0);
+      const time = stairWalkTime(c);
+      rig.sampleClip('Walk', time);
+      const chest = rig.bones[1].quaternion.clone();
+      const hips = rig.bones[0].quaternion.clone();
+      rig.sampleClip('Walk', time, c);
+      const delta = new T.Euler().setFromQuaternion(chest.invert().multiply(rig.bones[1].quaternion));
+      assert.ok(hips.angleTo(rig.bones[0].quaternion) < 1e-5);
+      assert.ok(delta.z * (phase === 6.5 ? -1 : 1) > 0.015);
+      assert.ok(dir > 0 ? delta.x > 0.05 && delta.x < 0.11 : delta.x > 0 && delta.x < 0.04);
+    }
     for (const [uEff, expectRightArmFwd] of [[6.0, true], [7.0, false]]) {
       const along = (uEff - uShift) * pitch;
       const rootY = (dir > 0 ? 0 : 2.5) + (along / 3.5) * (dir * 2.5);

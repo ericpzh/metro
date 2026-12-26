@@ -668,6 +668,23 @@ export class AnimeContactRig {
       footQ.slerp(goalQ, weight);
       setWorldQuaternion(b[h + 2], footQ);
     }
+
+    // Layer weight transfer onto Walk above the hips. Phase zero plants
+    // the left foot (+X), then the shoulders settle over it at midstance.
+    const phase = Math.PI * (u + uShift);
+    const load = Math.sin(phase - 0.18);
+    const turn = Math.cos(phase - 0.24);
+    const drive = Math.cos(2 * phase - (rise > 0 ? 0.55 : 1.65));
+    const gain = DEG2RAD * weight * ease(-0.15, pitch, Math.min(c.along, c.run - c.along));
+    const lean = gain * (rise > 0 ? 4.6 + 1.05 * drive : 1.1 + 0.65 * drive);
+    const sway = -gain * (rise > 0 ? 1.45 : 1.15) * load;
+    const twist = gain * 1.35 * turn;
+    b[1].rotateX(lean).rotateY(twist).rotateZ(sway);
+    // Keep the gaze steady and slightly downhill. Let the arms hang under
+    // the shoulders without pitching the whole swing back with the chest.
+    b[2].rotateZ(-0.8 * sway).rotateY(-0.75 * twist)
+      .rotateX(gain * (rise > 0 ? 1.5 : 5) - 0.85 * lean);
+    for (const arm of [b[11], b[15]]) arm.rotateZ(-0.65 * sway).rotateX(-0.8 * lean);
     this.root.updateMatrixWorld(true);
   }
 }
