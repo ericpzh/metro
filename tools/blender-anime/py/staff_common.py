@@ -1923,37 +1923,94 @@ def build_staff_top_and_sleeves(
     elif spec.is_trades:
         z_hem = hips_z - 0.072 * s
     elif spec.is_vest:
-        z_hem = hips_z - 0.048 * s
+        z_hem = hips_z - 0.052 * s
     else:
         # Tucked shirt ends cleanly inside trouser waist (below z_waist_top = hips_z + 0.022*s)
         z_hem = hips_z - 0.010 * s
 
     z_top_rim = neck_z - 0.002 * s
+    # Anchor coat/jacket/vest skirt flexing strictly 3 mm below DutyBelt's bottom edge
+    # (hips_z - 0.009*s) so belts, radios, pouches & harnesses remain 100% locked to Hips!
+    z_flex_anchor = hips_z - 0.012 * s
 
     def w_torso(co: Vector) -> dict[str, float]:
         t_ch = _sstep(chest_z - 0.055 * s, chest_z + 0.055 * s, co.z)
         return {"Hips": 1.0 - t_ch, "Chest": t_ch}
 
+    def _canonical_v_for_z(z_q: float) -> float:
+        # Preserve the exact canonical (t_z -> v_uv) torso mapping so all painted atlas bands
+        # and role hooks (_torso_v_to_z) stay pixel-identical regardless of lower-skirt ring density!
+        knots = (
+            (0.00, 0.014), (0.12, 0.095), (0.24, 0.180), (0.36, 0.265),
+            (0.48, 0.350), (0.60, 0.435), (0.72, 0.515), (0.84, 0.585),
+            (0.92, 0.625), (1.00, 0.660),
+        )
+        t_q = _clamp01((z_q - z_hem) / max(1e-5, span_lo))
+        for (t0, v0), (t1, v1) in zip(knots, knots[1:]):
+            if t_q <= t1 + 1e-9:
+                f = (t_q - t0) / max(1e-6, t1 - t0)
+                return v0 + (v1 - v0) * f
+        return 0.660
+
     span_lo = (sh_z - 0.088 * s) - z_hem
-    v_levels = [
-        (0.000, z_hem + 0.003 * s,          -0.006 * s, waist_fill_base * 0.5),   # 0 inward hem lip
-        (0.014, z_hem,                       0.002 * s, waist_fill_base * 0.7),   # 1 hem bottom
-        (0.095, z_hem + span_lo * 0.12,      0.001 * s, waist_fill_base * 0.8),   # 2
-        (0.180, z_hem + span_lo * 0.24,      0.000 * s, waist_fill_base * 0.9),   # 3
-        (0.265, z_hem + span_lo * 0.36,      0.000 * s, waist_fill_base),         # 4
-        (0.350, z_hem + span_lo * 0.48,      0.000 * s, waist_fill_base),         # 5 waist S-curve
-        (0.435, z_hem + span_lo * 0.60,      0.000 * s, waist_fill_base * 0.9),   # 6
-        (0.515, z_hem + span_lo * 0.72,      0.000 * s, waist_fill_base * 0.8),   # 7
-        (0.585, z_hem + span_lo * 0.84,      0.000 * s, waist_fill_base * 0.7),   # 8
-        (0.625, z_hem + span_lo * 0.92,      0.000 * s, waist_fill_base * 0.6),   # 9
-        (0.660, sh_z - 0.088 * s,            0.000 * s, waist_fill_base * 0.5),   # 10 <- armhole bottom
-        (0.745, sh_z - 0.044 * s,            0.000 * s, waist_fill_base * 0.4),   # 11
-        (0.825, sh_z - 0.006 * s,            0.000 * s, waist_fill_base * 0.25),  # 12
-        (0.895, sh_z + 0.016 * s,           -0.001 * s, waist_fill_base * 0.12),  # 13
-        (0.950, sh_z + 0.032 * s,           -0.002 * s, 0.00),                    # 14 <- armhole top
-        (0.985, z_top_rim,                  -0.002 * s, 0.00),                    # 15 collar neckline
-        (1.000, z_top_rim - 0.005 * s,      -0.006 * s, 0.00),                    # 16 tucked inner collar edge
-    ]
+    if is_untucked:
+        # Dense ~1.3-1.9 cm vertical rings below z_flex_anchor so flexing coat/jacket/vest hems
+        # wrap smoothly over raised thighs/knees (WalkFast, StairsUp, Sit, Toilet) without chord slicing!
+        n_flex_segs = 5 if spec.is_blazer else (4 if spec.is_trades else 3)
+        v_levels: list[tuple[float, float, float, float]] = [
+            (0.000, z_hem + 0.003 * s, -0.006 * s, waist_fill_base * 0.5),  # 0 inward hem lip
+        ]
+        for k_f in range(n_flex_segs + 1):
+            ff = k_f / float(n_flex_segs)
+            z_cur = z_hem + (z_flex_anchor - z_hem) * ff
+            pad_cur = (0.002 * (1.0 - ff)) * s
+            wf_cur = waist_fill_base * (0.70 + 0.28 * ff)
+            v_levels.append((_canonical_v_for_z(z_cur), z_cur, pad_cur, wf_cur))
+        # Upper torso rings strictly above z_flex_anchor up to armhole bottom
+        upper_base = [
+            (0.180, z_hem + span_lo * 0.24, 0.000 * s, waist_fill_base * 0.9),
+            (0.265, z_hem + span_lo * 0.36, 0.000 * s, waist_fill_base),
+            (0.350, z_hem + span_lo * 0.48, 0.000 * s, waist_fill_base),
+            (0.435, z_hem + span_lo * 0.60, 0.000 * s, waist_fill_base * 0.9),
+            (0.515, z_hem + span_lo * 0.72, 0.000 * s, waist_fill_base * 0.8),
+            (0.585, z_hem + span_lo * 0.84, 0.000 * s, waist_fill_base * 0.7),
+            (0.625, z_hem + span_lo * 0.92, 0.000 * s, waist_fill_base * 0.6),
+        ]
+        for row in upper_base:
+            if row[1] > z_flex_anchor + 0.012 * s:
+                v_levels.append(row)
+        iv_arm_lo = len(v_levels)
+        v_levels.extend([
+            (0.660, sh_z - 0.088 * s,       0.000 * s, waist_fill_base * 0.5),  # armhole bottom
+            (0.745, sh_z - 0.044 * s,       0.000 * s, waist_fill_base * 0.4),
+            (0.825, sh_z - 0.006 * s,       0.000 * s, waist_fill_base * 0.25),
+            (0.895, sh_z + 0.016 * s,      -0.001 * s, waist_fill_base * 0.12),
+            (0.950, sh_z + 0.032 * s,      -0.002 * s, 0.00),                   # armhole top
+            (0.985, z_top_rim,             -0.002 * s, 0.00),                   # collar neckline
+            (1.000, z_top_rim - 0.005 * s, -0.006 * s, 0.00),                   # tucked inner collar edge
+        ])
+        iv_arm_hi = iv_arm_lo + 4
+    else:
+        v_levels = [
+            (0.000, z_hem + 0.003 * s,          -0.006 * s, waist_fill_base * 0.5),   # 0 inward hem lip
+            (0.014, z_hem,                       0.002 * s, waist_fill_base * 0.7),   # 1 hem bottom
+            (0.095, z_hem + span_lo * 0.12,      0.001 * s, waist_fill_base * 0.8),   # 2
+            (0.180, z_hem + span_lo * 0.24,      0.000 * s, waist_fill_base * 0.9),   # 3
+            (0.265, z_hem + span_lo * 0.36,      0.000 * s, waist_fill_base),         # 4
+            (0.350, z_hem + span_lo * 0.48,      0.000 * s, waist_fill_base),         # 5 waist S-curve
+            (0.435, z_hem + span_lo * 0.60,      0.000 * s, waist_fill_base * 0.9),   # 6
+            (0.515, z_hem + span_lo * 0.72,      0.000 * s, waist_fill_base * 0.8),   # 7
+            (0.585, z_hem + span_lo * 0.84,      0.000 * s, waist_fill_base * 0.7),   # 8
+            (0.625, z_hem + span_lo * 0.92,      0.000 * s, waist_fill_base * 0.6),   # 9
+            (0.660, sh_z - 0.088 * s,            0.000 * s, waist_fill_base * 0.5),   # 10 <- armhole bottom
+            (0.745, sh_z - 0.044 * s,            0.000 * s, waist_fill_base * 0.4),   # 11
+            (0.825, sh_z - 0.006 * s,            0.000 * s, waist_fill_base * 0.25),  # 12
+            (0.895, sh_z + 0.016 * s,           -0.001 * s, waist_fill_base * 0.12),  # 13
+            (0.950, sh_z + 0.032 * s,           -0.002 * s, 0.00),                    # 14 <- armhole top
+            (0.985, z_top_rim,                  -0.002 * s, 0.00),                    # 15 collar neckline
+            (1.000, z_top_rim - 0.005 * s,      -0.006 * s, 0.00),                    # 16 tucked inner collar edge
+        ]
+        iv_arm_lo, iv_arm_hi = 10, 14
 
     n_u = 48
     max_rib_rx = (0.111 if not is_male else 0.139) * s
@@ -1969,11 +2026,11 @@ def build_staff_top_and_sleeves(
             ease_back=ease_b_base + extra_pad,
             waist_fill=wfill,
         )
-        if 5 <= iv <= 10:
+        if iv <= iv_arm_lo and v_uv >= 0.34:
             rx = min(rx, max_rib_rx)
 
-        if is_untucked and 1 <= iv <= 7:
-            # Smooth C1 waist-to-hip drape from mid-waist (`iv=7`) down to hem (`iv=1`),
+        if is_untucked and iv >= 1 and v_uv <= 0.53:
+            # Smooth C1 waist-to-hip drape from mid-waist (`v_uv <= 0.53`) down to hem (`iv=1`),
             # guaranteeing trouser clearance (+7 mm blazers / +5 mm trades/vests) WITHOUT any sharp cone kink!
             t_hem = _sstep(0.55, 0.014, v_uv)
             hem_clear_x = x_outer_top_leg + (0.0075 * s if spec.is_blazer else 0.0055 * s)
@@ -2003,22 +2060,24 @@ def build_staff_top_and_sleeves(
             yf += 0.005 * s
             yb -= 0.005 * s
 
-        if iv >= 15:
+        if iv >= iv_arm_hi + 1:
             nk_r = (0.036 if not is_male else 0.041) * s
-            rx = min(rx, nk_r * (1.28 if iv == 15 else 1.05))
-            yf = max(yf, -nk_r * (1.26 if iv == 15 else 1.02))
-            yb = min(yb, nk_r * (1.20 if iv == 15 else 0.98))
+            rx = min(rx, nk_r * (1.28 if iv == iv_arm_hi + 1 else 1.05))
+            yf = max(yf, -nk_r * (1.26 if iv == iv_arm_hi + 1 else 1.02))
+            yb = min(yb, nk_r * (1.20 if iv == iv_arm_hi + 1 else 0.98))
 
         raw_bounds.append((yf, yb, rx))
 
-    # 1-pass gentle smoothing on untucked lower-torso rx (iv 2..7) to guarantee C1 silhouette slope
+    # 2-pass gentle smoothing on untucked lower-torso rx to guarantee C1 silhouette slope
     if is_untucked:
+        iv_sm_hi = next((i for i, row in enumerate(v_levels) if row[0] > 0.53), iv_arm_lo)
         for _ in range(2):
             sm_rx = [b[2] for b in raw_bounds]
-            for iv in range(2, 8):
+            for iv in range(2, min(iv_sm_hi, iv_arm_lo)):
                 sm_rx[iv] = 0.25 * raw_bounds[iv - 1][2] + 0.50 * raw_bounds[iv][2] + 0.25 * raw_bounds[iv + 1][2]
-                sm_rx[iv] = min(sm_rx[iv], max_rib_rx) if iv >= 5 else sm_rx[iv]
-            for iv in range(2, 8):
+                if v_levels[iv][0] >= 0.34:
+                    sm_rx[iv] = min(sm_rx[iv], max_rib_rx)
+            for iv in range(2, min(iv_sm_hi, iv_arm_lo)):
                 raw_bounds[iv] = (raw_bounds[iv][0], raw_bounds[iv][1], sm_rx[iv])
 
     torso_rings = []
@@ -2029,7 +2088,7 @@ def build_staff_top_and_sleeves(
             az = -math.pi + (2.0 * math.pi * iu) / float(n_u)
             x_p, y_p = body.eval_torso_xy(az, yf, yb, rx)
             z_cur = z_ring
-            if iv >= 14:
+            if iv >= iv_arm_hi:
                 front_scoop = max(0.0, math.cos(az)) ** 1.8
                 z_cur -= 0.016 * s * front_scoop * _sstep(0.92, 1.00, v_uv)
             ring.append(Vector((x_p, y_p, z_cur)))
@@ -2138,6 +2197,18 @@ def build_staff_top_and_sleeves(
 
     def w_top_whole(co: Vector, region: str) -> dict[str, float]:
         if region == "Torso":
+            if is_untucked and co.z < z_flex_anchor:
+                return skirt_contact_weights(
+                    co,
+                    hips_z=hips_z,
+                    z_hem=z_hem,
+                    s=s,
+                    chest_z=chest_z,
+                    z_waist_anchor=z_flex_anchor,
+                    max_drop=0.92 if spec.is_blazer else (0.88 if spec.is_trades else 0.82),
+                    fb_half_span=0.055,
+                    ramp_len=max(0.036, (z_flex_anchor - z_hem) / s * 0.85),
+                )
             return w_torso(co)
         if region.startswith("Seam_"):
             side_name = region.split("_", 1)[1]
@@ -2167,7 +2238,7 @@ def build_staff_top_and_sleeves(
         torso_vs=torso_vs,
         torso_zone=ZONE_TORSO,
         sleeve_zone=ZONE_SLEEVE,
-        armhole_iv_range=(10, 14),
+        armhole_iv_range=(iv_arm_lo, iv_arm_hi),
         armhole_iu_half_span=4,
         sleeve_rings_by_side=sleeve_rings_by_side,
         sleeve_vs_by_side=sleeve_vs_by_side,
@@ -3917,6 +3988,35 @@ def audit_staff_blend(
             errors.append(f"Floating lanyard {o.name}: min={mn_mm:.1f}mm, p50={p50_mm:.1f}mm")
     if neckwear_gaps:
         metrics["neckwearGapsMm"] = neckwear_gaps
+
+    # 16. Untucked Coat/Jacket/Vest Lower-Hem Flex Weight Gate (zero rigid thigh poke-through!)
+    if expected_spec is not None and top_obj is not None:
+        is_untucked_16 = expected_spec.is_blazer or expected_spec.is_trades or expected_spec.is_vest
+        sf_top = _count_bone_verts(top_obj, "SkirtFront")
+        sb_top = _count_bone_verts(top_obj, "SkirtBack")
+        metrics["topSkirtFlexVerts"] = {"SkirtFront": sf_top, "SkirtBack": sb_top}
+        if is_untucked_16:
+            if sf_top < 48 or sb_top < 48:
+                errors.append(
+                    f"Untucked TopWhole ({expected_spec.cut}) missing lower-hem SkirtFront/SkirtBack flex weights "
+                    f"(SkirtFront={sf_top}, SkirtBack={sb_top}, need >=48 each)"
+                )
+            if belt_obj is not None:
+                z_belt_min = min(v.co.z for v in belt_obj.data.vertices)
+                sf_vg = top_obj.vertex_groups.get("SkirtFront")
+                sb_vg = top_obj.vertex_groups.get("SkirtBack")
+                sk_ids = {vg.index for vg in (sf_vg, sb_vg) if vg is not None}
+                belt_leak = sum(
+                    1 for v in top_obj.data.vertices
+                    if _is_torso_vert(v) and v.co.z >= z_belt_min - 0.0005
+                    and any(g.group in sk_ids and g.weight > 0.01 for g in v.groups)
+                )
+                metrics["topSkirtBeltLeakVerts"] = belt_leak
+                if belt_leak > 0:
+                    errors.append(f"{belt_leak} TopWhole vertices inside DutyBelt band carry SkirtFront/SkirtBack weights")
+        else:
+            if sf_top > 0 or sb_top > 0:
+                errors.append(f"Tucked TopWhole should not carry SkirtFront/SkirtBack weights (got {sf_top}/{sb_top})")
 
     # 13. Atlas 2048x2048, zero NaN, alpha=0.5 hairline mask check
     if atlas_path is None and blend_path is not None:

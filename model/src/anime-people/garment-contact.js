@@ -24,7 +24,10 @@ export class GarmentContact {
     if (profile) {
       // Long cloth bridges the bend from thigh to shin. Spread knee contact
       // across that bend, keeping short pleats close to the advancing thigh.
-      const overKnee = MathUtils.smoothstep((hip - profile.hemY) / profile.thighLen, 1, 1.2);
+      const dropLen = hip - profile.hemY;
+      this.hemY = profile.hemY;
+      this.shortCoat = dropLen < 0.118 * s;
+      const overKnee = MathUtils.smoothstep(dropLen / profile.thighLen, 1, 1.2);
       this.depth = new Surface(0.008 * s, hip - 0.96 * s, 125, MathUtils.lerp(1.2, 0.75, overKnee));
       this.push = new Surface(0.008 * s, hip - 0.96 * s, 125, 0.55);
     }
@@ -52,7 +55,7 @@ export class GarmentContact {
     if (this.push) {
       this.samples = new Float32Array(position.array.length);
       this.legEdges = edges(source, this.legs, s);
-      this.minY = profile.hemY - 0.05 * s;
+      this.minY = profile.hemY - (this.shortCoat ? 0.022 : 0.05) * s;
       // Suppressed outlines also mark inset linings and turned returns.
       // They follow the exterior but must not inflate it by their full inset.
       this.shell = this.panels.filter(i => source.attributes.uv1.getY(i) < 0.99);
@@ -144,16 +147,23 @@ export class GarmentContact {
   // First clear the side seams, then use the resulting panel width to
   // find the front and rear folds actually touched by a leg.
   project(axis, across, stairs = false) {
-    const { depth, push, scale: s, hip } = this;
+    const { depth, push, scale: s, hip, shortCoat } = this;
     const dst = this.geometry.attributes.position.array;
     const lateral = axis === 0;
+    // Short blazers/jackets/vests (<12 cm below hip) follow the upper thigh closely
+    // without the long-skirt stair blowout that hinges hems horizontally below the belt.
+    const stairLong = stairs && !shortCoat;
     // Steep thigh angles put the knee crest between two panel rows.
     // Spread contact across that interval and release closer to the waist.
-    const margin = (lateral ? (stairs ? 0.024 : 0.016) : (stairs ? 0.034 : 0.020)) * s;
+    const margin = (shortCoat
+      ? (lateral ? 0.012 : (stairs ? 0.015 : 0.013))
+      : (lateral ? (stairLong ? 0.024 : 0.016) : (stairLong ? 0.034 : 0.020))) * s;
     const drop = depth.drop;
-    if (stairs) depth.drop = depth.step * (lateral ? 0.25 : 0.63);
+    if (stairLong) depth.drop = depth.step * (lateral ? 0.25 : 0.63);
     const pushDrop = push.drop;
-    if (stairs && !lateral) push.drop = push.step * 0.73;
+    if (stairLong && !lateral) push.drop = push.step * 0.73;
+    const rampLo = shortCoat ? 0.012 * s : (stairLong ? -0.012 * s : 0);
+    const rampHi = shortCoat ? Math.min(0.088 * s, Math.max(0.036 * s, (hip - this.hemY) * 0.85)) : (stairLong ? 0.023 : 0.075) * s;
     for (const sign of [1, -1]) {
       depth.data.fill(0);
       push.data.fill(0);
@@ -164,7 +174,7 @@ export class GarmentContact {
       depth.spread();
       sampleEdges(this.panelEdges, dst, (x, y, z) => {
         const u = lateral ? z : x, r = sign * (lateral ? x : z);
-        if (lateral ? r > 0.08 * s && Math.abs(u) < (stairs ? 0.093 : 0.058) * s : r > 0.038 * s) {
+        if (lateral ? r > 0.08 * s && Math.abs(u) < (stairLong ? 0.093 : 0.058) * s : r > 0.038 * s) {
           push.deposit(u, y, depth.at(u, y) + margin - r);
         }
       });
@@ -182,7 +192,7 @@ export class GarmentContact {
       for (const i of this.panels) {
         const u = dst[i * 3 + across], y = dst[i * 3 + 1], r = sign * dst[i * 3 + axis];
         if (r <= 0) continue;
-        const shift = push.at(u, y) * MathUtils.smoothstep(hip - y, stairs ? -0.012 * s : 0, (stairs ? 0.023 : 0.075) * s);
+        const shift = push.at(u, y) * MathUtils.smoothstep(hip - y, rampLo, rampHi);
         dst[i * 3 + axis] += sign * shift * MathUtils.smoothstep(r, 0, (lateral ? 0.12 : 0.06) * s);
       }
     }

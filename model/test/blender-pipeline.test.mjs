@@ -423,6 +423,92 @@ test('HairContact preserves forehead bangs and temple side locks under hats', ()
   assert.ok(pos.getY(2) < 1.66, 'Tall crown spike inside hat roof should tuck cleanly beneath crown');
 });
 
+const staffFlexSamples = [
+  ['beijing', 'driver'],
+  ['shanghai', 'security'],
+  ['guangzhou', 'mechanic'],
+  ['beijing', 'office'],
+  ['guangzhou', 'store'],
+  ['guangzhou', 'security'],
+];
+test('Phase 2 staged staff coats, vests, trades, and aprons flex over raised legs without poke-through', {
+  skip: !staffFlexSamples.every(([city, role]) =>
+    ['woman', 'man'].every(body => existsSync(resolve(STAGING_ROOT, 'staff', role, `${city}-${role}-${body}.mesh.bin`)))
+  ),
+}, async () => {
+  const { staging, rig } = stagedRig();
+  for (const [city, role] of staffFlexSamples) {
+    const id = `${city}-${role}`;
+    for (const body of ['woman', 'man']) {
+      const variant = staging.staff?.[id]?.variants?.[body];
+      assert.ok(variant?.mesh, `missing staged staff variant ${id}/${body}`);
+      await rig.applySpec(
+        { type: 'staff', city, role, body, cutIndex: 0, hairColor: 'black', hatCompressed: false },
+        null,
+        { outfitMeshUrl: variant.mesh, outfitAtlasUrl: variant.atlas }
+      );
+      assert.ok(rig.garmentContact, `${id}/${body} must instantiate GarmentContact`);
+      const mesh = rig.bodyMesh;
+      const { position, skinIndex, skinWeight, uv1 } = mesh.geometry.attributes;
+      const arms = [], legs = [], skirt = [];
+      for (let i = 0; i < position.count; i++) {
+        const b = skinIndex.getX(i);
+        if (b === 12 || b === 16) arms.push(i);
+        if (b >= 5 && b <= 10) legs.push(i);
+        let w = 0;
+        for (let k = 4 * i; k < 4 * i + 4; k++) {
+          if (skinIndex.array[k] === 20 || skinIndex.array[k] === 21) w += skinWeight.array[k];
+        }
+        if (w > 0.01 && uv1.getY(i) < 0.99) skirt.push(i);
+      }
+
+      if (skirt.length) {
+        for (const clip of ['Idle', 'WalkFast']) {
+          const dur = rig.clipMap.get(clip).duration;
+          for (const frac of [0, 0.25, 0.5, 0.75]) {
+            rig.sampleClip(clip, frac * dur);
+            rig.root.updateMatrixWorld(true);
+            assert.equal(posedCrossings(mesh, skirt)(mesh, legs), 0, `${id}/${body} ${clip} leg poke-through`);
+          }
+        }
+        const { shell } = rig.garmentContact;
+        for (const action of ['StairsUp', 'StairsDown']) {
+          for (const frame of [0, 8, 16, 24, 32, 40]) {
+            const contact = resolveLabContact(action, 5.2 * frame / 48, rig, null, rig.currentSpec, '');
+            rig.sampleClip('Walk', contact.walkTime, contact);
+            rig.root.updateMatrixWorld(true);
+            assert.equal(posedCrossings(mesh, shell)(mesh, legs), 0, `${id}/${body} ${action} f=${frame} leg poke-through`);
+          }
+        }
+        rig.root.position.set(0, 0, 0);
+        rig.root.rotation.set(0, 0, 0);
+      }
+
+      rig.sampleClip('Sit', 4);
+      const { panels, lower } = rig.garmentContact.seated;
+      const exterior = [...panels].filter(i => uv1.getY(i) < 0.99);
+      const inside = legs.filter(i => !panels.has(i));
+      const p = rig.root.position.clone();
+      for (const [clip, seat, front] of [['Sit', 0.490, 0.105], ['Toilet', 0.458, 0.194]]) {
+        for (const t of [1.4, 2.0, 4.0, 8.0]) {
+          rig.sampleClip(clip, t);
+          rig.root.updateMatrixWorld(true);
+          for (const i of lower) {
+            mesh.getVertexPosition(i, p);
+            const supported = panels.has(i) || (t >= 1.55 && t <= 8.45);
+            assert.ok(!(supported && p.z <= front && p.y < seat - 0.0001), `${id}/${body} ${clip} t=${t} below seat`);
+          }
+          if (exterior.length) {
+            const check = posedCrossings(mesh, exterior);
+            assert.equal(check(mesh, inside), 0, `${id}/${body} ${clip} t=${t} seated leg poke-through`);
+            assert.equal(check(mesh, arms), 0, `${id}/${body} ${clip} t=${t} seated forearm poke-through`);
+          }
+        }
+      }
+    }
+  }
+});
+
 test('Phase 2 Staff catalogue, common builder, and ANPM export contract', {
   skip: !detectBlender().available,
 }, () => {
@@ -447,16 +533,21 @@ test('Phase 2 Staff catalogue, common builder, and ANPM export contract', {
         'built_sto = scm.build_staff_uniform("guangzhou", "store", "woman", run_audit=True)',
         'built_mec = scm.build_staff_uniform("guangzhou", "mechanic", "woman", run_audit=True)',
         'built_tkt = scm.build_staff_uniform("guangzhou", "ticketing", "woman", run_audit=True)',
+        'built_drv = scm.build_staff_uniform("beijing", "driver", "woman", run_audit=True)',
         'spec = sc.get_staff_spec("guangzhou", "security")',
         'manifest = es.load_game_manifest()',
         'var_meta, _ = es.export_single_variant(spec, "woman", manifest, {}, no_render=True, render_size=512)',
-        'print("METRO_BLENDER_JSON:" + json.dumps({"ok": True, "audits": [built_sec["audit"]["ok"], built_sto["audit"]["ok"], built_mec["audit"]["ok"], built_tkt["audit"]["ok"]], "secMetrics": built_sec["audit"]["metrics"], "mecMetrics": built_mec["audit"]["metrics"], "tktMetrics": built_tkt["audit"]["metrics"], "meshPath": str(es.STAGING_ROOT / var_meta["mesh"]), "vertices": var_meta["vertices"], "triangles": var_meta["triangles"]}))',
+        'print("METRO_BLENDER_JSON:" + json.dumps({"ok": True, "audits": [built_sec["audit"]["ok"], built_sto["audit"]["ok"], built_mec["audit"]["ok"], built_tkt["audit"]["ok"], built_drv["audit"]["ok"]], "secMetrics": built_sec["audit"]["metrics"], "mecMetrics": built_mec["audit"]["metrics"], "tktMetrics": built_tkt["audit"]["metrics"], "drvMetrics": built_drv["audit"]["metrics"], "meshPath": str(es.STAGING_ROOT / var_meta["mesh"]), "vertices": var_meta["vertices"], "triangles": var_meta["triangles"]}))',
       ].join('\n'),
       'utf8'
     );
     const res = runBlenderPythonSync(pyScript);
     assert.equal(res.ok, true);
-    assert.deepEqual(res.audits, [true, true, true, true]);
+    assert.deepEqual(res.audits, [true, true, true, true, true]);
+    assert.deepEqual(res.secMetrics.topSkirtFlexVerts, { SkirtFront: 0, SkirtBack: 0 });
+    assert.ok(res.drvMetrics.topSkirtFlexVerts.SkirtFront >= 48 && res.drvMetrics.topSkirtFlexVerts.SkirtBack >= 48);
+    assert.ok(res.mecMetrics.topSkirtFlexVerts.SkirtFront >= 48 && res.mecMetrics.topSkirtFlexVerts.SkirtBack >= 48);
+    assert.equal(res.mecMetrics.topSkirtBeltLeakVerts, 0);
     assert.equal(res.secMetrics.beltPiercingTopVerts, 0);
     assert.ok(res.secMetrics.beltMaxRx <= 0.165, `Belt expanded too wide: ${res.secMetrics.beltMaxRx}`);
     assert.ok(res.secMetrics.waistBeltOverhangMm.vsUnderX <= 6.5);

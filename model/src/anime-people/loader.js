@@ -470,7 +470,7 @@ export class AnimeCharacterRig {
     }
 
     this._skirtProfile = this._analyzeSkirtGeometry(bodyGeo);
-    if (overrides?.outfitMeshUrl && spec.type === 'passenger') {
+    if (overrides?.outfitMeshUrl) {
       this.garmentContact = new GarmentContact(bodyGeo, this.skeleton, this.bindPositions[0].y, this._skirtProfile);
     }
     const fittedBody = this.garmentContact?.geometry ?? bodyGeo;

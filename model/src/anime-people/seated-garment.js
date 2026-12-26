@@ -37,7 +37,7 @@ function coatTails({ source, hip, scale: s }, lower) {
 export class SeatedGarment {
   constructor(g) {
     this.g = g;
-    this.closed = !!g.source.userData.drape;
+    this.hasMorph = !!g.source.userData.drape;
     this.lower = [];
     this.delta = new Vector3();
     this.inverse = new Matrix3();
@@ -49,10 +49,23 @@ export class SeatedGarment {
           position.getY(i) < g.hip + 0.06 * g.scale) this.lower.push(i);
     }
     this.panels = g.panels.length ? new Set(g.panels) : coatTails(g, this.lower);
+    // Closed-front garments (skirts/dresses with SeatedDrape morphs, closed blazers/jackets/vests,
+    // and front aprons) stay continuous across x=0 instead of parting open to the outer thighs.
+    let centerFront = 0;
+    if (!this.hasMorph && g.panels.length) {
+      for (const i of g.panels) {
+        if (Math.abs(position.getX(i)) < 0.022 * g.scale &&
+            position.getZ(i) > 0.04 * g.scale &&
+            g.hip - position.getY(i) > 0.03 * g.scale) {
+          centerFront++;
+        }
+      }
+    }
+    this.closed = this.hasMorph || centerFront >= 4;
   }
 
   fit(mesh, clip, contact, bagSide) {
-    const { g, panels, closed, delta, inverse } = this;
+    const { g, panels, closed, hasMorph, delta, inverse } = this;
     const { skeleton, matrices, frame, scale: s, point: p, hip, source, skin } = g;
     const { bones, boneInverses } = skeleton;
     const axis = delta.copy(bones[6].position).applyQuaternion(bones[5].quaternion);
@@ -110,8 +123,8 @@ export class SeatedGarment {
       if (panel) {
         // Wrap cross sections around the lap. Use a common map for all
         // layers, with the original radial distance controlling their order.
-        const waist = lerp(0.085, closed ? 0.038 : 0.034, smoothstep(z / s, 0.015, 0.075));
-        const amount = smoothstep(bend, closed ? 0.50 : 0.22, closed ? 1.09 : 1.27) * smoothstep(drop, -0.015 * s, waist * s);
+        const waist = lerp(0.085, hasMorph ? 0.038 : 0.034, smoothstep(z / s, 0.015, 0.075));
+        const amount = smoothstep(bend, hasMorph ? 0.50 : 0.22, hasMorph ? 1.09 : 1.27) * smoothstep(drop, -0.015 * s, waist * s);
         const r = Math.hypot(x, z);
         const cos = z / Math.max(r, 1e-6);
         const progress = MathUtils.clamp(drop / length, 0, 1);
@@ -121,7 +134,7 @@ export class SeatedGarment {
         const span = edge * Math.pow(sideArc, 0.73) + ax * 0.10 + depth * sideArc * 0.32;
         const face = smoothstep(cos, -0.41, 0.74);
         const top = thighY + (0.085 - 0.022 * progress) * s + breadth + depth * 0.15 +
-          (closed ? 0 : 0.016 * s * (1 - smoothstep(progress, 0.1, 0.48)));
+          (closed ? (hasMorph ? 0 : 0.009 * s) : 0.016 * s * (1 - smoothstep(progress, 0.1, 0.48)));
         const bottom = seat + 0.006 * s - depth * 0.045 + (1 - settle) *
           Math.max(0, thighY - seat - 0.105 * s - drop * Math.cos(bend));
         const height = lerp(bottom, top - Math.cos(bend) * Math.min(drop, length) + 0.023 * s * Math.sin(2 * bend), face);
