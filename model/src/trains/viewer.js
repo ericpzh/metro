@@ -148,7 +148,9 @@ export class TrainViewport {
   resize() {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
-    this.camera.aspect = w / h;
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    this.camera.fov = aspect < 1.05 ? Math.min(54, Math.round(40 / Math.max(0.74, aspect))) : 40;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
