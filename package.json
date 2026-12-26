@@ -82,7 +82,14 @@
     "blender:export-outfit": "node tools/blender-anime/cli.mjs export-outfit",
     "blender:export-staff": "node tools/blender-anime/cli.mjs export-staff",
     "blender:inspect": "node tools/blender-anime/cli.mjs inspect",
-    "blender:exec": "node tools/blender-anime/cli.mjs exec"
+    "blender:exec": "node tools/blender-anime/cli.mjs exec",
+    "blender:trains:status": "node tools/blender-trains/cli.mjs status",
+    "blender:trains:import": "node tools/blender-trains/cli.mjs import-all",
+    "blender:trains:inspect": "node tools/blender-trains/cli.mjs inspect",
+    "blender:trains:export": "node tools/blender-trains/cli.mjs export",
+    "blender:trains:render": "node tools/blender-trains/cli.mjs render",
+    "blender:trains:promote": "node tools/blender-trains/cli.mjs promote",
+    "blender:trains:exec": "node tools/blender-trains/cli.mjs exec"
   },
   "devDependencies": {
     "wrangler": "^4.151.1"

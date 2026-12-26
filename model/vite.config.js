@@ -1,7 +1,9 @@
 import {defineConfig} from 'vite';
 import {fileURLToPath} from 'node:url';
-import {createReadStream,existsSync,statSync} from 'node:fs';
+import {createReadStream,existsSync,readFileSync,statSync} from 'node:fs';
 import {extname,join,normalize,resolve} from 'node:path';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {
  HAIR_SRC_DIR,
  OUTFIT_SRC_DIR,
@@ -13,6 +15,19 @@ import {
  getBlenderStatus,
  runBlenderPythonAsync,
 } from '../tools/blender-anime/catalog.mjs';
+import {
+ PROMOTED_MANIFEST_PATH as TRAIN_PROMOTED_PATH,
+ REPO_ROOT,
+ STAGING_MANIFEST_PATH as TRAIN_STAGING_MANIFEST_PATH,
+ STAGING_ROOT as TRAIN_STAGING_ROOT,
+ STOCK_SPECS as TRAIN_STOCK_SPECS,
+ UNITY_MODELS_DIR as TRAIN_UNITY_MODELS_DIR,
+ findTrainPart,
+ getAllTrainParts,
+ getStatus as getTrainBlenderStatus,
+} from '../tools/blender-trains/catalog.mjs';
+
+const execFileAsync=promisify(execFile);
 
 const MIME={
  '.png':'image/png',
@@ -148,32 +163,117 @@ function attachBlenderMiddleware(server){
    serveFileFromRoot(req,res,REF_ROOT,url.pathname.slice('/ref-assets/'.length),'public, max-age=3600');
    return;
   }
+  // ---- Blender 5.3 Train Studio API & static mounts ----
+  if(url.pathname==='/api/blender-trains/status'&&req.method==='GET'){
+   try{sendJson(res,200,getTrainBlenderStatus());}
+   catch(err){sendJson(res,500,{error:err.message});}
+   return;
+  }
+  if(url.pathname==='/api/blender-trains/catalog'&&req.method==='GET'){
+   try{
+    const status=getTrainBlenderStatus();
+    const parts=getAllTrainParts().map(p=>({
+     slug:p.slug,id:p.id,stock:p.stock,kind:p.kind,lamp:p.lamp,file:p.file,folder:p.folder,blendRel:p.blendRel,
+     hasBlend:existsSync(p.blendPath),
+     hasUnityGlb:existsSync(p.unityGlbPath),
+     hasStagedHigh:existsSync(join(TRAIN_STAGING_ROOT,'high',p.file)),
+     hasStagedBalanced:existsSync(join(TRAIN_STAGING_ROOT,'balanced',p.file)),
+     hasStagedLow:existsSync(join(TRAIN_STAGING_ROOT,'low',p.file)),
+    }));
+    const staging=existsSync(TRAIN_STAGING_MANIFEST_PATH)?JSON.parse(readFileSync(TRAIN_STAGING_MANIFEST_PATH,'utf8')):{parts:{}};
+    const promoted=existsSync(TRAIN_PROMOTED_PATH)?JSON.parse(readFileSync(TRAIN_PROMOTED_PATH,'utf8')):{parts:{}};
+    sendJson(res,200,{status,stocks:TRAIN_STOCK_SPECS,parts,staging,promoted});
+   }catch(err){sendJson(res,500,{error:err.message});}
+   return;
+  }
+  if(url.pathname==='/api/blender-trains/inspect'&&req.method==='POST'){
+   try{
+    const body=await readBody(req);
+    const part=findTrainPart(body.slug);
+    if(!part)throw new Error(`Unknown train part: ${body.slug}`);
+    const cli=resolve(REPO_ROOT,'tools/blender-trains/cli.mjs');
+    const {stdout}=await execFileAsync(process.execPath,[cli,'inspect',part.slug],{cwd:REPO_ROOT,maxBuffer:16*1024*1024,windowsHide:true});
+    sendJson(res,200,JSON.parse(stdout));
+   }catch(err){sendJson(res,400,{error:err.stderr||err.message});}
+   return;
+  }
+  if(url.pathname==='/api/blender-trains/export'&&req.method==='POST'){
+   try{
+    const body=await readBody(req);
+    const cli=resolve(REPO_ROOT,'tools/blender-trains/cli.mjs');
+    const cliArgs=['export'];
+    if(body.stock){
+     const s=String(body.stock).trim().toUpperCase();
+     if(!/^[ABCDL]$/.test(s))throw new Error('Invalid stock');
+     cliArgs.push('--stock',s);
+    }else{
+     const part=findTrainPart(body.slug);
+     if(!part)throw new Error(`Unknown train part: ${body.slug}`);
+     cliArgs.push(part.slug);
+    }
+    if(body.tiers)cliArgs.push('--tiers',String(body.tiers));
+    if(body.render!==false)cliArgs.push('--render');
+    const {stdout}=await execFileAsync(process.execPath,[cli,...cliArgs],{cwd:REPO_ROOT,maxBuffer:32*1024*1024,windowsHide:true});
+    sendJson(res,200,JSON.parse(stdout));
+   }catch(err){sendJson(res,400,{error:err.stderr||err.message});}
+   return;
+  }
+  if(url.pathname==='/api/blender-trains/promote'&&req.method==='POST'){
+   try{
+    const body=await readBody(req);
+    const cli=resolve(REPO_ROOT,'tools/blender-trains/cli.mjs');
+    const cliArgs=['promote'];
+    if(Array.isArray(body.slugs)&&body.slugs.length){
+     for(const s of body.slugs){
+      const p=findTrainPart(s);
+      if(!p)throw new Error(`Unknown train part: ${s}`);
+      cliArgs.push(p.slug);
+     }
+    }else if(body.slug){
+     const p=findTrainPart(body.slug);
+     if(!p)throw new Error(`Unknown train part: ${body.slug}`);
+     cliArgs.push(p.slug);
+    }
+    if(body.dryRun)cliArgs.push('--dry-run');
+    const {stdout}=await execFileAsync(process.execPath,[cli,...cliArgs],{cwd:REPO_ROOT,maxBuffer:16*1024*1024,windowsHide:true});
+    sendJson(res,200,JSON.parse(stdout));
+   }catch(err){sendJson(res,400,{error:err.stderr||err.message});}
+   return;
+  }
+  if(url.pathname.startsWith('/train-unity-models/')){
+   serveFileFromRoot(req,res,TRAIN_UNITY_MODELS_DIR,url.pathname.slice('/train-unity-models/'.length),'no-store');
+   return;
+  }
+  if(url.pathname.startsWith('/train-blender-staging/')){
+   serveFileFromRoot(req,res,TRAIN_STAGING_ROOT,url.pathname.slice('/train-blender-staging/'.length),'no-store');
+   return;
+  }
   next();
  });
 }
 
-const rootToSounds={
- name:'root-to-sounds',
+const rootToPeople={
+ name:'root-to-people',
  configureServer(server){
   attachBlenderMiddleware(server);
   server.middlewares.use((req,_res,next)=>{
-   if(req.url==='/'||req.url?.startsWith('/?'))req.url='/sounds.html'+req.url.slice(1);
+   if(req.url==='/'||req.url?.startsWith('/?'))req.url='/anime-people.html'+req.url.slice(1);
    next();
   });
  },
  configurePreviewServer(server){
   attachBlenderMiddleware(server);
   server.middlewares.use((req,_res,next)=>{
-   if(req.url==='/'||req.url?.startsWith('/?'))req.url='/sounds.html'+req.url.slice(1);
+   if(req.url==='/'||req.url?.startsWith('/?'))req.url='/anime-people.html'+req.url.slice(1);
    next();
   });
  },
 };
 export default defineConfig({
  base:'./',
- plugins:[rootToSounds],
+ plugins:[rootToPeople],
  resolve:{dedupe:['three']},
  server:{host:'127.0.0.1',port:5175,strictPort:true,fs:{allow:[fileURLToPath(new URL('..',import.meta.url))]}},
  preview:{host:'127.0.0.1',port:4175,strictPort:true},
- build:{outDir:'dist',assetsInlineLimit:0,target:'es2022',rollupOptions:{input:{sounds:'sounds.html',animePeople:'anime-people.html'}}},
+ build:{outDir:'dist',assetsInlineLimit:0,target:'es2022',rollupOptions:{input:{sounds:'sounds.html',animePeople:'anime-people.html',trains:'trains.html'}}},
 });

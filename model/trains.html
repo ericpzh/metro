@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Trains — Rolling Stock Studio · Station Designer</title>
+  <link rel="stylesheet" href="/src/trains/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="./anime-people.html">▦ STATION DESIGNER</a>
+      <nav>
+        <a href="./anime-people.html">People</a>
+        <a class="active" href="./trains.html">Trains</a>
+        <a href="./sounds.html">Sound studio</a>
+      </nav>
+    </div>
+    <div class="topbar-right">
+      <div class="page-switch" role="tablist" aria-label="Train studio view">
+        <button type="button" data-page-view="studio" class="active">Live 3D Studio</button>
+        <button type="button" data-page-view="workbench">Catalogue &amp; Workbench <span id="wb-nav-pill" class="nav-count">35</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ==================== LIVE 3D STUDIO ==================== -->
+    <section class="workspace" id="studio-workspace">
+      <aside>
+        <!-- Stock class selector -->
+        <div class="ctrl-block">
+          <div class="ctrl-head">
+            <label>Stock Class / 车型</label>
+            <span id="stock-spec-meta" class="ctrl-meta">3.0m × 22.0m</span>
+          </div>
+          <div id="stock-pills" class="pill-row pill-6" role="group" aria-label="Stock class">
+            <button type="button" class="pill-btn active" data-stock="A">A</button>
+            <button type="button" class="pill-btn" data-stock="B">B</button>
+            <button type="button" class="pill-btn" data-stock="C">C</button>
+            <button type="button" class="pill-btn" data-stock="D">D</button>
+            <button type="button" class="pill-btn" data-stock="L">L</button>
+            <button type="button" class="pill-btn" data-stock="SHARED">★</button>
+          </div>
+        </div>
+
+        <!-- Assembly vs Single Module -->
+        <div class="ctrl-block" id="assembly-block">
+          <div class="ctrl-head">
+            <label>Assembly / 编组模式</label>
+            <span id="assembly-meta" class="ctrl-meta">Single Part</span>
+          </div>
+          <div class="seg seg-grow" id="assembly-seg" role="group" aria-label="Assembly mode">
+            <button type="button" data-assembly="single" class="active">Single Module</button>
+            <button type="button" data-assembly="consist">3-Car Consist</button>
+          </div>
+        </div>
+
+        <!-- Module selector (when Single Module) -->
+        <div class="ctrl-block" id="module-block">
+          <div class="ctrl-head">
+            <label for="part-select">Module / 模块</label>
+            <span id="part-count" class="ctrl-meta">1 / 6</span>
+          </div>
+          <div class="stepper">
+            <button type="button" class="step-btn" data-step="part" data-dir="-1" title="Previous module ([)">◀</button>
+            <select id="part-select"></select>
+            <button type="button" class="step-btn" data-step="part" data-dir="1" title="Next module (])">▶</button>
+          </div>
+        </div>
+
+        <!-- Power option (when 3-Car Consist) -->
+        <div class="ctrl-block" id="power-block" hidden>
+          <div class="ctrl-head">
+            <label>Power / 受流方式</label>
+            <span class="ctrl-meta">Roof Option</span>
+          </div>
+          <div class="seg seg-grow" id="power-seg" role="group" aria-label="Power supply">
+            <button type="button" data-power="catenary" class="active">Catenary (Pantograph)</button>
+            <button type="button" data-power="third-rail">Third Rail</button>
+          </div>
+        </div>
+
+        <!-- LOD tier selector -->
+        <div class="ctrl-block">
+          <div class="ctrl-head">
+            <label>LOD Tier / 精细度</label>
+            <span id="lod-tri-meta" class="ctrl-meta">—</span>
+          </div>
+          <div class="seg seg-grow" id="tier-seg" role="group" aria-label="LOD Tier">
+            <button type="button" data-tier="high" class="active">High</button>
+            <button type="button" data-tier="balanced">Balanced</button>
+            <button type="button" data-tier="low">Low</button>
+          </div>
+        </div>
+
+        <hr class="divider">
+
+        <!-- Live Line Livery Color -->
+        <div class="ctrl-block">
+          <div class="ctrl-head">
+            <label>Line Livery / 线路涂装色</label>
+            <span id="livery-label" class="ctrl-meta">#edcf3b</span>
+          </div>
+          <div class="swatch-row">
+            <div id="livery-swatches" class="swatches" role="group" aria-label="Line livery colours"></div>
+            <input id="livery-custom" type="color" value="#edcf3b" title="Custom line colour" class="color-pick">
+          </div>
+        </div>
+
+        <!-- Inspection Helpers -->
+        <div class="ctrl-block">
+          <div class="ctrl-head">
+            <label>Inspection / 检查辅助</label>
+          </div>
+          <div class="check-grid">
+            <label class="toggle-chip"><input id="chk-guides" type="checkbox" checked> Track &amp; Platform</label>
+            <label class="toggle-chip"><input id="chk-cutaway" type="checkbox"> Cutaway Roof</label>
+            <label class="toggle-chip"><input id="chk-wireframe" type="checkbox"> Wireframe</label>
+            <label class="toggle-chip"><input id="chk-dark" type="checkbox"> Dark Studio</label>
+          </div>
+        </div>
+
+        <!-- Blender 5.3 workbench strip -->
+        <div class="blender-footer" id="blender-status-box">
+          <div class="unity-box-head">
+            <span class="bf-title">Blender 5.3 Trains</span>
+            <span id="blender-status-pill" class="status-pill">Checking…</span>
+          </div>
+          <p id="blender-status-summary" class="filter-summary">Scanning blender/trains/ &amp; staging…</p>
+          <div class="bf-actions">
+            <button id="btn-reexport" type="button" title="Re-export active part from Blender 5.3 + render previews">↻ Export</button>
+            <button id="btn-inspect" type="button" title="Run headless Blender contract audit">🔍 Audit</button>
+            <button id="btn-promote" type="button" title="Promote validated GLB to Unity Generated/Models/">⬆ Promote</button>
+          </div>
+        </div>
+      </aside>
+
+      <section id="stage">
+        <div class="stage-bar">
+          <div class="seg" id="source-seg" role="group" aria-label="Model source">
+            <button type="button" data-source="staging" class="active">Staging (Blender)</button>
+            <button type="button" data-source="shipped">Shipped (Unity)</button>
+            <button type="button" data-source="compare">Side-by-Side 3D</button>
+          </div>
+          <div class="stage-tools">
+            <span id="stats-pill" class="meta-pill">Loading…</span>
+            <button id="btn-refresh" type="button" class="meta-btn" title="Reload GLBs from disk">↻ Reload</button>
+            <button id="btn-snapshot" type="button" class="meta-btn" title="Save viewport PNG snapshot">📷 Snapshot</button>
+            <button id="btn-reset-cam" type="button" class="meta-btn" title="Reset camera (R)">↺ Reset</button>
+          </div>
+        </div>
+
+        <div class="stage-panes" id="stage-panes">
+          <div class="viewport-pane" id="view-primary">
+            <div class="pane-top">
+              <span class="badge" id="badge-primary">STAGING · BLENDER 5.3</span>
+              <span id="spec-tag">Type A · Cab Lead</span>
+            </div>
+            <p id="status" class="status-tag">Drag to orbit · Right-drag to pan · Scroll to zoom</p>
+          </div>
+
+          <div class="viewport-pane" id="view-secondary" hidden>
+            <div class="pane-top">
+              <span class="badge badge-unity" id="badge-secondary">SHIPPED · UNITY</span>
+              <span id="spec-tag-secondary">Locked camera &amp; doors</span>
+            </div>
+          </div>
+
+          <!-- Class 700/0 inspired floating camera preset bar -->
+          <div class="cam-dock" id="cam-presets" role="group" aria-label="Camera inspection presets">
+            <button type="button" data-cam="cab-nose" class="active">🚆 车头 Cab</button>
+            <button type="button" data-cam="overview">📐 全列 Overview</button>
+            <button type="button" data-cam="side">📏 侧视 Side</button>
+            <button type="button" data-cam="driver-door">🚪 司机门 Crew</button>
+            <button type="button" data-cam="driver-cab">🎛 驾驶室 Driver Cab</button>
+            <button type="button" data-cam="doorway">↔ 车门 Door</button>
+            <button type="button" data-cam="interior">💺 客舱 Interior</button>
+            <button type="button" data-cam="bogie">⚙ 转向架 Bogie</button>
+            <button type="button" data-cam="pantograph">⚡ 受电弓 Panto</button>
+            <button type="button" data-cam="gangway">🔗 贯通道 Gangway</button>
+            <button type="button" data-cam="coupler">🔩 重联 Coupler</button>
+          </div>
+        </div>
+
+        <!-- Docked Door & Animation Playback Bar -->
+        <div class="playback-bar">
+          <div class="pb-transport">
+            <button id="door-play" type="button" class="btn-primary pb-btn">▶ Doors</button>
+            <button id="door-close" type="button" class="pb-icon" title="Snap closed (0.00)">Closed</button>
+            <button id="door-plug" type="button" class="pb-icon" title="Plug-out phase (0.18)">Plug 18%</button>
+            <button id="door-open" type="button" class="pb-icon" title="Snap fully open (1.00)">Open</button>
+          </div>
+          <div class="pb-scrub">
+            <input id="door-scrub" type="range" min="0" max="1" step="0.005" value="0">
+            <span id="door-phase">Closed · 0.00</span>
+          </div>
+          <div class="pb-toggles">
+            <div class="seg" id="bank-seg" role="group" aria-label="Active door bank">
+              <button type="button" data-bank="plus" class="active">+Y Platform</button>
+              <button type="button" data-bank="minus">-Y Offside</button>
+              <button type="button" data-bank="both">Both</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== CATALOGUE & WORKBENCH ==================== -->
+    <section class="board-panel" id="workbench-panel" hidden>
+      <div class="board-header">
+        <div>
+          <h2>Blender 5.3 Train Catalogue &amp; Workbench</h2>
+          <p class="board-sub">All 35 modular rolling-stock `.blend` files under <code>blender/trains/</code> · staged High / Balanced / Low GLBs &amp; Eevee previews under <code>.preview/blender-trains/</code></p>
+        </div>
+        <div class="board-actions">
+          <div class="seg" id="wb-stock-filter">
+            <button type="button" data-wb-stock="ALL" class="active">All (35)</button>
+            <button type="button" data-wb-stock="A">Type A</button>
+            <button type="button" data-wb-stock="B">Type B</button>
+            <button type="button" data-wb-stock="C">Type C</button>
+            <button type="button" data-wb-stock="D">Type D</button>
+            <button type="button" data-wb-stock="L">Type L</button>
+            <button type="button" data-wb-stock="SHARED">Shared</button>
+          </div>
+          <button id="wb-refresh" type="button" class="meta-btn">↻ Refresh</button>
+        </div>
+      </div>
+      <div id="wb-grid" class="wb-grid"></div>
+    </section>
+  </main>
+
+  <!-- Inspection / Lightbox modal -->
+  <dialog id="modal-dlg">
+    <div class="dlg-head">
+      <strong id="dlg-title">Audit</strong>
+      <button id="dlg-close" type="button" class="meta-btn">✕ Close</button>
+    </div>
+    <div id="dlg-body" class="dlg-body"></div>
+  </dialog>
+
+  <script type="module" src="/src/trains/main.js"></script>
+</body>
+</html>

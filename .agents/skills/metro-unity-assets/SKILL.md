@@ -13,7 +13,7 @@ repeatable `glTFast` imports, WebGL pixel proofs, and independent 3-tier (`High`
 - Conversion, basis, material, compaction, and LOD-budget contracts: [references/conversion-rules.md](references/conversion-rules.md)
 - Per-model Unity triangle inventory: [unity-model-lod-inventory.md](../metro-repo/references/unity-model-lod-inventory.md)
 - Measured tier triangle inventories & methodology: [performance.md](../metro-repo/references/performance.md#independent-3-tier-model-architecture-web--unity)
-- Related skills: [`metro-unity`](../metro-unity/SKILL.md), [`metro-unity-ui`](../metro-unity-ui/SKILL.md), [`metro-game-render`](../metro-game-render/SKILL.md), [`metro-model`](../metro-model/SKILL.md).
+- Related skills: [`metro-unity`](../metro-unity/SKILL.md), [`metro-unity-ui`](../metro-unity-ui/SKILL.md), [`metro-game-render`](../metro-game-render/SKILL.md), [`metro-model`](../metro-model/SKILL.md), [`metro-blender-trains`](../metro-blender-trains/SKILL.md).
 
 ## Toolchain prerequisites
 
@@ -224,7 +224,8 @@ canonical High URP materials/textures (zero texture duplication). `RuntimeCatalo
   `export-model-tiers.mjs` runs all 37 exporter configurations with `METRO_MODEL_DETAIL=balanced`
   and `low` (`365` GLBs per tier covering all active rigid & train models, including all 9
   `Tree*` variants with embedded `512×512` alpha-cutout leaf PNGs and all 50 `Formation*`
-  trains). `build-model-tiers` extracts mesh-only `ModelTierMeshLibrary` + nested `<stem>.prefab`
+  trains), then overlays any Blender-promoted train LODs registered in
+  `unity/asset-recipes/blender-trains-promoted.json` (see [`metro-blender-trains`](../metro-blender-trains/SKILL.md)) so full tier rebuilds never clobber Blender-authored train models. `build-model-tiers` extracts mesh-only `ModelTierMeshLibrary` + nested `<stem>.prefab`
   assets into `Generated/ModelTierMeshes/{Balanced,Low}/`, writes compact nested tier prefabs
   into `Resources/ModelTiers/{High,Balanced,Low}/` (clamping to High if a reduced build ever
   exceeds a promoted High prefab), regenerates `RuntimeCatalogue` & `TrainCatalogue`, and writes `.preview/unity/model-lod-inventory.json`

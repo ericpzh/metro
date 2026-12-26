@@ -3,8 +3,9 @@
 //
 // Usage:
 //   node tools/unity-assets/export-model-tiers.mjs [.preview/unity/model-tiers] [--tiers balanced,low] [--only advert,fixture]
-import { spawn } from 'node:child_process'
-import { copyFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 
 const args = process.argv.slice(2)
@@ -136,6 +137,33 @@ for (const tier of TIERS) {
     return { name: exporter.name, ok: res.code === 0, code: res.code, glbs: glbs.map(g => basename(g)), error: res.code === 0 ? null : (res.stderr || res.stdout).trim().slice(-600) }
   })
 
+  // Overlay any promoted Blender 5.3 train parts so full tier rebuilds never
+  // clobber Blender-authored train LODs with legacy procedural Three.js exports.
+  const promotedTrainsPath = resolve('unity/asset-recipes/blender-trains-promoted.json')
+  let blenderTrainOverlay = 0
+  if ((!ONLY || ONLY.has('formations')) && existsSync(promotedTrainsPath)) {
+    const promotedTrains = JSON.parse(await readFile(promotedTrainsPath, 'utf8'))
+    const entries = Object.values(promotedTrains.parts || {})
+    for (const entry of entries) {
+      const stagedPath = resolve('.preview/blender-trains', tier, entry.file)
+      if (!existsSync(stagedPath)) {
+        const res = spawnSync(
+          process.execPath,
+          [resolve('tools/blender-trains/cli.mjs'), 'export', entry.slug, '--tiers', tier],
+          { encoding: 'utf8' },
+        )
+        if (res.status !== 0) {
+          throw new Error(`Failed to re-export promoted Blender train ${entry.slug} [${tier}]: ${res.stderr || res.stdout}`)
+        }
+      }
+      await copyFile(stagedPath, join(tierDir, entry.file))
+      blenderTrainOverlay++
+    }
+    if (blenderTrainOverlay > 0) {
+      console.log(`  [${tier}] blender-trains   OVERLAY (${blenderTrainOverlay} promoted train glbs)`)
+    }
+  }
+
   const exported = new Set((await readdir(tierDir)).filter(f => f.toLowerCase().endsWith('.glb')))
   const failed = results.filter(r => !r.ok)
   const coveredCanonical = [...canonicalGlbs].filter(f => exported.has(f)).length
@@ -143,6 +171,7 @@ for (const tier of TIERS) {
     totalExporters: results.length,
     succeeded: results.length - failed.length,
     failed: failed.map(f => ({ name: f.name, code: f.code, error: f.error })),
+    blenderTrainOverlay,
     exportedGlbs: exported.size,
     coveredCanonical,
     totalCanonical: canonicalGlbs.size,

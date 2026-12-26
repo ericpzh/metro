@@ -22,6 +22,17 @@ description: Work on the model/ anime-people Blender workbench & studio, Unity-t
   re-export, and the legacy-free **Catalogue & Workbench** board covering
   Phase 1 Hairstyles, Phase 2 Layered Outfits, All 35 Outfits, Staff Uniforms (84),
   and Phase 3 Polish & Upgrades backed by `.preview/blender-anime/` and `/api/blender/*`).
+- `model/trains.html` — dedicated **Blender 5.3** rolling-stock train studio &
+  workbench (`http://localhost:5175/trains.html`) for all 35 train modules
+  (`Types A/B/C/D/L` × 6 parts + `pantograph` + 4 city marks): Single Module &
+  live 3-Car Consist assembly (`Catenary` / `Third Rail`), `High`/`Balanced`/`Low`
+  LOD switcher, live `lineLivery` & Type B `bCabAccent` recoloring, interactive
+  `OpenPlus`/`OpenMinus` plug-and-slide door scrubbing, `Staging (Blender) | Shipped (Unity) | Side-by-Side 3D`
+  lockstep viewport (`logarithmicDepthBuffer: true`), 11 inspection camera presets
+  (`Cab`, `Overview`, `Side`, `Crew Door`, `Driver Cab`, `Doorway`, `Interior`,
+  `Bogie`, `Pantograph`, `Gangway`, `Coupler`), cutaway roof & track/platform guides,
+  and a **Catalogue & Workbench (35)** board with one-click Blender `Export` /
+  `Audit` / `Promote` backed by `/api/blender-trains/*`.
 - `model/sounds.html` — audition the six selected interaction cues, camera-aware
   spatial ambience + simulation-speed lab, and eight background music excerpts.
 
