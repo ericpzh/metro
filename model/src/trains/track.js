@@ -463,9 +463,9 @@ export function createTrackAndPlatformGuides() {
     metalness: 0.02,
   });
   const ballastProfile = [
-    [-2.15, FORMATION_TOP_Y],
-    [-2.08, FORMATION_TOP_Y + 0.04],
-    [-1.56, BALLAST_TOP_Y + 0.012],
+    [-1.64, FORMATION_TOP_Y],
+    [-1.60, FORMATION_TOP_Y + 0.04],
+    [-1.46, BALLAST_TOP_Y + 0.012],
     [-1.28, BALLAST_TOP_Y],
     [-RAIL_CENTER_Z, BALLAST_TOP_Y - 0.010],
     [0.0, BALLAST_TOP_Y - 0.002],
@@ -624,7 +624,7 @@ export function createTrackAndPlatformGuides() {
   const wallFrontZ = -(edgeGap + 0.24);
   const wallDepth = Math.abs(deckBackZ - wallFrontZ);
   const wallH = slabBotY - FORMATION_TOP_Y;
-  const underWall = new THREE.Mesh(new THREE.BoxGeometry(trackLen, wallH, wallDepth), wallMat);
+  const underWall = new THREE.Mesh(new THREE.BoxGeometry(trackLen - 0.006, wallH, wallDepth), wallMat);
   underWall.position.set(0, FORMATION_TOP_Y + wallH / 2, (wallFrontZ + deckBackZ) / 2);
   platGroup.add(underWall);
 
