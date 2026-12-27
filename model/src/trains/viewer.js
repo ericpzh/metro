@@ -32,9 +32,9 @@ export class TrainViewport {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xd5e0dd);
-    this.scene.fog = new THREE.Fog(0xd5e0dd, 175, 360);
+    this.scene.fog = new THREE.Fog(0xd5e0dd, 210, 440);
 
-    this.camera = new THREE.PerspectiveCamera(40, 1, 0.03, 800);
+    this.camera = new THREE.PerspectiveCamera(40, 1, 0.03, 900);
     this.camera.position.set(16, 4.2, -9.5);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, preserveDrawingBuffer: true });

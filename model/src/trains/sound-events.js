@@ -179,26 +179,37 @@ export function createDoorCycleController() {
   };
 }
 
-/** Service braking clamps smoothly from ~35 km/h down to ~5 km/h across 94% of braking, then stops firmly in the final 6%. */
-export const APPROACH_CLAMP_Q = 0.94;
-export const APPROACH_CREEP_RATIO = 5 / 35;
-const APPROACH_TOTAL_AREA = (APPROACH_CLAMP_Q + APPROACH_CREEP_RATIO) / 2;
-
 /**
- * Normalized remaining distance `[1 -> 0]` for metro service braking:
- * constant deceleration from entry speed (`~35 km/h`) down to low creep (`~5 km/h`)
- * over `q in [0, 0.94]`, followed by a firm holding-brake stop to `0 km/h` in `[0.94, 1]`.
+ * Three-stage metro arrival braking profile:
+ *   1. Fast approach entry (`q in [0, 0.35]`): light initial braking (`1.0 -> 0.82` of entry speed)
+ *      so the train arrives fast into the platform head.
+ *   2. Strong mid-phase service braking (`q in [0.35, 0.92]`): heavier deceleration (`0.82 -> 0.09`)
+ *      as the consist sweeps through the platform so slowing down reads clearly right past the camera.
+ *   3. Firm holding-brake stop (`q in [0.92, 1.0]`): crisp clamp from low creep (`0.09 -> 0`) onto berth.
  */
+export const APPROACH_MID_Q = 0.35;
+export const APPROACH_MID_RATIO = 0.82;
+export const APPROACH_CLAMP_Q = 0.92;
+export const APPROACH_CREEP_RATIO = 0.09;
+const APPROACH_AREA_1 = ((1 + APPROACH_MID_RATIO) / 2) * APPROACH_MID_Q;
+const APPROACH_AREA_2 = ((APPROACH_MID_RATIO + APPROACH_CREEP_RATIO) / 2) * (APPROACH_CLAMP_Q - APPROACH_MID_Q);
+const APPROACH_AREA_3 = (APPROACH_CREEP_RATIO / 2) * (1 - APPROACH_CLAMP_Q);
+const APPROACH_TOTAL_AREA = APPROACH_AREA_1 + APPROACH_AREA_2 + APPROACH_AREA_3;
+
+/** Normalized remaining distance `[1 -> 0]` for the 3-stage metro braking curve. */
 export function trainApproachRemaining(q) {
   const u = Math.max(0, Math.min(1, q));
   let s;
-  if (u <= APPROACH_CLAMP_Q) {
-    s = u - ((1 - APPROACH_CREEP_RATIO) / (2 * APPROACH_CLAMP_Q)) * u * u;
+  if (u <= APPROACH_MID_Q) {
+    s = u - ((1 - APPROACH_MID_RATIO) / (2 * APPROACH_MID_Q)) * u * u;
+  } else if (u <= APPROACH_CLAMP_Q) {
+    const du = u - APPROACH_MID_Q;
+    const span = APPROACH_CLAMP_Q - APPROACH_MID_Q;
+    s = APPROACH_AREA_1 + APPROACH_MID_RATIO * du - ((APPROACH_MID_RATIO - APPROACH_CREEP_RATIO) / (2 * span)) * du * du;
   } else {
-    const sClamp = ((1 + APPROACH_CREEP_RATIO) / 2) * APPROACH_CLAMP_Q;
     const tail = 1 - APPROACH_CLAMP_Q;
     const rem = 1 - u;
-    s = sClamp + (APPROACH_CREEP_RATIO / (2 * tail)) * (tail * tail - rem * rem);
+    s = APPROACH_AREA_1 + APPROACH_AREA_2 + (APPROACH_CREEP_RATIO / (2 * tail)) * (tail * tail - rem * rem);
   }
   return Math.max(0, Math.min(1, 1 - s / APPROACH_TOTAL_AREA));
 }
@@ -206,32 +217,72 @@ export function trainApproachRemaining(q) {
 /** Instantaneous normalized speed `dx/dq` divided by total travel `D` for `trainApproachRemaining`. */
 export function trainApproachSpeedNorm(q) {
   const u = Math.max(0, Math.min(1, q));
+  if (u <= APPROACH_MID_Q) {
+    return (1 - (1 - APPROACH_MID_RATIO) * (u / APPROACH_MID_Q)) / APPROACH_TOTAL_AREA;
+  }
   if (u <= APPROACH_CLAMP_Q) {
-    return (1 - (1 - APPROACH_CREEP_RATIO) * (u / APPROACH_CLAMP_Q)) / APPROACH_TOTAL_AREA;
+    const span = APPROACH_CLAMP_Q - APPROACH_MID_Q;
+    return (APPROACH_MID_RATIO - (APPROACH_MID_RATIO - APPROACH_CREEP_RATIO) * ((u - APPROACH_MID_Q) / span)) / APPROACH_TOTAL_AREA;
   }
   const tail = 1 - APPROACH_CLAMP_Q;
   return (APPROACH_CREEP_RATIO * ((1 - u) / tail)) / APPROACH_TOTAL_AREA;
+}
+
+/**
+ * Two-stage VVVF metro departure profile:
+ *   1. Constant-torque launch (`p in [0, 0.45]`): punchy initial pull (`0 -> 0.70` of exit speed)
+ *      so a 3-car consist gets moving briskly while still framed by the platform.
+ *   2. Constant-power climb (`p in [0.45, 1.0]`): smoother upper acceleration (`0.70 -> 1.0`).
+ */
+export const DEPART_KNEE_P = 0.45;
+export const DEPART_KNEE_RATIO = 0.70;
+const DEPART_AREA_1 = (DEPART_KNEE_RATIO / 2) * DEPART_KNEE_P;
+const DEPART_AREA_2 = ((DEPART_KNEE_RATIO + 1) / 2) * (1 - DEPART_KNEE_P);
+const DEPART_TOTAL_AREA = DEPART_AREA_1 + DEPART_AREA_2;
+
+/** Normalized departure progress `[0 -> 1]` for the VVVF torque-to-power curve. */
+export function trainDepartProgress(p) {
+  const u = Math.max(0, Math.min(1, p));
+  let s;
+  if (u <= DEPART_KNEE_P) {
+    s = (DEPART_KNEE_RATIO / (2 * DEPART_KNEE_P)) * u * u;
+  } else {
+    const du = u - DEPART_KNEE_P;
+    const span = 1 - DEPART_KNEE_P;
+    s = DEPART_AREA_1 + DEPART_KNEE_RATIO * du + ((1 - DEPART_KNEE_RATIO) / (2 * span)) * du * du;
+  }
+  return Math.max(0, Math.min(1, s / DEPART_TOTAL_AREA));
+}
+
+/** Instantaneous normalized speed `dx/dp` divided by total travel `D` for `trainDepartProgress`. */
+export function trainDepartSpeedNorm(p) {
+  const u = Math.max(0, Math.min(1, p));
+  if (u <= DEPART_KNEE_P) {
+    return (DEPART_KNEE_RATIO * (u / DEPART_KNEE_P)) / DEPART_TOTAL_AREA;
+  }
+  const span = 1 - DEPART_KNEE_P;
+  return (DEPART_KNEE_RATIO + (1 - DEPART_KNEE_RATIO) * ((u - DEPART_KNEE_P) / span)) / DEPART_TOTAL_AREA;
 }
 
 export function createStationRunController() {
   let active = false;
   let phaseIndex = 0;
   let elapsed = 0;
-  let approachM = 146;
-  let departM = 125;
+  let approachM = 200;
+  let departM = 200;
   let doorPhase = 0;
   let trainX = 0;
   let speedKmh = 0;
   let delayedEmitted = false;
 
-  function start(travel = 146) {
+  function start(travel = 200) {
     if (travel && typeof travel === 'object') {
-      approachM = Math.max(20, Math.min(180, Number(travel.approachM) || 146));
-      departM = Math.max(20, Math.min(180, Number(travel.departM) || 125));
+      approachM = Math.max(20, Math.min(240, Number(travel.approachM) || 200));
+      departM = Math.max(20, Math.min(240, Number(travel.departM) || 200));
     } else {
-      const m = Math.max(20, Math.min(180, Number(travel) || 146));
+      const m = Math.max(20, Math.min(240, Number(travel) || 200));
       approachM = m;
-      departM = Math.min(180, Math.round(m * (125 / 146)));
+      departM = m;
     }
     active = true;
     phaseIndex = 0;
@@ -320,9 +371,9 @@ export function createStationRunController() {
       speedKmh = 0;
       doorPhase = 1 - p;
     } else if (cur.id === 'departing') {
-      // Pure constant acceleration from standstill (`x = 0.5 * a * t^2`, `v = a * t`)
-      trainX = departM * p * p;
-      speedKmh = ((2 * departM * p) / cur.duration) * 3.6;
+      // VVVF torque-to-power launch: punchy initial pull off the platform, then smooth climb to exit speed
+      trainX = departM * trainDepartProgress(p);
+      speedKmh = (departM / cur.duration) * trainDepartSpeedNorm(p) * 3.6;
       doorPhase = 0;
     }
 

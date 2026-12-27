@@ -8,7 +8,7 @@ import {
   TRAIN_SEQUENCE_CUE_IDS,
   trainRunState,
 } from '../src/sound-preview/trainSequence.js';
-import { STATION_RUN_PHASES } from '../src/trains/sound-events.js';
+import { STATION_RUN_PHASES, trainDepartProgress } from '../src/trains/sound-events.js';
 
 test('trainRunState matches the full trains.html station-stop sequence and loops with a silent gap', () => {
   assert.equal(TRAIN_CYCLE_DURATION_S, 64);
@@ -43,10 +43,10 @@ test('trainRunState matches the full trains.html station-stop sequence and loops
   assert.ok(trainRunState(28.3, true).doorPhase > 0.4 && trainRunState(28.3, true).doorPhase < 0.6);
   assert.equal(trainRunState(30.8, true).doorPhase, 0);
 
-  // Departure accelerates quadratically out to +travelM (departing is 31.8..46.8s -> midpoint 39.3s)
+  // Departure accelerates via VVVF launch curve out to +travelM (departing is 31.8..46.8s -> midpoint 39.3s)
   const midDep = trainRunState(39.3, true); // 7.5s into 15s departing -> p = 0.5
   assert.equal(midDep.phase, 'departing');
-  assert.ok(Math.abs(midDep.x - TRAIN_RUN_TRAVEL_M * 0.25) < 1e-6);
+  assert.ok(Math.abs(midDep.x - TRAIN_RUN_TRAVEL_M * trainDepartProgress(0.5)) < 1e-6);
 
   const gap = trainRunState(TRAIN_RUN_DURATION_S + 0.5, true);
   assert.equal(gap.phase, 'Between trains');

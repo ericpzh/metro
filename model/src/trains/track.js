@@ -22,8 +22,8 @@ export const RAIL_CENTER_Z = TRACK_GAUGE / 2 + RAIL_HEAD_WIDTH / 2; // 0.7535 m
 export const RAIL_TOP_Y = -0.6700;
 export const RAIL_HEIGHT = 0.172;
 export const RAIL_BASE_Y = RAIL_TOP_Y - RAIL_HEIGHT; // -0.842 m
-/** Long open-track bed so 15 s Zoo-speed arrival (~65 km/h) & 60 km/h departure fit even a 3-car Type A consist cleanly. */
-export const STUDIO_TRACK_LENGTH = 440;
+/** Long open-track bed so 15 s fast-entry (~83 km/h) braking & VVVF launch (~77 km/h) fit even a 3-car Type A consist cleanly. */
+export const STUDIO_TRACK_LENGTH = 520;
 /** Station platform deck stays centered at x = 0 (frames a 3-car Type A consist cleanly). */
 export const STUDIO_PLATFORM_LENGTH = 84;
 const PAD_THICKNESS = 0.010;

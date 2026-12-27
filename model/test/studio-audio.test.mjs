@@ -100,11 +100,11 @@ test('Train station stop runs all 8 synced phases (alarm starts before close and
   const seenCues = [];
   let departHoldSteps = 0;
 
-  const first = run.start({ approachM: 146, departM: 125 });
+  const first = run.start({ approachM: 200, departM: 200 });
   assert.equal(first.active, true);
   assert.equal(first.phase, 'arriving');
-  assert.equal(first.trainX, -146);
-  assert.ok(first.speedKmh >= 63 && first.speedKmh <= 66, `expected ~64.7 km/h Zoo entry speed, got ${first.speedKmh}`);
+  assert.equal(first.trainX, -200);
+  assert.ok(first.speedKmh >= 81 && first.speedKmh <= 84, `expected ~82.5 km/h fast entry speed, got ${first.speedKmh}`);
   assert.ok(first.bedScale > 0 && first.bedScale < 1.0, 'arriving keeps base bed moderate underneath motor room tone');
   seenPhases.push(first.phase);
   seenCues.push(...first.events.map(e => e.id));
@@ -133,7 +133,7 @@ test('Train station stop runs all 8 synced phases (alarm starts before close and
     seenCues.push(...last.events.map(e => e.id));
   }
 
-  assert.ok(departMaxSpeed >= 58 && departMaxSpeed <= 61, `expected ~60 km/h exit speed under constant acceleration, got ${departMaxSpeed}`);
+  assert.ok(departMaxSpeed >= 74 && departMaxSpeed <= 78, `expected ~76.8 km/h VVVF exit speed, got ${departMaxSpeed}`);
   assert.ok(minDryBed >= 1.4, `dry/gap phases must keep a steady boosted base bed without dipping (saw ${minDryBed})`);
   assert.ok(departHoldSteps >= 19, `Expected ~2s depart-hold wait, saw ${departHoldSteps} x 0.1s steps`);
   assert.equal(last.active, false);

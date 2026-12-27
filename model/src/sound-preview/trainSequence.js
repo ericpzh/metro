@@ -1,4 +1,4 @@
-import { createStationRunController, STATION_RUN_PHASES, trainApproachRemaining } from '../trains/sound-events.js';
+import { createStationRunController, STATION_RUN_PHASES, trainApproachRemaining, trainDepartProgress } from '../trains/sound-events.js';
 
 export const TRAIN_RUN_TRAVEL_M = 105;
 export const TRAIN_RUN_DURATION_S = STATION_RUN_PHASES.reduce((sum, p) => sum + p.duration, 0);
@@ -60,7 +60,7 @@ export function trainRunState(seconds, moving = true, travelM = TRAIN_RUN_TRAVEL
       } else if (phase.id === 'closing') {
         doorPhase = 1 - p;
       } else if (phase.id === 'departing') {
-        x = travelM * p * p;
+        x = travelM * trainDepartProgress(p);
         gain = Math.min(1, (phase.duration - rem) / 1.0);
       }
       return {

@@ -52,8 +52,8 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   (`Types A/B/C/D/L` × 6 parts + `pantograph` + 4 city marks): always displays the High-detail Blender model
   (local staging GLB when available in dev, else promoted Blender GLB from `train-unity-models/`,
   with no LOD tier switcher, source switcher, side-by-side comparison viewport, or floating `正式版`/`STAGING` badge);
-  defaults to live 3-Car Consist (`consist`, `overview` camera) on a `440 m` open track (`±220 m`, `84 m` platform,
-  fog `175–360 m`, `far = 800`) with Single Module toggle (`Catenary` / `Third Rail`),
+  defaults to live 3-Car Consist (`consist`, `overview` camera) on a `520 m` open track (`±260 m`, `84 m` platform,
+  fog `210–440 m`, `far = 900`) with Single Module toggle (`Catenary` / `Third Rail`),
   static `zh-CN` markup synced to `model/src/i18n/messages.js` and `min-height` reserved on `.swatches` to prevent
   initial refresh flash/layout shift, shared `studio-audio.js` floating dock + `src/trains/sound-events.js`
   (`createDoorCycleController`, `createStationRunController`, `STATION_RUN_PHASES`, `resolveRunCuesAt`), 12-city style toggle
@@ -64,8 +64,8 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   default-off **Door sound** `#chk-door-sound`, disabled while `Station run` is active or paused), bottom
   **Station run** (`进出站演示`) timeline bar (`#run-playback-bar`: play/pause/resume, reset, `46.8 s` scrubber,
   live `km/h` speed readout, and 8 clickable proportional phase segments with constant-floor `station-base-noise`
-  bed crossfade, Zoo-matched `146 m` / `64.7 km/h` `trainApproachRemaining` braking & `125 m` / `60.0 km/h`
-  constant-acceleration departure, and `4.8 s` continuous looped closing alarm starting `1.8 s` before close and
+  bed crossfade, 3-stage `200 m` / `82.5 km/h` fast-entry + `-1.96 m/s²` mid-phase `trainApproachRemaining` braking
+  & 2-stage `200 m` / `76.8 km/h` VVVF `trainDepartProgress` launch, and `4.8 s` continuous looped closing alarm starting `1.8 s` before close and
   ending on the `door-close-movement` slam), `logarithmicDepthBuffer: true` + `RoomEnvironment` IBL,
   single-row (`width: max-content`) 11-button inspection camera dock
   (`Cab`, `Overview`, `Side`, `Crew Door`, `Driver Cab`, `Doorway`, `Interior`,
@@ -212,7 +212,7 @@ the game separately with `node --test game/test/passenger-*.test.mjs game/test/s
   `station-broadcast`, `door-closing-warning` looped across `4.8 s`, `door-close-movement`,
   `train-speed-up`) through a shared spatial train bus with live per-cue tuning, timed-loop support
   (`loop`/`loopStart`/`loopEnd` + `maxDuration` in `audio.js` & `studio-audio.js`), and an SVG train
-  marker featuring `trainApproachRemaining` braking, constant-acceleration departure, and a
+  marker featuring 3-stage `trainApproachRemaining` braking, 2-stage VVVF `trainDepartProgress` departure, and a
   `doorPhase`-scaled door-open ring. Includes `4` camera scenarios,
   `1×`/`4×`/`16×`/`64×` tactics (`natural`, `cap2`, `rate`, `skip`, `mute`) with soloing, and imports
   `ambientTactic` and `AmbientVoice` directly from `game/src/app/ambientPlayback.ts` so defaults match

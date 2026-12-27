@@ -280,12 +280,12 @@ function stopTrainAnimations({ resetOffset = true } = {}) {
 function getRunTravel() {
   const halfLen = Math.max(4, (primaryVp.currentBounds.max.x - primaryVp.currentBounds.min.x) * 0.5);
   const maxTravel = Math.max(80, STUDIO_TRACK_LENGTH * 0.5 - halfLen - 12);
-  // Match Zoo demo station kinematics:
-  //   - 146 m approach over 15 s -> 64.7 km/h entry, 1.09 m/s^2 service braking to low creep then crisp stop
-  //   - 125 m depart over 15 s -> 1.11 m/s^2 constant acceleration reaching 60.0 km/h exit speed
+  // Fast-entry + strong mid-phase braking & VVVF punchy departure tuned for a 3-car consist:
+  //   - 200 m approach over 15 s -> ~82.5 km/h fast entry, -1.96 m/s^2 mid-platform braking to 7.4 km/h creep then crisp stop
+  //   - 200 m depart over 15 s -> 2.21 m/s^2 VVVF launch to ~54 km/h past platform, climbing smoothly to ~76.8 km/h exit
   return {
-    approachM: Math.min(146, maxTravel),
-    departM: Math.min(125, maxTravel),
+    approachM: Math.min(200, maxTravel),
+    departM: Math.min(200, maxTravel),
   };
 }
 
