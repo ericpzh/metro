@@ -1,5 +1,6 @@
-import { MathUtils, Matrix3, Quaternion, Vector3 } from 'three';
+import { MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { blend, Surface } from './contact-surface.js';
+import { ElbowBender } from './elbow-smooth.js';
 
 const { smoothstep, lerp } = MathUtils;
 
@@ -41,7 +42,7 @@ export class SeatedGarment {
     this.lower = [];
     this.delta = new Vector3();
     this.inverse = new Matrix3();
-    this.lap = new Surface(0.009 * g.scale, -0.16 * g.scale, 90, 0.14);
+    this.lap = new Surface(0.009 * g.scale, -0.16 * g.scale, 90, 0.20);
     const { position, skinIndex } = g.source.attributes;
     for (let i = 0; i < position.count; i++) {
       const b = skinIndex.getX(i);
@@ -64,6 +65,7 @@ export class SeatedGarment {
       }
     }
     this.closed = this.hasMorph || centerFront >= 4;
+    this.elbowBender = new ElbowBender(g.source, g.skeleton, g.scale);
     this.buildConstraints();
   }
 
@@ -74,10 +76,21 @@ export class SeatedGarment {
   //    lengths, so the atlas neither smears (stretch) nor crushes to paper.
   // Edges to vertices outside the corrected set anchor the boundary.
   buildConstraints() {
-    const { source, scale: s } = this.g;
+    const { source, scale: s, skeleton } = this.g;
     const position = source.attributes.position;
+    // Knees are not retargeted, but skinning stretches their front by up to
+    // 1.7x when seated. They join the relaxation so the band is shared.
+    const knee = new Matrix4().copy(skeleton.boneInverses[6]).invert().elements[13];
+    const { skinIndex } = source.attributes;
+    this.extra = [];
+    for (let i = 0; i < position.count; i++) {
+      const b = skinIndex.getX(i), y = position.getY(i);
+      if ((b === 6 || b === 9) && y > knee - 0.10 * s && y < knee + 0.14 * s) this.extra.push(i);
+    }
+    const free = [...this.lower, ...this.extra];
+    this.movable = free.length;
     const slot = new Int32Array(position.count).fill(-1);
-    this.lower.forEach((i, k) => { slot[i] = k; });
+    free.forEach((i, k) => { slot[i] = k; });
     const anchors = new Map(), pairs = new Map();
     const idx = source.index.array;
     for (let t = 0; t < idx.length; t += 3) {
@@ -86,13 +99,13 @@ export class SeatedGarment {
         if (slot[i] < 0 && slot[j] < 0) continue;
         const key = i < j ? i * position.count + j : j * position.count + i;
         if (pairs.has(key)) continue;
-        for (const v of [i, j]) if (slot[v] < 0 && !anchors.has(v)) anchors.set(v, this.lower.length + anchors.size);
+        for (const v of [i, j]) if (slot[v] < 0 && !anchors.has(v)) anchors.set(v, free.length + anchors.size);
         pairs.set(key, [i, j]);
       }
     }
     // Welds by bind position, among corrected vertices only.
     const welds = new Map();
-    for (const i of this.lower) {
+    for (const i of free) {
       const key = [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(x * 1e5)).join();
       const group = welds.get(key);
       if (!group) welds.set(key, [i]);
@@ -114,7 +127,7 @@ export class SeatedGarment {
       this.edgeBind[e] = weld === 0 ? -1 : Math.hypot(position.getX(i) - position.getX(j),
         position.getY(i) - position.getY(j), position.getZ(i) - position.getZ(j));
     });
-    const n = this.lower.length + this.anchors.length;
+    const n = free.length + this.anchors.length;
     this.skinned = new Float32Array(3 * n);
     this.target = new Float32Array(3 * n);
     this.support = new Float32Array(this.lower.length);
@@ -123,7 +136,7 @@ export class SeatedGarment {
     // Panel targets wrap the lap on purpose. Under a closed skirt the legs
     // and shorts must keep their skinned layering, so they stay put too.
     const under = this.closed && this.panels.size > 0;
-    this.fixed = Uint8Array.from(this.lower, i => this.panels.has(i) || under ? 1 : 0);
+    this.fixed = Uint8Array.from(free, i => this.panels.has(i) || under ? 1 : 0);
     this.minStep = 0.0002 * s;
     // Open fronts are fitted after the cloth beneath them: visit the other
     // corrected vertices first, then the panels against their envelope.
@@ -131,7 +144,6 @@ export class SeatedGarment {
       Number(this.panels.has(this.lower[a])) - Number(this.panels.has(this.lower[b])));
     this.firstPanel = this.order.findIndex(k => this.panels.has(this.lower[k]));
     this.knees = [];
-    const { skinIndex } = source.attributes;
     for (let i = 0; i < position.count; i++) {
       const b = skinIndex.getX(i);
       if ((b === 6 || b === 9) && position.getY(i) > this.g.hip - 0.5 * s) this.knees.push(i);
@@ -143,15 +155,16 @@ export class SeatedGarment {
   // Gauss-Seidel strain limiting. Only edges outside their band move, so
   // intended folds and the lap wrap survive while extreme strain is undone.
   relax(iterations = 10) {
-    const { edgeA, edgeB, edgeBind, skinned: P, target: T, lower } = this;
-    const movable = lower.length;
+    const { edgeA, edgeB, edgeBind, skinned: P, target: T, movable } = this;
     const lo = new Float32Array(edgeA.length), hi = new Float32Array(edgeA.length);
+    const cap = 1.3;
     for (let e = 0; e < edgeA.length; e++) {
       if (edgeBind[e] < 0) continue;
       const a = 3 * edgeA[e], b = 3 * edgeB[e];
       const skin = Math.hypot(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]);
       lo[e] = Math.min(0.72 * edgeBind[e], 0.9 * skin);
-      hi[e] = Math.max(1.3 * edgeBind[e], 1.12 * skin);
+      // Skinning stretch beyond the cap is spread over neighbouring rings.
+      hi[e] = Math.max(1.3 * edgeBind[e], Math.min(1.12 * skin, cap * edgeBind[e]));
     }
     for (let pass = 0; pass < iterations; pass++) {
       let moved = 0;
@@ -212,6 +225,7 @@ export class SeatedGarment {
   }
 
   fit(mesh, clip, contact, bagSide) {
+    this.bendAmount = 0;
     const { g, panels, closed, hasMorph, delta, inverse } = this;
     const { skeleton, matrices, frame, scale: s, point: p, hip, source, skin } = g;
     const { bones, boneInverses } = skeleton;
@@ -260,6 +274,11 @@ export class SeatedGarment {
     lap.data.fill(0);
     for (let k = 0; k < this.anchors.length; k++) {
       mesh.getVertexPosition(this.anchors[k], p);
+      const o = 3 * (this.movable + k);
+      P[o] = T[o] = p.x; P[o + 1] = T[o + 1] = p.y; P[o + 2] = T[o + 2] = p.z;
+    }
+    for (let k = 0; k < this.extra.length; k++) {
+      mesh.getVertexPosition(this.extra[k], p);
       const o = 3 * (lower.length + k);
       P[o] = T[o] = p.x; P[o + 1] = T[o + 1] = p.y; P[o + 2] = T[o + 2] = p.z;
     }
@@ -371,106 +390,110 @@ export class SeatedGarment {
       }
       correct(i, X - P[3 * k], Y - P[3 * k + 1], Z - P[3 * k + 2]);
     }
-    // Ease the underside of a loose sleeve onto the lap without rotating
-    // the wrist away from its authored contact or disturbing bag IK.
+    for (let k = lower.length; k < this.movable; k++) {
+      correct(this.extra[k - lower.length], T[3 * k] - P[3 * k], T[3 * k + 1] - P[3 * k + 1], T[3 * k + 2] - P[3 * k + 2]);
+    }
+    // Raise free seated arms cleanly with bone rotations so sleeve, cuff,
+    // wrist and hand always stay locked to the skeleton (never lifting
+    // sleeve vertices off their own bone or flattening the wrist).
     if (bend > 1.28) {
       lap.spread();
-      // Raise the whole relaxed hand about the elbow. Testing only cuff
-      // vertices leaves curled fingertips and thumbs below the fabric.
+      const amount = smoothstep(bend, 1.28, 1.48);
       for (const [index, hand] of g.hands.entries()) {
         const side = index ? -1 : 1;
         if (contact?.side === side || bagSide === side) continue;
+        const upper = bones[index ? 15 : 11];
         const fore = bones[index ? 16 : 12];
-        const elbow = new Vector3().setFromMatrixPosition(fore.matrixWorld).applyMatrix4(frame);
-        const parent = new Quaternion().setFromRotationMatrix(frame.clone().multiply(fore.parent.matrixWorld)).invert();
-        const lift = new Vector3(-1, 0, 0).applyQuaternion(parent);
-        const open = new Vector3(0, side, 0).applyQuaternion(parent);
-        const amount = smoothstep(bend, 1.28, 1.48);
+        const sleeve = g.arms[index].filter(i => source.attributes.skinIndex.getX(i) === (index ? 16 : 12));
+        const shoulder = new Vector3().setFromMatrixPosition(upper.matrixWorld).applyMatrix4(frame);
+        const uParent = new Quaternion().setFromRotationMatrix(frame.clone().multiply(upper.parent.matrixWorld)).invert();
+        const uOut = new Vector3(0, 0, side).applyQuaternion(uParent);
+        const uLift = new Vector3(-1, 0, 0).applyQuaternion(uParent);
+
+        // Spread hands slightly off the center line if needed.
+        const elbow0 = new Vector3().setFromMatrixPosition(fore.matrixWorld).applyMatrix4(frame);
+        const fParent0 = new Quaternion().setFromRotationMatrix(frame.clone().multiply(fore.parent.matrixWorld)).invert();
+        const open = new Vector3(0, side, 0).applyQuaternion(fParent0);
         let spread = 0;
         for (const i of hand) {
           mesh.getVertexPosition(i, p);
-          spread = Math.max(spread, (0.012 * s - side * (p.x - origin.x)) / Math.max(0.10 * s, p.z - elbow.z));
+          spread = Math.max(spread, (0.012 * s - side * (p.x - origin.x)) / Math.max(0.10 * s, p.z - elbow0.z));
         }
-        fore.quaternion.premultiply(new Quaternion().setFromAxisAngle(open, amount * Math.min(spread, 0.25)));
-        fore.updateMatrixWorld(true);
-        // Forearm sleeve cloth over the thighs rides with the bone, so it
-        // joins the clearance test, but never lifts the hand more than
-        // 2 cm off the lap. Slices below take up the remainder rigidly.
-        const sleeve = g.arms[index].filter(i => source.attributes.skinIndex.getX(i) === (index ? 16 : 12));
+        if (spread > 0) {
+          fore.quaternion.premultiply(new Quaternion().setFromAxisAngle(open, amount * Math.min(spread, 0.25)));
+          fore.updateMatrixWorld(true);
+        }
+
+        // First clear the proximal forearm sleeve if it dips into the lap/coat
+        // right near the elbow (where rotating the forearm alone has little
+        // lever arm). Use a small forward/up pitch on the upper arm plus gentle
+        // abduction compensated by inward forearm yaw so the hand stays
+        // naturally over the thigh instead of sticking out to the side.
         for (let pass = 0; pass < 2; pass++) {
-          let angle = 0, cloth = 0, hover = Infinity, reach = 0.10 * s;
+          const elbow = new Vector3().setFromMatrixPosition(fore.matrixWorld).applyMatrix4(frame);
+          let proxGap = 0;
+          for (const i of sleeve) {
+            mesh.getVertexPosition(i, p);
+            if (p.y < thighY - 0.024 * s || p.z - elbow.z > 0.12 * s) continue;
+            const height = lap.at(p.x - origin.x, p.z - origin.z);
+            if (!height) continue;
+            proxGap = Math.max(proxGap, thighY + height + 0.010 * s - p.y);
+          }
+          if (proxGap <= 0.001 * s) break;
+          const upperLen = Math.max(0.15 * s, shoulder.distanceTo(elbow));
+          const pitch = amount * Math.min(0.24, proxGap / (upperLen * 0.55));
+          const abduct = amount * Math.min(0.13, proxGap / (upperLen * 1.0));
+          upper.quaternion.premultiply(new Quaternion().setFromAxisAngle(uOut, abduct));
+          upper.quaternion.premultiply(new Quaternion().setFromAxisAngle(uLift, pitch));
+          upper.updateMatrixWorld(true);
+          const fParent = new Quaternion().setFromRotationMatrix(frame.clone().multiply(fore.parent.matrixWorld)).invert();
+          const fDown = new Vector3(1, 0, 0).applyQuaternion(fParent);
+          const fIn = new Vector3(0, -side, 0).applyQuaternion(fParent);
+          fore.quaternion.premultiply(new Quaternion().setFromAxisAngle(fDown, pitch * 0.65));
+          fore.quaternion.premultiply(new Quaternion().setFromAxisAngle(fIn, abduct * 0.85));
+          fore.updateMatrixWorld(true);
+        }
+
+        // Now raise the forearm about the elbow so both the distal sleeve
+        // and the entire hand (including curled fingertips/thumbs) clear the lap.
+        const elbow = new Vector3().setFromMatrixPosition(fore.matrixWorld).applyMatrix4(frame);
+        const fParent = new Quaternion().setFromRotationMatrix(frame.clone().multiply(fore.parent.matrixWorld)).invert();
+        const lift = new Vector3(-1, 0, 0).applyQuaternion(fParent);
+        for (let pass = 0; pass < 3; pass++) {
+          let angle = 0;
           for (const i of hand) {
             mesh.getVertexPosition(i, p);
             const height = lap.at(p.x - origin.x, p.z - origin.z);
             if (!height) continue;
             const gap = thighY + height + 0.010 * s - p.y;
-            const arm = Math.max(0.10 * s, p.z - elbow.z);
-            angle = Math.max(angle, gap / arm);
-            hover = Math.min(hover, -gap);
-            reach = Math.max(reach, arm);
+            angle = Math.max(angle, gap / Math.max(0.10 * s, p.z - elbow.z));
           }
           for (const i of sleeve) {
             mesh.getVertexPosition(i, p);
-            if (p.y < thighY - 0.024 * s || p.z - origin.z < 0.09 * s) continue;
+            if (p.y < thighY - 0.024 * s) continue;
             const height = lap.at(p.x - origin.x, p.z - origin.z);
             if (!height) continue;
-            cloth = Math.max(cloth, (thighY + height + 0.010 * s - p.y) / Math.max(0.10 * s, p.z - elbow.z));
+            const gap = thighY + height + 0.011 * s - p.y;
+            angle = Math.max(angle, gap / Math.max(0.08 * s, p.z - elbow.z));
           }
-          if (hover < Infinity) cloth = Math.min(cloth, Math.max(0, 0.02 * s - Math.max(0, hover)) / reach);
-          angle = Math.max(angle, cloth);
-          if (!angle) break;
+          if (angle <= 0) break;
           fore.quaternion.premultiply(new Quaternion().setFromAxisAngle(lift, amount * Math.min(angle, 0.28)));
           fore.updateMatrixWorld(true);
         }
-        for (const k of [index ? 16 : 12, index ? 17 : 13]) {
+        for (const k of [index ? 15 : 11, index ? 16 : 12, index ? 17 : 13]) {
           matrices[k].multiplyMatrices(frame, bones[k].matrixWorld).multiply(boneInverses[k]);
         }
       }
-      // Lift whole sleeve sections rather than single vertices. Raising only
-      // the underside of each ring onto the lap flattened cuffs and forearms
-      // into a sheet. A section is a 1 cm slice across the forearm axis and
-      // rises by the largest gap of its ring; the per-vertex lift remains as
-      // a floor only where a slice fades out at the elbow.
-      const amount = smoothstep(bend, 1.28, 1.44);
-      const slice = 0.01 * s, bins = 48;
-      for (const [index, arm] of g.arms.entries()) {
-        const fore = bones[index ? 16 : 12], hand = bones[index ? 17 : 13];
-        const elbow = new Vector3().setFromMatrixPosition(fore.matrixWorld).applyMatrix4(frame);
-        const wrist = new Vector3().setFromMatrixPosition(hand.matrixWorld).applyMatrix4(frame);
-        const dir = wrist.clone().sub(elbow);
-        const reach = dir.length();
-        dir.divideScalar(Math.max(reach, 1e-6));
-        const lift = new Float32Array(bins), bin = new Int16Array(arm.length).fill(-1);
-        const own = new Float32Array(arm.length);
-        arm.forEach((i, k) => {
-          mesh.getVertexPosition(i, p);
-          const height = lap.at(p.x - origin.x, p.z - origin.z);
-          const gap = height ? thighY + height + 0.014 * s - p.y : 0;
-          if (gap > 0) own[k] = gap * smoothstep(p.y - thighY, -0.024 * s, 0.02 * s);
-          // The upper arm hangs across the forearm axis near the elbow.
-          // Only the sleeve tube around the forearm belongs to a slice.
-          if (source.attributes.skinIndex.getX(i) !== (index ? 16 : 12)) return;
-          const along = delta.copy(p).sub(elbow).dot(dir);
-          if (delta.addScaledVector(dir, -along).length() > 0.07 * s) return;
-          const b = Math.floor((along + 0.04 * s) / slice);
-          if (b < 0 || b >= bins) return;
-          bin[k] = b;
-          lift[b] = Math.max(lift[b], own[k]);
-        });
-        // Neighbouring slices share the lift with a gentle slope.
-        for (let b = 1; b < bins; b++) lift[b] = Math.max(lift[b], lift[b - 1] - 0.35 * slice);
-        for (let b = bins - 2; b >= 0; b--) lift[b] = Math.max(lift[b], lift[b + 1] - 0.35 * slice);
-        arm.forEach((i, k) => {
-          let up = own[k];
-          if (bin[k] >= 0) {
-            const along = bin[k] * slice - 0.04 * s;
-            up = Math.max(up, lift[bin[k]] * smoothstep(along, 0, 0.09 * s));
-          }
-          if (up > 0) correct(i, 0, amount * up, 0);
-        });
-      }
     }
     dst.needsUpdate = true;
+    this.bendAmount = bend > 1.28 ? smoothstep(bend, 1.28, 1.44) : 0;
     return true;
+  }
+
+  // Smooth C1 bent-cylinder elbow arc and rotational wrist hinge slerp.
+  // Runs last, after bag and hand IK have settled all arm bones.
+  bendJoints(mesh) {
+    if (!this.bendAmount) return;
+    this.elbowBender.apply(mesh, this.g, this.inverse);
   }
 }

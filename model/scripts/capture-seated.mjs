@@ -21,12 +21,12 @@ const page = await withPage({
 });
 try {
   await waitFor(page.evaluate, 'window.__animePeople?.ready === true', { what: 'studio' });
-  await page.evaluate(`window.__animePeople.setModelSource(${JSON.stringify(source)})`);
+  await page.evaluate(`window.__animePeople.setModelSource?.(${JSON.stringify(source)})`);
   if (process.env.SEATED_EVAL) await page.evaluate(process.env.SEATED_EVAL);
-  for (const [outfitId, body] of cases) {
+  for (const [outfitId, body, bagId = 'none'] of cases) {
     await page.evaluate(`(async () => {
       const s = window.__animePeople;
-      await s.setSpec({ type: 'passenger', body: ${JSON.stringify(body)}, outfitId: ${JSON.stringify(outfitId)}, bagId: 'none' });
+      await s.setSpec({ type: 'passenger', body: ${JSON.stringify(body)}, outfitId: ${JSON.stringify(outfitId)}, bagId: ${JSON.stringify(bagId)} });
       s.selectAction('Sit');
       s.setTime(5);
     })()`);
@@ -36,8 +36,27 @@ try {
       side: [1.7, 0.75, 0.15, 0.0, 0.55, 0.0],
       lap: [0.55, 0.95, 0.75, 0.0, 0.55, 0.05],
       low: [-0.9, 0.45, 0.9, 0.0, 0.5, 0.0],
+      // Close elbow and sleeve views from either side, aimed at the elbow.
+      armL: [0.55, 0.12, -0.45, 12],
+      armR: [-0.55, 0.12, -0.45, 16],
     };
-    for (const [name, [x, y, z, tx, ty, tz]] of Object.entries(views)) {
+    const h = await page.evaluate('window.__animePeople.rig.bodyDef?.baseHeightMetres ?? 1.64');
+    for (const [name, view] of Object.entries(views)) {
+      if (view.length === 4) {
+        const [x, y, z, bone] = view;
+        const k = h / 1.64;
+        await page.evaluate(`(() => {
+          const s = window.__animePeople, e = s.rig.bones[${bone}].getWorldPosition(s.camera.position.clone());
+          s.camera.position.set(e.x + ${x * k}, e.y + ${y * k}, e.z + ${z * k});
+          s.controls.target.copy(e);
+          s.controls.update();
+        })()`);
+        await new Promise(r => setTimeout(r, 300));
+        const shot = await page.send('Page.captureScreenshot', { format: 'png' });
+        writeFileSync(resolve(out, `${outfitId}-${body}${bagId === 'none' ? '' : '-' + bagId}-${name}.png`), Buffer.from(shot.data, 'base64'));
+        continue;
+      }
+      const [x, y, z, tx, ty, tz] = view.map((v, i) => i === 1 || i === 4 ? v * h / 1.64 : v);
       await page.evaluate(`(() => {
         const s = window.__animePeople, b = s.rig.root.position;
         s.camera.position.set(b.x + ${x}, b.y + ${y}, b.z + ${z});
@@ -46,7 +65,7 @@ try {
       })()`);
       await new Promise(r => setTimeout(r, 300));
       const shot = await page.send('Page.captureScreenshot', { format: 'png' });
-      writeFileSync(resolve(out, `${outfitId}-${body}-${name}.png`), Buffer.from(shot.data, 'base64'));
+      writeFileSync(resolve(out, `${outfitId}-${body}${bagId === 'none' ? '' : '-' + bagId}-${name}.png`), Buffer.from(shot.data, 'base64'));
     }
   }
 } finally {

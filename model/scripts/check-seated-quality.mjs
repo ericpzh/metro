@@ -76,7 +76,7 @@ function normalOf(P, i, j, k, out) {
 }
 
 const wanted = process.argv.slice(2).filter(s => !s.startsWith('--'));
-const totals = { variants: 0, tear: 0, stretch: 0, crush: 0, flip: 0, float: 0, panel: 0, lower: 0, arms: 0, skin: 0 };
+const totals = { variants: 0, tear: 0, armDrift: 0, stretch: 0, crush: 0, flip: 0, float: 0, panel: 0, lower: 0, arms: 0, skin: 0, smear: 0 };
 const rows = [];
 for (const v of variants()) {
   if (wanted.length && !wanted.includes(v.id)) continue;
@@ -100,9 +100,33 @@ for (const v of variants()) {
 
   const seat = g.seated;
   const lower = new Set(seat?.lower ?? []);
+  // Trousers, hems and knees: where a smeared pattern shows. Panels fold
+  // (pleats) by design and are judged by stretch/crush instead.
+  const kneeY = rig.bindPositions[0].y + rig.bindPositions[5].y + rig.bindPositions[6].y;
+  const legs = new Set([...lower].filter(i => !seat.panels.has(i)));
+  for (let i = 0; i < count; i++) {
+    const bone = g.source.attributes.skinIndex.getX(i);
+    if ((bone === 6 || bone === 9) && Math.abs(bind[i].y - kneeY) < 0.12 * s) legs.add(i);
+  }
   const arms = new Set([...g.arms.flat(), ...g.hands.flat()]);
   const touched = new Set();
   for (let i = 0; i < count; i++) if (after[i].distanceToSquared(before[i]) > 1e-10) touched.add(i);
+
+  // Pure-forearm sleeve drift: distal forearm/cuff vertices (past the 4.5 cm
+  // elbow bend arc) weighted >98% to a forearm bone must stay locked to the bone.
+  let armDrift = 0;
+  const { skinIndex, skinWeight } = g.source.attributes;
+  g.arms.forEach((arm, idx) => {
+    const fBone = idx ? 16 : 12;
+    const E0 = new Vector3().setFromMatrixPosition(g.skeleton.boneInverses[fBone].clone().invert());
+    const W0 = new Vector3().setFromMatrixPosition(g.skeleton.boneInverses[fBone + 1].clone().invert());
+    const fDir = W0.clone().sub(E0).normalize();
+    for (const i of arm) {
+      if (skinIndex.getX(i) !== fBone || skinWeight.getX(i) <= 0.98) continue;
+      if (bind[i].clone().sub(E0).dot(fDir) < 0.062 * s) continue;
+      if (after[i].distanceTo(before[i]) > 0.001 * s) armDrift++;
+    }
+  });
 
   // Tears: welded seams split by UV keep identical bind positions.
   const welds = new Map();
@@ -130,7 +154,7 @@ for (const v of variants()) {
     pos.setXYZ(i, ...saved2);
   }
   const idx = geo.index.array;
-  let stretch = 0, crush = 0, flip = 0, skin = 0, worstStretch = 1, worstCrush = 1;
+  let stretch = 0, crush = 0, flip = 0, skin = 0, smear = 0, worstStretch = 1, worstCrush = 1;
   const where = { panel: 0, lower: 0, arms: 0 };
   const na = new Vector3(), nb = new Vector3();
   const flipped = (P, i, j, k) => {
@@ -142,7 +166,11 @@ for (const v of variants()) {
     const i = idx[t], j = idx[t + 1], k = idx[t + 2];
     const s0 = singular(bind, before, i, j, k);
     if (!s0) continue;
-    if (lower.has(i) && s0[0] > LIMITS.stretch) skin++;
+    if (legs.has(i) && s0[0] > LIMITS.stretch) skin++;
+    if (legs.has(i)) {
+      const s2 = singular(bind, after, i, j, k);
+      if (s2 && s2[0] > LIMITS.stretch) smear++;
+    }
     if (!touched.has(i) && !touched.has(j) && !touched.has(k)) continue;
     const s1 = singular(bind, after, i, j, k);
     if (!s1) continue;
@@ -182,13 +210,13 @@ for (const v of variants()) {
     }
   }
 
-  const row = { id: v.id, body: v.body, tear, stretch, crush, flip, float, skin,
+  const row = { id: v.id, body: v.body, tear, armDrift, stretch, crush, flip, float, skin, smear,
     worstTearMm: +(worstTear * 1000).toFixed(1), worstStretch: +worstStretch.toFixed(2), worstCrush: +worstCrush.toFixed(2), ...where };
   rows.push(row);
   totals.variants++;
-  for (const key of ['tear', 'stretch', 'crush', 'flip', 'float', 'panel', 'lower', 'arms', 'skin']) totals[key] += row[key];
-  if (verbose || tear) console.log(JSON.stringify(row));
+  for (const key of ['tear', 'armDrift', 'stretch', 'crush', 'flip', 'float', 'panel', 'lower', 'arms', 'skin', 'smear']) totals[key] += row[key];
+  if (verbose || tear || armDrift) console.log(JSON.stringify(row));
 }
 console.log(totals);
 const strict = process.argv.includes('--strict');
-if (totals.tear || (strict && (totals.stretch || totals.crush || totals.float))) process.exitCode = 1;
+if (totals.tear || totals.armDrift || (strict && (totals.stretch || totals.crush || totals.float))) process.exitCode = 1;

@@ -1,18 +1,21 @@
 import { BufferAttribute, DynamicDrawUsage, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { garmentLayers } from './garment-layers.js';
 import { Surface, blend } from './contact-surface.js';
+import { refineElbows } from './elbow-smooth.js';
 import { SeatedGarment } from './seated-garment.js';
 
 // In the hips' bind frame, a posed thigh can displace a patch of cloth
 // without pitching the whole front or lifting the opposite hem.
 export class GarmentContact {
   constructor(source, skeleton, hip, profile) {
+    const s = this.scale = hip / 0.972;
+    this.rawSource = source;
+    source = refineElbows(source, skeleton, s);
     this.source = source;
     this.geometry = source.clone();
     this.geometry.attributes.position.setUsage(DynamicDrawUsage);
     this.skeleton = skeleton;
     this.hip = hip;
-    const s = this.scale = hip / 0.972;
     this.matrices = skeleton.bones.map(() => new Matrix4());
     this.skin = new Matrix4();
     this.frame = new Matrix4();
@@ -86,6 +89,7 @@ export class GarmentContact {
 
   dispose() {
     if (this.owns(this.geometry)) this.geometry.dispose();
+    if (this.source !== this.rawSource) this.source.dispose();
   }
 
   reset() {
@@ -105,6 +109,13 @@ export class GarmentContact {
   sit(mesh, clip, contact, bagSide) {
     this.seated ??= new SeatedGarment(this);
     this.active = this.seated.fit(mesh, clip, contact, bagSide);
+  }
+
+  // After bag and hand IK: keep bent elbows and wrists round.
+  finishSit(mesh) {
+    if (!this.active || !this.seated) return;
+    mesh.updateMatrixWorld(true);
+    this.seated.bendJoints(mesh);
   }
 
   fit(rig, stairs = false) {

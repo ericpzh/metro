@@ -261,6 +261,48 @@ test('posed bag, strap and short coat clear the walking layers and release on se
   }
 });
 
+test('seated sleeves follow forearm bones without floating off the wrist', async () => {
+  const T = await import('three');
+  const rig = new AnimeCharacterRig(fileStore(loadManifest()));
+  const p0 = new T.Vector3(), p1 = new T.Vector3();
+  for (const [body, outfitId, bagId] of [
+    ['woman', 'street-field', 'handbag-right'],
+    ['woman', 'street-field', 'none'],
+    ['woman', 'street-trench', 'none'],
+    ['woman', 'blouse-skirt', 'none'],
+    ['boy', 'street-field', 'handbag-left'],
+  ]) {
+    await rig.applySpec({ type: 'passenger', body, outfitId, bagId, hairColor: 'black' });
+    rig.sampleClip('Sit', 5);
+    rig.root.updateMatrixWorld(true);
+    const mesh = rig.bodyMesh, g = rig.garmentContact;
+    const dst = mesh.geometry.attributes.position, src = g.source.attributes.position;
+    const { skinIndex, skinWeight } = g.source.attributes;
+    const saved = dst.array.slice();
+    const posed = new Map();
+    g.arms.forEach((arm, idx) => {
+      const fBone = idx ? 16 : 12;
+      const E0 = new T.Vector3().setFromMatrixPosition(g.skeleton.boneInverses[fBone].clone().invert());
+      const W0 = new T.Vector3().setFromMatrixPosition(g.skeleton.boneInverses[fBone + 1].clone().invert());
+      const fDir = W0.clone().sub(E0).normalize();
+      for (const i of arm) {
+        if (skinIndex.getX(i) !== fBone || skinWeight.getX(i) <= 0.98) continue;
+        if (p1.fromBufferAttribute(src, i).sub(E0).dot(fDir) < 0.062 * g.scale) continue;
+        posed.set(i, mesh.getVertexPosition(i, new T.Vector3()));
+      }
+    });
+    assert.ok(posed.size > 50, `${body}/${outfitId} should have forearm sleeve vertices`);
+    dst.array.set(src.array);
+    let maxDrift = 0;
+    for (const [i, after] of posed) {
+      mesh.getVertexPosition(i, p0);
+      maxDrift = Math.max(maxDrift, after.distanceTo(p0));
+    }
+    dst.array.set(saved);
+    assert.ok(maxDrift < 0.001, `${body}/${outfitId}/${bagId} forearm sleeve drifted ${(maxDrift * 1000).toFixed(1)} mm off bone`);
+  }
+});
+
 test('seated palms and fingers clear the final morphed skirt', async () => {
   const rig = new AnimeCharacterRig(fileStore(loadManifest()));
   for (const body of ['girl', 'woman']) {
