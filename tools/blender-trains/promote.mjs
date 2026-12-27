@@ -31,7 +31,7 @@ export function promoteParts(partSlugs = null, options = {}) {
         if (!p) throw new Error(`Unknown train part: ${q}`);
         return p;
       })
-    : allParts.filter(p => existsSync(join(STAGING_ROOT, 'high', p.file)));
+    : allParts.filter(p => p.kind !== 'mark' && existsSync(join(STAGING_ROOT, 'high', p.file)));
 
   if (targets.length === 0) {
     throw new Error('No staged Blender train GLBs found under .preview/blender-trains/high/. Run export first.');

@@ -37,6 +37,10 @@ export function passengerAssets(): Plugin {
       }
       const animeCrowdDir = fileURLToPath(new URL('../public/anime-crowd', import.meta.url))
       checkPublicDir(animeCrowdDir, msg => this.error(msg), 'anime-crowd')
+      const trainsDir = fileURLToPath(new URL('../public/trains', import.meta.url))
+      checkPublicDir(trainsDir, msg => this.error(msg), 'trains')
+      const dracoDir = fileURLToPath(new URL('../public/draco', import.meta.url))
+      checkPublicDir(dracoDir, msg => this.error(msg), 'draco')
     },
   }
 }

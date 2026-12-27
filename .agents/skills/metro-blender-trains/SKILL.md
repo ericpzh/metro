@@ -37,7 +37,8 @@ All commands run from the repo root, auto-detect Blender 5.3 (`C:\Program Files\
 | `npm run blender:trains:inspect -- <slug-or-blend>` | Headless JSON audit of collections, triangle counts, world bounds, door leaf counts (`DoorsPlus`/`DoorsMinus`), material slots, and contract warnings. |
 | `npm run blender:trains:export -- (<slug> \| --stock A \| --formations \| --all) [--tiers high,balanced,low] [--render] [--jobs 4]` | Export `High`/`Balanced`/`Low` `.glb`s with auto-generated `OpenPlus`/`OpenMinus` door clips, run Khronos `gltf-validator` (`0` errors / `0` warnings), optionally render Eevee studio views, and update `.preview/blender-trains/index.html`. |
 | `npm run blender:trains:render -- (<slug> \| --stock A \| --all) [--jobs 4]` | Export + render multi-angle Eevee 5.3 previews (`three-quarter`, `side`, `cab-front`, `doorway`) into `.preview/blender-trains/renders/<slug>/`. |
-| `npm run blender:trains:promote -- [<slug>...] [--stock A] [--dry-run]` | Promote validated Blender GLBs to Unity (`Generated/Models/` + `.preview/unity/model-tiers/{balanced,low}/`) and register them in `unity/asset-recipes/blender-trains-promoted.json`. |
+| `npm run blender:trains:promote -- [<slug>...] [--stock A] [--dry-run]` | Promote validated Blender formation GLBs to Unity (`Generated/Models/` + `.preview/unity/model-tiers/{balanced,low}/`) and register them in `unity/asset-recipes/blender-trains-promoted.json`. |
+| `npm run blender:trains:sync-web -- [--stock A] [--tiers high,balanced,low] [--jobs 4]` | Export Z-up, material-merged, Draco-compressed 3-tier GLBs (`high`/`balanced`/`low`) into `game/public/trains/` and copy Three.js's local Draco WASM decoder into `game/public/draco/` for `game/src/render/blenderTrains.ts`. |
 | `npm run blender:trains:exec -- <slug-or-blend> (--script <py> \| --expr "<py>") [--save]` | Run headless `bpy` modeling, UV, bevel, or cleanup scripts directly against a train `.blend` in Blender 5.3. |
 
 ## Technical Contracts (Must Preserve)
@@ -46,7 +47,8 @@ Every Unity formation (`50` formations + `@zoo`), `TrainDoorRig.cs`, `TrainLiver
 
 1. **Coordinate System & Root Hierarchy:**
    - **Inside Blender `.blend`:** Pure upright **Z-up** in metres (`+X` = toward leading cab nose, `+Y` = `+` door bank / platform side, `+Z` = up, track-top origin `Z = 0`).
-   - **On Export (`export_part.py`):** Objects are wrapped under `<PartId>` → `<PartId>Part` (e.g., `TrainACabLead` → `TrainACabLeadPart`) and exported with `export_yup=True`, which maps `(x, y, z)_blender -> (x, z, -y)_gltf` — identical to `export-formations.mjs` and `glTFast`'s deterministic prefab fileIDs.
+   - **On Export (`export_part.py`):** Objects are wrapped under `<PartId>` → `<PartId>Part` (e.g., `TrainACabLead` → `TrainACabLeadPart`) inside `scene.name = "AuxScene"` with `root.rotation_euler.x = -math.pi / 2` and `export_yup=False` across **all** formation parts (cars, roofs, gangways, and pantograph), preserving exact `glTFast` sub-asset fileIDs in Unity's `Formation*.prefab` assets.
+- **On Web Sync (`export_web_part.py` / `sync-web.mjs`):** Exports all 31 formation parts across `High`/`Balanced`/`Low` directly in Z-up (`export_yup=False`), merges static non-door meshes by material slot (`~1,245 → ~50` meshes), keeps `Train*DoorNN` leaves independent with `metro_*` glTF extras (`export_extras=True`), and applies Draco mesh compression (`~14.3 / 12.9 / 9.4 MiB` per tier across all 5 stocks) under `game/public/trains/`. `game/src/render/blenderTrains.ts` loads the active tier lazily in browsers (falling back to procedural `TrainModel` in headless Node tests), binds shared `ModelMaterials` / `trainCabinRefitFor` / per-consist `lineLivery` & `chongqingTrainMark` materials without flipping UV.y, and hot-swaps any placeholder consists once ready.
    - **Never rename** the scene custom properties (`metro_train_id`, `metro_train_slug`, `metro_train_kind`, `metro_train_stock`, `metro_train_lamp`, `metro_train_file`).
 2. **Dimensional Hardpoints (`game/src/sim/stock.ts` & `TrainConsist.cs`):**
    - `CABIN_FLOOR_Z = 0.62 m` (riders stand here; aligns flush with platform `+1.0 m` at `TRAIN_ORIGIN_Z = 0.38 m`).
@@ -129,16 +131,20 @@ npm run blender:trains:export -- train-a-cab-lead --render
 # Open .preview/blender-trains/index.html to inspect renders & tri budgets
 
 # 3. Promote validated GLBs into Unity (preserves .glb.meta GUIDs & registers in blender-trains-promoted.json)
-npm run blender:trains:promote -- train-a-cab-lead
+npm run blender:trains:promote
 
 # 4. Rebuild Unity independent 3-tier train prefabs (High/Balanced/Low)
 # Option A (live Unity Editor running):
 ./unity/scripts/metro-editor.ps1 command metro build_model_tiers --only "Formation*"
 # Option B (isolated batch build):
-./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest .preview/unity/model-tiers
+powershell -NoProfile -ExecutionPolicy Bypass -File unity/scripts/metro-unity.ps1 build-model-tiers -Manifest .preview/blender-trains -Only "Formation*"
 
-# 5. Verify Unity EditMode train contracts (door alignment, livery, lamps, rail parity)
-./unity/scripts/metro-editor.ps1 test editmode --filter "StationTrain"
+# 5. Export Web Z-up Draco GLBs into game/public/trains/ + game/public/draco/
+npm run blender:trains:sync-web -- --jobs 4
+npm --prefix game run build
+
+# 6. Verify Unity EditMode train & LOD contracts
+powershell -NoProfile -ExecutionPolicy Bypass -File unity/scripts/metro-unity.ps1 test -Mode EditMode -TestFilter "StationModelLodTests|TrainFormationTests|TrainConsistTests|AllTwentyFiveOverheadFormationsCarryPantographsAndAllTwentyFiveThirdRailCarryNone|PromotedFormationsCarryCarsMinusOneGangwaysSpanningCarGap"
 ```
 
 > [!IMPORTANT]

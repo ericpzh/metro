@@ -92,6 +92,7 @@
     "blender:trains:export": "node tools/blender-trains/cli.mjs export",
     "blender:trains:render": "node tools/blender-trains/cli.mjs render",
     "blender:trains:promote": "node tools/blender-trains/cli.mjs promote",
+    "blender:trains:sync-web": "node tools/blender-trains/sync-web.mjs",
     "blender:trains:exec": "node tools/blender-trains/cli.mjs exec"
   },
   "devDependencies": {

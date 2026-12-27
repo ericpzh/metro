@@ -47,6 +47,10 @@ import { ModuleSystem } from './systems/ModuleSystem.ts'
 import { GhostSystem } from './systems/GhostSystem.ts'
 import { LevelSystem } from './systems/LevelSystem.ts'
 import { TrainSystem } from './systems/TrainSystem.ts'
+import {
+  preloadBlenderTrainsForStocks,
+  releaseOtherBlenderTrainTiers,
+} from '../blenderTrains.ts'
 import { LiftSystem } from './systems/LiftSystem.ts'
 import { CrowdSystem } from './systems/CrowdSystem.ts'
 import { GridSystem } from './systems/GridSystem.ts'
@@ -413,8 +417,13 @@ export class SceneRenderer {
       this.requestRender()
     }
     const city = this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city
-    await preloadPassengerAssets(quality, city)
-    if (quality !== 'low') await preloadPassengerAssets('low', city)
+    const lineStocks = new Set((this.ctx.stationData?.lines ?? []).map(line => line.stock))
+    const hasCatenary = (this.ctx.stationData?.lines ?? []).some(line => line.power === 'catenary')
+    await Promise.all([
+      preloadPassengerAssets(quality, city),
+      ...(quality !== 'low' ? [preloadPassengerAssets('low', city)] : []),
+      ...(lineStocks.size > 0 ? [preloadBlenderTrainsForStocks(quality, lineStocks, hasCatenary)] : []),
+    ])
     await new Promise<void>((resolve) => {
       if (this.ctx.disposed) { resolve(); return }
       const previous = this.onNextFrame
@@ -446,6 +455,7 @@ export class SceneRenderer {
     this.ghostSys.clearFencePreview()
     this.modules.unloadModels()
     this.trains.unloadModels()
+    releaseOtherBlenderTrainTiers(quality)
     this.roads.unloadModels()
     this.crowd.switchDetail(quality)
     // 2. Rebuild station modules, trains, crowd and road vehicles at the new tier.
@@ -527,6 +537,7 @@ export class SceneRenderer {
     this.clocks = new ClockSystem(this.ctx)
     this.roads = new RoadTrafficSystem(this.ctx)
     this.trains = new TrainSystem(this.ctx)
+    this.trains.onTrainsUpgraded = () => this.requestRender()
     this.lifts = new LiftSystem(this.ctx)
     this.unsubPassengerAssets = subscribePassengerAssets(() => this.requestRender())
     this.crowd = new CrowdSystem(this.ctx)

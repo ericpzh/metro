@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T22:59:23.024Z",
+  "updatedAt": "2026-12-26T23:36:02.252Z",
   "parts": {
     "train-a-cab-lead": {
       "slug": "train-a-cab-lead",
@@ -11,8 +11,8 @@
       "blend": "blender/trains/type-a/train-a-cab-lead.blend",
       "highSha256": "1e2827582373815b22f0e0c399c619d6489bfc6bd5e9e732bba0928e36ff88e1",
       "balancedSha256": "9353650cdc52720c1758b8adc98c84f97fb6638681ea9e0345a999926114b1cf",
-      "lowSha256": "f2bcd18cd1946929c58eb9c4c184a7ab6d6bd0e65475d2a7b26d976066f5c441",
-      "promotedAt": "2026-12-26T22:59:22.768Z"
+      "lowSha256": "a17a20abed6121ecf8bd5e5ca164f11a44f7be08d4b86f40f2c73c7fd381dfa9",
+      "promotedAt": "2026-12-26T23:36:01.930Z"
     },
     "train-a-cab-trail": {
       "slug": "train-a-cab-trail",
@@ -23,8 +23,8 @@
       "blend": "blender/trains/type-a/train-a-cab-trail.blend",
       "highSha256": "f3c683938f1e6d9e468813a72a76cd0914f947ea81c1a988e5e686692cc690c1",
       "balancedSha256": "352bf93b338aeb5022663fee14f0884a16b716acc8a0d2b6586aed84d04e888a",
-      "lowSha256": "0554beacde46696bd3c25c2235b04d9ab4cd841e51c0c350f9b5cb7012d472a9",
-      "promotedAt": "2026-12-26T22:59:22.789Z"
+      "lowSha256": "0646415595803fceb7a2dba8689eb1a6cc8e8e21d2ce51442b3bdd420e1ae795",
+      "promotedAt": "2026-12-26T23:36:01.954Z"
     },
     "train-a-mid": {
       "slug": "train-a-mid",
@@ -35,8 +35,44 @@
       "blend": "blender/trains/type-a/train-a-mid.blend",
       "highSha256": "9884e64c520c55cadb2d3a81dbbd279a7407885b7e737c1e1cf09e7b29c7775f",
       "balancedSha256": "bd37ad865b4c56765cee9859597c4bc5bbc2512c2f6aed3a2918fa8ea861945c",
-      "lowSha256": "bcf8fafe9be00c8d4f15ab75af2499904ab2a6d78943eead584c20c1421ec814",
-      "promotedAt": "2026-12-26T22:59:22.805Z"
+      "lowSha256": "b7049272872c98062e0251a95109025597f53a9bc2aece962b6f6bff0237d8fc",
+      "promotedAt": "2026-12-26T23:36:01.971Z"
+    },
+    "train-a-roof-plain": {
+      "slug": "train-a-roof-plain",
+      "id": "TrainARoofPlain",
+      "file": "train-a-roof-plain.glb",
+      "stock": "A",
+      "kind": "roof-plain",
+      "blend": "blender/trains/type-a/train-a-roof-plain.blend",
+      "highSha256": "7e7afb97a4edcb7b76fb0222d8968e5618c5015e668521c33343b7b95a2c6c03",
+      "balancedSha256": "7e7afb97a4edcb7b76fb0222d8968e5618c5015e668521c33343b7b95a2c6c03",
+      "lowSha256": "7e7afb97a4edcb7b76fb0222d8968e5618c5015e668521c33343b7b95a2c6c03",
+      "promotedAt": "2026-12-26T23:36:01.973Z"
+    },
+    "train-a-roof-well": {
+      "slug": "train-a-roof-well",
+      "id": "TrainARoofWell",
+      "file": "train-a-roof-well.glb",
+      "stock": "A",
+      "kind": "roof-well",
+      "blend": "blender/trains/type-a/train-a-roof-well.blend",
+      "highSha256": "c70539c198636674047f6022a2a48cb21a5e155337486e4aeb3ad839b02c594a",
+      "balancedSha256": "c70539c198636674047f6022a2a48cb21a5e155337486e4aeb3ad839b02c594a",
+      "lowSha256": "c70539c198636674047f6022a2a48cb21a5e155337486e4aeb3ad839b02c594a",
+      "promotedAt": "2026-12-26T23:36:01.976Z"
+    },
+    "train-a-gangway": {
+      "slug": "train-a-gangway",
+      "id": "TrainAGangway",
+      "file": "train-a-gangway.glb",
+      "stock": "A",
+      "kind": "gangway",
+      "blend": "blender/trains/type-a/train-a-gangway.blend",
+      "highSha256": "d99a89b1d847a9f6289c618574bcd5414a10982c57738809cc41cb544dfbb854",
+      "balancedSha256": "653bc37b6f4d4579f84631948a918d6df926aa30a515480d190ca9cb35a8edb8",
+      "lowSha256": "3e1077ec3c222387e20a4be5eb78d8c8f0702464cf5e6204630ebb79c541c87b",
+      "promotedAt": "2026-12-26T23:36:01.979Z"
     },
     "train-b-cab-lead": {
       "slug": "train-b-cab-lead",
@@ -47,8 +83,8 @@
       "blend": "blender/trains/type-b/train-b-cab-lead.blend",
       "highSha256": "b02ad3e04df47ec50fc04d68a0437161da2512e6337d54fd988d4d3557257789",
       "balancedSha256": "536488a4db4abc5ced4ef613608afcae025dcf4145485b9f9977b88a536366f6",
-      "lowSha256": "71edc226b7a63709a4045b1f584607f768ffca343a4d4ad84bfb9f4026895e10",
-      "promotedAt": "2026-12-26T22:59:22.824Z"
+      "lowSha256": "f9202b135f3c42803f442fc0604d2def1f3eece3a9d3231587cb7167c83c234b",
+      "promotedAt": "2026-12-26T23:36:02.000Z"
     },
     "train-b-cab-trail": {
       "slug": "train-b-cab-trail",
@@ -59,8 +95,8 @@
       "blend": "blender/trains/type-b/train-b-cab-trail.blend",
       "highSha256": "eca3af76a8fe88ba8fe0c03c136334ecf0504d08768cd3e069ab906c8020cfc0",
       "balancedSha256": "e9363d6c65aca77ffc0e331322bd6e866ee742e3bf598e12da987be6b1a9576a",
-      "lowSha256": "401f64ea4c876e7d38a3610aa40bf431aabc505ee023065ca709729ff3da1987",
-      "promotedAt": "2026-12-26T22:59:22.842Z"
+      "lowSha256": "c5360899a760c59c4fc99d58c40d390bfff6daa6d496b6f85d6f8c2bf5fd846c",
+      "promotedAt": "2026-12-26T23:36:02.020Z"
     },
     "train-b-mid": {
       "slug": "train-b-mid",
@@ -71,8 +107,44 @@
       "blend": "blender/trains/type-b/train-b-mid.blend",
       "highSha256": "baeaaa52d557316526391c1cbbfa114252e7417b766cbc06328245c107cb1d6d",
       "balancedSha256": "69582b16261538e399819eda7b952d50752c840d7015b20892879051eed30b1a",
-      "lowSha256": "8beb3526aa7dc406615c69362414f33a479b600ea7b67f09e13de17c52817bfd",
-      "promotedAt": "2026-12-26T22:59:22.856Z"
+      "lowSha256": "4232f0e7918d46e768b5007fdb67291ae65be7d6a8cc0b5b42f70cf73cf09ada",
+      "promotedAt": "2026-12-26T23:36:02.036Z"
+    },
+    "train-b-roof-plain": {
+      "slug": "train-b-roof-plain",
+      "id": "TrainBRoofPlain",
+      "file": "train-b-roof-plain.glb",
+      "stock": "B",
+      "kind": "roof-plain",
+      "blend": "blender/trains/type-b/train-b-roof-plain.blend",
+      "highSha256": "2cd660a030aa3e0c6c52830e095390458a4a8069bc7662639177b357443a0ce0",
+      "balancedSha256": "2cd660a030aa3e0c6c52830e095390458a4a8069bc7662639177b357443a0ce0",
+      "lowSha256": "2cd660a030aa3e0c6c52830e095390458a4a8069bc7662639177b357443a0ce0",
+      "promotedAt": "2026-12-26T23:36:02.038Z"
+    },
+    "train-b-roof-well": {
+      "slug": "train-b-roof-well",
+      "id": "TrainBRoofWell",
+      "file": "train-b-roof-well.glb",
+      "stock": "B",
+      "kind": "roof-well",
+      "blend": "blender/trains/type-b/train-b-roof-well.blend",
+      "highSha256": "66b6a70d5cb84fb72796d54e7fe1489ad9acc86b73d603ff9b7f9315c7990f18",
+      "balancedSha256": "66b6a70d5cb84fb72796d54e7fe1489ad9acc86b73d603ff9b7f9315c7990f18",
+      "lowSha256": "66b6a70d5cb84fb72796d54e7fe1489ad9acc86b73d603ff9b7f9315c7990f18",
+      "promotedAt": "2026-12-26T23:36:02.040Z"
+    },
+    "train-b-gangway": {
+      "slug": "train-b-gangway",
+      "id": "TrainBGangway",
+      "file": "train-b-gangway.glb",
+      "stock": "B",
+      "kind": "gangway",
+      "blend": "blender/trains/type-b/train-b-gangway.blend",
+      "highSha256": "1b557f30a1cafa751ba0e86a4a14129b29fd6fb6f0c13d15a02e55be5572e95e",
+      "balancedSha256": "dfb9f2f4debf1d79781bf68c8e84fac0944e01f3595e4d554a222c91c13a6af9",
+      "lowSha256": "768da9eed204fc77501cafb038906f7c70da360567328bbaeb7b1e186bc69dab",
+      "promotedAt": "2026-12-26T23:36:02.042Z"
     },
     "train-c-cab-lead": {
       "slug": "train-c-cab-lead",
@@ -83,8 +155,8 @@
       "blend": "blender/trains/type-c/train-c-cab-lead.blend",
       "highSha256": "12688b55cb3aa835a34eb99ed49603b8923a6412c1ce878e91cb67bdc6112890",
       "balancedSha256": "dc6cce523e4f64b3efcea206f7085fca849c3c6c6b4f756b2d1a90fc1d3916c3",
-      "lowSha256": "5504085cab9bf0b72621b1c8ec5f1e833b1042fb99f21acc816575c67604f920",
-      "promotedAt": "2026-12-26T22:59:22.875Z"
+      "lowSha256": "130ae24f50d7775648ae2086c6a5a6a94958d8b5ee950acb50b1718aa523e6eb",
+      "promotedAt": "2026-12-26T23:36:02.063Z"
     },
     "train-c-cab-trail": {
       "slug": "train-c-cab-trail",
@@ -95,8 +167,8 @@
       "blend": "blender/trains/type-c/train-c-cab-trail.blend",
       "highSha256": "b3b2ed67ec24497571ea94388048e1922787f85182e627f97084f846be165e84",
       "balancedSha256": "add8f9020a3d2cc27a3442b1a7fabe4641d5d4dd4c1189354f528b9ed37c2169",
-      "lowSha256": "31a59d1f51bfcf946396a4510f512d51c165d3977110e94ce795d03df42c02ce",
-      "promotedAt": "2026-12-26T22:59:22.894Z"
+      "lowSha256": "49c129a171b83bd8574601cae35677466ab687579eb9ab579193f6e1f2ae071c",
+      "promotedAt": "2026-12-26T23:36:02.084Z"
     },
     "train-c-mid": {
       "slug": "train-c-mid",
@@ -107,8 +179,44 @@
       "blend": "blender/trains/type-c/train-c-mid.blend",
       "highSha256": "b42c1f24fd4f5ab069ae951764efcb6fd713f30bcc0da0f66cbd8a0c0481239a",
       "balancedSha256": "8952d3065fadd4eb8f2b1cb4cd6839b41fe1a948a28f1ce35bfe5dee4240255a",
-      "lowSha256": "7f53c1057dd98ecd6c92e5d767288d5ee14d40de96c36041fc817f09917e049b",
-      "promotedAt": "2026-12-26T22:59:22.909Z"
+      "lowSha256": "94fd42d863bc541b93757f678512e237605077e901028659b400017ea5c5d0fa",
+      "promotedAt": "2026-12-26T23:36:02.103Z"
+    },
+    "train-c-roof-plain": {
+      "slug": "train-c-roof-plain",
+      "id": "TrainCRoofPlain",
+      "file": "train-c-roof-plain.glb",
+      "stock": "C",
+      "kind": "roof-plain",
+      "blend": "blender/trains/type-c/train-c-roof-plain.blend",
+      "highSha256": "2ca190f8932d93d99031d187bca94fb00ea9f40fa9d8912ee90f8b3ec13eef28",
+      "balancedSha256": "2ca190f8932d93d99031d187bca94fb00ea9f40fa9d8912ee90f8b3ec13eef28",
+      "lowSha256": "2ca190f8932d93d99031d187bca94fb00ea9f40fa9d8912ee90f8b3ec13eef28",
+      "promotedAt": "2026-12-26T23:36:02.105Z"
+    },
+    "train-c-roof-well": {
+      "slug": "train-c-roof-well",
+      "id": "TrainCRoofWell",
+      "file": "train-c-roof-well.glb",
+      "stock": "C",
+      "kind": "roof-well",
+      "blend": "blender/trains/type-c/train-c-roof-well.blend",
+      "highSha256": "6fe117568d15f253d1cb8f71a22042fa5a7c8cc5ec7c37c63bcb016a517bd010",
+      "balancedSha256": "6fe117568d15f253d1cb8f71a22042fa5a7c8cc5ec7c37c63bcb016a517bd010",
+      "lowSha256": "6fe117568d15f253d1cb8f71a22042fa5a7c8cc5ec7c37c63bcb016a517bd010",
+      "promotedAt": "2026-12-26T23:36:02.107Z"
+    },
+    "train-c-gangway": {
+      "slug": "train-c-gangway",
+      "id": "TrainCGangway",
+      "file": "train-c-gangway.glb",
+      "stock": "C",
+      "kind": "gangway",
+      "blend": "blender/trains/type-c/train-c-gangway.blend",
+      "highSha256": "92f6bd0e2dafaff7b7851c3fced1ef90e9e4f36c938ef58ddf96f6b56035aa1e",
+      "balancedSha256": "88e5c17494a28796532c9dbf263399a26e2ac5db1d7633ada0161341c61dff5d",
+      "lowSha256": "2c7b0f01d7f97a31361121c9b5ecdc4fe051a128e7f673e4611f8fcfd6448801",
+      "promotedAt": "2026-12-26T23:36:02.109Z"
     },
     "train-d-cab-lead": {
       "slug": "train-d-cab-lead",
@@ -119,8 +227,8 @@
       "blend": "blender/trains/type-d/train-d-cab-lead.blend",
       "highSha256": "69de83a3275fd2658d4bf8e0c86a022619153e33aab1aa42c3545cca5cc9f989",
       "balancedSha256": "3bf34708a673eeaf5ba5016bd3daf12cdac6df262385835a75680da3cbefebab",
-      "lowSha256": "b640856794d3eeb9c72f3d02a8e5af0e2dacf2efb3040cc8bad70b11d0d659a2",
-      "promotedAt": "2026-12-26T22:59:22.935Z"
+      "lowSha256": "8d68edae5e68e8208c73354c312d05e6f41dd1771ebdadd2b0b10ad79581699a",
+      "promotedAt": "2026-12-26T23:36:02.139Z"
     },
     "train-d-cab-trail": {
       "slug": "train-d-cab-trail",
@@ -131,8 +239,8 @@
       "blend": "blender/trains/type-d/train-d-cab-trail.blend",
       "highSha256": "c55ae885c793aa924fa704352d9448f579b4201bdfa13cf9c03ba1cd5680a17c",
       "balancedSha256": "fb31be8c2a94c47a374cb82bfdd43aa4cf0f33ffe5d4667b4fcb42e56767a2c9",
-      "lowSha256": "9cdfa885697e7217cd5b468b5edbf084602f5acfedfd98bc9ff42c1241fa0884",
-      "promotedAt": "2026-12-26T22:59:22.962Z"
+      "lowSha256": "9b4cd57e86132dcf40a55286bd0e51e1b9e85e91168c9bf5611f781f1e682071",
+      "promotedAt": "2026-12-26T23:36:02.168Z"
     },
     "train-d-mid": {
       "slug": "train-d-mid",
@@ -143,8 +251,44 @@
       "blend": "blender/trains/type-d/train-d-mid.blend",
       "highSha256": "ac096252be1ff9283d25070b3490735a51f140f984635c32de1b32dac83bd3fa",
       "balancedSha256": "c1505231768476db748ff308f750025ddc61fa54a92d40966fbf38ea46643665",
-      "lowSha256": "19b9345d433ecf84aec6cb7c79e91acdd3a5874d74a92cb686d45c43b5136668",
-      "promotedAt": "2026-12-26T22:59:22.977Z"
+      "lowSha256": "ff8e9a35c9bbea0163eca38de075fb4d955804eafff3317175342de05b496e56",
+      "promotedAt": "2026-12-26T23:36:02.185Z"
+    },
+    "train-d-roof-plain": {
+      "slug": "train-d-roof-plain",
+      "id": "TrainDRoofPlain",
+      "file": "train-d-roof-plain.glb",
+      "stock": "D",
+      "kind": "roof-plain",
+      "blend": "blender/trains/type-d/train-d-roof-plain.blend",
+      "highSha256": "9d3985f9c51122b589bbe35fbe746af40022faf77844101b5d405772e00fddcb",
+      "balancedSha256": "9d3985f9c51122b589bbe35fbe746af40022faf77844101b5d405772e00fddcb",
+      "lowSha256": "9d3985f9c51122b589bbe35fbe746af40022faf77844101b5d405772e00fddcb",
+      "promotedAt": "2026-12-26T23:36:02.187Z"
+    },
+    "train-d-roof-well": {
+      "slug": "train-d-roof-well",
+      "id": "TrainDRoofWell",
+      "file": "train-d-roof-well.glb",
+      "stock": "D",
+      "kind": "roof-well",
+      "blend": "blender/trains/type-d/train-d-roof-well.blend",
+      "highSha256": "5e05bb7bb86c801f7511fbec20867d39032d99f66e5970d5ab1d97e8d42c51ca",
+      "balancedSha256": "5e05bb7bb86c801f7511fbec20867d39032d99f66e5970d5ab1d97e8d42c51ca",
+      "lowSha256": "5e05bb7bb86c801f7511fbec20867d39032d99f66e5970d5ab1d97e8d42c51ca",
+      "promotedAt": "2026-12-26T23:36:02.189Z"
+    },
+    "train-d-gangway": {
+      "slug": "train-d-gangway",
+      "id": "TrainDGangway",
+      "file": "train-d-gangway.glb",
+      "stock": "D",
+      "kind": "gangway",
+      "blend": "blender/trains/type-d/train-d-gangway.blend",
+      "highSha256": "084b01f9d3bb0d7ea823f0d2de8e6941ef00ca6aac6c4f8635a18970c51638b4",
+      "balancedSha256": "0df580ab67f8f40f02aaf096ab2c64bc491a7a46df0ea5019540556a9495a653",
+      "lowSha256": "291c89eddb46cc663614d16791120fd8237c6f2b81be7c69f75261412bd604e1",
+      "promotedAt": "2026-12-26T23:36:02.191Z"
     },
     "train-l-cab-lead": {
       "slug": "train-l-cab-lead",
@@ -155,8 +299,8 @@
       "blend": "blender/trains/type-l/train-l-cab-lead.blend",
       "highSha256": "3eafeeedf203d864381b28c86a66a6468bb9707818fcf55bee7f951f1b59b0b4",
       "balancedSha256": "7b02ce140c05e68585413e85e16b232d50c82fee4a9b82985e41aa8325427ce8",
-      "lowSha256": "983adc5052c920553cb43110690a2ff44ee0a053dc5d26a04adfb13eb8664f80",
-      "promotedAt": "2026-12-26T22:59:22.995Z"
+      "lowSha256": "7b01136025f49b72bc0ca92810d9171b793e4a48cc60356e8b28f45551b0ee7d",
+      "promotedAt": "2026-12-26T23:36:02.210Z"
     },
     "train-l-cab-trail": {
       "slug": "train-l-cab-trail",
@@ -167,8 +311,8 @@
       "blend": "blender/trains/type-l/train-l-cab-trail.blend",
       "highSha256": "170b74d13f45c3a6ff35eaddc94d3b54bcc5cf10c873277c3b3c5f9055631648",
       "balancedSha256": "d47369dabd144ec8dedd1dbddadb7ee0f5626c82b9a7801bbfb99b102aeeb0e5",
-      "lowSha256": "5eacdcfe4036dbe951985c15a39df8c2c68ffe6e7b6edcffe6830b734a25115b",
-      "promotedAt": "2026-12-26T22:59:23.012Z"
+      "lowSha256": "0e2e7b08ab4246d2da28757421387ed49c00f141da712c240f889da367343512",
+      "promotedAt": "2026-12-26T23:36:02.229Z"
     },
     "train-l-mid": {
       "slug": "train-l-mid",
@@ -179,8 +323,56 @@
       "blend": "blender/trains/type-l/train-l-mid.blend",
       "highSha256": "e76c8525bbaf049017ef487bb50113766aa662c60aadc44b12f3f8f576a2034a",
       "balancedSha256": "3701a628bea5bc76ce9c379c01cc6f5b146759a3a38c6d21433f26e6bd0ee076",
-      "lowSha256": "b1066df7de5aedd18fa07b78aa80b0b6babf5f9b39b96ff706599c6161818302",
-      "promotedAt": "2026-12-26T22:59:23.024Z"
+      "lowSha256": "cb8ae4ad56068a28db53186999167063029258c253b4d7b0ed6a7feee488d636",
+      "promotedAt": "2026-12-26T23:36:02.243Z"
+    },
+    "train-l-roof-plain": {
+      "slug": "train-l-roof-plain",
+      "id": "TrainLRoofPlain",
+      "file": "train-l-roof-plain.glb",
+      "stock": "L",
+      "kind": "roof-plain",
+      "blend": "blender/trains/type-l/train-l-roof-plain.blend",
+      "highSha256": "a1d2ea4c1e164baffb8e75c1f84d7a81c3950c7e955619031963b95c538fbf74",
+      "balancedSha256": "a1d2ea4c1e164baffb8e75c1f84d7a81c3950c7e955619031963b95c538fbf74",
+      "lowSha256": "a1d2ea4c1e164baffb8e75c1f84d7a81c3950c7e955619031963b95c538fbf74",
+      "promotedAt": "2026-12-26T23:36:02.245Z"
+    },
+    "train-l-roof-well": {
+      "slug": "train-l-roof-well",
+      "id": "TrainLRoofWell",
+      "file": "train-l-roof-well.glb",
+      "stock": "L",
+      "kind": "roof-well",
+      "blend": "blender/trains/type-l/train-l-roof-well.blend",
+      "highSha256": "be717b80c431297c9e915f8c8b41ddb0814957fa8613317960613f2e09ac29af",
+      "balancedSha256": "be717b80c431297c9e915f8c8b41ddb0814957fa8613317960613f2e09ac29af",
+      "lowSha256": "be717b80c431297c9e915f8c8b41ddb0814957fa8613317960613f2e09ac29af",
+      "promotedAt": "2026-12-26T23:36:02.247Z"
+    },
+    "train-l-gangway": {
+      "slug": "train-l-gangway",
+      "id": "TrainLGangway",
+      "file": "train-l-gangway.glb",
+      "stock": "L",
+      "kind": "gangway",
+      "blend": "blender/trains/type-l/train-l-gangway.blend",
+      "highSha256": "df830c047b89a62c257f77ff6735d8d94ecaf1cdbb170324fe6c3894229f44e2",
+      "balancedSha256": "776806687a35b9dc02c1f3986a6259fc79b0211e00ebc7fe3c7c5ed9a773354e",
+      "lowSha256": "c6bd13fa4ce5c53369989a0a400dd1525d71fbd22390b0042d1d5a141b603342",
+      "promotedAt": "2026-12-26T23:36:02.249Z"
+    },
+    "pantograph": {
+      "slug": "pantograph",
+      "id": "TrainPantograph",
+      "file": "pantograph.glb",
+      "stock": null,
+      "kind": "pantograph",
+      "blend": "blender/trains/shared/pantograph.blend",
+      "highSha256": "13ecb48de365ff286c2614b4c24d5b31555e78e6949a9db57bf18d313f7e4b56",
+      "balancedSha256": "10b05538342371e446c0812fed5efd75185c6aadecddd025635a8597f54f9aa3",
+      "lowSha256": "951af0529939feaca446313caa4d29893dd65ea8b93e640946a6dfde906a63b8",
+      "promotedAt": "2026-12-26T23:36:02.252Z"
     }
   }
 }

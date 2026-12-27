@@ -1,12 +1,28 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-5559370845425969509
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 205859edbf70027b986fe00283d6210e, type: 3}
+  m_Name: train-d-roof-plain
+  m_EditorClassIdentifier: Metro.View::Metro.View.ModelTierMeshLibrary
+  sourceModel: train-d-roof-plain.glb
+  tier: 2
+  meshes:
+  - {fileID: 2841250071795787314}
+--- !u!43 &2841250071795787314
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: train-d-roof-plain_mesh_0
+  m_Name: Mesh_0.001
   serializedVersion: 12
   m_SubMeshes:
   - serializedVersion: 2
@@ -17,8 +33,8 @@ Mesh:
     firstVertex: 0
     vertexCount: 4
     localAABB:
-      m_Center: {x: 0, y: 0, z: 3.25}
-      m_Extent: {x: 1.12, y: 0.5, z: 0}
+      m_Center: {x: 0, y: 0.0000009834766, z: 3.25}
+      m_Extent: {x: 1.12, y: 0.5, z: 0.00000023841858}
   m_Shapes:
     vertices: []
     shapes: []
@@ -97,7 +113,7 @@ Mesh:
       format: 0
       dimension: 0
     m_DataSize: 128
-    _typelessdata: 295c8f3f000000bf0000504000000080000000000000803f295c8f3f0000003f0000504000000080000000000000803f295c8fbf000000bf0000504000000080000000000000803f295c8fbf0000003f0000504000000080000000000000803f000000000000803f0000803f0000803f00000000000000000000803f00000000
+    _typelessdata: 295c8f3fdfffffbe0100504000000080000000000000803f295c8f3f1100003fffff4f4000000080000000000000803f295c8fbfdfffffbe0100504000000080000000000000803f295c8fbf1100003fffff4f4000000080000000000000803f000000000000803f0000803f0000803f00000000000000000000803f00000000
   m_CompressedMesh:
     m_Vertices:
       m_NumItems: 0
@@ -151,8 +167,8 @@ Mesh:
       m_BitSize: 0
     m_UVInfo: 0
   m_LocalAABB:
-    m_Center: {x: 0, y: 0, z: 3.25}
-    m_Extent: {x: 1.12, y: 0.5, z: 0}
+    m_Center: {x: 0, y: 0.0000009834766, z: 3.25}
+    m_Extent: {x: 1.12, y: 0.5, z: 0.00000023841858}
   m_CookingOptions: 30
   m_PreBakeConvexCollisionMesh: 0
   m_PreBakeTriangleCollisionMesh: 0
@@ -179,19 +195,3 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!114 &11400000
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 205859edbf70027b986fe00283d6210e, type: 3}
-  m_Name: train-d-roof-plain
-  m_EditorClassIdentifier: Metro.View::Metro.View.ModelTierMeshLibrary
-  sourceModel: train-d-roof-plain.glb
-  tier: 2
-  meshes:
-  - {fileID: -5559370845425969509}

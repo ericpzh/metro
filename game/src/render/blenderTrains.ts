@@ -1,0 +1,517 @@
+// Blender 5.3 modular rolling-stock loader & consist assembler for Web (`game/`).
+//
+// Serves the same 31 Blender-authored modular parts promoted to Unity (5 stocks ×
+// {cab-lead, cab-trail, mid, roof-plain, roof-well, gangway} + shared pantograph)
+// from `game/public/trains/{high,balanced,low}/` as Z-up Draco-compressed GLBs.
+//
+// In headless Node unit tests (`typeof window === 'undefined'`), `tryBuildBlenderTrain`
+// returns `null` so procedural `TrainModel` unit tests remain synchronous and intact.
+// In browsers, parts load asynchronously per active LOD tier, cache one tier at a
+// time (releasing previous tiers on graphics quality switch), and notify `TrainSystem`
+// to upgrade any placeholder consists once ready.
+
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
+import type { ModelDetail } from './detailPolicy.ts'
+import type { ModelMaterials } from './models/PieceBuilder.ts'
+import { canvasTexture } from './models/PieceBuilder.ts'
+import { trainCabinRefitFor } from './models/pieces/TrainCabinRefit.ts'
+import { CAR_GAP } from './models/pieces/TrainGangway.ts'
+import { pantographElbowDirection } from './models/pieces/TrainPantograph.ts'
+import { deriveCabAccentColour, type TrainPose } from './models/pieces/TrainModel.ts'
+import { refreshChongqingTrainMark } from './chongqingTrainMark.ts'
+import { CABIN_FLOOR_Z, STOCK, type StockClass } from '../sim/stock.ts'
+
+const TRAINS_BASE_URL = './trains/'
+const DRACO_DECODER_PATH = './draco/'
+const DOOR_NAME_RE = /^Train[A-Z0-9]+Door\d+$/i
+
+type ReadyListener = () => void
+
+interface BlenderPartTemplate {
+  slug: string
+  root: THREE.Group
+  /** Owned materials/textures/geometries belonging to this cached template (disposed on tier unload). */
+  ownedMaterials: THREE.Material[]
+  ownedTextures: THREE.Texture[]
+  ownedGeometries: THREE.BufferGeometry[]
+}
+
+class BlenderTrainAssetStore {
+  private loader: GLTFLoader | null = null
+  private draco: DRACOLoader | null = null
+  private tiers = new Map<ModelDetail, Map<string, BlenderPartTemplate>>()
+  private inflight = new Map<string, Promise<BlenderPartTemplate | null>>()
+  private failed = new Set<string>()
+  private listeners = new Set<ReadyListener>()
+
+  canFetchInBrowser(): boolean {
+    return typeof window !== 'undefined' && typeof fetch === 'function'
+  }
+
+  private getLoader(): GLTFLoader {
+    if (!this.loader) {
+      this.loader = new GLTFLoader()
+      this.draco = new DRACOLoader()
+      this.draco.setDecoderPath(DRACO_DECODER_PATH)
+      this.loader.setDRACOLoader(this.draco)
+    }
+    return this.loader
+  }
+
+  subscribe(listener: ReadyListener): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  private notify(): void {
+    for (const fn of this.listeners) fn()
+  }
+
+  getPart(detail: ModelDetail, slug: string): BlenderPartTemplate | undefined {
+    return this.tiers.get(detail)?.get(slug)
+  }
+
+  hasConsistParts(detail: ModelDetail, stock: StockClass, cars: number, power: 'third-rail' | 'catenary'): boolean {
+    if (cars < 2) return false
+    const needed = requiredSlugsForConsist(stock, cars, power)
+    const map = this.tiers.get(detail)
+    if (!map) return false
+    return needed.every(slug => map.has(slug))
+  }
+
+  ensurePart(detail: ModelDetail, slug: string): Promise<BlenderPartTemplate | null> {
+    const existing = this.tiers.get(detail)?.get(slug)
+    if (existing) return Promise.resolve(existing)
+    if (!this.canFetchInBrowser()) return Promise.resolve(null)
+    const key = `${detail}/${slug}`
+    if (this.failed.has(key)) return Promise.resolve(null)
+    let promise = this.inflight.get(key)
+    if (!promise) {
+      const url = `${TRAINS_BASE_URL}${detail}/${slug}.glb`
+      promise = new Promise<BlenderPartTemplate | null>(resolve => {
+        this.getLoader().load(
+          url,
+          gltf => {
+            const template = prepareTemplate(slug, gltf.scene)
+            let tierMap = this.tiers.get(detail)
+            if (!tierMap) {
+              tierMap = new Map()
+              this.tiers.set(detail, tierMap)
+            }
+            tierMap.set(slug, template)
+            this.inflight.delete(key)
+            this.notify()
+            resolve(template)
+          },
+          undefined,
+          () => {
+            this.failed.add(key)
+            this.inflight.delete(key)
+            resolve(null)
+          },
+        )
+      })
+      this.inflight.set(key, promise)
+    }
+    return promise
+  }
+
+  preloadConsist(detail: ModelDetail, stock: StockClass, cars: number, power: 'third-rail' | 'catenary'): Promise<void> {
+    if (cars < 2 || !this.canFetchInBrowser()) return Promise.resolve()
+    const slugs = requiredSlugsForConsist(stock, cars, power)
+    return Promise.all(slugs.map(slug => this.ensurePart(detail, slug))).then(() => undefined)
+  }
+
+  preloadStocks(detail: ModelDetail, stocks: Iterable<StockClass>, includeCatenary = true): Promise<void> {
+    if (!this.canFetchInBrowser()) return Promise.resolve()
+    const slugs = new Set<string>()
+    for (const stock of stocks) {
+      const s = stock.toLowerCase()
+      slugs.add(`train-${s}-cab-lead`)
+      slugs.add(`train-${s}-cab-trail`)
+      slugs.add(`train-${s}-mid`)
+      slugs.add(`train-${s}-roof-plain`)
+      slugs.add(`train-${s}-gangway`)
+      if (includeCatenary) {
+        slugs.add(`train-${s}-roof-well`)
+        slugs.add('pantograph')
+      }
+    }
+    return Promise.all([...slugs].map(slug => this.ensurePart(detail, slug))).then(() => undefined)
+  }
+
+  releaseOtherTiers(keep: ModelDetail): void {
+    for (const [tier, map] of [...this.tiers.entries()]) {
+      if (tier === keep) continue
+      for (const tpl of map.values()) disposeTemplate(tpl)
+      this.tiers.delete(tier)
+    }
+  }
+
+  disposeAll(): void {
+    for (const map of this.tiers.values()) {
+      for (const tpl of map.values()) disposeTemplate(tpl)
+    }
+    this.tiers.clear()
+    this.inflight.clear()
+    this.draco?.dispose()
+    this.draco = null
+    this.loader = null
+  }
+}
+
+function requiredSlugsForConsist(stock: StockClass, cars: number, power: 'third-rail' | 'catenary'): string[] {
+  const s = stock.toLowerCase()
+  const slugs = [`train-${s}-cab-lead`, `train-${s}-cab-trail`, `train-${s}-gangway`]
+  if (cars > 2) slugs.push(`train-${s}-mid`)
+  let needsPlain = false
+  let needsWell = false
+  for (let c = 0; c < cars; c++) {
+    const dir = power === 'catenary' ? pantographElbowDirection(stock, cars, c) : 0
+    if (dir !== 0) needsWell = true
+    else needsPlain = true
+  }
+  if (needsPlain) slugs.push(`train-${s}-roof-plain`)
+  if (needsWell) {
+    slugs.push(`train-${s}-roof-well`, 'pantograph')
+  }
+  return slugs
+}
+
+function prepareTemplate(slug: string, root: THREE.Group): BlenderPartTemplate {
+  const ownedMaterials = new Set<THREE.Material>()
+  const ownedTextures = new Set<THREE.Texture>()
+  const ownedGeometries = new Set<THREE.BufferGeometry>()
+
+  root.traverse(obj => {
+    if (!(obj instanceof THREE.Mesh)) return
+    const geo = obj.geometry as THREE.BufferGeometry
+    ownedGeometries.add(geo)
+
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+    for (const mat of mats) {
+      if (!mat) continue
+      ownedMaterials.add(mat)
+      const std = mat as THREE.MeshStandardMaterial
+      // Web renderer has no environment map (NoToneMapping), so clamp raw metallic
+      // materials from Blender that aren't remapped to Web's brushed-stainless shader.
+      if (typeof std.metalness === 'number' && std.metalness > 0.35) {
+        std.metalness = 0.25
+        std.roughness = Math.max(0.35, std.roughness ?? 0.5)
+      }
+      if (std.map) ownedTextures.add(std.map)
+      if (std.emissiveMap) ownedTextures.add(std.emissiveMap)
+      if (std.normalMap) ownedTextures.add(std.normalMap)
+      if (std.roughnessMap) ownedTextures.add(std.roughnessMap)
+      if (std.metalnessMap) ownedTextures.add(std.metalnessMap)
+      if (std.alphaMap) ownedTextures.add(std.alphaMap)
+    }
+  })
+
+  return {
+    slug,
+    root,
+    ownedMaterials: [...ownedMaterials],
+    ownedTextures: [...ownedTextures],
+    ownedGeometries: [...ownedGeometries],
+  }
+}
+
+function disposeTemplate(tpl: BlenderPartTemplate): void {
+  for (const g of tpl.ownedGeometries) g.dispose()
+  for (const t of tpl.ownedTextures) t.dispose()
+  for (const m of tpl.ownedMaterials) m.dispose()
+}
+
+export const blenderTrainStore = new BlenderTrainAssetStore()
+
+export function subscribeBlenderTrains(listener: ReadyListener): () => void {
+  return blenderTrainStore.subscribe(listener)
+}
+
+export function preloadBlenderTrainsForConsist(
+  detail: ModelDetail,
+  stock: StockClass,
+  cars: number,
+  power: 'third-rail' | 'catenary' = 'third-rail',
+): Promise<void> {
+  return blenderTrainStore.preloadConsist(detail, stock, cars, power)
+}
+
+export function preloadBlenderTrainsForStocks(
+  detail: ModelDetail,
+  stocks: Iterable<StockClass>,
+  includeCatenary = true,
+): Promise<void> {
+  return blenderTrainStore.preloadStocks(detail, stocks, includeCatenary)
+}
+
+export function releaseOtherBlenderTrainTiers(keep: ModelDetail): void {
+  blenderTrainStore.releaseOtherTiers(keep)
+}
+
+/**
+ * Resolve a Blender GLB material name onto Web's shared ModelMaterials / refit kit
+ * or per-consist dynamic livery/accent/badge materials. Unmatched custom Blender
+ * cockpit materials (MFD screens, analog gauge, hazard placard, console white, seat)
+ * are kept directly from the cached GLB template.
+ */
+function resolveWebMaterial(
+  srcMat: THREE.Material,
+  mats: ModelMaterials,
+  refit: ReturnType<typeof trainCabinRefitFor>,
+  livery: THREE.MeshStandardMaterial,
+  floor: THREE.MeshStandardMaterial,
+  badge: THREE.MeshBasicMaterial,
+  cabAccent?: THREE.MeshStandardMaterial,
+): THREE.Material {
+  const name = srcMat.name
+  switch (name) {
+    case 'lineLivery': return livery
+    case 'bCabAccent': return cabAccent ?? mats.bCabAccent
+    case 'cabinFloor': return floor
+    case 'trainMark': return mats.trainMark
+    case 'nanjingTrainMark': return mats.nanjingTrainMark
+    case 'chongqingTrainMark': return badge
+    case 'trainBody': return mats.trainBody
+    case 'trainDark': return mats.trainDark
+    case 'darkSteel': return mats.darkSteel
+    case 'steel': return mats.steel
+    case 'rubber': return mats.rubber
+    case 'glass':
+    case 'cabWindowGlass': return mats.glass
+    case 'trainGlass': return mats.trainGlass
+    case 'headlight': return mats.headlight
+    case 'taillight': return mats.taillight
+    case 'cabinLining': return refit.lining
+    case 'cabinLight': return refit.light
+    case 'cabinBrushedMetal': return refit.brushed
+    case 'cabinRouteArtwork': return refit.route
+    case 'cabinTvArtwork': return refit.tv
+    default: return srcMat
+  }
+}
+
+/**
+ * Clone a cached Blender part into the consist root.
+ *
+ * - Static meshes stay under a car wrapper placed at `(offsetX, 0, 0)` with `rotation.z = rotZ`.
+ * - Movable door leaves (`Train*DoorNN`) are promoted directly onto `consistRoot` with
+ *   consist-space `closedX`, `closedY`, `side`, `openSign`, `travel`, and `plugTravel`
+ *   so `setDoorsSides` and `batchTrainDoors` work identically for both `rotZ = 0` and `Math.PI`.
+ */
+function instantiatePart(
+  template: BlenderPartTemplate,
+  consistRoot: THREE.Group,
+  offsetX: number,
+  rotZ: number,
+  doorsOut: THREE.Object3D[],
+  resolveMat: (m: THREE.Material) => THREE.Material,
+): void {
+  const flipped = Math.abs(rotZ) > 0.1
+  const wrap = new THREE.Group()
+  wrap.name = `blender-${template.slug}`
+  wrap.position.x = offsetX
+  wrap.rotation.z = rotZ
+
+  const cloneNode = (src: THREE.Object3D): THREE.Object3D => {
+    if (src instanceof THREE.Mesh) {
+      // Clone geometry so `disposeObject` on consist eviction never disposes the cached template geometry.
+      const geo = src.geometry.clone()
+      const mat = Array.isArray(src.material)
+        ? src.material.map(m => resolveMat(m))
+        : resolveMat(src.material)
+      const mesh = new THREE.Mesh(geo, mat)
+      mesh.name = src.name
+      mesh.position.copy(src.position)
+      mesh.quaternion.copy(src.quaternion)
+      mesh.scale.copy(src.scale)
+      return mesh
+    }
+    const grp = new THREE.Group()
+    grp.name = src.name
+    grp.position.copy(src.position)
+    grp.quaternion.copy(src.quaternion)
+    grp.scale.copy(src.scale)
+    for (const child of src.children) grp.add(cloneNode(child))
+    return grp
+  }
+
+  // Traverse direct part root children (Blender exports <PartId> -> [doors..., static_*...])
+  const partRoot = template.root.children.length === 1 && template.root.children[0].children.length > 0
+    ? template.root.children[0]
+    : template.root
+
+  for (const child of partRoot.children) {
+    if (DOOR_NAME_RE.test(child.name)) {
+      const doorObj = cloneNode(child)
+      const localX = child.position.x
+      const localY = child.position.y
+      const localZ = child.position.z
+      const localSide = typeof child.userData.metro_side === 'number'
+        ? child.userData.metro_side
+        : (localY >= 0 ? 1 : -1)
+      const localOpenSign = typeof child.userData.metro_open_sign === 'number'
+        ? child.userData.metro_open_sign
+        : 1
+      const travel = typeof child.userData.metro_travel === 'number'
+        ? child.userData.metro_travel
+        : 0.7
+      const plugTravel = typeof child.userData.metro_plug_travel === 'number'
+        ? child.userData.metro_plug_travel
+        : 0.06
+
+      if (flipped) {
+        doorObj.position.set(offsetX - localX, -localY, localZ)
+        doorObj.rotation.z += Math.PI
+      } else {
+        doorObj.position.set(offsetX + localX, localY, localZ)
+      }
+      doorObj.userData.side = flipped ? -localSide : localSide
+      doorObj.userData.openSign = flipped ? -localOpenSign : localOpenSign
+      doorObj.userData.travel = travel
+      doorObj.userData.plugTravel = plugTravel
+      doorObj.userData.closedX = doorObj.position.x
+      doorObj.userData.closedY = doorObj.position.y
+
+      consistRoot.add(doorObj)
+      doorsOut.push(doorObj)
+    } else {
+      wrap.add(cloneNode(child))
+    }
+  }
+
+  consistRoot.add(wrap)
+}
+
+/**
+ * Assemble a full multi-car Blender consist when all required modular GLBs for
+ * `(pose.detail, pose.stock, pose.cars, pose.power)` are resident in memory.
+ * Returns `null` (and triggers background preload if in a browser) when any part
+ * is not loaded yet or `cars < 2`.
+ */
+export function tryBuildBlenderTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group | null {
+  const detail: ModelDetail = pose.detail ?? 'high'
+  const power = pose.power ?? 'third-rail'
+  if (pose.cars < 2 || !blenderTrainStore.canFetchInBrowser()) return null
+  if (!blenderTrainStore.hasConsistParts(detail, pose.stock, pose.cars, power)) {
+    void blenderTrainStore.preloadConsist(detail, pose.stock, pose.cars, power)
+    return null
+  }
+
+  const s = STOCK[pose.stock]
+  const stockLower = pose.stock.toLowerCase()
+  const total = s.length * pose.cars
+  const halfLen = (s.length - CAR_GAP) / 2
+  const mountOffset = halfLen - 2
+  const cabExt = s.cabExtension ?? 0
+  const express = pose.stock === 'D'
+
+  const g = new THREE.Group()
+  g.rotation.z = pose.yaw
+  g.userData.blenderTrain = true
+
+  const blue = new THREE.MeshStandardMaterial({ color: new THREE.Color(pose.colour), roughness: 0.3, metalness: 0.4 })
+  g.userData.liveryMaterial = blue
+  const floor = new THREE.MeshStandardMaterial({ color: 0x586879, roughness: 0.85, metalness: 0 })
+  g.userData.ownedMats = [blue, floor]
+
+  let cabAccent: THREE.MeshStandardMaterial | undefined
+  if (pose.stock === 'B') {
+    cabAccent = new THREE.MeshStandardMaterial({
+      name: 'bCabAccent',
+      color: deriveCabAccentColour(pose.colour),
+      roughness: 0.42,
+    })
+    g.userData.cabAccentMaterial = cabAccent
+    g.userData.ownedMats.push(cabAccent)
+  }
+
+  const badge = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.01, map: canvasTexture(512, 128, () => {}) })
+  g.userData.chongqingTrainMark = badge
+  g.userData.lineId = pose.lineId
+  g.userData.ownedMats.push(badge)
+  refreshChongqingTrainMark(badge, pose.cityStyle, pose.lineId ?? '1', pose.colour)
+
+  const refit = trainCabinRefitFor(mats)
+  const resolveMat = (src: THREE.Material) =>
+    resolveWebMaterial(src, mats, refit, blue, floor, badge, cabAccent)
+
+  const doors: THREE.Object3D[] = []
+  g.userData.doors = doors
+
+  const tpl = (slug: string) => blenderTrainStore.getPart(detail, slug)!
+  const leadTpl = tpl(`train-${stockLower}-cab-lead`)
+  const trailTpl = tpl(`train-${stockLower}-cab-trail`)
+  const midTpl = pose.cars > 2 ? tpl(`train-${stockLower}-mid`) : null
+  const gangwayTpl = tpl(`train-${stockLower}-gangway`)
+
+  const dirSign = pose.dirSign >= 0 ? 1 : -1
+  const carCentre = (c: number) => c * s.length + s.length / 2 - total / 2
+
+  // Match Unity's `export-formations.mjs` (`assembleCell`) layout exactly:
+  //   cab-lead gap.localX = -mountOffset, cab-trail gap.localX = +mountOffset, mid gap.localX = -mountOffset
+  for (let c = 0; c < pose.cars; c++) {
+    const centre = carCentre(c)
+    const isFirst = c === 0
+    const isLast = c === pose.cars - 1
+    const elbowDir = power === 'catenary' ? pantographElbowDirection(pose.stock, pose.cars, c) : 0
+
+    let carTpl: BlenderPartTemplate
+    let rotZ = 0
+    let gapLocalX = -mountOffset
+
+    if (!isFirst && !isLast) {
+      carTpl = midTpl!
+      rotZ = elbowDir === -1 ? Math.PI : 0
+      gapLocalX = -mountOffset
+    } else if (isLast) {
+      carTpl = dirSign >= 0 ? leadTpl : trailTpl
+      rotZ = dirSign >= 0 ? 0 : Math.PI
+      gapLocalX = dirSign >= 0 ? -mountOffset : mountOffset
+    } else {
+      carTpl = dirSign >= 0 ? trailTpl : leadTpl
+      rotZ = dirSign >= 0 ? 0 : Math.PI
+      gapLocalX = dirSign >= 0 ? mountOffset : -mountOffset
+    }
+
+    instantiatePart(carTpl, g, centre, rotZ, doors, resolveMat)
+
+    const gapX = centre + (rotZ !== 0 ? -gapLocalX : gapLocalX)
+    const roofSlug = elbowDir === 0 ? `train-${stockLower}-roof-plain` : `train-${stockLower}-roof-well`
+    instantiatePart(tpl(roofSlug), g, gapX, 0, doors, resolveMat)
+
+    if (elbowDir !== 0) {
+      // Pantograph GLB is authored with elbow = +1; flip 180° when elbowDir = -1.
+      instantiatePart(tpl('pantograph'), g, gapX, elbowDir < 0 ? Math.PI : 0, doors, resolveMat)
+    }
+
+    if (c > 0) {
+      const joint = c * s.length - total / 2
+      instantiatePart(gangwayTpl, g, joint, 0, doors, resolveMat)
+    }
+  }
+
+  // Attach the leading driver cab seat anchor (`driver-cab-interior`) so
+  // `TrainSystem.staffLeadingCab` seats the live anime driver inside the new cockpit.
+  const leadNose = (total / 2 + cabExt) * dirSign
+  const driverCabAnchor = new THREE.Group()
+  driverCabAnchor.name = 'driver-cab-interior'
+  driverCabAnchor.position.x = leadNose
+  driverCabAnchor.rotation.z = dirSign >= 0 ? 0 : Math.PI
+  const centreY = pose.stock === 'C' ? -s.width * 0.205 : 0
+  const deskX = express ? -2.27 : -0.65
+  const seatFloor = CABIN_FLOOR_Z + (express ? 0.47 : 0)
+  const seatX = express ? deskX - 0.93 : deskX - 0.68
+  driverCabAnchor.userData.driverSeat = {
+    position: new THREE.Vector3(seatX, centreY, seatFloor),
+    express,
+  }
+  g.add(driverCabAnchor)
+
+  g.scale.setScalar(pose.modelScale ?? 1)
+  g.position.set(pose.x, pose.y, pose.z)
+  return g
+}

@@ -413,35 +413,35 @@ Default Guangzhou catalogue (**225** measured entries across `MODULE_OPTIONS` + 
 
 ### Train models (车辆)
 
-All selectable formations (`A`/`B`/`C`/`D`/`L` × 2/3/4/6/8 cars × third-rail / catenary) built directly per independent tier (`≤ 10%` Low budget, pinned by `game/test/train-lod.test.mjs`).
+All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2/3/4/6/8 cars × third-rail / catenary) ship from the promoted Blender 5.3 rolling-stock pipeline (`blender/trains/`, 31 modular formation parts) across both **Unity** (`Resources/ModelTiers/{High,Balanced,Low}/Formation*.prefab`) and **Web** (`game/public/trains/{high,balanced,low}/`, Z-up material-merged Draco GLBs totaling `14.32 MiB` High / `12.93 MiB` Balanced / `9.38 MiB` Low across all 31 parts, max `1.37 MiB`/file, with local Draco decoder in `game/public/draco/` and synchronous procedural fallback in headless Node tests pinned by `game/test/train-lod.test.mjs`). Every formation satisfies Unity's `2 × Low ≤ High` budget (`50 / 50 Pass`, saving **50.8%–71.4%** in Low):
 
 | Train model | Third-rail Low | Third-rail Balanced | Third-rail High | Catenary Low | Catenary Balanced | Catenary High |
 |---|---:|---:|---:|---:|---:|---:|
-| A-2 | 21840 | 64318 | 264278 | 23424 | 66638 | 277638 |
-| A-3 | 30714 | 91684 | 366112 | 32298 | 94004 | 379472 |
-| A-4 | 39588 | 119050 | 467946 | 41172 | 121370 | 481306 |
-| A-6 | 57336 | 173782 | 671614 | 58920 | 176102 | 684974 |
-| A-8 | 75084 | 228514 | 875282 | 77460 | 231994 | 895322 |
-| B-2 | 19272 | 55338 | 229616 | 20856 | 57658 | 242976 |
-| B-3 | 27014 | 78724 | 317306 | 28598 | 81044 | 330666 |
-| B-4 | 34756 | 102110 | 404996 | 36340 | 104430 | 418356 |
-| B-6 | 50240 | 148882 | 580376 | 51824 | 151202 | 593736 |
-| B-8 | 65724 | 195654 | 755756 | 68100 | 199134 | 775796 |
-| C-2 | 19716 | 59652 | 225488 | 21300 | 61972 | 238848 |
-| C-3 | 27658 | 84038 | 314694 | 29242 | 86358 | 328054 |
-| C-4 | 35600 | 108424 | 403900 | 37184 | 110744 | 417260 |
-| C-6 | 51484 | 157196 | 582312 | 53068 | 159516 | 595672 |
-| C-8 | 67368 | 205968 | 760724 | 68952 | 208288 | 774084 |
-| D-2 | 28448 | 78762 | 336836 | 29960 | 80882 | 349868 |
-| D-3 | 36930 | 101272 | 432018 | 38442 | 103392 | 445050 |
-| D-4 | 45412 | 123782 | 527200 | 46924 | 125902 | 540232 |
-| D-6 | 62376 | 168802 | 717564 | 63888 | 170922 | 730596 |
-| D-8 | 79340 | 213822 | 907928 | 80852 | 215942 | 920960 |
-| L-2 | 15770 | 45738 | 196956 | 17354 | 48058 | 210316 |
-| L-3 | 22628 | 66192 | 272474 | 24212 | 68512 | 285834 |
-| L-4 | 29486 | 86646 | 347992 | 31070 | 88966 | 361352 |
-| L-6 | 43202 | 127554 | 499028 | 45578 | 131034 | 519068 |
-| L-8 | 56918 | 168462 | 650064 | 59294 | 171942 | 670104 |
+| A-2 | 154745 | 290900 | 452082 | 161203 | 306700 | 476714 |
+| A-3 | 202976 | 403668 | 632112 | 209434 | 419468 | 656744 |
+| A-4 | 251207 | 516436 | 812142 | 257665 | 532236 | 836774 |
+| A-6 | 347669 | 741972 | 1172202 | 354127 | 757772 | 1196834 |
+| A-8 | 444131 | 967508 | 1532262 | 453818 | 991208 | 1569210 |
+| B-2 | 136103 | 255650 | 396432 | 142561 | 271450 | 421064 |
+| B-3 | 176973 | 352690 | 550886 | 183431 | 368490 | 575518 |
+| B-4 | 217843 | 449730 | 705340 | 224301 | 465530 | 729972 |
+| B-6 | 299583 | 643810 | 1014248 | 306041 | 659610 | 1038880 |
+| B-8 | 381323 | 837890 | 1323156 | 391010 | 861590 | 1360104 |
+| C-2 | 125310 | 247392 | 388006 | 131768 | 263192 | 412638 |
+| C-3 | 167695 | 345948 | 543976 | 174153 | 361748 | 568608 |
+| C-4 | 210080 | 444504 | 699946 | 216538 | 460304 | 724578 |
+| C-6 | 294850 | 641616 | 1011886 | 301308 | 657416 | 1036518 |
+| C-8 | 379620 | 838728 | 1323826 | 386078 | 854528 | 1348458 |
+| D-2 | 233858 | 341342 | 475276 | 240324 | 357150 | 499916 |
+| D-3 | 275463 | 438855 | 633278 | 281929 | 454663 | 657918 |
+| D-4 | 317068 | 536368 | 791280 | 323534 | 552176 | 815920 |
+| D-6 | 400278 | 731394 | 1107284 | 406744 | 747202 | 1131924 |
+| D-8 | 483488 | 926420 | 1423288 | 489954 | 942228 | 1447928 |
+| L-2 | 119147 | 221710 | 341020 | 125605 | 237510 | 365652 |
+| L-3 | 154241 | 305249 | 472766 | 160699 | 321049 | 497398 |
+| L-4 | 189335 | 388788 | 604512 | 195793 | 404588 | 629144 |
+| L-6 | 259523 | 555866 | 868004 | 269210 | 579566 | 904952 |
+| L-8 | 329711 | 722944 | 1131496 | 339398 | 746644 | 1168444 |
 
 ### Passenger models (乘客)
 
@@ -462,6 +462,6 @@ Both Web (`game/`) and Unity (`unity/`) serve **3 independent model tiers** (`Hi
   - **Low**: `1,516.3 MB` JS heap (`-64.1%`, `510.2 MB` V8 managed) · `308.4 MB` scene geometry buffers (`-81.7%`, `43,144` meshes / `3,762` GPU geoms / `257` textures) · `6,702 MB` Chrome total private RAM (`-44.2%`, `6,733 MB` WS) · `1,028,164` tris (`-92.0%`) / `2,466` calls.
 - **Unity rigid & train tier prefabs**: Replaced the legacy `125.3 MB` `Resources/ModelLods/` native Mesh LOD sidecars with independent nested tier prefabs under `unity/Assets/StationDesigner/Resources/ModelTiers/{High,Balanced,Low}/` (`5.67 MB` High + `5.01 MB` Balanced + `5.01 MB` Low = `15.69 MB` total across 380 prefabs × 3 tiers) referencing mesh-only libraries in `Generated/ModelTierMeshes/{Balanced,Low}/` and sharing canonical High URP materials/textures (zero texture duplication). `RuntimeCatalogue` and `TrainCatalogue` store only `resourceName` (zero serialized `GameObject` prefab references) and unload on tier switch.
   - **Rigid prefabs (`330`)**: `296` with `Low < High` (up from `169 / 321`), summed triangles **`1,120,596` (High) → `415,501` (Balanced, `-62.9%`) → `45,425` (Low, `-95.9%`)**; Low target **`283 Pass / 31 Miss / 16 Exception / 0 Unmeasured`** (up from `143 Pass / 162 Miss`), with `0` non-monotonic prefabs (`Balanced ≤ High`, `Low ≤ High`). All 9 tree species step down independently (e.g. `Tree`: `18,432 → 5,847 → 396`).
-  - **Train formations (`50`)**: All 50 selectable formations (`A`–`L` × 2/3/4/6/8 × third-rail/catenary) ship as independent High/Balanced/Low prefabs saving **`~75%` in Balanced** and **`~91.5%` in Low** (`50 / 50 Pass`, e.g. `FormationA2Overhead`: `277,638 → 66,702 → 23,532`), preserving door and signage hierarchies.
+  - **Train formations (`50`)**: All 50 selectable formations (`A`–`L` × 2/3/4/6/8 × third-rail/catenary) ship from the promoted Blender 5.3 pipeline as independent High/Balanced/Low prefabs saving **`~29%–38%` in Balanced** and **`50.8%–71.4%` in Low** (`50 / 50 Pass`, e.g. `FormationA2Overhead`: `476,714 → 306,700 → 161,203`), preserving door, gangway, pantograph, and signage hierarchies.
   - **Procedural & passengers**: Procedural C# builders (`RailRunGeometry`, `StationLawnGrass`, `StationStructureModuleViews`, etc.) emit direct single-tier geometry for `ModelDetailTiers.Active` (`3 / 3 Pass`: slab track `2,592 → 1,844 → 768`, ballast track `3,206 → 2,138 → 1,062`, meadow grass `2,250 → 132 → 0`). Passengers and staff render from the `ORIGINAL_PROCEDURAL` `AnimePeopleCatalogue` (`Resources/AnimePeople/AnimePeopleCatalogue.asset`).
-- **Tier rebuild & inventory refresh**: Run `node tools/unity-assets/export-model-tiers.mjs`, then `./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest .preview/unity/model-tiers`, then `node tools/unity-assets/write-model-lod-inventory.mjs` to refresh [unity-model-lod-inventory.md](unity-model-lod-inventory.md).
+- **Tier rebuild & inventory refresh**: Run `npm run blender:trains:promote` (for Blender train updates) / `node tools/unity-assets/export-model-tiers.mjs`, then `./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest .preview/unity/model-tiers`, then `node tools/unity-assets/write-model-lod-inventory.mjs` to refresh [unity-model-lod-inventory.md](unity-model-lod-inventory.md); run `npm run blender:trains:sync-web` to refresh Web's Draco train packs under `game/public/trains/`.

@@ -1,8 +1,8 @@
 # Unity per-model LOD geometry inventory
 
-Measured triangle counts for Unity `6000.6.8f1` independent 3-tier models (`High`, `Balanced`, `Low`). Each tier ships as an independent prefab under `Resources/ModelTiers/{High,Balanced,Low}/` (sharing canonical High URP materials/textures) or direct single-tier procedural C# geometry, and switching tiers enters the loading screen, unloads the previous tier, and loads only the new tier. Counts are per-model geometry inventory across all triangle submeshes, not station totals, draw-call counts, or FPS estimates. See [performance.md](performance.md) for methodology, frame-rate captures, and open gates, and [editor-action-matrix.md](editor-action-matrix.md) for the web editor action matrix.
+Measured triangle counts for Unity `6000.6.12f1` independent 3-tier models (`High`, `Balanced`, `Low`). Each tier ships as an independent prefab under `Resources/ModelTiers/{High,Balanced,Low}/` (sharing canonical High URP materials/textures) or direct single-tier procedural C# geometry, and switching tiers enters the loading screen, unloads the previous tier, and loads only the new tier. Counts are per-model geometry inventory across all triangle submeshes, not station totals, draw-call counts, or FPS estimates. See [performance.md](performance.md) for methodology, frame-rate captures, and open gates, and [editor-action-matrix.md](editor-action-matrix.md) for the web editor action matrix.
 
-Summary: **330 rigid prefabs** (296 with `Low < High`, 10576 / 10576 distinct meshes backed by independent 3-tier prefabs), **3 procedural tier probes**, and **50 train formations**. Passengers and staff render from the `ORIGINAL_PROCEDURAL` `AnimePeopleCatalogue` (`Resources/AnimePeople/AnimePeopleCatalogue.asset`).
+Summary: **336 rigid prefabs** (302 with `Low < High`, 11187 / 11187 distinct meshes backed by independent 3-tier prefabs), **3 procedural tier probes**, and **50 train formations**.
 
 ## Low triangle target
 
@@ -10,10 +10,9 @@ Low targets at least 50% fewer triangles than High for every model. A pass requi
 
 | Model family | Pass | Miss | Exception | Unmeasured |
 | --- | ---: | ---: | ---: | ---: |
-| Rigid prefabs | 283 | 31 | 16 | 0 |
+| Rigid prefabs | 289 | 31 | 16 | 0 |
 | Procedural probes | 3 | 0 | 0 | 0 |
 | Train formations | 50 | 0 | 0 | 0 |
-| Review-only passengers | 440 | 0 | 0 | 0 |
 
 Refresh the measurements and runtime coverage from a closed Unity project with:
 ```powershell
@@ -31,55 +30,71 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 
 | Prefab | Runtime keys | 3-tier meshes | LOD2 (Low) | LOD1 (Balanced) | LOD0 (High) | Low / High | Target |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `VendingWide` | vending-wide | 184 / 184 | 86 | 7262 | 30998 | 0.3% | Pass |
+| `VendingWide` | vending-wide | 184 / 184 | 86 | 7262 | 46038 | 0.2% | Pass |
+| `AcUnit` | ac-unit | 23 / 23 | 240 | 5936 | 35010 | 0.7% | Pass |
+| `ShelfFruitIsland` | shelf-fruit-island | 62 / 62 | 464 | 5806 | 30708 | 1.5% | Pass |
+| `ShelfFruitTiered` | shelf-fruit-tiered | 71 / 71 | 386 | 5128 | 30470 | 1.3% | Pass |
+| `ShelfCooler` | shelf-cooler | 71 / 71 | 642 | 10218 | 30290 | 2.1% | Pass |
+| `ShelfCoolerDark` | shelf-cooler-dark | 71 / 71 | 642 | 10218 | 30290 | 2.1% | Pass |
+| `CheckoutCafePastry4m` | — | 142 / 142 | 218 | 6188 | 29036 | 0.8% | Pass |
 | `BridgeKit` | — | 123 / 123 | 1536 | 7690 | 25364 | 6.1% | Pass |
 | `TrackKit` | generated:track | 70 / 70 | 1016 | 2752 | 25216 | 4.0% | Pass |
 | `ShelfClothingWall` | shelf-clothing-wall | 32 / 32 | 54 | 13766 | 25110 | 0.2% | Pass |
+| `ShelfOvenCounter` | shelf-oven-counter | 38 / 38 | 362 | 2986 | 22938 | 1.6% | Pass |
+| `ShelfCafeBackbar4` | shelf-cafe-backbar-4 | 71 / 71 | 142 | 5522 | 21072 | 0.7% | Pass |
+| `TrackGantry` | — | 72 / 72 | 896 | 3032 | 20632 | 4.3% | Pass |
 | `ShelfBags` | shelf-bags | 105 / 105 | 118 | 10516 | 20620 | 0.6% | Pass |
-| `AcUnit` | ac-unit | 23 / 23 | 240 | 5936 | 20018 | 1.2% | Pass |
+| `CheckoutCafePastry3m` | checkout-cafe-pastry-3m | 118 / 118 | 210 | 4468 | 20604 | 1.0% | Pass |
 | `Bridge` | bridge | 52 / 52 | 560 | 2888 | 20016 | 2.8% | Pass |
-| `ShelfCooler` | shelf-cooler | 71 / 71 | 642 | 10218 | 19410 | 3.3% | Pass |
-| `ShelfCoolerDark` | shelf-cooler-dark | 71 / 71 | 642 | 10218 | 19410 | 3.3% | Pass |
-| `CheckoutCafePastry4m` | — | 142 / 142 | 218 | 6188 | 18956 | 1.2% | Pass |
+| `BenchPerforated2` | — | 108 / 108 | 44 | 3300 | 19128 | 0.2% | Pass |
+| `ShelfCoolerOpen` | shelf-cooler-open | 55 / 55 | 402 | 6282 | 18590 | 2.2% | Pass |
 | `Tree` | tree | 2 / 2 | 396 | 5847 | 18432 | 2.1% | Pass |
-| `TrackGantry` | — | 72 / 72 | 896 | 3032 | 16992 | 5.3% | Pass |
-| `BenchPerforated2` | — | 108 / 108 | 44 | 3300 | 16344 | 0.3% | Pass |
+| `Vending` | vending | 109 / 109 | 82 | 2774 | 16460 | 0.5% | Pass |
+| `ExtinguisherGlass` | extinguisher-glass | 22 / 22 | 32 | 4504 | 16272 | 0.2% | Pass |
 | `ShelfClothingShoes` | shelf-clothing-shoes | 43 / 43 | 50 | 9040 | 15496 | 0.3% | Pass |
 | `TreeAshTall` | tree-ash-tall | 2 / 2 | 264 | 6394 | 15140 | 1.7% | Pass |
+| `Bench` | bench-seat-2 | 123 / 123 | 44 | 996 | 15088 | 0.3% | Pass |
 | `ShelfClothingTable` | shelf-clothing-table | 32 / 32 | 62 | 9560 | 14840 | 0.4% | Pass |
+| `AcUnitCompactWall` | — | 20 / 20 | 232 | 2952 | 14528 | 1.6% | Pass |
 | `ShelfClothingRail` | shelf-clothing-rail | 27 / 27 | 58 | 7870 | 14450 | 0.4% | Pass |
-| `CheckoutCafePastry3m` | checkout-cafe-pastry-3m | 118 / 118 | 210 | 4468 | 13684 | 1.5% | Pass |
+| `ShelfWhiteTall` | shelf-white-tall | 43 / 43 | 198 | 4066 | 14442 | 1.4% | Pass |
+| `ShelfDarkTall` | shelf-dark-tall | 42 / 42 | 198 | 4066 | 14130 | 1.4% | Pass |
+| `RailSignal` | rail-signal | 13 / 13 | 66 | 1256 | 14124 | 0.5% | Pass |
+| `ShelfFoodBakery` | shelf-food-bakery | 25 / 25 | 106 | 1858 | 13858 | 0.8% | Pass |
+| `VehicleMoped` | — | 8 / 8 | 420 | 2024 | 13772 | 3.0% | Pass |
+| `AcUnitCompact` | ac-unit-compact | 20 / 20 | 184 | 2876 | 13736 | 1.3% | Pass |
 | `TrackTunnel` | — | 39 / 39 | 1456 | 2324 | 13556 | 10.7% | Pass |
-| `ShelfCafeBackbar4` | shelf-cafe-backbar-4 | 71 / 71 | 142 | 5522 | 12648 | 1.1% | Pass |
-| `ShelfFruitIsland` | shelf-fruit-island | 62 / 62 | 464 | 5806 | 12612 | 3.7% | Pass |
+| `VehicleBusMosaic` | — | 8 / 8 | 477 | 3335 | 13439 | 3.5% | Pass |
+| `VehicleBusOrange` | — | 8 / 8 | 448 | 3246 | 13254 | 3.4% | Pass |
+| `CheckoutCafePastry2m` | checkout-cafe-pastry-2m | 94 / 94 | 202 | 2880 | 12824 | 1.6% | Pass |
 | `TrackDetails` | — | 35 / 35 | 508 | 1376 | 12608 | 4.0% | Pass |
-| `ShelfCoolerOpen` | shelf-cooler-open | 55 / 55 | 402 | 6282 | 12318 | 3.3% | Pass |
-| `ShelfWhiteTall` | shelf-white-tall | 43 / 43 | 198 | 4066 | 12010 | 1.6% | Pass |
-| `ShelfFruitTiered` | shelf-fruit-tiered | 71 / 71 | 386 | 5128 | 11774 | 3.3% | Pass |
-| `ShelfDarkTall` | shelf-dark-tall | 42 / 42 | 198 | 4066 | 11698 | 1.7% | Pass |
+| `Cubicle` | cubicle | 45 / 45 | 32 | 1076 | 12400 | 0.3% | Pass |
+| `ShelfWire` | shelf-wire | 49 / 49 | 308 | 3164 | 11756 | 2.6% | Pass |
 | `ShopStock` | — | 39 / 39 | 0 | 11504 | 11504 | 0.0% | Pass |
-| `Vending` | vending | 109 / 109 | 82 | 2774 | 11116 | 0.7% | Pass |
-| `ExtinguisherGlass` | extinguisher-glass | 22 / 22 | 32 | 4504 | 10472 | 0.3% | Pass |
-| `ShelfWire` | shelf-wire | 49 / 49 | 308 | 3164 | 10380 | 3.0% | Pass |
+| `RoofCanopy` | roof-canopy | 17 / 17 | 56 | 888 | 11328 | 0.5% | Pass |
+| `VehicleBicycle` | — | 8 / 8 | 432 | 2208 | 10700 | 4.0% | Pass |
 | `TreePine` | tree-pine | 2 / 2 | 272 | 4011 | 9980 | 2.7% | Pass |
 | `RoofTruss` | roof-truss | 25 / 25 | 32 | 600 | 9848 | 0.3% | Pass |
-| `RoofCanopy` | roof-canopy | 17 / 17 | 56 | 888 | 9728 | 0.6% | Pass |
-| `RailSignal` | rail-signal | 13 / 13 | 66 | 1256 | 9544 | 0.7% | Pass |
-| `Bench` | bench-seat-2 | 123 / 123 | 44 | 996 | 9168 | 0.5% | Pass |
-| `CityExitChengdu` | — | 45 / 45 | 474 | 3938 | 8706 | 5.4% | Pass |
-| `CheckoutCafePastry2m` | checkout-cafe-pastry-2m | 94 / 94 | 202 | 2880 | 8424 | 2.4% | Pass |
+| `CubicleToilet` | cubicle-toilet | 23 / 23 | 292 | 968 | 9764 | 3.0% | Pass |
+| `ShelfCafeBackbar2` | shelf-cafe-backbar-2 | 58 / 58 | 104 | 2566 | 9506 | 1.1% | Pass |
+| `BenchPerforated1` | bench-perforated-1 | 54 / 54 | 28 | 1396 | 9072 | 0.3% | Pass |
+| `FenceRoadHoop` | fence-road-hoop | 119 / 119 | 220 | 996 | 8772 | 2.5% | Pass |
+| `CityExitChengdu` | — | 47 / 47 | 498 | 3962 | 8730 | 5.7% | Pass |
+| `ShelfCafeBackbar` | shelf-cafe-backbar | 59 / 59 | 118 | 2278 | 8358 | 1.4% | Pass |
+| `Desk` | — | 266 / 266 | 60 | 592 | 8304 | 0.7% | Pass |
+| `ShelfWhiteShort` | shelf-white-short | 36 / 36 | 148 | 2304 | 8272 | 1.8% | Pass |
 | `TreeMaple` | tree-maple | 2 / 2 | 256 | 3271 | 7996 | 3.2% | Pass |
 | `TreeOak` | tree-oak | 2 / 2 | 252 | 3437 | 7996 | 3.2% | Pass |
-| `ShelfOvenCounter` | shelf-oven-counter | 38 / 38 | 362 | 2986 | 7930 | 4.6% | Pass |
+| `ElectricalCabinetDistribution` | electrical-cabinet-distribution | 119 / 119 | 16 | 1072 | 7960 | 0.2% | Pass |
 | `ShelfBooks` | shelf-books | 46 / 46 | 66 | 3138 | 7242 | 0.9% | Pass |
 | `TreeAspen` | tree-aspen | 2 / 2 | 280 | 2254 | 7080 | 4.0% | Pass |
-| `VehicleBusMosaic` | — | 8 / 8 | 477 | 3335 | 7071 | 6.7% | Pass |
-| `ShelfWhiteShort` | shelf-white-short | 36 / 36 | 148 | 2304 | 7056 | 2.1% | Pass |
-| `VehicleBusOrange` | — | 8 / 8 | 448 | 3246 | 6950 | 6.4% | Pass |
-| `BenchPerforated1` | bench-perforated-1 | 54 / 54 | 28 | 1396 | 6928 | 0.4% | Pass |
 | `Urinal` | urinal | 16 / 16 | 468 | 2808 | 6880 | 6.8% | Pass |
+| `BenchSeat1` | bench-seat-1 | 55 / 55 | 28 | 540 | 6768 | 0.4% | Pass |
 | `TreeBlossom` | tree-blossom | 2 / 2 | 312 | 2444 | 6716 | 4.6% | Pass |
 | `TreeCamphor` | tree-camphor | 2 / 2 | 308 | 2519 | 6716 | 4.6% | Pass |
+| `VehicleSuv` | — | 7 / 7 | 304 | 1280 | 6548 | 4.6% | Pass |
+| `DeskScreening` | — | 208 / 208 | 54 | 578 | 6518 | 0.8% | Pass |
+| `VehicleSedan` | — | 7 / 7 | 308 | 1204 | 6376 | 4.8% | Pass |
 | `CctvPost` | cctv-post | 20 / 20 | 376 | 1888 | 6304 | 6.0% | Pass |
 | `TvDouble` | tv-double | 20 / 20 | 28 | 2400 | 6076 | 0.5% | Pass |
 | `RoofTapered` | roof-tapered | 36 / 36 | 48 | 684 | 6016 | 0.8% | Pass |
@@ -87,86 +102,89 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `Billboard16x9_4m` | billboard-16x9-4m | 6 / 6 | 4 | 2334 | 5938 | 0.1% | Pass |
 | `CctvPtz` | cctv-ptz | 15 / 15 | 332 | 1616 | 5808 | 5.7% | Pass |
 | `Gate` | generated:gate-fence, gate | 47 / 47 | 44 | 1356 | 5758 | 0.8% | Pass |
-| `ShelfCafeBackbar2` | shelf-cafe-backbar-2 | 58 / 58 | 104 | 2566 | 5738 | 1.8% | Pass |
-| `Cubicle` | cubicle | 31 / 31 | 32 | 780 | 5688 | 0.6% | Pass |
+| `ShelfIceCream` | shelf-ice-cream | 43 / 43 | 86 | 1506 | 5694 | 1.5% | Pass |
+| `BenchWood1` | bench-wood-1 | 43 / 43 | 136 | 228 | 5652 | 2.4% | Pass |
+| `BenchWood2` | bench-wood-2 | 43 / 43 | 136 | 228 | 5652 | 2.4% | Pass |
+| `StairLeftForward` | stair-leftForward | 140 / 140 | 234 | 2016 | 5650 | 4.1% | Pass |
+| `StairRightForward` | stair-rightForward | 140 / 140 | 234 | 2016 | 5650 | 4.1% | Pass |
 | `CityBusstopShenzhenLong` | — | 88 / 88 | 74 | 1718 | 5606 | 1.3% | Pass |
 | `CityBusstopNanjingLong` | — | 87 / 87 | 60 | 1716 | 5580 | 1.1% | Pass |
-| `VehicleMoped` | — | 8 / 8 | 420 | 2024 | 5572 | 7.5% | Pass |
+| `StairLeft180` | stair-left180 | 136 / 136 | 224 | 1948 | 5518 | 4.1% | Pass |
+| `StairRight180` | stair-right180 | 136 / 136 | 224 | 1948 | 5518 | 4.1% | Pass |
 | `Billboard4x3_4m` | billboard-4x3-4m | 6 / 6 | 4 | 2278 | 5482 | 0.1% | Pass |
+| `StairCenterForward` | stair-centerForward | 132 / 132 | 214 | 1880 | 5384 | 4.0% | Pass |
+| `StairLeft90` | stair-left90 | 132 / 132 | 214 | 1880 | 5384 | 4.0% | Pass |
+| `StairRight90` | stair-right90 | 132 / 132 | 214 | 1880 | 5384 | 4.0% | Pass |
+| `ShelfOdenCounter` | shelf-oden-counter | 30 / 30 | 212 | 1000 | 5356 | 4.0% | Pass |
 | `Billboard16x9_3m` | billboard-16x9-3m | 6 / 6 | 4 | 2278 | 5322 | 0.1% | Pass |
+| `CheckoutCafe4m` | checkout-cafe-4m | 159 / 159 | 162 | 1748 | 5322 | 3.0% | Pass |
 | `GateNew` | gate-new | 37 / 37 | 60 | 1496 | 5314 | 1.1% | Pass |
 | `CityBusstopShanghaiLong` | — | 56 / 56 | 60 | 1728 | 5312 | 1.1% | Pass |
+| `CheckoutCafePastry` | checkout-cafe-pastry | 70 / 70 | 194 | 1288 | 5216 | 3.7% | Pass |
 | `CctvDome` | cctv-dome | 11 / 11 | 296 | 1468 | 5208 | 5.7% | Pass |
 | `LinemapStand` | linemap-stand | 22 / 22 | 16 | 1916 | 5204 | 0.3% | Pass |
-| `ShelfCafeBackbar` | shelf-cafe-backbar | 59 / 59 | 118 | 2278 | 5050 | 2.3% | Pass |
 | `TreeBush` | tree-bush | 2 / 2 | 248 | 1582 | 5024 | 4.9% | Pass |
 | `MonitorWall` | monitor-wall | 100 / 100 | 16 | 2045 | 5017 | 0.3% | Pass |
 | `CityBusstopWuhanLong` | — | 70 / 70 | 60 | 1656 | 5016 | 1.2% | Pass |
-| `ShelfIceCream` | shelf-ice-cream | 43 / 43 | 86 | 1506 | 4902 | 1.8% | Pass |
-| `ShelfFoodBakery` | shelf-food-bakery | 25 / 25 | 106 | 1858 | 4898 | 2.2% | Pass |
+| `CheckoutCafe3m` | checkout-cafe-3m | 135 / 135 | 154 | 1590 | 5004 | 3.1% | Pass |
 | `CityBusstopTianjinLong` | — | 58 / 58 | 60 | 1512 | 4872 | 1.2% | Pass |
 | `CityBusstopBeijingLong` | — | 56 / 56 | 74 | 1478 | 4838 | 1.5% | Pass |
 | `CityBusstopZhengzhouLong` | — | 55 / 55 | 60 | 1476 | 4820 | 1.2% | Pass |
 | `BusstopLong` | busstop-long | 52 / 52 | 60 | 1440 | 4800 | 1.3% | Pass |
 | `CityBusstopChongqingLong` | — | 56 / 56 | 74 | 1418 | 4778 | 1.5% | Pass |
-| `VehicleBicycle` | — | 8 / 8 | 432 | 2208 | 4748 | 9.1% | Pass |
 | `PlatformEdge` | generated:platform-edge | 123 / 123 | 4674 | 4674 | 4738 | 98.6% | Miss |
+| `CheckoutCafe2m` | — | 111 / 111 | 146 | 1432 | 4686 | 3.1% | Pass |
+| `StairStraight` | stair-straight | 98 / 98 | 150 | 1496 | 4660 | 3.2% | Pass |
 | `ShelfFoodSnacks` | shelf-food-snacks | 35 / 35 | 106 | 1058 | 4658 | 2.3% | Pass |
 | `CityBusstopXianLong` | — | 64 / 64 | 60 | 1680 | 4656 | 1.3% | Pass |
 | `CityExitWuhan` | — | 58 / 58 | 108 | 2414 | 4634 | 2.3% | Pass |
 | `Billboard4x3_3m` | billboard-4x3-3m | 6 / 6 | 4 | 1958 | 4558 | 0.1% | Pass |
 | `HangerRoof` | hanger-roof | 6 / 6 | 18 | 252 | 4264 | 0.4% | Pass |
 | `ClockDigital` | clock-countdown, clock-digital | 10 / 10 | 32 | 1084 | 4216 | 0.8% | Pass |
-| `ElectricalCabinetDistribution` | electrical-cabinet-distribution | 119 / 119 | 16 | 1072 | 4216 | 0.4% | Pass |
 | `Walkway` | walkway | 23 / 23 | 446 | 4202 | 4202 | 10.6% | Pass |
 | `MonitorCeiling` | monitor-ceiling | 14 / 14 | 20 | 1212 | 4152 | 0.5% | Pass |
-| `BenchSeat1` | bench-seat-1 | 55 / 55 | 28 | 540 | 4144 | 0.7% | Pass |
 | `CityBusstopHangzhouLong` | — | 50 / 50 | 60 | 1368 | 4128 | 1.5% | Pass |
 | `CityBusstopChengduLong` | — | 48 / 48 | 60 | 1344 | 4104 | 1.5% | Pass |
+| `ElectricalCabinetAutomation` | electrical-cabinet-automation | 91 / 91 | 20 | 860 | 4076 | 0.5% | Pass |
 | `NoiseBarrier` | noise-barrier | 12 / 12 | 58 | 588 | 3996 | 1.5% | Pass |
-| `CheckoutCafe4m` | checkout-cafe-4m | 159 / 159 | 162 | 1748 | 3818 | 4.2% | Pass |
+| `Billboard16x9_2m` | billboard-16x9-2m | 6 / 6 | 4 | 1730 | 3990 | 0.1% | Pass |
 | `CityExitNanjing` | — | 38 / 38 | 350 | 1970 | 3818 | 9.2% | Pass |
 | `CityBusstopShenzhenShort` | — | 68 / 68 | 54 | 1210 | 3810 | 1.4% | Pass |
 | `NoiseBarrierHalf` | noise-barrier-half | 12 / 12 | 58 | 588 | 3804 | 1.5% | Pass |
+| `Billboard4x3_2m` | billboard-4x3-2m | 6 / 6 | 4 | 1698 | 3766 | 0.1% | Pass |
 | `CityBusstopNanjingShort` | — | 65 / 65 | 40 | 1184 | 3760 | 1.1% | Pass |
 | `SignCeiling` | sign-ceiling | 12 / 12 | 18 | 1310 | 3754 | 0.5% | Pass |
-| `VehicleSuv` | — | 7 / 7 | 304 | 1280 | 3700 | 8.2% | Pass |
 | `HangerPost` | hanger-post | 6 / 6 | 14 | 228 | 3632 | 0.4% | Pass |
-| `VehicleSedan` | — | 7 / 7 | 308 | 1204 | 3592 | 8.6% | Pass |
-| `CheckoutCafePastry` | checkout-cafe-pastry | 70 / 70 | 194 | 1288 | 3536 | 5.5% | Pass |
 | `CityBusstopShanghaiShort` | — | 41 / 41 | 40 | 1148 | 3508 | 1.1% | Pass |
-| `CheckoutCafe3m` | checkout-cafe-3m | 135 / 135 | 154 | 1590 | 3500 | 4.4% | Pass |
+| `BuildingTall` | building-tall | 2 / 2 | 160 | 1100 | 3372 | 4.7% | Pass |
 | `Escalator` | escalator, generated:escalator | 25 / 25 | 360 | 3362 | 3362 | 10.7% | Pass |
+| `ElectricalCabinet` | electrical-cabinet | 94 / 94 | 18 | 534 | 3326 | 0.5% | Pass |
 | `BillboardPanorama` | billboard-panorama | 6 / 6 | 4 | 1494 | 3298 | 0.1% | Pass |
-| `StairLeftForward` | stair-leftForward | 133 / 133 | 234 | 2016 | 3294 | 7.1% | Pass |
-| `StairRightForward` | stair-rightForward | 133 / 133 | 234 | 2016 | 3294 | 7.1% | Pass |
 | `CityBusstopWuhanShort` | — | 50 / 50 | 40 | 1064 | 3256 | 1.2% | Pass |
 | `LinemapWall` | linemap-wall | 15 / 15 | 4 | 1410 | 3250 | 0.1% | Pass |
-| `StairLeft180` | stair-left180 | 129 / 129 | 224 | 1948 | 3194 | 7.0% | Pass |
-| `StairRight180` | stair-right180 | 129 / 129 | 224 | 1948 | 3194 | 7.0% | Pass |
-| `CheckoutCafe2m` | — | 111 / 111 | 146 | 1432 | 3182 | 4.6% | Pass |
 | `CityBusstopTianjinShort` | — | 42 / 42 | 40 | 968 | 3160 | 1.3% | Pass |
 | `CityBusstopBeijingShort` | — | 41 / 41 | 54 | 946 | 3138 | 1.7% | Pass |
 | `CityBusstopChongqingShort` | — | 41 / 41 | 54 | 934 | 3126 | 1.7% | Pass |
 | `CityBusstopZhengzhouShort` | — | 40 / 40 | 40 | 944 | 3120 | 1.3% | Pass |
 | `PillarThick` | — | 6 / 6 | 48 | 576 | 3116 | 1.5% | Pass |
 | `BusstopShort` | busstop-short | 37 / 37 | 40 | 908 | 3100 | 1.3% | Pass |
-| `StairCenterForward` | stair-centerForward | 125 / 125 | 214 | 1880 | 3092 | 6.9% | Pass |
-| `StairLeft90` | stair-left90 | 125 / 125 | 214 | 1880 | 3092 | 6.9% | Pass |
-| `StairRight90` | stair-right90 | 125 / 125 | 214 | 1880 | 3092 | 6.9% | Pass |
 | `BillboardLarge` | billboard-large | 6 / 6 | 4 | 1302 | 3082 | 0.1% | Pass |
-| `CubicleToilet` | cubicle-toilet | 9 / 9 | 220 | 672 | 3052 | 7.2% | Pass |
-| `BenchWood1` | bench-wood-1 | 43 / 43 | 136 | 228 | 3012 | 4.5% | Pass |
-| `BenchWood2` | bench-wood-2 | 43 / 43 | 136 | 228 | 3012 | 4.5% | Pass |
-| `FenceRoadHoop` | fence-road-hoop | 71 / 71 | 220 | 996 | 3012 | 7.3% | Pass |
+| `CheckoutCafe` | checkout-cafe | 74 / 74 | 114 | 936 | 3046 | 3.7% | Pass |
+| `Sink` | — | 21 / 21 | 112 | 800 | 2980 | 3.8% | Pass |
 | `CityBusstopXianShort` | — | 47 / 47 | 40 | 1064 | 2968 | 1.3% | Pass |
+| `BenchOffice1` | bench-office-1 | 89 / 89 | 16 | 420 | 2892 | 0.6% | Pass |
+| `ElectricalCabinetRegulated` | electrical-cabinet-regulated | 68 / 68 | 16 | 472 | 2816 | 0.6% | Pass |
 | `BillboardPortrait` | billboard-portrait | 6 / 6 | 4 | 1114 | 2742 | 0.1% | Pass |
 | `Cctv` | cctv | 27 / 27 | 124 | 356 | 2724 | 4.6% | Pass |
+| `FenceSteelBlue` | fence-steel-blue | 40 / 40 | 70 | 732 | 2724 | 2.6% | Pass |
 | `BillboardStandard` | billboard-standard | 6 / 6 | 4 | 1174 | 2718 | 0.1% | Pass |
+| `Extinguisher` | extinguisher | 20 / 20 | 12 | 358 | 2666 | 0.5% | Pass |
+| `ExtinguisherCompact` | extinguisher-compact | 20 / 20 | 12 | 334 | 2642 | 0.5% | Pass |
+| `TrafficLightArm12` | traffic-light-arm-12 | 16 / 16 | 114 | 670 | 2620 | 4.4% | Pass |
 | `RampJoin` | — | 2 / 2 | 2612 | 2612 | 2612 | 100.0% | Miss |
 | `Clock` | clock | 134 / 134 | 184 | 824 | 2608 | 7.1% | Pass |
-| `StairStraight` | stair-straight | 95 / 95 | 150 | 1496 | 2580 | 5.8% | Pass |
 | `PillarSlim` | generated:pillar-run | 6 / 6 | 16 | 240 | 2540 | 0.6% | Pass |
+| `TrafficLightArm9` | traffic-light-arm-9 | 15 / 15 | 100 | 620 | 2498 | 4.0% | Pass |
 | `BillboardSquare` | billboard-square | 6 / 6 | 4 | 1006 | 2466 | 0.2% | Pass |
 | `BillboardWide` | billboard-wide | 6 / 6 | 4 | 994 | 2442 | 0.2% | Pass |
 | `CityBusstopChengduShort` | — | 35 / 35 | 40 | 824 | 2428 | 1.6% | Pass |
@@ -176,37 +194,32 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `CityBusstopHangzhouShort` | — | 37 / 37 | 40 | 800 | 2404 | 1.7% | Pass |
 | `Checkout` | checkout | 56 / 56 | 86 | 418 | 2402 | 3.6% | Pass |
 | `CityExitChongqing` | — | 30 / 30 | 194 | 1214 | 2350 | 8.3% | Pass |
-| `ElectricalCabinetAutomation` | electrical-cabinet-automation | 91 / 91 | 20 | 860 | 2348 | 0.9% | Pass |
-| `ShelfOdenCounter` | shelf-oden-counter | 30 / 30 | 212 | 1000 | 2284 | 9.3% | Pass |
-| `Extinguisher` | extinguisher | 20 / 20 | 12 | 358 | 2234 | 0.5% | Pass |
-| `ExtinguisherCompact` | extinguisher-compact | 20 / 20 | 12 | 334 | 2210 | 0.5% | Pass |
-| `Sink` | sink | 21 / 21 | 112 | 800 | 2128 | 5.3% | Pass |
-| `ElectricalCabinet` | electrical-cabinet | 94 / 94 | 18 | 534 | 2126 | 0.8% | Pass |
-| `CheckoutCafe` | checkout-cafe | 74 / 74 | 114 | 936 | 2066 | 5.5% | Pass |
+| `CheckoutGeneric4m` | checkout-generic-4m | 51 / 51 | 28 | 654 | 2314 | 1.2% | Pass |
+| `BenchSteel1` | bench-steel-1 | 22 / 22 | 12 | 256 | 2136 | 0.6% | Pass |
+| `BenchSteel2` | bench-steel-2 | 22 / 22 | 12 | 256 | 2136 | 0.6% | Pass |
 | `CityGuidepostChongqing` | — | 6 / 6 | 46 | 868 | 1940 | 2.4% | Pass |
 | `TactileWarningStrip` | tactile-warning-strip | 2 / 2 | 2 | 972 | 1932 | 0.1% | Pass |
+| `StreetLamp` | — | 9 / 9 | 34 | 584 | 1916 | 1.8% | Pass |
 | `CityExitShenzhen` | — | 56 / 56 | 166 | 1028 | 1908 | 8.7% | Pass |
 | `ShopShelves` | — | 24 / 24 | 106 | 1058 | 1884 | 5.6% | Pass |
-| `BenchSteel1` | bench-steel-1 | 22 / 22 | 12 | 256 | 1848 | 0.6% | Pass |
-| `BenchSteel2` | bench-steel-2 | 22 / 22 | 12 | 256 | 1848 | 0.6% | Pass |
-| `ElectricalCabinetRegulated` | electrical-cabinet-regulated | 68 / 68 | 16 | 472 | 1808 | 0.9% | Pass |
+| `BuildingShort` | building-short | 2 / 2 | 108 | 1072 | 1854 | 5.8% | Pass |
+| `CheckoutGeneric3m` | checkout-generic-3m | 46 / 46 | 28 | 562 | 1822 | 1.5% | Pass |
 | `Atm` | atm | 64 / 64 | 112 | 220 | 1804 | 6.2% | Pass |
 | `Lift` | generated:lift, lift | 148 / 148 | 240 | 1776 | 1776 | 13.5% | Pass |
-| `FenceSteelBlue` | fence-steel-blue | 40 / 40 | 70 | 732 | 1668 | 4.2% | Pass |
-| `TrafficLightArm12` | traffic-light-arm-12 | 16 / 16 | 114 | 670 | 1624 | 7.0% | Pass |
+| `TrafficLightArm6` | traffic-light-arm-6 | 12 / 12 | 76 | 418 | 1726 | 4.4% | Pass |
+| `FenceStreetPicket` | fence-street-picket | 25 / 25 | 54 | 372 | 1584 | 3.4% | Pass |
 | `Tvm` | tvm | 23 / 23 | 124 | 292 | 1570 | 7.9% | Pass |
 | `CityExitBeijing` | — | 44 / 44 | 152 | 876 | 1542 | 9.9% | Pass |
 | `BridgeNoiseBarrier` | — | 128 / 128 | 744 | 1536 | 1536 | 48.4% | Pass |
-| `TrafficLightArm9` | traffic-light-arm-9 | 15 / 15 | 100 | 620 | 1502 | 6.7% | Pass |
 | `TvmRecharge` | tvm-recharge | 8 / 8 | 52 | 138 | 1374 | 3.8% | Pass |
-| `StreetLamp` | — | 9 / 9 | 34 | 584 | 1328 | 2.6% | Pass |
+| `CheckoutGeneric2m` | checkout-generic-2m | 42 / 42 | 28 | 470 | 1330 | 2.1% | Pass |
+| `FenceIron` | fence-iron | 16 / 16 | 72 | 384 | 1280 | 5.6% | Pass |
 | `CityGuidepostWuhan` | — | 11 / 11 | 40 | 628 | 1204 | 3.3% | Pass |
+| `CityExitShanghai` | — | 43 / 43 | 115 | 642 | 1170 | 9.8% | Pass |
 | `TvmRechargeWall` | tvm-recharge-wall | 7 / 7 | 44 | 114 | 1150 | 3.8% | Pass |
-| `CheckoutGeneric4m` | checkout-generic-4m | 51 / 51 | 28 | 654 | 1114 | 2.5% | Pass |
-| `CityExitShanghai` | — | 42 / 42 | 108 | 602 | 1098 | 9.8% | Pass |
-| `TrafficLightArm6` | traffic-light-arm-6 | 12 / 12 | 76 | 418 | 1046 | 7.3% | Pass |
-| `CheckoutGeneric3m` | checkout-generic-3m | 46 / 46 | 28 | 562 | 922 | 3.0% | Pass |
+| `TrafficLightArm3` | traffic-light-arm-3 | 9 / 9 | 52 | 268 | 1090 | 4.8% | Pass |
 | `RoofShell` | roof-shell | 5 / 5 | 8 | 264 | 912 | 0.9% | Pass |
+| `TrafficLight` | traffic-light | 9 / 9 | 34 | 236 | 878 | 3.9% | Pass |
 | `NoiseBarrierRailing` | noise-barrier-railing | 5 / 5 | 32 | 192 | 868 | 3.7% | Pass |
 | `XrayScanner` | xray-scanner | 70 / 70 | 52 | 384 | 840 | 6.2% | Pass |
 | `DoorWood2` | — | 43 / 43 | 24 | 448 | 836 | 2.9% | Pass |
@@ -220,40 +233,34 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `CityExitXian2` | — | 35 / 35 | 246 | 498 | 794 | 31.0% | Pass |
 | `CityExitXian3` | — | 35 / 35 | 246 | 498 | 794 | 31.0% | Pass |
 | `CityExitXian4` | — | 35 / 35 | 246 | 498 | 794 | 31.0% | Pass |
-| `FenceIron` | fence-iron | 16 / 16 | 72 | 384 | 768 | 9.4% | Pass |
 | `DoorWood1` | door-wood-1 | 26 / 26 | 20 | 344 | 732 | 2.7% | Pass |
 | `DoorWood1H3` | — | 26 / 26 | 20 | 344 | 732 | 2.7% | Pass |
-| `CheckoutGeneric2m` | checkout-generic-2m | 42 / 42 | 28 | 470 | 730 | 3.8% | Pass |
 | `DoorGlass1` | door-glass-1 | 25 / 25 | 20 | 332 | 720 | 2.8% | Pass |
 | `DoorGlass1H3` | — | 25 / 25 | 20 | 332 | 720 | 2.8% | Pass |
 | `DoorSteel1` | door-steel-1 | 25 / 25 | 20 | 332 | 720 | 2.8% | Pass |
 | `DoorSteel1H3` | — | 25 / 25 | 20 | 332 | 720 | 2.8% | Pass |
 | `PlatformEdgeHousing` | — | 31 / 31 | 656 | 656 | 720 | 91.1% | Miss |
-| `TrafficLightArm3` | traffic-light-arm-3 | 9 / 9 | 52 | 268 | 686 | 7.6% | Pass |
-| `Desk` | desk | 56 / 56 | 60 | 316 | 652 | 9.2% | Pass |
-| `DeskScreening` | desk-screening | 53 / 53 | 54 | 314 | 626 | 8.6% | Pass |
+| `FenceGate` | fence-gate | 18 / 18 | 38 | 192 | 624 | 6.1% | Pass |
 | `CityExitGuangzhou` | — | 46 / 46 | 80 | 320 | 592 | 13.5% | Pass |
 | `CityGuidepostNanjing` | — | 3 / 3 | 16 | 304 | 592 | 2.7% | Pass |
 | `BridgePillar` | — | 3 / 3 | 48 | 576 | 576 | 8.3% | Pass |
-| `FenceStreetPicket` | fence-street-picket | 25 / 25 | 54 | 372 | 564 | 9.6% | Pass |
 | `Exit` | exit | 42 / 42 | 72 | 272 | 544 | 13.2% | Pass |
 | `ExitCovered1` | exit-covered-1 | 42 / 42 | 72 | 272 | 544 | 13.2% | Pass |
 | `ExitCovered3` | exit-covered-3 | 42 / 42 | 72 | 272 | 544 | 13.2% | Pass |
 | `MetalDetector` | metal-detector | 45 / 45 | 48 | 228 | 540 | 8.9% | Pass |
-| `TrafficLight` | traffic-light | 9 / 9 | 34 | 236 | 538 | 6.3% | Pass |
 | `ExitUncovered2` | exit-uncovered-2 | 43 / 43 | 48 | 314 | 506 | 9.5% | Pass |
 | `ExitUncovered3` | exit-uncovered-3 | 43 / 43 | 48 | 314 | 506 | 9.5% | Pass |
+| `Fence` | fence | 18 / 18 | 26 | 144 | 488 | 5.3% | Pass |
 | `ExitUncovered1` | exit-uncovered-1 | 41 / 41 | 48 | 302 | 482 | 10.0% | Pass |
 | `Roof` | roof | 4 / 4 | 4 | 60 | 476 | 0.8% | Pass |
 | `CityExitTianjin1` | — | 40 / 40 | 186 | 378 | 450 | 41.3% | Pass |
 | `CityExitTianjin2` | — | 40 / 40 | 186 | 378 | 450 | 41.3% | Pass |
 | `CityExitTianjin3` | — | 40 / 40 | 186 | 378 | 450 | 41.3% | Pass |
 | `CityExitTianjin4` | — | 40 / 40 | 186 | 378 | 450 | 41.3% | Pass |
-| `FenceGate` | fence-gate | 18 / 18 | 38 | 192 | 432 | 8.8% | Pass |
-| `CityExitHangzhou1` | — | 36 / 36 | 198 | 338 | 422 | 46.9% | Pass |
-| `CityExitHangzhou2` | — | 36 / 36 | 198 | 338 | 422 | 46.9% | Pass |
-| `CityExitHangzhou3` | — | 36 / 36 | 198 | 338 | 422 | 46.9% | Pass |
-| `CityExitHangzhou4` | — | 36 / 36 | 198 | 338 | 422 | 46.9% | Pass |
+| `CityExitHangzhou1` | — | 36 / 36 | 206 | 346 | 430 | 47.9% | Pass |
+| `CityExitHangzhou2` | — | 36 / 36 | 206 | 346 | 430 | 47.9% | Pass |
+| `CityExitHangzhou3` | — | 36 / 36 | 206 | 346 | 430 | 47.9% | Pass |
+| `CityExitHangzhou4` | — | 36 / 36 | 206 | 346 | 430 | 47.9% | Pass |
 | `TicketBooth` | generated:booth-info, generated:booth-ticket | 37 / 37 | 414 | 414 | 414 | 100.0% | Miss |
 | `CityExitZhengzhou1` | — | 34 / 34 | 138 | 326 | 398 | 34.7% | Pass |
 | `CityExitZhengzhou2` | — | 34 / 34 | 138 | 326 | 398 | 34.7% | Pass |
@@ -261,14 +268,12 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `CityExitZhengzhou4` | — | 34 / 34 | 138 | 326 | 398 | 34.7% | Pass |
 | `TrafficLightPedestrian` | traffic-light-pedestrian | 8 / 8 | 26 | 174 | 378 | 6.9% | Pass |
 | `CheckoutGeneric` | checkout-generic | 33 / 33 | 28 | 284 | 368 | 7.6% | Pass |
-| `BenchOffice1` | bench-office-1 | 30 / 30 | 16 | 168 | 360 | 4.4% | Pass |
-| `Fence` | fence | 18 / 18 | 26 | 144 | 360 | 7.2% | Pass |
 | `StreetDecor` | — | 41 / 41 | 97 | 320 | 320 | 30.3% | Pass |
 | `BridgeRailing` | — | 26 / 26 | 240 | 312 | 312 | 76.9% | Miss |
 | `LawnGrassPaver` | — | 1 / 1 | 2 | 312 | 312 | 0.6% | Pass |
 | `LawnMeadow` | — | 1 / 1 | 2 | 24 | 300 | 0.7% | Pass |
 | `RampSurface` | — | 2 / 2 | 300 | 300 | 300 | 100.0% | Miss |
-| `LightCircular` | light-circular | 2 / 2 | 18 | 128 | 256 | 7.0% | Pass |
+| `LightCircular` | — | 2 / 2 | 18 | 128 | 256 | 7.0% | Pass |
 | `ShopCounter` | — | 23 / 23 | 28 | 256 | 256 | 10.9% | Pass |
 | `LawnClover` | — | 1 / 1 | 2 | 24 | 252 | 0.8% | Pass |
 | `CourtBadminton` | court-badminton | 20 / 20 | 100 | 228 | 228 (+1 line) | 43.9% | Pass |
@@ -313,7 +318,7 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `Glass3x2` | glass-3x2 | 5 / 5 | 18 | 60 | 60 | 30.0% | Pass |
 | `Glass3x4` | — | 5 / 5 | 18 | 60 | 60 | 30.0% | Pass |
 | `Glass4x4` | — | 5 / 5 | 18 | 60 | 60 | 30.0% | Pass |
-| `Guidepost` | guidepost | 17 / 17 | 57 | 60 | 60 | 95.0% | Miss |
+| `Guidepost` | — | 17 / 17 | 57 | 60 | 60 | 95.0% | Miss |
 | `SidewalkChecker` | sidewalk-checker | 1 / 1 | 12 | 60 | 60 | 20.0% | Pass |
 | `SidewalkGranite` | sidewalk-granite | 1 / 1 | 12 | 60 | 60 | 20.0% | Pass |
 | `TactileGuide` | tactile-guide | 5 / 5 | 10 | 20 | 60 | 16.7% | Pass |
@@ -368,8 +373,8 @@ Procedural C# builders that directly emit single-tier geometry for `ModelDetailT
 
 | Procedural model | LOD2 (Low) | LOD1 (Balanced) | LOD0 (High) | Low / High | Target | Policy |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
-| track (4-cell slab + catenary) | 768 | 1844 | 2592 | 29.6% | Pass | Direct per-tier fasteners, clips, bolts, insulators, and tubes. |
-| track (4-cell ballast + catenary) | 1062 | 2138 | 3206 | 33.1% | Pass | Direct per-tier crushed stone rocks, fasteners, and tubes. |
+| track (4-cell slab + catenary) | 916 | 2836 | 5312 | 17.2% | Pass | Direct per-tier fasteners, clips, bolts, insulators, and tubes. |
+| track (4-cell ballast + catenary) | 1210 | 3130 | 5926 | 20.4% | Pass | Direct per-tier crushed stone rocks, fasteners, and tubes. |
 | lawn grass (meadow tile) | 0 | 132 | 2250 | 0.0% | Pass | High curved blades+flowers, Balanced tapered blades, Low slab-only. |
 
 Explicitly retained procedural paths (same geometry across `LOD0`–`LOD2` to preserve motion, walk-contact, cutaway, or pick fidelity):
@@ -390,32 +395,32 @@ Explicitly retained procedural paths (same geometry across `LOD0`–`LOD2` to pr
 
 All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2, 3, 4, 6, or 8 cars × Third-rail / Catenary), exported independently at `High`, `Balanced`, and `Low` tiers into `Resources/ModelTiers/{High,Balanced,Low}/Formation*.prefab` sharing canonical High materials and door/signage hierarchy.
 
-Low submits **91.0%–92.0% fewer triangles** than High per formation. Only the active tier prefab is loaded in memory at a time; switching Model Detail enters the loading screen, unloads the previous tier, and loads the new tier.
+Low submits **50.8%–71.4% fewer triangles** than High per formation. Only the active tier prefab is loaded in memory at a time; switching Model Detail enters the loading screen, unloads the previous tier, and loads the new tier.
 
 | Train model | Third-rail LOD2 | Third-rail LOD1 | Third-rail LOD0 | Third-rail saved | Catenary LOD2 | Catenary LOD1 | Catenary LOD0 | Catenary saved |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| A-2 | 21928 | 64534 | 264622 | 91.7% (Pass) | 23552 | 66702 | 277638 | 91.5% (Pass) |
-| A-3 | 30846 | 92008 | 366628 | 91.6% (Pass) | 32470 | 94176 | 379644 | 91.4% (Pass) |
-| A-4 | 39764 | 119482 | 468634 | 91.5% (Pass) | 41388 | 121650 | 481650 | 91.4% (Pass) |
-| A-6 | 57600 | 174430 | 672646 | 91.4% (Pass) | 59224 | 176598 | 685662 | 91.4% (Pass) |
-| A-8 | 75436 | 229378 | 876658 | 91.4% (Pass) | 77872 | 232630 | 896182 | 91.3% (Pass) |
-| B-2 | 19360 | 55554 | 229960 | 91.6% (Pass) | 20984 | 57722 | 242976 | 91.4% (Pass) |
-| B-3 | 27146 | 79048 | 317822 | 91.5% (Pass) | 28770 | 81216 | 330838 | 91.3% (Pass) |
-| B-4 | 34932 | 102542 | 405684 | 91.4% (Pass) | 36556 | 104710 | 418700 | 91.3% (Pass) |
-| B-6 | 50504 | 149530 | 581408 | 91.3% (Pass) | 52128 | 151698 | 594424 | 91.2% (Pass) |
-| B-8 | 66076 | 196518 | 757132 | 91.3% (Pass) | 68512 | 199770 | 776656 | 91.2% (Pass) |
-| C-2 | 19804 | 59868 | 225832 | 91.2% (Pass) | 21428 | 62036 | 238848 | 91.0% (Pass) |
-| C-3 | 27790 | 84362 | 315210 | 91.2% (Pass) | 29414 | 86530 | 328226 | 91.0% (Pass) |
-| C-4 | 35776 | 108856 | 404588 | 91.2% (Pass) | 37400 | 111024 | 417604 | 91.0% (Pass) |
-| C-6 | 51748 | 157844 | 583344 | 91.1% (Pass) | 53372 | 160012 | 596360 | 91.1% (Pass) |
-| C-8 | 67720 | 206832 | 762100 | 91.1% (Pass) | 69344 | 209000 | 775116 | 91.1% (Pass) |
-| D-2 | 28456 | 78770 | 336844 | 91.6% (Pass) | 29960 | 80882 | 349868 | 91.4% (Pass) |
-| D-3 | 36942 | 101284 | 432030 | 91.4% (Pass) | 38446 | 103396 | 445054 | 91.4% (Pass) |
-| D-4 | 45428 | 123798 | 527216 | 91.4% (Pass) | 46932 | 125910 | 540240 | 91.3% (Pass) |
-| D-6 | 62400 | 168826 | 717588 | 91.3% (Pass) | 63904 | 170938 | 730612 | 91.3% (Pass) |
-| D-8 | 79372 | 213854 | 907960 | 91.3% (Pass) | 80876 | 215966 | 920984 | 91.2% (Pass) |
-| L-2 | 15858 | 45954 | 197300 | 92.0% (Pass) | 17482 | 48122 | 210316 | 91.7% (Pass) |
-| L-3 | 22760 | 66516 | 272990 | 91.7% (Pass) | 24384 | 68684 | 286006 | 91.5% (Pass) |
-| L-4 | 29662 | 87078 | 348680 | 91.5% (Pass) | 31286 | 89246 | 361696 | 91.4% (Pass) |
-| L-6 | 43466 | 128202 | 500060 | 91.3% (Pass) | 45902 | 131454 | 519584 | 91.2% (Pass) |
-| L-8 | 57270 | 169326 | 651440 | 91.2% (Pass) | 59706 | 172578 | 670964 | 91.1% (Pass) |
+| A-2 | 154745 | 290900 | 452082 | 65.8% (Pass) | 161203 | 306700 | 476714 | 66.2% (Pass) |
+| A-3 | 202976 | 403668 | 632112 | 67.9% (Pass) | 209434 | 419468 | 656744 | 68.1% (Pass) |
+| A-4 | 251207 | 516436 | 812142 | 69.1% (Pass) | 257665 | 532236 | 836774 | 69.2% (Pass) |
+| A-6 | 347669 | 741972 | 1172202 | 70.3% (Pass) | 354127 | 757772 | 1196834 | 70.4% (Pass) |
+| A-8 | 444131 | 967508 | 1532262 | 71.0% (Pass) | 453818 | 991208 | 1569210 | 71.1% (Pass) |
+| B-2 | 136103 | 255650 | 396432 | 65.7% (Pass) | 142561 | 271450 | 421064 | 66.1% (Pass) |
+| B-3 | 176973 | 352690 | 550886 | 67.9% (Pass) | 183431 | 368490 | 575518 | 68.1% (Pass) |
+| B-4 | 217843 | 449730 | 705340 | 69.1% (Pass) | 224301 | 465530 | 729972 | 69.3% (Pass) |
+| B-6 | 299583 | 643810 | 1014248 | 70.5% (Pass) | 306041 | 659610 | 1038880 | 70.5% (Pass) |
+| B-8 | 381323 | 837890 | 1323156 | 71.2% (Pass) | 391010 | 861590 | 1360104 | 71.3% (Pass) |
+| C-2 | 125310 | 247392 | 388006 | 67.7% (Pass) | 131768 | 263192 | 412638 | 68.1% (Pass) |
+| C-3 | 167695 | 345948 | 543976 | 69.2% (Pass) | 174153 | 361748 | 568608 | 69.4% (Pass) |
+| C-4 | 210080 | 444504 | 699946 | 70.0% (Pass) | 216538 | 460304 | 724578 | 70.1% (Pass) |
+| C-6 | 294850 | 641616 | 1011886 | 70.9% (Pass) | 301308 | 657416 | 1036518 | 70.9% (Pass) |
+| C-8 | 379620 | 838728 | 1323826 | 71.3% (Pass) | 386078 | 854528 | 1348458 | 71.4% (Pass) |
+| D-2 | 233858 | 341342 | 475276 | 50.8% (Pass) | 240324 | 357150 | 499916 | 51.9% (Pass) |
+| D-3 | 275463 | 438855 | 633278 | 56.5% (Pass) | 281929 | 454663 | 657918 | 57.1% (Pass) |
+| D-4 | 317068 | 536368 | 791280 | 59.9% (Pass) | 323534 | 552176 | 815920 | 60.3% (Pass) |
+| D-6 | 400278 | 731394 | 1107284 | 63.9% (Pass) | 406744 | 747202 | 1131924 | 64.1% (Pass) |
+| D-8 | 483488 | 926420 | 1423288 | 66.0% (Pass) | 489954 | 942228 | 1447928 | 66.2% (Pass) |
+| L-2 | 119147 | 221710 | 341020 | 65.1% (Pass) | 125605 | 237510 | 365652 | 65.6% (Pass) |
+| L-3 | 154241 | 305249 | 472766 | 67.4% (Pass) | 160699 | 321049 | 497398 | 67.7% (Pass) |
+| L-4 | 189335 | 388788 | 604512 | 68.7% (Pass) | 195793 | 404588 | 629144 | 68.9% (Pass) |
+| L-6 | 259523 | 555866 | 868004 | 70.1% (Pass) | 269210 | 579566 | 904952 | 70.3% (Pass) |
+| L-8 | 329711 | 722944 | 1131496 | 70.9% (Pass) | 339398 | 746644 | 1168444 | 71.0% (Pass) |

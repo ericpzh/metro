@@ -11,6 +11,11 @@ import { batchStaticParts } from '../../batchStaticModule.ts'
 import { batchTrainDoors, batchTrainStatic, batchTrainTransparent } from '../../trainBatches.ts'
 import { buildTrain, deriveCabAccentColour, disposeObject, setDoors, setDoorsSides } from '../../models.ts'
 import type { TrainPose } from '../../models.ts'
+import {
+  preloadBlenderTrainsForStocks,
+  subscribeBlenderTrains,
+  tryBuildBlenderTrain,
+} from '../../blenderTrains.ts'
 import type { StationData } from '../../../sim/types.ts'
 import { trainPreparationFleet } from '../../trainPreparation.ts'
 import { floorBand } from '../../../sim/floors.ts'
@@ -81,6 +86,9 @@ export class TrainSystem extends SceneSystem {
   private driverHairMaterial?: THREE.MeshBasicMaterial
   private driverWorkTime = 0
   private driverPosition = new THREE.Vector3()
+  private unsubscribeBlenderTrains?: () => void
+  /** Called by SceneRenderer so async Blender train upgrades repaint even while paused. */
+  onTrainsUpgraded?: () => void
 
   private driverId(entry: TrainEntry): string { return `driver:${entry.driverRun?.id ?? entry.sig}` }
 
@@ -188,6 +196,15 @@ export class TrainSystem extends SceneSystem {
   prepareForStation(data: StationData): boolean {
     this.repaintPresentation(data)
     const buffer = trainPreparationFleet(data, TRAIN_PARKED_LIMIT)
+    const stocks = new Set<StockClass>()
+    let hasCatenary = false
+    for (const line of data.lines) {
+      stocks.add(line.stock)
+      if (line.power === 'catenary') hasCatenary = true
+    }
+    if (stocks.size > 0) {
+      void preloadBlenderTrainsForStocks(this.ctx.graphicsQuality ?? 'high', stocks, hasCatenary)
+    }
     const key = Array.from(buffer).join(',')
     if (key === this.preparationKey) return false
     this.preparationKey = key
@@ -228,14 +245,16 @@ export class TrainSystem extends SceneSystem {
     return true
   }
 
-  private createEntry(sig: string, shapeKey: string, pose: TrainPose): TrainEntry {
-    const group = buildTrain(this.ctx.modelMats, {
+  private buildConsistGroup(shapeKey: string, pose: TrainPose): THREE.Group {
+    const fullPose: TrainPose = {
       ...pose,
       detail: this.ctx.graphicsQuality ?? 'high',
       cityStyle: pose.cityStyle ?? this.presentationData?.cityStyle,
-    })
+    }
+    const group = tryBuildBlenderTrain(this.ctx.modelMats, fullPose) ?? buildTrain(this.ctx.modelMats, fullPose)
     group.userData.renderFamily = 'train'
     group.userData.shapeKey = shapeKey
+    group.userData.trainPose = fullPose
     if (this.drawBatching) {
       batchTrainStatic(group)
       batchTrainDoors(group)
@@ -244,10 +263,77 @@ export class TrainSystem extends SceneSystem {
       batchStaticParts(group, new Set(group.userData.doors as THREE.Object3D[]), false)
     }
     group.userData.doorT = [0, 0]
+    return group
+  }
+
+  private createEntry(sig: string, shapeKey: string, pose: TrainPose): TrainEntry {
+    const group = this.buildConsistGroup(shapeKey, pose)
     this.trainGroup.add(group)
     const entry = { group, sig, from: new THREE.Vector3(pose.x,pose.y,pose.z), to: new THREE.Vector3(pose.x,pose.y,pose.z), active:true, missed:0 }
     this.trainSlots.set(sig, entry)
     return entry
+  }
+
+  /** Hot-swap any procedural placeholder consists once their Blender GLBs finish loading. */
+  private upgradePendingConsists(): void {
+    let upgraded = false
+    const data = this.ctx.stationData ?? this.presentationData
+    for (const entry of this.trainSlots.values()) {
+      if (entry.group.userData.blenderTrain) continue
+      const savedPose = entry.group.userData.trainPose as TrainPose | undefined
+      if (!savedPose || savedPose.cars < 2) continue
+      const livery = entry.group.userData.liveryMaterial as THREE.MeshStandardMaterial | undefined
+      const freshPose: TrainPose = {
+        ...savedPose,
+        x: entry.group.position.x,
+        y: entry.group.position.y,
+        z: entry.group.position.z,
+        yaw: entry.group.rotation.z,
+        colour: livery ? `#${livery.color.getHexString()}` : savedPose.colour,
+        lineId: entry.group.userData.lineId as string | undefined ?? savedPose.lineId,
+        cityStyle: data?.cityStyle ?? savedPose.cityStyle,
+        detail: this.ctx.graphicsQuality ?? 'high',
+      }
+      const next = tryBuildBlenderTrain(this.ctx.modelMats, freshPose)
+      if (!next) continue
+
+      next.userData.renderFamily = 'train'
+      next.userData.shapeKey = entry.group.userData.shapeKey
+      next.userData.trainPose = freshPose
+      if (this.drawBatching) {
+        batchTrainStatic(next)
+        batchTrainDoors(next)
+        batchTrainTransparent(next)
+      } else {
+        batchStaticParts(next, new Set(next.userData.doors as THREE.Object3D[]), false)
+      }
+      const oldGroup = entry.group
+      next.userData.levelZs = oldGroup.userData.levelZs
+      next.userData.parked = oldGroup.userData.parked
+      next.userData.doorOpen = oldGroup.userData.doorOpen
+      next.userData.doorSides = oldGroup.userData.doorSides
+      next.userData.lineId = oldGroup.userData.lineId
+      const doorT = (oldGroup.userData.doorT as number[] | undefined) ?? [0, 0]
+      next.userData.doorT = [...doorT]
+      if (doorT[0] !== 0 || doorT[1] !== 0) {
+        setDoorsSides(next, doorT[0], doorT[1])
+        next.userData.lastDoorLeft = doorT[0]
+        next.userData.lastDoorRight = doorT[1]
+      }
+      next.position.copy(oldGroup.position)
+      next.rotation.z = oldGroup.rotation.z
+      if (data) this.repaintBadge(next, data)
+
+      this.dropConsist(oldGroup)
+      entry.driver = undefined
+      entry.driverSeat = undefined
+      entry.group = next
+      this.trainGroup.add(next)
+      if (!next.userData.parked) this.staffLeadingCab(entry)
+      this.level?.applyGroupLevel(next, 'train')
+      upgraded = true
+    }
+    if (upgraded) this.onTrainsUpgraded?.()
   }
 
   /** Unload all active and parked consists + driver material before switching LOD tiers. */
@@ -299,6 +385,7 @@ export class TrainSystem extends SceneSystem {
   constructor(ctx: SceneContext) {
     super(ctx)
     this.ctx.scene.add(this.trainGroup)
+    this.unsubscribeBlenderTrains = subscribeBlenderTrains(() => this.upgradePendingConsists())
   }
 
   /**
@@ -533,6 +620,8 @@ export class TrainSystem extends SceneSystem {
   }
 
   override dispose(): void {
+    this.unsubscribeBlenderTrains?.()
+    this.unsubscribeBlenderTrains = undefined
     for (const entry of this.trainSlots.values()) this.dropConsist(entry.group)
     this.trainSlots.clear()
     this.driverMaterial?.dispose()

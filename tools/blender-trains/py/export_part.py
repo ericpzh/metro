@@ -23,6 +23,18 @@ from common import (
 )
 
 
+LOW_OMIT_PREFIXES = (
+    "hanging-strap",
+    "cabin-ring-light",
+    "bogie-wheel-face-bolt",
+    "seat-end-grip",
+    "seat-end-trim",
+    "d-seat-armrest-trim",
+    "d-seatback-grab-handle",
+    "cabin-centre-grip",
+)
+
+
 def collect_source_meshes(tier):
     """Collect mesh objects for the requested LOD tier, honoring LOD_Balanced/LOD_Low overrides and metro_lod_min."""
     override_col = None
@@ -52,7 +64,7 @@ def collect_source_meshes(tier):
                     lod_min = "balanced"
                 if tier == "balanced" and lod_min == "high":
                     continue
-                if tier == "low" and lod_min in ("high", "balanced"):
+                if tier == "low" and (lod_min in ("high", "balanced") or o.name.startswith(LOW_OMIT_PREFIXES)):
                     continue
                 raw.append(o)
 
@@ -268,12 +280,11 @@ def export_single_tier(blend_path, out_root, tier):
         eo.to_mesh_clear()
 
     mn, mx = world_bounds(kept_meshes)
-    # Formation prefabs override the *root* rotation, and store open review
-    # offsets in local X/Y. Keep car meshes and animation tracks Z-up below
-    # that node, with the glTF Y-up conversion on the root as in export-formations.
-    if door_infos:
-        root.rotation_euler.x = -math.pi / 2
-        scene.name = "AuxScene"
+    # Formation prefabs bind to glTFast's AuxScene root and override the root
+    # rotation (-90 deg X converts Z-up children to glTF Y-up). Keep ALL train
+    # parts (cars, roofs, gangways, pantograph, marks) on this exact hierarchy.
+    root.rotation_euler.x = -math.pi / 2
+    scene.name = "AuxScene"
     out_glb = os.path.join(out_root, tier, file_name)
     os.makedirs(os.path.dirname(os.path.abspath(out_glb)), exist_ok=True)
 
@@ -282,7 +293,7 @@ def export_single_tier(blend_path, out_root, tier):
         export_format="GLB",
         use_selection=False,
         use_active_scene=True,
-        export_yup=not door_infos,
+        export_yup=False,
         export_apply=True,
         export_texcoords=True,
         export_normals=True,

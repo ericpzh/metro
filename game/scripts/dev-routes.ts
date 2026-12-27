@@ -20,6 +20,8 @@ const PASSTHROUGH_PREFIXES = [
   '/assets/',
   '/audio/',
   '/anime-crowd/',
+  '/trains/',
+  '/draco/',
   '/module-thumbnails/',
   '/generated/',
   '/wasm/',
@@ -32,8 +34,8 @@ const PASSTHROUGH_PREFIXES = [
  */
 export function rewriteGameAssetAliases(url: string | undefined): string | undefined {
   if (!url) return url
-  if (url.startsWith('/en/assets/') || url.startsWith('/en/module-thumbnails/') || url.startsWith('/en/anime-crowd/')) return url.slice(3)
-  if (url.startsWith('/benchmark/assets/') || url.startsWith('/benchmark/module-thumbnails/') || url.startsWith('/benchmark/anime-crowd/')) return url.slice('/benchmark'.length)
+  if (url.startsWith('/en/assets/') || url.startsWith('/en/module-thumbnails/') || url.startsWith('/en/anime-crowd/') || url.startsWith('/en/trains/') || url.startsWith('/en/draco/')) return url.slice(3)
+  if (url.startsWith('/benchmark/assets/') || url.startsWith('/benchmark/module-thumbnails/') || url.startsWith('/benchmark/anime-crowd/') || url.startsWith('/benchmark/trains/') || url.startsWith('/benchmark/draco/')) return url.slice('/benchmark'.length)
   return url
 }
 
