@@ -1646,9 +1646,15 @@ Four independent Workers share `stationdesigner.com` by route specificity:
   emitted file via `game/scripts/passenger-assets.ts`
   (`game/test/passenger-assets.test.mjs`). `metro-studio` keeps Worker Static
   Assets lightweight (`model/dist-studio/`, ~19.5 MB, `"html_handling": "none"`)
-  and serves the ~1.03 GB of shipped `anime-people/*` and `train-unity-models/*`
-  binaries from R2 (`stationdesigner-studio-assets`) behind Cloudflare Edge
-  Cache (`caches.default`, shared across `/studio/` zh and `/studio/en/` en).
-  Run `npm run sync:studio:r2` incrementally whenever People or Train models are
-  promoted; Studio UI/JS/CSS auto-publishes via Cloudflare Workers Builds
-  (`npm --prefix model ci && npm run build:studio` → `npx wrangler deploy -c model/wrangler.jsonc`).
+  and serves the ~1.10 GB of shipped `anime-people/*`, `train-unity-models/*`,
+  and `train-previews/*` assets from R2 (`stationdesigner-studio-assets`) behind
+  Cloudflare Edge Cache (`caches.default`, shared across `/studio/` zh and
+  `/studio/en/` en and keyed with `?v=<12-char-sha256>` from
+  `model/worker/r2-versions.json`). Run `npm run sync:studio:r2` incrementally
+  whenever People or Train models/previews are promoted — it updates
+  `model/worker/r2-versions.json` for every uploaded object — then commit
+  `model/worker/r2-versions.json` and `git push` so Cloudflare Workers Builds
+  auto-publishes (`npm --prefix model ci && npm run build:studio` →
+  `npx wrangler deploy -c model/wrangler.jsonc`), embedding versions into
+  `dist-studio/r2-versions.json`, `dist-studio/train-catalog.json`, and the
+  Worker bundle (bypassing stale edge/browser cache entries automatically).

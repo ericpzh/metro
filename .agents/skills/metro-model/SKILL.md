@@ -11,7 +11,7 @@ description: Work on the model/ anime-people Blender workbench & studio, Unity-t
 `npm start` or standalone via `npm run dev:model`, and deployed as a public
 read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
 `https://stationdesigner.com/studio/en/` (English) via `model/wrangler.jsonc` +
-`model/worker/index.js` + Cloudflare Edge Cache (`caches.default`) + R2 bucket
+`model/worker/index.js` + `model/worker/r2-versions.json` + Cloudflare Edge Cache (`caches.default`) + R2 bucket
 `stationdesigner-studio-assets`):
 
 - **Shared studio chrome, branding & i18n (`model/src/i18n/messages.js`, `model/src/studio-i18n.js`, `model/src/assets/brand/`):**
@@ -73,7 +73,9 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   `Bogie`, `Pantograph`, `Gangway`, `Coupler`), `WASD`/`QE` (+ `Shift` boost) camera movement,
   mobile-responsive layout (3D viewport first, swipeable camera dock, adaptive portrait FOV),
   cutaway roof & track/platform guides, static `train-catalog.json` read-only fallback on `/studio/`
-  (without `?v=` cache-busting so Cloudflare Edge & browsers cache GLBs and `/train-previews/*.png`),
+  (appending per-object `?v=<12-char-sha256>` versions from `model/worker/r2-versions.json` to GLBs and
+  `/train-previews/*.png`, and via `dist-studio/r2-versions.json` under `VITE_STUDIO_HOSTED=1` for
+  `anime-people/*`, so Cloudflare Edge & browsers cache assets immutably until re-uploaded to R2),
   and the **Model Library (35)** board (`model/src/trains/workbench.js`) with R2/staging Eevee `three-quarter` & `side`
   previews for all 35 parts + one-click `3D Preview` (no export/audit/promote buttons in the studio UI).
 - `model/sounds.html` — ordered `01` Interactions (six selected cues) → `02` Station & Train
@@ -265,7 +267,7 @@ Run from the repository root:
 | Task | Command |
 | --- | --- |
 | Install / run / build `model/` | `npm run setup:model` · `npm run dev:model` · `npm run build:model` · `npm run preview:model` |
-| Build / sync R2 / deploy `/studio` | `npm run build:studio` (`model/dist-studio/` + `train-catalog.json`) · `npm run sync:studio:r2` (uploads `anime-people/*` & shipped train GLBs to R2 `stationdesigner-studio-assets`) · `npm run deploy:studio` (`metro-studio` Worker on `stationdesigner.com/studio*`) |
+| Build / sync R2 / deploy `/studio` | `npm run build:studio` (`model/dist-studio/` + `r2-versions.json` + `train-catalog.json` with `VITE_STUDIO_HOSTED=1`) · `npm run sync:studio:r2` (uploads changed `anime-people/*`, `train-unity-models/*`, & `train-previews/*` to R2 `stationdesigner-studio-assets` and updates tracked `model/worker/r2-versions.json`) · commit `model/worker/r2-versions.json` + `git push` for Cloudflare Workers Builds auto-deploy (or manual `npm run deploy:studio` on `stationdesigner.com/studio*`) |
 | Sync Unity anime people → `model/` + `game/` | `npm run sync:anime-people` (add `-- --rebuild-unity` after C# model edits; `-- --skip-game-bake` for `model/` only) |
 | Pre-capture 4K Unity 360° orbit / showcase / custom batch | `npm run capture:anime-orbit` · `npm run capture:anime-showcase` · `npm run capture:anime-unity -- --all-animations --mode video --resolution 2160x2160` |
 | Bake game anime crowd pack from `model/` | `npm run bake:anime-game` (alias: `npm run bake:passengers`) |
