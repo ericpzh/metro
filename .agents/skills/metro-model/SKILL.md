@@ -41,11 +41,11 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   auto-hides local Blender controls when hosted on `/studio/`).
 - `model/trains.html` (**Trains** tab) — dedicated **Blender 5.3** rolling-stock train studio &
   workbench (`http://localhost:5175/trains.html`, `https://stationdesigner.com/studio/trains.html`) for all 35 train modules
-  (`Types A/B/C/D/L` × 6 parts + `pantograph` + 4 city marks): always displays the Blender model
-  (local staging GLB per LOD tier when available in dev, else promoted Blender GLB from `train-unity-models/`,
-  with no source switcher, side-by-side comparison viewport, or floating `正式版`/`STAGING` badge);
-  Single Module & live 3-Car Consist assembly (`Catenary` / `Third Rail`), `High`/`Balanced`/`Low`
-  LOD switcher, 12-city style toggle (`广州`/`深圳`/`上海`/`北京`/`成都`/`重庆`/`武汉`/`南京`/`天津`/`杭州`/`西安`/`郑州`,
+  (`Types A/B/C/D/L` × 6 parts + `pantograph` + 4 city marks): always displays the High-detail Blender model
+  (local staging GLB when available in dev, else promoted Blender GLB from `train-unity-models/`,
+  with no LOD tier switcher, source switcher, side-by-side comparison viewport, or floating `正式版`/`STAGING` badge);
+  Single Module & live 3-Car Consist assembly (`Catenary` / `Third Rail`), 12-city style toggle
+  (`广州`/`深圳`/`上海`/`北京`/`成都`/`重庆`/`武汉`/`南京`/`天津`/`杭州`/`西安`/`郑州`,
   updating cab/side marks via `CanvasTexture` with `flipY = true` and dynamic per-city
   line livery swatches from `cityLineColourPresets`), live `lineLivery` & Type B `bCabAccent` recoloring, interactive
   `OpenPlus`/`OpenMinus` plug-and-slide door scrubbing, `logarithmicDepthBuffer: true` + `RoomEnvironment` IBL,
@@ -54,9 +54,9 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   `Bogie`, `Pantograph`, `Gangway`, `Coupler`), `WASD`/`QE` (+ `Shift` boost) camera movement,
   mobile-responsive layout (3D viewport first, swipeable camera dock, adaptive portrait FOV),
   cutaway roof & track/platform guides, static `train-catalog.json` read-only fallback on `/studio/`
-  (without `?v=` cache-busting so Cloudflare Edge & browsers cache GLBs),
-  and a **Catalogue & Workbench (35)** board with one-click Blender `Export` /
-  `Audit` / `Promote` backed by `/api/blender-trains/*`.
+  (without `?v=` cache-busting so Cloudflare Edge & browsers cache GLBs and `/train-previews/*.png`),
+  and the **Model Library (35)** board (read-only on `/studio/` with R2-served Eevee `three-quarter` & `side`
+  previews for all 35 parts + one-click `3D Preview`; full `Export` / `Audit` / `Promote` workbench locally via `/api/blender-trains/*`).
 - `model/sounds.html` — audition the six selected interaction cues, camera-aware
   spatial ambience + simulation-speed lab, and eight background music excerpts.
 

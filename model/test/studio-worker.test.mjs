@@ -112,6 +112,10 @@ test('studio worker serves R2 assets with proper headers, HEAD, 304, and rejects
       'train-unity-models/train-a-cab-lead.glb',
       { bytes: Buffer.from('glTF'), etag: '"t1"', contentType: 'application/octet-stream' },
     ],
+    [
+      'train-previews/train-a-mid/three-quarter.png',
+      { bytes: Buffer.from('PNGDATA'), etag: '"p1"', contentType: 'image/png' },
+    ],
   ]);
   const { env } = makeMockEnv(r2);
 
@@ -131,6 +135,14 @@ test('studio worker serves R2 assets with proper headers, HEAD, 304, and rejects
   assert.equal(resGlb.status, 200);
   assert.equal(resGlb.headers.get('content-type'), 'model/gltf-binary');
   assert.equal(resGlb.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+
+  const resPreview = await worker.fetch(
+    new Request('https://stationdesigner.com/studio/en/train-previews/train-a-mid/three-quarter.png'),
+    env,
+  );
+  assert.equal(resPreview.status, 200);
+  assert.equal(resPreview.headers.get('content-type'), 'image/png');
+  assert.equal(await resPreview.text(), 'PNGDATA');
 
   const resHead = await worker.fetch(
     new Request('https://stationdesigner.com/studio/train-unity-models/train-a-cab-lead.glb', { method: 'HEAD' }),

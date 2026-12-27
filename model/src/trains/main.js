@@ -125,6 +125,7 @@ function applyTrainsLocale() {
   }
   setMsg('[data-wb-stock="SHARED"]', 'trains_stock_shared');
   setMsg('#workbench-panel .board-header h2', 'trains_wb_heading');
+  setMsg('#workbench-panel .board-sub', 'trains_wb_sub_local');
 }
 applyTrainsLocale();
 
@@ -374,10 +375,15 @@ function switchPageView(view) {
 
 function applyHostedReadOnlyMode() {
   state.hosted = true;
-  const pageSwitch = document.querySelector('.page-switch');
-  if (pageSwitch) pageSwitch.hidden = true;
+  const wbBtn = document.querySelector('[data-page-view="workbench"]');
+  if (wbBtn?.firstChild) {
+    wbBtn.firstChild.textContent = msg('trains_tab_library') + ' ';
+  }
+  setMsg('#workbench-panel .board-sub', 'trains_wb_sub_hosted');
   const refreshBtn = document.getElementById('btn-refresh');
   if (refreshBtn) refreshBtn.hidden = true;
+  const wbRefreshBtn = document.getElementById('wb-refresh');
+  if (wbRefreshBtn) wbRefreshBtn.hidden = true;
 }
 
 async function fetchCatalog() {
@@ -392,6 +398,7 @@ async function fetchCatalog() {
       if (!staticRes.ok) throw new Error(`HTTP ${staticRes.status}`);
       state.catalog = await staticRes.json();
       applyHostedReadOnlyMode();
+      workbench.setCatalog(state.catalog);
     } catch {
       setStatus(msg('trains_status_error', { error: err.message }));
     }

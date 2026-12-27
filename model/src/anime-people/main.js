@@ -278,45 +278,12 @@ function currentClipName() {
   return act.hasHands ? base + handSuffix : base;
 }
 
-function updateBlenderStatusBanner(catalog) {
-  const pill = $('#blender-status-pill');
-  const sum = $('#blender-status-summary');
+function updateBlenderStatusBanner() {
   const navPill = $('#bc-nav-pill');
   const shippedTotal = (manifest.hairs?.length ? 20 : 0)
     + (manifest.outfitDefs?.length ?? 0)
     + (manifest.cities?.length ?? 0) * (manifest.staffRoles?.length ?? 0);
   if (navPill) navPill.textContent = String(shippedTotal);
-  if (!catalog?.status) {
-    if (pill) {
-      pill.textContent = msg('people_blender_live');
-      pill.className = 'status-pill ready';
-    }
-    if (sum) {
-      sum.textContent = msg('people_blender_summary', {
-        outfits: manifest.outfitDefs.length,
-        variants: manifest.outfitMeshes.length,
-        bags: manifest.bagMeshes.length,
-      });
-    }
-    return;
-  }
-  const st = catalog.status;
-  if (pill) {
-    pill.textContent = st.blender?.available
-      ? msg('people_blender_pill_ver', { version: st.blender.version })
-      : msg('people_blender_pill_fallback');
-    pill.className = `status-pill ${st.blender?.available && st.templatesReady ? 'ready' : 'batch'}`;
-  }
-  if (sum) {
-    sum.textContent = msg('people_blender_summary_staging', {
-      outfits: manifest.outfitDefs.length,
-      variants: manifest.outfitMeshes.length,
-      bags: manifest.bagMeshes.length,
-      hairs: st.stagedCounts.hairs,
-      sOutfits: st.stagedCounts.outfits,
-      sStaff: st.stagedCounts.staff ?? 0,
-    });
-  }
 }
 
 function syncUiFromSpec() {
@@ -494,29 +461,6 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
     // Always display the Blender model (live local Blender export when available, else the promoted Blender library).
     const resolved = resolveBlenderOverridesForSpec(blenderCatalog, spec, { bustCache: bustBlenderCache });
 
-    // Enable sidebar quick re-export buttons whenever a .blend source exists for the active hair/outfit
-    const sexPrefix = (spec.body === 'man' || spec.body === 'boy') ? 'M' : 'F';
-    const activeHairCode = `${sexPrefix}${String(Number(spec.cutIndex || 0) + 1).padStart(2, '0')}`;
-    const hairRow = [...(blenderCatalog?.femaleHairs ?? []), ...(blenderCatalog?.maleHairs ?? [])]
-      .find(h => h.code === activeHairCode);
-    const outfitRow = spec.type === 'staff'
-      ? (blenderCatalog?.staff ?? []).find(s => s.id === `${spec.city}-${spec.role}`)
-      : (blenderCatalog?.outfits ?? []).find(o => o.id === spec.outfitId);
-    const reHairBtn = $('#blender-reexport-hair');
-    const reOutfitBtn = $('#blender-reexport-outfit');
-    if (reHairBtn) {
-      reHairBtn.disabled = !hairRow?.sourceBlend;
-      reHairBtn.textContent = `↻ ${activeHairCode}`;
-      reHairBtn.dataset.kind = 'hair';
-      reHairBtn.dataset.id = activeHairCode;
-    }
-    if (reOutfitBtn) {
-      reOutfitBtn.disabled = !outfitRow?.sourceBlend;
-      reOutfitBtn.textContent = outfitRow ? `↻ ${outfitRow.id}` : msg(spec.type === 'staff' ? 'people_reexport_staff' : 'people_reexport_outfit');
-      reOutfitBtn.dataset.kind = spec.type === 'staff' ? 'staff' : 'outfit';
-      reOutfitBtn.dataset.id = outfitRow?.id || '';
-    }
-
     await rig.applySpec(spec, scene, resolved.overrides);
     rig.root.position.x = 0;
 
@@ -645,7 +589,7 @@ const blenderCompareBoard = createBlenderCompareBoard({
     if (nextCatalog?.status?.stagingUpdatedAt) {
       lastSeenStagingStamp = nextCatalog.status.stagingUpdatedAt;
     }
-    updateBlenderStatusBanner(nextCatalog);
+    updateBlenderStatusBanner();
   },
   async onLoadInStudio(req) {
     if (req.kind === 'hair') {
@@ -919,45 +863,16 @@ $('#blender-reload-btn').onclick = async () => {
   await applyCurrentSpec({ bustBlenderCache: true });
 };
 
-async function runQuickReexport(btn, kind) {
-  const id = btn?.dataset?.id;
-  if (!id) return;
-  const orig = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = msg('people_exporting');
-  $('#status').textContent = msg('people_export_status', { kind, id });
-  try {
-    const res = await fetch('./api/blender/export', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, id }),
-    });
-    const data = await res.json();
-    if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-    await blenderCompareBoard.refresh();
-    await applyCurrentSpec({ bustBlenderCache: true });
-  } catch (err) {
-    $('#status').textContent = msg('people_export_failed', { error: err.message });
-  } finally {
-    btn.textContent = orig;
-    syncUiFromSpec();
-  }
-}
-$('#blender-reexport-hair').onclick = e => runQuickReexport(e.currentTarget, 'hair');
-$('#blender-reexport-outfit').onclick = e => runQuickReexport(e.currentTarget, e.currentTarget.dataset.kind || 'outfit');
-
 function applyHostedReadOnlyMode(isHosted) {
   if (!isHosted) return;
   const pageSwitch = document.querySelector('.page-switch');
   if (pageSwitch) pageSwitch.hidden = true;
-  for (const sel of ['#blender-reload-btn', '#blender-status-box']) {
-    const el = document.querySelector(sel);
-    if (el) el.hidden = true;
-  }
+  const reloadBtn = $('#blender-reload-btn');
+  if (reloadBtn) reloadBtn.hidden = true;
 }
 
 allControls.forEach(el => { el.disabled = false; });
-updateBlenderStatusBanner(null);
+updateBlenderStatusBanner();
 await blenderCompareBoard.refresh().catch(() => {});
 applyHostedReadOnlyMode(!blenderCatalog);
 await applyCurrentSpec();

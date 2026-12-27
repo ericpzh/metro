@@ -23,6 +23,8 @@ import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
+  PROMOTED_MANIFEST_PATH,
+  STAGING_ROOT,
   STOCK_SPECS,
   UNITY_MODELS_DIR,
   getAllTrainParts,
@@ -94,6 +96,14 @@ function sha256File(filePath) {
 }
 
 export function buildStaticTrainCatalog() {
+  let promotedParts = {};
+  if (existsSync(PROMOTED_MANIFEST_PATH)) {
+    try {
+      promotedParts = JSON.parse(readFileSync(PROMOTED_MANIFEST_PATH, 'utf8'))?.parts || {};
+    } catch {
+      promotedParts = {};
+    }
+  }
   const parts = getAllTrainParts().map(p => ({
     slug: p.slug,
     id: p.id,
@@ -102,12 +112,18 @@ export function buildStaticTrainCatalog() {
     lamp: p.lamp,
     file: p.file,
     folder: p.folder,
+    blendRel: p.blendRel,
     hasUnityGlb: existsSync(p.unityGlbPath),
+    renders: {
+      'three-quarter': `${p.slug}/three-quarter.png`,
+      side: `${p.slug}/side.png`,
+    },
   }));
   return {
     hosted: true,
     stocks: STOCK_SPECS,
     parts,
+    promoted: { parts: promotedParts },
   };
 }
 
@@ -124,15 +140,27 @@ export function collectR2AssetEntries() {
     });
   }
 
+  const rendersRoot = resolve(STAGING_ROOT, 'renders');
   for (const part of getAllTrainParts()) {
     const full = resolve(UNITY_MODELS_DIR, part.file);
-    if (!existsSync(full)) continue;
-    entries.push({
-      key: `train-unity-models/${part.file}`,
-      filePath: full,
-      size: statSync(full).size,
-      contentType: 'model/gltf-binary',
-    });
+    if (existsSync(full)) {
+      entries.push({
+        key: `train-unity-models/${part.file}`,
+        filePath: full,
+        size: statSync(full).size,
+        contentType: 'model/gltf-binary',
+      });
+    }
+    for (const view of ['three-quarter.png', 'side.png']) {
+      const renderFile = resolve(rendersRoot, part.slug, view);
+      if (!existsSync(renderFile)) continue;
+      entries.push({
+        key: `train-previews/${part.slug}/${view}`,
+        filePath: renderFile,
+        size: statSync(renderFile).size,
+        contentType: 'image/png',
+      });
+    }
   }
 
   entries.sort((a, b) => a.key.localeCompare(b.key));
