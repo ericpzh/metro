@@ -11,7 +11,7 @@ export const BLENDER_TRAINS_ROOT = resolve(REPO_ROOT, 'blender', 'trains');
 export const STAGING_ROOT = resolve(REPO_ROOT, '.preview', 'blender-trains');
 export const STAGING_MANIFEST_PATH = resolve(STAGING_ROOT, 'manifest.json');
 export const UNITY_MODELS_DIR = resolve(REPO_ROOT, 'unity', 'Assets', 'StationDesigner', 'Generated', 'Models');
-export const UNITY_TIERS_EXPORT_DIR = resolve(REPO_ROOT, '.preview', 'unity', 'model-tiers');
+export const UNITY_TIERS_EXPORT_DIR = resolve(REPO_ROOT, 'unity', 'Build', 'model-tiers');
 export const PROMOTED_MANIFEST_PATH = resolve(REPO_ROOT, 'unity', 'asset-recipes', 'blender-trains-promoted.json');
 export const WIKI_REF_ROOT = resolve(REPO_ROOT, '.preview', 'wiki-train-ref');
 

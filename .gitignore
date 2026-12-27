@@ -13,6 +13,8 @@ web/public/art/
 # Generated: the example-station previews come from game/src/assets/stations
 web/public/stations/
 model/public/models/
+tools/unity-editor-ui/bin/
+tools/unity-editor-ui/obj/
 # Interrupted model exports
 *.glb.*.tmp
 

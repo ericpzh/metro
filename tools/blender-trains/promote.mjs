@@ -3,7 +3,7 @@
  * Promote staged Blender 5.3 train GLBs from .preview/blender-trains/ into Unity:
  *   - Copies High GLBs over unity/Assets/StationDesigner/Generated/Models/<file>
  *     WITHOUT touching existing .glb.meta GUIDs or .prefab files.
- *   - Copies Balanced & Low GLBs into .preview/unity/model-tiers/{balanced,low}/<file>
+ *   - Copies Balanced & Low GLBs into unity/Build/model-tiers/{balanced,low}/<file>
  *     so `metro build_model_tiers` / `metro-unity.ps1 build-model-tiers` packages them directly.
  *   - Updates unity/asset-recipes/blender-trains-promoted.json so export-model-tiers.mjs
  *     automatically preserves Blender-authored train LODs instead of overwriting with Three.js.
@@ -111,7 +111,7 @@ export function promoteParts(partSlugs = null, options = {}) {
     dryRun,
     count: promoted.length,
     manifestPath: PROMOTED_MANIFEST_PATH,
-    nextStep: 'Rebuild Unity model tiers: ./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest .preview/unity/model-tiers (or in live Editor: metro build_model_tiers --only Formation*)',
+    nextStep: 'Rebuild Unity model tiers: ./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest unity/Build/model-tiers (or in live Editor: metro build_model_tiers --only Formation*)',
     promoted,
   };
 }

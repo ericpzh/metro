@@ -276,11 +276,11 @@ Run `node --test model/test/anime-motion.test.mjs` for motion continuity and con
 ## Promoting Blender Models In-Game (Unity + Web)
 
 Whenever Blender 5.3 hairstyles, outfits, staff uniforms, or sculpted bags are updated and ready to ship:
-1. Stage the promotion bundle + 40 sculpted soft-fabric bag `.mesh.bin` files (`4 bodies × 10 bags` fitted via `bag-mesh.js` + `bag-fit.js`) into `.preview/blender-anime/promote-manifest.json`:
+1. Stage the promotion bundle + 40 sculpted soft-fabric bag `.mesh.bin` files (`4 bodies × 10 bags` fitted via `bag-mesh.js` + `bag-fit.js`) into `.preview/blender-anime/promote-manifest.json` (and note the explicit `--manifest` command printed by the script):
    ```powershell
    node tools/promote-blender-anime.mjs
    ```
-2. Rebuild Unity `Generated/AnimePeople/` (`301` `2048×2048` PNGs in the `AnimePeople` mipmap limit group: `High = 2048`, `Balanced = 1024`, `Low = 512`), `Resources/AnimePeople/AnimePeopleCatalogue.asset`, and all 12 `Staff/<city>.asset` packs (`AnimePeopleLibraryBuilder.TryLoadBlenderPromotion` reads `.preview/blender-anime/promote-manifest.json` + `ANPM` v1/v2 meshes & `SeatedDrape` blendshapes), then sync to Web (`model/public/anime-people/` + `game/public/anime-crowd/` 3-tier packs split into `crowd`, `hairs`, `staff` with `512×512` tiles) and stage Unity LOD packs:
+2. Rebuild Unity `Generated/AnimePeople/` (`301` `2048×2048` PNGs in the `AnimePeople` mipmap limit group: `High = 2048`, `Balanced = 1024`, `Low = 512`), `Resources/AnimePeople/AnimePeopleCatalogue.asset`, and all 12 `Staff/<city>.asset` packs (`AnimePeopleLibraryBuilder.TryLoadBlenderPromotion` defaults to the git-tracked `model/public/anime-people/manifest.json` and accepts an explicit `--manifest <path>` / `-metroAnimeManifest <path>` override for fresh Blender exports — supporting `ANPM` v1/v2 meshes & `SeatedDrape` blendshapes), then sync to Web (`model/public/anime-people/` + `game/public/anime-crowd/` 3-tier packs split into `crowd`, `hairs`, `staff` with `512×512` tiles) and stage Unity LOD packs:
    ```powershell
    npm run sync:anime-people -- --rebuild-unity
    node tools/sync-anime-unity-lods.mjs

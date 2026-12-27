@@ -18,8 +18,9 @@ namespace Metro.Editor {
     /// assets, and 12 per-city staff uniform packs covering all 7 roles × 2 adult bodies).
     ///
     /// Automatically imports promoted Blender 5.3 ANPM v1/v2 meshes and 2048×2048 atlases from
-    /// <c>.preview/blender-anime/promote-manifest.json</c> when staged, falling back to
-    /// <see cref="TurnaroundPassenger"/> for any slot without a staged override.
+    /// the git-tracked <c>model/public/anime-people/manifest.json</c> library by default (or from
+    /// an explicit <c>-metroAnimeManifest</c> / <c>--manifest</c> override when promoting fresh
+    /// Blender exports), falling back to <see cref="TurnaroundPassenger"/> only for missing slots.
     /// Zero third-party assets are touched or referenced.
     /// </summary>
     public static class AnimePeopleLibraryBuilder {
@@ -41,11 +42,22 @@ namespace Metro.Editor {
                 new Dictionary<(string, string, string), (string, string)>();
         }
 
-        static BlenderPromotionIndex TryLoadBlenderPromotion() {
-            string stagingRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", ".preview", "blender-anime"));
-            string manifestPath = Path.Combine(stagingRoot, "promote-manifest.json");
+        static BlenderPromotionIndex TryLoadBlenderPromotion(string manifestOverride = null) {
+            string manifestPath = manifestOverride;
+            if (string.IsNullOrWhiteSpace(manifestPath)) {
+                string[] args = Environment.GetCommandLineArgs();
+                int flag = Array.IndexOf(args, "-metroAnimeManifest");
+                if (flag >= 0 && flag + 1 < args.Length && !string.IsNullOrWhiteSpace(args[flag + 1])) {
+                    manifestPath = args[flag + 1];
+                }
+            }
+            if (string.IsNullOrWhiteSpace(manifestPath)) {
+                manifestPath = Path.Combine(Application.dataPath, "..", "..", "model", "public", "anime-people", "manifest.json");
+            }
+            manifestPath = Path.GetFullPath(manifestPath);
             if (!File.Exists(manifestPath)) return null;
 
+            string stagingRoot = Path.GetDirectoryName(manifestPath);
             var root = JObject.Parse(File.ReadAllText(manifestPath));
             var idx = new BlenderPromotionIndex { StagingRoot = stagingRoot };
 
@@ -60,16 +72,22 @@ namespace Metro.Editor {
                     string body = item["body"]?.ToString();
                     int cut = item["cutIndex"]?.Value<int>() ?? -1;
                     bool hat = item["hatCompressed"]?.Value<bool>() ?? false;
+                    string code = item["code"]?.ToString();
                     string mesh = item["mesh"]?.ToString();
                     string atlas = item["atlas"]?.ToString();
                     if (!string.IsNullOrEmpty(body) && cut >= 0 && !string.IsNullOrEmpty(mesh)) {
-                        idx.Hairs[(body, cut, hat)] = (
-                            Path.Combine(stagingRoot, mesh),
-                            string.IsNullOrEmpty(atlas) ? null : Path.Combine(stagingRoot, atlas));
+                        string atlasFull = string.IsNullOrEmpty(atlas) ? null : Path.Combine(stagingRoot, atlas);
+                        idx.Hairs[(body, cut, hat)] = (Path.Combine(stagingRoot, mesh), atlasFull);
+                        if (!string.IsNullOrEmpty(code) && atlasFull != null &&
+                            !atlas.EndsWith("AnimeHairRamp.png", StringComparison.OrdinalIgnoreCase) &&
+                            !idx.HairAtlases.ContainsKey(code)) {
+                            idx.HairAtlases[code] = atlasFull;
+                        }
                     }
                 }
             }
-            if (root["bags"] is JArray bagsArr) {
+            var bagsArr = (root["bags"] ?? root["bagMeshes"]) as JArray;
+            if (bagsArr != null) {
                 foreach (var item in bagsArr) {
                     string body = item["body"]?.ToString();
                     string bagId = item["bagId"]?.ToString();
@@ -79,7 +97,8 @@ namespace Metro.Editor {
                     }
                 }
             }
-            if (root["outfits"] is JArray outfitsArr) {
+            var outfitsArr = (root["outfits"] ?? root["outfitMeshes"]) as JArray;
+            if (outfitsArr != null) {
                 foreach (var item in outfitsArr) {
                     string body = item["body"]?.ToString();
                     string outfitId = item["outfitId"]?.ToString();
@@ -101,6 +120,26 @@ namespace Metro.Editor {
                     if (!string.IsNullOrEmpty(city) && !string.IsNullOrEmpty(role) && !string.IsNullOrEmpty(body) &&
                         !string.IsNullOrEmpty(mesh) && !string.IsNullOrEmpty(atlas)) {
                         idx.Staff[(city, role, body)] = (Path.Combine(stagingRoot, mesh), Path.Combine(stagingRoot, atlas));
+                    }
+                }
+            } else if (root["staffMeshes"] is JArray staffMeshesArr && root["staffCities"] is JObject staffCitiesObj) {
+                foreach (var cityProp in staffCitiesObj.Properties()) {
+                    string city = cityProp.Name;
+                    if (cityProp.Value is not JObject rolesObj) continue;
+                    foreach (var roleProp in rolesObj.Properties()) {
+                        string role = roleProp.Name;
+                        if (roleProp.Value is not JObject roleSpec) continue;
+                        foreach (string body in new[] { "woman", "man" }) {
+                            if (roleSpec[body] is not JObject bodyObj) continue;
+                            int meshIndex = bodyObj["meshIndex"]?.Value<int>() ?? -1;
+                            string atlas = bodyObj["atlas"]?.ToString();
+                            if (meshIndex >= 0 && meshIndex < staffMeshesArr.Count && !string.IsNullOrEmpty(atlas)) {
+                                string mesh = staffMeshesArr[meshIndex]?.ToString();
+                                if (!string.IsNullOrEmpty(mesh)) {
+                                    idx.Staff[(city, role, body)] = (Path.Combine(stagingRoot, mesh), Path.Combine(stagingRoot, atlas));
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -221,9 +260,11 @@ namespace Metro.Editor {
         }
 
         [MenuItem("Metro/Passengers/Build Anime People Runtime Library")]
-        public static void BuildAll() {
+        public static void BuildAll() => BuildAll(null);
+
+        public static void BuildAll(string manifestOverride) {
             var sw = Stopwatch.StartNew();
-            var promoted = TryLoadBlenderPromotion();
+            var promoted = TryLoadBlenderPromotion(manifestOverride);
             if (promoted != null) {
                 Debug.Log($"[AnimePeopleLibraryBuilder] Using promoted Blender 5.3 assets from {promoted.StagingRoot} " +
                     $"(hairs={promoted.Hairs.Count}, hairAtlases={promoted.HairAtlases.Count}, bags={promoted.Bags.Count}, outfits={promoted.Outfits.Count}, staff={promoted.Staff.Count})");
@@ -556,9 +597,11 @@ namespace Metro.Editor {
         [CliGroupCommand("metro",
             "Build and verify the modular runtime AnimePeopleCatalogue (4 rigs, 49 clips/body, 80 hairs, 40 bags, 110 outfits, 12 city staff packs).",
             Effect = CommandEffect.Destructive, Tags = new[] { "assets" })]
-        internal static ExitCode BuildAnimePeople(CommandContext cmd) {
+        internal static ExitCode BuildAnimePeople(
+            CommandContext cmd,
+            [CliArg("manifest", "Optional ANPM manifest path (defaults to tracked model/public/anime-people/manifest.json).")] string manifest = null) {
             try {
-                BuildAll();
+                BuildAll(manifest);
                 var cat = AssetDatabase.LoadAssetAtPath<AnimePeopleCatalogue>(AnimePeopleCatalogue.AssetPath);
                 var report = cat != null ? cat.Verify() : default;
                 cmd.Result.Write(new Newtonsoft.Json.Linq.JObject {

@@ -24,7 +24,7 @@ Blender 5.3 authoring, 3-tier LOD export, and Unity 6 URP promotion pipeline for
   - `high/<file>.glb`, `balanced/<file>.glb`, `low/<file>.glb` + `<file>.validation.json` (Khronos `gltf-validator` reports — must be `0` errors, `0` warnings)
   - `renders/<slug>/{three-quarter,side,cab-front,doorway}.png` (Eevee 5.3 studio previews)
   - `manifest.json` + interactive gallery `index.html`
-- **Live promotion boundary:** Edits stay in `blender/trains/` and `.preview/blender-trains/` until you run `npm run blender:trains:promote`, which overwrites `unity/Assets/StationDesigner/Generated/Models/<file>.glb` **without touching `.glb.meta` GUIDs**, stages `balanced/` and `low/` under `.preview/unity/model-tiers/`, and records promoted parts in `unity/asset-recipes/blender-trains-promoted.json` so `tools/unity-assets/export-model-tiers.mjs` preserves Blender-authored train LODs instead of overwriting them with legacy Three.js procedural geometry.
+- **Live promotion boundary:** Edits stay in `blender/trains/` and `.preview/blender-trains/` until you run `npm run blender:trains:promote`, which overwrites `unity/Assets/StationDesigner/Generated/Models/<file>.glb` **without touching `.glb.meta` GUIDs**, stages `balanced/` and `low/` under `unity/Build/model-tiers/`, and records promoted parts in `unity/asset-recipes/blender-trains-promoted.json` so `tools/unity-assets/export-model-tiers.mjs` preserves Blender-authored train LODs instead of overwriting them with legacy Three.js procedural geometry.
 
 ## Direct Agentic CLI Commands
 
@@ -37,7 +37,7 @@ All commands run from the repo root, auto-detect Blender 5.3 (`C:\Program Files\
 | `npm run blender:trains:inspect -- <slug-or-blend>` | Headless JSON audit of collections, triangle counts, world bounds, door leaf counts (`DoorsPlus`/`DoorsMinus`), material slots, and contract warnings. |
 | `npm run blender:trains:export -- (<slug> \| --stock A \| --formations \| --all) [--tiers high,balanced,low] [--render] [--jobs 4]` | Export `High`/`Balanced`/`Low` `.glb`s with auto-generated `OpenPlus`/`OpenMinus` door clips, run Khronos `gltf-validator` (`0` errors / `0` warnings), optionally render Eevee studio views (use `--jobs 1` with `--render` on Windows NVIDIA to avoid `nvoglv64.dll` OpenGL context contention), and update `.preview/blender-trains/index.html`. |
 | `npm run blender:trains:render -- (<slug> \| --stock A \| --all) [--jobs 4]` | Export + render multi-angle Eevee 5.3 previews (`three-quarter`, `side`, `cab-front`, `doorway`) into `.preview/blender-trains/renders/<slug>/`. |
-| `npm run blender:trains:promote -- [<slug>...] [--stock A] [--dry-run]` | Promote validated Blender formation GLBs to Unity (`Generated/Models/` + `.preview/unity/model-tiers/{balanced,low}/`) and register them in `unity/asset-recipes/blender-trains-promoted.json`. |
+| `npm run blender:trains:promote -- [<slug>...] [--stock A] [--dry-run]` | Promote validated Blender formation GLBs to Unity (`Generated/Models/` + `unity/Build/model-tiers/{balanced,low}/`) and register them in `unity/asset-recipes/blender-trains-promoted.json`. |
 | `npm run blender:trains:sync-web -- [--stock A] [--tiers high,balanced,low] [--jobs 4]` | Export Z-up, material-merged, Draco-compressed 3-tier GLBs (`high`/`balanced`/`low`) into `game/public/trains/` and copy Three.js's local Draco WASM decoder into `game/public/draco/` for `game/src/render/blenderTrains.ts`. |
 | `npm run blender:trains:exec -- <slug-or-blend> (--script <py> \| --expr "<py>") [--save]` | Run headless `bpy` modeling, UV, bevel, or cleanup scripts directly against a train `.blend` in Blender 5.3. |
 
@@ -146,7 +146,7 @@ npm run blender:trains:promote
 # Option A (live Unity Editor running):
 ./unity/scripts/metro-editor.ps1 command metro build_model_tiers --only "Formation*"
 # Option B (isolated batch build):
-powershell -NoProfile -ExecutionPolicy Bypass -File unity/scripts/metro-unity.ps1 build-model-tiers -Manifest .preview/blender-trains -Only "Formation*"
+powershell -NoProfile -ExecutionPolicy Bypass -File unity/scripts/metro-unity.ps1 build-model-tiers -Manifest unity/Build/model-tiers -Only "Formation*"
 
 # 5. Export Web Z-up Draco GLBs into game/public/trains/ + game/public/draco/
 npm run blender:trains:sync-web -- --jobs 4

@@ -33,7 +33,7 @@ namespace Metro.Editor {
 
         [MenuItem("Metro/Station Game/Build Model Tiers")]
         public static void BuildAllDefault() {
-            string exportRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", ".preview", "unity", "model-tiers"));
+            string exportRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Build", "model-tiers"));
             BuildAllFromExport(exportRoot);
         }
 
@@ -42,7 +42,7 @@ namespace Metro.Editor {
             int flag = Array.IndexOf(args, "-metroModelTierExport");
             string exportRoot = flag >= 0 && flag + 1 < args.Length
                 ? Path.GetFullPath(args[flag + 1])
-                : Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", ".preview", "unity", "model-tiers"));
+                : Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Build", "model-tiers"));
             int onlyFlag = Array.IndexOf(args, "-metroModelTierOnly");
             string[] onlyFilter = onlyFlag >= 0 && onlyFlag + 1 < args.Length && !string.IsNullOrWhiteSpace(args[onlyFlag + 1])
                 ? args[onlyFlag + 1].Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToArray()
@@ -57,7 +57,7 @@ namespace Metro.Editor {
             [CliArg("export-path", "Directory containing balanced/ and low/ exported GLBs.")] string exportPath = null,
             [CliArg("only", "Optional comma-separated prefab stems to rebuild without touching other prefabs.")] string only = null) {
             string root = string.IsNullOrWhiteSpace(exportPath)
-                ? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", ".preview", "unity", "model-tiers"))
+                ? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Build", "model-tiers"))
                 : Path.GetFullPath(exportPath);
             var filter = string.IsNullOrWhiteSpace(only)
                 ? null
@@ -392,8 +392,7 @@ namespace Metro.Editor {
 
         static IEnumerable<string> RuntimeAndTrainPrefabPaths() => AssetDatabase.GetAllAssetPaths()
             .Where(path => path.StartsWith(SourcePrefabsRoot, StringComparison.Ordinal) &&
-                           path.EndsWith(".prefab", StringComparison.Ordinal) &&
-                           !IsLegacyFullTrain(Path.GetFileNameWithoutExtension(path)))
+                           path.EndsWith(".prefab", StringComparison.Ordinal))
             .OrderBy(path => path, StringComparer.Ordinal);
 
         static IEnumerable<string> RigidPrefabPaths() => RuntimeAndTrainPrefabPaths()
@@ -401,9 +400,6 @@ namespace Metro.Editor {
 
         static IEnumerable<string> FormationPrefabPaths() => RuntimeAndTrainPrefabPaths()
             .Where(path => Path.GetFileName(path).StartsWith("Formation", StringComparison.Ordinal));
-
-        static bool IsLegacyFullTrain(string name) =>
-            name == "TrainA" || name == "TrainB" || name == "TrainC" || name == "TrainD" || name == "TrainL";
 
         static void EnsureFolder(string assetFolderPath) {
             assetFolderPath = assetFolderPath.TrimEnd('/');

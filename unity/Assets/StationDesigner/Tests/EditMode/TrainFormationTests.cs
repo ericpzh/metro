@@ -13,7 +13,11 @@ using UnityEngine;
 public class TrainFormationTests {
     const string CataloguePath = Metro.View.TrainCatalogue.AssetPath;
     const string ZooPrefab = "Assets/StationDesigner/Generated/Prefabs/FormationL6ThirdRailZoo.prefab";
-    const string ModelPath = "Assets/StationDesigner/Generated/Models/train-l.glb";
+    static readonly string[] ZooCarModelPaths = {
+        "Assets/StationDesigner/Generated/Models/train-l-cab-lead.glb",
+        "Assets/StationDesigner/Generated/Models/train-l-cab-trail.glb",
+        "Assets/StationDesigner/Generated/Models/train-l-mid.glb",
+    };
 
     static TrainCatalogue Catalogue() {
         var catalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(CataloguePath);
@@ -82,10 +86,12 @@ public class TrainFormationTests {
         var centres = prefab.GetComponentsInChildren<Transform>(true)
             .Where(node => node.name.StartsWith("DoorCentre-", System.StringComparison.Ordinal)).ToArray();
         Assert.AreEqual(18, centres.Length, "six L cars carry three doors each");
-        var clips = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<AnimationClip>().ToArray();
-        var names = clips.Select(clip => clip.name).ToArray();
-        Assert.Contains("OpenPlus", names);
-        Assert.Contains("OpenMinus", names);
+        foreach (var modelPath in ZooCarModelPaths) {
+            var clips = AssetDatabase.LoadAllAssetsAtPath(modelPath).OfType<AnimationClip>().ToArray();
+            var names = clips.Select(clip => clip.name).ToArray();
+            Assert.Contains("OpenPlus", names, modelPath + " missing OpenPlus clip");
+            Assert.Contains("OpenMinus", names, modelPath + " missing OpenMinus clip");
+        }
         // Leaves are named per car body (TrainLMidDoor00, TrainLCabLeadDoor00, ...).
         var leaves = prefab.GetComponentsInChildren<Transform>(true)
             .Count(node => node.name.Contains("Door") && char.IsDigit(node.name[node.name.Length - 1]));

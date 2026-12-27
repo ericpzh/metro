@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)..\..\.preview\unity\editor-ui-host\obj\</BaseIntermediateOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\</BaseIntermediateOutputPath>
     <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
-    <OutputPath>$(MSBuildThisFileDirectory)..\..\.preview\unity\editor-ui-host\bin\</OutputPath>
+    <OutputPath>$(MSBuildThisFileDirectory)bin\</OutputPath>
   </PropertyGroup>
 </Project>

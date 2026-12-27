@@ -67,7 +67,7 @@ copy only the changed `.glb` files over `Generated/Models/` without touching exi
 or `.prefab`/`.prefab.meta` GUIDs, update matching rows in `unity/asset-recipes/catalogue.json`
 (or via `node tools/unity-assets/catalogue-add.mjs <row.json>`), re-export Balanced/Low
 GLBs via `node tools/unity-assets/export-model-tiers.mjs`, and rebuild the independent
-tier prefabs via `./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest .preview/unity/model-tiers`
+tier prefabs via `./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest unity/Build/model-tiers`
 (in particular, `noise-barrier-railing.glb` is the 5-mesh uncapped interior tile
 while `OutdoorModuleViews.AddRailingPost` builds capped ground-railing ends procedurally).
 Delete `-SkipPromote` or `-KeepEvidence` scratch folders before finishing.
@@ -191,7 +191,7 @@ Production runtime characters (`ORIGINAL_PROCEDURAL`, zero external FBX dependen
   - **Staff:** adult **60% Man / 40% Woman**, **100% black hair** (`AnimeHairCatalog.EligibleStaffCuts`), uniform determined by city (12 cities) and `StaffRole` (7 occupations) via `StationStaffUniforms.For`.
 - **Modular runtime baker (`AnimePeopleLibraryBuilder.cs`, `AnimePeopleRuntimeBuilder.cs`, `AnimePeopleClipBaker.cs`):**
   - Run **Metro → Passengers → Build Anime People Runtime Library** or `unity command --project-path unity --timeout 300 metro build_anime_people` (preview generator: **Metro → Passengers → Anime people generator**).
-  - `AnimePeopleLibraryBuilder.TryLoadBlenderPromotion()` imports the promoted Blender 5.3 character bundle from `.preview/blender-anime/promote-manifest.json` (`node tools/promote-blender-anime.mjs`, supporting `ANPM` v1 & v2 with 3-frame `SeatedDrape` blendshapes and RH→LH transform), falling back to the C# procedural builders only when a slot is absent.
+  - `AnimePeopleLibraryBuilder.TryLoadBlenderPromotion()` defaults to the git-tracked `model/public/anime-people/manifest.json` library and accepts an explicit `--manifest <path>` / `-metroAnimeManifest <path>` override for fresh Blender exports (`node tools/promote-blender-anime.mjs`, supporting `ANPM` v1 & v2 with 3-frame `SeatedDrape` blendshapes and RH→LH transform), falling back to the C# procedural builders only when a slot is absent.
   - Produces 4 shared 50-bone rig prefabs (`Generated/AnimePeople/Bodies/anime-rig-{woman,man,boy,girl}.prefab`), 46 procedural legacy clips per body binding the first 22 joints (note `Left` is `-X` and `Right` is `+X`, with contact-deadzone walking skirt motion in `AnimePeopleClipBaker.FollowThrough`), 80 hair meshes with **20** per-cut `2048×2048` dye-compatible ink-line atlases (`Generated/AnimePeople/Textures/Hair/{f01..m10}.png`, bound per-atlas via `AnimePeopleCatalogue.TryGetHairAtlas`), 40 sculpted soft-fabric bag meshes sharing `2048×2048` `AnimeBagAtlas.png`, **112** body+outfit meshes + `2048×2048` linear PNG atlases, and 12 lazy-loaded `Resources/AnimePeople/Staff/<city>.asset` packs (`168` `2048×2048` PNGs, deduplicated to `98` meshes).
   - **Unity graphics-tier texture scaling (`301 / 301` `2048×2048` PNGs):** Every character PNG (`112` outfits + `168` staff + `20` per-cut hair atlases + `1` `AnimeBagAtlas.png`) imports with `maxTextureSize = 2048`, `enableMipMap = 1`, `mipmapLimitGroupName = AnimePeople`, `ignoreMipmapLimit = 0`, `sRGBTexture = false`, and `alphaIsTransparency = false` (preserving the `alpha = 0.5` hair mask for `Resources/StationAnimePerson.shader`). `ProjectSettings/QualitySettings.asset` registers `AnimePeople`, and `StationGraphicsSettings.ApplyAnimeTextureMipmapLimit` drives exact tier resolution via `OverrideGlobalLimit`: **High = `2048×2048` (`0`)**, **Balanced = `1024×1024` (`1`)**, **Low = `512×512` (`2`)**. Runtime mesh LODs (`{balanced,low}-{crowd,hairs,staff}.bytes` + `lod-index.txt`) load via `AnimeLodPackLoader.cs` (`CrowdPools`, `HairsPools`, `StaffPool`).
   - Preserve the order in `AnimePeopleCatalogue.RuntimeBoneNames`. The baker keys only `ClipBoneCount` core joints. The remaining 14 joints per hand retain their skin weights for live finger poses (`AnimeContactRig.cs` handles layered upper-body stair transfer, short-child descending escalator elbow clearance, walking outside-of-bag arm carry, and `ApplySeatedBag` bench placement). Rebuild the rigs, modular meshes and catalogue together after bind-pose or hand topology changes. For pose-only changes, run the [animation contact checks](../metro-unity/SKILL.md#anime-animation-contacts) directly.
@@ -218,7 +218,7 @@ canonical High URP materials/textures (zero texture duplication). `RuntimeCatalo
 - **Export & build all 3 tiers (`export-model-tiers.mjs` + `ModelTierPrefabBuilder.cs`):**
   ```powershell
   node tools/unity-assets/export-model-tiers.mjs
-  ./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest .preview/unity/model-tiers
+  ./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest unity/Build/model-tiers
   node tools/unity-assets/ensure-meta.mjs
   ```
   `export-model-tiers.mjs` runs all 37 exporter configurations with `METRO_MODEL_DETAIL=balanced`

@@ -19,8 +19,8 @@ namespace Metro.Editor {
     /// <see cref="StationDesktopUiPresenter"/>.
     ///
     /// In Play Mode on <c>StationGame</c> or <c>StationGameLocal</c>, ensures
-    /// <c>MetroEditorWebView.exe</c> and <c>game/dist-unity-ui</c> are built under
-    /// <c>.preview/unity/editor-ui-host/</c> and wires <see cref="StationDesktopUiPresenter"/>
+    /// <c>MetroEditorWebView.exe</c> (built under <c>tools/unity-editor-ui/bin/</c>) and
+    /// <c>game/dist-unity-ui</c> are ready, and wires <see cref="StationDesktopUiPresenter"/>
     /// so the shared React 19 UI renders directly inside Unity's <c>Game</c> viewport
     /// (<see cref="RenderMode.ScreenSpaceOverlay"/> <c>RawImage</c>) with zero floating
     /// desktop popup windows.
@@ -253,7 +253,7 @@ namespace Metro.Editor {
         }
 
         static string OverlayExePath(string repoRoot) =>
-            Path.Combine(repoRoot, ".preview", "unity", "editor-ui-host", "bin", "MetroEditorWebView.exe");
+            Path.Combine(repoRoot, "tools", "unity-editor-ui", "bin", "MetroEditorWebView.exe");
 
         public static bool EnsureOverlayBuilt(string repoRoot, string exePath) {
             string csproj = Path.Combine(repoRoot, "tools", "unity-editor-ui", "MetroEditorWebView.csproj");

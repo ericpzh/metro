@@ -233,7 +233,7 @@ producing one stylesheet shared by the player and benchmark UI.
   flashing the 3D scene early.
 - **Editor integration (`StationEditorReactOverlay.cs`):** Overrides
   `StationDesktopUiPresenter.PathResolver` to build
-  `.preview/unity/editor-ui-host/bin/MetroEditorWebView.exe` and `game/dist-unity-ui` on
+  `tools/unity-editor-ui/bin/MetroEditorWebView.exe` and `game/dist-unity-ui` on
   demand; stages `<Player>_Data/StreamingAssets/MetroUi/{bin,ui,public}` on
   `BuildTarget.StandaloneWindows64` (`IPostprocessBuildWithReport`); exposes
   `Metro/Station Game/*` menus and 9 `metro` Pipeline CLI commands: `editor_ui_selftest`,

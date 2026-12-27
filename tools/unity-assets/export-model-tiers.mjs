@@ -2,7 +2,7 @@
 // family exporter directly against Web's native 3-tier builders (`METRO_MODEL_DETAIL`).
 //
 // Usage:
-//   node tools/unity-assets/export-model-tiers.mjs [.preview/unity/model-tiers] [--tiers balanced,low] [--only advert,fixture]
+//   node tools/unity-assets/export-model-tiers.mjs [unity/Build/model-tiers] [--tiers balanced,low] [--only advert,fixture]
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -10,7 +10,7 @@ import { basename, join, resolve } from 'node:path'
 
 const args = process.argv.slice(2)
 const positional = args.filter((a, i) => !a.startsWith('--') && !['--tiers', '--only', '--jobs'].includes(args[i - 1]))
-const outRoot = resolve(positional[0] ?? '.preview/unity/model-tiers')
+const outRoot = resolve(positional[0] ?? 'unity/Build/model-tiers')
 const tiersFlag = args.indexOf('--tiers')
 const TIERS = (tiersFlag >= 0 ? args[tiersFlag + 1] : 'balanced,low').split(',').filter(Boolean)
 const onlyFlag = args.indexOf('--only')

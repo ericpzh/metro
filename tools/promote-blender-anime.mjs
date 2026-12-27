@@ -220,5 +220,6 @@ writeFileSync(outPath, JSON.stringify(promoteManifest, null, 2) + '\n', 'utf8');
 console.log(
   `[promote-blender-anime] Ready -> ${outPath}\n` +
   `  hairs=${hairs.length} (atlases=${Object.keys(hairAtlases).length}), ` +
-  `bags=${bags.length}, outfits=${outfits.length}, staff=${staff.length}`
+  `bags=${bags.length}, outfits=${outfits.length}, staff=${staff.length}\n` +
+  `  Next: unity command --project-path unity --timeout 300 metro build_anime_people --manifest "${outPath}"`
 );
