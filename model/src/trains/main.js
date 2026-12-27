@@ -53,7 +53,6 @@ function applyTrainsLocale() {
     'trains_label_assembly',
     'trains_label_module',
     'trains_label_power',
-    'trains_label_tier',
     'trains_label_city',
     'trains_label_livery',
     'trains_label_inspection',
@@ -64,7 +63,6 @@ function applyTrainsLocale() {
   setMsgAttr('#stock-pills', 'aria-label', 'trains_stock_aria');
   setMsgAttr('#assembly-seg', 'aria-label', 'trains_assembly_aria');
   setMsgAttr('#power-seg', 'aria-label', 'trains_power_aria');
-  setMsgAttr('#tier-seg', 'aria-label', 'trains_tier_aria');
   setMsgAttr('#livery-swatches', 'aria-label', 'trains_livery_aria');
   setMsgAttr('#livery-custom', 'title', 'trains_livery_custom_title');
   setMsgAttr('#cam-presets', 'aria-label', 'trains_cam_aria');
@@ -79,9 +77,6 @@ function applyTrainsLocale() {
   setMsg('[data-assembly="consist"]', 'trains_assembly_consist');
   setMsg('[data-power="catenary"]', 'trains_power_catenary');
   setMsg('[data-power="third-rail"]', 'trains_power_third_rail');
-  setMsg('[data-tier="high"]', 'trains_tier_high');
-  setMsg('[data-tier="balanced"]', 'trains_tier_balanced');
-  setMsg('[data-tier="low"]', 'trains_tier_low');
   setMsg('#btn-refresh', 'trains_btn_refresh');
   setMsgAttr('#btn-refresh', 'title', 'trains_btn_refresh_title');
   setMsg('#btn-snapshot', 'trains_btn_snapshot');
@@ -123,9 +118,6 @@ function applyTrainsLocale() {
   setCheckText('chk-dark', 'trains_chk_dark');
   setMsg('#status', 'trains_status_hint');
   setMsg('#stats-pill', 'trains_status_loading_pill');
-  setMsg('#btn-reexport', 'trains_btn_export');
-  setMsg('#btn-inspect', 'trains_btn_audit');
-  setMsg('#btn-promote', 'trains_btn_promote');
   setMsg('#wb-refresh', 'trains_wb_refresh');
   setMsg('[data-wb-stock="ALL"]', 'trains_wb_all');
   for (const s of ['A', 'B', 'C', 'D', 'L']) {
@@ -274,9 +266,6 @@ async function reloadScene(resetCam = false) {
       meshes: pMeta.meshes,
       doors: pMeta.doors,
     });
-    document.getElementById('lod-tri-meta').textContent = msg('trains_lod_tris', {
-      tris: pMeta.triangles.toLocaleString(),
-    });
     const clipsText = pMeta.clips.length
       ? pMeta.clips.map(localizeClipName).join(' / ')
       : msg('trains_clip_static');
@@ -333,10 +322,6 @@ function syncControls() {
   for (const b of document.querySelectorAll('#power-seg button')) {
     b.classList.toggle('active', b.dataset.power === state.power);
   }
-  for (const b of document.querySelectorAll('#tier-seg button')) {
-    b.classList.toggle('active', b.dataset.tier === state.tier);
-    b.disabled = state.hosted;
-  }
   for (const b of document.querySelectorAll('#bank-seg button')) {
     b.classList.toggle('active', b.dataset.bank === state.doorBank);
   }
@@ -391,30 +376,15 @@ function applyHostedReadOnlyMode() {
   state.hosted = true;
   const pageSwitch = document.querySelector('.page-switch');
   if (pageSwitch) pageSwitch.hidden = true;
-  for (const sel of ['#blender-status-box', '#btn-refresh']) {
-    const el = document.querySelector(sel);
-    if (el) el.hidden = true;
-  }
+  const refreshBtn = document.getElementById('btn-refresh');
+  if (refreshBtn) refreshBtn.hidden = true;
 }
 
 async function fetchCatalog() {
-  const pill = document.getElementById('blender-status-pill');
-  const summary = document.getElementById('blender-status-summary');
   try {
     const r = await fetch('./api/blender-trains/catalog');
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     state.catalog = await r.json();
-    const st = state.catalog.status;
-    pill.textContent = st.blender?.available ? `Blender ${st.blender.version}` : msg('trains_status_offline');
-    pill.className = 'status-pill ' + (st.blender?.available ? 'ready' : 'offline');
-    summary.textContent = msg('trains_blender_summary', {
-      migrated: st.migratedBlends,
-      total: st.totalParts,
-      high: st.staged.high,
-      balanced: st.staged.balanced,
-      low: st.staged.low,
-      promoted: st.promotedParts,
-    });
     workbench.setCatalog(state.catalog);
   } catch (err) {
     try {
@@ -423,18 +393,13 @@ async function fetchCatalog() {
       state.catalog = await staticRes.json();
       applyHostedReadOnlyMode();
     } catch {
-      pill.textContent = msg('trains_status_api_error');
-      pill.className = 'status-pill offline';
-      summary.textContent = err.message;
+      setStatus(msg('trains_status_error', { error: err.message }));
     }
   }
 }
 
 async function handleExportPart(slug) {
   const target = slug || state.partSlug;
-  const pill = document.getElementById('blender-status-pill');
-  pill.textContent = msg('trains_btn_exporting');
-  pill.className = 'status-pill busy';
   setStatus(msg('trains_export_status', { target }));
   try {
     const r = await fetch('./api/blender-trains/export', {
@@ -580,14 +545,6 @@ document.getElementById('power-seg').addEventListener('click', e => {
   reloadScene(false);
 });
 
-document.getElementById('tier-seg').addEventListener('click', e => {
-  const b = e.target.closest('button[data-tier]');
-  if (!b || b.disabled) return;
-  state.tier = b.dataset.tier;
-  syncControls();
-  reloadScene(false);
-});
-
 document.getElementById('part-select').addEventListener('change', e => {
   state.partSlug = e.target.value;
   syncControls();
@@ -687,10 +644,6 @@ document.getElementById('bank-seg').addEventListener('click', e => {
   updateDoorPhaseUI();
 });
 
-// Blender footer buttons
-document.getElementById('btn-reexport').onclick = () => handleExportPart(state.partSlug);
-document.getElementById('btn-inspect').onclick = () => handleInspectPart(state.partSlug);
-document.getElementById('btn-promote').onclick = () => handlePromotePart(state.partSlug);
 document.getElementById('wb-refresh').onclick = fetchCatalog;
 
 // Keyboard shortcuts + WASD / QE camera movement

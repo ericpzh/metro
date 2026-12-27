@@ -83,19 +83,6 @@
           </div>
         </div>
 
-        <!-- LOD tier selector -->
-        <div class="ctrl-block">
-          <div class="ctrl-head">
-            <label>LOD Tier / 精细度</label>
-            <span id="lod-tri-meta" class="ctrl-meta">—</span>
-          </div>
-          <div class="seg seg-grow" id="tier-seg" role="group" aria-label="LOD Tier">
-            <button type="button" data-tier="high" class="active">High</button>
-            <button type="button" data-tier="balanced">Balanced</button>
-            <button type="button" data-tier="low">Low</button>
-          </div>
-        </div>
-
         <hr class="divider">
 
         <!-- City Style -->
@@ -133,20 +120,6 @@
             <label class="toggle-chip"><input id="chk-cutaway" type="checkbox"> Cutaway Roof</label>
             <label class="toggle-chip"><input id="chk-wireframe" type="checkbox"> Wireframe</label>
             <label class="toggle-chip"><input id="chk-dark" type="checkbox"> Dark Studio</label>
-          </div>
-        </div>
-
-        <!-- Blender 5.3 workbench strip -->
-        <div class="blender-footer" id="blender-status-box">
-          <div class="unity-box-head">
-            <span class="bf-title">Blender 5.3 Trains</span>
-            <span id="blender-status-pill" class="status-pill">Checking…</span>
-          </div>
-          <p id="blender-status-summary" class="filter-summary">Scanning blender/trains/ &amp; staging…</p>
-          <div class="bf-actions">
-            <button id="btn-reexport" type="button" title="Re-export active part from Blender 5.3 + render previews">Export</button>
-            <button id="btn-inspect" type="button" title="Run headless Blender contract audit">Audit</button>
-            <button id="btn-promote" type="button" title="Promote validated GLB to Unity Generated/Models/">Promote</button>
           </div>
         </div>
       </aside>
