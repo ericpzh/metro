@@ -27,7 +27,7 @@ skill linked in each section.
 | `serve.mjs` | Static file server (default port `4173`) for viewing generated SVG sheets in a browser. |
 | `browser-harness.mjs` | Shared headless-Chrome CDP + static-server driver (`serveDir`, `withPage`, `waitFor`, `loadExampleStation`). |
 | `audit-i18n.mjs` | `npm run audit:i18n`: TS-AST audit over `game/src/` and `web/src/` flagging inline human-readable JSX, attribute, `fillText`/`strokeText`, and `drawModelText` strings. |
-| `prepare-brand-icon.mjs` | Regenerates `web/src/assets/brand/`, `game/src/assets/brand/`, `stats/favicon.js`, and `stats/brand-mark.js` from `design/icon/station-designer-blue-bold.png`. |
+| `prepare-brand-icon.mjs` | Regenerates `web/src/assets/brand/`, `game/src/assets/brand/`, `model/src/assets/brand/`, `stats/favicon.js`, and `stats/brand-mark.js` from `design/icon/station-designer-blue-bold.png`. |
 | `demo-video.mjs` | `npm run video:plan` / `npm run video:demo`: CLI entrypoint for the demo-video pipeline (`tools/demo-video/`). |
 
 ## Concept Sheets & Artwork Captures

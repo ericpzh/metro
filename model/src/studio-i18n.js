@@ -9,14 +9,22 @@
  *                      /en/               /en/trains.html          /en/sounds.html
  */
 
-export function detectStudioLang(pathname = location.pathname, search = location.search) {
+export function detectStudioLang(
+  pathname = typeof location !== 'undefined' ? location.pathname : '/',
+  search = typeof location !== 'undefined' ? location.search : '',
+) {
   if (/(?:^|\/)en(?:\/|$)/.test(pathname)) return 'en';
   const params = new URLSearchParams(search);
   if (params.get('lang') === 'en') return 'en';
   return 'zh';
 }
 
-export function studioLangHref(targetLang, pathname = location.pathname, search = location.search, hash = location.hash) {
+export function studioLangHref(
+  targetLang,
+  pathname = typeof location !== 'undefined' ? location.pathname : '/',
+  search = typeof location !== 'undefined' ? location.search : '',
+  hash = typeof location !== 'undefined' ? location.hash : '',
+) {
   const params = new URLSearchParams(search);
   params.delete('lang');
   const cleanSearch = params.toString() ? `?${params.toString()}` : '';
@@ -38,6 +46,41 @@ export const IS_EN = STUDIO_LANG === 'en';
 
 export function t(zh, en) {
   return IS_EN ? en : zh;
+}
+
+export const CITY_LABELS = {
+  guangzhou: ['广州', 'Guangzhou'],
+  shenzhen: ['深圳', 'Shenzhen'],
+  shanghai: ['上海', 'Shanghai'],
+  beijing: ['北京', 'Beijing'],
+  chengdu: ['成都', 'Chengdu'],
+  chongqing: ['重庆', 'Chongqing'],
+  wuhan: ['武汉', 'Wuhan'],
+  nanjing: ['南京', 'Nanjing'],
+  tianjin: ['天津', 'Tianjin'],
+  hangzhou: ['杭州', 'Hangzhou'],
+  xian: ['西安', "Xi'an"],
+  zhengzhou: ['郑州', 'Zhengzhou'],
+};
+
+export function localizeCity(cityKey) {
+  const pair = CITY_LABELS[cityKey];
+  return pair ? t(pair[0], pair[1]) : cityKey;
+}
+
+export function splitBilingual(raw, fallbackZh, fallbackEn) {
+  const str = String(raw ?? '');
+  const idx = str.indexOf(' / ');
+  if (idx >= 0) {
+    const en = str.slice(0, idx).trim();
+    const zh = str.slice(idx + 3).trim();
+    return t(fallbackZh ?? zh, fallbackEn ?? en);
+  }
+  return t(fallbackZh ?? str, fallbackEn ?? str);
+}
+
+export function localeCompare(a, b) {
+  return String(a).localeCompare(String(b), IS_EN ? 'en' : 'zh-CN', { sensitivity: 'base' });
 }
 
 const SHARED = {
@@ -115,4 +158,9 @@ export function initStudioChrome(pageKey) {
 export function setText(selector, zh, en) {
   const el = document.querySelector(selector);
   if (el) el.textContent = t(zh, en);
+}
+
+export function setAttr(selector, attr, zh, en) {
+  const el = document.querySelector(selector);
+  if (el) el.setAttribute(attr, t(zh, en));
 }

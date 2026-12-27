@@ -1,4 +1,5 @@
 /** Catalogue & Workbench board for /trains.html */
+import { t } from '../studio-i18n.js';
 
 export function createWorkbenchController({ onSelectPart, onExportPart, onInspectPart, onPromotePart, openModal }) {
   let catalog = null;
@@ -58,7 +59,7 @@ export function createWorkbenchController({ onSelectPart, onExportPart, onInspec
       } else {
         const ph = document.createElement('div');
         ph.className = 'wb-placeholder';
-        ph.textContent = `${p.blendRel} (click ↻ Export to render preview)`;
+        ph.textContent = t(`${p.blendRel}（点击导出以生成预览）`, `${p.blendRel} (click ↻ Export to render preview)`);
         thumbDiv.appendChild(ph);
       }
       card.appendChild(thumbDiv);
@@ -73,16 +74,16 @@ export function createWorkbenchController({ onSelectPart, onExportPart, onInspec
       body.innerHTML = `
         <div class="wb-title">
           <span>${p.slug}</span>
-          <span class="tag ${vOk ? 'ok' : ''}">${vOk ? 'glTF 0e/0w' : (p.hasBlend ? '.blend ready' : 'missing')}</span>
+          <span class="tag ${vOk ? 'ok' : ''}">${vOk ? 'glTF 0e/0w' : (p.hasBlend ? t('源文件就绪', '.blend ready') : t('缺失', 'missing'))}</span>
         </div>
         <div class="wb-tags">
-          <span class="tag">${p.stock ? 'Type ' + p.stock : 'Shared'}</span>
+          <span class="tag">${p.stock ? t(`${p.stock} 型`, `Type ${p.stock}`) : t('通用', 'Shared')}</span>
           <span class="tag">${p.kind}</span>
-          ${triH != null ? `<span class="tag">H ${triH.toLocaleString()}t</span>` : ''}
-          ${triB != null ? `<span class="tag">B ${triB.toLocaleString()}t</span>` : ''}
-          ${triL != null ? `<span class="tag">L ${triL.toLocaleString()}t</span>` : ''}
-          ${doors ? `<span class="tag">${doors} doors</span>` : ''}
-          ${pr ? `<span class="tag promoted">Promoted</span>` : ''}
+          ${triH != null ? `<span class="tag">${t('高', 'H')} ${triH.toLocaleString()}</span>` : ''}
+          ${triB != null ? `<span class="tag">${t('均', 'B')} ${triB.toLocaleString()}</span>` : ''}
+          ${triL != null ? `<span class="tag">${t('低', 'L')} ${triL.toLocaleString()}</span>` : ''}
+          ${doors ? `<span class="tag">${t(`${doors} 门`, `${doors} doors`)}</span>` : ''}
+          ${pr ? `<span class="tag promoted">${t('已实装', 'Promoted')}</span>` : ''}
         </div>
       `;
 
@@ -92,27 +93,27 @@ export function createWorkbenchController({ onSelectPart, onExportPart, onInspec
       const bView = document.createElement('button');
       bView.type = 'button';
       bView.className = 'btn-primary';
-      bView.textContent = '3D Studio';
+      bView.textContent = t('3D 预览', '3D Studio');
       bView.onclick = () => onSelectPart(p);
 
       const bExp = document.createElement('button');
       bExp.type = 'button';
-      bExp.textContent = 'Export';
+      bExp.textContent = t('导出', 'Export');
       bExp.onclick = async () => {
         bExp.disabled = true;
-        bExp.textContent = 'Exporting…';
-        try { await onExportPart(p.slug); } finally { bExp.disabled = false; bExp.textContent = 'Export'; }
+        bExp.textContent = t('导出中…', 'Exporting…');
+        try { await onExportPart(p.slug); } finally { bExp.disabled = false; bExp.textContent = t('导出', 'Export'); }
       };
 
       const bAudit = document.createElement('button');
       bAudit.type = 'button';
-      bAudit.textContent = 'Audit';
+      bAudit.textContent = t('审查', 'Audit');
       bAudit.onclick = () => onInspectPart(p.slug);
 
       const bProm = document.createElement('button');
       bProm.type = 'button';
-      bProm.textContent = 'Promote';
-      bProm.title = 'Promote GLB to Unity Generated/Models/';
+      bProm.textContent = t('实装', 'Promote');
+      bProm.title = t('将 GLB 实装到 Unity Generated/Models/', 'Promote GLB to Unity Generated/Models/');
       bProm.onclick = () => onPromotePart(p.slug);
 
       foot.append(bView, bExp, bAudit, bProm);

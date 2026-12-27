@@ -145,8 +145,8 @@ and run `npm run audit:i18n` afterward.
 * **Brand assets (`web/src/assets/brand/`):** `station-designer-mark.png`,
   `favicon.png`, and `apple-touch-icon.png` are generated from
   `design/icon/station-designer-blue-bold.png` by
-  `node tools/prepare-brand-icon.mjs` (which also updates `game/src/assets/brand/`
-  and `stats/{brand-mark,favicon}.js`).
+  `node tools/prepare-brand-icon.mjs` (which also updates `game/src/assets/brand/`,
+  `model/src/assets/brand/`, and `stats/{brand-mark,favicon}.js`).
 
 ## Routing & Cloudflare Worker (`worker/index.js`, `wrangler.jsonc`)
 

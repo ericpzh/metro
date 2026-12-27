@@ -38,7 +38,7 @@ try {
       console.log('stats/brand-mark.js')
       continue
     }
-    for (const app of name.startsWith('station-designer-') ? ['web'] : ['web', 'game']) {
+    for (const app of name.startsWith('station-designer-') ? ['web'] : ['web', 'game', 'model']) {
       const directory = `${app}/src/assets/brand`
       mkdirSync(directory, { recursive: true })
       writeFileSync(`${directory}/${name}`, Buffer.from(pixels, 'base64'))

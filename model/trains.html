@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Trains — Rolling Stock Studio · Station Designer</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/src/assets/brand/favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/src/assets/brand/apple-touch-icon.png">
   <link rel="stylesheet" href="/src/trains/style.css">
 </head>
 <body>
@@ -151,11 +153,7 @@
 
       <section id="stage">
         <div class="stage-bar">
-          <div class="seg" id="source-seg" role="group" aria-label="Model source">
-            <button type="button" data-source="staging" class="active">Staging (Blender)</button>
-            <button type="button" data-source="shipped">Shipped (Unity)</button>
-            <button type="button" data-source="compare">Side-by-Side 3D</button>
-          </div>
+          <span id="spec-tag" class="meta-pill">—</span>
           <div class="stage-tools">
             <span id="stats-pill" class="meta-pill">Loading…</span>
             <button id="btn-refresh" type="button" class="meta-btn" title="Reload GLBs from disk">Reload</button>
@@ -166,18 +164,7 @@
 
         <div class="stage-panes" id="stage-panes">
           <div class="viewport-pane" id="view-primary">
-            <div class="pane-top">
-              <span class="badge" id="badge-primary">STAGING · BLENDER 5.3</span>
-              <span id="spec-tag">Type A · Cab Lead</span>
-            </div>
             <p id="status" class="status-tag">WASD / QE to move · Drag to orbit · Right-drag to pan · Scroll to zoom</p>
-          </div>
-
-          <div class="viewport-pane" id="view-secondary" hidden>
-            <div class="pane-top">
-              <span class="badge badge-unity" id="badge-secondary">SHIPPED · UNITY</span>
-              <span id="spec-tag-secondary">Locked camera &amp; doors</span>
-            </div>
           </div>
 
           <!-- Class 700/0 inspired floating camera preset bar -->

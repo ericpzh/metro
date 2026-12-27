@@ -958,8 +958,8 @@ For elevator (`lift`) signage, stickers, and round push buttons, keep Web (`game
   browser and stats icons in sync:
   - `web/src/assets/brand/station-designer-mark.png` (512 px transparent
     silhouette for CSS-tinted `BrandMark`)
-  - `web/src/assets/brand/` & `game/src/assets/brand/`: `favicon.png` (64 px)
-    and `apple-touch-icon.png` (180 px)
+  - `web/src/assets/brand/`, `game/src/assets/brand/`, & `model/src/assets/brand/`:
+    `favicon.png` (64 px) and `apple-touch-icon.png` (180 px)
   - `stats/favicon.js` (64 px data URI) and `stats/brand-mark.js` (96 px
     transparent silhouette data URI)
 - The standalone Windows launcher

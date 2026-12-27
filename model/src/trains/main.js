@@ -1,26 +1,63 @@
 import { TrainViewport, buildThreeCarAssemblyItems } from './viewer.js';
 import { createWorkbenchController } from './workbench.js';
-import { initStudioChrome, setText, t } from '../studio-i18n.js';
+import { initStudioChrome, localizeCity, setAttr, setText, t } from '../studio-i18n.js';
 import { CITY_STYLE_IDS, cityLineColourPresets } from '../../../game/src/sim/cityStyles.ts';
 
-const CITY_LABELS = {
-  guangzhou: ['广州', 'Guangzhou'],
-  shenzhen: ['深圳', 'Shenzhen'],
-  shanghai: ['上海', 'Shanghai'],
-  beijing: ['北京', 'Beijing'],
-  chengdu: ['成都', 'Chengdu'],
-  chongqing: ['重庆', 'Chongqing'],
-  wuhan: ['武汉', 'Wuhan'],
-  nanjing: ['南京', 'Nanjing'],
-  tianjin: ['天津', 'Tianjin'],
-  hangzhou: ['杭州', 'Hangzhou'],
-  xian: ['西安', "Xi'an"],
-  zhengzhou: ['郑州', 'Zhengzhou'],
+const PART_KIND_LABELS = {
+  cab: ['车头', 'Cab'],
+  mid: ['中间车', 'Intermediate car'],
+  'roof-plain': ['平车顶', 'Plain roof'],
+  'roof-well': ['下沉车顶', 'Roof well'],
+  gangway: ['贯通道', 'Gangway'],
+  pantograph: ['受电弓', 'Pantograph'],
+  mark: ['城市车标', 'City mark'],
 };
+
+function localizeClipName(name) {
+  if (name === 'OpenPlus') return t('站台侧车门开闭', 'OpenPlus');
+  if (name === 'OpenMinus') return t('非站台侧车门开闭', 'OpenMinus');
+  return name;
+}
+
+function localizeTrainPart(part) {
+  if (!part) return '—';
+  if (part.slug === 'pantograph') return t('受电弓', 'Pantograph');
+  if (part.kind === 'mark') {
+    const cityKey = part.slug.replace(/^train-mark-/, '');
+    return t(`城市车标 · ${localizeCity(cityKey)}`, `City mark · ${localizeCity(cityKey)}`);
+  }
+  const stockPrefix = part.stock ? t(`${part.stock} 型 · `, `Type ${part.stock} · `) : t('通用 · ', 'Shared · ');
+  if (part.kind === 'cab') {
+    const end = part.lamp === 'tail' ? t('车尾（尾灯）', 'Trail cab') : t('车头（前照灯）', 'Lead cab');
+    return `${stockPrefix}${end}`;
+  }
+  const pair = PART_KIND_LABELS[part.kind];
+  const kindLabel = pair ? t(pair[0], pair[1]) : part.kind;
+  return `${stockPrefix}${kindLabel}`;
+}
+
+function localizePartOption(part) {
+  if (!part) return '';
+  if (part.slug === 'pantograph') return t('受电弓', 'Pantograph');
+  if (part.kind === 'mark') {
+    const cityKey = part.slug.replace(/^train-mark-/, '');
+    return t(`城市车标 · ${localizeCity(cityKey)}`, `City mark · ${localizeCity(cityKey)}`);
+  }
+  if (part.kind === 'cab') {
+    return part.lamp === 'tail' ? t('车尾（尾灯）', 'Trail cab') : t('车头（前照灯）', 'Lead cab');
+  }
+  const pair = PART_KIND_LABELS[part.kind];
+  return pair ? t(pair[0], pair[1]) : part.kind;
+}
 
 initStudioChrome('trains');
 function applyTrainsLocale() {
+  setAttr('.page-switch', 'aria-label', '列车工坊视图', 'Train studio view');
   setText('[data-page-view="studio"]', '3D 预览', 'Live 3D Studio');
+  const wbBtn = document.querySelector('[data-page-view="workbench"]');
+  if (wbBtn?.firstChild) {
+    wbBtn.firstChild.textContent = t('目录与工作台 ', 'Catalogue & Workbench ');
+  }
   const labels = document.querySelectorAll('aside .ctrl-head label');
   const labelMap = [
     ['车型', 'Stock Class'],
@@ -35,6 +72,19 @@ function applyTrainsLocale() {
   labels.forEach((el, i) => {
     if (labelMap[i]) el.textContent = t(labelMap[i][0], labelMap[i][1]);
   });
+  setAttr('#stock-pills', 'aria-label', '车型', 'Stock class');
+  setAttr('#assembly-seg', 'aria-label', '编组模式', 'Assembly mode');
+  setAttr('#power-seg', 'aria-label', '受流方式', 'Power supply');
+  setAttr('#tier-seg', 'aria-label', '精细度', 'LOD Tier');
+  setAttr('#livery-swatches', 'aria-label', '线路涂装色', 'Line livery colours');
+  setAttr('#livery-custom', 'title', '自定义线路颜色', 'Custom line colour');
+  setAttr('#cam-presets', 'aria-label', '镜头预设', 'Camera inspection presets');
+  setAttr('#bank-seg', 'aria-label', '活动车门侧', 'Active door bank');
+  setAttr('[data-step="part"][data-dir="-1"]', 'title', '上一个模块 ([)', 'Previous module ([)');
+  setAttr('[data-step="part"][data-dir="1"]', 'title', '下一个模块 (])', 'Next module (])');
+  setAttr('[data-step="city"][data-dir="-1"]', 'title', '上一个城市', 'Previous city');
+  setAttr('[data-step="city"][data-dir="1"]', 'title', '下一个城市', 'Next city');
+  setText('#power-block .ctrl-meta', '车顶选装', 'Roof Option');
   setText('[data-stock="SHARED"]', '通用', 'Shared');
   setText('[data-assembly="single"]', '单模块', 'Single Module');
   setText('[data-assembly="consist"]', '三节编组', '3-Car Consist');
@@ -43,12 +93,12 @@ function applyTrainsLocale() {
   setText('[data-tier="high"]', '高模', 'High');
   setText('[data-tier="balanced"]', '均衡', 'Balanced');
   setText('[data-tier="low"]', '低模', 'Low');
-  setText('[data-source="staging"]', '暂存 (Blender)', 'Staging (Blender)');
-  setText('[data-source="shipped"]', '正式版 (Unity)', 'Shipped (Unity)');
-  setText('[data-source="compare"]', '并排对比', 'Side-by-Side 3D');
   setText('#btn-refresh', '重载', 'Reload');
+  setAttr('#btn-refresh', 'title', '重新加载模型', 'Reload GLBs from disk');
   setText('#btn-snapshot', '截图', 'Snapshot');
+  setAttr('#btn-snapshot', 'title', '保存当前视角 PNG 截图', 'Save viewport PNG snapshot');
   setText('#btn-reset-cam', '重置视角', 'Reset');
+  setAttr('#btn-reset-cam', 'title', '重置视角 (R)', 'Reset camera (R)');
   setText('[data-cam="cab-nose"]', '车头', 'Cab');
   setText('[data-cam="overview"]', '全列', 'Overview');
   setText('[data-cam="side"]', '侧视', 'Side');
@@ -62,8 +112,12 @@ function applyTrainsLocale() {
   setText('[data-cam="coupler"]', '重联', 'Coupler');
   setText('#door-play', '开关门', 'Doors');
   setText('#door-close', '关闭', 'Closed');
+  setAttr('#door-close', 'title', '完全关闭 (0.00)', 'Snap closed (0.00)');
   setText('#door-plug', '塞拉 18%', 'Plug 18%');
+  setAttr('#door-plug', 'title', '塞拉外摆阶段 (0.18)', 'Plug-out phase (0.18)');
   setText('#door-open', '全开', 'Open');
+  setAttr('#door-open', 'title', '完全打开 (1.00)', 'Snap fully open (1.00)');
+  setText('#door-phase', '关闭 · 0.00', 'Closed · 0.00');
   setText('[data-bank="plus"]', '+Y 站台侧', '+Y Platform');
   setText('[data-bank="minus"]', '-Y 非站台侧', '-Y Offside');
   setText('[data-bank="both"]', '两侧', 'Both');
@@ -79,6 +133,19 @@ function applyTrainsLocale() {
   setCheckText('chk-wireframe', '线框', 'Wireframe');
   setCheckText('chk-dark', '深色背景', 'Dark Studio');
   setText('#status', 'WASD / QE 移动 · 拖拽旋转 · 右键平移 · 滚轮缩放', 'WASD / QE to move · Drag to orbit · Right-drag to pan · Scroll to zoom');
+  setText('#stats-pill', '加载中…', 'Loading…');
+  setText('#btn-reexport', '导出', 'Export');
+  setText('#btn-inspect', '审查', 'Audit');
+  setText('#btn-promote', '实装', 'Promote');
+  setText('#wb-refresh', '刷新', '↻ Refresh');
+  setText('[data-wb-stock="ALL"]', '全部 (35)', 'All (35)');
+  setText('[data-wb-stock="A"]', 'A 型', 'Type A');
+  setText('[data-wb-stock="B"]', 'B 型', 'Type B');
+  setText('[data-wb-stock="C"]', 'C 型', 'Type C');
+  setText('[data-wb-stock="D"]', 'D 型', 'Type D');
+  setText('[data-wb-stock="L"]', 'L 型', 'Type L');
+  setText('[data-wb-stock="SHARED"]', '通用', 'Shared');
+  setText('#workbench-panel .board-header h2', 'Blender 5.3 列车目录与工作台', 'Blender 5.3 Train Catalogue & Workbench');
 }
 applyTrainsLocale();
 
@@ -92,7 +159,6 @@ const state = {
   partSlug: 'train-a-cab-lead',
   power: 'catenary',  // 'catenary' | 'third-rail'
   tier: 'high',       // 'high' | 'balanced' | 'low'
-  source: 'staging',  // 'staging' | 'shipped' | 'compare'
   city: 'guangzhou',
   lineId: '1',
   livery: '#edcf3b',
@@ -120,22 +186,8 @@ function openModal(title, html) {
   modal.showModal();
 }
 
-// Primary and secondary (for Side-by-Side 3D compare) viewports with lockstep camera sync
 const viewPrimaryEl = document.getElementById('view-primary');
-const viewSecondaryEl = document.getElementById('view-secondary');
-const stagePanesEl = document.getElementById('stage-panes');
-
-let primaryVp, secondaryVp;
-primaryVp = new TrainViewport(viewPrimaryEl, {
-  onCameraChange(pos, target) {
-    if (state.source === 'compare' && secondaryVp) secondaryVp.copyCameraFrom(pos, target);
-  },
-});
-secondaryVp = new TrainViewport(viewSecondaryEl, {
-  onCameraChange(pos, target) {
-    if (state.source === 'compare' && primaryVp) primaryVp.copyCameraFrom(pos, target);
-  },
-});
+const primaryVp = new TrainViewport(viewPrimaryEl);
 
 const workbench = createWorkbenchController({
   onSelectPart(part) {
@@ -166,22 +218,29 @@ function getActivePart() {
   return (state.catalog?.parts || []).find(p => p.slug === state.partSlug) || getPartsForStock(state.stock)[0] || null;
 }
 
-function buildGlbUrl(source, tier, file) {
-  if (source === 'shipped') {
-    return state.hosted ? `./train-unity-models/${file}` : `./train-unity-models/${file}?v=${state.bust}`;
-  }
-  return `./train-blender-staging/${tier}/${file}?v=${state.bust}`;
+function hasStagedGlb(file, tier) {
+  const part = (state.catalog?.parts || []).find(p => p.file === file);
+  if (!part) return false;
+  if (tier === 'high') return Boolean(part.hasStagedHigh);
+  if (tier === 'balanced') return Boolean(part.hasStagedBalanced);
+  if (tier === 'low') return Boolean(part.hasStagedLow);
+  return false;
 }
 
-function buildItemsForSource(source) {
-  const tier = source === 'shipped' ? 'high' : state.tier;
+function buildGlbUrl(tier, file) {
+  if (state.hosted) return `./train-unity-models/${file}`;
+  if (hasStagedGlb(file, tier)) return `./train-blender-staging/${tier}/${file}?v=${state.bust}`;
+  return `./train-unity-models/${file}?v=${state.bust}`;
+}
+
+function buildItems() {
   if (state.assembly === 'consist' && state.stock !== 'SHARED') {
     const spec = state.catalog?.stocks?.[state.stock];
-    return buildThreeCarAssemblyItems(state.stock, state.power, f => buildGlbUrl(source, tier, f), spec);
+    return buildThreeCarAssemblyItems(state.stock, state.power, f => buildGlbUrl(state.tier, f), spec);
   }
   const part = getActivePart();
   if (!part) return [];
-  return [{ url: buildGlbUrl(source, tier, part.file), x: 0, rotY: 0 }];
+  return [{ url: buildGlbUrl(state.tier, part.file), x: 0, rotY: 0 }];
 }
 
 let loadSeq = 0;
@@ -191,28 +250,18 @@ async function reloadScene(resetCam = false) {
   const stockSpec = state.stock !== 'SHARED' ? state.catalog?.stocks?.[state.stock] : null;
   const statsPill = document.getElementById('stats-pill');
   const specTag = document.getElementById('spec-tag');
-  const badgePrimary = document.getElementById('badge-primary');
-  const badgeSecondary = document.getElementById('badge-secondary');
 
-  const isCompare = state.source === 'compare';
-  viewSecondaryEl.hidden = !isCompare;
-  stagePanesEl.classList.toggle('compare-mode', isCompare);
   primaryVp.resize();
-  if (isCompare) secondaryVp.resize();
-
-  const primarySource = state.source === 'shipped' ? 'shipped' : 'staging';
-  badgePrimary.textContent = primarySource === 'shipped'
-    ? 'SHIPPED · UNITY'
-    : `STAGING · BLENDER (${state.tier.toUpperCase()})`;
-  badgePrimary.classList.toggle('badge-unity', primarySource === 'shipped');
-  badgeSecondary.textContent = 'SHIPPED · UNITY';
 
   const label = state.assembly === 'consist' && state.stock !== 'SHARED'
-    ? `Type ${state.stock} · 3-Car ${state.power === 'catenary' ? 'Overhead' : 'Third-Rail'} Consist`
-    : (part ? `${part.stock ? 'Type ' + part.stock : 'Shared'} · ${part.slug}` : '—');
+    ? t(
+      `${state.stock} 型 · 三节${state.power === 'catenary' ? '受电弓' : '第三轨'}编组`,
+      `Type ${state.stock} · 3-Car ${state.power === 'catenary' ? 'Overhead' : 'Third-Rail'} Consist`
+    )
+    : localizeTrainPart(part);
   specTag.textContent = label;
-  statsPill.textContent = 'Loading GLB…';
-  setStatus(`Loading ${label}…`);
+  statsPill.textContent = t('正在加载模型…', 'Loading GLB…');
+  setStatus(t(`正在加载 ${label}…`, `Loading ${label}…`));
 
   const opts = {
     stockSpec,
@@ -226,36 +275,35 @@ async function reloadScene(resetCam = false) {
   };
 
   try {
-    const pItems = buildItemsForSource(primarySource);
+    const pItems = buildItems();
     const pMeta = await primaryVp.loadAssembly(pItems, opts);
     if (seq !== loadSeq) return;
 
     primaryVp.setGuidesVisible(state.guides, stockSpec?.width || 3.0);
     primaryVp.setDarkTheme(state.dark);
 
-    if (isCompare) {
-      const sItems = buildItemsForSource('shipped');
-      const sMeta = await secondaryVp.loadAssembly(sItems, opts);
-      if (seq !== loadSeq) return;
-      secondaryVp.setGuidesVisible(state.guides, stockSpec?.width || 3.0);
-      secondaryVp.setDarkTheme(state.dark);
-      document.getElementById('spec-tag-secondary').textContent = `${sMeta.triangles.toLocaleString()} tris · ${sMeta.doors} doors`;
-    }
-
-    statsPill.textContent = `${pMeta.triangles.toLocaleString()} tris · ${pMeta.meshes} meshes · ${pMeta.doors} doors`;
-    document.getElementById('lod-tri-meta').textContent = `${pMeta.triangles.toLocaleString()} tris`;
-    setStatus(`Ready · ${pMeta.clips.length ? pMeta.clips.join(' / ') : 'Static module'}`);
+    statsPill.textContent = t(
+      `${pMeta.triangles.toLocaleString()} 三角面 · ${pMeta.meshes} 网格 · ${pMeta.doors} 门`,
+      `${pMeta.triangles.toLocaleString()} tris · ${pMeta.meshes} meshes · ${pMeta.doors} doors`
+    );
+    document.getElementById('lod-tri-meta').textContent = t(
+      `${pMeta.triangles.toLocaleString()} 三角面`,
+      `${pMeta.triangles.toLocaleString()} tris`
+    );
+    const clipsText = pMeta.clips.length
+      ? pMeta.clips.map(localizeClipName).join(' / ')
+      : t('静态模块', 'Static module');
+    setStatus(t(`就绪 · ${clipsText}`, `Ready · ${clipsText}`));
 
     if (resetCam) {
       const kind = state.assembly === 'consist' ? 'cab' : (part?.kind || 'cab');
       const lamp = state.assembly === 'consist' ? 'head' : (part?.lamp || 'head');
       const preset = state.assembly === 'consist' ? 'overview' : (kind === 'cab' ? state.camPreset : 'overview');
       primaryVp.flyToPreset(preset, kind, lamp, true);
-      if (isCompare) secondaryVp.copyCameraFrom(primaryVp.camera.position, primaryVp.controls.target);
     }
   } catch (err) {
-    statsPill.textContent = 'Load failed';
-    setStatus(`Error: ${err.message}`);
+    statsPill.textContent = t('加载失败', 'Load failed');
+    setStatus(t(`错误：${err.message}`, `Error: ${err.message}`));
   }
 }
 
@@ -263,15 +311,14 @@ function updateDoorPhaseUI() {
   document.getElementById('door-scrub').value = String(state.doorPhase);
   const pct = Math.round(state.doorPhase * 100);
   const label = state.doorPhase <= 0.005
-    ? 'Closed · 0.00'
+    ? t('关闭 · 0.00', 'Closed · 0.00')
     : state.doorPhase <= 0.185
-      ? `Plug · ${pct}%`
+      ? t(`塞拉 · ${pct}%`, `Plug · ${pct}%`)
       : state.doorPhase >= 0.995
-        ? 'Open · 1.00'
-        : `Slide · ${pct}%`;
+        ? t('全开 · 1.00', 'Open · 1.00')
+        : t(`滑动 · ${pct}%`, `Slide · ${pct}%`);
   document.getElementById('door-phase').textContent = label;
   primaryVp.setDoorPose(state.doorPhase, state.doorBank);
-  if (state.source === 'compare') secondaryVp.setDoorPose(state.doorPhase, state.doorBank);
 }
 
 function syncControls() {
@@ -281,15 +328,20 @@ function syncControls() {
   }
   const spec = state.catalog?.stocks?.[state.stock];
   document.getElementById('stock-spec-meta').textContent = spec
-    ? `${spec.width}m × ${spec.length}m · ${spec.doorsPerSide} doors`
-    : 'Shared Parts';
+    ? t(
+      `${spec.width} 米 × ${spec.length} 米 · ${spec.doorsPerSide} 门`,
+      `${spec.width}m × ${spec.length}m · ${spec.doorsPerSide} doors`
+    )
+    : t('通用部件', 'Shared Parts');
 
   const isShared = state.stock === 'SHARED';
   if (isShared) state.assembly = 'single';
   document.getElementById('assembly-block').hidden = isShared;
   document.getElementById('module-block').hidden = state.assembly === 'consist';
   document.getElementById('power-block').hidden = state.assembly !== 'consist';
-  document.getElementById('assembly-meta').textContent = state.assembly === 'consist' ? '3-Car Live Assembly' : 'Single Module';
+  document.getElementById('assembly-meta').textContent = state.assembly === 'consist'
+    ? t('三节实时编组', '3-Car Live Assembly')
+    : t('单模块', 'Single Module');
 
   for (const b of document.querySelectorAll('#assembly-seg button')) {
     b.classList.toggle('active', b.dataset.assembly === state.assembly);
@@ -299,10 +351,7 @@ function syncControls() {
   }
   for (const b of document.querySelectorAll('#tier-seg button')) {
     b.classList.toggle('active', b.dataset.tier === state.tier);
-    b.disabled = state.source === 'shipped';
-  }
-  for (const b of document.querySelectorAll('#source-seg button')) {
-    b.classList.toggle('active', b.dataset.source === state.source);
+    b.disabled = state.hosted;
   }
   for (const b of document.querySelectorAll('#bank-seg button')) {
     b.classList.toggle('active', b.dataset.bank === state.doorBank);
@@ -318,7 +367,7 @@ function syncControls() {
   list.forEach((p, idx) => {
     const opt = document.createElement('option');
     opt.value = p.slug;
-    opt.textContent = `${p.slug} (${p.kind})`;
+    opt.textContent = localizePartOption(p);
     if (p.slug === state.partSlug) {
       opt.selected = true;
       document.getElementById('part-count').textContent = `${idx + 1} / ${list.length}`;
@@ -351,16 +400,14 @@ function switchPageView(view) {
   }
   if (view === 'studio') {
     primaryVp.resize();
-    if (state.source === 'compare') secondaryVp.resize();
   }
 }
 
 function applyHostedReadOnlyMode() {
   state.hosted = true;
-  state.source = 'shipped';
   const pageSwitch = document.querySelector('.page-switch');
   if (pageSwitch) pageSwitch.hidden = true;
-  for (const sel of ['#blender-status-box', '[data-source="staging"]', '[data-source="compare"]', '#btn-refresh']) {
+  for (const sel of ['#blender-status-box', '#btn-refresh']) {
     const el = document.querySelector(sel);
     if (el) el.hidden = true;
   }
@@ -374,9 +421,12 @@ async function fetchCatalog() {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     state.catalog = await r.json();
     const st = state.catalog.status;
-    pill.textContent = st.blender?.available ? `Blender ${st.blender.version}` : 'Offline';
+    pill.textContent = st.blender?.available ? `Blender ${st.blender.version}` : t('离线', 'Offline');
     pill.className = 'status-pill ' + (st.blender?.available ? 'ready' : 'offline');
-    summary.textContent = `${st.migratedBlends}/${st.totalParts} .blend · Staged H:${st.staged.high} B:${st.staged.balanced} L:${st.staged.low} · Promoted:${st.promotedParts}`;
+    summary.textContent = t(
+      `${st.migratedBlends}/${st.totalParts} 个源文件 · 暂存 高:${st.staged.high} 均:${st.staged.balanced} 低:${st.staged.low} · 已实装:${st.promotedParts}`,
+      `${st.migratedBlends}/${st.totalParts} .blend · Staged H:${st.staged.high} B:${st.staged.balanced} L:${st.staged.low} · Promoted:${st.promotedParts}`
+    );
     workbench.setCatalog(state.catalog);
   } catch (err) {
     try {
@@ -385,7 +435,7 @@ async function fetchCatalog() {
       state.catalog = await staticRes.json();
       applyHostedReadOnlyMode();
     } catch {
-      pill.textContent = 'API error';
+      pill.textContent = t('接口错误', 'API error');
       pill.className = 'status-pill offline';
       summary.textContent = err.message;
     }
@@ -395,9 +445,9 @@ async function fetchCatalog() {
 async function handleExportPart(slug) {
   const target = slug || state.partSlug;
   const pill = document.getElementById('blender-status-pill');
-  pill.textContent = 'Exporting…';
+  pill.textContent = t('导出中…', 'Exporting…');
   pill.className = 'status-pill busy';
-  setStatus(`Running Blender 5.3 export + render for ${target}…`);
+  setStatus(t(`正在运行 Blender 5.3 导出与渲染：${target}…`, `Running Blender 5.3 export + render for ${target}…`));
   try {
     const r = await fetch('./api/blender-trains/export', {
       method: 'POST',
@@ -409,16 +459,16 @@ async function handleExportPart(slug) {
     state.bust = Date.now();
     await fetchCatalog();
     if (target === state.partSlug || state.assembly === 'consist') await reloadScene(false);
-    setStatus(`Exported ${target} (glTF 0e/0w)`);
+    setStatus(t(`已导出 ${target} (glTF 0e/0w)`, `Exported ${target} (glTF 0e/0w)`));
   } catch (err) {
-    openModal(`Export Failed: ${target}`, `<pre>${err.message}</pre>`);
+    openModal(t(`导出失败：${target}`, `Export Failed: ${target}`), `<pre>${err.message}</pre>`);
     await fetchCatalog();
   }
 }
 
 async function handleInspectPart(slug) {
   const target = slug || state.partSlug;
-  setStatus(`Auditing ${target} in Blender 5.3…`);
+  setStatus(t(`正在 Blender 5.3 中审查 ${target}…`, `Auditing ${target} in Blender 5.3…`));
   try {
     const r = await fetch('./api/blender-trains/inspect', {
       method: 'POST',
@@ -426,17 +476,17 @@ async function handleInspectPart(slug) {
       body: JSON.stringify({ slug: target }),
     });
     const data = await r.json();
-    openModal(`Blender Audit · ${target}`, `<pre>${JSON.stringify(data, null, 2)}</pre>`);
-    setStatus(`Audit complete for ${target}`);
+    openModal(t(`Blender 审查 · ${target}`, `Blender Audit · ${target}`), `<pre>${JSON.stringify(data, null, 2)}</pre>`);
+    setStatus(t(`已完成 ${target} 审查`, `Audit complete for ${target}`));
   } catch (err) {
-    openModal(`Audit Error · ${target}`, `<pre>${err.message}</pre>`);
+    openModal(t(`审查错误 · ${target}`, `Audit Error · ${target}`), `<pre>${err.message}</pre>`);
   }
 }
 
 async function handlePromotePart(slug) {
   const target = slug || state.partSlug;
-  if (!confirm(`Promote validated Blender GLBs for "${target}" into Unity Generated/Models/? (Existing .meta GUIDs are preserved.)`)) return;
-  setStatus(`Promoting ${target} to Unity…`);
+  if (!confirm(t(`确认将 "${target}" 的 Blender GLB 实装到 Unity Generated/Models/？（保留现有 .meta GUID）`, `Promote validated Blender GLBs for "${target}" into Unity Generated/Models/? (Existing .meta GUIDs are preserved.)`))) return;
+  setStatus(t(`正在将 ${target} 实装到 Unity…`, `Promoting ${target} to Unity…`));
   try {
     const r = await fetch('./api/blender-trains/promote', {
       method: 'POST',
@@ -447,10 +497,10 @@ async function handlePromotePart(slug) {
     if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
     state.bust = Date.now();
     await fetchCatalog();
-    openModal(`Promoted · ${target}`, `<pre>${JSON.stringify(data, null, 2)}</pre>`);
-    setStatus(`Promoted ${target} to Unity`);
+    openModal(t(`已实装 · ${target}`, `Promoted · ${target}`), `<pre>${JSON.stringify(data, null, 2)}</pre>`);
+    setStatus(t(`已将 ${target} 实装到 Unity`, `Promoted ${target} to Unity`));
   } catch (err) {
-    openModal(`Promote Error · ${target}`, `<pre>${err.message}</pre>`);
+    openModal(t(`实装错误 · ${target}`, `Promote Error · ${target}`), `<pre>${err.message}</pre>`);
   }
 }
 
@@ -459,8 +509,7 @@ const citySelectEl = document.getElementById('city-style');
 for (const cid of CITY_STYLE_IDS) {
   const opt = document.createElement('option');
   opt.value = cid;
-  const pair = CITY_LABELS[cid];
-  opt.textContent = pair ? t(pair[0], pair[1]) : cid;
+  opt.textContent = localizeCity(cid);
   citySelectEl.appendChild(opt);
 }
 
@@ -472,15 +521,14 @@ function rebuildCitySwatches(pickFirstLine = false) {
     state.lineId = presets[0].id;
     state.livery = presets[0].colour;
   }
-  const cityPair = CITY_LABELS[state.city];
-  const cityLabel = cityPair ? t(cityPair[0], cityPair[1]) : state.city;
+  const cityLabel = localizeCity(state.city);
   for (const preset of presets) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'swatch';
     b.dataset.hex = preset.colour;
     b.dataset.lineId = preset.id;
-    b.title = `${cityLabel} L${preset.id} (${preset.colour})`;
+    b.title = t(`${cityLabel} ${preset.id} 号线 (${preset.colour})`, `${cityLabel} L${preset.id} (${preset.colour})`);
     b.style.background = preset.colour;
     b.onclick = () => {
       state.lineId = preset.id;
@@ -488,10 +536,6 @@ function rebuildCitySwatches(pickFirstLine = false) {
       syncControls();
       primaryVp.applyLivery(preset.colour);
       primaryVp.applyCityStyle(state.city, state.lineId, state.livery);
-      if (state.source === 'compare') {
-        secondaryVp.applyLivery(preset.colour);
-        secondaryVp.applyCityStyle(state.city, state.lineId, state.livery);
-      }
     };
     swatchWrap.appendChild(b);
   }
@@ -503,10 +547,6 @@ function setCityStyle(nextCity, pickFirstLine = true) {
   syncControls();
   primaryVp.applyLivery(state.livery);
   primaryVp.applyCityStyle(state.city, state.lineId, state.livery);
-  if (state.source === 'compare') {
-    secondaryVp.applyLivery(state.livery);
-    secondaryVp.applyCityStyle(state.city, state.lineId, state.livery);
-  }
 }
 
 citySelectEl.addEventListener('change', e => setCityStyle(e.target.value, true));
@@ -560,14 +600,6 @@ document.getElementById('tier-seg').addEventListener('click', e => {
   reloadScene(false);
 });
 
-document.getElementById('source-seg').addEventListener('click', e => {
-  const b = e.target.closest('button[data-source]');
-  if (!b) return;
-  state.source = b.dataset.source;
-  syncControls();
-  reloadScene(false);
-});
-
 document.getElementById('part-select').addEventListener('change', e => {
   state.partSlug = e.target.value;
   syncControls();
@@ -591,32 +623,24 @@ document.getElementById('livery-custom').addEventListener('input', e => {
   syncControls();
   primaryVp.applyLivery(state.livery);
   primaryVp.applyCityStyle(state.city, state.lineId, state.livery);
-  if (state.source === 'compare') {
-    secondaryVp.applyLivery(state.livery);
-    secondaryVp.applyCityStyle(state.city, state.lineId, state.livery);
-  }
 });
 
 document.getElementById('chk-guides').addEventListener('change', e => {
   state.guides = e.target.checked;
   const w = state.catalog?.stocks?.[state.stock]?.width || 3.0;
   primaryVp.setGuidesVisible(state.guides, w);
-  secondaryVp.setGuidesVisible(state.guides, w);
 });
 document.getElementById('chk-cutaway').addEventListener('change', e => {
   state.cutaway = e.target.checked;
   primaryVp.setCutaway(state.cutaway);
-  secondaryVp.setCutaway(state.cutaway);
 });
 document.getElementById('chk-wireframe').addEventListener('change', e => {
   state.wireframe = e.target.checked;
   primaryVp.setWireframe(state.wireframe);
-  secondaryVp.setWireframe(state.wireframe);
 });
 document.getElementById('chk-dark').addEventListener('change', e => {
   state.dark = e.target.checked;
   primaryVp.setDarkTheme(state.dark);
-  secondaryVp.setDarkTheme(state.dark);
 });
 
 // Class 700/0 camera preset bar
@@ -734,7 +758,6 @@ function frame(ts) {
     updateDoorPhaseUI();
   }
   primaryVp.tick(dt);
-  if (state.source === 'compare') secondaryVp.tick(dt);
   requestAnimationFrame(frame);
 }
 

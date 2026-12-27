@@ -19,52 +19,112 @@ import {
   HAND_MODES,
   getActionById,
   isMovingRootAction,
+  localizedLabel,
 } from './actions.js';
+import {
+  localizeBag,
+  localizeBodyFull,
+  localizeBodyShort,
+  localizeCity,
+  localizeHairColor,
+  localizeHairLabel,
+  localizeOutfit,
+  localizeStaffRole,
+} from './labels.js';
 import {
   createBlenderCompareBoard,
   resolveBlenderOverridesForSpec,
 } from './blender-compare.js';
-import { initStudioChrome, setText, t } from '../studio-i18n.js';
+import { initStudioChrome, localeCompare, setAttr, setText, t } from '../studio-i18n.js';
 
 initStudioChrome('people');
 function applyPeopleLocale() {
+  setAttr('.page-switch', 'aria-label', '工坊视图', 'Studio view');
   setText('[data-page-view="studio"]', '3D 预览', 'Live 3D Studio');
+  const compareBtn = document.querySelector('[data-page-view="blender-compare"]');
+  if (compareBtn?.firstChild) {
+    compareBtn.firstChild.textContent = t('目录与工作台 ', 'Catalogue & Workbench ');
+  }
+  setAttr('#type-seg', 'aria-label', '角色类型', 'Character type');
   setText('[data-person-type="passenger"]', '乘客', 'Passenger');
   setText('[data-person-type="staff"]', '员工', 'Staff');
   setText('#randomize', '随机', 'Random');
+  setAttr('#randomize', 'title', '随机生成角色 (R)', 'Randomize character (R)');
   setText('label[for="body"]', '体型', 'Body');
+  setAttr('#body-pills', 'aria-label', '体型', 'Body type');
   setText('label[for="outfit"]', '服装', 'Outfit');
   setText('label[for="bag"]', '包袋', 'Bag');
   setText('label[for="city"]', '城市', 'City');
   setText('label[for="role"]', '岗位', 'Role');
   setText('label[for="haircut"]', '发型', 'Hairstyle');
+  setAttr('#hair-swatches', 'aria-label', '发色', 'Hair colour');
   setText('label[for="motion"]', '动作', 'Action');
+  setAttr('.quick-chips', 'aria-label', '快捷动作', 'Quick pose presets');
   setText('label[for="hand-mode"]', '惯用手', 'Handedness');
   setText('[data-quick-action="Idle"]', '站立', 'Idle');
   setText('[data-quick-action="Walk"]', '行走', 'Walk');
   setText('[data-quick-action="WalkFast"]', '快走', 'Fast');
   setText('[data-quick-action="Sit"]', '坐姿', 'Sit');
   setText('[data-quick-action="StairsUp"]', '楼梯', 'Stairs');
-  setText('[data-model-source="current"]', '正式版', 'Shipped (In-Game)');
-  setText('[data-model-source="blender"]', '暂存版', 'Staging (.preview)');
-  setText('[data-model-source="side-by-side"]', '并排对比', 'Side-by-Side 3D');
+  setAttr('.stage-tools > .seg', 'aria-label', '镜头聚焦区域', 'Camera focus zone');
   setText('[data-focus="full"]', '全身', 'Full');
   setText('[data-focus="head"]', '头部', 'Head');
   setText('[data-focus="torso"]', '上身', 'Torso');
   setText('[data-focus="hands"]', '手部', 'Hands');
   setText('[data-focus="legs"]', '腿部', 'Legs');
+  setAttr('[data-focus="full"]', 'title', '全身取景', 'Full body framing');
+  setAttr('[data-focus="head"]', 'title', '头部与发型特写', 'Close-up on head & hair');
+  setAttr('[data-focus="torso"]', 'title', '上装与袖口特写', 'Close-up on upper outfit & sleeves');
+  setAttr('[data-focus="hands"]', 'title', '手部、手腕与提包特写', 'Close-up on hands, wrists & bag grip');
+  setAttr('[data-focus="legs"]', 'title', '腿部、下装与鞋履特写', 'Close-up on legs, skirt/shorts & shoes');
+  setText('#blender-reload-btn', '刷新', '↻ Refresh');
+  setAttr('#blender-reload-btn', 'title', '刷新本地暂存模型', 'Refresh local Blender workbench staging');
   setText('[data-angle="0"]', '正面', 'Front');
   setText('[data-angle="0.65"]', '四分之三', '3/4');
   setText('[data-angle="1.57"]', '侧面', 'Side');
   setText('[data-angle="3.14"]', '背面', 'Back');
+  setAttr('[data-angle="0"]', 'title', '正面视角 (1)', 'Front view (1)');
+  setAttr('[data-angle="0.65"]', 'title', '四分之三视角 (2)', 'Three-quarter view (2)');
+  setAttr('[data-angle="1.57"]', 'title', '侧面视角 (3)', 'Side view (3)');
+  setAttr('[data-angle="3.14"]', 'title', '背面视角 (4)', 'Back view (4)');
   setText('#turntable', '旋转', 'Spin');
+  setAttr('#turntable', 'title', '切换 360° 旋转 (T)', 'Toggle 360° turntable spin (T)');
   setText('#play', '暂停', 'Pause');
+  setAttr('#play', 'title', '播放 / 暂停 (空格)', 'Play / Pause (Space)');
+  setText('#step-back', '-1帧', '-1f');
+  setText('#step-fwd', '+1帧', '+1f');
+  setAttr('#step-back', 'title', '后退 0.04 秒 (,)', 'Step back 0.04 s (,)');
+  setAttr('#step-fwd', 'title', '前进 0.04 秒 (.)', 'Step forward 0.04 s (.)');
   setText('#reset', '重置', 'Reset');
+  setAttr('#reset', 'title', '重置动作到 0.00 秒', 'Reset clip to 0.00 s');
+  setAttr('#timeline', 'aria-label', '动画时间轴', 'Animation timeline');
+  setAttr('#speed', 'aria-label', '播放速度', 'Playback speed');
   setText('.pb-label', '速度', 'Speed');
-  const toggleSpans = document.querySelectorAll('.pb-toggles .toggle-chip span');
-  if (toggleSpans[0]) toggleSpans[0].textContent = t('设备', 'Equip');
-  if (toggleSpans[1]) toggleSpans[1].textContent = t('描边', 'Outline');
-  if (toggleSpans[2]) toggleSpans[2].textContent = t('骨骼', 'Rig');
+  const toggleChips = document.querySelectorAll('.pb-toggles .toggle-chip');
+  const toggleCopy = [
+    ['设备', 'Equip', '切换车站设施道具', 'Toggle station equipment props'],
+    ['描边', 'Outline', '切换卡通描边', 'Toggle cel ink outline'],
+    ['骨骼', 'Rig', '切换 50 骨骼叠加显示', 'Toggle 50-bone skeleton overlay'],
+  ];
+  toggleChips.forEach((chip, i) => {
+    const span = chip.querySelector('span');
+    if (span && toggleCopy[i]) span.textContent = t(toggleCopy[i][0], toggleCopy[i][1]);
+    if (toggleCopy[i]) chip.title = t(toggleCopy[i][2], toggleCopy[i][3]);
+  });
+  setText('#bc-modal-title', '预览', 'Preview');
+  setText('#bc-modal-close', '关闭 (Esc)', 'Close (Esc)');
+  setAttr('[data-step="outfit"][data-dir="-1"]', 'title', '上一套服装 ([)', 'Previous outfit ([)');
+  setAttr('[data-step="outfit"][data-dir="1"]', 'title', '下一套服装 (])', 'Next outfit (])');
+  setAttr('[data-step="bag"][data-dir="-1"]', 'title', '上一个包袋', 'Previous bag');
+  setAttr('[data-step="bag"][data-dir="1"]', 'title', '下一个包袋', 'Next bag');
+  setAttr('[data-step="city"][data-dir="-1"]', 'title', '上一个城市', 'Previous city');
+  setAttr('[data-step="city"][data-dir="1"]', 'title', '下一个城市', 'Next city');
+  setAttr('[data-step="role"][data-dir="-1"]', 'title', '上一个岗位', 'Previous role');
+  setAttr('[data-step="role"][data-dir="1"]', 'title', '下一个岗位', 'Next role');
+  setAttr('[data-step="haircut"][data-dir="-1"]', 'title', '上一个发型', 'Previous hairstyle');
+  setAttr('[data-step="haircut"][data-dir="1"]', 'title', '下一个发型', 'Next hairstyle');
+  setAttr('[data-step="motion"][data-dir="-1"]', 'title', '上一个动作', 'Previous action');
+  setAttr('[data-step="motion"][data-dir="1"]', 'title', '下一个动作', 'Next action');
 }
 applyPeopleLocale();
 
@@ -124,53 +184,20 @@ const resize = () => {
 new ResizeObserver(resize).observe(view);
 resize();
 
-const CITY_LABELS = {
-  guangzhou: 'Guangzhou / 广州',
-  beijing: 'Beijing / 北京',
-  shanghai: 'Shanghai / 上海',
-  shenzhen: 'Shenzhen / 深圳',
-  chengdu: 'Chengdu / 成都',
-  chongqing: 'Chongqing / 重庆',
-  wuhan: 'Wuhan / 武汉',
-  nanjing: 'Nanjing / 南京',
-  tianjin: 'Tianjin / 天津',
-  hangzhou: 'Hangzhou / 杭州',
-  xian: "Xi'an / 西安",
-  zhengzhou: 'Zhengzhou / 郑州',
-};
-
-const BAG_LABELS = {
-  none: 'None / 无包',
-  daypack: 'Daypack / 双肩包',
-  hiking: 'Hiking pack / 登山包',
-  'shoulder-left': 'Shoulder bag (L) / 左单肩包',
-  'shoulder-right': 'Shoulder bag (R) / 右单肩包',
-  'crossbody-left': 'Crossbody (L) / 左斜挎包',
-  'crossbody-right': 'Crossbody (R) / 右斜挎包',
-  'handbag-left': 'Handbag (L) / 左手提包',
-  'handbag-right': 'Handbag (R) / 右手提包',
-  'purse-left': 'Purse (L) / 左小包',
-  'purse-right': 'Purse (R) / 右小包',
-};
-
 const allControls = [...document.querySelectorAll('aside input, aside select, aside button, .playback-bar input, .playback-bar select, .playback-bar button')];
 allControls.forEach(el => { el.disabled = true; });
-$('#status').textContent = 'Loading anime-people catalogue…';
+$('#status').textContent = t('正在加载人物目录…', 'Loading anime-people catalogue…');
 
 const store = new AnimePeopleAssetStore('./anime-people/', {
   maxAnisotropy: Math.min(16, renderer.capabilities.getMaxAnisotropy()),
 });
 const manifest = await store.loadManifest().catch(err => {
-  $('#status').textContent = 'Could not load anime-people assets: ' + err.message;
+  $('#status').textContent = t('无法加载人物资源：', 'Could not load anime-people assets: ') + err.message;
   throw err;
 });
 
 const rig = new AnimeCharacterRig(store);
 scene.add(rig.root);
-
-const blenderRig = new AnimeCharacterRig(store);
-blenderRig.root.visible = false;
-scene.add(blenderRig.root);
 
 const equipment = createInteractionEquipment(scene, { softBody: false });
 equipment.root.visible = false;
@@ -187,7 +214,6 @@ let focusZone = 'full';
 let currentAngle = 0.52;
 const previousRoot = new T.Vector3();
 
-const BODY_SHORT = { woman: 'Woman', man: 'Man', boy: 'Boy', girl: 'Girl' };
 const FOCUS_PRESETS = {
   full:  { yFrac: 0.54, dist: 3.15, lift: 0.30 },
   head:  { yFrac: 0.87, dist: 1.05, lift: 0.04 },
@@ -203,22 +229,21 @@ controls.addEventListener('start', () => {
   }
 });
 
-let modelSource = 'current'; // 'current' (Shipped In-Game) | 'blender' (Staging .preview) | 'side-by-side'
 let pageView = 'studio'; // 'studio' | 'blender-compare'
 let blenderCatalog = null;
 let lastSeenStagingStamp = null;
 
 // Populate static dropdowns
 const handEl = $('#hand-mode');
-handEl.replaceChildren(...HAND_MODES.map(h => new Option(h.label, h.suffix)));
+handEl.replaceChildren(...HAND_MODES.map(h => new Option(localizedLabel(h), h.suffix)));
 
 const motionEl = $('#motion');
 for (const grp of ACTION_GROUPS) {
   const items = ALL_ACTIONS.filter(x => x.group === grp.id);
   if (!items.length) continue;
   const og = document.createElement('optgroup');
-  og.label = grp.label;
-  for (const a of items) og.appendChild(new Option(a.label, a.id));
+  og.label = localizedLabel(grp);
+  for (const a of items) og.appendChild(new Option(localizedLabel(a), a.id));
   motionEl.appendChild(og);
 }
 
@@ -227,7 +252,7 @@ const swatchButtons = manifest.hairColors.map(c => {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'swatch';
-  b.title = c.label;
+  b.title = localizeHairColor(c.key, c.label);
   b.dataset.color = c.key;
   b.style.background = `radial-gradient(circle at 35% 30%, ${c.highlightHex}, ${c.midHex} 55%, ${c.shadowHex})`;
   b.onclick = () => {
@@ -255,21 +280,27 @@ function updateBlenderStatusBanner(catalog) {
   if (navPill) navPill.textContent = String(shippedTotal);
   if (!catalog?.status) {
     if (pill) {
-      pill.textContent = 'Shipped · Live';
+      pill.textContent = t('正式版 · 在线', 'Shipped · Live');
       pill.className = 'status-pill ready';
     }
     if (sum) {
-      sum.textContent = `Live in Unity & Web: 20H · ${manifest.outfitDefs.length}O (${manifest.outfitMeshes.length}) · ${manifest.bagMeshes.length}B · 84S`;
+      sum.textContent = t(
+        `已实装：20 发型 · ${manifest.outfitDefs.length} 服装（${manifest.outfitMeshes.length} 变体）· ${manifest.bagMeshes.length} 包袋 · 84 制服`,
+        `Live in Unity & Web: 20H · ${manifest.outfitDefs.length}O (${manifest.outfitMeshes.length}) · ${manifest.bagMeshes.length}B · 84S`
+      );
     }
     return;
   }
   const st = catalog.status;
   if (pill) {
-    pill.textContent = st.blender?.available ? `Live · Blender ${st.blender.version}` : 'Live · Shipped';
+    pill.textContent = st.blender?.available ? t(`在线 · Blender ${st.blender.version}`, `Live · Blender ${st.blender.version}`) : t('在线 · 正式版', 'Live · Shipped');
     pill.className = `status-pill ${st.blender?.available && st.templatesReady ? 'ready' : 'batch'}`;
   }
   if (sum) {
-    sum.textContent = `Shipped: 20H · ${manifest.outfitDefs.length}O (${manifest.outfitMeshes.length}) · ${manifest.bagMeshes.length}B · 84S · Staging: ${st.stagedCounts.hairs}H/${st.stagedCounts.outfits}O/${st.stagedCounts.staff ?? 0}S`;
+    sum.textContent = t(
+      `正式版：20 发型 · ${manifest.outfitDefs.length} 服装（${manifest.outfitMeshes.length} 变体）· ${manifest.bagMeshes.length} 包袋 · 84 制服 · 暂存：${st.stagedCounts.hairs}/${st.stagedCounts.outfits}/${st.stagedCounts.staff ?? 0}`,
+      `Shipped: 20H · ${manifest.outfitDefs.length}O (${manifest.outfitMeshes.length}) · ${manifest.bagMeshes.length}B · 84S · Staging: ${st.stagedCounts.hairs}H/${st.stagedCounts.outfits}O/${st.stagedCounts.staff ?? 0}S`
+    );
   }
 }
 
@@ -286,7 +317,7 @@ function syncUiFromSpec() {
     ? manifest.bodies.filter(b => !b.isChild)
     : manifest.bodies;
   const bodyEl = $('#body');
-  bodyEl.replaceChildren(...allowedBodies.map(b => new Option(b.label, b.key)));
+  bodyEl.replaceChildren(...allowedBodies.map(b => new Option(localizeBodyFull(b.key, b.label), b.key)));
   if (!allowedBodies.some(b => b.key === spec.body)) spec.body = allowedBodies[0].key;
   bodyEl.value = spec.body;
 
@@ -296,8 +327,8 @@ function syncUiFromSpec() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'pill-btn' + (b.key === spec.body ? ' active' : '');
-      btn.textContent = BODY_SHORT[b.key] ?? b.name;
-      btn.title = b.label;
+      btn.textContent = localizeBodyShort(b.key, b.name);
+      btn.title = localizeBodyFull(b.key, b.label);
       btn.disabled = isStaff && Boolean(b.isChild);
       btn.onclick = () => {
         if (btn.disabled || spec.body === b.key) return;
@@ -310,12 +341,6 @@ function syncUiFromSpec() {
 
   const labels = hairLabelsForBody(manifest, spec.body);
   const hairEl = $('#haircut');
-  const showStagingMarks = modelSource !== 'current';
-  const stagedHairs = new Set(
-    [...(blenderCatalog?.femaleHairs ?? []), ...(blenderCatalog?.maleHairs ?? [])]
-      .filter(h => h.blender)
-      .map(h => h.code)
-  );
   const sexPrefix = (spec.body === 'man' || spec.body === 'boy') ? 'M' : 'F';
 
   if (isStaff) {
@@ -323,15 +348,13 @@ function syncUiFromSpec() {
     const allowedCuts = eligibleStaffCuts(manifest, spec.body, spec.role, Boolean(info?.hasHat));
     hairEl.replaceChildren(...allowedCuts.map(i => {
       const code = `${sexPrefix}${String(i + 1).padStart(2, '0')}`;
-      const mark = showStagingMarks && stagedHairs.has(code) ? '* ' : '';
-      return new Option(`${mark}${labels[i]}`, String(i));
+      return new Option(localizeHairLabel(code, labels[i]), String(i));
     }));
     if (!allowedCuts.includes(spec.cutIndex)) spec.cutIndex = allowedCuts[0];
   } else {
     hairEl.replaceChildren(...labels.map((lbl, i) => {
       const code = `${sexPrefix}${String(i + 1).padStart(2, '0')}`;
-      const mark = showStagingMarks && stagedHairs.has(code) ? '* ' : '';
-      return new Option(`${mark}${lbl}`, String(i));
+      return new Option(localizeHairLabel(code, lbl), String(i));
     }));
   }
   hairEl.value = String(spec.cutIndex);
@@ -339,68 +362,49 @@ function syncUiFromSpec() {
   const canDye = !isStaff && spec.body !== 'boy' && spec.body !== 'girl';
   if (!canDye) spec.hairColor = 'black';
   const swatch = hairColorByKey(manifest, spec.hairColor);
-  $('#hair-color-label').textContent = canDye ? swatch.label : `${swatch.label} (locked)`;
+  const colorLabel = localizeHairColor(swatch.key, swatch.label);
+  $('#hair-color-label').textContent = canDye ? colorLabel : `${colorLabel}${t('（锁定）', ' (locked)')}`;
   for (const b of swatchButtons) {
     b.disabled = !canDye && b.dataset.color !== 'black';
     b.classList.toggle('active', b.dataset.color === spec.hairColor);
   }
 
   if (!isStaff) {
-    const activeBlenderCat = showStagingMarks ? blenderCatalog : null;
-    const stagedOutfits = new Set(
-      (blenderCatalog?.outfits ?? [])
-        .filter(o => o.blender?.variants?.[spec.body])
-        .map(o => o.id)
-    );
-    const eligible = [...eligibleOutfitsForBody(manifest, spec.body, activeBlenderCat)]
-      .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+    const eligible = [...eligibleOutfitsForBody(manifest, spec.body, blenderCatalog)]
+      .sort((a, b) => localeCompare(localizeOutfit(a.id, a.label), localizeOutfit(b.id, b.label)));
     const outfitEl = $('#outfit');
-    outfitEl.replaceChildren(...eligible.map(o => {
-      const mark = showStagingMarks && stagedOutfits.has(o.id) ? '* ' : '';
-      return new Option(`${mark}${o.label}`, o.id);
-    }));
+    outfitEl.replaceChildren(...eligible.map(o => new Option(localizeOutfit(o.id, o.label), o.id)));
     if (!eligible.some(o => o.id === spec.outfitId)) spec.outfitId = eligible[0].id;
     outfitEl.value = spec.outfitId;
 
     const curOutfit = eligible.find(o => o.id === spec.outfitId);
     spec.hatCompressed = Boolean(curOutfit?.hasHat);
-    spec.bagColorHex = outfitBagColorHex(curOutfit, activeBlenderCat);
+    spec.bagColorHex = outfitBagColorHex(curOutfit, blenderCatalog);
 
-    const canCarryBag = outfitSupportsBags(curOutfit, activeBlenderCat);
+    const canCarryBag = outfitSupportsBags(curOutfit, blenderCatalog);
     const bagEl = $('#bag');
     const sortedBags = [...manifest.bags].sort((a, b) => {
       if (a === 'none') return -1;
       if (b === 'none') return 1;
-      return (BAG_LABELS[a] ?? a).localeCompare(BAG_LABELS[b] ?? b, undefined, { sensitivity: 'base' });
+      return localeCompare(localizeBag(a), localizeBag(b));
     });
-    bagEl.replaceChildren(...sortedBags.map(b => new Option(BAG_LABELS[b] ?? b, b)));
+    bagEl.replaceChildren(...sortedBags.map(b => new Option(localizeBag(b), b)));
     bagEl.disabled = !canCarryBag;
     if (!canCarryBag) spec.bagId = 'none';
     bagEl.value = spec.bagId;
   } else {
-    const stagedStaff = new Set(
-      (blenderCatalog?.staff ?? [])
-        .filter(s => s.blender?.variants?.[spec.body])
-        .map(s => s.id)
-    );
     const cityEl = $('#city');
     const sortedCities = [...manifest.cities].sort((a, b) =>
-      (CITY_LABELS[a] ?? a).localeCompare(CITY_LABELS[b] ?? b, undefined, { sensitivity: 'base' })
+      localeCompare(localizeCity(a), localizeCity(b))
     );
-    cityEl.replaceChildren(...sortedCities.map(c => {
-      const mark = showStagingMarks && stagedStaff.has(`${c}-${spec.role}`) ? '* ' : '';
-      return new Option(`${mark}${CITY_LABELS[c] ?? c}`, c);
-    }));
+    cityEl.replaceChildren(...sortedCities.map(c => new Option(localizeCity(c), c)));
     cityEl.value = spec.city;
 
     const roleEl = $('#role');
     const sortedRoles = [...manifest.staffRoles].sort((a, b) =>
-      a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
+      localeCompare(localizeStaffRole(a.key, a.label), localizeStaffRole(b.key, b.label))
     );
-    roleEl.replaceChildren(...sortedRoles.map(r => {
-      const mark = showStagingMarks && stagedStaff.has(`${spec.city}-${r.key}`) ? '* ' : '';
-      return new Option(`${mark}${r.label}`, r.key);
-    }));
+    roleEl.replaceChildren(...sortedRoles.map(r => new Option(localizeStaffRole(r.key, r.label), r.key)));
     roleEl.value = spec.role;
 
     const info = manifest.staffCities[spec.city]?.[spec.role];
@@ -437,43 +441,38 @@ function syncUiFromSpec() {
     btn.disabled = $('#bag').disabled;
   }
 
-  $('#seed-readout').textContent = `Seed #${spec.seed}`;
+  $('#seed-readout').textContent = t(`编号 #${spec.seed}`, `Seed #${spec.seed}`);
   const specTag = $('#spec-tag');
   if (specTag) {
     const bodyDef = manifest.bodies.find(b => b.key === spec.body);
+    const bodyText = localizeBodyShort(spec.body, bodyDef?.name ?? spec.body);
     const hairCode = labels[spec.cutIndex]?.split(/\s+/)[0] ?? '';
     if (isStaff) {
-      specTag.textContent = `Staff · ${bodyDef?.name ?? spec.body} · ${spec.city} ${spec.role} · ${hairCode} · Black`;
+      const roleDef = manifest.staffRoles.find(r => r.key === spec.role);
+      const roleText = localizeStaffRole(spec.role, roleDef?.label ?? spec.role);
+      specTag.textContent = t(
+        `员工 · ${bodyText} · ${localizeCity(spec.city)} ${roleText} · ${hairCode} · 黑色`,
+        `Staff · ${bodyText} · ${localizeCity(spec.city)} ${roleText} · ${hairCode} · Black`
+      );
     } else {
       const outfitDef = manifest.outfitDefs.find(o => o.id === spec.outfitId);
-      const canCarryBag = outfitSupportsBags(outfitDef, modelSource !== 'current' ? blenderCatalog : null);
-      const bagText = canCarryBag && spec.bagId !== 'none' ? ` · ${spec.bagId}` : '';
-      specTag.textContent = `Passenger · ${bodyDef?.name ?? spec.body} · ${outfitDef?.label ?? spec.outfitId}${bagText} · ${hairCode} (${swatch.label})`;
+      const outfitText = localizeOutfit(spec.outfitId, outfitDef?.label ?? spec.outfitId);
+      const canCarryBag = outfitSupportsBags(outfitDef, blenderCatalog);
+      const bagText = canCarryBag && spec.bagId !== 'none' ? ` · ${localizeBag(spec.bagId)}` : '';
+      specTag.textContent = t(
+        `乘客 · ${bodyText} · ${outfitText}${bagText} · ${hairCode}（${colorLabel}）`,
+        `Passenger · ${bodyText} · ${outfitText}${bagText} · ${hairCode} (${colorLabel})`
+      );
     }
   }
 }
 
 async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
   syncUiFromSpec();
-  $('#status').textContent = 'Loading modular mesh & atlas…';
+  $('#status').textContent = t('正在加载模型与贴图…', 'Loading modular mesh & atlas…');
   try {
+    // Always display the Blender model (live local Blender export when available, else the promoted Blender library).
     const resolved = resolveBlenderOverridesForSpec(blenderCatalog, spec, { bustCache: bustBlenderCache });
-    const hasBlender = Boolean(resolved.overrides);
-    const blenderParts = [
-      resolved.hair ? `Hair:${resolved.hair.code}` : null,
-      resolved.outfit ? `Outfit:${resolved.outfit.id}` : null,
-    ].filter(Boolean);
-
-    const badge = $('#blender-meta-badge');
-    if (badge) {
-      if (modelSource === 'current') {
-        badge.textContent = 'Shipped · Unity 2048/1024/512 · Web 512 px';
-      } else {
-        badge.textContent = hasBlender
-          ? `Staging match: ${blenderParts.join(' + ')}`
-          : 'No staged .preview override for this slot';
-      }
-    }
 
     // Enable sidebar quick re-export buttons whenever a .blend source exists for the active hair/outfit
     const sexPrefix = (spec.body === 'man' || spec.body === 'boy') ? 'M' : 'F';
@@ -493,53 +492,21 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
     }
     if (reOutfitBtn) {
       reOutfitBtn.disabled = !outfitRow?.sourceBlend;
-      reOutfitBtn.textContent = outfitRow ? `↻ ${outfitRow.id}` : (spec.type === 'staff' ? '↻ Staff' : '↻ Outfit');
+      reOutfitBtn.textContent = outfitRow ? `↻ ${outfitRow.id}` : (spec.type === 'staff' ? t('↻ 制服', '↻ Staff') : t('↻ 服装', '↻ Outfit'));
       reOutfitBtn.dataset.kind = spec.type === 'staff' ? 'staff' : 'outfit';
       reOutfitBtn.dataset.id = outfitRow?.id || '';
     }
 
-    const hasCurrentOutfit = spec.type === 'staff'
-      || manifest.outfitMeshes.some(o => o.body === spec.body && o.outfitId === spec.outfitId);
-    const currentDef = manifest.outfitDefs.find(o => o.id === (hasCurrentOutfit ? spec.outfitId : 'tee-shorts'));
-    const currentSpec = hasCurrentOutfit
-      ? { ...spec, bagId: currentDef?.supportsBags ? spec.bagId : 'none' }
-      : { ...spec, outfitId: 'tee-shorts', bagId: currentDef?.supportsBags ? spec.bagId : 'none' };
-
-    if (modelSource === 'blender') {
-      await rig.applySpec(spec, scene, resolved.overrides);
-      rig.root.position.x = 0;
-      blenderRig.root.visible = false;
-      if (blenderRig.skeletonHelper) blenderRig.skeletonHelper.visible = false;
-    } else if (modelSource === 'side-by-side') {
-      await Promise.all([
-        rig.applySpec(currentSpec, scene, null),
-        blenderRig.applySpec(spec, scene, resolved.overrides),
-      ]);
-      rig.root.position.x = -0.46;
-      blenderRig.root.position.x = 0.46;
-      blenderRig.root.visible = true;
-      blenderRig.setShowOutline($('#outline').checked);
-      blenderRig.setShowSkeleton($('#rig').checked);
-    } else {
-      await rig.applySpec(currentSpec, scene, null);
-      rig.root.position.x = 0;
-      blenderRig.root.visible = false;
-      if (blenderRig.skeletonHelper) blenderRig.skeletonHelper.visible = false;
-    }
+    await rig.applySpec(spec, scene, resolved.overrides);
+    rig.root.position.x = 0;
 
     poseCurrent();
-    const activeRig = modelSource === 'side-by-side' ? blenderRig : rig;
-    const verts = (activeRig.bodyMesh?.geometry.attributes.position.count ?? 0)
-      + (activeRig.hairMesh?.geometry.attributes.position.count ?? 0)
-      + (activeRig.bagMesh?.geometry.attributes.position.count ?? 0);
-    const sourcePrefix = modelSource === 'side-by-side'
-      ? 'L:Shipped · R:Staging · '
-      : modelSource === 'blender'
-        ? (hasBlender ? 'Staging · ' : 'Fallback · ')
-        : '';
-    $('#status').textContent = `${sourcePrefix}${verts.toLocaleString()} verts · ${rig.bodyDef.baseHeightMetres.toFixed(2)} m`;
+    const verts = (rig.bodyMesh?.geometry.attributes.position.count ?? 0)
+      + (rig.hairMesh?.geometry.attributes.position.count ?? 0)
+      + (rig.bagMesh?.geometry.attributes.position.count ?? 0);
+    $('#status').textContent = `${verts.toLocaleString()} ${t('顶点', 'verts')} · ${rig.bodyDef.baseHeightMetres.toFixed(2)} ${t('米', 'm')}`;
   } catch (err) {
-    $('#status').textContent = 'Load failed: ' + err.message;
+    $('#status').textContent = t('加载失败：', 'Load failed: ') + err.message;
     console.error(err);
   }
 }
@@ -581,12 +548,6 @@ function poseCurrent() {
   }
 
   const state = rig.sampleClip(clipName, sampleT, contact);
-  if (modelSource === 'side-by-side' && blenderRig.root.visible) {
-    blenderRig.sampleClip(clipName, sampleT, contact);
-    rig.root.position.x = -0.46;
-    blenderRig.root.position.set(0.46, rig.root.position.y, rig.root.position.z);
-    blenderRig.root.rotation.copy(rig.root.rotation);
-  }
   if (!act.staffTask && contact?.mode !== 'stairs') {
     displayDuration = state.duration;
   }
@@ -605,8 +566,8 @@ function poseCurrent() {
     : Math.max(0, Math.min(displayDuration, playTime));
   $('#timeline').max = displayDuration;
   $('#timeline').value = displayT;
-  const labelName = act.staffTask ? act.id : (contact?.mode === 'stairs' ? act.id : clipName);
-  $('#phase').textContent = `${labelName} · ${displayT.toFixed(2)} / ${displayDuration.toFixed(2)} s`;
+  const labelName = localizedLabel(act);
+  $('#phase').textContent = `${labelName} · ${displayT.toFixed(2)} / ${displayDuration.toFixed(2)} ${t('秒', 's')}`;
 }
 
 function setAction(id, resetCamera = false) {
@@ -650,14 +611,6 @@ function setPageView(nextView) {
   }
 }
 
-function setModelSource(nextSource, { bustCache = false } = {}) {
-  modelSource = (nextSource === 'blender' || nextSource === 'side-by-side') ? nextSource : 'current';
-  for (const btn of document.querySelectorAll('[data-model-source]')) {
-    btn.classList.toggle('active', btn.dataset.modelSource === modelSource);
-  }
-  return applyCurrentSpec({ bustBlenderCache: bustCache });
-}
-
 const blenderCompareBoard = createBlenderCompareBoard({
   container: $('#blender-compare-section'),
   modal: $('#bc-modal'),
@@ -669,14 +622,13 @@ const blenderCompareBoard = createBlenderCompareBoard({
     updateBlenderStatusBanner(nextCatalog);
   },
   async onLoadInStudio(req) {
-    const activeCat = (req.source || 'side-by-side') !== 'current' ? blenderCatalog : null;
     if (req.kind === 'hair') {
       const hasStagedOutfit = Boolean(
         (blenderCatalog?.outfits ?? []).find(o => o.id === spec.outfitId)?.blender?.variants?.[req.body]
       );
       const nextOutfitId = hasStagedOutfit ? spec.outfitId : 'tee-shorts';
       const nextDef = manifest.outfitDefs.find(o => o.id === nextOutfitId);
-      const canBag = outfitSupportsBags(nextDef, activeCat);
+      const canBag = outfitSupportsBags(nextDef, blenderCatalog);
       spec = {
         ...spec,
         type: 'passenger',
@@ -684,19 +636,19 @@ const blenderCompareBoard = createBlenderCompareBoard({
         cutIndex: req.cutIndex,
         outfitId: nextOutfitId,
         hatCompressed: false,
-        bagColorHex: outfitBagColorHex(nextDef, activeCat),
+        bagColorHex: outfitBagColorHex(nextDef, blenderCatalog),
         bagId: canBag ? (req.bagId ?? spec.bagId) : 'none',
       };
     } else if (req.kind === 'outfit') {
       const def = manifest.outfitDefs.find(o => o.id === req.outfitId);
-      const canBag = outfitSupportsBags(def, activeCat);
+      const canBag = outfitSupportsBags(def, blenderCatalog);
       spec = {
         ...spec,
         type: 'passenger',
         body: req.body,
         outfitId: req.outfitId,
         hatCompressed: Boolean(def?.hasHat),
-        bagColorHex: outfitBagColorHex(def, activeCat),
+        bagColorHex: outfitBagColorHex(def, blenderCatalog),
         bagId: canBag ? (req.bagId ?? spec.bagId) : 'none',
       };
     } else if (req.kind === 'staff') {
@@ -722,25 +674,25 @@ const blenderCompareBoard = createBlenderCompareBoard({
       };
     }
     setPageView('studio');
-    await setModelSource(req.source || 'side-by-side', { bustCache: true });
+    await applyCurrentSpec({ bustBlenderCache: true });
     if (req.actionId) {
       setAction(req.actionId, false);
       if (typeof req.time === 'number' && Number.isFinite(req.time)) {
         playing = false;
-        $('#play').textContent = '▶ Play';
+        $('#play').textContent = t('播放', 'Play');
         playTime = req.time;
         poseCurrent();
       }
     }
     const h = rig.bodyDef?.baseHeightMetres ?? 1.65;
     if (req.kind === 'hair') {
-      camera.position.set(0.0, h * 0.88, req.source === 'side-by-side' ? 2.1 : 1.45);
+      camera.position.set(0.0, h * 0.88, 1.45);
       controls.target.set(0.0, h * 0.80, 0.0);
     } else if (req.actionId === 'Sit') {
       camera.position.set(1.9, h * 0.62, 2.2);
       controls.target.set(0.0, h * 0.42, 0.1);
     } else {
-      camera.position.set(0.0, h * 0.65, req.source === 'side-by-side' ? 4.4 : 3.4);
+      camera.position.set(0.0, h * 0.65, 3.4);
       controls.target.set(0.0, h * 0.54, 0.0);
     }
     controls.update();
@@ -756,9 +708,7 @@ async function checkBlenderStagingFreshness() {
     if (st.stagingUpdatedAt && st.stagingUpdatedAt !== lastSeenStagingStamp) {
       lastSeenStagingStamp = st.stagingUpdatedAt;
       await blenderCompareBoard.refresh();
-      if (modelSource !== 'current') {
-        await applyCurrentSpec({ bustBlenderCache: true });
-      }
+      await applyCurrentSpec({ bustBlenderCache: true });
     }
   } catch {
     // ignore transient offline/dev-reload errors
@@ -771,8 +721,7 @@ document.addEventListener('visibilitychange', () => {
 
 // UI Control Bindings
 function switchPersonType(nextType) {
-  const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
-  spec = generateAnimePerson(manifest, { type: nextType, seed: ++seedCounter, blenderCatalog: activeBlenderCat });
+  spec = generateAnimePerson(manifest, { type: nextType, seed: ++seedCounter, blenderCatalog });
   if (nextType === 'staff' && !getActionById(actionId).staffTask) {
     actionId = 'Walk';
   }
@@ -805,8 +754,7 @@ for (const btn of document.querySelectorAll('[data-quick-action]')) {
 }
 
 $('#randomize').onclick = () => {
-  const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
-  spec = generateAnimePerson(manifest, { type: spec.type, seed: ++seedCounter, blenderCatalog: activeBlenderCat });
+  spec = generateAnimePerson(manifest, { type: spec.type, seed: ++seedCounter, blenderCatalog });
   applyCurrentSpec();
 };
 
@@ -822,13 +770,12 @@ $('#haircut').onchange = e => {
 
 $('#outfit').onchange = e => {
   const nextOutfit = e.target.value;
-  const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
   const outfit = manifest.outfitDefs.find(o => o.id === nextOutfit);
-  const canBag = outfitSupportsBags(outfit, activeBlenderCat);
+  const canBag = outfitSupportsBags(outfit, blenderCatalog);
   spec = {
     ...spec,
     outfitId: nextOutfit,
-    bagColorHex: outfitBagColorHex(outfit, activeBlenderCat),
+    bagColorHex: outfitBagColorHex(outfit, blenderCatalog),
     hatCompressed: Boolean(outfit?.hasHat),
     bagId: canBag ? spec.bagId : 'none',
   };
@@ -884,18 +831,16 @@ $('#reset').onclick = () => {
 $('#equipment').onchange = () => poseCurrent();
 $('#outline').onchange = e => {
   rig.setShowOutline(e.target.checked);
-  if (modelSource === 'side-by-side') blenderRig.setShowOutline(e.target.checked);
 };
 $('#rig').onchange = e => {
   rig.setShowSkeleton(e.target.checked);
-  if (modelSource === 'side-by-side') blenderRig.setShowSkeleton(e.target.checked);
 };
 
 function frameCamera(angle = currentAngle, zone = focusZone) {
   currentAngle = angle;
   focusZone = FOCUS_PRESETS[zone] ? zone : 'full';
   const preset = FOCUS_PRESETS[focusZone];
-  const r = preset.dist * (modelSource === 'side-by-side' ? 1.25 : 1.0);
+  const r = preset.dist;
   const h = (rig.bodyDef?.baseHeightMetres ?? 1.65) * preset.yFrac;
   const center = new T.Vector3(0, rig.root.position.y + h, rig.root.position.z);
   camera.position.copy(center).add(new T.Vector3(Math.sin(angle) * r, preset.lift, Math.cos(angle) * r));
@@ -943,9 +888,6 @@ window.addEventListener('keydown', e => {
 for (const btn of document.querySelectorAll('[data-page-view]')) {
   btn.onclick = () => setPageView(btn.dataset.pageView);
 }
-for (const btn of document.querySelectorAll('[data-model-source]')) {
-  btn.onclick = () => setModelSource(btn.dataset.modelSource);
-}
 $('#blender-reload-btn').onclick = async () => {
   await blenderCompareBoard.refresh().catch(console.error);
   await applyCurrentSpec({ bustBlenderCache: true });
@@ -956,8 +898,8 @@ async function runQuickReexport(btn, kind) {
   if (!id) return;
   const orig = btn.textContent;
   btn.disabled = true;
-  btn.textContent = 'Exporting…';
-  $('#status').textContent = `Exporting ${kind} ${id} from Blender 5.3 (2048 px)…`;
+  btn.textContent = t('导出中…', 'Exporting…');
+  $('#status').textContent = t(`正在从 Blender 5.3 导出 ${id}…`, `Exporting ${kind} ${id} from Blender 5.3 (2048 px)…`);
   try {
     const res = await fetch('./api/blender/export', {
       method: 'POST',
@@ -969,7 +911,7 @@ async function runQuickReexport(btn, kind) {
     await blenderCompareBoard.refresh();
     await applyCurrentSpec({ bustBlenderCache: true });
   } catch (err) {
-    $('#status').textContent = `Blender export failed: ${err.message}`;
+    $('#status').textContent = t(`导出失败：${err.message}`, `Blender export failed: ${err.message}`);
   } finally {
     btn.textContent = orig;
     syncUiFromSpec();
@@ -982,7 +924,7 @@ function applyHostedReadOnlyMode(isHosted) {
   if (!isHosted) return;
   const pageSwitch = document.querySelector('.page-switch');
   if (pageSwitch) pageSwitch.hidden = true;
-  for (const sel of ['[data-model-source="blender"]', '[data-model-source="side-by-side"]', '#blender-reload-btn', '#blender-status-box']) {
+  for (const sel of ['#blender-reload-btn', '#blender-status-box']) {
     const el = document.querySelector(sel);
     if (el) el.hidden = true;
   }
@@ -1014,7 +956,7 @@ renderer.setAnimationLoop(now => {
     camera.position.copy(controls.target).add(off);
   }
   controls.update();
-  contactInk(renderer, scene, camera, [rig, blenderRig]);
+  contactInk(renderer, scene, camera, [rig]);
   renderer.render(scene, camera);
 });
 
@@ -1024,18 +966,15 @@ window.__animePeople = {
   actions: ALL_ACTIONS,
   store,
   rig,
-  blenderRig,
   scene,
   camera,
   renderer,
   controls,
   equipment,
   get spec() { return spec; },
-  get modelSource() { return modelSource; },
   get pageView() { return pageView; },
   get blenderCatalog() { return blenderCatalog; },
   setPageView,
-  setModelSource,
   refreshBlenderCatalog: () => blenderCompareBoard.refresh(),
   async setSpec(next) {
     spec = { ...spec, ...next };
@@ -1043,8 +982,7 @@ window.__animePeople = {
     return spec;
   },
   randomize(opts = {}) {
-    const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
-    spec = generateAnimePerson(manifest, { type: spec.type, seed: ++seedCounter, blenderCatalog: activeBlenderCat, ...opts });
+    spec = generateAnimePerson(manifest, { type: spec.type, seed: ++seedCounter, blenderCatalog, ...opts });
     return applyCurrentSpec();
   },
   selectAction(id, hand = '') {

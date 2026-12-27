@@ -225,7 +225,6 @@ export function createBlenderCompareBoard({
             <button type="button" class="bc-btn btn-primary" data-load-hair="${esc(h.code)}" data-body="${defaultBody}" data-source="current">View Live 3D</button>
             ${hasBlender ? `
               ${renderBodyButtons(h, 'hair')}
-              <button type="button" class="bc-btn" data-load-hair="${esc(h.code)}" data-body="${defaultBody}" data-source="side-by-side">Staging Compare</button>
             ` : ''}
             ${hasBlendSrc ? `
               <button type="button" class="bc-btn" data-export-kind="hair" data-export-id="${esc(h.code)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
@@ -319,7 +318,6 @@ export function createBlenderCompareBoard({
                   <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody || o.sampleBody)}" data-source="current">View Live 3D</button>
                   ${primaryBody ? `
                     ${renderBodyButtons(o, 'outfit')}
-                    <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody)}" data-source="side-by-side">Staging Compare</button>
                   ` : ''}
                   ${hasBlendSrc ? `
                     <button type="button" class="bc-btn" data-export-kind="outfit" data-export-id="${esc(o.id)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
@@ -405,9 +403,6 @@ export function createBlenderCompareBoard({
                 </div>
                 <div class="bc-actions">
                   <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="current">View Live 3D</button>
-                  ${o.blender
-                    ? `<button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="side-by-side">Staging Compare</button>`
-                    : ''}
                 </div>
               </div>
             </div>
@@ -481,9 +476,6 @@ export function createBlenderCompareBoard({
                 <div class="bc-actions" style="margin-top:8px">
                   <button type="button" class="bc-btn btn-primary" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="woman" data-source="current">Woman 3D</button>
                   <button type="button" class="bc-btn" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="man" data-source="current">Man 3D</button>
-                  ${hasBlender ? `
-                    <button type="button" class="bc-btn" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="woman" data-source="side-by-side">Staging Compare</button>
-                  ` : ''}
                   ${hasBlendSrc ? `
                     <button type="button" class="bc-btn" data-export-kind="staff" data-export-id="${esc(s.id)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
                   ` : ''}
@@ -589,7 +581,6 @@ export function createBlenderCompareBoard({
                 <p class="bc-note"><strong>Silhouette:</strong> ${esc(item.afterStyle)}</p>
                 <div class="bc-actions">
                   <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="current">View Live 3D</button>
-                  <button type="button" class="bc-btn" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="side-by-side">Staging Compare</button>
                 </div>
               </div>
             </div>
