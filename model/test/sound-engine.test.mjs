@@ -41,3 +41,35 @@ test('play respects seek offset for both looping and one-shot voices',async()=>{
  assert.ok(v2.offset<25 && v2.offset>24.9);
  engine.stop();
 });
+test('play attaches live Web Audio tuning chain and updates pitch, gain, and filters in real time',async()=>{
+ const engine=harness();
+ const param=(v=0)=>({value:v,setTargetAtTime(next){this.value=next;}});
+ const mkNode=()=>({
+  gain:param(1),pan:param(0),playbackRate:param(1),frequency:param(0),Q:param(0.707),type:'',
+  connect(){return this;},disconnect(){},start(){},stop(){this.onended?.();},
+ });
+ engine.context={
+  currentTime:5,
+  createBufferSource:mkNode,
+  createGain:mkNode,
+  createStereoPanner:mkNode,
+  createBiquadFilter:mkNode,
+ };
+ engine.load=async()=>({duration:10});
+ const v=await engine.play('turnstile.mp3','effects',{
+  loop:true,
+  tuning:{gain:0.75,pitchSt:-12,hpHz:250,lpHz:6000,softDb:-6},
+ });
+ assert.ok(v.hp && v.lp && v.soft);
+ assert.ok(Math.abs(v.source.playbackRate.value-0.5)<1e-6);
+ assert.equal(v.hp.frequency.value,250);
+ assert.equal(v.lp.frequency.value,6000);
+ assert.equal(v.soft.gain.value,-6);
+ engine.context.currentTime=7;
+ v.applyTuning({gain:1.1,pitchSt:0,hpHz:120,lpHz:16000,softDb:-2});
+ assert.ok(Math.abs(v.source.playbackRate.value-1.0)<1e-6);
+ assert.ok(Math.abs(v.posAtAnchor-1.0)<1e-6);
+ assert.equal(v.level.gain.value,1.1);
+ assert.equal(v.lp.frequency.value,16000);
+ engine.stop();
+});

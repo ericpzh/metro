@@ -198,18 +198,21 @@
     <section id="station-sounds" class="panel library">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">05 / 车站与列车音效 · 柔和循环声</p>
-          <h2>柔和的车站与列车声音。</h2>
+          <p class="eyebrow">05 / 车站与列车音效 · 原声叠加调音台</p>
+          <h2>原声叠放与实时逐轨调音。</h2>
         </div>
-        <span class="tag">6 组柔和游戏音效</span>
+        <span class="tag">8 组原声音轨 + 实时调音</span>
       </div>
-      <p class="muted">给游戏里的列车和车站准备的一套柔和音效，包括进出站、关门提示、站台广播、闸机和站台门提醒、站厅里的说话声，以及车站通风和扶梯的背景声。声音都处理得更圆润，保留真实的节奏，同时去掉了刺耳的部分。</p>
+      <p class="muted">保留未加闷糊滤波的真实原声素材（底噪、列车减速、列车加速、纯人声广播、关门警示、开门机械、关门撞击、闸机刷卡）。可先开启底噪循环，再给任意音轨打开“循环”并实时拖动音量、音高、低切、高切和高频柔化滑块，随时切换“原声”对比；调好后点击“复制调音参数”即可直接固化进游戏。</p>
       <div class="music-transport station-transport">
-        <button id="station-mix-play" disabled>▶ 同时播放整套车站声音</button>
-        <button id="station-seq-play" disabled>▶ 依次试听提示音</button>
+        <button id="station-mix-play" disabled>▶ 开启全场景底噪循环</button>
+        <button id="station-seq-play" disabled>▶ 演示完整叠放流程</button>
         <button id="station-stop" disabled>■ 停止车站音效</button>
+        <button id="station-raw-all" type="button" aria-pressed="false" disabled>原声对比</button>
+        <button id="station-copy-tuning" type="button" disabled>复制调音参数</button>
+        <button id="station-reset-tuning" type="button" disabled>重置全部调音</button>
       </div>
-      <p id="station-now" role="status" class="muted">点一下卡片可以单独试听，也可以把几个循环声音叠在一起听。</p>
+      <p id="station-now" role="status" class="muted">先开启底噪循环，再点击任意卡片叠加播放并拖动下方调音滑块实时监听变化。</p>
       <div id="station-tracks" class="recordings station-tracks"></div>
       <details>
         <summary>参考声音来源（广州地铁）</summary>

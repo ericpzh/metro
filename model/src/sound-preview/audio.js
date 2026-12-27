@@ -35,19 +35,53 @@ export class SoundEngine {
   })());
   return this.pending.get(file);
  }
- async play(file, bus='effects', {loop=false, epoch=this.epoch, gain=.8, offset=0}={}) {
+ async play(file, bus='effects', {loop=false, epoch=this.epoch, gain=.8, offset=0, tuning=null}={}) {
   const buffer=await this.load(file);
   if(epoch!==this.epoch) return null;
   // Bound one-shot overlap; loops use three separate, retained source nodes.
   if(!loop && [...this.voices].filter(v=>!v.loop).length>=8) return null;
   const source=this.context.createBufferSource(), level=this.context.createGain(), pan=this.context.createStereoPanner();
   source.buffer=buffer; source.loop=loop; level.gain.value=gain;
-  if(TUNING[file]?.rate) source.playbackRate.value=TUNING[file].rate;
-  source.connect(level).connect(pan).connect(this.buses[bus]);
+  let rate=TUNING[file]?.rate ?? 1;
+  let hp=null, lp=null, soft=null;
+  if(tuning && typeof this.context.createBiquadFilter==='function') {
+   hp=this.context.createBiquadFilter(); hp.type='highpass'; hp.Q.value=0.707;
+   lp=this.context.createBiquadFilter(); lp.type='lowpass'; lp.Q.value=0.707;
+   soft=this.context.createBiquadFilter(); soft.type='highshelf'; soft.frequency.value=2800;
+   source.connect(hp).connect(lp).connect(soft).connect(level).connect(pan).connect(this.buses[bus]);
+  } else {
+   source.connect(level).connect(pan).connect(this.buses[bus]);
+  }
   const duration=Number.isFinite(buffer?.duration)?buffer.duration:0;
   const startOffset=duration>0?(loop?((offset%duration)+duration)%duration:Math.max(0,Math.min(offset,Math.max(0,duration-.02)))):0;
-  const voice={source, level, pan, loop, duration, offset:startOffset, startTime:this.context.currentTime??0}; this.voices.add(voice);
-  source.onended=()=>{this.voices.delete(voice); source.disconnect();level.disconnect();pan.disconnect();};
+  const now=this.context.currentTime??0;
+  const voice={source, level, pan, hp, lp, soft, loop, duration, offset:startOffset, startTime:now, rate, posAtAnchor:startOffset, anchorTime:now};
+  const applyTuning=(t, immediate=false)=>{
+   if(!t) return;
+   const ct=this.context?.currentTime??0;
+   const prevElapsed=Math.max(0, ct - voice.anchorTime);
+   const curPos=voice.posAtAnchor + prevElapsed * voice.rate;
+   voice.posAtAnchor=voice.duration>0?(voice.loop?((curPos%voice.duration)+voice.duration)%voice.duration:Math.min(voice.duration,curPos)):curPos;
+   voice.anchorTime=ct;
+   const nextRate=Math.max(0.25, Math.min(2.5, Math.pow(2, (Number(t.pitchSt)||0)/12)));
+   voice.rate=nextRate;
+   const nextGain=Math.max(0, Math.min(2.5, Number.isFinite(t.gain)?t.gain:gain));
+   const setParam=(param, val)=>{
+    if(!param) return;
+    if(!immediate && typeof param.setTargetAtTime==='function') param.setTargetAtTime(val, ct, 0.015);
+    else param.value=val;
+   };
+   setParam(source.playbackRate, nextRate);
+   setParam(level.gain, nextGain);
+   if(hp) setParam(hp.frequency, Math.max(20, Math.min(4000, Number(t.hpHz)||20)));
+   if(lp) setParam(lp.frequency, Math.max(400, Math.min(20000, Number(t.lpHz)||16000)));
+   if(soft) setParam(soft.gain, Math.max(-24, Math.min(6, Number(t.softDb)||0)));
+  };
+  voice.applyTuning=applyTuning;
+  if(tuning) applyTuning(tuning, true);
+  else if(TUNING[file]?.rate) source.playbackRate.value=rate;
+  this.voices.add(voice);
+  source.onended=()=>{this.voices.delete(voice); source.disconnect(); hp?.disconnect(); lp?.disconnect(); soft?.disconnect(); level.disconnect(); pan.disconnect();};
   if(startOffset>0) source.start(0,startOffset); else source.start();
   return voice;
  }

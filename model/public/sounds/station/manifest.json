@@ -1,95 +1,146 @@
 [
   {
-    "id": "train-arrival-soft",
-    "file": "station/train-arrival-soft.mp3",
-    "category": "train",
+    "id": "station-base-noise",
+    "file": "station/station-base-noise.mp3",
+    "category": "base",
+    "role": "loop",
+    "bus": "ambience",
     "reference_city": "guangzhou",
     "loop": true,
-    "title_zh": "列车进出站 · 柔化实录",
-    "title_en": "Train arrival & glide",
-    "desc_zh": "保留天河公园13号线真实列车进站制动与出站变频牵引滑行声，柔化轮轨尖噪与急促冲击，听感温暖顺滑。",
-    "desc_en": "Real Line 13 platform deceleration and VVVF traction departure gently low-passed and leveled — authentic rolling-stock character with zero rail screech.",
-    "field_ref_zh": "天河公园站 · 13号线站台换乘节点 (00:23–00:40, 03:42–03:56)",
-    "field_ref_en": "Tianhe Park Station · Line 13 platform transfer node (00:23–00:40, 03:42–03:56)",
+    "default_tuning": {
+      "gain": 0.55,
+      "pitchSt": 0,
+      "hpHz": 45,
+      "lpHz": 16000,
+      "softDb": -4
+    },
+    "title_zh": "车站与车厢底噪",
+    "title_en": "Station & train base noise",
+    "desc_zh": "未加闷糊滤波的真实天河公园21号线站厅通风与扶梯底噪循环；先开启它，再在下方实时叠加并精调其他 7 条原声音轨。",
+    "desc_en": "Clean unmasked Tianhe Park Line 21 concourse air & escalator seamless loop. Start this bed first, then overlay and live-tune the other 7 source stems on top.",
+    "field_ref_zh": "天河公园站 · 21号线站厅原声 (01:06–01:30)",
+    "field_ref_en": "Tianhe Park Station · Line 21 concourse raw (01:06–01:30)",
     "online_refs": [
       {
-        "label": "@红茶w · A8型车2号线载客运营",
-        "url": "https://www.bilibili.com/video/BV1BvGa6QEhy"
-      },
-      {
-        "label": "@红茶w · 4号线南沙客运港方向进站",
-        "url": "https://www.bilibili.com/video/BV1CZ4y1J7SE"
-      },
-      {
-        "label": "Wikimedia Commons · GZ Line 3 B2 VVVF (CC)",
-        "url": "https://commons.wikimedia.org/wiki/File:GZ_Line_3_B2_VVVF_Sound.ogg"
+        "label": "@红茶w · 垂直电梯与站厅环境参考",
+        "url": "https://www.bilibili.com/video/BV187PkeKEJb"
       }
     ],
-    "bytes": 501596,
-    "sha256": "a6c10a8e37d912952508cf5bed5ddeb149e57addbbc5d04b2142b37605ac22c7",
-    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
+    "bytes": 505356,
+    "sha256": "6fa908feb94c03c5ed4fee9d28126ca6b1ddc0eb05332e6b4bb15f8db90a469b",
+    "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 25.0,
-      "rms": 0.089,
-      "peak": 0.2903,
-      "crest_db": 10.3,
-      "spectral_centroid_hz": 88.0,
-      "above_4000hz_db": -58.5
+      "duration_s": 21.0,
+      "rms": 0.0942,
+      "peak": 0.65,
+      "crest_db": 16.8,
+      "spectral_centroid_hz": 315.0,
+      "above_4000hz_db": -21.6
     }
   },
   {
-    "id": "door-close-soft",
-    "file": "station/door-close-soft.mp3",
-    "category": "door",
+    "id": "train-slow-down",
+    "file": "station/train-slow-down.mp3",
+    "category": "train_brake",
+    "role": "additive",
+    "bus": "train",
     "reference_city": "guangzhou",
     "loop": false,
-    "title_zh": "车门关闭 · 柔化提示",
-    "title_en": "Door closing cadence",
-    "desc_zh": "将刺耳的 3 kHz 关门蜂鸣降调重塑为清晰温润的五连毛毡提示音，叠加真实站台气动闭门尾声，辨识度高而不刺耳。",
-    "desc_en": "Remaps piercing 3 kHz door buzzers into a warm, rounded five-pulse felt chime over real softened platform air and pneumatic door closure.",
-    "field_ref_zh": "天河公园站 · 21号线站台 (02:01–02:08)",
-    "field_ref_en": "Tianhe Park Station · Line 21 platform (02:01–02:08)",
+    "default_tuning": {
+      "gain": 0.72,
+      "pitchSt": 0,
+      "hpHz": 40,
+      "lpHz": 16000,
+      "softDb": -3
+    },
+    "title_zh": "列车减速 · 制动进站声",
+    "title_en": "Train slow down (braking)",
+    "desc_zh": "直接取自 BV1rS4y1L73J (0:00–0:16) 未加遮罩的真实列车减速制动进站原声，可用滑块实时微调音量、音高与柔和度。",
+    "desc_en": "Unmasked real train deceleration & braking from BV1rS4y1L73J (0:00–0:16). Tune gain, pitch, filters, and treble softness live over base noise.",
+    "field_ref_zh": "B站实录 BV1rS4y1L73J (00:00–00:16)",
+    "field_ref_en": "Reference BV1rS4y1L73J (00:00–00:16)",
     "online_refs": [
       {
-        "label": "@红茶w · 6号线开门方向广播变化",
-        "url": "https://www.bilibili.com/video/BV1ZgeczPEe8"
-      },
-      {
-        "label": "@红茶w · 站台站厅提示音合集",
-        "url": "https://www.bilibili.com/video/BV1oGNJzCEYt"
+        "label": "Bilibili · 列车进出站制动与牵引实录 (BV1rS4y1L73J)",
+        "url": "https://www.bilibili.com/video/BV1rS4y1L73J"
       }
     ],
-    "bytes": 137449,
-    "sha256": "e587f9163e90b17b0c5fc9782a8f4854fa8f5b5ba30e7c552908c8d18119bc21",
-    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
+    "bytes": 385611,
+    "sha256": "bd4f717726a0da2fb52baee4775fe3c7ced0692c76f167ed6ddeec51221272a1",
+    "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 6.8,
-      "rms": 0.076,
-      "peak": 0.2992,
-      "crest_db": 11.9,
-      "spectral_centroid_hz": 215.0,
-      "above_4000hz_db": -73.5
+      "duration_s": 16.0,
+      "rms": 0.15,
+      "peak": 0.791,
+      "crest_db": 14.4,
+      "spectral_centroid_hz": 610.0,
+      "above_4000hz_db": -27.1
     }
   },
   {
-    "id": "broadcast-haze-soft",
-    "file": "station/broadcast-haze-soft.mp3",
+    "id": "train-speed-up",
+    "file": "station/train-speed-up.mp3",
+    "category": "train_accel",
+    "role": "additive",
+    "bus": "train",
+    "reference_city": "guangzhou",
+    "loop": false,
+    "default_tuning": {
+      "gain": 0.72,
+      "pitchSt": 0,
+      "hpHz": 40,
+      "lpHz": 16000,
+      "softDb": -3
+    },
+    "title_zh": "列车加速 · 牵引出站声",
+    "title_en": "Train speed up (departing motor)",
+    "desc_zh": "直接取自 BV1rS4y1L73J (0:26–0:42) 未加遮罩的真实列车启动加速电机原声，通透明亮无闷糊感。",
+    "desc_en": "Unmasked real departing VVVF motor acceleration from BV1rS4y1L73J (0:26–0:42) — open, crisp, and ready for live overlay tuning.",
+    "field_ref_zh": "B站实录 BV1rS4y1L73J (00:26–00:42)",
+    "field_ref_en": "Reference BV1rS4y1L73J (00:26–00:42)",
+    "online_refs": [
+      {
+        "label": "Bilibili · 列车进出站制动与牵引实录 (BV1rS4y1L73J)",
+        "url": "https://www.bilibili.com/video/BV1rS4y1L73J"
+      }
+    ],
+    "bytes": 385611,
+    "sha256": "8291a9f1f840660f7f2039ae3d7a83cdae5ce5ef48e1f568cb00b7e0a1ed9e01",
+    "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
+    "generator": "model/scripts/make-station-soft-sounds.py",
+    "metrics": {
+      "duration_s": 16.0,
+      "rms": 0.1273,
+      "peak": 0.82,
+      "crest_db": 16.2,
+      "spectral_centroid_hz": 626.0,
+      "above_4000hz_db": -24.9
+    }
+  },
+  {
+    "id": "station-broadcast",
+    "file": "station/station-broadcast.mp3",
     "category": "broadcast",
+    "role": "additive",
+    "bus": "effects",
     "reference_city": "guangzhou",
     "loop": false,
-    "title_zh": "站台广播 · 远景柔声",
-    "title_en": "Distant station broadcast",
-    "desc_zh": "柔和四音前奏（Ab4–C5–Eb5–Ab5 毛毡钟声）衔接真实普通话/粤语站台广播，经远景大厅混响与去齿音滤波，如从远处站厅飘来。",
-    "desc_en": "Soft felt four-note chime (Ab4–C5–Eb5–Ab5) followed by real Mandarin & Cantonese platform announcements filtered and echoed softly as if heard across a distant concourse.",
-    "field_ref_zh": "天河公园站 · 21号线增城方向站台 (01:15–01:29)",
-    "field_ref_en": "Tianhe Park Station · Line 21 Zengcheng platform (01:15–01:29)",
+    "default_tuning": {
+      "gain": 0.82,
+      "pitchSt": 0,
+      "hpHz": 220,
+      "lpHz": 12000,
+      "softDb": -3
+    },
+    "title_zh": "站台广播 · 纯人声原声",
+    "title_en": "Station broadcast (voice only)",
+    "desc_zh": "未加闷糊降噪的清晰纯人声普通话 + 粤语站台广播（无前奏提示音），字句通透明晰，可直接叠放在底噪上调节低切与音量。",
+    "desc_en": "Unmasked voice-only Mandarin & Cantonese platform broadcast (no initial chime, zero artificial denoising veil). Adjust low-cut & gain live over base noise.",
+    "field_ref_zh": "天河公园站 · 21号线站台普通话/粤语原声 (00:48–00:53, 01:29–01:35)",
+    "field_ref_en": "Tianhe Park Station · Line 21 Mandarin & Cantonese raw PA (00:48–00:53, 01:29–01:35)",
     "online_refs": [
-      {
-        "label": "@红茶w · 站台站厅广播提示音合集",
-        "url": "https://www.bilibili.com/video/BV1oGNJzCEYt"
-      },
       {
         "label": "@红茶w · 你每天都在听的站厅广播集锦",
         "url": "https://www.bilibili.com/video/BV1unSkYPEkw"
@@ -97,136 +148,183 @@
       {
         "label": "@红茶w · 21号线 增城广场–天河公园报站",
         "url": "https://www.bilibili.com/video/BV1ffmqBWEnS"
-      },
-      {
-        "label": "@红茶w · 13号线 新沙–天河公园报站",
-        "url": "https://www.bilibili.com/video/BV1ht3m6UEXY"
       }
     ],
-    "bytes": 305155,
-    "sha256": "8b5960af730dc41ce01e5228d43e10d78dd889092f3739b07b3ac7bbd4e7021a",
-    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
+    "bytes": 271508,
+    "sha256": "f71370a94da7a8bb2532f9705e2ae2bebeec9935f85690cb3a36c9ccc585f78a",
+    "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 15.2,
-      "rms": 0.0764,
-      "peak": 0.2849,
-      "crest_db": 11.4,
-      "spectral_centroid_hz": 319.0,
-      "above_4000hz_db": -51.9
+      "duration_s": 11.25,
+      "rms": 0.14,
+      "peak": 0.7872,
+      "crest_db": 15.0,
+      "spectral_centroid_hz": 375.0,
+      "above_4000hz_db": -23.8
     }
   },
   {
-    "id": "warning-gate-psd-soft",
-    "file": "station/warning-gate-psd-soft.mp3",
+    "id": "door-closing-warning",
+    "file": "station/door-closing-warning.mp3",
     "category": "warning",
+    "role": "additive",
+    "bus": "effects",
     "reference_city": "guangzhou",
     "loop": false,
-    "title_zh": "闸机与屏蔽门 · 柔化警示",
-    "title_en": "Gate & PSD warning",
-    "desc_zh": "以经典 E5→C5 柔和叮咚提示与温润双音安全脉动替代刺耳的 2.8–3.2 kHz 蜂鸣，叠加真实站厅空间底声。",
-    "desc_en": "Replaces shrill 2.8–3.2 kHz alarms with a classic warm E5→C5 hall ding-dong and gentle double caution chimes over real quiet concourse air.",
-    "field_ref_zh": "天河公园站 · 13号线站厅 (00:52–00:59)",
-    "field_ref_en": "Tianhe Park Station · Line 13 concourse (00:52–00:59)",
+    "default_tuning": {
+      "gain": 0.58,
+      "pitchSt": 0,
+      "hpHz": 350,
+      "lpHz": 10000,
+      "softDb": -18
+    },
+    "title_zh": "屏蔽门与车门关门警示",
+    "title_en": "PSD & door closing warning",
+    "desc_zh": "未加失真滤波的天河公园21号线原声关门脉冲警示；默认原调搭配 -18 dB 高频柔化避开刺耳频段，可开启循环边听边调。",
+    "desc_en": "Unmasked Tianhe Park Line 21 door closing warning raw clip, live-tuned at 0 st with -18 dB treble soften to keep natural identity without harshness.",
+    "field_ref_zh": "天河公园站 · 21号线增城方向站台原声 (01:20–01:24)",
+    "field_ref_en": "Tianhe Park Station · Line 21 Zengcheng raw warning (01:20–01:24)",
     "online_refs": [
       {
-        "label": "@红茶w · 新版站台门故障广播",
+        "label": "@红茶w · 新版站台门故障与提示广播",
         "url": "https://www.bilibili.com/video/BV1pE4m1R7Aj"
       },
       {
-        "label": "@红茶w · 广播控制盒紧急广播合集",
-        "url": "https://www.bilibili.com/video/BV1NKWt6jEne"
-      },
-      {
-        "label": "@红茶w · 小心站台空隙广播",
-        "url": "https://www.bilibili.com/video/BV1BChJ6YEmE"
-      },
-      {
-        "label": "@红茶w · 新版安全出行提醒广播",
-        "url": "https://www.bilibili.com/video/BV1EdwxzZEZ9"
+        "label": "@红茶w · 站台站厅提示音合集",
+        "url": "https://www.bilibili.com/video/BV1oGNJzCEYt"
       }
     ],
-    "bytes": 137449,
-    "sha256": "d649ad59f2e370bb0eb6f5fb111cc967608156c98ea9fa33f791bc087ce76b24",
-    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
+    "bytes": 66499,
+    "sha256": "7390a039f29bdaff67ed5eadcd5b08f70a885ad4ee64a489d7224f8349251c72",
+    "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 6.8,
-      "rms": 0.0735,
-      "peak": 0.2775,
-      "crest_db": 11.5,
-      "spectral_centroid_hz": 508.0,
-      "above_4000hz_db": -59.1
+      "duration_s": 2.7,
+      "rms": 0.12,
+      "peak": 0.5957,
+      "crest_db": 13.9,
+      "spectral_centroid_hz": 2705.0,
+      "above_4000hz_db": -18.2
     }
   },
   {
-    "id": "concourse-talking-soft",
-    "file": "station/concourse-talking-soft.mp3",
-    "category": "talking",
+    "id": "door-open-movement",
+    "file": "station/door-open-movement.mp3",
+    "category": "door_open",
+    "role": "additive",
+    "bus": "effects",
     "reference_city": "guangzhou",
-    "loop": true,
-    "title_zh": "站厅人群与脚步 · 柔和实录",
-    "title_en": "Concourse talking & steps",
-    "desc_zh": "源自天河公园13号线站厅真实乘客交谈与脚步回响，轻度去齿音与柔化压缩后化作自然舒缓的无缝人群底声。",
-    "desc_en": "Real Tianhe Park Line 13 concourse chatter and echoing footsteps gently de-essed, leveled, and diffused into a warm, natural seamless crowd bed.",
-    "field_ref_zh": "天河公园站 · 13号线站厅 (00:05–00:29)",
-    "field_ref_en": "Tianhe Park Station · Line 13 concourse (00:05–00:29)",
+    "loop": false,
+    "default_tuning": {
+      "gain": 0.85,
+      "pitchSt": 0,
+      "hpHz": 20,
+      "lpHz": 8000,
+      "softDb": 0
+    },
+    "title_zh": "车门与屏蔽门 · 开门机械声",
+    "title_en": "Door opening mechanics",
+    "desc_zh": "直接取自 BV1i1421y7Ar (2:41–2:44) 未加遮罩的真实地铁门解锁、滑开与到位轻撞原声。",
+    "desc_en": "Unmasked real metro door unlatch, sliding open, and open-stop bump directly from BV1i1421y7Ar (2:41–2:44).",
+    "field_ref_zh": "B站实录 BV1i1421y7Ar (02:41–02:44)",
+    "field_ref_en": "Reference BV1i1421y7Ar (02:41–02:44)",
     "online_refs": [
       {
-        "label": "@红茶w · 3号线延误广播与站台人群实录",
-        "url": "https://www.bilibili.com/video/BV14BWq6LERi"
-      },
-      {
-        "label": "@红茶w · Bilibili 主页（全部417条广深地铁音频）",
-        "url": "https://space.bilibili.com/9033373/upload/video"
+        "label": "Bilibili · 地铁开关门机械实录 (BV1i1421y7Ar)",
+        "url": "https://www.bilibili.com/video/BV1i1421y7Ar"
       }
     ],
-    "bytes": 421138,
-    "sha256": "4318d13e260df3f31538dc670f7c3341dd49da3fb9acdc951e987d1cdbe60456",
-    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
+    "bytes": 87815,
+    "sha256": "768a9d27cb3d39992ef316f659a40c1f74a582c165f707a66d0a8915cfa97a73",
+    "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 21.0,
-      "rms": 0.0815,
-      "peak": 0.2826,
-      "crest_db": 10.8,
-      "spectral_centroid_hz": 438.0,
-      "above_4000hz_db": -40.8
+      "duration_s": 3.6,
+      "rms": 0.1111,
+      "peak": 0.82,
+      "crest_db": 17.4,
+      "spectral_centroid_hz": 519.0,
+      "above_4000hz_db": -19.9
     }
   },
   {
-    "id": "station-air-soft",
-    "file": "station/station-air-soft.mp3",
-    "category": "ambience",
+    "id": "door-close-movement",
+    "file": "station/door-close-movement.mp3",
+    "category": "door_close",
+    "role": "additive",
+    "bus": "effects",
     "reference_city": "guangzhou",
-    "loop": true,
-    "title_zh": "车站通风与扶梯 · 平缓底床",
-    "title_en": "Station air & escalator bed",
-    "desc_zh": "天河公园21号线站厅真实空调通风与扶梯平稳运行声，柔化高频毛刺后的舒适地下车站环境底床。",
-    "desc_en": "Real subterranean HVAC airflow and smooth escalator hum from Tianhe Park Line 21 concourse, warmly filtered into a calm continuous background bed.",
-    "field_ref_zh": "天河公园站 · 21号线站厅 (01:06–01:30)",
-    "field_ref_en": "Tianhe Park Station · Line 21 concourse (01:06–01:30)",
+    "loop": false,
+    "default_tuning": {
+      "gain": 0.88,
+      "pitchSt": 0,
+      "hpHz": 50,
+      "lpHz": 16000,
+      "softDb": -18
+    },
+    "title_zh": "车门与屏蔽门 · 关门闭合撞击声",
+    "title_en": "Door closing & slam mechanics",
+    "desc_zh": "直接取自 BV1i1421y7Ar (0:06–0:08) 未加遮罩的真实地铁门滑轨合拢与极具辨识度的重门闭合撞击原声。",
+    "desc_en": "Unmasked real metro door sliding closure and distinctive heavy door slam directly from BV1i1421y7Ar (0:06–0:08).",
+    "field_ref_zh": "B站实录 BV1i1421y7Ar (00:06–00:08)",
+    "field_ref_en": "Reference BV1i1421y7Ar (00:06–00:08)",
     "online_refs": [
       {
-        "label": "@红茶w · 垂直电梯广播",
-        "url": "https://www.bilibili.com/video/BV187PkeKEJb"
-      },
-      {
-        "label": "@红茶w · 开站与关站广播参考",
-        "url": "https://www.bilibili.com/video/BV1hUggzdExA"
+        "label": "Bilibili · 地铁开关门机械实录 (BV1i1421y7Ar)",
+        "url": "https://www.bilibili.com/video/BV1i1421y7Ar"
       }
     ],
-    "bytes": 421138,
-    "sha256": "d27d39304d58d8f13aa014592521f947a4fc1f6c7d7c68446efec6ed8200e5e0",
-    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
+    "bytes": 36406,
+    "sha256": "9e751f909ad8b2c4c420cb080daf8c418d9badb1fc34e4c0bf6ce1380c716116",
+    "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 21.0,
-      "rms": 0.0778,
-      "peak": 0.2522,
-      "crest_db": 10.2,
-      "spectral_centroid_hz": 245.0,
-      "above_4000hz_db": -44.1
+      "duration_s": 1.45,
+      "rms": 0.0818,
+      "peak": 0.85,
+      "crest_db": 20.3,
+      "spectral_centroid_hz": 716.0,
+      "above_4000hz_db": -15.2
+    }
+  },
+  {
+    "id": "turnstile-tap-open",
+    "file": "station/turnstile-tap-open.mp3",
+    "category": "turnstile",
+    "role": "additive",
+    "bus": "effects",
+    "reference_city": "guangzhou",
+    "loop": false,
+    "default_tuning": {
+      "gain": 0.65,
+      "pitchSt": 0,
+      "hpHz": 1000,
+      "lpHz": 2500,
+      "softDb": -16
+    },
+    "title_zh": "闸机刷卡与开闸声",
+    "title_en": "Turnstile tap & gate open",
+    "desc_zh": "直接取自 BV1zz2FBUE8i (0:02) 的单声清晰闸机刷卡“滴”声原声，默认原调搭配柔和衰减，可边循环试听边微调。",
+    "desc_en": "Clean single fare-gate tap beep directly from BV1zz2FBUE8i (0:02), tuned softly at natural pitch and ready for live adjustment.",
+    "field_ref_zh": "B站实录 BV1zz2FBUE8i (00:01–00:02)",
+    "field_ref_en": "Reference BV1zz2FBUE8i (00:01–00:02)",
+    "online_refs": [
+      {
+        "label": "Bilibili · 地铁闸机刷卡单声提示音实录 (BV1zz2FBUE8i)",
+        "url": "https://www.bilibili.com/video/BV1zz2FBUE8i"
+      }
+    ],
+    "bytes": 12582,
+    "sha256": "306dfd6926aec21e87d234998f990ada9ac14ddebab5bd3b226ce3da4e962618",
+    "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
+    "generator": "model/scripts/make-station-soft-sounds.py",
+    "metrics": {
+      "duration_s": 0.45,
+      "rms": 0.13,
+      "peak": 0.5715,
+      "crest_db": 12.9,
+      "spectral_centroid_hz": 3146.0,
+      "above_4000hz_db": -15.8
     }
   }
 ]

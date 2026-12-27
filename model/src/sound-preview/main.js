@@ -108,6 +108,9 @@ function applySoundsLocale() {
   setMsg('#station-mix-play', 'sounds_station_mix_play');
   setMsg('#station-seq-play', 'sounds_station_seq_play');
   setMsg('#station-stop', 'sounds_station_stop');
+  setMsg('#station-raw-all', 'sounds_station_raw_all');
+  setMsg('#station-copy-tuning', 'sounds_station_copy_tuning');
+  setMsg('#station-reset-tuning', 'sounds_station_reset_tuning');
   setMsg('#station-now', 'sounds_station_now_default');
   setMsg('#station-sounds details summary', 'sounds_station_summary');
   const stationDetailPs = document.querySelectorAll('#station-sounds details > p');

@@ -178,12 +178,21 @@ aside #reset{width:100%;font-size:12px;background:#f8fbf9}
 
 .station-transport{margin-bottom:4px}
 .station-transport button[aria-pressed=true],.station-actions button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent-soft-border);color:#1b4d3e;font-weight:600}
-.station-tracks{margin-top:12px}
-.station-card .station-actions{display:flex;gap:8px;align-items:center;margin-top:4px}
+.station-tracks{margin-top:12px;grid-template-columns:repeat(2,1fr)}
+.station-card p:not(.eyebrow){min-height:0}
+.station-card .station-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
+.station-card .station-pill{font-size:11px;padding:4px 8px;background:#fff}
+.station-card .station-reset-one{margin-left:auto;color:var(--muted)}
 .station-scrubber{display:flex;align-items:center;gap:8px;margin-top:8px}
 .station-seek{flex:1;min-width:0;margin:0;height:5px}
 .station-time{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;min-width:68px;text-align:right}
-.station-card .station-metrics{margin-top:6px;font-variant-numeric:tabular-nums;color:#4a6963}
+.station-tuner{margin-top:10px;padding:10px;border-radius:6px;background:#fff;border:1px solid #e1e8e3;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;transition:opacity .15s}
+.station-tuner.is-raw{opacity:.48}
+.station-tune-row{display:grid;grid-template-columns:1fr auto;gap:3px 6px;font-size:11px;color:var(--text)}
+.station-tune-row:first-child{grid-column:1/-1}
+.station-tune-row span{font-weight:500;color:var(--heading)}
+.station-tune-row output{font-variant-numeric:tabular-nums;color:var(--muted);font-size:10.5px}
+.station-tune-row input{grid-column:1/-1;margin:0;height:4px}
 .station-refs{border-top:1px solid #dfe6e1;margin-top:10px;padding-top:8px;display:flex;flex-direction:column;gap:4px}
 .station-refs small,.station-refs a{margin-top:0;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
 .station-field-ref{color:var(--muted)}
@@ -220,7 +229,7 @@ footer span{letter-spacing:0}
   .workspace{display:grid;grid-template-columns:1fr;gap:14px}
   aside#settings{position:static;width:auto;max-height:none;overflow:visible;box-shadow:none;grid-row:1}
   .effects{grid-template-columns:1fr}
-  .recordings{grid-template-columns:1fr}
+  .recordings,.station-tracks,.station-tuner{grid-template-columns:1fr}
   .recordings p:not(.eyebrow){min-height:0}
   .build-strip{flex-wrap:wrap}
   .build-strip button{margin-left:0}
