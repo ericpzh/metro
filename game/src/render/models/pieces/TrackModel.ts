@@ -216,15 +216,13 @@ export function buildTrackDirectionOverlay(
   includePlatformFlow = true,
 ): THREE.Group | null {
   const g = new THREE.Group()
-  if (mod.cfg.dir === 'terminal') {
-    const stopperEnd = bridgeStopperEnd(mod)
-    if (stopperEnd === 0 || mod.w > 4) {
-      appendTrackDirectionArrows(g, mat, mod, modules, 0.82, (mesh, role, inboundSign) => {
-        mesh.name = mod.cfg.bridge ? 'bridge-direction-arrow' : 'platform-direction-arrow'
-        mesh.userData.directionRole = role
-        mesh.userData.inboundSign = inboundSign
-      })
-    }
+  const stopperEnd = bridgeStopperEnd(mod)
+  if (stopperEnd === 0 || mod.w > 4) {
+    appendTrackDirectionArrows(g, mat, mod, modules, 0.82, (mesh, role, inboundSign) => {
+      mesh.name = mod.cfg.bridge ? 'bridge-direction-arrow' : 'platform-direction-arrow'
+      mesh.userData.directionRole = role
+      mesh.userData.inboundSign = inboundSign
+    })
   }
   if (includePlatformFlow) appendPlatformDoorFlowArrows(g, mat, alightMat, mod, modules, lines)
   return g.children.length > 0 ? g : null

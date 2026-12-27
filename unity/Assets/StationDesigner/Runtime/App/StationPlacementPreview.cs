@@ -2503,34 +2503,38 @@ namespace Metro.App {
                 int depth = Math.Max(1, module.Depth);
                 var pos = StationCoordinates.Point(new Vector3(module.X + 0.5f, module.Y + 0.5f, module.Z));
                 var rot = ModulePlacement.Rotation(module.Rotation);
-                if (string.Equals(module.Config.Text("dir"), Metro.Sim.StationTrainPose.TerminalDirection, StringComparison.Ordinal)) {
-                    int stopperEnd = StationRailGeometry.BridgeStopperEnd(module.Config.Text("bridgeStopper"));
-                    if (stopperEnd == 0 || width > 4) {
-                        int inboundSign = StationRailPlanner.TerminalApproachSignForTrack(index, module.Facts);
-                        var mesh = BuildTrackDirectionArrowMesh(width, depth, Metro.Sim.StationTrainPose.TerminalDirection, inboundSign, 0, 0.82f);
-                        var go = new GameObject("track direction arrows");
-                        go.transform.SetParent(transform, false);
-                        go.transform.SetPositionAndRotation(pos, rot);
-                        go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                        var renderer = go.AddComponent<MeshRenderer>();
-                        renderer.sharedMaterial = EscalatorArrowMaterial(true);
-                        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                        renderer.receiveShadows = false;
-                        overlayMeshes.Add(mesh);
-                        into.Add(go);
-                    }
-                }
-                if (selected && index != null && !module.Config.Bool("tunnel") && !module.Config.Bool("bridge")) {
-                    string lineId = module.Config.Text("line");
-                    string linePsd = null;
-                    if (index.Document != null && index.Document.Lines != null) {
-                        for (int li = 0; li < index.Document.Lines.Count; li++) {
-                            if (string.Equals(index.Document.Lines[li].Id, lineId, StringComparison.Ordinal)) {
-                                linePsd = index.Document.Lines[li].Psd;
-                                break;
-                            }
+                string lineId = module.Config.Text("line");
+                string lineDir = "up";
+                string linePsd = null;
+                if (index != null && index.Document != null && index.Document.Lines != null) {
+                    for (int li = 0; li < index.Document.Lines.Count; li++) {
+                        if (string.Equals(index.Document.Lines[li].Id, lineId, StringComparison.Ordinal)) {
+                            if (!string.IsNullOrEmpty(index.Document.Lines[li].Direction)) lineDir = index.Document.Lines[li].Direction;
+                            linePsd = index.Document.Lines[li].Psd;
+                            break;
                         }
                     }
+                }
+                string trackDir = module.Config.Text("dir");
+                if (string.IsNullOrEmpty(trackDir)) trackDir = lineDir;
+                int stopperEnd = StationRailGeometry.BridgeStopperEnd(module.Config.Text("bridgeStopper"));
+                if (stopperEnd == 0 || width > 4) {
+                    int inboundSign = string.Equals(trackDir, Metro.Sim.StationTrainPose.TerminalDirection, StringComparison.Ordinal)
+                        ? StationRailPlanner.TerminalApproachSignForTrack(index, module.Facts)
+                        : (string.Equals(trackDir, "down", StringComparison.Ordinal) ? -1 : 1);
+                    var mesh = BuildTrackDirectionArrowMesh(width, depth, trackDir, inboundSign, 0, 0.82f);
+                    var go = new GameObject("track direction arrows");
+                    go.transform.SetParent(transform, false);
+                    go.transform.SetPositionAndRotation(pos, rot);
+                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var renderer = go.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = EscalatorArrowMaterial(true);
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                    overlayMeshes.Add(mesh);
+                    into.Add(go);
+                }
+                if (selected && index != null && !module.Config.Bool("tunnel") && !module.Config.Bool("bridge")) {
                     bool hasLeft = false, hasRight = false;
                     var edges = index.ModulesOfType("platform-edge");
                     for (int ei = 0; ei < edges.Count; ei++) {
@@ -2817,12 +2821,13 @@ namespace Metro.App {
                 link.Overlay.transform.localScale = source.lossyScale;
             }
             foreach (var go in selectedOwned) {
-                if (go != null && (go.name == "selection box" || go.name == "preview-direction-arrow")) {
+                if (go != null && (go.name == "selection box" || go.name == "preview-direction-arrow" ||
+                    go.name == "track direction arrows" || go.name == "platform alight arrows" || go.name == "platform board arrows")) {
                     go.SetActive(selectedVisible);
                 }
             }
             foreach (var go in hoverOwned) {
-                if (go != null && go.name == "preview-direction-arrow") {
+                if (go != null && (go.name == "preview-direction-arrow" || go.name == "track direction arrows")) {
                     go.SetActive(hoveredVisible);
                 }
             }

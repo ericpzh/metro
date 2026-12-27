@@ -3201,6 +3201,7 @@ namespace Metro.App {
                         rejectReason = rejectCode;
                         return false;
                     }
+                    StationEditHost.Ensure().Bind(host);
                     return true;
                 }
                 case "edit.rail.railing": {
@@ -3261,6 +3262,7 @@ namespace Metro.App {
                         rejectReason = rejectCode;
                         return false;
                     }
+                    StationEditHost.Ensure().Bind(host);
                     return true;
                 }
                 case "edit.rail.regen": {

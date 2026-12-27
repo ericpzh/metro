@@ -277,10 +277,21 @@ test('3D track direction overlay draws lateral alight/board arrows only on dual-
   assert.ok(!names.some((n) => n === 'platform-alight-arrow-right'), 'omits alight arrow on right')
   assert.ok(!names.some((n) => n === 'platform-board-arrow-left'), 'omits board arrow on left')
 
+  const hoverOverlay = buildTrackDirectionOverlay(dualTrack, dual.modules, matBoard, matAlight, dual.lines, false)
+  assert.ok(hoverOverlay, 'hover overlay still draws track direction arrows')
+  const hoverNames = []
+  hoverOverlay.traverse((o) => { if (o.isMesh) hoverNames.push(o.name) })
+  assert.ok(hoverNames.includes('platform-direction-arrow'), 'hover overlay keeps track direction arrow')
+  assert.ok(!hoverNames.some((n) => n.startsWith('platform-alight-arrow-') || n.startsWith('platform-board-arrow-')), 'hover overlay omits lateral flow arrows when unselected')
+
   const single = dualPlatformStation({ includeLeftFloor: false, includeRightFloor: true, alightSide: 'left', boardSide: 'right' })
   const singleTrack = single.modules.find((m) => m.type === 'track')
   const singleOverlay = buildTrackDirectionOverlay(singleTrack, single.modules, matBoard, matAlight, single.lines)
-  assert.equal(singleOverlay, null, 'single-sided non-terminal platform omits lateral flow arrows')
+  assert.ok(singleOverlay, 'single-sided platform still draws track direction arrow')
+  const singleNames = []
+  singleOverlay.traverse((o) => { if (o.isMesh) singleNames.push(o.name) })
+  assert.ok(singleNames.includes('platform-direction-arrow'), 'single-sided platform includes track direction arrow')
+  assert.ok(!singleNames.some((n) => n.startsWith('platform-alight-arrow-') || n.startsWith('platform-board-arrow-')), 'single-sided platform omits lateral flow arrows')
 
   matBoard.dispose()
   matAlight.dispose()
