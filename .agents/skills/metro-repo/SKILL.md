@@ -306,12 +306,16 @@ reveals/watertight black rubber gaskets + `cabinBrushedMetal` separation bar + `
 dado + `metro-d-sidewall-vents` + plumb spandrel TVs, widening lower tumblehome via `widen_base`,
 authoring `metro-door-guides` [protected in `export_part.py` alongside `metro-d-sidewall-finishes`],
 `metro-door-portal`, `metro-operator-fascia`, high-segment `32–48` circular flanges/mounts with
-`<= 0.025 m` `seat-end-handrail` lower bosses clearing `60 mm` `seat-end-panel`, and smooth
-`form_d_seat` + subdivided `d-seatback-grab-handle`/`d-seat-armrest-trim`). Verify with
+`<= 0.025 m` `seat-end-handrail` lower bosses clearing `60 mm` `seat-end-panel`, smooth
+`form_d_seat` (with `0.50` decimation floor in `export_part.py` and diagonal-cap guard in
+`check-walkthrough.mjs`), `form_d_armrest` returning both ends into `d-seat-pair-base`,
+subdivided `d-seatback-grab-handle`, slotted top-hinge crew-door carriage drive
+(`crewHinges.ts` / `driverMotion.ts` `crewHingeInset` / `TrainConsistViews.cs` / `model/src/trains/driver.js`),
+and per-city train livery binding (`trainCityLivery.ts` / `TrainCityLiveries.json` / `TrainLiveryBinder.cs`)). Verify with
 `node tools/blender-trains/check-walkthrough.mjs` (`232` animated passenger leaves across 15 car
 bodies), `game/test/stock.test.mjs`, `game/test/trains.test.mjs`, `game/test/train-interior.test.mjs`,
-`game/test/train-lod.test.mjs`, `game/test/draw-batching.test.mjs`, `game/test/module-build.test.mjs`,
-and Unity `StationTrainAndRailParityTests` / `StationPassengerAndBatchParityTests`.
+`game/test/train-city-livery.test.mjs`, `game/test/train-lod.test.mjs`, `game/test/draw-batching.test.mjs`, `game/test/module-build.test.mjs`,
+`model/test/train-driver.test.mjs`, and Unity `StationTrainAndRailParityTests` / `TrainConsistViewTests` / `StationPassengerAndBatchParityTests`.
 
 For track gravel (`floor.gravel`, `碎石` / `Gravel`) in the `stone` palette group, keep Web
 (`sim/finishes.ts`, `render/materials.ts` `drawBallastTexture` shared with `PieceBuilder.ts`,

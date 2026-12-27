@@ -144,11 +144,13 @@ namespace Metro.App.Views {
         public Vector3 DriverPosition;
         public float DriverYaw = 90f, DriverRise, DriverGait, DriverDistance;
         Vector3 panelClosed, threshold, crewHinge;
-        Transform hingeCarrier, hingeStraps;
+        Transform hingeCarrier, hingeStraps, hingeLever;
+        const float LeverRadius = .098f, TopHinge = 2.29f;
         float HingeTravel => DriverExpress ? .13f : .08f;
-        // Three rigid groups per cab. Mirror the assembly, including its rotation,
+
+        // Match crewHinges.ts. Mirror the assembly, including its rotation,
         // for the opposite side. Meshes share the lifetime of the primitive library.
-        static readonly Mesh[,] hingeMeshes = new Mesh[2, 3];
+        static readonly Mesh[,] hingeMeshes = new Mesh[2, 4];
         Mesh HingeMesh(int part) {
             int stock = DriverExpress ? 1 : 0;
             if (hingeMeshes[stock, part]) return hingeMeshes[stock, part];
@@ -159,22 +161,54 @@ namespace Metro.App.Views {
                     transform = Matrix4x4.TRS(new Vector3(x, y, z), Quaternion.identity, new Vector3(w, h, d))
                 });
             }
-            foreach (float y in new[] { 1.025f, 1.515f, 2.29f }) {
-                float reach = DriverExpress ? (y < 1.1f ? .095f : .134f) : .037f;
+            void Axle(float x, float y, float z, float radius, float length) {
+                shapes.Add(new CombineInstance {
+                    mesh = BoothModuleViews.UnitCylinder(8, false),
+                    transform = Matrix4x4.TRS(new Vector3(x, y, z), Quaternion.Euler(0, 0, 90),
+                        new Vector3(radius, length, radius))
+                });
+            }
+            foreach (float y in new[] { 1.025f, 1.515f, TopHinge }) {
+                bool drive = y == TopHinge;
+                float reach = DriverExpress ? (y < 1.1f ? .07f : drive ? .095f : .086f) : .022f;
                 if (part == 0) {
-                    Add(-.044f, y, -HingeTravel/2, .038f, .098f, HingeTravel+.064f);
-                    foreach (float dy in new[] { -.038f, .038f })
-                        Add(-.033f, y+dy, -HingeTravel/2, .018f, .017f, HingeTravel+.064f);
+                    // Leave a 40 mm slot between the housing lips for the sliding shoe.
+                    float back = drive ? -.103f : -.056f, front = -.024f;
+                    float w = front - back, x = (front + back) / 2, z = -HingeTravel / 2;
+                    float h = drive ? .227f : .096f, centre = y + h / 2 - .048f;
+                    Add(back + .004f, centre, z, .008f, h - .016f, HingeTravel + .04f);
+                    Add(x, y - .044f, z, w, .008f, HingeTravel + .04f);
+                    Add(x, y + h - .052f, z, w, .008f, HingeTravel + .04f);
+                    Add(x, centre, -HingeTravel - .026f, w, h, .012f);
+                    Add(x, centre, (reach + .036f) / 2, w, h, reach - .004f);
+                    Add(front - .004f, y - .03f, z, .008f, .02f, HingeTravel + .04f);
+                    Add(front - .004f, y + h / 2 - .018f, z, .008f, h - .076f, HingeTravel + .04f);
+                    foreach (float dy in new[] { -.034f, h - .062f })
+                        foreach (float end in new[] { -HingeTravel - .01f, .01f })
+                            Axle(front, y + dy, end, .0045f, .004f);
                 } else if (part == 1) {
-                    Add(-.018f, y, 0, .044f, .056f, .04f);
-                    Add(0, y, 0, .015f, .126f, .015f, true);
-                } else {
-                    foreach (float dy in new[] { -.047f, .047f }) {
-                        Add(0, y+dy, 0, .021f, .032f, .021f, true);
-                        Add(.008f, y+dy, reach/2, .02f, .025f, reach);
-                    }
-                    Add(.023f, y, reach, .048f, .117f, .022f);
+                    float shoe = drive ? -.094f : -.046f;
+                    Add(shoe / 2, y, 0, -shoe, .036f, .039f);
+                    Add(shoe + .003f, y, 0, .006f, .078f, .038f);
+                    Add(0, y, 0, .017f, .124f, .017f, true);
+                } else if (part == 2) {
+                    foreach (float dy in new[] { -.047f, .047f })
+                        Add(0, y + dy, 0, .021f, .032f, .021f, true);
+                    Add(.009f, y, reach / 2 + .009f, .021f, .116f, reach - .008f);
+                    Add(.027f, y, reach, .04f, .118f, .022f);
                 }
+            }
+            if (part == 0) {
+                Axle(-.069f, TopHinge + .145f, -HingeTravel / 2, .01f, .062f);
+            } else if (part == 1) {
+                foreach (float dz in new[] { -.014f, .014f })
+                    Add(-.076f, TopHinge + .052f, dz, .016f, .073f, .009f);
+                Add(-.076f, TopHinge + .088f, 0, .016f, .008f, .037f);
+            } else if (part == 3) {
+                Add(0, -LeverRadius / 2, 0, .014f, LeverRadius, .026f);
+                Axle(0, 0, 0, .021f, .021f);
+                Axle(0, -LeverRadius, 0, .016f, .021f);
+                Axle(-.016f, -LeverRadius, 0, .009f, .038f);
             }
             var mesh = new Mesh { name = "Crew hinge " + part };
             mesh.CombineMeshes(shapes.ToArray());
@@ -194,6 +228,16 @@ namespace Metro.App.Views {
             frame.localScale = new Vector3(Scale, Scale, crewSide * Scale);
             hingeCarrier = Part("CrewHingePins", 1, frame);
             hingeStraps = Part("CrewHingeStraps", 2, hingeCarrier);
+            hingeLever = Part("CrewHingeLever", 3, frame);
+            hingeLever.localPosition = new Vector3(-.053f, TopHinge + .145f, -HingeTravel / 2);
+            PoseHinges(0, 0);
+        }
+
+        void PoseHinges(float pull, float angle) {
+            float crank = Mathf.Asin((HingeTravel / 2 - pull) / LeverRadius);
+            hingeLever.localRotation = Quaternion.AngleAxis(-crank * Mathf.Rad2Deg, Vector3.right);
+            hingeCarrier.localPosition = Vector3.back * pull;
+            hingeStraps.localRotation = Quaternion.AngleAxis(angle, Vector3.up);
         }
         Quaternion panelRotation;
         int crewSide;
@@ -228,7 +272,7 @@ namespace Metro.App.Views {
                 panelClosed = root.InverseTransformPoint(panel.position);
                 panelRotation = Quaternion.Inverse(root.rotation) * panel.rotation;
                 crewHinge = new Vector3(bounds.min.x, centre.y, centre.z);
-                if (DriverExpress) crewHinge.z -= crewSide * .06f * Scale;
+                crewHinge.z -= crewSide * (DriverExpress ? .06f : .03f) * Scale;
                 threshold = centre;
                 MountHinges();
                 return;
@@ -249,8 +293,7 @@ namespace Metro.App.Views {
             var pivot = crewHinge;
             float pull = HingeTravel * Ease(.06f, .16f);
             float angle = 90f * Ease(.16f, .39f);
-            hingeCarrier.localPosition = Vector3.back * pull;
-            hingeStraps.localRotation = Quaternion.AngleAxis(angle, Vector3.up);
+            PoseHinges(pull, angle);
             pivot.z -= crewSide * Scale * pull;
             var swing = Quaternion.AngleAxis(crewSide * angle, Vector3.up);
             CrewPanel.SetPositionAndRotation(Root.transform.TransformPoint(pivot + swing * (panelClosed - crewHinge)),
@@ -1153,6 +1196,8 @@ namespace Metro.App.Views {
                     if (bucket.Combines.Count == 0) continue;
                     var matName = bucket.Material != null ? bucket.Material.name : "mat";
                     var combined = CombineSingleTier(cacheKey + " [" + matName + "]", bucket.Combines, bucket.VertexCount);
+                    if (matName == "trainBody" && preserveDoors && TrainConsist.TryStock(baseKey.Substring(0, 1), out var stock))
+                        TrainLiveryBinder.ProjectBody(combined, stock.Width * .5f);
                     ownedMeshes.Add(combined);
                     builtParts.Add(new StaticCombinedPart(combined, bucket.Material, bucket.Shadow, matName));
                 }
@@ -1425,7 +1470,7 @@ namespace Metro.App.Views {
             var lampLayout = TrainLampRig.Measure(instance, view.CarViews);
             MeasureDriverSeat(instance, view);
             CompactConsistStaticBodies(formationKey, view.CarViews, gangways);
-            view.LiveryBinding = TrainLiveryBinder.Capture(instance);
+            view.LiveryBinding = TrainLiveryBinder.Capture(instance, line.Stock);
             TrainLiveryBinder.Apply(
                 view.LiveryBinding,
                 line.Id,
@@ -1693,7 +1738,7 @@ namespace Metro.App.Views {
             staticBodyMeshes.Clear();
             staticBodyCache.Clear();
             for (int i = 0; i < ownedLiveryMaterials.Count; i++) {
-                if (ownedLiveryMaterials[i] != null) DestroyNow(ownedLiveryMaterials[i]);
+                TrainLiveryBinder.ReleaseMaterial(ownedLiveryMaterials[i]);
             }
             ownedLiveryMaterials.Clear();
             liveryMaterials.Clear();
@@ -1719,7 +1764,7 @@ namespace Metro.App.Views {
             staticBodyMeshes.Clear();
             staticBodyCache.Clear();
             for (int i = 0; i < ownedLiveryMaterials.Count; i++) {
-                if (ownedLiveryMaterials[i] != null) DestroyNow(ownedLiveryMaterials[i]);
+                TrainLiveryBinder.ReleaseMaterial(ownedLiveryMaterials[i]);
             }
             ownedLiveryMaterials.Clear();
             liveryMaterials.Clear();
@@ -1933,7 +1978,7 @@ namespace Metro.App.Views {
             var lampLayout = TrainLampRig.Measure(instance, view.CarViews);
             MeasureDriverSeat(instance, view);
             CompactConsistStaticBodies(formationKey, view.CarViews, gangways, workingCache, newMeshes);
-            view.LiveryBinding = TrainLiveryBinder.Capture(instance);
+            view.LiveryBinding = TrainLiveryBinder.Capture(instance, line.Stock);
             TrainLiveryBinder.Apply(
                 view.LiveryBinding,
                 line.Id,
@@ -2317,9 +2362,7 @@ namespace Metro.App.Views {
                 }
                 if (newLiveryMaterials != null) {
                     for (int i = 0; i < newLiveryMaterials.Count; i++) {
-                        if (newLiveryMaterials[i] == null) continue;
-                        if (Application.isPlaying) UnityEngine.Object.Destroy(newLiveryMaterials[i]);
-                        else UnityEngine.Object.DestroyImmediate(newLiveryMaterials[i]);
+                        TrainLiveryBinder.ReleaseMaterial(newLiveryMaterials[i]);
                     }
                     newLiveryMaterials.Clear();
                 }
@@ -2466,9 +2509,7 @@ namespace Metro.App.Views {
                             else UnityEngine.Object.DestroyImmediate(newMeshes[i]);
                         }
                         for (int i = 0; i < newLiveryMaterials.Count; i++) {
-                            if (newLiveryMaterials[i] == null) continue;
-                            if (Application.isPlaying) UnityEngine.Object.Destroy(newLiveryMaterials[i]);
-                            else UnityEngine.Object.DestroyImmediate(newLiveryMaterials[i]);
+                            TrainLiveryBinder.ReleaseMaterial(newLiveryMaterials[i]);
                         }
                         throw;
                     }

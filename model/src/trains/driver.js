@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AnimeCharacterRig, AnimePeopleAssetStore } from '../anime-people/loader.js';
 import { generateAnimePerson } from '../anime-people/generator.js';
-import { driverMotion, EXPRESS_HINGE_INSET } from '../../../game/src/render/driverMotion.ts';
+import { driverMotion, crewHingeInset } from '../../../game/src/render/driverMotion.ts';
 import { crewHinges } from '../../../game/src/render/crewHinges.ts';
 
 export function stationDriverProgress(phase, fraction) {
@@ -31,6 +31,7 @@ export function bindDriverCab(root, width) {
   if (!seat || !panels.length) return null;
   seat.y -= .427;
   const steel = new THREE.MeshStandardMaterial({ color: 0x87939c, metalness: .62, roughness: .35 });
+  const cover = new THREE.MeshStandardMaterial({ color: 0xc2c9cc, metalness: .32, roughness: .42 });
   for (const panel of panels) {
     const { node, box } = panel;
     const center = box.getCenter(new THREE.Vector3());
@@ -38,11 +39,11 @@ export function bindDriverCab(root, width) {
     panel.x = center.x;
     panel.hinge = new THREE.Group();
     panel.hinge.name = 'CrewHinge';
-    panel.closedZ = center.z + (panel.express ? panel.side * EXPRESS_HINGE_INSET : 0);
+    panel.closedZ = center.z + panel.side * crewHingeInset(panel.express);
     panel.hinge.position.set(box.min.x, center.y, panel.closedZ);
     root.add(panel.hinge);
     panel.hinge.attach(node);
-    panel.hardware = crewHinges(panel.express, panel.side, steel);
+    panel.hardware = crewHinges(panel.express, panel.side, steel, cover);
     panel.hardware.frame.position.set(box.min.x, 0, panel.closedZ);
     panel.hardware.frame.rotation.x = -Math.PI / 2;
     root.add(panel.hardware.frame);

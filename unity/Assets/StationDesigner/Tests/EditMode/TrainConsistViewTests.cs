@@ -188,13 +188,26 @@ namespace Metro.EditModeTests {
                 view.PhaseSeconds = 0;
                 view.PoseDriver(0);
                 var start = view.CrewPanel.position;
+                var housing = view.Root.transform.Find("CrewHingeTracks");
+                var pins = housing.Find("CrewHingePins");
+                var lever = housing.Find("CrewHingeLever");
+                var mount = housing.localPosition;
+                void CheckRoller() {
+                    var roller = pins.InverseTransformPoint(lever.TransformPoint(Vector3.down * .098f));
+                    Assert.AreEqual(0f, roller.z, .0001f, "crank roller stays in the vertical slot");
+                    Assert.That(roller.y - 2.29f, Is.InRange(.04f, .075f));
+                    Assert.AreEqual(mount, housing.localPosition);
+                }
+                CheckRoller();
                 view.PoseDriver(.11f * (float)StationSimConstants.TrainBerthHold);
+                CheckRoller();
                 var travel = view.Root.transform.InverseTransformVector(view.CrewPanel.position - start);
                 float side = (view.DoorBankMask & 1) != 0 ? 1f : -1f;
                 Assert.AreEqual(-side * (view.DriverExpress ? .065f : .04f) * view.Scale, travel.z, .0001f);
                 Assert.AreEqual(0f, travel.x, .0001f);
                 Assert.Less(Quaternion.Angle(closedRotation, view.CrewPanel.localRotation), .01f);
                 view.PoseDriver(.8f);
+                CheckRoller();
                 Assert.Greater(view.DriverGait, 0f);
                 Assert.Greater(Vector3.Distance(closed, view.CrewPanel.localPosition), .1f);
                 foreach (var phase in new[] { TrainPhase.Opening, TrainPhase.Dwell, TrainPhase.Closing }) {
@@ -210,6 +223,7 @@ namespace Metro.EditModeTests {
                 Assert.Greater(view.DriverGait, 0f);
                 view.PhaseSeconds = StationSimConstants.TrainDepartHold;
                 view.PoseDriver(0);
+                CheckRoller();
                 Assert.Less(Vector3.Distance(closed, view.CrewPanel.localPosition), .0001f);
                 Assert.Less(Quaternion.Angle(closedRotation, view.CrewPanel.localRotation), .01f);
                 Assert.AreEqual(view.DriverSeatLocalPos, view.DriverPosition);

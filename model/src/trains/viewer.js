@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { drawCityTrainAtlas } from '../../../game/src/render/cityBranding.ts';
+import { bindTrainCityPaint } from '../../../game/src/render/trainCityLivery.ts';
 import { drawNanjingLogo } from '../../../game/src/render/nanjingBranding.ts';
 import { drawChongqingTrainBadge } from '../../../game/src/render/chongqingBranding.ts';
 import {
@@ -216,6 +217,7 @@ export class TrainViewport {
   }
 
   clearModel() {
+    this.repaintCityPaint = null;
     this.driver?.pose(null);
     this.driver?.rig.root.removeFromParent();
     this.driverCab = null;
@@ -345,6 +347,7 @@ export class TrainViewport {
     }
 
     this.modelRoot.updateMatrixWorld(true);
+    if (stockSpec?.cls) this.repaintCityPaint = bindTrainCityPaint(this.modelRoot, stockSpec.cls);
     this.currentBounds = new THREE.Box3().setFromObject(this.modelRoot);
     this.driverCab = bindDriverCab(this.modelRoot, stockSpec?.width ?? 3);
     if (this.driverCab) {
@@ -368,6 +371,7 @@ export class TrainViewport {
   }
 
   applyCityStyle(city = 'guangzhou', lineId = '1', liveryHex = '#edcf3b') {
+    this.repaintCityPaint?.(city, liveryHex);
     if (this.driverCab) this.driver.dress(city).catch(err => console.error('Train driver', err));
     const key = `${city}|${lineId}|${liveryHex}`;
     if (this._cityKey !== key) {

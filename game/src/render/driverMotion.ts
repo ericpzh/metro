@@ -1,6 +1,6 @@
 // The curved Type D leaf needs the hinge axis nearer the inside face so its
 // lower edge clears the rear jamb as the panel turns. Distances are in metres.
-export const EXPRESS_HINGE_INSET = .06
+export const crewHingeInset = (express: boolean) => express ? .06 : .03
 export const crewDoorTravel = (express: boolean) => express ? .13 : .08
 
 // Shared by the game and the train studio. X points toward the nose, Y across the car.

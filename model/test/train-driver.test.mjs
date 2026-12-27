@@ -28,6 +28,24 @@ for (const bank of ['plus', 'minus']) {
       return leaf.node.getWorldPosition(new THREE.Vector3());
     };
     const closed = pose('idle', 0);
+    const { frame } = leaf.hardware;
+    const pins = frame.getObjectByName('CrewHingePins');
+    const straps = frame.getObjectByName('CrewHingeStraps');
+    const lever = frame.getObjectByName('CrewHingeLever');
+    const mount = frame.position.clone();
+    const bracket = new THREE.Vector3(.027, side * .086, 1.515);
+    const attachment = leaf.node.worldToLocal(straps.localToWorld(bracket.clone()));
+    for (const phase of ['berth-hold', 'depart-hold']) {
+      for (let i = 0; i <= 100; ++i) {
+        pose(phase, i / 100);
+        assert.ok(frame.position.equals(mount));
+        const roller = pins.worldToLocal(lever.localToWorld(new THREE.Vector3(-.023, 0, -.098)));
+        assert.ok(Math.abs(roller.y) < 1e-6, 'roller stays centred in slot');
+        assert.ok(roller.z - 2.29 > .04 && roller.z - 2.29 < .075);
+        const door = leaf.node.localToWorld(attachment.clone());
+        assert.ok(straps.localToWorld(bracket.clone()).distanceTo(door) < 1e-6, 'bracket stays fastened');
+      }
+    }
     const halfway = pose('berth-hold', .11);
     assert.equal(halfway.x, closed.x);
     assert.ok(Math.abs(halfway.z - closed.z - side * .065) < 1e-6);

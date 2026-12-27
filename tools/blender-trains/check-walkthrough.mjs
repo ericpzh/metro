@@ -104,23 +104,41 @@ function checkCar(part, tier) {
       near(Math.abs(box[side][1]), Math.min(Math.abs(skin.min[1]), Math.abs(skin.max[1])), 'D sill joint');
     }
   }
+  function triangleIndices(p) {
+    const a = doc.accessors[p.indices], view = doc.bufferViews[a.bufferView];
+    const bytes = { 5121: 1, 5123: 2, 5125: 4 }[a.componentType];
+    assert(bytes, path + ' invalid index format');
+    const offset = end + 8 + (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    return { count: a.count, index: i => file.readUIntLE(offset + i * bytes, bytes) };
+  }
+  if (express) {
+    // No triangle may bridge the open space from the pan to the upper back.
+    for (const seat of doc.nodes.filter(n => n.name?.startsWith('d-transverse-seat'))) {
+      const p = doc.meshes[seat.mesh].primitives[0];
+      const { count, index } = triangleIndices(p);
+      const pos = p.attributes.POSITION;
+      for (let i = 0; i < count; i += 3) {
+        for (let j = 0; j < 3; j++) {
+          const u = index(i + j), v = index(i + (j + 1) % 3);
+          assert(Math.abs(sample(pos, u, 2) - sample(pos, v, 2)) < .35 ||
+                 Math.abs(sample(pos, u) - sample(pos, v)) < .25, path + ' diagonal cap on ' + seat.name);
+        }
+      }
+    }
+  }
   if (express && cab) {
     // A continuous annulus pierced by two quarter lights has Euler characteristic -2.
     // The old paint exported thousands of separately displaced triangles.
     const p = doc.meshes[node('d-cab-livery').mesh].primitives[0];
-    const a = doc.accessors[p.indices], view = doc.bufferViews[a.bufferView];
-    const bytes = { 5121: 1, 5123: 2, 5125: 4 }[a.componentType];
-    assert(bytes, path + ' invalid paint index format');
-    const offset = end + 8 + (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
-    const index = i => file.readUIntLE(offset + i * bytes, bytes);
+    const { count, index } = triangleIndices(p);
     const edges = new Set();
-    for (let i = 0; i < a.count; i += 3) {
+    for (let i = 0; i < count; i += 3) {
       for (let j = 0; j < 3; j++) {
         const u = index(i + j), v = index(i + (j + 1) % 3);
         edges.add(Math.min(u, v) + ',' + Math.max(u, v));
       }
     }
-    assert.equal(doc.accessors[p.attributes.POSITION].count - edges.size + a.count / 3, -2,
+    assert.equal(doc.accessors[p.attributes.POSITION].count - edges.size + count / 3, -2,
       path + ' torn nose paint or blocked quarter lights');
   }
   assert(has('metro-door-guides') && has('metro-door-portal') && has('metro-operator-fascia'), path);

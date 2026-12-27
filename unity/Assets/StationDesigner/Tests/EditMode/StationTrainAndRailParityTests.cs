@@ -2137,8 +2137,8 @@ namespace Metro.EditModeTests {
                 ("11|track-54", "edge-track-54-right"),
                 ("13|track-55", "edge-track-55-right"),
                 ("13|track-55", "edge-track-55-left"),
-                ("13|track-57", "edge-track-57-right"),
-                ("13|track-57", "edge-track-57-left"),
+                ("13|track-57", "edge-track-57-right-0"),
+                ("13|track-57", "edge-track-57-left-0"),
             };
 
             foreach (var (trainId, edgeId) in cases) {

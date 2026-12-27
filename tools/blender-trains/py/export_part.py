@@ -143,6 +143,9 @@ def apply_tier_decimation(obj, tier):
         if poly_count <= 240:
             return
         ratio = 0.72 if tier == "balanced" else 0.55
+    elif obj.name.startswith("d-transverse-seat"):
+        # At 25% the rolled front edge folds across the seat pan.
+        ratio = 0.50
     else:
         min_polys = 120 if tier == "balanced" else 48
         if poly_count <= min_polys:

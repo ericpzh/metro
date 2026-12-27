@@ -2403,6 +2403,40 @@ def form_bench(obj, lo, hi, side):
     replace_surface(obj,bm)
 
 
+def form_d_armrest(obj, objects):
+    """Return both ends of the aisle rail into the pair's support frame."""
+    lo, hi = map(Vector, world_bounds([obj]))
+    centre = (lo + hi) / 2
+    frames = (tuple(map(Vector, world_bounds([o]))) for o in objects
+              if o.name.split(".")[0] == "d-seat-pair-base")
+    lo, hi = min(frames, key=lambda box: ((box[0] + box[1]) / 2 - centre).length)
+    cx = (lo.x + hi.x) / 2
+    y = lo.y + .022 if centre.y > 0 else hi.y - .022
+    foot = hi.z - .01
+    bm = bmesh.new()
+    rings = []
+    # Two tangent quarter bends and a level grip between them.
+    for side in (-1, 1):
+        path = [(cx + side * .166, foot, 0)]
+        for i in range(17):
+            a = math.pi * i / 32
+            path.append((cx + side * (.060 + .106 * math.cos(a)),
+                         1.169 + .106 * math.sin(a), a))
+        for x, z, a in (path if side < 0 else reversed(path)):
+            ring = []
+            for j in range(24):
+                t = math.tau * j / 24
+                r = .017 * math.cos(t)
+                ring.append(bm.verts.new((x + side * r * math.cos(a),
+                                          y + .017 * math.sin(t), z + r * math.sin(a))))
+            rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        add_bridged_rings(bm, a, b, 0)
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1])
+    replace_surface(obj, bm)
+
+
 def form_d_seat(obj):
     """Loft the D seat and close each side along the bent shell section."""
     vs = [obj.matrix_world @ v.co for v in obj.data.vertices]
@@ -3301,7 +3335,9 @@ def upgrade_interior(stock, kind, lamp, mats):
             set_smooth_by_angle(obj.data, 35.0)
         elif name == "d-transverse-seat":
             form_d_seat(obj)
-        elif name in ("d-seatback-grab-handle", "d-seat-armrest-trim"):
+        elif name == "d-seat-armrest-trim":
+            form_d_armrest(obj, objects)
+        elif name == "d-seatback-grab-handle":
             # Smooth 16-segment Three.js TubeGeometry handles into silky 32x28 curves (idempotent guard).
             if len(obj.data.polygons) < 900:
                 if obj.data.users > 1:

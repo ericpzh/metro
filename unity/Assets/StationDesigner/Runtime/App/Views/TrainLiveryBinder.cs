@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Metro.App.Views {
     /// <summary>
     /// Cached renderer slots on one consist instance whose materials are bound to live
-    /// line colour and city cab artwork (<c>lineLivery</c>, <c>bCabAccent</c>,
+    /// line colour, city body paint and cab artwork (<c>lineLivery</c>, <c>bCabAccent</c>,
     /// <c>trainMark</c>, <c>chongqingTrainMark</c>, <c>nanjingTrainMark</c>).
     /// </summary>
     public sealed class TrainLiveryBinding {
@@ -25,6 +25,10 @@ namespace Metro.App.Views {
         }
 
         public string LineId = "";
+        public string Stock = "";
+        public readonly List<Slot> Body = new List<Slot>();
+        public readonly List<Slot> Doors = new List<Slot>();
+        public readonly List<Slot> Mask = new List<Slot>();
         public string LineColour = "";
         public string City = StationCityStyles.DefaultCity;
         public readonly List<Slot> Livery = new List<Slot>();
@@ -535,8 +539,8 @@ namespace Metro.App.Views {
             if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, srgb);
         }
 
-        public static TrainLiveryBinding Capture(GameObject consistRoot) {
-            var binding = new TrainLiveryBinding();
+        public static TrainLiveryBinding Capture(GameObject consistRoot, string stock = "") {
+            var binding = new TrainLiveryBinding { Stock = stock };
             if (consistRoot == null) return binding;
             var renderers = consistRoot.GetComponentsInChildren<MeshRenderer>(includeInactive: true);
             for (int r = 0; r < renderers.Length; r++) {
@@ -547,7 +551,12 @@ namespace Metro.App.Views {
                 for (int m = 0; m < mats.Length; m++) {
                     var mat = mats[m];
                     string name = BaseMaterialName(mat);
-                    if (string.Equals(name, "lineLivery", StringComparison.Ordinal)) {
+                    if (name == "trainBody" || name == "bCabGraphite") {
+                        // Compaction leaves the passenger and crew door hierarchies independent.
+                        var slots = name == "bCabGraphite" ? binding.Mask :
+                            mr.name == "StaticBody trainBody" ? binding.Body : binding.Doors;
+                        slots.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                    } else if (string.Equals(name, "lineLivery", StringComparison.Ordinal)) {
                         binding.Livery.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
                     } else if (string.Equals(name, "bCabAccent", StringComparison.Ordinal)) {
                         binding.CabAccent.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
@@ -583,6 +592,93 @@ namespace Metro.App.Views {
             return binding;
         }
 
+        // Same height and lateral projection as game/src/render/trainCityLivery.ts.
+        // Only the newly combined car mesh receives UVs. Imported assets and
+        // moving leaves stay untouched, and all cities share the same mesh.
+        internal static void ProjectBody(Mesh mesh, float halfWidth) {
+            var vertices = mesh.vertices;
+            var uv = new Vector2[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++) {
+                var p = vertices[i];
+                float outer = Mathf.Clamp((Mathf.Abs(p.z) - halfWidth + .15f) * 4, 0, .5f);
+                uv[i] = new Vector2(p.y / 4, .5f + Mathf.Sign(p.z) * outer);
+            }
+            mesh.uv = uv;
+        }
+
+        static JObject profiles;
+        const string BodyPaintPrefix = "trainBody:bands:";
+
+        static Texture2D PaintBands(JArray bands, Color body, string line) {
+            const int width = 512, rows = 16;
+            var pixels = new Color32[width * rows];
+            Array.Fill(pixels, (Color32)body);
+            foreach (var band in bands) {
+                int start = Mathf.RoundToInt((float)band[0] * width / 4);
+                int end = Mathf.RoundToInt((float)band[1] * width / 4);
+                string paint = (string)band[2];
+                ColorUtility.TryParseHtmlString(paint == "line" ? line : paint, out var colour);
+                for (int y = 0; y < rows; y++) {
+                    if (y >= 6 && y < rows - 6) continue;
+                    Array.Fill(pixels, (Color32)colour, y * width + start, end - start);
+                }
+            }
+            var map = new Texture2D(width, rows, TextureFormat.RGBA32, true) {
+                name = "Train body bands", hideFlags = HideFlags.HideAndDontSave,
+                filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp,
+            };
+            map.SetPixels32(pixels);
+            map.Apply(true, true);
+            return map;
+        }
+
+        // Each pooled body material owns its paint map. Badge and LCD maps
+        // belong to their shared caches and must survive a consist eviction.
+        public static void ReleaseMaterial(Material material) {
+            if (material == null) return;
+            if (material.name.StartsWith(BodyPaintPrefix, StringComparison.Ordinal)) {
+                var map = material.GetTexture(material.HasProperty(GltfBaseTextureId) ? GltfBaseTextureId : BaseMapId);
+                if (Application.isPlaying) UnityEngine.Object.Destroy(map);
+                else UnityEngine.Object.DestroyImmediate(map);
+            }
+            if (Application.isPlaying) UnityEngine.Object.Destroy(material);
+            else UnityEngine.Object.DestroyImmediate(material);
+        }
+
+        static void ApplyCityPaint(TrainLiveryBinding binding, string city, string line,
+            Dictionary<string, Material> pool, List<Material> owned, bool recapture) {
+            if (string.IsNullOrEmpty(binding.Stock)) return;
+            profiles ??= JObject.Parse(Resources.Load<TextAsset>("TrainCityLiveries").text);
+            var profile = profiles[city]?[binding.Stock];
+            void Paint(List<TrainLiveryBinding.Slot> slots, string role, JArray bands = null) {
+                if (slots.Count == 0) return;
+                bool active = ColorUtility.TryParseHtmlString((string)profile?[role], out var colour);
+                string label = (bands != null ? BodyPaintPrefix + line : "trainBody:" + role) + "|" + city + "|" + binding.Stock;
+                foreach (var slot in slots) {
+                    if (slot.Renderer == null || slot.Template == null) continue;
+                    if (!active) {
+                        AssignSlot(slot, slot.Template, recapture);
+                        continue;
+                    }
+                    string key = label + "|" + slot.Template.GetEntityId();
+                    if (!pool.TryGetValue(key, out var mat) || mat == null) {
+                        mat = new Material(slot.Template) { name = label, hideFlags = HideFlags.HideAndDontSave };
+                        SetMaterialColor(mat, bands == null ? colour : Color.white);
+                        if (bands != null) {
+                            int id = mat.HasProperty(GltfBaseTextureId) ? GltfBaseTextureId : BaseMapId;
+                            mat.SetTexture(id, PaintBands(bands, colour, line));
+                        }
+                        pool[key] = mat;
+                        owned?.Add(mat);
+                    }
+                    AssignSlot(slot, mat, recapture);
+                }
+            }
+            Paint(binding.Body, "body", profile?["bands"] as JArray);
+            Paint(binding.Doors, "door");
+            Paint(binding.Mask, "mask");
+        }
+
         public static void Apply(
             TrainLiveryBinding binding,
             string lineId,
@@ -595,6 +691,8 @@ namespace Metro.App.Views {
             if (binding == null) return;
             string normCity = StationCityStyles.Normalize(city);
             string normHex = TrainMarkTextureCache.NormalizeHex(lineColourHex);
+            if (binding.City != normCity || binding.LineColour != normHex)
+                ApplyCityPaint(binding, normCity, normHex, materialPool, ownedMaterials, recaptureVisibility);
             binding.LineId = lineId ?? "";
             binding.LineColour = normHex;
             binding.City = normCity;

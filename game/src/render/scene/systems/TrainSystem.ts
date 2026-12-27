@@ -35,7 +35,7 @@ import type { VisitStaffTarget } from '../../stationStaffView.ts'
 import type { TrainDriverRun } from '../../../sim/trainSchedule.ts'
 import { setStaffUniformCity } from '../../staffUniforms.ts'
 import { setStaffWorkTime } from '../../staffWork.ts'
-import type { CityStyle } from '../../../sim/cityStyles.ts'
+import { DEFAULT_CITY_STYLE, type CityStyle } from '../../../sim/cityStyles.ts'
 import type { AudioPoint, StationAudioEventKind } from '../../audioScene.ts'
 import { trainBroadcastPositions, trainDoorPositions, trainTractionEmitters, type TrainAudioEmitter, type TrainAudioGeometry } from '../../trainAudioPoints.ts'
 import {
@@ -315,7 +315,7 @@ export class TrainSystem extends SceneSystem {
     poseTrainDriver(driver, panel, driverSeat, side, progress, driverRun?.phase === 'hold')
   }
 
-  /** Repaint retained badges, including parked trains, without replacing geometry. */
+  /** Repaint retained body panels, badges and screens, including parked trains. */
   repaintPresentation(data:StationData):void {
     this.presentationData=data
     this.setDriverCity(data.cityStyle ?? data.city)
@@ -326,12 +326,14 @@ export class TrainSystem extends SceneSystem {
     const line=data.lines.find(line=>line.id===group.userData.lineId)
     const colour=line?.colour??`#${(group.userData.liveryMaterial as THREE.MeshStandardMaterial).color.getHexString()}`
     const lineId=line?.id??group.userData.lineId??'1'
+    const city = data.cityStyle ?? data.city ?? DEFAULT_CITY_STYLE
+    group.userData.repaintCityPaint?.(city, colour)
     const material=group.userData.chongqingTrainMark as THREE.MeshBasicMaterial|undefined
-    if(material)refreshChongqingTrainMark(material,data.cityStyle,lineId,colour)
-    const mapImage=this.ctx.lineMaps?.image?.(data.cityStyle)??null
+    if(material)refreshChongqingTrainMark(material,city,lineId,colour)
+    const mapImage=this.ctx.lineMaps?.image?.(city)??null
     const dirSign=(group.userData.trainPose as TrainPose|undefined)?.dirSign ?? 1
     const route=resolveTrainScreenRouteFromStation(data,line,dirSign)
-    refreshBlenderTrainScreens(group,data.cityStyle,lineId,colour,mapImage,route)
+    refreshBlenderTrainScreens(group,city,lineId,colour,mapImage,route)
   }
 
   /** Prepare the bounded service fleet during station opening, before playback.
@@ -412,7 +414,7 @@ export class TrainSystem extends SceneSystem {
     const fullPose: TrainPose = {
       ...pose,
       detail: this.ctx.graphicsQuality ?? 'high',
-      cityStyle: pose.cityStyle ?? this.presentationData?.cityStyle,
+      cityStyle: pose.cityStyle ?? this.presentationData?.cityStyle ?? this.presentationData?.city ?? DEFAULT_CITY_STYLE,
     }
     const group = tryBuildBlenderTrain(this.ctx.modelMats, fullPose, id => this.ctx.mats.finish(id)) ?? buildTrain(this.ctx.modelMats, fullPose)
     group.userData.renderFamily = 'train'
@@ -644,6 +646,7 @@ export class TrainSystem extends SceneSystem {
           entry.sig = sig
           const material = entry.group.userData.liveryMaterial as THREE.MeshStandardMaterial
           material.color.setHex(colour)
+          if (!data) entry.group.userData.repaintCityPaint?.(DEFAULT_CITY_STYLE, '#' + material.color.getHexString())
           const accent = entry.group.userData.cabAccentMaterial as THREE.MeshStandardMaterial | undefined
           if (accent) deriveCabAccentColour(colour, accent.color)
           this.trainSlots.set(sig, entry)

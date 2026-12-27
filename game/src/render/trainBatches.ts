@@ -7,7 +7,8 @@ interface DoorBatch { mesh: THREE.InstancedMesh; sources: THREE.Mesh[] }
 
 function usesTextureUv(material: THREE.Material): boolean {
   const m = material as THREE.MeshStandardMaterial
-  return Boolean(m.map || m.alphaMap || m.roughnessMap || m.metalnessMap || m.normalMap || m.emissiveMap)
+  // An initially unpainted stock can acquire a side pattern on a city switch.
+  return Boolean(m.userData.trainCityPaint || m.map || m.alphaMap || m.roughnessMap || m.metalnessMap || m.normalMap || m.emissiveMap)
 }
 
 function staticAttrSignature(geometry: THREE.BufferGeometry, keepUv: boolean): string {

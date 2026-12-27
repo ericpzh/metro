@@ -2,44 +2,77 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { crewDoorTravel } from './driverMotion.ts'
 
-// Local X points towards the nose, Y out of the cab, Z up. The guides stay on
-// the jamb. The pin carrier translates, and only the door straps rotate.
-export function crewHinges(express: boolean, side: number, material: THREE.Material) {
+// X towards the nose, side * Y out of the cab, Z up. The top hinge's
+// slotted carriage drives the door. The lower guides carry the same stroke.
+export function crewHinges(express: boolean, side: number, material: THREE.Material, cover = material) {
   const frame = new THREE.Group()
   frame.name = 'CrewDoorGuides'
-  const stroke = crewDoorTravel(express)
+  const stroke = crewDoorTravel(express), radius = .098, top = 2.29
   const guides: THREE.BufferGeometry[] = [], pins: THREE.BufferGeometry[] = [], straps: THREE.BufferGeometry[] = []
+  const crank: THREE.BufferGeometry[] = []
   const box = (parts: THREE.BufferGeometry[], x: number, y: number, z: number, w: number, d: number, h: number) =>
     parts.push(new THREE.BoxGeometry(w, d, h).translate(x, side * y, z))
-  for (const height of [1.025, 1.515, 2.29]) {
-    // Pick up the existing hinge pads on the short doors and follow D's bow.
-    const reach = express ? (height < 1.1 ? .095 : .134) : .037
-    box(guides, -.044, -stroke / 2, height, .038, stroke + .064, .098)
-    for (const dz of [-.038, .038])
-      box(guides, -.033, -stroke / 2, height + dz, .018, stroke + .064, .017)
-    box(pins, -.018, 0, height, .044, .04, .056)
-    pins.push(new THREE.CylinderGeometry(.015, .015, .126, 16).rotateX(Math.PI / 2).translate(0, 0, height))
-    for (const dz of [-.047, .047]) {
-      straps.push(new THREE.CylinderGeometry(.021, .021, .032, 16).rotateX(Math.PI / 2).translate(0, 0, height + dz))
-      box(straps, .008, reach / 2, height + dz, .02, reach, .025)
+  const axle = (parts: THREE.BufferGeometry[], x: number, y: number, z: number, r: number, length: number) =>
+    parts.push(new THREE.CylinderGeometry(r, r, length, 16).rotateZ(Math.PI / 2).translate(x, side * y, z))
+
+  for (const height of [1.025, 1.515, top]) {
+    const drive = height === top
+    // Housing against the jamb. The two lips leave a 40 mm slot for the shoe.
+    const reach = express ? (height < 1.1 ? .07 : drive ? .095 : .086) : .022
+    const back = drive ? -.103 : -.056, front = -.024
+    const w = front - back, x = (front + back) / 2, y = -stroke / 2
+    const h = drive ? .227 : .096, z = height + h / 2 - .048
+    box(guides, back + .004, y, z, .008, stroke + .04, h - .016)
+    box(guides, x, y, height - .044, w, stroke + .04, .008)
+    box(guides, x, y, height + h - .052, w, stroke + .04, .008)
+    box(guides, x, -stroke - .026, z, w, .012, h)
+    box(guides, x, (reach + .036) / 2, z, w, reach - .004, h)
+    box(guides, front - .004, y, height - .03, .008, stroke + .04, .02)
+    box(guides, front - .004, y, height + h / 2 - .018, .008, stroke + .04, h - .076)
+    for (const dz of [-.034, h - .062]) {
+      for (const end of [-stroke - .01, .01])
+        axle(guides, front, end, height + dz, .0045, .004)
     }
-    box(straps, .023, reach, height, .048, .022, .117)
+    const shoe = drive ? -.094 : -.046
+    box(pins, shoe / 2, 0, height, -shoe, .039, .036)
+    box(pins, shoe + .003, 0, height, .006, .038, .078)
+    pins.push(new THREE.CylinderGeometry(.017, .017, .124, 16).rotateX(Math.PI / 2).translate(0, 0, height))
+    // Rounded knuckles and a single folded shroud around both rotating arms.
+    for (const dz of [-.047, .047])
+      straps.push(new THREE.CylinderGeometry(.021, .021, .032, 16).rotateX(Math.PI / 2).translate(0, 0, height + dz))
+    box(straps, .009, reach / 2 + .009, height, .021, reach - .008, .116)
+    box(straps, .027, reach, height, .04, .022, .118)
   }
-  function part(name: string, shapes: THREE.BufferGeometry[]) {
-    const mesh = new THREE.Mesh(mergeGeometries(shapes), material)
+
+  // The roller moves vertically in the shoe's slot while the shoe travels
+  // horizontally. The lever and its fixed axle fit inside the upper cover.
+  axle(guides, -.069, -stroke / 2, top + .145, .01, .062)
+  for (const dy of [-.014, .014])
+    box(pins, -.076, dy, top + .052, .016, .009, .073)
+  box(pins, -.076, 0, top + .088, .016, .037, .008)
+  box(crank, 0, 0, -radius / 2, .014, .026, radius)
+  axle(crank, 0, 0, 0, .021, .021)
+  axle(crank, 0, 0, -radius, .016, .021)
+  axle(crank, -.016, 0, -radius, .009, .038)
+
+  function part(name: string, shapes: THREE.BufferGeometry[], finish = material) {
+    const mesh = new THREE.Mesh(mergeGeometries(shapes), finish)
     for (const g of shapes) g.dispose()
     mesh.name = name
     mesh.userData.crewPanel = true
     return mesh
   }
   const carrier = part('CrewHingePins', pins)
-  const leaves = part('CrewHingeStraps', straps)
-  frame.add(part('CrewHingeTracks', guides), carrier)
+  const leaves = part('CrewHingeStraps', straps, cover)
+  const lever = part('CrewHingeLever', crank)
+  lever.position.set(-.053, -side * stroke / 2, top + .145)
+  frame.add(part('CrewHingeTracks', guides, cover), carrier, lever)
   carrier.add(leaves)
   function pose(pull: number, swing: number) {
+    lever.rotation.x = side * Math.asin((stroke / 2 - pull) / radius)
     carrier.position.y = -side * pull
     leaves.rotation.z = -side * swing
   }
+  pose(0, 0)
   return { frame, pose }
 }
-

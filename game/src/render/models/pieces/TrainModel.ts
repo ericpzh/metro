@@ -3,6 +3,7 @@ import { buildNanjingTrainMarks } from './NanjingTrainMark.ts'
 
 import * as THREE from 'three'
 import { trainDoorMotion } from '../../trainDoorMotion.ts'
+import { bindTrainCityPaint } from '../../trainCityLivery.ts'
 import { PieceBuilder, slab, registerDoorLeaf, canvasTexture } from '../PieceBuilder.ts'
 import { refreshChongqingTrainMark } from '../../chongqingTrainMark.ts'
 import type { CityStyle } from '../../../sim/cityStyles.ts'
@@ -380,6 +381,10 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
     detail,
   )
   g.userData.doorWarningRig = { extPlus, extMinus }
+  if (pose.cityStyle) {
+    g.userData.repaintCityPaint = bindTrainCityPaint(g, pose.stock, mats)
+    g.userData.repaintCityPaint(pose.cityStyle, pose.colour)
+  }
   // The train keeps its own pose; the caller moves the group.
   g.scale.setScalar(pose.modelScale ?? 1)
   g.position.set(pose.x, pose.y, pose.z)

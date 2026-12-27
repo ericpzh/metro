@@ -14,8 +14,9 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import type { ModelDetail } from './detailPolicy.ts'
-import { EXPRESS_HINGE_INSET } from './driverMotion.ts'
+import { crewHingeInset } from './driverMotion.ts'
 import { crewHinges } from './crewHinges.ts'
+import { bindTrainCityPaint } from './trainCityLivery.ts'
 import type { FinishId } from '../sim/types.ts'
 import type { ModelMaterials } from './models/PieceBuilder.ts'
 import { canvasTexture } from './models/PieceBuilder.ts'
@@ -645,7 +646,7 @@ export function tryBuildBlenderTrain(
     panel.userData.closed = panel.position.clone()
     panel.userData.hinge = bounds.getCenter(new THREE.Vector3())
     panel.userData.hinge.x = bounds.min.x
-    if (express) panel.userData.hinge.y -= (name === 'crew-plus' ? 1 : -1) * EXPRESS_HINGE_INSET
+    panel.userData.hinge.y -= (name === 'crew-plus' ? 1 : -1) * crewHingeInset(express)
     panel.userData.hinge.z = 0
     const hardware = crewHinges(express, name === 'crew-plus' ? 1 : -1, mats.darkSteel)
     hardware.frame.position.copy(panel.userData.hinge).add(panel.position)
@@ -660,6 +661,8 @@ export function tryBuildBlenderTrain(
 
   const { extPlus, extMinus } = attachTrainExteriorDoorLamps(g, mats, ownedMats, pose.stock, pose.cars, detail)
   g.userData.doorWarningRig = { amber: doorWarnAmber, red: doorWarnRed, extPlus, extMinus }
+  g.userData.repaintCityPaint = bindTrainCityPaint(g, pose.stock, mats)
+  g.userData.repaintCityPaint(normalizeCityStyle(pose.cityStyle), pose.colour)
 
   g.scale.setScalar(pose.modelScale ?? 1)
   g.position.set(pose.x, pose.y, pose.z)
