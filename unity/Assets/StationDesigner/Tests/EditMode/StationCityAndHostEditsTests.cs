@@ -449,6 +449,93 @@ namespace Metro.Tests {
         }
 
         [Test]
+        public void TrainLiveryBinderCapturesAndAppliesCityAdaptiveCabinScreens() {
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Assert.IsNotNull(shader, "Expected a standard shader for cabin screen binding.");
+
+            var root = new GameObject("TrainScreenMock");
+            owned.Add(root);
+            var mr = root.AddComponent<MeshRenderer>();
+            var mf = root.AddComponent<MeshFilter>();
+            mf.sharedMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+
+            var routeTpl = new Material(shader) { name = "cabinRouteArtwork" };
+            var tvTpl = new Material(shader) { name = "cabinTvArtwork" };
+            var gwTpl = new Material(shader) { name = "cabinGangwayArtwork" };
+            var mapTpl = new Material(shader) { name = "cabinNetworkMap" };
+            owned.Add(routeTpl);
+            owned.Add(tvTpl);
+            owned.Add(gwTpl);
+            owned.Add(mapTpl);
+            mr.sharedMaterials = new[] { routeTpl, tvTpl, gwTpl, mapTpl };
+
+            var pool = new Dictionary<string, Material>(StringComparer.Ordinal);
+            var created = new List<Material>();
+            try {
+                var binding = TrainLiveryBinder.Capture(root);
+                Assert.AreEqual(1, binding.RouteScreen.Count);
+                Assert.AreEqual(1, binding.TvScreen.Count);
+                Assert.AreEqual(1, binding.GangwayScreen.Count);
+                Assert.AreEqual(1, binding.NetworkMap.Count);
+
+                Assert.IsTrue(TrainMarkTextureCache.IsUprightScreenKey(TrainMarkTextureCache.CabinRouteKey("guangzhou", "3", "#e89e47")));
+                Assert.IsTrue(TrainMarkTextureCache.IsUprightScreenKey(TrainMarkTextureCache.CabinTvKey("guangzhou", "3", "#e89e47")));
+                Assert.IsTrue(TrainMarkTextureCache.IsUprightScreenKey(TrainMarkTextureCache.CabinGangwayKey("guangzhou", "3", "#e89e47")));
+                Assert.IsTrue(TrainMarkTextureCache.IsUprightScreenKey(TrainMarkTextureCache.CabinNetworkMapKey("guangzhou")));
+                Assert.IsFalse(TrainMarkTextureCache.IsUprightScreenKey(TrainMarkTextureCache.CityMarkKey("guangzhou")));
+
+                var routeTex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+                owned.Add(routeTex);
+                TrainMarkTextureCache.SetProviderForTests(
+                    new FakeMarkProvider(TrainMarkTextureCache.CabinRouteKey("guangzhou", "3", "#e89e47"), routeTex));
+
+                TrainLiveryBinder.Apply(binding, "3", "#e89e47", "guangzhou", pool, created, recaptureVisibility: false);
+
+                var mats = mr.sharedMaterials;
+                Assert.AreNotSame(routeTpl, mats[0]);
+                Texture appliedBase = mats[0].HasProperty("_BaseMap") ? mats[0].GetTexture("_BaseMap") : mats[0].mainTexture;
+                Assert.AreSame(routeTex, appliedBase);
+                if (mats[0].HasProperty("_EmissionMap")) {
+                    Assert.AreSame(routeTex, mats[0].GetTexture("_EmissionMap"));
+                }
+                // Pending TV and gangway screens retain their baked GLB template instead of blanking out.
+                Assert.AreSame(tvTpl, mats[1]);
+                Assert.AreSame(gwTpl, mats[2]);
+
+                // Verify live directional station/endpoint/next-station extraction + fallback when empty.
+                var line5 = new StationLineRecord(
+                    "5", "5号线", "Line 5", "#c70541", "L", 6, "third-rail", "full", "up",
+                    "文冲", "滘口",
+                    "{\"upTerminusEn\":\"Wenchong\",\"downTerminusEn\":\"Jiaokou\",\"upNextStation\":\"杨箕\",\"upNextStationEn\":\"Yangji\",\"downNextStation\":\"区庄\",\"downNextStationEn\":\"Ouzhuang\"}");
+                var doc = new StationDocument(
+                    "动物园", "Zoo", "guangzhou", 1, 0, 5, default,
+                    Array.Empty<StationCellRecord>(), Array.Empty<StationModuleRecord>(), new[] { line5 },
+                    0, 0, default(StationSource), "", "{}");
+                var upInfo = TrainScreenRouteInfo.FromDocument(doc, line5, +1);
+                Assert.AreEqual("滘口", upInfo.FromZh);
+                Assert.AreEqual("文冲", upInfo.ToZh);
+                Assert.AreEqual("区庄", upInfo.PrevStationZh);
+                Assert.AreEqual("动物园", upInfo.StationZh);
+                Assert.AreEqual("杨箕", upInfo.NextStationZh);
+                var downInfo = TrainScreenRouteInfo.FromDocument(doc, line5, -1);
+                Assert.AreEqual("文冲", downInfo.FromZh);
+                Assert.AreEqual("滘口", downInfo.ToZh);
+                Assert.AreEqual("杨箕", downInfo.PrevStationZh);
+                Assert.AreEqual("动物园", downInfo.StationZh);
+                Assert.AreEqual("区庄", downInfo.NextStationZh);
+                Assert.AreNotEqual(
+                    TrainMarkTextureCache.CabinRouteKey("guangzhou", "5", "#c70541", upInfo),
+                    TrainMarkTextureCache.CabinRouteKey("guangzhou", "5", "#c70541", downInfo));
+                var emptyInfo = TrainScreenRouteInfo.FromDocument(null, null, +1);
+                Assert.AreEqual("", emptyInfo.Signature());
+            } finally {
+                for (int i = 0; i < created.Count; i++) {
+                    if (created[i] != null) UnityEngine.Object.DestroyImmediate(created[i]);
+                }
+            }
+        }
+
+        [Test]
         public void TrainLiveryBinderRecoloursGltfastLiveryAccentAndMarksAcrossAllFiveStocks() {
             var catalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
             Assert.IsNotNull(catalogue, "Expected promoted TrainCatalogue asset.");

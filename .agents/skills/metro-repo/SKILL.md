@@ -658,6 +658,25 @@ double-sidedness via `_Cull < 0.5` first (falling back to `_CullMode < 0.5`, nev
 solidly and light cleanly from inside the car. Verify with
 `TrainConsistViewTests.TrainInteriorCabinLiningPreservesDoubleSidedCullingAcrossAllStocksAndRendersSolidly`.
 
+For **city-adaptive and station-wired in-train cabin screens** across Train Studio, Web, and Unity,
+keep the shared pure-Canvas painter `game/src/render/trainScreenArt.ts` (`drawTrainRouteScreen`,
+`drawTrainTvScreen`, `drawTrainGangwayScreen`, `drawTrainNetworkMap`, and
+`resolveTrainScreenRouteFromStation`) in sync with Blender's four interior screen material slots
+(`cabinRouteArtwork`, `cabinTvArtwork`, `cabinGangwayArtwork`, `cabinNetworkMap` authored by
+`tools/blender-trains/render-default-screens.mjs` + `upgrade_train_models.py` alongside enlarged
+sidewall PIS TVs, overhead gangway displays, framed vertical city network maps, tempered glass
+seat-end windscreens, and doorway pillar louvers/plinths/cant-rail reveals). On the over-door route
+LCD, always lay out the 3-station strip left-to-right as `[previous | current (highlighted) | next]`
+with the passed grey tail on the left and active line-coloured track + green directional chevrons
+continuing right; in-game (`game/src/render/blenderTrains.ts` + `TrainSystem.ts` + `SceneRenderer.ts`
+and Unity `TrainLiveryBinder.cs` `TrainScreenRouteInfo` + `TrainConsistViews.cs` +
+`game/src/unity-ui/trainMarkProvider.ts`) resolve directional station name, endpoints, and
+previous/next stations from the live station document (falling back cleanly to city/line defaults
+when undefined), while `/studio` (`model/src/trains/viewer.js`) renders city/line defaults. Preserve
+upright screen UVs (`flipY = false` in Three.js, no `FlipVertical` in Unity) and bind textures to
+both albedo and emissive slots. Verify with `node --test game/test/train-screen-art.test.mjs`,
+`node tools/blender-trains/check-walkthrough.mjs`, and Unity `StationCityAndHostEditsTests`.
+
 For station staffing across Web and Unity, use the simulation skill for work posts (with body-clearance
 and floor-support checks via `equipmentIntersectsStaff` / `StationStaffPlanner.StaffBodySpatialIndex`,
 reserving full envelopes for escalators/walkways and multi-box bodies for stairs/canopies/hangers),

@@ -13,9 +13,11 @@ import { buildTrain, deriveCabAccentColour, disposeObject, setDoors, setDoorsSid
 import type { TrainPose } from '../../models.ts'
 import {
   preloadBlenderTrainsForStocks,
+  refreshBlenderTrainScreens,
   subscribeBlenderTrains,
   tryBuildBlenderTrain,
 } from '../../blenderTrains.ts'
+import { resolveTrainScreenRouteFromStation } from '../../trainScreenArt.ts'
 import type { StationData } from '../../../sim/types.ts'
 import { TRAIN_DOOR_TRAVEL, TRAIN_DWELL } from '../../../sim/constants.ts'
 import { trainPreparationFleet } from '../../trainPreparation.ts'
@@ -295,10 +297,14 @@ export class TrainSystem extends SceneSystem {
 
   private repaintBadge(group:THREE.Group,data:StationData):void {
     const line=data.lines.find(line=>line.id===group.userData.lineId)
-    const material=group.userData.chongqingTrainMark as THREE.MeshBasicMaterial|undefined
-    if(!material)return
     const colour=line?.colour??`#${(group.userData.liveryMaterial as THREE.MeshStandardMaterial).color.getHexString()}`
-    refreshChongqingTrainMark(material,data.cityStyle,line?.id??group.userData.lineId??'1',colour)
+    const lineId=line?.id??group.userData.lineId??'1'
+    const material=group.userData.chongqingTrainMark as THREE.MeshBasicMaterial|undefined
+    if(material)refreshChongqingTrainMark(material,data.cityStyle,lineId,colour)
+    const mapImage=this.ctx.lineMaps?.image?.(data.cityStyle)??null
+    const dirSign=(group.userData.trainPose as TrainPose|undefined)?.dirSign ?? 1
+    const route=resolveTrainScreenRouteFromStation(data,line,dirSign)
+    refreshBlenderTrainScreens(group,data.cityStyle,lineId,colour,mapImage,route)
   }
 
   /** Prepare the bounded service fleet during station opening, before playback.
@@ -375,6 +381,8 @@ export class TrainSystem extends SceneSystem {
       batchStaticParts(group, new Set(group.userData.doors as THREE.Object3D[]), false)
     }
     group.userData.doorT = [0, 0]
+    const data = this.ctx.stationData ?? this.presentationData
+    if (data) this.repaintBadge(group, data)
     return group
   }
 

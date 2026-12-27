@@ -37,11 +37,16 @@ function checkCar(part, tier) {
   }
   assert(has('metro-doorway-pockets-grooved'), path);
   assert(has('metro-interior-mounts') && has('metro-gangway-threshold'), path);
+  assert(has('metro-gangway-display-housing') && has('metro-gangway-display-screen'), path);
+  assert(has('metro-network-map-frame') && has('metro-network-map-screen'), path);
+  assert.equal(has('metro-seat-windscreen'), tier !== 'low', path);
+  assert.equal(has('metro-pillar-fittings'), tier !== 'low', path);
   assert.equal(has('metro-light-housings'), tier !== 'low', path);
   const metal = doc.materials.find(m => m.name === 'cabinBrushedMetal').pbrMetallicRoughness;
   assert(metal.metallicFactor >= .7 && metal.roughnessFactor < .4, path + ' cabin stainless');
   for (const [material, image] of [
     ['cabinRouteArtwork', 'MetroPassengerRoute'], ['cabinTvArtwork', 'MetroPassengerSafety'],
+    ['cabinGangwayArtwork', 'MetroPassengerGangway'], ['cabinNetworkMap', 'MetroPassengerNetworkMap'],
     ['cabinFloor', 'MetroVinyl_cabinFloor'], ['cabinAisle', 'MetroVinyl_cabinAisle'],
     ...(cab && tier === 'high' ? [['cabSwitchLegends', 'MetroPanelLegends']] : []),
   ]) {

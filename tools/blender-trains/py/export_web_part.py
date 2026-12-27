@@ -200,6 +200,16 @@ def export_web_tier(blend_path, out_root, tier):
     merged_static = merge_static_by_material(static_objs, root)
     all_final = door_objs + merged_static
 
+    # Web `blenderTrains.ts` paints city- and line-adaptive canvases onto these
+    # cabin screen material slots at runtime, so strip their baked PNG textures
+    # from Web Draco GLBs to avoid duplicating ~800 KB per car body.
+    for mat_name in ("cabinRouteArtwork", "cabinTvArtwork", "cabinGangwayArtwork", "cabinNetworkMap"):
+        mat = bpy.data.materials.get(mat_name)
+        if mat and mat.use_nodes and mat.node_tree:
+            for node in list(mat.node_tree.nodes):
+                if node.type == "TEX_IMAGE":
+                    mat.node_tree.nodes.remove(node)
+
     bpy.context.view_layer.update()
     eval_dg = bpy.context.evaluated_depsgraph_get()
     final_tris = 0

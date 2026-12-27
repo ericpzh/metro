@@ -1301,7 +1301,8 @@ namespace Metro.App.Views {
                 document.City,
                 liveryMaterials,
                 ownedLiveryMaterials,
-                recaptureVisibility: false);
+                recaptureVisibility: false,
+                routeInfo: TrainScreenRouteInfo.FromDocument(document, line, berth.DirectionSign));
             view.LampRig = TrainLampRig.Attach(instance, lampLayout, track.Z < 0);
             view.CabinBoxes = lampLayout.Cabins.ToArray();
             view.CabinsUnderground = track.Z < 0;
@@ -1516,9 +1517,11 @@ namespace Metro.App.Views {
                 string colour = lineById.TryGetValue(c.LineId, out var line) && !string.IsNullOrEmpty(line.Colour)
                     ? line.Colour
                     : StationCityStyles.LineColourFor(c.LineId, document.City);
+                int dirSign = c.Berth != null ? c.Berth.DirectionSign : 1;
                 TrainLiveryBinder.Apply(
                     c.LiveryBinding, c.LineId, colour, document.City,
-                    liveryMaterials, ownedLiveryMaterials, recaptureVisibility: true);
+                    liveryMaterials, ownedLiveryMaterials, recaptureVisibility: true,
+                    routeInfo: TrainScreenRouteInfo.FromDocument(document, line, dirSign));
             }
         }
 
@@ -1805,7 +1808,8 @@ namespace Metro.App.Views {
                 document.City,
                 workingLivery,
                 newLiveryMaterials,
-                recaptureVisibility: false);
+                recaptureVisibility: false,
+                routeInfo: TrainScreenRouteInfo.FromDocument(document, line, berth.DirectionSign));
             view.LampRig = TrainLampRig.Attach(instance, lampLayout, track.Z < 0);
             view.CabinBoxes = lampLayout.Cabins.ToArray();
             view.CabinsUnderground = track.Z < 0;

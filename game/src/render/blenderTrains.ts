@@ -22,10 +22,26 @@ import { pantographElbowDirection } from './models/pieces/TrainPantograph.ts'
 import { deriveCabAccentColour, type TrainPose } from './models/pieces/TrainModel.ts'
 import { refreshChongqingTrainMark } from './chongqingTrainMark.ts'
 import {
+  drawTrainGangwayScreen,
+  drawTrainNetworkMap,
+  drawTrainRouteScreen,
+  drawTrainTvScreen,
+  TRAIN_GANGWAY_SCREEN_H,
+  TRAIN_GANGWAY_SCREEN_W,
+  TRAIN_MAP_SCREEN_H,
+  TRAIN_MAP_SCREEN_W,
+  TRAIN_ROUTE_SCREEN_H,
+  TRAIN_ROUTE_SCREEN_W,
+  TRAIN_TV_SCREEN_H,
+  TRAIN_TV_SCREEN_W,
+  type TrainScreenRouteOverride,
+} from './trainScreenArt.ts'
+import {
   attachTrainExteriorDoorLamps,
   createTrainDoorAmberMaterial,
   createTrainDoorRedMaterial,
 } from './doorWarningLights.ts'
+import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
 import { CABIN_FLOOR_Z, STOCK, type StockClass } from '../sim/stock.ts'
 
 const TRAINS_BASE_URL = './trains/'
@@ -263,6 +279,64 @@ export function releaseOtherBlenderTrainTiers(keep: ModelDetail): void {
  * cockpit materials (MFD screens, analog gauge, hazard placard, console white, seat)
  * are kept directly from the cached GLB template.
  */
+interface BlenderCabinScreens {
+  route: THREE.MeshBasicMaterial
+  tv: THREE.MeshBasicMaterial
+  gangway: THREE.MeshBasicMaterial
+  networkMap: THREE.MeshBasicMaterial
+}
+
+function createBlenderScreenMaterial(name: string, width: number, height: number): THREE.MeshBasicMaterial {
+  const map = canvasTexture(width, height, () => {})
+  // Blender cabin screen UVs are authored upright (v=1 at physical top), so glTF exports
+  // v_gltf=0 at physical top; keep flipY=false so canvas row 0 lands at the screen top.
+  map.flipY = false
+  return new THREE.MeshBasicMaterial({ name, map })
+}
+
+/** Repaint a Blender consist's city-adaptive cabin screens in place when city/line/colour/station route changes. */
+export function refreshBlenderTrainScreens(
+  group: THREE.Group,
+  city?: CityStyle,
+  lineId?: string,
+  colour?: string,
+  lineMapImage?: CanvasImageSource | null,
+  route?: TrainScreenRouteOverride,
+): void {
+  const screens = group.userData.cabinScreens as BlenderCabinScreens | undefined
+  if (!screens) return
+  const normCity = normalizeCityStyle(city)
+  const normLine = (lineId ?? (group.userData.lineId as string | undefined) ?? '1').trim() || '1'
+  const normColour = (colour ?? '').trim().toLowerCase()
+  const hasMap = lineMapImage ? '1' : '0'
+  const routeKey = route
+    ? [
+        route.fromZh ?? '', route.fromEn ?? '',
+        route.toZh ?? '', route.toEn ?? '',
+        route.prevStationZh ?? '', route.prevStationEn ?? '',
+        route.stationZh ?? '', route.stationEn ?? '',
+        route.nextStationZh ?? '', route.nextStationEn ?? '',
+      ].join('\u001f')
+    : ''
+  const key = `${normCity}|${normLine}|${normColour}|${hasMap}|${routeKey}`
+  if (group.userData.cabinScreenKey === key) return
+  group.userData.cabinScreenKey = key
+
+  const opts = { city: normCity, lineId: normLine, colour: normColour || undefined, lineMapImage, ...route }
+  const paint = (mat: THREE.MeshBasicMaterial, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) => {
+    const canvas = mat.map?.image as HTMLCanvasElement | undefined
+    const ctx = canvas?.getContext('2d')
+    if (!ctx || !canvas || !mat.map) return
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    draw(ctx, canvas.width, canvas.height)
+    mat.map.needsUpdate = true
+  }
+  paint(screens.route, (g, w, h) => drawTrainRouteScreen(g, w, h, opts))
+  paint(screens.tv, (g, w, h) => drawTrainTvScreen(g, w, h, opts))
+  paint(screens.gangway, (g, w, h) => drawTrainGangwayScreen(g, w, h, opts))
+  paint(screens.networkMap, (g, w, h) => drawTrainNetworkMap(g, w, h, opts))
+}
+
 function resolveWebMaterial(
   srcMat: THREE.Material,
   mats: ModelMaterials,
@@ -272,6 +346,7 @@ function resolveWebMaterial(
   badge: THREE.MeshBasicMaterial,
   doorWarnAmber: THREE.MeshStandardMaterial,
   doorWarnRed: THREE.MeshStandardMaterial,
+  screens: BlenderCabinScreens,
   cabAccent?: THREE.MeshStandardMaterial,
 ): THREE.Material {
   const name = srcMat.name
@@ -297,8 +372,10 @@ function resolveWebMaterial(
     case 'cabinLining': return refit.lining
     case 'cabinLight': return refit.light
     case 'cabinBrushedMetal': return refit.brushed
-    case 'cabinRouteArtwork': return refit.route
-    case 'cabinTvArtwork': return refit.tv
+    case 'cabinRouteArtwork': return screens.route
+    case 'cabinTvArtwork': return screens.tv
+    case 'cabinGangwayArtwork': return screens.gangway
+    case 'cabinNetworkMap': return screens.networkMap
     default: return srcMat
   }
 }
@@ -447,9 +524,19 @@ export function tryBuildBlenderTrain(mats: ModelMaterials, pose: TrainPose): THR
   g.userData.ownedMats.push(badge)
   refreshChongqingTrainMark(badge, pose.cityStyle, pose.lineId ?? '1', pose.colour)
 
+  const cabinScreens: BlenderCabinScreens = {
+    route: createBlenderScreenMaterial('cabinRouteArtwork', TRAIN_ROUTE_SCREEN_W, TRAIN_ROUTE_SCREEN_H),
+    tv: createBlenderScreenMaterial('cabinTvArtwork', TRAIN_TV_SCREEN_W, TRAIN_TV_SCREEN_H),
+    gangway: createBlenderScreenMaterial('cabinGangwayArtwork', TRAIN_GANGWAY_SCREEN_W, TRAIN_GANGWAY_SCREEN_H),
+    networkMap: createBlenderScreenMaterial('cabinNetworkMap', TRAIN_MAP_SCREEN_W, TRAIN_MAP_SCREEN_H),
+  }
+  g.userData.cabinScreens = cabinScreens
+  g.userData.ownedMats.push(cabinScreens.route, cabinScreens.tv, cabinScreens.gangway, cabinScreens.networkMap)
+  refreshBlenderTrainScreens(g, pose.cityStyle, pose.lineId ?? '1', pose.colour)
+
   const refit = trainCabinRefitFor(mats)
   const resolveMat = (src: THREE.Material) =>
-    resolveWebMaterial(src, mats, refit, blue, floor, badge, doorWarnAmber, doorWarnRed, cabAccent)
+    resolveWebMaterial(src, mats, refit, blue, floor, badge, doorWarnAmber, doorWarnRed, cabinScreens, cabAccent)
 
   const doors: THREE.Object3D[] = []
   g.userData.doors = doors

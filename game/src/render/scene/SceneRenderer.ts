@@ -652,13 +652,14 @@ export class SceneRenderer {
       const current=this.ctx.stationData
       if(this.ctx.disposed||!current||normalizeCityStyle(current.cityStyle)!==city||!art.ready(city))return
       const keep=new Set(current.modules.filter(m=>m.type!=='linemap').map(m=>m.id))
-      const tvmUpdated = this.plates.repaintTvmScreens()
+      this.plates.repaintTvmScreens()
+      this.trains.repaintPresentation(current)
       if (keep.size < current.modules.length) {
         this.modules.buildModules(current,new Set(),true,keep)
         this.ctx.levelKey='';this.level.applyLevel();this.sectionSys.applyClip()
         this.modules.refreshSelection();this.ghostSys.clearModulePreview()
       }
-      if (keep.size < current.modules.length || tvmUpdated) this.requestRender()
+      this.requestRender()
     })
   }
 

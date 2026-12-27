@@ -423,57 +423,85 @@ def ensure_pbr_mat(name, base_color, roughness=0.45, metallic=0.0, emission=None
 STATIONS = ("River Park","Central","Museum","East Gate","University","Depot")
 
 
+def _load_or_pack_screen_image(name, png_path, fallback_builder):
+    """Load pre-rendered city-adaptive PNG (from render-default-screens.mjs) and pack into .blend."""
+    old = bpy.data.images.get(name)
+    if old is not None:
+        bpy.data.images.remove(old)
+    if png_path and os.path.isfile(png_path):
+        img = bpy.data.images.load(png_path, check_existing=False)
+        img.name = name
+        img.pack()
+        return img
+    return fallback_builder()
+
+
 def build_passenger_displays():
-    # Use installed Chinese type when available. Packed pixel data travels with
-    # the .blend, so neither Train Studio nor Unity needs the authoring font.
+    # Prefer the exact Guangzhou Metro PNGs rendered by tools/blender-trains/render-default-screens.mjs
+    # from game/src/render/trainScreenArt.ts so Blender, Train Studio, Web, and Unity share one source.
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+    screens_dir = os.path.join(repo_root, ".preview", "blender-trains", "screens")
+
     fonts = ("C:/Windows/Fonts/msyh.ttc","/System/Library/Fonts/PingFang.ttc",
              "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
     font = next((blf.load(f) for f in fonts if os.path.isfile(f)),0)
     cyan, white, amber = (.15,.89,.86,1),(.96,.99,1,1),(1,.75,.19,1)
     navy, dim = (.018,.076,.145,1),(.47,.62,.73,1)
-    w,h = 1536,224
-    img = _new_canvas(w,h,navy)
-    _fill_rect(img,w,h,0,0,340,h,(.018,.185,.285,1))
-    _fill_rect(img,w,h,0,h-8,340,h,cyan)
-    labels = [(32,156,29,"下一站   NEXT" if font else "NEXT STATION",cyan),
-              (29,44 if font else 79,44,"Central",white)]
-    if font:
-        labels.append((29,92,53,"中央站",white))
-    _fill_rect(img,w,h,442,117,623,125,dim)
-    _fill_rect(img,w,h,623,117,1432,125,cyan)
-    for i,title in enumerate(STATIONS):
-        x = 446+i*197
-        color = (dim,amber)[i] if i<2 else white
-        _draw_circle(img,w,h,x,121,23 if i==1 else 15,color)
-        _draw_circle(img,w,h,x,121,15 if i==1 else 8,navy)
-        if i==1:
-            _draw_circle(img,w,h,x,121,9,amber)
-        if i<5:
-            for dy in (-10,10):
-                _draw_line(img,w,h,x+91,121+dy,x+103,121,navy,5)
-        def center(text,size,y):
-            blf.size(font,size)
-            labels.append((x-blf.dimensions(font,text)[0]/2,y,size,text,color))
+
+    def fallback_route():
+        w,h = 1536,224
+        img = _new_canvas(w,h,navy)
+        _fill_rect(img,w,h,0,0,340,h,(.018,.185,.285,1))
+        _fill_rect(img,w,h,0,h-8,340,h,cyan)
+        labels = [(32,156,29,"下一站   NEXT" if font else "NEXT STATION",cyan),
+                  (29,44 if font else 79,44,"Gangding",white)]
         if font:
-            center(("滨江公园","中央站","博物馆","东门","大学城","车辆段")[i],31,158)
-        center(title,27,61)
-    route = _create_packed_image("MetroPassengerRoute",w,h,_lettering(img,w,h,labels,font=font))
-    w,h = 512,320
-    img = _new_canvas(w,h,navy)
-    _fill_rect(img,w,h,0,0,w,12,amber)
-    for s in (-1,1):
-        x = 256+s*53
-        _stroke_rect(img,w,h,x-47,154,x+47,294,white,6)
-        _fill_rect(img,w,h,x-28,220,x+28,278,cyan)
-        for dy in (-15,15):
-            _draw_line(img,w,h,256+s*176,224+dy,256+s*152,224,amber,6)
-        _draw_line(img,w,h,256+s*208,224,256+s*157,224,amber,6)
-    labels = [(70,43 if font else 80,35,"Keep clear of doors",white)]
-    if font:
-        labels.append((112,89,47,"请勿倚靠车门",amber))
-    tv = _create_packed_image("MetroPassengerSafety",w,h,_lettering(img,w,h,labels,font=font))
-    for name, image in (("cabinRouteArtwork",route),("cabinTvArtwork",tv)):
-        ensure_pbr_mat(name,white,.34,emission_strength=.54,image=image)
+            labels.append((29,92,53,"岗顶",white))
+        return _create_packed_image("MetroPassengerRoute",w,h,_lettering(img,w,h,labels,font=font))
+
+    def fallback_tv():
+        w,h = 640,384
+        img = _new_canvas(w,h,navy)
+        _fill_rect(img,w,h,0,0,w,56,(.07,.77,.92,1))
+        labels = [(40,14,24,"Guangzhou Metro" if not font else "广州地铁",white)]
+        return _create_packed_image("MetroPassengerSafety",w,h,_lettering(img,w,h,labels,font=font))
+
+    def fallback_gangway():
+        w,h = 1024,200
+        img = _new_canvas(w,h,(.04,.05,.07,1))
+        labels = [(280,92,46,"下一站：彩虹桥" if font else "Next station: Caihongqiao",amber)]
+        return _create_packed_image("MetroPassengerGangway",w,h,_lettering(img,w,h,labels,font=font))
+
+    route = _load_or_pack_screen_image(
+        "MetroPassengerRoute",
+        os.path.join(screens_dir, "MetroPassengerRoute.png"),
+        fallback_route,
+    )
+    tv = _load_or_pack_screen_image(
+        "MetroPassengerSafety",
+        os.path.join(screens_dir, "MetroPassengerSafety.png"),
+        fallback_tv,
+    )
+    gangway = _load_or_pack_screen_image(
+        "MetroPassengerGangway",
+        os.path.join(screens_dir, "MetroPassengerGangway.png"),
+        fallback_gangway,
+    )
+    def fallback_map():
+        w,h = 448,560
+        img = _new_canvas(w,h,(.96,.97,.98,1))
+        _fill_rect(img,w,h,0,h-64,w,h,(.90,.92,.94,1))
+        labels = [(68,h-44,24,"广州地铁线网示意图" if font else "Metro Network Map",(.1,.12,.15,1))]
+        return _create_packed_image("MetroPassengerNetworkMap",w,h,_lettering(img,w,h,labels,font=font))
+    netmap = _load_or_pack_screen_image(
+        "MetroPassengerNetworkMap",
+        os.path.join(screens_dir, "MetroPassengerNetworkMap.png"),
+        fallback_map,
+    )
+    ensure_pbr_mat("cabinRouteArtwork", white, .34, emission_strength=.52, image=route)
+    ensure_pbr_mat("cabinTvArtwork", white, .34, emission_strength=.55, image=tv)
+    ensure_pbr_mat("cabinGangwayArtwork", white, .22, emission_strength=.72, image=gangway)
+    ensure_pbr_mat("cabinNetworkMap", white, .46, emission_strength=.12, image=netmap)
 
 
 def build_floor_finishes():
@@ -2174,12 +2202,351 @@ def fit_roof_cassette(stock,objects):
     bpy.context.view_layer.update()
 
 
-def upgrade_interior(stock, mats):
+def _replace_world_mesh(obj, bm, recalc_normals=True):
+    """Replace obj's mesh geometry from a world-space bmesh without changing its object name or transform."""
+    if obj.data.users > 1:
+        obj.data = obj.data.copy()
+    bm.transform(obj.matrix_world.inverted())
+    if recalc_normals:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    set_smooth_by_angle(obj.data)
+
+
+def _doorway_centres(stock, kind, lamp):
+    sign = -1.0 if lamp == "tail" else 1.0
+    return [(sign * cx, dw) for cx, dw, _ in canonical_doorways(stock, kind)]
+
+
+def _upgrade_sidewall_tvs(stock, kind, lamp, objects, mats):
+    """Enlarge and sculpt sidewall PIS LCD TVs in place so they match real metro 19-22 inch monitors."""
+    profile = sample_bodyside_profile(stock)
+    half_w_stock = STOCK_SPECS[stock]["width"] * 0.5
+    doorways = _doorway_centres(stock, kind, lamp)
+
+    # Collect window-seal X spans per side so TVs center cleanly between doorway & window seal.
+    win_spans = {-1: [], 1: []}
+    for o in objects:
+        if "window-seal" in o.name or o.name.startswith("d-car-window.") or o.name == "d-car-window":
+            lo, hi = world_bounds([o])
+            if abs((lo[1] + hi[1]) * 0.5) < 0.8:
+                continue
+            s = 1 if (lo[1] + hi[1]) > 0 else -1
+            win_spans[s].append((lo[0], hi[0]))
+
+    housings = [o for o in objects if o.name.split(".")[0] == "cabin-tv-housing"]
+    bezels = [o for o in objects if o.name.split(".")[0] == "cabin-tv-bezel"]
+    screens = [o for o in objects if o.name.split(".")[0] == "cabin-tv-screen"]
+
+    def center_of(o):
+        lo, hi = world_bounds([o])
+        return Vector(((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, (lo[2] + hi[2]) * 0.5))
+
+    def nearest_obj(cands, target):
+        best, best_d = None, 1e9
+        for c in cands:
+            d = (center_of(c) - target).length
+            if d < best_d:
+                best, best_d = c, d
+        return best if best_d < 0.35 else None
+
+    for scr in screens:
+        sc = center_of(scr)
+        side = 1 if sc.y > 0 else -1
+        h_obj = nearest_obj(housings, sc)
+        b_obj = nearest_obj(bezels, sc)
+
+        # Find nearest doorway on this side to compute exact canonical pillar span (100% idempotent).
+        dw_near = min(doorways, key=lambda d: abs(d[0] - sc.x)) if doorways else None
+        cx = sc.x
+        if stock == "D":
+            # Type D windows end at Z=2.35; mount enlarged 16:9 monitor cleanly at Z=2.455 on solid surround.
+            tv_w, tv_h, cz = 0.340, 0.208, 2.455
+            if dw_near is not None:
+                sgn = 1.0 if sc.x >= dw_near[0] else -1.0
+                cx = dw_near[0] + sgn * (dw_near[1] * 0.5 + 0.25)
+            wall_y = profile(cz) - 0.055
+        else:
+            cz = 2.355
+            wall_y = half_w_stock - 0.058
+            if dw_near is not None:
+                sgn = 1.0 if sc.x >= dw_near[0] else -1.0
+                door_edge = dw_near[0] + sgn * (dw_near[1] * 0.5 + 0.052)
+                # Find nearest window edge in the `sgn` direction from `door_edge`.
+                win_edge = None
+                best_gap = 1e9
+                for w0, w1 in win_spans[side]:
+                    we = w0 if sgn > 0 else w1
+                    gap = (we - door_edge) * sgn
+                    if 0.20 < gap < best_gap:
+                        best_gap = gap
+                        win_edge = we
+                if win_edge is not None:
+                    avail = abs(win_edge - door_edge) - 0.024
+                    cx = (door_edge + win_edge) * 0.5
+                    if avail >= 0.52:
+                        tv_w, tv_h = 0.480, 0.296
+                    else:
+                        tv_w = max(0.320, min(0.364, avail))
+                        tv_h = round(tv_w * 0.648, 4)
+                else:
+                    tv_w, tv_h = 0.360, 0.234
+            else:
+                tv_w, tv_h = 0.360, 0.234
+
+        # Outer chamfered white/off-white molded housing (standing 20 mm proud of sidewall)
+        if h_obj is not None:
+            bm_h = bmesh.new()
+            add_box_to_bm(bm_h, (cx, side * (wall_y - 0.010), cz), (tv_w, 0.020, tv_h), 0, bevel=0.006)
+            _replace_world_mesh(h_obj, bm_h)
+
+        # Recessed slim dark inner screen bezel
+        bez_w, bez_h = tv_w - 0.026, tv_h - 0.024
+        if b_obj is not None:
+            bm_b = bmesh.new()
+            add_box_to_bm(bm_b, (cx, side * (wall_y - 0.019), cz), (bez_w, 0.008, bez_h), 0, bevel=0.0015)
+            _replace_world_mesh(b_obj, bm_b)
+
+        # Single-sided aisle-facing upright screen quad (1.5 mm proud of bezel)
+        scr_w, scr_h = bez_w - 0.014, bez_h - 0.014
+        bm_s = bmesh.new()
+        uv_layer = bm_s.loops.layers.uv.new("UVMap")
+        sy_face = side * (wall_y - 0.0245)
+        x_left = cx - side * (scr_w * 0.5)
+        x_right = cx + side * (scr_w * 0.5)
+        z_bot = cz - scr_h * 0.5
+        z_top = cz + scr_h * 0.5
+        v_bl = bm_s.verts.new((x_left, sy_face, z_bot))
+        v_br = bm_s.verts.new((x_right, sy_face, z_bot))
+        v_tr = bm_s.verts.new((x_right, sy_face, z_top))
+        v_tl = bm_s.verts.new((x_left, sy_face, z_top))
+        f = bm_s.faces.new((v_bl, v_br, v_tr, v_tl))
+        f.material_index = 0
+        for loop, uv_co in zip(f.loops, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))):
+            loop[uv_layer].uv = uv_co
+        _replace_world_mesh(scr, bm_s, recalc_normals=False)
+
+
+def _add_cabin_architectural_details(stock, kind, lamp, objects, ends, mats, col):
+    """Add reference-photo cabin features:
+      - Clear tempered glass seat-end windscreens + brushed stainless clamps
+      - Framed city-adaptive Metro Network Map posters on wide bay/end pillars
+      - Lower pillar air-return louver grilles, stainless kick plinths, recessed grab-handle coves
+      - Continuous horizontal dark cant-rail shadow reveal at Z=2.625 m
+    """
+    profile = sample_bodyside_profile(stock)
+    half_w_stock = STOCK_SPECS[stock]["width"] * 0.5
+    doorways = _doorway_centres(stock, kind, lamp)
+
+    # 1. Tempered glass seat-end windscreens + stainless clamp brackets (High & Balanced)
+    glass_bm = bmesh.new()
+    clamp_bm = bmesh.new()
+    for obj in objects:
+        if obj.name.split(".")[0] != "seat-end-panel":
+            continue
+        lo, hi = map(Vector, world_bounds([obj]))
+        x = (lo.x + hi.x) * 0.5
+        side = 1 if (lo.y + hi.y) > 0 else -1
+        outer = max(abs(lo.y), abs(hi.y))
+        inner = min(abs(lo.y), abs(hi.y))
+        # Curved tempered glass profile sitting cleanly between seat-end-panel and seat-end-handrail
+        # (verified clear of the handrail tube and the red armrest trim).
+        y_wall = outer - 0.022
+        y_mid = inner + 0.24
+        y_front = inner + 0.095
+        pts_yz = [
+            (y_wall, 1.655),
+            (y_wall, 2.020),
+            (y_mid + 0.14, 1.930),
+            (y_mid, 1.785),
+            (y_front, 1.565),
+            (y_front + 0.02, 1.385),
+            (y_mid, 1.485),
+        ]
+        t_half = 0.0035
+        front_vs = [glass_bm.verts.new((x - t_half, side * py, pz)) for py, pz in pts_yz]
+        back_vs = [glass_bm.verts.new((x + t_half, side * py, pz)) for py, pz in pts_yz]
+        glass_bm.faces.new(front_vs).material_index = 0
+        glass_bm.faces.new(list(reversed(back_vs))).material_index = 0
+        n_pts = len(pts_yz)
+        for i in range(n_pts):
+            j = (i + 1) % n_pts
+            glass_bm.faces.new((front_vs[i], front_vs[j], back_vs[j], back_vs[i])).material_index = 0
+
+        # Vertical stainless U-channel clamp against sidewall + 2 handrail glass clamps
+        add_box_to_bm(clamp_bm, (x, side * (y_wall + 0.006), 1.838), (0.022, 0.024, 0.355), 1, bevel=0.002)
+        for cy, cz in ((y_mid + 0.07, 1.865), (y_front + 0.04, 1.620)):
+            add_box_to_bm(clamp_bm, (x, side * cy, cz), (0.030, 0.034, 0.026), 1, bevel=0.003)
+
+    if glass_bm.verts:
+        # Merge glass + clamps into one clean multi-material mesh (glass=0, cabinBrushedMetal=1)
+        for f in clamp_bm.faces:
+            vs = [glass_bm.verts.new(v.co) for v in f.verts]
+            nf = glass_bm.faces.new(vs)
+            nf.material_index = 1
+        clamp_bm.free()
+        create_mesh_object(
+            "metro-seat-windscreen",
+            glass_bm,
+            [mats["glass"], mats["cabinBrushedMetal"]],
+            col,
+            lod_min="balanced",
+        )
+    else:
+        glass_bm.free()
+        clamp_bm.free()
+
+    # 2. Framed vertical City Metro Network Map posters (`cabinNetworkMap`)
+    map_mat = bpy.data.materials.get("cabinNetworkMap")
+    if map_mat is not None:
+        win_spans = {-1: [], 1: []}
+        rail_xs = {-1: [], 1: []}
+        tv_xs = {-1: [], 1: []}
+        for o in objects:
+            base = o.name.split(".")[0]
+            if "window-seal" in o.name:
+                lo, hi = world_bounds([o])
+                if abs((lo[1] + hi[1]) * 0.5) > 0.8:
+                    win_spans[1 if (lo[1] + hi[1]) > 0 else -1].append((lo[0], hi[0]))
+            elif base == "seat-end-handrail":
+                lo, hi = world_bounds([o])
+                rail_xs[1 if (lo[1] + hi[1]) > 0 else -1].append((lo[0] + hi[0]) * 0.5)
+            elif base == "cabin-tv-screen":
+                lo, hi = world_bounds([o])
+                tv_xs[1 if (lo[1] + hi[1]) > 0 else -1].append((lo[0] + hi[0]) * 0.5)
+
+        map_placements = []  # (cx, side, map_w, map_h, cz)
+        # (a) Inter-door wide bay pillars opposite the TV (B/C/L have 370-440 mm between handrail and window!)
+        if stock in ("B", "C", "L"):
+            for side in (-1, 1):
+                for w0, w1 in win_spans[side]:
+                    for edge_x, dir_out in ((w0, -1.0), (w1, 1.0)):
+                        # Skip side that already carries a TV
+                        if any(abs(tx - (edge_x + dir_out * 0.35)) < 0.55 for tx in tv_xs[side]):
+                            continue
+                        # Find nearest seat-end-handrail outward from this window edge
+                        cand_rails = [rx for rx in rail_xs[side] if 0.25 < (rx - edge_x) * dir_out < 0.65]
+                        if not cand_rails:
+                            continue
+                        rx = min(cand_rails, key=lambda r: abs(r - edge_x))
+                        gap = abs(rx - edge_x)
+                        if gap >= 0.33:
+                            cx = (edge_x + rx) * 0.5
+                            mw = min(0.320, gap - 0.055)
+                            mh = round(mw * 1.25, 4)
+                            map_placements.append((cx, side, mw, mh, 2.22))
+
+        # (b) Wide solid gangway-end sidewalls (gives Type A/D/B/C/L prominent network maps at car ends!)
+        for end in ends:
+            s_end = math.copysign(1.0, end)
+            end_x = end - s_end * 0.92
+            for side in (-1, 1):
+                # Ensure no window overlaps this gangway-end wall position
+                if any(w0 - 0.22 <= end_x <= w1 + 0.22 for w0, w1 in win_spans[side]):
+                    continue
+                # Ensure no doorway overlaps
+                if any(abs(dx - end_x) < dw * 0.5 + 0.25 for dx, dw in doorways):
+                    continue
+                map_placements.append((end_x, side, 0.360, 0.450, 2.22))
+
+        if map_placements:
+            bm_frame = bmesh.new()
+            bm_poster = bmesh.new()
+            uv_p = bm_poster.loops.layers.uv.new("UVMap")
+            for cx, side, mw, mh, cz in map_placements:
+                wall_y = (profile(cz) - 0.058) if stock == "D" else (half_w_stock - 0.058)
+                # Sleek brushed-aluminum outer frame (12 mm proud of wall)
+                add_box_to_bm(bm_frame, (cx, side * (wall_y - 0.006), cz), (mw + 0.022, 0.012, mh + 0.022), 0, bevel=0.002)
+                # Upright aisle-facing poster quad (1.5 mm proud of frame face)
+                py_face = side * (wall_y - 0.0135)
+                xl = cx - side * (mw * 0.5)
+                xr = cx + side * (mw * 0.5)
+                zb = cz - mh * 0.5
+                zt = cz + mh * 0.5
+                v_bl = bm_poster.verts.new((xl, py_face, zb))
+                v_br = bm_poster.verts.new((xr, py_face, zb))
+                v_tr = bm_poster.verts.new((xr, py_face, zt))
+                v_tl = bm_poster.verts.new((xl, py_face, zt))
+                f = bm_poster.faces.new((v_bl, v_br, v_tr, v_tl))
+                f.material_index = 0
+                for loop, uv_co in zip(f.loops, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))):
+                    loop[uv_p].uv = uv_co
+            create_mesh_object("metro-network-map-frame", bm_frame, [mats["cabinBrushedMetal"]], col)
+            create_mesh_object("metro-network-map-screen", bm_poster, [map_mat], col, recalc_normals=False)
+
+    # 3. Pillar architectural details: stainless floor kick plinths, lower ventilation louver grilles,
+    #    and continuous upper cant-rail shadow reveal groove at Z=2.625 m.
+    pillar_bm = bmesh.new()
+    # Materials: 0=cabinBrushedMetal, 1=darkSteel, 2=trainDark
+    rail_all = {-1: [], 1: []}
+    for o in objects:
+        if o.name.split(".")[0] == "seat-end-panel":
+            lo, hi = world_bounds([o])
+            rail_all[1 if (lo[1] + hi[1]) > 0 else -1].append((lo[0], hi[0]))
+
+    for dx, dw in doorways:
+        for side in (-1, 1):
+            for sgn in (-1.0, 1.0):
+                px = dx + sgn * (dw * 0.5 + 0.125)
+                # Keep clear of seat-end-panels
+                if any(r0 - 0.06 <= px <= r1 + 0.06 for r0, r1 in rail_all[side]):
+                    px = dx + sgn * (dw * 0.5 + 0.095)
+                wall_y_bot = (profile(0.85) - 0.056) if stock == "D" else (half_w_stock - 0.058)
+                # Brushed stainless floor kick plinth (z = 0.62..0.71)
+                add_box_to_bm(pillar_bm, (px, side * (wall_y_bot - 0.005), 0.665), (0.145, 0.010, 0.090), 0, bevel=0.0015)
+                # Lower air-return ventilation louver grille (z = 0.77..0.95)
+                add_box_to_bm(pillar_bm, (px, side * (wall_y_bot - 0.004), 0.860), (0.130, 0.008, 0.165), 0, bevel=0.0015)
+                for slot_i in range(5):
+                    sz = 0.805 + slot_i * 0.027
+                    add_box_to_bm(pillar_bm, (px, side * (wall_y_bot - 0.009), sz), (0.104, 0.004, 0.010), 1)
+
+    # Continuous horizontal cant-rail dark shadow-gap reveal at Z = 2.625 m along passenger cabin
+    cabin_lo_x = min(ends) + 0.12 if ends else -8.0
+    cabin_hi_x = max(ends) - 0.12 if len(ends) >= 2 else (
+        max((dx + dw * 0.5 + 0.65 for dx, dw in doorways), default=8.0)
+        if (ends and ends[0] < 0)
+        else -min((dx - dw * 0.5 - 0.65 for dx, dw in doorways), default=-8.0)
+    )
+    if len(ends) == 1:
+        # Cab car: span from gangway end to driver cab partition
+        part_objs = [o for o in objects if "driver-cab-partition" in o.name]
+        if part_objs:
+            plo, phi = world_bounds(part_objs)
+            part_x = plo[0] if ends[0] < 0 else phi[0]
+            cabin_lo_x = min(ends[0] + 0.10, part_x - 0.06)
+            cabin_hi_x = max(ends[0] - 0.10, part_x + 0.06)
+            if ends[0] < 0:
+                cabin_lo_x, cabin_hi_x = ends[0] + 0.10, plo[0] - 0.02
+            else:
+                cabin_lo_x, cabin_hi_x = phi[0] + 0.02, ends[0] - 0.10
+    span_len = cabin_hi_x - cabin_lo_x
+    if span_len > 2.0:
+        cx_span = (cabin_lo_x + cabin_hi_x) * 0.5
+        wall_y_top = (profile(2.625) - 0.064) if stock == "D" else (half_w_stock - 0.060)
+        for side in (-1, 1):
+            add_box_to_bm(pillar_bm, (cx_span, side * wall_y_top, 2.625), (span_len, 0.012, 0.016), 2)
+
+    if pillar_bm.verts:
+        create_mesh_object(
+            "metro-pillar-fittings",
+            pillar_bm,
+            [mats["cabinBrushedMetal"], mats["darkSteel"], mats["trainDark"]],
+            col,
+            lod_min="balanced",
+        )
+    else:
+        pillar_bm.free()
+
+
+def upgrade_interior(stock, kind, lamp, mats):
     objects = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     hardware = [mats[k] for k in ("cabinBrushedMetal","darkSteel","doorSatin","rubber")]
     col = ensure_collection("PassengerInterior")
     bm = bmesh.new()
     fit_roof_cassette(stock,objects)
+    _upgrade_sidewall_tvs(stock, kind, lamp, objects, mats)
+    bpy.context.view_layer.update()
     grips = bmesh.new()
     light_mounts = bmesh.new()
     ends = []
@@ -2207,7 +2574,7 @@ def upgrade_interior(stock, mats):
                     p.x -= math.copysign(.03,p.x)
                     vertex.co = inv @ p
             obj.data.update()
-        if not name.startswith(("cabin-","seat-end-","hanging-strap","overhead-handrail")):
+        if not name.startswith(("cabin-","seat-end-","hanging-strap","overhead-handrail","d-driver-cab-monitor-screen")):
             continue
         lo, hi = map(Vector,world_bounds([obj]))
         x,y,z = (lo+hi)*.5
@@ -2266,7 +2633,7 @@ def upgrade_interior(stock, mats):
         elif name == "cabin-rail-hanger":
             add_cylinder_to_bm(bm,(x-.034,y,lo.z),(x+.034,y,lo.z),.034,2,16)
             add_box_to_bm(bm,(x,y,hi.z),(.086,.07,.019),2,bevel=.003)
-        elif name in ("cabin-route-display-screen","cabin-tv-screen"):
+        elif name in ("cabin-route-display-screen","d-driver-cab-monitor-screen"):
             # Source artwork was top-down. Map each face upright from the aisle.
             uv = obj.data.uv_layers.active.data
             for loop in obj.data.loops:
@@ -2286,13 +2653,69 @@ def upgrade_interior(stock, mats):
     else:
         light_mounts.free()
     threshold = bmesh.new()
+    gw_housing = bmesh.new()
+    gw_screen = bmesh.new()
+    gw_uv = gw_screen.loops.layers.uv.new("UVMap")
+    gw_mats = [mats["trainBody"], mats["trainDark"]]
+    gw_screen_mat = bpy.data.materials.get("cabinGangwayArtwork")
+    tilt = math.radians(12.0)
+    cos_t, sin_t = math.cos(tilt), math.sin(tilt)
     for end in ends:
         s = math.copysign(1,end)
         add_box_to_bm(threshold,(end-s*.093,0,.583),(.18,1.425,.065),1)
         add_box_to_bm(threshold,(end-s*.095,0,.617),(.189,1.435,.016),2,bevel=.003)
         for offset in (.024,.042,.06,.132,.15,.168):
             add_box_to_bm(threshold,(end-s*offset,0,.625),(.005,1.418,.002),1)
+        # Overhead inter-car gangway LED/LCD display mounted cleanly above the 2.76 m
+        # portal frame and below the 2.94 m ceiling soffit, tilted 12 deg toward passengers.
+        inboard_x = end - s * 0.08
+        cx_h = inboard_x - s * 0.044
+        cz = 2.852
+        add_box_to_bm(
+            gw_housing,
+            (cx_h, 0.0, cz),
+            (0.056, 0.94, 0.172),
+            0,
+            rot_euler=(0.0, -s * tilt, 0.0),
+            bevel=0.004,
+        )
+        add_box_to_bm(
+            gw_housing,
+            (cx_h - s * 0.028, 0.0, cz - 0.004),
+            (0.016, 0.88, 0.160),
+            1,
+            rot_euler=(0.0, -s * tilt, 0.0),
+        )
+        # Single-sided upright aisle-facing screen quad (0.84 m x 0.150 m)
+        half_w = 0.42
+        half_h = 0.075
+        face_x = cx_h - s * 0.038
+        face_z = cz - 0.004
+        # Top tilts slightly further inward (-s) so normal faces inward and slightly downward
+        top_x = face_x - s * half_h * sin_t
+        bot_x = face_x + s * half_h * sin_t
+        top_z = face_z + half_h * cos_t
+        bot_z = face_z - half_h * cos_t
+        y_left = s * half_w
+        y_right = -s * half_w
+        v_bl = gw_screen.verts.new((bot_x, y_left, bot_z))
+        v_br = gw_screen.verts.new((bot_x, y_right, bot_z))
+        v_tr = gw_screen.verts.new((top_x, y_right, top_z))
+        v_tl = gw_screen.verts.new((top_x, y_left, top_z))
+        f = gw_screen.faces.new((v_bl, v_br, v_tr, v_tl))
+        f.material_index = 0
+        for loop, uv_co in zip(f.loops, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))):
+            loop[gw_uv].uv = uv_co
     create_mesh_object("metro-gangway-threshold",threshold,hardware,col)
+    if gw_housing.verts:
+        create_mesh_object("metro-gangway-display-housing",gw_housing,gw_mats,col)
+    else:
+        gw_housing.free()
+    if gw_screen.verts and gw_screen_mat is not None:
+        create_mesh_object("metro-gangway-display-screen",gw_screen,[gw_screen_mat],col,recalc_normals=False)
+    else:
+        gw_screen.free()
+    _add_cabin_architectural_details(stock, kind, lamp, objects, ends, mats, col)
 
 
 def form_gangway(stock):
@@ -2444,7 +2867,7 @@ def main():
     build_passenger_displays()
     build_floor_finishes()
 
-    upgrade_interior(stock_cls,mats)
+    upgrade_interior(stock_cls, kind, lamp, mats)
     door_res = upgrade_passenger_doors(stock_cls, mats)
     crew_res = {"crew_doors": 0}
     cab_res = {"driver_cab": False}

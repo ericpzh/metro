@@ -2042,7 +2042,8 @@ namespace Metro.App.Views {
                         document.City,
                         consistLiveryPool,
                         ownedMaterials,
-                        recaptureVisibility: false);
+                        recaptureVisibility: false,
+                        routeInfo: TrainScreenRouteInfo.FromDocument(document, line, berth.DirectionSign));
                     if (!trainMarkListenerAttached) {
                         TrainMarkTextureCache.TextureUpdated += RefreshExplodedTrainMarks;
                         trainMarkListenerAttached = true;
@@ -2588,9 +2589,11 @@ namespace Metro.App.Views {
                 string colour = lineById.TryGetValue(v.LineId, out var line) && !string.IsNullOrEmpty(line.Colour)
                     ? line.Colour
                     : StationCityStyles.LineColourFor(v.LineId, document.City);
+                int dirSign = v.Berth != null ? v.Berth.DirectionSign : 1;
                 TrainLiveryBinder.Apply(
                     v.LiveryBinding, v.LineId, colour, document.City,
-                    consistLiveryPool, ownedMaterials, recaptureVisibility: false);
+                    consistLiveryPool, ownedMaterials, recaptureVisibility: false,
+                    routeInfo: TrainScreenRouteInfo.FromDocument(document, line, dirSign));
             }
         }
 

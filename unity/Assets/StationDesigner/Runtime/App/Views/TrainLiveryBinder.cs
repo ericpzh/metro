@@ -27,6 +27,10 @@ namespace Metro.App.Views {
         public readonly List<Slot> CityMark = new List<Slot>();
         public readonly List<Slot> ChongqingMark = new List<Slot>();
         public readonly List<Slot> NanjingMark = new List<Slot>();
+        public readonly List<Slot> RouteScreen = new List<Slot>();
+        public readonly List<Slot> TvScreen = new List<Slot>();
+        public readonly List<Slot> GangwayScreen = new List<Slot>();
+        public readonly List<Slot> NetworkMap = new List<Slot>();
         public readonly List<Slot> DoorWarnAmber = new List<Slot>();
         public readonly List<Slot> DoorWarnRed = new List<Slot>();
     }
@@ -157,12 +161,84 @@ namespace Metro.App.Views {
         }
     }
 
+    /// <summary>
+    /// Live directional station/endpoint metadata passed to in-train LCD painters.
+    /// Empty fields tell the painter to fall back cleanly to its city/line defaults.
+    /// </summary>
+    public struct TrainScreenRouteInfo {
+        public string FromZh;
+        public string FromEn;
+        public string ToZh;
+        public string ToEn;
+        public string PrevStationZh;
+        public string PrevStationEn;
+        public string StationZh;
+        public string StationEn;
+        public string NextStationZh;
+        public string NextStationEn;
+
+        public string Signature() {
+            if (string.IsNullOrEmpty(FromZh) && string.IsNullOrEmpty(ToZh) &&
+                string.IsNullOrEmpty(PrevStationZh) && string.IsNullOrEmpty(StationZh) &&
+                string.IsNullOrEmpty(NextStationZh)) {
+                return "";
+            }
+            return (FromZh ?? "") + "\u001f" + (FromEn ?? "") + "\u001f" +
+                   (ToZh ?? "") + "\u001f" + (ToEn ?? "") + "\u001f" +
+                   (PrevStationZh ?? "") + "\u001f" + (PrevStationEn ?? "") + "\u001f" +
+                   (StationZh ?? "") + "\u001f" + (StationEn ?? "") + "\u001f" +
+                   (NextStationZh ?? "") + "\u001f" + (NextStationEn ?? "");
+        }
+
+        static string TrimOrEmpty(string value) => string.IsNullOrWhiteSpace(value) ? "" : value.Trim();
+
+        static string ReadJsonString(JObject obj, string key) {
+            if (obj == null) return "";
+            var tok = obj[key];
+            return tok != null && tok.Type == JTokenType.String ? TrimOrEmpty(tok.Value<string>()) : "";
+        }
+
+        public static TrainScreenRouteInfo FromDocument(StationDocument document, StationLineRecord line, int directionSign) {
+            bool up = directionSign >= 0;
+            JObject raw = null;
+            if (line != null && !string.IsNullOrEmpty(line.RawJson)) {
+                try { raw = JObject.Parse(line.RawJson); } catch { raw = null; }
+            }
+            string upTermZh = TrimOrEmpty(line?.UpTerminus);
+            string downTermZh = TrimOrEmpty(line?.DownTerminus);
+            string upTermEn = ReadJsonString(raw, "upTerminusEn");
+            string downTermEn = ReadJsonString(raw, "downTerminusEn");
+            string upNextZh = ReadJsonString(raw, "upNextStation");
+            string upNextEn = ReadJsonString(raw, "upNextStationEn");
+            string downNextZh = ReadJsonString(raw, "downNextStation");
+            string downNextEn = ReadJsonString(raw, "downNextStationEn");
+            string fromZh = up ? downTermZh : upTermZh;
+            string toZh = up ? upTermZh : downTermZh;
+            string prevZh = up ? downNextZh : upNextZh;
+            string stationZh = TrimOrEmpty(document?.Name);
+            string nextZh = up ? upNextZh : downNextZh;
+            return new TrainScreenRouteInfo {
+                FromZh = fromZh,
+                FromEn = fromZh.Length > 0 ? (up ? downTermEn : upTermEn) : "",
+                ToZh = toZh,
+                ToEn = toZh.Length > 0 ? (up ? upTermEn : downTermEn) : "",
+                PrevStationZh = prevZh,
+                PrevStationEn = prevZh.Length > 0 ? (up ? downNextEn : upNextEn) : "",
+                StationZh = stationZh,
+                StationEn = stationZh.Length > 0 ? TrimOrEmpty(document?.NameEn) : "",
+                NextStationZh = nextZh,
+                NextStationEn = nextZh.Length > 0 ? (up ? upNextEn : downNextEn) : "",
+            };
+        }
+    }
+
     public struct TrainMarkRequestItem {
         public string Key;
-        public string Kind; // "city" | "chongqing" | "nanjing"
+        public string Kind; // "city" | "chongqing" | "nanjing" | "cabinRoute" | "cabinTv" | "cabinGangway" | "cabinNetworkMap"
         public string City;
         public string LineId;
         public string Colour;
+        public TrainScreenRouteInfo Route;
     }
 
     /// <summary>Optional test/headless provider for <see cref="TrainMarkTextureCache"/>.</summary>
@@ -225,6 +301,35 @@ namespace Metro.App.Views {
         public static string ChongqingMarkKey(string lineId, string hexColour) =>
             "cq:" + (lineId ?? "") + ":" + NormalizeHex(hexColour);
         public static string NanjingMarkKey() => "nj";
+        public static string CabinRouteKey(string city, string lineId, string hexColour, TrainScreenRouteInfo route = default) =>
+            "route:" + StationCityStyles.Normalize(city) + ":" + (lineId ?? "") + ":" + NormalizeHex(hexColour) + RouteKeySuffix(route);
+        public static string CabinTvKey(string city, string lineId, string hexColour, TrainScreenRouteInfo route = default) =>
+            "tv:" + StationCityStyles.Normalize(city) + ":" + (lineId ?? "") + ":" + NormalizeHex(hexColour) + RouteKeySuffix(route);
+        public static string CabinGangwayKey(string city, string lineId, string hexColour, TrainScreenRouteInfo route = default) =>
+            "gw:" + StationCityStyles.Normalize(city) + ":" + (lineId ?? "") + ":" + NormalizeHex(hexColour) + RouteKeySuffix(route);
+        public static string CabinNetworkMapKey(string city) =>
+            "map:" + StationCityStyles.Normalize(city);
+
+        static string RouteKeySuffix(TrainScreenRouteInfo route) {
+            string sig = route.Signature();
+            if (string.IsNullOrEmpty(sig)) return "";
+            // Stable FNV-1a 32-bit hex digest keeps bridge keys short & deterministic.
+            unchecked {
+                uint hash = 2166136261u;
+                for (int i = 0; i < sig.Length; i++) {
+                    hash ^= sig[i];
+                    hash *= 16777619u;
+                }
+                return ":" + hash.ToString("x8");
+            }
+        }
+
+        public static bool IsUprightScreenKey(string key) =>
+            !string.IsNullOrEmpty(key) && (
+                key.StartsWith("route:", StringComparison.Ordinal) ||
+                key.StartsWith("tv:", StringComparison.Ordinal) ||
+                key.StartsWith("gw:", StringComparison.Ordinal) ||
+                key.StartsWith("map:", StringComparison.Ordinal));
 
         public static string NormalizeHex(string hex) {
             if (string.IsNullOrWhiteSpace(hex)) return StationCityStyles.DefaultLineColour;
@@ -259,6 +364,16 @@ namespace Metro.App.Views {
             };
             if (!string.IsNullOrEmpty(item.LineId)) markObj["lineId"] = item.LineId;
             if (!string.IsNullOrEmpty(item.Colour)) markObj["colour"] = NormalizeHex(item.Colour);
+            if (!string.IsNullOrEmpty(item.Route.FromZh)) markObj["fromZh"] = item.Route.FromZh;
+            if (!string.IsNullOrEmpty(item.Route.FromEn)) markObj["fromEn"] = item.Route.FromEn;
+            if (!string.IsNullOrEmpty(item.Route.ToZh)) markObj["toZh"] = item.Route.ToZh;
+            if (!string.IsNullOrEmpty(item.Route.ToEn)) markObj["toEn"] = item.Route.ToEn;
+            if (!string.IsNullOrEmpty(item.Route.PrevStationZh)) markObj["prevStationZh"] = item.Route.PrevStationZh;
+            if (!string.IsNullOrEmpty(item.Route.PrevStationEn)) markObj["prevStationEn"] = item.Route.PrevStationEn;
+            if (!string.IsNullOrEmpty(item.Route.StationZh)) markObj["stationZh"] = item.Route.StationZh;
+            if (!string.IsNullOrEmpty(item.Route.StationEn)) markObj["stationEn"] = item.Route.StationEn;
+            if (!string.IsNullOrEmpty(item.Route.NextStationZh)) markObj["nextStationZh"] = item.Route.NextStationZh;
+            if (!string.IsNullOrEmpty(item.Route.NextStationEn)) markObj["nextStationEn"] = item.Route.NextStationEn;
             var env = new JObject {
                 ["schemaVersion"] = 2,
                 ["kind"] = "trainMarkRequest",
@@ -314,12 +429,12 @@ namespace Metro.App.Views {
                                 hideFlags = HideFlags.HideAndDontSave,
                             };
                             if (ImageConversion.LoadImage(tex, png, markNonReadable: false)) {
-                                // Three.js GLTFExporter pre-flips CanvasTexture PNGs while keeping Three.js
-                                // v=1-top mesh UVs, and glTFast imports those mesh UVs as v_unity = 1 - v_gltf
-                                // (so mesh top samples v_unity = 0 and mesh bottom samples v_unity = 1).
-                                // Runtime canvas PNGs decoded by LoadImage have PNG row 0 at v_unity = 1, so
-                                // flip vertically once at decode time to match the imported glTFast mark UVs.
-                                FlipVertical(tex);
+                                // Legacy cab mark meshes kept Three.js v=1-top UVs (so glTFast samples
+                                // v_unity=0 at physical top) and require a vertical flip on decode.
+                                // Blender cabin screens (route:/tv:/gw:) author upright Blender UVs
+                                // (v_blender=1 at physical top -> v_gltf=0 -> v_unity=1), matching
+                                // LoadImage's top-at-v=1 convention directly with no vertical flip.
+                                if (!IsUprightScreenKey(key)) FlipVertical(tex);
                                 if (Textures.TryGetValue(key, out var oldTex) && oldTex != null && oldTex != clearTexture) {
                                     UnityEngine.Object.DestroyImmediate(oldTex);
                                 }
@@ -378,9 +493,13 @@ namespace Metro.App.Views {
         static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
         static readonly int MainTexId = Shader.PropertyToID("_MainTex");
         static readonly int GltfBaseTextureId = Shader.PropertyToID("baseColorTexture");
+        static readonly int EmissionMapId = Shader.PropertyToID("_EmissionMap");
+        static readonly int GltfEmissiveTextureId = Shader.PropertyToID("emissiveTexture");
         static readonly int BaseMapStId = Shader.PropertyToID("_BaseMap_ST");
         static readonly int MainTexStId = Shader.PropertyToID("_MainTex_ST");
         static readonly int GltfBaseTextureStId = Shader.PropertyToID("baseColorTexture_ST");
+        static readonly int EmissionMapStId = Shader.PropertyToID("_EmissionMap_ST");
+        static readonly int GltfEmissiveTextureStId = Shader.PropertyToID("emissiveTexture_ST");
         static readonly Vector4 IdentityTexSt = new Vector4(1f, 1f, 0f, 0f);
         static readonly Dictionary<string, Texture2D> BakedCityMarks = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
 
@@ -431,6 +550,14 @@ namespace Metro.App.Views {
                         binding.ChongqingMark.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
                     } else if (string.Equals(name, "nanjingTrainMark", StringComparison.Ordinal)) {
                         binding.NanjingMark.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                    } else if (string.Equals(name, "cabinRouteArtwork", StringComparison.Ordinal)) {
+                        binding.RouteScreen.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                    } else if (string.Equals(name, "cabinTvArtwork", StringComparison.Ordinal)) {
+                        binding.TvScreen.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                    } else if (string.Equals(name, "cabinGangwayArtwork", StringComparison.Ordinal)) {
+                        binding.GangwayScreen.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                    } else if (string.Equals(name, "cabinNetworkMap", StringComparison.Ordinal)) {
+                        binding.NetworkMap.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
                     } else if (string.Equals(name, "cabButtonAmber", StringComparison.Ordinal)) {
                         if (mat.HasProperty("_EmissionColor")) mat.EnableKeyword("_EMISSION");
                         binding.DoorWarnAmber.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
@@ -450,7 +577,8 @@ namespace Metro.App.Views {
             string city,
             Dictionary<string, Material> materialPool,
             List<Material> ownedMaterials,
-            bool recaptureVisibility) {
+            bool recaptureVisibility,
+            TrainScreenRouteInfo routeInfo = default) {
             if (binding == null) return;
             string normCity = StationCityStyles.Normalize(city);
             string normHex = TrainMarkTextureCache.NormalizeHex(lineColourHex);
@@ -565,6 +693,94 @@ namespace Metro.App.Views {
                 ApplyMarkSlots(binding.NanjingMark, "njMark|" + normCity + "|" + njTex.GetEntityId(),
                     "nanjingTrainMark:" + normCity, njTex, materialPool, ownedMaterials, recaptureVisibility);
             }
+
+            // 5. City- and line-adaptive passenger cabin screens (over-door route LCD, sidewall TV, gangway LED, network map).
+            ApplyCabinScreenSlots(
+                binding.RouteScreen,
+                TrainMarkTextureCache.CabinRouteKey(normCity, binding.LineId, normHex, routeInfo),
+                "cabinRoute",
+                normCity,
+                binding.LineId,
+                normHex,
+                routeInfo,
+                "cabinRouteArtwork:" + normCity + ":" + binding.LineId,
+                materialPool,
+                ownedMaterials,
+                recaptureVisibility);
+            ApplyCabinScreenSlots(
+                binding.TvScreen,
+                TrainMarkTextureCache.CabinTvKey(normCity, binding.LineId, normHex, routeInfo),
+                "cabinTv",
+                normCity,
+                binding.LineId,
+                normHex,
+                routeInfo,
+                "cabinTvArtwork:" + normCity + ":" + binding.LineId,
+                materialPool,
+                ownedMaterials,
+                recaptureVisibility);
+            ApplyCabinScreenSlots(
+                binding.GangwayScreen,
+                TrainMarkTextureCache.CabinGangwayKey(normCity, binding.LineId, normHex, routeInfo),
+                "cabinGangway",
+                normCity,
+                binding.LineId,
+                normHex,
+                routeInfo,
+                "cabinGangwayArtwork:" + normCity + ":" + binding.LineId,
+                materialPool,
+                ownedMaterials,
+                recaptureVisibility);
+            ApplyCabinScreenSlots(
+                binding.NetworkMap,
+                TrainMarkTextureCache.CabinNetworkMapKey(normCity),
+                "cabinNetworkMap",
+                normCity,
+                binding.LineId,
+                normHex,
+                default,
+                "cabinNetworkMap:" + normCity,
+                materialPool,
+                ownedMaterials,
+                recaptureVisibility);
+        }
+
+        static void ApplyCabinScreenSlots(
+            List<TrainLiveryBinding.Slot> slots,
+            string cacheKey,
+            string kind,
+            string normCity,
+            string lineId,
+            string normHex,
+            TrainScreenRouteInfo routeInfo,
+            string matName,
+            Dictionary<string, Material> materialPool,
+            List<Material> ownedMaterials,
+            bool recaptureVisibility) {
+            if (slots == null || slots.Count == 0) return;
+            Texture2D tex = null;
+            if (!TrainMarkTextureCache.TryGet(cacheKey, out tex)) {
+                if (TrainMarkTextureCache.RequestIfMissing(new TrainMarkRequestItem {
+                    Key = cacheKey,
+                    Kind = kind,
+                    City = normCity,
+                    LineId = lineId,
+                    Colour = normHex,
+                    Route = routeInfo,
+                })) {
+                    TrainMarkTextureCache.TryGet(cacheKey, out tex);
+                }
+            }
+            // Keep baked Guangzhou texture on slot.Template until the live city/line canvas arrives.
+            ApplyMarkSlots(
+                slots,
+                cacheKey + "|" + (tex != null ? tex.GetEntityId() : 0),
+                matName,
+                tex,
+                materialPool,
+                ownedMaterials,
+                recaptureVisibility,
+                bindEmissive: true);
         }
 
         static void ApplyMarkSlots(
@@ -574,7 +790,8 @@ namespace Metro.App.Views {
             Texture2D tex,
             Dictionary<string, Material> materialPool,
             List<Material> ownedMaterials,
-            bool recaptureVisibility) {
+            bool recaptureVisibility,
+            bool bindEmissive = false) {
             for (int i = 0; i < slots.Count; i++) {
                 var slot = slots[i];
                 if (slot.Renderer == null || slot.Template == null) continue;
@@ -591,13 +808,20 @@ namespace Metro.App.Views {
                     if (mat.HasProperty(GltfBaseTextureId)) mat.SetTexture(GltfBaseTextureId, tex);
                     if (mat.HasProperty(BaseMapId)) mat.SetTexture(BaseMapId, tex);
                     if (mat.HasProperty(MainTexId)) mat.SetTexture(MainTexId, tex);
-                    // Keep identity texture transform on cloned mark materials (vertical orientation
-                    // for glTFast's v_unity = 1 - v_gltf UVs is applied at PNG decode time).
+                    if (bindEmissive) {
+                        if (mat.HasProperty(GltfEmissiveTextureId)) mat.SetTexture(GltfEmissiveTextureId, tex);
+                        if (mat.HasProperty(EmissionMapId)) mat.SetTexture(EmissionMapId, tex);
+                    }
+                    // Keep identity texture transform on cloned mark/screen materials.
                     mat.mainTextureScale = Vector2.one;
                     mat.mainTextureOffset = Vector2.zero;
                     if (mat.HasProperty(GltfBaseTextureStId)) mat.SetVector(GltfBaseTextureStId, IdentityTexSt);
                     if (mat.HasProperty(BaseMapStId)) mat.SetVector(BaseMapStId, IdentityTexSt);
                     if (mat.HasProperty(MainTexStId)) mat.SetVector(MainTexStId, IdentityTexSt);
+                    if (bindEmissive) {
+                        if (mat.HasProperty(GltfEmissiveTextureStId)) mat.SetVector(GltfEmissiveTextureStId, IdentityTexSt);
+                        if (mat.HasProperty(EmissionMapStId)) mat.SetVector(EmissionMapStId, IdentityTexSt);
+                    }
                     materialPool[poolKey] = mat;
                     ownedMaterials?.Add(mat);
                 }

@@ -8,15 +8,39 @@ import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
 import { drawCityTrainAtlas } from '../render/cityBranding.ts'
 import { drawNanjingLogo } from '../render/nanjingBranding.ts'
 import { drawChongqingTrainBadge } from '../render/chongqingBranding.ts'
+import {
+  drawTrainGangwayScreen,
+  drawTrainNetworkMap,
+  drawTrainRouteScreen,
+  drawTrainTvScreen,
+  TRAIN_GANGWAY_SCREEN_H,
+  TRAIN_GANGWAY_SCREEN_W,
+  TRAIN_MAP_SCREEN_H,
+  TRAIN_MAP_SCREEN_W,
+  TRAIN_ROUTE_SCREEN_H,
+  TRAIN_ROUTE_SCREEN_W,
+  TRAIN_TV_SCREEN_H,
+  TRAIN_TV_SCREEN_W,
+} from '../render/trainScreenArt.ts'
 import { SIGN_FACE_CHUNK_CHARS } from './signFaceProvider.ts'
 import { stationBridge } from './stationBridge.ts'
 
 export interface TrainMarkRequestItem {
   key: string
-  kind: 'city' | 'chongqing' | 'nanjing'
+  kind: 'city' | 'chongqing' | 'nanjing' | 'cabinRoute' | 'cabinTv' | 'cabinGangway' | 'cabinNetworkMap'
   city: string
   lineId?: string
   colour?: string
+  fromZh?: string
+  fromEn?: string
+  toZh?: string
+  toEn?: string
+  prevStationZh?: string
+  prevStationEn?: string
+  stationZh?: string
+  stationEn?: string
+  nextStationZh?: string
+  nextStationEn?: string
 }
 
 export interface TrainMarkRequestEnvelope {
@@ -66,6 +90,18 @@ export function paintTrainMarkCanvas(item: TrainMarkRequestItem): { width: numbe
   } else if (item.kind === 'nanjing') {
     canvas.width = 256
     canvas.height = 256
+  } else if (item.kind === 'cabinRoute') {
+    canvas.width = TRAIN_ROUTE_SCREEN_W
+    canvas.height = TRAIN_ROUTE_SCREEN_H
+  } else if (item.kind === 'cabinTv') {
+    canvas.width = TRAIN_TV_SCREEN_W
+    canvas.height = TRAIN_TV_SCREEN_H
+  } else if (item.kind === 'cabinGangway') {
+    canvas.width = TRAIN_GANGWAY_SCREEN_W
+    canvas.height = TRAIN_GANGWAY_SCREEN_H
+  } else if (item.kind === 'cabinNetworkMap') {
+    canvas.width = TRAIN_MAP_SCREEN_W
+    canvas.height = TRAIN_MAP_SCREEN_H
   } else {
     canvas.width = 384
     canvas.height = 150
@@ -82,6 +118,56 @@ export function paintTrainMarkCanvas(item: TrainMarkRequestItem): { width: numbe
     if (city === 'nanjing') {
       drawNanjingLogo(g, canvas.width / 2, canvas.height / 2, canvas.height - 12)
     }
+  } else if (item.kind === 'cabinRoute') {
+    drawTrainRouteScreen(g, canvas.width, canvas.height, {
+      city,
+      lineId: item.lineId,
+      colour: item.colour,
+      fromZh: item.fromZh,
+      fromEn: item.fromEn,
+      toZh: item.toZh,
+      toEn: item.toEn,
+      prevStationZh: item.prevStationZh,
+      prevStationEn: item.prevStationEn,
+      stationZh: item.stationZh,
+      stationEn: item.stationEn,
+      nextStationZh: item.nextStationZh,
+      nextStationEn: item.nextStationEn,
+    })
+  } else if (item.kind === 'cabinTv') {
+    drawTrainTvScreen(g, canvas.width, canvas.height, {
+      city,
+      lineId: item.lineId,
+      colour: item.colour,
+      fromZh: item.fromZh,
+      fromEn: item.fromEn,
+      toZh: item.toZh,
+      toEn: item.toEn,
+      prevStationZh: item.prevStationZh,
+      prevStationEn: item.prevStationEn,
+      stationZh: item.stationZh,
+      stationEn: item.stationEn,
+      nextStationZh: item.nextStationZh,
+      nextStationEn: item.nextStationEn,
+    })
+  } else if (item.kind === 'cabinGangway') {
+    drawTrainGangwayScreen(g, canvas.width, canvas.height, {
+      city,
+      lineId: item.lineId,
+      colour: item.colour,
+      fromZh: item.fromZh,
+      fromEn: item.fromEn,
+      toZh: item.toZh,
+      toEn: item.toEn,
+      prevStationZh: item.prevStationZh,
+      prevStationEn: item.prevStationEn,
+      stationZh: item.stationZh,
+      stationEn: item.stationEn,
+      nextStationZh: item.nextStationZh,
+      nextStationEn: item.nextStationEn,
+    })
+  } else if (item.kind === 'cabinNetworkMap') {
+    drawTrainNetworkMap(g, canvas.width, canvas.height, { city, lineId: item.lineId, colour: item.colour })
   } else {
     drawCityTrainAtlas(g, canvas.width, canvas.height, city)
   }
