@@ -32,6 +32,7 @@ import {
   initStudioChrome,
   localeCompare,
   localizeCity,
+  markStudioLocaleReady,
   msg,
   setMsg,
   setMsgAttr,
@@ -135,6 +136,7 @@ function applyPeopleLocale() {
   setMsgAttr('[data-step="motion"][data-dir="1"]', 'title', 'people_next_motion');
 }
 applyPeopleLocale();
+markStudioLocaleReady();
 
 const $ = s => document.querySelector(s);
 const view = $('#view');

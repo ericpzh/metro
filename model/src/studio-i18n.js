@@ -79,6 +79,12 @@ export function setMsgAttr(selector, attr, key, vars) {
   if (el) el.setAttribute(attr, msg(key, vars));
 }
 
+export function markStudioLocaleReady() {
+  if (typeof document !== 'undefined') {
+    delete document.documentElement.dataset.i18nPending;
+  }
+}
+
 export function initStudioChrome(pageKey) {
   document.documentElement.lang = IS_EN ? 'en' : 'zh-CN';
 

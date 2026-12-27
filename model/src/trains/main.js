@@ -1,6 +1,6 @@
 import { TrainViewport, buildThreeCarAssemblyItems } from './viewer.js';
 import { createWorkbenchController } from './workbench.js';
-import { initStudioChrome, localizeCity, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
+import { initStudioChrome, localizeCity, markStudioLocaleReady, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
 import { CITY_STYLE_IDS, cityLineColourPresets } from '../../../game/src/sim/cityStyles.ts';
 
 function localizeClipName(name) {
@@ -128,6 +128,7 @@ function applyTrainsLocale() {
   setMsg('#workbench-panel .board-sub', 'trains_wb_sub_hosted');
 }
 applyTrainsLocale();
+markStudioLocaleReady();
 
 const DEFAULT_LIVERY = { A: '#edcf3b', B: '#00679e', C: '#01824a', D: '#364c9c', L: '#c70541', SHARED: '#00679e' };
 

@@ -5,7 +5,7 @@ import { sanitizeMix, spatialMix } from './spatial.js';
 import { setupMusic } from './music.js';
 import { setupStationSounds } from './stationSounds.js';
 import { SPEEDS, TACTICS, sanitizeTactics, defaultTactics, ambientPolicy, trainPass } from './ambient.js';
-import { initStudioChrome, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
+import { initStudioChrome, markStudioLocaleReady, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
 
 const PASS_PHASE_KEYS = {
   'Held at platform': 'sounds_phase_held',
@@ -118,6 +118,7 @@ function applySoundsLocale() {
   if (footer) footer.innerHTML = msg('sounds_footer_html');
 }
 applySoundsLocale();
+markStudioLocaleReady();
 
 const $ = id => document.getElementById(id);
 const audio = new SoundEngine();

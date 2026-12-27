@@ -1,41 +1,43 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f4f3ed">
-  <title>Sound studio · Station Designer</title>
+  <title>音效工坊 · 车站设计师</title>
+  <style>html[data-i18n-pending] body{visibility:hidden}</style>
+  <script>(()=>{if(/(?:^|\/)en(?:\/|$)/.test(location.pathname)||new URLSearchParams(location.search).get('lang')==='en'){document.documentElement.lang='en';document.documentElement.dataset.i18nPending='1';}})();</script>
   <link rel="icon" type="image/png" sizes="64x64" href="/src/assets/brand/favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/src/assets/brand/apple-touch-icon.png">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <a class="brand" href="./anime-people.html">▦ STATION DESIGNER</a>
+      <a class="brand" href="./">▦ 车站设计师</a>
       <nav>
-        <a href="./anime-people.html">People</a>
-        <a href="./trains.html">Trains</a>
-        <a class="active" href="./sounds.html">Sound studio</a>
+        <a href="./">人物</a>
+        <a href="./trains.html">列车</a>
+        <a class="active" href="./sounds.html">音效工坊</a>
       </nav>
     </div>
     <div class="topbar-right">
-      <button id="settings-toggle" type="button" class="meta-btn" aria-expanded="true" aria-controls="settings">Mixer</button>
+      <button id="settings-toggle" type="button" class="meta-btn" aria-expanded="true" aria-controls="settings">音量设置</button>
     </div>
   </header>
 
   <main>
     <div class="intro">
       <div>
-        <p class="eyebrow">THE SOUND OF A STATION</p>
-        <h1>Sound Studio</h1>
-        <p>Audition interaction cues, explore a camera-aware soundscape, and preview background music candidates.</p>
+        <p class="eyebrow">车站的声音</p>
+        <h1>音效工坊</h1>
+        <p>试听各种操作提示音，感受随视角变化的环境声，还可以试听背景音乐候选曲目。</p>
       </div>
       <div class="transport">
         <div class="transport-actions">
-          <button class="primary" id="enable">▶ Enable audio</button>
-          <button id="stop">■ Stop all</button>
+          <button class="primary" id="enable">开启音频</button>
+          <button id="stop">全部停止</button>
         </div>
-        <p id="status" role="status">Audio is off. Start when you’re ready.</p>
+        <p id="status" role="status">还没开启声音，准备好后点“开启音频”。</p>
       </div>
     </div>
 
@@ -44,64 +46,64 @@
         <section id="interactions" class="panel">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">01 / INTERACTIONS</p>
-              <h2>Small actions, clear feedback.</h2>
+              <p class="eyebrow">01 / 交互音效</p>
+              <h2>轻巧操作，清晰反馈。</h2>
             </div>
-            <span class="tag">6 selected sounds</span>
+            <span class="tag">6 组精选音效</span>
           </div>
-          <p class="muted">Your selected set, tuned for gentler feedback. Tap each action or play the full sequence.</p>
+          <p class="muted">这些都是调得更柔和的提示音。点单个试听，或播放整套建造流程。</p>
           <div id="effects" class="effects"></div>
           <div class="build-strip">
             <span id="block-icon">▧</span>
             <div>
-              <strong id="last-action">Your next building block</strong>
-              <p id="last-detail">Audition a placement, pick, move, or selection.</p>
+              <strong id="last-action">你的下一步建造操作</strong>
+              <p id="last-detail">点一下听听放置、拾取、移动或选中的声音。</p>
             </div>
-            <button id="sequence">▶ Building sequence</button>
+            <button id="sequence">播放整套建造流程</button>
           </div>
         </section>
 
         <section id="ambience-section" class="panel scene-panel">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">02 / AMBIENCE</p>
-              <h2>Listen from here.</h2>
+              <p class="eyebrow">02 / 环境声</p>
+              <h2>从这里聆听车站。</h2>
             </div>
-            <span class="tag">Headphones recommended</span>
+            <span class="tag">建议佩戴耳机</span>
           </div>
           <div id="scenarios" class="scenarios"></div>
           <p id="scenario-description" class="muted"></p>
 
           <div class="speed-lab">
             <div class="speed-heading">
-              <strong>Simulation speed</strong>
-              <div id="speeds" class="speed-buttons" role="group" aria-label="Ambient simulation speed"></div>
-              <button id="replay-pass">↻ Replay train pass</button>
+              <strong>游戏速度</strong>
+              <div id="speeds" class="speed-buttons" role="group" aria-label="环境声的游戏速度"></div>
+              <button id="replay-pass">重放列车进站出站</button>
             </div>
             <p id="pass-status" class="footnote" role="status"></p>
-            <p class="muted">Compare each layer at 1×, 4×, 16×, and 64×. Train movement and its arrival / departure envelope follow simulation time.</p>
+            <p class="muted">听听不同声音在 1×、4×、16× 和 64× 速度下的区别。列车位置和进出站时的音量变化都会跟着时间走。</p>
             <div class="tactic-presets">
-              <span>Try at this speed</span>
-              <button data-preset="natural">Natural pitch</button>
-              <button data-preset="skip">Skip train samples</button>
-              <button data-preset="rate">Full speed</button>
-              <button data-preset="game">Current game</button>
+              <span>在这个速度下试听</span>
+              <button data-preset="natural">原速原调</button>
+              <button data-preset="skip">列车跳段播放</button>
+              <button data-preset="rate">全速同步</button>
+              <button data-preset="game">游戏默认</button>
             </div>
             <div class="tactic-table-wrap">
               <table class="tactic-table">
-                <caption>Playback tactic for each sound and simulation speed</caption>
+                <caption>每种声音在不同速度下的播放方式</caption>
                 <thead>
-                  <tr><th scope="col">Sound</th><th scope="col">1×</th><th scope="col">4×</th><th scope="col">16×</th><th scope="col">64×</th></tr>
+                  <tr><th scope="col">声音</th><th scope="col">1×</th><th scope="col">4×</th><th scope="col">16×</th><th scope="col">64×</th></tr>
                 </thead>
                 <tbody id="tactics"></tbody>
               </table>
             </div>
-            <p class="footnote">Normal keeps the original recording. Cap at 2× and Full speed also raise pitch. Skip samples plays 120 ms crossfaded slices at original pitch, advancing through the recording with simulation time. Solo isolates one layer.</p>
+            <p class="footnote">“原速原调”按录音原本的速度和音调播放；“最高 2× 加速”和“全速同步”会加快播放，音调也会变高；“跳段播放”保持原调，只在录音里一小段一小段往前跳。点“单独听”可以只听某一种声音。</p>
             <div id="tactic-details" class="tactic-details"></div>
           </div>
 
           <div class="map-wrap">
-            <svg id="map" viewBox="0 0 760 350" role="img" aria-label="Station sound map. Click or drag to move the camera listener.">
+            <svg id="map" viewBox="0 0 760 350" role="img" aria-label="车站声音地图。点击或拖动来移动相机，也可以用方向键，每次移动两米。">
               <defs>
                 <pattern id="grid" width="38" height="35" patternUnits="userSpaceOnUse">
                   <path d="M 38 0 L 0 0 0 35" fill="none" stroke="#dce2dd" stroke-width="1"/>
@@ -112,113 +114,113 @@
               <path d="M0 260 H760 M0 274 H760" stroke="#96a8a2" stroke-width="3"/>
               <path d="M0 34 H760" stroke="#d5dbd3" stroke-width="34"/>
               <path d="M0 34 H760" stroke="#fafaf5" stroke-dasharray="16 14"/>
-              <text x="22" y="65">STREET / +0 m</text>
-              <text x="90" y="106">CONCOURSE / −6 m</text>
-              <text x="22" y="307">PLATFORM / −8 m</text>
+              <text x="22" y="65">地面街道 / 0 米</text>
+              <text x="90" y="106">站厅层 / −6 米</text>
+              <text x="22" y="307">站台层 / −8 米</text>
               <g id="source-markers"></g>
               <g id="listener">
                 <circle r="25" fill="#2d6155" opacity=".15"/>
                 <circle r="10" fill="#2d6155" stroke="white" stroke-width="3"/>
                 <path id="heading" d="M-8 -18 L0 -29 L8 -18" fill="none" stroke="#1f4b40" stroke-width="3"/>
-                <text x="17" y="-16">CAMERA</text>
+                <text x="17" y="-16">相机</text>
               </g>
             </svg>
             <div class="map-caption">
-              <span>↔ Click / drag to move camera</span>
-              <span>Schematic plan · distances in metres</span>
+              <span>↔ 点击 / 拖动移动相机</span>
+              <span>简化示意图 · 单位：米</span>
             </div>
           </div>
 
           <div class="camera-controls">
-            <label>Camera height <output id="height-value"></output><input id="height" type="range" min="-8" max="45" value="8"></label>
-            <label>Camera bearing <output id="bearing-value"></output><input id="bearing" type="range" min="-180" max="180" value="0"></label>
-            <label class="check"><input id="motion" type="checkbox" checked> Moving train</label>
-            <button id="ambience">▶ Play scene</button>
+            <label>相机高度 <output id="height-value"></output><input id="height" type="range" min="-8" max="45" value="8"></label>
+            <label>相机朝向 <output id="bearing-value"></output><input id="bearing" type="range" min="-180" max="180" value="0"></label>
+            <label class="check"><input id="motion" type="checkbox" checked> 移动列车</label>
+            <button id="ambience">播放场景</button>
           </div>
           <div id="sources" class="source-levels"></div>
-          <p class="footnote">Distance uses the camera’s full 3D position. Camera bearing rotates stereo left/right. Preview has no wall occlusion or reverberation.</p>
+          <p class="footnote">声音大小按相机在三维空间里的实际位置计算，左右声道会跟着相机朝向变化。这个预览没有模拟墙挡住声音，也没有回声。</p>
         </section>
       </div>
 
       <aside id="settings" class="panel">
-        <p class="eyebrow">MIXER</p>
-        <h2>Mix levels</h2>
-        <p class="muted">Switch each layer on or off. Your mix stays on this browser.</p>
+        <p class="eyebrow">音量设置</p>
+        <h2>音量大小</h2>
+        <p class="muted">打开或关闭各种声音。设置只保存在当前浏览器里。</p>
         <div id="mixer"></div>
-        <button id="reset">Reset mix</button>
+        <button id="reset">恢复默认音量</button>
         <div class="note">
-          <strong>Two kinds of listening</strong>
-          <p>Interaction sounds provide steady feedback. Ambient sources get quieter with distance and follow the camera’s orientation.</p>
+          <strong>两种聆听方式</strong>
+          <p>交互音效的音量保持不变，听起来清楚稳定；环境声会随距离变远而变小，也会跟着相机朝向变化。</p>
         </div>
-        <p class="footnote">A research preview. Settings and sounds here do not change the game.</p>
+        <p class="footnote">这只是试听预览，这里调的音量和声音不会影响游戏本身。</p>
       </aside>
     </div>
 
     <section id="music" class="panel library">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">03 / BACKGROUND MUSIC</p>
-          <h2>Room to build. Space to listen.</h2>
+          <p class="eyebrow">03 / 背景音乐</p>
+          <h2>留白与空间感。</h2>
         </div>
-        <span class="tag">8 music candidates</span>
+        <span class="tag">8 首候选配乐</span>
       </div>
-      <p class="muted">Soft, spacious candidates for a Cities: Skylines-inspired building mood. Each preview is the opening 90 seconds with a gentle fade out. Open the source for the full track.</p>
+      <p class="muted">柔和、开阔的背景音乐，营造类似《都市：天际线》的建造氛围。每段试听为前 90 秒，结尾柔和淡出；想听完整版请打开来源链接。</p>
       <div class="music-transport">
-        <button id="music-start" disabled>▶ Play rotation</button>
-        <button id="music-next" disabled>Next →</button>
-        <label class="check"><input type="checkbox" id="music-cycle" checked> Cycle through tracks</label>
+        <button id="music-start" disabled>连续播放</button>
+        <button id="music-next" disabled>下一首 →</button>
+        <label class="check"><input type="checkbox" id="music-cycle" checked> 播完自动下一首</label>
       </div>
-      <p id="music-now" role="status" class="muted">Choose a track to preview. Music starts quietly; adjust its volume below.</p>
-      <audio id="music-player" controls preload="none" aria-label="Music preview player"></audio>
-      <p class="footnote">Music follows Master volume; use the player for music volume and pause. You can layer it over a scene. Stop all ends both.</p>
+      <p id="music-now" role="status" class="muted">选一首试听吧。音乐一开始声音比较小，可以在下面调大。</p>
+      <audio id="music-player" controls preload="none" aria-label="音乐试听播放器"></audio>
+      <p class="footnote">音乐音量也受“主音量”控制，也可以用播放器单独调音乐音量和暂停。音乐可以和环境声一起播放，点“全部停止”会一起停下。</p>
       <div id="music-tracks" class="recordings music-tracks"></div>
-      <p class="footnote"><a href="./sounds/music/manifest.json">Music sources, credits, excerpt edits and SHA-256 hashes ↗</a></p>
+      <p class="footnote"><a href="./sounds/music/manifest.json">音乐来源、署名、节选说明与文件校验值 ↗</a></p>
     </section>
 
     <section id="library" class="panel library">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">04 / THE COLLECTION</p>
-          <h2>Open sounds. Known origins.</h2>
+          <p class="eyebrow">04 / 素材来源</p>
+          <h2>素材与出处。</h2>
         </div>
-        <span class="tag">CC0 sources + original soft cues</span>
+        <span class="tag">CC0 免费素材 + 原创柔和提示音</span>
       </div>
-      <p class="muted">The selected interaction set combines CC0 samples with original felt and brushed wooden cues. Field recordings are audition candidates, with some background sound baked in.</p>
+      <p class="muted">交互音效由 CC0 免费素材和原创的毛毡、木质轻击声组成。下面的现场录音只是试听候选，里面可能本来就带一些背景杂音。</p>
       <div id="recordings" class="recordings"></div>
       <details>
-        <summary>Interaction packs &amp; research notes</summary>
-        <p><a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noreferrer">Kenney / Interface Sounds ↗</a> — clicks, selection, pick, move, delete, refusal. <a href="https://kenney.nl/assets/impact-sounds" target="_blank" rel="noreferrer">Kenney / Impact Sounds ↗</a> — generic, wood and metal placements, concrete footsteps. Both CC0.</p>
-        <p><button data-sample="footstep_concrete_000.ogg">▶ Concrete footstep reserve</button></p>
-        <p>Full file names, download URLs, authors, licenses and SHA-256 hashes: <a href="./sounds/manifest.json">collection manifest ↗</a>. <a href="./sounds/soft-manifest.json">Original soft cues ↗</a>. Design and integration proposal: <a href="./sounds/RESEARCH.md">research notes ↗</a>.</p>
+        <summary>音效素材包与制作笔记</summary>
+        <p><a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noreferrer">Kenney / 界面音效 ↗</a> — 点击、选中、拾取、移动、删除、拒绝。<a href="https://kenney.nl/assets/impact-sounds" target="_blank" rel="noreferrer">Kenney / 碰撞音效 ↗</a> — 普通、木质和金属的放置声，以及混凝土上的脚步声。均为 CC0。</p>
+        <p><button data-sample="footstep_concrete_000.ogg">▶ 试听混凝土脚步声</button></p>
+        <p>完整文件名、下载地址、作者、许可和校验值见<a href="./sounds/manifest.json">素材清单 ↗</a>；原创柔和提示音见<a href="./sounds/soft-manifest.json">专属清单 ↗</a>；设计与接入说明见<a href="./sounds/RESEARCH.md">制作笔记 ↗</a>。</p>
       </details>
     </section>
 
     <section id="station-sounds" class="panel library">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">05 / STATION &amp; TRAIN SOUNDS</p>
-          <h2>Soft train &amp; station soundscapes.</h2>
+          <p class="eyebrow">05 / 车站与列车音效 · 柔和循环声</p>
+          <h2>柔和的车站与列车声音。</h2>
         </div>
-        <span class="tag">6 soft in-game sounds</span>
+        <span class="tag">6 组柔和游戏音效</span>
       </div>
-      <p class="muted">In-game train and station sound candidates — train arrival and glide, door closing, broadcast haze, gate/PSD warning, concourse talking, and station air — shaped via multiband continuous soft-noise vocoding so every layer stays soothing like white noise with zero sharp sounds.</p>
+      <p class="muted">给游戏里的列车和车站准备的一套柔和音效，包括进出站、关门提示、站台广播、闸机和站台门提醒、站厅里的说话声，以及车站通风和扶梯的背景声。声音都处理得更圆润，保留真实的节奏，同时去掉了刺耳的部分。</p>
       <div class="music-transport station-transport">
-        <button id="station-mix-play" disabled>▶ Layer station bed</button>
-        <button id="station-seq-play" disabled>▶ Audition cue sequence</button>
-        <button id="station-stop" disabled>■ Stop station sounds</button>
+        <button id="station-mix-play" disabled>▶ 同时播放整套车站声音</button>
+        <button id="station-seq-play" disabled>▶ 依次试听提示音</button>
+        <button id="station-stop" disabled>■ 停止车站音效</button>
       </div>
-      <p id="station-now" role="status" class="muted">Tap any card to audition, or layer multiple soft loop beds together.</p>
+      <p id="station-now" role="status" class="muted">点一下卡片可以单独试听，也可以把几个循环声音叠在一起听。</p>
       <div id="station-tracks" class="recordings station-tracks"></div>
       <details>
-        <summary>Acoustic reference index (Guangzhou Metro study)</summary>
-        <p><a href="https://space.bilibili.com/9033373/upload/video" target="_blank" rel="noreferrer">Bilibili @红茶w (UID 9033373) ↗</a> — <a href="https://space.bilibili.com/9033373/lists/2139064?type=season" target="_blank" rel="noreferrer">Platform &amp; concourse broadcast collection ↗</a> · <a href="https://space.bilibili.com/9033373/lists/3314332?type=season" target="_blank" rel="noreferrer">Broadcast chimes, doors &amp; emergencies collection ↗</a> · <a href="https://www.bilibili.com/video/BV1oGNJzCEYt" target="_blank" rel="noreferrer">Prompt chimes compilation (BV1oGNJzCEYt) ↗</a> · <a href="https://www.bilibili.com/video/BV1unSkYPEkw" target="_blank" rel="noreferrer">Concourse broadcasts (BV1unSkYPEkw) ↗</a> · <a href="https://www.bilibili.com/video/BV1pE4m1R7Aj" target="_blank" rel="noreferrer">PSD fault warning (BV1pE4m1R7Aj) ↗</a>.</p>
-        <p><a href="https://commons.wikimedia.org/wiki/File:GZ_Line_3_B2_VVVF_Sound.ogg" target="_blank" rel="noreferrer">Wikimedia Commons · GZ Line 3 B2 VVVF ↗</a> · <a href="https://commons.wikimedia.org/wiki/File:GZ_Line_2_A5_VVVF_Sound.ogg" target="_blank" rel="noreferrer">GZ Line 2 A5 VVVF ↗</a>. Field acoustic reference: Guangzhou Metro Tianhe Park Station (Lines 13 &amp; 21 platforms &amp; concourses).</p>
-        <p>Manifest, softness metrics, and SHA-256 hashes: <a href="./sounds/station/manifest.json">Station &amp; train sound manifest ↗</a>.</p>
+        <summary>参考声音来源（广州地铁）</summary>
+        <p><a href="https://space.bilibili.com/9033373/upload/video" target="_blank" rel="noreferrer">B站 @红茶w (UID 9033373) ↗</a> — <a href="https://space.bilibili.com/9033373/lists/2139064?type=season" target="_blank" rel="noreferrer">站台/站厅广播合集 ↗</a> · <a href="https://space.bilibili.com/9033373/lists/3314332?type=season" target="_blank" rel="noreferrer">提示音/开门/应急广播合集 ↗</a> · <a href="https://www.bilibili.com/video/BV1oGNJzCEYt" target="_blank" rel="noreferrer">提示音合集 (BV1oGNJzCEYt) ↗</a> · <a href="https://www.bilibili.com/video/BV1unSkYPEkw" target="_blank" rel="noreferrer">站厅广播集锦 (BV1unSkYPEkw) ↗</a> · <a href="https://www.bilibili.com/video/BV1pE4m1R7Aj" target="_blank" rel="noreferrer">站台门故障广播 (BV1pE4m1R7Aj) ↗</a>。</p>
+        <p><a href="https://commons.wikimedia.org/wiki/File:GZ_Line_3_B2_VVVF_Sound.ogg" target="_blank" rel="noreferrer">Wikimedia Commons · 广州3号线列车行驶声 ↗</a> · <a href="https://commons.wikimedia.org/wiki/File:GZ_Line_2_A5_VVVF_Sound.ogg" target="_blank" rel="noreferrer">广州2号线列车行驶声 ↗</a>。实地参考录音：广州地铁天河公园站（13号线 / 21号线站台与站厅）。</p>
+        <p>音频清单、柔和度数据和文件校验值：<a href="./sounds/station/manifest.json">车站与列车音效清单 ↗</a>。</p>
       </details>
     </section>
   </main>
 
-  <footer>STATION DESIGNER <span>Sound studio · Preview before game integration</span></footer>
+  <footer>车站设计师 <span>音效工坊 · 正式加入游戏前的试听</span></footer>
   <script type="module" src="/src/sound-preview/main.js"></script>
 </body>
 </html>
