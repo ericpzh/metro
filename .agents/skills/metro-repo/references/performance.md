@@ -124,20 +124,20 @@ Unity 6000.6.12f1 Windows Standalone (`StationDesigner.exe`, IL2CPP, Direct3D12,
 
 ## Night, 3D backdrop, time-scrub, brushes & LOD-switch benchmark (Tianhe Park — Web & Unity Desktop)
 
-Hardware GPU (`RTX 4080 SUPER` / `i7-14700KF`, `b822999c`, `Unity 6000.6.12f1` IL2CPP built `2026-12-26 01:14`) comparing the 7 extended parity scenarios across **Web (Three.js)** (`npm run bench:night-backdrop`, Tianhe `high`, `.preview/perf/night-backdrop/tianhe-high-latest.json`) and **Unity Desktop (`.exe`)** (`StationDesigner.exe -metroSessionDemo tianhe -metroSessionScenarios extended`, `.preview/perf/tianhe-session/extended-latest.json`).
+Hardware GPU (`RTX 4080 SUPER` / `i7-14700KF`, `1cbf6c0c`, `Unity 6000.6.12f1` IL2CPP built `2026-12-27 00:30`) comparing the 7 extended parity scenarios across **Web (Three.js)** (`node tools/bench-night-backdrop.mjs`, Tianhe `high`, split runs under `.preview/perf/night-backdrop/tianhe-high-{test-st,part2,lod}.json`) and **Unity Desktop (`.exe`)** (`StationDesigner.exe -metroSessionDemo tianhe -metroSessionScenarios extended`, `.preview/perf/tianhe-session/extended-latest.json`).
 
 | Scenario / Metric | Web (Three.js, `high`) | Unity Desktop (`.exe`, `PC`) |
 | --- | ---: | ---: |
-| **Cold boot / Initial Tianhe open** (`start-flythrough`) | `3,038.1 ms` / `16,023.7 ms` | `2,315.1 ms` / `10,692.4 ms` |
-| `start-flythrough` shots `0 m` / `-5 m` / `-10 m` Avg FPS (cut ms) | `7.44 (20,221.0 ms; max 1,061.3 ms)` / `17.44 (755.1 ms)` / `19.23 (588.6 ms)` (after `compileAsync` loading/Hide-UI shader warm-up) | `41.7 (38.9 ms)` / `73.6 (31.9 ms)` / `134.7 (33.8 ms)` |
-| `backdrop-orbit` (`21:30` Hide UI) `cbd` / `apartments` / `trees` Avg (1% Low) FPS | `9.46 (5.27)` / `9.86 (8.21)` / `10.33 (8.09)` (`82.8M` tris; Blender 5.3 anime crowd + exterior `FrontageProps` 1-tier step-down) | `69.3 (47.7)` / `89.0 (56.8)` / `92.2 (52.0)` |
-| `hideUi-on-cbd` cold / `apartments` / `trees` / post-edit `frontage` rebuild | `4,385.2` / `308.0` / `335.5` / `3,407.0 ms` (`frontageSignature` cache) | `217.4` / `27.4` / `14.8` / `67.1 ms` |
-| `frontage-pre-hideui` / `frontage-live-hideui` bench commit | `368.8 ms` / `324.4 ms` | `57.1 ms` / `82.8 ms` Host (`62.7` / `91.0 ms` E2E) |
-| `time-scrub` (`16:30→20:30` paused / `24h` paused / `16:30→20:30` `1×`) Avg (1% Low) FPS | `10.58 (4.81)` / `6.57 (0.88)` / `8.93 (7.16)` | `32.1 (9.6)` / `46.9 (27.8)` / `45.7 (23.9)` |
-| `night-rush-edit` (`21:30` `1×`) street-lamp commit / undo P50 | `395.4 ms` / `244.5 ms` | `65.4 ms` Host Present (`24/24` 10 Hz bursts, `0` dropped) / `64.2–70.4 ms` E2E undo |
-| `outdoor-brushes` `tree-forest` / `lawn-meadow` / `sidewalk` drag commit | `362.1` / `371.5` / `461.3 ms` (undo `263.5–329.9 ms`) | `53.3 ms` Host P50 / `61.7 ms` E2E P50 (max `85.5 ms`, `6/6` 0 FB) |
-| `floors-commit` (`edit.floors` shifting `2F` `z=5→6`, changing `1F` height `5→6 m`) | `21,951.1 ms` (undo `18,110.2 ms`) | `5,113.3 ms` Host / `4,973.6 ms` Host undo (`5,507.7 ms` E2E) |
-| `lod-switch` (`high → balanced → low → high`) switch latency / leak delta | `7.3–20.5 s` (`8,728→5,956→2,295→8,523` draws) / `−884.3 MB` heap | `134.9–441.9 ms` / `−341.3 MB` (`32,975` meshes steady, no leak) |
+| **Cold boot / Initial Tianhe open** (`start-flythrough`) | `1,884.8 ms` / `15,820.4 ms` | `1,580.3 ms` / `9,373.9 ms` |
+| `start-flythrough` shots `0 m` / `-5 m` / `-10 m` Avg FPS (cut ms) | `6.56 (16,542.6 ms; max 1,816.5 ms)` / `21.22 (532.1 ms)` / `16.34 (643.0 ms)` | `59.5 (35.7 ms)` / `127.9 (91.1 ms)` / `193.4 (23.8 ms)` |
+| `backdrop-orbit` (`21:30` Hide UI) `cbd` / `apartments` / `trees` Avg (1% Low) FPS | `2.06 (0.07; p50 87.7 / max 13,961 ms cold)` / `11.81 (10.28)` / `12.00 (10.76)` (`75.8M` tris) | `96.2 (27.4)` / `149.6 (50.8)` / `162.8 (54.7)` |
+| `hideUi-on-cbd` cold / `apartments` / `trees` / post-edit `frontage` rebuild | `4,241.5` / `230.4` / `282.8` / `3,135.3 ms` (`frontageSignature` cache) | `112.7` / `91.5` / `17.4` / `46.9 ms` |
+| `frontage-pre-hideui` / `frontage-live-hideui` bench commit | `374.3 ms` / `318.4 ms` | `20.7 ms` / `50.1 ms` Host (`238.6` / `52.1 ms` E2E) |
+| `time-scrub` (`16:30→20:30` paused / `24h` paused / `16:30→20:30` `1×`) Avg (1% Low) FPS | `4.30 (0.31)` / `20.31 (5.12)` / `8.64 (5.00)` | `47.9 (13.7)` / `47.8 (9.7)` / `62.1 (30.9)` |
+| `night-rush-edit` (`21:30` `1×`) street-lamp commit / undo P50 | `310.3 ms` / `229.6 ms` | `53.3 ms` Host Present (`24/24` 10 Hz bursts, `0` dropped) / `52.1–100.8 ms` E2E undo |
+| `outdoor-brushes` `tree-forest` / `lawn-meadow` / `sidewalk` drag commit | `278.6` / `306.2` / `294.1 ms` (undo `195.8–366.3 ms`) | `48.0 ms` Host P50 / `51.1 ms` E2E P50 (max `61.3 ms`, `6/6` 0 FB) |
+| `floors-commit` (`edit.floors` shifting `2F` `z=5→6`, changing `1F` height `5→6 m`) | `3,115.3 ms` (undo `2,888.7 ms`; after `floorsOnlyKeepIds` retention) | `4,077.8 ms` Host / `4,105.1 ms` Host undo (`4,665.8 ms` E2E) |
+| `lod-switch` (`high → balanced → low → high`) switch latency / leak delta | `4.0–18.0 s` (cold-isolated run) / `+399.9 MB` heap | `274.6–436.2 ms` / `−218.2 MB` (`23,678` meshes steady, no leak) |
 
 P0 freeze root causes fixed: (1) **Web `ModuleSystem.ts`** replaced O(N²) `moduleMeshes.remove(child)` loops (`~28.7 s` on Tianhe) with O(N) bulk clear / single-pass compaction, guarded `mod.cfg?.variant` in `surfaceBatches.ts`, and cached `solid`/`voidGround` cell sets independently of module edits in `sim/blockIndex.ts` (`lawn` `45.6 s → 223.9 ms`, `sidewalk` `28.7 s + crash → 231.9 ms`); (2) **Web `RoomNightLights.ts` + `SceneRenderer.ts` + `CityBlocks.ts` + `CctvMonitorSystem.ts`** halved dynamic night light pools (`12→6` street `PointLight`, `8→4` wall `SpotLight`), gated light re-clustering on lighting-module signature, enabled `KHR_parallel_shader_compile` (`compileAsync`) for trains across all stations and quality tiers, added non-blocking `KHR_parallel_shader_compile` offscreen-RT pre-compilation (`precompileCaptureView()` / `pollPendingPrograms()` / `invalidateCompiledPrograms()`) in `CctvMonitorSystem` to eliminate synchronous `gl.getProgramInfoLog()` stalls when CCTV monitors enter the 42 m frustum (`zoo / night / low` `46.52 → 59.49 FPS`, 1% low `1.98 → 25.35 FPS` **12.8×**, worst `5,033 → 103.4 ms` **48.7×**; `zoo / explode / low` 1% low `10.50 → 36.95 FPS`, worst `1,012 → 90.9 ms`), and preserved shared architectural geometries + skipped metadata-only frontage rebuilds; (3) **Unity `StationWorldView.cs` + `StationLoadCoordinator.cs` + `StationCellView.cs`** classified `Floors` edits as `Cosmetic` for simulation (`simFb: ""`) and retained the world locally whenever `Floors` changes do not alter occupied `Band(z)` / `BandHeight(z)`; (4) **Unity `StationSkySystem.cs` + `StationCityBlocks.cs` + `StationSessionBenchmark.cs`** parallelized `CreateSkyCubemap()` at `256 px` across 6 threads (`hideUi-on-cbd` `413.5 → 219.7 ms`), skipped metadata-only frontage rebuilds and retained shared meshes across style switches (`hideUi-on-apartments/trees` `14.8/14.0 ms`), and dispatched mutating `edit.*` benchmark commands via `host.BrowserCommand` so WebView2 revisions stay in sync (`frontage-pre-hideui-bench` E2E `1,357.5 → 68.6 ms`, `night-10hz-street-lamp` `1/12 → 12/12` committed, `0` dropped).
 
@@ -413,35 +413,35 @@ Default Guangzhou catalogue (**225** measured entries across `MODULE_OPTIONS` + 
 
 ### Train models (车辆)
 
-All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2/3/4/6/8 cars × third-rail / catenary) ship from the promoted Blender 5.3 rolling-stock pipeline (`blender/trains/`, 31 modular formation parts) across both **Unity** (`Resources/ModelTiers/{High,Balanced,Low}/Formation*.prefab`) and **Web** (`game/public/trains/{high,balanced,low}/`, Z-up material-merged Draco GLBs totaling `14.32 MiB` High / `12.93 MiB` Balanced / `9.38 MiB` Low across all 31 parts, max `1.37 MiB`/file, with local Draco decoder in `game/public/draco/` and synchronous procedural fallback in headless Node tests pinned by `game/test/train-lod.test.mjs`). Every formation satisfies Unity's `2 × Low ≤ High` budget (`50 / 50 Pass`, saving **50.8%–71.4%** in Low):
+All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2/3/4/6/8 cars × third-rail / catenary) ship from the promoted Blender 5.3 rolling-stock pipeline (`blender/trains/`, 31 modular formation parts, `3365afb3`) across both **Unity** (`Resources/ModelTiers/{High,Balanced,Low}/Formation*.prefab`) and **Web** (`game/public/trains/{high,balanced,low}/`, Z-up material-merged Draco GLBs totaling `23.97 MiB` High / `19.71 MiB` Balanced / `14.60 MiB` Low across all 31 parts, max `2.25 MiB`/file, with local Draco decoder in `game/public/draco/` and synchronous procedural fallback in headless Node tests pinned by `game/test/train-lod.test.mjs`). Every formation satisfies Unity's `2 × Low ≤ High` budget (`50 / 50 Pass`, saving **61.4%–73.0%** in Low). Values below are Web `manifest.json` formation totals (Unity `lod-inventory` matches High exactly and Low within `+36–108` tris; full Unity table in [unity-model-lod-inventory.md](unity-model-lod-inventory.md)):
 
 | Train model | Third-rail Low | Third-rail Balanced | Third-rail High | Catenary Low | Catenary Balanced | Catenary High |
 |---|---:|---:|---:|---:|---:|---:|
-| A-2 | 154745 | 290900 | 452082 | 161203 | 306700 | 476714 |
-| A-3 | 202976 | 403668 | 632112 | 209434 | 419468 | 656744 |
-| A-4 | 251207 | 516436 | 812142 | 257665 | 532236 | 836774 |
-| A-6 | 347669 | 741972 | 1172202 | 354127 | 757772 | 1196834 |
-| A-8 | 444131 | 967508 | 1532262 | 453818 | 991208 | 1569210 |
-| B-2 | 136103 | 255650 | 396432 | 142561 | 271450 | 421064 |
-| B-3 | 176973 | 352690 | 550886 | 183431 | 368490 | 575518 |
-| B-4 | 217843 | 449730 | 705340 | 224301 | 465530 | 729972 |
-| B-6 | 299583 | 643810 | 1014248 | 306041 | 659610 | 1038880 |
-| B-8 | 381323 | 837890 | 1323156 | 391010 | 861590 | 1360104 |
-| C-2 | 125310 | 247392 | 388006 | 131768 | 263192 | 412638 |
-| C-3 | 167695 | 345948 | 543976 | 174153 | 361748 | 568608 |
-| C-4 | 210080 | 444504 | 699946 | 216538 | 460304 | 724578 |
-| C-6 | 294850 | 641616 | 1011886 | 301308 | 657416 | 1036518 |
-| C-8 | 379620 | 838728 | 1323826 | 386078 | 854528 | 1348458 |
-| D-2 | 233858 | 341342 | 475276 | 240324 | 357150 | 499916 |
-| D-3 | 275463 | 438855 | 633278 | 281929 | 454663 | 657918 |
-| D-4 | 317068 | 536368 | 791280 | 323534 | 552176 | 815920 |
-| D-6 | 400278 | 731394 | 1107284 | 406744 | 747202 | 1131924 |
-| D-8 | 483488 | 926420 | 1423288 | 489954 | 942228 | 1447928 |
-| L-2 | 119147 | 221710 | 341020 | 125605 | 237510 | 365652 |
-| L-3 | 154241 | 305249 | 472766 | 160699 | 321049 | 497398 |
-| L-4 | 189335 | 388788 | 604512 | 195793 | 404588 | 629144 |
-| L-6 | 259523 | 555866 | 868004 | 269210 | 579566 | 904952 |
-| L-8 | 329711 | 722944 | 1131496 | 339398 | 746644 | 1168444 |
+| A-2 | 270281 | 532960 | 887430 | 276739 | 548760 | 912062 |
+| A-3 | 366788 | 756910 | 1264334 | 373246 | 772710 | 1288966 |
+| A-4 | 463295 | 980860 | 1641238 | 469753 | 996660 | 1665870 |
+| A-6 | 656309 | 1428760 | 2395046 | 662767 | 1444560 | 2419678 |
+| A-8 | 849323 | 1876660 | 3148854 | 859010 | 1900360 | 3185802 |
+| B-2 | 240247 | 470414 | 783948 | 246705 | 486214 | 808580 |
+| B-3 | 323717 | 664092 | 1109344 | 330175 | 679892 | 1133976 |
+| B-4 | 407187 | 857770 | 1434740 | 413645 | 873570 | 1459372 |
+| B-6 | 574127 | 1245126 | 2085532 | 580585 | 1260926 | 2110164 |
+| B-8 | 741067 | 1632482 | 2736324 | 750754 | 1656182 | 2773272 |
+| C-2 | 228266 | 461292 | 775306 | 234724 | 477092 | 799938 |
+| C-3 | 313367 | 656710 | 1102658 | 319825 | 672510 | 1127290 |
+| C-4 | 398468 | 852128 | 1430010 | 404926 | 867928 | 1454642 |
+| C-6 | 568670 | 1242964 | 2084714 | 575128 | 1258764 | 2109346 |
+| C-8 | 738872 | 1633800 | 2739418 | 745330 | 1649600 | 2764050 |
+| D-2 | 334407 | 557042 | 865368 | 340873 | 572850 | 890008 |
+| D-3 | 432370 | 795488 | 1277156 | 438836 | 811296 | 1301796 |
+| D-4 | 530333 | 1033934 | 1688944 | 536799 | 1049742 | 1713584 |
+| D-6 | 726259 | 1510826 | 2512520 | 732725 | 1526634 | 2537160 |
+| D-8 | 922185 | 1987718 | 3336096 | 928651 | 2003526 | 3360736 |
+| L-2 | 208659 | 402666 | 667864 | 215117 | 418466 | 692496 |
+| L-3 | 278979 | 565827 | 939996 | 285437 | 581627 | 964628 |
+| L-4 | 349299 | 728988 | 1212128 | 355757 | 744788 | 1236760 |
+| L-6 | 489939 | 1055310 | 1756392 | 499626 | 1079010 | 1793340 |
+| L-8 | 630579 | 1381632 | 2300656 | 640266 | 1405332 | 2337604 |
 
 ### Passenger models (乘客)
 

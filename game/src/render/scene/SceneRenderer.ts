@@ -29,7 +29,7 @@ import { cellHasCustomFinish, createMaterials, finishesInUse, moduleHasCustomFin
 import type { MaterialSet } from '../materials.ts'
 import { localCellEdit } from '../localCellEdit.ts'
 import { changedModules } from '../moduleDependencies.ts'
-import { isZoneMetadataOnlyEdit } from '../retainPaintedModules.ts'
+import { floorsOnlyKeepIds, isZoneMetadataOnlyEdit } from '../retainPaintedModules.ts'
 import { createModelMaterials, disposeModelMaterials, refreshSignFaceMaterial } from '../models.ts'
 import { preloadTreeLeafTextures } from '../models/pieces/TreeModel.ts'
 import { preloadPassengerAssets, subscribePassengerAssets } from '../passengerModel.ts'
@@ -722,11 +722,14 @@ export class SceneRenderer {
     this.retainFinishes(previousData, data)
     this.ghostSys.clearModulePreview()
     const retainedModules = this.modules.retainPaintedModules(data)
+    const floorsKeep = (signOnly === null && !equipmentOnly && !retainedModules && previousData)
+      ? floorsOnlyKeepIds(previousData, data)
+      : null
     // A 指示牌 prints the station's lines, so a line edit reprints every face
     // already hanging before the rebuild replaces them — and the two 装饰 pieces that
     // carry the station's own words, a 站名's name and a 线网图's network, are
     // reprinted for the same reason: a rename or a recoloured line reaches the wall.
-    if (signOnly === null && !equipmentOnly && !retainedModules && !this.modules.hasSameMetadata(data)) {
+    if (signOnly === null && !equipmentOnly && !retainedModules && !floorsKeep && !this.modules.hasSameMetadata(data)) {
       this.plates.redrawSignPlates(previousData ?? undefined)
       this.plates.redrawDecorPlates(previousData ?? undefined)
     }
@@ -739,7 +742,7 @@ export class SceneRenderer {
       const stages = this.modules.buildModuleStages(data, false, undefined, isExplodedStructure)
       if (!stages.next().done) this.explodedModuleStages = stages
     } else if (!retainedModules) {
-      const canStageDense = !this.standalonePresentation && signOnly === null && !equipmentOnly &&
+      const canStageDense = !this.standalonePresentation && signOnly === null && !equipmentOnly && !floorsKeep &&
         !this.suspended && typeof requestAnimationFrame === 'function' &&
         isDenseStation(data.modules.length) &&
         isFullStationLoad
@@ -750,11 +753,12 @@ export class SceneRenderer {
           stagingDense = true
         }
       } else {
+        const keepIds = floorsKeep ?? (signOnly === null ? undefined : new Set(data.modules.map((m) => m.id).filter((id) => id !== signOnly)))
         this.modules.buildModules(
           data,
           trackCells,
           true,
-          signOnly === null ? undefined : new Set(data.modules.map((m) => m.id).filter((id) => id !== signOnly)),
+          keepIds,
         )
       }
     }
@@ -767,7 +771,7 @@ export class SceneRenderer {
     // the trailing `applyLevel` early-outs and neither new-group storey visibility
     // nor the cross-module batches (`syncBatches`) catch the added/removed groups.
     // A deleted shelf kept drawing its batched body until a reload for exactly this.
-    if ((signOnly !== null || equipmentOnly) && !retainedModules) this.ctx.levelKey = ''
+    if ((signOnly !== null || equipmentOnly || floorsKeep !== null) && !retainedModules) this.ctx.levelKey = ''
     if (signOnly !== null) this.repaintSignPreview(data, signOnly)
     this.grid.buildGrid()
     if (!stagingDense) {

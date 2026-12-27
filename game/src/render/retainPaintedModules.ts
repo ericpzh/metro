@@ -1,3 +1,4 @@
+import { floorBand, floorHeightAt } from '../sim/floors.ts'
 import { GROUND_Z } from '../sim/ground.ts'
 import type { Cell, StationData } from '../sim/types.ts'
 import { localCellEdit } from './localCellEdit.ts'
@@ -87,4 +88,50 @@ export function canRetainPaintedModules(before: StationData, after: StationData)
     }
   }
   return true
+}
+
+const FLOOR_HEIGHT_SENSITIVE_TYPES = new Set([
+  'pillar', 'hanger', 'roof', 'glass', 'door',
+  'stair', 'escalator', 'walkway', 'lift', 'exit',
+  'sign', 'tv', 'monitor', 'clock', 'cctv', 'light', 'vent',
+  'booth', 'room', 'track', 'platform-edge', 'psd-end', 'noise-barrier',
+])
+
+/**
+ * When an edit only changes floor elevations (`floors` / `levelBase` / `storeyHeight`)
+ * without mutating cells, modules, or other station metadata, return the set of
+ * unaffected module IDs whose `floorBand` and (for height-sensitive modules)
+ * `floorHeightAt` are unchanged. On large stations like Tianhe Park, this retains
+ * ~98-99% of placed modules and avoids tearing down and rebuilding all 77k+ modules
+ * and EquipmentBatches synchronously.
+ */
+export function floorsOnlyKeepIds(before: StationData, after: StationData): Set<string> | null {
+  if (before.cells !== after.cells || before.modules !== after.modules) return null
+  const {
+    cells: _bc, modules: _bm, floors: bf, levelBase: blb, storeyHeight: bsh, ...restBefore
+  } = before
+  const {
+    cells: _ac, modules: _am, floors: af, levelBase: alb, storeyHeight: ash, ...restAfter
+  } = after
+  if (JSON.stringify(restBefore) !== JSON.stringify(restAfter)) return null
+  if (blb === alb && bsh === ash && JSON.stringify(bf ?? null) === JSON.stringify(af ?? null)) return null
+
+  const keep = new Set<string>()
+  for (const mod of after.modules) {
+    if (mod.type === 'lift') continue
+    const from = 'from' in mod ? mod.from : undefined
+    const to = 'to' in mod ? mod.to : undefined
+    const bBand = floorBand(mod.z, bf, blb, bsh)
+    const aBand = floorBand(mod.z, af, alb, ash)
+    if (bBand !== aBand) continue
+    if (from && floorBand(from.z, bf, blb, bsh) !== floorBand(from.z, af, alb, ash)) continue
+    if (to && floorBand(to.z, bf, blb, bsh) !== floorBand(to.z, af, alb, ash)) continue
+    if (FLOOR_HEIGHT_SENSITIVE_TYPES.has(mod.type)) {
+      if (floorHeightAt(mod.z, bf, blb, bsh) !== floorHeightAt(mod.z, af, alb, ash)) continue
+      if (from && floorHeightAt(from.z, bf, blb, bsh) !== floorHeightAt(from.z, af, alb, ash)) continue
+      if (to && floorHeightAt(to.z, bf, blb, bsh) !== floorHeightAt(to.z, af, alb, ash)) continue
+    }
+    keep.add(mod.id)
+  }
+  return keep
 }

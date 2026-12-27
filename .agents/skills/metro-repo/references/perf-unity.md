@@ -295,14 +295,14 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
     - `live16x-high-showLevels-bridge` (`3,604 pax`): **29.3 FPS** (`1%` **92.4 ms** / 10.8 fps, `0.1%` **98.0 ms** / 10.2 fps, max **98.0 ms**, `jit99` **55.0 ms**, `>33/50 ms` **168/92**, `pWait` 21.9 ms)
     - *Note: Lazy binary `Low`/`Balanced` anime LOD packs + far-bag culling + Windows Standalone **IL2CPP** lifted `live16x` swings **+36–37%** (`21.5 → 29.3 FPS` bridge, `27.9 → 38.2 FPS` mouse) while upgrading High anime textures from `512` to `2048 px`; remaining `pWait` vs pre-anime soft-human comes from 2 `SkinnedMeshRenderer`s (`Skin` + `HairSkin`) × 50 bones per actor.*
 - **Measured Unity Desktop standalone playback results** (all 3 stations refreshed on
-  `b822999c`, `Unity 6000.6.12f1` IL2CPP, built `2026-12-26 01:14`, default `4×` MSAA;
+  `1cbf6c0c`, `Unity 6000.6.12f1` IL2CPP, built `2026-12-27 00:30`, default `4×` MSAA;
   [perf-benchmark-matrix.md](perf-benchmark-matrix.md); RTX 4080 SUPER,
   i7-14700KF, Win64 IL2CPP D3D12, `1600×900`, 16×, `native` FSR, `480` ticks/30 s):
-  - `zoo` Low / Balanced / High Regular: **214.3 / 214.9 / 215.9 FPS** (1% low **103.1 / 106.1 / 106.2**, worst **33 / 26 / 36 ms**, Unity RAM **2.49 / 2.48 / 2.46 GB**, OS WS **3.63 / 3.51 / 3.57 GB**)
-  - `tanwei` Low / Balanced / High Regular: **127.7 / 128.4 / 128.5 FPS** (1% low **66.9 / 67.1 / 63.5**, worst **27–36 ms**, Unity RAM **3.89 / 3.10 / 3.90 GB**, OS WS **5.12 / 4.35 / 5.16 GB**)
-  - `tianhe` Low / Balanced / High Regular: **53.0 / 53.5 / 54.1 FPS** (1% low **23.8 / 26.4 / 25.4**, worst **52 / 41 / 50 ms**, peak Unity RAM **5.50 / 5.56 / 5.49 GB**, OS WS **6.56 / 6.68 / 6.57 GB**)
-  - `tianhe` Low / Balanced / High Exploded: **67.5 / 68.9 / 67.2 FPS** (1% low **31.3 / 30.8 / 31.2**, worst **56 / 53 / 60 ms**, peak Unity RAM **5.02 / 5.41 / 5.40 GB**, OS WS **5.98 / 6.11 / 6.06 GB**)
-  - `tianhe` Low / Balanced / High Tour: **206.9 / 214.4 / 206.7 FPS** (1% low **52.0 / 53.9 / 53.8**, worst **36 / 37 / 38 ms**, peak Unity RAM **5.23 / 5.28 / 5.25 GB**, OS WS **6.06 / 6.09 / 6.12 GB**)
+  - `zoo` Low / Balanced / High Regular: **226.0 / 226.2 / 226.0 FPS** (1% low **112.5 / 113.9 / 114.5**, worst **39 / 39 / 35 ms**, Unity RAM **2.92 / 2.89 / 2.88 GB**, OS WS **3.14 / 3.12 / 3.11 GB**)
+  - `tanwei` Low / Balanced / High Regular: **125.7 / 126.8 / 127.0 FPS** (1% low **65.3 / 67.0 / 64.7**, worst **41–55 ms**, Unity RAM **3.38 / 3.40 / 3.40 GB**, OS WS **3.36 / 3.51 / 3.38 GB**)
+  - `tianhe` Low / Balanced / High Regular: **49.3 / 49.7 / 50.2 FPS** (1% low **21.8 / 20.6 / 22.2**, worst **59 / 55 / 51 ms**, peak Unity RAM **6.41 / 6.38 / 6.44 GB**, OS WS **6.02 / 6.84 / 6.85 GB**)
+  - `tianhe` Low / Balanced / High Exploded: **68.2 / 67.8 / 67.9 FPS** (1% low **29.5 / 29.9 / 29.3**, worst **51 / 50 / 44 ms**, peak Unity RAM **5.46 / 5.44 / 5.47 GB**, OS WS **5.76 / 5.79 / 5.76 GB**)
+  - `tianhe` Low / Balanced / High Tour: **202.4 / 204.5 / 204.5 FPS** (1% low **45.8 / 48.6 / 46.3**, worst **43 / 47 / 57 ms**, peak Unity RAM **5.98 / 5.98 / 5.98 GB**, OS WS **5.08 / 5.04 / 5.05 GB**)
 - **Exploded view (`StationExplodedTrayBuilder.cs`, `StationExplodedView.cs`)**:
   Borrows the active `StationFinishLibrary`, builds only service-track consists
   using `CompactConsistInstance`, keeps `StationInstancedSurfaceBatch` props
