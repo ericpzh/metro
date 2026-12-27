@@ -65,7 +65,7 @@ const raw = override ? {
     ...(source.calendar ?? DEFAULT_CALENDAR),
     // A Monday the weekday rule would call å·¥ä½œæ—¥, listed as éžå·¥ä½œæ—¥ â€” the calendar
     // field is document data, so this must move the day type.
-    holidays: [...new Set([...(source.calendar?.holidays ?? DEFAULT_CALENDAR.holidays), '2026-01-05'])],
+    holidays: [...new Set([...(source.calendar?.holidays ?? DEFAULT_CALENDAR.holidays), '2027-01-04'])],
   },
 } : source
 
@@ -205,9 +205,9 @@ const seekDate = (label, year, month, dayOfMonth) => ({ op: 'seekDate', label, y
 const restart = label => ({ op: 'restart', label })
 
 /** 2026-01-05 is a Monday â€” a workday by weekday, a holiday in this document's list. */
-const MONDAY = { year: 2026, month: 1, day: 5 }
-const TUESDAY = { year: 2026, month: 1, day: 6 }
-const SATURDAY = { year: 2026, month: 1, day: 10 }
+const MONDAY = { year: 2027, month: 1, day: 4 }
+const TUESDAY = { year: 2027, month: 1, day: 5 }
+const SATURDAY = { year: 2027, month: 1, day: 9 }
 
 const scenarios = [
   // Cold boot: REFERENCE_BOOT is 06:30 and there is no warmup.
@@ -262,8 +262,8 @@ const scenarios = [
   // carried across, which is the æ—¶åˆ» window's calendar pick.
   scenario('seek', DEFAULT_SIM_TIME, [
     play('tick-before-seek', 4, 1),
-    seekDate('forward', 2026, 1, 10),
-    seekDate('before-epoch', 2025, 12, 25),
+    seekDate('forward', 2027, 1, 9),
+    seekDate('before-epoch', 2026, 12, 25),
   ]),
 
   // The scheduler's documented cap: one Advance call spends at most 64 whole ticks
@@ -318,8 +318,8 @@ const normalization = {
   serviceAtDayEnd: normalizeServiceCase(25 * 3600, 25 * 3600),
   peaksCrossed: normalizePeaksCase([{ from: 8 * 3600, to: 20 * 3600 }, { from: 9 * 3600, to: 10 * 3600 }]),
   peaksSqueezed: normalizePeaksCase([{ from: 6 * 3600, to: 23 * 3600 + 59 * 60 }, { from: 17 * 3600, to: 19 * 3600 }]),
-  calendarClamped: normalizeCalendarCase({ epoch: { year: 2026, month: 2, day: 30 }, holidays: ['2026-01-01', 'not-a-date', '2026-1-1'] }),
-  calendarMissingList: normalizeCalendarCase({ epoch: { year: 2026, month: 1, day: 1 } }),
+  calendarClamped: normalizeCalendarCase({ epoch: { year: 2027, month: 2, day: 30 }, holidays: ['2027-01-01', 'not-a-date', '2027-1-1'] }),
+  calendarMissingList: normalizeCalendarCase({ epoch: { year: 2027, month: 1, day: 1 } }),
   demandRounded: knobs(normalizeDayDemand({ workday: { amPeak: 2.567, pmPeak: -1, sharpness: 9 }, offday: { amPeak: 0.4, pmPeak: 0.5, sharpness: 1.4 } }).workday),
   // Only the two that parse; the null cases are asserted directly in C# because a
   // JSON `null` and a JSON `0` are the same thing to Unity's JsonUtility.
@@ -389,13 +389,13 @@ actions.setPlaying(true)
 actions.setSpeed(64)
 actions.setSpeed(3) // unsupported speed is not a command
 actions.restartSim()
-actions.seekToDate({ year: 2026, month: 1, day: 10 })
+actions.seekToDate({ year: 2027, month: 1, day: 9 })
 check('setPlaying/setSpeed/restart send sim.* commands', sent.map(c => c.type).join(',') === 'sim.play,sim.speed,sim.restart,sim.seek', JSON.stringify(sent.map(c => c.type)))
 const seek = sent.at(-1)
-const expectedSeek = simTimeAtDate({ year: 2026, month: 1, day: 10 }, dayJson.calendar.epoch, clock.timeOfDay)
+const expectedSeek = simTimeAtDate({ year: 2027, month: 1, day: 9 }, dayJson.calendar.epoch, clock.timeOfDay)
 check('seek keeps the time of day', seek.payload.simTimeSeconds === expectedSeek, `${seek.payload.simTimeSeconds} != ${expectedSeek}`)
 // The seek's own reply carries the new instant: that is what the panel then prints.
-adapter.applyUnityClock(store, { simTimeSeconds: expectedSeek, dayIndex: 9, playing: true, speed: 64, serviceOpen: clock.isOpen, peak: clock.peak })
+adapter.applyUnityClock(store, { simTimeSeconds: expectedSeek, dayIndex: 8, playing: true, speed: 64, serviceOpen: clock.isOpen, peak: clock.peak })
 check('station clock reads one number for the panel', adapter.stationClockOf(state) === expectedSeek, String(adapter.stationClockOf(state)))
 port.disconnect()
 check('disconnect clears the clock', port.getState().clock === null && port.getState().connected === false, JSON.stringify(port.getState().connected))

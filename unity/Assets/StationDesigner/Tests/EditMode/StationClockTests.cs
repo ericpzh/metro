@@ -99,7 +99,7 @@ public class StationClockTests {
         var workday = knobs.workday ?? new KnobsInput { amPeak = 1, pmPeak = 0.78, sharpness = 1 };
         var offday = knobs.offday ?? new KnobsInput { amPeak = 0.35, pmPeak = 0.4, sharpness = 1.5 };
         var calendar = input.calendar ?? new CalendarInput();
-        var epoch = calendar.epoch ?? new DateInput { year = 2026, month = 1, day = 1 };
+        var epoch = calendar.epoch ?? new DateInput { year = 2027, month = 1, day = 1 };
         return new StationDayData(
             span,
             new PeakSpans(early, late),
@@ -176,11 +176,11 @@ public class StationClockTests {
         Assert.AreEqual(2, StationClock.DaysFromCivil(2000, 3, 1) - StationClock.DaysFromCivil(2000, 2, 28));
         Assert.AreEqual(1, StationClock.DaysFromCivil(1900, 3, 1) - StationClock.DaysFromCivil(1900, 2, 28));
         Assert.AreEqual(29, StationClock.DaysInMonth(2024, 2));
-        Assert.AreEqual(28, StationClock.DaysInMonth(2026, 2));
+        Assert.AreEqual(28, StationClock.DaysInMonth(2027, 2));
         Assert.AreEqual(29, StationClock.DaysInMonth(2000, 2));
         Assert.AreEqual(28, StationClock.DaysInMonth(1900, 2));
-        Assert.AreEqual(4, StationClock.WeekdayOf(new SimDate(2026, 1, 1)), "2026-01-01 was a Thursday");
-        Assert.AreEqual(0, StationClock.WeekdayOf(new SimDate(2026, 1, 4)), "and the 4th a Sunday");
+        Assert.AreEqual(5, StationClock.WeekdayOf(new SimDate(2027, 1, 1)), "2027-01-01 is a Friday");
+        Assert.AreEqual(0, StationClock.WeekdayOf(new SimDate(2027, 1, 3)), "and the 3rd a Sunday");
         Assert.AreEqual(4, StationClock.WeekdayOf(new SimDate(2024, 2, 29)));
         foreach (int days in new[] { -100000, -1, 0, 1, 19723, 100000 }) {
             var date = StationClock.CivilFromDays(days);
@@ -198,27 +198,27 @@ public class StationClockTests {
         Assert.AreEqual(0, last.DayIndex);
         Assert.AreEqual("00:00:00", midnight.ClockSeconds);
         Assert.AreEqual(1, midnight.DayIndex);
-        Assert.AreEqual("2026-01-02", midnight.DateKey);
-        Assert.AreEqual(5, midnight.Weekday, "the weekday walked with the date");
+        Assert.AreEqual("2027-01-02", midnight.DateKey);
+        Assert.AreEqual(6, midnight.Weekday, "the weekday walked with the date");
         // A time before the epoch reads as an earlier date, not as hour −1.
         var before = new StationClock(StationDayData.Default, -1).Stamp();
         Assert.AreEqual("23:59:59", before.ClockSeconds);
-        Assert.AreEqual("2025-12-31", before.DateKey);
+        Assert.AreEqual("2026-12-31", before.DateKey);
         Assert.AreEqual(-1, before.DayIndex);
-        Assert.AreEqual(3, before.Weekday, "2025-12-31 was a Wednesday");
+        Assert.AreEqual(4, before.Weekday, "2026-12-31 was a Thursday");
     }
 
     [Test]
     public void DayTypesComeFromTheCalendarAndTheWeekday() {
         var oracle = Instance();
         var day = DayOf(oracle.input);
-        // This document lists 2026-01-05 (a Monday) as a holiday.
-        var monday = new StationClock(day, StationClock.SimTimeAtDate(new SimDate(2026, 1, 5), day.Calendar.Epoch, 10 * 3600)).Stamp();
+        // This document lists 2027-01-04 (a Monday) as a holiday.
+        var monday = new StationClock(day, StationClock.SimTimeAtDate(new SimDate(2027, 1, 4), day.Calendar.Epoch, 10 * 3600)).Stamp();
         Assert.AreEqual(1, monday.Weekday, "a holiday is still a Monday");
         Assert.AreEqual(SimDayType.Offday, monday.DayType, "a listed date is 非工作日 whatever weekday it falls on");
-        var tuesday = new StationClock(day, StationClock.SimTimeAtDate(new SimDate(2026, 1, 6), day.Calendar.Epoch, 10 * 3600)).Stamp();
+        var tuesday = new StationClock(day, StationClock.SimTimeAtDate(new SimDate(2027, 1, 5), day.Calendar.Epoch, 10 * 3600)).Stamp();
         Assert.AreEqual(SimDayType.Workday, tuesday.DayType);
-        var saturday = new StationClock(day, StationClock.SimTimeAtDate(new SimDate(2026, 1, 10), day.Calendar.Epoch, 10 * 3600)).Stamp();
+        var saturday = new StationClock(day, StationClock.SimTimeAtDate(new SimDate(2027, 1, 9), day.Calendar.Epoch, 10 * 3600)).Stamp();
         Assert.AreEqual(SimDayType.Offday, saturday.DayType, "a Saturday is never a 工作日");
         Assert.AreEqual(6, saturday.Weekday);
     }
@@ -232,16 +232,16 @@ public class StationClockTests {
         SimPeriod At(int dayIndex, int hour, int minute) => new StationClock(day,
             dayIndex * 86400 + hour * 3600 + minute * 60).Stamp().Period;
         // Day 4 is 2026-01-05  a listed holiday, so no peak applies even inside the window.
-        Assert.AreEqual(SimPeriod.Offpeak, At(4, 7, 0), "an offday runs no 高峰");
-        // Day 5 is 2026-01-06, a workday.
-        Assert.AreEqual(SimPeriod.Late, At(5, 4, 59), "shut before 05:00");
-        Assert.AreEqual(SimPeriod.Late, At(5, 5, 0), "the window opens, but the 夜间 shoulder still runs until 06:30");
-        Assert.AreEqual(SimPeriod.Late, At(5, 5, 59), "so an early opening is thin service, not offpeak");
-        Assert.AreEqual(SimPeriod.Peak, At(5, 6, 0), "the document's morning peak opens at 06:00");
-        Assert.AreEqual(SimPeriod.Offpeak, At(5, 8, 30), "and closes at 08:30");
-        Assert.AreEqual(SimPeriod.Peak, At(5, 17, 0), "the evening peak");
-        Assert.AreEqual(SimPeriod.Offpeak, At(5, 18, 30));
-        Assert.AreEqual(SimPeriod.Late, At(5, 23, 0), "shut from 23:00");
+        Assert.AreEqual(SimPeriod.Offpeak, At(3, 7, 0), "an offday runs no 高峰");
+        // Day 4 is 2027-01-05, a workday.
+        Assert.AreEqual(SimPeriod.Late, At(4, 4, 59), "shut before 05:00");
+        Assert.AreEqual(SimPeriod.Late, At(4, 5, 0), "the window opens, but the 夜间 shoulder still runs until 06:30");
+        Assert.AreEqual(SimPeriod.Late, At(4, 5, 59), "so an early opening is thin service, not offpeak");
+        Assert.AreEqual(SimPeriod.Peak, At(4, 6, 0), "the document's morning peak opens at 06:00");
+        Assert.AreEqual(SimPeriod.Offpeak, At(4, 8, 30), "and closes at 08:30");
+        Assert.AreEqual(SimPeriod.Peak, At(4, 17, 0), "the evening peak");
+        Assert.AreEqual(SimPeriod.Offpeak, At(4, 18, 30));
+        Assert.AreEqual(SimPeriod.Late, At(4, 23, 0), "shut from 23:00");
     }
 
     [Test]
@@ -295,13 +295,13 @@ public class StationClockTests {
         Assert.LessOrEqual(squeezed.Early.To, squeezed.Late.From, "the pair is always held in order");
 
         var clamped = StationClock.NormalizeCalendar(new SimCalendar(
-            new SimDate(2026, 2, 30), new[] { "2026-01-01", "not-a-date", "2026-1-1" }));
+            new SimDate(2027, 2, 30), new[] { "2027-01-01", "not-a-date", "2027-1-1" }));
         Assert.AreEqual(n.calendarClamped.epoch.year, clamped.Epoch.Year);
         Assert.AreEqual(n.calendarClamped.epoch.month, clamped.Epoch.Month);
         Assert.AreEqual(n.calendarClamped.epoch.day, clamped.Epoch.Day, "February has no 30th");
         CollectionAssert.AreEqual(n.calendarClamped.holidays, clamped.Holidays, "junk keys are dropped");
         // A list the document does not carry at all is the shipped one, not an empty list.
-        var missing = StationClock.NormalizeCalendar(new SimCalendar(new SimDate(2026, 1, 1), null));
+        var missing = StationClock.NormalizeCalendar(new SimCalendar(new SimDate(2027, 1, 1), null));
         Assert.AreEqual(n.calendarMissingList.holidays.Length, missing.Holidays.Length);
         Assert.AreEqual(n.calendarMissingList.holidays[0], missing.Holidays[0]);
 
@@ -358,8 +358,8 @@ public class StationClockTests {
         var frame = oracle.scenarios[0].frames[0];
         Assert.AreEqual(frame.demandRate, at, 1e-12, "cold-boot demand comes from the authored offday curve");
         // The demand multiplier is period-scaled, so peak > offpeak on the same shape.
-        double peak = clock.DemandRate(5 * 86400 + 7 * 3600, true);
-        double offpeak = clock.DemandRate(5 * 86400 + 12 * 3600, true);
+        double peak = clock.DemandRate(4 * 86400 + 7 * 3600, true);
+        double offpeak = clock.DemandRate(4 * 86400 + 12 * 3600, true);
         Assert.Greater(peak, offpeak, "07:00 is in this document's peak window, 12:00 is not");
         Assert.Greater(StationClock.DemandShape(8, DemandKnobs.Default), StationClock.DemandShape(3, DemandKnobs.Default));
     }
@@ -376,13 +376,13 @@ public class StationClockTests {
     }
 
     [Test]
-    public void ShippedHolidaysContainExact33SortedUnique2026Dates() {
+    public void ShippedHolidaysContainExact29SortedUnique2027Dates() {
         var holidays = StationClock.ShippedHolidays();
-        Assert.AreEqual(33, holidays.Length, "2026 国办发明电〔2025〕7号 has 3+9+3+5+3+3+7 = 33 holiday dates");
+        Assert.AreEqual(29, holidays.Length, "2027 国办发明电〔2026〕10号 has 3+9+3+5+1+1+7 = 29 holiday dates");
         for (int i = 0; i < holidays.Length; i++) {
             string key = holidays[i];
-            Assert.IsTrue(key != null && key.Length == 10 && key.StartsWith("2026-", StringComparison.Ordinal),
-                $"holiday {i} must be a 2026 YYYY-MM-DD key: {key}");
+            Assert.IsTrue(key != null && key.Length == 10 && key.StartsWith("2027-", StringComparison.Ordinal),
+                $"holiday {i} must be a 2027 YYYY-MM-DD key: {key}");
             int year = int.Parse(key.Substring(0, 4));
             int month = int.Parse(key.Substring(5, 2));
             int day = int.Parse(key.Substring(8, 2));
@@ -395,23 +395,25 @@ public class StationClockTests {
                     $"shipped holidays must be strictly sorted and unique ({holidays[i - 1]} < {key})");
             }
         }
-        foreach (string expected in new[] { "2026-01-01", "2026-02-17", "2026-04-04", "2026-05-01", "2026-06-19", "2026-09-25", "2026-10-01", "2026-10-07" }) {
+        foreach (string expected in new[] { "2027-01-01", "2027-02-06", "2027-04-03", "2027-05-01", "2027-06-09", "2027-09-15", "2027-10-01", "2027-10-07" }) {
             Assert.IsTrue(Array.IndexOf(holidays, expected) >= 0, $"missing shipped holiday {expected}");
         }
         // Defensive copy: mutating the returned array must not corrupt future calls.
         holidays[0] = "1999-01-01";
-        Assert.AreEqual("2026-01-01", StationClock.ShippedHolidays()[0], "ShippedHolidays returns a fresh clone");
+        Assert.AreEqual("2027-01-01", StationClock.ShippedHolidays()[0], "ShippedHolidays returns a fresh clone");
 
         // Verify key dates on SimCalendar.Default
         var cal = SimCalendar.Default;
         SimDayType DayTypeOn(int y, int m, int d) =>
             StationClock.DayAt(StationClock.SimTimeAtDate(new SimDate(y, m, d), cal.Epoch, 10 * 3600), cal).DayType;
-        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2026, 1, 1), "元旦 is offday");
-        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2026, 1, 3), "元旦 Saturday is offday");
-        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2026, 1, 4), "Sunday after 元旦 is offday");
-        Assert.AreEqual(SimDayType.Workday, DayTypeOn(2026, 1, 5), "Monday after 元旦 is workday");
-        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2026, 2, 17), "春节初一 (Tuesday) is offday");
-        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2026, 10, 1), "国庆节 (Thursday) is offday");
+        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2027, 1, 1), "元旦 is offday");
+        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2027, 1, 2), "元旦 Saturday is offday");
+        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2027, 1, 3), "元旦 Sunday is offday");
+        Assert.AreEqual(SimDayType.Workday, DayTypeOn(2027, 1, 4), "Monday after 元旦 is workday");
+        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2027, 2, 6), "春节初一 (Saturday) is offday");
+        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2027, 6, 9), "端午节 (Wednesday) is offday");
+        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2027, 9, 15), "中秋节 (Wednesday) is offday");
+        Assert.AreEqual(SimDayType.Offday, DayTypeOn(2027, 10, 1), "国庆节 (Friday) is offday");
     }
 
     [Test]

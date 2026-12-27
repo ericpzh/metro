@@ -66,33 +66,33 @@ export interface SimCalendar {
 }
 
 /**
- * The shipped calendar: **day 0 is 2026-01-01**, and the holidays are 国务院办公厅
- * 国办发明电〔2025〕7号 (the 2026 public-holiday arrangement, published 2025-11-04) —
+ * The shipped calendar: **day 0 is 2027-01-01**, and the holidays are 国务院办公厅
+ * 国办发明电〔2026〕10号 (the 2027 public-holiday arrangement, published 2026-11-05) —
  * every 放假 date:
  *
  * | | |
  * |---|---|
  * | 元旦 | 01-01 … 01-03 |
- * | 春节 | 02-15 … 02-23, nine days |
- * | 清明节 | 04-04 … 04-06 |
+ * | 春节 | 02-05 … 02-13, nine days |
+ * | 清明节 | 04-03 … 04-05 |
  * | 劳动节 | 05-01 … 05-05 |
- * | 端午节 | 06-19 … 06-21 |
- * | 中秋节 | 09-25 … 09-27 |
+ * | 端午节 | 06-09 |
+ * | 中秋节 | 09-15 |
  * | 国庆节 | 10-01 … 10-07 |
  *
  * A station may carry its own list (the 时刻 window's calendar is where that will be
  * edited); these are the ones a station that has not authored any runs.
  */
 export const DEFAULT_CALENDAR: SimCalendar = {
-  epoch: { year: 2026, month: 1, day: 1 },
+  epoch: { year: 2027, month: 1, day: 1 },
   holidays: [
-    '2026-01-01', '2026-01-02', '2026-01-03',
-    '2026-02-15', '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19', '2026-02-20', '2026-02-21', '2026-02-22', '2026-02-23',
-    '2026-04-04', '2026-04-05', '2026-04-06',
-    '2026-05-01', '2026-05-02', '2026-05-03', '2026-05-04', '2026-05-05',
-    '2026-06-19', '2026-06-20', '2026-06-21',
-    '2026-09-25', '2026-09-26', '2026-09-27',
-    '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05', '2026-10-06', '2026-10-07',
+    '2027-01-01', '2027-01-02', '2027-01-03',
+    '2027-02-05', '2027-02-06', '2027-02-07', '2027-02-08', '2027-02-09', '2027-02-10', '2027-02-11', '2027-02-12', '2027-02-13',
+    '2027-04-03', '2027-04-04', '2027-04-05',
+    '2027-05-01', '2027-05-02', '2027-05-03', '2027-05-04', '2027-05-05',
+    '2027-06-09',
+    '2027-09-15',
+    '2027-10-01', '2027-10-02', '2027-10-03', '2027-10-04', '2027-10-05', '2027-10-06', '2027-10-07',
   ],
 }
 
@@ -151,12 +151,12 @@ export interface SimStamp {
   clockSeconds: string
   /** `1月1日` — the way a timetable prints a date, unpadded. */
   dateLabel: string
-  /** `周四`. */
+  /** `周五`. */
   weekdayLabel: string
-  /** `四` — the one character the timetable column carries. */
+  /** `五` — the one character the timetable column carries. */
   weekdayInitial: string
   /**
-   * `1月1日 00:00:00 四`, the whole clock on one line. Any chrome around it — a pair of
+   * `1月1日 00:00:00 五`, the whole clock on one line. Any chrome around it — a pair of
    * brackets — belongs to whatever draws it, not here.
    */
   readout: string
@@ -290,7 +290,7 @@ export function normalizePeaks(raw: unknown): PeakWindows {
 export function normalizeCalendar(raw: unknown): SimCalendar {
   const epoch = normalizeDate(epochOf(raw))
   // **A list the document does not carry at all is the shipped one**, not an empty list: the
-  // 2026 arrangement is known, and a station that only ever picked a date still wants its
+  // 2027 arrangement is known, and a station that only ever picked a date still wants its
   // holidays. A list that *is* there but is junk is the player's own (empty) list.
   const holidays = fieldOf(raw, 'holidays') === undefined ? [...DEFAULT_CALENDAR.holidays] : keyList(fieldOf(raw, 'holidays'))
   return { epoch, holidays }

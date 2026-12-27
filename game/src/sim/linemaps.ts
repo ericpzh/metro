@@ -23,12 +23,11 @@ import { wallCourses } from './courses.ts'
 import type { LineMapVariant } from './types.ts'
 
 /**
- * The supplied poster's own aspect ratio, and therefore the panel's: 1080 × 1080 px
- * (`src/assets/linemaps/network-map.jpg`). Both mounts are cut to it, so the poster
- * fills its board exactly — `render/lineMapArt.ts` still crops rather than stretches
- * (it cuts the centred window that fits the panel), but on this panel the crop is the
- * whole image, not a slice of it. `test/line-map.test.mjs` reads the file's real
- * header and pins the two against each other.
+ * The canonical panel aspect ratio (square 1:1) matching the supplied Guangzhou poster
+ * (`src/assets/linemaps/network-map.jpg`, 2000 × 1998 px). Both mounts are cut to it, so
+ * the poster fills its board cleanly — `render/lineMapArt.ts` crops rather than stretches
+ * (cutting the centred window that fits the panel). `test/line-map.test.mjs` reads the
+ * file's real header and pins its dimensions and crop window.
  */
 export const LINE_MAP_ASPECT = 1
 

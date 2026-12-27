@@ -171,16 +171,16 @@ public class StationSimulationSessionTests {
         session.Advance(2.0);
         long tick = session.Tick;
         Assert.AreEqual(8, tick);
-        session.SeekToDate(2026, 1, 10);
+        session.SeekToDate(2027, 1, 9);
         Assert.AreEqual(tick, session.Tick, "a seek is not elapsed simulation time");
         var stamp = session.Clock.Stamp();
-        Assert.AreEqual("2026-01-10", stamp.DateKey);
+        Assert.AreEqual("2027-01-09", stamp.DateKey);
         Assert.AreEqual("06:30:08", stamp.ClockSeconds, "the time of day is carried across the seek");
-        Assert.AreEqual(9 * 86400 + 23408, session.Clock.SimTime, 1e-12);
+        Assert.AreEqual(8 * 86400 + 23408, session.Clock.SimTime, 1e-12);
         Assert.AreEqual(SimDayType.Offday, stamp.DayType, "a Saturday");
         // Backwards onto a date before day 0 is a real date, not a failure.
-        session.SeekToDate(2025, 12, 25);
-        Assert.AreEqual("2025-12-25", session.Clock.Stamp().DateKey);
+        session.SeekToDate(2026, 12, 25);
+        Assert.AreEqual("2026-12-25", session.Clock.Stamp().DateKey);
         Assert.Less(session.Clock.SimTime, 0);
         Assert.AreEqual(tick, session.Tick);
     }
@@ -208,7 +208,7 @@ public class StationSimulationSessionTests {
         var day = StationClockTests.DayOf(StationClockTests.Instance().input);
         var session = new StationSimulationSession(new StationSessionSetup {
             Document = ServiceDocument(), Day = day,
-            StartSimTime = StationClock.SimTimeAtDate(new SimDate(2026, 1, 6), day.Calendar.Epoch, 22 * 3600 + 59 * 60 + 30),
+            StartSimTime = StationClock.SimTimeAtDate(new SimDate(2027, 1, 5), day.Calendar.Epoch, 22 * 3600 + 59 * 60 + 30),
             Seed = 7654321,
         });
         session.SetPlaying(true);
@@ -377,7 +377,7 @@ public class StationSimulationSessionTests {
         double before = Train(session.Snapshot()).NextDispatchSimTime;
         // Make the instant a peak: the same document's peak headway is 150 s, offpeak 240 s.
         var peakDay = day;
-        // Drop the fixture's holiday list so day 0 (2026-01-01, a Thursday) is a workday:
+        // Drop the fixture's holiday list so day 0 (2027-01-01, a Friday) is a workday:
         // the peak window only applies to 工作日.
         peakDay.Calendar = new SimCalendar(day.Calendar.Epoch, new string[0]);
         peakDay.Service = new DaySpan(0, StationClock.ServiceLatest);
@@ -395,7 +395,7 @@ public class StationSimulationSessionTests {
         var session = Session();
         session.SetPlaying(true);
         session.Advance(1.0);
-        // Boot instant (2026-01-01 06:30:01) is an offday -> offpeak headway 240 s.
+        // Boot instant (2027-01-01 06:30:01) is an offday -> offpeak headway 240 s.
         Assert.AreEqual(SimPeriod.Offpeak, session.Clock.Period);
         double before = Train(session.Snapshot()).NextDispatchSimTime;
         Assert.AreEqual(23401.0 + 240.0, before, 1e-12);
@@ -543,7 +543,7 @@ public class StationSimulationSessionTests {
         Assert.IsTrue(dto.clock.serviceOpen);
         Assert.IsFalse(dto.clock.peak);
         Assert.AreEqual("offpeak", dto.clock.period);
-        Assert.AreEqual("2026-01-01", dto.clock.dateKey);
+        Assert.AreEqual("2027-01-01", dto.clock.dateKey);
         Assert.AreEqual("offday", dto.clock.dayType);
         Assert.AreEqual("06:30:00", dto.clock.clockSeconds);
         Assert.AreEqual(18000, dto.clock.service.from, "this document's own window is 05:00-23:00");

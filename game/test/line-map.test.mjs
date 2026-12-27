@@ -152,13 +152,13 @@ test('the supplied poster is the asset, and the panel is cut to its own pixels',
     i += 2 + jpeg.readUInt16BE(i + 2)
   }
   assert.ok(size, 'the asset carries a frame header')
-  assert.deepEqual(size, { w: 1080, h: 1080 }, 'the supplied 线网示意图, at its own resolution')
+  assert.deepEqual(size, { w: 2000, h: 1998 }, 'the supplied 线网示意图, at its own resolution')
   const imageAspect = size.w / size.h
-  assert.equal(LINE_MAP_ASPECT, imageAspect, 'the table records the asset’s own aspect')
-  // The crop window is therefore the whole image: `panelUvWindow` of the poster's aspect
-  // on the panel's aspect is the identity, so nothing is cut off and nothing is smeared.
+  assert.ok(Math.abs(LINE_MAP_ASPECT - imageAspect) < 0.002, 'the table records the square aspect matching the asset')
+  // The crop window keeps virtually the entire image (`panelUvWindow` of ~1.001 on 1:1
+  // trims only the outer 1 px margin, so nothing on the map is cut off or smeared).
   const win = panelUvWindow(imageAspect, LINE_MAP_PANEL_W / LINE_MAP_PANEL_H)
-  assert.deepEqual(win, { u0: 0, u1: 1, v0: 0, v1: 1 }, 'the poster fills its board exactly')
+  assert.ok(win.u0 >= 0 && win.u0 < 0.001 && win.u1 > 0.999 && win.u1 <= 1 && win.v0 === 0 && win.v1 === 1, 'the poster fills its board cleanly')
   // And the glob the art module reads is the folder the file really lives in.
   assert.equal(readdirSync(new URL('../src/assets/linemaps/', import.meta.url)).includes('network-map.jpg'), true)
 })

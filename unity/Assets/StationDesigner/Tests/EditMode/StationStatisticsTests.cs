@@ -307,10 +307,10 @@ namespace Metro.EditModeTests {
                 HeadwayPeak = 30, HeadwayOffpeak = 30, HeadwayLate = 30,
             });
 
-            // 1. Outside walkers on Monday morning peak (2026-01-05 08:00): count in Population, 0 in standing LOS.
+            // 1. Outside walkers on Monday morning peak (2027-01-04 08:00): count in Population, 0 in standing LOS.
             var outsideSession = new StationSimulationSession(new StationSessionSetup {
                 Document = outsideDoc,
-                StartSimTime = 4 * 86400 + 28800,
+                StartSimTime = 3 * 86400 + 28800,
                 StartPlaying = true,
                 WalkOptions = new StationWalkGraphOptions { IncludeGround = false },
                 Services = new StationServiceOptions { ExitInRatePerHour = 14400, AlightPerTrain = 0, PublishedPassengerLimit = 256 },
@@ -333,7 +333,7 @@ namespace Metro.EditModeTests {
             // 2. Waiting vs onboard passengers on the 4.0 m^2 platform: waiting counts toward standing LOS, onboard does not.
             var onboardSession = new StationSimulationSession(new StationSessionSetup {
                 Document = outsideDoc,
-                StartSimTime = 4 * 86400 + 28800,
+                StartSimTime = 3 * 86400 + 28800,
                 StartPlaying = true,
                 WalkOptions = new StationWalkGraphOptions { IncludeGround = false },
                 Services = new StationServiceOptions { ExitInRatePerHour = 0, AlightPerTrain = 0, PublishedPassengerLimit = 256 },
@@ -484,7 +484,7 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(0, session.History.Count);
             Assert.AreEqual(row1Boarded, session.Statistics.Boarded);
 
-            session.SeekToDate(2026, 1, 3);
+            session.SeekToDate(2027, 1, 3);
             string run3 = session.StatisticsRunId;
             Assert.AreNotEqual(run2, run3);
             Assert.AreEqual(0, session.History.Count);

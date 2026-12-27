@@ -8108,7 +8108,7 @@ namespace Metro.App.Views {
             if (published != null) return published.Motion.Clock;
             const double boot = 6 * 3600 + 30 * 60;
             return new StationClockFrame {
-                Playing = false, DateKey = "2026-01-01", Weekday = 4, Clock = "06:30",
+                Playing = false, DateKey = "2027-01-01", Weekday = 5, Clock = "06:30",
                 ClockSeconds = "06:30:00", TimeOfDaySeconds = (int)boot,
                 HourHandDegrees = 195, MinuteHandDegrees = 180,
             };

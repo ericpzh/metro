@@ -1071,6 +1071,19 @@ For elevator (`lift`) signage, stickers, and round push buttons, keep Web (`game
   directly on `ack` replies so the clock updates without waiting for the 10 Hz
   heartbeat) without pushing undo frames. Verify with `game/test/line-edit.test.mjs`,
   `unity/tests/simulation-playback.test.mjs`, and `unity/tests/ui-pointer-drag.test.mjs`.
+- **Default 2027 calendar (`2027-01-01`, 29 holidays)**: Keep the default epoch
+  `{ year: 2027, month: 1, day: 1 }` (Friday) and the 29 official 2027 放假 dates
+  (`国办发明电〔2026〕10号`: 元旦 01-01…01-03, 春节 02-05…02-13, 清明节 04-03…04-05,
+  劳动节 05-01…05-05, 端午节 06-09, 中秋节 09-15, 国庆节 10-01…10-07; no 调休 list)
+  in lockstep across Web (`sim/clock.ts`, `build/model/State.ts`, `game/src/data/*.json`),
+  Unity (`StationClock.cs`, `StationDayRepair.cs`, `StationDocumentReader.cs`,
+  `StationDisplayTvArtwork.cs`, `StationModuleGroups.cs`, regenerated gitignored
+  `unity/Assets/StationDesigner/Demos/*.metro.json`), and the clock oracle
+  (`tools/unity-parity/record-station-clock.mjs` → `station-clock-oracle.json`).
+  Verify with Web `clock`, `demand`, `line-edit`, `worker-preview`, `save`,
+  `tools/unity-parity/export-station-documents.mjs --check`, and Unity
+  `StationClockTests` / `StationSimParityTests` / `StationSimulationSessionTests` /
+  `StationStatisticsTests`.
 - **Stop simulation clock on save/demo/exploded loads**: Loading any save, demo
   save, new station, autosave, or exploded view must stop the simulation clock
   (`playing: false`) across both Web (`SimSlice.ts` `loadSim`/`initSim`,
@@ -1494,16 +1507,19 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   rising cleanly to `base = zc - frameHeight / 2`, and four edge-anchored framing hardware
   groups (`linemap-edge-{top,bottom,left,right}`, leaving `linemap-plinth-hw` fixed) that
   slide and 1-axis-scale to hug the adapted aperture with zero gasket gap.
-- Keep Web (`LineMapModel.ts`, `lineMapArt.ts`, and all 12-city `linemap-{wall,stand}.png`
-  menu thumbnails), Unity assets (`tools/unity-assets/export-printed.mjs`,
-  `ReviewPrinted.cs`, GUID-safe `linemap-{wall,stand}.glb` promotion, `catalogue.json`,
-  and `LinemapWall` 3,250 → 878 tris / `LinemapStand` 5,204 → 1,056 tris rigid LODs),
-  and Unity runtime (`StationLineMapArtwork.cs` `FittedPanelSize` / `AdaptGeometry` /
-  `FitPreview`, `StationPlacementPreview.cs` `TryBuildPrefabGhost`, and
-  `StationModuleGroups.cs` `DisplayMetadataRefreshStage.Commit` adding refreshed records
-  to `UpdatedRecords` for `StationScenePicker`) in sync. Recompute from immutable
-  `mesh.bounds.size` and root axes so multi-city switches and placeholder fallbacks stay
-  idempotent; verify with Web `line-map`, `menu-thumbnails`, and Unity
+- Keep Web (`LineMapModel.ts`, `lineMapArt.ts`, Guangzhou `network-map.jpg` `2000×1998`,
+  and all 12-city `linemap-{wall,stand}.png` menu thumbnails; refresh base map/TVM
+  tiles with `MENU_BASE_IDS=linemap-wall,linemap-stand,tvm`), Unity assets
+  (`tools/unity-assets/export-linemaps.mjs`, `export-tvm-art.mjs`,
+  `tools/unity-assets/export-printed.mjs`, `ReviewPrinted.cs`, GUID-safe
+  `linemap-{wall,stand}.glb` promotion, `catalogue.json`, and `LinemapWall` 3,250 → 878
+  tris / `LinemapStand` 5,204 → 1,056 tris rigid LODs), and Unity runtime
+  (`StationLineMapArtwork.cs` `FittedPanelSize` / `AdaptGeometry` / `FitPreview`,
+  `StationPlacementPreview.cs` `TryBuildPrefabGhost`, and `StationModuleGroups.cs`
+  `DisplayMetadataRefreshStage.Commit` adding refreshed records to `UpdatedRecords`
+  for `StationScenePicker`) in sync. Recompute from immutable `mesh.bounds.size` and
+  root axes so multi-city switches and placeholder fallbacks stay idempotent; verify
+  with Web `line-map`, `menu-thumbnails`, `export-tvm-art.mjs --check`, and Unity
   `StationLineMapArtworkTests`.
 
 ### CCTV-Mapped Security Monitors (`monitor` ↔ `cctv`)

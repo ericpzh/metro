@@ -741,12 +741,12 @@
     {
       "id": "linemap-stand",
       "file": "linemap-stand.png",
-      "bytes": 10274
+      "bytes": 10640
     },
     {
       "id": "linemap-wall",
       "file": "linemap-wall.png",
-      "bytes": 10817
+      "bytes": 11484
     },
     {
       "id": "metal-detector",
@@ -1306,7 +1306,7 @@
     {
       "id": "tvm",
       "file": "tvm.png",
-      "bytes": 9540
+      "bytes": 9555
     },
     {
       "id": "tvm-recharge",

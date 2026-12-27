@@ -136,7 +136,7 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 
 | File | Owns |
 |---|---|
-| `clock.ts` | Civil calendar (`DEFAULT_CALENDAR`, `SimCalendar`), derived `dayTypeOf` (`workday`/`offday`), `stampAt`, `monthGrid`, `simTimeAtDate`, `clockHandAngles`, and `normalizeService`/`normalizePeaks`/`normalizeCalendar`. |
+| `clock.ts` | Civil calendar (`DEFAULT_CALENDAR` anchored at `2027-01-01` with 29 official 2027 holidays, `SimCalendar`), derived `dayTypeOf` (`workday`/`offday`), `stampAt`, `monthGrid`, `simTimeAtDate`, `clockHandAngles`, and `normalizeService`/`normalizePeaks`/`normalizeCalendar`. |
 | `demand.ts` | Double-peak time-of-day curve (`demandShape`, `demandAt`, `demandRate`, `demandSeries`), separate `workday`/`offday` `DayDemand` curves, `PERIOD_FACTOR`, `normalizeDemand`/`normalizeDayDemand`. |
 | `history.ts` | Minute-grained run telemetry (`History`, `HISTORY_COLUMNS`/`HISTORY_STRIDE`, `SAMPLE_SECONDS = 60`, baseline first sample, incremental `run(from)` slices, `historySeries`). |
 | `globalStats.ts` | Pure telemetry aggregation (`statsBaseline`, `statsDelta`, `stationCounts`, `makeStatsSubmission`) handling backwards-tick resets and idempotent deltas. |

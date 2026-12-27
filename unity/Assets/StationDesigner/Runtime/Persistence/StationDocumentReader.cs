@@ -659,7 +659,7 @@ namespace Metro.Persistence {
                 new StationSpan(Num(evening["from"]), Num(evening["to"])),
                 new StationDemand(Num(workday?["amPeak"], 1), Num(workday?["pmPeak"], 0.78), Num(workday?["sharpness"], 1)),
                 new StationDemand(Num(offday?["amPeak"], 0.35), Num(offday?["pmPeak"], 0.4), Num(offday?["sharpness"], 1.5)),
-                Int(epoch?["year"], 2026), Int(epoch?["month"], 1), Int(epoch?["day"], 1),
+                Int(epoch?["year"], 2027), Int(epoch?["month"], 1), Int(epoch?["day"], 1),
                 StringArray(calendar?["holidays"]));
         }
 

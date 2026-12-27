@@ -224,8 +224,8 @@ test('the authored day reaches the crowd: the knobs and the window are the arriv
   const busy = arrivals(off({ amPeak: 2.5 }), midMorning, 300)
   assert.ok(quiet < normal / 2, `a silenced offday morning is a thinner crowd (${quiet} vs ${normal})`)
   assert.ok(busy > normal * 2, `a doubled offday morning is a busier one (${busy} vs ${normal})`)
-  // And the workday knobs move a workday the same way: Monday 2026-01-05.
-  const monday = 4 * SIM_DAY + midMorning
+  // And the workday knobs move a workday the same way: Monday 2027-01-04.
+  const monday = 3 * SIM_DAY + midMorning
   const work = (knobs) => ({ demand: { workday: { ...DEFAULT_DEMAND, ...knobs }, offday: DEFAULT_OFFDAY } })
   const calm = arrivals(work({ amPeak: 0 }), monday, 300)
   const rush = arrivals(work({}), monday, 300)
@@ -247,20 +247,20 @@ test('the authored day reaches the crowd: the knobs and the window are the arriv
 })
 
 test('the calendar date picks the curve, and the same date is the same crowd', () => {
-  // The shipped 2026 calendar is why these are the dates they are: day 0 is 元旦 week
-  // (offday), and the first plain week runs from day 4 (Monday 01-05) to day 10
-  // (Sunday 01-11).
+  // The shipped 2027 calendar is why these are the dates they are: day 0 is 元旦 week
+  // (offday), and the first plain week runs from day 3 (Monday 01-04) to day 9
+  // (Sunday 01-10).
   const morning = 8.5 * 3600
-  const monday = arrivals({}, 4 * SIM_DAY + morning, 600)
-  const saturday = arrivals({}, 9 * SIM_DAY + morning, 600)
-  const sunday = arrivals({}, 10 * SIM_DAY + morning, 600)
+  const monday = arrivals({}, 3 * SIM_DAY + morning, 600)
+  const saturday = arrivals({}, 8 * SIM_DAY + morning, 600)
+  const sunday = arrivals({}, 9 * SIM_DAY + morning, 600)
   assert.ok(saturday < monday * 0.7, `a Saturday morning runs the flatter offday curve (${saturday} vs ${monday})`)
   assert.equal(saturday, sunday, 'and two offdays are the same crowd to the person')
   // A holiday is an offday like any other now: no crush multiplier, just the curve.
   assert.equal(arrivals({}, morning, 600), saturday, '元旦 runs an ordinary offday')
   // A week later is the same workday *and* the same RNG stream: the crowd is the crowd,
   // to the person (§7.6).
-  assert.equal(arrivals({}, 11 * SIM_DAY + morning, 600), monday, 'the same workday a week later runs the same crowd')
+  assert.equal(arrivals({}, 10 * SIM_DAY + morning, 600), monday, 'the same workday a week later runs the same crowd')
 })
 
 test('the calendar pick seeks the clock, and the crowd follows it', () => {
@@ -278,10 +278,10 @@ test('the calendar pick seeks the clock, and the crowd follows it', () => {
 
   // Forward, onto the first plain Saturday: the clock stands on it, the offday with it,
   // and the schedule is re-based so the line dispatches from the new date rather than waiting.
-  const saturday = simTimeAtDate({ year: 2026, month: 1, day: 10 }, DEFAULT_CALENDAR.epoch, 8 * 3600)
+  const saturday = simTimeAtDate({ year: 2027, month: 1, day: 9 }, DEFAULT_CALENDAR.epoch, 8 * 3600)
   w.seek(saturday)
   assert.equal(w.metrics.simTime, saturday, 'the clock moved')
-  assert.equal(dayAt(w.simTime, w.data.calendar).dateKey, '2026-01-10')
+  assert.equal(dayAt(w.simTime, w.data.calendar).dateKey, '2027-01-09')
   assert.equal(dayAt(w.simTime, w.data.calendar).dayType, 'offday')
   assert.equal(w.metrics.period, 'offpeak', '08:00 on an offday is 平峰: the peak windows do not apply')
   assert.equal(w.metrics.period, periodOf(saturday, w.data.service ?? DEFAULT_SERVICE, w.data.peaks ?? DEFAULT_PEAKS, false))
@@ -292,7 +292,7 @@ test('the calendar pick seeks the clock, and the crowd follows it', () => {
   // Backwards, onto day 0: the same rule, and the arrivals that follow are the day-0 crowd.
   const entered = w.totals.entered
   w.seek(start)
-  assert.equal(dayAt(w.simTime, w.data.calendar).dateKey, '2026-01-01')
+  assert.equal(dayAt(w.simTime, w.data.calendar).dateKey, '2027-01-01')
   assert.equal(dayAt(w.simTime, w.data.calendar).dayType, 'offday', '元旦 week runs the offday curve')
   assert.equal(w.nextDispatch.size, 0, 'a backwards seek re-bases the schedule too')
   w.tickOnce()

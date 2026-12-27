@@ -79,11 +79,11 @@
       "city": "guangzhou",
       "file": "network-map.png",
       "width": 1024,
-      "height": 1024,
-      "aspect": 1,
+      "height": 1023,
+      "aspect": 1.001,
       "source": "game/src/assets/linemaps/network-map.jpg",
-      "sourceBytes": "1080x1080",
-      "sourceSha256": "5dd45f97ac323e1ca128303afc068e8390cd67a682f60d3600b78d2caf7f588b"
+      "sourceBytes": "2000x1998",
+      "sourceSha256": "33c063e328fcdf93c03b1d2331985462a61d31ea7ca2343c686bb37e0ae8da06"
     },
     {
       "slug": "shanghai-map",

@@ -187,7 +187,7 @@ function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>)
     peaks: normalizePeaks(data.peaks),
     demand: normalizeDayDemand(data.demand),
     // The calendar is repaired the same way: an epoch that is not a date falls back to the
-    // shipped 2026-01-01, and a key that is not `YYYY-MM-DD` is dropped from its list.
+    // shipped 2027-01-01, and a key that is not `YYYY-MM-DD` is dropped from its list.
     calendar: normalizeCalendar(data.calendar),
   };
   // Rooms drawn before furniture became modules carry no shelf/desk pieces

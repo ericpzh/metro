@@ -988,7 +988,7 @@ namespace Metro.App.Views {
                     frame = new StationMotionFrame {
                         Clock = new StationClockFrame {
                             Playing = clock.Playing,
-                            DateKey = "2026-01-01",
+                            DateKey = "2027-01-01",
                             Clock = hour.ToString("00", CultureInfo.InvariantCulture) + ":" +
                                 minute.ToString("00", CultureInfo.InvariantCulture),
                             TimeOfDaySeconds = total,

@@ -184,7 +184,7 @@ test('a paused seek moves the clock and posts at once, stepping nothing', () => 
   const held = lastState().metrics.tick
   const n = frames.length
 
-  const saturday = simTimeAtDate({ year: 2026, month: 1, day: 10 }, DEFAULT_CALENDAR.epoch, 8 * 3600)
+  const saturday = simTimeAtDate({ year: 2027, month: 1, day: 9 }, DEFAULT_CALENDAR.epoch, 8 * 3600)
   post({ type: 'seek', seconds: saturday })
   assert.equal(frames.length, n + 1, 'a paused sim has no stream, so the moved clock is posted now')
   const frame = lastState()

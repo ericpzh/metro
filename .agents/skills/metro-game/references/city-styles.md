@@ -125,7 +125,7 @@ and `DEFAULT_CITY_STYLE = 'guangzhou'`).
 
 | City | Branding / Contours | Canopy, Header & Guidepost | Train Mark | Line Map (`src/assets/linemaps/`) | Browser Checker |
 | --- | --- | --- | --- | --- | --- |
-| **Guangzhou** (`guangzhou`) | `cityBranding.ts` (red stylised ram mark) | Default `ExitModel.ts`, `StreetDecorModel.ts` | Nose atlas slot 0 | `network-map.jpg` (`1080×1080`) | `tools/check-city-styles.mjs` |
+| **Guangzhou** (`guangzhou`) | `cityBranding.ts` (red stylised ram mark) | Default `ExitModel.ts`, `StreetDecorModel.ts` | Nose atlas slot 0 | `network-map.jpg` (`2000×1998`) | `tools/check-city-styles.mjs` |
 | **Shenzhen** (`shenzhen`) | `cityBranding.ts` (green symmetric emblem) | `ShenzhenExitCanopy.ts` (curved charcoal shell, ribbed soffit and right Metro sign), `ShenzhenGuidepost.ts` (green lollipop and Metro panel) | Nose atlas slot 0 | `shenzhen-map.jpg` (`1200×1200`) | `tools/check-city-styles.mjs` |
 | **Shanghai** (`shanghai`) | `cityBranding.ts` (red circular S/M mark) | `ShanghaiExitCanopy.ts`, `ShanghaiExitHeader.ts`, `ShanghaiGuidepost.ts` (lantern pylon) | Nose atlas slot 0 | `shanghai-map.png` (`2279×3189`, portrait frame) | `tools/check-shanghai-style.mjs` |
 | **Beijing** (`beijing`) | `cityBranding.ts` (blue DC roundel) + `beijingTrainMark.ts` (white calligraphic 北京) | `BeijingExitCanopy.ts` (flat stainless canopy, diamond holes in High/Low), `BeijingExitHeader.ts` (1 shared texture for doorway + front/side roof signs), `BeijingGuidepost.ts` (square blue pylon with four DC emblems) | Nose atlas slot 1 (1.5× over headlamps) | `beijing-map.png` (`6564×6537`, lazy decode) | `tools/check-beijing-style.mjs` |

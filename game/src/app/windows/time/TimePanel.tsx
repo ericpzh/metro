@@ -24,7 +24,7 @@ const videoDemandPreview = (): boolean =>
 //     headway, times each line's consists), read-only, on the same bands. A
 //     headway or 编组 edit moves this curve and leaves the entrance one alone.
 //     The three spans' own times sit under it, following the draft;
-//   日历 — the 2026 calendar, a month at a time, every date carrying the day type it derives
+//   日历 — the 2027 calendar, a month at a time, every date carrying the day type it derives
 //     (工作日 / 非工作日, holidays highlighted). Pressing a date seeks the run onto it,
 //     which is how the player swaps the curves above between the two saved sets.
 //

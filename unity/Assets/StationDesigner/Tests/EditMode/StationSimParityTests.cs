@@ -1410,17 +1410,17 @@ public class StationSimParityTests {
         }
 
         double morning = 8.5 * 3600;
-        var epoch = SimCalendar.Default.Epoch; // 2026-01-01
-        int monday = RunLineFree(StationClock.SimTimeAtDate(new SimDate(2026, 1, 5), epoch, morning), 300);
-        int saturday = RunLineFree(StationClock.SimTimeAtDate(new SimDate(2026, 1, 10), epoch, morning), 300);
-        int sunday = RunLineFree(StationClock.SimTimeAtDate(new SimDate(2026, 1, 11), epoch, morning), 300);
-        int holiday = RunLineFree(StationClock.SimTimeAtDate(new SimDate(2026, 1, 1), epoch, morning), 300);
-        int closedNight = RunLineFree(StationClock.SimTimeAtDate(new SimDate(2026, 1, 5), epoch, 3 * 3600), 300);
+        var epoch = SimCalendar.Default.Epoch; // 2027-01-01
+        int monday = RunLineFree(StationClock.SimTimeAtDate(new SimDate(2027, 1, 4), epoch, morning), 300);
+        int saturday = RunLineFree(StationClock.SimTimeAtDate(new SimDate(2027, 1, 9), epoch, morning), 300);
+        int sunday = RunLineFree(StationClock.SimTimeAtDate(new SimDate(2027, 1, 10), epoch, morning), 300);
+        int holiday = RunLineFree(StationClock.SimTimeAtDate(new SimDate(2027, 1, 1), epoch, morning), 300);
+        int closedNight = RunLineFree(StationClock.SimTimeAtDate(new SimDate(2027, 1, 4), epoch, 3 * 3600), 300);
 
         Assert.Greater(monday, 20, "workday morning peak spawns a real crowd");
         Assert.Less(saturday, monday * 0.7, $"Saturday offday ({saturday}) must spawn well below Monday workday ({monday})");
         Assert.AreEqual(saturday, sunday, "Saturday and Sunday run identical offday curve & RNG stream");
-        Assert.AreEqual(saturday, holiday, "2026-01-01 holiday runs the offday curve");
+        Assert.AreEqual(saturday, holiday, "2027-01-01 holiday runs the offday curve");
         Assert.AreEqual(0, closedNight, "zero spawns outside the 06:30-23:30 service window");
     }
 
@@ -1435,8 +1435,8 @@ public class StationSimParityTests {
         for (int t = 0; t < 240; t++) session.Advance(1.0);
         Assert.Greater(session.Services.Alighted, 0, "trains ran before seek");
 
-        // Forward seek to Saturday 2026-01-10 08:00 (offday => Offpeak).
-        double saturday = StationClock.SimTimeAtDate(new SimDate(2026, 1, 10), SimCalendar.Default.Epoch, 8 * 3600);
+        // Forward seek to Saturday 2027-01-09 08:00 (offday => Offpeak).
+        double saturday = StationClock.SimTimeAtDate(new SimDate(2027, 1, 9), SimCalendar.Default.Epoch, 8 * 3600);
         session.SeekToSimTime(saturday);
         Assert.AreEqual(SimDayType.Offday, session.Clock.DayType);
         Assert.AreEqual(SimPeriod.Offpeak, session.Clock.Period);
@@ -1445,12 +1445,12 @@ public class StationSimParityTests {
         session.Advance(1.0);
         Assert.AreNotEqual(TrainPhase.None, session.Snapshot().Trains[0].Phase, "forward seek dispatches on new date");
 
-        // Backward seek to day 0 07:00 must re-base dispatch instead of stalling until 2026-01-10.
+        // Backward seek to day 0 07:00 must re-base dispatch instead of stalling until 2027-01-09.
         int alightedBefore = session.Services.Alighted;
         int spawnedBefore = session.Services.Spawned;
         for (int t = 0; t < 60 && session.Snapshot().Trains[0].Phase != TrainPhase.None; t++) session.Advance(1.0);
         session.SeekToSimTime(7 * 3600);
-        Assert.AreEqual("2026-01-01", session.Clock.Stamp().DateKey);
+        Assert.AreEqual("2027-01-01", session.Clock.Stamp().DateKey);
         Assert.GreaterOrEqual(session.Services.Alighted, alightedBefore, "seek must not erase cumulative counters");
         Assert.GreaterOrEqual(session.Services.Spawned, spawnedBefore);
         session.Advance(1.0);

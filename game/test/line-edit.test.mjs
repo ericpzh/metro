@@ -1069,21 +1069,21 @@ test('seekToDate keeps the time of day: picking a date runs that day, not its mi
   // itself is pinned in `demand.test.mjs`; this is the path the click travels.
   load({ name: 'seek测试', seed: 7, cells: [], modules: [], lines: [] })
   initSim(st().station, st().station.seed)
-  // Monday 2026-01-05 at 07:30, the morning peak: the clock the crowd is on.
-  st().setMetrics({ simTime: 4 * SIM_DAY + 7.5 * 3600 })
+  // Monday 2027-01-04 at 07:30, the morning peak: the clock the crowd is on.
+  st().setMetrics({ simTime: 3 * SIM_DAY + 7.5 * 3600 })
   workerInbox.length = 0
 
-  st().seekToDate({ year: 2026, month: 1, day: 10 })
+  st().seekToDate({ year: 2027, month: 1, day: 9 })
   const msg = workerInbox.pop()
   assert.equal(msg.type, 'seek')
   assert.equal(
     msg.seconds,
-    9 * SIM_DAY + 7.5 * 3600,
-    'Saturday 2026-01-10 at the same 07:30 — `simTimeAtDate` with the kept time of day',
+    8 * SIM_DAY + 7.5 * 3600,
+    'Saturday 2027-01-09 at the same 07:30 — `simTimeAtDate` with the kept time of day',
   )
   assert.equal(
     msg.seconds,
-    simTimeAtDate({ year: 2026, month: 1, day: 10 }, DEFAULT_CALENDAR.epoch, 7.5 * 3600),
+    simTimeAtDate({ year: 2027, month: 1, day: 9 }, DEFAULT_CALENDAR.epoch, 7.5 * 3600),
   )
 })
 
@@ -1094,10 +1094,10 @@ test('a sim that has not reported a frame yet seeks to midnight', () => {
   assert.equal(st().metrics, null, 'no frame has landed')
   workerInbox.length = 0
 
-  st().seekToDate({ year: 2026, month: 1, day: 10 })
+  st().seekToDate({ year: 2027, month: 1, day: 9 })
   const msg = workerInbox.pop()
   assert.equal(msg.type, 'seek')
-  assert.equal(msg.seconds, 9 * SIM_DAY, 'day 9 at 00:00: there was no time of day to keep')
+  assert.equal(msg.seconds, 8 * SIM_DAY, 'day 8 at 00:00: there was no time of day to keep')
 })
 
 test('the date is read against the station’s own epoch, not the shipped one', () => {

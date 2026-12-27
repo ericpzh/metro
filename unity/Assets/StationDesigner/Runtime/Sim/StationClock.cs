@@ -111,7 +111,7 @@ namespace Metro.Sim {
             for (int i = 0; i < Holidays.Length; i++) if (Holidays[i] == dateKey) return true;
             return false;
         }
-        public static SimCalendar Default => new SimCalendar(new SimDate(2026, 1, 1), StationClock.ShippedHolidays());
+        public static SimCalendar Default => new SimCalendar(new SimDate(2027, 1, 1), StationClock.ShippedHolidays());
     }
 
     /// <summary>
@@ -570,7 +570,7 @@ namespace Metro.Sim {
         /// The station's calendar, repaired rather than refused: an epoch that is not a date
         /// falls back to the shipped one, and a key that is not <c>YYYY-MM-DD</c> is dropped.
         /// <paramref name="holidays"/> <c>null</c> means the document carries no list at all
-        /// — the shipped 2026 arrangement applies — while an empty array is the player's own
+        /// — the shipped 2027 arrangement applies — while an empty array is the player's own
         /// (empty) list.
         /// </summary>
         public static SimCalendar NormalizeCalendar(SimCalendar raw) {
@@ -659,16 +659,16 @@ namespace Metro.Sim {
             day.Peaks.Early.From == 0 && day.Peaks.Early.To == 0 &&
             day.Peaks.Late.From == 0 && day.Peaks.Late.To == 0;
 
-        /// <summary>国务院办公厅 国办发明电〔2025〕7号 — every 放假 date of the 2026 arrangement.</summary>
+        /// <summary>国务院办公厅 国办发明电〔2026〕10号 — every 放假 date of the 2027 arrangement.</summary>
         public static string[] ShippedHolidays() => (string[])shippedHolidays.Clone();
         static readonly string[] shippedHolidays = {
-            "2026-01-01", "2026-01-02", "2026-01-03",
-            "2026-02-15", "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-20", "2026-02-21", "2026-02-22", "2026-02-23",
-            "2026-04-04", "2026-04-05", "2026-04-06",
-            "2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05",
-            "2026-06-19", "2026-06-20", "2026-06-21",
-            "2026-09-25", "2026-09-26", "2026-09-27",
-            "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06", "2026-10-07",
+            "2027-01-01", "2027-01-02", "2027-01-03",
+            "2027-02-05", "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09", "2027-02-10", "2027-02-11", "2027-02-12", "2027-02-13",
+            "2027-04-03", "2027-04-04", "2027-04-05",
+            "2027-05-01", "2027-05-02", "2027-05-03", "2027-05-04", "2027-05-05",
+            "2027-06-09",
+            "2027-09-15",
+            "2027-10-01", "2027-10-02", "2027-10-03", "2027-10-04", "2027-10-05", "2027-10-06", "2027-10-07",
         };
 
         // ------------------------------------------------------------------ text

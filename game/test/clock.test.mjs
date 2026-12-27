@@ -42,9 +42,9 @@ const NOON = 12 * 3600
 
 test('day 0 of the default calendar is 1月1日, whatever the run does after it', () => {
   const stamp = stampAt(0)
-  assert.equal(stamp.readout, '1月1日 00:00:00 四', 'a fresh station opens on the new year — 2026-01-01 was a Thursday')
+  assert.equal(stamp.readout, '1月1日 00:00:00 五', 'a fresh station opens on the new year — 2027-01-01 is a Friday')
   assert.equal(stamp.dayIndex, 0)
-  assert.equal(stamp.dateKey, '2026-01-01')
+  assert.equal(stamp.dateKey, '2027-01-01')
   assert.equal(stamp.dayType, 'offday', 'and 元旦 runs the offday curve: the shipped calendar lists it')
   assert.equal(stamp.period, 'late', '00:00 is outside the service window')
 })
@@ -55,9 +55,9 @@ test('the one-line readout is the whole clock on one line, brackets excluded', (
   assert.equal(stamp.clock, '07:45')
   assert.equal(stamp.clockSeconds, '07:45:12')
   assert.equal(stamp.dateLabel, '1月1日', 'the date is printed unpadded, the way a timetable prints it')
-  assert.equal(stamp.weekdayLabel, '周四')
-  assert.equal(stamp.weekdayInitial, '四')
-  assert.equal(stamp.readout, '1月1日 07:45:12 四')
+  assert.equal(stamp.weekdayLabel, '周五')
+  assert.equal(stamp.weekdayInitial, '五')
+  assert.equal(stamp.readout, '1月1日 07:45:12 五')
 })
 
 test('the parts agree with the readout: one stamp, not three readings', () => {
@@ -107,8 +107,8 @@ test('midnight rolls the date, the weekday and the day index over', () => {
   assert.equal(midnight.clockSeconds, '00:00:00')
   assert.equal(midnight.dayIndex, 1)
   assert.equal(midnight.dateLabel, '1月2日', 'the station has crossed into its second day')
-  assert.equal(midnight.weekdayLabel, '周五', 'and the weekday walked with it')
-  assert.equal(midnight.dateKey, '2026-01-02')
+  assert.equal(midnight.weekdayLabel, '周六', 'and the weekday walked with it')
+  assert.equal(midnight.dateKey, '2027-01-02')
 })
 
 test('a week of running lands back on the same weekday, a week later', () => {
@@ -117,103 +117,105 @@ test('a week of running lands back on the same weekday, a week later', () => {
   assert.equal(week.weekday, start.weekday)
   assert.equal(week.weekdayLabel, start.weekdayLabel)
   assert.equal(week.dayIndex, 7)
-  assert.equal(week.dateKey, '2026-01-08')
+  assert.equal(week.dateKey, '2027-01-08')
 })
 
 test('weekends and holidays are 非工作日 by the date, not by a switch', () => {
-  // 2026-01-10 is a Saturday and 2026-01-11 a Sunday: 9 and 10 days after the epoch. (The first
+  // 2027-01-09 is a Saturday and 2027-01-10 a Sunday: 8 and 9 days after the epoch. (The first
   // weekend of the year is inside the 元旦 holiday, which is why the fixture starts here.)
-  const sat = stampAt(9 * SIM_DAY + 10 * 3600)
-  const sun = stampAt(10 * SIM_DAY + 10 * 3600)
+  const sat = stampAt(8 * SIM_DAY + 10 * 3600)
+  const sun = stampAt(9 * SIM_DAY + 10 * 3600)
   assert.equal(sat.weekdayLabel, '周六')
   assert.equal(sat.weekdayInitial, '六', 'which is the 六 a Chinese timetable column prints')
   assert.equal(sat.dayType, 'offday')
   assert.equal(DAY_TYPE_LABELS[sat.dayType], '非工作日')
   assert.equal(sun.weekdayLabel, '周日')
   assert.equal(sun.dayType, 'offday')
-  assert.equal(sun.dateKey, '2026-01-11')
+  assert.equal(sun.dateKey, '2027-01-10')
 })
 
 test('a listed date is 非工作日 whatever weekday it lands on', () => {
-  // 2026-01-05 is a Monday: 工作日 by the weekday, 非工作日 once the station lists it —
+  // 2027-01-04 is a Monday: 工作日 by the weekday, 非工作日 once the station lists it —
   // the 日期类型 of §9.6C, which is the first thing the crowd's calendar will read.
-  const calendar = { ...DEFAULT_CALENDAR, holidays: ['2026-01-05'] }
-  const monday = stampAt(4 * SIM_DAY + NOON)
+  const calendar = { ...DEFAULT_CALENDAR, holidays: ['2027-01-04'] }
+  const monday = stampAt(3 * SIM_DAY + NOON)
   assert.equal(monday.dayType, 'workday')
-  const holiday = stampAt(4 * SIM_DAY + NOON, calendar)
+  const holiday = stampAt(3 * SIM_DAY + NOON, calendar)
   assert.equal(holiday.dayType, 'offday')
   assert.equal(holiday.weekdayLabel, '周一', 'a holiday is still a Monday')
   assert.equal(DAY_TYPE_LABELS[holiday.dayType], '非工作日')
 })
 
 test('dayTypeOf is the two-way rule on its own', () => {
-  assert.equal(dayTypeOf(1, '2026-03-02'), 'workday')
-  assert.equal(dayTypeOf(6, '2026-03-07'), 'offday', 'a Saturday is an offday with no list to consult')
-  assert.equal(dayTypeOf(0, '2026-03-08'), 'offday')
-  assert.equal(dayTypeOf(1, '2026-03-02', ['2026-03-02']), 'offday', 'the list wins over the weekday')
+  assert.equal(dayTypeOf(1, '2027-03-01'), 'workday')
+  assert.equal(dayTypeOf(6, '2027-03-06'), 'offday', 'a Saturday is an offday with no list to consult')
+  assert.equal(dayTypeOf(0, '2027-03-07'), 'offday')
+  assert.equal(dayTypeOf(1, '2027-03-01', ['2027-03-01']), 'offday', 'the list wins over the weekday')
 })
 
 /** A stamp for a date key, read off the shipped epoch: the tests' own way in. */
 function at(key, hour = 10) {
   const [y, m, d] = key.split('-').map(Number)
-  return stampAt((daysFromCivil(y, m, d) - daysFromCivil(2026, 1, 1)) * SIM_DAY + hour * 3600)
+  return stampAt((daysFromCivil(y, m, d) - daysFromCivil(2027, 1, 1)) * SIM_DAY + hour * 3600)
 }
 
-test('the shipped calendar is the 2026 holiday arrangement', () => {
-  // 国务院办公厅 国办发明电〔2025〕7号: 元旦 01-01…01-03, 春节 02-15…02-23,
-  // 清明节 04-04…04-06, 劳动节 05-01…05-05, 端午节 06-19…06-21,
-  // 中秋节 09-25…09-27, 国庆节 10-01…10-07.
-  assert.deepEqual(DEFAULT_CALENDAR.epoch, { year: 2026, month: 1, day: 1 })
-  assert.equal(DEFAULT_CALENDAR.holidays.length, 3 + 9 + 3 + 5 + 3 + 3 + 7, 'every 放假 date')
+test('the shipped calendar is the 2027 holiday arrangement', () => {
+  // 国务院办公厅 国办发明电〔2026〕10号: 元旦 01-01…01-03, 春节 02-05…02-13,
+  // 清明节 04-03…04-05, 劳动节 05-01…05-05, 端午节 06-09,
+  // 中秋节 09-15, 国庆节 10-01…10-07.
+  assert.deepEqual(DEFAULT_CALENDAR.epoch, { year: 2027, month: 1, day: 1 })
+  assert.equal(DEFAULT_CALENDAR.holidays.length, 3 + 9 + 3 + 5 + 1 + 1 + 7, 'every 放假 date')
   assert.ok(!('workdays' in DEFAULT_CALENDAR), 'and no 调休 list rides with it')
-  assert.equal(at('2026-01-03').dayType, 'offday', '元旦 runs into the Saturday')
-  assert.equal(at('2026-01-04').dayType, 'offday', 'and the Sunday after it is a plain offday')
-  assert.equal(at('2026-01-05').dayType, 'workday', 'while the Monday after that works')
-  assert.equal(at('2026-02-17').dayType, 'offday', '春节初一')
-  assert.equal(at('2026-02-28').dayType, 'offday', 'a festival Saturday is an offday like any other')
-  assert.equal(at('2026-05-01').dayType, 'offday')
-  assert.equal(at('2026-10-07').dayType, 'offday')
-  assert.equal(at('2026-10-10').dayType, 'offday', 'and the Saturday after 国庆 rests')
-  assert.equal(at('2026-10-11').dayType, 'offday')
-  assert.equal(at('2026-03-07').dayType, 'offday', 'a plain weekend in a month with no holiday')
-  // Every key is a real 2026 date.
+  assert.equal(at('2027-01-02').dayType, 'offday', '元旦 runs into the Saturday')
+  assert.equal(at('2027-01-03').dayType, 'offday', 'and the Sunday ends 元旦')
+  assert.equal(at('2027-01-04').dayType, 'workday', 'while the Monday after that works')
+  assert.equal(at('2027-02-06').dayType, 'offday', '春节初一')
+  assert.equal(at('2027-02-14').dayType, 'offday', 'a festival Sunday is an offday like any other')
+  assert.equal(at('2027-05-01').dayType, 'offday')
+  assert.equal(at('2027-06-09').dayType, 'offday', '端午节')
+  assert.equal(at('2027-09-15').dayType, 'offday', '中秋节')
+  assert.equal(at('2027-10-07').dayType, 'offday')
+  assert.equal(at('2027-10-09').dayType, 'offday', 'and the Saturday after 国庆 rests')
+  assert.equal(at('2027-10-10').dayType, 'offday')
+  assert.equal(at('2027-03-06').dayType, 'offday', 'a plain weekend in a month with no holiday')
+  // Every key is a real 2027 date.
   for (const key of DEFAULT_CALENDAR.holidays) {
-    assert.match(key, /^2026-\d{2}-\d{2}$/, `${key} is a date key`)
+    assert.match(key, /^2027-\d{2}-\d{2}$/, `${key} is a date key`)
     const [y, m, d] = key.split('-').map(Number)
     assert.ok(d >= 1 && d <= daysInMonth(y, m), `${key} is a day February has`)
   }
 })
 
 test('weekdayOf and daysInMonth are the arithmetic the grid stands on', () => {
-  assert.equal(weekdayOf({ year: 2026, month: 1, day: 1 }), 4, '2026-01-01 was a Thursday')
-  assert.equal(weekdayOf({ year: 2026, month: 1, day: 4 }), 0, 'and the 4th a Sunday')
+  assert.equal(weekdayOf({ year: 2027, month: 1, day: 1 }), 5, '2027-01-01 is a Friday')
+  assert.equal(weekdayOf({ year: 2027, month: 1, day: 3 }), 0, 'and the 3rd a Sunday')
   assert.equal(weekdayOf({ year: 2024, month: 2, day: 29 }), 4, '2024-02-29 was a Thursday')
-  assert.equal(daysInMonth(2026, 2), 28, '2026 is not a leap year')
+  assert.equal(daysInMonth(2027, 2), 28, '2027 is not a leap year')
   assert.equal(daysInMonth(2024, 2), 29)
   assert.equal(daysInMonth(2000, 2), 29, '2000 is, under the century rule')
   assert.equal(daysInMonth(1900, 2), 28, 'and 1900 is not')
-  assert.equal(daysInMonth(2026, 1), 31)
-  assert.equal(daysInMonth(2026, 12), 31)
-  assert.equal(daysInMonth(2026, 4), 30)
+  assert.equal(daysInMonth(2027, 1), 31)
+  assert.equal(daysInMonth(2027, 12), 31)
+  assert.equal(daysInMonth(2027, 4), 30)
 })
 
 test('a month grid is whole Monday-first weeks, with each date’s day type on its cell', () => {
-  const jan = monthGrid(2026, 1)
-  assert.equal(jan.length, 5, 'January 2026 fits five weeks')
+  const jan = monthGrid(2027, 1)
+  assert.equal(jan.length, 5, 'January 2027 fits five weeks')
   assert.ok(jan.every((w) => w.length === 7), 'every week is seven cells')
-  assert.deepEqual(jan[0].slice(0, 3), [null, null, null], '2026-01-01 is a Thursday, so three cells lead')
-  assert.equal(jan[0][3].dateKey, '2026-01-01')
-  assert.equal(jan[0][3].head, '四', 'and it wears the Thursday column head')
+  assert.deepEqual(jan[0].slice(0, 4), [null, null, null, null], '2027-01-01 is a Friday, so four cells lead')
+  assert.equal(jan[0][4].dateKey, '2027-01-01')
+  assert.equal(jan[0][4].head, '五', 'and it wears the Friday column head')
   assert.equal(jan.flat().filter(Boolean).length, 31)
-  assert.equal(monthGrid(2026, 2).flat().filter(Boolean).length, 28, 'February 2026 is 28 days')
+  assert.equal(monthGrid(2027, 2).flat().filter(Boolean).length, 28, 'February 2027 is 28 days')
   assert.equal(monthGrid(2024, 2).flat().filter(Boolean).length, 29, 'and February 2024 is 29')
   // The day types are already on the cells — that is what the calendar view paints.
   const cell = (key) => jan.flat().find((c) => c && c.dateKey === key)
-  assert.equal(cell('2026-01-01').dayType, 'offday')
-  assert.equal(cell('2026-01-04').dayType, 'offday', 'a plain Sunday is an offday')
-  assert.equal(cell('2026-01-04').weekday, 0, 'on a Sunday')
-  assert.equal(cell('2026-01-05').dayType, 'workday', 'and the Monday after the holiday works')
-  assert.equal(cell('2026-01-10').dayType, 'offday')
+  assert.equal(cell('2027-01-01').dayType, 'offday')
+  assert.equal(cell('2027-01-03').dayType, 'offday', '元旦 Sunday is an offday')
+  assert.equal(cell('2027-01-03').weekday, 0, 'on a Sunday')
+  assert.equal(cell('2027-01-04').dayType, 'workday', 'and the Monday after the holiday works')
+  assert.equal(cell('2027-01-09').dayType, 'offday')
   // A Monday-first grid puts Sunday last: the head is the weekday shifted, not the weekday.
   for (const c of jan.flat()) {
     if (!c) continue
@@ -224,33 +226,33 @@ test('a month grid is whole Monday-first weeks, with each date’s day type on i
 test('a calendar the day cannot hold is repaired, not refused', () => {
   assert.deepEqual(normalizeCalendar(undefined), DEFAULT_CALENDAR, 'no calendar at all is the shipped one')
   assert.deepEqual(normalizeCalendar({}), DEFAULT_CALENDAR, 'and neither is an empty object')
-  assert.deepEqual(normalizeCalendar({ epoch: { year: 2026, month: 2, day: 30 } }).epoch, { year: 2026, month: 2, day: 28 }, 'February has no 30th')
-  assert.deepEqual(normalizeCalendar({ epoch: { year: 2026, month: 13, day: 1 } }).epoch, { year: 2026, month: 12, day: 1 })
+  assert.deepEqual(normalizeCalendar({ epoch: { year: 2027, month: 2, day: 30 } }).epoch, { year: 2027, month: 2, day: 28 }, 'February has no 30th')
+  assert.deepEqual(normalizeCalendar({ epoch: { year: 2027, month: 13, day: 1 } }).epoch, { year: 2027, month: 12, day: 1 })
   assert.deepEqual(normalizeCalendar({ epoch: { year: 0, month: 0, day: 0 } }).epoch, { year: 1970, month: 1, day: 1 })
   assert.deepEqual(normalizeCalendar({ epoch: { year: 'x', month: null, day: Number.NaN } }).epoch, DEFAULT_CALENDAR.epoch)
   // A list that is there is the player's own: junk keys are dropped rather than matched to
   // nothing, and the removed 调休 list is dropped on the way in.
   const messy = normalizeCalendar({
     epoch: DEFAULT_CALENDAR.epoch,
-    holidays: ['2026-01-01', 'not-a-date', 42, '2026-1-1', null],
-    workdays: ['2026-01-01', '2026-01-04'],
+    holidays: ['2027-01-01', 'not-a-date', 42, '2027-1-1', null],
+    workdays: ['2027-01-01', '2027-01-04'],
   })
-  assert.deepEqual(messy.holidays, ['2026-01-01'])
+  assert.deepEqual(messy.holidays, ['2027-01-01'])
   assert.ok(!('workdays' in messy), 'a 调休 list in an old file does not survive')
   assert.deepEqual(normalizeCalendar({ epoch: DEFAULT_CALENDAR.epoch, holidays: 'none' }).holidays, [], 'a list that is not a list is empty')
   assert.deepEqual(normalizeCalendar({ epoch: DEFAULT_CALENDAR.epoch }).holidays, DEFAULT_CALENDAR.holidays, 'but an absent one is the shipped list')
   // What comes out is a calendar the sim can run on, whatever went in.
   const junk = normalizeCalendar({ epoch: 'yesterday', holidays: {} })
-  assert.equal(at('2026-01-01').dayType, 'offday')
+  assert.equal(at('2027-01-01').dayType, 'offday')
   assert.deepEqual(junk.epoch, DEFAULT_CALENDAR.epoch)
   assert.deepEqual(junk.holidays, [], 'an object where a list belongs is an empty list')
 })
 
 test('the period is the sim’s own periodOf, on both kinds of day', () => {
-  // Day 0 is 元旦 week (offday), so the 高峰 assertions stand on day 4 — Monday
-  // 2026-01-05, a plain workday — while the offday half pins that peak windows do
+  // Day 0 is 元旦 week (offday), so the 高峰 assertions stand on day 3 — Monday
+  // 2027-01-04, a plain workday — while the offday half pins that peak windows do
   // not apply there.
-  const at = (h, m = 0) => stampAt(4 * SIM_DAY + h * 3600 + m * 60).period
+  const at = (h, m = 0) => stampAt(3 * SIM_DAY + h * 3600 + m * 60).period
   const off = (h, m = 0) => stampAt(h * 3600 + m * 60).period
   assert.equal(at(0), 'late')
   assert.equal(at(5, 29), 'late', 'before 06:30 the station is shut (§9.6C 营业时间)')
@@ -273,7 +275,7 @@ test('the period is the sim’s own periodOf, on both kinds of day', () => {
   assert.equal(off(0), 'late', 'and the shut hours are still 离峰')
   // The readout and the period come off one stamp, so the chip cannot name a period
   // the clock is not in.
-  assert.equal(PERIOD_LABELS[stampAt(4 * SIM_DAY + 8 * 3600).period], '高峰')
+  assert.equal(PERIOD_LABELS[stampAt(3 * SIM_DAY + 8 * 3600).period], '高峰')
   assert.equal(PERIOD_LABELS[stampAt(NOON).period], '平峰')
   assert.equal(PERIOD_LABELS[stampAt(23 * 3600).period], '夜间')
 })
@@ -299,8 +301,8 @@ test('the operating window decides whether the station is open at all', () => {
 
 test('the peak windows decide the periods, and shut is checked before them', () => {
   // The shipped pair is 07:30–09:00 and 17:30–19:00 (§9.6C 高峰时段), read on a
-  // workday — day 4, Monday 2026-01-05 — because an offday runs no peaks.
-  const workday = (t, service = DEFAULT_SERVICE, peaks = DEFAULT_PEAKS) => stampAt(4 * SIM_DAY + t, DEFAULT_CALENDAR, service, peaks)
+  // workday — day 3, Monday 2027-01-04 — because an offday runs no peaks.
+  const workday = (t, service = DEFAULT_SERVICE, peaks = DEFAULT_PEAKS) => stampAt(3 * SIM_DAY + t, DEFAULT_CALENDAR, service, peaks)
   assert.deepEqual(DEFAULT_PEAKS, [
     { from: 7.5 * 3600, to: 9 * 3600 },
     { from: 17.5 * 3600, to: 19 * 3600 },
@@ -329,7 +331,7 @@ test('a different window moves the period with it, and shut is checked first', (
   assert.equal(stampAt(5 * 3600, DEFAULT_CALENDAR, allDay).period, 'late', 'the early one too')
   // Narrowing the window *inside* the shoulders is what moves the period.
   const shortDay = { from: 9 * 3600, to: 21 * 3600 }
-  const monday = (t, service = DEFAULT_SERVICE) => stampAt(4 * SIM_DAY + t, DEFAULT_CALENDAR, service)
+  const monday = (t, service = DEFAULT_SERVICE) => stampAt(3 * SIM_DAY + t, DEFAULT_CALENDAR, service)
   assert.equal(stampAt(21 * 3600 + 30 * 60).period, 'offpeak')
   assert.equal(stampAt(21 * 3600 + 30 * 60, DEFAULT_CALENDAR, shortDay).period, 'late', 'shut from 21:00')
   assert.equal(monday(8 * 3600).period, 'peak')
@@ -451,23 +453,23 @@ test('the calendar arithmetic is exact, and inversion round-trips it', () => {
 test('a time before the epoch reads as an earlier date, not as hour −1', () => {
   const before = stampAt(-1)
   assert.equal(before.clockSeconds, '23:59:59')
-  assert.equal(before.dateKey, '2025-12-31')
+  assert.equal(before.dateKey, '2026-12-31')
   assert.equal(before.dayIndex, -1)
-  assert.equal(before.weekdayLabel, '周三', '2025-12-31 was a Wednesday')
+  assert.equal(before.weekdayLabel, '周四', '2026-12-31 was a Thursday')
 })
 
 test('the calendar pick is a seek: a date and a time of day become sim seconds', () => {
-  const epoch = DEFAULT_CALENDAR.epoch // 2026-01-01
-  // Forward: 9 days on is 2026-01-10, and the time of day is carried over untouched.
-  const saturday = simTimeAtDate({ year: 2026, month: 1, day: 10 }, epoch, 7 * 3600 + 15 * 60)
-  assert.equal(saturday, 9 * SIM_DAY + 7 * 3600 + 15 * 60)
-  assert.equal(dayAt(saturday).dateKey, '2026-01-10', 'and the clock stands on that date')
+  const epoch = DEFAULT_CALENDAR.epoch // 2027-01-01
+  // Forward: 8 days on is 2027-01-09, and the time of day is carried over untouched.
+  const saturday = simTimeAtDate({ year: 2027, month: 1, day: 9 }, epoch, 7 * 3600 + 15 * 60)
+  assert.equal(saturday, 8 * SIM_DAY + 7 * 3600 + 15 * 60)
+  assert.equal(dayAt(saturday).dateKey, '2027-01-09', 'and the clock stands on that date')
   assert.equal(stampAt(saturday).clockSeconds, '07:15:00', 'at the time of day it was asked for')
   assert.equal(dayAt(saturday).dayType, 'offday', 'which is how a Saturday gets run')
   // Backwards, onto a date before the epoch: a negative sim time is a real date, not a failure.
-  const before = simTimeAtDate({ year: 2025, month: 12, day: 25 }, epoch, 12 * 3600)
+  const before = simTimeAtDate({ year: 2026, month: 12, day: 25 }, epoch, 12 * 3600)
   assert.ok(before < 0)
-  assert.equal(dayAt(before).dateKey, '2025-12-25')
+  assert.equal(dayAt(before).dateKey, '2026-12-25')
   // Day 0 is the epoch at the same time of day, and a leap day is a day like any other.
   assert.equal(simTimeAtDate(epoch, epoch, 3600), 3600)
   const leap = simTimeAtDate({ year: 2024, month: 2, day: 29 }, { year: 2024, month: 2, day: 28 }, 0)
