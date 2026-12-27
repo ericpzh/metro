@@ -45,7 +45,7 @@ function applyTrainsLocale() {
   setMsg('[data-page-view="studio"]', 'trains_tab_studio');
   const wbBtn = document.querySelector('[data-page-view="workbench"]');
   if (wbBtn?.firstChild) {
-    wbBtn.firstChild.textContent = msg('trains_tab_workbench');
+    wbBtn.firstChild.textContent = msg('trains_tab_library') + ' ';
   }
   const labels = document.querySelectorAll('aside .ctrl-head label');
   const labelKeys = [
@@ -125,7 +125,7 @@ function applyTrainsLocale() {
   }
   setMsg('[data-wb-stock="SHARED"]', 'trains_stock_shared');
   setMsg('#workbench-panel .board-header h2', 'trains_wb_heading');
-  setMsg('#workbench-panel .board-sub', 'trains_wb_sub_local');
+  setMsg('#workbench-panel .board-sub', 'trains_wb_sub_hosted');
 }
 applyTrainsLocale();
 
@@ -179,9 +179,6 @@ const workbench = createWorkbenchController({
     syncControls();
     reloadScene(true);
   },
-  onExportPart: handleExportPart,
-  onInspectPart: handleInspectPart,
-  onPromotePart: handlePromotePart,
   openModal,
 });
 
@@ -402,65 +399,6 @@ async function fetchCatalog() {
     } catch {
       setStatus(msg('trains_status_error', { error: err.message }));
     }
-  }
-}
-
-async function handleExportPart(slug) {
-  const target = slug || state.partSlug;
-  setStatus(msg('trains_export_status', { target }));
-  try {
-    const r = await fetch('./api/blender-trains/export', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug: target, tiers: 'high,balanced,low', render: true }),
-    });
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
-    state.bust = Date.now();
-    await fetchCatalog();
-    if (target === state.partSlug || state.assembly === 'consist') await reloadScene(false);
-    setStatus(msg('trains_export_done', { target }));
-  } catch (err) {
-    openModal(msg('trains_export_failed', { target }), `<pre>${err.message}</pre>`);
-    await fetchCatalog();
-  }
-}
-
-async function handleInspectPart(slug) {
-  const target = slug || state.partSlug;
-  setStatus(msg('trains_audit_status', { target }));
-  try {
-    const r = await fetch('./api/blender-trains/inspect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug: target }),
-    });
-    const data = await r.json();
-    openModal(msg('trains_audit_modal', { target }), `<pre>${JSON.stringify(data, null, 2)}</pre>`);
-    setStatus(msg('trains_audit_done', { target }));
-  } catch (err) {
-    openModal(msg('trains_audit_error', { target }), `<pre>${err.message}</pre>`);
-  }
-}
-
-async function handlePromotePart(slug) {
-  const target = slug || state.partSlug;
-  if (!confirm(msg('trains_promote_confirm', { target }))) return;
-  setStatus(msg('trains_promote_status', { target }));
-  try {
-    const r = await fetch('./api/blender-trains/promote', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug: target }),
-    });
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
-    state.bust = Date.now();
-    await fetchCatalog();
-    openModal(msg('trains_promote_modal', { target }), `<pre>${JSON.stringify(data, null, 2)}</pre>`);
-    setStatus(msg('trains_promote_done', { target }));
-  } catch (err) {
-    openModal(msg('trains_promote_error', { target }), `<pre>${err.message}</pre>`);
   }
 }
 
