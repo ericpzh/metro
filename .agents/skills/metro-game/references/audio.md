@@ -16,7 +16,7 @@ commits a document edit or triggers extra scene raycasts.
 | `game/src/app/musicTracks.ts` | Ordered 8-track playlist (`MUSIC_TRACKS`) with author, source, credit, and Creative Commons license URLs. |
 | `game/src/app/windows/topbar/MusicSetting.tsx` | Bilingual music slider, play/pause button, and hover/focus track credits panel inside `SettingsMenu.tsx`. |
 | `game/src/render/audioScene.ts` | Pure Z-up architectural acoustics: 1 m voxel DDA concrete occlusion (`createAudioOccluder`), concrete track beds & tunnel shells, `5 m` stair/escalator diffraction portals, Walk vs Editor distance profiles, multi-emitter RMS summation (`combineEmitters`), and bounded crowd clustering (`crowdSound`) emitted by `SceneRenderer`. |
-| `game/src/render/trainAudioPoints.ts` | Exact physical 3D emitter positions on rolling stock consists: pantograph/motor cars (`trainMotorPositions`), every active open door leaf (`trainDoorPositions`), and distributed platform PA speakers (`trainBroadcastPositions`). |
+| `game/src/render/trainAudioPoints.ts` | Exact physical 3D emitter positions on rolling stock consists: pantograph/motor car anchors (`trainMotorPositions`), continuous bogie/underframe traction & rolling emitters (`trainTractionEmitters`, 2 bogies/car with motor cars emphasized so departing/arriving consists stay wave-free), every active open door leaf (`trainDoorPositions`), and distributed platform PA speakers (`trainBroadcastPositions`). |
 
 ## Volume Preferences and Asset Paths
 
@@ -56,10 +56,20 @@ commits a document edit or triggers extra scene raycasts.
     `door-warning` (`door-closing-warning.mp3`), `door-close` (`door-close-movement.mp3`),
     `broadcast` (`station-broadcast.mp3`), and `turnstile` (`turnstile-tap-open.mp3`), each routed
     through the live Web Audio biquad tuning chain (`highpass → lowpass → highshelf@2800Hz → gain`).
+    City-aware broadcast language trim: `AudioSceneFrame.city` (`SceneRenderer` + `unityAudio.ts`)
+    checks `cityUsesCantoneseBroadcast(city)` in `sim/cityStyles.ts`; Guangzhou and Shenzhen play
+    the full `11.25 s` Mandarin + Cantonese announcement, while all other cities stop cleanly at
+    `BROADCAST_MANDARIN_DURATION_S = 5.72 s` inside the `-120 dB` silence gap before Cantonese.
   - Timed looping on station events: `door-warning` loops its `0.60–2.60 s` pulse window from
     `startOffset: 0.45`, triggered `1.8 s` before doors begin closing (`DOOR_WARN_PRE_CLOSE_S` in
     `TrainSystem.ts`) and staying ON across the full `3.0 s` closing stroke (`maxDuration: 4.80 s`)
     until the `door-close` slam lands `0.60 s` before closure.
+  - Directional train motion playback (`AmbientVoice` `oneShotLoop`, `runId` / `elapsedS`):
+    `train` (`train-speed-up.mp3`) and `train-brake` (`train-slow-down.mp3`) play one-shot at `1×`
+    without wrapping back to `0.0 s`, carry per-consist dominant `runId` and `elapsedS` from
+    `TrainSystem.collectMotorEmitters()` through `SceneRenderer`, ignore transient occlusion
+    flickers on the same `runId` (preventing mid-departure replays), and seek cleanly to
+    `startOffset + elapsedS` only when a genuinely new dominant consist begins braking or departing.
   - Loaded lazily only when projected gain exceeds `0.005`.
 - **Pause silence:** Pausing the simulation (`setPlaying(false)` / `playing: false` on
   `AudioSceneFrame`) immediately silences all ambient beds and active spatial station events, while
@@ -77,9 +87,11 @@ commits a document edit or triggers extra scene raycasts.
     provide local inter-floor diffraction (`STAIR_PORTAL_RADIUS_M = 5.0 m`, `0.65` gain) so trains on
     lower platforms are audible only near stairwell openings, not through solid floor slabs.
   - **Exact physical emitters & RMS mixing (`trainAudioPoints.ts`, `combineEmitters`):** Train
-    traction/braking anchors at every pantograph/motor car (`trainMotorPositions`), door cues emit
-    simultaneously from every active open door leaf (`trainDoorPositions`), and station PA emits from
-    distributed platform speakers (`trainBroadcastPositions`), combined via incoherent RMS summation
+    traction/braking emits continuously from two bogie/underframe points per car (`trainTractionEmitters`,
+    motor/pantograph cars `0.40` vs trailer cars `0.34`, eliminating multi-dB volume waves between
+    sparse pantograph cars while preserving concrete floor isolation), door cues emit simultaneously
+    from every active open door leaf (`trainDoorPositions`), and station PA emits from distributed
+    platform speakers (`trainBroadcastPositions`), combined via incoherent RMS summation
     (`sqrt(sum(g_i²))`) and power-weighted stereo pan. Samples at most `256` passenger positions
     (clustered into `16 × 16 × 5 m` cells), at most `64` rendered vehicles, and active live trains
     only (parked consists stay silent).

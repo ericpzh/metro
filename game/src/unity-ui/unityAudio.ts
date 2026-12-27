@@ -39,7 +39,8 @@ export function mountUnityAudio(): () => void {
       const crowd = crowdSound(frame.passengers, frame.passengers.length / 3, frame.position, 3, frame.sampleWeight)
       if (crowd) frame.sources.push(crowd)
     }
-    gameAudio.updateScene({ ...frame, playing: true })
+    const city = frame.city ?? useStore.getState().station.cityStyle
+    gameAudio.updateScene({ ...frame, playing: true, city })
   })
   return () => {
     unsubscribe()

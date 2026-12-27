@@ -34,7 +34,7 @@ import { setStaffUniformCity } from '../../staffUniforms.ts'
 import { setStaffWorkTime } from '../../staffWork.ts'
 import type { CityStyle } from '../../../sim/cityStyles.ts'
 import type { AudioPoint, StationAudioEventKind } from '../../audioScene.ts'
-import { trainBroadcastPositions, trainDoorPositions, trainMotorPositions, type TrainAudioGeometry } from '../../trainAudioPoints.ts'
+import { trainBroadcastPositions, trainDoorPositions, trainTractionEmitters, type TrainAudioEmitter, type TrainAudioGeometry } from '../../trainAudioPoints.ts'
 import {
   applyPsdIndicatorFlash,
   applyTrainDoorWarningFlash,
@@ -71,7 +71,15 @@ interface TrainEntry {
   closeSlamEmitted?: boolean
   doorWarnMode?: DoorWarningMode
   motion?: 'braking' | 'accelerating' | 'stopped'
+  motionRunId?: string
+  motionElapsedS?: number
   audioGeom?: Omit<TrainAudioGeometry, 'x' | 'y' | 'z' | 'yaw'>
+}
+
+export interface TrainMotionAudioGroup {
+  readonly runId: string
+  readonly elapsedS: number
+  readonly emitters: readonly TrainAudioEmitter[]
 }
 
 /** Sim seconds a door leaf takes to travel fully open or shut (matches the sim's
@@ -129,28 +137,34 @@ export class TrainSystem extends SceneSystem {
     }
     return best?[best.x,best.y,best.z]:null
   }
-  /** Collect exact 3D motor/pantograph positions of all active braking & accelerating consists. */
-  collectMotorEmitters(): { braking: AudioPoint[]; accelerating: AudioPoint[] } {
-    const braking: AudioPoint[] = []
-    const accelerating: AudioPoint[] = []
+  /** Collect per-consist continuous bogie/motor emitters of all active braking & accelerating consists. */
+  collectMotorEmitters(): { braking: TrainMotionAudioGroup[]; accelerating: TrainMotionAudioGroup[] } {
+    const braking: TrainMotionAudioGroup[] = []
+    const accelerating: TrainMotionAudioGroup[] = []
     for (const entry of this.trainSlots.values()) {
-      if (!entry.active || entry.motion === 'stopped') continue
+      if (!entry.active || entry.motion === 'stopped' || !entry.motion) continue
       const p = entry.group.position
       const g = entry.audioGeom
-      const pts: AudioPoint[] = g
-        ? trainMotorPositions({
+      const emitters: TrainAudioEmitter[] = g
+        ? trainTractionEmitters({
             x: p.x,
             y: p.y,
             z: p.z,
             yaw: entry.group.rotation.z,
             ...g,
           })
-        : [[p.x, p.y, p.z + 1.15]]
-      const target = entry.motion === 'braking' ? braking : accelerating
-      for (let i = 0; i < pts.length; i++) target.push(pts[i])
+        : [{ position: [p.x, p.y, p.z + 1.15], level: 0.40 }]
+      const group: TrainMotionAudioGroup = {
+        runId: entry.motionRunId ?? `${entry.sig}:${entry.motion}`,
+        elapsedS: entry.motionElapsedS ?? 0,
+        emitters,
+      }
+      if (entry.motion === 'braking') braking.push(group)
+      else accelerating.push(group)
     }
     return { braking, accelerating }
   }
+  private motionRunSeq = 0
   private pendingAudioEvents: Array<{ kind: StationAudioEventKind; positions: AudioPoint[] }> = []
   private pushTrainEvent(kind: StationAudioEventKind, entry: TrainEntry): void {
     const p = entry.group.position
@@ -585,6 +599,7 @@ export class TrainSystem extends SceneSystem {
       const stockCls: StockClass = STOCK_CLASSES[stockIdx] ?? 'B'
       entry.audioGeom = { stock: stockCls, cars, modelScale, power, doorSides }
       entry.group.rotation.z = yaw
+      const prevMotion = entry.motion
       if (reappeared) {
         entry.hasMoved = false
         entry.hasOpenedDoors = doorsOpen
@@ -593,7 +608,9 @@ export class TrainSystem extends SceneSystem {
         entry.warningEmitted = false
         entry.broadcastEmitted = false
         entry.closeSlamEmitted = false
-        entry.motion = doorsOpen ? 'stopped' : 'accelerating'
+        entry.motion = doorsOpen ? 'stopped' : 'braking'
+        entry.motionElapsedS = 0
+        entry.motionRunId = entry.motion === 'stopped' ? undefined : `${entry.sig}:b:${++this.motionRunSeq}`
       } else {
         if (doorsOpen) {
           entry.motion = 'stopped'
@@ -609,14 +626,23 @@ export class TrainSystem extends SceneSystem {
           if (entry.prevDoorOpen && doorSides !== 0) {
             entry.closeSlamEmitted = false
           }
-          if (moveDist > 0.25) {
+          if (moveDist > 0.02) {
             entry.hasMoved = true
             entry.motion = entry.hasOpenedDoors ? 'accelerating' : 'braking'
-          } else if (!entry.hasMoved && !entry.hasOpenedDoors) {
+          } else if (entry.hasOpenedDoors && prevMotion === 'accelerating') {
+            // Preserve active departure phase across duplicate snapshots (e.g. pause/resume or model reload).
             entry.motion = 'accelerating'
+          } else if (!entry.hasMoved && !entry.hasOpenedDoors) {
+            entry.motion = 'braking'
           } else {
             entry.motion = 'stopped'
           }
+        }
+        if (entry.motion !== prevMotion) {
+          entry.motionElapsedS = 0
+          entry.motionRunId = entry.motion === 'stopped'
+            ? undefined
+            : `${entry.sig}:${entry.motion === 'accelerating' ? 'a' : 'b'}:${++this.motionRunSeq}`
         }
         entry.prevDoorOpen = doorsOpen
       }
@@ -695,6 +721,9 @@ export class TrainSystem extends SceneSystem {
         continue
       }
       if (this.playing) entry.group.position.lerpVectors(entry.from, entry.to, alpha)
+      if (simDt > 0 && entry.active && entry.motion && entry.motion !== 'stopped') {
+        entry.motionElapsedS = (entry.motionElapsedS ?? 0) + simDt
+      }
       const prevDoorT = (entry.group.userData.doorT as number[] | undefined) ?? [0, 0]
       const prevMaxDoor = Math.max(prevDoorT[0], prevDoorT[1])
       this.advanceTrainDoors(entry.group, doorDt)

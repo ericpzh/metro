@@ -58,7 +58,7 @@ export const STATION_RUN_PHASES = Object.freeze([
     id: 'boarding',
     duration: 6.0,
     bedScale: 0.85,
-    cue: { id: 'station-broadcast', offset: 0, maxDuration: 6.2, fadeIn: 0.12, fadeOut: 0.45, gainScale: 0.95 },
+    cue: { id: 'station-broadcast', offset: 0, maxDuration: 5.72, fadeIn: 0.12, fadeOut: 0.18, gainScale: 0.95 },
   },
   {
     id: 'closing-warn',

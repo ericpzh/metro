@@ -1,6 +1,7 @@
 import { getAudioVolumes, subscribeAudioVolumes, audioAssetBase } from './audioSettings.ts'
 import { eventMix, sourceMix } from '../render/audioScene.ts'
 import type { AudioSceneEvent, AudioSceneFrame, AmbientKind, StationAudioEventKind } from '../render/audioScene.ts'
+import { BROADCAST_MANDARIN_DURATION_S, cityUsesCantoneseBroadcast } from '../sim/cityStyles.ts'
 import type { ToolSound } from './audioActions.ts'
 import { AmbientVoice, gameAmbientPolicy } from './ambientPlayback.ts'
 
@@ -129,6 +130,8 @@ export class GameAudio {
   private beds = new Map<AmbientKind, AmbientVoice>()
   private bedChains = new Map<AmbientKind, () => void>()
   private bedAudible = new Map<AmbientKind, boolean>()
+  private bedRunId = new Map<AmbientKind, string>()
+  private bedSilentSince = new Map<AmbientKind, number>()
   private loading = new Set<AmbientKind>()
   private frame: AudioSceneFrame | null = null
   private lastEffect = -Infinity
@@ -302,10 +305,13 @@ export class GameAudio {
       let stationCount = 0
       for (const v of this.voices) if (v.kind === 'station') stationCount++
       if (stationCount >= 6) return
+      const tuning = event.kind === 'broadcast' && !cityUsesCantoneseBroadcast(frame.city)
+        ? { ...spec.tuning, maxDuration: BROADCAST_MANDARIN_DURATION_S }
+        : spec.tuning
       this.voice(buffer, this.ambient!, false, 'station', {
         gain: mix.gain,
         pan: mix.pan,
-        tuning: spec.tuning,
+        tuning,
       })
     }).catch(() => {})
   }
@@ -338,23 +344,41 @@ export class GameAudio {
     }
     if (!this.context || this.context.state !== 'running' || document.hidden || !getAudioVolumes().master || !getAudioVolumes().ambient) return
     const epoch = this.epoch
+    const nowMs = performance.now()
     for (const kind of AMBIENT_KINDS) {
       const spec = AMBIENT_FILES[kind]
+      const isDirectionalTrain = kind === 'train' || kind === 'train-brake'
       const source = frame.sources.find(s => s.kind === kind)
       const mix = source ? sourceMix(frame.position, frame.right, source) : { gain: 0, pan: 0 }
       const voice = this.beds.get(kind)
       const isAudible = mix.gain > 0.005
       const wasAudible = this.bedAudible.get(kind) ?? false
+      const runId = source?.runId
+      const targetOffset = (spec.startOffset ?? 0) + (source?.elapsedS ?? 0)
+      if (!isAudible) {
+        if (wasAudible || !this.bedSilentSince.has(kind)) this.bedSilentSince.set(kind, nowMs)
+      }
       if (voice) {
-        if (isAudible && !wasAudible && (kind === 'train' || kind === 'train-brake') && (frame.speed ?? 1) <= 1.05) {
-          voice.replay(spec.startOffset ?? 0)
+        if (isAudible && isDirectionalTrain && (frame.speed ?? 1) <= 1.05) {
+          if (runId !== undefined) {
+            if (runId !== this.bedRunId.get(kind)) {
+              this.bedRunId.set(kind, runId)
+              voice.replay(targetOffset)
+            }
+          } else if (!wasAudible) {
+            const silentSince = this.bedSilentSince.get(kind) ?? -Infinity
+            if (nowMs - silentSince >= 1500) {
+              voice.replay(spec.startOffset ?? 0)
+            }
+          }
         }
         voice.setPolicy(gameAmbientPolicy(kind, frame.speed))
         voice.tick()
-        const timeConst = kind === 'train' || kind === 'train-brake' ? 0.025 : 0.15
+        const timeConst = isDirectionalTrain ? 0.08 : 0.15
         voice.level.gain.setTargetAtTime(mix.gain, this.context.currentTime, timeConst)
         voice.pan.pan.setTargetAtTime(mix.pan, this.context.currentTime, 0.08)
         this.bedAudible.set(kind, isAudible)
+        if (isAudible) this.bedSilentSince.delete(kind)
       } else if (isAudible && !this.loading.has(kind)) {
         this.loading.add(kind)
         void this.load(spec.file).then(buffer => {
@@ -362,17 +386,21 @@ export class GameAudio {
           const latest = this.frame, latestSource = latest?.sources.find(s => s.kind === kind)
           if (!latest || !latestSource || sourceMix(latest.position, latest.right, latestSource).gain <= 0.005) return
           const chain = createTuningChain(this.context!, this.ambient!, spec.tuning)
+          const initOffset = (spec.startOffset ?? 0) + (latestSource.elapsedS ?? 0)
           const nextVoice = new AmbientVoice(
             this.context!,
             buffer,
             chain.input,
             gameAmbientPolicy(kind, latest.speed),
-            spec.startOffset ?? 0,
+            initOffset,
+            isDirectionalTrain,
           )
           nextVoice.level.gain.value = sourceMix(latest.position, latest.right, latestSource).gain
           this.beds.set(kind, nextVoice)
           this.bedChains.set(kind, chain.dispose)
           this.bedAudible.set(kind, true)
+          this.bedSilentSince.delete(kind)
+          if (latestSource.runId !== undefined) this.bedRunId.set(kind, latestSource.runId)
         }).catch(() => {}).finally(() => {
           this.loading.delete(kind)
         })
@@ -400,6 +428,8 @@ export class GameAudio {
     for (const dispose of this.bedChains.values()) dispose()
     this.bedChains.clear()
     this.bedAudible.clear()
+    this.bedRunId.clear()
+    this.bedSilentSince.clear()
     for (const voice of [...this.voices]) {
       if (voice.kind === 'station') voice.source.stop()
     }

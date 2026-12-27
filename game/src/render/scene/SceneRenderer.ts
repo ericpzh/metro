@@ -1759,42 +1759,41 @@ export class SceneRenderer {
         if(crowd)sources.push(crowd)
 
         const { braking, accelerating } = this.trains.collectMotorEmitters()
-        if (braking.length > 0) {
-          const brakeMix = combineEmitters(
-            position,
-            right,
-            braking.map(p => ({ position: p, level: 0.68 })),
-            ambProfiles['train-brake'],
-            occluder,
-            0.78,
-          )
-          if (brakeMix.nearest && brakeMix.gain > 0) {
-            sources.push({
-              kind: 'train-brake',
-              position: brakeMix.nearest,
-              level: 0.68,
-              resolved: { gain: brakeMix.gain, pan: brakeMix.pan },
-            })
+        const pushTrainMotionSource = (
+          kind: 'train' | 'train-brake',
+          groups: readonly { readonly runId: string; readonly elapsedS: number; readonly emitters: readonly { readonly position: AudioPoint; readonly level: number }[] }[],
+        ): void => {
+          if (groups.length === 0) return
+          const profile = ambProfiles[kind]
+          let totalEnergy = 0
+          let panWeighted = 0
+          let dominant: { runId: string; elapsedS: number; gain: number; nearest: AudioPoint } | null = null
+          for (let i = 0; i < groups.length; i++) {
+            const g = groups[i]
+            const mix = combineEmitters(position, right, g.emitters, profile, occluder, 0.78)
+            if (!mix.nearest || mix.gain <= 0) continue
+            const e = mix.gain * mix.gain
+            totalEnergy += e
+            panWeighted += e * mix.pan
+            if (!dominant || mix.gain > dominant.gain) {
+              dominant = { runId: g.runId, elapsedS: g.elapsedS, gain: mix.gain, nearest: mix.nearest }
+            }
           }
+          if (!dominant || totalEnergy <= 0) return
+          sources.push({
+            kind,
+            position: dominant.nearest,
+            level: 0.68,
+            resolved: {
+              gain: Math.min(0.78, Math.sqrt(totalEnergy)),
+              pan: Math.max(-1, Math.min(1, panWeighted / totalEnergy)),
+            },
+            runId: dominant.runId,
+            elapsedS: dominant.elapsedS,
+          })
         }
-        if (accelerating.length > 0) {
-          const accelMix = combineEmitters(
-            position,
-            right,
-            accelerating.map(p => ({ position: p, level: 0.68 })),
-            ambProfiles.train,
-            occluder,
-            0.78,
-          )
-          if (accelMix.nearest && accelMix.gain > 0) {
-            sources.push({
-              kind: 'train',
-              position: accelMix.nearest,
-              level: 0.68,
-              resolved: { gain: accelMix.gain, pan: accelMix.pan },
-            })
-          }
-        }
+        pushTrainMotionSource('train-brake', braking)
+        pushTrainMotionSource('train', accelerating)
 
         if(!crowd){
           const fallbackTrain=this.trains.nearestSoundPosition(...position)
@@ -1865,7 +1864,8 @@ export class SceneRenderer {
           }
         }
 
-        this.onAudioFrame({position,right,sources,events,playing:true})
+        const city = this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city
+        this.onAudioFrame({position,right,sources,events,playing:true,city})
       }
     } else if (!this.onAudioFrame) {
       this.trains.drainAudioEvents()

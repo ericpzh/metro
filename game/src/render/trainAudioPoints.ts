@@ -21,6 +21,11 @@ export interface TrainAudioGeometry {
   readonly doorSides?: number
 }
 
+export interface TrainAudioEmitter {
+  readonly position: AudioPoint
+  readonly level: number
+}
+
 /**
  * World 3D positions of every traction motor / pantograph car on a consist.
  * Catenary consists anchor at the exact pantograph/roof-well longitudinal position;
@@ -51,6 +56,37 @@ export function trainMotorPositions(g: TrainAudioGeometry): AudioPoint[] {
 
   if (out.length === 0) {
     out.push([g.x, g.y, wz])
+  }
+  return out
+}
+
+/**
+ * Continuous bogie/underframe traction & rolling emitters distributed along the
+ * entire consist (two bogies per car, with motor/pantograph cars gently louder
+ * than trailer cars). Prevents large volume waves when 35–100 m gaps between
+ * sparse pantograph cars sweep past a platform listener.
+ */
+export function trainTractionEmitters(g: TrainAudioGeometry): TrainAudioEmitter[] {
+  const s = STOCK[g.stock]
+  const scale = g.modelScale || 1
+  const total = s.length * g.cars
+  const fx = Math.cos(g.yaw)
+  const fy = Math.sin(g.yaw)
+  const wz = g.z + 1.15 * scale
+  const out: TrainAudioEmitter[] = []
+
+  for (let c = 0; c < g.cars; c++) {
+    const isMotor = pantographElbowDirection(g.stock, g.cars, c) !== 0
+    const carCentre = c * s.length + s.length * 0.5 - total * 0.5
+    const level = isMotor ? 0.40 : 0.34
+    for (const sign of [-1, 1]) {
+      const along = (carCentre + sign * s.length * 0.25) * scale
+      out.push({ position: [g.x + fx * along, g.y + fy * along, wz], level })
+    }
+  }
+
+  if (out.length === 0) {
+    out.push({ position: [g.x, g.y, wz], level: 0.40 })
   }
   return out
 }

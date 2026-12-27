@@ -14,9 +14,10 @@ import {
   WALK_AMBIENT_PROFILES,
   WALK_EVENT_PROFILES,
 } from '../src/render/audioScene.ts'
-import { trainMotorPositions, trainDoorPositions, trainBroadcastPositions } from '../src/render/trainAudioPoints.ts'
+import { trainMotorPositions, trainTractionEmitters, trainDoorPositions, trainBroadcastPositions } from '../src/render/trainAudioPoints.ts'
 import { GameAudio, AMBIENT_FILES, STATION_EVENT_SPECS } from '../src/app/gameAudio.ts'
 import { gameAmbientPolicy } from '../src/app/ambientPlayback.ts'
+import { BROADCAST_MANDARIN_DURATION_S, CITY_STYLE_IDS, cityUsesCantoneseBroadcast } from '../src/sim/cityStyles.ts'
 
 const state={version:1,tool:'block',notice:null,moveDraft:null,pickDraft:null,selected:null}
 test('approved ambient policies keep voices natural, accelerate light traffic and skip fast train/traffic samples',()=>{
@@ -139,10 +140,13 @@ test('train motor positions match pantograph cars (catenary and third-rail) and 
  assert.ok(leftEnd.pan>0.2,'listener at -X end hears doors weighted toward +X right')
  const far=combineEmitters([0,45,-7.4],[1,0,0],doorsOneSide.map(p=>({position:p,level:1})),WALK_EVENT_PROFILES['door-open'],null,1)
  assert.equal(far.gain,0,'all doors beyond 36 m walk cutoff are completely silent')
- // Walking along a 6-car consist, motor sound is louder beside motor Car 1 (-33 m) than trailer Car 3 (0 m)
- const atMotor=combineEmitters([-33,3,-7.4],[1,0,0],thirdRailMotors.map(p=>({position:p,level:.68})),WALK_AMBIENT_PROFILES.train,null,0.78)
- const atTrailer=combineEmitters([0,3,-7.4],[1,0,0],thirdRailMotors.map(p=>({position:p,level:.68})),WALK_AMBIENT_PROFILES.train,null,0.78)
- assert.ok(atMotor.gain>atTrailer.gain*1.8,'motor car is substantially louder than unpowered mid trailer')
+ // Continuous bogie/motor traction emitters eliminate roller-coaster waves across a 6-car Zoo departure while keeping motor cars gently louder than trailers
+ const tractionA=trainTractionEmitters({x:0,y:0,z:-9,yaw:0,stock:'A',cars:6,modelScale:1,power:'third-rail'})
+ assert.equal(tractionA.length,12)
+ const atMotorSmooth=combineEmitters([-33,3,-7.4],[1,0,0],tractionA,WALK_AMBIENT_PROFILES.train,null,0.78)
+ const atTrailerSmooth=combineEmitters([0,3,-7.4],[1,0,0],tractionA,WALK_AMBIENT_PROFILES.train,null,0.78)
+ assert.ok(atMotorSmooth.gain>atTrailerSmooth.gain,'motor car stays gently louder than trailer')
+ assert.ok(atMotorSmooth.gain/atTrailerSmooth.gain<1.25,'continuous traction emitters avoid huge waves between motor cars')
 })
 test('Zoo stacked platforms: -20 m train is silent from -15 m train car and platform except within ~5 m of stair openings',()=>{
  const raw=JSON.parse(readFileSync(new URL('../src/data/demo-station.json',import.meta.url),'utf8'))
@@ -150,11 +154,11 @@ test('Zoo stacked platforms: -20 m train is silent from -15 m train car and plat
  const line5=zoo.lines.find(l=>l.id==='5')
  const occluder=createAudioOccluder(zoo)
  const motors20=[
-  ...trainMotorPositions({x:30,y:-2.5,z:-19.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power}),
-  ...trainMotorPositions({x:67.5,y:-2.5,z:-19.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power}),
-  ...trainMotorPositions({x:100,y:-2.5,z:-19.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power}),
- ].map(p=>({position:p,level:.68}))
- const motors15=trainMotorPositions({x:67.5,y:-2.5,z:-14.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power}).map(p=>({position:p,level:.68}))
+  ...trainTractionEmitters({x:30,y:-2.5,z:-19.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power}),
+  ...trainTractionEmitters({x:67.5,y:-2.5,z:-19.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power}),
+  ...trainTractionEmitters({x:100,y:-2.5,z:-19.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power}),
+ ]
+ const motors15=trainTractionEmitters({x:67.5,y:-2.5,z:-14.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power})
  const eyeZ=-12.38
  // Inside the -15 m train car, the -20 m train below is completely blocked by the concrete track bed
  for(const x of [20,34,68,95,115]){
@@ -170,6 +174,13 @@ test('Zoo stacked platforms: -20 m train is silent from -15 m train car and plat
  // The train on the listener's own -15 m level remains clearly audible on platform and inside car
  assert.ok(combineEmitters([68,-2.5,eyeZ],[1,0,0],motors15,WALK_AMBIENT_PROFILES.train,occluder,0.78).gain>0.4,'own -15 m train must remain audible inside car')
  assert.ok(combineEmitters([68,-0.5,eyeZ],[1,0,0],motors15,WALK_AMBIENT_PROFILES.train,occluder,0.78).gain>0.4,'own -15 m train must remain audible on -15 m platform')
+ // Sweeping a departing 6-car Type L train past a platform listener stays smooth (no > 0.12 mid-pass wave dip)
+ const passGains=[]
+ for(let x=66.5;x>=19;x-=6){
+  const em=trainTractionEmitters({x,y:-2.5,z:-14.62,yaw:Math.PI,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power})
+  passGains.push(combineEmitters([67,1,-13.3],[1,0,0],em,WALK_AMBIENT_PROFILES.train,occluder,0.78).gain)
+ }
+ assert.ok(Math.max(...passGains)-Math.min(...passGains)<0.12,`expected smooth departure pass without waves, got ${passGains.map(g=>g.toFixed(2)).join(',')}`)
 })
 test('approved assets have six effect files, traffic.mp3, and eight station/train stems; settings expose master, effects, ambience and music',()=>{
  const manifest=JSON.parse(readFileSync(new URL('../public/audio/manifest.json',import.meta.url)))
@@ -201,7 +212,7 @@ test('audio service bounds voices, releases muted beds, cancels late decodes and
  const requests=[],nodes=[];let clock=0,finishDecode=null
  const param=()=>({value:0,setTargetAtTime(value){this.value=value},setValueAtTime(value){this.value=value},linearRampToValueAtTime(value){this.value=value}})
  const node=()=>({gain:param(),pan:param(),playbackRate:param(),threshold:param(),ratio:param(),loop:false,
-  connect(){return this},disconnect(){},start(...args){this.startArgs=args},stop(time){if(time===undefined)this.onended?.()}})
+  connect(){return this},disconnect(){},start(...args){this.startArgs=args},stop(time){this.stopTime=time;if(time===undefined)this.onended?.()}})
  class Context {
   state='suspended';currentTime=0;destination={}
   createGain(){return node()}createStereoPanner(){return node()}createDynamicsCompressor(){return node()}
@@ -247,13 +258,25 @@ test('audio service bounds voices, releases muted beds, cancels late decodes and
   }
   audio.updateScene({...frame,speed:1})
   assert.equal(audio.beds.get('train').nodes.size,1,'normal speed restores one uninterrupted train loop')
+  assert.equal([...audio.beds.get('train').nodes][0].loop,false,'directional train stem plays once without wrapping back to standstill launch')
+  // Occlusion flicker on the same train runId must NOT replay the departure clip, whereas a new train runId starts at its elapsedS
+  const trainRunFrame=(runId,elapsedS,gain)=>({position:[0,0,10],right:[1,0,0],speed:1,sources:gain>0?[{kind:'train',position:[10,0,0],level:.68,resolved:{gain,pan:0},runId,elapsedS}]:[]})
+  audio.updateScene(trainRunFrame('train-A:a:1',0,0.6))
+  const runANode=[...audio.beds.get('train').nodes][0]
+  audio.updateScene(trainRunFrame('train-A:a:1',2,0))
+  audio.updateScene(trainRunFrame('train-A:a:1',2.2,0.6))
+  assert.equal([...audio.beds.get('train').nodes][0],runANode,'same train runId must not replay after a transient occlusion gap')
+  audio.updateScene(trainRunFrame('train-B:a:2',1.5,0.7))
+  const runBNode=[...audio.beds.get('train').nodes][0]
+  assert.notEqual(runBNode,runANode,'a genuinely new dominant train departure starts a fresh playback')
+  assert.equal(runBNode.startArgs[1],1.5,'fresh train departure seeks to its elapsedS offset')
   audio.updateScene({...frame,speed:64,sources:frame.sources.filter(source=>source.kind!=='train')})
   assert.equal(audio.beds.get('train').level.gain.value,0,'the train leaving the live scene silences all its grains')
   setAudioVolume('ambient',0);assert.equal(audio.beds.size,0);assert.equal(audio.voices.size,0)
   setAudioVolume('ambient',.45)
   // Station spatial events play at 1x speed with cooldowns and stay silent during fast-forward.
   clock+=30000
-  audio.updateScene({position:[0,0,2],right:[1,0,0],speed:1,sources:[],events:[
+  audio.updateScene({position:[0,0,2],right:[1,0,0],speed:1,city:'guangzhou',sources:[],events:[
    {kind:'turnstile',position:[4,0,2]},
    {kind:'door-open',position:[8,0,2]},
    {kind:'broadcast',position:[8,0,2]},
@@ -262,6 +285,24 @@ test('audio service bounds voices, releases muted beds, cancels late decodes and
   assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS.turnstile.file)))
   assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS['door-open'].file)))
   assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS.broadcast.file)))
+  const gzBroadcast=nodes[nodes.length-1]
+  assert.equal(gzBroadcast.stopTime,undefined,'Guangzhou broadcast keeps full Mandarin + Cantonese audio')
+  // Only Guangzhou and Shenzhen include Cantonese; all other cities trim cleanly at the Mandarin end gap
+  for(const cid of CITY_STYLE_IDS){
+   assert.equal(cityUsesCantoneseBroadcast(cid),cid==='guangzhou'||cid==='shenzhen')
+  }
+  clock+=30000
+  audio.updateScene({position:[0,0,2],right:[1,0,0],speed:1,city:'shenzhen',sources:[],events:[{kind:'broadcast',position:[8,0,2]}]})
+  await settle()
+  assert.equal(nodes[nodes.length-1].stopTime,undefined,'Shenzhen broadcast keeps full Mandarin + Cantonese audio')
+  clock+=30000
+  audio.updateScene({position:[0,0,2],right:[1,0,0],speed:1,city:'shanghai',sources:[],events:[{kind:'broadcast',position:[8,0,2]}]})
+  await settle()
+  assert.equal(nodes[nodes.length-1].stopTime,BROADCAST_MANDARIN_DURATION_S,'non-GZ/SZ cities trim Cantonese after Mandarin')
+  clock+=30000
+  audio.updateScene({position:[0,0,2],right:[1,0,0],speed:1,city:'beijing',sources:[],events:[{kind:'broadcast',position:[8,0,2]}]})
+  await settle()
+  assert.equal(nodes[nodes.length-1].stopTime,BROADCAST_MANDARIN_DURATION_S,'Beijing trims Cantonese after Mandarin')
   const beforeFast=requests.length
   clock+=30000
   audio.updateScene({position:[0,0,2],right:[1,0,0],speed:16,sources:[],events:[{kind:'door-warning',position:[5,0,2]}]})

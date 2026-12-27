@@ -45,7 +45,9 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   **Model Library** (`模型库` / `blender-compare.js`) showcasing **Hairstyles (20)**, **Outfits (35)**,
   **Staff Uniforms (84)**, and **Details** directly with 4-angle turnarounds and one-click `View in 3D`,
   shared `studio-audio.js` floating audio dock + `src/anime-people/sound-events.js` (turnstile beep on `QR`/`Card`
-  gate tap; `Lift` open/close mechanical cues and looped closing alarm from `1.85 s` until the `4.20 s` slam),
+  gate tap; `Lift` open/close mechanical cues and looped closing alarm from `1.85 s` until the `4.20 s` slam;
+  city-aware Cantonese trim via `cityUsesCantoneseBroadcast` / `BROADCAST_MANDARIN_DURATION_S = 5.72 s` in both
+  `anime-people/main.js` and `trains/main.js` so non-Guangzhou/Shenzhen cities play Mandarin-only PA broadcasts),
   with no Phase 1/2/3 workbench framing, reference-target comparison, review decisions, or export buttons).
 - `model/trains.html` (**Trains** tab) — dedicated **Blender 5.3** rolling-stock train studio &
   workbench (`http://localhost:5175/trains.html`, `https://stationdesigner.com/studio/trains.html`) for all 35 train modules

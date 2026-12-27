@@ -10,6 +10,19 @@ export const DEFAULT_CITY_STYLE: CityStyle = 'guangzhou'
 export function normalizeCityStyle(value: unknown): CityStyle {
   return typeof value === 'string' && Object.hasOwn(CITY_STYLES, value) ? value as CityStyle : DEFAULT_CITY_STYLE
 }
+
+/**
+ * Clean Mandarin-only end timestamp (seconds) inside `station-broadcast.mp3`
+ * (Mandarin finishes its release fade at 5.55 s; dead silence spans 5.575–5.950 s;
+ * Cantonese begins at 5.95 s).
+ */
+export const BROADCAST_MANDARIN_DURATION_S = 5.72
+
+/** Only Guangzhou and Shenzhen station broadcasts keep the Cantonese second half. */
+export function cityUsesCantoneseBroadcast(city: CityStyle | string | null | undefined): boolean {
+  const normalized = normalizeCityStyle(city)
+  return normalized === 'guangzhou' || normalized === 'shenzhen'
+}
 export interface CityStyleDefinition {
   nameKey: `city_${CityStyle}`
   brandKey: `${CityStyle}_metro`

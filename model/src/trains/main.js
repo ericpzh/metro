@@ -2,7 +2,7 @@ import { TrainViewport, buildThreeCarAssemblyItems } from './viewer.js';
 import { STUDIO_TRACK_LENGTH } from './track.js';
 import { createWorkbenchController } from './workbench.js';
 import { initStudioChrome, localizeCity, markStudioLocaleReady, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
-import { CITY_STYLE_IDS, cityLineColourPresets } from '../../../game/src/sim/cityStyles.ts';
+import { BROADCAST_MANDARIN_DURATION_S, CITY_STYLE_IDS, cityLineColourPresets, cityUsesCantoneseBroadcast } from '../../../game/src/sim/cityStyles.ts';
 import { createStudioAudio } from '../studio-audio.js';
 import { createDoorCycleController, createStationRunController, STATION_RUN_PHASES } from './sound-events.js';
 
@@ -241,11 +241,19 @@ const stationRun = createStationRunController();
 let lastRunBedScale = -1;
 
 function emitTrainCues(events) {
+  const allowCantonese = cityUsesCantoneseBroadcast(state.city);
   for (const ev of events || []) {
+    const offset = ev.offset ?? 0;
+    let maxDuration = ev.maxDuration ?? 0;
+    if (ev.id === 'station-broadcast' && !allowCantonese) {
+      const remainingMandarin = BROADCAST_MANDARIN_DURATION_S - offset;
+      if (remainingMandarin <= 0.05) continue;
+      maxDuration = maxDuration > 0 ? Math.min(maxDuration, remainingMandarin) : remainingMandarin;
+    }
     studioAudio.trigger(ev.id, {
       gainScale: ev.gainScale ?? 1,
-      offset: ev.offset ?? 0,
-      maxDuration: ev.maxDuration ?? 0,
+      offset,
+      maxDuration,
       loop: Boolean(ev.loop),
       loopStart: ev.loopStart ?? 0,
       loopEnd: ev.loopEnd ?? 0,

@@ -28,8 +28,9 @@ export class AmbientVoice {
   private next=0
   private skipTimer:ReturnType<typeof setInterval>|null=null
   private startOffset=0
-  constructor(context:AudioContext,buffer:AudioBuffer,bus:AudioNode,policy:AmbientPlaybackPolicy,startOffset=0){
-    this.context=context;this.buffer=buffer;this.startOffset=startOffset
+  private oneShotLoop=false
+  constructor(context:AudioContext,buffer:AudioBuffer,bus:AudioNode,policy:AmbientPlaybackPolicy,startOffset=0,oneShotLoop=false){
+    this.context=context;this.buffer=buffer;this.startOffset=startOffset;this.oneShotLoop=oneShotLoop
     this.level=context.createGain();this.pan=context.createStereoPanner()
     this.level.gain.value=0;this.level.connect(this.pan).connect(bus)
     this.setPolicy(policy)
@@ -39,9 +40,10 @@ export class AmbientVoice {
     if(this.stopped||key===this.key)return
     this.clear();this.key=key;this.policy=policy;this.origin=this.context.currentTime;this.next=this.origin
     if(policy.mode==='loop'){
-      const source=this.makeSource();source.loop=true;source.playbackRate.value=policy.rate
-      source.connect(this.level)
       const dur=Number.isFinite(this.buffer.duration)?this.buffer.duration:0
+      if(this.oneShotLoop&&dur>0&&this.startOffset>=dur-.05)return
+      const source=this.makeSource();source.loop=!this.oneShotLoop;source.playbackRate.value=policy.rate
+      source.connect(this.level)
       const off=dur>0&&this.startOffset>0?Math.min(this.startOffset,Math.max(0,dur-.05)):0
       if(off>0)source.start(0,off);else source.start()
     }else if(policy.mode==='skip'){

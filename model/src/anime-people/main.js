@@ -39,6 +39,7 @@ import {
 } from '../studio-i18n.js';
 import { createStudioAudio } from '../studio-audio.js';
 import { collectPeopleSoundEvents } from './sound-events.js';
+import { BROADCAST_MANDARIN_DURATION_S, cityUsesCantoneseBroadcast } from '../../../game/src/sim/cityStyles.ts';
 
 const localizeBodyShort = (key, fallback) => msg(`body_short_${key}`, null, fallback ?? key);
 const localizeBodyFull = (key, fallback) => msg(`body_full_${key}`, null, fallback ?? key);
@@ -551,10 +552,17 @@ function poseCurrent({ emitAudio = false } = {}) {
       duration: displayDuration,
     });
     for (const ev of events) {
+      const offset = ev.offset ?? 0;
+      let maxDuration = ev.maxDuration ?? 0;
+      if (ev.id === 'station-broadcast' && spec.type === 'staff' && !cityUsesCantoneseBroadcast(spec.city)) {
+        const remainingMandarin = BROADCAST_MANDARIN_DURATION_S - offset;
+        if (remainingMandarin <= 0.05) continue;
+        maxDuration = maxDuration > 0 ? Math.min(maxDuration, remainingMandarin) : remainingMandarin;
+      }
       studioAudio.trigger(ev.id, {
         gainScale: ev.gainScale ?? 1,
-        offset: ev.offset ?? 0,
-        maxDuration: ev.maxDuration ?? 0,
+        offset,
+        maxDuration,
         loop: Boolean(ev.loop),
         loopStart: ev.loopStart ?? 0,
         loopEnd: ev.loopEnd ?? 0,

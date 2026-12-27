@@ -16,6 +16,7 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { registerDocumentCache } from '../sim/documentCaches.ts'
 import { rotateLocal, trackCells, trackDepth } from '../sim/track.ts'
 import { packKey, type Cell, type Module, type StationData, type Vec3i } from '../sim/types.ts'
+import type { CityStyle } from '../sim/cityStyles.ts'
 
 export type AudioPoint = readonly [number, number, number]
 export type AmbientKind = 'crowd' | 'train' | 'train-brake' | 'traffic'
@@ -32,6 +33,10 @@ export interface AmbientSource {
   level: number
   /** Precomputed occluded multi-emitter mix from the renderer (when available). */
   resolved?: ResolvedAudioMix
+  /** Stable identifier for the dominant directional train motion phase (prevents occlusion-flicker replays). */
+  runId?: string
+  /** Elapsed simulation seconds within the dominant directional train motion phase. */
+  elapsedS?: number
 }
 
 export interface AudioSceneEvent {
@@ -48,6 +53,7 @@ export interface AudioSceneFrame {
   events?: AudioSceneEvent[]
   speed?: number
   playing?: boolean
+  city?: CityStyle
 }
 
 export interface AudioDistanceProfile {
