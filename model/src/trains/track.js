@@ -1,9 +1,6 @@
 import * as THREE from 'three';
 import { createModelMaterials } from '../../../game/src/render/models/PieceBuilder.ts';
 import { TactileModel } from '../../../game/src/render/models/pieces/TactileModel.ts';
-import { BenchModel } from '../../../game/src/render/models/pieces/BenchModel.ts';
-import { BinModel } from '../../../game/src/render/models/pieces/BinModel.ts';
-import { RailSignalModel, setRailSignal } from '../../../game/src/render/models/pieces/RailSignalModel.ts';
 
 /**
  * High-detail standard-gauge (1,435 mm) ballasted railway track & platform
@@ -408,24 +405,7 @@ function getGameBuildCtx() {
   return sharedGameCtx;
 }
 
-/** Wrap a Z-up in-game PieceBuilder object into studio Y-up coordinates. */
-function placeGamePiece(Builder, type, cfg, [x, y, z], rotY = 0) {
-  const ctx = getGameBuildCtx();
-  const mod = { id: `studio-${type}`, type, x: 0, y: 0, z: -1, rot: 0, w: 1, h: 1, cfg };
-  const obj = new Builder(ctx).build(mod);
-  obj.position.set(0, 0, 0);
-  obj.rotation.set(0, 0, 0);
-  const axes = new THREE.Group();
-  axes.rotation.x = -Math.PI / 2;
-  axes.add(obj);
-  const placed = new THREE.Group();
-  placed.add(axes);
-  placed.position.set(x, y, z);
-  placed.rotation.y = rotY;
-  return { placed, obj };
-}
-
-/** Build the complete high-detail studio track, ballast, formation, subgrade, and in-game platform guide. */
+/** Build the complete high-detail studio track, ballast, formation, subgrade, and clean platform guide. */
 export function createTrackAndPlatformGuides() {
   const group = new THREE.Group();
   group.name = 'StudioTrackPlatformGuides';
@@ -683,31 +663,7 @@ export function createTrackAndPlatformGuides() {
     platGroup.add(im);
   });
 
-  // Real in-game 2 m perforated station benches (BenchModel) facing the train
-  for (const bx of [-18, -6, 6, 18]) {
-    const { placed } = placeGamePiece(BenchModel, 'bench', { variant: 'perforated-2' }, [bx, CABIN_FLOOR_Y, -2.55], 0);
-    platGroup.add(placed);
-  }
-
-  // Real in-game stainless dual-stream litter bins (BinModel) beside the benches
-  for (const bx of [-12, 0, 12]) {
-    const { placed } = placeGamePiece(BinModel, 'bin', {}, [bx, CABIN_FLOOR_Y, -2.65], 0);
-    platGroup.add(placed);
-  }
-
   group.add(platGroup);
   group.userData.platformGroup = platGroup;
-
-  // Real in-game trackside aspect rail signal (RailSignalModel) on the offside ballast shoulder
-  const { placed: sigPlaced, obj: sigObj } = placeGamePiece(
-    RailSignalModel,
-    'rail-signal',
-    {},
-    [13.8, BALLAST_TOP_Y - 0.04, 1.52],
-    Math.PI / 2,
-  );
-  setRailSignal(sigObj, true, gameCtx.mats);
-  group.add(sigPlaced);
-
   return group;
 }
