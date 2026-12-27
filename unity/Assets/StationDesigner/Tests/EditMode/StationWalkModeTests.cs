@@ -371,5 +371,67 @@ namespace Metro.Tests.EditMode {
             Assert.IsTrue(faceDoor.TryGetDoorOverride("door-1", out float opened));
             Assert.Greater(opened, 0.95f);
         }
+
+        [Test]
+        public void Trains_WalkIntoOpenCabinTraverseGangwayRideAndReturnOnDespawn() {
+            // Platform floor on B1 (z=-5, surface z=-4) spanning y = 4..8, x = -25..25.
+            // Track bed occupies y = 0..3 (void / no floor cells), train centred at y = 2.0.
+            var cells = FloorGrid(-25, 25, 4, 8, -5);
+            var doc = MakeStation(cells);
+            var world = StationWalkWorld.Build(doc, new StationIndex(doc));
+            double scale = 0.98;
+            double trainZ = -5.0 + (1.0 - 0.62 * scale);
+
+            var closedTrain = StationWalkTrain.Create(
+                "train-1", 0.0, 2.0, trainZ, 1.0, 0.0, "B", 2, scale, 0.0, 0.0);
+            Assert.Greater(closedTrain.Doors.Length, 0);
+            Assert.AreEqual(-4.0, closedTrain.FloorZ, 1e-6);
+            double doorX = closedTrain.Doors[0].Offset;
+
+            // Closed door blocks entry
+            var session = new StationWalkSession(world, doorX, 4.6, -4.0, -Math.PI * 0.5, 0.0);
+            var closedList = new[] { closedTrain };
+            for (int i = 0; i < 30; i++) session.Step(0.05, 1.0, 0.0, false, true, closedList);
+            Assert.GreaterOrEqual(session.Y, 4.0);
+            Assert.AreEqual(StationWalkTransportKind.None, session.Transport);
+
+            // Open platform-side doors: player walks across the gap into the train cabin
+            var openTrain = StationWalkTrain.Create(
+                "train-1", 0.0, 2.0, trainZ, 1.0, 0.0, "B", 2, scale, 1.0, 0.0);
+            var openList = new[] { openTrain };
+            for (int i = 0; i < 30; i++) session.Step(0.05, 1.0, 0.0, false, true, openList);
+            Assert.Less(session.Y, 2.8);
+            Assert.GreaterOrEqual(session.Y, 2.0 - openTrain.InteriorHalfWidth - 1e-3);
+            Assert.AreEqual(StationWalkTransportKind.Train, session.Transport);
+            Assert.AreEqual("train-1", session.RidingTrainId);
+
+            // Closed opposite wall holds player inside
+            for (int i = 0; i < 20; i++) session.Step(0.05, 1.0, 0.0, false, true, openList);
+            Assert.GreaterOrEqual(session.Y, 2.0 - openTrain.InteriorHalfWidth - 1e-3);
+
+            // Walk down the centre aisle (+X) through the inter-car gangway at x=0 into car 2
+            var gangwaySession = new StationWalkSession(world, doorX, 4.6, -4.0, -Math.PI * 0.5, 0.0);
+            for (int i = 0; i < 22; i++) gangwaySession.Step(0.05, 1.0, 0.0, false, true, openList);
+            Assert.AreEqual(StationWalkTransportKind.Train, gangwaySession.Transport);
+            // Turn to face +X (yaw = 0)
+            gangwaySession.LookBy(-Math.PI * 0.5 / 0.0026, 0.0);
+            for (int i = 0; i < 120; i++) gangwaySession.Step(0.05, 1.0, 0.0, true, true, openList);
+            Assert.Greater(gangwaySession.X, 2.0);
+            Assert.AreEqual(StationWalkTransportKind.Train, gangwaySession.Transport);
+
+            // Doors close and train moves along +X: player is carried seamlessly
+            double xBefore = gangwaySession.X;
+            var movingTrain = StationWalkTrain.Create(
+                "train-1", 12.0, 2.0, trainZ, 1.0, 0.0, "B", 2, scale, 0.0, 0.0);
+            gangwaySession.Step(0.05, 0.0, 0.0, false, true, new[] { movingTrain });
+            Assert.AreEqual(xBefore + 12.0, gangwaySession.X, 1e-6);
+            Assert.AreEqual(StationWalkTransportKind.Train, gangwaySession.Transport);
+
+            // Train despawns: player returns safely to boarding platform
+            gangwaySession.Step(0.05, 0.0, 0.0, false, true, Array.Empty<StationWalkTrain>());
+            Assert.GreaterOrEqual(gangwaySession.Y, 4.0);
+            Assert.IsNull(gangwaySession.RidingTrainId);
+            Assert.AreEqual(StationWalkTransportKind.None, gangwaySession.Transport);
+        }
     }
 }

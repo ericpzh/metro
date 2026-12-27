@@ -258,7 +258,7 @@ export function WalkModeOverlay({
       const right = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0)
       const sprint = keys.has('shift')
       const playing = useStore.getState().playing
-      session.step(dt, { forward, right, sprint, playing })
+      session.step(dt, { forward, right, sprint, playing }, scene.getWalkTrains())
       const [ex, ey, ez] = session.eyePosition()
       scene.setWalkPose(ex, ey, ez, session.yaw, session.pitch, dt)
       scene.setWalkLiftOverride(session.liftOverride())

@@ -4,10 +4,12 @@ import {
   WALK_EYE_HEIGHT,
   WalkSession,
   buildWalkWorld,
+  createWalkTrain,
   sampleWalkSurface,
   validateWalkDrop,
   walkableDropHighlightCells,
 } from '../src/sim/walkMode.ts'
+import { trainOriginForScale } from '../src/sim/stock.ts'
 import { referenceStation } from '../src/data/reference-station.ts'
 import { parseWalkHostState } from '../src/unity-ui/walkHostState.ts'
 import { customToolCursorFor } from '../src/unity-ui/viewportCursor.ts'
@@ -550,4 +552,130 @@ test('walk-mode: E opens/closes doors and allows walking through doors embedded 
     session.step(0.05, { forward: 0, right: 0, sprint: false, playing: false })
   }
   assert.equal(session.doorOverrides()?.get('door-glass-1-437'), 0, 'door leaf animated shut')
+})
+
+test('walk-mode: walk onto train interior through open doors, traverse gangways, ride moving train, and return on despawn', () => {
+  // Platform floor on B1 (z=-5, surface z=-4) spanning y = 4..8, x = -25..25.
+  // Track bed occupies y = 0..3 (void / no floor cells), train centred at y = 2.0.
+  const cells = floorGrid(-25, 25, 4, 8, -5)
+  const world = buildWalkWorld(makeStation(cells))
+  const scale = 0.98
+  const trainZ = -5 + trainOriginForScale(scale)
+
+  // 2-car Type B consist centred at (0, 2.0), facing +X (platform is on +Y = doorOpenPlus side)
+  const closedTrain = createWalkTrain({
+    id: 'train-1',
+    x: 0,
+    y: 2.0,
+    z: trainZ,
+    fx: 1,
+    fy: 0,
+    stock: 'B',
+    cars: 2,
+    scale,
+    doorOpenPlus: 0,
+    doorOpenMinus: 0,
+  })
+  const firstDoor = closedTrain.doors[0]
+  assert.ok(firstDoor, 'train has passenger doors')
+  assert.ok(Math.abs(closedTrain.floorZ - -4) < 1e-6, 'cabin floor matches platform top (-4)')
+
+  // 1. Standing on platform facing closed train door (-Y): cannot step into train
+  const session = new WalkSession(world, firstDoor.offset, 4.6, -4, -Math.PI / 2, 0)
+  for (let i = 0; i < 30; i++) {
+    session.step(0.05, { forward: 1, right: 0, sprint: false, playing: true }, [closedTrain])
+  }
+  assert.ok(session.y >= 4.0, `closed train door blocks entry, got y=${session.y}`)
+  assert.equal(session.hudState().transport, 'none')
+
+  // 2. Open the platform-side doors: player walks smoothly across the gap into the cabin interior
+  const openTrain = createWalkTrain({
+    id: 'train-1',
+    x: 0,
+    y: 2.0,
+    z: trainZ,
+    fx: 1,
+    fy: 0,
+    stock: 'B',
+    cars: 2,
+    scale,
+    doorOpenPlus: 1,
+    doorOpenMinus: 0,
+  })
+  for (let i = 0; i < 30; i++) {
+    session.step(0.05, { forward: 1, right: 0, sprint: false, playing: true }, [openTrain])
+  }
+  assert.ok(
+    session.y < 2.8 && session.y >= 2.0 - openTrain.interiorHalfWidth - 1e-3,
+    `player walked inside train cabin, got y=${session.y}`,
+  )
+  assert.equal(session.hudState().transport, 'train')
+  assert.equal(session.ridingTrainId, 'train-1')
+
+  // 3. Cannot walk out the closed opposite side (-Y wall)
+  for (let i = 0; i < 20; i++) {
+    session.step(0.05, { forward: 1, right: 0, sprint: false, playing: true }, [openTrain])
+  }
+  assert.ok(
+    session.y >= 2.0 - openTrain.interiorHalfWidth - 1e-3,
+    `closed opposite train wall holds player inside, got y=${session.y}`,
+  )
+
+  // 4. Move to centre aisle (y = 2.0) and walk along +X through the inter-car gangway at x = 0 into car 2
+  session.y = 2.0
+  session.yaw = 0 // face +X
+  const startX = session.x
+  assert.ok(startX < 0, 'starts in car 1 (x < 0)')
+  for (let i = 0; i < 120; i++) {
+    session.step(0.05, { forward: 1, right: 0, sprint: true, playing: true }, [openTrain])
+  }
+  assert.ok(session.x > 2.0, `walked through inter-car gangway into car 2, got x=${session.x}`)
+  assert.equal(session.hudState().transport, 'train')
+
+  // 5. Doors close and train departs along +X: player is carried seamlessly with the train
+  const xBeforeDepart = session.x
+  const departingTrain = createWalkTrain({
+    id: 'train-1',
+    x: 12.0,
+    y: 2.0,
+    z: trainZ,
+    fx: 1,
+    fy: 0,
+    stock: 'B',
+    cars: 2,
+    scale,
+    doorOpenPlus: 0,
+    doorOpenMinus: 0,
+  })
+  session.step(0.05, { forward: 0, right: 0, sprint: false, playing: true }, [departingTrain])
+  assert.ok(Math.abs(session.x - (xBeforeDepart + 12.0)) < 1e-6, 'player carried seamlessly with moving train')
+  assert.equal(session.hudState().transport, 'train')
+
+  // 6. Train despawns after leaving station: player returns safely to the boarding platform
+  session.step(0.05, { forward: 0, right: 0, sprint: false, playing: true }, [])
+  assert.ok(session.y >= 4.0, `player returned safely to boarding platform, got y=${session.y}`)
+  assert.equal(session.ridingTrainId, null)
+  assert.equal(session.hudState().transport, 'none')
+
+  // 7. Walk back onto an open train and then walk back out onto the platform through the open door
+  const exitSession = new WalkSession(world, firstDoor.offset, 4.6, -4, -Math.PI / 2, 0)
+  for (let i = 0; i < 25; i++) {
+    exitSession.step(0.05, { forward: 1, right: 0, sprint: false, playing: true }, [openTrain])
+  }
+  assert.equal(exitSession.hudState().transport, 'train')
+  exitSession.yaw = Math.PI / 2 // face +Y back toward platform
+  for (let i = 0; i < 30; i++) {
+    exitSession.step(0.05, { forward: 1, right: 0, sprint: false, playing: true }, [openTrain])
+  }
+  assert.ok(exitSession.y >= 4.2, `walked back out onto platform, got y=${exitSession.y}`)
+  assert.equal(exitSession.hudState().transport, 'none')
+  assert.equal(exitSession.ridingTrainId, null)
+
+  // Verify Unity bridge host state parser accepts 'train' transport
+  const parsed = parseWalkHostState({
+    phase: 'walking',
+    cursorLocked: true,
+    hud: { x: 0, y: 2, footZ: -4, floorZ: -5, floorLabel: 'B1', transport: 'train' },
+  })
+  assert.equal(parsed?.hud?.transport, 'train')
 })

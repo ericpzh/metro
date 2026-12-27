@@ -23,6 +23,7 @@ const VALID_TRANSPORTS = new Set<WalkTransportKind>([
   'escalator-down',
   'walkway',
   'lift',
+  'train',
 ])
 
 export function parseWalkHostState(raw: unknown): WalkHostState | null {

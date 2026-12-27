@@ -42,6 +42,13 @@ import {
   stairTreadWidth,
 } from './stairs.ts'
 import {
+  CABIN_FLOOR_Z,
+  STOCK,
+  doorCentres,
+  doorWidthAt,
+  type StockClass,
+} from './stock.ts'
+import {
   cutRectangles,
   packKey,
   shapeOf,
@@ -62,6 +69,79 @@ export const WALK_LIFT_DOOR_TIME = 0.45
 export const WALK_LIFT_PROMPT_DIST = 1.55
 export const WALK_DOOR_SPEED = 2.6
 export const WALK_DOOR_PROMPT_DIST = 2.0
+export const WALK_TRAIN_DOOR_OPEN_THRESHOLD = 0.35
+export const WALK_TRAIN_GAP_BRIDGE = 0.85
+
+export interface WalkTrainDoor {
+  offset: number
+  halfWidth: number
+}
+
+export interface WalkTrain {
+  id: string
+  x: number
+  y: number
+  floorZ: number
+  fx: number
+  fy: number
+  doorOpenPlus: number
+  doorOpenMinus: number
+  interiorHalfLength: number
+  interiorHalfWidth: number
+  bodyHalfWidth: number
+  cars: number
+  carLength: number
+  gangwayHalfWidth: number
+  doors: readonly WalkTrainDoor[]
+}
+
+/** Build a live walkable train snapshot from a consist's current pose and door openness. */
+export function createWalkTrain(params: {
+  id: string
+  x: number
+  y: number
+  z: number
+  fx: number
+  fy: number
+  stock: StockClass
+  cars: number
+  scale: number
+  doorOpenPlus: number
+  doorOpenMinus: number
+}): WalkTrain {
+  const s = STOCK[params.stock]
+  const scale = params.scale > 0 ? params.scale : 0.98
+  const cars = Math.max(1, params.cars | 0)
+  const totalLen = s.length * cars
+  const cabEnd = (s.cabLength ?? 2) - (s.cabExtension ?? 0)
+  const interiorHalfLength = Math.max(0.5, (totalLen * 0.5 - cabEnd - 0.35) * scale)
+  const bodyHalfWidth = s.width * 0.5 * scale
+  const interiorHalfWidth = Math.max(0.45, (s.width * 0.5 - 0.32) * scale)
+  const carLength = s.length * scale
+  const gangwayHalfWidth = 0.52 * scale
+  const line = { stock: params.stock, cars, modelScale: scale }
+  const doors: WalkTrainDoor[] = doorCentres(line).map((offset) => ({
+    offset,
+    halfWidth: doorWidthAt(line, offset) * 0.5,
+  }))
+  return {
+    id: params.id,
+    x: params.x,
+    y: params.y,
+    floorZ: params.z + CABIN_FLOOR_Z * scale,
+    fx: params.fx,
+    fy: params.fy,
+    doorOpenPlus: params.doorOpenPlus,
+    doorOpenMinus: params.doorOpenMinus,
+    interiorHalfLength,
+    interiorHalfWidth,
+    bodyHalfWidth,
+    cars,
+    carLength,
+    gangwayHalfWidth,
+    doors,
+  }
+}
 
 export interface WalkStairFlight {
   id: string
@@ -198,7 +278,7 @@ export interface WalkLiftOverride {
   dir: -1 | 0 | 1
 }
 
-export type WalkTransportKind = 'none' | 'stair' | 'escalator-up' | 'escalator-down' | 'walkway' | 'lift'
+export type WalkTransportKind = 'none' | 'stair' | 'escalator-up' | 'escalator-down' | 'walkway' | 'lift' | 'train'
 
 export type WalkLiftPhase = 'none' | 'selecting' | 'calling' | 'open' | 'closing' | 'riding'
 
@@ -907,6 +987,52 @@ function sampleBeltHeight(belt: WalkBelt, x: number, y: number): { z: number; u:
   return { z, u, v, insideCore }
 }
 
+function sampleTrainAt(
+  train: WalkTrain,
+  x: number,
+  y: number,
+  ridingThisTrain: boolean,
+): { z: number; insideBody: boolean } | null {
+  const dx = x - train.x
+  const dy = y - train.y
+  const lx = dx * train.fx + dy * train.fy
+  const ly = -dx * train.fy + dy * train.fx
+  if (Math.abs(lx) > train.interiorHalfLength) return null
+  const absLy = Math.abs(ly)
+  if (absLy > train.bodyHalfWidth + WALK_TRAIN_GAP_BRIDGE) return null
+
+  // Inter-car end bulkheads: allow passage only through the central gangway portal
+  if (train.cars > 1 && train.carLength > 1e-4) {
+    const carIdxFloat = lx / train.carLength + train.cars * 0.5
+    const nearestJointIdx = Math.round(carIdxFloat)
+    if (nearestJointIdx >= 1 && nearestJointIdx <= train.cars - 1) {
+      const jointX = (nearestJointIdx - train.cars * 0.5) * train.carLength
+      if (Math.abs(lx - jointX) < 0.30 && absLy > train.gangwayHalfWidth) {
+        return null
+      }
+    }
+  }
+
+  const doorOpen = ly >= 0 ? train.doorOpenPlus : train.doorOpenMinus
+  let inOpenDoorway = false
+  if (doorOpen >= WALK_TRAIN_DOOR_OPEN_THRESHOLD) {
+    for (const d of train.doors) {
+      const clearHalf = Math.max(0.24, d.halfWidth - 0.14)
+      if (Math.abs(lx - d.offset) <= clearHalf) {
+        inOpenDoorway = true
+        break
+      }
+    }
+  }
+
+  if (absLy <= train.interiorHalfWidth) {
+    if (!ridingThisTrain && !inOpenDoorway) return null
+    return { z: train.floorZ, insideBody: true }
+  }
+  if (!inOpenDoorway) return null
+  return { z: train.floorZ, insideBody: absLy <= train.bodyHalfWidth }
+}
+
 /** Sample the closest walkable surface Z near `refZ` at `(x, y)`. */
 export function sampleWalkSurface(
   world: WalkWorld,
@@ -915,14 +1041,26 @@ export function sampleWalkSurface(
   refZ: number,
   maxUp = WALK_MAX_STEP_UP,
   maxDown = WALK_MAX_STEP_DOWN,
-): { z: number; kind: WalkTransportKind; belt?: WalkBelt; beltCore?: boolean; stair?: WalkStairFlight } | null {
+  trains?: readonly WalkTrain[],
+  ridingTrainId?: string | null,
+): {
+  z: number
+  kind: WalkTransportKind
+  belt?: WalkBelt
+  beltCore?: boolean
+  stair?: WalkStairFlight
+  train?: WalkTrain
+  trainInsideBody?: boolean
+} | null {
   let bestZ = NaN
   let bestDist = Infinity
-  let bestPriority = -1
+  let bestPriority = -2
   let bestKind: WalkTransportKind = 'none'
   let bestBelt: WalkBelt | undefined
   let bestBeltCore = false
   let bestStair: WalkStairFlight | undefined
+  let bestTrain: WalkTrain | undefined
+  let bestTrainInsideBody = false
 
   const consider = (
     z: number,
@@ -931,6 +1069,8 @@ export function sampleWalkSurface(
     belt?: WalkBelt,
     beltCore = false,
     stair?: WalkStairFlight,
+    train?: WalkTrain,
+    trainInsideBody = false,
   ): void => {
     if (z > refZ + maxUp || z < refZ - maxDown) return
     const d = Math.abs(z - refZ)
@@ -945,6 +1085,18 @@ export function sampleWalkSurface(
       bestBelt = belt
       bestBeltCore = beltCore
       bestStair = stair
+      bestTrain = train
+      bestTrainInsideBody = trainInsideBody
+    }
+  }
+
+  // 0. Live trains (cabin interior has priority 2; open-doorway gap bridge outside car body has priority -1
+  // so platform floor cells win on the platform while the bridge spans the physical platform-to-car gap).
+  if (trains && trains.length > 0) {
+    for (const train of trains) {
+      const sample = sampleTrainAt(train, x, y, ridingTrainId === train.id)
+      if (!sample) continue
+      consider(sample.z, 'train', sample.insideBody ? 2 : -1, undefined, false, undefined, train, sample.insideBody)
     }
   }
 
@@ -989,7 +1141,15 @@ export function sampleWalkSurface(
   }
 
   if (Number.isNaN(bestZ)) return null
-  return { z: bestZ, kind: bestKind, belt: bestBelt, beltCore: bestBeltCore, stair: bestStair }
+  return {
+    z: bestZ,
+    kind: bestKind,
+    belt: bestBelt,
+    beltCore: bestBeltCore,
+    stair: bestStair,
+    train: bestTrain,
+    trainInsideBody: bestTrainInsideBody,
+  }
 }
 
 /** Validate a Google Maps Pegman drop-in at 3D world point `(x, y, z)`. */
@@ -1183,6 +1343,13 @@ export class WalkSession {
   bobOffset = 0
   transport: WalkTransportKind = 'none'
   activeBeltId: string | null = null
+  ridingTrainId: string | null = null
+  private lastTrainX = 0
+  private lastTrainY = 0
+  private lastTrainFloorZ = 0
+  private lastSafeX: number
+  private lastSafeY: number
+  private lastSafeFootZ: number
   liftSession: WalkLiftSession | null = null
   readonly doorTargets = new Map<string, number>()
   readonly doorOpen = new Map<string, number>()
@@ -1192,6 +1359,9 @@ export class WalkSession {
     this.x = x
     this.y = y
     this.footZ = footZ
+    this.lastSafeX = x
+    this.lastSafeY = y
+    this.lastSafeFootZ = footZ
     this.yaw = yaw
     this.pitch = pitch
   }
@@ -1374,12 +1544,45 @@ export class WalkSession {
     }
   }
 
-  /** Advance walking, stair climbing, escalator riding, and elevator animation by `dt` seconds. */
-  step(dt: number, input: WalkInput): void {
+  /** Advance walking, stair climbing, escalator riding, elevator animation, and train boarding/riding by `dt` seconds. */
+  step(dt: number, input: WalkInput, trains?: readonly WalkTrain[]): void {
+    // 0a. Carry player seamlessly with the train they are aboard (even when dt is tiny or player stands still)
+    if (this.ridingTrainId) {
+      const riding = trains?.find((t) => t.id === this.ridingTrainId)
+      if (riding) {
+        this.x += riding.x - this.lastTrainX
+        this.y += riding.y - this.lastTrainY
+        this.footZ += riding.floorZ - this.lastTrainFloorZ
+        this.lastTrainX = riding.x
+        this.lastTrainY = riding.y
+        this.lastTrainFloorZ = riding.floorZ
+        // If standing in a doorway sill as the doors close, gently nudge inward into the cabin
+        const dx = this.x - riding.x
+        const dy = this.y - riding.y
+        const lx = dx * riding.fx + dy * riding.fy
+        const ly = -dx * riding.fy + dy * riding.fx
+        if (Math.abs(ly) > riding.interiorHalfWidth) {
+          const doorOpen = ly >= 0 ? riding.doorOpenPlus : riding.doorOpenMinus
+          if (doorOpen < WALK_TRAIN_DOOR_OPEN_THRESHOLD) {
+            const clampedLy = Math.sign(ly) * riding.interiorHalfWidth
+            this.x = riding.x + lx * riding.fx - clampedLy * riding.fy
+            this.y = riding.y + lx * riding.fy + clampedLy * riding.fx
+          }
+        }
+      } else {
+        // Train completed its run and despawned: safely return player to the platform where they boarded
+        this.x = this.lastSafeX
+        this.y = this.lastSafeY
+        this.footZ = this.lastSafeFootZ
+        this.ridingTrainId = null
+        this.transport = 'none'
+      }
+    }
+
     const clampedDt = Math.max(0, Math.min(0.05, dt))
     if (clampedDt <= 0) return
 
-    // 0. Smoothly animate player-toggled swing doors (works even while station simulation is paused)
+    // 0b. Smoothly animate player-toggled swing doors (works even while station simulation is paused)
     if (this.doorTargets.size > 0) {
       for (const [id, target] of this.doorTargets) {
         const cur = this.doorOpen.get(id) ?? 0
@@ -1418,7 +1621,16 @@ export class WalkSession {
     }
 
     // 3. Check if currently on an escalator or moving walkway
-    const currentSurf = sampleWalkSurface(this.world, this.x, this.y, this.footZ)
+    const currentSurf = sampleWalkSurface(
+      this.world,
+      this.x,
+      this.y,
+      this.footZ,
+      WALK_MAX_STEP_UP,
+      WALK_MAX_STEP_DOWN,
+      trains,
+      this.ridingTrainId,
+    )
     let beltVelX = 0
     let beltVelY = 0
     let activeBelt: WalkBelt | undefined
@@ -1444,17 +1656,39 @@ export class WalkSession {
     // 4. Move with axis-sliding collision & cliff-edge safety
     const prevX = this.x
     const prevY = this.y
-    const moved = this.tryMove(this.x + totalDx, this.y + totalDy, null)
+    const moved = this.tryMove(this.x + totalDx, this.y + totalDy, null, trains)
     if (!moved && (Math.abs(totalDx) > 1e-6 || Math.abs(totalDy) > 1e-6)) {
       // Slide along X or Y independently for smooth wall hugging
-      if (!this.tryMove(this.x + totalDx, this.y, null)) {
-        this.tryMove(this.x, this.y + totalDy, null)
+      if (!this.tryMove(this.x + totalDx, this.y, null, trains)) {
+        this.tryMove(this.x, this.y + totalDy, null, trains)
       }
     }
 
-    // 5. Update transport status and subtle head bob
-    const afterSurf = sampleWalkSurface(this.world, this.x, this.y, this.footZ)
+    // 5. Update transport status, riding train lock, and subtle head bob
+    const afterSurf = sampleWalkSurface(
+      this.world,
+      this.x,
+      this.y,
+      this.footZ,
+      WALK_MAX_STEP_UP,
+      WALK_MAX_STEP_DOWN,
+      trains,
+      this.ridingTrainId,
+    )
     this.transport = afterSurf?.kind ?? 'none'
+    if (afterSurf?.train) {
+      if (this.ridingTrainId !== afterSurf.train.id) {
+        this.ridingTrainId = afterSurf.train.id
+        this.lastTrainX = afterSurf.train.x
+        this.lastTrainY = afterSurf.train.y
+        this.lastTrainFloorZ = afterSurf.train.floorZ
+      }
+    } else {
+      this.ridingTrainId = null
+      this.lastSafeX = this.x
+      this.lastSafeY = this.y
+      this.lastSafeFootZ = this.footZ
+    }
     const distWalked = Math.hypot(this.x - prevX - beltVelX * clampedDt, this.y - prevY - beltVelY * clampedDt)
     if (distWalked > 1e-4 && this.transport !== 'escalator-up' && this.transport !== 'escalator-down') {
       this.bobPhase += distWalked * 3.8
@@ -1578,16 +1812,27 @@ export class WalkSession {
     return this.tryMove(nx, ny, lift.id)
   }
 
-  private tryMove(nx: number, ny: number, ignoreLiftId: string | null): boolean {
-    const surf = sampleWalkSurface(this.world, nx, ny, this.footZ)
+  private tryMove(nx: number, ny: number, ignoreLiftId: string | null, trains?: readonly WalkTrain[]): boolean {
+    const surf = sampleWalkSurface(
+      this.world,
+      nx,
+      ny,
+      this.footZ,
+      WALK_MAX_STEP_UP,
+      WALK_MAX_STEP_DOWN,
+      trains,
+      this.ridingTrainId,
+    )
     if (!surf) return false
-    const onRamp =
-      surf.kind !== 'none' ||
-      this.transport === 'stair' ||
-      this.transport === 'escalator-up' ||
-      this.transport === 'escalator-down' ||
-      this.transport === 'walkway'
-    if (!hasClearHeadroom(this.world, nx, ny, surf.z, ignoreLiftId, onRamp, this.doorOpen)) return false
+    if (!(surf.kind === 'train' && surf.trainInsideBody)) {
+      const onRamp =
+        surf.kind !== 'none' ||
+        this.transport === 'stair' ||
+        this.transport === 'escalator-up' ||
+        this.transport === 'escalator-down' ||
+        this.transport === 'walkway'
+      if (!hasClearHeadroom(this.world, nx, ny, surf.z, ignoreLiftId, onRamp, this.doorOpen)) return false
+    }
     this.x = nx
     this.y = ny
     this.footZ = surf.z

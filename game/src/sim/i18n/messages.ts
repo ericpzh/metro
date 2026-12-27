@@ -4326,5 +4326,9 @@ export const messages = {
   "walk_riding_walkway": {
     "zh": "正在乘坐自动步道",
     "en": "Riding moving walkway"
+  },
+  "walk_riding_train": {
+    "zh": "列车车厢内",
+    "en": "Aboard train"
   }
 } as const

@@ -62,7 +62,7 @@ import { SectionSystem } from './systems/SectionSystem.ts'
 import { outdoorDaylight, SkySystem } from './systems/SkySystem.ts'
 import { RoomNightLights } from './systems/RoomNightLights.ts'
 import { CctvMonitorSystem } from './systems/CctvMonitorSystem.ts'
-import type { WalkLiftOverride } from '../../sim/walkMode.ts'
+import type { WalkLiftOverride, WalkTrain } from '../../sim/walkMode.ts'
 import type { PickResult } from './systems/SceneSystem.ts'
 import { crowdSound } from '../audioScene.ts'
 import type { AudioSceneFrame, AudioPoint, AmbientSource } from '../audioScene.ts'
@@ -1424,6 +1424,10 @@ export class SceneRenderer {
     if (overrides && overrides.size > 0) this.requestRender()
   }
 
+  getWalkTrains(): WalkTrain[] {
+    return this.trains.liveWalkTrains()
+  }
+
   endWalkMode(relocate = false): void {
     this.walkActive = false
     this.onWalkTick = null
@@ -1615,7 +1619,10 @@ export class SceneRenderer {
     const now = performance.now()
     const dt = this.lastFrame > 0 ? Math.min(0.05, (now - this.lastFrame) / 1000) : 0
     this.lastFrame = now
+    let trainsUpdated = false
     if (this.walkActive) {
+      this.trains.updateTrains(now, dt)
+      trainsUpdated = true
       this.onWalkTick?.(dt)
     } else if (this.cameraSys.isWalkExitSwooping()) {
       this.cameraSys.tickWalkExitSwoop(dt)
@@ -1651,7 +1658,7 @@ export class SceneRenderer {
       this.crowd.staff.render(staffSeconds, this.playing,
         this.sectionSys.on ? this.sectionSys.plane : null, activeCam)
       if (this.playing) this.trains.setDriverWorkTime(staffSeconds)
-      this.trains.updateTrains(now, dt)
+      if (!trainsUpdated) this.trains.updateTrains(now, dt)
       this.crowd.renderStaffSelection((id, route) => this.trains.inspectDriver(id, route))
       this.lifts.updateLifts(now)
       this.crowd.updateGates(dt * (1000 / this.ctx.stateIntervalMs))

@@ -37,6 +37,7 @@ namespace Metro.App {
         bool cachedHighlightAllFloors;
         StationWalkWorld walkWorld;
         StationWalkSession walkSession;
+        readonly List<StationWalkTrain> liveTrainsScratch = new List<StationWalkTrain>();
         StationWalkDropTarget lastDropTarget;
         bool hasDropTarget;
         double lastDropYaw;
@@ -495,7 +496,33 @@ namespace Metro.App {
             if (!IsWalking || walkSession == null || viewRig?.Commands?.ViewCamera == null) return;
 
             bool playing = host?.Simulation?.Playing ?? false;
-            walkSession.Step(deltaSeconds, inputForward, inputRight, inputSprint, playing);
+            liveTrainsScratch.Clear();
+            var consists = TrainConsistRenderer.Current?.Consists;
+            if (consists != null) {
+                for (int i = 0; i < consists.Count; i++) {
+                    var c = consists[i];
+                    if (c == null || !c.Visible || c.Berth == null) continue;
+                    var front = c.Berth.Facing * c.Berth.DirectionSign;
+                    double fLen = Math.Sqrt((double)front.x * front.x + (double)front.y * front.y);
+                    double fx = fLen > 1e-6 ? front.x / fLen : 1.0;
+                    double fy = fLen > 1e-6 ? front.y / fLen : 0.0;
+                    float openPlus = c.Rig != null ? c.Rig.Plus : 0f;
+                    float openMinus = c.Rig != null ? c.Rig.Minus : 0f;
+                    liveTrainsScratch.Add(StationWalkTrain.Create(
+                        c.TrainId,
+                        c.DocumentPosition.x,
+                        c.DocumentPosition.y,
+                        c.DocumentPosition.z,
+                        fx,
+                        fy,
+                        c.Stock,
+                        c.Cars,
+                        c.Scale,
+                        openPlus,
+                        openMinus));
+                }
+            }
+            walkSession.Step(deltaSeconds, inputForward, inputRight, inputSprint, playing, liveTrainsScratch);
 
             var eyeDoc = walkSession.EyePosition;
             double yaw = walkSession.Yaw;
@@ -634,6 +661,7 @@ namespace Metro.App {
                     StationWalkTransportKind.EscalatorDown => "escalator-down",
                     StationWalkTransportKind.Walkway => "walkway",
                     StationWalkTransportKind.Lift => "lift",
+                    StationWalkTransportKind.Train => "train",
                     _ => "none",
                 };
                 var hudObj = new JObject {

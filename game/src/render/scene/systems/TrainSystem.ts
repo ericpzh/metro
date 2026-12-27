@@ -21,6 +21,7 @@ import { trainPreparationFleet } from '../../trainPreparation.ts'
 import { floorBand } from '../../../sim/floors.ts'
 import { STOCK_CLASSES, trainLength, trainOriginForScale, trainScaleForStorey } from '../../../sim/stock.ts'
 import type { StockClass } from '../../../sim/stock.ts'
+import { createWalkTrain, type WalkTrain } from '../../../sim/walkMode.ts'
 import { SceneSystem } from './SceneSystem.ts'
 import type { SceneContext } from './SceneSystem.ts'
 import type { LevelSystem } from './LevelSystem.ts'
@@ -65,6 +66,36 @@ const DOOR_TRAVEL_S = 2
 const TRAIN_PARKED_LIMIT = 8
 
 export class TrainSystem extends SceneSystem {
+  /** Snapshot live visible consists for First-Person Walk Mode interior traversal. */
+  liveWalkTrains(): WalkTrain[] {
+    const out: WalkTrain[] = []
+    const fallbackScale = trainScaleForStorey(this.ctx.storeyHeight)
+    for (const entry of this.trainSlots.values()) {
+      if (!entry.active || !entry.group.visible || entry.group.userData.parked) continue
+      const pose = entry.group.userData.trainPose as TrainPose | undefined
+      if (!pose) continue
+      const p = entry.group.position
+      const yaw = entry.group.rotation.z
+      const doorT = (entry.group.userData.doorT as number[] | undefined) ?? [0, 0]
+      out.push(
+        createWalkTrain({
+          id: entry.sig,
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          fx: Math.cos(yaw),
+          fy: Math.sin(yaw),
+          stock: pose.stock,
+          cars: pose.cars,
+          scale: pose.modelScale ?? fallbackScale,
+          doorOpenPlus: doorT[0] ?? 0,
+          doorOpenMinus: doorT[1] ?? 0,
+        }),
+      )
+    }
+    return out
+  }
+
   /** Reuse live interpolated consists; parked fleet models are never audible. */
   nearestSoundPosition(x:number,y:number,z:number):[number,number,number]|null {
     let best:THREE.Vector3|null=null,distance=Infinity

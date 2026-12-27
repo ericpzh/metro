@@ -44,7 +44,9 @@ export function WalkViewShell({
         ? t('walk_riding_escalator_down')
         : hud.transport === 'walkway'
           ? t('walk_riding_walkway')
-          : null
+          : hud.transport === 'train'
+            ? t('walk_riding_train')
+            : null
 
   // Display elevator buttons top-floor first (matching physical elevator panels),
   // with 1-based keyboard shortcuts matching the displayed top-to-bottom order.

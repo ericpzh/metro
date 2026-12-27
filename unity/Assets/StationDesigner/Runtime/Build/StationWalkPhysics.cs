@@ -10,6 +10,115 @@ namespace Metro.Build {
         EscalatorDown = 3,
         Walkway = 4,
         Lift = 5,
+        Train = 6,
+    }
+
+    public readonly struct StationWalkTrainDoor {
+        public readonly double Offset;
+        public readonly double HalfWidth;
+
+        public StationWalkTrainDoor(double offset, double halfWidth) {
+            Offset = offset;
+            HalfWidth = halfWidth;
+        }
+    }
+
+    public sealed class StationWalkTrain {
+        public string Id = "";
+        public double X, Y, FloorZ;
+        public double Fx, Fy;
+        public double DoorOpenPlus, DoorOpenMinus;
+        public double InteriorHalfLength, InteriorHalfWidth, BodyHalfWidth;
+        public int Cars;
+        public double CarLength, GangwayHalfWidth;
+        public StationWalkTrainDoor[] Doors = Array.Empty<StationWalkTrainDoor>();
+
+        const double CabinFloorZ = 0.62;
+        const double DoorEndInset = 2.8;
+        const double CabEndExtension = 1.8;
+
+        public static StationWalkTrain Create(
+            string id,
+            double x, double y, double z,
+            double fx, double fy,
+            string stock,
+            int cars,
+            double scale,
+            double doorOpenPlus,
+            double doorOpenMinus) {
+            string cls = (stock ?? "B").ToUpperInvariant();
+            double width, length, doorWidth, cabLength = 2.0, cabExt = CabEndExtension, singleEndDoorWidth = 0.0;
+            int doorsPerSide, cabDoorsPerSide;
+            switch (cls) {
+                case "A":
+                    width = 3.0; length = 22.0; doorsPerSide = 5; cabDoorsPerSide = 5; doorWidth = 1.4;
+                    break;
+                case "C":
+                    width = 2.6; length = 19.0; doorsPerSide = 4; cabDoorsPerSide = 4; doorWidth = 1.2;
+                    break;
+                case "L":
+                    width = 2.8; length = 16.8; doorsPerSide = 3; cabDoorsPerSide = 3; doorWidth = 1.4;
+                    break;
+                case "D":
+                    width = 3.3; length = 20.1; doorsPerSide = 4; cabDoorsPerSide = 4; doorWidth = 1.4;
+                    cabLength = 4.6; cabExt = 0.0; singleEndDoorWidth = 0.8;
+                    break;
+                default:
+                    width = 2.8; length = 19.5; doorsPerSide = 4; cabDoorsPerSide = 4; doorWidth = 1.3;
+                    break;
+            }
+            double sc = scale > 0.0 ? scale : 0.98;
+            int carCount = Math.Max(1, cars);
+            double totalLen = length * carCount;
+            double cabEnd = cabLength - cabExt;
+            double interiorHalfLength = Math.Max(0.5, (totalLen * 0.5 - cabEnd - 0.35) * sc);
+            double bodyHalfWidth = width * 0.5 * sc;
+            double interiorHalfWidth = Math.Max(0.45, (width * 0.5 - 0.32) * sc);
+            double carLength = length * sc;
+            double gangwayHalfWidth = 0.52 * sc;
+
+            var doors = new List<StationWalkTrainDoor>(carCount * doorsPerSide);
+            double fullTrainLenUnscaled = totalLen + 2.0 * cabExt;
+            for (int c = 0; c < carCount; c++) {
+                double carStart = c * length;
+                bool cabLeft = c == 0;
+                bool cabRight = c == carCount - 1;
+                int count = (cabLeft || cabRight) ? cabDoorsPerSide : doorsPerSide;
+                double cabInset = singleEndDoorWidth > 0.0 ? cabLength + singleEndDoorWidth * 0.5 + 0.3 : DoorEndInset;
+                double first = cabLeft ? cabInset : DoorEndInset;
+                double last = length - (cabRight ? cabInset : DoorEndInset);
+                double pitch = count > 1 ? (last - first) / (count - 1) : 0.0;
+                for (int d = 0; d < count; d++) {
+                    double v = carStart + (count > 1 ? first + d * pitch : length * 0.5);
+                    double off = v - totalLen * 0.5;
+                    double rounded = Math.Sign(off) * (Math.Round(Math.Abs(off) * 10.0 + 1e-9) / 10.0) * sc;
+                    double dw = doorWidth * sc;
+                    if (singleEndDoorWidth > 0.0) {
+                        double fromEnd = (fullTrainLenUnscaled * 0.5 * sc - Math.Abs(rounded)) / sc;
+                        if (Math.Abs(fromEnd - cabInset) < 0.06) dw = singleEndDoorWidth * sc;
+                    }
+                    doors.Add(new StationWalkTrainDoor(rounded, dw * 0.5));
+                }
+            }
+
+            return new StationWalkTrain {
+                Id = id ?? "",
+                X = x,
+                Y = y,
+                FloorZ = z + CabinFloorZ * sc,
+                Fx = fx,
+                Fy = fy,
+                DoorOpenPlus = doorOpenPlus,
+                DoorOpenMinus = doorOpenMinus,
+                InteriorHalfLength = interiorHalfLength,
+                InteriorHalfWidth = interiorHalfWidth,
+                BodyHalfWidth = bodyHalfWidth,
+                Cars = carCount,
+                CarLength = carLength,
+                GangwayHalfWidth = gangwayHalfWidth,
+                Doors = doors.ToArray(),
+            };
+        }
     }
 
     public enum StationWalkLiftPhase {
@@ -108,6 +217,8 @@ namespace Metro.Build {
         public const double LiftPromptDist = 1.55;
         public const double DoorSpeed = 2.6;
         public const double DoorPromptDist = 2.0;
+        public const double TrainDoorOpenThreshold = 0.35;
+        public const double TrainGapBridge = 0.85;
         const double ExitBaseHeight = 0.25;
         const double EscalatorTransitionLength = 0.3;
         const int BucketShift = 4;
@@ -881,16 +992,71 @@ namespace Metro.Build {
             return true;
         }
 
+        static bool TrySampleTrain(StationWalkTrain train, double x, double y, bool ridingThisTrain,
+            out double z, out bool insideBody) {
+            z = 0.0;
+            insideBody = false;
+            double dx = x - train.X;
+            double dy = y - train.Y;
+            double lx = dx * train.Fx + dy * train.Fy;
+            double ly = -dx * train.Fy + dy * train.Fx;
+            if (Math.Abs(lx) > train.InteriorHalfLength) return false;
+            double absLy = Math.Abs(ly);
+            if (absLy > train.BodyHalfWidth + TrainGapBridge) return false;
+
+            if (train.Cars > 1 && train.CarLength > 1e-4) {
+                double carIdxFloat = lx / train.CarLength + train.Cars * 0.5;
+                int nearestJointIdx = (int)Math.Round(carIdxFloat);
+                if (nearestJointIdx >= 1 && nearestJointIdx <= train.Cars - 1) {
+                    double jointX = (nearestJointIdx - train.Cars * 0.5) * train.CarLength;
+                    if (Math.Abs(lx - jointX) < 0.30 && absLy > train.GangwayHalfWidth) {
+                        return false;
+                    }
+                }
+            }
+
+            double doorOpen = ly >= 0.0 ? train.DoorOpenPlus : train.DoorOpenMinus;
+            bool inOpenDoorway = false;
+            if (doorOpen >= TrainDoorOpenThreshold && train.Doors != null) {
+                for (int i = 0; i < train.Doors.Length; i++) {
+                    double clearHalf = Math.Max(0.24, train.Doors[i].HalfWidth - 0.14);
+                    if (Math.Abs(lx - train.Doors[i].Offset) <= clearHalf) {
+                        inOpenDoorway = true;
+                        break;
+                    }
+                }
+            }
+
+            if (absLy <= train.InteriorHalfWidth) {
+                if (!ridingThisTrain && !inOpenDoorway) return false;
+                z = train.FloorZ;
+                insideBody = true;
+                return true;
+            }
+            if (!inOpenDoorway) return false;
+            z = train.FloorZ;
+            insideBody = absLy <= train.BodyHalfWidth;
+            return true;
+        }
+
         internal bool TrySampleSurface(double x, double y, double refZ, double maxUp, double maxDown,
-            out double surfaceZ, out StationWalkTransportKind kind, out BeltRun hitBelt) {
+            out double surfaceZ, out StationWalkTransportKind kind, out BeltRun hitBelt) =>
+            TrySampleSurface(x, y, refZ, maxUp, maxDown, null, null, out surfaceZ, out kind, out hitBelt, out _, out _);
+
+        internal bool TrySampleSurface(double x, double y, double refZ, double maxUp, double maxDown,
+            IReadOnlyList<StationWalkTrain> trains, string ridingTrainId,
+            out double surfaceZ, out StationWalkTransportKind kind, out BeltRun hitBelt,
+            out StationWalkTrain hitTrain, out bool trainInsideBody) {
             double bestZ = 0.0;
             var bestKind = StationWalkTransportKind.None;
             BeltRun bestBelt = null;
+            StationWalkTrain bestTrain = null;
+            bool bestTrainInsideBody = false;
             bool found = false;
             double bestDist = double.PositiveInfinity;
-            int bestPriority = -1;
+            int bestPriority = -2;
 
-            void Consider(double z, StationWalkTransportKind k, int priority, BeltRun b) {
+            void Consider(double z, StationWalkTransportKind k, int priority, BeltRun b, StationWalkTrain tr = null, bool inBody = false) {
                 if (z > refZ + maxUp || z < refZ - maxDown) return;
                 double d = Math.Abs(z - refZ);
                 if (!found || priority > bestPriority ||
@@ -901,6 +1067,18 @@ namespace Metro.Build {
                     bestZ = z;
                     bestKind = k;
                     bestBelt = b;
+                    bestTrain = tr;
+                    bestTrainInsideBody = inBody;
+                }
+            }
+
+            if (trains != null) {
+                for (int i = 0; i < trains.Count; i++) {
+                    var tr = trains[i];
+                    if (tr == null) continue;
+                    bool ridingThis = !string.IsNullOrEmpty(ridingTrainId) && string.Equals(ridingTrainId, tr.Id, StringComparison.Ordinal);
+                    if (!TrySampleTrain(tr, x, y, ridingThis, out double tz, out bool inBody)) continue;
+                    Consider(tz, StationWalkTransportKind.Train, inBody ? 2 : -1, null, tr, inBody);
                 }
             }
 
@@ -944,6 +1122,8 @@ namespace Metro.Build {
             surfaceZ = bestZ;
             kind = bestKind;
             hitBelt = bestBelt;
+            hitTrain = bestTrain;
+            trainInsideBody = bestTrainInsideBody;
             return found;
         }
 
@@ -1106,9 +1286,12 @@ namespace Metro.Build {
         public double Yaw { get; private set; }
         public double Pitch { get; private set; }
         public StationWalkTransportKind Transport { get; private set; }
+        public string RidingTrainId { get; private set; }
 
         double bobPhase;
         double bobOffset;
+        double lastTrainX, lastTrainY, lastTrainFloorZ;
+        double lastSafeX, lastSafeY, lastSafeFootZ;
 
         string activeLiftId;
         StationWalkLiftPhase liftPhase = StationWalkLiftPhase.None;
@@ -1153,6 +1336,9 @@ namespace Metro.Build {
             X = x;
             Y = y;
             FootZ = footZ;
+            lastSafeX = x;
+            lastSafeY = y;
+            lastSafeFootZ = footZ;
             Yaw = yaw;
             Pitch = pitch;
         }
@@ -1281,7 +1467,47 @@ namespace Metro.Build {
             x >= lift.X + margin && x <= lift.X + lift.Size - margin &&
             y >= lift.Y + margin && y <= lift.Y + lift.Size - margin;
 
-        public void Step(double dt, double forward, double right, bool sprint, bool playing) {
+        public void Step(double dt, double forward, double right, bool sprint, bool playing,
+            IReadOnlyList<StationWalkTrain> trains = null) {
+            if (!string.IsNullOrEmpty(RidingTrainId)) {
+                StationWalkTrain riding = null;
+                if (trains != null) {
+                    for (int i = 0; i < trains.Count; i++) {
+                        if (trains[i] != null && string.Equals(trains[i].Id, RidingTrainId, StringComparison.Ordinal)) {
+                            riding = trains[i];
+                            break;
+                        }
+                    }
+                }
+                if (riding != null) {
+                    X += riding.X - lastTrainX;
+                    Y += riding.Y - lastTrainY;
+                    FootZ += riding.FloorZ - lastTrainFloorZ;
+                    lastTrainX = riding.X;
+                    lastTrainY = riding.Y;
+                    lastTrainFloorZ = riding.FloorZ;
+
+                    double dx = X - riding.X;
+                    double dy = Y - riding.Y;
+                    double lx = dx * riding.Fx + dy * riding.Fy;
+                    double ly = -dx * riding.Fy + dy * riding.Fx;
+                    if (Math.Abs(ly) > riding.InteriorHalfWidth) {
+                        double doorOpen = ly >= 0.0 ? riding.DoorOpenPlus : riding.DoorOpenMinus;
+                        if (doorOpen < StationWalkWorld.TrainDoorOpenThreshold) {
+                            double clampedLy = Math.Sign(ly) * riding.InteriorHalfWidth;
+                            X = riding.X + lx * riding.Fx - clampedLy * riding.Fy;
+                            Y = riding.Y + lx * riding.Fy + clampedLy * riding.Fx;
+                        }
+                    }
+                } else {
+                    X = lastSafeX;
+                    Y = lastSafeY;
+                    FootZ = lastSafeFootZ;
+                    RidingTrainId = null;
+                    Transport = StationWalkTransportKind.None;
+                }
+            }
+
             double clampedDt = Math.Max(0.0, Math.Min(0.05, dt));
             if (clampedDt <= 0.0) return;
 
@@ -1328,7 +1554,7 @@ namespace Metro.Build {
             double beltVelX = 0.0;
             double beltVelY = 0.0;
             if (World.TrySampleSurface(X, Y, FootZ, StationWalkWorld.MaxStepUp, StationWalkWorld.MaxStepDown,
-                    out _, out _, out var activeBelt) && activeBelt != null) {
+                    trains, RidingTrainId, out _, out _, out var activeBelt, out _, out _) && activeBelt != null) {
                 if (playing) {
                     beltVelX = activeBelt.DirX * StationWalkWorld.BeltSpeed;
                     beltVelY = activeBelt.DirY * StationWalkWorld.BeltSpeed;
@@ -1343,17 +1569,34 @@ namespace Metro.Build {
             double totalDy = (moveY + beltVelY) * clampedDt;
             double prevX = X;
             double prevY = Y;
-            if (!TryMove(X + totalDx, Y + totalDy, null) && (Math.Abs(totalDx) > 1e-6 || Math.Abs(totalDy) > 1e-6)) {
-                if (!TryMove(X + totalDx, Y, null)) {
-                    TryMove(X, Y + totalDy, null);
+            if (!TryMove(X + totalDx, Y + totalDy, null, trains) && (Math.Abs(totalDx) > 1e-6 || Math.Abs(totalDy) > 1e-6)) {
+                if (!TryMove(X + totalDx, Y, null, trains)) {
+                    TryMove(X, Y + totalDy, null, trains);
                 }
             }
 
             if (World.TrySampleSurface(X, Y, FootZ, StationWalkWorld.MaxStepUp, StationWalkWorld.MaxStepDown,
-                    out _, out var kindAfter, out _)) {
+                    trains, RidingTrainId, out _, out var kindAfter, out _, out var trainAfter, out _)) {
                 Transport = kindAfter;
+                if (trainAfter != null) {
+                    if (!string.Equals(RidingTrainId, trainAfter.Id, StringComparison.Ordinal)) {
+                        RidingTrainId = trainAfter.Id;
+                        lastTrainX = trainAfter.X;
+                        lastTrainY = trainAfter.Y;
+                        lastTrainFloorZ = trainAfter.FloorZ;
+                    }
+                } else {
+                    RidingTrainId = null;
+                    lastSafeX = X;
+                    lastSafeY = Y;
+                    lastSafeFootZ = FootZ;
+                }
             } else {
                 Transport = StationWalkTransportKind.None;
+                RidingTrainId = null;
+                lastSafeX = X;
+                lastSafeY = Y;
+                lastSafeFootZ = FootZ;
             }
 
             double walked = Math.Sqrt(Math.Pow(X - prevX - beltVelX * clampedDt, 2) + Math.Pow(Y - prevY - beltVelY * clampedDt, 2));
@@ -1474,17 +1717,19 @@ namespace Metro.Build {
             return TryMove(nx, ny, lift.Id);
         }
 
-        bool TryMove(double nx, double ny, string ignoreLiftId) {
+        bool TryMove(double nx, double ny, string ignoreLiftId, IReadOnlyList<StationWalkTrain> trains = null) {
             if (!World.TrySampleSurface(nx, ny, FootZ, StationWalkWorld.MaxStepUp, StationWalkWorld.MaxStepDown,
-                    out double nextZ, out var surfKind, out _)) {
+                    trains, RidingTrainId, out double nextZ, out var surfKind, out _, out _, out bool trainInsideBody)) {
                 return false;
             }
-            bool onRamp = surfKind != StationWalkTransportKind.None
-                || Transport == StationWalkTransportKind.Stair
-                || Transport == StationWalkTransportKind.EscalatorUp
-                || Transport == StationWalkTransportKind.EscalatorDown
-                || Transport == StationWalkTransportKind.Walkway;
-            if (!World.HasClearHeadroom(nx, ny, nextZ, ignoreLiftId, onRamp, doorOpen)) return false;
+            if (!(surfKind == StationWalkTransportKind.Train && trainInsideBody)) {
+                bool onRamp = surfKind != StationWalkTransportKind.None
+                    || Transport == StationWalkTransportKind.Stair
+                    || Transport == StationWalkTransportKind.EscalatorUp
+                    || Transport == StationWalkTransportKind.EscalatorDown
+                    || Transport == StationWalkTransportKind.Walkway;
+                if (!World.HasClearHeadroom(nx, ny, nextZ, ignoreLiftId, onRamp, doorOpen)) return false;
+            }
             X = nx;
             Y = ny;
             FootZ = nextZ;
