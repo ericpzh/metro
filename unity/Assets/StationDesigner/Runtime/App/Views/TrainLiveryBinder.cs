@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.Sim;
 using Metro.View;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -26,6 +27,134 @@ namespace Metro.App.Views {
         public readonly List<Slot> CityMark = new List<Slot>();
         public readonly List<Slot> ChongqingMark = new List<Slot>();
         public readonly List<Slot> NanjingMark = new List<Slot>();
+        public readonly List<Slot> DoorWarnAmber = new List<Slot>();
+        public readonly List<Slot> DoorWarnRed = new List<Slot>();
+    }
+
+    public enum DoorWarningMode {
+        Off = 0,
+        Opening = 1,
+        ClosingWarn = 2,
+        Closing = 3,
+    }
+
+    public readonly struct DoorWarningFlashState {
+        public readonly bool Active;
+        public readonly bool Urgent;
+        public readonly bool On;
+        public readonly bool AmberOn;
+        public readonly bool RedOn;
+        public readonly bool PsdOn;
+
+        public DoorWarningFlashState(bool active, bool urgent, bool on, bool amberOn, bool redOn, bool psdOn) {
+            Active = active;
+            Urgent = urgent;
+            On = on;
+            AmberOn = amberOn;
+            RedOn = redOn;
+            PsdOn = psdOn;
+        }
+    }
+
+    /// <summary>
+    /// Shared door warning light flash logic matching Web (`doorWarningLights.ts`) and
+    /// Studio (`trains/sound-events.js`): 2.5 Hz amber pulse while opening, and 3.33 Hz
+    /// urgent pulse across the 1.8 s pre-close warning + 3.0 s closing stroke.
+    /// </summary>
+    public static class DoorWarningLights {
+        public const double PreCloseWarningSeconds = 1.8;
+
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int ColorId = Shader.PropertyToID("_Color");
+        static readonly int GltfBaseColorId = Shader.PropertyToID("baseColorFactor");
+        static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        static readonly int GltfEmissiveFactorId = Shader.PropertyToID("emissiveFactor");
+        static readonly MaterialPropertyBlock SharedBlock = new MaterialPropertyBlock();
+
+        static readonly Color PsdOffColor = new Color(0x5c / 255f, 0x47 / 255f, 0x14 / 255f, 1f);
+        static readonly Color PsdOpenColor = new Color(1f, 0xd6 / 255f, 0x2e / 255f, 1f);
+        static readonly Color PsdOpenEmissive = new Color(1f, 0xb8 / 255f, 0f, 1f);
+        static readonly Color PsdCloseColor = new Color(1f, 0xe4 / 255f, 0x4d / 255f, 1f);
+        static readonly Color PsdCloseEmissive = new Color(1f, 0xa8 / 255f, 0f, 1f);
+
+        static readonly Color AmberOffColor = new Color(0x5c / 255f, 0x43 / 255f, 0x10 / 255f, 1f);
+        static readonly Color AmberOnColor = new Color(1f, 0xcb / 255f, 0x2b / 255f, 1f);
+        static readonly Color AmberEmissive = new Color(1f, 0xb0 / 255f, 0f, 1f);
+
+        static readonly Color RedOffColor = new Color(0x4f / 255f, 0x11 / 255f, 0x10 / 255f, 1f);
+        static readonly Color RedOnColor = new Color(1f, 0x3b / 255f, 0x28 / 255f, 1f);
+        static readonly Color RedEmissive = new Color(1f, 0x1e / 255f, 0x0e / 255f, 1f);
+
+        public static DoorWarningMode ResolveMode(TrainPhase phase, double phaseSeconds, float doorFraction) {
+            if (phase == TrainPhase.Opening && doorFraction < 0.995f) return DoorWarningMode.Opening;
+            if (phase == TrainPhase.Dwell && phaseSeconds >= StationSimConstants.TrainDwell - PreCloseWarningSeconds) {
+                return DoorWarningMode.ClosingWarn;
+            }
+            if (phase == TrainPhase.Closing && doorFraction > 0.005f) return DoorWarningMode.Closing;
+            return DoorWarningMode.Off;
+        }
+
+        public static DoorWarningFlashState Evaluate(DoorWarningMode mode, float timeSeconds) {
+            float t = float.IsFinite(timeSeconds) && timeSeconds > 0f ? timeSeconds : 0f;
+            if (mode == DoorWarningMode.Opening) {
+                bool on = (t % 0.40f) < 0.208f;
+                return new DoorWarningFlashState(true, false, on, on, false, on);
+            }
+            if (mode == DoorWarningMode.ClosingWarn || mode == DoorWarningMode.Closing) {
+                bool on = (t % 0.30f) < 0.165f;
+                return new DoorWarningFlashState(true, true, on, !on, on, on);
+            }
+            return default;
+        }
+
+        public static void ApplyPsdLamp(MeshRenderer renderer, DoorWarningMode mode, float timeSeconds) {
+            if (renderer == null) return;
+            var flash = Evaluate(mode, timeSeconds);
+            ApplySlot(
+                renderer,
+                0,
+                flash.PsdOn,
+                flash.Urgent ? PsdCloseColor : PsdOpenColor,
+                PsdOffColor,
+                flash.Urgent ? PsdCloseEmissive : PsdOpenEmissive,
+                flash.Urgent ? 2.4f : 1.6f);
+        }
+
+        public static void ApplyTrainDoorLamps(TrainLiveryBinding binding, DoorWarningMode mode, float timeSeconds) {
+            if (binding == null) return;
+            if (binding.DoorWarnAmber.Count == 0 && binding.DoorWarnRed.Count == 0) return;
+            var flash = Evaluate(mode, timeSeconds);
+            float amberIntensity = flash.Urgent ? 2.4f : 2.1f;
+            for (int i = 0; i < binding.DoorWarnAmber.Count; i++) {
+                var slot = binding.DoorWarnAmber[i];
+                ApplySlot(slot.Renderer, slot.MaterialIndex, flash.AmberOn, AmberOnColor, AmberOffColor, AmberEmissive, amberIntensity);
+            }
+            for (int i = 0; i < binding.DoorWarnRed.Count; i++) {
+                var slot = binding.DoorWarnRed[i];
+                ApplySlot(slot.Renderer, slot.MaterialIndex, flash.RedOn, RedOnColor, RedOffColor, RedEmissive, 3.0f);
+            }
+        }
+
+        static void ApplySlot(
+            MeshRenderer renderer,
+            int materialIndex,
+            bool lit,
+            Color onColor,
+            Color offColor,
+            Color emissiveColor,
+            float intensity) {
+            if (renderer == null) return;
+            renderer.GetPropertyBlock(SharedBlock, materialIndex);
+            var baseColor = lit ? onColor : offColor;
+            var linear = baseColor.linear;
+            var emissive = lit ? emissiveColor.linear * intensity : Color.black;
+            SharedBlock.SetColor(BaseColorId, baseColor);
+            SharedBlock.SetColor(ColorId, baseColor);
+            SharedBlock.SetColor(GltfBaseColorId, linear);
+            SharedBlock.SetColor(EmissionColorId, emissive);
+            SharedBlock.SetColor(GltfEmissiveFactorId, emissive);
+            renderer.SetPropertyBlock(SharedBlock, materialIndex);
+        }
     }
 
     public struct TrainMarkRequestItem {
@@ -302,6 +431,12 @@ namespace Metro.App.Views {
                         binding.ChongqingMark.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
                     } else if (string.Equals(name, "nanjingTrainMark", StringComparison.Ordinal)) {
                         binding.NanjingMark.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                    } else if (string.Equals(name, "cabButtonAmber", StringComparison.Ordinal)) {
+                        if (mat.HasProperty("_EmissionColor")) mat.EnableKeyword("_EMISSION");
+                        binding.DoorWarnAmber.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                    } else if (string.Equals(name, "cabEmergencyRed", StringComparison.Ordinal)) {
+                        if (mat.HasProperty("_EmissionColor")) mat.EnableKeyword("_EMISSION");
+                        binding.DoorWarnRed.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
                     }
                 }
             }

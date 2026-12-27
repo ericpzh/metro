@@ -209,6 +209,7 @@ const state = {
   doorSound: false,
   doorPlaying: false,
   doorCycleState: 'idle',
+  doorAnimTime: 0,
   runActive: false,
   runPaused: false,
   runTime: 0,
@@ -272,6 +273,7 @@ function stopTrainAnimations({ resetOffset = true } = {}) {
     studioAudio.setRunBed(false, { fadeOut: 0.45 });
   }
   if (resetOffset) primaryVp.setTrainOffset(0);
+  primaryVp.setDoorWarningState('off', 0, state.doorBank);
   studioAudio.stopEffects();
   syncTransportButtons();
   updateRunTimelineUI();
@@ -321,6 +323,11 @@ function updateRunTimelineUI() {
   }
 }
 
+function doorWarnModeForPhase(phase) {
+  if (phase === 'opening' || phase === 'closing-warn' || phase === 'closing') return phase;
+  return 'off';
+}
+
 function seekRunTo(targetTimeS, { keepPlaying = false } = {}) {
   if (state.stock === 'SHARED') return;
   if (state.doorPlaying || doorCycle.active) {
@@ -342,6 +349,7 @@ function seekRunTo(targetTimeS, { keepPlaying = false } = {}) {
     state.runSpeedKmh = 0;
     state.doorPhase = 0;
     primaryVp.setTrainOffset(0);
+    primaryVp.setDoorWarningState('off', 0, state.doorBank);
     lastRunBedScale = -1;
     studioAudio.setRunBed(false, { fadeOut: 0.35 });
     syncTransportButtons();
@@ -355,6 +363,7 @@ function seekRunTo(targetTimeS, { keepPlaying = false } = {}) {
   state.runSpeedKmh = res.speedKmh;
   state.doorPhase = res.doorPhase;
   primaryVp.setTrainOffset(res.trainX);
+  primaryVp.setDoorWarningState(doorWarnModeForPhase(res.phase), clamped, state.doorBank);
   if (keepPlaying) {
     state.runActive = true;
     state.runPaused = false;
@@ -814,6 +823,8 @@ playBtn.onclick = async () => {
   const res = doorCycle.start(state.doorPhase);
   state.doorPlaying = true;
   state.doorCycleState = res.state;
+  state.doorAnimTime = 0;
+  primaryVp.setDoorWarningState(doorWarnModeForPhase(res.state), 0, state.doorBank);
   syncTransportButtons();
   updateDoorPhaseUI();
   if (state.doorSound) emitTrainCues(res.events);
@@ -963,10 +974,12 @@ function frame(ts) {
     state.runSpeedKmh = res.speedKmh;
     state.doorPhase = res.doorPhase;
     primaryVp.setTrainOffset(res.trainX);
+    primaryVp.setDoorWarningState(doorWarnModeForPhase(res.phase), state.runTime, state.doorBank);
     if (!res.active) {
       state.runPaused = false;
       state.runTime = 0;
       lastRunBedScale = -1;
+      primaryVp.setDoorWarningState('off', 0, state.doorBank);
       studioAudio.setRunBed(false, { fadeOut: 0.6 });
       syncTransportButtons();
     } else if (res.bedScale !== lastRunBedScale) {
@@ -977,9 +990,11 @@ function frame(ts) {
     updateRunTimelineUI();
     emitTrainCues(res.events);
   } else if (state.doorPlaying && !document.hidden) {
+    state.doorAnimTime += dt;
     const res = doorCycle.step(dt);
     state.doorCycleState = res.state;
     state.doorPhase = res.doorPhase;
+    primaryVp.setDoorWarningState(doorWarnModeForPhase(res.state), state.doorAnimTime, state.doorBank);
     updateDoorPhaseUI();
     if (state.doorSound) emitTrainCues(res.events);
   }

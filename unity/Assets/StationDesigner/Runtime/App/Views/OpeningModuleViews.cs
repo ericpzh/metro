@@ -473,6 +473,21 @@ namespace Metro.App {
             return 0f;
         }
 
+        MeshRenderer cachedIndicatorRenderer;
+        bool indicatorResolved;
+
+        /// <summary>Flash this PSD run's top oval warning lamps during door animation sequences.</summary>
+        public void ApplyIndicatorFlash(DoorWarningMode mode, float timeSeconds) {
+            if (!indicatorResolved) {
+                indicatorResolved = true;
+                var part = Part("psd-station-light");
+                cachedIndicatorRenderer = part?.Node != null ? part.Node.GetComponent<MeshRenderer>() : null;
+            }
+            if (cachedIndicatorRenderer != null) {
+                DoorWarningLights.ApplyPsdLamp(cachedIndicatorRenderer, mode, timeSeconds);
+            }
+        }
+
         /// <summary>Apply this module's own state. Never touches another module.</summary>
         public void Apply(OpeningState state) {
             for (int i = 0; i < leaves.Count; i++) {
@@ -3426,12 +3441,14 @@ namespace Metro.App {
                     _ => new Material(shader) { name = name, color = tint },
                 };
             }
-            // Full-height PSD oval indicator (`PieceBuilder.ts:mats.psdIndicator`): warm amber
-            // `#ffd21c` with emissive intensity 0.7 and low roughness so it reads as a lit lamp.
+            // Full-height PSD oval indicator (`PieceBuilder.ts:mats.psdIndicator`): rests dim dark-amber
+            // when closed and flashes bright warm amber via MaterialPropertyBlock during door animation.
             var indicator = materials[OpeningColour.Indicator];
             if (indicator != null) {
+                indicator.color = new Color(0x5c / 255f, 0x47 / 255f, 0x14 / 255f, 1f);
+                if (indicator.HasProperty("_BaseColor")) indicator.SetColor("_BaseColor", indicator.color);
                 if (indicator.HasProperty("_EmissionColor")) {
-                    indicator.SetColor("_EmissionColor", OpeningColour.Values[OpeningColour.Indicator] * .7f);
+                    indicator.SetColor("_EmissionColor", Color.black);
                     indicator.EnableKeyword("_EMISSION");
                 }
                 if (indicator.HasProperty("_Smoothness")) indicator.SetFloat("_Smoothness", .77f);

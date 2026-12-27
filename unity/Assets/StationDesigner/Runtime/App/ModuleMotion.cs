@@ -418,6 +418,7 @@ namespace Metro.App {
         StationDoorFrame[] indexedDoors;
         StationTrainFrame[] indexedTrains;
         StationGateFrame[] indexedGates;
+        float doorFlashTime;
 
         /// <summary>
         /// When true (default for reports and tests), each drive records world-space leaf
@@ -625,6 +626,11 @@ namespace Metro.App {
             var gates = RefreshGates(frame.Gates);
             long tick = frame.Clock.Tick;
             bool playing = frame.Clock.Playing;
+            if (playing) {
+                float dt = Time.unscaledDeltaTime;
+                doorFlashTime += dt > 0f ? Mathf.Min(0.1f, dt) : 0f;
+            }
+            float flashClock = doorFlashTime > 0f ? doorFlashTime : (float)(frame.Clock.SimTimeSeconds % 3600.0);
             int applied = 0;
             for (int i = 0; i < bindings.Count; i++) {
                 var binding = bindings[i];
@@ -660,6 +666,16 @@ namespace Metro.App {
                         // same tick, so a platform leaf and its train leaf cannot disagree.
                         PushRanges(binding, binding.Sample.Cabin, (float)sample.DoorFraction, playing, tick);
                         DriveOpening(binding, alpha);
+                        if (binding.Opening != null) {
+                            DoorWarningMode warnMode = DoorWarningMode.Off;
+                            string trainKey = (sample.LineId ?? "") + "|" + (sample.TrackId ?? "");
+                            if (trains.TryGetValue(trainKey, out var berthTrain)) {
+                                warnMode = DoorWarningLights.ResolveMode(berthTrain.Phase, berthTrain.PhaseSeconds, (float)sample.DoorFraction);
+                            } else {
+                                warnMode = DoorWarningLights.ResolveMode(sample.TrainPhase, 0, (float)sample.DoorFraction);
+                            }
+                            binding.Opening.ApplyIndicatorFlash(warnMode, flashClock);
+                        }
                         applied++;
                         break;
                     }

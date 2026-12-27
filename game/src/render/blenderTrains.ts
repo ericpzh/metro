@@ -21,6 +21,11 @@ import { CAR_GAP } from './models/pieces/TrainGangway.ts'
 import { pantographElbowDirection } from './models/pieces/TrainPantograph.ts'
 import { deriveCabAccentColour, type TrainPose } from './models/pieces/TrainModel.ts'
 import { refreshChongqingTrainMark } from './chongqingTrainMark.ts'
+import {
+  attachTrainExteriorDoorLamps,
+  createTrainDoorAmberMaterial,
+  createTrainDoorRedMaterial,
+} from './doorWarningLights.ts'
 import { CABIN_FLOOR_Z, STOCK, type StockClass } from '../sim/stock.ts'
 
 const TRAINS_BASE_URL = './trains/'
@@ -265,6 +270,8 @@ function resolveWebMaterial(
   livery: THREE.MeshStandardMaterial,
   floor: THREE.MeshStandardMaterial,
   badge: THREE.MeshBasicMaterial,
+  doorWarnAmber: THREE.MeshStandardMaterial,
+  doorWarnRed: THREE.MeshStandardMaterial,
   cabAccent?: THREE.MeshStandardMaterial,
 ): THREE.Material {
   const name = srcMat.name
@@ -272,6 +279,8 @@ function resolveWebMaterial(
     case 'lineLivery': return livery
     case 'bCabAccent': return cabAccent ?? mats.bCabAccent
     case 'cabinFloor': return floor
+    case 'cabButtonAmber': return doorWarnAmber
+    case 'cabEmergencyRed': return doorWarnRed
     case 'trainMark': return mats.trainMark
     case 'nanjingTrainMark': return mats.nanjingTrainMark
     case 'chongqingTrainMark': return badge
@@ -416,7 +425,10 @@ export function tryBuildBlenderTrain(mats: ModelMaterials, pose: TrainPose): THR
   const blue = new THREE.MeshStandardMaterial({ color: new THREE.Color(pose.colour), roughness: 0.3, metalness: 0.4 })
   g.userData.liveryMaterial = blue
   const floor = new THREE.MeshStandardMaterial({ color: 0x586879, roughness: 0.85, metalness: 0 })
-  g.userData.ownedMats = [blue, floor]
+  const doorWarnAmber = createTrainDoorAmberMaterial()
+  const doorWarnRed = createTrainDoorRedMaterial()
+  const ownedMats: THREE.Material[] = [blue, floor, doorWarnAmber, doorWarnRed]
+  g.userData.ownedMats = ownedMats
 
   let cabAccent: THREE.MeshStandardMaterial | undefined
   if (pose.stock === 'B') {
@@ -437,7 +449,7 @@ export function tryBuildBlenderTrain(mats: ModelMaterials, pose: TrainPose): THR
 
   const refit = trainCabinRefitFor(mats)
   const resolveMat = (src: THREE.Material) =>
-    resolveWebMaterial(src, mats, refit, blue, floor, badge, cabAccent)
+    resolveWebMaterial(src, mats, refit, blue, floor, badge, doorWarnAmber, doorWarnRed, cabAccent)
 
   const doors: THREE.Object3D[] = []
   g.userData.doors = doors
@@ -510,6 +522,9 @@ export function tryBuildBlenderTrain(mats: ModelMaterials, pose: TrainPose): THR
         CABIN_FLOOR_Z + (express ? .47 : 0))
   driverCabAnchor.userData.driverSeat = { position, express }
   g.add(driverCabAnchor)
+
+  const { extPlus, extMinus } = attachTrainExteriorDoorLamps(g, mats, ownedMats, pose.stock, pose.cars, detail)
+  g.userData.doorWarningRig = { amber: doorWarnAmber, red: doorWarnRed, extPlus, extMinus }
 
   g.scale.setScalar(pose.modelScale ?? 1)
   g.position.set(pose.x, pose.y, pose.z)

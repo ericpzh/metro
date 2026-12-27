@@ -8,6 +8,7 @@ import {
   createDoorCycleController,
   createStationRunController,
   DOOR_CYCLE_DURATIONS,
+  evaluateDoorWarningLights,
   STATION_RUN_PHASES,
 } from '../src/trains/sound-events.js';
 import { sanitizeAudioPrefs } from '../src/studio-audio.js';
@@ -150,6 +151,37 @@ test('Train station stop runs all 8 synced phases (alarm starts before close and
     'train-speed-up',
   ]);
   for (const id of seenCues) assert.ok(MANIFEST_IDS.has(id), `Missing manifest id: ${id}`);
+});
+
+test('Door warning lights rest off, pulse amber at 2.5 Hz while opening, and flash urgently at 3.33 Hz while closing', () => {
+  const off = evaluateDoorWarningLights('off', 0.1);
+  assert.equal(off.active, false);
+  assert.equal(off.amber, 0);
+  assert.equal(off.red, 0);
+  assert.equal(off.psd, 0);
+
+  const openOn = evaluateDoorWarningLights('opening', 0.05);
+  const openOff = evaluateDoorWarningLights('opening', 0.30);
+  assert.equal(openOn.active, true);
+  assert.equal(openOn.urgent, false);
+  assert.equal(openOn.amber, 1);
+  assert.equal(openOn.red, 0);
+  assert.equal(openOn.psd, 1);
+  assert.equal(openOff.amber, 0);
+  assert.equal(openOff.psd, 0);
+
+  for (const mode of ['closing-warn', 'closing']) {
+    const hi = evaluateDoorWarningLights(mode, 0.05);
+    const lo = evaluateDoorWarningLights(mode, 0.22);
+    assert.equal(hi.active, true);
+    assert.equal(hi.urgent, true);
+    assert.equal(hi.red, 1);
+    assert.equal(hi.amber, 0);
+    assert.equal(hi.psd, 1);
+    assert.equal(lo.red, 0);
+    assert.equal(lo.amber, 1);
+    assert.equal(lo.psd, 0);
+  }
 });
 
 test('sanitizeAudioPrefs clamps bounds and supplies safe defaults', () => {

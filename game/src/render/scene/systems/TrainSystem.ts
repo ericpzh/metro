@@ -35,6 +35,12 @@ import { setStaffWorkTime } from '../../staffWork.ts'
 import type { CityStyle } from '../../../sim/cityStyles.ts'
 import type { AudioPoint, StationAudioEventKind } from '../../audioScene.ts'
 import { trainBroadcastPositions, trainDoorPositions, trainMotorPositions, type TrainAudioGeometry } from '../../trainAudioPoints.ts'
+import {
+  applyPsdIndicatorFlash,
+  applyTrainDoorWarningFlash,
+  type DoorWarningMode,
+  type TrainDoorWarningRig,
+} from '../../doorWarningLights.ts'
 
 /**
  * One live consist. The worker only reports a pose per tick (1 Hz at 1×), so the
@@ -63,6 +69,7 @@ interface TrainEntry {
   warningEmitted?: boolean
   broadcastEmitted?: boolean
   closeSlamEmitted?: boolean
+  doorWarnMode?: DoorWarningMode
   motion?: 'braking' | 'accelerating' | 'stopped'
   audioGeom?: Omit<TrainAudioGeometry, 'x' | 'y' | 'z' | 'yaw'>
 }
@@ -472,6 +479,8 @@ export class TrainSystem extends SceneSystem {
   private playing = true
   /** Keep the first post-resume snapshot anchored to the pose shown during pause. */
   private resumeSnapshotPending = false
+  /** Real-time flash clock (seconds) paused whenever simulation playback is paused. */
+  private doorFlashTime = 0
 
   constructor(ctx: SceneContext) {
     super(ctx)
@@ -500,7 +509,7 @@ export class TrainSystem extends SceneSystem {
       entry.active = false
       entry.missed++
     }
-    const openTrains: Array<{ x: number; y: number; z: number; fx: number; fy: number; half: number }> = []
+    const berthedTrains: Array<{ sig: string; x: number; y: number; z: number; fx: number; fy: number; half: number; doorsOpen: boolean }> = []
     const occurrences = new Map<string, number>()
     for (let i = 0; i < n; i++) {
       const o = i * STRIDE
@@ -518,10 +527,6 @@ export class TrainSystem extends SceneSystem {
       const lineId=data?.lines[(flags>>>3)-1]?.id
       const doorSides = flags & 3
       const power = (flags & 4) !== 0 ? 'catenary' : 'third-rail'
-      if (doorsOpen && doorSides !== 0) {
-        const cls = STOCK_CLASSES[stockIdx] ?? 'B'
-        openTrains.push({ x, y, z, fx: Math.cos(yaw), fy: Math.sin(yaw), half: trainLength({ stock: cls, cars, modelScale: trainScaleForStorey(this.ctx.storeyHeight) }) / 2 })
-      }
       const modelScale = trainScaleForStorey(this.ctx.storeyHeight)
       const modelKey = `${modelScale}:${colour}:${dirSign}:${cars}:${stockIdx}:${yaw}:${flags}`
       // A snapshot may contain several identical consists on different tracks.
@@ -529,6 +534,10 @@ export class TrainSystem extends SceneSystem {
       const occurrence = occurrences.get(modelKey) ?? 0
       occurrences.set(modelKey, occurrence + 1)
       const sig = `${modelKey}:${occurrence}`
+      if (doorSides !== 0) {
+        const cls = STOCK_CLASSES[stockIdx] ?? 'B'
+        berthedTrains.push({ sig, x, y, z, fx: Math.cos(yaw), fy: Math.sin(yaw), half: trainLength({ stock: cls, cars, modelScale }) / 2, doorsOpen })
+      }
       let entry = this.trainSlots.get(sig)
       const shapeKey = `${modelScale}:${dirSign}:${cars}:${stockIdx}:${flags&4}`
       if (!entry) {
@@ -646,17 +655,20 @@ export class TrainSystem extends SceneSystem {
     // independently. Both island faces match the one consist between them.
     for (const psd of this.psdGroups) {
       let open = false
-      for (const t of openTrains) {
+      let berthSig: string | null = null
+      for (const t of berthedTrains) {
         if (Math.abs(psd.z - t.z) > 2) continue
         const dx = psd.x - t.x
         const dy = psd.y - t.y
         const along = Math.abs(dx * t.fx + dy * t.fy)
         const across = Math.abs(dx * t.fy - dy * t.fx)
         if (along <= t.half + psd.half + 2 && across <= 3.5) {
-          open = true
-          break
+          berthSig = t.sig
+          if (t.doorsOpen) open = true
+          if (open) break
         }
       }
+      psd.group.userData.berthTrainSig = berthSig
       psd.group.userData.doorTarget = open ? 1 : 0
     }
     this.resumeSnapshotPending = false
@@ -676,8 +688,12 @@ export class TrainSystem extends SceneSystem {
     const alpha = Math.min(1, Math.max(0, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs))
     const doorDt = this.playing ? dt : 0
     const simDt = doorDt > 0 ? doorDt * (1000 / this.ctx.stateIntervalMs) : 0
+    if (doorDt > 0) this.doorFlashTime += doorDt
     for (const entry of this.trainSlots.values()) {
-      if (!entry.group.visible) continue
+      if (!entry.group.visible) {
+        entry.doorWarnMode = 'off'
+        continue
+      }
       if (this.playing) entry.group.position.lerpVectors(entry.from, entry.to, alpha)
       const prevDoorT = (entry.group.userData.doorT as number[] | undefined) ?? [0, 0]
       const prevMaxDoor = Math.max(prevDoorT[0], prevDoorT[1])
@@ -685,7 +701,8 @@ export class TrainSystem extends SceneSystem {
       const curDoorT = (entry.group.userData.doorT as number[] | undefined) ?? [0, 0]
       const curMaxDoor = Math.max(curDoorT[0], curDoorT[1])
       const doorIsOpenCmd = ((entry.group.userData.doorOpen as number) ?? 0) > 0.5
-      const hasOpenableSides = ((entry.group.userData.doorSides as number) ?? 0) !== 0
+      const doorSides = (entry.group.userData.doorSides as number) ?? 0
+      const hasOpenableSides = doorSides !== 0
       if (simDt > 0 && entry.active && hasOpenableSides) {
         if (doorIsOpenCmd) {
           entry.doorOpenSimS = (entry.doorOpenSimS ?? 0) + simDt
@@ -713,8 +730,40 @@ export class TrainSystem extends SceneSystem {
           }
         }
       }
+      let warnMode: DoorWarningMode = 'off'
+      if (entry.active && hasOpenableSides) {
+        if (doorIsOpenCmd && curMaxDoor < 0.995) warnMode = 'opening'
+        else if (doorIsOpenCmd && entry.warningEmitted) warnMode = 'closing-warn'
+        else if (!doorIsOpenCmd && curMaxDoor > 0.005) warnMode = 'closing'
+      }
+      entry.doorWarnMode = warnMode
+      applyTrainDoorWarningFlash(
+        entry.group.userData.doorWarningRig as TrainDoorWarningRig | undefined,
+        warnMode,
+        this.doorFlashTime,
+        doorSides,
+      )
     }
-    for (const psd of this.psdGroups) if (psd.group.visible) this.advanceDoors(psd.group, doorDt)
+    for (const psd of this.psdGroups) {
+      if (!psd.group.visible) continue
+      this.advanceDoors(psd.group, doorDt)
+      const berthSig = psd.group.userData.berthTrainSig as string | null | undefined
+      const berth = berthSig ? this.trainSlots.get(berthSig) : undefined
+      let psdMode: DoorWarningMode = 'off'
+      if (berth?.active && berth.doorWarnMode && berth.doorWarnMode !== 'off') {
+        psdMode = berth.doorWarnMode
+      } else {
+        const target = (psd.group.userData.doorTarget as number) ?? 0
+        const cur = (psd.group.userData.doorT as number) ?? 0
+        if (target > 0.5 && cur < 0.995) psdMode = 'opening'
+        else if (target < 0.5 && cur > 0.005) psdMode = 'closing'
+      }
+      applyPsdIndicatorFlash(
+        psd.group.userData.psdIndicatorMat as THREE.MeshStandardMaterial | undefined,
+        psdMode,
+        this.doorFlashTime,
+      )
+    }
   }
 
   /** Freeze train poses and doors while paused; resume interpolation from the held pose. */

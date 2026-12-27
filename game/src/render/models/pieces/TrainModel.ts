@@ -28,6 +28,7 @@ import { buildTrainBogie, carBogieCentres } from './TrainBogie.ts'
 import { buildTrainUnderframe } from './TrainUnderframe.ts'
 import { buildTrainRoofAc } from './TrainRoofAc.ts'
 import { buildTrainPantograph, pantographElbowDirection, PANTOGRAPH_MOUNT_Z, PANTOGRAPH_WELL_HALF_LENGTH } from './TrainPantograph.ts'
+import { attachTrainExteriorDoorLamps } from '../../doorWarningLights.ts'
 
 /* ------------------------------------------------------------------ trains */
 
@@ -369,6 +370,15 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
     buildCab(g, mats, s, -lead, -leadOut, false, blue, badge, refit, cabAccent)
   }
   buildNanjingTrainMarks(g,mats,pose.stock,pose.cars)
+  const { extPlus, extMinus } = attachTrainExteriorDoorLamps(
+    g,
+    mats,
+    g.userData.ownedMats as THREE.Material[],
+    pose.stock,
+    pose.cars,
+    detail,
+  )
+  g.userData.doorWarningRig = { extPlus, extMinus }
   // The train keeps its own pose; the caller moves the group.
   g.scale.setScalar(pose.modelScale ?? 1)
   g.position.set(pose.x, pose.y, pose.z)

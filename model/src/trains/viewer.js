@@ -6,10 +6,19 @@ import { drawCityTrainAtlas } from '../../../game/src/render/cityBranding.ts';
 import { drawNanjingLogo } from '../../../game/src/render/nanjingBranding.ts';
 import { drawChongqingTrainBadge } from '../../../game/src/render/chongqingBranding.ts';
 import { createTrackAndPlatformGuides } from './track.js';
+import { evaluateDoorWarningLights } from './sound-events.js';
 
 const CAR_GAP = 0.25;
 const CAB_ACCENT_WHITE_MIX = 0.514;
 const DISPLAY_MATERIALS = new Set(['cabinRouteArtwork', 'cabinTvArtwork', 'driverCabDisplay']);
+const WARN_AMBER_OFF = new THREE.Color(0x5c4310);
+const WARN_AMBER_ON = new THREE.Color(0xffcb2b);
+const WARN_AMBER_EMISSIVE = new THREE.Color(0xffb000);
+const WARN_RED_OFF = new THREE.Color(0x4f1110);
+const WARN_RED_ON = new THREE.Color(0xff3b28);
+const WARN_RED_EMISSIVE = new THREE.Color(0xff1e0e);
+const WARN_EXT_OFF = new THREE.Color(0x4a1c14);
+const WARN_BLACK = new THREE.Color(0x000000);
 
 /** Harmonise Type B's lower cab accent strip with any line colour in sRGB space. */
 function deriveCabAccent(hex) {
@@ -94,6 +103,7 @@ export class TrainViewport {
 
     this.mixers = [];
     this.doorActions = []; // { mixer, plusAction, minusAction }
+    this.doorWarningMats = { amber: [], red: [], extPlus: null, extMinus: null };
     this.currentBounds = new THREE.Box3(new THREE.Vector3(-11, -0.7, -1.5), new THREE.Vector3(13, 3.3, 1.5));
     this.currentStock = null;
     this.currentMeta = { triangles: 0, meshes: 0, doors: 0, clips: [] };
@@ -176,6 +186,7 @@ export class TrainViewport {
       }
     });
     this.modelRoot.clear();
+    this.doorWarningMats = { amber: [], red: [], extPlus: null, extMinus: null };
   }
 
   loadGlb(url) {
@@ -206,21 +217,52 @@ export class TrainViewport {
       wrap.add(gltf.scene);
       this.modelRoot.add(wrap);
 
+      const doorLeafNodes = [];
       gltf.scene.traverse(o => {
-        if (/^Train[A-Z0-9]+Door\d+$/i.test(o.name)) doors++;
+        if (/^Train[A-Z0-9]+Door\d+$/i.test(o.name)) {
+          doors++;
+          doorLeafNodes.push(o);
+        }
         if (o.isMesh) {
-          if (o.material.map) o.material.map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-          // Diffuse the studio softboxes on anti-glare display covers. The
-          // surrounding stainless bezels still reflect the full environment.
-          if (DISPLAY_MATERIALS.has(o.material.name)) {
-            o.material.roughness = 0.62;
-            o.material.envMapIntensity = 0.2;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          const isDoorIndicator = (o.name || '').toLowerCase().includes('metro-door-indicators')
+            || (o.parent?.name || '').toLowerCase().includes('metro-door-indicators');
+          if (isDoorIndicator) {
+            const cloned = mats.map(m => {
+              if (!m) return m;
+              if (m.name === 'cabButtonAmber') {
+                const c = m.clone();
+                this.doorWarningMats.amber.push(c);
+                return c;
+              }
+              if (m.name === 'cabEmergencyRed') {
+                const c = m.clone();
+                this.doorWarningMats.red.push(c);
+                return c;
+              }
+              return m;
+            });
+            o.material = Array.isArray(o.material) ? cloned : cloned[0];
+          }
+          for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+            if (!mat) continue;
+            if (mat.map) mat.map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+            // Diffuse the studio softboxes on anti-glare display covers. The
+            // surrounding stainless bezels still reflect the full environment.
+            if (DISPLAY_MATERIALS.has(mat.name)) {
+              mat.roughness = 0.62;
+              mat.envMapIntensity = 0.2;
+            }
           }
           meshes++;
           const g = o.geometry;
           triangles += Math.round((g.index ? g.index.count : g.attributes.position.count) / 3);
         }
       });
+
+      if (doorLeafNodes.length > 0) {
+        this._attachExteriorDoorLamps(wrap, doorLeafNodes);
+      }
 
       if (gltf.animations && gltf.animations.length > 0) {
         const mixer = new THREE.AnimationMixer(gltf.scene);
@@ -251,6 +293,7 @@ export class TrainViewport {
     this.setWireframe(Boolean(wireframe));
     this.setCutaway(Boolean(cutaway));
     this.setDoorPose(doorPhase || 0, doorBank || 'plus');
+    this.setDoorWarningState('off', 0, doorBank || 'plus');
 
     // Place interior helper light near front cab
     const center = this.currentBounds.getCenter(new THREE.Vector3());
@@ -356,6 +399,119 @@ export class TrainViewport {
         o.visible = !enabled;
       }
     });
+  }
+
+  _attachExteriorDoorLamps(wrap, doorLeafNodes) {
+    wrap.updateMatrixWorld(true);
+    const invWrap = wrap.matrixWorld.clone().invert();
+    const box = new THREE.Box3();
+    const leaves = [];
+    for (const node of doorLeafNodes) {
+      box.setFromObject(node);
+      if (box.isEmpty()) continue;
+      box.applyMatrix4(invWrap);
+      const cx = (box.min.x + box.max.x) * 0.5;
+      const cz = (box.min.z + box.max.z) * 0.5;
+      const side = cz < 0 ? -1 : 1; // glTF -Z = Blender +Y (OpenPlus / platform side)
+      const outerZ = side < 0 ? box.min.z : box.max.z;
+      leaves.push({ cx, side, outerZ, topY: box.max.y });
+    }
+    if (leaves.length === 0) return;
+
+    if (!this.doorWarningMats.extPlus) {
+      this.doorWarningMats.extPlus = new THREE.MeshStandardMaterial({
+        name: 'trainDoorWarnExtPlus',
+        color: WARN_EXT_OFF.clone(),
+        emissive: WARN_BLACK.clone(),
+        emissiveIntensity: 0,
+        roughness: 0.22,
+        metalness: 0.05,
+      });
+    }
+    if (!this.doorWarningMats.extMinus) {
+      this.doorWarningMats.extMinus = new THREE.MeshStandardMaterial({
+        name: 'trainDoorWarnExtMinus',
+        color: WARN_EXT_OFF.clone(),
+        emissive: WARN_BLACK.clone(),
+        emissiveIntensity: 0,
+        roughness: 0.22,
+        metalness: 0.05,
+      });
+    }
+    const bezelMat = new THREE.MeshStandardMaterial({
+      name: 'trainDoorWarnBezel',
+      color: 0x242930,
+      roughness: 0.42,
+      metalness: 0.25,
+    });
+    const bezelGeo = new THREE.SphereGeometry(1, 14, 10);
+    const lensGeo = new THREE.SphereGeometry(1, 14, 10);
+
+    // Pair adjacent leaves on each side into doorway centres (also handles single end doors cleanly).
+    const lampGroup = new THREE.Group();
+    lampGroup.name = 'train-door-warning-lamps';
+    for (const side of [-1, 1]) {
+      const sideLeaves = leaves.filter(l => l.side === side).sort((a, b) => a.cx - b.cx);
+      const lensMat = side < 0 ? this.doorWarningMats.extPlus : this.doorWarningMats.extMinus;
+      for (let i = 0; i < sideLeaves.length; ) {
+        const a = sideLeaves[i];
+        const b = sideLeaves[i + 1];
+        let cx = a.cx;
+        let topY = a.topY;
+        let outerZ = a.outerZ;
+        if (b && Math.abs(b.cx - a.cx) < 1.25) {
+          cx = (a.cx + b.cx) * 0.5;
+          topY = Math.max(a.topY, b.topY);
+          outerZ = side < 0 ? Math.min(a.outerZ, b.outerZ) : Math.max(a.outerZ, b.outerZ);
+          i += 2;
+        } else {
+          i += 1;
+        }
+        const lampY = topY + 0.052;
+        const lampZ = outerZ + side * 0.008;
+        const bezel = new THREE.Mesh(bezelGeo, bezelMat);
+        bezel.name = 'train-door-warn-bezel';
+        bezel.scale.set(0.082, 0.026, 0.014);
+        bezel.position.set(cx, lampY, lampZ);
+        lampGroup.add(bezel);
+
+        const lens = new THREE.Mesh(lensGeo, lensMat);
+        lens.name = 'train-door-warn-lens';
+        lens.scale.set(0.064, 0.018, 0.016);
+        lens.position.set(cx, lampY, lampZ + side * 0.006);
+        lampGroup.add(lens);
+      }
+    }
+    wrap.add(lampGroup);
+  }
+
+  setDoorWarningState(mode = 'off', timeS = 0, bank = 'plus') {
+    const flash = evaluateDoorWarningLights(mode, timeS);
+    const applyLens = (mat, active, onColor, offColor, emissiveColor, intensity) => {
+      if (!mat) return;
+      if (active) {
+        mat.color.copy(onColor);
+        mat.emissive.copy(emissiveColor);
+        mat.emissiveIntensity = intensity;
+      } else {
+        mat.color.copy(offColor);
+        mat.emissive.copy(WARN_BLACK);
+        mat.emissiveIntensity = 0;
+      }
+    };
+    for (const m of this.doorWarningMats.amber) {
+      applyLens(m, flash.amber > 0.5, WARN_AMBER_ON, WARN_AMBER_OFF, WARN_AMBER_EMISSIVE, flash.urgent ? 2.4 : 2.1);
+    }
+    for (const m of this.doorWarningMats.red) {
+      applyLens(m, flash.red > 0.5, WARN_RED_ON, WARN_RED_OFF, WARN_RED_EMISSIVE, 3.0);
+    }
+    const plusOn = flash.on && (bank === 'plus' || bank === 'both');
+    const minusOn = flash.on && (bank === 'minus' || bank === 'both');
+    const extColor = flash.urgent ? WARN_RED_ON : WARN_AMBER_ON;
+    const extEmissive = flash.urgent ? WARN_RED_EMISSIVE : WARN_AMBER_EMISSIVE;
+    const extIntensity = flash.urgent ? 3.2 : 2.2;
+    applyLens(this.doorWarningMats.extPlus, plusOn, extColor, WARN_EXT_OFF, extEmissive, extIntensity);
+    applyLens(this.doorWarningMats.extMinus, minusOn, extColor, WARN_EXT_OFF, extEmissive, extIntensity);
   }
 
   setTrainOffset(x = 0) {

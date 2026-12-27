@@ -180,7 +180,11 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
     into the cabin, rendered in `PassengerCrowdView`), synchronized train stop choreography
     (`StationSimulationSession.cs` `15 / 1 / 3 / 19 / 3 / 2 / 15 = 58 s`, `StationServiceDoors.cs`
     `DoorTravelSeconds = 3`, `StationTrainPose.ApproachRemaining` constant-deceleration braking +
-    constant-acceleration departure mirrored in `TrainConsistViews.cs`), multi-leg errand queuing/dwell,
+    constant-acceleration departure mirrored in `TrainConsistViews.cs`, and flashing door warning
+    lights via `DoorWarningLights` in `TrainLiveryBinder.cs`, `OpeningView.ApplyIndicatorFlash` in
+    `OpeningModuleViews.cs`, `ModuleMotion.cs`, and `TrainConsistViews.cs` driving `psd-station-light`
+    and `cabButtonAmber`/`cabEmergencyRed` via `MaterialPropertyBlock` at `2.5 Hz` opening and `3.33 Hz`
+    across the `1.8 s` pre-close warning + `3.0 s` closing stroke), multi-leg errand queuing/dwell,
     and deterministic walking profiles (`StationPassengerWalking`, mirrored in
     `PassengerCrowdView`). Verified by `StationSimParityTests`,
     `StationErrandsAndWalkingTests`, and `StationTrainAndRailParityTests`.

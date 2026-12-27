@@ -16,6 +16,7 @@ import { signInkForBg } from '../../../sim/sign.ts'
 import type { Module } from '../../../sim/types.ts'
 import { finishPsdHousing } from './PsdHousing.ts'
 import { drawPsdHeader, psdHeaderInfo, PSD_HEADER_HEIGHT, PSD_HEADER_PIXELS } from './PsdHeader.ts'
+import { createPsdIndicatorMaterial } from '../../doorWarningLights.ts'
 
 /* ------------------------------------------------------------ platform door */
 
@@ -202,7 +203,9 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
   // The shared pane finishes keep the same offset against flush platform walls.
   const fixedGlass = housingOnly ? mats.glass : mats.psdFixedGlass
   const movingGlass = housingOnly ? mats.tintedGlass : mats.psdMovingGlass
-  const fullHeightIndicator = housingOnly ? mats.glow : mats.psdIndicator
+  const psdIndicatorMat = !housingOnly && !half && !fixedSpan ? ownedMaterial(ctx, createPsdIndicatorMaterial()) : null
+  if (psdIndicatorMat) g.userData.psdIndicatorMat = psdIndicatorMat
+  const fullHeightIndicator = housingOnly ? mats.glow : (psdIndicatorMat ?? mats.psdIndicator)
   const platYaw = toward < 0 ? Math.PI : 0
   // Openings that actually fall on this run, ascending. The cadence is measured
   // from the *consist* centre, which is the rail's run centre — not this edge's,
@@ -467,7 +470,9 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
         return mesh
       }
       oval(mats.steel, 0.19, 0.036, 0.09, 0.137, lampZ).name = 'psd-station-light-bezel'
-      oval(fullHeightIndicator, 0.15, 0.05, 0.064, 0.155, lampZ).name = 'psd-station-light'
+      const stationLight = oval(fullHeightIndicator, 0.15, 0.05, 0.064, 0.155, lampZ)
+      stationLight.name = 'psd-station-light'
+      if (psdIndicatorMat) stationLight.userData.psdIndicator = true
       // City-specific full-height PSD door number / car badge at the upper fixed-glass corner.
       if (badgeSpec && !fixedSpan && !housingOnly) {
         const sideDir = toward > 0 ? -1 : 1

@@ -65,8 +65,9 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   **Station run** (`进出站演示`) timeline bar (`#run-playback-bar`: play/pause/resume, reset, `46.8 s` scrubber,
   live `km/h` speed readout, and 8 clickable proportional phase segments with constant-floor `station-base-noise`
   bed crossfade, 3-stage `200 m` / `82.5 km/h` fast-entry + `-1.96 m/s²` mid-phase `trainApproachRemaining` braking
-  & 2-stage `200 m` / `76.8 km/h` VVVF `trainDepartProgress` launch, and `4.8 s` continuous looped closing alarm starting `1.8 s` before close and
-  ending on the `door-close-movement` slam), `logarithmicDepthBuffer: true` + `RoomEnvironment` IBL,
+  & 2-stage `200 m` / `76.8 km/h` VVVF `trainDepartProgress` launch, `4.8 s` continuous looped closing alarm starting `1.8 s` before close and
+  ending on the `door-close-movement` slam, and flashing doorway warning beacons via `evaluateDoorWarningLights` + `TrainViewport.setDoorWarningState`
+  on both cloned interior `metro-door-indicators` lenses (`cabButtonAmber`/`cabEmergencyRed`) and exterior doorway beacons at `2.5 Hz` opening / `3.33 Hz` urgent closing-warn+closing), `logarithmicDepthBuffer: true` + `RoomEnvironment` IBL,
   single-row (`width: max-content`) 11-button inspection camera dock
   (`Cab`, `Overview`, `Side`, `Crew Door`, `Driver Cab`, `Doorway`, `Interior`,
   `Bogie`, `Pantograph`, `Gangway`, `Coupler`), `WASD`/`QE` (+ `Shift` boost) camera movement,

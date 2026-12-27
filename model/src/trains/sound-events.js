@@ -87,6 +87,26 @@ export const STATION_RUN_PHASES = Object.freeze([
   },
 ]);
 
+/**
+ * Deterministic door warning light flash state for train doorway beacons & PSD lamps:
+ *   - `'off'`: all lamps dark/idle
+ *   - `'opening'`: 2.5 Hz crisp amber flash (`0.40 s` period, 52% duty)
+ *   - `'closing-warn' | 'closing'`: 3.33 Hz urgent red flash (`0.30 s` period, 55% duty)
+ *     with counter-phase amber lens pulse on twin interior beacons and urgent amber on PSD.
+ */
+export function evaluateDoorWarningLights(mode, timeS = 0) {
+  const t = Number.isFinite(timeS) && timeS > 0 ? timeS : 0;
+  if (mode === 'opening') {
+    const on = (t % 0.40) < 0.208;
+    return { active: true, urgent: false, on, amber: on ? 1 : 0, red: 0, psd: on ? 1 : 0 };
+  }
+  if (mode === 'closing-warn' || mode === 'closing') {
+    const on = (t % 0.30) < 0.165;
+    return { active: true, urgent: true, on, amber: on ? 0 : 1, red: on ? 1 : 0, psd: on ? 1 : 0 };
+  }
+  return { active: false, urgent: false, on: false, amber: 0, red: 0, psd: 0 };
+}
+
 export function createDoorCycleController() {
   let state = 'idle'; // 'idle' | 'opening' | 'dwell-open' | 'closing-warn' | 'closing' | 'dwell-closed'
   let elapsed = 0;

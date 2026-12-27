@@ -179,6 +179,7 @@ namespace Metro.App.Views {
                 Rig.SetBank(-1, 0f);
             }
             DoorFraction = 0f;
+            DoorWarningLights.ApplyTrainDoorLamps(LiveryBinding, DoorWarningMode.Off, 0f);
             Phase = TrainPhase.None;
             PhaseSeconds = 0;
             ServiceSequence = 0;
@@ -756,6 +757,7 @@ namespace Metro.App.Views {
         readonly Dictionary<string, float> lastBankFraction = new Dictionary<string, float>(StringComparer.Ordinal);
         readonly List<TrainDoorEvent> doorEvents = new List<TrainDoorEvent>();
         readonly HashSet<string> activeIds = new HashSet<string>(StringComparer.Ordinal);
+        float doorFlashTime;
         readonly ModuleMotionDispatch dispatch = new ModuleMotionDispatch { MeasureDisplacement = false };
         readonly Dictionary<string, StaticCombinedPart[]> staticBodyCache =
             new Dictionary<string, StaticCombinedPart[]>(StringComparer.Ordinal);
@@ -1387,6 +1389,12 @@ namespace Metro.App.Views {
             var trains = frame.Trains;
             // A frame that names no consist (a released session) leaves the last pose alone.
             if (trains == null) return false;
+            bool playing = frame.Clock.Playing;
+            if (playing) {
+                float dt = Time.unscaledDeltaTime;
+                doorFlashTime += dt > 0f ? Mathf.Min(0.1f, dt) : 0f;
+            }
+            float flashClock = doorFlashTime > 0f ? doorFlashTime : (float)(frame.Clock.SimTimeSeconds % 3600.0);
             activeIds.Clear();
             for (int i = 0; i < trains.Length; i++) {
                 var train = trains[i];
@@ -1403,6 +1411,10 @@ namespace Metro.App.Views {
                 // blending out of the previous departure.
                 if (train.ServiceSequence != view.ServiceSequence) view.ForgetSample();
                 view.Apply(train, alpha);
+                var warnMode = view.DoorBankMask == 0
+                    ? DoorWarningMode.Off
+                    : DoorWarningLights.ResolveMode(train.Phase, train.PhaseSeconds, view.DoorFraction);
+                DoorWarningLights.ApplyTrainDoorLamps(view.LiveryBinding, warnMode, flashClock);
                 activeIds.Add(train.Id);
                 positioned++;
             }

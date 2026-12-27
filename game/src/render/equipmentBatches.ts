@@ -409,7 +409,10 @@ export class EquipmentBatches {
       const region = boundedUV ? this.atlas.resolve(o.material) : null
       const material = region?.material ?? o.material
       const allowSortedTransparent = !o.userData.staticInstances && !(material as THREE.MeshBasicMaterial).wireframe
-      const canonKey = region ? undefined : (canonicalUntexturedMaterialKey(material, true, this.planeIds, () => ++this.nextPlaneId, allowSortedTransparent) ?? undefined)
+      // Per-PSD flashing door indicators own their own material so each platform flashes independently.
+      const canonKey = region || o.userData.psdIndicator
+        ? undefined
+        : (canonicalUntexturedMaterialKey(material, true, this.planeIds, () => ++this.nextPlaneId, allowSortedTransparent) ?? undefined)
       const matKey = canonKey ?? material.uuid
       const p = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld)
       const instanceKey = o.userData.staticInstances ? `|static:${o.geometry.uuid}` : ''
