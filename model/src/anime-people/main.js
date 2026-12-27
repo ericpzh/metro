@@ -888,11 +888,54 @@ $('#turntable').onclick = () => {
   $('#turntable').classList.toggle('active', turntable);
 };
 
+const heldKeys = new Set();
+const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+let shiftHeld = false;
+const moveForward = new T.Vector3();
+const moveRight = new T.Vector3();
+const moveDelta = new T.Vector3();
+
+function moveCameraByInput(forward, right, up, dt, boost = false) {
+  if (!forward && !right && !up) return;
+  if (turntable) {
+    turntable = false;
+    $('#turntable').classList.remove('active');
+  }
+  camera.getWorldDirection(moveForward);
+  moveForward.y = 0;
+  if (moveForward.lengthSq() < 1e-6) moveForward.set(0, 0, -1);
+  else moveForward.normalize();
+  moveRight.crossVectors(moveForward, camera.up).normalize();
+
+  const dist = camera.position.distanceTo(controls.target);
+  const baseSpeed = Math.min(8, Math.max(1.2, dist * 0.75));
+  const moveSpeed = baseSpeed * (boost ? 2.5 : 1);
+
+  moveDelta.set(0, 0, 0);
+  if (forward) moveDelta.addScaledVector(moveForward, forward);
+  if (right) moveDelta.addScaledVector(moveRight, right);
+  if (up) moveDelta.y += up;
+  if (moveDelta.lengthSq() > 1) moveDelta.normalize();
+  moveDelta.multiplyScalar(moveSpeed * dt);
+
+  if (camera.position.y + moveDelta.y < 0.08) {
+    moveDelta.y = 0.08 - camera.position.y;
+  }
+  camera.position.add(moveDelta);
+  controls.target.add(moveDelta);
+}
+
 window.addEventListener('keydown', e => {
   if (pageView !== 'studio') return;
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Shift') { shiftHeld = true; return; }
+  if (MOVE_CODES.has(e.code)) {
+    heldKeys.add(e.code);
+    e.preventDefault();
+    return;
+  }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if (e.key === '[') { stepSelect(spec.type === 'staff' ? 'city' : 'outfit', -1); }
   else if (e.key === ']') { stepSelect(spec.type === 'staff' ? 'city' : 'outfit', 1); }
@@ -904,6 +947,14 @@ window.addEventListener('keydown', e => {
   else if (e.key === '4') { frameCamera(3.14, focusZone); }
   else if (e.key === 't' || e.key === 'T') { $('#turntable').click(); }
   else if (e.key === 'r' || e.key === 'R') { $('#randomize').click(); }
+});
+window.addEventListener('keyup', e => {
+  if (e.key === 'Shift') shiftHeld = false;
+  heldKeys.delete(e.code);
+});
+window.addEventListener('blur', () => { heldKeys.clear(); shiftHeld = false; });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { heldKeys.clear(); shiftHeld = false; }
 });
 
 for (const btn of document.querySelectorAll('[data-page-view]')) {
@@ -946,6 +997,14 @@ renderer.setAnimationLoop(now => {
     off.x = nx;
     off.z = nz;
     camera.position.copy(controls.target).add(off);
+  }
+  if (pageView === 'studio' && heldKeys.size > 0 && !document.hidden) {
+    const fwd = (heldKeys.has('KeyW') || heldKeys.has('ArrowUp') ? 1 : 0)
+      - (heldKeys.has('KeyS') || heldKeys.has('ArrowDown') ? 1 : 0);
+    const right = (heldKeys.has('KeyD') || heldKeys.has('ArrowRight') ? 1 : 0)
+      - (heldKeys.has('KeyA') || heldKeys.has('ArrowLeft') ? 1 : 0);
+    const up = (heldKeys.has('KeyE') ? 1 : 0) - (heldKeys.has('KeyQ') ? 1 : 0);
+    moveCameraByInput(fwd, right, up, dt, shiftHeld);
   }
   controls.update();
   contactInk(renderer, scene, camera, [rig]);

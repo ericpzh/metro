@@ -43,6 +43,7 @@ export class TrainViewport {
     this.scene.background = new THREE.Color(0xd5e0dd);
     this.scene.fog = new THREE.Fog(0xd5e0dd, 210, 440);
 
+    this.baseFov = 40;
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.03, 900);
     this.camera.position.set(16, 4.2, -9.5);
 
@@ -119,13 +120,27 @@ export class TrainViewport {
     this.resize();
   }
 
+  _applyFov() {
+    const aspect = this.camera.aspect || 1;
+    const base = this.baseFov;
+    this.camera.fov = aspect < 1.05
+      ? Math.min(Math.max(54, base), Math.round(base / Math.max(0.74, aspect)))
+      : base;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setFov(fov) {
+    const clamped = Math.max(15, Math.min(90, Math.round(Number(fov) || 40)));
+    this.baseFov = clamped;
+    this._applyFov();
+    return clamped;
+  }
+
   resize() {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
-    const aspect = w / h;
-    this.camera.aspect = aspect;
-    this.camera.fov = aspect < 1.05 ? Math.min(54, Math.round(40 / Math.max(0.74, aspect))) : 40;
-    this.camera.updateProjectionMatrix();
+    this.camera.aspect = w / h;
+    this._applyFov();
     this.renderer.setSize(w, h, false);
   }
 

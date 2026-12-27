@@ -41,7 +41,7 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   inspection-first UI with `Passenger | Staff` switch, body pills, locale-sorted dropdowns backed by
   `model/src/i18n/messages.js`, all 36 passenger & staff actions covering 46 baked Unity clips +
   Stairs Up/Down IK + Escalator Up/Down + all 14 staff work occupations + 28-bone live hand/contact IK,
-  7 hair dye swatches, 12 city staff packs, camera focus presets & turntable spin, and the clean
+  7 hair dye swatches, 12 city staff packs, camera focus presets, turntable spin & `WASD`/`QE` (+ `Shift` boost) camera movement, and the clean
   **Model Library** (`模型库` / `blender-compare.js`) showcasing **Hairstyles (20)**, **Outfits (35)**,
   **Staff Uniforms (84)**, and **Details** directly with 4-angle turnarounds and one-click `View in 3D`,
   shared `studio-audio.js` floating audio dock + `src/anime-people/sound-events.js` (turnstile beep on `QR`/`Card`
@@ -73,6 +73,7 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   single-row (`width: max-content`) 11-button inspection camera dock
   (`Cab`, `Overview`, `Side`, `Crew Door`, `Driver Cab`, `Doorway`, `Interior`,
   `Bogie`, `Pantograph`, `Gangway`, `Coupler`), `WASD`/`QE` (+ `Shift` boost) camera movement,
+  live `15°–90°` FoV slider (`#fov-slider`, default `40°`),
   mobile-responsive layout (3D viewport first, swipeable camera dock, adaptive portrait FOV),
   cutaway roof & track/platform guides, static `train-catalog.json` read-only fallback on `/studio/`
   (appending per-object `?v=<12-char-sha256>` versions from `model/worker/r2-versions.json` to GLBs and

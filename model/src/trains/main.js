@@ -104,6 +104,7 @@ function applyTrainsLocale() {
     'trains_label_city',
     'trains_label_livery',
     'trains_label_inspection',
+    'trains_label_fov',
     'trains_label_doors',
   ];
   labels.forEach((el, i) => {
@@ -151,6 +152,7 @@ function applyTrainsLocale() {
   setMsgAttr('#run-scrub', 'aria-label', 'trains_run_scrub_aria');
   setMsgAttr('#run-segments', 'aria-label', 'trains_run_play');
   setMsgAttr('#door-scrub', 'aria-label', 'trains_label_doors');
+  setMsgAttr('#fov-slider', 'aria-label', 'trains_fov_aria');
   setMsg('#door-close', 'trains_door_close');
   setMsgAttr('#door-close', 'title', 'trains_door_close_title');
   setMsg('#door-plug', 'trains_door_plug');
@@ -204,6 +206,7 @@ const state = {
   cutaway: false,
   wireframe: false,
   dark: false,
+  fov: 40,
   doorPhase: 0,
   doorBank: 'plus',
   doorSound: false,
@@ -790,6 +793,15 @@ document.getElementById('chk-dark').addEventListener('change', e => {
   state.dark = e.target.checked;
   primaryVp.setDarkTheme(state.dark);
 });
+const fovSliderEl = document.getElementById('fov-slider');
+const fovValueEl = document.getElementById('fov-value');
+function applyFov(nextFov) {
+  const fov = primaryVp.setFov(nextFov);
+  state.fov = fov;
+  if (fovSliderEl) fovSliderEl.value = String(fov);
+  if (fovValueEl) fovValueEl.textContent = `${fov}°`;
+}
+fovSliderEl?.addEventListener('input', e => applyFov(e.target.value));
 
 // Class 700/0 camera preset bar
 document.getElementById('cam-presets').addEventListener('click', e => {

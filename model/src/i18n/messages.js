@@ -281,6 +281,8 @@ export const messages = {
   trains_label_city: { zh: '城市风格', en: 'City style' },
   trains_label_livery: { zh: '线路配色', en: 'Line colours' },
   trains_label_inspection: { zh: '显示选项', en: 'View options' },
+  trains_label_fov: { zh: '视野 (FoV)', en: 'Field of view (FoV)' },
+  trains_fov_aria: { zh: '调整镜头视野角度', en: 'Adjust camera field of view' },
   trains_label_doors: { zh: '车门控制', en: 'Door controls' },
   trains_stock_aria: { zh: '车型', en: 'Train type' },
   trains_assembly_aria: { zh: '编组方式', en: 'Train setup' },
