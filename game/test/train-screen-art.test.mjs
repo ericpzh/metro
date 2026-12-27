@@ -52,8 +52,33 @@ test('Guangzhou train screens adapt to lineId and colour across all three displa
   assert.notEqual(Buffer.compare(gwL3, gwL8), 0, 'Different Guangzhou lines must produce distinct gangway screens')
 })
 
-test('all 12 city styles render distinct route, TV, and gangway screens without errors', () => {
-  const gzRoute = renderPng(384, 56, (g, w, h) => drawTrainRouteScreen(g, w, h, { city: 'guangzhou', lineId: '1' }))
+test('all 12 city styles render pairwise distinct route, TV, and gangway screens and honor live station overrides', () => {
+  const routes = new Map()
+  const tvs = new Map()
+  const gangways = new Map()
+  const sampleUp = resolveTrainScreenRouteFromStation(
+    { name: '中心广场', nameEn: 'Central Square' },
+    {
+      upTerminus: '东站', upTerminusEn: 'East Station',
+      downTerminus: '西站', downTerminusEn: 'West Station',
+      upNextStation: '会展中心', upNextStationEn: 'Exhibition Ctr',
+      downNextStation: '市民公园', downNextStationEn: 'Civic Park',
+    },
+    1,
+  )
+  const sampleDown = resolveTrainScreenRouteFromStation(
+    { name: '中心广场', nameEn: 'Central Square' },
+    {
+      upTerminus: '东站', upTerminusEn: 'East Station',
+      downTerminus: '西站', downTerminusEn: 'West Station',
+      upNextStation: '会展中心', upNextStationEn: 'Exhibition Ctr',
+      downNextStation: '市民公园', downNextStationEn: 'Civic Park',
+    },
+    -1,
+  )
+  const originOnly = { fromZh: '起点站', toZh: '终点站', stationZh: '起点站', nextStationZh: '第二站' }
+  const terminusOnly = { fromZh: '起点站', toZh: '终点站', prevStationZh: '倒数第二站', stationZh: '终点站' }
+
   for (const city of CITY_STYLE_IDS) {
     const route = renderPng(384, 56, (g, w, h) => drawTrainRouteScreen(g, w, h, { city, lineId: '1' }))
     const tv = renderPng(320, 192, (g, w, h) => drawTrainTvScreen(g, w, h, { city, lineId: '1' }))
@@ -63,9 +88,30 @@ test('all 12 city styles render distinct route, TV, and gangway screens without 
     assert.ok(tv.length > 1000, `${city} TV screen non-empty`)
     assert.ok(gw.length > 500, `${city} gangway screen non-empty`)
     assert.ok(netMap.length > 1000, `${city} network map poster non-empty`)
-    if (city !== 'guangzhou') {
-      assert.notEqual(Buffer.compare(gzRoute, route), 0, `${city} route screen must differ from Guangzhou`)
+
+    // Live station override & directional flip must visibly update every city's screens
+    const routeUp = renderPng(384, 56, (g, w, h) => drawTrainRouteScreen(g, w, h, { city, lineId: '1', ...sampleUp }))
+    const routeDown = renderPng(384, 56, (g, w, h) => drawTrainRouteScreen(g, w, h, { city, lineId: '1', ...sampleDown }))
+    assert.notEqual(Buffer.compare(route, routeUp), 0, `${city} live route must override studio default`)
+    assert.notEqual(Buffer.compare(routeUp, routeDown), 0, `${city} up and down route LCDs must differ`)
+
+    // Terminus edge cases (no prev / no next) must render cleanly
+    const routeOrigin = renderPng(384, 56, (g, w, h) => drawTrainRouteScreen(g, w, h, { city, lineId: '1', ...originOnly }))
+    const routeTerm = renderPng(384, 56, (g, w, h) => drawTrainRouteScreen(g, w, h, { city, lineId: '1', ...terminusOnly }))
+    assert.ok(routeOrigin.length > 1000 && routeTerm.length > 1000, `${city} terminus edge cases must render`)
+
+    for (const [other, buf] of routes) {
+      assert.notEqual(Buffer.compare(buf, route), 0, `${city} route LCD must differ from ${other}`)
     }
+    for (const [other, buf] of tvs) {
+      assert.notEqual(Buffer.compare(buf, tv), 0, `${city} TV screen must differ from ${other}`)
+    }
+    for (const [other, buf] of gangways) {
+      assert.notEqual(Buffer.compare(buf, gw), 0, `${city} gangway screen must differ from ${other}`)
+    }
+    routes.set(city, route)
+    tvs.set(city, tv)
+    gangways.set(city, gw)
   }
 })
 

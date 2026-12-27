@@ -60,8 +60,9 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   initial refresh flash/layout shift, shared `studio-audio.js` floating dock + `src/trains/sound-events.js`
   (`createDoorCycleController`, `createStationRunController`, `STATION_RUN_PHASES`, `resolveRunCuesAt`), 12-city style toggle
   (`广州`/`深圳`/`上海`/`北京`/`成都`/`重庆`/`武汉`/`南京`/`天津`/`杭州`/`西安`/`郑州`,
-  updating cab/side marks via `CanvasTexture` with `flipY = true`, live city-adaptive interior cabin screens
-  `cabinRouteArtwork`/`cabinTvArtwork`/`cabinGangwayArtwork`/`cabinNetworkMap` via `game/src/render/trainScreenArt.ts`
+  updating cab/side marks via `CanvasTexture` with `flipY = true`, bespoke 12-city interior cabin screens
+  `cabinRouteArtwork`/`cabinTvArtwork`/`cabinGangwayArtwork`/`cabinNetworkMap` via
+  `game/src/render/trainScreenArt.ts` (`trainScreenShared.ts` + `trainScreenCities.ts`)
   with `flipY = false` on both `map` and `emissiveMap` using city default routes and official city line maps,
   and dynamic per-city line livery swatches from `cityLineColourPresets`), live `lineLivery` & Type B `bCabAccent` recoloring,
   compact left-sidebar **Door controls** (`#door-block`: `OpenPlus`/`OpenMinus` plug-and-slide door scrubbing,
