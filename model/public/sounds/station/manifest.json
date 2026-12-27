@@ -3,11 +3,14 @@
     "id": "train-arrival-soft",
     "file": "station/train-arrival-soft.mp3",
     "category": "train",
+    "reference_city": "guangzhou",
     "loop": true,
-    "title_zh": "列车进出站 · 柔噪版",
+    "title_zh": "列车进出站 · 柔化实录",
     "title_en": "Train arrival & glide",
-    "desc_zh": "多频段连续白噪包络重塑的列车进出站与牵引滑行声，去除轮轨啸叫与急促冲击，化作轻柔气流波浪。",
-    "desc_en": "Multiband soft-noise vocoded train arrival and traction glide — a breathable airflow swell with zero rail screech or harsh transients.",
+    "desc_zh": "保留天河公园13号线真实列车进站制动与出站变频牵引滑行声，柔化轮轨尖噪与急促冲击，听感温暖顺滑。",
+    "desc_en": "Real Line 13 platform deceleration and VVVF traction departure gently low-passed and leveled — authentic rolling-stock character with zero rail screech.",
+    "field_ref_zh": "天河公园站 · 13号线站台换乘节点 (00:23–00:40, 03:42–03:56)",
+    "field_ref_en": "Tianhe Park Station · Line 13 platform transfer node (00:23–00:40, 03:42–03:56)",
     "online_refs": [
       {
         "label": "@红茶w · A8型车2号线载客运营",
@@ -22,31 +25,31 @@
         "url": "https://commons.wikimedia.org/wiki/File:GZ_Line_3_B2_VVVF_Sound.ogg"
       }
     ],
-    "bytes": 477563,
-    "sha256": "5d7028302f7ee35183b75ac6abf882fed65bd5b21abd2d00bf3c702e4014f630",
-    "license": "Transformed soft white-noise-vocoded study derived from Tianhe Park station field recordings & measured Guangzhou Metro acoustic envelopes",
+    "bytes": 501596,
+    "sha256": "a6c10a8e37d912952508cf5bed5ddeb149e57addbbc5d04b2142b37605ac22c7",
+    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 23.8,
-      "rms": 0.0835,
-      "peak": 0.2857,
-      "crest_db": 10.7,
-      "spectral_centroid_hz": 163.0,
-      "above_4000hz_db": -84.1
-    },
-    "field_ref_zh": "天河公园站 · 13号线站台换乘节点 (00:20–00:47, 03:41–03:55)",
-    "field_ref_en": "Tianhe Park Station · Line 13 platform transfer node (00:20–00:47, 03:41–03:55)",
-    "reference_city": "guangzhou"
+      "duration_s": 25.0,
+      "rms": 0.089,
+      "peak": 0.2903,
+      "crest_db": 10.3,
+      "spectral_centroid_hz": 88.0,
+      "above_4000hz_db": -58.5
+    }
   },
   {
     "id": "door-close-soft",
     "file": "station/door-close-soft.mp3",
     "category": "door",
+    "reference_city": "guangzhou",
     "loop": false,
     "title_zh": "车门关闭 · 柔化提示",
     "title_en": "Door closing cadence",
-    "desc_zh": "保留五连关门节奏与气动闭门尾音，将尖锐的 3 kHz 蜂鸣转为温和气声白噪脉动与柔化闭门气流。",
-    "desc_en": "Five-pulse door-closing cadence and cushioned pneumatic air seal, remapping piercing 3 kHz buzzers into airy, cosine-soft noise puffs.",
+    "desc_zh": "将刺耳的 3 kHz 关门蜂鸣降调重塑为清晰温润的五连毛毡提示音，叠加真实站台气动闭门尾声，辨识度高而不刺耳。",
+    "desc_en": "Remaps piercing 3 kHz door buzzers into a warm, rounded five-pulse felt chime over real softened platform air and pneumatic door closure.",
+    "field_ref_zh": "天河公园站 · 21号线站台 (02:01–02:08)",
+    "field_ref_en": "Tianhe Park Station · Line 21 platform (02:01–02:08)",
     "online_refs": [
       {
         "label": "@红茶w · 6号线开门方向广播变化",
@@ -57,31 +60,31 @@
         "url": "https://www.bilibili.com/video/BV1oGNJzCEYt"
       }
     ],
-    "bytes": 149465,
-    "sha256": "c6a8773e9eb2a0bd1254201dcecaf9ad8d2c721fbaa6ff1e783805e1aaf44fa0",
-    "license": "Transformed soft white-noise-vocoded study derived from Tianhe Park station field recordings & measured Guangzhou Metro acoustic envelopes",
+    "bytes": 137449,
+    "sha256": "e587f9163e90b17b0c5fc9782a8f4854fa8f5b5ba30e7c552908c8d18119bc21",
+    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 7.4,
-      "rms": 0.0777,
-      "peak": 0.2824,
-      "crest_db": 11.2,
-      "spectral_centroid_hz": 408.0,
-      "above_4000hz_db": -66.9
-    },
-    "field_ref_zh": "天河公园站 · 21号线站台 (01:15–01:25, 01:57–02:06)",
-    "field_ref_en": "Tianhe Park Station · Line 21 platforms (01:15–01:25, 01:57–02:06)",
-    "reference_city": "guangzhou"
+      "duration_s": 6.8,
+      "rms": 0.076,
+      "peak": 0.2992,
+      "crest_db": 11.9,
+      "spectral_centroid_hz": 215.0,
+      "above_4000hz_db": -73.5
+    }
   },
   {
     "id": "broadcast-haze-soft",
     "file": "station/broadcast-haze-soft.mp3",
     "category": "broadcast",
+    "reference_city": "guangzhou",
     "loop": false,
-    "title_zh": "站台广播 · 柔雾版",
-    "title_en": "Station broadcast haze",
-    "desc_zh": "四音前奏（气声毛毡音色）衔接语音包络调制的柔噪广播雾，保留熟悉的大厅播报节奏而无干扰词句。",
-    "desc_en": "Soft breath-pad four-note chime followed by speech-envelope-modulated soft noise — evokes distant PA cadence without distracting words.",
+    "title_zh": "站台广播 · 远景柔声",
+    "title_en": "Distant station broadcast",
+    "desc_zh": "柔和四音前奏（Ab4–C5–Eb5–Ab5 毛毡钟声）衔接真实普通话/粤语站台广播，经远景大厅混响与去齿音滤波，如从远处站厅飘来。",
+    "desc_en": "Soft felt four-note chime (Ab4–C5–Eb5–Ab5) followed by real Mandarin & Cantonese platform announcements filtered and echoed softly as if heard across a distant concourse.",
+    "field_ref_zh": "天河公园站 · 21号线增城方向站台 (01:15–01:29)",
+    "field_ref_en": "Tianhe Park Station · Line 21 Zengcheng platform (01:15–01:29)",
     "online_refs": [
       {
         "label": "@红茶w · 站台站厅广播提示音合集",
@@ -100,31 +103,31 @@
         "url": "https://www.bilibili.com/video/BV1ht3m6UEXY"
       }
     ],
-    "bytes": 331277,
-    "sha256": "8f644808cf83178421ee9ea77e928ffa751ee501c499a57043fd6267012dd8eb",
-    "license": "Transformed soft white-noise-vocoded study derived from Tianhe Park station field recordings & measured Guangzhou Metro acoustic envelopes",
+    "bytes": 305155,
+    "sha256": "8b5960af730dc41ce01e5228d43e10d78dd889092f3739b07b3ac7bbd4e7021a",
+    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 16.5,
-      "rms": 0.0777,
-      "peak": 0.2952,
-      "crest_db": 11.6,
-      "spectral_centroid_hz": 325.0,
-      "above_4000hz_db": -76.3
-    },
-    "field_ref_zh": "天河公园站 · 21号线增城方向站台 (01:42–01:59)",
-    "field_ref_en": "Tianhe Park Station · Line 21 Zengcheng platform (01:42–01:59)",
-    "reference_city": "guangzhou"
+      "duration_s": 15.2,
+      "rms": 0.0764,
+      "peak": 0.2849,
+      "crest_db": 11.4,
+      "spectral_centroid_hz": 319.0,
+      "above_4000hz_db": -51.9
+    }
   },
   {
     "id": "warning-gate-psd-soft",
     "file": "station/warning-gate-psd-soft.mp3",
     "category": "warning",
+    "reference_city": "guangzhou",
     "loop": false,
     "title_zh": "闸机与屏蔽门 · 柔化警示",
     "title_en": "Gate & PSD warning",
-    "desc_zh": "滤除 2.8–3.2 kHz 尖锐报警频段，以柔和低中频双音气声脉动呈现闸机通行与站台门安全提示。",
-    "desc_en": "Filters out piercing 2.8–3.2 kHz alarms in favor of warm, velvet-edged two-tone swells for fare-gate and platform-door cues.",
+    "desc_zh": "以经典 E5→C5 柔和叮咚提示与温润双音安全脉动替代刺耳的 2.8–3.2 kHz 蜂鸣，叠加真实站厅空间底声。",
+    "desc_en": "Replaces shrill 2.8–3.2 kHz alarms with a classic warm E5→C5 hall ding-dong and gentle double caution chimes over real quiet concourse air.",
+    "field_ref_zh": "天河公园站 · 13号线站厅 (00:52–00:59)",
+    "field_ref_en": "Tianhe Park Station · Line 13 concourse (00:52–00:59)",
     "online_refs": [
       {
         "label": "@红茶w · 新版站台门故障广播",
@@ -143,31 +146,31 @@
         "url": "https://www.bilibili.com/video/BV1EdwxzZEZ9"
       }
     ],
-    "bytes": 153122,
-    "sha256": "ab5a7abd66d83d3220d92798f017970ee65dd1394ff84ccccbede3df07404951",
-    "license": "Transformed soft white-noise-vocoded study derived from Tianhe Park station field recordings & measured Guangzhou Metro acoustic envelopes",
+    "bytes": 137449,
+    "sha256": "d649ad59f2e370bb0eb6f5fb111cc967608156c98ea9fa33f791bc087ce76b24",
+    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 7.6,
-      "rms": 0.075,
-      "peak": 0.277,
-      "crest_db": 11.4,
-      "spectral_centroid_hz": 453.0,
-      "above_4000hz_db": -74.6
-    },
-    "field_ref_zh": "天河公园站 · 13号线站厅 & 21号线站台 (02:15–02:24, 01:58–02:05)",
-    "field_ref_en": "Tianhe Park Station · Line 13 concourse & Line 21 platform (02:15–02:24, 01:58–02:05)",
-    "reference_city": "guangzhou"
+      "duration_s": 6.8,
+      "rms": 0.0735,
+      "peak": 0.2775,
+      "crest_db": 11.5,
+      "spectral_centroid_hz": 508.0,
+      "above_4000hz_db": -59.1
+    }
   },
   {
     "id": "concourse-talking-soft",
     "file": "station/concourse-talking-soft.mp3",
     "category": "talking",
+    "reference_city": "guangzhou",
     "loop": true,
-    "title_zh": "站厅人群与脚步 · 柔噪版",
-    "title_en": "Concourse talking wash",
-    "desc_zh": "20 频段连续白噪重塑的站厅人声交谈与脚步回响，消融鞋跟敲击与齿音，化作细雨般舒缓的无缝底噪。",
-    "desc_en": "20-band continuous soft-noise concourse murmur and footsteps — rain-soft seamless loop free of heel clicks or sharp sibilants.",
+    "title_zh": "站厅人群与脚步 · 柔和实录",
+    "title_en": "Concourse talking & steps",
+    "desc_zh": "源自天河公园13号线站厅真实乘客交谈与脚步回响，轻度去齿音与柔化压缩后化作自然舒缓的无缝人群底声。",
+    "desc_en": "Real Tianhe Park Line 13 concourse chatter and echoing footsteps gently de-essed, leveled, and diffused into a warm, natural seamless crowd bed.",
+    "field_ref_zh": "天河公园站 · 13号线站厅 (00:05–00:29)",
+    "field_ref_en": "Tianhe Park Station · Line 13 concourse (00:05–00:29)",
     "online_refs": [
       {
         "label": "@红茶w · 3号线延误广播与站台人群实录",
@@ -178,31 +181,31 @@
         "url": "https://space.bilibili.com/9033373/upload/video"
       }
     ],
-    "bytes": 493236,
-    "sha256": "920a1f73c6ed93246eaf453ed3d732b6257ce2fed668fae6dcec044c9693666d",
-    "license": "Transformed soft white-noise-vocoded study derived from Tianhe Park station field recordings & measured Guangzhou Metro acoustic envelopes",
+    "bytes": 421138,
+    "sha256": "4318d13e260df3f31538dc670f7c3341dd49da3fb9acdc951e987d1cdbe60456",
+    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 24.6,
-      "rms": 0.0799,
-      "peak": 0.2691,
-      "crest_db": 10.5,
-      "spectral_centroid_hz": 563.0,
-      "above_4000hz_db": -47.1
-    },
-    "field_ref_zh": "天河公园站 · 13号线站厅 (00:04–00:32)",
-    "field_ref_en": "Tianhe Park Station · Line 13 concourse (00:04–00:32)",
-    "reference_city": "guangzhou"
+      "duration_s": 21.0,
+      "rms": 0.0815,
+      "peak": 0.2826,
+      "crest_db": 10.8,
+      "spectral_centroid_hz": 438.0,
+      "above_4000hz_db": -40.8
+    }
   },
   {
     "id": "station-air-soft",
     "file": "station/station-air-soft.mp3",
     "category": "ambience",
+    "reference_city": "guangzhou",
     "loop": true,
-    "title_zh": "车站空气与扶梯 · 白噪底床",
+    "title_zh": "车站通风与扶梯 · 平缓底床",
     "title_en": "Station air & escalator bed",
-    "desc_zh": "通透平稳的地下车站通风气流与扶梯运行白/粉噪环境底床，适合长时间建造模式连续叠加聆听。",
-    "desc_en": "Calm continuous architectural HVAC and escalator room tone shaped into smooth white/pink noise for long building sessions.",
+    "desc_zh": "天河公园21号线站厅真实空调通风与扶梯平稳运行声，柔化高频毛刺后的舒适地下车站环境底床。",
+    "desc_en": "Real subterranean HVAC airflow and smooth escalator hum from Tianhe Park Line 21 concourse, warmly filtered into a calm continuous background bed.",
+    "field_ref_zh": "天河公园站 · 21号线站厅 (01:06–01:30)",
+    "field_ref_en": "Tianhe Park Station · Line 21 concourse (01:06–01:30)",
     "online_refs": [
       {
         "label": "@红茶w · 垂直电梯广播",
@@ -213,20 +216,17 @@
         "url": "https://www.bilibili.com/video/BV1hUggzdExA"
       }
     ],
-    "bytes": 493236,
-    "sha256": "f0ba606203716f6958047dda6e334ea91d235392d3ac272805d7003084578c42",
-    "license": "Transformed soft white-noise-vocoded study derived from Tianhe Park station field recordings & measured Guangzhou Metro acoustic envelopes",
+    "bytes": 421138,
+    "sha256": "d27d39304d58d8f13aa014592521f947a4fc1f6c7d7c68446efec6ed8200e5e0",
+    "license": "Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
-      "duration_s": 24.6,
-      "rms": 0.0788,
-      "peak": 0.2582,
-      "crest_db": 10.3,
-      "spectral_centroid_hz": 301.0,
-      "above_4000hz_db": -60.9
-    },
-    "field_ref_zh": "天河公园站 · 21号线站厅 (01:05–01:33)",
-    "field_ref_en": "Tianhe Park Station · Line 21 concourse (01:05–01:33)",
-    "reference_city": "guangzhou"
+      "duration_s": 21.0,
+      "rms": 0.0778,
+      "peak": 0.2522,
+      "crest_db": 10.2,
+      "spectral_centroid_hz": 245.0,
+      "above_4000hz_db": -44.1
+    }
   }
 ]

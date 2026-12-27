@@ -175,7 +175,7 @@ function drawMixer() {
 }
 drawMixer();
 $('reset').onclick = () => { mix = sanitizeMix(null); drawMixer(); persist(); };
-$('settings-toggle').onclick = () => { const hidden = $('settings').hidden = !$('settings').hidden; $('settings-toggle').setAttribute('aria-expanded', String(!hidden)); document.querySelector('.workspace').classList.toggle('settings-hidden', hidden); };
+$('settings-toggle').onclick = () => { const hidden = $('settings').hidden = !$('settings').hidden; $('settings-toggle').setAttribute('aria-expanded', String(!hidden)); document.body.classList.toggle('settings-hidden', hidden); document.querySelector('.workspace').classList.toggle('settings-hidden', hidden); };
 $('effects').innerHTML = effects.map(({ icon }, i) => {
   const n = msg(`sounds_effect_${i}_name`);
   const h = msg(`sounds_effect_${i}_hint`);

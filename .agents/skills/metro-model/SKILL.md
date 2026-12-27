@@ -64,7 +64,9 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   and the **Model Library (35)** board (`model/src/trains/workbench.js`) with R2/staging Eevee `three-quarter` & `side`
   previews for all 35 parts + one-click `3D Preview` (no export/audit/promote buttons in the studio UI).
 - `model/sounds.html` — audition the six selected interaction cues, camera-aware
-  spatial ambience + simulation-speed lab, and eight background music excerpts.
+  spatial ambience + simulation-speed lab, eight background music excerpts,
+  and the generic **Station & Train Sounds** softened library (`public/sounds/station/`)
+  with per-card draggable seek scrubbers and a floating scroll-following Mixer panel.
 
 Read [`model/README.md`](../../../model/README.md) and
 [`game/src/assets/PASSENGERS.md`](../../../game/src/assets/PASSENGERS.md) before
@@ -197,12 +199,28 @@ the game separately with `node --test game/test/passenger-*.test.mjs game/test/s
 - **Music auditions (`music.js`):** Eight local `90`-second excerpts with `3` s
   fade-outs (`public/sounds/music/manifest.json`), audition-only (not shipped in
   game soundtrack).
+- **Station & Train Sounds (`stationSounds.js`, `public/sounds/station/`):**
+  Generic in-game rolling-stock and station soundscape candidates (`train-arrival-soft.mp3`,
+  `door-close-soft.mp3`, `broadcast-haze-soft.mp3`, `warning-gate-psd-soft.mp3`,
+  `concourse-talking-soft.mp3`, `station-air-soft.mp3`, documented in
+  `public/sounds/station/manifest.json`) with Guangzhou Metro Tianhe Park /
+  `@红茶w` / Wikimedia VVVF acoustic provenance. Keep real voices, chimes, motors,
+  and alarms clearly audible while rolling off piercing `>2.5–3.2 kHz` harshness
+  and remapping shrill buzzers into warm felt tones (never replace field recordings
+  with static-only noise). Each card supports live `60` fps progress tracking and
+  draggable `offset` seeking via `SoundEngine.play(..., { offset })`, and the
+  right-hand Mixer (`aside#settings`) floats with scroll across all five sections
+  (`01`–`05`) on desktop. Never expose personal local machine paths in HTML,
+  messages, scripts, or manifests (guarded by `model/test/sound-station.test.mjs`).
 - **Source provenance & game audio bake:**
   - Refresh CC0 samples/licenses (`public/sounds/manifest.json`):
     `python model/scripts/collect-sounds.py`
   - Regenerate procedural soft WAVs (`public/sounds/soft-manifest.json`):
     `python model/scripts/make-soft-sounds.py`
   - Regenerate music excerpts: `python model/scripts/collect-music.py`
+  - Regenerate softened station & train MP3s (`public/sounds/station/manifest.json`):
+    `python model/scripts/make-station-soft-sounds.py --source-dir <field-recordings-dir>`
+    (or set `GZ_FIELD_RECORDINGS_DIR`)
   - Bake approved cues + ambient MP3s into `game/public/audio/`:
     `node tools/prepare-game-audio.mjs`
 - Sound-only changes do not require GLB exports, passenger atlas bakes, or

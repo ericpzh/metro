@@ -35,7 +35,7 @@ export class SoundEngine {
   })());
   return this.pending.get(file);
  }
- async play(file, bus='effects', {loop=false, epoch=this.epoch, gain=.8}={}) {
+ async play(file, bus='effects', {loop=false, epoch=this.epoch, gain=.8, offset=0}={}) {
   const buffer=await this.load(file);
   if(epoch!==this.epoch) return null;
   // Bound one-shot overlap; loops use three separate, retained source nodes.
@@ -44,9 +44,12 @@ export class SoundEngine {
   source.buffer=buffer; source.loop=loop; level.gain.value=gain;
   if(TUNING[file]?.rate) source.playbackRate.value=TUNING[file].rate;
   source.connect(level).connect(pan).connect(this.buses[bus]);
-  const voice={source, level, pan, loop}; this.voices.add(voice);
+  const duration=Number.isFinite(buffer?.duration)?buffer.duration:0;
+  const startOffset=duration>0?(loop?((offset%duration)+duration)%duration:Math.max(0,Math.min(offset,Math.max(0,duration-.02)))):0;
+  const voice={source, level, pan, loop, duration, offset:startOffset, startTime:this.context.currentTime??0}; this.voices.add(voice);
   source.onended=()=>{this.voices.delete(voice); source.disconnect();level.disconnect();pan.disconnect();};
-  source.start(); return voice;
+  if(startOffset>0) source.start(0,startOffset); else source.start();
+  return voice;
  }
  stop() {
   this.epoch=(this.epoch??0)+1;

@@ -27,3 +27,17 @@ test('stop during a cold decode prevents the late source from starting',async()=
  assert.equal(await playing,null);
  assert.equal(engine.voices.size,0);
 });
+test('play respects seek offset for both looping and one-shot voices',async()=>{
+ const engine=harness();
+ const starts=[];
+ const origCreate=engine.context.createBufferSource;
+ engine.context.createBufferSource=()=>{const n=origCreate();n.start=(...args)=>starts.push(args);return n;};
+ engine.context.currentTime=10;
+ engine.load=async()=>({duration:25});
+ const v1=await engine.play('train.mp3','crowd',{loop:true,offset:12.5});
+ assert.equal(v1.offset,12.5);
+ assert.deepEqual(starts.at(-1),[0,12.5]);
+ const v2=await engine.play('door.mp3','effects',{loop:false,offset:30});
+ assert.ok(v2.offset<25 && v2.offset>24.9);
+ engine.stop();
+});

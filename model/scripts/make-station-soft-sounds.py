@@ -1,18 +1,14 @@
-"""Transform Guangzhou Metro local field recordings (Tianhe Park Station) and
-measured online acoustic signatures (@红茶w Bilibili / Wikimedia VVVF) into
-silky, airy, white-noise-like non-sharp reference sounds for Sound Studio.
+"""Transform real Guangzhou Metro field recordings (Tianhe Park Station) and
+measured chime/cadence references into distinct, recognizable, yet soft and
+non-sharp in-game station & train soundscapes.
 
-DSP architecture (artifact-free continuous-noise multiband vocoding):
-- Never uses per-frame STFT phase randomization (which introduces 86 Hz warble).
-- Instead, decomposes a continuous, artifact-free stereo soft-white/pink noise
-  bed into smooth overlapping raised-cosine frequency bands (18 log-spaced
-  bands from 70 Hz to 4800 Hz), and modulates each band with the slow, heavily
-  smoothed (120-260 ms) RMS envelope extracted from the real Tianhe Park
-  recordings.
-- Result: silky, breathable white-noise / light-rain texture that moves with
-  the real Guangzhou Metro station rhythm and spectrum, with ZERO sharp
-  transients, ZERO 2.8-3.2 kHz piercing beeps, ZERO underwater mud, and ZERO
-  distracting intelligible speech.
+Key principle: KEEP the real acoustic identity of every sound (real train
+arrival/VVVF, real concourse voices & footsteps, real distant Mandarin/Cantonese
+PA broadcast, real escalator/HVAC hall bed, recognizable door-closing & gate
+chimes) — NEVER replace recordings with generic static noise. Softness comes
+from removing sharp transients, rolling off piercing >2.5-3.5 kHz harshness,
+remapping 3 kHz piezo buzzers to warm low-mid felt tones, gentle dynamic
+compression, and warm station-hall spatial diffusion.
 """
 
 from __future__ import annotations
@@ -34,8 +30,13 @@ LOCAL_REF_DIR: pathlib.Path | None = None
 SR = 44100
 
 
-def extract_stereo_segment(mp4_path: pathlib.Path, start_s: float, dur_s: float) -> np.ndarray:
-    """Decode a stereo float32 segment [-1, 1] at SR Hz via ffmpeg."""
+def extract_filtered_segment(
+    mp4_path: pathlib.Path,
+    start_s: float,
+    dur_s: float,
+    af: str,
+) -> np.ndarray:
+    """Extract and softly shape a real stereo segment via ffmpeg audio filters."""
     with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as tmp:
         tmp_path = pathlib.Path(tmp.name)
     try:
@@ -44,147 +45,20 @@ def extract_stereo_segment(mp4_path: pathlib.Path, start_s: float, dur_s: float)
                 'ffmpeg', '-y', '-v', 'error',
                 '-ss', f'{start_s:.3f}', '-t', f'{dur_s:.3f}',
                 '-i', str(mp4_path),
-                '-vn', '-ac', '2', '-ar', str(SR), '-c:a', 'pcm_s16le',
+                '-vn', '-af', af,
+                '-ac', '2', '-ar', str(SR), '-c:a', 'pcm_s16le',
                 str(tmp_path),
             ],
             check=True,
         )
         with wave.open(str(tmp_path), 'rb') as wf:
-            n = wf.getnframes()
-            data = np.frombuffer(wf.readframes(n), dtype=np.int16).astype(np.float32) / 32768.0
+            data = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
         return data.reshape(-1, 2)
     finally:
         tmp_path.unlink(missing_ok=True)
 
 
-def make_soft_noise(n_samples: int, rng: np.random.Generator, slope: float = 0.42) -> np.ndarray:
-    """Generate continuous, artifact-free stereo soft-white/pink noise.
-    slope=0.0 is white noise, slope=0.5 is pink noise; 0.38-0.48 sits right in
-    the soothing silky white-noise sweet spot."""
-    n_fft = 1 << (n_samples - 1).bit_length()
-    freqs = np.fft.rfftfreq(n_fft, 1.0 / SR).astype(np.float32)
-    mag = 1.0 / (np.maximum(freqs, 30.0) ** slope)
-    mag[0] = 0.0
-    out = np.zeros((n_samples, 2), dtype=np.float32)
-    for ch in range(2):
-        white = rng.standard_normal(n_fft).astype(np.float32)
-        sig = np.fft.irfft(np.fft.rfft(white) * mag, n=n_fft)[:n_samples].astype(np.float32)
-        sig /= np.sqrt(np.mean(sig ** 2) + 1e-12)
-        out[:, ch] = sig
-    return out
-
-
-def fft_shape(
-    stereo: np.ndarray,
-    hp_hz: float = 110.0,
-    lp_hz: float = 3200.0,
-    lp_roll_hz: float = 2200.0,
-    tilt_db_per_oct: float = -1.6,
-    ref_hz: float = 650.0,
-    harsh_dip_db: float = -5.0,
-) -> np.ndarray:
-    """Zero-phase airy white-noise EQ: removes mud (<hp_hz), gently dips the ear's
-    sharpest 2.6-3.8 kHz presence spike, and rolls off smoothly into silky air."""
-    n = stereo.shape[0]
-    n_fft = 1 << (n - 1).bit_length()
-    freqs = np.fft.rfftfreq(n_fft, 1.0 / SR).astype(np.float32)
-
-    # Smooth high-pass
-    hp_lo, hp_hi = hp_hz * 0.55, hp_hz * 1.55
-    hp = np.clip((freqs - hp_lo) / max(hp_hi - hp_lo, 1.0), 0.0, 1.0)
-    hp = 0.5 - 0.5 * np.cos(math.pi * hp)
-
-    # Smooth airy low-pass
-    lp_u = np.clip((freqs - lp_hz) / max(lp_roll_hz, 1.0), 0.0, 1.0)
-    lp = 0.5 + 0.5 * np.cos(math.pi * lp_u)
-
-    # Gentle tilt
-    octaves = np.log2(np.maximum(freqs, 40.0) / ref_hz)
-    tilt = 10.0 ** (np.clip(tilt_db_per_oct * octaves, -18.0, 6.0) / 20.0)
-
-    # Gentle dip around 2.9 kHz (where human ear & metro buzzers feel sharpest)
-    dip_oct = np.log2(np.maximum(freqs, 20.0) / 2950.0)
-    dip = 10.0 ** ((harsh_dip_db * np.exp(-0.5 * (dip_oct / 0.45) ** 2)) / 20.0)
-
-    gain = (hp * lp * tilt * dip).astype(np.float32)
-    gain[0] = 0.0
-
-    out = np.zeros_like(stereo, dtype=np.float32)
-    for ch in range(2):
-        spec = np.fft.rfft(stereo[:, ch], n=n_fft)
-        out[:, ch] = np.fft.irfft(spec * gain, n=n_fft)[:n].astype(np.float32)
-    return out
-
-
-def smooth_envelope_1d(sig: np.ndarray, smooth_ms: float) -> np.ndarray:
-    """Fast FFT-based Gaussian RMS envelope smoother (zero transient spikes)."""
-    n = len(sig)
-    sq = (sig.astype(np.float32)) ** 2
-    sigma = max(4.0, smooth_ms * 0.001 * SR * 0.35)
-    n_fft = 1 << (n - 1).bit_length()
-    freqs = np.fft.rfftfreq(n_fft, 1.0)  # cycles per sample
-    gauss = np.exp(-2.0 * (math.pi ** 2) * (sigma ** 2) * (freqs ** 2)).astype(np.float32)
-    smoothed_sq = np.fft.irfft(np.fft.rfft(sq, n=n_fft) * gauss, n=n_fft)[:n]
-    return np.sqrt(np.maximum(smoothed_sq, 1e-12)).astype(np.float32)
-
-
-def multiband_noise_vocode(
-    source_stereo: np.ndarray,
-    rng: np.random.Generator,
-    n_bands: int = 18,
-    f_min: float = 85.0,
-    f_max: float = 4200.0,
-    env_smooth_ms: float = 180.0,
-    noise_slope: float = 0.38,
-    steady_floor: float = 0.25,
-    spectral_flatten: float = 0.42,
-) -> np.ndarray:
-    """Transform a real field recording into silky continuous white/pink noise
-    that follows the recording's real-world multiband rhythm & spectral contour.
-
-    - steady_floor: blends in steady time-averaged spectral floor so there are
-      no abrupt silences or jumpy dynamics.
-    - spectral_flatten: compresses narrowband spectral peaks (exponent < 1) so
-      piercing tones/formants soften evenly into plush white-noise air.
-    """
-    n = source_stereo.shape[0]
-    n_fft = 1 << (n - 1).bit_length()
-    freqs = np.fft.rfftfreq(n_fft, 1.0 / SR).astype(np.float32)
-    log_f = np.log2(np.maximum(freqs, 10.0))
-
-    centers = np.linspace(math.log2(f_min), math.log2(f_max), n_bands)
-    step = (centers[-1] - centers[0]) / max(1, n_bands - 1)
-
-    src_mono = np.mean(source_stereo, axis=1)
-    src_spec = np.fft.rfft(src_mono, n=n_fft)
-
-    carrier = make_soft_noise(n, rng, slope=noise_slope)
-    car_specs = [np.fft.rfft(carrier[:, 0], n=n_fft), np.fft.rfft(carrier[:, 1], n=n_fft)]
-
-    out = np.zeros((n, 2), dtype=np.float32)
-    for c in centers:
-        # Smooth overlapping raised-cosine triangular band mask in log-frequency
-        dist = np.abs(log_f - c) / (step * 1.35)
-        mask = np.where(dist < 1.0, 0.5 + 0.5 * np.cos(math.pi * dist), 0.0).astype(np.float32)
-        mask[0] = 0.0
-
-        src_band = np.fft.irfft(src_spec * mask, n=n_fft)[:n].astype(np.float32)
-        env = smooth_envelope_1d(src_band, env_smooth_ms)
-        mean_e = float(np.mean(env) + 1e-8)
-        # Softly compress dynamic spikes & flatten narrow peaks toward white-noise balance
-        env_blended = (1.0 - steady_floor) * env + steady_floor * mean_e
-        env_shaped = (env_blended ** (1.0 - spectral_flatten)) * (mean_e ** spectral_flatten)
-
-        for ch in range(2):
-            car_band = np.fft.irfft(car_specs[ch] * mask, n=n_fft)[:n].astype(np.float32)
-            car_rms = float(np.sqrt(np.mean(car_band ** 2) + 1e-12))
-            out[:, ch] += (car_band / car_rms) * env_shaped
-
-    return out
-
-
 def soft_envelope(n_samples: int, attack_s: float, release_s: float) -> np.ndarray:
-    """Smooth raised-cosine attack and release envelope with exact zero endpoints."""
     env = np.ones(n_samples, dtype=np.float32)
     a = min(n_samples // 2, max(2, int(attack_s * SR)))
     r = min(n_samples - a, max(2, int(release_s * SR)))
@@ -195,45 +69,36 @@ def soft_envelope(n_samples: int, attack_s: float, release_s: float) -> np.ndarr
     return env
 
 
-def soft_breath_tone(
-    n_samples: int,
-    center_hz: float,
-    bw_oct: float,
+def make_seamless_loop(stereo: np.ndarray, xfade_s: float = 2.8) -> np.ndarray:
+    xf = min(int(xfade_s * SR), stereo.shape[0] // 3)
+    body = stereo[xf:].copy()
+    head = stereo[:xf]
+    tail = body[-xf:]
+    u = np.linspace(0.0, 1.0, xf, dtype=np.float32)[:, None]
+    body[-xf:] = tail * np.cos(0.5 * math.pi * u) + head * np.sin(0.5 * math.pi * u)
+    return body
+
+
+def warm_hall_reverb(
+    stereo: np.ndarray,
     rng: np.random.Generator,
-    tone_mix: float = 0.24,
+    wet: float = 0.25,
+    decay_s: float = 1.1,
+    lp_hz: float = 1900.0,
 ) -> np.ndarray:
-    """Velvety breathy white-noise resonance + subtle pure felt sine core.
-    No sharp attack, no metallic overtones, no buzzer edges."""
-    n_fft = 1 << (n_samples - 1).bit_length()
-    freqs = np.fft.rfftfreq(n_fft, 1.0 / SR).astype(np.float32)
-    log_dist = np.log2(np.maximum(freqs, 20.0) / center_hz)
-    filt = np.exp(-0.5 * (log_dist / max(bw_oct, 0.06)) ** 2).astype(np.float32)
-    # Soft airy upper whisper halo (never harsh)
-    filt += 0.14 * np.exp(-0.5 * (np.log2(np.maximum(freqs, 20.0) / min(center_hz * 2.0, 2200.0)) / 0.35) ** 2)
-    filt[0] = 0.0
-
-    t = np.arange(n_samples, dtype=np.float32) / SR
-    out = np.zeros((n_samples, 2), dtype=np.float32)
-    for ch in range(2):
-        white = rng.standard_normal(n_fft).astype(np.float32)
-        cloud = np.fft.irfft(np.fft.rfft(white) * filt, n=n_fft)[:n_samples].astype(np.float32)
-        cloud /= np.sqrt(np.mean(cloud ** 2) + 1e-12)
-        detune = 0.4 if ch == 0 else -0.4
-        ph = rng.uniform(0.0, 2.0 * math.pi)
-        sine = np.sin(2.0 * math.pi * (center_hz + detune) * t + ph).astype(np.float32)
-        sig = (1.0 - tone_mix) * cloud + tone_mix * sine
-        sig /= np.sqrt(np.mean(sig ** 2) + 1e-12)
-        out[:, ch] = sig
-    return out
-
-
-def add_airy_hall(stereo: np.ndarray, rng: np.random.Generator, wet: float = 0.28, decay_s: float = 1.0) -> np.ndarray:
-    """Smooth, airy white-noise reverberant hall tail (zero metallic comb ringing)."""
+    """Warm, low-passed station-concourse diffusion tail (softens edges & adds distance)."""
     ir_len = int(decay_s * SR)
     t = np.arange(ir_len, dtype=np.float32) / SR
-    ir_env = (np.sin(np.minimum(1.0, t / 0.045) * 0.5 * math.pi) ** 2) * np.exp(-t / (decay_s * 0.28))
-    ir = make_soft_noise(ir_len, rng, slope=0.45) * ir_env[:, None]
-    ir = fft_shape(ir, hp_hz=150.0, lp_hz=2600.0, lp_roll_hz=1600.0, tilt_db_per_oct=-2.2, harsh_dip_db=-6.0)
+    env = (np.sin(np.minimum(1.0, t / 0.032) * 0.5 * math.pi) ** 2) * np.exp(-t / (decay_s * 0.26))
+    n_fft_ir = 1 << (ir_len - 1).bit_length()
+    freqs = np.fft.rfftfreq(n_fft_ir, 1.0 / SR).astype(np.float32)
+    lp = 1.0 / np.sqrt(1.0 + (freqs / lp_hz) ** 4)
+    hp = 1.0 / np.sqrt(1.0 + (120.0 / np.maximum(freqs, 1.0)) ** 4)
+    ir = np.zeros((ir_len, 2), dtype=np.float32)
+    for ch in range(2):
+        raw = rng.standard_normal(n_fft_ir).astype(np.float32)
+        filt = np.fft.irfft(np.fft.rfft(raw) * lp * hp, n=n_fft_ir)[:ir_len].astype(np.float32)
+        ir[:, ch] = filt * env
     ir /= np.sqrt(np.sum(ir ** 2, axis=0, keepdims=True) + 1e-12)
 
     n = stereo.shape[0]
@@ -245,18 +110,34 @@ def add_airy_hall(stereo: np.ndarray, rng: np.random.Generator, wet: float = 0.2
     return (1.0 - wet) * stereo + wet * wet_sig
 
 
-def make_seamless_loop(stereo: np.ndarray, xfade_s: float = 3.2) -> np.ndarray:
-    """Equal-power cosine crossfade so loops wrap seamlessly with zero click."""
-    xf = min(int(xfade_s * SR), stereo.shape[0] // 3)
-    body = stereo[xf:].copy()
-    head = stereo[:xf]
-    tail = body[-xf:]
-    u = np.linspace(0.0, 1.0, xf, dtype=np.float32)[:, None]
-    body[-xf:] = tail * np.cos(0.5 * math.pi * u) + head * np.sin(0.5 * math.pi * u)
-    return body
+def soft_felt_note(
+    freq_hz: float,
+    dur_s: float,
+    attack_s: float = 0.022,
+    decay_tau: float = 0.35,
+    warmth: float = 0.14,
+) -> np.ndarray:
+    """Warm felt-mallet / mellow Rhodes-like metro chime tone: crystal-clear pitch,
+    rounded cosine onset, zero metallic ping or harsh upper harmonics."""
+    n = int(dur_s * SR)
+    t = np.arange(n, dtype=np.float32) / SR
+    att = np.sin(np.minimum(1.0, t / max(attack_s, 1e-3)) * 0.5 * math.pi) ** 2
+    rel = np.sin(np.minimum(1.0, (dur_s - t) / min(0.18, dur_s * 0.4)) * 0.5 * math.pi) ** 2
+    # Fundamental decays warmly; 2nd harmonic fades faster for plush felt character
+    env1 = att * rel * np.exp(-t / decay_tau)
+    env2 = att * rel * np.exp(-t / (decay_tau * 0.38))
+    out = np.zeros((n, 2), dtype=np.float32)
+    for ch, detune in enumerate((-0.25, 0.25)):
+        f = freq_hz + detune
+        s1 = np.sin(2.0 * math.pi * f * t)
+        s2 = np.sin(2.0 * math.pi * (2.0 * f) * t)
+        out[:, ch] = (s1 * env1 + warmth * s2 * env2).astype(np.float32)
+    out[0] = 0.0
+    out[-1] = 0.0
+    return out
 
 
-def normalize_soft(stereo: np.ndarray, target_rms: float = 0.088, peak_cap: float = 0.34) -> np.ndarray:
+def soft_limit_normalize(stereo: np.ndarray, target_rms: float = 0.095, peak_cap: float = 0.35) -> np.ndarray:
     stereo = stereo - np.mean(stereo, axis=0, keepdims=True)
     rms = float(np.sqrt(np.mean(stereo ** 2) + 1e-12))
     sig = stereo * (target_rms / rms)
@@ -270,7 +151,6 @@ def measure_softness(stereo: np.ndarray) -> dict:
     rms = float(np.sqrt(np.mean(stereo ** 2) + 1e-12))
     peak = float(np.max(np.abs(stereo)))
     crest_db = 20.0 * math.log10(max(peak, 1e-9) / max(rms, 1e-9))
-
     mono = np.mean(stereo, axis=1)
     n_fft = 1 << min(19, (len(mono) - 1).bit_length())
     spec = np.abs(np.fft.rfft(mono[:n_fft] * np.hanning(min(len(mono), n_fft)), n=n_fft)) ** 2
@@ -312,220 +192,207 @@ def write_mp3(stereo: np.ndarray, out_path: pathlib.Path) -> None:
 
 
 def build_train_soft(rng: np.random.Generator) -> np.ndarray:
-    """1. Guangzhou Metro Train Arrival & Glide -> Silky white-noise airflow wave."""
-    arr = extract_stereo_segment(LOCAL_REF_DIR / '13站台 换乘节点.MP4', 20.0, 27.0)
-    dep = extract_stereo_segment(LOCAL_REF_DIR / '13站台 换乘节点.MP4', 221.0, 14.0)
-
-    arr_voc = multiband_noise_vocode(
-        arr, rng, n_bands=18, f_min=85.0, f_max=3400.0,
-        env_smooth_ms=260.0, noise_slope=0.44, steady_floor=0.22, spectral_flatten=0.48,
+    """1. REAL Line 13 train arriving into platform + REAL VVVF traction glide departing.
+    Softly low-passed & dynamically smoothed so bogies, tunnel rush, and VVVF motor
+    harmony stay unmistakable with zero screech or jarring slam."""
+    af_arr = (
+        'highpass=f=50:p=2,'
+        'lowpass=f=1500:p=2,'
+        'equalizer=f=2800:t=q:w=1.2:g=-14,'
+        'acompressor=threshold=-22dB:ratio=3.5:attack=40:release=300'
     )
-    dep_voc = multiband_noise_vocode(
-        dep, rng, n_bands=16, f_min=110.0, f_max=2800.0,
-        env_smooth_ms=220.0, noise_slope=0.40, steady_floor=0.25, spectral_flatten=0.52,
+    af_dep = (
+        'highpass=f=55:p=2,'
+        'lowpass=f=1650:p=2,'
+        'equalizer=f=3000:t=q:w=1.2:g=-16,'
+        'acompressor=threshold=-24dB:ratio=3.0:attack=40:release=300'
     )
+    # 13站台 换乘节点.MP4: 23-41s = real train arriving & braking; 222-236s = real VVVF departure glide
+    arr = extract_filtered_segment(LOCAL_REF_DIR / '13站台 换乘节点.MP4', 23.0, 17.0, af_arr)
+    dep = extract_filtered_segment(LOCAL_REF_DIR / '13站台 换乘节点.MP4', 222.0, 14.0, af_dep)
 
-    n = arr_voc.shape[0]
-    combined = arr_voc.copy()
-    dep_len = min(dep_voc.shape[0], n // 2)
-    dep_env = soft_envelope(dep_len, 2.5, 2.5)[:, None]
-    start = n - dep_len
-    combined[start:start + dep_len] = 0.72 * combined[start:start + dep_len] + 0.45 * dep_voc[:dep_len] * dep_env
-
-    # Blend gentle silky airflow white-noise cushion (like soft rain/wind in a tunnel)
-    air = fft_shape(
-        make_soft_noise(n, rng, slope=0.38),
-        hp_hz=120.0, lp_hz=2400.0, lp_roll_hz=1800.0, tilt_db_per_oct=-1.8, harsh_dip_db=-6.0,
-    )
-    rms_c = float(np.sqrt(np.mean(combined ** 2) + 1e-12))
-    mixed = 0.78 * combined + 0.22 * air * rms_c
-
-    shaped = fft_shape(mixed, hp_hz=85.0, lp_hz=2200.0, lp_roll_hz=1800.0, tilt_db_per_oct=-2.2, harsh_dip_db=-7.0)
-    looped = make_seamless_loop(shaped, xfade_s=3.2)
-    return normalize_soft(looped, target_rms=0.090, peak_cap=0.32)
+    # Match levels gently, crossfade arrival -> VVVF departure smoothly
+    arr /= max(float(np.sqrt(np.mean(arr ** 2))), 1e-5)
+    dep /= max(float(np.sqrt(np.mean(dep ** 2))), 1e-5)
+    xf = int(3.0 * SR)
+    u = np.linspace(0.0, 1.0, xf, dtype=np.float32)[:, None]
+    joined = np.vstack([
+        arr[:-xf],
+        arr[-xf:] * np.cos(0.5 * math.pi * u) + dep[:xf] * np.sin(0.5 * math.pi * u),
+        dep[xf:],
+    ])
+    diffused = warm_hall_reverb(joined, rng, wet=0.18, decay_s=0.95, lp_hz=1500.0)
+    looped = make_seamless_loop(diffused, xfade_s=3.0)
+    return soft_limit_normalize(looped, target_rms=0.095, peak_cap=0.34)
 
 
 def build_door_close_soft(rng: np.random.Generator) -> np.ndarray:
-    """2. Guangzhou Metro Door Closing -> Airy soft white-noise pulses + silky air seal."""
-    plat = extract_stereo_segment(LOCAL_REF_DIR / '21增城 站台.MP4', 75.0, 9.0)
-    bed = multiband_noise_vocode(
-        plat, rng, n_bands=16, f_min=130.0, f_max=3400.0,
-        env_smooth_ms=320.0, noise_slope=0.36, steady_floor=0.60, spectral_flatten=0.60,
+    """2. REAL Tianhe Park Line 21 platform bed & pneumatic door slide + softened
+    Guangzhou Metro 5-pulse door closing tone (remapped from piercing 3 kHz down
+    to warm muted 784 Hz / 659 Hz felt pulses — clearly a metro door closing,
+    zero shrillness)."""
+    # Real platform background & pneumatic door close (with piercing 2.6-3.6 kHz buzzer notched out)
+    af_door = (
+        'highpass=f=90:p=2,'
+        'lowpass=f=1350:p=2,'
+        'equalizer=f=2950:t=q:w=0.9:g=-28,'
+        'equalizer=f=3200:t=q:w=0.9:g=-28,'
+        'acompressor=threshold=-24dB:ratio=3:attack=25:release=250'
     )
-    bed = fft_shape(bed, hp_hz=160.0, lp_hz=2600.0, lp_roll_hz=1700.0, tilt_db_per_oct=-1.8, harsh_dip_db=-7.0)
+    # 21终点 站台.MP4 @ 121.5-128.5s captures real platform ambience + pneumatic door seal + train stir
+    real_bed = extract_filtered_segment(LOCAL_REF_DIR / '21终点 站台.MP4', 121.5, 6.8, af_door)
+    real_bed /= max(float(np.sqrt(np.mean(real_bed ** 2))), 1e-5)
+    n = real_bed.shape[0]
+    out = 0.036 * real_bed
 
-    dur_s = 7.4
-    n = min(int(dur_s * SR), bed.shape[0])
-    out = 0.042 * bed[:n] / max(float(np.sqrt(np.mean(bed[:n] ** 2))), 1e-5)
-
-    # Classic Guangzhou Line 21 5-pulse door closing cadence, softened from piercing 3 kHz
-    # down into warm airy breath clouds (740 Hz F#5 -> 659 Hz E5, soft cosine swells)
-    pulse_times = [0.65, 1.23, 1.81, 2.39, 2.97]
-    for idx, t0 in enumerate(pulse_times):
-        p_dur = 0.34
-        pn = int(p_dur * SR)
-        center = 739.99 if idx < 4 else 659.25
-        cloud = soft_breath_tone(pn, center_hz=center, bw_oct=0.22, rng=rng, tone_mix=0.28)
-        env = soft_envelope(pn, attack_s=0.055, release_s=0.175)[:, None]
-        amp = 0.115 if idx < 4 else 0.105
+    # Iconic Guangzhou Metro 5-pulse door-closing rhythm (0.48 s spacing),
+    # voiced as warm, rounded, unmistakable soft felt pulses (G5=784 Hz, last resolves E5=659 Hz)
+    for idx in range(5):
+        t0 = 0.45 + idx * 0.48
+        hz = 783.99 if idx < 4 else 659.25
+        note = soft_felt_note(hz, dur_s=0.30, attack_s=0.020, decay_tau=0.14, warmth=0.08)
         s = int(t0 * SR)
-        if s + pn <= n:
-            out[s:s + pn] += amp * cloud * env
+        if s + len(note) <= n:
+            out[s:s + len(note)] += (0.145 if idx < 4 else 0.130) * note
 
-    # Silky pneumatic door slide & soft air cushion seal (3.75s - 6.0s)
-    whoosh_len = int(2.25 * SR)
-    whoosh = fft_shape(
-        make_soft_noise(whoosh_len, rng, slope=0.32),
-        hp_hz=240.0, lp_hz=2100.0, lp_roll_hz=1500.0, tilt_db_per_oct=-1.6, harsh_dip_db=-6.0,
-    )
-    w_t = np.linspace(0.0, 1.0, whoosh_len, dtype=np.float32)
-    w_env = np.maximum(0.0, np.sin(math.pi * w_t)) ** 1.4
-    s_w = int(3.75 * SR)
-    if s_w + whoosh_len <= n:
-        out[s_w:s_w + whoosh_len] += 0.095 * whoosh * w_env[:, None]
+    # Subtle cushioned pneumatic air-slide swell right after the 5th pulse (3.0-4.8s)
+    slide_len = int(1.9 * SR)
+    slide_t = np.linspace(0.0, 1.0, slide_len, dtype=np.float32)
+    slide_env = np.maximum(0.0, np.sin(math.pi * slide_t)) ** 1.5
+    s_sl = int(2.95 * SR)
+    if s_sl + slide_len <= n:
+        # Boost the real pneumatic door/platform air naturally in that window
+        out[s_sl:s_sl + slide_len] += 0.042 * real_bed[s_sl:s_sl + slide_len] * slide_env[:, None]
 
-    out = add_airy_hall(out, rng, wet=0.30, decay_s=0.90)
-    out = fft_shape(out, hp_hz=130.0, lp_hz=2800.0, lp_roll_hz=1700.0, tilt_db_per_oct=-1.4, harsh_dip_db=-7.0)
-    out *= soft_envelope(n, attack_s=0.35, release_s=0.85)[:, None]
-    return normalize_soft(out, target_rms=0.084, peak_cap=0.31)
+    out = warm_hall_reverb(out, rng, wet=0.28, decay_s=0.95, lp_hz=1800.0)
+    out *= soft_envelope(n, attack_s=0.18, release_s=0.65)[:, None]
+    return soft_limit_normalize(out, target_rms=0.082, peak_cap=0.32)
 
 
 def build_broadcast_soft(rng: np.random.Generator) -> np.ndarray:
-    """3. Guangzhou Metro 3-Language Broadcast -> Airy 4-note felt chime + distant PA noise haze."""
-    bc_raw = extract_stereo_segment(LOCAL_REF_DIR / '21增城 站台.MP4', 102.0, 16.5)
-    # Soft airy hall wash derived from real Tianhe Park Line 21 platform
-    hall_bed = multiband_noise_vocode(
-        bc_raw, rng, n_bands=16, f_min=140.0, f_max=3400.0,
-        env_smooth_ms=340.0, noise_slope=0.35, steady_floor=0.65, spectral_flatten=0.65,
+    """3. Classic Guangzhou Metro 4-note ascending chime (Ab4-C5-Eb5-Ab5, soft felt
+    vibraphone) followed by the REAL Tianhe Park Line 21 Mandarin & Cantonese
+    platform announcement filtered into a distant, echoing, non-sharp hall PA."""
+    # Real Tianhe Park Line 21 platform broadcast ("请为有需要的乘客让出上车通道，多谢合作" Mandarin + Cantonese)
+    # Band-limited 260-1550 Hz removes all harsh vocal sibilants while keeping real Cantonese/Mandarin melody
+    af_pa = (
+        'highpass=f=240:p=2,'
+        'lowpass=f=1550:p=2,'
+        'equalizer=f=2950:t=q:w=1.0:g=-24,'
+        'equalizer=f=950:t=q:w=1.2:g=2,'
+        'acompressor=threshold=-26dB:ratio=4:attack=20:release=220'
     )
-    hall_bed = fft_shape(hall_bed, hp_hz=160.0, lp_hz=2800.0, lp_roll_hz=1700.0, tilt_db_per_oct=-1.6, harsh_dip_db=-7.0)
+    # 21增城 站台.MP4 @ 83.0-90.0s is the clean Mandarin "请为有需要的乘客..." and 75.0-79.5s is Cantonese "...多谢合作"
+    pa_mandarin = extract_filtered_segment(LOCAL_REF_DIR / '21增城 站台.MP4', 83.0, 6.2, af_pa)
+    pa_cantonese = extract_filtered_segment(LOCAL_REF_DIR / '21增城 站台.MP4', 75.0, 4.4, af_pa)
+    pa_mandarin /= max(float(np.sqrt(np.mean(pa_mandarin ** 2))), 1e-5)
+    pa_cantonese /= max(float(np.sqrt(np.mean(pa_cantonese ** 2))), 1e-5)
 
-    # Smooth Mandarin/Cantonese syllable & phrase rhythm contour from the real recording
-    mono_voice = fft_shape(bc_raw, hp_hz=280.0, lp_hz=2100.0, lp_roll_hz=600.0, tilt_db_per_oct=0.0, harsh_dip_db=0.0)
-    speech_env = smooth_envelope_1d(np.mean(mono_voice, axis=1), smooth_ms=135.0)
-    speech_env = np.clip(speech_env / max(float(np.percentile(speech_env, 95)), 1e-6), 0.0, 1.1)
-    speech_env = np.tanh(speech_env * 1.15).astype(np.float32)
+    # Real quiet station concourse hall floor underneath
+    af_hall = 'highpass=f=100:p=2,lowpass=f=1400:p=2'
+    hall = extract_filtered_segment(LOCAL_REF_DIR / '21站厅.MP4', 70.0, 15.2, af_hall)
+    hall /= max(float(np.sqrt(np.mean(hall ** 2))), 1e-5)
+    n = hall.shape[0]
+    out = 0.024 * hall
 
-    n = min(int(16.5 * SR), hall_bed.shape[0], len(speech_env))
-    out = 0.044 * hall_bed[:n] / max(float(np.sqrt(np.mean(hall_bed[:n] ** 2))), 1e-5)
-
-    # Measured Guangzhou Metro 4-note ascending arpeggio (Ab4-C5-Eb5-Ab5 = 415, 523, 622, 831 Hz),
-    # rendered as ultra-soft breathy felt-chime clouds (70 ms cosine attack, zero bell ping!)
+    # Authentic Guangzhou Metro 4-note ascending chime measured from @红茶w (Ab4-C5-Eb5-Ab5)
     chime_notes = [
-        (0.55, 415.30, 0.56),  # Ab4
-        (0.88, 523.25, 0.56),  # C5
-        (1.21, 622.25, 0.62),  # Eb5
-        (1.54, 830.61, 1.15),  # Ab5 soft airy decay
+        (0.45, 415.30, 0.55, 0.42),  # Ab4
+        (0.75, 523.25, 0.55, 0.42),  # C5
+        (1.05, 622.25, 0.62, 0.46),  # Eb5
+        (1.35, 830.61, 1.35, 0.72),  # Ab5 warm ringing resolve
     ]
-    for t0, hz, ndur in chime_notes:
-        nn = int(ndur * SR)
-        cloud = soft_breath_tone(nn, center_hz=hz, bw_oct=0.18, rng=rng, tone_mix=0.34)
-        env = soft_envelope(nn, attack_s=0.065, release_s=ndur * 0.70)[:, None]
+    for t0, hz, ndur, tau in chime_notes:
+        note = soft_felt_note(hz, dur_s=ndur, attack_s=0.022, decay_tau=tau, warmth=0.14)
         s = int(t0 * SR)
-        if s + nn <= n:
-            out[s:s + nn] += 0.11 * cloud * env
+        if s + len(note) <= n:
+            out[s:s + len(note)] += 0.135 * note
 
-    # Distant PA "warm speech haze" — airy vocal-formant shaped pink/white noise modulated by the
-    # real Mandarin -> Cantonese broadcast cadence (comforting station cadence, zero distracting words)
-    pa_base = fft_shape(
-        make_soft_noise(n, rng, slope=0.34),
-        hp_hz=300.0, lp_hz=1750.0, lp_roll_hz=1100.0, tilt_db_per_oct=-1.2, harsh_dip_db=-6.0,
-    )
-    formant_lo = soft_breath_tone(n, center_hz=480.0, bw_oct=0.45, rng=rng, tone_mix=0.0)
-    formant_hi = soft_breath_tone(n, center_hz=1050.0, bw_oct=0.42, rng=rng, tone_mix=0.0)
-    pa_texture = 0.55 * pa_base + 0.25 * formant_lo + 0.20 * formant_hi
+    # Place real Mandarin broadcast softly at 2.45s, then real Cantonese phrase softly at 9.3s
+    s_m = int(2.45 * SR)
+    m_env = soft_envelope(len(pa_mandarin), 0.30, 0.45)[:, None]
+    if s_m + len(pa_mandarin) <= n:
+        out[s_m:s_m + len(pa_mandarin)] += 0.072 * pa_mandarin * m_env
 
-    pa_gate = np.zeros(n, dtype=np.float32)
-    pa_start = int(2.25 * SR)
-    pa_gate[pa_start:] = soft_envelope(n - pa_start, attack_s=0.50, release_s=1.4)
-    out += 0.082 * pa_texture * (speech_env[:n] * pa_gate)[:, None]
+    s_c = int(9.35 * SR)
+    c_env = soft_envelope(len(pa_cantonese), 0.25, 0.55)[:, None]
+    if s_c + len(pa_cantonese) <= n:
+        out[s_c:s_c + len(pa_cantonese)] += 0.068 * pa_cantonese * c_env
 
-    out = add_airy_hall(out, rng, wet=0.36, decay_s=1.15)
-    out = fft_shape(out, hp_hz=140.0, lp_hz=2800.0, lp_roll_hz=1700.0, tilt_db_per_oct=-1.4, harsh_dip_db=-7.0)
-    out *= soft_envelope(n, attack_s=0.35, release_s=1.05)[:, None]
-    return normalize_soft(out, target_rms=0.084, peak_cap=0.31)
+    # Lush distant concourse hall reverb makes the real PA feel 25m away — cozy & non-intrusive
+    out = warm_hall_reverb(out, rng, wet=0.42, decay_s=1.35, lp_hz=1600.0)
+    out *= soft_envelope(n, attack_s=0.22, release_s=0.95)[:, None]
+    return soft_limit_normalize(out, target_rms=0.082, peak_cap=0.32)
 
 
 def build_warning_soft(rng: np.random.Generator) -> np.ndarray:
-    """4. Guangzhou Metro Warning / Gate / PSD Alert -> Soft airy two-tone concourse puffs."""
-    hall = extract_stereo_segment(LOCAL_REF_DIR / '13站厅.MP4', 135.0, 9.0)
-    bed = multiband_noise_vocode(
-        hall, rng, n_bands=16, f_min=140.0, f_max=3400.0,
-        env_smooth_ms=300.0, noise_slope=0.35, steady_floor=0.62, spectral_flatten=0.60,
-    )
-    bed = fft_shape(bed, hp_hz=160.0, lp_hz=2600.0, lp_roll_hz=1700.0, tilt_db_per_oct=-1.7, harsh_dip_db=-7.0)
+    """4. Classic Guangzhou Metro concourse E5->C5 ding-dong (fare-gate / info prompt)
+    + warm double caution chime (PSD / escalator reminder) over real Tianhe Park
+    Line 13 concourse air — completely eliminating harsh 2.8-3.2 kHz alarm buzzers."""
+    af_hall = 'highpass=f=110:p=2,lowpass=f=1500:p=2,equalizer=f=2810:t=q:w=0.8:g=-24'
+    hall = extract_filtered_segment(LOCAL_REF_DIR / '13站厅.MP4', 52.0, 6.8, af_hall)
+    hall /= max(float(np.sqrt(np.mean(hall ** 2))), 1e-5)
+    n = hall.shape[0]
+    out = 0.028 * hall
 
-    dur_s = 7.6
-    n = min(int(dur_s * SR), bed.shape[0])
-    out = 0.044 * bed[:n] / max(float(np.sqrt(np.mean(bed[:n] ** 2))), 1e-5)
-
-    # Gentle non-sharp concourse cues:
-    # A) Classic Guangzhou E5 -> C5 ding-dong softened into airy breath puff (fare-gate / concourse cue)
-    # B) PSD / escalator gentle double-swell (D5 -> B4) replacing piercing 2.8-3.2 kHz buzzers
+    # Part 1: Classic Guangzhou E5 -> C5 ding-dong (measured 659 Hz -> 523 Hz from @红茶w)
+    # Part 2: Gentle muted double safety pulse (F5 -> D5, repeated twice softly)
     cues = [
-        (0.55, 659.25, 0.42, 0.110),  # E5
-        (0.95, 523.25, 0.56, 0.105),  # C5
-        (2.40, 587.33, 0.46, 0.105),  # D5 soft caution 1a
-        (2.96, 493.88, 0.54, 0.098),  # B4 soft caution 1b
-        (4.35, 587.33, 0.46, 0.102),  # D5 soft caution 2a
-        (4.91, 493.88, 0.65, 0.095),  # B4 soft caution 2b
+        (0.45, 659.25, 0.52, 0.30, 0.145),  # E5 ding
+        (0.85, 523.25, 0.85, 0.45, 0.135),  # C5 dong
+        (2.35, 698.46, 0.34, 0.16, 0.120),  # F5 soft caution 1a
+        (2.78, 587.33, 0.42, 0.22, 0.112),  # D5 soft caution 1b
+        (3.85, 698.46, 0.34, 0.16, 0.118),  # F5 soft caution 2a
+        (4.28, 587.33, 0.58, 0.32, 0.108),  # D5 soft caution 2b
     ]
-    for t0, hz, cdur, amp in cues:
-        cn = int(cdur * SR)
-        cloud = soft_breath_tone(cn, center_hz=hz, bw_oct=0.20, rng=rng, tone_mix=0.28)
-        env = soft_envelope(cn, attack_s=0.065, release_s=cdur * 0.65)[:, None]
+    for t0, hz, cdur, tau, amp in cues:
+        note = soft_felt_note(hz, dur_s=cdur, attack_s=0.020, decay_tau=tau, warmth=0.10)
         s = int(t0 * SR)
-        if s + cn <= n:
-            out[s:s + cn] += amp * cloud * env
+        if s + len(note) <= n:
+            out[s:s + len(note)] += amp * note
 
-    out = add_airy_hall(out, rng, wet=0.34, decay_s=1.0)
-    out = fft_shape(out, hp_hz=135.0, lp_hz=2700.0, lp_roll_hz=1600.0, tilt_db_per_oct=-1.5, harsh_dip_db=-7.0)
-    out *= soft_envelope(n, attack_s=0.35, release_s=0.95)[:, None]
-    return normalize_soft(out, target_rms=0.082, peak_cap=0.30)
+    out = warm_hall_reverb(out, rng, wet=0.34, decay_s=1.05, lp_hz=1750.0)
+    out *= soft_envelope(n, attack_s=0.20, release_s=0.75)[:, None]
+    return soft_limit_normalize(out, target_rms=0.080, peak_cap=0.31)
 
 
 def build_talking_soft(rng: np.random.Generator) -> np.ndarray:
-    """5. Guangzhou Metro Concourse Talking & Steps -> Silky rain-like human murmur white noise."""
-    hall = extract_stereo_segment(LOCAL_REF_DIR / '13站厅2.MP4', 4.0, 28.0)
-    voc = multiband_noise_vocode(
-        hall, rng, n_bands=20, f_min=120.0, f_max=3800.0,
-        env_smooth_ms=175.0, noise_slope=0.35, steady_floor=0.38, spectral_flatten=0.45,
+    """5. REAL Tianhe Park Line 13 concourse chatter & footsteps — gently de-essed,
+    de-clicked, and diffused into a warm, cozy human crowd murmur (real voices &
+    steps remain audible and organic, never replaced by static)."""
+    af_crowd = (
+        'highpass=f=120:p=2,'
+        'lowpass=f=2200:p=2,'
+        'equalizer=f=3200:t=q:w=1.0:g=-12,'
+        'equalizer=f=1600:t=q:w=1.0:g=-4,'
+        'acompressor=threshold=-28dB:ratio=3.5:attack=18:release=220'
     )
-    # Silky airy white-noise bed keeps the concourse chatter feeling breathable & soothing
-    silk = fft_shape(
-        make_soft_noise(voc.shape[0], rng, slope=0.34),
-        hp_hz=180.0, lp_hz=3100.0, lp_roll_hz=1900.0, tilt_db_per_oct=-1.4, harsh_dip_db=-6.5,
-    )
-    rms_v = float(np.sqrt(np.mean(voc ** 2) + 1e-12))
-    mixed = 0.74 * voc + 0.26 * silk * rms_v
-
-    shaped = fft_shape(mixed, hp_hz=145.0, lp_hz=2900.0, lp_roll_hz=1850.0, tilt_db_per_oct=-1.5, harsh_dip_db=-6.5)
-    looped = make_seamless_loop(shaped, xfade_s=3.4)
-    return normalize_soft(looped, target_rms=0.086, peak_cap=0.30)
+    # 13站厅2.MP4 @ 5.0-29.0s: authentic bustling Tianhe Park concourse talking & footsteps
+    crowd = extract_filtered_segment(LOCAL_REF_DIR / '13站厅2.MP4', 5.0, 24.0, af_crowd)
+    diffused = warm_hall_reverb(crowd, rng, wet=0.28, decay_s=1.05, lp_hz=1700.0)
+    looped = make_seamless_loop(diffused, xfade_s=3.0)
+    return soft_limit_normalize(looped, target_rms=0.088, peak_cap=0.31)
 
 
 def build_station_air_soft(rng: np.random.Generator) -> np.ndarray:
-    """6. Tianhe Park Concourse HVAC & Escalator Bed -> Pure calming station white-noise air."""
-    hall21 = extract_stereo_segment(LOCAL_REF_DIR / '21站厅.MP4', 65.0, 28.0)
-    voc = multiband_noise_vocode(
-        hall21, rng, n_bands=18, f_min=95.0, f_max=3600.0,
-        env_smooth_ms=340.0, noise_slope=0.38, steady_floor=0.58, spectral_flatten=0.55,
+    """6. REAL Tianhe Park Line 21 concourse ventilation & escalator bed — gently
+    leveled and warmed for continuous calm architectural ambience."""
+    af_air = (
+        'highpass=f=70:p=2,'
+        'lowpass=f=1850:p=2,'
+        'equalizer=f=2800:t=q:w=1.0:g=-14,'
+        'acompressor=threshold=-26dB:ratio=3.0:attack=35:release=350'
     )
-    silk = fft_shape(
-        make_soft_noise(voc.shape[0], rng, slope=0.38),
-        hp_hz=120.0, lp_hz=2700.0, lp_roll_hz=1900.0, tilt_db_per_oct=-1.8, harsh_dip_db=-7.0,
-    )
-    rms_v = float(np.sqrt(np.mean(voc ** 2) + 1e-12))
-    mixed = 0.62 * voc + 0.38 * silk * rms_v
-
-    shaped = fft_shape(mixed, hp_hz=105.0, lp_hz=2600.0, lp_roll_hz=1850.0, tilt_db_per_oct=-1.8, harsh_dip_db=-7.0)
-    looped = make_seamless_loop(shaped, xfade_s=3.4)
-    return normalize_soft(looped, target_rms=0.085, peak_cap=0.29)
+    # 21站厅.MP4 @ 66.0-90.0s: steady real Tianhe Park escalator glide + HVAC room tone
+    air = extract_filtered_segment(LOCAL_REF_DIR / '21站厅.MP4', 66.0, 24.0, af_air)
+    diffused = warm_hall_reverb(air, rng, wet=0.20, decay_s=0.90, lp_hz=1500.0)
+    looped = make_seamless_loop(diffused, xfade_s=3.0)
+    return soft_limit_normalize(looped, target_rms=0.084, peak_cap=0.29)
 
 
 def main() -> None:
     global LOCAL_REF_DIR
-    parser = argparse.ArgumentParser(description='Generate soft white-noise Guangzhou Metro references.')
+    parser = argparse.ArgumentParser(description='Generate soft in-game station & train sounds.')
     parser.add_argument(
         '--source-dir',
         default=os.environ.get('GZ_FIELD_RECORDINGS_DIR', ''),
@@ -545,19 +412,19 @@ def main() -> None:
             'file': 'train-arrival-soft.mp3',
             'category': 'train',
             'loop': True,
-            'title_zh': '列车进出站 · 柔噪版',
-            'title_en': 'Train Arrival & Glide (Soft)',
-            'desc_zh': '源自天河公园13号线站台进出站实录，经18频段连续白噪包络重塑，去除刺耳轮轨啸叫与急促冲击，化作轻柔气流波浪。',
-            'desc_en': 'Multiband soft-noise vocoding of Tianhe Park Line 13 platform arrivals & VVVF glide — a breathable airflow swell with zero rail screech or harsh transients.',
-            'field_ref_zh': '天河公园站 · 13号线站台换乘节点 (00:20–00:47, 03:41–03:55)',
-            'field_ref_en': 'Tianhe Park Station · Line 13 platform transfer node (00:20–00:47, 03:41–03:55)',
+            'title_zh': '列车进出站 · 柔化实录',
+            'title_en': 'Train arrival & glide',
+            'desc_zh': '保留天河公园13号线真实列车进站制动与出站变频牵引滑行声，柔化轮轨尖噪与急促冲击，听感温暖顺滑。',
+            'desc_en': 'Real Line 13 platform deceleration and VVVF traction departure gently low-passed and leveled — authentic rolling-stock character with zero rail screech.',
+            'field_ref_zh': '天河公园站 · 13号线站台换乘节点 (00:23–00:40, 03:42–03:56)',
+            'field_ref_en': 'Tianhe Park Station · Line 13 platform transfer node (00:23–00:40, 03:42–03:56)',
             'online_refs': [
                 {'label': '@红茶w · A8型车2号线载客运营', 'url': 'https://www.bilibili.com/video/BV1BvGa6QEhy'},
                 {'label': '@红茶w · 4号线南沙客运港方向进站', 'url': 'https://www.bilibili.com/video/BV1CZ4y1J7SE'},
                 {'label': 'Wikimedia Commons · GZ Line 3 B2 VVVF (CC)', 'url': 'https://commons.wikimedia.org/wiki/File:GZ_Line_3_B2_VVVF_Sound.ogg'},
             ],
             'builder': build_train_soft,
-            'seed': 202611,
+            'seed': 202621,
         },
         {
             'id': 'door-close-soft',
@@ -565,29 +432,29 @@ def main() -> None:
             'category': 'door',
             'loop': False,
             'title_zh': '车门关闭 · 柔化提示',
-            'title_en': 'Door Closing Cadence (Soft)',
-            'desc_zh': '保留广州地铁21号线五连关门节奏与气动闭门尾音，将刺耳的 3 kHz 蜂鸣转为温和气声白噪脉动与柔化闭门气流，无任何尖音。',
-            'desc_en': 'Preserves Line 21’s 5-pulse closing cadence and pneumatic air seal, remapping piercing 3 kHz beeps into airy, cosine-soft noise puffs.',
-            'field_ref_zh': '天河公园站 · 21号线站台 (01:15–01:25, 01:57–02:06)',
-            'field_ref_en': 'Tianhe Park Station · Line 21 platforms (01:15–01:25, 01:57–02:06)',
+            'title_en': 'Door closing cadence',
+            'desc_zh': '将刺耳的 3 kHz 关门蜂鸣降调重塑为清晰温润的五连毛毡提示音，叠加真实站台气动闭门尾声，辨识度高而不刺耳。',
+            'desc_en': 'Remaps piercing 3 kHz door buzzers into a warm, rounded five-pulse felt chime over real softened platform air and pneumatic door closure.',
+            'field_ref_zh': '天河公园站 · 21号线站台 (02:01–02:08)',
+            'field_ref_en': 'Tianhe Park Station · Line 21 platform (02:01–02:08)',
             'online_refs': [
                 {'label': '@红茶w · 6号线开门方向广播变化', 'url': 'https://www.bilibili.com/video/BV1ZgeczPEe8'},
                 {'label': '@红茶w · 站台站厅提示音合集', 'url': 'https://www.bilibili.com/video/BV1oGNJzCEYt'},
             ],
             'builder': build_door_close_soft,
-            'seed': 202612,
+            'seed': 202622,
         },
         {
             'id': 'broadcast-haze-soft',
             'file': 'broadcast-haze-soft.mp3',
             'category': 'broadcast',
             'loop': False,
-            'title_zh': '站台三语广播 · 柔雾版',
-            'title_en': 'Station Broadcast Haze (Soft)',
-            'desc_zh': '按实测广州地铁四音前奏（Ab4–C5–Eb5–Ab5 气声毛毡音色）与天河公园21号线普通话/粤语广播包络重塑，熟悉而不打扰建造专注。',
-            'desc_en': 'Measured 4-note Guangzhou chime (Ab4–C5–Eb5–Ab5 as airy breath pad) followed by speech-envelope-modulated soft noise tracing Tianhe Park’s Mandarin/Cantonese PA cadence.',
-            'field_ref_zh': '天河公园站 · 21号线增城方向站台 (01:42–01:59)',
-            'field_ref_en': 'Tianhe Park Station · Line 21 Zengcheng platform (01:42–01:59)',
+            'title_zh': '站台广播 · 远景柔声',
+            'title_en': 'Distant station broadcast',
+            'desc_zh': '柔和四音前奏（Ab4–C5–Eb5–Ab5 毛毡钟声）衔接真实普通话/粤语站台广播，经远景大厅混响与去齿音滤波，如从远处站厅飘来。',
+            'desc_en': 'Soft felt four-note chime (Ab4–C5–Eb5–Ab5) followed by real Mandarin & Cantonese platform announcements filtered and echoed softly as if heard across a distant concourse.',
+            'field_ref_zh': '天河公园站 · 21号线增城方向站台 (01:15–01:29)',
+            'field_ref_en': 'Tianhe Park Station · Line 21 Zengcheng platform (01:15–01:29)',
             'online_refs': [
                 {'label': '@红茶w · 站台站厅广播提示音合集', 'url': 'https://www.bilibili.com/video/BV1oGNJzCEYt'},
                 {'label': '@红茶w · 你每天都在听的站厅广播集锦', 'url': 'https://www.bilibili.com/video/BV1unSkYPEkw'},
@@ -595,7 +462,7 @@ def main() -> None:
                 {'label': '@红茶w · 13号线 新沙–天河公园报站', 'url': 'https://www.bilibili.com/video/BV1ht3m6UEXY'},
             ],
             'builder': build_broadcast_soft,
-            'seed': 202613,
+            'seed': 202623,
         },
         {
             'id': 'warning-gate-psd-soft',
@@ -603,11 +470,11 @@ def main() -> None:
             'category': 'warning',
             'loop': False,
             'title_zh': '闸机与屏蔽门 · 柔化警示',
-            'title_en': 'Gate & PSD Warning (Soft)',
-            'desc_zh': '源自广州经典 E5→C5 叮咚提示与天河公园闸机/屏蔽门警示节奏，彻底滤除 2.8–3.2 kHz 尖锐蜂鸣，改为柔和呼吸感双音提示。',
-            'desc_en': 'Softens Guangzhou’s classic E5→C5 hall cue and Tianhe Park gate/PSD warning rhythms into breathy, velvet-edged noise swells with zero piercing alarm tones.',
-            'field_ref_zh': '天河公园站 · 13号线站厅 & 21号线站台 (02:15–02:24, 01:58–02:05)',
-            'field_ref_en': 'Tianhe Park Station · Line 13 concourse & Line 21 platform (02:15–02:24, 01:58–02:05)',
+            'title_en': 'Gate & PSD warning',
+            'desc_zh': '以经典 E5→C5 柔和叮咚提示与温润双音安全脉动替代刺耳的 2.8–3.2 kHz 蜂鸣，叠加真实站厅空间底声。',
+            'desc_en': 'Replaces shrill 2.8–3.2 kHz alarms with a classic warm E5→C5 hall ding-dong and gentle double caution chimes over real quiet concourse air.',
+            'field_ref_zh': '天河公园站 · 13号线站厅 (00:52–00:59)',
+            'field_ref_en': 'Tianhe Park Station · Line 13 concourse (00:52–00:59)',
             'online_refs': [
                 {'label': '@红茶w · 新版站台门故障广播', 'url': 'https://www.bilibili.com/video/BV1pE4m1R7Aj'},
                 {'label': '@红茶w · 广播控制盒紧急广播合集', 'url': 'https://www.bilibili.com/video/BV1NKWt6jEne'},
@@ -615,43 +482,43 @@ def main() -> None:
                 {'label': '@红茶w · 新版安全出行提醒广播', 'url': 'https://www.bilibili.com/video/BV1EdwxzZEZ9'},
             ],
             'builder': build_warning_soft,
-            'seed': 202614,
+            'seed': 202624,
         },
         {
             'id': 'concourse-talking-soft',
             'file': 'concourse-talking-soft.mp3',
             'category': 'talking',
             'loop': True,
-            'title_zh': '站厅交谈与脚步 · 柔噪版',
-            'title_en': 'Concourse Talking Wash (Soft)',
-            'desc_zh': '将天河公园13号线站厅人声交谈与脚步声经20频段连续白噪重塑，消融清晰词句、鞋跟敲击与齿音，化作细雨般舒缓的人群底噪。',
-            'desc_en': '20-band continuous soft-noise vocoding turns Tianhe Park Line 13 concourse voices and footsteps into a seamless, rain-soft crowd murmur free of clicks or sibilants.',
-            'field_ref_zh': '天河公园站 · 13号线站厅 (00:04–00:32)',
-            'field_ref_en': 'Tianhe Park Station · Line 13 concourse (00:04–00:32)',
+            'title_zh': '站厅人群与脚步 · 柔和实录',
+            'title_en': 'Concourse talking & steps',
+            'desc_zh': '源自天河公园13号线站厅真实乘客交谈与脚步回响，轻度去齿音与柔化压缩后化作自然舒缓的无缝人群底声。',
+            'desc_en': 'Real Tianhe Park Line 13 concourse chatter and echoing footsteps gently de-essed, leveled, and diffused into a warm, natural seamless crowd bed.',
+            'field_ref_zh': '天河公园站 · 13号线站厅 (00:05–00:29)',
+            'field_ref_en': 'Tianhe Park Station · Line 13 concourse (00:05–00:29)',
             'online_refs': [
                 {'label': '@红茶w · 3号线延误广播与站台人群实录', 'url': 'https://www.bilibili.com/video/BV14BWq6LERi'},
                 {'label': '@红茶w · Bilibili 主页（全部417条广深地铁音频）', 'url': 'https://space.bilibili.com/9033373/upload/video'},
             ],
             'builder': build_talking_soft,
-            'seed': 202615,
+            'seed': 202625,
         },
         {
             'id': 'station-air-soft',
             'file': 'station-air-soft.mp3',
             'category': 'ambience',
             'loop': True,
-            'title_zh': '换乘大厅与扶梯 · 白噪底床',
-            'title_en': 'Station Air & Escalator Bed (Soft)',
-            'desc_zh': '采样天河公园21号线站厅通风气流与扶梯背景声谱，重塑为通透平稳的车站白/粉噪环境底床，适合长时间建造模式叠加聆听。',
-            'desc_en': 'Shapes airy soft-white noise to Tianhe Park Line 21’s real concourse HVAC and escalator room tone — an ultra-calm continuous architectural bed.',
-            'field_ref_zh': '天河公园站 · 21号线站厅 (01:05–01:33)',
-            'field_ref_en': 'Tianhe Park Station · Line 21 concourse (01:05–01:33)',
+            'title_zh': '车站通风与扶梯 · 平缓底床',
+            'title_en': 'Station air & escalator bed',
+            'desc_zh': '天河公园21号线站厅真实空调通风与扶梯平稳运行声，柔化高频毛刺后的舒适地下车站环境底床。',
+            'desc_en': 'Real subterranean HVAC airflow and smooth escalator hum from Tianhe Park Line 21 concourse, warmly filtered into a calm continuous background bed.',
+            'field_ref_zh': '天河公园站 · 21号线站厅 (01:06–01:30)',
+            'field_ref_en': 'Tianhe Park Station · Line 21 concourse (01:06–01:30)',
             'online_refs': [
                 {'label': '@红茶w · 垂直电梯广播', 'url': 'https://www.bilibili.com/video/BV187PkeKEJb'},
                 {'label': '@红茶w · 开站与关站广播参考', 'url': 'https://www.bilibili.com/video/BV1hUggzdExA'},
             ],
             'builder': build_station_air_soft,
-            'seed': 202616,
+            'seed': 202626,
         },
     ]
 
@@ -667,6 +534,7 @@ def main() -> None:
             'id': spec['id'],
             'file': f"station/{spec['file']}",
             'category': spec['category'],
+            'reference_city': 'guangzhou',
             'loop': spec['loop'],
             'title_zh': spec['title_zh'],
             'title_en': spec['title_en'],
@@ -677,20 +545,20 @@ def main() -> None:
             'online_refs': spec['online_refs'],
             'bytes': len(raw_bytes),
             'sha256': hashlib.sha256(raw_bytes).hexdigest(),
-            'license': 'Transformed soft white-noise-vocoded study derived from Tianhe Park station field recordings & measured Guangzhou Metro acoustic envelopes',
+            'license': 'Softened station & train soundscape study derived from Tianhe Park station field recordings & measured acoustic envelopes',
             'generator': 'model/scripts/make-station-soft-sounds.py',
             'metrics': metrics,
         }
         manifest.append(entry)
         print(
-            f"{spec['file']:24s} {metrics['duration_s']:5.2f}s | rms={metrics['rms']:.4f} "
+            f"{spec['file']:26s} {metrics['duration_s']:5.2f}s | rms={metrics['rms']:.4f} "
             f"peak={metrics['peak']:.4f} crest={metrics['crest_db']:4.1f}dB "
             f"centroid={metrics['spectral_centroid_hz']:4.0f}Hz >4kHz={metrics['above_4000hz_db']:5.1f}dB"
         )
 
     manifest_path = OUT_DIR / 'manifest.json'
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    print(f'Wrote {len(manifest)} soft Guangzhou Metro references -> {manifest_path}')
+    print(f'Wrote {len(manifest)} distinct soft station & train sounds -> {manifest_path}')
 
 
 if __name__ == '__main__':

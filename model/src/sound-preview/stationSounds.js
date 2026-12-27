@@ -10,6 +10,13 @@ function pickLocale(zh, en) {
   return IS_EN ? (en ?? zh) : (zh ?? en);
 }
 
+function formatTime(seconds) {
+  const s = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
+  const mins = Math.floor(s / 60);
+  const secs = Math.floor(s % 60);
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
 export function setupStationSounds({ ready, engine, onStatus, onFail }) {
   const root = document.getElementById('station-tracks');
   const mixBtn = document.getElementById('station-mix-play');
@@ -19,11 +26,44 @@ export function setupStationSounds({ ready, engine, onStatus, onFail }) {
   if (!root) return { stop() {} };
 
   let items = [];
-  const active = new Map(); // id -> { voice, button, item }
+  const cards = new Map(); // id -> { item, button, seek, timeOut, duration, pos, dragging }
+  const active = new Map(); // id -> { voice, button, item, gain }
   let runToken = 0;
+  let rafId = 0;
 
   function playLabel(item) {
     return msg(item.loop ? 'sounds_station_play_loop' : 'sounds_station_play_cue');
+  }
+
+  function updateCardProgress(card, pos) {
+    const dur = Math.max(card.duration, 0.01);
+    const clamped = Math.max(0, Math.min(dur, pos));
+    card.pos = clamped;
+    card.seek.max = dur.toFixed(2);
+    card.seek.value = clamped.toFixed(2);
+    card.timeOut.textContent = `${formatTime(clamped)} / ${formatTime(dur)}`;
+  }
+
+  function ensureTicker() {
+    if (rafId || active.size === 0) return;
+    const tick = () => {
+      rafId = 0;
+      if (active.size === 0) return;
+      const now = engine.context?.currentTime ?? 0;
+      for (const [id, entry] of active.entries()) {
+        const card = cards.get(id);
+        if (!card || card.dragging) continue;
+        const dur = entry.voice.duration || card.duration;
+        if (dur > 0) card.duration = dur;
+        const elapsed = Math.max(0, now - entry.voice.startTime);
+        const pos = entry.item.loop && dur > 0
+          ? (entry.voice.offset + elapsed) % dur
+          : Math.min(dur, entry.voice.offset + elapsed);
+        updateCardProgress(card, pos);
+      }
+      if (active.size > 0) rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
   }
 
   function updateControls() {
@@ -45,31 +85,45 @@ export function setupStationSounds({ ready, engine, onStatus, onFail }) {
     }
   }
 
-  function stopOne(id) {
+  function stopOne(id, { resetPos = true } = {}) {
     const entry = active.get(id);
     if (!entry) return;
     active.delete(id);
     try { entry.voice.source.stop(); } catch {}
     entry.button.setAttribute('aria-pressed', 'false');
     entry.button.textContent = playLabel(entry.item);
+    const card = cards.get(id);
+    if (card && resetPos) updateCardProgress(card, 0);
+    if (active.size === 0 && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
     updateControls();
   }
 
   function stop() {
     ++runToken;
-    for (const id of [...active.keys()]) stopOne(id);
+    for (const id of [...active.keys()]) stopOne(id, { resetPos: true });
+    for (const card of cards.values()) {
+      if (!card.dragging) updateCardProgress(card, 0);
+    }
     updateControls();
   }
 
-  async function startItem(item, button, { gain = 0.72 } = {}) {
+  async function startItem(item, button, { gain = 0.72, offset = 0 } = {}) {
     const epoch = engine.epoch;
     await ready();
     if (epoch !== engine.epoch) return null;
-    if (active.has(item.id)) stopOne(item.id);
+    if (active.has(item.id)) stopOne(item.id, { resetPos: false });
     const bus = item.loop ? 'ambience' : 'effects';
-    const voice = await engine.play(item.file, bus, { loop: item.loop, epoch, gain });
+    const voice = await engine.play(item.file, bus, { loop: item.loop, epoch, gain, offset });
     if (!voice) return null;
-    active.set(item.id, { voice, button, item });
+    active.set(item.id, { voice, button, item, gain });
+    const card = cards.get(item.id);
+    if (card) {
+      if (voice.duration > 0) card.duration = voice.duration;
+      updateCardProgress(card, voice.offset);
+    }
     button.setAttribute('aria-pressed', 'true');
     button.textContent = msg('sounds_station_btn_stop');
     const prevEnded = voice.source.onended;
@@ -79,9 +133,16 @@ export function setupStationSounds({ ready, engine, onStatus, onFail }) {
         active.delete(item.id);
         button.setAttribute('aria-pressed', 'false');
         button.textContent = playLabel(item);
+        const endedCard = cards.get(item.id);
+        if (endedCard && !endedCard.dragging) updateCardProgress(endedCard, 0);
+        if (active.size === 0 && rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
         updateControls();
       }
     };
+    ensureTicker();
     updateControls();
     return voice;
   }
@@ -146,16 +207,18 @@ export function setupStationSounds({ ready, engine, onStatus, onFail }) {
     .then(data => {
       items = data;
       root.innerHTML = '';
+      cards.clear();
       for (const item of items) {
-        const card = document.createElement('article');
-        card.className = 'station-card';
+        const cardEl = document.createElement('article');
+        cardEl.className = 'station-card';
 
         const eyebrow = document.createElement('p');
         eyebrow.className = 'eyebrow';
         eyebrow.textContent = msg(`sounds_station_cat_${item.category}`, null, item.category.toUpperCase());
 
         const title = document.createElement('h3');
-        title.textContent = pickLocale(item.title_zh, item.title_en);
+        const titleText = pickLocale(item.title_zh, item.title_en);
+        title.textContent = titleText;
 
         const desc = document.createElement('p');
         desc.textContent = pickLocale(item.desc_zh, item.desc_en);
@@ -166,20 +229,67 @@ export function setupStationSounds({ ready, engine, onStatus, onFail }) {
         button.dataset.stationPlay = item.id;
         button.setAttribute('aria-pressed', 'false');
         button.textContent = playLabel(item);
+        actions.append(button);
+
+        const m = item.metrics || {};
+        const duration = Number(m.duration_s) > 0 ? Number(m.duration_s) : 10;
+
+        const scrubber = document.createElement('div');
+        scrubber.className = 'station-scrubber';
+        const seek = document.createElement('input');
+        seek.type = 'range';
+        seek.className = 'station-seek';
+        seek.min = '0';
+        seek.max = duration.toFixed(2);
+        seek.step = '0.05';
+        seek.value = '0';
+        seek.dataset.stationSeek = item.id;
+        seek.setAttribute('aria-label', msg('sounds_station_seek_aria', { title: titleText }));
+        const timeOut = document.createElement('output');
+        timeOut.className = 'station-time';
+        timeOut.textContent = `0:00 / ${formatTime(duration)}`;
+        scrubber.append(seek, timeOut);
+
+        const cardState = { item, button, seek, timeOut, duration, pos: 0, dragging: false };
+        cards.set(item.id, cardState);
+
         button.onclick = async () => {
           try {
             if (active.has(item.id)) {
-              stopOne(item.id);
+              stopOne(item.id, { resetPos: true });
               return;
             }
-            await startItem(item, button, { gain: item.loop ? 0.58 : 0.78 });
+            const startAt = cardState.pos >= cardState.duration - 0.1 ? 0 : cardState.pos;
+            await startItem(item, button, { gain: item.loop ? 0.58 : 0.78, offset: startAt });
           } catch (err) {
             onFail?.(err);
           }
         };
-        actions.append(button);
 
-        const m = item.metrics || {};
+        seek.addEventListener('pointerdown', () => { cardState.dragging = true; });
+        const endDrag = () => { cardState.dragging = false; };
+        seek.addEventListener('pointerup', endDrag);
+        seek.addEventListener('pointercancel', endDrag);
+
+        seek.oninput = () => {
+          cardState.dragging = true;
+          const target = Number(seek.value);
+          cardState.pos = target;
+          timeOut.textContent = `${formatTime(target)} / ${formatTime(cardState.duration)}`;
+        };
+
+        seek.onchange = async () => {
+          cardState.dragging = false;
+          const target = Number(seek.value);
+          cardState.pos = target;
+          const gain = active.get(item.id)?.gain ?? (item.loop ? 0.58 : 0.78);
+          try {
+            await startItem(item, button, { gain, offset: target });
+          } catch (err) {
+            onFail?.(err);
+          }
+        };
+
         const stats = document.createElement('small');
         stats.className = 'station-metrics';
         stats.textContent = msg('sounds_station_metrics', {
@@ -206,8 +316,8 @@ export function setupStationSounds({ ready, engine, onStatus, onFail }) {
           refs.append(a);
         }
 
-        card.append(eyebrow, title, desc, actions, stats, refs);
-        root.append(card);
+        cardEl.append(eyebrow, title, desc, actions, scrubber, stats, refs);
+        root.append(cardEl);
       }
       if (mixBtn) mixBtn.disabled = false;
       if (seqBtn) seqBtn.disabled = false;
