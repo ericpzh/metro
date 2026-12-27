@@ -4,7 +4,44 @@ import { createWorkbenchController } from './workbench.js';
 import { initStudioChrome, localizeCity, markStudioLocaleReady, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
 import { CITY_STYLE_IDS, cityLineColourPresets } from '../../../game/src/sim/cityStyles.ts';
 import { createStudioAudio } from '../studio-audio.js';
-import { createDoorCycleController, createStationRunController } from './sound-events.js';
+import { createDoorCycleController, createStationRunController, STATION_RUN_PHASES } from './sound-events.js';
+
+const RUN_TOTAL_DURATION_S = STATION_RUN_PHASES.reduce((sum, p) => sum + p.duration, 0);
+const RUN_PHASE_STARTS = [];
+{
+  let cursor = 0;
+  for (const phase of STATION_RUN_PHASES) {
+    RUN_PHASE_STARTS.push({ ...phase, start: cursor, end: cursor + phase.duration });
+    cursor += phase.duration;
+  }
+}
+
+function formatRunTime(sec) {
+  const s = Math.max(0, Math.round(Number.isFinite(sec) ? sec : 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function resolveRunCueAt(timeS) {
+  const t = Math.max(0, Math.min(RUN_TOTAL_DURATION_S, timeS));
+  for (const p of RUN_PHASE_STARTS) {
+    if (t < p.end) {
+      const local = t - p.start;
+      if (p.cue) {
+        return {
+          ...p.cue,
+          offset: (p.cue.offset ?? 0) + local,
+          maxDuration: p.cue.maxDuration > 0 ? Math.max(0.08, p.cue.maxDuration - local) : 0,
+        };
+      }
+      if (p.delayedCue && local >= p.delayedCue.at) {
+        const dLocal = local - p.delayedCue.at;
+        return dLocal < 1.2 ? { ...p.delayedCue.cue, offset: (p.delayedCue.cue.offset ?? 0) + dLocal } : null;
+      }
+      return null;
+    }
+  }
+  return null;
+}
 
 function localizeClipName(name) {
   if (name === 'OpenPlus') return msg('trains_clip_open_plus');
@@ -59,6 +96,7 @@ function applyTrainsLocale() {
     'trains_label_city',
     'trains_label_livery',
     'trains_label_inspection',
+    'trains_label_doors',
   ];
   labels.forEach((el, i) => {
     if (labelKeys[i]) el.textContent = msg(labelKeys[i]);
@@ -100,6 +138,11 @@ function applyTrainsLocale() {
   setMsg('#door-play', 'trains_door_play');
   setMsg('#train-run', 'trains_run_play');
   setMsgAttr('#train-run', 'title', 'trains_run_title');
+  setMsgAttr('#run-reset', 'title', 'trains_run_reset_title');
+  setMsgAttr('#run-reset', 'aria-label', 'trains_run_reset_title');
+  setMsgAttr('#run-scrub', 'aria-label', 'trains_run_scrub_aria');
+  setMsgAttr('#run-segments', 'aria-label', 'trains_run_play');
+  setMsgAttr('#door-scrub', 'aria-label', 'trains_label_doors');
   setMsg('#door-close', 'trains_door_close');
   setMsgAttr('#door-close', 'title', 'trains_door_close_title');
   setMsg('#door-plug', 'trains_door_plug');
@@ -159,6 +202,8 @@ const state = {
   doorPlaying: false,
   doorCycleState: 'idle',
   runActive: false,
+  runPaused: false,
+  runTime: 0,
   runPhase: 'idle',
   runPhaseProgress: 0,
   runSpeedKmh: 0,
@@ -204,9 +249,11 @@ function stopTrainAnimations({ resetOffset = true } = {}) {
     state.doorPlaying = false;
     state.doorCycleState = 'idle';
   }
-  if (state.runActive || stationRun.active) {
+  if (state.runActive || state.runPaused || stationRun.active) {
     stationRun.stop();
     state.runActive = false;
+    state.runPaused = false;
+    state.runTime = 0;
     state.runPhase = 'idle';
     state.runPhaseProgress = 0;
     state.runSpeedKmh = 0;
@@ -216,6 +263,102 @@ function stopTrainAnimations({ resetOffset = true } = {}) {
   if (resetOffset) primaryVp.setTrainOffset(0);
   studioAudio.stopEffects();
   syncTransportButtons();
+  updateRunTimelineUI();
+}
+
+function getRunTravel() {
+  const halfLen = Math.max(4, (primaryVp.currentBounds.max.x - primaryVp.currentBounds.min.x) * 0.5);
+  const maxTravel = Math.max(60, STUDIO_TRACK_LENGTH * 0.5 - halfLen - 12);
+  // 79 m approach over 15 s -> exact 35 km/h entry slowing to 5 km/h then crisp stop;
+  // 96 m depart over 15 s -> constant 0.85 m/s^2 acceleration from 0 to 46 km/h.
+  return {
+    approachM: Math.min(79, maxTravel),
+    departM: Math.min(96, maxTravel),
+  };
+}
+
+function updateRunTimelineUI() {
+  const scrub = document.getElementById('run-scrub');
+  if (scrub) {
+    scrub.max = RUN_TOTAL_DURATION_S.toFixed(1);
+    scrub.value = String(Math.max(0, Math.min(RUN_TOTAL_DURATION_S, state.runTime)));
+    scrub.disabled = state.stock === 'SHARED';
+  }
+  const timeStr = `${formatRunTime(state.runTime)} / ${formatRunTime(RUN_TOTAL_DURATION_S)}`;
+  const phaseEl = document.getElementById('run-phase');
+  if (phaseEl) {
+    if (state.runActive || state.runPaused) {
+      const runPct = Math.round(state.runPhaseProgress * 100);
+      const kmh = Math.round(state.runSpeedKmh || 0);
+      const phaseLabel = msg(`trains_run_phase_${state.runPhase}`, { pct: runPct, kmh }, msg('trains_phase_closed'));
+      phaseEl.textContent = `${phaseLabel} · ${timeStr}`;
+    } else {
+      phaseEl.textContent = msg('trains_run_idle', { cur: formatRunTime(state.runTime), total: formatRunTime(RUN_TOTAL_DURATION_S) });
+    }
+  }
+  const segWrap = document.getElementById('run-segments');
+  if (segWrap) {
+    const activeIdx = (state.runActive || state.runPaused)
+      ? RUN_PHASE_STARTS.findIndex(p => p.id === state.runPhase)
+      : -1;
+    segWrap.querySelectorAll('.run-seg').forEach((btn, idx) => {
+      btn.classList.toggle('active', idx === activeIdx);
+      btn.classList.toggle('done', activeIdx >= 0 && idx < activeIdx);
+      btn.disabled = state.stock === 'SHARED';
+    });
+  }
+}
+
+function seekRunTo(targetTimeS, { keepPlaying = false } = {}) {
+  if (state.stock === 'SHARED') return;
+  if (state.doorPlaying || doorCycle.active) {
+    doorCycle.stop();
+    state.doorPlaying = false;
+    state.doorCycleState = 'idle';
+  }
+  studioAudio.stopEffects();
+  const clamped = Math.max(0, Math.min(RUN_TOTAL_DURATION_S, Number(targetTimeS) || 0));
+  stationRun.stop();
+  const res0 = stationRun.start(getRunTravel());
+  const res = clamped > 0.001 ? stationRun.step(clamped) : res0;
+  if (!res.active) {
+    state.runActive = false;
+    state.runPaused = false;
+    state.runTime = 0;
+    state.runPhase = 'idle';
+    state.runPhaseProgress = 0;
+    state.runSpeedKmh = 0;
+    state.doorPhase = 0;
+    primaryVp.setTrainOffset(0);
+    lastRunBedScale = -1;
+    studioAudio.setRunBed(false, { fadeOut: 0.35 });
+    syncTransportButtons();
+    updateDoorPhaseUI();
+    updateRunTimelineUI();
+    return;
+  }
+  state.runTime = clamped;
+  state.runPhase = res.phase;
+  state.runPhaseProgress = res.phaseProgress;
+  state.runSpeedKmh = res.speedKmh;
+  state.doorPhase = res.doorPhase;
+  primaryVp.setTrainOffset(res.trainX);
+  if (keepPlaying) {
+    state.runActive = true;
+    state.runPaused = false;
+    lastRunBedScale = res.bedScale;
+    studioAudio.setRunBed(true, { scale: res.bedScale, fadeIn: 0.25 });
+    const cue = resolveRunCueAt(clamped);
+    if (cue) emitTrainCues([cue]);
+  } else {
+    state.runActive = false;
+    state.runPaused = true;
+    lastRunBedScale = -1;
+    studioAudio.setRunBed(false, { fadeOut: 0.2 });
+  }
+  syncTransportButtons();
+  updateDoorPhaseUI();
+  updateRunTimelineUI();
 }
 
 function syncTransportButtons() {
@@ -223,9 +366,20 @@ function syncTransportButtons() {
   if (dp) dp.textContent = msg(state.doorPlaying ? 'trains_door_pause' : 'trains_door_play');
   const rb = document.getElementById('train-run');
   if (rb) {
-    rb.textContent = msg(state.runActive ? 'trains_run_stop' : 'trains_run_play');
+    const key = state.runActive ? 'trains_run_pause' : (state.runPaused ? 'trains_run_resume' : 'trains_run_play');
+    rb.textContent = msg(key);
     rb.classList.toggle('active', state.runActive);
     rb.disabled = state.stock === 'SHARED';
+  }
+  const resetBtn = document.getElementById('run-reset');
+  if (resetBtn) resetBtn.disabled = state.stock === 'SHARED';
+  const inRun = Boolean(state.runActive || state.runPaused);
+  const doorBlock = document.getElementById('door-block');
+  if (doorBlock) {
+    doorBlock.classList.toggle('is-disabled', inRun);
+    for (const el of doorBlock.querySelectorAll('button, input')) {
+      el.disabled = inRun;
+    }
   }
 }
 
@@ -346,11 +500,7 @@ function updateDoorPhaseUI() {
   document.getElementById('door-scrub').value = String(state.doorPhase);
   const pct = Math.round(state.doorPhase * 100);
   let label;
-  if (state.runActive) {
-    const runPct = Math.round(state.runPhaseProgress * 100);
-    const kmh = Math.round(state.runSpeedKmh || 0);
-    label = msg(`trains_run_phase_${state.runPhase}`, { pct: runPct, kmh }, msg('trains_phase_closed'));
-  } else if (state.doorPlaying && state.doorCycleState === 'closing-warn') {
+  if (state.doorPlaying && state.doorCycleState === 'closing-warn') {
     label = msg('trains_phase_closing_warn');
   } else {
     label = state.doorPhase <= 0.005
@@ -427,6 +577,7 @@ function syncControls() {
     b.classList.toggle('active', b.dataset.hex.toLowerCase() === state.livery.toLowerCase());
   }
   syncTransportButtons();
+  updateRunTimelineUI();
 }
 
 function switchPageView(view) {
@@ -640,6 +791,7 @@ document.getElementById('btn-snapshot').onclick = () => {
 // Door & Station Stop playback bar
 const playBtn = document.getElementById('door-play');
 playBtn.onclick = async () => {
+  if (state.runActive || state.runPaused) return;
   if (state.doorSound) await studioAudio.unlock();
   if (state.doorPlaying) {
     stopTrainAnimations({ resetOffset: false });
@@ -655,38 +807,54 @@ playBtn.onclick = async () => {
   if (state.doorSound) emitTrainCues(res.events);
 };
 
+// Build clickable phase segments for the Station Run timeline
+const runSegmentsEl = document.getElementById('run-segments');
+if (runSegmentsEl) {
+  runSegmentsEl.innerHTML = '';
+  for (const p of RUN_PHASE_STARTS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'run-seg';
+    btn.dataset.phaseId = p.id;
+    btn.dataset.phaseKind = (p.id === 'berth-hold' || p.id === 'depart-hold') ? 'hold' : 'active';
+    btn.style.setProperty('--dur', String(p.duration));
+    btn.textContent = msg(`trains_run_seg_${p.id}`, null, p.id);
+    btn.title = `${btn.textContent} (${p.duration} s)`;
+    btn.onclick = async () => {
+      await studioAudio.unlock();
+      seekRunTo(p.start, { keepPlaying: true });
+    };
+    runSegmentsEl.appendChild(btn);
+  }
+}
+
 const runBtn = document.getElementById('train-run');
 runBtn.onclick = async () => {
   if (state.stock === 'SHARED') return;
   await studioAudio.unlock();
   if (state.runActive) {
-    stopTrainAnimations({ resetOffset: true });
-    updateDoorPhaseUI();
+    seekRunTo(state.runTime, { keepPlaying: false });
     return;
   }
-  stopTrainAnimations({ resetOffset: true });
-  const halfLen = Math.max(4, (primaryVp.currentBounds.max.x - primaryVp.currentBounds.min.x) * 0.5);
-  const maxTravel = Math.max(60, STUDIO_TRACK_LENGTH * 0.5 - halfLen - 12);
-  // 79 m approach over 15 s -> exact 35 km/h entry slowing to 5 km/h then crisp stop;
-  // 96 m depart over 15 s -> constant 0.85 m/s^2 acceleration from 0 to 46 km/h.
-  const res = stationRun.start({
-    approachM: Math.min(79, maxTravel),
-    departM: Math.min(96, maxTravel),
-  });
-  state.runActive = true;
-  state.runPhase = res.phase;
-  state.runPhaseProgress = res.phaseProgress;
-  state.runSpeedKmh = res.speedKmh;
-  state.doorPhase = res.doorPhase;
-  primaryVp.setTrainOffset(res.trainX);
-  lastRunBedScale = res.bedScale;
-  studioAudio.setRunBed(true, { scale: res.bedScale, fadeIn: 0.35 });
-  syncTransportButtons();
-  updateDoorPhaseUI();
-  emitTrainCues(res.events);
+  const resumeAt = state.runPaused && state.runTime < RUN_TOTAL_DURATION_S - 0.1 ? state.runTime : 0;
+  seekRunTo(resumeAt, { keepPlaying: true });
 };
 
+document.getElementById('run-reset').onclick = () => {
+  stopTrainAnimations({ resetOffset: true });
+  state.doorPhase = 0;
+  updateDoorPhaseUI();
+  updateRunTimelineUI();
+};
+
+const runScrubEl = document.getElementById('run-scrub');
+runScrubEl.addEventListener('input', e => {
+  seekRunTo(parseFloat(e.target.value), { keepPlaying: false });
+});
+updateRunTimelineUI();
+
 document.getElementById('door-close').onclick = async () => {
+  if (state.runActive || state.runPaused) return;
   if (state.doorSound) await studioAudio.unlock();
   const wasOpen = state.doorPhase > 0.05;
   stopTrainAnimations({ resetOffset: false });
@@ -695,6 +863,7 @@ document.getElementById('door-close').onclick = async () => {
   if (wasOpen && state.doorSound) studioAudio.trigger('door-close-movement', { gainScale: 1.0 });
 };
 document.getElementById('door-plug').onclick = async () => {
+  if (state.runActive || state.runPaused) return;
   if (state.doorSound) await studioAudio.unlock();
   stopTrainAnimations({ resetOffset: false });
   state.doorPhase = 0.18;
@@ -702,6 +871,7 @@ document.getElementById('door-plug').onclick = async () => {
   if (state.doorSound) studioAudio.trigger('door-open-movement', { gainScale: 0.72, maxDuration: 0.7, fadeOut: 0.2 });
 };
 document.getElementById('door-open').onclick = async () => {
+  if (state.runActive || state.runPaused) return;
   if (state.doorSound) await studioAudio.unlock();
   const wasClosed = state.doorPhase < 0.95;
   stopTrainAnimations({ resetOffset: false });
@@ -715,11 +885,13 @@ document.getElementById('chk-door-sound').addEventListener('change', async e => 
   else if (!state.runActive) studioAudio.stopEffects();
 });
 document.getElementById('door-scrub').addEventListener('input', e => {
+  if (state.runActive || state.runPaused) return;
   stopTrainAnimations({ resetOffset: false });
   state.doorPhase = parseFloat(e.target.value);
   updateDoorPhaseUI();
 });
 document.getElementById('bank-seg').addEventListener('click', e => {
+  if (state.runActive || state.runPaused) return;
   const b = e.target.closest('button[data-bank]');
   if (!b) return;
   state.doorBank = b.dataset.bank;
@@ -772,6 +944,7 @@ function frame(ts) {
   }
   if (state.runActive && !document.hidden) {
     const res = stationRun.step(dt);
+    state.runTime = Math.min(RUN_TOTAL_DURATION_S, state.runTime + dt);
     state.runActive = res.active;
     state.runPhase = res.phase;
     state.runPhaseProgress = res.phaseProgress;
@@ -779,6 +952,8 @@ function frame(ts) {
     state.doorPhase = res.doorPhase;
     primaryVp.setTrainOffset(res.trainX);
     if (!res.active) {
+      state.runPaused = false;
+      state.runTime = 0;
       lastRunBedScale = -1;
       studioAudio.setRunBed(false, { fadeOut: 0.6 });
       syncTransportButtons();
@@ -787,6 +962,7 @@ function frame(ts) {
       studioAudio.setRunBedScale(res.bedScale, 0.25);
     }
     updateDoorPhaseUI();
+    updateRunTimelineUI();
     emitTrainCues(res.events);
   } else if (state.doorPlaying && !document.hidden) {
     const res = doorCycle.step(dt);

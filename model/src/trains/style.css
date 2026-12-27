@@ -109,19 +109,34 @@ input[type=range]{width:100%;accent-color:#2d6155;cursor:pointer}
 .cam-dock button:hover{background:#e4f0ea}
 .cam-dock button.active{background:#1c3d4d;color:#fff;border-color:#173240;font-weight:600}
 
-/* Docked Door Playback Bar */
+/* Docked Station Run Sequence Timeline Bar */
 .playback-bar{display:flex;align-items:center;gap:12px;padding:8px 12px;background:#f6f9f7;border-top:1px solid #cdd7d1;flex-wrap:wrap}
-.pb-transport{display:flex;align-items:center;gap:5px}
-.pb-btn{padding:5px 12px;font-size:12px;min-width:84px}
+.pb-transport{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.pb-btn{padding:6px 12px;font-size:12px;min-width:96px}
 .pb-icon{padding:5px 8px;font-size:11.5px;background:#fff;border-color:#c9d5ce}
-.pb-toggles{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.door-sound-chip{white-space:nowrap}
+.pb-reset{padding:5px 9px;font-size:13px;line-height:1.1}
 .pb-run.active{background:#1c3d4d;border-color:#173240;color:#fff;font-weight:600}
-.run-standalone{width:100%;padding:8px 12px;font-size:12.5px;font-weight:600;border-radius:6px;background:#e5f2ec;border-color:#7fb09f;color:#1b4d3e}
-.run-standalone:hover:not(.active):not(:disabled){background:#d4eae0}
-.pb-scrub{flex:1;min-width:180px;display:flex;align-items:center;gap:10px}
-.pb-scrub input[type=range]{flex:1;margin:0}
-#door-phase{font-size:11.5px;color:#3d5855;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:118px;text-align:right;font-weight:600}
+.pb-timeline{flex:1;min-width:220px;display:flex;flex-direction:column;gap:4px}
+.pb-timeline input[type=range]{width:100%;margin:0}
+.run-segments{display:flex;width:100%;gap:2px}
+.run-seg{flex:var(--dur,1) 0 28px;min-width:0;border:0;border-top:3px solid #cdd7d1;border-radius:0 0 3px 3px;background:transparent;padding:2px 2px 0;font-size:10px;line-height:1.25;color:#5a706c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.run-seg:hover:not(:disabled){background:#e5f2ec;border-top-color:#7fb09f;color:#1b4d3e}
+.run-seg.done{border-top-color:#7fb09f;color:#3d5855}
+.run-seg.active{border-top-color:#1c3d4d;background:#e1edf2;color:#1c3d4d;font-weight:700}
+.run-seg[data-phase-kind="hold"]{border-top-style:dashed}
+.pb-status{flex-shrink:0;min-width:156px;text-align:right}
+#run-phase{font-size:11.5px;color:#3d5855;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+
+/* Left-sidebar compact door controls */
+.door-btn-row{display:grid;grid-template-columns:1.25fr .8fr 1fr .8fr;gap:4px}
+.door-btn-row .pb-icon{padding:5px 4px;font-size:11px;white-space:nowrap}
+.door-btn-row .door-play-btn{background:#e5f2ec;border-color:#7fb09f;color:#1b4d3e;font-weight:600}
+.door-btn-row .door-play-btn:hover{background:#d4eae0}
+.door-scrub-input{width:100%;margin:0}
+.door-sound-chip{width:fit-content;white-space:nowrap}
+#door-phase{font-variant-numeric:tabular-nums}
+#door-block.is-disabled{opacity:.5;transition:opacity .15s}
+#door-block.is-disabled .toggle-chip{cursor:not-allowed}
 
 /* Catalogue & Workbench / Wiki Reference panels */
 .board-panel{background:#fcfcf7;border:1px solid #d4d8d1;border-radius:8px;padding:16px;min-height:calc(100vh - 76px)}
@@ -199,13 +214,12 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #376
   .cam-dock button{flex:0 0 auto;background:#fff;border-color:#cdd7d1;padding:6px 10px;font-size:11.5px}
 
   .playback-bar{padding:8px 10px;gap:8px}
-  .pb-transport{width:100%;display:grid;grid-template-columns:1.2fr repeat(3,1fr);gap:5px}
-  .pb-btn,.pb-icon{min-width:0;padding:6px 6px;font-size:11.5px;text-align:center}
-  .pb-scrub{flex:1 1 100%;min-width:0;gap:8px}
-  #door-phase{min-width:86px;font-size:11px}
-  .pb-toggles{width:100%}
-  .pb-toggles .seg{display:flex;width:100%}
-  .pb-toggles .seg button{flex:1;padding:6px 4px;font-size:11.5px}
+  .pb-transport{width:100%;display:grid;grid-template-columns:1fr auto;gap:6px}
+  .pb-btn,.pb-icon{min-width:0;padding:6px 8px;font-size:11.5px;text-align:center}
+  .pb-timeline{flex:1 1 100%;min-width:0;gap:4px}
+  .run-seg{font-size:9px;padding:2px 1px 0}
+  .pb-status{width:100%;min-width:0;text-align:left}
+  #run-phase{font-size:11px}
 
   .pill-btn{padding:7px 4px;min-height:34px}
   .step-btn,.stepper select{min-height:34px}

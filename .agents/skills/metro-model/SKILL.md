@@ -56,8 +56,11 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   (`createDoorCycleController`, `createStationRunController`, `STATION_RUN_PHASES`), 12-city style toggle
   (`广州`/`深圳`/`上海`/`北京`/`成都`/`重庆`/`武汉`/`南京`/`天津`/`杭州`/`西安`/`郑州`,
   updating cab/side marks via `CanvasTexture` with `flipY = true` and dynamic per-city
-  line livery swatches from `cityLineColourPresets`), live `lineLivery` & Type B `bCabAccent` recoloring, interactive
-  `OpenPlus`/`OpenMinus` plug-and-slide door scrubbing, `logarithmicDepthBuffer: true` + `RoomEnvironment` IBL,
+  line livery swatches from `cityLineColourPresets`), live `lineLivery` & Type B `bCabAccent` recoloring,
+  compact left-sidebar **Door controls** (`#door-block`: `OpenPlus`/`OpenMinus` plug-and-slide door scrubbing,
+  default-off **Door sound** `#chk-door-sound`, disabled while `Station run` is active or paused), bottom
+  **Station run** (`进出站演示`) timeline bar (`#run-playback-bar`: play/pause/resume, reset, `47.7 s` scrubber,
+  and 8 clickable proportional phase segments with audio always enabled), `logarithmicDepthBuffer: true` + `RoomEnvironment` IBL,
   single-row (`width: max-content`) 11-button inspection camera dock
   (`Cab`, `Overview`, `Side`, `Crew Door`, `Driver Cab`, `Doorway`, `Interior`,
   `Bogie`, `Pantograph`, `Gangway`, `Coupler`), `WASD`/`QE` (+ `Shift` boost) camera movement,
