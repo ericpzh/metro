@@ -59,6 +59,23 @@ namespace Metro.Sim {
     public static class StationTrainPose {
         public const string TerminalDirection = "terminal";
 
+        /// <summary>Normalize per-platform boarding/alighting side setting (<c>both</c> default).</summary>
+        public static string NormalizePlatformDoorSide(string value) {
+            if (string.Equals(value, "left", StringComparison.Ordinal)) return "left";
+            if (string.Equals(value, "right", StringComparison.Ordinal)) return "right";
+            return "both";
+        }
+
+        /// <summary>
+        /// Whether an active platform edge on <paramref name="edgeSide"/> is allowed under
+        /// <paramref name="setting"/>. Only narrows traffic when both platform sides have open doors.
+        /// </summary>
+        public static bool PlatformSideAllowed(string setting, string edgeSide, bool bothSidesOpen) {
+            if (!bothSidesOpen) return true;
+            string norm = NormalizePlatformDoorSide(setting);
+            return norm == "both" || string.Equals(norm, edgeSide, StringComparison.Ordinal);
+        }
+
         /// <summary>
         /// A terminal platform uses the line's configured direction for destination signage,
         /// flipping to the opposite outbound direction when that direction terminates at this station.

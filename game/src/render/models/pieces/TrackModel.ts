@@ -9,8 +9,8 @@ import { STOCK, TRAIN_ORIGIN_Z, trainOriginForScale, trainScaleForStorey } from 
 import { PieceBuilder, slab, finishSlab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { BRIDGE_DECK_DEPTH, GROUND_TRACK_MAX_Z, bridgeBarrierTop } from '../../../sim/structures.ts'
-import { bridgeStopperEnd, rotateLocal, terminalApproachSignForTrack, thirdRailSide, trackBedStyle, trackCatenaryStyle, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
-import { shapeOf, shapeRectangles, type Cell, type Module } from '../../../sim/types.ts'
+import { bridgeStopperEnd, platformAlightSide, platformBoardSide, platformSideAllowed, rotateLocal, terminalApproachSignForTrack, thirdRailSide, trackBedStyle, trackCatenaryStyle, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
+import { shapeOf, shapeRectangles, type Cell, type LineDef, type Module } from '../../../sim/types.ts'
 import { buildTrackCatenary } from './CatenaryModel.ts'
 import { buildBallastTrackDetails } from './BallastTrackModel.ts'
 import { buildTrackDetails } from './TrackDetails.ts'
@@ -131,38 +131,127 @@ function appendTrackDirectionArrows(
   }
 }
 
-/** Local-space direction arrow overlay for a placed terminal platform or two-way track. */
+function buildSideFlowArrow(mat: THREE.Material, x: number, y: number, z: number, angleZ: number): THREE.Mesh {
+  const shape = new THREE.Shape()
+  const shaft = 0.14
+  const headBase = 0.12
+  const headHalf = 0.36
+  shape.moveTo(-0.52, -shaft)
+  shape.lineTo(headBase, -shaft)
+  shape.lineTo(headBase, -headHalf)
+  shape.lineTo(0.64, 0)
+  shape.lineTo(headBase, headHalf)
+  shape.lineTo(headBase, shaft)
+  shape.lineTo(-0.52, shaft)
+  shape.closePath()
+  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), mat)
+  mesh.position.set(x, y, z)
+  mesh.rotation.z = angleZ
+  return mesh
+}
+
+function appendPlatformDoorFlowArrows(
+  target: THREE.Group,
+  boardMat: THREE.Material,
+  alightMat: THREE.Material,
+  mod: Extract<Module, { type: 'track' }>,
+  modules: readonly Module[],
+  lines?: readonly LineDef[],
+): boolean {
+  if (mod.cfg.tunnel || mod.cfg.bridge) return false
+  const line = lines?.find((l) => l.id === mod.cfg.line)
+  const lineHasPsd = line?.psd !== 'none'
+  let hasLeft = false
+  let hasRight = false
+  for (const m of modules) {
+    if (m.type !== 'platform-edge' || m.cfg.from !== mod.id) continue
+    if (lineHasPsd && m.cfg.psd === 'none') continue
+    if (m.cfg.side === 'left') hasLeft = true
+    else hasRight = true
+  }
+  if (!hasLeft || !hasRight) return false
+  const d = mod.d ?? 1
+  const alightSide = platformAlightSide(mod)
+  const boardSide = platformBoardSide(mod)
+  const count = Math.max(1, Math.min(6, Math.round(mod.w / 20)))
+  const arrowZ = 1.06
+  const sides: ReadonlyArray<{ side: 'left' | 'right'; y: number; outAngle: number; inAngle: number }> = [
+    { side: 'left', y: d - 0.15, outAngle: Math.PI / 2, inAngle: -Math.PI / 2 },
+    { side: 'right', y: -0.85, outAngle: -Math.PI / 2, inAngle: Math.PI / 2 },
+  ]
+  for (const s of sides) {
+    const canAlight = platformSideAllowed(alightSide, s.side, true)
+    const canBoard = platformSideAllowed(boardSide, s.side, true)
+    if (!canAlight && !canBoard) continue
+    for (let i = 0; i < count; i++) {
+      const cx = ((i + 0.5) / count) * mod.w - 0.5
+      if (canAlight) {
+        const ax = canBoard ? cx - 0.55 : cx
+        const mesh = buildSideFlowArrow(alightMat, ax, s.y, arrowZ, s.outAngle)
+        mesh.name = `platform-alight-arrow-${s.side}`
+        mesh.userData.flowRole = 'alight'
+        mesh.userData.platformSide = s.side
+        target.add(mesh)
+      }
+      if (canBoard) {
+        const bx = canAlight ? cx + 0.55 : cx
+        const mesh = buildSideFlowArrow(boardMat, bx, s.y, arrowZ, s.inAngle)
+        mesh.name = `platform-board-arrow-${s.side}`
+        mesh.userData.flowRole = 'board'
+        mesh.userData.platformSide = s.side
+        target.add(mesh)
+      }
+    }
+  }
+  return target.children.length > 0
+}
+
+/** Local-space direction and dual-platform boarding/alighting arrow overlay for a placed track. */
 export function buildTrackDirectionOverlay(
   mod: Extract<Module, { type: 'track' }>,
   modules: readonly Module[],
   mat: THREE.Material,
+  alightMat: THREE.Material = mat,
+  lines?: readonly LineDef[],
+  includePlatformFlow = true,
 ): THREE.Group | null {
-  if (mod.cfg.dir !== 'terminal') return null
-  const stopperEnd = bridgeStopperEnd(mod)
-  if (stopperEnd !== 0 && mod.w <= 4) return null
   const g = new THREE.Group()
-  appendTrackDirectionArrows(g, mat, mod, modules, 0.82, (mesh, role, inboundSign) => {
-    mesh.name = mod.cfg.bridge ? 'bridge-direction-arrow' : 'platform-direction-arrow'
-    mesh.userData.directionRole = role
-    mesh.userData.inboundSign = inboundSign
-  })
-  return g
+  if (mod.cfg.dir === 'terminal') {
+    const stopperEnd = bridgeStopperEnd(mod)
+    if (stopperEnd === 0 || mod.w > 4) {
+      appendTrackDirectionArrows(g, mat, mod, modules, 0.82, (mesh, role, inboundSign) => {
+        mesh.name = mod.cfg.bridge ? 'bridge-direction-arrow' : 'platform-direction-arrow'
+        mesh.userData.directionRole = role
+        mesh.userData.inboundSign = inboundSign
+      })
+    }
+  }
+  if (includePlatformFlow) appendPlatformDoorFlowArrows(g, mat, alightMat, mod, modules, lines)
+  return g.children.length > 0 ? g : null
 }
 
 /** Contiguous walkable exposed platform runs along j = -1 (right) and j = d (left). */
-function previewPlatformEdgeRuns(cells: readonly Cell[] | undefined, mod: Extract<Module, { type: 'track' }>): Array<{ side: 'left' | 'right'; start: number; length: number }> {
-  if (!cells || cells.length === 0) return []
+function previewPlatformEdgeRuns(
+  cells: readonly Cell[] | undefined,
+  mod: Extract<Module, { type: 'track' }>,
+  modules: readonly Module[] | undefined,
+): Array<{ side: 'left' | 'right'; start: number; length: number }> {
+  const isGround = mod.z === GROUND_Z
+  if ((!cells || cells.length === 0) && !isGround) return []
   const d = mod.d ?? 1
   const rot = mod.rot ?? 0
   const floor = new Map<string, Cell>()
   const above = new Set<string>()
-  for (const cell of cells) {
-    if (cell.z === mod.z) {
-      const key = `${cell.x},${cell.y}`
-      if (!floor.has(key)) floor.set(key, cell)
+  if (cells) {
+    for (const cell of cells) {
+      if (cell.z === mod.z) {
+        const key = `${cell.x},${cell.y}`
+        if (!floor.has(key)) floor.set(key, cell)
+      }
+      if (cell.z === mod.z + 1 && cell.fill === 'solid') above.add(`${cell.x},${cell.y}`)
     }
-    if (cell.z === mod.z + 1 && cell.fill === 'solid') above.add(`${cell.x},${cell.y}`)
   }
+  const groundHoles = isGround ? groundHoleReader(cells ?? [], modules ?? []) : null
   const runs: Array<{ side: 'left' | 'right'; start: number; length: number }> = []
   for (const { side, j } of [{ side: 'right' as const, j: -1 }, { side: 'left' as const, j: d }]) {
     let runStart = -1
@@ -170,9 +259,13 @@ function previewPlatformEdgeRuns(cells: readonly Cell[] | undefined, mod: Extrac
       let walkable = false
       if (i < mod.w) {
         const [dx, dy] = rotateLocal(rot, i, j)
-        const key = `${mod.x + dx},${mod.y + dy}`
+        const wx = mod.x + dx, wy = mod.y + dy
+        const key = `${wx},${wy}`
         const cell = floor.get(key)
-        walkable = !!cell && cell.fill === 'solid' && floorSpeed(cell) > 0 && !above.has(key)
+        const hasFloor = cell
+          ? (cell.fill === 'solid' && floorSpeed(cell) > 0)
+          : (groundHoles !== null && !groundHoles(wx, wy))
+        walkable = hasFloor && !above.has(key)
       }
       if (walkable && runStart < 0) runStart = i
       else if (!walkable && runStart >= 0) {
@@ -248,10 +341,43 @@ function buildPlatformPreview(
   })
 
   // 5. Derived platform edge (PSD) indicator strips along walkable adjacent floor on z + 1.028.
-  for (const run of previewPlatformEdgeRuns(cells, mod)) {
+  for (const run of previewPlatformEdgeRuns(cells, mod, modules)) {
     const runCx = run.start + run.length / 2 - 0.5
     const runCy = run.side === 'left' ? d - 0.35 : -0.65
     addTagged(slab(g, mats.white, runCx, runCy, 1.028, run.length, 0.26, 0.006), 'platform-derived-edge', 0.74, 0x4be8c8)
+  }
+
+  // 5b. Lateral passenger flow arrows outside both edges on z + 1.032 so the
+  //     player sees left/right boarding & alighting flow before placing.
+  {
+    const alightSide = platformAlightSide(mod)
+    const boardSide = platformBoardSide(mod)
+    const count = Math.max(1, Math.min(6, Math.round(mod.w / 20)))
+    const sides: ReadonlyArray<{ side: 'left' | 'right'; y: number; outAngle: number; inAngle: number }> = [
+      { side: 'left', y: d + 0.35, outAngle: Math.PI / 2, inAngle: -Math.PI / 2 },
+      { side: 'right', y: -1.35, outAngle: -Math.PI / 2, inAngle: Math.PI / 2 },
+    ]
+    for (const s of sides) {
+      const canAlight = platformSideAllowed(alightSide, s.side, true)
+      const canBoard = platformSideAllowed(boardSide, s.side, true)
+      for (let i = 0; i < count; i++) {
+        const axBase = ((i + 0.5) / count) * mod.w - 0.5
+        if (canAlight) {
+          const mesh = buildSideFlowArrow(mats.white, canBoard ? axBase - 0.6 : axBase, s.y, 1.032, s.outAngle)
+          addTagged(mesh, `platform-preview-alight-arrow-${s.side}`, 0.92, 0xffa726)
+          mesh.userData.flowRole = 'alight'
+          mesh.userData.platformSide = s.side
+          g.add(mesh)
+        }
+        if (canBoard) {
+          const mesh = buildSideFlowArrow(mats.white, canAlight ? axBase + 0.6 : axBase, s.y, 1.032, s.inAngle)
+          addTagged(mesh, `platform-preview-board-arrow-${s.side}`, 0.92, 0x48e08a)
+          mesh.userData.flowRole = 'board'
+          mesh.userData.platformSide = s.side
+          g.add(mesh)
+        }
+      }
+    }
   }
 
   // 6. Above-floor catenary hardware only (gantry masts start cleanly at z + 1).

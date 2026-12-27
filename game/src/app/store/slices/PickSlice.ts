@@ -13,7 +13,7 @@ import { msg } from '../../../sim/i18n.ts'
 import type { ToolModuleAlign, ToolModuleSpanAlign } from '../../../sim/moduleAlign.ts'
 import type { ExitLightArrow } from '../../../sim/exitLights.ts'
 import type { StateCreator } from 'zustand'
-import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, GateDoor, GateMode, FinishId, StairLiftSide, TactileColour, TrackBed, TrackCatenaryStyle, TunnelLining } from '../../../sim/types.ts'
+import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, GateDoor, GateMode, FinishId, PlatformDoorSide, StairLiftSide, TactileColour, TrackBed, TrackCatenaryStyle, TunnelLining } from '../../../sim/types.ts'
 import type { RampLength, RampSpan } from '../../../sim/rampLengths.ts'
 import type { MirrorSpan } from '../../../sim/mirrors.ts'
 import type { EscalatorWidth } from '../../../sim/escalators.ts'
@@ -52,6 +52,8 @@ export interface PickDraft {
   railLineId: string
   railCatenaryStyle: 'canopy' | 'gantry'
   trackBed: TrackBed
+  railAlightSide: PlatformDoorSide
+  railBoardSide: PlatformDoorSide
   tunnelLining: TunnelLining
   guideExitId: string | null
   lightPosition: number
@@ -139,6 +141,8 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         railLineId: s.railLineId,
         railCatenaryStyle: s.railCatenaryStyle,
         trackBed: s.trackBed,
+        railAlightSide: s.railAlightSide,
+        railBoardSide: s.railBoardSide,
         tunnelLining: s.tunnelLining,
         guideExitId: s.guideExitId,
         lightPosition: s.lightPosition,
@@ -207,6 +211,8 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       railLineId: d.railLineId,
       railCatenaryStyle: d.railCatenaryStyle,
       trackBed: d.trackBed,
+      railAlightSide: d.railAlightSide,
+      railBoardSide: d.railBoardSide,
       tunnelLining: d.tunnelLining,
       guideExitId: d.guideExitId,
       lightPosition: d.lightPosition,

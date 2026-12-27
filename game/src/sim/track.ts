@@ -15,10 +15,66 @@ import { doorCentres, doorWidthAt, type StockClass } from './stock.ts'
 // offsets are allowed, because a run centre is a half-cell. Pure data — no
 // three, no DOM.
 
-import type { BridgeStopper, Cell, LineDef, LineDirection, Module, RailDirection, TrackBed, TrackCatenaryStyle } from './types.ts'
+import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PlatformDoorSide, RailDirection, TrackBed, TrackCatenaryStyle } from './types.ts'
 
 export function trackBedStyle(track: Pick<TrackModule, 'cfg'>): TrackBed {
   return track.cfg.trackBed === 'ballast' ? 'ballast' : 'concrete'
+}
+
+export function platformDoorSide(value: unknown): PlatformDoorSide {
+  return value === 'left' || value === 'right' ? value : 'both'
+}
+
+export function platformAlightSide(track: Pick<TrackModule, 'cfg'>): PlatformDoorSide {
+  return platformDoorSide(track.cfg.alightSide)
+}
+
+export function platformBoardSide(track: Pick<TrackModule, 'cfg'>): PlatformDoorSide {
+  return platformDoorSide(track.cfg.boardSide)
+}
+
+export function nextPlatformDoorSide(side: PlatformDoorSide): PlatformDoorSide {
+  switch (side) {
+    case 'both': return 'left'
+    case 'left': return 'right'
+    case 'right': return 'both'
+  }
+}
+
+/** Combined 3-option dual-platform flow preset: both sides, left board / right alight, or left alight / right board. */
+export type PlatformDoorFlow = 'both' | 'left-board' | 'left-alight'
+
+export function platformDoorFlowOf(alightSide: PlatformDoorSide, boardSide: PlatformDoorSide): PlatformDoorFlow {
+  if (boardSide === 'left' && alightSide === 'right') return 'left-board'
+  if (alightSide === 'left' && boardSide === 'right') return 'left-alight'
+  return 'both'
+}
+
+export function platformDoorSidesForFlow(flow: PlatformDoorFlow): { alightSide: PlatformDoorSide; boardSide: PlatformDoorSide } {
+  if (flow === 'left-board') return { alightSide: 'right', boardSide: 'left' }
+  if (flow === 'left-alight') return { alightSide: 'left', boardSide: 'right' }
+  return { alightSide: 'both', boardSide: 'both' }
+}
+
+export function nextPlatformDoorFlow(flow: PlatformDoorFlow): PlatformDoorFlow {
+  switch (flow) {
+    case 'both': return 'left-board'
+    case 'left-board': return 'left-alight'
+    case 'left-alight': return 'both'
+  }
+}
+
+/**
+ * Whether an active platform edge on `edgeSide` is permitted for boarding or
+ * alighting under `setting`. Only narrows traffic when both platform sides have
+ * open doors — single-sided platforms always allow both boarding and alighting.
+ */
+export function platformSideAllowed(
+  setting: PlatformDoorSide,
+  edgeSide: 'left' | 'right',
+  bothSidesOpen: boolean,
+): boolean {
+  return !bothSidesOpen || setting === 'both' || setting === edgeSide
 }
 
 export function nextTrackBedStyle(bed: TrackBed): TrackBed {

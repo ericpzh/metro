@@ -5,11 +5,11 @@ import { useLanguage } from '../../i18n.ts'
 import { StructurePanel } from '../menus/StructurePanel.tsx'
 import { useStore } from '../../store.ts'
 import { railSummary } from '../../../build/rail.ts'
-import { TRACK_RUN_LENGTHS, nextTrackBedStyle, trackBedStyle, trackRunLengthLabel } from '../../../sim/track.ts'
+import { TRACK_RUN_LENGTHS, nextTrackBedStyle, platformAlightSide, platformBoardSide, platformDoorFlowOf, trackBedStyle, trackRunLengthLabel } from '../../../sim/track.ts'
 import { findSelectedTrack, PLATFORM_TILE, TUNNEL_TILE } from '../helpers.ts'
 import type { SubMenuKey } from '../helpers.ts'
 import { Block } from '../shared/Block.tsx'
-import { DimensionArt, DirectionArt } from '../shared/AttributeArt.tsx'
+import { DimensionArt, DirectionArt, PlatformDoorFlowArt } from '../shared/AttributeArt.tsx'
 import { RotateTile } from '../shared/RotateTile.tsx'
 import { InlinePanel, interleaveRows } from '../shared/InlinePanel.tsx'
 import { useTileGridEntries } from '../shared/TileGrid.tsx'
@@ -30,6 +30,8 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
   const railLineId = useStore((s) => s.railLineId)
   const railCatenaryDefault = useStore((s) => s.railCatenaryStyle)
   const trackBedDefault = useStore((s) => s.trackBed)
+  const railAlightDefault = useStore((s) => s.railAlightSide)
+  const railBoardDefault = useStore((s) => s.railBoardSide)
   const railRot = useStore((s) => s.railRot)
   const tunnelLength = useStore((s) => s.tunnelLength)
   const tunnelLining = useStore((s) => s.tunnelLining)
@@ -46,6 +48,14 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
   const platformOpen = !bridgeOpen && (tool === 'rail' || (track !== undefined && !track.cfg.tunnel && !track.cfg.bridge))
   const tunnelOpen = !bridgeOpen && (tool === 'tunnel' || (track !== undefined && !!track.cfg.tunnel))
   const platformBed = track && !track.cfg.tunnel && !track.cfg.bridge ? trackBedStyle(track) : trackBedDefault
+  const platformAlight = track && !track.cfg.tunnel && !track.cfg.bridge ? platformAlightSide(track) : railAlightDefault
+  const platformBoard = track && !track.cfg.tunnel && !track.cfg.bridge ? platformBoardSide(track) : railBoardDefault
+  const platformFlow = platformDoorFlowOf(platformAlight, platformBoard)
+  const platformFlowLabelKey = platformFlow === 'left-board'
+    ? 'platform_flow_left_board'
+    : platformFlow === 'left-alight'
+      ? 'platform_flow_left_alight'
+      : 'platform_flow_both'
   const tunnelBed = track && track.cfg.tunnel ? trackBedStyle(track) : trackBedDefault
   const setRailLineNow = (id: string): void => {
     if (track) st().updateRail(track.id, { line: id })
@@ -134,6 +144,14 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
                           icon={platformBed === 'ballast' ? 'track-ballast' : 'track-concrete'}
                           active={platformBed === 'ballast'}
                           onClick={togglePlatformBed}
+                        />
+                      )}
+                      {!editingTunnel && (
+                        <Block
+                          label={t(platformFlowLabelKey)}
+                          art={<PlatformDoorFlowArt flow={platformFlow} />}
+                          active={platformFlow !== 'both'}
+                          onClick={() => st().cycleRailDoorFlow()}
                         />
                       )}
                       {showCatenaryStyle && (

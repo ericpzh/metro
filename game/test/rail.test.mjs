@@ -17,9 +17,9 @@ function station(cells) {
   return { name: '测试', seed: 1, cells, modules: [], lines: [defaultLine('1', 'up', 'third-rail')] }
 }
 
-function floorRow(x0, x1, y, finish = 'floor.granite') {
+function floorRow(x0, x1, y, finish = 'floor.granite', z = 0) {
   const out = []
-  for (let x = x0; x <= x1; x++) out.push({ x, y, z: 0, fill: 'solid', finish: { top: finish } })
+  for (let x = x0; x <= x1; x++) out.push({ x, y, z, fill: 'solid', finish: { top: finish } })
   return out
 }
 
@@ -39,11 +39,11 @@ test('platform direction cycles through terminal and survives saving with existi
 })
 
 test('placing a rail digs the bed, lays the track and derives the screen doors', () => {
-  const cells = [...floorRow(0, 5, 0), ...floorRow(0, 5, 1)]
-  const s1 = placeRail(station(cells), { x0: 0, y0: 1, x1: 5, y1: 1, z: 0 }, { lineId: '1', dir: 'up', power: 'third-rail' })
+  const cells = [...floorRow(0, 5, 0, 'floor.granite', -5), ...floorRow(0, 5, 1, 'floor.granite', -5)]
+  const s1 = placeRail(station(cells), { x0: 0, y0: 1, x1: 5, y1: 1, z: -5 }, { lineId: '1', dir: 'up', power: 'third-rail' })
 
   // The bed course is gone; the platform block stays.
-  assert.equal(s1.cells.some((c) => c.y === 1 && c.z === 0), false, 'the bed is dug')
+  assert.equal(s1.cells.some((c) => c.y === 1 && c.z === -5), false, 'the bed is dug')
   assert.equal(s1.cells.some((c) => c.y === 0), true, 'the platform floor stays')
 
   const track = s1.modules.find((m) => m.type === 'track')
@@ -71,10 +71,10 @@ test('a new platform rejects missing and unknown line ids without digging its fo
 })
 
 test('platform edge derivation keeps the first floor record and any solid overhead', () => {
-  const track = { id: 'rail', type: 'track', x: 0, y: 1, z: 0, w: 4, d: 1, cfg: { line: '1', power: 'third-rail' } }
+  const track = { id: 'rail', type: 'track', x: 0, y: 1, z: -5, w: 4, d: 1, cfg: { line: '1', power: 'third-rail' } }
   const cells = [
-    { x: 0, y: 0, z: 0, fill: 'void' }, ...floorRow(0, 3, 0),
-    { x: 2, y: 0, z: 1, fill: 'void' }, { x: 2, y: 0, z: 1, fill: 'solid' },
+    { x: 0, y: 0, z: -5, fill: 'void' }, ...floorRow(0, 3, 0, 'floor.granite', -5),
+    { x: 2, y: 0, z: -4, fill: 'void' }, { x: 2, y: 0, z: -4, fill: 'solid' },
   ]
   const edges = derivePlatformEdges(station(cells), track)
   assert.deepEqual(edges.map(edge => [edge.x, edge.w]), [[1, 1], [3, 1]])
@@ -93,16 +93,16 @@ test('an island platform beside both sides yields two edges', () => {
 })
 
 test('a wall above a platform cell splits the derived edge', () => {
-  const cells = [...floorRow(0, 5, 0), ...floorRow(0, 5, 1), { x: 2, y: 0, z: 1, fill: 'solid' }]
-  assert.equal(isPlatformCell(cells, 2, 0, 0), false, 'a cell with a wall above is not platform floor')
-  const s1 = placeRail(station(cells), { x0: 0, y0: 1, x1: 5, y1: 1, z: 0 }, { lineId: '1', dir: 'up', power: 'third-rail' })
+  const cells = [...floorRow(0, 5, 0, 'floor.granite', -5), ...floorRow(0, 5, 1, 'floor.granite', -5), { x: 2, y: 0, z: -4, fill: 'solid' }]
+  assert.equal(isPlatformCell(cells, 2, 0, -5), false, 'a cell with a wall above is not platform floor')
+  const s1 = placeRail(station(cells), { x0: 0, y0: 1, x1: 5, y1: 1, z: -5 }, { lineId: '1', dir: 'up', power: 'third-rail' })
   const edges = s1.modules.filter((m) => m.type === 'platform-edge')
   assert.deepEqual(edges.map((e) => [e.x, e.w]), [[0, 2], [3, 3]], 'split either side of the wall')
 })
 
 test('regeneration is idempotent and follows the current platform floor', () => {
-  const cells = [...floorRow(0, 5, 0), ...floorRow(0, 5, 1)]
-  const s1 = placeRail(station(cells), { x0: 0, y0: 1, x1: 5, y1: 1, z: 0 }, { lineId: '1', dir: 'up', power: 'third-rail' })
+  const cells = [...floorRow(0, 5, 0, 'floor.granite', -5), ...floorRow(0, 5, 1, 'floor.granite', -5)]
+  const s1 = placeRail(station(cells), { x0: 0, y0: 1, x1: 5, y1: 1, z: -5 }, { lineId: '1', dir: 'up', power: 'third-rail' })
   const track = s1.modules.find((m) => m.type === 'track')
   const once = regenerateRailEdges(s1, track.id)
   const twice = regenerateRailEdges(once, track.id)
@@ -141,9 +141,9 @@ test('a second rail may not overlap the first bed', () => {
 
 test('a rail with no platform still gets a running train', () => {
   const cells = []
-  for (let x = 0; x < 40; x++) for (let y = 0; y < 3; y++) cells.push({ x, y, z: 0, fill: 'solid' })
+  for (let x = 0; x < 40; x++) for (let y = 0; y < 3; y++) cells.push({ x, y, z: -5, fill: 'solid' })
   const s0 = station(cells)
-  const s1 = placeRail(s0, { x0: 0, y0: 0, x1: 39, y1: 2, z: 0 }, { lineId: '1', dir: 'up', power: 'third-rail' })
+  const s1 = placeRail(s0, { x0: 0, y0: 0, x1: 39, y1: 2, z: -5 }, { lineId: '1', dir: 'up', power: 'third-rail' })
   assert.equal(s1.modules.filter((m) => m.type === 'platform-edge').length, 0, 'nothing beside the bed')
 
   // The anchor comes from the track, not the edge, so the consist appears.
@@ -152,7 +152,7 @@ test('a rail with no platform still gets a running train', () => {
   const pose = w.trainRenderState()
   assert.equal(pose.length, 10, 'one train, one pose')
   assert.equal(pose[3], 6, 'six cars')
-  assert.ok(Math.abs(pose[2] - (1 - .62 * .98)) < 1e-6, 'rides the recessed slab')
+  assert.ok(Math.abs(pose[2] - (-5 + 1 - .62 * .98)) < 1e-6, 'rides the recessed slab')
   assert.equal(pose[8], 0, 'an east–west track has no yaw')
   assert.equal(pose[9] & 3, 0, 'no screen doors, so neither bank may open')
 })
@@ -519,11 +519,11 @@ test('no PSD and deleted screens retain boarding, snapping and save identity', a
   const { buildGraph } = await import('../src/sim/station.ts')
   const { serialize, parse } = await import('../src/persistence/save.ts')
   const { doorRunOffsets } = await import('../src/sim/stock.ts')
-  const s = placeRail(station([...floorRow(0, 140, -1), ...floorRow(0, 140, 0)]), { x0: 0, y0: 0, x1: 140, y1: 0, z: 0 }, { lineId: '1', dir: 'up', power: 'third-rail' })
+  const s = placeRail(station([...floorRow(0, 140, -1, 'floor.granite', -5), ...floorRow(0, 140, 0, 'floor.granite', -5)]), { x0: 0, y0: 0, x1: 140, y1: 0, z: -5 }, { lineId: '1', dir: 'up', power: 'third-rail' })
   const edge = s.modules.find(m => m.type === 'platform-edge')
   const rail = s.modules.find(m => m.type === 'track')
   const at = doorRunOffsets(s.lines[0], rail.w)[0]
-  const mark = { id: 'ink', type: 'floor-mark', x: Math.round(at - 0.5), y: -1, z: 0, rot: 0, cfg: { variant: 'boarding' } }
+  const mark = { id: 'ink', type: 'floor-mark', x: Math.round(at - 0.5), y: -1, z: -5, rot: 0, cfg: { variant: 'boarding' } }
   const before = snapBoardingMark(mark, s.modules, s.lines)
   assert.equal(before.cfg.edgeId, edge.id)
   const deleted = removeModule(s, edge.id)

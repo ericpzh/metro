@@ -66,7 +66,7 @@ function modelGhostKey(mod: Module): string {
         : mod.type === 'lift'
           ? `:${mod.from.z}>${mod.to.z}:${mod.rot ?? 0}:${mod.cfg.style ?? 'glass'}:${mod.cfg.size ?? 2}:${(mod.cfg.rises ?? []).join('.')}:${mod.cfg.exitId ?? ''}`
           : mod.type === 'track'
-            ? `:${mod.w}x${mod.d ?? 1}:${mod.cfg.line}:${mod.cfg.dir ?? ''}:${mod.cfg.power}:${trackBedStyle(mod)}:${mod.cfg.bridge ? `b:${mod.cfg.bridgeRailing ?? 'railing'}:${trackCatenaryStyle(mod)}:${mod.cfg.bridgeStopper ?? 'none'}:${mod.cfg.bridgeFinish ?? ''}` : mod.cfg.tunnel ? `t:${mod.cfg.tunnelLining ?? 'blocks'}:${mod.cfg.tunnelFinish ?? ''}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}` : `p:${mod.cfg.catenaryStyle ?? 'canopy'}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}`}`
+            ? `:${mod.w}x${mod.d ?? 1}:${mod.cfg.line}:${mod.cfg.dir ?? ''}:${mod.cfg.power}:${trackBedStyle(mod)}:${mod.cfg.bridge ? `b:${mod.cfg.bridgeRailing ?? 'railing'}:${trackCatenaryStyle(mod)}:${mod.cfg.bridgeStopper ?? 'none'}:${mod.cfg.bridgeFinish ?? ''}` : mod.cfg.tunnel ? `t:${mod.cfg.tunnelLining ?? 'blocks'}:${mod.cfg.tunnelFinish ?? ''}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}` : `p:${mod.cfg.catenaryStyle ?? 'canopy'}:${mod.cfg.alightSide ?? 'both'}:${mod.cfg.boardSide ?? 'both'}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}`}`
             : mod.type === 'billboard'
               ? `:${mod.w}:${mod.cfg.variant}`
               : mod.type === 'bench'

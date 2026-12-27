@@ -668,6 +668,31 @@ namespace Metro.Persistence {
             return patch;
         }
 
+        public static StationCellPatch PlanPlatformDoorSides(StationIndex index, string trackId, string alightSide, string boardSide, out string code) {
+            code = null;
+            if ((alightSide != "both" && alightSide != "left" && alightSide != "right") ||
+                (boardSide != "both" && boardSide != "left" && boardSide != "right")) {
+                code = "bad-payload";
+                return null;
+            }
+            if (!index.TryGetModule(trackId, out var track) || track.Type != "track" ||
+                track.Config.Bool("tunnel") || track.Config.Bool("bridge")) {
+                code = "not-found";
+                return null;
+            }
+            var patch = new StationCellPatch();
+            string curAlight = Metro.Sim.StationTrainPose.NormalizePlatformDoorSide(track.Config.Text("alightSide"));
+            string curBoard = Metro.Sim.StationTrainPose.NormalizePlatformDoorSide(track.Config.Text("boardSide"));
+            if (curAlight == alightSide && curBoard == boardSide) return patch;
+            var draft = StationModulePlacement.DraftOf(track);
+            if (alightSide == "both") draft.Config.Remove("alightSide");
+            else draft.Set("alightSide", alightSide);
+            if (boardSide == "both") draft.Config.Remove("boardSide");
+            else draft.Set("boardSide", boardSide);
+            patch.ReplaceModule(draft);
+            return patch;
+        }
+
         public static StationCellPatch PlanRegenRail(StationIndex index, string trackId, out string code,
             string psdOverride = null) {
             code = null;

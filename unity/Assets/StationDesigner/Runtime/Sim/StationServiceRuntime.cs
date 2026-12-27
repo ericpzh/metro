@@ -192,6 +192,7 @@ namespace Metro.Sim {
         /// </summary>
         internal sealed class DoorFact {
             public string Id = "", PlatformId = "", LineId = "", TrackId = "";
+            public bool CanAlight = true, CanBoard = true;
             public int Index, Server = -1, Node = -1;
             public int X, Y, Z;
             public double Offset;
@@ -1205,6 +1206,7 @@ namespace Metro.Sim {
                         var slot = slots[s];
                         var door = new DoorFact {
                             Id = slot.Id, PlatformId = slot.PlatformId, LineId = line.Id, TrackId = trackId,
+                            CanAlight = slot.CanAlight, CanBoard = slot.CanBoard,
                             Index = slot.Index, Node = slot.Node, X = slot.X, Y = slot.Y, Z = slot.Z, Offset = slot.Offset,
                             InwardX = slot.InwardX, InwardY = slot.InwardY, HasInward = slot.HasInward,
                         };
@@ -1756,7 +1758,7 @@ namespace Metro.Sim {
                         int effectiveDoorNode = updatedDoorNode >= 0
                             ? updatedDoorNode
                             : (p.Path != null && p.Path.Length > 0 ? MapOld(p.Path[p.Path.Length - 1]) : -1);
-                        if (!newDoorsById.TryGetValue(did, out var nd) || effectiveDoorNode < 0 || nd.Node != effectiveDoorNode) return false;
+                        if (!newDoorsById.TryGetValue(did, out var nd) || !nd.CanBoard || effectiveDoorNode < 0 || nd.Node != effectiveDoorNode) return false;
                         updatedServer = nd.Server;
                         p.Server = updatedServer;
                         p.DoorNode = effectiveDoorNode;
@@ -1826,9 +1828,10 @@ namespace Metro.Sim {
                 } else if (p.Boards) {
                     if (mappedGoal < 0) return false;
                     if (!string.IsNullOrEmpty(p.TargetDoorId)) {
-                        if (!newDoorsById.TryGetValue(p.TargetDoorId, out var targetDoor) || targetDoor.Node != mappedGoal) return false;
-                    } else if (DoorForNodeAndLine(mappedGoal, p.TargetLineId) == null) {
-                        return false;
+                        if (!newDoorsById.TryGetValue(p.TargetDoorId, out var targetDoor) || !targetDoor.CanBoard || targetDoor.Node != mappedGoal) return false;
+                    } else {
+                        var fallbackDoor = DoorForNodeAndLine(mappedGoal, p.TargetLineId);
+                        if (fallbackDoor == null || !fallbackDoor.CanBoard) return false;
                     }
                 } else {
                     int expectedExit = ResolveExitNode(p.DestExitId);
@@ -1898,7 +1901,7 @@ namespace Metro.Sim {
                         DoorFact dFact = !string.IsNullOrEmpty(cid) && newDoorsById.TryGetValue(cid, out var byIdDoor) && byIdDoor.Node == md
                             ? byIdDoor
                             : (md >= 0 ? DoorForNodeAndLine(md, p.TargetLineId) : null);
-                        if (md >= 0 && dFact != null) {
+                        if (md >= 0 && dFact != null && dFact.CanBoard) {
                             remappedDoors.Add(md);
                             remappedIds.Add(dFact.Id);
                         }
@@ -1948,9 +1951,10 @@ namespace Metro.Sim {
                 if (!stopById.TryGetValue(p.CurrentStopId, out var curStop) || curStop.Node != newFinalNode) return false;
             } else if (p.Boards) {
                 if (!string.IsNullOrEmpty(p.TargetDoorId)) {
-                    if (!newDoorsById.TryGetValue(p.TargetDoorId, out var targetDoor) || targetDoor.Node != newFinalNode) return false;
-                } else if (DoorForNodeAndLine(newFinalNode, p.TargetLineId) == null) {
-                    return false;
+                    if (!newDoorsById.TryGetValue(p.TargetDoorId, out var targetDoor) || !targetDoor.CanBoard || targetDoor.Node != newFinalNode) return false;
+                } else {
+                    var fallbackDoor = DoorForNodeAndLine(newFinalNode, p.TargetLineId);
+                    if (fallbackDoor == null || !fallbackDoor.CanBoard) return false;
                 }
             } else {
                 int expectedExit = ResolveExitNode(p.DestExitId);
@@ -2290,6 +2294,7 @@ namespace Metro.Sim {
                 if (b.Node < 0) return false;
                 if (!string.Equals(a.Id, b.Id, StringComparison.Ordinal)) return false;
                 if (a.X != b.X || a.Y != b.Y || a.Z != b.Z) return false;
+                if (a.CanAlight != b.CanAlight || a.CanBoard != b.CanBoard) return false;
             }
             return true;
         }
@@ -2970,7 +2975,7 @@ namespace Metro.Sim {
 
         bool HasDoorsForLine(string lineId) {
             for (int i = 0; i < doors.Count; i++) {
-                if (doors[i].LineId == lineId) return true;
+                if (doors[i].LineId == lineId && doors[i].CanBoard) return true;
             }
             return false;
         }
@@ -3144,7 +3149,7 @@ namespace Metro.Sim {
             var candidates = new List<DoorFact>();
             var scores = new List<double>();
             for (int i = 0; i < doors.Count; i++) {
-                if (doors[i].LineId != lineId || doors[i].Node < 0) continue;
+                if (doors[i].LineId != lineId || doors[i].Node < 0 || !doors[i].CanBoard) continue;
                 double dist = 0;
                 if (from >= 0 && from < graph.NodeCount) {
                     double dx = graph.NodeX[doors[i].Node] - graph.NodeX[from];
@@ -3199,7 +3204,7 @@ namespace Metro.Sim {
                 var goals = new List<int>();
                 if (passenger.Boards) {
                     foreach (var door in doors)
-                        if (door.LineId == passenger.TargetLineId) goals.Add(door.Node);
+                        if (door.LineId == passenger.TargetLineId && door.CanBoard) goals.Add(door.Node);
                 }
                 if (goals.Count == 0) {
                     if (passenger.DestExit >= 0) goals.Add(passenger.DestExit);
@@ -4727,9 +4732,18 @@ namespace Metro.Sim {
         void SeatAlightingWave(TrainWatch watch, StationTrainFrame frame) {
             int doorCount = watch.Doors.Count;
             if (doorCount == 0) return;
+            bool hasAlightDoor = false;
+            for (int d = 0; d < doorCount; d++) {
+                if (watch.Doors[d].CanAlight) { hasAlightDoor = true; break; }
+            }
+            if (!hasAlightDoor) {
+                watch.AlightLeft = 0;
+                return;
+            }
             watch.AlightLeft = Math.Max(0, WaveFor(frame.LineId));
             for (int row = 0; row < StationServiceCadence.CabinMaxRows && watch.AlightLeft > 0; row++) {
                 for (int d = 0; d < doorCount && watch.AlightLeft > 0; d++) {
+                    if (!watch.Doors[d].CanAlight) continue;
                     int seated = 0;
                     for (int f = 0; f < 2; f++) {
                         int file = f == 0 ? -1 : 1;
@@ -4823,13 +4837,15 @@ namespace Metro.Sim {
                 var cabin = watch.Cabins[d];
                 if (streaming) {
                     // Refill first: the wave the cabin could not hold is seated as room appears.
-                    while (watch.AlightLeft > 0 && watch.CabinRows[d] < StationServiceCadence.CabinMaxRows) {
-                        int row = watch.CabinRows[d];
-                        if (!SeatAlighter(watch, d, -1, row)) { watch.AlightLeft = 0; break; }
-                        watch.AlightLeft--;
-                        // An odd wave leaves one seat in its last row empty.
-                        if (watch.AlightLeft > 0 && SeatAlighter(watch, d, 1, row)) watch.AlightLeft--;
-                        watch.CabinRows[d] = row + 1;
+                    if (door.CanAlight) {
+                        while (watch.AlightLeft > 0 && watch.CabinRows[d] < StationServiceCadence.CabinMaxRows) {
+                            int row = watch.CabinRows[d];
+                            if (!SeatAlighter(watch, d, -1, row)) { watch.AlightLeft = 0; break; }
+                            watch.AlightLeft--;
+                            // An odd wave leaves one seat in its last row empty.
+                            if (watch.AlightLeft > 0 && SeatAlighter(watch, d, 1, row)) watch.AlightLeft--;
+                            watch.CabinRows[d] = row + 1;
+                        }
                     }
                     // Then let the front row out, at the doorway's own cadence.
                     watch.DoorT[d] -= Dt;
@@ -4857,8 +4873,8 @@ namespace Metro.Sim {
                         }
                     }
                 }
-                // A clear doorway boards. Anyone still stepping out is still in it.
-                if (door.Rate <= 0 && watch.CabinRows[d] == 0 && watch.InFlight[d] == 0) {
+                // A clear doorway boards (only on sides permitted to board). Anyone still stepping out is still in it.
+                if (door.CanBoard && door.Rate <= 0 && watch.CabinRows[d] == 0 && watch.InFlight[d] == 0) {
                     door.Rate = StationServiceCadence.DoorRate;
                 }
             }
@@ -5451,7 +5467,7 @@ namespace Metro.Sim {
             bool anyReachable = false;
             if (sparseTopo != null && from >= 0) {
                 for (int i = 0; i < doors.Count; i++) {
-                    if (doors[i].LineId == lineId && doors[i].Node >= 0 &&
+                    if (doors[i].LineId == lineId && doors[i].Node >= 0 && doors[i].CanBoard &&
                         sparseTopo.CanReach(from, doors[i].Node, stepFree)) {
                         anyReachable = true;
                         break;
@@ -5463,7 +5479,7 @@ namespace Metro.Sim {
                 }
             }
             for (int i = 0; i < doors.Count; i++) {
-                if (doors[i].LineId != lineId || doors[i].Node < 0) continue;
+                if (doors[i].LineId != lineId || doors[i].Node < 0 || !doors[i].CanBoard) continue;
                 if (anyReachable && !sparseTopo.CanReach(from, doors[i].Node, stepFree)) continue;
                 double dist = 0;
                 if (from >= 0 && from < graph.NodeCount) {

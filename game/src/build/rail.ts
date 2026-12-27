@@ -17,8 +17,8 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { boxesOverlap, blockerLabels, equipmentReason, isCeilingHung, isOutdoorSurface, moduleEnvelope, trackAt, type ModuleBox } from '../sim/placement.ts'
 import { rampBodyBoxes } from '../sim/openings.ts'
 import { STOCK, doorCentres, trainLength, trainScaleForStorey } from '../sim/stock.ts'
-import { bridgeStopperForEnd, connectedTrackExtensionIds, psdEndTrim, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
-import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PsdHeight, RailDirection, TrackBed, TrackCatenaryStyle, TunnelLining } from '../sim/types.ts'
+import { bridgeStopperForEnd, connectedTrackExtensionIds, platformDoorSide, psdEndTrim, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
+import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PlatformDoorSide, PsdHeight, RailDirection, TrackBed, TrackCatenaryStyle, TunnelLining } from '../sim/types.ts'
 import { hasRoundTunnel } from '../sim/tunnel.ts'
 import { lineColourFor, type CityStyle } from '../sim/cityStyles.ts'
 import { cellKey, nextModuleId, removeModule, type StationState } from './model.ts'
@@ -152,7 +152,11 @@ export function makeTrack(o: {
   storeyHeight?: number
   catenaryStyle?: TrackCatenaryStyle
   bridgeStopper?: BridgeStopper
+  alightSide?: PlatformDoorSide
+  boardSide?: PlatformDoorSide
 }): TrackModule {
+  const alightSide = platformDoorSide(o.alightSide)
+  const boardSide = platformDoorSide(o.boardSide)
   return {
     id: o.id,
     storeyHeight: STOREY_HEIGHT,
@@ -163,7 +167,18 @@ export function makeTrack(o: {
     w: o.w,
     d: o.d,
     rot: o.rot,
-    cfg: { line: o.lineId, power: o.power, dir: o.dir, ...(o.tunnel ? { tunnel: true } : {}), ...(o.bridge ? { bridge: true } : {}), ...(o.trackBed === 'ballast' ? { trackBed: 'ballast' } : {}), ...(o.catenaryStyle ? { catenaryStyle: o.catenaryStyle } : {}), ...(o.bridgeStopper && o.bridgeStopper !== 'none' ? { bridgeStopper: o.bridgeStopper } : {}) },
+    cfg: {
+      line: o.lineId,
+      power: o.power,
+      dir: o.dir,
+      ...(o.tunnel ? { tunnel: true } : {}),
+      ...(o.bridge ? { bridge: true } : {}),
+      ...(o.trackBed === 'ballast' ? { trackBed: 'ballast' } : {}),
+      ...(o.catenaryStyle ? { catenaryStyle: o.catenaryStyle } : {}),
+      ...(o.bridgeStopper && o.bridgeStopper !== 'none' ? { bridgeStopper: o.bridgeStopper } : {}),
+      ...(!o.tunnel && !o.bridge && alightSide !== 'both' ? { alightSide } : {}),
+      ...(!o.tunnel && !o.bridge && boardSide !== 'both' ? { boardSide } : {}),
+    },
   }
 }
 
@@ -222,6 +237,7 @@ export function derivePlatformEdges(state: StationState, track: Module): Platfor
     }
     if (cell.z === track.z + 1 && cell.fill === 'solid') above.add(cellKey(cell.x, cell.y, cell.z))
   }
+  const groundHoles = track.z === GROUND_Z ? groundHoleReader(state.cells, state.modules) : null
   const trim = psdEndTrim(line, track.w)
   for (const { side, j } of sides) {
     const xs: number[] = []
@@ -229,7 +245,10 @@ export function derivePlatformEdges(state: StationState, track: Module): Platfor
       const [dx, dy] = rotateLocal(rot, i, j)
       const x = track.x + dx, y = track.y + dy
       const cell = floor.get(cellKey(x, y, track.z))
-      if (cell?.fill === 'solid' && floorSpeed(cell) > 0 && !above.has(cellKey(x, y, track.z + 1))) xs.push(i)
+      const hasFloor = cell
+        ? (cell.fill === 'solid' && floorSpeed(cell) > 0)
+        : (groundHoles !== null && !groundHoles(x, y))
+      if (hasFloor && !above.has(cellKey(x, y, track.z + 1))) xs.push(i)
     }
     for (const [i0, i1] of runsOf(xs)) {
       const [ox, oy] = rotateLocal(rot, i0, j)
@@ -270,6 +289,31 @@ export function setPlatformDirection(state: StationState, trackId: string, dir: 
     if (m.type === 'track' && (m === track || extensionIds.has(m.id))) return { ...m, cfg: { ...m.cfg, dir } }
     if (m.type === 'platform-edge' && m.cfg.from === trackId) return { ...m, cfg: { ...m.cfg, dir } }
     return m
+  })
+  return { ...state, modules }
+}
+
+/** Set which platform side(s) passengers alight from and board onto when both doors open. */
+export function setPlatformDoorSides(
+  state: StationState,
+  trackId: string,
+  patch: { alightSide?: PlatformDoorSide; boardSide?: PlatformDoorSide },
+): StationState {
+  const track = state.modules.find((m): m is TrackModule => m.id === trackId && m.type === 'track')
+  if (!track || track.cfg.tunnel || track.cfg.bridge) return state
+  const curAlight = platformDoorSide(track.cfg.alightSide)
+  const curBoard = platformDoorSide(track.cfg.boardSide)
+  const nextAlight = patch.alightSide !== undefined ? platformDoorSide(patch.alightSide) : curAlight
+  const nextBoard = patch.boardSide !== undefined ? platformDoorSide(patch.boardSide) : curBoard
+  if (nextAlight === curAlight && nextBoard === curBoard) return state
+  const modules = state.modules.map((m) => {
+    if (m.id !== trackId || m.type !== 'track') return m
+    const cfg = { ...m.cfg }
+    if (nextAlight === 'both') delete cfg.alightSide
+    else cfg.alightSide = nextAlight
+    if (nextBoard === 'both') delete cfg.boardSide
+    else cfg.boardSide = nextBoard
+    return { ...m, cfg }
   })
   return { ...state, modules }
 }
@@ -519,6 +563,8 @@ export interface PlaceTrackOptions {
   d: number
   trackBed?: TrackBed
   catenaryStyle?: 'canopy' | 'gantry'
+  alightSide?: PlatformDoorSide
+  boardSide?: PlatformDoorSide
 }
 
 /** Place a fixed-footprint track piece (dig + track module + derived doors). */

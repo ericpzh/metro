@@ -126,6 +126,8 @@ namespace Metro.Sim {
         public string Dir;
         /// <summary>A platform edge's side (<c>cfg.side</c>: left/right).</summary>
         public string Side;
+        /// <summary>A platform track's alighting/boarding side policy when both doors open (<c>both</c>/<c>left</c>/<c>right</c>).</summary>
+        public string AlightSide, BoardSide;
         /// <summary>A platform edge's PSD height (<c>cfg.psd</c>: full/half/none, empty inherits line).</summary>
         public string Psd;
         /// <summary>A module variant string the walk graph must distinguish (<c>cfg.variant</c>), e.g. `canopy`.</summary>

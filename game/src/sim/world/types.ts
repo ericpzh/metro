@@ -45,6 +45,8 @@ export interface Train {
   alightLeft: number
   /** Seconds of door-open time this stop's doorways have spent alighting. */
   alightT: number
+  /** Snapshot of per-door alight/board permissions so live policy edits reconcile cleanly. */
+  doorFlowKey?: string
 }
 
 /**

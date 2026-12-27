@@ -3251,6 +3251,18 @@ namespace Metro.App {
                     }
                     return true;
                 }
+                case "edit.rail.doorSides": {
+                    if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
+                    var patch = StationHostEdits.PlanPlatformDoorSides(host.Index, String(payload, "trackId"),
+                        String(payload, "alightSide"), String(payload, "boardSide"), out rejectCode);
+                    if (patch == null) { rejectReason = rejectCode; return false; }
+                    if (!patch.HasWork) return true;
+                    if (!StationEditSession.TryApplyCells(host, patch, "platform-door-sides", command.Id, out _, out rejectCode)) {
+                        rejectReason = rejectCode;
+                        return false;
+                    }
+                    return true;
+                }
                 case "edit.rail.regen": {
                     if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
                     var patch = StationHostEdits.PlanRegenRail(host.Index, String(payload, "trackId"), out rejectCode);

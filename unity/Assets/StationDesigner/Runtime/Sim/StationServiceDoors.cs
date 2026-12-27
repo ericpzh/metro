@@ -214,6 +214,11 @@ namespace Metro.Sim {
         public string PlatformId;
         public string LineId;
         public string TrackId;
+        /// <summary>Platform edge side (<c>left</c> / <c>right</c>).</summary>
+        public string Side;
+        /// <summary>Whether passengers may alight from / board onto this doorway.</summary>
+        public bool CanAlight;
+        public bool CanBoard;
         /// <summary>Index along the platform run, ascending — the source's `train.doors` order.</summary>
         public int Index;
         /// <summary>The walk-graph node the doorway opens onto, or −1 when no floor exists there.</summary>
@@ -282,6 +287,7 @@ namespace Metro.Sim {
                 slots.Add(new StationDoorSlot {
                     Id = (edge.Id ?? "") + "#" + slots.Count,
                     PlatformId = edge.Id ?? "", LineId = edge.LineId ?? "", TrackId = track.Id ?? "",
+                    Side = edge.Side ?? "", CanAlight = true, CanBoard = true,
                     Index = slots.Count, Node = node, X = x, Y = y, Z = edge.Z, Offset = offset,
                     InwardX = inwardX, InwardY = inwardY, HasInward = true,
                 });
@@ -411,6 +417,23 @@ namespace Metro.Sim {
                     // each edge's doorways along its run.
                     slot.Index = slots.Count;
                     slots.Add(slot);
+                }
+            }
+            if (hasTrack && !track.Tunnel && !track.Bridge && slots.Count > 0) {
+                bool hasLeft = false, hasRight = false;
+                for (int i = 0; i < slots.Count; i++) {
+                    if (string.Equals(slots[i].Side, "left", StringComparison.Ordinal)) hasLeft = true;
+                    else if (string.Equals(slots[i].Side, "right", StringComparison.Ordinal)) hasRight = true;
+                }
+                if (hasLeft && hasRight) {
+                    string alightSide = StationTrainPose.NormalizePlatformDoorSide(track.AlightSide);
+                    string boardSide = StationTrainPose.NormalizePlatformDoorSide(track.BoardSide);
+                    for (int i = 0; i < slots.Count; i++) {
+                        var s = slots[i];
+                        s.CanAlight = StationTrainPose.PlatformSideAllowed(alightSide, s.Side, true);
+                        s.CanBoard = StationTrainPose.PlatformSideAllowed(boardSide, s.Side, true);
+                        slots[i] = s;
+                    }
                 }
             }
             return slots;

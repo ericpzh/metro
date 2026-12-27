@@ -543,6 +543,7 @@ export class ModuleSystem extends SceneSystem {
   private hoverHelper: THREE.Box3Helper | null = null
   private hoverArrow: THREE.Group | null = null
   private directionArrowMat: THREE.MeshBasicMaterial | null = null
+  private alightArrowMat: THREE.MeshBasicMaterial | null = null
   /** Ids of placed modules a blocked preview collides with, boxed in red. */
   private colliderIds: string[] = []
   private colliderHelpers: THREE.Box3Helper[] = []
@@ -1701,7 +1702,19 @@ export class ModuleSystem extends SceneSystem {
     return this.directionArrowMat
   }
 
-  private createDirectionArrowOverlay(group: THREE.Object3D): THREE.Group | null {
+  private ensureAlightArrowMaterial(): THREE.MeshBasicMaterial {
+    if (!this.alightArrowMat) {
+      this.alightArrowMat = new THREE.MeshBasicMaterial({
+        color: 0xffa726,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      })
+    }
+    return this.alightArrowMat
+  }
+
+  private createDirectionArrowOverlay(group: THREE.Object3D, isSelected = false): THREE.Group | null {
     const type = group.userData.moduleType
     let arrow: THREE.Group | null = null
     if (type === 'metal-detector') {
@@ -1739,8 +1752,8 @@ export class ModuleSystem extends SceneSystem {
       const mod = id && data
         ? data.modules.find((m): m is Extract<Module, { type: 'track' }> => m.type === 'track' && m.id === id)
         : undefined
-      if (!mod || !data || mod.cfg.dir !== 'terminal') return null
-      arrow = buildTrackDirectionOverlay(mod, data.modules, this.ensureDirectionArrowMaterial())
+      if (!mod || !data) return null
+      arrow = buildTrackDirectionOverlay(mod, data.modules, this.ensureDirectionArrowMaterial(), this.ensureAlightArrowMaterial(), data.lines, isSelected)
     }
     if (!arrow) return null
     arrow.position.copy(group.position)
@@ -1815,7 +1828,7 @@ export class ModuleSystem extends SceneSystem {
     helper.renderOrder = 4
     this.hoverHelper = helper
     this.ctx.scene.add(helper)
-    this.hoverArrow = this.createDirectionArrowOverlay(group)
+    this.hoverArrow = this.createDirectionArrowOverlay(group, false)
   }
 
   /**
@@ -1868,7 +1881,7 @@ export class ModuleSystem extends SceneSystem {
     const helper=this.ensureSelectionHelper()
     helper.box.copy(box)
     helper.visible = true
-    this.selectionArrow = this.createDirectionArrowOverlay(group)
+    this.selectionArrow = this.createDirectionArrowOverlay(group, true)
   }
 
   private ensureSelectionHelper(): THREE.Box3Helper {
@@ -1902,6 +1915,10 @@ export class ModuleSystem extends SceneSystem {
     if (this.directionArrowMat) {
       this.directionArrowMat.dispose()
       this.directionArrowMat = null
+    }
+    if (this.alightArrowMat) {
+      this.alightArrowMat.dispose()
+      this.alightArrowMat = null
     }
   }
 }

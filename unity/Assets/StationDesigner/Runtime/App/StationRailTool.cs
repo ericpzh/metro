@@ -20,6 +20,8 @@ namespace Metro.App {
         public const string RotationSetting = "rotationRail";
         public const string CatenarySetting = "railCatenaryStyle";
         public const string TrackBedSetting = "trackBed";
+        public const string AlightSideSetting = "railAlightSide";
+        public const string BoardSideSetting = "railBoardSide";
 
         static StationRailPlan preview;
 
@@ -45,6 +47,10 @@ namespace Metro.App {
         public static string ArmedCatenaryStyle() => StationToolSelection.Setting(CatenarySetting);
 
         public static string ArmedTrackBed() => StationRailRules.EffectiveTrackBed(StationToolSelection.Setting(TrackBedSetting));
+
+        public static string ArmedAlightSide() => Metro.Sim.StationTrainPose.NormalizePlatformDoorSide(StationToolSelection.Setting(AlightSideSetting));
+
+        public static string ArmedBoardSide() => Metro.Sim.StationTrainPose.NormalizePlatformDoorSide(StationToolSelection.Setting(BoardSideSetting));
 
         /// <summary>
         /// One press: lay the piece on the primary button, lift the rail on the secondary. The
@@ -80,7 +86,7 @@ namespace Metro.App {
                 return true;
             }
             var plan = StationRailPlanner.Plan(host.Index, ArmedLine(), ArmedDirection(), ArmedRotation(),
-                cell.X, cell.Y, cell.Z, ArmedCatenaryStyle(), ArmedTrackBed());
+                cell.X, cell.Y, cell.Z, ArmedCatenaryStyle(), ArmedTrackBed(), ArmedAlightSide(), ArmedBoardSide());
             if (!plan.Ok) {
                 preview = plan;
                 StationEditSession.Rail = plan;
@@ -105,7 +111,7 @@ namespace Metro.App {
             var cell = hit != null ? hit.EditCell : StationPlacementHit.None;
             if (!cell.HasCell) { preview = null; StationEditSession.Rail = null; return; }
             preview = StationRailPlanner.Plan(host.Index, ArmedLine(), ArmedDirection(), ArmedRotation(),
-                cell.X, cell.Y, cell.Z, ArmedCatenaryStyle(), ArmedTrackBed());
+                cell.X, cell.Y, cell.Z, ArmedCatenaryStyle(), ArmedTrackBed(), ArmedAlightSide(), ArmedBoardSide());
             StationEditSession.Rail = preview;
         }
 

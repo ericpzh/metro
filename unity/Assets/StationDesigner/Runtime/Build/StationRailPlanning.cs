@@ -310,7 +310,7 @@ namespace Metro.Build {
         /// solid in the headroom is `wall`, a bed cell without floor is `floor`.
         /// </summary>
         public static StationRailPlan Plan(StationIndex index, string lineId, string direction, int rotation,
-            int x, int y, int z, string catenaryStyle = "", string trackBed = "") {
+            int x, int y, int z, string catenaryStyle = "", string trackBed = "", string alightSide = "", string boardSide = "") {
             var plan = new StationRailPlan {
                 LineId = lineId ?? "",
                 Direction = string.IsNullOrEmpty(direction) ? "up" : direction,
@@ -348,6 +348,10 @@ namespace Metro.Build {
             track.Set("dir", plan.Direction);
             if (string.Equals(trackBed, "ballast", StringComparison.Ordinal)) track.Set("trackBed", "ballast");
             if (!string.IsNullOrEmpty(catenaryStyle)) track.Set("catenaryStyle", catenaryStyle);
+            string normAlight = Metro.Sim.StationTrainPose.NormalizePlatformDoorSide(alightSide);
+            string normBoard = Metro.Sim.StationTrainPose.NormalizePlatformDoorSide(boardSide);
+            if (normAlight != "both") track.Set("alightSide", normAlight);
+            if (normBoard != "both") track.Set("boardSide", normBoard);
             plan.PreviewTrack = track;
             plan.PreviewDerivedEdges.AddRange(DerivePlatformEdges(index, plan, track));
             int headroom = StationRailRules.Headroom(line.Power, false, false, catenaryStyle);
@@ -540,6 +544,7 @@ namespace Metro.Build {
             // track's −y, which puts the track on the edge's +y (its "right").
             string[] sides = { "right", "left" };
             int[] offsets = { -1, plan.Depth };
+            HashSet<(int X, int Y)> groundHolesAtZero = plan.Z == 0 ? CollectStaticGroundHoles(index) : null;
             for (int s = 0; s < sides.Length; s++) {
                 int j = offsets[s];
                 var along = new List<int>();
@@ -547,8 +552,10 @@ namespace Metro.Build {
                     StationRailRules.RotateLocal(plan.Rotation, i, j, out var dx, out var dy);
                     int x = plan.X + (int)Math.Round(dx), y = plan.Y + (int)Math.Round(dy);
                     var cell = index.GetCell(x, y, plan.Z);
-                    if (cell == null || !cell.IsSolid) continue;
-                    if (!Walks(cell)) continue;
+                    bool hasFloor = cell != null
+                        ? (cell.IsSolid && Walks(cell))
+                        : (groundHolesAtZero != null && !groundHolesAtZero.Contains((x, y)));
+                    if (!hasFloor) continue;
                     var above = index.GetCell(x, y, plan.Z + 1);
                     if (above != null && above.IsSolid) continue;
                     along.Add(i);

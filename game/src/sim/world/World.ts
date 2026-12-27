@@ -87,7 +87,7 @@ import { liftDoorDir, liftDoorSideMask, liftLandingSide } from '../lifts.ts'
 import { crossingDir, isUnpaidZone } from '../zones.ts'
 import { STOCK, STOCK_CLASSES, CABIN_ALIGHT_MAX_S, CABIN_ALIGHT_PAIR_S, CABIN_FLOOR_Z, trainLength, trainOriginForScale, trainScaleForStorey, CABIN_MAX_ROWS, CABIN_PAIR_HALF, cabinSlot, trainRatedCapacity } from '../stock.ts'
 import { History } from '../history.ts'
-import { connectedRailRun, railLineDirection, rotateLocal, trackFacing, trackTrainCentreV, trainApproachSign, type TrackModule } from '../track.ts'
+import { connectedRailRun, platformAlightSide, platformBoardSide, platformSideAllowed, railLineDirection, rotateLocal, trackFacing, trackTrainCentreV, trainApproachSign, type TrackModule } from '../track.ts'
 import { AgentRenderState, packKey, ZONES, type LineDef, type StationData, type Trip } from '../types.ts'
 import type { DynamicSnapshot, LineAnchor, Metrics, Train, TrainAt, TrainState } from './types.ts'
 
@@ -236,8 +236,12 @@ export class World {
   pool: AgentPool
   trains: Train[] = []
   doorsByLine = new Map<string, number[]>()
+  /** Boarding-eligible door servers per line (filtered by per-platform boardSide when both doors are open). */
+  boardDoorsByLine = new Map<string, number[]>()
   /** Door servers per (line, track) service — what each consist boards with. */
   doorsByTrack = new Map<string, number[]>()
+  private doorAlightAllowed = new Uint8Array(0)
+  private doorBoardAllowed = new Uint8Array(0)
   doorOwner = new Map<number, string>()
   doorEdge = new Map<number, { line: string; index: number }>()
   lineById = new Map<string, LineDef>()
@@ -538,19 +542,25 @@ export class World {
       this.routeTailGraph = this.graph
       this.nodePop = new Int32Array(this.graph.nodeCount)
       this.doorsByLine.clear()
+      this.boardDoorsByLine.clear()
       this.doorLoads = new Int32Array(this.graph.servers.length)
+      this.doorAlightAllowed = new Uint8Array(this.graph.servers.length)
+      this.doorBoardAllowed = new Uint8Array(this.graph.servers.length)
       this.doorsByTrack.clear()
       this.doorOwner.clear()
       this.doorEdge.clear()
       this.lineById.clear()
       for (const l of this.data.lines) this.lineById.set(l.id, l)
       this.computeLineAnchors()
+      const trackEdgeDoors = new Map<string, { track: TrackModule; entries: Array<{ side: 'left' | 'right'; doors: number[] }> }>()
       for (const p of this.graph.platforms) {
         const arr = this.doorsByLine.get(p.line) ?? []
         for (const d of p.doors) {
           arr.push(d)
           this.doorOwner.set(d, p.line)
           this.doorEdge.set(d, { line: p.line, index: p.doors.indexOf(d) })
+          this.doorAlightAllowed[d] = 1
+          this.doorBoardAllowed[d] = 1
         }
         this.doorsByLine.set(p.line, arr)
         // Each platform belongs to the rail that derived it (`cfg.from`), so a
@@ -560,15 +570,45 @@ export class World {
         const edgeMod = this.data.modules.find((m) => m.id === p.id)
         const from = edgeMod?.type === 'platform-edge' ? edgeMod.cfg.from : undefined
         const rails = this.serviceTracks(p.line)
-        const trackId = rails.some((t) => t.id === from)
-          ? (from as string)
-          : (rails.filter((t) => (t.cfg.dir ?? this.lineById.get(p.line)?.direction) === p.dir)[0] ?? rails[0])?.id
-        if (trackId !== undefined) {
-          const key = trainKey(p.line, trackId)
+        const track = rails.find((t) => t.id === from)
+          ?? rails.filter((t) => (t.cfg.dir ?? this.lineById.get(p.line)?.direction) === p.dir)[0]
+          ?? rails[0]
+        if (track !== undefined) {
+          const key = trainKey(p.line, track.id)
           const tarr = this.doorsByTrack.get(key) ?? []
           for (const d of p.doors) tarr.push(d)
           this.doorsByTrack.set(key, tarr)
+          if (p.doors.length > 0) {
+            let group = trackEdgeDoors.get(key)
+            if (!group) {
+              group = { track, entries: [] }
+              trackEdgeDoors.set(key, group)
+            }
+            group.entries.push({ side: p.side, doors: p.doors })
+          }
         }
+      }
+      // Apply per-platform alighting/boarding side policy only when both sides
+      // have open doors; single-sided platforms always allow both on their sole side.
+      for (const { track, entries } of trackEdgeDoors.values()) {
+        if (track.cfg.tunnel || track.cfg.bridge) continue
+        const hasLeft = entries.some((e) => e.side === 'left')
+        const hasRight = entries.some((e) => e.side === 'right')
+        if (!hasLeft || !hasRight) continue
+        const alightSide = platformAlightSide(track)
+        const boardSide = platformBoardSide(track)
+        for (const entry of entries) {
+          const canAlight = platformSideAllowed(alightSide, entry.side, true) ? 1 : 0
+          const canBoard = platformSideAllowed(boardSide, entry.side, true) ? 1 : 0
+          for (const d of entry.doors) {
+            this.doorAlightAllowed[d] = canAlight
+            this.doorBoardAllowed[d] = canBoard
+          }
+        }
+      }
+      for (const [lineId, allDoors] of this.doorsByLine) {
+        const boardable = allDoors.filter((d) => this.doorBoardAllowed[d] !== 0)
+        if (boardable.length > 0) this.boardDoorsByLine.set(lineId, boardable)
       }
     } else {
       this.nodePop.fill(0)
@@ -630,8 +670,12 @@ export class World {
     for (const train of this.trains) {
       const key = trainKey(train.line, train.track)
       const doors = this.doorsByTrack.get(key) ?? this.doorsByLine.get(train.line) ?? []
-      const same = doors.length === train.doors.length && doors.every((d, i) => d === train.doors[i])
+      const flowKey = this.doorFlowSignature(doors)
+      const same = doors.length === train.doors.length
+        && doors.every((d, i) => d === train.doors[i])
+        && train.doorFlowKey === flowKey
       train.doors = doors
+      train.doorFlowKey = flowKey
       if (same) continue
       for (const a of this.pool.live) {
         if (a.train === train.id) this.pool.kill(a)
@@ -680,7 +724,7 @@ export class World {
         let legValid = newGoal >= 0 && leg !== undefined
         if (legValid && leg.kind === 'line') {
           const doorSrv = this.graph.servers.findIndex((s) => s.kind === 'door' && s.node === newGoal)
-          if (doorSrv >= 0) a.door = doorSrv
+          if (doorSrv >= 0 && this.doorBoardAllowed[doorSrv] !== 0) a.door = doorSrv
           else legValid = false
         }
         if (legValid && remapped.length > 0) {
@@ -1231,6 +1275,15 @@ export class World {
     }
   }
 
+  private doorFlowSignature(doors: readonly number[]): string {
+    let sig = ''
+    for (let i = 0; i < doors.length; i++) {
+      const d = doors[i]
+      sig += String((this.doorAlightAllowed[d] ? 1 : 0) | (this.doorBoardAllowed[d] ? 2 : 0))
+    }
+    return sig
+  }
+
   /** Dispatch one service unless its consist is already running. */
   private maybeDispatch(line: LineDef, trackId: string, period: 'peak' | 'offpeak' | 'late', key: string, doors: number[], dir: string): boolean {
     const active = this.trains.find((t) => t.line === line.id && t.track === trackId)
@@ -1257,6 +1310,7 @@ export class World {
         boardings: [],
         alightLeft: 0,
         alightT: 0,
+        doorFlowKey: this.doorFlowSignature(doors),
       }
       // Cabin passengers are created at berth, before opening (§1.13, §5.9).
       this.trains.push(train)
@@ -1328,11 +1382,16 @@ export class World {
       train.boardings.push(0)
     }
     const line = this.lineById.get(train.line)
-    train.alightLeft = line && n > 0 ? Math.max(0, line.alightPerTrain) : 0
+    let hasAlightDoor = false
+    for (let d = 0; d < n; d++) {
+      if (this.doorAlightAllowed[train.doors[d]] !== 0) { hasAlightDoor = true; break }
+    }
+    train.alightLeft = line && hasAlightDoor ? Math.max(0, line.alightPerTrain) : 0
     // One row at a time *across* the consist, so a wave smaller than the cabin
     // spreads over every doorway rather than packing the first car solid.
     for (let row = 0; row < CABIN_MAX_ROWS && train.alightLeft > 0; row++) {
       for (let d = 0; d < n && train.alightLeft > 0; d++) {
+        if (this.doorAlightAllowed[train.doors[d]] === 0) continue
         let seated = 0
         for (const file of [-1, 1]) {
           if (train.alightLeft <= 0) break
@@ -1435,21 +1494,26 @@ export class World {
       }
     }
     for (let d = 0; d < n; d++) {
-      const s = this.graph.servers[train.doors[d]]
+      const doorServerId = train.doors[d]
+      const s = this.graph.servers[doorServerId]
       if (!s) continue
+      const canAlight = this.doorAlightAllowed[doorServerId] !== 0
+      const canBoard = this.doorBoardAllowed[doorServerId] !== 0
       const queue = train.cabins[d]
       if (streaming) {
         // Refill first: a wave the cabin could not hold is seated as room appears.
-        while (train.alightLeft > 0 && train.cabinRows[d] < CABIN_MAX_ROWS) {
-          const row = train.cabinRows[d]
-          if (!this.seatAlighter(train, d, -1, row)) {
-            train.alightLeft = 0
-            break
+        if (canAlight) {
+          while (train.alightLeft > 0 && train.cabinRows[d] < CABIN_MAX_ROWS) {
+            const row = train.cabinRows[d]
+            if (!this.seatAlighter(train, d, -1, row)) {
+              train.alightLeft = 0
+              break
+            }
+            train.alightLeft--
+            // An odd wave leaves one seat in its last row empty.
+            if (train.alightLeft > 0 && this.seatAlighter(train, d, 1, row)) train.alightLeft--
+            train.cabinRows[d] = row + 1
           }
-          train.alightLeft--
-          // An odd wave leaves one seat in its last row empty.
-          if (train.alightLeft > 0 && this.seatAlighter(train, d, 1, row)) train.alightLeft--
-          train.cabinRows[d] = row + 1
         }
         // Then let the front row out, at the doorway's own cadence.
         train.doorT[d] -= SIM_DT
@@ -1480,8 +1544,8 @@ export class World {
           }
         }
       }
-      // A clear doorway boards. Anyone still stepping out is still in it.
-      if (s.rate <= 0 && train.cabinRows[d] === 0 && train.inFlight[d] === 0) {
+      // A clear doorway boards (only on sides permitted to board). Anyone still stepping out is still in it.
+      if (canBoard && s.rate <= 0 && train.cabinRows[d] === 0 && train.inFlight[d] === 0) {
         s.rate = DOOR_RATE
       }
     }
@@ -3587,7 +3651,7 @@ export class World {
     let choices = this.screeningRoutes.get(key)
     if (!choices) {
       choices = []
-      const doors = a.trip.dest.startsWith('line:') ? this.doorsByLine.get(a.trip.dest.slice(5)) ?? [] : []
+      const doors = a.trip.dest.startsWith('line:') ? this.boardDoorsByLine.get(a.trip.dest.slice(5)) ?? [] : []
       const exitGoal = g.exits.find(exit => 'exit:' + exit.id === a.trip.dest)
       const goals = doors.length ? doors.map(id => g.servers[id].node) : exitGoal ? [exitGoal.node] : g.exits.map(exit => exit.node)
       if (from >= 0) for (const [node, [fx, fy]] of g.screeningDirections) {
@@ -3790,7 +3854,7 @@ export class World {
       leg.node = s ? s.node : -1
     } else {
       const lineId = leg.ref.startsWith('line:') ? leg.ref.slice(5) : ''
-      const doors = this.doorsByLine.get(lineId) ?? []
+      const doors = this.boardDoorsByLine.get(lineId) ?? []
       if (doors.length === 0) {
         leg.kind = 'exit'
         leg.ref = 'exit:' + this.pickExitId()

@@ -792,6 +792,14 @@ export const messages = {
   "track_bed_value": { "zh": "道床：{0}", "en": "Bed: {0}" },
   "track_bed_concrete": { "zh": "无砟", "en": "Concrete" },
   "track_bed_ballast": { "zh": "有砟", "en": "Gravel" },
+  "platform_alight_value": { "zh": "下车：{0}", "en": "Alight: {0}" },
+  "platform_board_value": { "zh": "上车：{0}", "en": "Board: {0}" },
+  "platform_side_both": { "zh": "双侧", "en": "Both" },
+  "platform_side_left": { "zh": "左侧", "en": "Left" },
+  "platform_side_right": { "zh": "右侧", "en": "Right" },
+  "platform_flow_both": { "zh": "两侧上下", "en": "Both sides" },
+  "platform_flow_left_board": { "zh": "左上右下", "en": "Board L · Alight R" },
+  "platform_flow_left_alight": { "zh": "左下右上", "en": "Alight L · Board R" },
   "third_rail": {
     "zh": "第三轨",
     "en": "Third rail"

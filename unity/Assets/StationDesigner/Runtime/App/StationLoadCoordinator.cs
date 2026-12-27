@@ -1632,6 +1632,8 @@ namespace Metro.App {
                 ExitInRate = module.Type == "exit" ? cfg.Number("inRate", 900) : 0,
                 Dir = cfg.Text("dir"),
                 Side = cfg.Text("side"),
+                AlightSide = module.Type == "track" ? cfg.Text("alightSide") : "",
+                BoardSide = module.Type == "track" ? cfg.Text("boardSide") : "",
                 Psd = module.Type == "platform-edge" ? cfg.Text("psd") : "",
                 Variant = cfg.Text("variant"),
                 RailId = cfg.Text("from"),

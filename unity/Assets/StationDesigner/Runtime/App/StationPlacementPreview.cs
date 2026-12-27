@@ -2439,7 +2439,7 @@ namespace Metro.App {
             var world = CurrentWorld();
             if (world == null || module == null) return;
             if (TrySelectionBounds(world, module, out var bounds)) BuildLineBox(bounds, SelectionMaterial(), selectedOwned);
-            BuildDirectionArrowOverlay(module, selectedOwned);
+            BuildDirectionArrowOverlay(module, selectedOwned, selected: true);
             BuildSurfaceOverlay(module.Id, selectedOwned, FillMaterial(false));
             if (hoveredId == selectedId) ClearLayer(hoverOwned);
         }
@@ -2453,7 +2453,7 @@ namespace Metro.App {
             ClearHover();
             hoveredId = id;
             if (id.Length > 0 && id != selectedId && id != carriedId) {
-                BuildDirectionArrowOverlay(module, hoverOwned);
+                BuildDirectionArrowOverlay(module, hoverOwned, selected: false);
                 BuildSurfaceOverlay(id, hoverOwned, FillMaterial(true));
             }
         }
@@ -2496,7 +2496,7 @@ namespace Metro.App {
             RefreshSurfaceLinks();
         }
 
-        void BuildDirectionArrowOverlay(StationModuleRecord module, List<GameObject> into) {
+        void BuildDirectionArrowOverlay(StationModuleRecord module, List<GameObject> into, bool selected) {
             if (module == null || into == null) return;
             if (string.Equals(module.Type, "track", StringComparison.Ordinal)) {
                 int width = Math.Max(1, module.Width);
@@ -2520,7 +2520,7 @@ namespace Metro.App {
                         into.Add(go);
                     }
                 }
-                if (index != null && !module.Config.Bool("tunnel") && !module.Config.Bool("bridge")) {
+                if (selected && index != null && !module.Config.Bool("tunnel") && !module.Config.Bool("bridge")) {
                     string lineId = module.Config.Text("line");
                     string linePsd = null;
                     if (index.Document != null && index.Document.Lines != null) {

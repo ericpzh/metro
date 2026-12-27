@@ -93,6 +93,8 @@ export interface ToolAdapterState {
   railRot: number
   railCatenaryStyle: Setting
   trackBed?: Setting
+  railAlightSide?: Setting
+  railBoardSide?: Setting
   tunnelLength: Setting
   tunnelLining: Setting
   paintMode: Setting
@@ -173,6 +175,8 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     railDir: state.railDir,
     railCatenaryStyle: state.railCatenaryStyle,
     trackBed: state.trackBed ?? 'concrete',
+    railAlightSide: state.railAlightSide ?? 'both',
+    railBoardSide: state.railBoardSide ?? 'both',
     tunnelLength: state.tunnelLength,
     tunnelLining: state.tunnelLining,
     paintMode: state.paintMode,

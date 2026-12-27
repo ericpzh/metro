@@ -1369,6 +1369,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     commitRailCatenaryStyle: (trackId, catenaryStyle) => sendRevisionedEdit('edit.rail.catenary', { trackId, catenaryStyle }),
     commitBridgeStopper: (trackId, stopper) => sendRevisionedEdit('edit.rail.stopper', { trackId, stopper }),
     commitRailTrackBed: (trackId, trackBed) => sendRevisionedEdit('edit.rail.trackBed', { trackId, trackBed }),
+    commitPlatformDoorSides: (trackId, alightSide, boardSide) => sendRevisionedEdit('edit.rail.doorSides', { trackId, alightSide, boardSide }),
     startMove: moduleId => {
       stationBridge.send('edit.move.start', { moduleId })
       return true

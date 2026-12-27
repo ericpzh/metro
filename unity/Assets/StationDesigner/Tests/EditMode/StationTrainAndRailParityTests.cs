@@ -1448,6 +1448,144 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void PlatformDoorSidesControlAlightingAndBoardingWhenBothSidesOpen() {
+            // Build a dual-sided (Spanish-solution) platform with walkable floor on both j = -1 (right) and j = 3 (left).
+            var cells = new JArray();
+            for (int x = -3; x <= 47; x++) {
+                for (int y = -3; y <= 5; y++) {
+                    cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 0, ["fill"] = "solid", ["zone"] = "platform" });
+                }
+            }
+            var lines = new JArray {
+                new JObject {
+                    ["id"] = "1", ["name"] = "1号线", ["colour"] = "#f2c94c",
+                    ["stock"] = "B", ["cars"] = 2, ["power"] = "third-rail", ["psd"] = "full",
+                    ["headwayProfile"] = new JObject { ["peak"] = 120, ["offpeak"] = 180, ["late"] = 300 },
+                    ["alightPerTrain"] = 24, ["terminus"] = "through", ["direction"] = "up", ["travelSign"] = 1,
+                },
+            };
+            var modules = new JArray {
+                new JObject { ["id"] = "exit-1", ["type"] = "exit", ["x"] = -2, ["y"] = 4, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["name"] = "A口", ["style"] = "virtual", ["inRate"] = 3600 } },
+                new JObject { ["id"] = "exit-2", ["type"] = "exit", ["x"] = -2, ["y"] = -2, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["name"] = "B口", ["style"] = "virtual", ["inRate"] = 3600 } },
+                new JObject { ["id"] = "plat", ["type"] = "track", ["x"] = 0, ["y"] = 0, ["z"] = 0, ["w"] = 44, ["d"] = 3, ["rot"] = 0, ["cfg"] = new JObject { ["line"] = "1", ["power"] = "third-rail", ["dir"] = "up" } },
+                new JObject { ["id"] = "edge-plat-right", ["type"] = "platform-edge", ["x"] = 0, ["y"] = -1, ["z"] = 0, ["w"] = 44, ["rot"] = 0, ["cfg"] = new JObject { ["name"] = "站台门", ["line"] = "1", ["dir"] = "up", ["side"] = "right", ["psd"] = "full", ["from"] = "plat" } },
+                new JObject { ["id"] = "edge-plat-left", ["type"] = "platform-edge", ["x"] = 0, ["y"] = 3, ["z"] = 0, ["w"] = 44, ["rot"] = 0, ["cfg"] = new JObject { ["name"] = "站台门", ["line"] = "1", ["dir"] = "up", ["side"] = "left", ["psd"] = "full", ["from"] = "plat" } },
+            };
+            var initial = ReadSave("dual-doors", cells, modules, lines);
+
+            // Host edit validation + commit: reject bad payloads, set alight=left & board=right, omit defaults on reset.
+            Assert.IsNull(StationHostEdits.PlanPlatformDoorSides(initial.Index, "plat", "invalid", "both", out string errCode));
+            Assert.AreEqual("bad-payload", errCode);
+            var patch = StationHostEdits.PlanPlatformDoorSides(initial.Index, "plat", "left", "right", out errCode);
+            Assert.IsNotNull(patch, errCode);
+            Assert.IsTrue(patch.HasWork);
+            var configured = StationLocalEdit.TryApplyCells(initial, patch, "door-sides", out errCode);
+            Assert.IsNotNull(configured, errCode);
+            Assert.IsTrue(configured.Index.TryGetModule("plat", out var platRec));
+            Assert.AreEqual("left", platRec.Config.Text("alightSide"));
+            Assert.AreEqual("right", platRec.Config.Text("boardSide"));
+
+            // Project to simulation document and verify StationServiceDoors permissions.
+            var simDoc = StationSessionProjection.Document(configured.Document, configured.Index);
+            var walkGraph = StationWalkGraphBuilder.Build(simDoc);
+            var slots = StationServiceDoors.ForService(simDoc, walkGraph, "1", "plat", out _);
+            Assert.Greater(slots.Count, 0);
+            int leftAlight = 0, leftBoard = 0, rightAlight = 0, rightBoard = 0;
+            for (int i = 0; i < slots.Count; i++) {
+                if (slots[i].Side == "left") {
+                    if (slots[i].CanAlight) leftAlight++;
+                    if (slots[i].CanBoard) leftBoard++;
+                } else if (slots[i].Side == "right") {
+                    if (slots[i].CanAlight) rightAlight++;
+                    if (slots[i].CanBoard) rightBoard++;
+                }
+            }
+            Assert.Greater(leftAlight, 0, "left side allows alighting");
+            Assert.AreEqual(0, leftBoard, "left side disallows boarding");
+            Assert.AreEqual(0, rightAlight, "right side disallows alighting");
+            Assert.Greater(rightBoard, 0, "right side allows boarding");
+
+            // Step full simulation and verify alighters only step out on left doors and boarders only open on right doors.
+            var session = new StationSimulationSession(new StationSessionSetup {
+                Document = simDoc,
+                Day = StationDayData.Default,
+                Seed = 42,
+                StartSimTime = StationClock.ReferenceBootSeconds,
+                StartPlaying = true,
+                Services = new StationServiceOptions { Spawn = true },
+            });
+            bool reachedDwell = false;
+            for (int tick = 0; tick < 20; tick++) {
+                session.Advance(1.0);
+                var snap = session.Snapshot();
+                if (snap.Trains != null && snap.Trains.Length > 0 && snap.Trains[0].Phase == TrainPhase.Dwell) {
+                    reachedDwell = true;
+                    break;
+                }
+            }
+            Assert.IsTrue(reachedDwell, "consist reached dwell");
+            Assert.IsTrue(session.Services.TryDoorStates("1", "plat", out var doorStates), "service exposes door states");
+            for (int i = 0; i < doorStates.Length; i++) {
+                var door = doorStates[i];
+                if (door.PlatformId == "edge-plat-left") {
+                    Assert.IsFalse(door.Released, "alight-only left door must never release for boarding");
+                } else if (door.PlatformId == "edge-plat-right") {
+                    Assert.AreEqual(0, door.CabinRows, "board-only right door must never seat alighters");
+                    Assert.IsTrue(door.Released, "board-only right door releases immediately for boarding");
+                }
+            }
+
+            // Deleting the left PSD on a PSD-equipped line makes the platform single-sided -> sole right side allows both.
+            var oneSideDoc = StationSessionProjection.Document(configured.Document, configured.Index);
+            for (int i = 0; i < oneSideDoc.Modules.Count; i++) {
+                var m = oneSideDoc.Modules[i];
+                if (m.Id == "edge-plat-left") { m.Psd = "none"; oneSideDoc.Modules[i] = m; }
+            }
+            var singleSlots = StationServiceDoors.ForService(oneSideDoc, walkGraph, "1", "plat", out _);
+            Assert.Greater(singleSlots.Count, 0);
+            for (int i = 0; i < singleSlots.Count; i++) {
+                Assert.AreEqual("right", singleSlots[i].Side);
+                Assert.IsTrue(singleSlots[i].CanAlight, "single remaining side falls back to allowing alighting");
+                Assert.IsTrue(singleSlots[i].CanBoard, "single remaining side falls back to allowing boarding");
+            }
+
+            // Resetting back to both omits alightSide and boardSide keys cleanly.
+            var resetPatch = StationHostEdits.PlanPlatformDoorSides(configured.Index, "plat", "both", "both", out errCode);
+            Assert.IsNotNull(resetPatch, errCode);
+            var reset = StationLocalEdit.TryApplyCells(configured, resetPatch, "door-sides-reset", out errCode);
+            Assert.IsNotNull(reset, errCode);
+            Assert.IsTrue(reset.Index.TryGetModule("plat", out var resetRec));
+            Assert.IsFalse(resetRec.Config.Has("alightSide"));
+            Assert.IsFalse(resetRec.Config.Has("boardSide"));
+
+            // 3D flow arrow overlay mesh builds cleanly for both alight and board meshes (and preview outsideEdge mode).
+            var alightMesh = StationPlacementPreview.BuildPlatformDoorFlowArrowMesh(44, 3, "left", "right", true);
+            var boardMesh = StationPlacementPreview.BuildPlatformDoorFlowArrowMesh(44, 3, "left", "right", false);
+            var previewMesh = StationPlacementPreview.BuildPlatformDoorFlowArrowMesh(44, 3, "right", "left", true, 1.032f, outsideEdge: true);
+            try {
+                Assert.IsNotNull(alightMesh);
+                Assert.IsNotNull(boardMesh);
+                Assert.IsNotNull(previewMesh);
+                Assert.Greater(alightMesh.vertexCount, 0);
+                Assert.Greater(boardMesh.vertexCount, 0);
+                Assert.Greater(previewMesh.vertexCount, 0);
+                Assert.Greater(alightMesh.normals[0].y, 0.9f, "alight arrow faces upward");
+                Assert.Greater(boardMesh.normals[0].y, 0.9f, "board arrow faces upward");
+                Assert.Greater(previewMesh.normals[0].y, 0.9f, "preview flow arrow faces upward");
+            } finally {
+                if (alightMesh != null) UnityEngine.Object.DestroyImmediate(alightMesh);
+                if (boardMesh != null) UnityEngine.Object.DestroyImmediate(boardMesh);
+                if (previewMesh != null) UnityEngine.Object.DestroyImmediate(previewMesh);
+            }
+
+            // Platform placed on untouched 0 m virtual ground plane derives PSDs on both sides.
+            var bareGround = ReadSave("ground-psd", new JArray(), new JArray(), lines);
+            var groundPlan = StationRailPlanner.Plan(bareGround.Index, "1", "up", 0, 22, 1, 0);
+            Assert.IsTrue(groundPlan.Ok, groundPlan.Reason);
+            Assert.AreEqual(2, groundPlan.PreviewDerivedEdges.Count, "untouched 0 m ground plane derives both left and right PSDs");
+        }
+
+        [Test]
         public void RailPlannerResizeCollisionRefusalDeepBedAndQuarterTurns() {
             var slab = new JArray();
             for (int x = 0; x < 70; x++) {

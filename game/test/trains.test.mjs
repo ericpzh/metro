@@ -147,8 +147,8 @@ test('a berth with no screen doors never opens a door bank', () => {
   // The bed covers the whole floor, so no platform edge is derived: the consist
   // still runs, but there is nothing to meet and both banks stay shut.
   const cells = []
-  for (let x = 0; x < 40; x++) for (let y = 0; y < 3; y++) cells.push({ x, y, z: 0, fill: 'solid' })
-  const s1 = placeRail(station(cells), { x0: 0, y0: 0, x1: 39, y1: 2, z: 0 }, { lineId: '1', dir: 'up', power: 'third-rail' })
+  for (let x = 0; x < 40; x++) for (let y = 0; y < 3; y++) cells.push({ x, y, z: -5, fill: 'solid' })
+  const s1 = placeRail(station(cells), { x0: 0, y0: 0, x1: 39, y1: 2, z: -5 }, { lineId: '1', dir: 'up', power: 'third-rail' })
   assert.equal(s1.modules.filter((m) => m.type === 'platform-edge').length, 0, 'nothing beside the bed')
   const w = new World(s1, 99)
   w.tickOnce()
@@ -173,10 +173,10 @@ test('every screen door stands on a car door, and no car door is left without on
   // opening that lines up with the car door, never a bay away.
   const cells = []
   for (let x = 0; x < 120; x++) {
-    cells.push({ x, y: 0, z: 0, fill: 'solid', finish: { top: 'floor.granite' } })
-    cells.push({ x, y: 1, z: 0, fill: 'solid' })
+    cells.push({ x, y: 0, z: -5, fill: 'solid', finish: { top: 'floor.granite' } })
+    cells.push({ x, y: 1, z: -5, fill: 'solid' })
   }
-  const s1 = placeTrack(station(cells), { lineId: '1', dir: 'up', power: 'third-rail', rot: 0, x: 0, y: 1, z: 0, w: 120, d: 1 })
+  const s1 = placeTrack(station(cells), { lineId: '1', dir: 'up', power: 'third-rail', rot: 0, x: 0, y: 1, z: -5, w: 120, d: 1 })
   assert.equal(s1.modules.filter((m) => m.type === 'platform-edge').length, 1, 'one screen run, on the platform side')
   const w = new World(s1, 99)
   // The consist comes to a stand at the mark: now its pose x is the rail centre,
@@ -202,10 +202,10 @@ test('one line with two directions runs one train per track', () => {
   // Two parallel rails on one line: the 上行 bed at y = 0 serves the y = 1
   // platform, the 下行 bed at y = 4 serves y = 3 — one screen run each.
   const cells = []
-  for (let x = 0; x < 30; x++) for (let y = 0; y < 5; y++) cells.push({ x, y, z: 0, fill: 'solid' })
+  for (let x = 0; x < 30; x++) for (let y = 0; y < 5; y++) cells.push({ x, y, z: -5, fill: 'solid' })
   let s = station(cells)
-  s = placeTrack(s, { lineId: '1', dir: 'up', power: 'third-rail', rot: 0, x: 0, y: 0, z: 0, w: 24, d: 1 })
-  s = placeTrack(s, { lineId: '1', dir: 'down', power: 'third-rail', rot: 0, x: 0, y: 4, z: 0, w: 24, d: 1 })
+  s = placeTrack(s, { lineId: '1', dir: 'up', power: 'third-rail', rot: 0, x: 0, y: 0, z: -5, w: 24, d: 1 })
+  s = placeTrack(s, { lineId: '1', dir: 'down', power: 'third-rail', rot: 0, x: 0, y: 4, z: -5, w: 24, d: 1 })
   assert.equal(s.modules.filter((m) => m.type === 'platform-edge').length, 2, 'one screen run per rail')
   const w = new World(s, 99)
   for (let i = 0; i < 20; i++) w.tickOnce()

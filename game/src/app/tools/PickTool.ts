@@ -46,7 +46,7 @@ import { stairLengthOf } from '../../sim/stairs.ts'
 
 import { cellKey, faceFinish, facePresent, SUSPENDED_CEILING } from '../../build/model.ts'
 import { railModuleAt } from '../../build/rail.ts'
-import { bridgeStopperEnd, supportedTrackRunLength, trackBedStyle, trackCatenaryStyle } from '../../sim/track.ts'
+import { bridgeStopperEnd, platformAlightSide, platformBoardSide, supportedTrackRunLength, trackBedStyle, trackCatenaryStyle } from '../../sim/track.ts'
 import { glassSpec } from '../../sim/glassPanels.ts'
 import { tunnelLining } from '../../sim/tunnel.ts'
 import { finishLabel } from '../../sim/finishes.ts'
@@ -278,6 +278,8 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
     else {
       const rawDir = mod.cfg.dir ?? st.station.lines.find(line => line.id === mod.cfg.line)?.direction
       st.setRailDir(rawDir === 'down' || rawDir === 'terminal' ? rawDir : 'up')
+      st.setRailAlightSide(platformAlightSide(mod))
+      st.setRailBoardSide(platformBoardSide(mod))
     }
     st.setTool(mod.cfg.tunnel ? 'tunnel' : 'rail')
     if (shouldSelect) st.select({ kind: 'module', key: mod.id, label })

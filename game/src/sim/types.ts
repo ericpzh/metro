@@ -635,6 +635,8 @@ export type BridgeRailing = 'railing' | 'sound-barrier-half' | 'sound-barrier' |
 export type TrackCatenaryStyle = 'canopy' | 'gantry' | 'none'
 export type BridgeStopper = 'none' | 'start' | 'end'
 export type TrackBed = 'concrete' | 'ballast'
+/** Which side of a dual-platform track passengers alight from or board onto (when both sides are open). */
+export type PlatformDoorSide = 'both' | 'left' | 'right'
 export type TunnelLining = 'round' | 'blocks' | 'none'
 export type TunnelFixture = 'wall-light' | 'cable-rack' | 'junction-box' | 'floor-conduit'
 export type TactileColour = 'default' | 'yellow' | 'grey'
@@ -974,7 +976,7 @@ type ModuleRaw =
       /** Bed depth in cells across the run (+y). Defaults to 1. */
       d?: number
       /** A pure tunnel run: an extension of a line's track, never platform doors. */
-        cfg: { line: string; power: 'third-rail' | 'catenary'; dir?: RailDirection; tunnel?: boolean; tunnelLining?: TunnelLining; tunnelFinish?: FinishId; bridge?: boolean; trackBed?: TrackBed; catenaryStyle?: TrackCatenaryStyle; bridgeRailing?: BridgeRailing; bridgeStopper?: BridgeStopper; bridgeFinish?: FinishId; surfaceFinishes?: Partial<Record<Face, FinishId>>; removedBridgePillars?: string[]; removedPsdSides?: Array<'left' | 'right'> }
+        cfg: { line: string; power: 'third-rail' | 'catenary'; dir?: RailDirection; tunnel?: boolean; tunnelLining?: TunnelLining; tunnelFinish?: FinishId; bridge?: boolean; trackBed?: TrackBed; catenaryStyle?: TrackCatenaryStyle; bridgeRailing?: BridgeRailing; bridgeStopper?: BridgeStopper; bridgeFinish?: FinishId; surfaceFinishes?: Partial<Record<Face, FinishId>>; removedBridgePillars?: string[]; removedPsdSides?: Array<'left' | 'right'>; alightSide?: PlatformDoorSide; boardSide?: PlatformDoorSide }
     })
 
 type WithModuleAlign<M> = M extends { cfg: infer C } ? Omit<M, 'cfg'> & { cfg: C & { align?: ModuleAlign; spanAlign?: ModuleSpanAlign } } : M
