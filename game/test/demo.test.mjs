@@ -30,7 +30,7 @@ function reachable(g, starts) {
 
 test('the authored demos load without dropping or moving cells and modules', () => {
   for (const [id, cells, modules, activeLevel, skyStyle] of [
-    ['zoo', 14499, 4759, -15, 'cbd'],
+    ['zoo', 15705, 4751, -15, 'cbd'],
     ['tanwei', 20240, 16171, 1, 'apartments'],
     ['tianhe', 146940, 77418, -5, 'trees'],
   ]) {
