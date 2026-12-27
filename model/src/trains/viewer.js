@@ -5,12 +5,41 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { drawCityTrainAtlas } from '../../../game/src/render/cityBranding.ts';
 import { drawNanjingLogo } from '../../../game/src/render/nanjingBranding.ts';
 import { drawChongqingTrainBadge } from '../../../game/src/render/chongqingBranding.ts';
+import {
+  drawTrainGangwayScreen,
+  drawTrainNetworkMap,
+  drawTrainRouteScreen,
+  drawTrainTvScreen,
+  TRAIN_GANGWAY_SCREEN_H,
+  TRAIN_GANGWAY_SCREEN_W,
+  TRAIN_MAP_SCREEN_H,
+  TRAIN_MAP_SCREEN_W,
+  TRAIN_ROUTE_SCREEN_H,
+  TRAIN_ROUTE_SCREEN_W,
+  TRAIN_TV_SCREEN_H,
+  TRAIN_TV_SCREEN_W,
+} from '../../../game/src/render/trainScreenArt.ts';
+import { cityLineMapSlug } from '../../../game/src/render/lineMapCity.ts';
 import { createTrackAndPlatformGuides } from './track.js';
 import { evaluateDoorWarningLights } from './sound-events.js';
 
+const LINEMAP_URLS = import.meta.glob('../../../game/src/assets/linemaps/*.{jpg,png}', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+
+function resolveCityLineMapUrl(city) {
+  const slug = cityLineMapSlug(city);
+  for (const [path, url] of Object.entries(LINEMAP_URLS)) {
+    if ((path.split('/').pop() || '').replace(/\.(?:jpg|png)$/i, '') === slug) return url;
+  }
+  return null;
+}
+
 const CAR_GAP = 0.25;
 const CAB_ACCENT_WHITE_MIX = 0.514;
-const DISPLAY_MATERIALS = new Set(['cabinRouteArtwork', 'cabinTvArtwork', 'driverCabDisplay']);
+const DISPLAY_MATERIALS = new Set(['cabinRouteArtwork', 'cabinTvArtwork', 'cabinGangwayArtwork', 'cabinNetworkMap', 'driverCabDisplay']);
 const WARN_AMBER_OFF = new THREE.Color(0x5c4310);
 const WARN_AMBER_ON = new THREE.Color(0xffcb2b);
 const WARN_AMBER_EMISSIVE = new THREE.Color(0xffb000);
@@ -55,6 +84,7 @@ export class TrainViewport {
     container.appendChild(this.renderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE;
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.maxDistance = 180;
@@ -114,6 +144,8 @@ export class TrainViewport {
     this._moveDelta = new THREE.Vector3();
     this._cityTextures = this._createCityMarkTextures();
     this._cityKey = '';
+    this._lineMapImages = new Map();
+    this._lineMapLoading = new Set();
 
     this._ro = new ResizeObserver(() => this.resize());
     this._ro.observe(container);
@@ -160,20 +192,25 @@ export class TrainViewport {
   }
 
   _createCityMarkTextures() {
-    const makeTex = (w, h) => {
+    const makeTex = (w, h, flipY = true) => {
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
       const tex = new THREE.CanvasTexture(canvas);
-      tex.flipY = true;
+      tex.flipY = flipY;
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
       return { canvas, ctx: canvas.getContext('2d'), tex };
     };
     return {
-      trainMark: makeTex(384, 150),
-      nanjingTrainMark: makeTex(256, 256),
-      chongqingTrainMark: makeTex(256, 256),
+      trainMark: makeTex(384, 150, true),
+      nanjingTrainMark: makeTex(256, 256, true),
+      chongqingTrainMark: makeTex(256, 256, true),
+      // Blender cabin screens have upright v=1-top UVs which glTF exports with v_gltf=0 at top.
+      cabinRouteArtwork: makeTex(TRAIN_ROUTE_SCREEN_W, TRAIN_ROUTE_SCREEN_H, false),
+      cabinTvArtwork: makeTex(TRAIN_TV_SCREEN_W, TRAIN_TV_SCREEN_H, false),
+      cabinGangwayArtwork: makeTex(TRAIN_GANGWAY_SCREEN_W, TRAIN_GANGWAY_SCREEN_H, false),
+      cabinNetworkMap: makeTex(TRAIN_MAP_SCREEN_W, TRAIN_MAP_SCREEN_H, false),
     };
   }
 
@@ -186,6 +223,10 @@ export class TrainViewport {
       this._cityTextures.trainMark.tex,
       this._cityTextures.nanjingTrainMark.tex,
       this._cityTextures.chongqingTrainMark.tex,
+      this._cityTextures.cabinRouteArtwork.tex,
+      this._cityTextures.cabinTvArtwork.tex,
+      this._cityTextures.cabinGangwayArtwork.tex,
+      this._cityTextures.cabinNetworkMap.tex,
     ]);
     this.modelRoot.traverse(obj => {
       if (obj.isMesh) {
@@ -335,6 +376,45 @@ export class TrainViewport {
       cm.ctx.clearRect(0, 0, cm.canvas.width, cm.canvas.height);
       if (city === 'chongqing') drawChongqingTrainBadge(cm.ctx, lineId, liveryHex, cm.canvas.width, cm.canvas.height);
       cm.tex.needsUpdate = true;
+
+      const screenOpts = { city, lineId, colour: liveryHex };
+      const rt = this._cityTextures.cabinRouteArtwork;
+      rt.ctx.clearRect(0, 0, rt.canvas.width, rt.canvas.height);
+      drawTrainRouteScreen(rt.ctx, rt.canvas.width, rt.canvas.height, screenOpts);
+      rt.tex.needsUpdate = true;
+
+      const tv = this._cityTextures.cabinTvArtwork;
+      tv.ctx.clearRect(0, 0, tv.canvas.width, tv.canvas.height);
+      drawTrainTvScreen(tv.ctx, tv.canvas.width, tv.canvas.height, screenOpts);
+      tv.tex.needsUpdate = true;
+
+      const gw = this._cityTextures.cabinGangwayArtwork;
+      gw.ctx.clearRect(0, 0, gw.canvas.width, gw.canvas.height);
+      drawTrainGangwayScreen(gw.ctx, gw.canvas.width, gw.canvas.height, screenOpts);
+      gw.tex.needsUpdate = true;
+
+      const repaintMap = (img) => {
+        const nm = this._cityTextures.cabinNetworkMap;
+        nm.ctx.clearRect(0, 0, nm.canvas.width, nm.canvas.height);
+        drawTrainNetworkMap(nm.ctx, nm.canvas.width, nm.canvas.height, { ...screenOpts, lineMapImage: img || null });
+        nm.tex.needsUpdate = true;
+      };
+      const cachedMapImg = this._lineMapImages.get(city) || null;
+      repaintMap(cachedMapImg);
+      if (!cachedMapImg && !this._lineMapLoading.has(city)) {
+        const mapUrl = resolveCityLineMapUrl(city);
+        if (mapUrl) {
+          this._lineMapLoading.add(city);
+          const img = new Image();
+          img.onload = () => {
+            this._lineMapLoading.delete(city);
+            this._lineMapImages.set(city, img);
+            if (this._cityKey.startsWith(`${city}|`)) repaintMap(img);
+          };
+          img.onerror = () => { this._lineMapLoading.delete(city); };
+          img.src = mapUrl;
+        }
+      }
     }
 
     this.modelRoot.traverse(o => {
@@ -362,6 +442,14 @@ export class TrainViewport {
         } else if (m.name === 'chongqingTrainMark' && m.map !== this._cityTextures.chongqingTrainMark.tex) {
           m.map = this._cityTextures.chongqingTrainMark.tex;
           m.transparent = true;
+          m.needsUpdate = true;
+        } else if (
+          (m.name === 'cabinRouteArtwork' || m.name === 'cabinTvArtwork' || m.name === 'cabinGangwayArtwork' || m.name === 'cabinNetworkMap')
+          && m.map !== this._cityTextures[m.name].tex
+        ) {
+          const tex = this._cityTextures[m.name].tex;
+          m.map = tex;
+          if (m.emissiveMap !== undefined) m.emissiveMap = tex;
           m.needsUpdate = true;
         }
       }

@@ -160,6 +160,7 @@ renderer.setClearColor('#cadbd8');
 view.prepend(renderer.domElement);
 
 const controls = new OrbitControls(camera, renderer.domElement);
+controls.mouseButtons.MIDDLE = T.MOUSE.ROTATE;
 controls.target.set(0, 0.92, 0);
 controls.minDistance = 0.85;
 controls.maxDistance = 10.0;
