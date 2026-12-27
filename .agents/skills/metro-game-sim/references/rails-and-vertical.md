@@ -12,15 +12,19 @@ encoding (`World.trainRenderState`) and renderer decoding.
 | `A` | 3.0 m | 22.0 m | 5 | 1.4 m | 250 / 310 | `catenary` |
 | `B` | 2.8 m | 19.5 m | 4 | 1.3 m | 200 / 240 | `third-rail` |
 | `C` | 2.6 m | 19.0 m | 4 | 1.2 m | 170 / 200 | `third-rail` |
-| `D` | 3.3 m | 20.1 m | 4 | 1.4 m (`0.8 m` cab-end) | `1758/8` / `2600/8` | `catenary` |
+| `D` | 3.3 m | 20.1 m | 4 (3 passenger on cab cars) | 1.4 m (`0.8 m` cab-end crew) | `1758/8` / `2600/8` | `catenary` |
 | `L` | 2.8 m | 16.8 m | 3 | 1.4 m | 170 / 215 | `third-rail` |
 
-- **Authoritative doorways** — `doorCentres(line)` spaces doors uniformly inside each car
-  (holding `DOOR_END_INSET = 2.8 m` from non-cab car ends, or `cabLength + singleEndDoorWidth/2
-  + 0.3` at D cab ends), rounds symmetrically about the consist centre, and scales by
-  `line.modelScale` (`0.98`). `doorRunOffsets(line, railW)` projects those offsets onto a track
-  run so PSD openings, graph door servers (`sim/station.ts`), and floor boarding marks
-  (`sim/floorDecor.ts`) share one list.
+- **Authoritative doorways** — `doorCentres(line)` spaces all physical car doors uniformly inside
+  each car (holding `DOOR_END_INSET = 2.8 m` from non-cab car ends, or `cabLength +
+  singleEndDoorWidth/2 + 0.3` at D cab ends), rounds symmetrically about the consist centre, and
+  scales by `line.modelScale` (`0.98`). `passengerDoorCentres(line)` (Unity `DoorCentres(...,
+  passengerOnly: true)`) drops Type D's two cab-end `0.8 m` crew entries after spacing so the
+  three double passenger doors per cab car retain their authored pitch while excluding the crew
+  doors from `doorRunOffsets(line, railW)`, PSD openings, `psdEndTrim`, graph door servers
+  (`sim/station.ts`), floor boarding marks (`sim/floorDecor.ts`), `railSummary`, exterior door
+  warning lamps, door audio points, and Walk Mode aisles (`STOCK.D.passengerCabInset = 5.95` in
+  `sim/walkMode.ts` and Unity `StationWalkPhysics.cs`).
 - **Formations and headways (`sim/headway.ts`, `sim/trainSchedule.ts`)** — Formations snap to
   `FORMATION_OPTIONS = [2, 3, 4, 6, 8]` (ties round down). Headways clamp to
   `HEADWAY_MIN_S = 60` .. `HEADWAY_MAX_S = 1200` s across `peak` / `offpeak` / `late`.

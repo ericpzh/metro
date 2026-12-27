@@ -1212,7 +1212,8 @@ namespace Metro.EditModeTests {
                     var marker = leaf.Find("d-door-motion");
                     Assert.IsNotNull(marker, leaf.name);
                     var travel = instance.transform.InverseTransformVector(leaf.TransformVector(marker.localPosition));
-                    var expected = Mathf.Sign(travel.z) == bank ? travel : Vector3.zero;
+                    bool crew = Mathf.Abs(travel.x) > .78f;
+                    var expected = !crew && Mathf.Sign(travel.z) == bank ? travel : Vector3.zero;
                     var actual = instance.transform.InverseTransformPoint(leaf.position) - closed[i];
                     Assert.Less((actual - expected).magnitude, 1e-4f, leaf.name + " follows the authored travel on its own bank");
                 }
@@ -2255,7 +2256,7 @@ namespace Metro.EditModeTests {
                     Assert.GreaterOrEqual(trim, 1, $"{stock}-{cars}c fresh berth trims at least one cab-end cell");
                     double psdHalf = trackW * 0.5 - trim;
 
-                    var centres = StationServiceCadence.DoorCentres(stock, cars, scale);
+                    var centres = StationServiceCadence.DoorCentres(stock, cars, scale, passengerOnly: true);
                     double outerDoor = 0;
                     for (int i = 0; i < centres.Length; i++) outerDoor = Math.Max(outerDoor, Math.Abs(centres[i]));
                     double openLeaf = outerDoor

@@ -1069,12 +1069,15 @@ namespace Metro.EditModeTests {
             }
             Assert.Greater(checkedPrefabs, 50);
 
-            // 5. Stock D variable-width PSD openings (0.8 m narrow cab end door vs 1.4 m standard doors).
+            // 5. Stock D physical door cadence (0.8 m crew end doors + 1.4 m passenger doors)
+            //    vs passenger-only PSD openings (excluding the two cab-end crew doors).
             var dCentres = TrainConsist.DoorCentres("D", 4, 1f);
-            Assert.AreEqual(16, dCentres.Length, "4-car Stock D has 16 doors per side");
-            Assert.AreEqual(0.8f, TrainConsist.DoorWidthAt("D", 4, 1f, dCentres[0]), 1e-4f, "Stock D cab-left end door is 0.8 m");
+            Assert.AreEqual(16, dCentres.Length, "4-car Stock D has 16 physical doors per side");
+            Assert.AreEqual(0.8f, TrainConsist.DoorWidthAt("D", 4, 1f, dCentres[0]), 1e-4f, "Stock D cab-left crew door is 0.8 m");
             Assert.AreEqual(1.4f, TrainConsist.DoorWidthAt("D", 4, 1f, dCentres[1]), 1e-4f, "Stock D interior door is 1.4 m");
-            Assert.AreEqual(0.8f, TrainConsist.DoorWidthAt("D", 4, 1f, dCentres[dCentres.Length - 1]), 1e-4f, "Stock D cab-right end door is 0.8 m");
+            Assert.AreEqual(0.8f, TrainConsist.DoorWidthAt("D", 4, 1f, dCentres[dCentres.Length - 1]), 1e-4f, "Stock D cab-right crew door is 0.8 m");
+            var dPassengerCentres = TrainConsist.DoorCentres("D", 4, 1f, passengerOnly: true);
+            Assert.AreEqual(14, dPassengerCentres.Length, "4-car Stock D exposes 14 passenger doors per side");
 
             var psdReq = new PsdRunRequest {
                 ModuleId = "pe-stock-d", X = 0, Y = 0, Z = -5, Rotation = 0, Width = 84,
@@ -1083,10 +1086,9 @@ namespace Metro.EditModeTests {
                 HasLine = true, Stock = "D", Cars = 4, ModelScale = 1f,
             };
             Assert.IsTrue(OpeningModuleViews.TryPsdRun(psdReq, out var psdLayout, out var psdDiag), psdDiag);
-            Assert.AreEqual(16, psdLayout.Openings.Count);
-            Assert.AreEqual(0.8f, psdLayout.Openings[0].Width, 1e-4f, "Half PSD keeps narrow 0.8 m cab opening");
-            Assert.AreEqual(1.4f, psdLayout.Openings[1].Width, 1e-4f, "Half PSD keeps standard 1.4 m opening");
-            Assert.AreEqual(0.8f, psdLayout.Openings[15].Width, 1e-4f, "Half PSD keeps trailing 0.8 m cab opening");
+            Assert.AreEqual(14, psdLayout.Openings.Count, "Half PSD excludes the two Type D cab crew doors");
+            Assert.AreEqual(1.4f, psdLayout.Openings[0].Width, 1e-4f, "First passenger PSD opening is 1.4 m");
+            Assert.AreEqual(1.4f, psdLayout.Openings[13].Width, 1e-4f, "Last passenger PSD opening is 1.4 m");
 
             // 6. Escalator newel indicator lights present on built escalator view.
             var escParent = Track(new GameObject("EscalatorIndicatorsParent"));

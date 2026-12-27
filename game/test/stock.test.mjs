@@ -3,9 +3,10 @@
 // class (the linear-motor L car) cannot desync the sim from the renderer.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createWalkTrain } from '../src/sim/walkMode.ts'
 import { World } from '../src/sim/world.ts'
 import { scenarioStation } from './support/scenario-station.ts'
-import { STOCK, STOCK_CLASSES, CAB_END_EXTENSION, DOOR_END_INSET, doorCentres, doorWidthAt, trainLength, trainRatedCapacity, lineCapacityPerHour, cabinSlot, CABIN_FLOOR_Z, CABIN_HALF_W, CABIN_MAX_ROWS, CABIN_MAX_TURNS, CABIN_PAIR_HALF, CABIN_ROW_PITCH } from '../src/sim/stock.ts'
+import { STOCK, STOCK_CLASSES, CAB_END_EXTENSION, DOOR_END_INSET, doorCentres, doorRunOffsets, doorWidthAt, trainLength, trainRatedCapacity, lineCapacityPerHour, cabinSlot, CABIN_FLOOR_Z, CABIN_HALF_W, CABIN_MAX_ROWS, CABIN_MAX_TURNS, CABIN_PAIR_HALF, CABIN_ROW_PITCH } from '../src/sim/stock.ts'
 
 test('every classified car has a matching stock row', () => {
   assert.deepEqual([...STOCK_CLASSES], ['A', 'B', 'C', 'D', 'L'])
@@ -171,5 +172,17 @@ test('D uses narrow single doors only nearest each cab and wider paired doors el
   }
   for (const stock of ['A','B','C','L']) for (const offset of doorCentres({stock,cars:2})) {
     assert.equal(doorWidthAt({stock,cars:2},offset),STOCK[stock].doorWidth)
+  }
+})
+
+test('Type D keeps the driver entries outside the walkable aisle and platform screen doors', () => {
+  for (const cars of [2, 6, 8]) {
+    const line = {stock: 'D', cars, modelScale: .98}
+    const train = createWalkTrain({...line, scale: .98, id:'D', x:0, y:0, z:0, fx:1, fy:0, doorOpenPlus:1, doorOpenMinus:1})
+    const physical = doorCentres(line)
+    assert.deepEqual(train.doors.map(d => d.offset), physical.slice(1, -1))
+    assert.deepEqual(doorRunOffsets(line, 160), train.doors.map(d => d.offset + 80))
+    assert.ok(train.doors.every(d => Math.abs(d.offset) + d.halfWidth < train.interiorHalfLength))
+    assert.ok(Math.abs(physical[0]) - .4*.98 > train.interiorHalfLength)
   }
 })

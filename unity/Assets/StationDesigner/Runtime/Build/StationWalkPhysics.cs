@@ -70,7 +70,7 @@ namespace Metro.Build {
             double sc = scale > 0.0 ? scale : 0.98;
             int carCount = Math.Max(1, cars);
             double totalLen = length * carCount;
-            double cabEnd = cabLength - cabExt;
+            double cabEnd = cls == "D" ? 5.95 : cabLength - cabExt;
             double interiorHalfLength = Math.Max(0.5, (totalLen * 0.5 - cabEnd - 0.35) * sc);
             double bodyHalfWidth = width * 0.5 * sc;
             double interiorHalfWidth = Math.Max(0.45, (width * 0.5 - 0.32) * sc);
@@ -95,7 +95,7 @@ namespace Metro.Build {
                     double dw = doorWidth * sc;
                     if (singleEndDoorWidth > 0.0) {
                         double fromEnd = (fullTrainLenUnscaled * 0.5 * sc - Math.Abs(rounded)) / sc;
-                        if (Math.Abs(fromEnd - cabInset) < 0.06) dw = singleEndDoorWidth * sc;
+                        if (Math.Abs(fromEnd - cabInset) < 0.06) continue; // Driver access only.
                     }
                     doors.Add(new StationWalkTrainDoor(rounded, dw * 0.5));
                 }

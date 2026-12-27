@@ -293,7 +293,8 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
         if (express) {
           const width = doorwayWidth(dx)
           buildCabinDoorJamb(g, mats, refit, dx, side, s.width, width, dHalfWidth)
-          buildDDoor(g, mats, dx, side, width, doors, width === s.singleEndDoorWidth, refit)
+          const crew = width === s.singleEndDoorWidth
+          buildDDoor(g, mats, dx, side, width, doors, crew, refit)
           continue
         }
         buildCabinDoorJamb(g, mats, refit, dx, side, s.width, s.doorWidth)

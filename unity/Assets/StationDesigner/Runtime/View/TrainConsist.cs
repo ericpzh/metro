@@ -52,7 +52,7 @@ namespace Metro.View {
         static float Scale(float modelScale) => modelScale > 0f ? modelScale : 1f;
 
         /// <summary>`stock.ts` `doorCentres`: offsets from the consist centre, in metres.</summary>
-        public static float[] DoorCentres(string stock, int cars, float modelScale) {
+        public static float[] DoorCentres(string stock, int cars, float modelScale, bool passengerOnly = false) {
             if (!TryStock(stock, out var s) || cars <= 0) return Array.Empty<float>();
             int count = cars;
             float total = s.Length * count;
@@ -65,7 +65,9 @@ namespace Metro.View {
                 float first = cabLeft ? cabInset : DoorEndInset;
                 float last = s.Length - (cabRight ? cabInset : DoorEndInset);
                 float pitch = doors > 1 ? (last - first) / (doors - 1) : 0f;
-                for (int d = 0; d < doors; d++) raw.Add(carStart + (doors > 1 ? first + d * pitch : s.Length * .5f));
+                // Preserve the physical pitch, skipping only the two crew anchors for service.
+                int crew = passengerOnly && s.Cls == "D" ? 1 : 0;
+                for (int d = cabLeft ? crew : 0; d < doors - (cabRight ? crew : 0); d++) raw.Add(carStart + (doors > 1 ? first + d * pitch : s.Length * .5f));
             }
             var scale = Scale(modelScale);
             var offsets = new float[raw.Count];
@@ -91,7 +93,7 @@ namespace Metro.View {
 
         /// <summary>Door centres measured from the rail's first cell (`railW/2 + offset`).</summary>
         public static float[] DoorRunOffsets(string stock, int cars, float modelScale, int railWidth) {
-            var offsets = DoorCentres(stock, cars, modelScale);
+            var offsets = DoorCentres(stock, cars, modelScale, passengerOnly: true);
             for (int i = 0; i < offsets.Length; i++) offsets[i] += railWidth * .5f;
             return offsets;
         }

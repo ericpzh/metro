@@ -57,10 +57,69 @@ function checkCar(part, tier) {
   // The underframe cap used to share the bulkhead plane and flicker at eye level.
   // Measure both ends of middle cars and only the gangway end of driving cars.
   const node = name => doc.nodes.find(n => n.name === name);
+  assert(has('metro-door-guides') && has('metro-door-portal') && has('metro-operator-fascia'), path);
+  const guides = doc.meshes[node('metro-door-guides').mesh].primitives;
+  function verticesAt(primitives, height) {
+    const points = [];
+    for (const p of primitives) {
+      const a = p.attributes.POSITION;
+      for (let i = 0; i < doc.accessors[a].count; i++) {
+        if (Math.abs(sample(a, i, 2) - height) < .0001)
+          points.push([sample(a, i), sample(a, i, 1)]);
+      }
+    }
+    return points;
+  }
+  const ways = [[.626, verticesAt(guides, .633)], [2.621, verticesAt(guides, 2.612)]];
+  assert(!has('cabin-door-jamb-handle'), path + ' obsolete surface-mounted grab');
+  // Check the floor-level housing against the narrowest part of the new
+  // skirt. The stainless tread itself intentionally projects past the skirt.
+  for (const name of ['metro-door-portal', 'metro-pillar-fittings']) {
+    if (!has(name)) continue;
+    for (const p of doc.meshes[node(name).mesh].primitives) {
+      const xyz = p.attributes.POSITION;
+      for (let i = 0; i < doc.accessors[xyz].count; i++) {
+        if (sample(xyz, i, 2) < .75)
+          assert(Math.abs(sample(xyz, i, 1)) < spec.width / 2 - (express ? .13 : .08), path + ' exposed plinth');
+      }
+    }
+  }
+  const routes = doc.nodes.filter(n => n.name?.startsWith('cabin-route-display-screen'));
+  assert.equal(routes.length, (spec.doorsPerSide - Number(express && cab)) * 2, path + ' route LCD count');
+  if (express && cab) {
+    const wall = doc.nodes.find(n => n.name === 'd-driver-cab-partition');
+    const sign = part.lamp === 'tail' ? -1 : 1;
+    const extent = n => [position(n).min, position(n).max].map(p => sign*(p[0]+(n.translation?.[0] ?? 0)));
+    near(Math.min(...extent(wall)), 4.10, 'D passenger bulkhead');
+    assert(Math.max(...extent(wall)) < 4.35, path + ' crew opening blocked');
+    const rails = doc.nodes.filter(n => n.name?.startsWith('overhead-handrail'));
+    assert.equal(rails.length, 2, path);
+    for (const rail of rails) {
+      // A folded tube can have the right bounds but several overlapping
+      // spans. The straight shaft should run uninterrupted to its collar.
+      const xyz = doc.meshes[rail.mesh].primitives[0].attributes.POSITION;
+      for (let i = 0; i < doc.accessors[xyz].count; i++) {
+        const x = sign*(sample(xyz, i, 0)+(rail.translation?.[0] ?? 0));
+        assert(x < 3.2 || x >= 4.04, path + ' overlapping rail end ' + rail.name);
+      }
+      near(Math.max(...extent(rail)), 4.091, 'rail seats in partition socket');
+    }
+    for (const n of doc.nodes.filter(n => /^(overhead-handrail|cabin-centre-pole|hanging-strap)/.test(n.name)))
+      assert(Math.max(...extent(n)) <= 4.10, path + ' passenger hardware inside cab ' + n.name);
+  }
+  for (const n of routes) {
+    const { min, max } = position(n);
+    const y = n.translation?.[1] ?? 0;
+    assert(Math.max(Math.abs(min[1]+y), Math.abs(max[1]+y)) < spec.width/2-.26, path + ' LCD setback');
+  }
+  for (const n of doc.nodes.filter(n => n.name?.startsWith('cabin-tv-housing'))) {
+    const { min, max } = position(n);
+    assert(max[1]-min[1] < (express ? .09 : .025), path + ' deep TV box');
+  }
   assert(has('metro-door-indicators'), path);
   assert.equal(has('metro-d-flank'), cab && express, path);
   assert.equal(has('metro-handle-pivots'), tier !== 'low', path);
-  assert.equal(has('hanging-strap'), has('metro-handle-pivots'), path);
+  assert.equal(doc.nodes.some(n => n.name?.startsWith('hanging-strap')), has('metro-handle-pivots'), path);
   for (const grip of doc.nodes.filter(n => n.name?.startsWith('hanging-strap'))) {
     const z = grip.translation?.[2] ?? 0;
     const { min, max } = position(grip);
@@ -149,11 +208,39 @@ function checkCar(part, tier) {
       const min = axis => Math.min(...bounds.map(b => b.min[axis]));
       const max = axis => Math.max(...bounds.map(b => b.max[axis]));
       const single = express && max(0) - min(0) > .75;
+      if (!single) {
+        // Only rubber may reach the meeting plane. A coincident folded
+        // metal return produces a flickering vertical line when open.
+        const skin = bounds[materials.findIndex(m => m.name === 'trainBody')];
+        const recess = dx > 0 ? skin.min[0]-min(0) : max(0)-skin.max[0];
+        assert(recess > .005, path + ' exposed meeting stile ' + door.name);
+      }
       if (express) assert(materials.some(m => m.name === 'lineLivery'), path + ' moving stripe');
       const width = single ? spec.singleEndDoorWidth : spec.doorWidth / 2;
       near(Math.abs(dx), width + (express ? (single ? .03 : .02) : 0), 'travel');
       // Collapsing a beveled edge can shift its tangent by a fraction of a mm.
       const sealedWidth = width - (single ? .012 : .006);
+      // The leaf skin ends at .637/2.591. Only the attached journals should
+      // extend into the guide slots, without reaching the channel beds.
+      assert(Math.abs(min(2)+z-.626) < .002 && Math.abs(max(2)+z-2.621) < .002,
+        path + ' missing guide journal on ' + door.name);
+      // Register both journal centres to the cross-slots, then check that
+      // the outer guide lip spans the full slide after the plug stroke.
+      if (tier === 'high') for (const [height, rail] of ways) {
+        const ring = verticesAt(primitives, height-z);
+        const center = axis => {
+          const values = ring.map(v => v[axis]);
+          return (Math.min(...values) + Math.max(...values))/2;
+        };
+        const px = x+center(0), py = y+center(1);
+        for (const edge of [-.010, .010]) {
+          assert(rail.some(([u,v]) => Math.abs(u-px-edge) < .0001 && Math.abs(v-py+side*.011) < .0001),
+            path + ' plug slot ' + door.name);
+        }
+        const lip = rail.filter(([,v]) => Math.abs(v-py-dy-side*.009) < .0001);
+        for (const direction of [-1,1])
+          assert(lip.some(([u]) => direction*(u-px-dx) > .006), path + ' short guide ' + door.name);
+      }
       assert(Math.abs(max(0) - min(0) - sealedWidth) < .0005, path + ' sealed width');
       assert(Math.max(Math.abs(min(1) + y + dy), Math.abs(max(1) + y + dy)) < spec.width / 2 + .08, path);
     }

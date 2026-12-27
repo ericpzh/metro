@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../src/sim/world.ts'
 import { defaultLine, makeTrack, placeRail, placeTrack, placeTunnel } from '../src/build/rail.ts'
-import { STOCK, doorCentres, doorRunOffsets, trainLength } from '../src/sim/stock.ts'
+import { STOCK, doorCentres, passengerDoorCentres, doorRunOffsets, trainLength } from '../src/sim/stock.ts'
 import { rotateLocal, trackCentre } from '../src/sim/track.ts'
 import { scenarioStation } from './support/scenario-station.ts'
 import { TRAIN_APPROACH_S, TRAIN_DEPART_S, TRAIN_DOOR_TRAVEL, TRAIN_DWELL } from '../src/sim/constants.ts'
@@ -106,7 +106,7 @@ test('rotated L and D berths keep every train door centred on its screen opening
       `rotation ${rot}, ${dir}: berth axis ${axis} must meet the bed centre`)
     const [fx, fy] = rotateLocal(rot, 1, 0)
     const offsets = doorRunOffsets(line, track.w)
-    for (const [index, door] of doorCentres(line).entries()) {
+    for (const [index, door] of passengerDoorCentres(line).entries()) {
       const [dx, dy] = rotateLocal(rot, offsets[index] - 0.5, 0)
       const screenX = edge.x + 0.5 + dx
       const screenY = edge.y + 0.5 + dy

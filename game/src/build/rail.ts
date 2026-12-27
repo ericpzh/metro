@@ -16,7 +16,7 @@ import { floorSpeed } from '../sim/finishes.ts'
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { boxesOverlap, blockerLabels, equipmentReason, isCeilingHung, isOutdoorSurface, moduleEnvelope, trackAt, type ModuleBox } from '../sim/placement.ts'
 import { rampBodyBoxes } from '../sim/openings.ts'
-import { STOCK, doorCentres, trainLength, trainScaleForStorey } from '../sim/stock.ts'
+import { STOCK, passengerDoorCentres, trainLength, trainScaleForStorey } from '../sim/stock.ts'
 import { bridgeStopperForEnd, connectedTrackExtensionIds, platformDoorSide, psdEndTrim, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
 import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PlatformDoorSide, PsdHeight, RailDirection, TrackBed, TrackCatenaryStyle, TunnelLining } from '../sim/types.ts'
 import { hasRoundTunnel } from '../sim/tunnel.ts'
@@ -760,6 +760,6 @@ export function railSummary(track: TrackModule, line: LineDef | undefined): {
     cars: line.cars,
     trainLength: Math.round(trainLength(line)),
     // Door count comes from the stock's door cadence; the panel only reads it.
-    doors: doorCentres(line).length,
+    doors: passengerDoorCentres(line).length,
   }
 }

@@ -304,8 +304,12 @@ test('shared cabin refit materials and textures reuse across consists and dispos
   const a = consist(mats, 'A', 2), b = consist(mats, 'B', 2)
   try {
     assert.equal(trainCabinRefitFor(mats), refit, 'consists share one refit material kit per ModelMaterials')
-    assert.ok(a.userData.ownedMats.length <= 3, 'Type A consist owns only its livery, route and Chongqing materials')
-    assert.ok(b.userData.ownedMats.length <= 4, 'Type B consist adds only its per-consist harmonised cab accent material')
+    for (const [train, count] of [[a, 3], [b, 4]]) {
+      const {extPlus, extMinus} = train.userData.doorWarningRig
+      assert.notEqual(extPlus, extMinus)
+      for (const lamp of [extPlus, extMinus]) assert.ok(train.userData.ownedMats.includes(lamp))
+      assert.equal(train.userData.ownedMats.length, count + 2, 'each consist also owns two independent door warning lamps')
+    }
     disposeObject(a); disposeObject(b)
     assert.equal(disposedMaterials, 0, 'disposing individual consists keeps shared refit materials alive')
     assert.equal(disposedTextures, 0, 'disposing individual consists keeps shared refit textures alive')

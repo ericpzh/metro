@@ -1,6 +1,6 @@
 import { sizeScaleLabel } from './scaleLabels.ts'
 import { PSD_FULL_DOOR_WIDTH_SCALE, PSD_WALL_OFFSET } from './constants.ts'
-import { doorCentres, doorWidthAt, type StockClass } from './stock.ts'
+import { passengerDoorCentres, doorWidthAt, type StockClass } from './stock.ts'
 // Track geometry and orientation — GAME-SPEC §5.4 track kit, §4.3 track bed.
 //
 // A track piece is a fixed-footprint bed: `w` cells of run along its local +x
@@ -479,7 +479,7 @@ export function psdEndTrim(
   trackW: number,
 ): number {
   if (!line || trackW < 3) return 0
-  const centres = doorCentres(line)
+  const centres = passengerDoorCentres(line)
   if (centres.length === 0) return 0
   let outerOff = 0
   for (const c of centres) {

@@ -463,7 +463,7 @@ function instantiatePart(
       doorObj.userData.closedY = doorObj.position.y
 
       consistRoot.add(doorObj)
-      doorsOut.push(doorObj)
+      if (!child.userData.metro_crew_only) doorsOut.push(doorObj)
     } else {
       wrap.add(cloneNode(child))
     }

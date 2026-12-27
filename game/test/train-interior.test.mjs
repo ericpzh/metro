@@ -356,8 +356,8 @@ test('Unity D cabins have opposed seating, passable gangways and a solid partiti
     }), 'transverse shells leave a clear aisle')
     const gangways = train.children.filter(node => ['car-end-bulkhead', 'cabin-gangway-frame', 'cabin-gangway-interior'].includes(node.name))
     const parts = train.userData.doors
-    assert.equal(parts.length, doorCentres(pose).length * 4 - 4)
-    assert.equal(parts.filter(leaf => leaf.name === 'd-passenger-single-door').length, 4)
+    assert.equal(parts.length, (doorCentres(pose).length - 2) * 4)
+    assert.equal(train.children.filter(leaf => leaf.name === 'd-crew-door').length, 4)
     assert.ok(parts.every(leaf => leaf.getObjectByName('cabin-door-leaf-warnings')))
     for (const low of [false, true]) {
       const tierTrain = low ? buildTrain(mats, { ...pose, detail: 'low' }) : train

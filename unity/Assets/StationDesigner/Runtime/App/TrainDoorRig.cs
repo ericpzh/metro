@@ -444,6 +444,10 @@ namespace Metro.App {
                     leaf.closed -= delta;
                     anyOpen = true;
                 }
+                // D crew leaves have .83 m authored travel, paired leaves .72 m.
+                // Keep the physical anchors for inspection and reset an open review pose.
+                if (Mathf.Abs(Mathf.Abs(marker.localPosition.x) - .83f) < .001f)
+                    leaf.travel = leaf.plugTravel = 0f;
                 leaf.door = NearestDoor(anchorX, leaf.closed.x);
                 leaves[i] = leaf;
                 doors.Add(leaf.door);

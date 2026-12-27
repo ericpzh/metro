@@ -147,7 +147,7 @@ namespace Metro.App {
             var track = context.Station.FirstOrDefault(other => other.Id == module.Config.Text("from"));
             float railWidth = track?.Width ?? module.Width;
             float runStart = track != null ? track.X : module.X;
-            var offsets = TrainConsist.DoorCentres(context.Line.Stock, context.Line.Cars, context.Line.ModelScale);
+            var offsets = TrainConsist.DoorCentres(context.Line.Stock, context.Line.Cars, context.Line.ModelScale, passengerOnly: true);
             var openings = new List<(float centre, float width)>();
             foreach (var offset in offsets) {
                 float worldX = runStart + railWidth * .5f + offset;

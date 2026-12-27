@@ -70,7 +70,7 @@ const { SelectTool } = await import('../src/app/tools/SelectTool.ts')
 const { MoveController } = await import('../src/app/tools/MoveController.ts')
 const { ModuleSystem } = await import('../src/render/scene/systems/ModuleSystem.ts')
 const { useStore } = await import('../src/app/store.ts')
-const { STOCK, doorCentres, doorWidthAt, trainLength } = await import('../src/sim/stock.ts')
+const { STOCK, doorCentres, passengerDoorCentres, doorWidthAt, trainLength } = await import('../src/sim/stock.ts')
 const { trainOriginForScale, trainScaleForStorey } = await import('../src/sim/stock.ts')
 const { STAIR_RISE, STAIR_RUN, STAIR_WIDTH_DOUBLE, STAIR_WIDTH_NARROW, STAIR_WIDTH_TRIPLE, stairFlights, stairRight, stairTurnCells } = await import('../src/sim/stairs.ts')
 const { LIFT_STEP, LIFT_RISE, liftExtendedUp, liftLandingRows, liftModule, liftWithDoorSide } = await import('../src/sim/lifts.ts')
@@ -969,13 +969,14 @@ test('PSD station plaques and yellow lights stay centred over door openings on e
     }
   }
 })
-test('D platform openings match the narrow end doors and wider paired passenger doors', () => {
+test('D platform openings match the paired passenger doors and skip the narrow cab crew doors', () => {
   const line={...LINE,stock:'D',cars:8}
   for (const psd of ['half','full']) {
     const mod={...edge(psd),w:161}
     const group=buildModule(mod,{...ctx,data:{...data,lines:[line],modules:[mod]}})
     const leaves=group.userData.doors.filter(o=>o.name==='psd-door-glass')
-    const centres=doorCentres(line)
+    const centres=passengerDoorCentres(line)
+    assert.equal(centres.length,doorCentres(line).length-2)
     assert.equal(leaves.length,centres.length*2)
     for (let i=0;i<centres.length;i++) {
       const centre=(leaves[i*2].position.x+leaves[i*2+1].position.x)/2+0.5-mod.w/2

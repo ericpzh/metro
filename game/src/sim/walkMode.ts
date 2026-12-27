@@ -44,7 +44,7 @@ import {
 import {
   CABIN_FLOOR_Z,
   STOCK,
-  doorCentres,
+  passengerDoorCentres,
   doorWidthAt,
   type StockClass,
 } from './stock.ts'
@@ -113,14 +113,14 @@ export function createWalkTrain(params: {
   const scale = params.scale > 0 ? params.scale : 0.98
   const cars = Math.max(1, params.cars | 0)
   const totalLen = s.length * cars
-  const cabEnd = (s.cabLength ?? 2) - (s.cabExtension ?? 0)
+  const cabEnd = (s.passengerCabInset ?? s.cabLength ?? 2) - (s.cabExtension ?? 0)
   const interiorHalfLength = Math.max(0.5, (totalLen * 0.5 - cabEnd - 0.35) * scale)
   const bodyHalfWidth = s.width * 0.5 * scale
   const interiorHalfWidth = Math.max(0.45, (s.width * 0.5 - 0.32) * scale)
   const carLength = s.length * scale
   const gangwayHalfWidth = 0.52 * scale
   const line = { stock: params.stock, cars, modelScale: scale }
-  const doors: WalkTrainDoor[] = doorCentres(line).map((offset) => ({
+  const doors: WalkTrainDoor[] = passengerDoorCentres(line).map((offset) => ({
     offset,
     halfWidth: doorWidthAt(line, offset) * 0.5,
   }))

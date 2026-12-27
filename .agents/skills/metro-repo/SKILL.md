@@ -285,6 +285,24 @@ their sole open side, and intact `0 m` virtual ground derives PSDs on both sides
 `game/test/platform-door-sides.test.mjs`, `game/test/rail.test.mjs`, `game/test/trains.test.mjs`,
 and Unity `StationTrainAndRailParityTests.PlatformDoorSidesControlAlightingAndBoardingWhenBothSidesOpen`.
 
+For **Type D cab-end crew doors & Blender train door guides/portals**, keep physical car door
+pitch (`doorCentres` / `DoorCentres`) separate from passenger service doorways
+(`passengerDoorCentres` in `game/src/sim/stock.ts`, `DoorCentres(..., passengerOnly: true)` in
+Unity `TrainConsist.cs` and `StationServiceDoors.cs`) across Web (`build/rail.ts` `railSummary`,
+`sim/station.ts`, `sim/track.ts` `psdEndTrim`, `sim/walkMode.ts` using `STOCK.D.passengerCabInset
+= 5.95`, `render/doorWarningLights.ts`, `render/trainAudioPoints.ts`, `render/blenderTrains.ts`
+skipping `metro_crew_only`, `DTrainShell.ts` naming single leaves `d-crew-door`), Unity
+(`RuntimeAssemblies.cs`, `StationWalkPhysics.cs` `cabEnd = 5.95`, `TrainDoorRig.cs` zeroing
+travel/plug on `0.83 m` `d-door-motion` crew leaves while preserving review anchors), and
+Blender (`tools/blender-trains/py/upgrade_train_models.py` moving Type D `d-driver-cab-partition`
+to `D_CAB_WALL = 4.10 m`, tagging single leaves `metro_crew_only = True`, widening lower
+tumblehome via `widen_base`, and authoring `metro-door-guides` [protected in `export_part.py`],
+`metro-door-portal`, and `metro-operator-fascia`). Verify with
+`node tools/blender-trains/check-walkthrough.mjs`, `game/test/stock.test.mjs`,
+`game/test/trains.test.mjs`, `game/test/train-interior.test.mjs`, `game/test/train-lod.test.mjs`,
+`game/test/draw-batching.test.mjs`, `game/test/module-build.test.mjs`, and Unity
+`StationTrainAndRailParityTests` / `StationPassengerAndBatchParityTests`.
+
 For track gravel (`floor.gravel`, `碎石` / `Gravel`) in the `stone` palette group, keep Web
 (`sim/finishes.ts`, `render/materials.ts` `drawBallastTexture` shared with `PieceBuilder.ts`,
 `roughness: 0.96`, `metalness: 0.02`, `1.35` repeats/m, and `finish-floor-gravel.png`) and Unity

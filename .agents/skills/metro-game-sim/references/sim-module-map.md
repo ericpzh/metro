@@ -43,7 +43,7 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 
 | File | Owns |
 |---|---|
-| `stock.ts` | `STOCK_CLASSES` (`A/B/C/D/L`), `STOCK` specs, capacities, authoritative `doorCentres`/`doorWidthAt`/`doorRunOffsets`, cabin queues (`cabinSlot`), `trainScaleForStorey`/`trainOriginForScale`/`trainContactWireZ`. |
+| `stock.ts` | `STOCK_CLASSES` (`A/B/C/D/L`), `STOCK` specs (`passengerCabInset: 5.95` on D), capacities, authoritative `doorCentres`/`passengerDoorCentres`/`doorWidthAt`/`doorRunOffsets`, cabin queues (`cabinSlot`), `trainScaleForStorey`/`trainOriginForScale`/`trainContactWireZ`. |
 | `track.ts` | Track orientation & footprint (`normRot`, `rotateLocal`, `trackFacing`/`trackSide`/`trackDepth`/`trackCells`/`trackCentre`/`edgeCells`), `trackHeadroom`, `TRACK_RUN_LENGTHS`, `trackSideFixtureOffset`, `trackTrainCentreV`, `thirdRailSide`, `trackCeilingUnderside`. |
 | `headway.ts` | `FORMATION_OPTIONS` (`2/3/4/6/8`), headway clamping (`60..1200 s`) & split/join, `trainsPerHour`/`servedPerHour`, `serviceTrackCount`, `trainAlightPerHourAt`/`trainAlightSeries`, `repairLineRunning`. |
 | `trainSchedule.ts` | Pure arrival forecast (`TrainService`, `serviceArrivals`) deriving next three countdowns and live `trainState` from active phases and headways, plus `TrainDriverRun` live train route waypoints for driver inspection. |

@@ -1,10 +1,10 @@
 // Exact physical sound emitter positions on rolling stock consists:
 //   - Traction motors: at every pantograph (catenary) car, or the exact same motor cars
 //     in third-rail consists (`pantographElbowDirection(stock, cars, c) !== 0`).
-//   - Passenger doors: at every open door leaf on every active door bank (`doorCentres`).
+//   - Passenger doors: at every open door leaf on every active door bank (`passengerDoorCentres`).
 //   - Platform PA broadcast speakers: distributed along the open platform edge(s).
 
-import { STOCK, doorCentres, type StockClass } from '../sim/stock.ts'
+import { STOCK, passengerDoorCentres, type StockClass } from '../sim/stock.ts'
 import { CAR_GAP } from './models/pieces/TrainGangway.ts'
 import { pantographElbowDirection } from './models/pieces/TrainPantograph.ts'
 import type { AudioPoint } from './audioScene.ts'
@@ -106,7 +106,7 @@ export function trainDoorPositions(g: TrainAudioGeometry): AudioPoint[] {
   const nx = -fy
   const ny = fx
   const wz = g.z + 1.15 * scale
-  const offsets = doorCentres({ stock: g.stock, cars: g.cars, modelScale: scale })
+  const offsets = passengerDoorCentres({ stock: g.stock, cars: g.cars, modelScale: scale })
   const out: AudioPoint[] = []
 
   for (let i = 0; i < offsets.length; i++) {

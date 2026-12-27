@@ -105,7 +105,9 @@ See [routing-and-crowd.md](references/routing-and-crowd.md).
 
 ### 2. Rolling Stock, Tracks, and Train Service
 Five stock classes `STOCK_CLASSES = ['A','B','C','D','L']` (`sim/stock.ts`), 98% scale
-(`trainScaleForStorey`), authoritative `doorCentres`/`doorRunOffsets`, fixed-phase cabin
+(`trainScaleForStorey`), authoritative `doorCentres`/`passengerDoorCentres`/`doorRunOffsets`
+(excluding Type D's two `0.8 m` cab-end crew doors from passenger service, PSDs, and Walk Mode
+via `STOCK.D.passengerCabInset = 5.95` while keeping physical car door pitch unchanged), fixed-phase cabin
 alighting/boarding choreography (`approach → berth → opening → dwell → closing → hold →
 depart`), per-`(line, track)` dispatch (`sim/headway.ts`, `sim/trainSchedule.ts`), and 10-float
 pose packing (`sim/trainFlags.ts`). See [rails-and-vertical.md](references/rails-and-vertical.md).

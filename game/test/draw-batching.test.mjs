@@ -275,7 +275,7 @@ test('D has two small windows between each of four doorways, with a single doorw
           const widths = doors.map(x => doorWidthAt(pose, x))
           assert.deepEqual(widths, [car === 0 ? .8 : 1.4, 1.4, 1.4, car === 7 ? .8 : 1.4])
         }
-        assert.equal(root.userData.doors.length, 124, 'three double plus one single per cab side; four doubles per middle side')
+        assert.equal(root.userData.doors.length, 120, 'three passenger pairs per cab side and four per middle side')
         const closed = root.userData.doors.map(o => o.position.x)
         setDoorsSides(root, 1, 0)
         root.userData.doors.forEach((door, i) => assert.equal(door.position.x === closed[i], door.userData.side === -1))
@@ -453,15 +453,15 @@ test('D model keeps swept cabs inside the consist and plugs only the platform do
       }
     }
     const leaves = root.userData.doors
-    assert.equal(leaves.length, doorCentres({stock:'D', cars:8}).length * 4 - 4, 'paired leaves except the two single cab-end doorways per side')
-    assert.equal(leaves.filter(o=>o.name==='d-passenger-single-door').length,4,'only the doorway nearest each cab is single on both sides')
+    assert.equal(leaves.length, doorCentres({stock:'D', cars:8}).length * 4 - 8, 'only paired passenger doors move at stops')
+    assert.equal(parts.filter(o=>o.name==='d-crew-door').length,4,'crew access on both sides of both ends')
     for (const window of parts.filter(o=>o.name==='d-car-window')) {
       window.geometry.computeBoundingBox()
       const box=window.geometry.boundingBox
       assert.ok(box.max.x-box.min.x<0.8 && box.max.z-box.min.z<0.55,'small passenger panes sit within the black band')
     }
     for (const leaf of leaves) {
-      assert.ok(['d-passenger-single-door','d-passenger-double-door'].includes(leaf.name))
+      assert.equal(leaf.name, 'd-passenger-double-door')
       const pane = leaf.getObjectByName('train-door-window')
       assert.ok(pane)
       pane.geometry.computeBoundingBox()

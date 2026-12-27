@@ -287,7 +287,7 @@ export function buildDDoor(g: THREE.Group, mats: ModelMaterials, x: number, side
     const paneCut = { width: .242, low: 1.253, high: 2.437, radius: .121, centre }
     const glassRim = { width: .288, low: 1.230, high: 2.460, radius: .144, centre }
     const leaf = new THREE.Mesh(dDoorFrame(paint, paneCut, side, 0, false, detail, [1, 2]), mats.trainBody)
-    leaf.name = single ? 'd-passenger-single-door' : 'd-passenger-double-door'
+    leaf.name = single ? 'd-crew-door' : 'd-passenger-double-door'
     leaf.position.x = x
     const seal = new THREE.Mesh(dDoorFrame(rubber, paneCut, side, -.012, false, detail, [1, 2]), mats.rubber)
     seal.name = 'd-passenger-door-seal'; seal.userData.doorPerimeter = true; leaf.add(seal)
@@ -331,7 +331,7 @@ export function buildDDoor(g: THREE.Group, mats: ModelMaterials, x: number, side
       const handle = slab(leaf, mats.darkSteel, -width * 0.32, side * (dHalfWidth(1.2) + 0.035), 1.2, 0.025, 0.025, 0.34)
       handle.name = 'd-passenger-door-handle'
     }
-    registerDoorLeaf(leaf, slideSign, travel, doors, side)
+    if (!single) registerDoorLeaf(leaf, slideSign, travel, doors, side)
     leaf.userData.closedY = 0
     leaf.userData.plugTravel = plugTravel
     g.add(leaf)

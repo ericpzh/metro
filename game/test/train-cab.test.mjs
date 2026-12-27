@@ -870,7 +870,8 @@ test('all passenger doors slide shut before seating flush, with sealed centre jo
    setDoorsSides(root,0,0)
    for(let i=0;i+1<leaves.length;i+=2) {
     const a=leaves[i],b=leaves[i+1]
-    if(a.name==='d-passenger-single-door'||b.name==='d-passenger-single-door')continue
+    assert.notEqual(a.name,'d-crew-door','crew doors are excluded from animated passenger leaves')
+    assert.notEqual(b.name,'d-crew-door','crew doors are excluded from animated passenger leaves')
     if(a.userData.side!==b.userData.side)continue
     assert.ok(Math.abs(a.position.x+widths[i].max.x-b.position.x-widths[i+1].min.x)<1e-6,'closed leaves meet with no air gap')
    }

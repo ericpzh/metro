@@ -3,7 +3,7 @@ import type { ModelDetail } from './detailPolicy.ts'
 import type { ModelMaterials } from './models/PieceBuilder.ts'
 import { carShellAt } from './models/pieces/CarShellProfile.ts'
 import { dHalfWidth } from './models/pieces/DTrainShell.ts'
-import { DOOR_HEAD_Z, STOCK, doorCentres } from '../sim/stock.ts'
+import { DOOR_HEAD_Z, STOCK, passengerDoorCentres } from '../sim/stock.ts'
 import type { StockClass } from '../sim/stock.ts'
 
 export type DoorWarningMode = 'off' | 'opening' | 'closing-warn' | 'closing'
@@ -187,7 +187,7 @@ export function attachTrainExteriorDoorLamps(
   const s = STOCK[stock]
   const lampZ = DOOR_HEAD_Z + 0.052
   const halfW = stock === 'D' ? dHalfWidth(lampZ) : carShellAt(s.width, lampZ, detail).y
-  const centres = doorCentres({ stock, cars })
+  const centres = passengerDoorCentres({ stock, cars })
   const isLow = detail === 'low'
   const segW = detail === 'high' ? 12 : 8
   const segH = detail === 'high' ? 8 : 6

@@ -97,7 +97,7 @@ namespace Metro.Sim {
         public static int PsdEndTrim(string stock, int cars, double modelScale, int trackWidth) {
             if (trackWidth < 3 || cars <= 0) return 0;
             double scale = modelScale > 0 ? modelScale : 1;
-            var centres = DoorCentres(stock, cars, scale);
+            var centres = DoorCentres(stock, cars, scale, passengerOnly: true);
             if (centres.Length == 0) return 0;
             double outerOff = 0;
             for (int i = 0; i < centres.Length; i++) {
@@ -133,7 +133,7 @@ namespace Metro.Sim {
         /// of the cab and the bogie (`DOOR_END_INSET`, or D-stock's `cabLength + singleEndDoorWidth/2 + 0.3`),
         /// and the doors inside a car sit on one uniform pitch — the cadence the screen doors repeat.
         /// </summary>
-        public static double[] DoorCentres(string stock, int cars, double modelScale) {
+        public static double[] DoorCentres(string stock, int cars, double modelScale, bool passengerOnly = false) {
             // `station.ts` falls back to `{ stock: 'B', cars: 6 }` for a document line it
             // cannot read, so a fixture that only names a line id still gets the source's
             // door cadence instead of none.
@@ -152,7 +152,9 @@ namespace Metro.Sim {
                 double first = cabLeft ? cabInset : DoorEndInset;
                 double last = length - (cabRight ? cabInset : DoorEndInset);
                 double pitch = count > 1 ? (last - first) / (count - 1) : 0;
-                for (int d = 0; d < count; d++)
+                // Preserve the physical pitch, skipping only the two crew anchors for service.
+                int crew = passengerOnly && cls == "D" ? 1 : 0;
+                for (int d = cabLeft ? crew : 0; d < count - (cabRight ? crew : 0); d++)
                     centres.Add(carStart + (count > 1 ? first + d * pitch : length * .5));
             }
             var offsets = new double[centres.Count];
@@ -170,7 +172,7 @@ namespace Metro.Sim {
         /// rail's first cell — one per modelled passenger door, not one per platform cell.
         /// </summary>
         public static double[] DoorRunOffsets(string stock, int cars, double modelScale, double railWidth) {
-            var centres = DoorCentres(stock, cars, modelScale);
+            var centres = DoorCentres(stock, cars, modelScale, passengerOnly: true);
             for (int i = 0; i < centres.Length; i++) centres[i] = railWidth * .5 + centres[i];
             return centres;
         }
@@ -273,7 +275,7 @@ namespace Metro.Sim {
             } else {
                 // An edge with no rail spreads its doors over its own run, exactly as the
                 // source's pre-`cfg.from` fallback does.
-                int count = Math.Max(1, StationServiceCadence.DoorCentres(line.Stock, line.Cars, line.ModelScale).Length);
+                int count = Math.Max(1, StationServiceCadence.DoorCentres(line.Stock, line.Cars, line.ModelScale, passengerOnly: true).Length);
                 int step = Math.Max(1, run.Count / count);
                 for (int i = 0; i < run.Count && seats.Count < count; i += step) seats.Add((i, i));
             }

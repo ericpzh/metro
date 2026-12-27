@@ -132,7 +132,7 @@ def apply_tier_decimation(obj, tier):
                             "d-cab-livery", "d-cab-gold-trim", "metro-d-flank",
                             "car-intercar-gangway", "d-intercar-gangway", "cabin-ceiling",
                             "car-side-skin", "car-end-bulkhead", "car-roof", "cabin-roof-lining",
-                            "metro-driver-cab-console", "metro-crew-door")):
+                            "metro-door-guides", "metro-driver-cab-console", "metro-crew-door")):
         return
     if "window" in obj.name or "windscreen" in obj.name:
         return

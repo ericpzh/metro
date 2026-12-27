@@ -45,7 +45,7 @@ import { gateAllows, gateDirection, gateHasLane, gateModeOf, gateRotation } from
 import { withGround } from './ground.ts'
 import { rampOpeningsInWindow } from './openings.ts'
 import { exitDoorCell, exitFloorBounds, exitFootprintCells, exitWallPlanes, isExitHeadHouse, EXIT_H, type ExitWall } from './exits.ts'
-import { STOCK, doorCentres, doorRunOffsets, type StockClass } from './stock.ts'
+import { STOCK, doorCentres, passengerDoorCentres, doorRunOffsets, type StockClass } from './stock.ts'
 import { edgeCells, rotateLocal } from './track.ts'
 import { stairLanes, stairTreadTrim, stairTreadWidth, stairFlightSlides, stairFlights, stairLaneMates, stairTurnConnectors } from './stairs.ts'
 import { liftFootprintCells, liftLandingRows, liftLevels, liftSizeOf, type LiftDoorConfig } from './lifts.ts'
@@ -1174,7 +1174,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
         // to spreading its doors over its own run, so such a station still boards.
         const railMod = data.modules.find((mm) => mm.id === m.cfg.from)
         const rail = railMod?.type === 'track' ? railMod : undefined
-        const cadence = doorCentres(line ?? { stock: 'B', cars: 6 })
+        const cadence = passengerDoorCentres(line ?? { stock: 'B', cars: 6 })
         const seats: number[] = []
         if (rail) {
           const i0 = rotateLocal(-(rail.rot ?? 0), m.x - rail.x, m.y - rail.y)[0]

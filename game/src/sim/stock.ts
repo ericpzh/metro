@@ -27,6 +27,7 @@ export interface Stock {
   doorsPerSide: number
   cabDoorsPerSide?: number
   cabLength?: number
+  passengerCabInset?: number
   /** Extra length on each cab car past `length / 2` (unscaled metres). */
   cabExtension?: number
   gaugeMm?: number
@@ -96,7 +97,7 @@ export const STOCK: Record<StockClass, Stock> = {
   // Keep the exact average so the existing per-car capacity model totals 1,758.
   D: {
     cls: 'D', width: 3.3, length: 20.1, height: 3.8,
-    doorsPerSide: 4, cabDoorsPerSide: 4, cabLength: 4.6,
+    doorsPerSide: 4, cabDoorsPerSide: 4, cabLength: 4.6, passengerCabInset: 5.95,
     doorWidth: 1.4, singleEndDoorWidth: 0.8, ratedPerCar: 1758 / 8, crushPerCar: 2600 / 8,
     consist: [8, 8], power: 'catenary', gaugeMm: 1435, operatingSpeedKmh: 160,
   },
@@ -164,6 +165,13 @@ export function doorCentres(line: { stock: StockClass; cars: number; modelScale?
   })
 }
 
+/** Physical door anchors include the D driver entries. Exclude them after
+ * spacing so the three double doors keep their authored positions. */
+export function passengerDoorCentres(line: { stock: StockClass; cars: number; modelScale?: number }): number[] {
+  const centres = doorCentres(line)
+  return line.stock === 'D' ? centres.slice(1, -1) : centres
+}
+
 /** Only the doorway nearest each D cab uses the narrow single plug leaf. */
 export function doorWidthAt(line: { stock: StockClass; cars: number; modelScale?: number }, offset: number): number {
   const stock = STOCK[line.stock]
@@ -184,7 +192,7 @@ export function doorWidthAt(line: { stock: StockClass; cars: number; modelScale?
  * one list and cannot drift (§1.13).
  */
 export function doorRunOffsets(line: { stock: StockClass; cars: number; modelScale?: number }, railW: number): number[] {
-  return doorCentres(line).map((off) => railW / 2 + off)
+  return passengerDoorCentres(line).map((off) => railW / 2 + off)
 }
 
 /* -------------------------------------------------------------- the cabin */
