@@ -16,10 +16,6 @@ const PASS_PHASE_KEYS = {
 
 initStudioChrome('sounds');
 function applySoundsLocale() {
-  setMsgAttr('.page-switch', 'aria-label', 'sounds_sections_aria');
-  const secLinks = document.querySelectorAll('.page-switch a');
-  const secKeys = ['sounds_nav_interactions', 'sounds_nav_ambience', 'sounds_nav_music', 'sounds_nav_sources'];
-  secLinks.forEach((a, i) => { if (secKeys[i]) a.textContent = msg(secKeys[i]); });
   setMsg('#settings-toggle', 'sounds_mixer_toggle');
   setMsg('.intro .eyebrow', 'sounds_intro_eyebrow');
   setMsg('.intro h1', 'sounds_intro_h1');
@@ -164,7 +160,6 @@ function drawMixer() {
 drawMixer();
 $('reset').onclick = () => { mix = sanitizeMix(null); drawMixer(); persist(); };
 $('settings-toggle').onclick = () => { const hidden = $('settings').hidden = !$('settings').hidden; $('settings-toggle').setAttribute('aria-expanded', String(!hidden)); document.querySelector('.workspace').classList.toggle('settings-hidden', hidden); };
-document.querySelectorAll('.page-switch a').forEach(link => link.addEventListener('click', () => { document.querySelectorAll('.page-switch a').forEach(a => a.classList.toggle('active', a === link)); }));
 $('effects').innerHTML = effects.map(({ icon }, i) => {
   const n = msg(`sounds_effect_${i}_name`);
   const h = msg(`sounds_effect_${i}_hint`);
