@@ -126,6 +126,8 @@ h3{font-size:14px;font-weight:700}
 .map-wrap{border:1px solid var(--line-soft);border-radius:7px;overflow:hidden;background:#f6f9f7}
 #map{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}
 #map text{font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:9px;letter-spacing:.8px;fill:#415b57;font-weight:600;pointer-events:none}
+#marker-train.is-gap{opacity:.32}
+#marker-train .marker-door-ring{transition:opacity .12s ease}
 .map-caption{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);padding:8px 12px;border-top:1px solid var(--line-soft);background:var(--surface-tint)}
 
 .camera-controls{display:flex;align-items:center;gap:16px;margin-top:14px}

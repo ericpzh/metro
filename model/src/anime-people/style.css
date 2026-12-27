@@ -1,3 +1,4 @@
+@import '../studio-audio.css';
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:#f4f3ed;color:#293b3d;font:13px system-ui,-apple-system,Segoe UI,sans-serif}

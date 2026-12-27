@@ -3,15 +3,27 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {actionSound} from '../src/app/audioActions.ts'
 import {sanitizeAudioVolumes,readAudioVolumes,setAudioVolume,getAudioVolumes,audioAssetBase} from '../src/app/audioSettings.ts'
-import {sourceMix,crowdSound} from '../src/render/audioScene.ts'
-import {GameAudio} from '../src/app/gameAudio.ts'
-import {gameAmbientPolicy} from '../src/app/ambientPlayback.ts'
+import {
+  sourceMix,
+  eventMix,
+  crowdSound,
+  createAudioOccluder,
+  concreteThicknessBetween,
+  isOccludedByConcrete,
+  combineEmitters,
+  WALK_AMBIENT_PROFILES,
+  WALK_EVENT_PROFILES,
+} from '../src/render/audioScene.ts'
+import { trainMotorPositions, trainDoorPositions, trainBroadcastPositions } from '../src/render/trainAudioPoints.ts'
+import { GameAudio, AMBIENT_FILES, STATION_EVENT_SPECS } from '../src/app/gameAudio.ts'
+import { gameAmbientPolicy } from '../src/app/ambientPlayback.ts'
 
 const state={version:1,tool:'block',notice:null,moveDraft:null,pickDraft:null,selected:null}
 test('approved ambient policies keep voices natural, accelerate light traffic and skip fast train/traffic samples',()=>{
  for(const speed of [1,4,16,64]){
   assert.deepEqual(gameAmbientPolicy('crowd',speed),{mode:'loop',rate:1,speed})
   assert.deepEqual(gameAmbientPolicy('train',speed),{mode:speed>1?'skip':'loop',rate:1,speed})
+  assert.deepEqual(gameAmbientPolicy('train-brake',speed),{mode:speed>1?'skip':'loop',rate:1,speed})
   assert.deepEqual(gameAmbientPolicy('traffic',speed),{mode:speed>=16?'skip':'loop',rate:speed>=16?1:speed,speed})
  }
 })
@@ -55,6 +67,10 @@ test('native Z-up camera distance and orientation control gain/pan, including fi
  assert.equal(sourceMix([0,0,0],[-1,0,0],source).pan,-1)
  assert.ok(sourceMix([0,0,80],[1,0,0],source).gain<sourceMix([0,0,0],[1,0,0],source).gain)
  assert.equal(sourceMix([0,0,300],[1,0,0],source).gain,0)
+ assert.ok(eventMix([0,0,0],[1,0,0],{kind:'turnstile',position:[8,0,0]}).gain>0.95)
+ assert.ok(eventMix([0,0,0],[1,0,0],{kind:'turnstile',position:[10,0,0]}).gain>0.7)
+ assert.equal(eventMix([0,0,0],[1,0,0],{kind:'turnstile',position:[80,0,0]}).gain,0)
+ assert.ok(eventMix([0,0,0],[1,0,0],{kind:'broadcast',position:[80,0,0]}).gain>0)
 })
 test('large populations require at most 256 position samples and one crowd source',()=>{
  const data=new Float32Array(100000*6);let reads=0
@@ -63,10 +79,114 @@ test('large populations require at most 256 position samples and one crowd sourc
  assert.equal(source.kind,'crowd');assert.ok(reads<=256*3);assert.ok(source.level<=.65)
  assert.equal(crowdSound(new Float32Array(),0,[0,0,0]),null)
 })
-test('approved assets have exactly six effect files and source/license records; settings expose master, effects, ambience and music',()=>{
+test('single concrete floor slab (1 m) or half-wall (0.5 m) blocks sound completely, while open stairwells and suspended ceilings pass sound',()=>{
+ const cells=[]
+ // Solid 1 m concrete slab at z = -5 separating B1 (-4..-1) and B2 (-9..-6), with an open stairwell hole at x=10..12, y=0..2
+ for(let x=-5;x<=15;x++)for(let y=-5;y<=5;y++){
+  if(x>=10&&x<=12&&y>=0&&y<=2)continue
+  cells.push({x,y,z:-5,fill:'solid'})
+ }
+ // A 0.5 m half-wall concrete partition at x = 3 on B1 (z = -4..-2)
+ for(let z=-4;z<=-2;z++)cells.push({x:3,y:0,z,fill:'solid',tags:['half-wall:w']})
+ // A decorative suspended ceiling tile at x = -2, y = 0, z = -3 (not structural concrete)
+ cells.push({x:-2,y:0,z:-3,fill:'solid',tags:['suspended-ceiling']})
+ // Dug entrance hole through virtual street z = 0 at (10, 0)
+ cells.push({x:10,y:0,z:0,fill:'void'})
+ const occluder=createAudioOccluder({cells,modules:[]})
+ // Between B1 (z=-3.4) and B2 (z=-8.4) straight through concrete floor slab z=-5 -> blocked!
+ assert.ok(concreteThicknessBetween([0.5,0.5,-3.4],[0.5,0.5,-8.4],occluder)>=0.5)
+ assert.equal(isOccludedByConcrete([0.5,0.5,-3.4],[0.5,0.5,-8.4],occluder),true)
+ assert.equal(sourceMix([0.5,0.5,-3.4],[1,0,0],{kind:'train',position:[0.5,0.5,-8.4],level:.68},occluder,true).gain,0)
+ // Through the open stairwell opening (x=11, y=1) -> 0 concrete -> audible!
+ assert.equal(concreteThicknessBetween([11.5,1.5,-3.4],[11.5,1.5,-8.4],occluder),0)
+ assert.ok(sourceMix([11.5,1.5,-3.4],[1,0,0],{kind:'train',position:[11.5,1.5,-8.4],level:.68},occluder,true).gain>0.3)
+ // Across a single 0.5 m half-wall partition on the same floor -> blocked!
+ assert.equal(isOccludedByConcrete([1.5,0.5,-3.0],[5.5,0.5,-3.0],occluder),true)
+ assert.equal(eventMix([1.5,0.5,-3.0],[1,0,0],{kind:'turnstile',position:[5.5,0.5,-3.0]},occluder,true).gain,0)
+ // Through a suspended ceiling tile -> not structural concrete -> audible!
+ assert.equal(isOccludedByConcrete([-0.5,0.5,-3.0],[-3.5,0.5,-3.0],occluder),false)
+ // Underground B1 vs surface street traffic across virtual street slab z=0 -> blocked!
+ assert.equal(isOccludedByConcrete([0.5,0.5,-3.0],[0.5,0.5,1.2],occluder),true)
+ // Through dug street entrance void at (10, 0, 0) -> audible!
+ assert.equal(isOccludedByConcrete([10.5,0.5,-2.5],[10.5,0.5,1.5],occluder),false)
+ // Distance cutoff in 1PP walk mode: turnstile past 22 m is silent even with zero concrete
+ assert.equal(eventMix([0,0,-3],[1,0,0],{kind:'turnstile',position:[23,0,-3]},null,true).gain,0)
+ assert.ok(eventMix([0,0,-3],[1,0,0],{kind:'turnstile',position:[10,0,-3]},null,true).gain>0)
+})
+test('train motor positions match pantograph cars (catenary and third-rail) and doors emit at every open door with RMS mixing',()=>{
+ // 6-car Type A: pantograph layout is '.>..<.' -> motor cars are index 1 and index 4
+ const catMotors=trainMotorPositions({x:0,y:0,z:-9,yaw:0,stock:'A',cars:6,modelScale:1,power:'catenary'})
+ const thirdRailMotors=trainMotorPositions({x:0,y:0,z:-9,yaw:0,stock:'A',cars:6,modelScale:1,power:'third-rail'})
+ assert.equal(catMotors.length,2)
+ assert.equal(thirdRailMotors.length,2)
+ // Car 1 center = -33 m, Car 4 center = +33 m (for 6 x 22 m = 132 m consist)
+ assert.ok(Math.abs(thirdRailMotors[0][0]-(-33))<0.01)
+ assert.ok(Math.abs(thirdRailMotors[1][0]-33)<0.01)
+ // Catenary pantographs sit on those same two motor cars (within each 22 m car body)
+ assert.ok(Math.abs(catMotors[0][0]-(-33))<11)
+ assert.ok(Math.abs(catMotors[1][0]-33)<11)
+ // Every door on 6-car Type A (5 doors/car x 6 = 30 doors on one open bank, 60 on both)
+ const doorsOneSide=trainDoorPositions({x:0,y:0,z:-9,yaw:0,stock:'A',cars:6,modelScale:1,power:'catenary',doorSides:1})
+ const doorsBothSides=trainDoorPositions({x:0,y:0,z:-9,yaw:0,stock:'A',cars:6,modelScale:1,power:'catenary',doorSides:3})
+ assert.equal(doorsOneSide.length,30)
+ assert.equal(doorsBothSides.length,60)
+ assert.ok(trainBroadcastPositions({x:0,y:0,z:-9,yaw:0,stock:'A',cars:6,modelScale:1,power:'catenary',doorSides:1}).length>=8)
+ // Multi-emitter RMS mixing near the train center vs far past cutoff in 1PP Walk Mode
+ const near=combineEmitters([0,3.5,-7.4],[1,0,0],doorsOneSide.map(p=>({position:p,level:1})),WALK_EVENT_PROFILES['door-open'],null,1)
+ assert.ok(near.gain>0.7 && near.audibleCount>=10)
+ assert.ok(Math.abs(near.pan)<0.15,'centered listener hears balanced stereo across doors')
+ const leftEnd=combineEmitters([-60,3.5,-7.4],[1,0,0],doorsOneSide.map(p=>({position:p,level:1})),WALK_EVENT_PROFILES['door-open'],null,1)
+ assert.ok(leftEnd.pan>0.2,'listener at -X end hears doors weighted toward +X right')
+ const far=combineEmitters([0,45,-7.4],[1,0,0],doorsOneSide.map(p=>({position:p,level:1})),WALK_EVENT_PROFILES['door-open'],null,1)
+ assert.equal(far.gain,0,'all doors beyond 36 m walk cutoff are completely silent')
+ // Walking along a 6-car consist, motor sound is louder beside motor Car 1 (-33 m) than trailer Car 3 (0 m)
+ const atMotor=combineEmitters([-33,3,-7.4],[1,0,0],thirdRailMotors.map(p=>({position:p,level:.68})),WALK_AMBIENT_PROFILES.train,null,0.78)
+ const atTrailer=combineEmitters([0,3,-7.4],[1,0,0],thirdRailMotors.map(p=>({position:p,level:.68})),WALK_AMBIENT_PROFILES.train,null,0.78)
+ assert.ok(atMotor.gain>atTrailer.gain*1.8,'motor car is substantially louder than unpowered mid trailer')
+})
+test('Zoo stacked platforms: -20 m train is silent from -15 m train car and platform except within ~5 m of stair openings',()=>{
+ const raw=JSON.parse(readFileSync(new URL('../src/data/demo-station.json',import.meta.url),'utf8'))
+ const zoo=raw.data??raw
+ const line5=zoo.lines.find(l=>l.id==='5')
+ const occluder=createAudioOccluder(zoo)
+ const motors20=[
+  ...trainMotorPositions({x:30,y:-2.5,z:-19.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power}),
+  ...trainMotorPositions({x:67.5,y:-2.5,z:-19.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power}),
+  ...trainMotorPositions({x:100,y:-2.5,z:-19.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power}),
+ ].map(p=>({position:p,level:.68}))
+ const motors15=trainMotorPositions({x:67.5,y:-2.5,z:-14.62,yaw:0,stock:line5.stock,cars:line5.cars,modelScale:line5.modelScale??1,power:line5.power}).map(p=>({position:p,level:.68}))
+ const eyeZ=-12.38
+ // Inside the -15 m train car, the -20 m train below is completely blocked by the concrete track bed
+ for(const x of [20,34,68,95,115]){
+  assert.equal(combineEmitters([x,-2.5,eyeZ],[1,0,0],motors20,WALK_AMBIENT_PROFILES.train,occluder,0.78).gain,0,`-20 m train must be silent inside -15 m train at x=${x}`)
+ }
+ // On the -15 m platform outside ~5 m of stair openings (x=34 and x=95), the -20 m train is completely silent
+ for(const [x,y] of [[20,-0.5],[68,-0.5],[68,1.5],[68,3.5],[115,-0.5],[115,1.5]]){
+  assert.equal(combineEmitters([x,y,eyeZ],[1,0,0],motors20,WALK_AMBIENT_PROFILES.train,occluder,0.78).gain,0,`-20 m train must be silent on -15 m platform at (${x},${y})`)
+ }
+ // Right next to the -15 m stair opening (x=34, y=3.5), lower train softly bleeds through the open stairwell
+ const atStair=combineEmitters([34,3.5,eyeZ],[1,0,0],motors20,WALK_AMBIENT_PROFILES.train,occluder,0.78)
+ assert.ok(atStair.gain>0.05 && atStair.gain<0.45,`expected soft stairwell bleed at opening, got ${atStair.gain}`)
+ // The train on the listener's own -15 m level remains clearly audible on platform and inside car
+ assert.ok(combineEmitters([68,-2.5,eyeZ],[1,0,0],motors15,WALK_AMBIENT_PROFILES.train,occluder,0.78).gain>0.4,'own -15 m train must remain audible inside car')
+ assert.ok(combineEmitters([68,-0.5,eyeZ],[1,0,0],motors15,WALK_AMBIENT_PROFILES.train,occluder,0.78).gain>0.4,'own -15 m train must remain audible on -15 m platform')
+})
+test('approved assets have six effect files, traffic.mp3, and eight station/train stems; settings expose master, effects, ambience and music',()=>{
  const manifest=JSON.parse(readFileSync(new URL('../public/audio/manifest.json',import.meta.url)))
  assert.deepEqual(manifest.filter(s=>s.file.endsWith('.wav')).map(s=>s.file).sort(),['delete.wav','move.wav','pick.wav','place.wav','refused.wav','select.wav'])
- assert.equal(manifest.length,9)
+ const mp3Files=manifest.filter(s=>s.file.endsWith('.mp3')).map(s=>s.file).sort()
+ assert.deepEqual(mp3Files,[
+  'station/door-close-movement.mp3',
+  'station/door-closing-warning.mp3',
+  'station/door-open-movement.mp3',
+  'station/station-base-noise.mp3',
+  'station/station-broadcast.mp3',
+  'station/train-slow-down.mp3',
+  'station/train-speed-up.mp3',
+  'station/turnstile-tap-open.mp3',
+  'traffic.mp3',
+ ])
+ assert.equal(manifest.length,15)
  for(const asset of manifest){assert.ok(asset.source.license);assert.ok(asset.source.source)}
  const menu=readFileSync(new URL('../src/app/windows/topbar/SettingsMenu.tsx',import.meta.url),'utf8')
  assert.equal((menu.match(/<Slider /g)??[]).length,3)
@@ -131,12 +251,40 @@ test('audio service bounds voices, releases muted beds, cancels late decodes and
   assert.equal(audio.beds.get('train').level.gain.value,0,'the train leaving the live scene silences all its grains')
   setAudioVolume('ambient',0);assert.equal(audio.beds.size,0);assert.equal(audio.voices.size,0)
   setAudioVolume('ambient',.45)
-  audio.cache.delete('train.mp3');finishDecode=true
+  // Station spatial events play at 1x speed with cooldowns and stay silent during fast-forward.
+  clock+=30000
+  audio.updateScene({position:[0,0,2],right:[1,0,0],speed:1,sources:[],events:[
+   {kind:'turnstile',position:[4,0,2]},
+   {kind:'door-open',position:[8,0,2]},
+   {kind:'broadcast',position:[8,0,2]},
+  ]})
+  await settle()
+  assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS.turnstile.file)))
+  assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS['door-open'].file)))
+  assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS.broadcast.file)))
+  const beforeFast=requests.length
+  clock+=30000
+  audio.updateScene({position:[0,0,2],right:[1,0,0],speed:16,sources:[],events:[{kind:'door-warning',position:[5,0,2]}]})
+  await settle()
+  assert.equal(requests.length,beforeFast,'fast-forward suppresses transient station events')
+  // Pausing the simulation immediately silences all ambient beds and active station events.
+  audio.updateScene({...frame,speed:1,playing:true})
+  await settle()
+  assert.ok(audio.beds.size>0)
+  audio.setPlaying(false)
+  assert.equal(audio.beds.size,0,'pausing stops all ambient beds immediately')
+  assert.equal(audio.voices.size,0,'pausing stops all active station events immediately')
+  audio.updateScene({...frame,speed:1,playing:false})
+  await settle()
+  assert.equal(audio.beds.size,0,'paused frames never restart ambient beds')
+  audio.setPlaying(true)
+  setAudioVolume('ambient',0);setAudioVolume('ambient',.45)
+  audio.cache.delete(AMBIENT_FILES.train.file);finishDecode=true
   audio.updateScene({...frame,speed:1,sources:[frame.sources[1]]});await settle()
   audio.updateScene({...frame,speed:16,sources:[frame.sources[1]]})
   finishDecode({duration:30});await settle()
   assert.equal(audio.beds.get('train').nodes.size,2,'a late decode uses the latest sample-skipping policy')
-  audio.cache.delete('crowd.mp3');finishDecode=true
+  audio.cache.delete(AMBIENT_FILES.crowd.file);finishDecode=true
   audio.updateScene({...frame,sources:[frame.sources[0]]});await settle()
   document.hidden=true;document.dispatchEvent(new Event('visibilitychange'))
   assert.equal(audio.context.state,'suspended')

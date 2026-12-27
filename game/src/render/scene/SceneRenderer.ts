@@ -64,8 +64,16 @@ import { RoomNightLights } from './systems/RoomNightLights.ts'
 import { CctvMonitorSystem } from './systems/CctvMonitorSystem.ts'
 import type { WalkLiftOverride, WalkTrain } from '../../sim/walkMode.ts'
 import type { PickResult } from './systems/SceneSystem.ts'
-import { crowdSound } from '../audioScene.ts'
-import type { AudioSceneFrame, AudioPoint, AmbientSource } from '../audioScene.ts'
+import {
+  combineEmitters,
+  createAudioOccluder,
+  crowdSound,
+  EDITOR_AMBIENT_PROFILES,
+  EDITOR_EVENT_PROFILES,
+  WALK_AMBIENT_PROFILES,
+  WALK_EVENT_PROFILES,
+} from '../audioScene.ts'
+import type { AudioSceneEvent, AudioSceneFrame, AudioPoint, AmbientSource } from '../audioScene.ts'
 import { DEFAULT_SECTION_AZIMUTH, sectionNormal } from '../section.ts'
 import type { Section, Vec3 } from '../section.ts'
 
@@ -1171,6 +1179,11 @@ export class SceneRenderer {
     this.crowd.setPlaying(on)
     this.lifts.setPlaying(on)
     this.trains.setPlaying(on)
+    if (!on) {
+      this.trains.drainAudioEvents()
+      this.crowd.drainAudioEvents()
+      this.onAudioFrame?.({ position: [0, 0, 0], right: [1, 0, 0], sources: [], events: [], playing: false })
+    }
   }
 
   setDensity(nodes: Float32Array, density: Float32Array, on: boolean): void {
@@ -1728,18 +1741,135 @@ export class SceneRenderer {
       this.lastAudioTime=now
       const camera=this.cameraSys.activeCamera(),m=camera.matrixWorld.elements
       const position:AudioPoint=[m[12],m[13],m[14]],right:AudioPoint=[m[0],m[1],m[2]]
-      const sources:AmbientSource[]=[]
-      const crowd=crowdSound(this.crowd.cur,this.crowd.agentCount,position)
-      if(crowd)sources.push(crowd)
-      const train=this.playing?this.trains.nearestSoundPosition(...position):null
-      if(train)sources.push({kind:'train',position:train,level:.65})
-      let road:AudioPoint|null=null,distance=Infinity
-      for(let i=0;i<this.roads.audioCount;i++){
-        const o=i*3,b=this.roads.audioPositions,d=(b[o]-position[0])**2+(b[o+1]-position[1])**2+(b[o+2]-position[2])**2
-        if(d<distance){road=[b[o],b[o+1],b[o+2]];distance=d}
+      if (!this.playing) {
+        this.trains.drainAudioEvents()
+        this.crowd.drainAudioEvents()
+        this.onAudioFrame({position,right,sources:[],events:[],playing:false})
+      } else {
+        const walkMode = this.walkActive
+        const sliceTopZ = (walkMode || this.ctx.hideUI)
+          ? undefined
+          : (this.ctx.activeZ + this.ctx.storeyHeight - 1)
+        const occluder = createAudioOccluder(this.ctx.stationData, sliceTopZ)
+        const ambProfiles = walkMode ? WALK_AMBIENT_PROFILES : EDITOR_AMBIENT_PROFILES
+        const evProfiles = walkMode ? WALK_EVENT_PROFILES : EDITOR_EVENT_PROFILES
+        const sources:AmbientSource[]=[]
+
+        const crowd=crowdSound(this.crowd.cur,this.crowd.agentCount,position,6,1,right,occluder,walkMode)
+        if(crowd)sources.push(crowd)
+
+        const { braking, accelerating } = this.trains.collectMotorEmitters()
+        if (braking.length > 0) {
+          const brakeMix = combineEmitters(
+            position,
+            right,
+            braking.map(p => ({ position: p, level: 0.68 })),
+            ambProfiles['train-brake'],
+            occluder,
+            0.78,
+          )
+          if (brakeMix.nearest && brakeMix.gain > 0) {
+            sources.push({
+              kind: 'train-brake',
+              position: brakeMix.nearest,
+              level: 0.68,
+              resolved: { gain: brakeMix.gain, pan: brakeMix.pan },
+            })
+          }
+        }
+        if (accelerating.length > 0) {
+          const accelMix = combineEmitters(
+            position,
+            right,
+            accelerating.map(p => ({ position: p, level: 0.68 })),
+            ambProfiles.train,
+            occluder,
+            0.78,
+          )
+          if (accelMix.nearest && accelMix.gain > 0) {
+            sources.push({
+              kind: 'train',
+              position: accelMix.nearest,
+              level: 0.68,
+              resolved: { gain: accelMix.gain, pan: accelMix.pan },
+            })
+          }
+        }
+
+        if(!crowd){
+          const fallbackTrain=this.trains.nearestSoundPosition(...position)
+          if(fallbackTrain){
+            const fallbackMix = combineEmitters(
+              position,
+              right,
+              [{ position: [fallbackTrain[0], fallbackTrain[1], fallbackTrain[2] + 1.2], level: 0.22 }],
+              ambProfiles.crowd,
+              occluder,
+              0.25,
+            )
+            if (fallbackMix.nearest && fallbackMix.gain > 0) {
+              sources.push({
+                kind: 'crowd',
+                position: fallbackMix.nearest,
+                level: 0.22,
+                resolved: { gain: fallbackMix.gain, pan: fallbackMix.pan },
+              })
+            }
+          }
+        }
+
+        if (this.roads.audioCount > 0) {
+          const roadEmitters: Array<{ position: AudioPoint; level: number }> = []
+          const b = this.roads.audioPositions
+          for (let i = 0; i < this.roads.audioCount; i++) {
+            const o = i * 3
+            roadEmitters.push({ position: [b[o], b[o + 1], b[o + 2]], level: 0.4 })
+          }
+          const roadMix = combineEmitters(position, right, roadEmitters, ambProfiles.traffic, occluder, 0.55)
+          if (roadMix.nearest && roadMix.gain > 0) {
+            sources.push({
+              kind: 'traffic',
+              position: roadMix.nearest,
+              level: 0.4,
+              resolved: { gain: roadMix.gain, pan: roadMix.pan },
+            })
+          }
+        }
+
+        const events: AudioSceneEvent[] = []
+        for (const ev of this.trains.drainAudioEvents()) {
+          const mix = combineEmitters(
+            position,
+            right,
+            ev.positions.map(p => ({ position: p, level: 1 })),
+            evProfiles[ev.kind],
+            occluder,
+            1.0,
+          )
+          if (mix.nearest && mix.gain > 0.015) {
+            events.push({ kind: ev.kind, position: mix.nearest, resolved: { gain: mix.gain, pan: mix.pan } })
+          }
+        }
+        const gateEvents = this.crowd.drainAudioEvents()
+        if (gateEvents.length > 0) {
+          const mix = combineEmitters(
+            position,
+            right,
+            gateEvents.map(g => ({ position: g.position, level: 1 })),
+            evProfiles.turnstile,
+            occluder,
+            1.0,
+          )
+          if (mix.nearest && mix.gain > 0.015) {
+            events.push({ kind: 'turnstile', position: mix.nearest, resolved: { gain: mix.gain, pan: mix.pan } })
+          }
+        }
+
+        this.onAudioFrame({position,right,sources,events,playing:true})
       }
-      if(road)sources.push({kind:'traffic',position:road,level:.4})
-      this.onAudioFrame({position,right,sources})
+    } else if (!this.onAudioFrame) {
+      this.trains.drainAudioEvents()
+      this.crowd.drainAudioEvents()
     }
     this.frameCount++
     if (now - this.fpsTime > 500) {

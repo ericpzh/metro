@@ -37,6 +37,8 @@ import {
   setMsg,
   setMsgAttr,
 } from '../studio-i18n.js';
+import { createStudioAudio } from '../studio-audio.js';
+import { collectPeopleSoundEvents } from './sound-events.js';
 
 const localizeBodyShort = (key, fallback) => msg(`body_short_${key}`, null, fallback ?? key);
 const localizeBodyFull = (key, fallback) => msg(`body_full_${key}`, null, fallback ?? key);
@@ -208,6 +210,9 @@ const manifest = await store.loadManifest().catch(err => {
 
 const rig = new AnimeCharacterRig(store);
 scene.add(rig.root);
+
+const studioAudio = createStudioAudio();
+let lastSoundDisplayT = -1;
 
 const equipment = createInteractionEquipment(scene, { softBody: false });
 equipment.root.visible = false;
@@ -497,7 +502,7 @@ function updateEquipment() {
   equipment.update(eqId, eqTime, rig.root);
 }
 
-function poseCurrent() {
+function poseCurrent({ emitAudio = false } = {}) {
   const act = getActionById(actionId);
   const clipName = currentClipName();
   updateEquipment();
@@ -533,6 +538,25 @@ function poseCurrent() {
   const displayT = isLoop
     ? (((playTime % displayDuration) + displayDuration) % displayDuration)
     : Math.max(0, Math.min(displayDuration, playTime));
+
+  if (emitAudio && playing && pageView === 'studio') {
+    const events = collectPeopleSoundEvents(act.id, lastSoundDisplayT, displayT, {
+      loop: isLoop,
+      duration: displayDuration,
+    });
+    for (const ev of events) {
+      studioAudio.trigger(ev.id, {
+        gainScale: ev.gainScale ?? 1,
+        offset: ev.offset ?? 0,
+        maxDuration: ev.maxDuration ?? 0,
+        fadeOut: ev.fadeOut ?? 0.22,
+        rateScale: ev.rateScale ?? 1,
+        silentBadge: Boolean(ev.silentBadge),
+      });
+    }
+  }
+  lastSoundDisplayT = displayT;
+
   $('#timeline').max = displayDuration;
   $('#timeline').value = displayT;
   $('#phase').textContent = msg('people_phase', {
@@ -546,6 +570,8 @@ function setAction(id, resetCamera = false) {
   const act = getActionById(id);
   actionId = act.id;
   playTime = 0;
+  lastSoundDisplayT = 0;
+  studioAudio.stopEffects();
   rig.root.position.set(0, 0, 0);
   rig.root.rotation.set(0, 0, 0);
   previousRoot.set(0, 0, 0);
@@ -577,6 +603,7 @@ function setPageView(nextView) {
     btn.classList.toggle('active', btn.dataset.pageView === pageView);
   }
   if (isCompare) {
+    studioAudio.stopEffects();
     blenderCompareBoard.refresh().catch(console.error);
   } else {
     requestAnimationFrame(resize);
@@ -777,6 +804,7 @@ $('#hand-mode').onchange = e => {
 
 $('#timeline').oninput = e => {
   playing = false;
+  studioAudio.stopEffects();
   $('#play').textContent = msg('people_play');
   playTime = Number(e.target.value);
   poseCurrent();
@@ -784,11 +812,13 @@ $('#timeline').oninput = e => {
 $('#speed').onchange = e => { speed = Number(e.target.value); };
 const togglePlay = () => {
   playing = !playing;
+  if (!playing) studioAudio.stopEffects();
   $('#play').textContent = msg(playing ? 'people_pause' : 'people_play');
 };
 $('#play').onclick = togglePlay;
 const stepFrame = delta => {
   playing = false;
+  studioAudio.stopEffects();
   $('#play').textContent = msg('people_play');
   const maxT = Number($('#timeline').max) || 1;
   playTime = (((playTime + delta) % maxT) + maxT) % maxT;
@@ -798,6 +828,8 @@ $('#step-back').onclick = () => stepFrame(-0.04);
 $('#step-fwd').onclick = () => stepFrame(0.04);
 $('#reset').onclick = () => {
   playTime = 0;
+  lastSoundDisplayT = 0;
+  studioAudio.stopEffects();
   poseCurrent();
 };
 $('#equipment').onchange = () => poseCurrent();
@@ -886,7 +918,7 @@ renderer.setAnimationLoop(now => {
   last = now;
   if (playing && !document.hidden) {
     playTime += dt * speed;
-    poseCurrent();
+    poseCurrent({ emitAudio: true });
   }
   if (turntable && !document.hidden) {
     const off = camera.position.clone().sub(controls.target);
@@ -914,6 +946,7 @@ window.__animePeople = {
   renderer,
   controls,
   equipment,
+  audio: studioAudio,
   get spec() { return spec; },
   get pageView() { return pageView; },
   get blenderCatalog() { return blenderCatalog; },

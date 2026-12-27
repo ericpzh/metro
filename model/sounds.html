@@ -63,10 +63,37 @@
           </div>
         </section>
 
+        <section id="station-sounds" class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">02 / 车站与列车音效 · 原声叠加调音</p>
+              <h2>把真实录音叠在一起，边听边调。</h2>
+            </div>
+            <span class="tag">9 段原声 + 实时调音</span>
+          </div>
+          <p class="muted">这里是可以自由叠加的 9 段真实录音：车站环境底声、列车减速、列车加速、纯人声广播、关门提醒、开门声、关门声、闸机刷卡声和轻度街道交通。你可以先循环播放环境底声，再点任意卡片把它的声音叠上去；打开“循环”可以反复听，拖动音量、音调、低音过滤、高音过滤和柔化高音滑块就能边听边调。随时点“原声”可以对比未处理的声音；调好后点“复制调音设置”，就能把结果保存下来或用到游戏里。</p>
+          <div class="music-transport station-transport">
+            <button id="station-mix-play" disabled>▶ 循环播放环境底声</button>
+            <button id="station-seq-play" disabled>▶ 依次演示整套叠加</button>
+            <button id="station-stop" disabled>■ 停止车站音效</button>
+            <button id="station-raw-all" type="button" aria-pressed="false" disabled>原声对比</button>
+            <button id="station-copy-tuning" type="button" disabled>复制调音设置</button>
+            <button id="station-reset-tuning" type="button" disabled>重置全部调音</button>
+          </div>
+          <p id="station-now" role="status" class="muted">先开启环境底声循环，再点任意卡片把声音叠上去；拖动卡片里的滑块就能边听边调。</p>
+          <div id="station-tracks" class="recordings station-tracks"></div>
+          <details>
+            <summary>参考声音来源（广州地铁）</summary>
+            <p><a href="https://space.bilibili.com/9033373/upload/video" target="_blank" rel="noreferrer">B站 @红茶w (UID 9033373) ↗</a> — <a href="https://space.bilibili.com/9033373/lists/2139064?type=season" target="_blank" rel="noreferrer">站台/站厅广播合集 ↗</a> · <a href="https://space.bilibili.com/9033373/lists/3314332?type=season" target="_blank" rel="noreferrer">提示音/开门/应急广播合集 ↗</a> · <a href="https://www.bilibili.com/video/BV1oGNJzCEYt" target="_blank" rel="noreferrer">提示音合集 (BV1oGNJzCEYt) ↗</a> · <a href="https://www.bilibili.com/video/BV1unSkYPEkw" target="_blank" rel="noreferrer">站厅广播集锦 (BV1unSkYPEkw) ↗</a> · <a href="https://www.bilibili.com/video/BV1pE4m1R7Aj" target="_blank" rel="noreferrer">站台门故障广播 (BV1pE4m1R7Aj) ↗</a>。</p>
+            <p><a href="https://commons.wikimedia.org/wiki/File:GZ_Line_3_B2_VVVF_Sound.ogg" target="_blank" rel="noreferrer">Wikimedia Commons · 广州3号线列车行驶声 ↗</a> · <a href="https://commons.wikimedia.org/wiki/File:GZ_Line_2_A5_VVVF_Sound.ogg" target="_blank" rel="noreferrer">广州2号线列车行驶声 ↗</a>。实地参考录音：广州地铁天河公园站（13号线 / 21号线站台与站厅）。</p>
+            <p>音频清单、柔和度数据和文件校验值：<a href="./sounds/station/manifest.json">车站与列车音效清单 ↗</a>。</p>
+          </details>
+        </section>
+
         <section id="ambience-section" class="panel scene-panel">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">02 / 环境声</p>
+              <p class="eyebrow">03 / 环境声</p>
               <h2>从这里聆听车站。</h2>
             </div>
             <span class="tag">建议佩戴耳机</span>
@@ -138,7 +165,7 @@
             <button id="ambience">播放场景</button>
           </div>
           <div id="sources" class="source-levels"></div>
-          <p class="footnote">声音大小按相机在三维空间里的实际位置计算，左右声道会跟着相机朝向变化。这个预览没有模拟墙挡住声音，也没有回声。</p>
+          <p class="footnote">声音大小按相机在三维空间里的实际位置计算，左右声道会跟着相机朝向变化；乘客人群、地面交通以及列车的完整进出站序列（进站减速、停稳、开门、站台广播、关门提示、关门、发车等待、加速出站）都会实时套用上方调音台里的音量、音调、过滤、柔化高音和原声对比设置。这个预览没有模拟墙挡住声音，也没有回声。</p>
         </section>
       </div>
 
@@ -156,10 +183,27 @@
       </aside>
     </div>
 
+    <section id="library" class="panel library">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">04 / 素材来源</p>
+          <h2>素材与出处。</h2>
+        </div>
+        <span class="tag">CC0 免费素材 + 原创柔和提示音</span>
+      </div>
+      <p class="muted">交互音效由 CC0 免费素材和原创的毛毡、木质轻击声组成。轻度街道交通录音已移入上方的原声叠加调音台，可与其他真实录音一起循环和调音。</p>
+      <details>
+        <summary>音效素材包与制作笔记</summary>
+        <p><a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noreferrer">Kenney / 界面音效 ↗</a> — 点击、选中、拾取、移动、删除、拒绝。<a href="https://kenney.nl/assets/impact-sounds" target="_blank" rel="noreferrer">Kenney / 碰撞音效 ↗</a> — 普通、木质和金属的放置声，以及混凝土上的脚步声。均为 CC0。</p>
+        <p><button data-sample="footstep_concrete_000.ogg">▶ 试听混凝土脚步声</button></p>
+        <p>完整文件名、下载地址、作者、许可和校验值见<a href="./sounds/manifest.json">素材清单 ↗</a>；原创柔和提示音见<a href="./sounds/soft-manifest.json">专属清单 ↗</a>；设计与接入说明见<a href="./sounds/RESEARCH.md">制作笔记 ↗</a>。</p>
+      </details>
+    </section>
+
     <section id="music" class="panel library">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">03 / 背景音乐</p>
+          <p class="eyebrow">05 / 背景音乐</p>
           <h2>留白与空间感。</h2>
         </div>
         <span class="tag">8 首候选配乐</span>
@@ -175,51 +219,6 @@
       <p class="footnote">音乐音量也受“主音量”控制，也可以用播放器单独调音乐音量和暂停。音乐可以和环境声一起播放，点“全部停止”会一起停下。</p>
       <div id="music-tracks" class="recordings music-tracks"></div>
       <p class="footnote"><a href="./sounds/music/manifest.json">音乐来源、署名、节选说明与文件校验值 ↗</a></p>
-    </section>
-
-    <section id="library" class="panel library">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">04 / 素材来源</p>
-          <h2>素材与出处。</h2>
-        </div>
-        <span class="tag">CC0 免费素材 + 原创柔和提示音</span>
-      </div>
-      <p class="muted">交互音效由 CC0 免费素材和原创的毛毡、木质轻击声组成。下面的现场录音只是试听候选，里面可能本来就带一些背景杂音。</p>
-      <div id="recordings" class="recordings"></div>
-      <details>
-        <summary>音效素材包与制作笔记</summary>
-        <p><a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noreferrer">Kenney / 界面音效 ↗</a> — 点击、选中、拾取、移动、删除、拒绝。<a href="https://kenney.nl/assets/impact-sounds" target="_blank" rel="noreferrer">Kenney / 碰撞音效 ↗</a> — 普通、木质和金属的放置声，以及混凝土上的脚步声。均为 CC0。</p>
-        <p><button data-sample="footstep_concrete_000.ogg">▶ 试听混凝土脚步声</button></p>
-        <p>完整文件名、下载地址、作者、许可和校验值见<a href="./sounds/manifest.json">素材清单 ↗</a>；原创柔和提示音见<a href="./sounds/soft-manifest.json">专属清单 ↗</a>；设计与接入说明见<a href="./sounds/RESEARCH.md">制作笔记 ↗</a>。</p>
-      </details>
-    </section>
-
-    <section id="station-sounds" class="panel library">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">05 / 车站与列车音效 · 原声叠加调音台</p>
-          <h2>原声叠放与实时逐轨调音。</h2>
-        </div>
-        <span class="tag">8 组原声音轨 + 实时调音</span>
-      </div>
-      <p class="muted">保留未加闷糊滤波的真实原声素材（底噪、列车减速、列车加速、纯人声广播、关门警示、开门机械、关门撞击、闸机刷卡）。可先开启底噪循环，再给任意音轨打开“循环”并实时拖动音量、音高、低切、高切和高频柔化滑块，随时切换“原声”对比；调好后点击“复制调音参数”即可直接固化进游戏。</p>
-      <div class="music-transport station-transport">
-        <button id="station-mix-play" disabled>▶ 开启全场景底噪循环</button>
-        <button id="station-seq-play" disabled>▶ 演示完整叠放流程</button>
-        <button id="station-stop" disabled>■ 停止车站音效</button>
-        <button id="station-raw-all" type="button" aria-pressed="false" disabled>原声对比</button>
-        <button id="station-copy-tuning" type="button" disabled>复制调音参数</button>
-        <button id="station-reset-tuning" type="button" disabled>重置全部调音</button>
-      </div>
-      <p id="station-now" role="status" class="muted">先开启底噪循环，再点击任意卡片叠加播放并拖动下方调音滑块实时监听变化。</p>
-      <div id="station-tracks" class="recordings station-tracks"></div>
-      <details>
-        <summary>参考声音来源（广州地铁）</summary>
-        <p><a href="https://space.bilibili.com/9033373/upload/video" target="_blank" rel="noreferrer">B站 @红茶w (UID 9033373) ↗</a> — <a href="https://space.bilibili.com/9033373/lists/2139064?type=season" target="_blank" rel="noreferrer">站台/站厅广播合集 ↗</a> · <a href="https://space.bilibili.com/9033373/lists/3314332?type=season" target="_blank" rel="noreferrer">提示音/开门/应急广播合集 ↗</a> · <a href="https://www.bilibili.com/video/BV1oGNJzCEYt" target="_blank" rel="noreferrer">提示音合集 (BV1oGNJzCEYt) ↗</a> · <a href="https://www.bilibili.com/video/BV1unSkYPEkw" target="_blank" rel="noreferrer">站厅广播集锦 (BV1unSkYPEkw) ↗</a> · <a href="https://www.bilibili.com/video/BV1pE4m1R7Aj" target="_blank" rel="noreferrer">站台门故障广播 (BV1pE4m1R7Aj) ↗</a>。</p>
-        <p><a href="https://commons.wikimedia.org/wiki/File:GZ_Line_3_B2_VVVF_Sound.ogg" target="_blank" rel="noreferrer">Wikimedia Commons · 广州3号线列车行驶声 ↗</a> · <a href="https://commons.wikimedia.org/wiki/File:GZ_Line_2_A5_VVVF_Sound.ogg" target="_blank" rel="noreferrer">广州2号线列车行驶声 ↗</a>。实地参考录音：广州地铁天河公园站（13号线 / 21号线站台与站厅）。</p>
-        <p>音频清单、柔和度数据和文件校验值：<a href="./sounds/station/manifest.json">车站与列车音效清单 ↗</a>。</p>
-      </details>
     </section>
   </main>
 

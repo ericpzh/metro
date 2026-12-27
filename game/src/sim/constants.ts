@@ -398,11 +398,13 @@ export const PSD_HALF_HEIGHT = 1.45
 export const PSD_FULL_DOOR_WIDTH_SCALE = 1.5
 
 /**
- * Train stop choreography, in simulated seconds. A stop is a fixed sequence
- * rather than a demand-scaled dwell:
+ * Train stop choreography, in simulated seconds. Tuned to match the approved
+ * Guangzhou Metro audio stems (`train-slow-down.mp3` 16 s, `door-open-movement.mp3`
+ * 3.6 s, `door-closing-warning.mp3` 2.7 s, `door-close-movement.mp3` 1.45 s,
+ * `train-speed-up.mp3` 16 s) while staying under the 60 s minimum peak headway:
  *
  *   approach ─ berth ─ opening ─ dwell ─ closing ─ hold ─ depart
- *      6 s      2 s      2 s      30 s     2 s      5 s     6 s
+ *     15 s      1 s      3 s      19 s     3 s      2 s    15 s   (58 s cycle)
  *
  * The consist runs in, waits `TRAIN_BERTH_HOLD` at the mark with the doors
  * shut, opens them over `TRAIN_DOOR_TRAVEL`, stands with the doors fully open
@@ -411,15 +413,15 @@ export const PSD_FULL_DOOR_WIDTH_SCALE = 1.5
  *
  * Boarding is served while the doors are commanded open (opening + dwell); when
  * the doors begin to close the door queues are abandoned and counted left
- * behind. The leaf travel is rendered, so a 2 s `TRAIN_DOOR_TRAVEL` is the
- * longest a set of doors is ever seen to move.
+ * behind. The leaf travel is rendered, so a 3 s `TRAIN_DOOR_TRAVEL` matches the
+ * real plug-and-slide door mechanics.
  */
-export const TRAIN_APPROACH_S = 6
-export const TRAIN_BERTH_HOLD = 2
-export const TRAIN_DOOR_TRAVEL = 2
-export const TRAIN_DWELL = 30
-export const TRAIN_DEPART_HOLD = 5
-export const TRAIN_DEPART_S = 6
+export const TRAIN_APPROACH_S = 15
+export const TRAIN_BERTH_HOLD = 1
+export const TRAIN_DOOR_TRAVEL = 3
+export const TRAIN_DWELL = 19
+export const TRAIN_DEPART_HOLD = 2
+export const TRAIN_DEPART_S = 15
 /** Running-rail crown and centreline offsets in the track model (metres). */
 // The deeper trench adds the missing underfloor height, preserving the roof and platform datums.
 export const TRACK_UNDERFLOOR_DROP = 0.49

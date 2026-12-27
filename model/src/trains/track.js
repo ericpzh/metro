@@ -22,6 +22,10 @@ export const RAIL_CENTER_Z = TRACK_GAUGE / 2 + RAIL_HEAD_WIDTH / 2; // 0.7535 m
 export const RAIL_TOP_Y = -0.6700;
 export const RAIL_HEIGHT = 0.172;
 export const RAIL_BASE_Y = RAIL_TOP_Y - RAIL_HEIGHT; // -0.842 m
+/** Long open-track bed so 15 s braking arrival & 15 s departure run match real metro speeds (~50 km/h). */
+export const STUDIO_TRACK_LENGTH = 320;
+/** Station platform deck stays centered at x = 0 (frames a 3-car Type A consist cleanly). */
+export const STUDIO_PLATFORM_LENGTH = 84;
 const PAD_THICKNESS = 0.010;
 const SLEEPER_TOP_Y = RAIL_BASE_Y - PAD_THICKNESS; // -0.852 m
 const SLEEPER_DEPTH = 0.190;
@@ -410,14 +414,15 @@ export function createTrackAndPlatformGuides() {
   const group = new THREE.Group();
   group.name = 'StudioTrackPlatformGuides';
 
-  const trackLen = 84;
+  const trackLen = STUDIO_TRACK_LENGTH;
+  const platLen = STUDIO_PLATFORM_LENGTH;
   const sleeperPitch = 0.60;
   const sleeperCount = Math.floor(trackLen / sleeperPitch);
   const startX = -((sleeperCount - 1) * sleeperPitch) / 2;
 
   // --- 1. Studio ground skirt below subgrade ---
   const studioFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(trackLen + 20, 26),
+    new THREE.PlaneGeometry(trackLen + 120, 140),
     new THREE.MeshStandardMaterial({ color: 0xc9d2cf, roughness: 0.94, metalness: 0.0 }),
   );
   studioFloor.rotation.x = -Math.PI / 2;
@@ -604,19 +609,19 @@ export function createTrackAndPlatformGuides() {
   const deckBackZ = copingBackZ - deckDepth;    // -3.65 m
 
   const tileTex = createPlatformTileTexture();
-  tileTex.repeat.set(trackLen / 2, deckDepth / 2);
+  tileTex.repeat.set(platLen / 2, deckDepth / 2);
 
   const copingMat = new THREE.MeshStandardMaterial({ color: 0xe3e6e1, roughness: 0.72, metalness: 0.02 });
   const deckMat = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.78, metalness: 0.02 });
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x9aa29f, roughness: 0.90, metalness: 0.0 });
 
   // Cantilevered granite coping slab (0.08 m thick, strictly z = -0.05 .. -0.55)
-  const coping = new THREE.Mesh(new THREE.BoxGeometry(trackLen, slabThick, copingDepth), copingMat);
+  const coping = new THREE.Mesh(new THREE.BoxGeometry(platLen, slabThick, copingDepth), copingMat);
   coping.position.set(0, slabBotY + slabThick / 2, (copingFrontZ + copingBackZ) / 2);
   platGroup.add(coping);
 
   // Main tiled platform deck (same 0.08 m thick, strictly behind coping z = -0.55 .. -3.65 — zero overlap!)
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(trackLen, slabThick, deckDepth), deckMat);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(platLen, slabThick, deckDepth), deckMat);
   deck.position.set(0, slabBotY + slabThick / 2, (copingBackZ + deckBackZ) / 2);
   platGroup.add(deck);
 
@@ -624,7 +629,7 @@ export function createTrackAndPlatformGuides() {
   const wallFrontZ = -(edgeGap + 0.24);
   const wallDepth = Math.abs(deckBackZ - wallFrontZ);
   const wallH = slabBotY - FORMATION_TOP_Y;
-  const underWall = new THREE.Mesh(new THREE.BoxGeometry(trackLen - 0.006, wallH, wallDepth), wallMat);
+  const underWall = new THREE.Mesh(new THREE.BoxGeometry(platLen - 0.006, wallH, wallDepth), wallMat);
   underWall.position.set(0, FORMATION_TOP_Y + wallH / 2, (wallFrontZ + deckBackZ) / 2);
   platGroup.add(underWall);
 
@@ -644,7 +649,7 @@ export function createTrackAndPlatformGuides() {
   tactileProto.position.set(0, 0, 0);
   tactileProto.rotation.set(0, 0, 0);
   tactileProto.updateMatrixWorld(true);
-  const tileCount = Math.floor(trackLen);
+  const tileCount = Math.floor(platLen);
   const tactileStartX = -((tileCount - 1) / 2);
   const tactileZ = copingBackZ - 0.14; // cleanly on the safety edge behind coping
   const rotToYUp = new THREE.Matrix4().makeRotationX(-Math.PI / 2);

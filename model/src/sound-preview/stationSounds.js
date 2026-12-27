@@ -3,6 +3,28 @@ import { IS_EN, msg } from '../studio-i18n.js';
 const STORAGE_KEY = 'metro-station-sound-tuning-v3';
 const RAW_TUNING = Object.freeze({ gain: 0.85, pitchSt: 0, hpHz: 20, lpHz: 18000, softDb: 0 });
 const LOOP_MIX_IDS = ['station-base-noise'];
+const EXTRA_TRAFFIC_ITEM = Object.freeze({
+  id: 'street-traffic',
+  file: 'traffic.mp3',
+  category: 'traffic',
+  role: 'loop',
+  bus: 'traffic',
+  loop: true,
+  default_tuning: { gain: 1.0, pitchSt: 0, hpHz: 40, lpHz: 16000, softDb: 0 },
+  title_zh: '轻度街道交通',
+  title_en: 'Light street traffic',
+  desc_zh: '在路边录下的车流声。用它来表现整条路的车流，比给每辆车都加声音更自然。',
+  desc_en: 'Traffic recorded at the roadside. Using it for a whole road sounds more natural than putting a sound on every car.',
+  field_ref_zh: 'CC0 现场录音 · Freesound #66794',
+  field_ref_en: 'CC0 field recording · Freesound #66794',
+  online_refs: [
+    {
+      label: 'ViaTorci / Freesound (66794)',
+      url: 'https://freesound.org/people/ViaTorci/sounds/66794/',
+    },
+  ],
+  metrics: { duration_s: 62.07 },
+});
 
 function pickLocale(zh, en) {
   return IS_EN ? (en ?? zh) : (zh ?? en);
@@ -50,7 +72,7 @@ function formatPitch(st) {
   return `${sign}${rounded.toFixed(1)} st`;
 }
 
-export function setupStationSounds({ ready, engine, onStatus, onFail }) {
+export function setupStationSounds({ ready, engine, onStatus, onFail, onTuningChange }) {
   const root = document.getElementById('station-tracks');
   const mixBtn = document.getElementById('station-mix-play');
   const seqBtn = document.getElementById('station-seq-play');
@@ -59,7 +81,7 @@ export function setupStationSounds({ ready, engine, onStatus, onFail }) {
   const copyBtn = document.getElementById('station-copy-tuning');
   const resetAllBtn = document.getElementById('station-reset-tuning');
   const nowEl = document.getElementById('station-now');
-  if (!root) return { stop() {} };
+  if (!root) return { stop() {}, getTuning() { return null; } };
 
   let items = [];
   let globalRaw = false;
@@ -95,10 +117,12 @@ export function setupStationSounds({ ready, engine, onStatus, onFail }) {
   }
 
   function syncVoiceTuning(id) {
-    const entry = active.get(id);
     const card = cards.get(id);
-    if (!entry || !card) return;
-    entry.voice.applyTuning?.(effectiveTuning(card));
+    if (!card) return;
+    const tuning = effectiveTuning(card);
+    const entry = active.get(id);
+    if (entry) entry.voice.applyTuning?.(tuning);
+    onTuningChange?.(id, tuning);
   }
 
   function syncCardControls(card) {
@@ -371,7 +395,7 @@ export function setupStationSounds({ ready, engine, onStatus, onFail }) {
       return r.json();
     })
     .then(data => {
-      items = data;
+      items = [...data, EXTRA_TRAFFIC_ITEM];
       root.innerHTML = '';
       cards.clear();
       for (const item of items) {
@@ -574,10 +598,19 @@ export function setupStationSounds({ ready, engine, onStatus, onFail }) {
       if (copyBtn) copyBtn.disabled = false;
       if (resetAllBtn) resetAllBtn.disabled = false;
       updateControls();
+      for (const [id, card] of cards.entries()) {
+        onTuningChange?.(id, effectiveTuning(card));
+      }
     })
     .catch(() => {
       if (nowEl) nowEl.textContent = msg('sounds_station_load_error');
     });
 
-  return { stop };
+  return {
+    stop,
+    getTuning(id) {
+      const card = cards.get(id);
+      return card ? effectiveTuning(card) : null;
+    },
+  };
 }

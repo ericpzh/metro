@@ -28,8 +28,6 @@ for pack, (author, page, url) in SOURCES.items():
         save(stem + '.ogg', archive.read('Audio/' + stem + '.ogg'), author=author, source=page, download=url, original='Audio/' + stem + '.ogg', kind='effect')
 
 for name, author, sound_id, user_id in [
-    ('crowd', 'mrrap4food', 619010, 781461),
-    ('train', 'Syphon64', 135209, 2461495),
     ('traffic', 'ViaTorci', 66794, 935297),
 ]:
     page = f'https://freesound.org/people/{author}/sounds/{sound_id}/'

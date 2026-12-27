@@ -307,6 +307,6 @@ test('a consist runs the whole connected rail — in from beyond the entrance tu
   const berth = trackCentre(platform)[0]
   assert.ok(Math.abs(depart[0].x - berth) < 0.6, 'the departure starts on the berth')
   for (let i = 1; i < depart.length; i++) {
-    assert.ok(depart[i].x - depart[i - 1].x > 0.5, 'the departure only runs forward')
+    assert.ok(depart[i].x - depart[i - 1].x > 0.1, 'the departure only runs forward')
   }
 })

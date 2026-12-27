@@ -130,7 +130,7 @@
     "default_tuning": {
       "gain": 0.82,
       "pitchSt": 0,
-      "hpHz": 220,
+      "hpHz": 260,
       "lpHz": 12000,
       "softDb": -3
     },
@@ -151,16 +151,16 @@
       }
     ],
     "bytes": 271508,
-    "sha256": "f71370a94da7a8bb2532f9705e2ae2bebeec9935f85690cb3a36c9ccc585f78a",
+    "sha256": "5bdbedd6e012dc47715d8e1ca6d77bc514415e9dddd553efdea5898fe18dc2d3",
     "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
       "duration_s": 11.25,
-      "rms": 0.14,
-      "peak": 0.7872,
-      "crest_db": 15.0,
-      "spectral_centroid_hz": 375.0,
-      "above_4000hz_db": -23.8
+      "rms": 0.1046,
+      "peak": 0.82,
+      "crest_db": 17.9,
+      "spectral_centroid_hz": 695.0,
+      "above_4000hz_db": -22.3
     }
   },
   {
@@ -218,7 +218,7 @@
     "default_tuning": {
       "gain": 0.85,
       "pitchSt": 0,
-      "hpHz": 20,
+      "hpHz": 150,
       "lpHz": 8000,
       "softDb": 0
     },
@@ -235,16 +235,16 @@
       }
     ],
     "bytes": 87815,
-    "sha256": "768a9d27cb3d39992ef316f659a40c1f74a582c165f707a66d0a8915cfa97a73",
+    "sha256": "e4c501905b9ee98927414a38e77480ff06a4764ae05f0f4c7dff8e68b18da9b0",
     "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
       "duration_s": 3.6,
-      "rms": 0.1111,
-      "peak": 0.82,
-      "crest_db": 17.4,
-      "spectral_centroid_hz": 519.0,
-      "above_4000hz_db": -19.9
+      "rms": 0.115,
+      "peak": 0.7735,
+      "crest_db": 16.6,
+      "spectral_centroid_hz": 536.0,
+      "above_4000hz_db": -23.9
     }
   },
   {
@@ -256,7 +256,7 @@
     "reference_city": "guangzhou",
     "loop": false,
     "default_tuning": {
-      "gain": 0.88,
+      "gain": 0.85,
       "pitchSt": 0,
       "hpHz": 50,
       "lpHz": 16000,
@@ -275,16 +275,16 @@
       }
     ],
     "bytes": 36406,
-    "sha256": "9e751f909ad8b2c4c420cb080daf8c418d9badb1fc34e4c0bf6ce1380c716116",
+    "sha256": "5e53d4bd5df25e7b291be18634c4ca982b9ac41418b2313f343d193c658928e0",
     "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
     "generator": "model/scripts/make-station-soft-sounds.py",
     "metrics": {
       "duration_s": 1.45,
-      "rms": 0.0818,
-      "peak": 0.85,
-      "crest_db": 20.3,
-      "spectral_centroid_hz": 716.0,
-      "above_4000hz_db": -15.2
+      "rms": 0.138,
+      "peak": 0.869,
+      "crest_db": 16.0,
+      "spectral_centroid_hz": 727.0,
+      "above_4000hz_db": -15.0
     }
   },
   {

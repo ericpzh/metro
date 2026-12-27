@@ -4,7 +4,7 @@ export interface AmbientPlaybackPolicy {mode:'loop'|'skip'|'mute';rate:number;sp
 /** Approved sound-studio choices; shared by the game and the preview defaults. */
 export function ambientTactic(kind:AmbientKind,speed:number):'natural'|'rate'|'skip'{
   if(kind==='crowd')return 'natural'
-  if(kind==='train')return speed>1?'skip':'natural'
+  if(kind==='train'||kind==='train-brake')return speed>1?'skip':'natural'
   return speed>=16?'skip':'rate'
 }
 export function gameAmbientPolicy(kind:AmbientKind,speed=1):AmbientPlaybackPolicy{
@@ -26,8 +26,10 @@ export class AmbientVoice {
   private policy!:AmbientPlaybackPolicy
   private origin=0
   private next=0
-  constructor(context:AudioContext,buffer:AudioBuffer,bus:AudioNode,policy:AmbientPlaybackPolicy){
-    this.context=context;this.buffer=buffer
+  private skipTimer:ReturnType<typeof setInterval>|null=null
+  private startOffset=0
+  constructor(context:AudioContext,buffer:AudioBuffer,bus:AudioNode,policy:AmbientPlaybackPolicy,startOffset=0){
+    this.context=context;this.buffer=buffer;this.startOffset=startOffset
     this.level=context.createGain();this.pan=context.createStereoPanner()
     this.level.gain.value=0;this.level.connect(this.pan).connect(bus)
     this.setPolicy(policy)
@@ -38,10 +40,21 @@ export class AmbientVoice {
     this.clear();this.key=key;this.policy=policy;this.origin=this.context.currentTime;this.next=this.origin
     if(policy.mode==='loop'){
       const source=this.makeSource();source.loop=true;source.playbackRate.value=policy.rate
-      source.connect(this.level);source.start()
-    }else if(policy.mode==='skip')this.tick()
+      source.connect(this.level)
+      const dur=Number.isFinite(this.buffer.duration)?this.buffer.duration:0
+      const off=dur>0&&this.startOffset>0?Math.min(this.startOffset,Math.max(0,dur-.05)):0
+      if(off>0)source.start(0,off);else source.start()
+    }else if(policy.mode==='skip'){
+      this.tick()
+      this.skipTimer=setInterval(()=>this.tick(),50)
+      ;(this.skipTimer as {unref?:()=>void}).unref?.()
+    }
   }
   private makeSource():AudioBufferSourceNode{
+    const source=this.makeSourceNode()
+    return source
+  }
+  private makeSourceNode():AudioBufferSourceNode{
     const source=this.context.createBufferSource();source.buffer=this.buffer;this.nodes.add(source)
     source.onended=()=>{this.nodes.delete(source);source.disconnect()}
     return source
@@ -51,7 +64,7 @@ export class AmbientVoice {
     const now=this.context.currentTime
     if(this.next<now)this.next=now
     for(let count=0;this.next<now+.12&&count<3;count++,this.next+=HOP){
-      const when=this.next,offset=((when-this.origin)*this.policy.speed)%this.buffer.duration
+      const when=this.next,offset=(this.startOffset+(when-this.origin)*this.policy.speed)%this.buffer.duration
       const source=this.makeSource(),envelope=this.context.createGain()
       // Wrap only when this 120 ms slice crosses the recording's end.
       source.loop=true;source.playbackRate.value=1;source.connect(envelope).connect(this.level)
@@ -61,7 +74,10 @@ export class AmbientVoice {
       source.start(when,offset);source.stop(when+SLICE)
     }
   }
-  private clear():void{for(const source of [...this.nodes])source.stop();this.nodes.clear()}
-  replay():void{if(this.stopped)return;this.key=null;this.setPolicy(this.policy)}
+  private clear():void{
+    if(this.skipTimer!==null){clearInterval(this.skipTimer);this.skipTimer=null}
+    for(const source of [...this.nodes])source.stop();this.nodes.clear()
+  }
+  replay(offset=this.startOffset):void{if(this.stopped)return;this.startOffset=offset;this.key=null;this.setPolicy(this.policy)}
   stop():void{if(this.stopped)return;this.stopped=true;this.clear();this.level.disconnect();this.pan.disconnect()}
 }

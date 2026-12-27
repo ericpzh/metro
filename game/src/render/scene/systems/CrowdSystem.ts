@@ -48,6 +48,7 @@ import {
 } from '../../routeLine.ts'
 import { SceneSystem } from './SceneSystem.ts'
 import type { GateWing, SceneContext } from './SceneSystem.ts'
+import type { AudioSceneEvent } from '../../audioScene.ts'
 
 /**
  * The route preview's colour — the light blue §9.5's 选择 tool draws a passenger's
@@ -1518,6 +1519,14 @@ export class CrowdSystem extends SceneSystem {
     }
   }
 
+  private pendingGateEvents: AudioSceneEvent[] = []
+  drainAudioEvents(): AudioSceneEvent[] {
+    if (this.pendingGateEvents.length === 0) return []
+    const out = this.pendingGateEvents
+    this.pendingGateEvents = []
+    return out
+  }
+
   /** Run one gate's open/hold/close cycle, starting the next only once shut. */
   private stepGateWing(g: GateWing, simDt: number): void {
     if (g.hold > 0) {
@@ -1527,6 +1536,11 @@ export class CrowdSystem extends SceneSystem {
       g.pending--
       g.hold = GATE_HOLD_S
       g.target = 1
+      if (this.pendingGateEvents.length >= 8) this.pendingGateEvents.shift()
+      this.pendingGateEvents.push({
+        kind: 'turnstile',
+        position: [g.root.position.x, g.root.position.y, g.root.position.z + 0.9],
+      })
     } else {
       g.target = 0
     }

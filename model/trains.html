@@ -23,7 +23,7 @@
     <div class="topbar-right">
       <div class="page-switch" role="tablist" aria-label="列车工坊视图">
         <button type="button" data-page-view="studio" class="active">3D 预览</button>
-        <button type="button" data-page-view="workbench">目录与工作台 <span id="wb-nav-pill" class="nav-count">35</span></button>
+        <button type="button" data-page-view="workbench">模型库 <span id="wb-nav-pill" class="nav-count">35</span></button>
       </div>
     </div>
   </header>
@@ -36,7 +36,7 @@
         <div class="ctrl-block">
           <div class="ctrl-head">
             <label>车型</label>
-            <span id="stock-spec-meta" class="ctrl-meta">3 米 × 22 米 · 5 门</span>
+            <span id="stock-spec-meta" class="ctrl-meta">3 米 × 22 米 · 5 扇门</span>
           </div>
           <div id="stock-pills" class="pill-row pill-6" role="group" aria-label="车型">
             <button type="button" class="pill-btn active" data-stock="A">A</button>
@@ -51,35 +51,35 @@
         <!-- Assembly vs Single Module -->
         <div class="ctrl-block" id="assembly-block">
           <div class="ctrl-head">
-            <label>编组模式</label>
-            <span id="assembly-meta" class="ctrl-meta">单模块</span>
+            <label>编组方式</label>
+            <span id="assembly-meta" class="ctrl-meta">三节编组预览</span>
           </div>
-          <div class="seg seg-grow" id="assembly-seg" role="group" aria-label="编组模式">
-            <button type="button" data-assembly="single" class="active">单模块</button>
-            <button type="button" data-assembly="consist">三节编组</button>
+          <div class="seg seg-grow" id="assembly-seg" role="group" aria-label="编组方式">
+            <button type="button" data-assembly="single">单个部件</button>
+            <button type="button" data-assembly="consist" class="active">三节编组</button>
           </div>
         </div>
 
         <!-- Module selector (when Single Module) -->
-        <div class="ctrl-block" id="module-block">
+        <div class="ctrl-block" id="module-block" hidden>
           <div class="ctrl-head">
-            <label for="part-select">模块</label>
+            <label for="part-select">部件</label>
             <span id="part-count" class="ctrl-meta">1 / 6</span>
           </div>
           <div class="stepper">
-            <button type="button" class="step-btn" data-step="part" data-dir="-1" title="上一个模块 ([)">◀</button>
-            <select id="part-select"></select>
-            <button type="button" class="step-btn" data-step="part" data-dir="1" title="下一个模块 (])">▶</button>
+            <button type="button" class="step-btn" data-step="part" data-dir="-1" title="上一个部件 ([)">◀</button>
+            <select id="part-select"><option value="train-a-cab-lead">车头（前照灯）</option></select>
+            <button type="button" class="step-btn" data-step="part" data-dir="1" title="下一个部件 (])">▶</button>
           </div>
         </div>
 
         <!-- Power option (when 3-Car Consist) -->
-        <div class="ctrl-block" id="power-block" hidden>
+        <div class="ctrl-block" id="power-block">
           <div class="ctrl-head">
-            <label>受流方式</label>
-            <span class="ctrl-meta">车顶选装</span>
+            <label>供电方式</label>
+            <span class="ctrl-meta">车顶配置</span>
           </div>
-          <div class="seg seg-grow" id="power-seg" role="group" aria-label="受流方式">
+          <div class="seg seg-grow" id="power-seg" role="group" aria-label="供电方式">
             <button type="button" data-power="catenary" class="active">受电弓</button>
             <button type="button" data-power="third-rail">第三轨</button>
           </div>
@@ -95,7 +95,7 @@
           </div>
           <div class="stepper">
             <button type="button" class="step-btn" data-step="city" data-dir="-1" title="上一个城市">◀</button>
-            <select id="city-style"></select>
+            <select id="city-style"><option value="guangzhou">广州</option></select>
             <button type="button" class="step-btn" data-step="city" data-dir="1" title="下一个城市">▶</button>
           </div>
         </div>
@@ -115,11 +115,11 @@
         <!-- Inspection Helpers -->
         <div class="ctrl-block">
           <div class="ctrl-head">
-            <label>检查辅助</label>
+            <label>显示选项</label>
           </div>
           <div class="check-grid">
             <label class="toggle-chip"><input id="chk-guides" type="checkbox" checked> 轨道与站台</label>
-            <label class="toggle-chip"><input id="chk-cutaway" type="checkbox"> 剖切车顶</label>
+            <label class="toggle-chip"><input id="chk-cutaway" type="checkbox"> 车顶剖视</label>
             <label class="toggle-chip"><input id="chk-wireframe" type="checkbox"> 线框</label>
             <label class="toggle-chip"><input id="chk-dark" type="checkbox"> 深色背景</label>
           </div>
@@ -132,7 +132,7 @@
           <div class="stage-tools">
             <span id="stats-pill" class="meta-pill">加载中…</span>
             <button id="btn-refresh" type="button" class="meta-btn" title="重新加载模型">重新加载</button>
-            <button id="btn-snapshot" type="button" class="meta-btn" title="保存当前视角 PNG 截图">截图</button>
+            <button id="btn-snapshot" type="button" class="meta-btn" title="保存当前视角的 PNG 截图">截图</button>
             <button id="btn-reset-cam" type="button" class="meta-btn" title="重置视角 (R)">重置视角</button>
           </div>
         </div>
@@ -143,9 +143,9 @@
           </div>
 
           <!-- Class 700/0 inspired floating camera preset bar -->
-          <div class="cam-dock" id="cam-presets" role="group" aria-label="镜头预设">
-            <button type="button" data-cam="cab-nose" class="active">车头</button>
-            <button type="button" data-cam="overview">全列</button>
+          <div class="cam-dock" id="cam-presets" role="group" aria-label="镜头位置">
+            <button type="button" data-cam="cab-nose">车头</button>
+            <button type="button" data-cam="overview" class="active">全列</button>
             <button type="button" data-cam="side">侧视</button>
             <button type="button" data-cam="driver-door">司机门</button>
             <button type="button" data-cam="driver-cab">驾驶室</button>
@@ -153,7 +153,7 @@
             <button type="button" data-cam="interior">车内</button>
             <button type="button" data-cam="bogie">转向架</button>
             <button type="button" data-cam="pantograph">受电弓</button>
-            <button type="button" data-cam="gangway">贯通道</button>
+            <button type="button" data-cam="gangway">车厢连接处</button>
             <button type="button" data-cam="coupler">车钩</button>
           </div>
         </div>
@@ -162,8 +162,9 @@
         <div class="playback-bar">
           <div class="pb-transport">
             <button id="door-play" type="button" class="btn-primary pb-btn">开关门</button>
+            <button id="train-run" type="button" class="pb-icon pb-run" title="演示列车进站减速、开门、播报、关门提醒和驶离车站的完整过程">进出站演示</button>
             <button id="door-close" type="button" class="pb-icon" title="完全关闭 (0.00)">关闭</button>
-            <button id="door-plug" type="button" class="pb-icon" title="塞拉门外摆阶段 (0.18)">外摆 18%</button>
+            <button id="door-plug" type="button" class="pb-icon" title="车门外摆阶段 (0.18)">外摆 18%</button>
             <button id="door-open" type="button" class="pb-icon" title="完全打开 (1.00)">全开</button>
           </div>
           <div class="pb-scrub">
@@ -171,7 +172,7 @@
             <span id="door-phase">关闭 · 0.00</span>
           </div>
           <div class="pb-toggles">
-            <div class="seg" id="bank-seg" role="group" aria-label="车门侧别">
+            <div class="seg" id="bank-seg" role="group" aria-label="车门侧">
               <button type="button" data-bank="plus" class="active">+Y 站台侧</button>
               <button type="button" data-bank="minus">-Y 非站台侧</button>
               <button type="button" data-bank="both">两侧</button>
@@ -185,8 +186,8 @@
     <section class="board-panel" id="workbench-panel" hidden>
       <div class="board-header">
         <div>
-          <h2>Blender 5.3 列车目录与工作台</h2>
-          <p class="board-sub">全部 35 个模块化列车部件与多角度预览图。</p>
+          <h2>列车模型库（Blender 5.3）</h2>
+          <p class="board-sub">全部 35 个列车部件和城市标识，点任意卡片就能在 3D 里查看</p>
         </div>
         <div class="board-actions">
           <div class="seg" id="wb-stock-filter">

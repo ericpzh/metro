@@ -1,12 +1,18 @@
 import { gameAudio } from '../app/gameAudio.ts'
 import { gameMusic } from '../app/gameMusic.ts'
 import { getAudioVolumes } from '../app/audioSettings.ts'
+import { useStore } from '../app/store.ts'
 import { crowdSound, type AudioSceneFrame } from '../render/audioScene.ts'
 import { stationBridge } from './stationBridge.ts'
 
 export function mountUnityAudio(): () => void {
   const unmountEffects = gameAudio.mount()
   const unmountMusic = gameMusic.mount()
+  gameAudio.setPlaying(useStore.getState().playing)
+  const unsubscribeStore = useStore.subscribe((state, prev) => {
+    if (state.playing !== prev.playing) gameAudio.setPlaying(state.playing)
+    if (state.speed !== prev.speed) gameAudio.setSpeed(state.speed)
+  })
   const unsubscribeCommit = stationBridge.onCommit(snapshot => {
     // Full station commits (`station.new` / `station.open` / `station.openDemo`) replace
     // the committed station document; stop active audio beds and one-shots cleanly
@@ -21,6 +27,10 @@ export function mountUnityAudio(): () => void {
       gameAudio.play(cue)
       return
     }
+    if (!useStore.getState().playing) {
+      gameAudio.setPlaying(false)
+      return
+    }
     const volumes = getAudioVolumes()
     if (!volumes.master || !volumes.ambient) return
     const frame = payload as unknown as AudioSceneFrame & { passengers?: number[]; sampleWeight?: number }
@@ -29,11 +39,12 @@ export function mountUnityAudio(): () => void {
       const crowd = crowdSound(frame.passengers, frame.passengers.length / 3, frame.position, 3, frame.sampleWeight)
       if (crowd) frame.sources.push(crowd)
     }
-    gameAudio.updateScene(frame)
+    gameAudio.updateScene({ ...frame, playing: true })
   })
   return () => {
     unsubscribe()
     unsubscribeCommit()
+    unsubscribeStore()
     unmountMusic()
     unmountEffects()
   }

@@ -156,30 +156,6 @@
     "kind": "effect"
   },
   {
-    "file": "crowd.mp3",
-    "bytes": 2439648,
-    "sha256": "37741afb796220c66afe254e4130b5c2dae6dc31dde761b6d066a89c8d795593",
-    "license": "CC0-1.0",
-    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "author": "mrrap4food",
-    "source": "https://freesound.org/people/mrrap4food/sounds/619010/",
-    "download": "https://cdn.freesound.org/previews/619/619010_781461-hq.mp3",
-    "original": "Freesound high-quality MP3 preview (not original WAV)",
-    "kind": "ambience"
-  },
-  {
-    "file": "train.mp3",
-    "bytes": 1880460,
-    "sha256": "bffe52c9d84b8c9d8ab4293198129ab4ef35a0161369e99283ac7d043631096d",
-    "license": "CC0-1.0",
-    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "author": "Syphon64",
-    "source": "https://freesound.org/people/Syphon64/sounds/135209/",
-    "download": "https://cdn.freesound.org/previews/135/135209_2461495-hq.mp3",
-    "original": "Freesound high-quality MP3 preview (not original WAV)",
-    "kind": "ambience"
-  },
-  {
     "file": "traffic.mp3",
     "bytes": 1395648,
     "sha256": "27c39b014f8cbd19162a316f9088048c0f76bfd9f14d5f0e2ef0ee354f7ec71d",

@@ -592,11 +592,12 @@ export function Viewport(): React.ReactElement {
     updateAudio()
     const unsubscribeAudio=subscribeAudioVolumes(updateAudio)
     scene.setPlaying(useStore.getState().playing)
+    gameAudio.setPlaying(useStore.getState().playing)
     scene.audioSpeed=useStore.getState().speed
     let pendingMoveCommit=false
     const unsubscribePlaying = useStore.subscribe((state, previous) => {
-      if (state.playing !== previous.playing) scene.setPlaying(state.playing)
-      if (state.speed !== previous.speed) scene.audioSpeed=state.speed
+      if (state.playing !== previous.playing) { scene.setPlaying(state.playing); gameAudio.setPlaying(state.playing) }
+      if (state.speed !== previous.speed) { scene.audioSpeed = state.speed; gameAudio.setSpeed(state.speed) }
       if (state.stationEpoch !== previous.stationEpoch) {
         gameAudio.stop()
         scene.keys.clear()

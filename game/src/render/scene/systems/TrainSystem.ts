@@ -17,6 +17,7 @@ import {
   tryBuildBlenderTrain,
 } from '../../blenderTrains.ts'
 import type { StationData } from '../../../sim/types.ts'
+import { TRAIN_DOOR_TRAVEL, TRAIN_DWELL } from '../../../sim/constants.ts'
 import { trainPreparationFleet } from '../../trainPreparation.ts'
 import { floorBand } from '../../../sim/floors.ts'
 import { STOCK_CLASSES, trainLength, trainOriginForScale, trainScaleForStorey } from '../../../sim/stock.ts'
@@ -32,6 +33,8 @@ import type { TrainDriverRun } from '../../../sim/trainSchedule.ts'
 import { setStaffUniformCity } from '../../staffUniforms.ts'
 import { setStaffWorkTime } from '../../staffWork.ts'
 import type { CityStyle } from '../../../sim/cityStyles.ts'
+import type { AudioPoint, StationAudioEventKind } from '../../audioScene.ts'
+import { trainBroadcastPositions, trainDoorPositions, trainMotorPositions, type TrainAudioGeometry } from '../../trainAudioPoints.ts'
 
 /**
  * One live consist. The worker only reports a pose per tick (1 Hz at 1×), so the
@@ -52,11 +55,24 @@ interface TrainEntry {
   driver?: THREE.InstancedMesh
   driverSeat?: THREE.Vector3
   driverRun?: TrainDriverRun
+  /** Lightweight per-consist audio state for braking/accel and door events. */
+  hasMoved?: boolean
+  hasOpenedDoors?: boolean
+  prevDoorOpen?: boolean
+  doorOpenSimS?: number
+  warningEmitted?: boolean
+  broadcastEmitted?: boolean
+  closeSlamEmitted?: boolean
+  motion?: 'braking' | 'accelerating' | 'stopped'
+  audioGeom?: Omit<TrainAudioGeometry, 'x' | 'y' | 'z' | 'yaw'>
 }
 
 /** Sim seconds a door leaf takes to travel fully open or shut (matches the sim's
  *  `TRAIN_DOOR_TRAVEL`; the renderer eases toward the commanded state). */
-const DOOR_TRAVEL_S = 2
+const DOOR_TRAVEL_S = TRAIN_DOOR_TRAVEL
+/** Door close slam in `door-close-movement.mp3` lands ~0.58 s after onset; fire at `doorT <= 0.20` (`~0.60 s` before 0). */
+const DOOR_CLOSE_SLAM_LEAD_S = 0.60
+const DOOR_WARNING_DURATION_S = 2.70
 
 /**
  * Keep eight dormant configurations for later services. The least recently seen
@@ -104,6 +120,49 @@ export class TrainSystem extends SceneSystem {
       if(d<distance){best=p;distance=d}
     }
     return best?[best.x,best.y,best.z]:null
+  }
+  /** Collect exact 3D motor/pantograph positions of all active braking & accelerating consists. */
+  collectMotorEmitters(): { braking: AudioPoint[]; accelerating: AudioPoint[] } {
+    const braking: AudioPoint[] = []
+    const accelerating: AudioPoint[] = []
+    for (const entry of this.trainSlots.values()) {
+      if (!entry.active || entry.motion === 'stopped') continue
+      const p = entry.group.position
+      const g = entry.audioGeom
+      const pts: AudioPoint[] = g
+        ? trainMotorPositions({
+            x: p.x,
+            y: p.y,
+            z: p.z,
+            yaw: entry.group.rotation.z,
+            ...g,
+          })
+        : [[p.x, p.y, p.z + 1.15]]
+      const target = entry.motion === 'braking' ? braking : accelerating
+      for (let i = 0; i < pts.length; i++) target.push(pts[i])
+    }
+    return { braking, accelerating }
+  }
+  private pendingAudioEvents: Array<{ kind: StationAudioEventKind; positions: AudioPoint[] }> = []
+  private pushTrainEvent(kind: StationAudioEventKind, entry: TrainEntry): void {
+    const p = entry.group.position
+    const g = entry.audioGeom
+    let positions: AudioPoint[]
+    if (g) {
+      const full: TrainAudioGeometry = { x: p.x, y: p.y, z: p.z, yaw: entry.group.rotation.z, ...g }
+      positions = kind === 'broadcast' ? trainBroadcastPositions(full) : trainDoorPositions(full)
+    } else {
+      positions = [[p.x, p.y, p.z + 1.15]]
+    }
+    if (positions.length === 0) positions = [[p.x, p.y, p.z + 1.15]]
+    if (this.pendingAudioEvents.length >= 16) this.pendingAudioEvents.shift()
+    this.pendingAudioEvents.push({ kind, positions })
+  }
+  drainAudioEvents(): Array<{ kind: StationAudioEventKind; positions: AudioPoint[] }> {
+    if (this.pendingAudioEvents.length === 0) return []
+    const out = this.pendingAudioEvents
+    this.pendingAudioEvents = []
+    return out
   }
   trainGroup: THREE.Group = new THREE.Group()
   private trainSlots = new Map<string, TrainEntry>()
@@ -487,15 +546,20 @@ export class TrainSystem extends SceneSystem {
           this.trainSlots.set(sig, entry)
         }
       }
+      let reappeared = false
+      let moveDist = 0
       if (!entry) {
         const stock: StockClass = STOCK_CLASSES[stockIdx] ?? 'B'
         entry = this.createEntry(sig, shapeKey, { x,y,z,cars,stock,power,doorsOpen,modelScale,
           lineId,cityStyle:data?.cityStyle,
           colour:`#${colour.toString(16).padStart(6,'0')}`,dirSign,yaw })
+        reappeared = true
       } else {
         // Continue from where this consist was last drawn. A consist that has
         // reappeared after an absent snapshot snaps to its approach start rather
         // than streaking back across the platform from its previous service.
+        reappeared = entry.missed > 1 || Boolean(entry.group.userData.parked)
+        moveDist = Math.hypot(x - entry.to.x, y - entry.to.y, z - entry.to.z)
         if (this.resumeSnapshotPending && !entry.group.userData.parked) entry.from.copy(entry.group.position)
         else if (entry.missed === 1) entry.from.copy(entry.group.position)
         else {
@@ -508,11 +572,48 @@ export class TrainSystem extends SceneSystem {
         entry.active = true
         entry.missed = 0
       }
+      const stockCls: StockClass = STOCK_CLASSES[stockIdx] ?? 'B'
+      entry.audioGeom = { stock: stockCls, cars, modelScale, power, doorSides }
+      entry.group.rotation.z = yaw
+      if (reappeared) {
+        entry.hasMoved = false
+        entry.hasOpenedDoors = doorsOpen
+        entry.prevDoorOpen = doorsOpen
+        entry.doorOpenSimS = 0
+        entry.warningEmitted = false
+        entry.broadcastEmitted = false
+        entry.closeSlamEmitted = false
+        entry.motion = doorsOpen ? 'stopped' : 'accelerating'
+      } else {
+        if (doorsOpen) {
+          entry.motion = 'stopped'
+          entry.hasOpenedDoors = true
+          if (!entry.prevDoorOpen && doorSides !== 0) {
+            this.pushTrainEvent('door-open', entry)
+            entry.doorOpenSimS = 0
+            entry.warningEmitted = false
+            entry.broadcastEmitted = false
+            entry.closeSlamEmitted = false
+          }
+        } else {
+          if (entry.prevDoorOpen && doorSides !== 0) {
+            entry.closeSlamEmitted = false
+          }
+          if (moveDist > 0.25) {
+            entry.hasMoved = true
+            entry.motion = entry.hasOpenedDoors ? 'accelerating' : 'braking'
+          } else if (!entry.hasMoved && !entry.hasOpenedDoors) {
+            entry.motion = 'accelerating'
+          } else {
+            entry.motion = 'stopped'
+          }
+        }
+        entry.prevDoorOpen = doorsOpen
+      }
       // `visible` here is the sim's own state — a consist between services is
       // parked — and `parked` carries it across an `applyLevel`, which owns the
       // flag otherwise (the level slicing and the sim both write it).
       // Recover the track anchor from the platform-aligned cabin origin, including cached poses.
-      entry.group.rotation.z = yaw
       if(lineId!==undefined)entry.group.userData.lineId=lineId
       if(data)this.repaintBadge(entry.group,data)
       entry.group.userData.levelZs = [floorBand(Math.round(z - trainOriginForScale(modelScale)), this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)]
@@ -573,10 +674,37 @@ export class TrainSystem extends SceneSystem {
   updateTrains(now: number, dt: number): void {
     const alpha = Math.min(1, Math.max(0, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs))
     const doorDt = this.playing ? dt : 0
+    const simDt = doorDt > 0 ? doorDt * (1000 / this.ctx.stateIntervalMs) : 0
     for (const entry of this.trainSlots.values()) {
       if (!entry.group.visible) continue
       if (this.playing) entry.group.position.lerpVectors(entry.from, entry.to, alpha)
+      const prevDoorT = (entry.group.userData.doorT as number[] | undefined) ?? [0, 0]
+      const prevMaxDoor = Math.max(prevDoorT[0], prevDoorT[1])
       this.advanceTrainDoors(entry.group, doorDt)
+      const curDoorT = (entry.group.userData.doorT as number[] | undefined) ?? [0, 0]
+      const curMaxDoor = Math.max(curDoorT[0], curDoorT[1])
+      const doorIsOpenCmd = ((entry.group.userData.doorOpen as number) ?? 0) > 0.5
+      const hasOpenableSides = ((entry.group.userData.doorSides as number) ?? 0) !== 0
+      if (simDt > 0 && entry.active && hasOpenableSides) {
+        if (doorIsOpenCmd) {
+          entry.doorOpenSimS = (entry.doorOpenSimS ?? 0) + simDt
+          if (!entry.broadcastEmitted && entry.doorOpenSimS >= 2.2) {
+            entry.broadcastEmitted = true
+            this.pushTrainEvent('broadcast', entry)
+          }
+          const warnAt = Math.max(TRAIN_DOOR_TRAVEL + 1, TRAIN_DOOR_TRAVEL + TRAIN_DWELL - DOOR_WARNING_DURATION_S)
+          if (!entry.warningEmitted && entry.doorOpenSimS >= warnAt) {
+            entry.warningEmitted = true
+            this.pushTrainEvent('door-warning', entry)
+          }
+        } else if (!entry.closeSlamEmitted && prevMaxDoor > curMaxDoor) {
+          const slamThresh = Math.min(0.95, DOOR_CLOSE_SLAM_LEAD_S / DOOR_TRAVEL_S)
+          if (curMaxDoor <= slamThresh) {
+            entry.closeSlamEmitted = true
+            this.pushTrainEvent('door-close', entry)
+          }
+        }
+      }
     }
     for (const psd of this.psdGroups) if (psd.group.visible) this.advanceDoors(psd.group, doorDt)
   }

@@ -73,3 +73,42 @@ test('play attaches live Web Audio tuning chain and updates pitch, gain, and fil
  assert.equal(v.lp.frequency.value,16000);
  engine.stop();
 });
+test('ambient attaches live tuning filters, gain trim, and pitch scaling without mutating base policy',async()=>{
+ const engine=harness();
+ const param=(v=0)=>({value:v,setTargetAtTime(next){this.value=next;},setValueAtTime(next){this.value=next;},linearRampToValueAtTime(next){this.value=next;}});
+ const mkNode=()=>{
+  const n={gain:param(1),pan:param(0),playbackRate:param(1),frequency:param(0),Q:param(0.707),type:'',disconnected:false,connect(){return this;},disconnect(){this.disconnected=true;},start(){},stop(){this.onended?.();}};
+  return n;
+ };
+ engine.context={
+  currentTime:0,
+  createBufferSource:mkNode,
+  createGain:mkNode,
+  createStereoPanner:mkNode,
+  createBiquadFilter:mkNode,
+ };
+ engine.load=async()=>({duration:20});
+ const voice=await engine.ambient(
+  'station/station-base-noise.mp3',
+  'crowd',
+  {mode:'loop',rate:1,speed:1},
+  {gain:0.55,pitchSt:-12,hpHz:120,lpHz:8000,softDb:-4},
+ );
+ assert.ok(voice.hp && voice.lp && voice.soft && voice.trim);
+ assert.equal(voice.hp.frequency.value,120);
+ assert.equal(voice.lp.frequency.value,8000);
+ assert.equal(voice.soft.gain.value,-4);
+ assert.equal(voice.trim.gain.value,0.55);
+ assert.ok(Math.abs([...voice.nodes][0].playbackRate.value-0.5)<1e-6);
+ voice.applyTuning({gain:1.2,pitchSt:0,hpHz:45,lpHz:16000,softDb:-1});
+ assert.equal(voice.hp.frequency.value,45);
+ assert.equal(voice.lp.frequency.value,16000);
+ assert.equal(voice.soft.gain.value,-1);
+ assert.equal(voice.trim.gain.value,1.2);
+ assert.ok(Math.abs([...voice.nodes][0].playbackRate.value-1.0)<1e-6);
+ voice.applyTuning({gain:0.8,pitchSt:12,hpHz:60,lpHz:12000,softDb:-2});
+ voice.setPolicy({mode:'loop',rate:4,speed:4});
+ assert.ok(Math.abs([...voice.nodes][0].playbackRate.value-8.0)<1e-6);
+ voice.stop();
+ assert.ok(voice.hp.disconnected && voice.lp.disconnected && voice.soft.disconnected && voice.trim.disconnected);
+});

@@ -97,6 +97,27 @@ def clean_normalize(stereo: np.ndarray, target_rms: float = 0.14, peak_cap: floa
     return sig.astype(np.float32)
 
 
+def soft_limit_normalize(
+    stereo: np.ndarray,
+    target_rms: float = 0.138,
+    knee: float = 0.60,
+    ceiling: float = 0.87,
+) -> np.ndarray:
+    """Smooth tanh soft-knee normalization so high-crest slams match perceived loudness without clipping."""
+    sig = stereo - np.mean(stereo, axis=0, keepdims=True)
+    gain = target_rms / float(np.sqrt(np.mean(sig ** 2) + 1e-12))
+    limited = sig
+    head = ceiling - knee
+    for _ in range(10):
+        s = sig * gain
+        mag = np.abs(s)
+        over = np.maximum(0.0, mag - knee)
+        limited = np.where(mag > knee, np.sign(s) * (knee + head * np.tanh(over / head)), s)
+        cur_rms = float(np.sqrt(np.mean(limited ** 2) + 1e-12))
+        gain *= (target_rms / cur_rms) ** 0.75
+    return limited.astype(np.float32)
+
+
 def measure_audio(stereo: np.ndarray) -> dict:
     rms = float(np.sqrt(np.mean(stereo ** 2) + 1e-12))
     peak = float(np.max(np.abs(stereo)))
@@ -163,16 +184,16 @@ def build_train_speed_up() -> np.ndarray:
 
 
 def build_station_broadcast() -> np.ndarray:
-    """4. Clean unmasked voice-only Mandarin + Cantonese broadcast (NO initial chime, NO afftdn)."""
-    mandarin = extract_clean_segment(LOCAL_REF_DIR / 'DJI_20261016181722_0126_D.MP4', 47.65, 5.55, 'highpass=f=180:p=2')
-    cantonese = extract_clean_segment(LOCAL_REF_DIR / '21增城 站台.MP4', 89.20, 5.30, 'highpass=f=180:p=2')
+    """4. Clean voice-only Mandarin + Cantonese broadcast (gentle 6 dB rumble/floor trim, no heavy veil)."""
+    mandarin = extract_clean_segment(LOCAL_REF_DIR / 'DJI_20261016181722_0126_D.MP4', 47.65, 5.55, 'highpass=f=240:p=2,afftdn=nr=6:nf=-24:tn=1')
+    cantonese = extract_clean_segment(LOCAL_REF_DIR / '21增城 站台.MP4', 89.20, 5.30, 'highpass=f=240:p=2,afftdn=nr=6:nf=-24:tn=1')
     mandarin /= max(float(np.sqrt(np.mean(mandarin ** 2))), 1e-5)
     cantonese /= max(float(np.sqrt(np.mean(cantonese ** 2))), 1e-5)
     mandarin *= soft_envelope(len(mandarin), attack_s=0.06, release_s=0.18)[:, None]
     cantonese *= soft_envelope(len(cantonese), attack_s=0.06, release_s=0.22)[:, None]
     gap = np.zeros((int(0.40 * SR), 2), dtype=np.float32)
     out = np.vstack([mandarin, gap, cantonese])
-    return clean_normalize(out, target_rms=0.14, peak_cap=0.80)
+    return clean_normalize(out, target_rms=0.135, peak_cap=0.82)
 
 
 def build_door_closing_warning() -> np.ndarray:
@@ -183,17 +204,17 @@ def build_door_closing_warning() -> np.ndarray:
 
 
 def build_door_open_movement() -> np.ndarray:
-    """6. Clean unmasked real metro door opening (BV1i1421y7Ar 2:40.6-2:44.2)."""
-    sig = extract_clean_segment(BILI_REF_DIR / 'BV1i1421y7Ar.wav', 160.60, 3.60, 'highpass=f=35:p=1')
+    """6. Clean real metro door opening (BV1i1421y7Ar 2:40.6-2:44.2, gentle 130 Hz rumble cut + 6 dB floor trim)."""
+    sig = extract_clean_segment(BILI_REF_DIR / 'BV1i1421y7Ar.wav', 160.60, 3.60, 'highpass=f=130:p=2,afftdn=nr=6:nf=-26:tn=1')
     sig *= soft_envelope(len(sig), attack_s=0.04, release_s=0.15)[:, None]
-    return clean_normalize(sig, target_rms=0.14, peak_cap=0.82)
+    return clean_normalize(sig, target_rms=0.115, peak_cap=0.85)
 
 
 def build_door_close_movement() -> np.ndarray:
     """7. Clean unmasked real metro door closing + heavy slam (BV1i1421y7Ar 0:06.18-0:07.63)."""
     sig = extract_clean_segment(BILI_REF_DIR / 'BV1i1421y7Ar.wav', 6.18, 1.45, 'highpass=f=35:p=1')
     sig *= soft_envelope(len(sig), attack_s=0.03, release_s=0.12)[:, None]
-    return clean_normalize(sig, target_rms=0.15, peak_cap=0.85)
+    return soft_limit_normalize(sig, target_rms=0.138, knee=0.60, ceiling=0.87)
 
 
 def build_turnstile_tap_open() -> np.ndarray:
@@ -296,7 +317,7 @@ def main() -> None:
             'bus': 'effects',
             'reference_city': 'guangzhou',
             'loop': False,
-            'default_tuning': {'gain': 0.82, 'pitchSt': 0, 'hpHz': 220, 'lpHz': 12000, 'softDb': -3},
+            'default_tuning': {'gain': 0.82, 'pitchSt': 0, 'hpHz': 260, 'lpHz': 12000, 'softDb': -3},
             'title_zh': '站台广播 · 纯人声原声',
             'title_en': 'Station broadcast (voice only)',
             'desc_zh': '未加闷糊降噪的清晰纯人声普通话 + 粤语站台广播（无前奏提示音），字句通透明晰，可直接叠放在底噪上调节低切与音量。',
@@ -338,7 +359,7 @@ def main() -> None:
             'bus': 'effects',
             'reference_city': 'guangzhou',
             'loop': False,
-            'default_tuning': {'gain': 0.85, 'pitchSt': 0, 'hpHz': 20, 'lpHz': 8000, 'softDb': 0},
+            'default_tuning': {'gain': 0.85, 'pitchSt': 0, 'hpHz': 150, 'lpHz': 8000, 'softDb': 0},
             'title_zh': '车门与屏蔽门 · 开门机械声',
             'title_en': 'Door opening mechanics',
             'desc_zh': '直接取自 BV1i1421y7Ar (2:41–2:44) 未加遮罩的真实地铁门解锁、滑开与到位轻撞原声。',
@@ -358,7 +379,7 @@ def main() -> None:
             'bus': 'effects',
             'reference_city': 'guangzhou',
             'loop': False,
-            'default_tuning': {'gain': 0.88, 'pitchSt': 0, 'hpHz': 50, 'lpHz': 16000, 'softDb': -18},
+            'default_tuning': {'gain': 0.85, 'pitchSt': 0, 'hpHz': 50, 'lpHz': 16000, 'softDb': -18},
             'title_zh': '车门与屏蔽门 · 关门闭合撞击声',
             'title_en': 'Door closing & slam mechanics',
             'desc_zh': '直接取自 BV1i1421y7Ar (0:06–0:08) 未加遮罩的真实地铁门滑轨合拢与极具辨识度的重门闭合撞击原声。',

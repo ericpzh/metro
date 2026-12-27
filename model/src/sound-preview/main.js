@@ -4,15 +4,21 @@ import { EFFECTS as effects } from './effects.js';
 import { sanitizeMix, spatialMix } from './spatial.js';
 import { setupMusic } from './music.js';
 import { setupStationSounds } from './stationSounds.js';
-import { SPEEDS, TACTICS, sanitizeTactics, defaultTactics, ambientPolicy, trainPass } from './ambient.js';
+import { SPEEDS, TACTICS, sanitizeTactics, defaultTactics, ambientPolicy } from './ambient.js';
+import { createTrainSequenceAudio, TRAIN_CUE_FILES, trainRunState } from './trainSequence.js';
 import { initStudioChrome, markStudioLocaleReady, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
 
 const PASS_PHASE_KEYS = {
   'Held at platform': 'sounds_phase_held',
   'Between trains': 'sounds_phase_gap',
-  Arriving: 'sounds_phase_arriving',
-  'At platform': 'sounds_phase_at_platform',
-  Departing: 'sounds_phase_departing',
+  arriving: 'sounds_phase_arriving',
+  'berth-hold': 'sounds_phase_berth_hold',
+  opening: 'sounds_phase_opening',
+  boarding: 'sounds_phase_boarding',
+  'closing-warn': 'sounds_phase_closing_warn',
+  closing: 'sounds_phase_closing',
+  'depart-hold': 'sounds_phase_depart_hold',
+  departing: 'sounds_phase_departing',
 };
 
 initStudioChrome('sounds');
@@ -126,27 +132,47 @@ markStudioLocaleReady();
 const $ = id => document.getElementById(id);
 const audio = new SoundEngine();
 const music = setupMusic({ ready, engine: audio });
-const stationSounds = setupStationSounds({ ready, engine: audio, onStatus: status, onFail: fail });
+const sources = [
+  { id: 'crowd', tuningId: 'station-base-noise', label: msg('sounds_source_crowd'), color: '#78866b', x: -15, y: -6, z: 0, reference: 12, radius: 95, file: 'station/station-base-noise.mp3' },
+  { id: 'train', tuningId: 'train-speed-up', label: msg('sounds_source_train'), color: '#64869b', x: 0, y: -8, z: 25, reference: 10, radius: 130, file: 'station/train-speed-up.mp3' },
+  { id: 'traffic', tuningId: 'street-traffic', label: msg('sounds_source_traffic'), color: '#ac8d5c', x: 15, y: 0, z: -35, reference: 14, radius: 150, file: 'traffic.mp3' },
+];
 let mix = sanitizeMix(null);
 try { mix = sanitizeMix(JSON.parse(localStorage.getItem('metro-sound-study'))); } catch {}
 const listener = { x: 0, y: 8, z: 12, bearing: 0 };
-const sources = [
-  { id: 'crowd', label: msg('sounds_source_crowd'), color: '#78866b', x: -15, y: -6, z: 0, reference: 12, radius: 95, file: 'crowd.mp3' },
-  { id: 'train', label: msg('sounds_source_train'), color: '#64869b', x: 0, y: -8, z: 25, reference: 10, radius: 130, file: 'train.mp3' },
-  { id: 'traffic', label: msg('sounds_source_traffic'), color: '#ac8d5c', x: 15, y: 0, z: -35, reference: 14, radius: 150, file: 'traffic.mp3' },
-];
+let scene = 1, playing = false, starting = false, run = 0, sequenceRun = 0;
+let speed = 1, solo = null, travel = 0, tactics = defaultTactics();
+try { tactics = sanitizeTactics(JSON.parse(localStorage.getItem('metro-sound-tactics-v2'))); } catch {}
+function saveTactics() { try { localStorage.setItem('metro-sound-tactics-v2', JSON.stringify(tactics)); } catch {} }
+function policy(id) { return ambientPolicy(tactics[id][speed], speed); }
+const trainSeq = createTrainSequenceAudio(audio, {
+  getTuning: id => stationSounds.getTuning(id),
+  getPolicy: () => policy('train'),
+});
+const stationSounds = setupStationSounds({
+  ready,
+  engine: audio,
+  onStatus: status,
+  onFail: fail,
+  onTuningChange: (tuningId, tuning) => {
+    const src = sources.find(s => s.tuningId === tuningId);
+    if (src) audio.loops.get(src.id)?.applyTuning?.(tuning);
+    if (tuningId in TRAIN_CUE_FILES) trainSeq.applyTuning(tuningId, tuning);
+  },
+});
 const scenarios = [0, 1, 2, 3].map(i => ({
   name: msg(`sounds_scenario_${i}_name`),
   detail: msg(`sounds_scenario_${i}_detail`),
   weights: [[0.45, 0, 0], [1, 0.85, 0.6], [0.55, 1, 0.15], [0.3, 0.3, 1]][i],
   camera: [[0, 8, 12], [0, 8, 12], [0, -5, 20], [12, 3, -25]][i],
 }));
-let scene = 1, playing = false, starting = false, run = 0, sequenceRun = 0;
-let speed = 1, solo = null, travel = 0, tactics = defaultTactics();
-try { tactics = sanitizeTactics(JSON.parse(localStorage.getItem('metro-sound-tactics-v2'))); } catch {}
-function saveTactics() { try { localStorage.setItem('metro-sound-tactics-v2', JSON.stringify(tactics)); } catch {} }
-function policy(id) { return ambientPolicy(tactics[id][speed], speed); }
-function applyTactics() { for (const s of sources) audio.loops.get(s.id)?.setPolicy(policy(s.id)); updateSpatial(); }
+function applyTactics() {
+  for (const s of sources) {
+    if (s.id === 'train') trainSeq.setPolicy(policy(s.id));
+    else audio.loops.get(s.id)?.setPolicy(policy(s.id));
+  }
+  updateSpatial();
+}
 function drawTactics() {
   $('speeds').innerHTML = SPEEDS.map(value => `<button data-speed="${value}" aria-pressed="${value === speed}">${value}×</button>`).join('');
   $('speeds').querySelectorAll('button').forEach(button => button.onclick = () => { speed = Number(button.dataset.speed); drawTactics(); applyTactics(); });
@@ -160,7 +186,7 @@ document.querySelectorAll('[data-preset]').forEach(button => button.onclick = ()
   for (const s of sources) tactics[s.id][speed] = preset === 'game' ? defaults[s.id][speed] : preset === 'skip' ? (s.id === 'train' ? 'skip' : defaults[s.id][speed]) : preset;
   saveTactics(); drawTactics(); applyTactics();
 });
-function replayPass() { travel = 0; audio.loops.get('train')?.replay(); updateSpatial(); }
+function replayPass() { travel = 0; trainSeq.replay(); updateSpatial(); }
 $('replay-pass').onclick = replayPass;
 $('replay-pass').before($('ambience'));
 function status(text) { $('status').textContent = text; }
@@ -195,7 +221,7 @@ async function effect(i) {
 }
 $('effects').querySelectorAll('button').forEach(button => button.onclick = () => effect(Number(button.dataset.effect)).catch(fail));
 $('sequence').onclick = async () => { const token = ++sequenceRun; try { await ready(); for (const i of [0, 3, 1, 2, 4, 5]) { if (token !== sequenceRun) return; await effect(i); await new Promise(r => setTimeout(r, 450)); } } catch (error) { fail(error); } };
-function stop() { ++run; ++sequenceRun; playing = false; starting = false; music.stop(); stationSounds.stop(); audio.stop(); $('ambience').textContent = msg('sounds_play_scene'); status(msg('sounds_status_stopped')); }
+function stop() { ++run; ++sequenceRun; playing = false; starting = false; music.stop(); stationSounds.stop(); trainSeq.stop(); audio.stop(); $('ambience').textContent = msg('sounds_play_scene'); status(msg('sounds_status_stopped')); }
 $('stop').onclick = stop;
 $('scenarios').innerHTML = scenarios.map((s, i) => `<button data-scene="${i}" aria-pressed="${i === scene}">${s.name}</button>`).join('');
 $('scenarios').querySelectorAll('button').forEach(button => button.onclick = () => {
@@ -213,21 +239,29 @@ $('ambience').onclick = async () => {
   starting = true; const token = ++run; $('ambience').textContent = msg('sounds_cancel_loading'); status(msg('sounds_status_loading_ambience'));
   try {
     await ready(); if (token !== run) return;
-    await Promise.all(sources.map(s => audio.load(s.file))); if (token !== run) return;
-    for (const s of sources) { const voice = await audio.ambient(s.file, s.id, policy(s.id)); if (token !== run) { voice?.stop(); return; } }
+    await Promise.all([
+      ...sources.filter(s => s.id !== 'train').map(s => audio.load(s.file)),
+      trainSeq.preload(),
+    ]); if (token !== run) return;
+    for (const s of sources) {
+      if (s.id === 'train') continue;
+      const voice = await audio.ambient(s.file, s.id, policy(s.id), stationSounds.getTuning(s.tuningId));
+      if (token !== run) { voice?.stop(); return; }
+    }
     travel = 0;
+    trainSeq.start(0);
     playing = true; starting = false; $('ambience').textContent = msg('sounds_stop_scene'); updateSpatial(); status(msg('sounds_status_playing_scene'));
   } catch (error) { if (token === run) { stop(); fail(error); } }
 };
 const svgNS = 'http://www.w3.org/2000/svg';
 sources.forEach(s => {
   const group = document.createElementNS(svgNS, 'g'); group.id = 'marker-' + s.id;
-  group.innerHTML = `<circle r="32" fill="${s.color}" opacity=".12"/><circle r="7" fill="${s.color}"/><text x="14" y="-8">${s.label.toUpperCase()}</text>`;
+  group.innerHTML = `<circle class="marker-halo" r="32" fill="${s.color}" opacity=".12"/>${s.id === 'train' ? `<circle class="marker-door-ring" r="14" fill="none" stroke="${s.color}" stroke-width="2" stroke-dasharray="4 3" opacity="0"/>` : ''}<circle class="marker-dot" r="7" fill="${s.color}"/><text x="14" y="-8">${s.label.toUpperCase()}</text>`;
   $('source-markers').append(group);
 });
 $('sources').innerHTML = sources.map(s => `<div><span class="dot" style="background:${s.color}"></span><strong>${s.label}</strong><span id="distance-${s.id}"></span><meter id="level-${s.id}" min="0" max="1" value="0" aria-label="${msg('sounds_distance_gain_aria', { label: s.label })}"></meter></div>`).join('');
 function updateSpatial() {
-  const pass = trainPass(travel, $('motion').checked); sources[1].x = pass.x;
+  const pass = trainRunState(travel, $('motion').checked); sources[1].x = pass.x;
   const phaseText = msg(PASS_PHASE_KEYS[pass.phase], null, pass.phase);
   const soloText = solo ? msg('sounds_pass_solo_suffix', { label: sources.find(s => s.id === solo).label }) : '';
   $('pass-status').textContent = msg('sounds_pass_status', { speed, phase: phaseText, travel: travel.toFixed(1), solo: soloText });
@@ -236,10 +270,28 @@ function updateSpatial() {
   $('heading').setAttribute('transform', `rotate(${-listener.bearing * 180 / Math.PI})`);
   $('height-value').textContent = `${listener.y} ${msg('sounds_unit_m')}`;
   $('bearing-value').textContent = `${Math.round(listener.bearing * 180 / Math.PI)}°`;
+  const trainMarker = $('marker-train');
+  if (trainMarker) {
+    trainMarker.classList.toggle('is-gap', pass.phase === 'Between trains');
+    trainMarker.classList.toggle('is-doors-open', pass.doorPhase > 0.02);
+    const doorRing = trainMarker.querySelector('.marker-door-ring');
+    if (doorRing) {
+      doorRing.setAttribute('r', String(11 + pass.doorPhase * 8));
+      doorRing.setAttribute('opacity', pass.doorPhase > 0.02 ? String(0.35 + pass.doorPhase * 0.55) : '0');
+    }
+  }
   sources.forEach((s, i) => {
     const spatial = spatialMix(listener, s, s), gain = spatial.gain * scenarios[scene].weights[i] * (s.id === 'train' ? pass.gain : 1) * (solo && solo !== s.id ? 0 : 1) * (policy(s.id).mode === 'mute' ? 0 : 1);
-    const voice = audio.loops.get(s.id);
-    if (voice) { const ct = audio.context.currentTime; voice.tick(); voice.level.gain.setTargetAtTime(gain * 0.65, ct, s.id === 'train' ? 0.015 : 0.08); voice.pan.pan.setTargetAtTime(spatial.pan, ct, 0.025); }
+    const ct = audio.context?.currentTime ?? 0;
+    if (s.id === 'train') {
+      if (trainSeq.level && trainSeq.pan) {
+        trainSeq.level.gain.setTargetAtTime(gain * 0.65, ct, 0.015);
+        trainSeq.pan.pan.setTargetAtTime(spatial.pan, ct, 0.025);
+      }
+    } else {
+      const voice = audio.loops.get(s.id);
+      if (voice) { voice.tick(); voice.level.gain.setTargetAtTime(gain * 0.65, ct, 0.08); voice.pan.pan.setTargetAtTime(spatial.pan, ct, 0.025); }
+    }
     $('marker-' + s.id).setAttribute('transform', `translate(${px(s.x)} ${pz(s.z)})`);
     $('distance-' + s.id).textContent = `${spatial.distance.toFixed(1)} ${msg('sounds_unit_m')} · ${Math.round(gain * 100)}%`;
     $('level-' + s.id).value = gain;
@@ -255,16 +307,9 @@ $('map').setAttribute('tabindex', '0');
 $('map').setAttribute('aria-label', msg('sounds_map_aria'));
 $('map').onkeydown = event => { const d = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[event.key]; if (d) { event.preventDefault(); listener.x = Math.max(-50, Math.min(50, listener.x + d[0])); listener.z = Math.max(-50, Math.min(50, listener.z + d[1])); updateSpatial(); } };
 let last = 0;
-function frame(now) { const dt = Math.min((now - last) / 1000, 0.25); last = now; if (playing) { if ($('motion').checked) travel += dt * speed; updateSpatial(); } requestAnimationFrame(frame); }
+function frame(now) { const dt = Math.min((now - last) / 1000, 0.25); last = now; if (playing) { if ($('motion').checked) { travel += dt * speed; trainSeq.step(dt, speed, true); } updateSpatial(); } requestAnimationFrame(frame); }
 drawTactics();
 requestAnimationFrame(frame);
 updateSpatial();
-const recordingAuthors = [
-  ['crowd', 'mrrap4food', '619010'],
-  ['train', 'Syphon64', '135209'],
-  ['traffic', 'ViaTorci', '66794'],
-];
-$('recordings').innerHTML = recordingAuthors.map(([id, author, soundId]) => `<article><p class="eyebrow">${msg('sounds_rec_eyebrow')}</p><h3>${msg(`sounds_rec_${id}_title`)}</h3><p>${msg(`sounds_rec_${id}_desc`)}</p><button data-recording="${id}">${msg('sounds_rec_audition')}</button><a href="https://freesound.org/people/${author}/sounds/${soundId}/" target="_blank" rel="noreferrer">${author} / Freesound ↗</a><small id="duration-${id}">${msg('sounds_rec_local_note')}</small></article>`).join('');
-$('recordings').querySelectorAll('button').forEach(button => button.onclick = async () => { try { stop(); const epoch = audio.epoch; await ready(); if (epoch !== audio.epoch) return; await audio.play(button.dataset.recording + '.mp3', button.dataset.recording, { gain: 0.65, epoch }); const label = sources.find(s => s.id === button.dataset.recording)?.label ?? button.dataset.recording; status(msg('sounds_rec_audition_status', { label, id: button.dataset.recording })); } catch (error) { fail(error); } });
 document.querySelectorAll('[data-sample]').forEach(button => button.onclick = async () => { try { const epoch = audio.epoch; await ready(); if (epoch === audio.epoch) { await audio.play(button.dataset.sample, 'effects', { epoch }); status(msg('sounds_sample_footstep_status')); } } catch (error) { fail(error); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stop(); audio.context?.suspend(); } });

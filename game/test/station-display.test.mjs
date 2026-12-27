@@ -12,7 +12,7 @@ import {
   tvPosterRectFor,
 } from '../src/render/stationDisplay.ts'
 import { CITY_STYLE_IDS } from '../src/sim/cityStyles.ts'
-import { TRAIN_APPROACH_S } from '../src/sim/constants.ts'
+import { TRAIN_APPROACH_S, TRAIN_BERTH_HOLD, TRAIN_DEPART_HOLD, TRAIN_DOOR_TRAVEL, TRAIN_DWELL } from '../src/sim/constants.ts'
 import { trainCountdown } from '../src/sim/trainSchedule.ts'
 import { World } from '../src/sim/world.ts'
 import { scenarioStation } from './support/scenario-station.ts'
@@ -64,9 +64,9 @@ test('a plate with no line still prints the station under three empty cards', ()
 })
 
 test('the approach window ends exactly at TRAIN_APPROACH_S', () => {
-  // Six seconds out the train is arriving; one second later it is a countdown.
+  // Fifteen seconds out the train is arriving; one second later it is a countdown.
   // The edge is inclusive, so a train on it never flickers between the two.
-  assert.equal(TRAIN_APPROACH_S, 6, 'a six-second platform approach, not a minute')
+  assert.equal(TRAIN_APPROACH_S, 15, 'a fifteen-second braking approach matching the train-slow-down stem')
   const at = (seconds, atPlatform = false) => service({ arrivals: [{ seconds, atPlatform }, { seconds: 150, atPlatform: false }, { seconds: 300, atPlatform: false }] })
   const edge = tvLineStatus([line], [at(TRAIN_APPROACH_S)], [0, 0, -8])
   assert.equal(edge.arrivals[0].arriving, true, 'on the window edge counts as arriving')
@@ -158,7 +158,8 @@ test('train countdown follows real berth and departure times across two trains',
       assert.equal(previous.seconds, 1)
       if (reading.phase === 'departure') {
         arrivals++
-        assert.equal(reading.seconds, 41, 'departure includes berth, opening, dwell, closing and hold')
+        const expectedDepart = TRAIN_BERTH_HOLD + TRAIN_DOOR_TRAVEL + TRAIN_DWELL + TRAIN_DOOR_TRAVEL + TRAIN_DEPART_HOLD
+        assert.equal(reading.seconds, expectedDepart, 'departure includes berth, opening, dwell, closing and hold')
         assert.equal(world.trainServices()[0].trainState, 'berth')
       } else {
         departures++

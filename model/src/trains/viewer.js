@@ -32,8 +32,9 @@ export class TrainViewport {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xd5e0dd);
+    this.scene.fog = new THREE.Fog(0xd5e0dd, 125, 275);
 
-    this.camera = new THREE.PerspectiveCamera(40, 1, 0.03, 300);
+    this.camera = new THREE.PerspectiveCamera(40, 1, 0.03, 650);
     this.camera.position.set(16, 4.2, -9.5);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, preserveDrawingBuffer: true });
@@ -46,7 +47,7 @@ export class TrainViewport {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.maxDistance = 140;
+    this.controls.maxDistance = 180;
     this.controls.minDistance = 0.25;
     this.controls.target.set(2, 1.65, 0);
     this.controls.update();
@@ -119,7 +120,9 @@ export class TrainViewport {
   }
 
   setDarkTheme(isDark) {
-    this.scene.background = new THREE.Color(isDark ? 0x182026 : 0xd5e0dd);
+    const bg = isDark ? 0x182026 : 0xd5e0dd;
+    this.scene.background = new THREE.Color(bg);
+    if (this.scene.fog) this.scene.fog.color.setHex(bg);
   }
 
   setGuidesVisible(visible, stockWidth = 3.0) {
@@ -153,6 +156,7 @@ export class TrainViewport {
     for (const m of this.mixers) m.stopAllAction();
     this.mixers = [];
     this.doorActions = [];
+    this.modelRoot.position.x = 0;
     const retained = new Set([
       this._cityTextures.trainMark.tex,
       this._cityTextures.nanjingTrainMark.tex,
@@ -352,6 +356,12 @@ export class TrainViewport {
         o.visible = !enabled;
       }
     });
+  }
+
+  setTrainOffset(x = 0) {
+    const offset = Number.isFinite(x) ? x : 0;
+    this.modelRoot.position.x = offset;
+    this.cabLight.position.x = this.currentBounds.max.x - 1.4 + offset;
   }
 
   setDoorPose(phase, bank = 'plus') {

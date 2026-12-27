@@ -126,37 +126,7 @@
       "rate": 0.7491535384383408,
       "targetRms": 0.115
     },
-    "sha256": "4dd7e83249ad52666b2f9d9ee656c9d102d7b9623da9cc6293888b4c3502fc0d"
-  },
-  {
-    "file": "crowd.mp3",
-    "source": {
-      "file": "crowd.mp3",
-      "bytes": 2439648,
-      "sha256": "37741afb796220c66afe254e4130b5c2dae6dc31dde761b6d066a89c8d795593",
-      "license": "CC0-1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "author": "mrrap4food",
-      "source": "https://freesound.org/people/mrrap4food/sounds/619010/",
-      "download": "https://cdn.freesound.org/previews/619/619010_781461-hq.mp3",
-      "original": "Freesound high-quality MP3 preview (not original WAV)",
-      "kind": "ambience"
-    }
-  },
-  {
-    "file": "train.mp3",
-    "source": {
-      "file": "train.mp3",
-      "bytes": 1880460,
-      "sha256": "bffe52c9d84b8c9d8ab4293198129ab4ef35a0161369e99283ac7d043631096d",
-      "license": "CC0-1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "author": "Syphon64",
-      "source": "https://freesound.org/people/Syphon64/sounds/135209/",
-      "download": "https://cdn.freesound.org/previews/135/135209_2461495-hq.mp3",
-      "original": "Freesound high-quality MP3 preview (not original WAV)",
-      "kind": "ambience"
-    }
+    "sha256": "fb9179ec4e88ea6379789b9a9cc9540904d9d1b7f244dea3862ce198db7c97da"
   },
   {
     "file": "traffic.mp3",
@@ -171,6 +141,166 @@
       "download": "https://cdn.freesound.org/previews/66/66794_935297-hq.mp3",
       "original": "Freesound high-quality MP3 preview (not original WAV)",
       "kind": "ambience"
+    }
+  },
+  {
+    "id": "station-base-noise",
+    "file": "station/station-base-noise.mp3",
+    "category": "base",
+    "role": "loop",
+    "bus": "ambience",
+    "tuning": {
+      "gain": 0.55,
+      "pitchSt": 0,
+      "hpHz": 45,
+      "lpHz": 16000,
+      "softDb": -4
+    },
+    "sha256": "6fa908feb94c03c5ed4fee9d28126ca6b1ddc0eb05332e6b4bb15f8db90a469b",
+    "source": {
+      "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
+      "source": "https://www.bilibili.com/video/BV187PkeKEJb",
+      "reference": "Tianhe Park Station · Line 21 concourse raw (01:06–01:30)"
+    }
+  },
+  {
+    "id": "train-slow-down",
+    "file": "station/train-slow-down.mp3",
+    "category": "train_brake",
+    "role": "additive",
+    "bus": "train",
+    "tuning": {
+      "gain": 0.72,
+      "pitchSt": 0,
+      "hpHz": 40,
+      "lpHz": 16000,
+      "softDb": -3
+    },
+    "sha256": "bd4f717726a0da2fb52baee4775fe3c7ced0692c76f167ed6ddeec51221272a1",
+    "source": {
+      "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
+      "source": "https://www.bilibili.com/video/BV1rS4y1L73J",
+      "reference": "Reference BV1rS4y1L73J (00:00–00:16)"
+    }
+  },
+  {
+    "id": "train-speed-up",
+    "file": "station/train-speed-up.mp3",
+    "category": "train_accel",
+    "role": "additive",
+    "bus": "train",
+    "tuning": {
+      "gain": 0.72,
+      "pitchSt": 0,
+      "hpHz": 40,
+      "lpHz": 16000,
+      "softDb": -3
+    },
+    "sha256": "8291a9f1f840660f7f2039ae3d7a83cdae5ce5ef48e1f568cb00b7e0a1ed9e01",
+    "source": {
+      "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
+      "source": "https://www.bilibili.com/video/BV1rS4y1L73J",
+      "reference": "Reference BV1rS4y1L73J (00:26–00:42)"
+    }
+  },
+  {
+    "id": "station-broadcast",
+    "file": "station/station-broadcast.mp3",
+    "category": "broadcast",
+    "role": "additive",
+    "bus": "effects",
+    "tuning": {
+      "gain": 0.82,
+      "pitchSt": 0,
+      "hpHz": 260,
+      "lpHz": 12000,
+      "softDb": -3
+    },
+    "sha256": "5bdbedd6e012dc47715d8e1ca6d77bc514415e9dddd553efdea5898fe18dc2d3",
+    "source": {
+      "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
+      "source": "https://www.bilibili.com/video/BV1unSkYPEkw",
+      "reference": "Tianhe Park Station · Line 21 Mandarin & Cantonese raw PA (00:48–00:53, 01:29–01:35)"
+    }
+  },
+  {
+    "id": "door-closing-warning",
+    "file": "station/door-closing-warning.mp3",
+    "category": "warning",
+    "role": "additive",
+    "bus": "effects",
+    "tuning": {
+      "gain": 0.58,
+      "pitchSt": 0,
+      "hpHz": 350,
+      "lpHz": 10000,
+      "softDb": -18
+    },
+    "sha256": "7390a039f29bdaff67ed5eadcd5b08f70a885ad4ee64a489d7224f8349251c72",
+    "source": {
+      "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
+      "source": "https://www.bilibili.com/video/BV1pE4m1R7Aj",
+      "reference": "Tianhe Park Station · Line 21 Zengcheng raw warning (01:20–01:24)"
+    }
+  },
+  {
+    "id": "door-open-movement",
+    "file": "station/door-open-movement.mp3",
+    "category": "door_open",
+    "role": "additive",
+    "bus": "effects",
+    "tuning": {
+      "gain": 0.85,
+      "pitchSt": 0,
+      "hpHz": 150,
+      "lpHz": 8000,
+      "softDb": 0
+    },
+    "sha256": "e4c501905b9ee98927414a38e77480ff06a4764ae05f0f4c7dff8e68b18da9b0",
+    "source": {
+      "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
+      "source": "https://www.bilibili.com/video/BV1i1421y7Ar",
+      "reference": "Reference BV1i1421y7Ar (02:41–02:44)"
+    }
+  },
+  {
+    "id": "door-close-movement",
+    "file": "station/door-close-movement.mp3",
+    "category": "door_close",
+    "role": "additive",
+    "bus": "effects",
+    "tuning": {
+      "gain": 0.85,
+      "pitchSt": 0,
+      "hpHz": 50,
+      "lpHz": 16000,
+      "softDb": -18
+    },
+    "sha256": "5e53d4bd5df25e7b291be18634c4ca982b9ac41418b2313f343d193c658928e0",
+    "source": {
+      "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
+      "source": "https://www.bilibili.com/video/BV1i1421y7Ar",
+      "reference": "Reference BV1i1421y7Ar (00:06–00:08)"
+    }
+  },
+  {
+    "id": "turnstile-tap-open",
+    "file": "station/turnstile-tap-open.mp3",
+    "category": "turnstile",
+    "role": "additive",
+    "bus": "effects",
+    "tuning": {
+      "gain": 0.65,
+      "pitchSt": 0,
+      "hpHz": 1000,
+      "lpHz": 2500,
+      "softDb": -16
+    },
+    "sha256": "306dfd6926aec21e87d234998f990ada9ac14ddebab5bd3b226ce3da4e962618",
+    "source": {
+      "license": "Clean real-source station & train audition clips for live Web Audio tuning in Studio",
+      "source": "https://www.bilibili.com/video/BV1zz2FBUE8i",
+      "reference": "Reference BV1zz2FBUE8i (00:01–00:02)"
     }
   }
 ]

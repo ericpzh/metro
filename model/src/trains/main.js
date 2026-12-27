@@ -1,7 +1,10 @@
 import { TrainViewport, buildThreeCarAssemblyItems } from './viewer.js';
+import { STUDIO_TRACK_LENGTH } from './track.js';
 import { createWorkbenchController } from './workbench.js';
 import { initStudioChrome, localizeCity, markStudioLocaleReady, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
 import { CITY_STYLE_IDS, cityLineColourPresets } from '../../../game/src/sim/cityStyles.ts';
+import { createStudioAudio } from '../studio-audio.js';
+import { createDoorCycleController, createStationRunController } from './sound-events.js';
 
 function localizeClipName(name) {
   if (name === 'OpenPlus') return msg('trains_clip_open_plus');
@@ -95,6 +98,8 @@ function applyTrainsLocale() {
   setMsg('[data-cam="gangway"]', 'trains_cam_gangway');
   setMsg('[data-cam="coupler"]', 'trains_cam_coupler');
   setMsg('#door-play', 'trains_door_play');
+  setMsg('#train-run', 'trains_run_play');
+  setMsgAttr('#train-run', 'title', 'trains_run_title');
   setMsg('#door-close', 'trains_door_close');
   setMsgAttr('#door-close', 'title', 'trains_door_close_title');
   setMsg('#door-plug', 'trains_door_plug');
@@ -136,7 +141,7 @@ const state = {
   catalog: null,
   pageView: 'studio',
   stock: 'A',
-  assembly: 'single', // 'single' | 'consist'
+  assembly: 'consist', // 'single' | 'consist'
   partSlug: 'train-a-cab-lead',
   power: 'catenary',  // 'catenary' | 'third-rail'
   tier: 'high',       // 'high' | 'balanced' | 'low'
@@ -150,8 +155,11 @@ const state = {
   doorPhase: 0,
   doorBank: 'plus',
   doorPlaying: false,
-  doorDir: 1,
-  camPreset: 'cab-nose',
+  doorCycleState: 'idle',
+  runActive: false,
+  runPhase: 'idle',
+  runPhaseProgress: 0,
+  camPreset: 'overview',
   bust: Date.now(),
   hosted: false,
 };
@@ -169,6 +177,53 @@ function openModal(title, html) {
 
 const viewPrimaryEl = document.getElementById('view-primary');
 const primaryVp = new TrainViewport(viewPrimaryEl);
+const studioAudio = createStudioAudio();
+const doorCycle = createDoorCycleController();
+const stationRun = createStationRunController();
+
+let lastRunBedScale = -1;
+
+function emitTrainCues(events) {
+  for (const ev of events || []) {
+    studioAudio.trigger(ev.id, {
+      gainScale: ev.gainScale ?? 1,
+      offset: ev.offset ?? 0,
+      maxDuration: ev.maxDuration ?? 0,
+      fadeIn: ev.fadeIn ?? 0,
+      fadeOut: ev.fadeOut ?? 0.25,
+    });
+  }
+}
+
+function stopTrainAnimations({ resetOffset = true } = {}) {
+  if (state.doorPlaying || doorCycle.active) {
+    doorCycle.stop();
+    state.doorPlaying = false;
+    state.doorCycleState = 'idle';
+  }
+  if (state.runActive || stationRun.active) {
+    stationRun.stop();
+    state.runActive = false;
+    state.runPhase = 'idle';
+    state.runPhaseProgress = 0;
+    lastRunBedScale = -1;
+    studioAudio.setRunBed(false, { fadeOut: 0.45 });
+  }
+  if (resetOffset) primaryVp.setTrainOffset(0);
+  studioAudio.stopEffects();
+  syncTransportButtons();
+}
+
+function syncTransportButtons() {
+  const dp = document.getElementById('door-play');
+  if (dp) dp.textContent = msg(state.doorPlaying ? 'trains_door_pause' : 'trains_door_play');
+  const rb = document.getElementById('train-run');
+  if (rb) {
+    rb.textContent = msg(state.runActive ? 'trains_run_stop' : 'trains_run_play');
+    rb.classList.toggle('active', state.runActive);
+    rb.disabled = state.stock === 'SHARED';
+  }
+}
 
 const workbench = createWorkbenchController({
   onSelectPart(part) {
@@ -223,6 +278,7 @@ function buildItems() {
 
 let loadSeq = 0;
 async function reloadScene(resetCam = false) {
+  stopTrainAnimations({ resetOffset: true });
   const seq = ++loadSeq;
   const part = getActivePart();
   const stockSpec = state.stock !== 'SHARED' ? state.catalog?.stocks?.[state.stock] : null;
@@ -285,13 +341,21 @@ async function reloadScene(resetCam = false) {
 function updateDoorPhaseUI() {
   document.getElementById('door-scrub').value = String(state.doorPhase);
   const pct = Math.round(state.doorPhase * 100);
-  const label = state.doorPhase <= 0.005
-    ? msg('trains_phase_closed')
-    : state.doorPhase <= 0.185
-      ? msg('trains_phase_plug', { pct })
-      : state.doorPhase >= 0.995
-        ? msg('trains_phase_open')
-        : msg('trains_phase_slide', { pct });
+  let label;
+  if (state.runActive) {
+    const runPct = Math.round(state.runPhaseProgress * 100);
+    label = msg(`trains_run_phase_${state.runPhase}`, { pct: runPct }, msg('trains_phase_closed'));
+  } else if (state.doorPlaying && state.doorCycleState === 'closing-warn') {
+    label = msg('trains_phase_closing_warn');
+  } else {
+    label = state.doorPhase <= 0.005
+      ? msg('trains_phase_closed')
+      : state.doorPhase <= 0.185
+        ? msg('trains_phase_plug', { pct })
+        : state.doorPhase >= 0.995
+          ? msg('trains_phase_open')
+          : msg('trains_phase_slide', { pct });
+  }
   document.getElementById('door-phase').textContent = label;
   primaryVp.setDoorPose(state.doorPhase, state.doorBank);
 }
@@ -357,6 +421,7 @@ function syncControls() {
   for (const b of document.querySelectorAll('#livery-swatches button')) {
     b.classList.toggle('active', b.dataset.hex.toLowerCase() === state.livery.toLowerCase());
   }
+  syncTransportButtons();
 }
 
 function switchPageView(view) {
@@ -368,6 +433,8 @@ function switchPageView(view) {
   }
   if (view === 'studio') {
     primaryVp.resize();
+  } else {
+    stopTrainAnimations({ resetOffset: true });
   }
 }
 
@@ -405,6 +472,7 @@ async function fetchCatalog() {
 
 // Populate City Style select + dynamic city line livery swatches
 const citySelectEl = document.getElementById('city-style');
+citySelectEl.innerHTML = '';
 for (const cid of CITY_STYLE_IDS) {
   const opt = document.createElement('option');
   opt.value = cid;
@@ -564,21 +632,74 @@ document.getElementById('btn-snapshot').onclick = () => {
   a.click();
 };
 
-// Door playback bar
+// Door & Station Stop playback bar
 const playBtn = document.getElementById('door-play');
-playBtn.onclick = () => {
-  state.doorPlaying = !state.doorPlaying;
+playBtn.onclick = async () => {
+  await studioAudio.unlock();
   if (state.doorPlaying) {
-    state.doorDir = state.doorPhase >= 0.99 ? -1 : 1;
+    stopTrainAnimations({ resetOffset: false });
+    updateDoorPhaseUI();
+    return;
   }
-  playBtn.textContent = msg(state.doorPlaying ? 'trains_door_pause' : 'trains_door_play');
+  stopTrainAnimations({ resetOffset: true });
+  const res = doorCycle.start(state.doorPhase);
+  state.doorPlaying = true;
+  state.doorCycleState = res.state;
+  syncTransportButtons();
+  updateDoorPhaseUI();
+  emitTrainCues(res.events);
 };
-document.getElementById('door-close').onclick = () => { state.doorPlaying = false; playBtn.textContent = msg('trains_door_play'); state.doorPhase = 0; updateDoorPhaseUI(); };
-document.getElementById('door-plug').onclick = () => { state.doorPlaying = false; playBtn.textContent = msg('trains_door_play'); state.doorPhase = 0.18; updateDoorPhaseUI(); };
-document.getElementById('door-open').onclick = () => { state.doorPlaying = false; playBtn.textContent = msg('trains_door_play'); state.doorPhase = 1; updateDoorPhaseUI(); };
+
+const runBtn = document.getElementById('train-run');
+runBtn.onclick = async () => {
+  if (state.stock === 'SHARED') return;
+  await studioAudio.unlock();
+  if (state.runActive) {
+    stopTrainAnimations({ resetOffset: true });
+    updateDoorPhaseUI();
+    return;
+  }
+  stopTrainAnimations({ resetOffset: true });
+  const halfLen = Math.max(4, (primaryVp.currentBounds.max.x - primaryVp.currentBounds.min.x) * 0.5);
+  const safeTravel = Math.max(60, Math.min(110, STUDIO_TRACK_LENGTH * 0.5 - halfLen - 12));
+  const res = stationRun.start(safeTravel);
+  state.runActive = true;
+  state.runPhase = res.phase;
+  state.runPhaseProgress = res.phaseProgress;
+  state.doorPhase = res.doorPhase;
+  primaryVp.setTrainOffset(res.trainX);
+  lastRunBedScale = res.bedScale;
+  studioAudio.setRunBed(true, { scale: res.bedScale, fadeIn: 0.35 });
+  syncTransportButtons();
+  updateDoorPhaseUI();
+  emitTrainCues(res.events);
+};
+
+document.getElementById('door-close').onclick = async () => {
+  await studioAudio.unlock();
+  const wasOpen = state.doorPhase > 0.05;
+  stopTrainAnimations({ resetOffset: false });
+  state.doorPhase = 0;
+  updateDoorPhaseUI();
+  if (wasOpen) studioAudio.trigger('door-close-movement', { gainScale: 1.0 });
+};
+document.getElementById('door-plug').onclick = async () => {
+  await studioAudio.unlock();
+  stopTrainAnimations({ resetOffset: false });
+  state.doorPhase = 0.18;
+  updateDoorPhaseUI();
+  studioAudio.trigger('door-open-movement', { gainScale: 0.72, maxDuration: 0.7, fadeOut: 0.2 });
+};
+document.getElementById('door-open').onclick = async () => {
+  await studioAudio.unlock();
+  const wasClosed = state.doorPhase < 0.95;
+  stopTrainAnimations({ resetOffset: false });
+  state.doorPhase = 1;
+  updateDoorPhaseUI();
+  if (wasClosed) studioAudio.trigger('door-open-movement', { gainScale: 1.0, fadeOut: 0.25 });
+};
 document.getElementById('door-scrub').addEventListener('input', e => {
-  state.doorPlaying = false;
-  playBtn.textContent = msg('trains_door_play');
+  stopTrainAnimations({ resetOffset: false });
   state.doorPhase = parseFloat(e.target.value);
   updateDoorPhaseUI();
 });
@@ -633,20 +754,42 @@ function frame(ts) {
     const up = (heldKeys.has('KeyE') ? 1 : 0) - (heldKeys.has('KeyQ') ? 1 : 0);
     primaryVp.moveByInput(fwd, right, up, dt, shiftHeld);
   }
-  if (state.doorPlaying) {
-    state.doorPhase += dt * 0.5 * state.doorDir; // 2s full cycle matching sim TRAIN_DOOR_TRAVEL
-    if (state.doorPhase >= 1) {
-      state.doorPhase = 1;
-      state.doorDir = -1;
-    } else if (state.doorPhase <= 0) {
-      state.doorPhase = 0;
-      state.doorDir = 1;
+  if (state.runActive && !document.hidden) {
+    const res = stationRun.step(dt);
+    state.runActive = res.active;
+    state.runPhase = res.phase;
+    state.runPhaseProgress = res.phaseProgress;
+    state.doorPhase = res.doorPhase;
+    primaryVp.setTrainOffset(res.trainX);
+    if (!res.active) {
+      lastRunBedScale = -1;
+      studioAudio.setRunBed(false, { fadeOut: 0.6 });
+      syncTransportButtons();
+    } else if (res.bedScale !== lastRunBedScale) {
+      lastRunBedScale = res.bedScale;
+      studioAudio.setRunBedScale(res.bedScale, 0.25);
     }
     updateDoorPhaseUI();
+    emitTrainCues(res.events);
+  } else if (state.doorPlaying && !document.hidden) {
+    const res = doorCycle.step(dt);
+    state.doorCycleState = res.state;
+    state.doorPhase = res.doorPhase;
+    updateDoorPhaseUI();
+    emitTrainCues(res.events);
   }
   primaryVp.tick(dt);
   requestAnimationFrame(frame);
 }
+
+window.__trainStudio = {
+  state,
+  viewport: primaryVp,
+  audio: studioAudio,
+  doorCycle,
+  stationRun,
+  stopTrainAnimations,
+};
 
 // Init
 (async function init() {
