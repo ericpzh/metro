@@ -36,6 +36,7 @@ const REPO_ROOT = resolve(HERE, '..');
 const MODEL_DIR = resolve(REPO_ROOT, 'model');
 const MODEL_DIST = resolve(MODEL_DIR, 'dist');
 const STUDIO_DIST = resolve(MODEL_DIR, 'dist-studio');
+const R2_VERSIONS_PATH = resolve(MODEL_DIR, 'worker', 'r2-versions.json');
 const ANIME_PUBLIC = resolve(MODEL_DIR, 'public', 'anime-people');
 const SYNC_CACHE_PATH = resolve(REPO_ROOT, '.preview', 'studio-r2-sync-cache.json');
 const DEFAULT_BUCKET = 'stationdesigner-studio-assets';
@@ -95,7 +96,30 @@ function sha256File(filePath) {
   return createHash('sha256').update(readFileSync(filePath)).digest('hex');
 }
 
-export function buildStaticTrainCatalog() {
+export function versionForSha256(sha256) {
+  return sha256 ? String(sha256).slice(0, 12) : '';
+}
+
+export function loadR2Versions() {
+  if (!existsSync(R2_VERSIONS_PATH)) return {};
+  try {
+    const parsed = JSON.parse(readFileSync(R2_VERSIONS_PATH, 'utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeR2Versions(versions) {
+  const sorted = {};
+  for (const key of Object.keys(versions).sort()) {
+    sorted[key] = versions[key];
+  }
+  mkdirSync(dirname(R2_VERSIONS_PATH), { recursive: true });
+  writeFileSync(R2_VERSIONS_PATH, JSON.stringify(sorted, null, 2) + '\n', 'utf8');
+}
+
+export function buildStaticTrainCatalog(r2Versions = loadR2Versions()) {
   let promotedParts = {};
   if (existsSync(PROMOTED_MANIFEST_PATH)) {
     try {
@@ -104,21 +128,32 @@ export function buildStaticTrainCatalog() {
       promotedParts = {};
     }
   }
-  const parts = getAllTrainParts().map(p => ({
-    slug: p.slug,
-    id: p.id,
-    stock: p.stock,
-    kind: p.kind,
-    lamp: p.lamp,
-    file: p.file,
-    folder: p.folder,
-    blendRel: p.blendRel,
-    hasUnityGlb: existsSync(p.unityGlbPath),
-    renders: {
+  const parts = getAllTrainParts().map(p => {
+    const renders = {
       'three-quarter': `${p.slug}/three-quarter.png`,
       side: `${p.slug}/side.png`,
-    },
-  }));
+    };
+    const renderVersions = {};
+    for (const [view, rel] of Object.entries(renders)) {
+      const v = r2Versions[`train-previews/${rel}`];
+      if (v) renderVersions[view] = v;
+    }
+    const glbVersion = r2Versions[`train-unity-models/${p.file}`];
+    return {
+      slug: p.slug,
+      id: p.id,
+      stock: p.stock,
+      kind: p.kind,
+      lamp: p.lamp,
+      file: p.file,
+      folder: p.folder,
+      blendRel: p.blendRel,
+      hasUnityGlb: existsSync(p.unityGlbPath),
+      ...(glbVersion ? { version: glbVersion } : {}),
+      renders,
+      ...(Object.keys(renderVersions).length ? { renderVersions } : {}),
+    };
+  });
   return {
     hosted: true,
     stocks: STOCK_SPECS,
@@ -172,6 +207,7 @@ function runViteBuildModel() {
   execFileSync(process.execPath, [viteCli, 'build'], {
     cwd: MODEL_DIR,
     stdio: 'inherit',
+    env: { ...process.env, VITE_STUDIO_HOSTED: '1' },
   });
 }
 
@@ -194,8 +230,17 @@ function buildStudioDist(skipVite) {
     cpSync(join(MODEL_DIST, entry.name), join(STUDIO_DIST, entry.name), { recursive: true });
   }
 
+  const r2Versions = loadR2Versions();
+
+  // Write static R2 version map for hosted clients (anime-people)
+  writeFileSync(
+    join(STUDIO_DIST, 'r2-versions.json'),
+    JSON.stringify(r2Versions, null, 2) + '\n',
+    'utf8',
+  );
+
   // Write static train catalog for hosted read-only mode
-  const trainCatalog = buildStaticTrainCatalog();
+  const trainCatalog = buildStaticTrainCatalog(r2Versions);
   writeFileSync(
     join(STUDIO_DIST, 'train-catalog.json'),
     JSON.stringify(trainCatalog, null, 2) + '\n',
@@ -233,6 +278,7 @@ async function syncR2Assets({ bucket, dryRun, force, concurrency }) {
     }
   }
   const bucketCache = cache[bucket] || (cache[bucket] = {});
+  const r2Versions = loadR2Versions();
 
   const toUpload = [];
   for (const entry of entries) {
@@ -252,6 +298,7 @@ async function syncR2Assets({ bucket, dryRun, force, concurrency }) {
   const cli = wranglerCli();
   let nextIndex = 0;
   let completed = 0;
+  let versionUpdates = 0;
 
   async function uploadWithRetry(item, maxAttempts = 4) {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -280,6 +327,12 @@ async function syncR2Assets({ bucket, dryRun, force, concurrency }) {
     }
   }
 
+  function persistState() {
+    mkdirSync(dirname(SYNC_CACHE_PATH), { recursive: true });
+    writeFileSync(SYNC_CACHE_PATH, JSON.stringify(cache, null, 2) + '\n', 'utf8');
+    if (versionUpdates > 0) writeR2Versions(r2Versions);
+  }
+
   async function worker() {
     while (true) {
       const idx = nextIndex++;
@@ -287,17 +340,28 @@ async function syncR2Assets({ bucket, dryRun, force, concurrency }) {
       const item = toUpload[idx];
       await uploadWithRetry(item);
       bucketCache[item.key] = { sha256: item.sha256, size: item.size };
+      const nextVersion = versionForSha256(item.sha256);
+      if (r2Versions[item.key] !== nextVersion) {
+        r2Versions[item.key] = nextVersion;
+        versionUpdates++;
+      }
       completed++;
       if (completed % 25 === 0 || completed === toUpload.length) {
-        mkdirSync(dirname(SYNC_CACHE_PATH), { recursive: true });
-        writeFileSync(SYNC_CACHE_PATH, JSON.stringify(cache, null, 2) + '\n', 'utf8');
+        persistState();
         console.log(`  Uploaded ${completed}/${toUpload.length} (${item.key})`);
       }
     }
   }
 
   await Promise.all(Array.from({ length: Math.min(concurrency, toUpload.length) }, () => worker()));
-  console.log(`R2 sync complete: ${completed} objects uploaded to "${bucket}".`);
+  persistState();
+  console.log(
+    `R2 sync complete: ${completed} objects uploaded to "${bucket}" `
+    + `(${versionUpdates} version(s) updated in model/worker/r2-versions.json).`,
+  );
+  if (versionUpdates > 0) {
+    console.log('Run `npm run deploy:studio` to publish the updated versions.');
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {

@@ -203,6 +203,12 @@ $('#status').textContent = msg('people_status_loading_catalog');
 const store = new AnimePeopleAssetStore('./anime-people/', {
   maxAnisotropy: Math.min(16, renderer.capabilities.getMaxAnisotropy()),
 });
+if (import.meta.env?.VITE_STUDIO_HOSTED === '1') {
+  const r2Versions = await fetch('./r2-versions.json')
+    .then(r => (r.ok ? r.json() : null))
+    .catch(() => null);
+  if (r2Versions) store.setVersions(r2Versions);
+}
 const manifest = await store.loadManifest().catch(err => {
   $('#status').textContent = msg('people_status_catalog_error', { error: err.message });
   throw err;

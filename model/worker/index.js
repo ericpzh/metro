@@ -16,6 +16,8 @@
  *   everything else      -> Worker Static Assets (`model/dist-studio/`)
  */
 
+import r2Versions from './r2-versions.json' with { type: 'json' };
+
 const R2_PREFIXES = ['/anime-people/', '/train-unity-models/', '/train-previews/'];
 
 const MIME_BY_EXT = {
@@ -54,21 +56,28 @@ function normalizeR2Key(pathname) {
   return stripped;
 }
 
-async function serveFromR2(request, env, ctx, key, hasVersionQuery) {
+async function serveFromR2(request, env, ctx, key, requestedVersion) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
   }
 
   const bucket = env.STUDIO_ASSETS;
+  const hasVersionQuery = Boolean(requestedVersion);
+  const versionMap = env.R2_VERSIONS || r2Versions;
+  const cacheVersion = requestedVersion || versionMap?.[key] || '';
   const cacheControl = hasVersionQuery
     ? 'public, max-age=31536000, immutable'
     : 'public, max-age=86400, s-maxage=604800';
 
   const hasRange = request.headers.has('range');
   const edgeCache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
-  // Canonicalize cache key so /studio/ and /studio/en/ share one Edge Cache entry per R2 object.
+  // Canonicalize cache key by R2 object + version so /studio/ and /studio/en/ share one Edge Cache entry,
+  // while updated R2 versions bypass stale entries immediately.
+  const cacheUrl = cacheVersion
+    ? `https://studio-r2-cache.internal/${key}?v=${encodeURIComponent(cacheVersion)}`
+    : `https://studio-r2-cache.internal/${key}`;
   const cacheKey = edgeCache && request.method === 'GET' && !hasRange
-    ? new Request(`https://studio-r2-cache.internal/${key}`, { method: 'GET' })
+    ? new Request(cacheUrl, { method: 'GET' })
     : null;
 
   if (cacheKey) {
@@ -180,7 +189,7 @@ export default {
     if (isR2AssetPath(rest) && env.STUDIO_ASSETS) {
       const key = normalizeR2Key(rest);
       if (!key) return new Response('Bad Request', { status: 400 });
-      return serveFromR2(request, env, ctx, key, url.searchParams.has('v'));
+      return serveFromR2(request, env, ctx, key, url.searchParams.get('v') || '');
     }
 
     url.pathname = rest;

@@ -49,8 +49,9 @@ export function createWorkbenchController({ onSelectPart, openModal }) {
         for (const [viewName, relPath] of renders.slice(0, 2)) {
           const img = document.createElement('img');
           img.loading = 'lazy';
+          const ver = hosted ? p.renderVersions?.[viewName] : null;
           img.src = hosted
-            ? `./train-previews/${encodeURI(relPath)}`
+            ? `./train-previews/${encodeURI(relPath)}${ver ? `?v=${encodeURIComponent(ver)}` : ''}`
             : `./train-blender-staging/${encodeURI(relPath)}?v=${bust}`;
           img.alt = `${p.slug} — ${viewName}`;
           img.title = `${p.slug} — ${viewName}`;

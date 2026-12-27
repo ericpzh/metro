@@ -5,6 +5,7 @@ import { messages } from '../src/i18n/messages.js';
 import {
   buildStaticTrainCatalog,
   collectR2AssetEntries,
+  versionForSha256,
 } from '../../tools/studio-deploy.mjs';
 
 function makeMockEnv(r2Map = new Map()) {
@@ -172,11 +173,68 @@ test('studio worker serves R2 assets with proper headers, HEAD, 304, and rejects
   assert.equal(resTraversal.status, 400);
 });
 
+test('studio worker namespaces edge cache key by R2 version', async () => {
+  const seenKeys = [];
+  const prevCaches = globalThis.caches;
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      async match(req) {
+        seenKeys.push({ op: 'match', url: req.url });
+        return store.get(req.url) || undefined;
+      },
+      async put(req, res) {
+        seenKeys.push({ op: 'put', url: req.url });
+        store.set(req.url, res);
+      },
+    },
+  };
+  try {
+    const r2 = new Map([
+      [
+        'train-unity-models/train-a-cab-lead.glb',
+        { bytes: Buffer.from('NEWDATA'), etag: '"new1"', contentType: 'model/gltf-binary' },
+      ],
+    ]);
+    const { env } = makeMockEnv(r2);
+    env.R2_VERSIONS = { 'train-unity-models/train-a-cab-lead.glb': 'deadbeef1234' };
+
+    // Plant a stale unversioned entry in edge cache
+    store.set('https://studio-r2-cache.internal/train-unity-models/train-a-cab-lead.glb', new Response('OLD'));
+
+    const resUnversioned = await worker.fetch(
+      new Request('https://stationdesigner.com/studio/train-unity-models/train-a-cab-lead.glb'),
+      env,
+    );
+    assert.equal(resUnversioned.status, 200);
+    assert.equal(await resUnversioned.text(), 'NEWDATA');
+    assert.equal(resUnversioned.headers.get('cache-control'), 'public, max-age=86400, s-maxage=604800');
+    assert.ok(seenKeys.some(e => e.op === 'match' && e.url.endsWith('?v=deadbeef1234')));
+
+    const resVersioned = await worker.fetch(
+      new Request('https://stationdesigner.com/studio/train-unity-models/train-a-cab-lead.glb?v=cafebabe5678'),
+      env,
+    );
+    assert.equal(resVersioned.status, 200);
+    assert.equal(resVersioned.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    assert.ok(seenKeys.some(e => e.op === 'match' && e.url.endsWith('?v=cafebabe5678')));
+  } finally {
+    globalThis.caches = prevCaches;
+  }
+});
+
 test('studio deploy helpers enumerate static train catalog and R2 assets', () => {
-  const catalog = buildStaticTrainCatalog();
+  assert.equal(versionForSha256('b277ec0d05db89e614ed92c00fa251529c0702a4c8b0575d7e6beac5b05783b6'), 'b277ec0d05db');
+  const catalog = buildStaticTrainCatalog({
+    'train-unity-models/train-a-cab-lead.glb': 'b277ec0d05db',
+    'train-previews/train-a-cab-lead/three-quarter.png': 'aaa111bbb222',
+  });
   assert.equal(catalog.hosted, true);
   assert.equal(Object.keys(catalog.stocks).length, 5);
   assert.equal(catalog.parts.length, 35);
+  const lead = catalog.parts.find(p => p.slug === 'train-a-cab-lead');
+  assert.equal(lead.version, 'b277ec0d05db');
+  assert.equal(lead.renderVersions['three-quarter'], 'aaa111bbb222');
 
   const r2Entries = collectR2AssetEntries();
   assert.ok(r2Entries.some(e => e.key === 'anime-people/manifest.json'));

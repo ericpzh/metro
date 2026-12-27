@@ -440,7 +440,11 @@ function hasStagedGlb(file, tier) {
 }
 
 function buildGlbUrl(tier, file) {
-  if (state.hosted) return `./train-unity-models/${file}`;
+  if (state.hosted) {
+    const part = (state.catalog?.parts || []).find(p => p.file === file);
+    const v = part?.version;
+    return v ? `./train-unity-models/${file}?v=${encodeURIComponent(v)}` : `./train-unity-models/${file}`;
+  }
   if (hasStagedGlb(file, tier)) return `./train-blender-staging/${tier}/${file}?v=${state.bust}`;
   return `./train-unity-models/${file}?v=${state.bust}`;
 }

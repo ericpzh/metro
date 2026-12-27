@@ -92,9 +92,10 @@ export function parseAnimeMeshBinary(arrayBuffer) {
 }
 
 export class AnimePeopleAssetStore {
-  constructor(baseUrl = './anime-people/', { maxAnisotropy = 1 } = {}) {
+  constructor(baseUrl = './anime-people/', { maxAnisotropy = 1, versions = null } = {}) {
     this.baseUrl = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
     this.maxAnisotropy = Math.max(1, Number(maxAnisotropy) || 1);
+    this.versions = versions || null;
     this.manifest = null;
     this.geometries = new Map();
     this.textures = new Map();
@@ -102,9 +103,20 @@ export class AnimePeopleAssetStore {
     this.textureLoader = new T.TextureLoader();
   }
 
+  setVersions(versions) {
+    this.versions = versions && typeof versions === 'object' ? versions : null;
+  }
+
+  _urlFor(relPath) {
+    const clean = String(relPath || '').replace(/^\/+/, '');
+    const v = this.versions?.[`anime-people/${clean}`];
+    const base = `${this.baseUrl}${clean}`;
+    return v ? `${base}?v=${encodeURIComponent(v)}` : base;
+  }
+
   async loadManifest() {
     if (this.manifest) return this.manifest;
-    const res = await fetch(`${this.baseUrl}manifest.json`);
+    const res = await fetch(this._urlFor('manifest.json'));
     if (!res.ok) throw new Error(`Failed to load anime-people manifest (${res.status})`);
     this.manifest = await res.json();
     return this.manifest;
@@ -112,7 +124,7 @@ export class AnimePeopleAssetStore {
 
   async loadGeometry(relPath) {
     if (this.geometries.has(relPath)) return this.geometries.get(relPath);
-    const promise = fetch(`${this.baseUrl}${relPath}`)
+    const promise = fetch(this._urlFor(relPath))
       .then(r => {
         if (!r.ok) throw new Error(`Failed to fetch mesh ${relPath} (${r.status})`);
         return r.arrayBuffer();
@@ -141,7 +153,7 @@ export class AnimePeopleAssetStore {
     // Shipped Blender 5.3 character atlases (outfits, staff, per-cut hair, bags) are 2048x2048
     // with generous >=16 px UV padding; keep mipmaps off only for the legacy 256x64 hair ramp.
     const highRes = !String(relPath || '').endsWith('AnimeHairRamp.png');
-    const promise = this._loadTextureAbsolute(`${this.baseUrl}${relPath}`, { highRes });
+    const promise = this._loadTextureAbsolute(this._urlFor(relPath), { highRes });
     this.textures.set(relPath, promise);
     return promise;
   }
@@ -194,7 +206,7 @@ export class AnimePeopleAssetStore {
     const manifest = await this.loadManifest();
     const body = manifest.bodies.find(b => b.key === bodyKey);
     if (!body) throw new Error(`Unknown body: ${bodyKey}`);
-    const promise = fetch(`${this.baseUrl}${body.clipsFile}`)
+    const promise = fetch(this._urlFor(body.clipsFile))
       .then(r => {
         if (!r.ok) throw new Error(`Failed to fetch clips ${body.clipsFile} (${r.status})`);
         return r.arrayBuffer();
@@ -687,6 +699,10 @@ export class AnimeCharacterRig {
     // Seated bag contact physics (side bags lean inward on bench surface; handheld bags rest
     // cleanly beside the outer thigh/skirt on the bench with handle locked in curled grip).
     this.bagArmContact?.fitSeated(this.root, this.contactRig, poseName, this.bodyMesh, contact);
+    if (seated) {
+      this.root.updateMatrixWorld(true);
+      this.garmentContact.finishSit(this.bodyMesh);
+    }
     this.bagArmContact?.fitWash(this.root, poseName);
     if (this.hairContact) {
       this.root.updateMatrixWorld(true);
