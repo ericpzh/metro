@@ -3,6 +3,7 @@ import { SoundEngine } from './audio.js';
 import { EFFECTS as effects } from './effects.js';
 import { sanitizeMix, spatialMix } from './spatial.js';
 import { setupMusic } from './music.js';
+import { setupStationSounds } from './stationSounds.js';
 import { SPEEDS, TACTICS, sanitizeTactics, defaultTactics, ambientPolicy, trainPass } from './ambient.js';
 import { initStudioChrome, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
 
@@ -100,6 +101,19 @@ function applySoundsLocale() {
     if (btn) btn.textContent = msg('sounds_library_footstep_btn');
   }
   if (detailPs[2]) detailPs[2].innerHTML = msg('sounds_library_manifest_html');
+  setMsg('#station-sounds .eyebrow', 'sounds_station_eyebrow');
+  setMsg('#station-sounds h2', 'sounds_station_h2');
+  setMsg('#station-sounds .tag', 'sounds_station_tag');
+  setMsg('#station-sounds > p.muted', 'sounds_station_desc');
+  setMsg('#station-mix-play', 'sounds_station_mix_play');
+  setMsg('#station-seq-play', 'sounds_station_seq_play');
+  setMsg('#station-stop', 'sounds_station_stop');
+  setMsg('#station-now', 'sounds_station_now_default');
+  setMsg('#station-sounds details summary', 'sounds_station_summary');
+  const stationDetailPs = document.querySelectorAll('#station-sounds details > p');
+  if (stationDetailPs[0]) stationDetailPs[0].innerHTML = msg('sounds_station_bili_html');
+  if (stationDetailPs[1]) stationDetailPs[1].innerHTML = msg('sounds_station_field_html');
+  if (stationDetailPs[2]) stationDetailPs[2].innerHTML = msg('sounds_station_manifest_html');
   const footer = document.querySelector('footer');
   if (footer) footer.innerHTML = msg('sounds_footer_html');
 }
@@ -108,6 +122,7 @@ applySoundsLocale();
 const $ = id => document.getElementById(id);
 const audio = new SoundEngine();
 const music = setupMusic({ ready, engine: audio });
+const stationSounds = setupStationSounds({ ready, engine: audio, onStatus: status, onFail: fail });
 let mix = sanitizeMix(null);
 try { mix = sanitizeMix(JSON.parse(localStorage.getItem('metro-sound-study'))); } catch {}
 const listener = { x: 0, y: 8, z: 12, bearing: 0 };
@@ -176,7 +191,7 @@ async function effect(i) {
 }
 $('effects').querySelectorAll('button').forEach(button => button.onclick = () => effect(Number(button.dataset.effect)).catch(fail));
 $('sequence').onclick = async () => { const token = ++sequenceRun; try { await ready(); for (const i of [0, 3, 1, 2, 4, 5]) { if (token !== sequenceRun) return; await effect(i); await new Promise(r => setTimeout(r, 450)); } } catch (error) { fail(error); } };
-function stop() { ++run; ++sequenceRun; playing = false; starting = false; music.stop(); audio.stop(); $('ambience').textContent = msg('sounds_play_scene'); status(msg('sounds_status_stopped')); }
+function stop() { ++run; ++sequenceRun; playing = false; starting = false; music.stop(); stationSounds.stop(); audio.stop(); $('ambience').textContent = msg('sounds_play_scene'); status(msg('sounds_status_stopped')); }
 $('stop').onclick = stop;
 $('scenarios').innerHTML = scenarios.map((s, i) => `<button data-scene="${i}" aria-pressed="${i === scene}">${s.name}</button>`).join('');
 $('scenarios').querySelectorAll('button').forEach(button => button.onclick = () => {

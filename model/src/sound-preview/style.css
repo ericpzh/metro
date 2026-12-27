@@ -175,6 +175,15 @@ aside #reset{width:100%;font-size:12px;background:#f8fbf9}
 .music-tracks small{overflow-wrap:anywhere;line-height:1.5}
 .music-tracks button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent-soft-border);color:#1b4d3e;font-weight:600}
 
+.station-transport{margin-bottom:4px}
+.station-transport button[aria-pressed=true],.station-actions button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent-soft-border);color:#1b4d3e;font-weight:600}
+.station-tracks{margin-top:12px}
+.station-card .station-actions{display:flex;gap:8px;align-items:center;margin-top:4px}
+.station-card .station-metrics{margin-top:10px;font-variant-numeric:tabular-nums;color:#4a6963}
+.station-refs{border-top:1px solid #dfe6e1;margin-top:10px;padding-top:8px;display:flex;flex-direction:column;gap:4px}
+.station-refs small,.station-refs a{margin-top:0;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.station-field-ref{color:var(--muted)}
+
 details{border-top:1px solid #e3e7e0;margin-top:16px;padding-top:14px;font-size:12px;color:var(--muted)}
 summary{cursor:pointer;font-weight:600;color:var(--heading)}
 details p{line-height:1.65}

@@ -51,9 +51,11 @@ export class SeatedGarment {
     this.panels = g.panels.length ? new Set(g.panels) : coatTails(g, this.lower);
     // Closed-front garments (skirts/dresses with SeatedDrape morphs, closed blazers/jackets/vests,
     // and front aprons) stay continuous across x=0 instead of parting open to the outer thighs.
+    // Detected coat tails can include an unboned skirt sewn to the hem; it
+    // closes the front just the same and must not be split at x=0.
     let centerFront = 0;
-    if (!this.hasMorph && g.panels.length) {
-      for (const i of g.panels) {
+    if (!this.hasMorph) {
+      for (const i of this.panels) {
         if (Math.abs(position.getX(i)) < 0.022 * g.scale &&
             position.getZ(i) > 0.04 * g.scale &&
             g.hip - position.getY(i) > 0.03 * g.scale) {
@@ -62,6 +64,151 @@ export class SeatedGarment {
       }
     }
     this.closed = this.hasMorph || centerFront >= 4;
+    this.buildConstraints();
+  }
+
+  // Every seated correction is a guess at a target shape. Before it reaches
+  // the mesh, the guess is reconciled with the cloth itself:
+  //  - welds: vertices split only by UV seams share one position (no tears);
+  //  - edges: each edge stays within a band around its bind and skinned
+  //    lengths, so the atlas neither smears (stretch) nor crushes to paper.
+  // Edges to vertices outside the corrected set anchor the boundary.
+  buildConstraints() {
+    const { source, scale: s } = this.g;
+    const position = source.attributes.position;
+    const slot = new Int32Array(position.count).fill(-1);
+    this.lower.forEach((i, k) => { slot[i] = k; });
+    const anchors = new Map(), pairs = new Map();
+    const idx = source.index.array;
+    for (let t = 0; t < idx.length; t += 3) {
+      for (let e = 0; e < 3; e++) {
+        const i = idx[t + e], j = idx[t + (e + 1) % 3];
+        if (slot[i] < 0 && slot[j] < 0) continue;
+        const key = i < j ? i * position.count + j : j * position.count + i;
+        if (pairs.has(key)) continue;
+        for (const v of [i, j]) if (slot[v] < 0 && !anchors.has(v)) anchors.set(v, this.lower.length + anchors.size);
+        pairs.set(key, [i, j]);
+      }
+    }
+    // Welds by bind position, among corrected vertices only.
+    const welds = new Map();
+    for (const i of this.lower) {
+      const key = [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(x * 1e5)).join();
+      const group = welds.get(key);
+      if (!group) welds.set(key, [i]);
+      else {
+        pairs.set(-pairs.size - 1, [group[0], i, 0]);
+        group.push(i);
+      }
+    }
+    this.weldGroups = [...welds.values()].filter(g => g.length > 1).map(g => Int32Array.from(g, i => slot[i]));
+    this.anchors = [...anchors.keys()];
+    const list = [...pairs.values()];
+    this.edgeA = new Int32Array(list.length);
+    this.edgeB = new Int32Array(list.length);
+    this.edgeBind = new Float32Array(list.length);
+    const at = i => slot[i] >= 0 ? slot[i] : anchors.get(i);
+    list.forEach(([i, j, weld], e) => {
+      this.edgeA[e] = at(i);
+      this.edgeB[e] = at(j);
+      this.edgeBind[e] = weld === 0 ? -1 : Math.hypot(position.getX(i) - position.getX(j),
+        position.getY(i) - position.getY(j), position.getZ(i) - position.getZ(j));
+    });
+    const n = this.lower.length + this.anchors.length;
+    this.skinned = new Float32Array(3 * n);
+    this.target = new Float32Array(3 * n);
+    this.support = new Float32Array(this.lower.length);
+    this.edge = new Float32Array(this.lower.length);
+    this.weight = new Float32Array(this.lower.length);
+    // Panel targets wrap the lap on purpose. Under a closed skirt the legs
+    // and shorts must keep their skinned layering, so they stay put too.
+    const under = this.closed && this.panels.size > 0;
+    this.fixed = Uint8Array.from(this.lower, i => this.panels.has(i) || under ? 1 : 0);
+    this.minStep = 0.0002 * s;
+    // Open fronts are fitted after the cloth beneath them: visit the other
+    // corrected vertices first, then the panels against their envelope.
+    this.order = Int32Array.from(this.lower.keys()).sort((a, b) =>
+      Number(this.panels.has(this.lower[a])) - Number(this.panels.has(this.lower[b])));
+    this.firstPanel = this.order.findIndex(k => this.panels.has(this.lower[k]));
+    this.knees = [];
+    const { skinIndex } = source.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const b = skinIndex.getX(i);
+      if ((b === 6 || b === 9) && position.getY(i) > this.g.hip - 0.5 * s) this.knees.push(i);
+    }
+    this.underTop = new Surface(0.009 * s, -0.16 * s, 90, 0.14);
+    this.underSide = [new Surface(0.012 * s, -0.25 * s, 50, 0.45), new Surface(0.012 * s, -0.25 * s, 50, 0.45)];
+  }
+
+  // Gauss-Seidel strain limiting. Only edges outside their band move, so
+  // intended folds and the lap wrap survive while extreme strain is undone.
+  relax(iterations = 10) {
+    const { edgeA, edgeB, edgeBind, skinned: P, target: T, lower } = this;
+    const movable = lower.length;
+    const lo = new Float32Array(edgeA.length), hi = new Float32Array(edgeA.length);
+    for (let e = 0; e < edgeA.length; e++) {
+      if (edgeBind[e] < 0) continue;
+      const a = 3 * edgeA[e], b = 3 * edgeB[e];
+      const skin = Math.hypot(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]);
+      lo[e] = Math.min(0.72 * edgeBind[e], 0.9 * skin);
+      hi[e] = Math.max(1.3 * edgeBind[e], 1.12 * skin);
+    }
+    for (let pass = 0; pass < iterations; pass++) {
+      let moved = 0;
+      for (let e = 0; e < edgeA.length; e++) {
+        const ka = edgeA[e], kb = edgeB[e];
+        const a = 3 * ka, b = 3 * kb;
+        const dx = T[b] - T[a], dy = T[b + 1] - T[a + 1], dz = T[b + 2] - T[a + 2];
+        const L = Math.hypot(dx, dy, dz);
+        const weld = edgeBind[e] < 0;
+        let goal;
+        if (weld) goal = 0;
+        else if (L > hi[e]) goal = hi[e];
+        else if (L < lo[e]) goal = lo[e];
+        else continue;
+        if (L < 1e-9) continue;
+        // Panel targets wrap the lap on purpose and stay put, except to
+        // close seams. Limiting their strain crumpled long open coats.
+        const wa = ka < movable && (weld || !this.fixed[ka]) ? 1 : 0;
+        const wb = kb < movable && (weld || !this.fixed[kb]) ? 1 : 0;
+        if (!wa && !wb) continue;
+        const c = (L - goal) / (L * (wa + wb));
+        T[a] += wa * c * dx; T[a + 1] += wa * c * dy; T[a + 2] += wa * c * dz;
+        T[b] -= wb * c * dx; T[b + 1] -= wb * c * dy; T[b + 2] -= wb * c * dz;
+        moved = Math.max(moved, Math.abs(L - goal));
+      }
+      if (moved < this.minStep) break;
+    }
+    // Close every seam exactly; the iterations above only approach it.
+    for (const group of this.weldGroups) {
+      for (let c = 0; c < 3; c++) {
+        let sum = 0;
+        for (const k of group) sum += T[3 * k + c];
+        for (const k of group) T[3 * k + c] = sum / group.length;
+      }
+    }
+  }
+
+  // Height and side envelopes of the cloth and legs beneath open fronts,
+  // from the targets computed so far, in the same frame as the lap field.
+  envelope(mesh, count, origin, thighY) {
+    const { underTop: top, underSide: sides, target: T, order, point: p } = { ...this, point: this.g.point };
+    top.data.fill(0);
+    for (const side of sides) side.data.fill(0);
+    const put = (x, y, z) => {
+      top.deposit(x - origin.x, z - origin.z, y - thighY);
+      sides[x >= origin.x ? 0 : 1].deposit(z - origin.z, y - thighY, Math.abs(x - origin.x));
+    };
+    for (let n = 0; n < count; n++) {
+      const k = order[n];
+      put(T[3 * k], T[3 * k + 1], T[3 * k + 2]);
+    }
+    for (const i of this.knees) {
+      mesh.getVertexPosition(i, p);
+      put(p.x, p.y, p.z);
+    }
+    top.spread();
+    for (const side of sides) side.spread();
   }
 
   fit(mesh, clip, contact, bagSide) {
@@ -109,11 +256,20 @@ export class SeatedGarment {
       delta.applyMatrix3(inverse);
       dst.setXYZ(i, src.getX(i) + delta.x, src.getY(i) + delta.y, src.getZ(i) + delta.z);
     };
-    const { lap } = this;
+    const { lap, skinned: P, target: T, support: S, edge: U, weight: W, lower } = this;
     lap.data.fill(0);
-    for (const i of this.lower) {
+    for (let k = 0; k < this.anchors.length; k++) {
+      mesh.getVertexPosition(this.anchors[k], p);
+      const o = 3 * (lower.length + k);
+      P[o] = T[o] = p.x; P[o + 1] = T[o + 1] = p.y; P[o + 2] = T[o + 2] = p.z;
+    }
+    for (let n = 0; n < lower.length; n++) {
+      const k = this.order[n];
+      if (n === this.firstPanel && !closed) this.envelope(mesh, n, origin, thighY);
+      const i = lower[k];
       const panel = panels.has(i);
       mesh.getVertexPosition(i, p);
+      P[3 * k] = p.x; P[3 * k + 1] = p.y; P[3 * k + 2] = p.z;
       const x = src.getX(i), z = src.getZ(i), drop = hip - src.getY(i);
       const ax = Math.abs(x), side = Math.sign(x);
       const along = p.z - origin.z;
@@ -142,7 +298,10 @@ export class SeatedGarment {
         const behind = Math.min((0.28 + 0.30 * settle) * length, drop - 0.18 * s - 0.36 * Math.min(drop, 0.20 * s));
         const reach = lerp(Math.max(drop, 0.087 * s), behind, back);
         const knee = closed ? smoothstep(drop / length, 0.97, 1.21) * smoothstep(cos, -0.68, 0.30) : 0;
-        const spread = closed ? span : span + (edge + 0.054 * s - span) * face * 0.78;
+        // Open fronts wrap the outer thigh and rest on its top edge. Parting
+        // them past the outer thigh left stiff wings with the lining
+        // exposed; wrapping them inward would cover the skirt or fly below.
+        const spread = closed ? span : Math.max(span, 0.45 * radius + 0.5 * ax);
         // Blended thigh weights on unboned coat tails lag behind the
         // stepping leg during the first part of the descent.
         if (!g.panels.length) {
@@ -162,9 +321,26 @@ export class SeatedGarment {
           Y -= amount * knee * smoothstep(ax, width - 0.072 * s, width + 0.048 * s) *
             Math.min(0.082 * s, Math.max(0, Y - seat) * 0.68);
         }
+        // Open fronts wrap like a skirt, then rest on whatever is beneath
+        // them: lifted onto the lap or pushed just outside the thigh and
+        // skirt, whichever is nearer. Outer layers keep a larger offset.
+        if (!closed && amount > 0) {
+          const c = 0.008 * s + Math.min(0.022 * s, Math.max(0, depth) * 0.6);
+          const w = this.underSide[side > 0 ? 0 : 1].at(Z - origin.z, Y - thighY);
+          const h = this.underTop.at(X - origin.x, Z - origin.z);
+          const out = w + c - side * (X - origin.x), up = h + c - (Y - thighY);
+          if (w > 0 && out > 0 && (h <= 0 || up > 0)) {
+            const push = h > 0 ? smoothstep(up - out, -0.01 * s, 0.01 * s) : 1;
+            const full = smoothstep(amount, 0, 0.5);
+            X += side * out * push * full;
+            Y += Math.max(0, up) * (1 - push) * full;
+          }
+        }
       } else {
         // Linear skinning collapses the front crease between the pelvis and
         // thigh and leaves a crest at the first fully thigh-weighted ring.
+        // The remap compresses cloth along the thigh; relax() below limits
+        // that strain so stripes on trousers and coat hems do not smear.
         const crease = (closed ? smoothstep(bend, 1.37, 1.56) : smoothstep(bend, 0.90, 1.34)) * smoothstep(drop, -0.035 * s, 0.06 * s) *
           (1 - smoothstep(drop / length, 0.54, 0.82)) * smoothstep(z, 0, 0.063 * s);
         const top = thighY + z * 0.90 * Math.sin(bend) - drop * Math.cos(bend);
@@ -172,17 +348,28 @@ export class SeatedGarment {
         Z = lerp(Z, origin.z + 0.069 * s + drop * 0.72 * Math.sin(bend), crease);
       }
       // Beyond the leading edge, long hems are free to hang beside the calf.
-      const support = smoothstep(front - Z, (panel ? -0.065 : -0.12) * s, 0) *
-        (panel ? 1 : smoothstep(bend, 0.39, 0.72));
       const under = panels.size && !panel;
       const clearance = under ? (0.019 + 0.021 * (1 - settle)) * s : 0.002;
       // Compress rather than flatten stacked folds into a single plane.
-      const gap = seat + clearance - Y;
-      Y += support * 0.5 * (gap + Math.hypot(gap, 0.008 * s));
-      if (panel || drop > 0.04 * s) {
+      // Support is applied once, after relaxation, from the final position.
+      S[k] = clearance;
+      U[k] = (panel ? -0.065 : -0.12) * s;
+      W[k] = panel ? 1 : smoothstep(bend, 0.39, 0.72);
+      T[3 * k] = X; T[3 * k + 1] = Y; T[3 * k + 2] = Z;
+    }
+    if (this.lower.length) this.relax();
+    for (let k = 0; k < lower.length; k++) {
+      const i = lower[k];
+      // Relaxation can move cloth across the seat edge, so the soft seat
+      // support follows from the final position.
+      const X = T[3 * k], Z = T[3 * k + 2];
+      const support = smoothstep(front - Z, U[k], 0) * W[k];
+      const gap = seat + S[k] - T[3 * k + 1];
+      const Y = T[3 * k + 1] + support * 0.5 * (gap + Math.hypot(gap, 0.008 * s));
+      if (panels.has(i) || hip - src.getY(i) > 0.04 * s) {
         lap.deposit(X - origin.x, Z - origin.z, Y - thighY);
       }
-      correct(i, X - p.x, Y - p.y, Z - p.z);
+      correct(i, X - P[3 * k], Y - P[3 * k + 1], Z - P[3 * k + 2]);
     }
     // Ease the underside of a loose sleeve onto the lap without rotating
     // the wrist away from its authored contact or disturbing bag IK.
@@ -206,15 +393,31 @@ export class SeatedGarment {
         }
         fore.quaternion.premultiply(new Quaternion().setFromAxisAngle(open, amount * Math.min(spread, 0.25)));
         fore.updateMatrixWorld(true);
+        // Forearm sleeve cloth over the thighs rides with the bone, so it
+        // joins the clearance test, but never lifts the hand more than
+        // 2 cm off the lap. Slices below take up the remainder rigidly.
+        const sleeve = g.arms[index].filter(i => source.attributes.skinIndex.getX(i) === (index ? 16 : 12));
         for (let pass = 0; pass < 2; pass++) {
-          let angle = 0;
+          let angle = 0, cloth = 0, hover = Infinity, reach = 0.10 * s;
           for (const i of hand) {
             mesh.getVertexPosition(i, p);
             const height = lap.at(p.x - origin.x, p.z - origin.z);
             if (!height) continue;
             const gap = thighY + height + 0.010 * s - p.y;
-            angle = Math.max(angle, gap / Math.max(0.10 * s, p.z - elbow.z));
+            const arm = Math.max(0.10 * s, p.z - elbow.z);
+            angle = Math.max(angle, gap / arm);
+            hover = Math.min(hover, -gap);
+            reach = Math.max(reach, arm);
           }
+          for (const i of sleeve) {
+            mesh.getVertexPosition(i, p);
+            if (p.y < thighY - 0.024 * s || p.z - origin.z < 0.09 * s) continue;
+            const height = lap.at(p.x - origin.x, p.z - origin.z);
+            if (!height) continue;
+            cloth = Math.max(cloth, (thighY + height + 0.010 * s - p.y) / Math.max(0.10 * s, p.z - elbow.z));
+          }
+          if (hover < Infinity) cloth = Math.min(cloth, Math.max(0, 0.02 * s - Math.max(0, hover)) / reach);
+          angle = Math.max(angle, cloth);
           if (!angle) break;
           fore.quaternion.premultiply(new Quaternion().setFromAxisAngle(lift, amount * Math.min(angle, 0.28)));
           fore.updateMatrixWorld(true);
@@ -223,13 +426,48 @@ export class SeatedGarment {
           matrices[k].multiplyMatrices(frame, bones[k].matrixWorld).multiply(boneInverses[k]);
         }
       }
-      for (const arm of g.arms) for (const i of arm) {
-        mesh.getVertexPosition(i, p);
-        const height = lap.at(p.x - origin.x, p.z - origin.z);
-        if (!height) continue;
-        const gap = thighY + height + 0.014 * s - p.y;
-        if (gap <= 0) continue;
-        correct(i, 0, gap * smoothstep(bend, 1.28, 1.44) * smoothstep(p.y - thighY, -0.024 * s, 0.02 * s), 0);
+      // Lift whole sleeve sections rather than single vertices. Raising only
+      // the underside of each ring onto the lap flattened cuffs and forearms
+      // into a sheet. A section is a 1 cm slice across the forearm axis and
+      // rises by the largest gap of its ring; the per-vertex lift remains as
+      // a floor only where a slice fades out at the elbow.
+      const amount = smoothstep(bend, 1.28, 1.44);
+      const slice = 0.01 * s, bins = 48;
+      for (const [index, arm] of g.arms.entries()) {
+        const fore = bones[index ? 16 : 12], hand = bones[index ? 17 : 13];
+        const elbow = new Vector3().setFromMatrixPosition(fore.matrixWorld).applyMatrix4(frame);
+        const wrist = new Vector3().setFromMatrixPosition(hand.matrixWorld).applyMatrix4(frame);
+        const dir = wrist.clone().sub(elbow);
+        const reach = dir.length();
+        dir.divideScalar(Math.max(reach, 1e-6));
+        const lift = new Float32Array(bins), bin = new Int16Array(arm.length).fill(-1);
+        const own = new Float32Array(arm.length);
+        arm.forEach((i, k) => {
+          mesh.getVertexPosition(i, p);
+          const height = lap.at(p.x - origin.x, p.z - origin.z);
+          const gap = height ? thighY + height + 0.014 * s - p.y : 0;
+          if (gap > 0) own[k] = gap * smoothstep(p.y - thighY, -0.024 * s, 0.02 * s);
+          // The upper arm hangs across the forearm axis near the elbow.
+          // Only the sleeve tube around the forearm belongs to a slice.
+          if (source.attributes.skinIndex.getX(i) !== (index ? 16 : 12)) return;
+          const along = delta.copy(p).sub(elbow).dot(dir);
+          if (delta.addScaledVector(dir, -along).length() > 0.07 * s) return;
+          const b = Math.floor((along + 0.04 * s) / slice);
+          if (b < 0 || b >= bins) return;
+          bin[k] = b;
+          lift[b] = Math.max(lift[b], own[k]);
+        });
+        // Neighbouring slices share the lift with a gentle slope.
+        for (let b = 1; b < bins; b++) lift[b] = Math.max(lift[b], lift[b - 1] - 0.35 * slice);
+        for (let b = bins - 2; b >= 0; b--) lift[b] = Math.max(lift[b], lift[b + 1] - 0.35 * slice);
+        arm.forEach((i, k) => {
+          let up = own[k];
+          if (bin[k] >= 0) {
+            const along = bin[k] * slice - 0.04 * s;
+            up = Math.max(up, lift[bin[k]] * smoothstep(along, 0, 0.09 * s));
+          }
+          if (up > 0) correct(i, 0, amount * up, 0);
+        });
       }
     }
     dst.needsUpdate = true;
