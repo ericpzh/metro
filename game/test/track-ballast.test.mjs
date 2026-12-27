@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { buildModule, createModelMaterials, disposeModelMaterials, disposeObject } from '../src/render/models.ts'
 import { ballastBedProfile, buildBallastTrackDetails } from '../src/render/models/pieces/BallastTrackModel.ts'
+import { RAIL_BASE_DETAIL_Z, RAIL_HEAD_BOT_DETAIL_Z, SLEEPER_TOP_DETAIL_Z, buildTrackDetails } from '../src/render/models/pieces/TrackDetails.ts'
+import { RAIL_HEAD_Z, TRACK_BED_DROP } from '../src/sim/constants.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { makeBridge, makeTrack, makeTunnel } from '../src/build/rail.ts'
 import { nextTrackBedStyle, trackBedStyle } from '../src/sim/track.ts'
@@ -251,3 +253,37 @@ test('store, eyedropper, ghost keys, updateRail, save round-trip, and panels sup
     })
   }
 })
+
+test('UIC60 running rails house the 31.5 mm inner wheel flange above the web and emit dual shoulders, clips, and bolts', () =>
+  withKit((mats) => {
+    const railTop = RAIL_HEAD_Z + TRACK_BED_DROP
+    assert.ok(railTop - RAIL_HEAD_BOT_DETAIL_Z >= 0.035, 'rail head height clears 31.5 mm wheel flange cleanly')
+    assert.ok(RAIL_BASE_DETAIL_Z - SLEEPER_TOP_DETAIL_Z >= 0.009, 'rail pad sits cleanly between sleeper and rail foot')
+
+    for (const kind of ['slab', 'ballast']) {
+      const g = new THREE.Group()
+      if (kind === 'slab') buildTrackDetails(g, mats, mats.concrete, mats.trackRailWeb, 12, 3)
+      else buildBallastTrackDetails(g, mats, mats.trackRailWeb, 12, 3)
+      try {
+        const seats = g.getObjectByName('rail seats')
+        const shoulders = g.getObjectByName('rail shoulders')
+        const clips = g.getObjectByName('spring clips')
+        const bolts = g.getObjectByName('anchor bolts')
+        assert.ok(seats?.isInstancedMesh && seats.count === 40, `${kind} emits 2 rail seats per sleeper`)
+        assert.ok(shoulders?.isInstancedMesh && shoulders.count === 80, `${kind} emits 4 shoulder gauge blocks per sleeper`)
+        assert.ok(clips?.isInstancedMesh && clips.count === 80, `${kind} emits 4 curved spring clips per sleeper`)
+        assert.ok(bolts?.isInstancedMesh && bolts.count === 80, `${kind} emits 4 hex anchor bolts per sleeper`)
+        let heads = 0
+        let webs = 0
+        g.traverse((o) => {
+          if (o.geometry?.type !== 'ExtrudeGeometry') return
+          if (o.material === mats.steel) heads++
+          else if (o.material === mats.trackRailWeb) webs++
+        })
+        assert.equal(heads, 2, `${kind} emits two shaped bright-steel rail heads`)
+        assert.equal(webs, 2, `${kind} emits two continuous Vignoles oxide rail foot+web extrusions`)
+      } finally {
+        disposeObject(g)
+      }
+    }
+  }))

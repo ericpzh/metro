@@ -770,7 +770,7 @@ export function createModelMaterials(): ModelMaterials {
     badmintonCourt: new THREE.MeshStandardMaterial({ color: '#237d59', roughness: 0.92 }),
     pickleballCourt: new THREE.MeshStandardMaterial({ color: '#235ba0', roughness: 0.92 }),
     pickleballKitchen: new THREE.MeshStandardMaterial({ color: '#68afc3', roughness: 0.92 }),
-    trackRailWeb: new THREE.MeshStandardMaterial({ color: 0x62564c, roughness: 0.82, metalness: 0.25 }),
+    trackRailWeb: new THREE.MeshStandardMaterial({ color: 0x5c534b, roughness: 0.56, metalness: 0.62 }),
     ballast: new THREE.MeshStandardMaterial({ map: ballastMap, color: 0xffffff, roughness: 0.96, metalness: 0.02 }),
     ballastSleeper: new THREE.MeshStandardMaterial({ color: 0xc5c2ba, roughness: 0.88, metalness: 0.02 }),
     psdFixedGlass: psdGlass(glass),

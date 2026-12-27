@@ -5033,7 +5033,8 @@ namespace Metro.App.Views {
             var ballastMaterial = ballasted ? TrackBallastMaterial(shader, state, cache) : null;
             var ballastSleeperMaterial = ballasted
                 ? TrackMaterialColor(shader, state, cache, "track ballast sleeper", sleeperConcrete, .12f, .02f) : null;
-            var steelMaterial = TrackMaterial(shader, state, cache, "track rail", StationMaterials.Steel, .7f, .55f);
+            var railWebMaterial = TrackMaterialColor(shader, state, cache, "track rail web", new Color32(0x5c, 0x53, 0x4b, 255), .48f, .62f);
+            var steelMaterial = TrackMaterialColor(shader, state, cache, "track rail", new Color32(0xd0, 0xd6, 0xdc, 255), .82f, .88f);
             var darkMaterial = TrackMaterial(shader, state, cache, "track hardware", StationMaterials.Dark, .45f, .4f);
             var powerMaterial = TrackMaterialColor(shader, state, cache, "track power", thirdRailYellow, .5f, .15f);
             var insulatorMaterial = TrackMaterial(shader, state, cache, "track insulator", StationMaterials.Light, .6f, .02f);
@@ -5062,11 +5063,12 @@ namespace Metro.App.Views {
             if (surfaceFinishes != null && surfaceFinishes.Count > 0) {
                 state.Finishes ??= StationCellRenderer.AcquireLibrary(shader);
             }
-            var trackMeshes = new List<Mesh>(11);
+            var trackMeshes = new List<Mesh>(12);
             AddTrackConcretePart(root.transform, run.Bed, bedMaterial, state.Finishes, surfaceFinishes, trackToDocWorld, trackMeshes, "track-bed");
             AddTrackConcretePart(root.transform, run.Deck, deckMaterial, null, null, trackToDocWorld, trackMeshes, "track-deck");
             AddTrackPart(root.transform, run.Ballast, ballastMaterial, trackMeshes, "track-ballast");
             AddTrackPart(root.transform, run.BallastSleeper, ballastSleeperMaterial, trackMeshes, "track-ballast-sleeper");
+            AddTrackPart(root.transform, run.RailWeb, railWebMaterial, trackMeshes, "track-rail-web");
             AddTrackPart(root.transform, run.Steel, steelMaterial, trackMeshes, "track-rail");
             AddTrackPart(root.transform, run.Dark, darkMaterial, trackMeshes, "track-hardware");
             AddTrackPart(root.transform, run.Power, powerMaterial, trackMeshes, "track-power");
@@ -5110,6 +5112,7 @@ namespace Metro.App.Views {
             public Material Deck;
             public Material Ballast;
             public Material BallastSleeper;
+            public Material RailWeb;
             public Material Steel;
             public Material Dark;
             public Material Power;
@@ -5122,7 +5125,7 @@ namespace Metro.App.Views {
 
             public static TrackPreviewPalette Uniform(Material material) => new TrackPreviewPalette {
                 Bed = material, Deck = material, Ballast = material, BallastSleeper = material,
-                Steel = material, Dark = material,
+                RailWeb = material, Steel = material, Dark = material,
                 Power = material, Insulator = material, Panel = material, Copper = material, Stopper = material,
                 TunnelConcrete = material, TunnelLamp = material,
             };
@@ -5202,11 +5205,12 @@ namespace Metro.App.Views {
             root.transform.SetPositionAndRotation(
                 StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, module.Z)),
                 ModulePlacement.Rotation(module.Rotation));
-            meshes = new List<Mesh>(11);
+            meshes = new List<Mesh>(12);
             if (palette.Bed != null) AddTrackPart(root.transform, run.Bed, palette.Bed, meshes, "track-bed");
             if (palette.Deck != null) AddTrackPart(root.transform, run.Deck, palette.Deck, meshes, "track-deck");
             if (palette.Ballast != null) AddTrackPart(root.transform, run.Ballast, palette.Ballast, meshes, "track-ballast");
             if (palette.BallastSleeper != null) AddTrackPart(root.transform, run.BallastSleeper, palette.BallastSleeper, meshes, "track-ballast-sleeper");
+            if (palette.RailWeb != null) AddTrackPart(root.transform, run.RailWeb, palette.RailWeb, meshes, "track-rail-web");
             if (palette.Steel != null) AddTrackPart(root.transform, run.Steel, palette.Steel, meshes, "track-rail");
             if (palette.Dark != null) AddTrackPart(root.transform, run.Dark, palette.Dark, meshes, "track-hardware");
             if (palette.Power != null) AddTrackPart(root.transform, run.Power, palette.Power, meshes, "track-power");

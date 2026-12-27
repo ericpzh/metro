@@ -110,6 +110,7 @@ namespace Metro.App {
         Material railArrowBadMaterial;
         Material escalatorArrowOkMaterial;
         Material escalatorArrowBadMaterial;
+        Material platformAlightArrowMaterial;
         Material railEdgeOkMaterial;
         Material railEdgeBadMaterial;
         Material signOkFaceTemplate;
@@ -1684,6 +1685,20 @@ namespace Metro.App {
                 ? StationRailPlanner.TerminalApproachSignForTrack(index, StationModulePlacement.ToRecord(previewTrack).Facts)
                 : 1;
             BuildPlatformDirectionArrows(overlayRoot.transform, width, depth, plan.Direction, RailArrowMaterial(ok), 0, 1.032f, platformInboundSign);
+            if (previewTrack != null) {
+                string previewAlight = previewTrack.Text("alightSide");
+                string previewBoard = previewTrack.Text("boardSide");
+                var alightFlowMesh = BuildPlatformDoorFlowArrowMesh(width, depth, previewAlight, previewBoard, true, 1.032f, outsideEdge: true);
+                if (alightFlowMesh != null) {
+                    AttachGuideMesh(overlayRoot.transform, "platform preview alight arrows", alightFlowMesh,
+                        ok ? PlatformAlightArrowMaterial() : EscalatorArrowMaterial(false));
+                }
+                var boardFlowMesh = BuildPlatformDoorFlowArrowMesh(width, depth, previewAlight, previewBoard, false, 1.032f, outsideEdge: true);
+                if (boardFlowMesh != null) {
+                    AttachGuideMesh(overlayRoot.transform, "platform preview board arrows", boardFlowMesh,
+                        EscalatorArrowMaterial(ok));
+                }
+            }
             if (plan.PreviewDerivedEdges.Count > 0) {
                 BuildPlatformDerivedEdges(overlayRoot.transform, plan, depth, RailEdgeMaterial(ok));
             }
@@ -2094,6 +2109,56 @@ namespace Metro.App {
             return mesh;
         }
 
+        public static Mesh BuildPlatformDoorFlowArrowMesh(int w, int d, string alightSide, string boardSide, bool buildAlight, float up = 1.06f, bool outsideEdge = false) {
+            int count = Mathf.Max(1, Mathf.Min(6, Mathf.RoundToInt(w / 20f)));
+            var vertices = new List<Vector3>(count * 14);
+            var triangles = new List<int>(count * 18);
+            void AppendLateralArrow(float cx, float cz, bool positiveZ) {
+                const float shaftHalf = 0.14f;
+                const float headBase = 0.12f;
+                const float headHalf = 0.36f;
+                if (positiveZ) {
+                    AddFlatRect(vertices, triangles, cx - shaftHalf, cx + shaftHalf, cz - 0.52f, cz + headBase, up);
+                    int s = vertices.Count;
+                    vertices.Add(new Vector3(cx - headHalf, up, cz + headBase));
+                    vertices.Add(new Vector3(cx, up, cz + 0.64f));
+                    vertices.Add(new Vector3(cx + headHalf, up, cz + headBase));
+                    triangles.Add(s); triangles.Add(s + 1); triangles.Add(s + 2);
+                } else {
+                    AddFlatRect(vertices, triangles, cx - shaftHalf, cx + shaftHalf, cz - headBase, cz + 0.52f, up);
+                    int s = vertices.Count;
+                    vertices.Add(new Vector3(cx + headHalf, up, cz - headBase));
+                    vertices.Add(new Vector3(cx, up, cz - 0.64f));
+                    vertices.Add(new Vector3(cx - headHalf, up, cz - headBase));
+                    triangles.Add(s); triangles.Add(s + 1); triangles.Add(s + 2);
+                }
+            }
+            for (int sideIdx = 0; sideIdx < 2; sideIdx++) {
+                string side = sideIdx == 0 ? "left" : "right";
+                float cz = sideIdx == 0
+                    ? (outsideEdge ? d + 0.35f : d - 0.15f)
+                    : (outsideEdge ? -1.35f : -0.85f);
+                bool outPositive = sideIdx == 0;
+                bool canAlight = Metro.Sim.StationTrainPose.PlatformSideAllowed(alightSide, side, true);
+                bool canBoard = Metro.Sim.StationTrainPose.PlatformSideAllowed(boardSide, side, true);
+                if (buildAlight && !canAlight) continue;
+                if (!buildAlight && !canBoard) continue;
+                float xShift = (canAlight && canBoard) ? (buildAlight ? -0.60f : 0.60f) : 0f;
+                bool arrowPositive = buildAlight ? outPositive : !outPositive;
+                for (int i = 0; i < count; i++) {
+                    float cx = ((i + 0.5f) / count) * w - 0.5f + xShift;
+                    AppendLateralArrow(cx, cz, arrowPositive);
+                }
+            }
+            if (vertices.Count == 0) return null;
+            var mesh = new Mesh { name = buildAlight ? "platform alight arrows" : "platform board arrows" };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         void BuildPlatformDirectionArrows(Transform parent, int w, int d, string direction, Material material, int startI = 0, float up = 1.032f, int inboundSign = 1) {
             var mesh = BuildTrackDirectionArrowMesh(w, d, direction, inboundSign, startI, up);
             AttachGuideMesh(parent, "platform direction arrows", mesh, material);
@@ -2434,25 +2499,78 @@ namespace Metro.App {
         void BuildDirectionArrowOverlay(StationModuleRecord module, List<GameObject> into) {
             if (module == null || into == null) return;
             if (string.Equals(module.Type, "track", StringComparison.Ordinal)) {
-                if (!string.Equals(module.Config.Text("dir"), Metro.Sim.StationTrainPose.TerminalDirection, StringComparison.Ordinal)) return;
                 int width = Math.Max(1, module.Width);
                 int depth = Math.Max(1, module.Depth);
-                int stopperEnd = StationRailGeometry.BridgeStopperEnd(module.Config.Text("bridgeStopper"));
-                if (stopperEnd != 0 && width <= 4) return;
-                int inboundSign = StationRailPlanner.TerminalApproachSignForTrack(index, module.Facts);
-                var mesh = BuildTrackDirectionArrowMesh(width, depth, Metro.Sim.StationTrainPose.TerminalDirection, inboundSign, 0, 0.82f);
-                var go = new GameObject("track direction arrows");
-                go.transform.SetParent(transform, false);
-                go.transform.SetPositionAndRotation(
-                    StationCoordinates.Point(new Vector3(module.X + 0.5f, module.Y + 0.5f, module.Z)),
-                    ModulePlacement.Rotation(module.Rotation));
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var renderer = go.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = EscalatorArrowMaterial(true);
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                overlayMeshes.Add(mesh);
-                into.Add(go);
+                var pos = StationCoordinates.Point(new Vector3(module.X + 0.5f, module.Y + 0.5f, module.Z));
+                var rot = ModulePlacement.Rotation(module.Rotation);
+                if (string.Equals(module.Config.Text("dir"), Metro.Sim.StationTrainPose.TerminalDirection, StringComparison.Ordinal)) {
+                    int stopperEnd = StationRailGeometry.BridgeStopperEnd(module.Config.Text("bridgeStopper"));
+                    if (stopperEnd == 0 || width > 4) {
+                        int inboundSign = StationRailPlanner.TerminalApproachSignForTrack(index, module.Facts);
+                        var mesh = BuildTrackDirectionArrowMesh(width, depth, Metro.Sim.StationTrainPose.TerminalDirection, inboundSign, 0, 0.82f);
+                        var go = new GameObject("track direction arrows");
+                        go.transform.SetParent(transform, false);
+                        go.transform.SetPositionAndRotation(pos, rot);
+                        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                        var renderer = go.AddComponent<MeshRenderer>();
+                        renderer.sharedMaterial = EscalatorArrowMaterial(true);
+                        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        renderer.receiveShadows = false;
+                        overlayMeshes.Add(mesh);
+                        into.Add(go);
+                    }
+                }
+                if (index != null && !module.Config.Bool("tunnel") && !module.Config.Bool("bridge")) {
+                    string lineId = module.Config.Text("line");
+                    string linePsd = null;
+                    if (index.Document != null && index.Document.Lines != null) {
+                        for (int li = 0; li < index.Document.Lines.Count; li++) {
+                            if (string.Equals(index.Document.Lines[li].Id, lineId, StringComparison.Ordinal)) {
+                                linePsd = index.Document.Lines[li].Psd;
+                                break;
+                            }
+                        }
+                    }
+                    bool hasLeft = false, hasRight = false;
+                    var edges = index.ModulesOfType("platform-edge");
+                    for (int ei = 0; ei < edges.Count; ei++) {
+                        var edge = edges[ei];
+                        if (edge == null || !string.Equals(edge.Config.Text("from"), module.Id, StringComparison.Ordinal)) continue;
+                        if (Metro.Sim.StationTrainPose.IsDeletedPsdEdge(linePsd, edge.Config.Text("psd"))) continue;
+                        if (string.Equals(edge.Config.Text("side"), "left", StringComparison.Ordinal)) hasLeft = true;
+                        else hasRight = true;
+                    }
+                    if (hasLeft && hasRight) {
+                        string alightSide = module.Config.Text("alightSide");
+                        string boardSide = module.Config.Text("boardSide");
+                        var alightMesh = BuildPlatformDoorFlowArrowMesh(width, depth, alightSide, boardSide, true, 1.06f);
+                        if (alightMesh != null) {
+                            var go = new GameObject("platform alight arrows");
+                            go.transform.SetParent(transform, false);
+                            go.transform.SetPositionAndRotation(pos, rot);
+                            go.AddComponent<MeshFilter>().sharedMesh = alightMesh;
+                            var renderer = go.AddComponent<MeshRenderer>();
+                            renderer.sharedMaterial = PlatformAlightArrowMaterial();
+                            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                            renderer.receiveShadows = false;
+                            overlayMeshes.Add(alightMesh);
+                            into.Add(go);
+                        }
+                        var boardMesh = BuildPlatformDoorFlowArrowMesh(width, depth, alightSide, boardSide, false, 1.06f);
+                        if (boardMesh != null) {
+                            var go = new GameObject("platform board arrows");
+                            go.transform.SetParent(transform, false);
+                            go.transform.SetPositionAndRotation(pos, rot);
+                            go.AddComponent<MeshFilter>().sharedMesh = boardMesh;
+                            var renderer = go.AddComponent<MeshRenderer>();
+                            renderer.sharedMaterial = EscalatorArrowMaterial(true);
+                            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                            renderer.receiveShadows = false;
+                            overlayMeshes.Add(boardMesh);
+                            into.Add(go);
+                        }
+                    }
+                }
                 return;
             }
             if (!string.Equals(module.Type, "escalator", StringComparison.Ordinal) &&
@@ -2667,6 +2785,7 @@ namespace Metro.App {
             ApplyClip(railArrowBadMaterial, visibility.SectionClipping, plane);
             ApplyClip(escalatorArrowOkMaterial, visibility.SectionClipping, plane);
             ApplyClip(escalatorArrowBadMaterial, visibility.SectionClipping, plane);
+            ApplyClip(platformAlightArrowMaterial, visibility.SectionClipping, plane);
             ApplyClip(railEdgeOkMaterial, visibility.SectionClipping, plane);
             ApplyClip(railEdgeBadMaterial, visibility.SectionClipping, plane);
             for (int i = 0; i < previewSigns.Count; i++) {
@@ -2838,6 +2957,7 @@ namespace Metro.App {
             if (railArrowBadMaterial != null) Destroy(railArrowBadMaterial);
             if (escalatorArrowOkMaterial != null) Destroy(escalatorArrowOkMaterial);
             if (escalatorArrowBadMaterial != null) Destroy(escalatorArrowBadMaterial);
+            if (platformAlightArrowMaterial != null) Destroy(platformAlightArrowMaterial);
             if (railEdgeOkMaterial != null) Destroy(railEdgeOkMaterial);
             if (railEdgeBadMaterial != null) Destroy(railEdgeBadMaterial);
             if (signOkFaceTemplate != null) Destroy(signOkFaceTemplate);
@@ -4070,7 +4190,8 @@ namespace Metro.App {
                 Deck = Make("track deck", StationMaterials.Colours[StationMaterials.Platform], .86f, .02f),
                 Ballast = Make("track ballast", new Color(.44f, .44f, .45f, 1f), .06f, .02f),
                 BallastSleeper = Make("track ballast sleeper", new Color(.77f, .76f, .73f, 1f), .14f, .02f),
-                Steel = Make("track rail", StationMaterials.Colours[StationMaterials.Steel], .7f, .55f),
+                RailWeb = Make("track rail web", new Color(0x5c / 255f, 0x53 / 255f, 0x4b / 255f, 1f), .48f, .62f),
+                Steel = Make("track rail", new Color(0xd0 / 255f, 0xd6 / 255f, 0xdc / 255f, 1f), .82f, .88f),
                 Dark = Make("track hardware", StationMaterials.Colours[StationMaterials.Dark], .5f, .4f),
                 Power = Make("track power", StationMaterials.Colours[StationMaterials.Warm], .7f, .1f),
                 Insulator = Make("track insulator", StationMaterials.Colours[StationMaterials.Light], .4f, .02f),
@@ -4152,6 +4273,16 @@ namespace Metro.App {
             if (material.HasProperty("_Cull")) material.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Back);
             material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 2;
             if (ok) escalatorArrowOkMaterial = material; else escalatorArrowBadMaterial = material;
+            return material;
+        }
+
+        Material PlatformAlightArrowMaterial() {
+            if (platformAlightArrowMaterial != null) return platformAlightArrowMaterial;
+            var colour = new Color(1f, 0xa7 / 255f, 0x26 / 255f, 0.92f);
+            var material = CreateUnlitTransparent("edit platform alight arrow", colour);
+            if (material.HasProperty("_Cull")) material.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Back);
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 2;
+            platformAlightArrowMaterial = material;
             return material;
         }
 
