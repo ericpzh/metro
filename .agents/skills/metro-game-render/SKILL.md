@@ -295,7 +295,7 @@ npm run test:perf
 npm run check:render-batching
 npm run check:equipment-lod
 npm run check:geometry-detail
-npm run check:passenger-lod
+node tools/bench-passenger-lod.mjs
 node tools/check-panel-atlas.mjs
 node tools/check-exploded-view.mjs
 node tools/check-road-vehicles.mjs

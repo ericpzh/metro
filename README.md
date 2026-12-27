@@ -10,13 +10,20 @@ either copes or it does not.
 |---|---|
 | [`GAME-SPEC.md`](GAME-SPEC.md) | The full design specification (draft 1). |
 | [`game/`](game/) | **The game** — React + three.js + a Web Worker sim. Own app, own deploy. |
+| [`unity/`](unity/) | **Unity 6 URP Windows desktop port** — C# runtime, shared React WebView2 UI shell, tests and asset recipes. |
+| [`blender/`](blender/) | Blender 5.3 authoring sources for the anime passengers (`anime-people/`) and rolling stock (`trains/`). |
+| [`steam/`](steam/) | Steam Windows x64 release artifacts and SteamPipe config (gitignored except templates). |
 | [`art/`](art/) | Eleven bilingual sheets from Unity gameplay, with [4K still exports](art/4k). |
-| [`tools/`](tools/) | Game and art tools, including the [Unity capture and publishing workflow](.agents/skills/metro-web/SKILL.md#unity-art-capture). |
+| [`design/`](design/) | Brand icon sources and design notes. |
+| [`tools/`](tools/) | Game, model, art, video and Unity tools, including the [Unity capture and publishing workflow](.agents/skills/metro-web/SKILL.md#unity-art-capture). |
 | [`web/`](web/) | The concept-art website — React + Vite. |
-| [`model/`](model/) | Passenger bake sources, motion preview and sound studio. |
-| [`stats/`](stats/) | Global stats service — one Worker + D1, page and API at `stationdesigner.com/stats/`. |
+| [`model/`](model/) | Anime-people browser studio, sound studio and its own Worker at `stationdesigner.com/studio/`. |
+| [`stats/`](stats/) | Global stats and public bug/feature/save-share board — one Worker + D1 at `stationdesigner.com/stats/`. |
+| [`video/`](video/) | Demo-video deliverables and the editable recording station. |
 | [`wrangler.jsonc`](wrangler.jsonc) | Cloudflare Workers deploy config for the site — route `stationdesigner.com/*`. |
+| [`game/wrangler.jsonc`](game/wrangler.jsonc) | Game Worker config — routes `stationdesigner.com/game` and `/game/*`. |
 | [`stats/wrangler.jsonc`](stats/wrangler.jsonc) | Stats Worker config: production database/routes plus a local-only `dev` environment. |
+| [`model/wrangler.jsonc`](model/wrangler.jsonc) | Studio Worker config — routes `stationdesigner.com/studio` and `/studio/*`, with R2 model storage. |
 | [`worker/`](worker/) | The site's Worker: pins `/en` to `/en/` and serves the English document. |
 
 ## The game
@@ -67,7 +74,17 @@ npm run test:game     # node --test: determinism, tick budgets, capacity ladder
 npm run check:demos   # builds both apps, then walks the picker and all six demo URLs in Chrome
 npm run deploy:game   # build, deploy metro-game, and attach its route pair
 npm run deploy:stats  # migrate the remote stats D1, deploy metro-stats, verify the live API
+npm run build:studio  # build the model Studio showcase (People, Trains, Sound)
+npm run deploy:studio # build, deploy metro-studio and its /studio route pair
+npm run test:unity    # Node contract tests for the Unity shell and bridge
+npm run build:unity:windows  # isolated Win64 build + portable .preview/unity/StationDesigner.exe
+npm run build:unity:steam    # isolated Win64 build + unpacked steam/depot/
+npm run deploy:unity:steam   # upload the Steam depot via SteamCMD
 ```
+
+The game also ships an opt-in Rust/WASM A* routing prototype under
+[`game/wasm/`](game/wasm/); it is excluded from normal web builds and deploys.
+See [metro-wasm-experiment](.agents/skills/metro-wasm-experiment/SKILL.md).
 
 To follow a game link locally, run the site and the game side by side:
 
@@ -104,16 +121,65 @@ to build both pages. See [model/README.md](model/README.md) for the shared passe
 reuses listening services and stops its own children on Ctrl+C.
 `npm run setup:all` also installs the dependencies for the previews and offline bake.
 
+The model previews are also published as a fourth Worker, **`metro-studio`**, at
+<https://stationdesigner.com/studio/> (People default, Trains and Sound studio),
+served from [`model/wrangler.jsonc`](model/wrangler.jsonc). Lightweight pages ship
+as Worker assets from `model/dist-studio`; heavy model binaries go to R2
+(`npm run sync:studio:r2`). Use `npm run build:studio` / `npm run deploy:studio`.
+
+### Blender sources
+
+[`blender/anime-people/`](blender/anime-people/README.md) holds the Blender 5.3
+hairstyle and outfit sources, and [`blender/trains/`](blender/trains/README.md)
+holds the rolling-stock module sources for all stock classes. They export to
+`.preview/` and are promoted into Unity/game only by explicit commands:
+
+```bash
+npm run blender:status           # Blender 5.3, templates and staged anime assets
+npm run blender:trains:status    # 35 train .blend sources and staged exports
+npm run blender:trains:export -- train-a-cab-lead --render
+npm run blender:trains:promote -- train-a-cab-lead
+npm run sync:anime-people        # Unity anime library -> model/ + game crowd pack
+```
+
+See the [metro-blender-human](.agents/skills/metro-blender-human/SKILL.md) and
+[metro-blender-trains](.agents/skills/metro-blender-trains/SKILL.md) skills for the
+full contracts.
+
+## Unity desktop port and Steam
+
+[`unity/`](unity/README.md) is the Unity 6 URP Windows desktop runtime of the game,
+pinned to Unity 6000.6.12f1, with the shared React UI shell in `game/src/unity-ui/`
+and a WebView2 host. Day-to-day C# and scene checks use the live Editor wrapper:
+
+```powershell
+./unity/scripts/metro-editor.ps1 status
+./unity/scripts/metro-editor.ps1 compile
+./unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter StationClockTests
+./unity/scripts/metro-editor.ps1 smoke -Demo zoo
+```
+
+Isolated portable, MSIX and Steam builds use `npm run build:unity:windows`,
+`npm run build:unity:msix` and `npm run build:unity:steam` (or
+`unity/scripts/metro-unity.ps1` directly with the Editor closed). The Steam release
+layout, Steamworks SDK bridge, Auto-Cloud and SteamCMD upload workflow live in
+[`steam/`](steam/README.md); copy `steam/steam-config.example.json` to a local
+`steam/steam-config.local.json` before `npm run deploy:unity:steam`. Run
+`npm run test:unity` for the Node shell/bridge contract tests.
+
 ## The stats service
 
-`stats/` is a third, independent Worker: **`metro-stats`** serves the public
+`stats/` is an independent Worker: **`metro-stats`** serves the public
 totals page at <https://stationdesigner.com/stats/> (English at
 <https://stationdesigner.com/stats/en/>) and the JSON API at `/stats/api/v1/*`,
-backed by the remote D1 database `metro-stats`. The page and the API have no
-build step; the Worker's source and the database schema ship together. The
-site's footer 文档 list links here (English to `/stats/en/`), and the stats page
-links back to the site. See [`stats/README.md`](stats/README.md) for the
-endpoints, the schema, idempotency and data policy.
+backed by the remote D1 database `metro-stats`. It also hosts the public
+bug/feature/save-share board at `/stats/report` and `/stats/en/report`:
+listing, posting, upvoting and downloading public `metro-save` attachments.
+The page and the API have no build step; the Worker's source and the database
+schema ship together. The site's footer 文档 list links here (English to
+`/stats/en/`), and the stats page links back to the site and to the report
+board. See [`stats/README.md`](stats/README.md) for the endpoints, the schema,
+idempotency, rate limits and data policy.
 
 Production and development are separate environments in
 [`stats/wrangler.jsonc`](stats/wrangler.jsonc):
@@ -121,6 +187,7 @@ Production and development are separate environments in
 ```bash
 npm run dev:stats      # http://localhost:5176/ — dev env, local D1, fed by the game at :5174
 npm run test:stats     # Worker routing/validation suite against a fake D1
+npm run check:stats:reports  # isolated Worker/D1 browser check of the public report board
 npm run deploy:stats   # apply the schema remotely, deploy production, verify live
 ```
 
@@ -180,7 +247,7 @@ npm run dev     # dev server at http://localhost:5173
 ```
 
 `npm run dev` is a thin alias for `web`'s `dev` script, so it runs `sync-art` first and then Vite.
-`npm start` launches all three dev services. Use `npm run dev:game` for the game
+`npm start` launches all four dev services (web, game, model and stats). Use `npm run dev:game` for the game
 alone, or run `npm start` inside `game/` to build and preview its production app.
 
 ## Deploying to Cloudflare
@@ -230,7 +297,7 @@ same repository, so a push to `main` ships both:
 
 `npm run deploy:game` still deploys the game by hand.
 
-The stats service is a third Worker (`metro-stats`). It has no asset build: `npm run deploy:stats`
+The stats service is its own Worker (`metro-stats`). It has no asset build: `npm run deploy:stats`
 applies `stats/schema.sql` to the remote D1 database and then deploys the Worker from
 [`stats/wrangler.jsonc`](stats/wrangler.jsonc). It is deployed by hand (and verified by the script),
 because the schema step needs the Cloudflare credentials and D1 access. Its page and API are served
@@ -238,6 +305,13 @@ by the Worker itself; there is no `stats/dist`. For a Workers Builds project, se
 to `npm run deploy:stats:ci` and the version command to `npm run version:stats`: the auto-created
 build token has no D1 permission, and `npm run dev:stats` is a long-running local server, not a
 build step. `npm run deploy:stats` remains the schema-migration command.
+
+The Studio is a fourth Worker (`metro-studio`), with its own routes and config in
+[`model/wrangler.jsonc`](model/wrangler.jsonc). `npm run build:studio` builds only its
+static assets; `npm run sync:studio:r2` uploads the heavy model binaries to R2;
+`npm run deploy:studio` builds and deploys the Worker. For its Workers Builds project,
+set the deploy command to `npm run deploy:studio` (or the equivalent `wrangler deploy`
+with the model config) and provide the R2 bucket `stationdesigner-studio-assets`.
 
 ### Local preview and deploy
 
@@ -266,19 +340,21 @@ npm run preview:local                  # http://127.0.0.1:4173/
 
 ### Routing
 
-The site, game and stats service live on one hostname, **`https://stationdesigner.com`**, as three
-Workers in one zone:
+The site, game, stats service and Studio live on one hostname, **`https://stationdesigner.com`**, as
+four Workers in one zone:
 
 | URL | Worker | Route pattern | Declared by |
 |---|---|---|---|
 | `/`, `/en/` | `metro` (the site) | `stationdesigner.com/*` | [`wrangler.jsonc`](wrangler.jsonc) — `npm run deploy` |
 | `/game/`, `/game/en/` | `metro-game` | `stationdesigner.com/game`, `stationdesigner.com/game/*` | [`game/wrangler.jsonc`](game/wrangler.jsonc) — `npm run deploy:game` |
-| `/stats/`, `/stats/en/`, `/stats/api/v1/*` | `metro-stats` | `stationdesigner.com/stats`, `stationdesigner.com/stats/*` | [`stats/wrangler.jsonc`](stats/wrangler.jsonc) — `npm run deploy:stats` |
+| `/stats/`, `/stats/en/`, `/stats/report`, `/stats/api/v1/*` | `metro-stats` | `stationdesigner.com/stats`, `stationdesigner.com/stats/*` | [`stats/wrangler.jsonc`](stats/wrangler.jsonc) — `npm run deploy:stats` |
+| `/studio/`, `/studio/*` | `metro-studio` | `stationdesigner.com/studio`, `stationdesigner.com/studio/*` | [`model/wrangler.jsonc`](model/wrangler.jsonc) — `npm run deploy:studio` (uses R2) |
 
-Route patterns are ranked by specificity, so the game's pair and the stats pair win over the site's
+Route patterns are ranked by specificity, so the game's, stats' and Studio's pairs win over the site's
 broader `/*` and requests for `/gameplay` still reach the site. A bare route needs its own pattern
-because `/game/*` and `/stats/*` do not match `/game` and `/stats`; never collapse a pair into
-`/game*` or `/stats*` — `*` matches across `/`, so it would also swallow unrelated paths.
+because `/game/*`, `/stats/*` and `/studio/*` do not match `/game`, `/stats` and `/studio`; never
+collapse a pair into `/game*`, `/stats*` or `/studio*` — `*` matches across `/`, so it would also
+swallow unrelated paths.
 
 The game also answers three client routes under that pair, which have no file behind them and are
 served by its SPA fallback:
@@ -289,7 +365,7 @@ served by its SPA fallback:
 | `/game/en/zoo`, `/game/en/tanwei`, `/game/en/tianhe` | the same, in English |
 | `/game/zoo/`, `/game/tanwei/`, `/game/tianhe/` | `308` to the slash-less URL (a directory form would break the relative assets) |
 
-All three Workers are attached with **routes**, not as a Custom Domain: a Custom Domain claims the
+All four Workers are attached with **routes**, not as a Custom Domain: a Custom Domain claims the
 whole hostname for one Worker and would hide the others. The zone must hold `stationdesigner.com`,
 and its DNS records must be **proxied** (orange cloud) for routes to apply. `npm run deploy` attaches
 the site's route from `wrangler.jsonc`, `npm run deploy:game` attaches the game's and
@@ -340,7 +416,10 @@ reproducible locally with `npm run preview:local`:
 | `/stats/en` | `308` → `/stats/en/` |
 | `/stats/en/` | `200` stats page, English |
 | `/stats/api/v1/global` | `200` JSON totals |
+| `/stats/api/v1/reports` | `200` JSON public reports list |
 | `/stats/api/v1/health` | `200` JSON when the D1 schema is applied, `503` otherwise |
+| `/stats/report`, `/stats/en/report` | `200` public bug/feature/save-share board |
+| `/studio/` | `200` Studio showcase (People / Trains / Sound) |
 | `/gameplay`, `/nope` | `404` |
 
 When the game deploys, `wrangler` warns that the routes "will attempt to serve Assets on a configured
@@ -504,5 +583,5 @@ Stats writes now require six-minute single-use leases; D1 stores SHA-256 digests
 Apply the updated schema before shipping the Worker and game together. Minting
 is address-rate-limited with Retry-After. Do not use Cloudflare Access or browser
 service tokens for anonymous writes; configure WAF rules for both lease and submit.
-Workers.dev and preview URLs are disabled. Turnstile, relational validation and
+For `metro-stats`, Workers.dev and preview URLs are disabled. Turnstile, relational validation and
 historical retention remain follow-up work; see [the runbook](stats/README.md).

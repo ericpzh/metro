@@ -127,7 +127,7 @@ prove WebGL/GPU execution or React `.tsx` behavior.
 
 | Untested layer | Why it is excluded from `game/test/` | Where to verify it |
 |---|---|---|
-| Real WebGL / GPU | No GL context in Node; arithmetic and buffer ownership live in Node instead | `npm run check:render-batching`, `check:equipment-lod`, `check:passenger-lod`, `tools/check-panel-atlas.mjs` |
+| Real WebGL / GPU | No GL context in Node; arithmetic and buffer ownership live in Node instead | `npm run check:render-batching`, `check:equipment-lod`, `node tools/bench-passenger-lod.mjs`, `tools/check-panel-atlas.mjs` |
 | Mounted React `.tsx` views | No `.tsx` imports (`Viewport`, `ViewCube`, `AppShell`, `app/windows/**`); store/controllers + text contracts run in Node | `npm run check:tutorial`, `npm run check:info-panel`, `tools/check-game-themes.mjs`, `tools/check-sign-preview.mjs` |
 | Vite `import.meta.glob` loaders | `adArt.ts`, `pictograms.ts`, `lineMapArt.ts`, live `SceneRenderer`; art caches stubbed in Node | Production bundle checks in [browser-checks.md](references/browser-checks.md) |
 | Browser entry points & FPS | `/lab`, `boot.tsx`, `mobile.ts`, and hardware-dependent frame timings | `npm run check:demos`, `npm run bench:*`, [performance.md](../metro-repo/references/performance.md) |

@@ -50,7 +50,7 @@ measurement. See [performance.md](performance.md) for engineering rules,
 | Sparse routing & Tianhe departure pins | `node --test game/test/sparse-routing.test.mjs` |
 | Chrome CDP profiler & trace smoke check | `npm run check:perf-tools` |
 | WebGL catalogue High/Low contact sheets | `npm run check:equipment-lod` |
-| Geometry detail & passenger LOD checks | `npm run check:geometry-detail`, `npm run check:passenger-lod` |
+| Geometry detail & passenger LOD checks | `npm run check:geometry-detail`, `node --test game/test/passenger-lod.test.mjs` |
 | Cross-module batching & multi-draw fallback | `npm run check:render-batching` (direct: `node tools/check-render-batching.mjs --no-multi-draw`) |
 | Single-pick, snapping, city & exploded checks | `node tools/check-tool-picking.mjs`, `node tools/check-geometry-snapping.mjs`, `node tools/check-city-styles.mjs`, `node tools/check-exploded-view.mjs` |
 
@@ -67,6 +67,7 @@ measurement. See [performance.md](performance.md) for engineering rules,
 | Editor action matrix (API-to-render) | `npm run bench:editor-actions` (`--list`, `--record-only`, `--profile`, `--software-gpu`; `BENCH_DEMO`, `BENCH_CASE`, `BENCH_SAMPLES`, `BENCH_MATRIX_UPDATE=0`, `BENCH_RESUME=1`) |
 | Real-pointer placement & block commits | `npm run bench:placement`, `npm run bench:block`, `npm run bench:block-edits`, `npm run bench:block-drag` |
 | Road, stair, level & usage-tour probes | `npm run bench:road`, `npm run bench:stair`, `npm run bench:levels`, `npm run bench:usage-tour` |
+| Passenger LOD 10% switch & retention | `node tools/bench-passenger-lod.mjs` (build `game/` first; `BENCH_OUTPUT`) |
 | Fence, outdoor surface, tree & audits | `node tools/bench-fence-drag.mjs`, `node tools/bench-outdoor-surfaces.mjs`, `node tools/bench-tree-placement.mjs`, `node tools/bench-settings-audit.mjs`, `node tools/bench-preview-audit.mjs` |
 | Night, 3D backdrop, scrub, LOD switch & brushes | `npm run bench:night-backdrop` (`BENCH_DEMO=zoo\|tanwei\|tianhe`, `BENCH_QUALITY=low\|balanced\|high`, `BENCH_SCENARIOS=all\|backdrop-orbit,time-scrub,night-rush-edit,outdoor-brushes,floors-commit,lod-switch,start-flythrough`, `BENCH_OUTPUT`) |
 | Exploded snapshot, generation & memory | `npm run bench:explode`, `node --expose-gc tools/bench-explode-snapshot.mjs <save>`, `node tools/bench-explode-generation.mjs <save>`, `./tools/bench-explode-memory.ps1 <save>` |

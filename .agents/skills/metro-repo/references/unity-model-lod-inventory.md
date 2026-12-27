@@ -373,8 +373,8 @@ Procedural C# builders that directly emit single-tier geometry for `ModelDetailT
 
 | Procedural model | LOD2 (Low) | LOD1 (Balanced) | LOD0 (High) | Low / High | Target | Policy |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
-| track (4-cell slab + catenary) | 916 | 2836 | 5312 | 17.2% | Pass | Direct per-tier fasteners, clips, bolts, insulators, and tubes. |
-| track (4-cell ballast + catenary) | 1210 | 3130 | 5926 | 20.4% | Pass | Direct per-tier crushed stone rocks, fasteners, and tubes. |
+| track (4-cell slab + catenary) | 668 | 3140 | 7128 | 9.4% | Pass | Direct per-tier fasteners, clips, bolts, insulators, and tubes. |
+| track (4-cell ballast + catenary) | 962 | 3098 | 7406 | 13.0% | Pass | Direct per-tier crushed stone rocks, fasteners, and tubes. |
 | lawn grass (meadow tile) | 0 | 132 | 2250 | 0.0% | Pass | High curved blades+flowers, Balanced tapered blades, Low slab-only. |
 
 Explicitly retained procedural paths (same geometry across `LOD0`–`LOD2` to preserve motion, walk-contact, cutaway, or pick fidelity):
@@ -395,32 +395,32 @@ Explicitly retained procedural paths (same geometry across `LOD0`–`LOD2` to pr
 
 All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2, 3, 4, 6, or 8 cars × Third-rail / Catenary), exported independently at `High`, `Balanced`, and `Low` tiers into `Resources/ModelTiers/{High,Balanced,Low}/Formation*.prefab` sharing canonical High materials and door/signage hierarchy.
 
-Low submits **50.8%–71.4% fewer triangles** than High per formation. Only the active tier prefab is loaded in memory at a time; switching Model Detail enters the loading screen, unloads the previous tier, and loads the new tier.
+Low submits **61.4%–73.0% fewer triangles** than High per formation. Only the active tier prefab is loaded in memory at a time; switching Model Detail enters the loading screen, unloads the previous tier, and loads the new tier.
 
 | Train model | Third-rail LOD2 | Third-rail LOD1 | Third-rail LOD0 | Third-rail saved | Catenary LOD2 | Catenary LOD1 | Catenary LOD0 | Catenary saved |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| A-2 | 154745 | 290900 | 452082 | 65.8% (Pass) | 161203 | 306700 | 476714 | 66.2% (Pass) |
-| A-3 | 202976 | 403668 | 632112 | 67.9% (Pass) | 209434 | 419468 | 656744 | 68.1% (Pass) |
-| A-4 | 251207 | 516436 | 812142 | 69.1% (Pass) | 257665 | 532236 | 836774 | 69.2% (Pass) |
-| A-6 | 347669 | 741972 | 1172202 | 70.3% (Pass) | 354127 | 757772 | 1196834 | 70.4% (Pass) |
-| A-8 | 444131 | 967508 | 1532262 | 71.0% (Pass) | 453818 | 991208 | 1569210 | 71.1% (Pass) |
-| B-2 | 136103 | 255650 | 396432 | 65.7% (Pass) | 142561 | 271450 | 421064 | 66.1% (Pass) |
-| B-3 | 176973 | 352690 | 550886 | 67.9% (Pass) | 183431 | 368490 | 575518 | 68.1% (Pass) |
-| B-4 | 217843 | 449730 | 705340 | 69.1% (Pass) | 224301 | 465530 | 729972 | 69.3% (Pass) |
-| B-6 | 299583 | 643810 | 1014248 | 70.5% (Pass) | 306041 | 659610 | 1038880 | 70.5% (Pass) |
-| B-8 | 381323 | 837890 | 1323156 | 71.2% (Pass) | 391010 | 861590 | 1360104 | 71.3% (Pass) |
-| C-2 | 125310 | 247392 | 388006 | 67.7% (Pass) | 131768 | 263192 | 412638 | 68.1% (Pass) |
-| C-3 | 167695 | 345948 | 543976 | 69.2% (Pass) | 174153 | 361748 | 568608 | 69.4% (Pass) |
-| C-4 | 210080 | 444504 | 699946 | 70.0% (Pass) | 216538 | 460304 | 724578 | 70.1% (Pass) |
-| C-6 | 294850 | 641616 | 1011886 | 70.9% (Pass) | 301308 | 657416 | 1036518 | 70.9% (Pass) |
-| C-8 | 379620 | 838728 | 1323826 | 71.3% (Pass) | 386078 | 854528 | 1348458 | 71.4% (Pass) |
-| D-2 | 233858 | 341342 | 475276 | 50.8% (Pass) | 240324 | 357150 | 499916 | 51.9% (Pass) |
-| D-3 | 275463 | 438855 | 633278 | 56.5% (Pass) | 281929 | 454663 | 657918 | 57.1% (Pass) |
-| D-4 | 317068 | 536368 | 791280 | 59.9% (Pass) | 323534 | 552176 | 815920 | 60.3% (Pass) |
-| D-6 | 400278 | 731394 | 1107284 | 63.9% (Pass) | 406744 | 747202 | 1131924 | 64.1% (Pass) |
-| D-8 | 483488 | 926420 | 1423288 | 66.0% (Pass) | 489954 | 942228 | 1447928 | 66.2% (Pass) |
-| L-2 | 119147 | 221710 | 341020 | 65.1% (Pass) | 125605 | 237510 | 365652 | 65.6% (Pass) |
-| L-3 | 154241 | 305249 | 472766 | 67.4% (Pass) | 160699 | 321049 | 497398 | 67.7% (Pass) |
-| L-4 | 189335 | 388788 | 604512 | 68.7% (Pass) | 195793 | 404588 | 629144 | 68.9% (Pass) |
-| L-6 | 259523 | 555866 | 868004 | 70.1% (Pass) | 269210 | 579566 | 904952 | 70.3% (Pass) |
-| L-8 | 329711 | 722944 | 1131496 | 70.9% (Pass) | 339398 | 746644 | 1168444 | 71.0% (Pass) |
+| A-2 | 270317 | 532960 | 887430 | 69.5% (Pass) | 276775 | 548760 | 912062 | 69.7% (Pass) |
+| A-3 | 366842 | 756910 | 1264334 | 71.0% (Pass) | 373300 | 772710 | 1288966 | 71.0% (Pass) |
+| A-4 | 463367 | 980860 | 1641238 | 71.8% (Pass) | 469825 | 996660 | 1665870 | 71.8% (Pass) |
+| A-6 | 656417 | 1428760 | 2395046 | 72.6% (Pass) | 662875 | 1444560 | 2419678 | 72.6% (Pass) |
+| A-8 | 849467 | 1876660 | 3148854 | 73.0% (Pass) | 859154 | 1900360 | 3185802 | 73.0% (Pass) |
+| B-2 | 240275 | 470414 | 783948 | 69.4% (Pass) | 246733 | 486214 | 808580 | 69.5% (Pass) |
+| B-3 | 323759 | 664092 | 1109344 | 70.8% (Pass) | 330217 | 679892 | 1133976 | 70.9% (Pass) |
+| B-4 | 407243 | 857770 | 1434740 | 71.6% (Pass) | 413701 | 873570 | 1459372 | 71.7% (Pass) |
+| B-6 | 574211 | 1245126 | 2085532 | 72.5% (Pass) | 580669 | 1260926 | 2110164 | 72.5% (Pass) |
+| B-8 | 741179 | 1632482 | 2736324 | 72.9% (Pass) | 750866 | 1656182 | 2773272 | 72.9% (Pass) |
+| C-2 | 228294 | 461292 | 775306 | 70.6% (Pass) | 234752 | 477092 | 799938 | 70.7% (Pass) |
+| C-3 | 313409 | 656710 | 1102658 | 71.6% (Pass) | 319867 | 672510 | 1127290 | 71.6% (Pass) |
+| C-4 | 398524 | 852128 | 1430010 | 72.1% (Pass) | 404982 | 867928 | 1454642 | 72.2% (Pass) |
+| C-6 | 568754 | 1242964 | 2084714 | 72.7% (Pass) | 575212 | 1258764 | 2109346 | 72.7% (Pass) |
+| C-8 | 738984 | 1633800 | 2739418 | 73.0% (Pass) | 745442 | 1649600 | 2764050 | 73.0% (Pass) |
+| D-2 | 334431 | 557042 | 865368 | 61.4% (Pass) | 340897 | 572850 | 890008 | 61.7% (Pass) |
+| D-3 | 432408 | 795488 | 1277156 | 66.1% (Pass) | 438874 | 811296 | 1301796 | 66.3% (Pass) |
+| D-4 | 530385 | 1033934 | 1688944 | 68.6% (Pass) | 536851 | 1049742 | 1713584 | 68.7% (Pass) |
+| D-6 | 726339 | 1510826 | 2512520 | 71.1% (Pass) | 732805 | 1526634 | 2537160 | 71.1% (Pass) |
+| D-8 | 922293 | 1987718 | 3336096 | 72.4% (Pass) | 928759 | 2003526 | 3360736 | 72.4% (Pass) |
+| L-2 | 208679 | 402666 | 667864 | 68.8% (Pass) | 215137 | 418466 | 692496 | 68.9% (Pass) |
+| L-3 | 279009 | 565827 | 939996 | 70.3% (Pass) | 285467 | 581627 | 964628 | 70.4% (Pass) |
+| L-4 | 349339 | 728988 | 1212128 | 71.2% (Pass) | 355797 | 744788 | 1236760 | 71.2% (Pass) |
+| L-6 | 489999 | 1055310 | 1756392 | 72.1% (Pass) | 499686 | 1079010 | 1793340 | 72.1% (Pass) |
+| L-8 | 630659 | 1381632 | 2300656 | 72.6% (Pass) | 640346 | 1405332 | 2337604 | 72.6% (Pass) |

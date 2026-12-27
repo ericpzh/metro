@@ -1688,9 +1688,10 @@ Run from the repository root (`package.json`):
 | Production builds & local preview | `npm run build` (`web`) · `npm run build:game` · `npm run build:model` · `npm run build:studio` · `npm run build:stats` · `npm run preview:local` (`:4173`) |
 | Tests & audits | `npm run test:game` · `npm run test:perf` · `npm run test:unity` · `npm run test:stats` · `npm run audit:i18n` |
 | Browser checks (site, UI & stats) | `npm run check:demos` · `npm run check:tutorial` · `npm run check:start-settings` · `npm run check:roads` · `npm run check:info-panel` · `npm run check:stats:reports` |
-| Browser checks (render, LOD & perf) | `npm run check:render-batching` · `npm run check:equipment-lod` · `npm run check:geometry-detail` · `npm run check:passenger-lod` · `npm run check:perf-tools` |
+| Browser checks (render, LOD & perf) | `npm run check:render-batching` · `npm run check:equipment-lod` · `npm run check:geometry-detail` · `npm run check:perf-tools` · `node tools/bench-passenger-lod.mjs` |
 | Bakes, art & demo video | `npm run sync:anime-people` · `npm run capture:anime-showcase` · `npm run capture:anime-unity` · `npm run bake:anime-game` (`bake:passengers`) · `npm run art:models` · `npm run video:plan` · `npm run video:demo` |
 | Blender 5.3 anime human pipeline | `npm run blender:status` · `npm run blender:init-templates` · `npm run blender:export-hair` · `npm run blender:export-outfit` · `npm run blender:export-staff` · `npm run blender:inspect` · `npm run blender:exec` |
+| Blender 5.3 train pipeline | `npm run blender:trains:status` · `npm run blender:trains:inspect` · `npm run blender:trains:export` · `npm run blender:trains:render` · `npm run blender:trains:promote` · `npm run blender:trains:sync-web` · `npm run blender:trains:import` · `npm run blender:trains:exec` |
 | Benchmarks & profiles | `npm run bench:sim` · `npm run profile:sim` · `npm run bench:browser` · `npm run profile:browser` · `npm run bench:sim-stalls` · `npm run bench:demo-load` (full list in [references/perf-benchmarks.md](references/perf-benchmarks.md)) |
 
 ## Cloudflare Workers Deploy Map

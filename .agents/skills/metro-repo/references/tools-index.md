@@ -15,6 +15,9 @@ skill linked in each section.
 | `tools/unity-editor-ui/` | .NET WebView2 desktop/Editor UI host (`MetroEditorWebView.csproj`, `Program.cs`) bridging the React shell to native Unity. | [metro-unity-ui](../../metro-unity-ui/SKILL.md) |
 | `tools/unity-windows-bundle/` | Self-contained portable Windows launcher (`StationDesignerLauncher.csproj`, `Program.cs`, `StationDesigner.ico`) packed by `pack-windows-exe.mjs`. | [metro-unity-ui](../../metro-unity-ui/SKILL.md) |
 | `tools/unity-parity/` | TypeScript oracle recorders (`record-*.mjs`), save roundtrip checks (`save-roundtrip.mjs`), capture diff (`compare-captures.mjs`), and compile check (`check-unity-compile.ps1`). | [metro-unity](../../metro-unity/SKILL.md) |
+| `tools/unity-perf/` | Unity performance session summaries and benchmark helpers (`summarize-session-bench.mjs`). | [metro-unity](../../metro-repo/references/perf-unity.md) |
+| `tools/blender-anime/` | Headless Blender 5.3 anime-person authoring/export CLI (`cli.mjs`, `catalog.mjs`, `py/`) and staged-candidate audit (`audit-staged.mjs`). | [metro-blender-human](../../metro-blender-human/SKILL.md) |
+| `tools/blender-trains/` | Headless Blender 5.3 rolling-stock export/render/promote CLI (`cli.mjs`, `catalog.mjs`, `sync-web.mjs`, `promote.mjs`, `render-default-screens.mjs`, `check-walkthrough.mjs`, `py/`). | [metro-blender-trains](../../metro-blender-trains/SKILL.md) |
 | `tools/sign-icons-source/` | Source pictogram bitmaps (`accessible`, `escalator`, `lift`, `restroom`, `stairs`, `train`) for `prep-sign-icons.py`. | [metro-game-render](../../metro-game-render/SKILL.md) |
 | `tools/sign-icons-report/` | Generated pictogram contact sheets (`board.png`, `contact-sheet.png`) from `sign-icons-sheet.py`. | [metro-game-render](../../metro-game-render/SKILL.md) |
 
@@ -29,6 +32,7 @@ skill linked in each section.
 | `audit-i18n.mjs` | `npm run audit:i18n`: TS-AST audit over `game/src/` and `web/src/` flagging inline human-readable JSX, attribute, `fillText`/`strokeText`, and `drawModelText` strings. |
 | `prepare-brand-icon.mjs` | Regenerates `web/src/assets/brand/`, `game/src/assets/brand/`, `model/src/assets/brand/`, `stats/favicon.js`, and `stats/brand-mark.js` from `design/icon/station-designer-blue-bold.png`. |
 | `demo-video.mjs` | `npm run video:plan` / `npm run video:demo`: CLI entrypoint for the demo-video pipeline (`tools/demo-video/`). |
+| `studio-deploy.mjs` | `npm run build:studio` / `npm run sync:studio:r2` / `npm run deploy:studio`: builds the Studio showcase and syncs versioned model assets to R2. |
 
 ## Concept Sheets & Artwork Captures
 
@@ -64,6 +68,8 @@ Owned by [metro-web](../../metro-web/SKILL.md) (and [metro-model](../../metro-mo
 | --- | --- | --- |
 | `sync-anime-people-web.mjs`, `bake-anime-game-pack.mjs` | `npm run sync:anime-people` / `npm run bake:anime-game` (alias `bake:passengers`): exports the Unity `AnimePeople` runtime library + 4-angle compare snapshots into `model/public/anime-people/` and bakes the 3-tier LOD binaries, 50-bone `clips.bin`, and 4×4 PNG sheets into `game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`. | [metro-model](../../metro-model/SKILL.md) |
 | `passenger-capture-plan.mjs` | Capture-batch planning and validation helpers for passenger concept-art captures. | [metro-model](../../metro-model/SKILL.md) |
+| `promote-blender-anime.mjs`, `sync-anime-unity-lods.mjs` | Prepares `.preview/blender-anime/promote-manifest.json` + bag meshes for Unity anime baking, and stages the meshopt-decimated Balanced/Low packs into Unity `Resources/AnimePeople/Lods/`. | [metro-blender-human](../../metro-blender-human/SKILL.md) |
+| `unity-anime-capture.mjs` | `npm run capture:anime-unity` / `capture:anime-showcase` / `capture:anime-orbit`: Unity URP still/MP4 capture bridge (also serves `/api/unity/*` in the model dev server). | [metro-unity-assets](../../metro-unity-assets/SKILL.md) |
 | `bake-demo-station.mjs` | Re-bakes `game/src/data/demo-station.json` from an authored `metro-save` envelope. | [metro-game](../../metro-game/SKILL.md) |
 | `bake-street-tree.mjs`, `bake-street-tree-lod.mjs`, `bake-tree-variants.mjs` | Bakes the 9 street tree & shrub variants, leaf atlases, and derived Low/Far LODs under `game/src/assets/trees/`. | [metro-game](../../metro-game/SKILL.md) |
 | `city-blocks.mjs` | Regenerates `unity/Assets/StationDesigner/Resources/SkyPanoramas/CityBlocks.json` (shared 3-tier urban blocks, districts, and planted street verges for Web `CityBlocks.ts` and Unity `StationCityBlocks.cs`). | [metro-game-render](../../metro-game-render/SKILL.md) |
@@ -84,7 +90,7 @@ Owned by [metro-game-test](../../metro-game-test/SKILL.md) unless noted. Most re
 | Game passengers & ramp animation | `check-approved-crowd.mjs`, `check-game-passenger-size.mjs`, `check-game-ramp-animation.mjs` |
 | Sound studio ([metro-model](../../metro-model/SKILL.md)) | `check-sound-preview.mjs` |
 | Roads & signs | `check-road-network.mjs`, `check-road-placement.mjs`, `check-road-vehicles.mjs`, `check-sign-history.mjs`, `check-sign-preview.mjs`, `check-sign-save.mjs` |
-| UI, audio, themes, demos & perf tools | `check-demos.mjs`, `check-game-audio.mjs`, `check-game-music.mjs`, `check-game-themes.mjs`, `check-game-tutorial.mjs`, `check-info-panel.mjs`, `check-perf-tools.mjs` |
+| UI, audio, themes, demos & perf tools | `check-demos.mjs`, `check-game-audio.mjs`, `check-game-music.mjs`, `check-game-themes.mjs`, `check-game-tutorial.mjs`, `check-info-panel.mjs`, `check-night-lighting.mjs`, `check-perf-tools.mjs`, `check-start-settings.mjs` |
 | Stats & WASM checks | `check-stats-reports.mjs` ([metro-stats](../../metro-stats/SKILL.md)), `check-wasm-routing.mjs` ([metro-wasm-experiment](../../metro-wasm-experiment/SKILL.md)) |
 
 ## Benchmarks & Profiling (`bench-*.mjs`, `profile-sim.mjs`)

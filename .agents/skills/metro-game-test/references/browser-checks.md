@@ -46,6 +46,7 @@ Scripts serving `game/dist` require `npm --prefix game run build` first unless r
 | `check-level-retention.mjs` | `game/dist` | Storey switch chunk retention and ownership counts |
 | `check-exploded-view.mjs` | `game/dist` | Exploded floor selection, drag, deselection, reset, guides, buffer identity |
 | `check-perf-tools.mjs` | `data:` page | CDP V8 CPU profiler and trace stream export smoke check |
+| `check-night-lighting.mjs` | Live server (`--url`, `--station`, `--pos`, `--target`, `--level`, `--day`, `--night`, `--out`) | Day/night luminance probe at one camera pose in Hide UI mode; writes day/night/side-by-side PNGs |
 
 ### Geometry, snapping, picking & editing interactions
 
@@ -105,4 +106,5 @@ Scripts serving `game/dist` require `npm --prefix game run build` first unless r
 | `check-sound-preview.mjs` | `model/dist` (`metro-model`) | `model/sounds.html` decoding, live mute, lifecycle, responsive layout |
 | `check-stats-reports.mjs` | `stats/` (`metro-stats`) | Feedback board & save-share flow against temporary local D1 |
 | `check-wasm-routing.mjs` | Preview server (`:4174`, `metro-wasm-experiment`) | Opt-in WASM routing bundle check in headless browser |
+| `check-unity-art-sheets.mjs` | Built gallery URL (`--url`, `metro-web`) | Verifies gallery SVGs, 4K PNGs and rendered sheets against the build |
 | `check-platform-floor.mjs` | Pure Node (no browser) | Seeded Tanwei simulation replay verifying passenger PSD wall containment |
