@@ -369,7 +369,7 @@ export class TrainSystem extends SceneSystem {
       detail: this.ctx.graphicsQuality ?? 'high',
       cityStyle: pose.cityStyle ?? this.presentationData?.cityStyle,
     }
-    const group = tryBuildBlenderTrain(this.ctx.modelMats, fullPose) ?? buildTrain(this.ctx.modelMats, fullPose)
+    const group = tryBuildBlenderTrain(this.ctx.modelMats, fullPose, id => this.ctx.mats.finish(id)) ?? buildTrain(this.ctx.modelMats, fullPose)
     group.userData.renderFamily = 'train'
     group.userData.shapeKey = shapeKey
     group.userData.trainPose = fullPose
@@ -414,7 +414,7 @@ export class TrainSystem extends SceneSystem {
         cityStyle: data?.cityStyle ?? savedPose.cityStyle,
         detail: this.ctx.graphicsQuality ?? 'high',
       }
-      const next = tryBuildBlenderTrain(this.ctx.modelMats, freshPose)
+      const next = tryBuildBlenderTrain(this.ctx.modelMats, freshPose, id => this.ctx.mats.finish(id))
       if (!next) continue
 
       next.userData.renderFamily = 'train'

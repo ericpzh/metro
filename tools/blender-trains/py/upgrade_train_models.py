@@ -565,6 +565,7 @@ def ensure_upgrade_materials():
         "steel": bpy.data.materials.get("steel") or ensure_pbr_mat("steel", (0.52, 0.56, 0.60, 1.0), 0.22, 0.92),
         "glass": bpy.data.materials.get("glass") or ensure_pbr_mat("glass", (0.39, 0.68, 0.79, 1.0), 0.06, 0.0),
         "driverCabDisplay": bpy.data.materials["driverCabDisplay"],
+        "dLowerWallGrey": ensure_pbr_mat("dLowerWallGrey", (0.20, 0.22, 0.245, 1.0), 0.52, 0.06),
         # Dedicated Class 700/0 cockpit materials
         "cabConsoleWhite": ensure_pbr_mat("cabConsoleWhite", (0.86, 0.88, 0.90, 1.0), 0.34, 0.04),
         "cabConsoleSlate": ensure_pbr_mat("cabConsoleSlate", (0.11, 0.13, 0.16, 1.0), 0.42, 0.15),
@@ -623,7 +624,7 @@ def add_box_to_bm(bm, center, size, mat_idx, rot_euler=(0.0, 0.0, 0.0), bevel=0.
             f.material_index = mat_idx
 
 
-def turned_part(bm, origin, axis, profile, material, steps=32):
+def turned_part(bm, origin, axis, profile, material, steps=36):
     """Sweep a lathe profile of (axial distance, radius) around a local shaft."""
     origin = Vector(origin)
     rotation = Vector((0, 0, 1)).rotation_difference(Vector(axis).normalized())
@@ -640,7 +641,7 @@ def turned_part(bm, origin, axis, profile, material, steps=32):
     bm.faces.new(prev).material_index = material
 
 
-def add_cylinder_to_bm(bm, p0, p1, radius, mat_idx, segments=14, cap_ends=True):
+def add_cylinder_to_bm(bm, p0, p1, radius, mat_idx, segments=32, cap_ends=True):
     """Add a cylinder spanning from p0 to p1 into BMesh."""
     v0 = Vector(p0)
     v1 = Vector(p1)
@@ -747,7 +748,7 @@ def passenger_end_fittings(stock, lamp, mats):
         box(0,2.877,.83,.022,.016,.029,0,.004)
         for z in (.868,1.71,2.64):
             x = end*(wall+face*.034)
-            add_cylinder_to_bm(bm,(x,end*.373,z-.048),(x,end*.373,z+.048),.012,0,12)
+            add_cylinder_to_bm(bm,(x,end*.373,z-.048),(x,end*.373,z+.048),.012,0,24)
         box(-.284,1.57,.057,.166,.035,.033,0,.006)
         box(-.284,1.57,.037,.138,.052,.006,1,.002)
         box(-.284,1.605,.026,.026,.068,.033,0,.004)
@@ -769,10 +770,11 @@ def passenger_end_fittings(stock, lamp, mats):
             box(s*.538,1.508,.007,.031,.03,.005,0)
             # The longitudinal handrails end 150 mm short of the partition.
             if stock != "D":
-                add_cylinder_to_bm(bm,(end*(seam-.155),s*.52,2.49),(end*seam,s*.52,2.49),.024,0)
-            add_cylinder_to_bm(bm,(end*(seam-.016),s*.52,2.49),(end*seam,s*.52,2.49),.045,3)
+                add_cylinder_to_bm(bm,(end*(seam-.155),s*.52,2.49),(end*seam,s*.52,2.49),.024,0,36)
+            turned_part(bm,(end*seam,s*.52,2.49),(-end,0,0),
+                        [(0,.045),(.013,.045),(.016,.041),(.016,.025)],3,48)
         box(0,2.19,.224,.244,.032,.009,3,.004)
-        add_cylinder_to_bm(bm,(end*(seam-.036),0,2.204),(end*(seam-.041),0,2.204),.083,4,32)
+        add_cylinder_to_bm(bm,(end*(seam-.036),0,2.204),(end*(seam-.041),0,2.204),.083,4,48)
         box(0,2.204,.118,.029,.043,.005,5)
         box(0,2.095,.182,.009,.038,.004,6)
     create_mesh_object("metro-cab-partition-fittings",bm,hardware,col,lod_min="balanced")
@@ -1202,7 +1204,7 @@ def door_portal(bm, cx, dw, profile, stock, side):
         panel(.067,.205,-.062,.012,1.848,2.625,4,.009)
         turned_part(bm,at(.137,-.035,1.078),(0,0,1),
                     [(0,.024),(.024,.024),(.030,.017),(.758,.017),
-                     (.764,.024),(.782,.024)],3,16)
+                     (.764,.024),(.782,.024)],3,32)
         # Bearing access cover on the door-facing reveal.
         panel(-.002,.015,-.003,.028,.766,.936,3,.003)
         for z in (.788,.914):
@@ -1449,8 +1451,8 @@ def upgrade_passenger_doors(stock_cls, mats):
                 x = cx + direction*(dw/2+.072)
                 add_box_to_bm(portal,(x,side*1.472,1.62),(.135,.085,2.0),4,bevel=.012)
                 for z in (1.02,1.93):
-                    add_cylinder_to_bm(portal,(x,side*1.44,z),(x,side*1.363,z),.019,3,16)
-                add_cylinder_to_bm(portal,(x,side*1.363,1.0),(x,side*1.363,1.95),.016,3,20)
+                    add_cylinder_to_bm(portal,(x,side*1.44,z),(x,side*1.363,z),.019,3,32)
+                add_cylinder_to_bm(portal,(x,side*1.363,1.0),(x,side*1.363,1.95),.016,3,32)
             add_box_to_bm(portal,(cx,side*1.46,2.646),(dw+.28,.19,.09),4,bevel=.01)
         else:
             door_portal(portal,cx,dw,profile_fn,stock_cls,side)
@@ -1483,10 +1485,10 @@ def upgrade_passenger_doors(stock_cls, mats):
             py = side*(jamb_face(stock_cls)+.063)
             for offset,mi in ((-.063,1),(.063,2)):
                 origin = (cx+offset,py,2.632)
-                turned_part(indicators,origin,(0,0,-1),[(-.006,.029),(.003,.029),(.006,.026)],0,20)
-                turned_part(indicators,origin,(0,0,-1),[(.004,.023),(.01,.021),(.018,.016),(.021,.01)],mi,24)
+                turned_part(indicators,origin,(0,0,-1),[(-.006,.029),(.003,.029),(.006,.026)],0,36)
+                turned_part(indicators,origin,(0,0,-1),[(.004,.023),(.01,.021),(.018,.016),(.021,.01)],mi,36)
             speaker = (cx+.223,py,2.632)
-            turned_part(indicators,speaker,(0,0,-1),[(-.005,.041),(.002,.041),(.004,.037)],0,24)
+            turned_part(indicators,speaker,(0,0,-1),[(-.005,.041),(.002,.041),(.004,.037)],0,36)
             for j in range(-2,3):
                 add_box_to_bm(indicators,(speaker[0],py+j*.01,2.628),(.06-.008*abs(j),.004,.002),3)
 
@@ -2394,6 +2396,97 @@ def form_bench(obj, lo, hi, side):
     replace_surface(obj,bm)
 
 
+def form_d_seat(obj):
+    """Rebuild Type D transverse seat with high-resolution Bezier curves, smooth
+    6-segment rounded bullnose edges, and welded smooth normals (zero flat faceting)."""
+    vs = [obj.matrix_world @ v.co for v in obj.data.vertices]
+    if not vs:
+        return
+    min_x, max_x = min(v.x for v in vs), max(v.x for v in vs)
+    min_y, max_y = min(v.y for v in vs), max(v.y for v in vs)
+    front_xs = [v.x for v in vs if v.z < 1.12]
+    back_xs = [v.x for v in vs if v.z > 1.58]
+    facing = 1.0 if (sum(front_xs) / max(1, len(front_xs))) > (sum(back_xs) / max(1, len(back_xs))) else -1.0
+    cx = (max_x - 0.267) if facing > 0 else (min_x + 0.267)
+    cy = (min_y + max_y) * 0.5
+
+    # Exact canonical DTrainInterior.ts 2D profile sampled smoothly (12 steps per quadratic Bezier).
+    pts = []
+    def add_pt(p):
+        if not pts or (p[0] - pts[-1][0]) ** 2 + (p[1] - pts[-1][1]) ** 2 > 1e-10:
+            pts.append(p)
+    def quad_to(cp, p1, steps=12):
+        p0 = pts[-1]
+        for k in range(1, steps + 1):
+            t = k / steps
+            u = 1.0 - t
+            add_pt((u * u * p0[0] + 2 * u * t * cp[0] + t * t * p1[0],
+                    u * u * p0[1] + 2 * u * t * cp[1] + t * t * p1[1]))
+    def line_to(p1, steps=6):
+        p0 = pts[-1]
+        for k in range(1, steps + 1):
+            t = k / steps
+            add_pt((p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t))
+
+    add_pt((0.23, 0.438))
+    quad_to((0.03, 0.423), (-0.14, 0.443), 12)
+    quad_to((-0.235, 0.451), (-0.254, 0.566), 12)
+    line_to((-0.327, 1.027), 8)
+    quad_to((-0.329, 1.052), (-0.301, 1.060), 10)
+    line_to((-0.277, 1.060), 2)
+    quad_to((-0.256, 1.057), (-0.250, 1.027), 10)
+    line_to((-0.182, 0.572), 8)
+    quad_to((-0.166, 0.501), (-0.114, 0.496), 12)
+    quad_to((0.06, 0.463), (0.231, 0.483), 12)
+    quad_to((0.254, 0.479), (0.255, 0.458), 10)
+    quad_to((0.255, 0.440), (0.23, 0.438), 8)
+    if (pts[-1][0] - pts[0][0]) ** 2 + (pts[-1][1] - pts[0][1]) ** 2 < 1e-10:
+        pts.pop()
+
+    # Compute outward unit 2D normal at every contour vertex (CCW winding -> outward normal = (dz, -dx)).
+    area = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))
+    if area < 0:
+        pts.reverse()
+    n = len(pts)
+    normals = []
+    for i in range(n):
+        p_prev = pts[(i - 1) % n]
+        p_next = pts[(i + 1) % n]
+        tx, tz = p_next[0] - p_prev[0], p_next[1] - p_prev[1]
+        ln = math.hypot(tx, tz) or 1.0
+        normals.append((tz / ln, -tx / ln))
+
+    # Loft smooth 6-segment rounded perimeter bevel across half-width 0.223 m (total outer width 0.470 m).
+    half_w = 0.223
+    bev = 0.012
+    bevel_segs = 5
+    slices = []
+    for k in range(bevel_segs + 1):
+        a = -math.pi * 0.5 * (1.0 - k / bevel_segs)  # -pi/2 .. 0
+        slices.append((-half_w + bev * math.sin(a), bev * math.cos(a)))
+    for k in range(bevel_segs + 1):
+        a = math.pi * 0.5 * (k / bevel_segs)  # 0 .. +pi/2
+        slices.append((half_w + bev * math.sin(a), bev * math.cos(a)))
+
+    bm = bmesh.new()
+    rings = []
+    for dy, expand in slices:
+        ring = [
+            bm.verts.new((cx + facing * (px + nx * expand), cy + dy, 0.62 + pz + nz * expand))
+            for (px, pz), (nx, nz) in zip(pts, normals)
+        ]
+        rings.append(ring)
+    for r0, r1 in zip(rings, rings[1:]):
+        add_bridged_rings(bm, r0, r1, 0, flip=(facing < 0))
+    # Cap both flat outer cheeks cleanly (triangulated n-gon via earclip/beautify so concave seat pan never bridges across air!)
+    for cap_ring, flp in ((rings[0], facing > 0), (rings[-1], facing < 0)):
+        f = bm.faces.new(cap_ring[::-1] if flp else cap_ring)
+        f.material_index = 0
+        bmesh.ops.triangulate(bm, faces=[f], quad_method="BEAUTY", ngon_method="EAR_CLIP")
+    replace_surface(obj, bm)
+    set_smooth_by_angle(obj.data, 50.0)
+
+
 def edit_world_vertices(obj, change):
     if obj.data.users>1:
         obj.data = obj.data.copy()
@@ -2568,10 +2661,10 @@ def _upgrade_sidewall_tvs(stock, kind, lamp, objects, mats):
         direction = math.copysign(1,sc.x-dx)
         edge = dx+direction*(dw/2+.230)
         if stock=="D":
-            # The continuous spandrel above the glass is clear of both jambs.
+            # Mount flat and vertical onto the flat D upper interior wall (|Y| = 1.524 m).
             cx = edge+direction*.31
             tv_w,tv_h,cz = .346,.206,2.478
-            wall_y = profile(cz)-.064
+            wall_y = 1.524
         else:
             edges = [(w0 if direction>0 else w1) for w0,w1 in win_spans[side]]
             span = min((direction*(w-edge) for w in edges if direction*(w-edge)>.05),default=0)
@@ -2613,13 +2706,6 @@ def _upgrade_sidewall_tvs(stock, kind, lamp, objects, mats):
         for loop, uv_co in zip(f.loops, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))):
             loop[uv_layer].uv = uv_co
         _replace_world_mesh(scr, bm_s, recalc_normals=False)
-        if stock=="D":
-            # Tilt the flat panel along the chord of the curved upper lining.
-            def tilt(p):
-                p.y += side*(-.28*(p.z-cz)-.006)
-            for o in (h_obj,b_obj,scr):
-                if o is not None:
-                    edit_world_vertices(o,tilt)
 
 
 def _add_cabin_architectural_details(stock, kind, lamp, objects, ends, mats, col):
@@ -2804,7 +2890,7 @@ def _add_cabin_architectural_details(stock, kind, lamp, objects, ends, mats, col
     span_len = cabin_hi_x - cabin_lo_x
     if span_len > 2.0:
         cx_span = (cabin_lo_x + cabin_hi_x) * 0.5
-        wall_y_top = (profile(2.625) - 0.064) if stock == "D" else (half_w_stock - 0.060)
+        wall_y_top = 1.520 if stock == "D" else (half_w_stock - 0.060)
         for side in (-1, 1):
             add_box_to_bm(pillar_bm, (cx_span, side * wall_y_top, 2.625), (span_len, 0.012, 0.016), 2)
 
@@ -2818,6 +2904,297 @@ def _add_cabin_architectural_details(stock, kind, lamp, objects, ends, mats, col
         )
     else:
         pillar_bm.free()
+
+    if stock == "D":
+        _add_d_sidewall_finishes(kind, lamp, objects, doorways, ends, mats, col)
+
+
+def _rounded_rect_ring(cx, cz, hw, hh, radius, segs=4):
+    """CCW 2D points along a rounded rectangle centered at (cx, cz)."""
+    r = min(radius, hw - 1e-4, hh - 1e-4)
+    pts = []
+    corners = (
+        (cx + hw - r, cz + hh - r, 0.0, math.pi * 0.5),
+        (cx - hw + r, cz + hh - r, math.pi * 0.5, math.pi),
+        (cx - hw + r, cz - hh + r, math.pi, math.pi * 1.5),
+        (cx + hw - r, cz - hh + r, math.pi * 1.5, math.pi * 2.0),
+    )
+    for ox, oz, a0, a1 in corners:
+        for k in range(segs + 1):
+            a = a0 + (a1 - a0) * (k / segs)
+            pts.append((ox + r * math.cos(a), oz + r * math.sin(a)))
+    return pts
+
+
+def _add_d_sidewall_finishes(kind, lamp, objects, doorways, ends, mats, col):
+    """Author Guangzhou Line 18/22 Type D interior sidewall architecture:
+    - Flat vertical white FRP upper interior wall at |Y| = 1.524 m (flush with
+      doorway service portals, eliminating the curved drum cavity gap behind portals)
+    - Deep sculpted rounded white window reveals + bold watertight black rubber seals
+    - Molded white windowsill ledge + continuous horizontal brushed-metal separation bar
+    - Straight cool medium-grey lower dado panels on transverse/end bays
+    - Dead-straight vertical panel seam between paired windows
+    - Continuous floor-level dark slotted heater/air-return vent grilles
+    """
+    profile = sample_bodyside_profile("D")
+    WALL_Y = 1.524  # Flush with metro-door-portal back (profile(2.63) - 0.054 = 1.5242 m)
+    WALL_TOP = 2.632
+    WALL_BOT = 1.560
+    sign = -1 if lamp == "tail" else 1
+    if kind == "cab":
+        if sign > 0:
+            x_min, x_max = -9.845, D_CAB_WALL
+        else:
+            x_min, x_max = -D_CAB_WALL, 9.845
+    else:
+        x_min, x_max = -9.845, 9.845
+
+    # Compute clear sidewall bay intervals between passenger door portals.
+    blocked = sorted((dx - dw * 0.5 - 0.206, dx + dw * 0.5 + 0.206) for dx, dw in doorways)
+    bays = []
+    cur = x_min
+    for b0, b1 in blocked:
+        if b0 > cur + 0.25:
+            bays.append((cur, min(b0, x_max)))
+        cur = max(cur, b1)
+    if x_max > cur + 0.25:
+        bays.append((cur, x_max))
+
+    # Detect bays occupied by longitudinal stainless benches so lower dado stays clear of backrests.
+    bench_spans = {-1: [], 1: []}
+    for o in objects:
+        if o.name.split(".")[0] != "cabin-bench":
+            continue
+        lo, hi = world_bounds([o])
+        side = 1 if (lo[1] + hi[1]) > 0 else -1
+        bench_spans[side].append((lo[0], hi[0]))
+
+    # Collect passenger window spans per side strictly inside the passenger cabin.
+    win_by_side = {-1: [], 1: []}
+    for o in objects:
+        if o.name.split(".")[0] != "d-car-window":
+            continue
+        lo, hi = world_bounds([o])
+        wcx = (lo[0] + hi[0]) * 0.5
+        if not (x_min + 0.05 < wcx < x_max - 0.05):
+            continue
+        side = 1 if (lo[1] + hi[1]) > 0 else -1
+        win_by_side[side].append((lo[0], hi[0], lo[2], hi[2]))
+    for side in (-1, 1):
+        win_by_side[side].sort()
+
+    # Materials: 0=cabinLining, 1=rubber, 2=dLowerWallGrey, 3=cabinBrushedMetal, 4=trainDark, 5=darkSteel, 6=doorSatin
+    bm = bmesh.new()
+    bm_vents = bmesh.new()
+    fin_mats = [
+        mats["cabinLining"],
+        mats["rubber"],
+        mats["dLowerWallGrey"],
+        mats["cabinBrushedMetal"],
+        mats["trainDark"],
+        mats["darkSteel"],
+        mats["doorSatin"],
+    ]
+
+    def add_band_yz(target_bm, a, b, section_yz, side, mat_idx):
+        """Extrude a closed (abs_y, z) cross-section along X in [a, b]."""
+        rings = [
+            [target_bm.verts.new((x, side * y, z)) for y, z in section_yz]
+            for x in (a, b)
+        ]
+        add_bridged_rings(target_bm, rings[0], rings[1], mat_idx, flip=(side < 0))
+        for ring, flp in ((rings[0], side > 0), (rings[1], side < 0)):
+            try:
+                target_bm.faces.new(ring[::-1] if flp else ring).material_index = mat_idx
+            except ValueError:
+                pass
+
+    def add_flat_panel(x0, x1, z0, z1, side, mat_idx=0):
+        """Solid flat vertical upper wall panel at |Y| = WALL_Y sealed back to outer lining."""
+        if x1 - x0 < 0.002 or z1 - z0 < 0.002:
+            return
+        back0 = max(WALL_Y + 0.012, profile(z0) - 0.052)
+        back1 = max(WALL_Y + 0.012, profile(z1) - 0.052)
+        add_band_yz(bm, x0, x1, [(back0, z0), (WALL_Y, z0), (WALL_Y, z1), (back1, z1)], side, mat_idx)
+
+    def add_window_collar(wx0, wx1, wz0, wz1, box_x0, box_x1, box_z0, box_z1, side):
+        """Flat-fronted white FRP panel [box_x0..box_x1]x[box_z0..box_z1] at |Y|=WALL_Y
+        with a smooth rounded window opening, deep reveal tunnel back to the glass,
+        and a bold watertight black rubber window gasket."""
+        wcx = (wx0 + wx1) * 0.5
+        wcz = (wz0 + wz1) * 0.5
+        hw = (wx1 - wx0) * 0.5 - 0.012
+        hh = (wz1 - wz0) * 0.5
+
+        # Rounded inner loop (4 corners x 5 points, CCW around window center)
+        r = min(0.072, hw - 0.006 - 1e-4, hh - 0.006 - 1e-4)
+        inner_2d = _rounded_rect_ring(wcx, wcz, hw - 0.006, hh - 0.006, r, segs=4)
+        # Exact outer rectangle boundary [box_x0..box_x1]x[box_z0..box_z1] with every
+        # 45-deg corner vertex snapped directly to the rectangle corner (zero corner notches).
+        ax0, ax1 = wcx - (hw - 0.006 - r), wcx + (hw - 0.006 - r)
+        az0, az1 = wcz - (hh - 0.006 - r), wcz + (hh - 0.006 - r)
+        outer_2d = [
+            # Top-right corner (right edge -> exact TR corner -> top edge)
+            (box_x1, az1), (box_x1, (az1 + box_z1) * 0.5), (box_x1, box_z1), ((ax1 + box_x1) * 0.5, box_z1), (ax1, box_z1),
+            # Top-left corner (top edge -> exact TL corner -> left edge)
+            (ax0, box_z1), ((ax0 + box_x0) * 0.5, box_z1), (box_x0, box_z1), (box_x0, (az1 + box_z1) * 0.5), (box_x0, az1),
+            # Bottom-left corner (left edge -> exact BL corner -> bottom edge)
+            (box_x0, az0), (box_x0, (az0 + box_z0) * 0.5), (box_x0, box_z0), ((ax0 + box_x0) * 0.5, box_z0), (ax0, box_z0),
+            # Bottom-right corner (bottom edge -> exact BR corner -> right edge)
+            (ax1, box_z0), ((ax1 + box_x1) * 0.5, box_z0), (box_x1, box_z0), (box_x1, (az0 + box_z0) * 0.5), (box_x1, az0),
+        ]
+
+        # Watertight white FRP reveal collar: outer rect on WALL_Y -> rounded lip on WALL_Y ->
+        # deep reveal back near glass -> outer back edge tucked behind WALL_Y
+        r_outer_front = [bm.verts.new((x, side * WALL_Y, z)) for x, z in outer_2d]
+        r_inner_front = [bm.verts.new((x, side * WALL_Y, z)) for x, z in inner_2d]
+        r_inner_deep = [
+            bm.verts.new((x, side * (profile(z) - 0.024), z))
+            for x, z in _rounded_rect_ring(wcx, wcz, hw - 0.009, hh - 0.009, 0.068, segs=4)
+        ]
+        r_outer_back = [bm.verts.new((x, side * max(WALL_Y + 0.014, profile(z) - 0.050), z)) for x, z in outer_2d]
+        w_loops = (r_outer_front, r_inner_front, r_inner_deep, r_outer_back)
+        for i in range(len(w_loops)):
+            add_bridged_rings(bm, w_loops[i], w_loops[(i + 1) % len(w_loops)], 0, flip=(side < 0))
+
+        # Bold watertight 4-ring black rubber window gasket nestled inside the deep reveal
+        s_specs = (
+            (hw - 0.007, hh - 0.007, 0.069, 0.022),
+            (hw - 0.010, hh - 0.010, 0.066, 0.042),
+            (hw - 0.036, hh - 0.036, 0.048, 0.041),
+            (hw - 0.037, hh - 0.037, 0.047, 0.004),
+        )
+        s_loops = [
+            [bm.verts.new((x, side * (profile(z) - d), z))
+             for x, z in _rounded_rect_ring(wcx, wcz, rhw, rhh, rr, segs=4)]
+            for rhw, rhh, rr, d in s_specs
+        ]
+        for i in range(len(s_loops)):
+            add_bridged_rings(bm, s_loops[i], s_loops[(i + 1) % len(s_loops)], 1, flip=(side < 0))
+
+    for side in (-1, 1):
+        for a, b in bays:
+            if b - a < 0.25:
+                continue
+            bay_wins = [w for w in win_by_side[side] if a < (w[0] + w[1]) * 0.5 < b]
+            has_bench = any(
+                min(b, bx1) - max(a, bx0) > 0.35 for bx0, bx1 in bench_spans[side]
+            )
+
+            # 1. Flat vertical white FRP upper wall [a..b] x [WALL_BOT..WALL_TOP] at |Y| = WALL_Y
+            if not bay_wins:
+                add_flat_panel(a, b, WALL_BOT, WALL_TOP, side, 0)
+            else:
+                wz_lo = min(w[2] for w in bay_wins) - 0.024
+                wz_hi = max(w[3] for w in bay_wins) + 0.020
+                add_flat_panel(a, b, WALL_BOT, wz_lo, side, 0)
+                add_flat_panel(a, b, wz_hi, WALL_TOP, side, 0)
+                cur_x = a
+                for idx, (wx0, wx1, wz0, wz1) in enumerate(bay_wins):
+                    bx0 = max(cur_x, wx0 - 0.022)
+                    next_x = bay_wins[idx + 1][0] - 0.022 if idx + 1 < len(bay_wins) else b
+                    bx1 = min(b, next_x, wx1 + 0.022)
+                    if bx0 > cur_x + 0.002:
+                        add_flat_panel(cur_x, bx0, wz_lo, wz_hi, side, 0)
+                    add_window_collar(wx0, wx1, wz0, wz1, bx0, bx1, wz_lo, wz_hi, side)
+                    cur_x = bx1
+                if b > cur_x + 0.002:
+                    add_flat_panel(cur_x, b, wz_lo, wz_hi, side, 0)
+
+            # 2. Molded white windowsill ledge + horizontal brushed-metal separation bar
+            #    (sits flush on the flat WALL_Y = 1.524 m plane, clearing longitudinal bench tops)
+            sill_sec = [
+                (WALL_Y + 0.010, 1.556), (WALL_Y - 0.012, 1.556),
+                (WALL_Y - 0.014, 1.564), (WALL_Y - 0.008, 1.578), (WALL_Y, 1.586),
+            ]
+            add_band_yz(bm, a, b, sill_sec, side, 0)
+
+            bar_sec = [
+                (WALL_Y + 0.010, 1.526), (WALL_Y - 0.014, 1.528),
+                (WALL_Y - 0.016, 1.534), (WALL_Y - 0.016, 1.548),
+                (WALL_Y - 0.014, 1.554), (WALL_Y + 0.010, 1.556),
+            ]
+            add_band_yz(bm, a, b, bar_sec, side, 3)
+
+            # Crisp dark shadow reveal grooves flanking the horizontal metal bar
+            add_band_yz(bm, a, b, [(WALL_Y + 0.006, 1.520), (WALL_Y - 0.007, 1.520),
+                                   (WALL_Y - 0.007, 1.526), (WALL_Y + 0.006, 1.526)], side, 4)
+            add_band_yz(bm, a, b, [(WALL_Y + 0.006, 1.554), (WALL_Y - 0.009, 1.554),
+                                   (WALL_Y - 0.009, 1.558), (WALL_Y + 0.006, 1.558)], side, 4)
+
+            # 3. Lower cool medium-grey dado panel + continuous floor-level slotted vent grille
+            if not has_bench:
+                # Straight planar grey lower dado from sill bar (|Y|=1.524, z=1.522) down to vent top (|Y|=1.482, z=0.725)
+                dado_y_top = WALL_Y
+                dado_y_bot = 1.482
+                dado_sec = [
+                    (profile(0.725) - 0.052, 0.725),
+                    (dado_y_bot, 0.725),
+                    (dado_y_top, 1.522),
+                    (profile(1.522) - 0.052, 1.522),
+                ]
+                add_band_yz(bm, a, b, dado_sec, side, 2)
+
+                # Continuous floor-level heater / air-return vent housing (z = 0.622..0.725)
+                va, vb = a + 0.014, b - 0.014
+                if vb - va > 0.20:
+                    vy_top, vy_bot = 1.482, 1.474
+                    # Dark recessed vent plenum backing (visible on all tiers including Low)
+                    add_band_yz(bm, va, vb, [
+                        (vy_bot + 0.010, 0.632), (vy_bot - 0.002, 0.632),
+                        (vy_top - 0.002, 0.716), (vy_top + 0.010, 0.716),
+                    ], side, 4)
+                    # Top & bottom metallic vent frame rails
+                    add_band_yz(bm, va, vb, [
+                        (vy_top + 0.010, 0.716), (vy_top - 0.010, 0.716),
+                        (vy_top - 0.010, 0.726), (vy_top + 0.010, 0.726),
+                    ], side, 5)
+                    add_band_yz(bm, va, vb, [
+                        (vy_bot + 0.010, 0.622), (vy_bot - 0.010, 0.622),
+                        (vy_bot - 0.010, 0.632), (vy_bot + 0.010, 0.632),
+                    ], side, 5)
+                    # Left & right end caps of vent frame
+                    for ex in (va, vb - 0.012):
+                        add_band_yz(bm, ex, ex + 0.012, [
+                            (vy_bot + 0.010, 0.632), (vy_bot - 0.010, 0.632),
+                            (vy_top - 0.010, 0.716), (vy_top + 0.010, 0.716),
+                        ], side, 5)
+                    # Slotted vertical louver blades (High & Balanced tiers)
+                    span_v = (vb - 0.022) - (va + 0.022)
+                    n_slats = max(3, int(round(span_v / 0.036)))
+                    pitch_v = span_v / n_slats
+                    for i in range(n_slats + 1):
+                        sx = va + 0.022 + i * pitch_v
+                        add_band_yz(bm_vents, sx - 0.0035, sx + 0.0035, [
+                            (vy_bot + 0.004, 0.633), (vy_bot - 0.008, 0.633),
+                            (vy_top - 0.008, 0.715), (vy_top + 0.004, 0.715),
+                        ], side, 0)
+            else:
+                # Longitudinal bench bay: return underside of WALL_Y sill neatly behind bench backrest
+                # and keep grey lower wall tucked cleanly behind the stainless bench without clipping it.
+                add_band_yz(bm, a, b, [
+                    (profile(1.522) - 0.052, 1.522),
+                    (WALL_Y, 1.522),
+                    (WALL_Y, 1.556),
+                    (profile(1.556) - 0.052, 1.556),
+                ], side, 2)
+
+            # 4. Dead-straight vertical center panel seam between paired windows on flat WALL_Y
+            if len(bay_wins) == 2:
+                mid_x = ((bay_wins[0][0] + bay_wins[0][1]) + (bay_wins[1][0] + bay_wins[1][1])) * 0.25
+                add_band_yz(bm, mid_x - 0.0014, mid_x + 0.0014, [
+                    (WALL_Y + 0.002, 1.586), (WALL_Y - 0.0018, 1.586),
+                    (WALL_Y - 0.0018, 2.618), (WALL_Y + 0.002, 2.618),
+                ], side, 5)
+
+    if bm.verts:
+        create_mesh_object("metro-d-sidewall-finishes", bm, fin_mats, col, smooth_angle=35.0)
+    else:
+        bm.free()
+    if bm_vents.verts:
+        create_mesh_object("metro-d-sidewall-vents", bm_vents, [mats["darkSteel"]], col, lod_min="balanced")
+    else:
+        bm_vents.free()
 
 
 def upgrade_interior(stock, kind, lamp, mats):
@@ -2855,7 +3232,7 @@ def upgrade_interior(stock, kind, lamp, mats):
                     p.x -= math.copysign(.03,p.x)
                     vertex.co = inv @ p
             obj.data.update()
-        if not name.startswith(("cabin-","seat-end-","hanging-strap","overhead-handrail","d-driver-cab-monitor-screen")):
+        if not name.startswith(("cabin-","seat-end-","hanging-strap","overhead-handrail","d-driver-cab-monitor-screen","d-transverse-seat","d-seatback-grab-handle","d-seat-armrest-trim")):
             continue
         lo, hi = map(Vector,world_bounds([obj]))
         x,y,z = (lo+hi)*.5
@@ -2906,32 +3283,90 @@ def upgrade_interior(stock, kind, lamp, mats):
             add_box_to_bm(bm,(x,side*(depth+.275),.647),(width,.269,.069),1)
             for i in range(4):
                 add_box_to_bm(bm,(x,side*(depth+.118),.723+i*.016),(width*.85,.009,.006),1)
+        elif name == "seat-end-panel":
+            # Weld Three.js ExtrudeGeometry split vertices so curved panel rim shades smoothly.
+            if obj.data.users > 1:
+                obj.data = obj.data.copy()
+            sbm = bmesh.new()
+            sbm.from_mesh(obj.data)
+            bmesh.ops.remove_doubles(sbm, verts=sbm.verts, dist=1e-4)
+            sbm.to_mesh(obj.data)
+            sbm.free()
+            set_smooth_by_angle(obj.data, 35.0)
+        elif name == "d-transverse-seat":
+            form_d_seat(obj)
+        elif name in ("d-seatback-grab-handle", "d-seat-armrest-trim"):
+            # Smooth 16-segment Three.js TubeGeometry handles into silky 32x28 curves (idempotent guard).
+            if len(obj.data.polygons) < 900:
+                if obj.data.users > 1:
+                    obj.data = obj.data.copy()
+                mod = obj.modifiers.new("SmoothTube", "SUBSURF")
+                mod.levels = 1
+                mod.render_levels = 1
+                deps = bpy.context.evaluated_depsgraph_get()
+                eo = obj.evaluated_get(deps)
+                em = bpy.data.meshes.new_from_object(eo)
+                old_mats = list(obj.data.materials)
+                obj.modifiers.remove(mod)
+                old_mesh = obj.data
+                obj.data = em
+                obj.data.materials.clear()
+                for m in old_mats:
+                    obj.data.materials.append(m)
+                if old_mesh.users == 0:
+                    bpy.data.meshes.remove(old_mesh)
+                set_smooth_by_angle(obj.data, 60.0)
         elif name == "seat-end-handrail":
             outer = max(abs(lo.y),abs(hi.y))
             inner = min(abs(lo.y),abs(hi.y))
-            reach = .137 if stock=="D" else .095
-            for pos,height,length in ((outer-.028,2.068,reach-.025),(inner-.011,1.066,.088)):
-                turned_part(bm,(x,side*pos,height),(0,side,0),
-                            [(0,.022),(.012,.026),(length-.017,.026),
-                             (length-.014,.036),(length,.036)],2,16)
+            if stock == "D":
+                # Upper wall flange seats flush against flat D upper wall (|Y| = 1.524 m).
+                up_pos = outer - .036
+                up_len = max(.028, 1.526 - up_pos)
+            else:
+                up_pos = outer - .028
+                up_len = .095 - .025
+            turned_part(bm,(x,side*up_pos,2.068),(0,side,0),
+                        [(0,.022),(.008,.026),(up_len-.015,.026),
+                         (up_len-.012,.036),(up_len,.036)],2,36)
+            # Lower seat-panel boss: 36-segment true circle, max flange radius 0.025 m
+            # (50 mm diameter < 60 mm seat-end-panel thickness so it never pokes through panel sides!).
+            bot_pos = inner + .002
+            bot_len = max(.042, .988 - bot_pos)
+            turned_part(bm,(x,side*bot_pos,1.066),(0,side,0),
+                        [(0,.019),(.004,.025),(bot_len,.025)],2,36)
         elif name == "hanging-strap":
             form_strap(obj,x,y)
             # Short folded red tabs, stainless ferrule and transverse hinge pin.
             turned_part(grips,(x,y,2.49),(1,0,0),
-                        [(-.024,.028),(-.021,.032),(.021,.032),(.024,.028)],2,20)
+                        [(-.024,.028),(-.021,.032),(.021,.032),(.024,.028)],2,36)
             for s in (-1,1):
                 add_box_to_bm(grips,(x,y+s*.016,2.438),(.036,.007,.098),4,
                               rot_euler=(s*-.075,0,0),bevel=.003)
             add_box_to_bm(grips,(x,y,2.432),(.042,.048,.023),2,bevel=.004)
-            add_cylinder_to_bm(grips,(x,y-.024,2.396),(x,y+.024,2.396),.009,2,14)
+            add_cylinder_to_bm(grips,(x,y-.024,2.396),(x,y+.024,2.396),.009,2,24)
         elif name == "cabin-centre-pole":
-            turned_part(bm,(x,y,hi.z),(0,0,1),[(-.041,.03),(.003,.03),(.016,.056),(.035,.056)],0)
+            turned_part(bm,(x,y,hi.z),(0,0,1),[(-.041,.03),(.003,.03),(.016,.056),(.035,.056)],0,48)
+        elif name == "cabin-pole-foot":
+            # Replace low-segment imported floor flange with a 48-segment smooth turned bell collar.
+            foot = bmesh.new()
+            h_foot = hi.z - lo.z
+            turned_part(foot,(x,y,lo.z),(0,0,1),[
+                (0,.066),(.014,.066),(.022,.061),(.045,.046),(.072,.034),(h_foot,.030),
+            ],0,48)
+            replace_surface(obj,foot)
+            set_smooth_by_angle(obj.data, 45.0)
         elif name == "overhead-handrail":
             for end in ends:
                 s = math.copysign(1,end)
-                add_cylinder_to_bm(bm,(end-s*.167,y,z),(end-s*.074,y,z),.031,2,16)
+                add_cylinder_to_bm(bm,(end-s*.167,y,z),(end-s*.074,y,z),.031,2,36)
         elif name == "cabin-rail-hanger":
-            add_cylinder_to_bm(bm,(x-.034,y,lo.z),(x+.034,y,lo.z),.034,2,16)
+            # Replace flat 12-sided imported rod with a smooth 32-segment circular tube.
+            rod = bmesh.new()
+            add_cylinder_to_bm(rod,(x,y,lo.z),(x,y,hi.z),.0145,0,32)
+            replace_surface(obj,rod)
+            set_smooth_by_angle(obj.data, 45.0)
+            add_cylinder_to_bm(bm,(x-.034,y,lo.z),(x+.034,y,lo.z),.034,2,36)
             add_box_to_bm(bm,(x,y,hi.z),(.086,.07,.019),2,bevel=.003)
         elif name in ("cabin-route-display-screen","d-driver-cab-monitor-screen"):
             # Source artwork was top-down. Map each face upright from the aisle.
@@ -3067,10 +3502,55 @@ def form_gangway(stock):
 D_CAB_WALL = 4.10
 
 
+def _ensure_station_finish_mat(finish_id, roughness, metallic):
+    """Load an in-game StationFinishes albedo PNG directly and pack it into the .blend."""
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+    png_path = os.path.join(repo_root, "unity", "Assets", "StationDesigner", "Resources", "StationFinishes", f"{finish_id}.png")
+    if not os.path.isfile(png_path):
+        raise FileNotFoundError(f"Missing in-game station finish texture: {png_path}")
+    img_name = f"MetroFinish_{finish_id}"
+    old = bpy.data.images.get(img_name)
+    if old is not None:
+        bpy.data.images.remove(old)
+    img = bpy.data.images.load(png_path, check_existing=False)
+    img.name = img_name
+    img.pack()
+    return ensure_pbr_mat(finish_id, (1.0, 1.0, 1.0, 1.0), roughness=roughness, metallic=metallic, image=img)
+
+
+def _apply_world_metre_box_uvs(obj):
+    """Project continuous 1 m/tile box UVs so vertical wood grain aligns across bulkhead and crew door."""
+    if obj.data.users > 1:
+        obj.data = obj.data.copy()
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    uv_layer = bm.loops.layers.uv.verify()
+    wm = obj.matrix_world
+    rot = wm.to_3x3()
+    for f in bm.faces:
+        n = (rot @ f.normal).normalized()
+        ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
+        for loop in f.loops:
+            p = wm @ loop.vert.co
+            if ax >= ay and ax >= az:
+                loop[uv_layer].uv = (p.y, p.z)
+            elif ay >= az:
+                loop[uv_layer].uv = (p.x, p.z)
+            else:
+                loop[uv_layer].uv = (p.x, p.y)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+
+
 def fit_d_bulkhead(lamp):
     sign = -1 if lamp == "tail" else 1
     wall = bpy.data.objects["d-driver-cab-partition"]
     delta = D_CAB_WALL - min(sign*p[0] for p in world_bounds([wall]))
+    wood_mat = _ensure_station_finish_mat("floor.hardwood", roughness=0.78, metallic=0.02)
+    wood_targets = []
     for obj in list(bpy.context.scene.objects):
         if obj.type != "MESH":
             continue
@@ -3079,6 +3559,8 @@ def fit_d_bulkhead(lamp):
                             "driver-cab-door-", "driver-cab-wall-kickplate")):
             if abs(delta) > .0001:
                 obj.matrix_world.translation.x += sign*delta
+            if name.startswith(("d-driver-cab-partition", "driver-cab-crew-door")):
+                wood_targets.append(obj)
         elif name.startswith(("cabin-centre-", "cabin-pole-foot", "cabin-rail-hanger", "hanging-strap",
                               "cabin-route-display-", "cabin-door-emergency-", "cabin-door-jamb-stripe")):
             lo,hi = world_bounds([obj])
@@ -3093,7 +3575,7 @@ def fit_d_bulkhead(lamp):
             rail = bmesh.new()
             turned_part(rail,(sign*back,(lo[1]+hi[1])/2,2.49),(sign,0,0),
                         [(0,.025),(length-.055,.025),(length-.052,.031),
-                         (length-.020,.031),(length-.017,.036),(length-.009,.036)],0)
+                         (length-.020,.031),(length-.017,.036),(length-.009,.036)],0,36)
             replace_surface(obj,rail)
         elif name.startswith(("cabin-air-return", "cabin-light-strip", "cabin-light-cove")):
             back, front = sorted(sign*p[0] for p in world_bounds([obj]))
@@ -3102,6 +3584,13 @@ def fit_d_bulkhead(lamp):
                 def shorten(p):
                     p.x = sign*(back+(sign*p.x-back)*(target-back)/(front-back))
                 edit_world_vertices(obj,shorten)
+    bpy.context.view_layer.update()
+    for obj in wood_targets:
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+        obj.data.materials.clear()
+        obj.data.materials.append(wood_mat)
+        _apply_world_metre_box_uvs(obj)
     bpy.context.view_layer.update()
 
 

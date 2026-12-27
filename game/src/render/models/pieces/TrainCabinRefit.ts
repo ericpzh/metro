@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { createCommonStainless } from '../../commonMaterials.ts'
+import { finishCanvas } from '../../materials.ts'
+import { finishDef } from '../../../sim/finishes.ts'
 import { canvasTexture, onDisposeModelMaterials, slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { atLeastBalanced, isHighDetail, tierSegments } from '../tierGeometry.ts'
@@ -93,6 +95,7 @@ export interface TrainCabinRefit {
   driverDisplay: THREE.Material
   doorDecals: THREE.Material
   expressSeat?: THREE.Material
+  expressEndWood?: THREE.Material
 }
 
 const sharedRefits = new WeakMap<ModelMaterials, TrainCabinRefit>()
@@ -135,9 +138,31 @@ export function createTrainCabinRefit(express = false): TrainCabinRefit {
     tv: screen('cabinTvArtwork', 256, 128, paintTv),
     driverDisplay: screen('driverCabDisplay', 256, 144, paintDriverDisplay),
     doorDecals: createCabinDoorDecals(),
-    ...(express ? { expressSeat: new THREE.MeshStandardMaterial({ name: 'dSeatSatin', color: 0xada398,
-      emissive: 0x32302c, roughness: .43, metalness: .16, side: THREE.DoubleSide }) } : {}),
+    ...(express ? {
+      expressSeat: new THREE.MeshStandardMaterial({
+        name: 'dSeatSatin', color: 0xada398,
+        emissive: 0x32302c, roughness: .43, metalness: .16, side: THREE.DoubleSide,
+      }),
+      expressEndWood: createHardwoodEndMaterial(),
+    } : {}),
   }
+}
+
+function createHardwoodEndMaterial(): THREE.MeshStandardMaterial {
+  const def = finishDef('floor.hardwood')
+  if (typeof document !== 'undefined') {
+    const map = new THREE.CanvasTexture(finishCanvas(def))
+    map.wrapS = THREE.RepeatWrapping
+    map.wrapT = THREE.RepeatWrapping
+    map.anisotropy = 4
+    map.colorSpace = THREE.SRGBColorSpace
+    return new THREE.MeshStandardMaterial({
+      name: 'floor.hardwood', color: 0xffffff, map, roughness: 0.78, metalness: 0.02, side: THREE.DoubleSide,
+    })
+  }
+  return new THREE.MeshStandardMaterial({
+    name: 'floor.hardwood', color: def.tint, roughness: 0.78, metalness: 0.02, side: THREE.DoubleSide,
+  })
 }
 
 function paintDriverDisplay(ctx: CanvasRenderingContext2D): void {

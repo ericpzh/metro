@@ -111,7 +111,7 @@ export function buildDriverCab(parent: THREE.Group, mats: ModelMaterials, refit:
   const wallGeometry = isLowDetail()
     ? new THREE.ShapeGeometry(partitionShape(stock, 'low'), 1).rotateY(Math.PI / 2).rotateX(Math.PI / 2).translate(CABIN_END_DEPTH / 2, 0, 0)
     : new THREE.ExtrudeGeometry(partitionShape(stock, detail), { depth: CABIN_END_DEPTH, bevelEnabled: false }).rotateY(Math.PI / 2).rotateX(Math.PI / 2)
-  const finish = express ? refit.expressSeat ?? refit.brushed : refit.lining
+  const finish = express ? refit.expressEndWood ?? refit.expressSeat ?? refit.brushed : refit.lining
   const bulkhead = new THREE.Mesh(wallGeometry, finish)
   bulkhead.name = `${stock.cls.toLowerCase()}-driver-cab-partition`
   bulkhead.position.x = seam

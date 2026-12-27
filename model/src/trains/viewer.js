@@ -550,7 +550,8 @@ export class TrainViewport {
     const bezelGeo = new THREE.SphereGeometry(1, 14, 10);
     const lensGeo = new THREE.SphereGeometry(1, 14, 10);
 
-    // Pair adjacent leaves on each side into doorway centres (also handles single end doors cleanly).
+    // Pair adjacent leaves on each side into passenger doorway centres; skip unpaired
+    // single crew/driver doors (e.g. Type D cab-end doors have no passenger alarm lamp).
     const lampGroup = new THREE.Group();
     lampGroup.name = 'train-door-warning-lamps';
     for (const side of [-1, 1]) {
@@ -559,17 +560,14 @@ export class TrainViewport {
       for (let i = 0; i < sideLeaves.length; ) {
         const a = sideLeaves[i];
         const b = sideLeaves[i + 1];
-        let cx = a.cx;
-        let topY = a.topY;
-        let outerZ = a.outerZ;
-        if (b && Math.abs(b.cx - a.cx) < 1.25) {
-          cx = (a.cx + b.cx) * 0.5;
-          topY = Math.max(a.topY, b.topY);
-          outerZ = side < 0 ? Math.min(a.outerZ, b.outerZ) : Math.max(a.outerZ, b.outerZ);
-          i += 2;
-        } else {
+        if (!b || Math.abs(b.cx - a.cx) >= 1.25) {
           i += 1;
+          continue;
         }
+        const cx = (a.cx + b.cx) * 0.5;
+        const topY = Math.max(a.topY, b.topY);
+        const outerZ = side < 0 ? Math.min(a.outerZ, b.outerZ) : Math.max(a.outerZ, b.outerZ);
+        i += 2;
         const lampY = topY + 0.052;
         const lampZ = outerZ + side * 0.008;
         const bezel = new THREE.Mesh(bezelGeo, bezelMat);

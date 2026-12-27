@@ -19,6 +19,11 @@ namespace Metro.App.Views {
             public Material Template;
         }
 
+        public struct FinishSlot {
+            public Slot Slot;
+            public string FinishId;
+        }
+
         public string LineId = "";
         public string LineColour = "";
         public string City = StationCityStyles.DefaultCity;
@@ -33,6 +38,7 @@ namespace Metro.App.Views {
         public readonly List<Slot> NetworkMap = new List<Slot>();
         public readonly List<Slot> DoorWarnAmber = new List<Slot>();
         public readonly List<Slot> DoorWarnRed = new List<Slot>();
+        public readonly List<FinishSlot> StationFinishes = new List<FinishSlot>();
     }
 
     public enum DoorWarningMode {
@@ -500,6 +506,7 @@ namespace Metro.App.Views {
         static readonly int GltfBaseTextureStId = Shader.PropertyToID("baseColorTexture_ST");
         static readonly int EmissionMapStId = Shader.PropertyToID("_EmissionMap_ST");
         static readonly int GltfEmissiveTextureStId = Shader.PropertyToID("emissiveTexture_ST");
+        static readonly int VertexColorWeightId = Shader.PropertyToID("_VertexColorWeight");
         static readonly Vector4 IdentityTexSt = new Vector4(1f, 1f, 0f, 0f);
         static readonly Dictionary<string, Texture2D> BakedCityMarks = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
 
@@ -564,6 +571,12 @@ namespace Metro.App.Views {
                     } else if (string.Equals(name, "cabEmergencyRed", StringComparison.Ordinal)) {
                         if (mat.HasProperty("_EmissionColor")) mat.EnableKeyword("_EMISSION");
                         binding.DoorWarnRed.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                    } else if (string.Equals(name, "floor.hardwood", StringComparison.Ordinal) ||
+                               string.Equals(name, "floor.softwood", StringComparison.Ordinal)) {
+                        binding.StationFinishes.Add(new TrainLiveryBinding.FinishSlot {
+                            Slot = new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat },
+                            FinishId = name,
+                        });
                     }
                 }
             }
@@ -743,6 +756,27 @@ namespace Metro.App.Views {
                 materialPool,
                 ownedMaterials,
                 recaptureVisibility);
+
+            // 6. Direct in-game station finishes (e.g. Type D hardwood cab end bulkhead).
+            if (binding.StationFinishes.Count > 0) {
+                var finishes = StationCellRenderer.CurrentFinishes;
+                for (int i = 0; i < binding.StationFinishes.Count; i++) {
+                    var item = binding.StationFinishes[i];
+                    if (item.Slot.Renderer == null) continue;
+                    if (finishes == null || !finishes.IsKnown(item.FinishId)) continue;
+                    string poolKey = "stationFinish|" + item.FinishId;
+                    if (!materialPool.TryGetValue(poolKey, out var mat) || mat == null) {
+                        mat = new Material(finishes.For(item.FinishId)) {
+                            name = "trainFinish:" + item.FinishId,
+                            hideFlags = HideFlags.HideAndDontSave,
+                        };
+                        if (mat.HasProperty(VertexColorWeightId)) mat.SetFloat(VertexColorWeightId, 0f);
+                        materialPool[poolKey] = mat;
+                        ownedMaterials?.Add(mat);
+                    }
+                    AssignSlot(item.Slot, mat, recaptureVisibility);
+                }
+            }
         }
 
         static void ApplyCabinScreenSlots(

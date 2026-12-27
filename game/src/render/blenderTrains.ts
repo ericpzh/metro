@@ -14,6 +14,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import type { ModelDetail } from './detailPolicy.ts'
+import type { FinishId } from '../sim/types.ts'
 import type { ModelMaterials } from './models/PieceBuilder.ts'
 import { canvasTexture } from './models/PieceBuilder.ts'
 import { trainCabinRefitFor } from './models/pieces/TrainCabinRefit.ts'
@@ -348,12 +349,15 @@ function resolveWebMaterial(
   doorWarnRed: THREE.MeshStandardMaterial,
   screens: BlenderCabinScreens,
   cabAccent?: THREE.MeshStandardMaterial,
+  finish?: (id: FinishId) => THREE.Material,
 ): THREE.Material {
   const name = srcMat.name
   switch (name) {
     case 'lineLivery': return livery
     case 'bCabAccent': return cabAccent ?? mats.bCabAccent
     case 'cabinFloor': return floor
+    case 'floor.hardwood':
+    case 'floor.softwood': return finish ? finish(name) : srcMat
     case 'cabButtonAmber': return doorWarnAmber
     case 'cabEmergencyRed': return doorWarnRed
     case 'trainMark': return mats.trainMark
@@ -478,7 +482,11 @@ function instantiatePart(
  * Returns `null` (and triggers background preload if in a browser) when any part
  * is not loaded yet or `cars < 2`.
  */
-export function tryBuildBlenderTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group | null {
+export function tryBuildBlenderTrain(
+  mats: ModelMaterials,
+  pose: TrainPose,
+  finish?: (id: FinishId) => THREE.Material,
+): THREE.Group | null {
   const detail: ModelDetail = pose.detail ?? 'high'
   const power = pose.power ?? 'third-rail'
   if (pose.cars < 2 || !blenderTrainStore.canFetchInBrowser()) return null
@@ -536,7 +544,7 @@ export function tryBuildBlenderTrain(mats: ModelMaterials, pose: TrainPose): THR
 
   const refit = trainCabinRefitFor(mats)
   const resolveMat = (src: THREE.Material) =>
-    resolveWebMaterial(src, mats, refit, blue, floor, badge, doorWarnAmber, doorWarnRed, cabinScreens, cabAccent)
+    resolveWebMaterial(src, mats, refit, blue, floor, badge, doorWarnAmber, doorWarnRed, cabinScreens, cabAccent, finish)
 
   const doors: THREE.Object3D[] = []
   g.userData.doors = doors

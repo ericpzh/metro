@@ -132,7 +132,7 @@ def apply_tier_decimation(obj, tier):
                             "d-cab-livery", "d-cab-gold-trim", "metro-d-flank",
                             "car-intercar-gangway", "d-intercar-gangway", "cabin-ceiling",
                             "car-side-skin", "car-end-bulkhead", "car-roof", "cabin-roof-lining",
-                            "metro-door-guides", "metro-driver-cab-console", "metro-crew-door")):
+                            "metro-door-guides", "metro-d-sidewall-finishes", "metro-driver-cab-console", "metro-crew-door")):
         return
     if "window" in obj.name or "windscreen" in obj.name:
         return
@@ -257,14 +257,17 @@ def export_single_tier(blend_path, out_root, tier):
             open_sign = float(o.get("metro_open_sign", 1.0))
             travel = float(o.get("metro_travel", STOCK_SPECS.get(stock_cls, {}).get("door_width", 1.4) * 0.5))
             plug = float(o.get("metro_plug_travel", DOOR_PLUG_TRAVEL))
-            bank_name = "OpenPlus" if side > 0 else "OpenMinus"
-            create_door_action(o, bank_name, tuple(o.location), side, open_sign, travel, plug)
+            crew_only = bool(o.get("metro_crew_only", False))
+            if not crew_only:
+                bank_name = "OpenPlus" if side > 0 else "OpenMinus"
+                create_door_action(o, bank_name, tuple(o.location), side, open_sign, travel, plug)
             door_infos.append({
                 "name": o.name,
                 "side": side,
                 "openSign": open_sign,
                 "travel": travel,
                 "plugTravel": plug,
+                "crewOnly": crew_only,
                 "closed": [round(v, 5) for v in o.location],
             })
 

@@ -285,23 +285,33 @@ their sole open side, and intact `0 m` virtual ground derives PSDs on both sides
 `game/test/platform-door-sides.test.mjs`, `game/test/rail.test.mjs`, `game/test/trains.test.mjs`,
 and Unity `StationTrainAndRailParityTests.PlatformDoorSidesControlAlightingAndBoardingWhenBothSidesOpen`.
 
-For **Type D cab-end crew doors & Blender train door guides/portals**, keep physical car door
+For **Type D cab-end crew doors, wooden end cap, sidewall finishes & Blender train upgrades**, keep physical car door
 pitch (`doorCentres` / `DoorCentres`) separate from passenger service doorways
 (`passengerDoorCentres` in `game/src/sim/stock.ts`, `DoorCentres(..., passengerOnly: true)` in
 Unity `TrainConsist.cs` and `StationServiceDoors.cs`) across Web (`build/rail.ts` `railSummary`,
 `sim/station.ts`, `sim/track.ts` `psdEndTrim`, `sim/walkMode.ts` using `STOCK.D.passengerCabInset
 = 5.95`, `render/doorWarningLights.ts`, `render/trainAudioPoints.ts`, `render/blenderTrains.ts`
-skipping `metro_crew_only`, `DTrainShell.ts` naming single leaves `d-crew-door`), Unity
-(`RuntimeAssemblies.cs`, `StationWalkPhysics.cs` `cabEnd = 5.95`, `TrainDoorRig.cs` zeroing
-travel/plug on `0.83 m` `d-door-motion` crew leaves while preserving review anchors), and
+skipping `metro_crew_only` and binding `floor.hardwood`/`floor.softwood` directly to live
+`MaterialSet.finish` via `TrainSystem.ts`, `TrainCabinRefit.ts`/`DriverCab.ts`, `DTrainShell.ts`
+naming single leaves `d-crew-door`), Train Studio (`model/src/trains/viewer.js` `_attachExteriorDoorLamps`
+skipping unpaired single crew doors), Unity (`RuntimeAssemblies.cs`, `StationWalkPhysics.cs`
+`cabEnd = 5.95`, `TrainDoorRig.cs` zeroing travel/plug on `0.83 m` `d-door-motion` crew leaves,
+`TrainLiveryBinder.cs` binding `floor.hardwood`/`floor.softwood` to pooled
+`StationCellRenderer.CurrentFinishes.For(...)` clones with `_VertexColorWeight = 0f`), and
 Blender (`tools/blender-trains/py/upgrade_train_models.py` moving Type D `d-driver-cab-partition`
-to `D_CAB_WALL = 4.10 m`, tagging single leaves `metro_crew_only = True`, widening lower
-tumblehome via `widen_base`, and authoring `metro-door-guides` [protected in `export_part.py`],
-`metro-door-portal`, and `metro-operator-fascia`). Verify with
-`node tools/blender-trains/check-walkthrough.mjs`, `game/test/stock.test.mjs`,
-`game/test/trains.test.mjs`, `game/test/train-interior.test.mjs`, `game/test/train-lod.test.mjs`,
-`game/test/draw-batching.test.mjs`, `game/test/module-build.test.mjs`, and Unity
-`StationTrainAndRailParityTests` / `StationPassengerAndBatchParityTests`.
+to `D_CAB_WALL = 4.10 m` with `floor.hardwood` box UVs, tagging single leaves `metro_crew_only = True`
+and decoupling them from `OpenPlus`/`OpenMinus` in `export_part.py`, building flat vertical
+`metro-d-sidewall-finishes` at `|Y| = 1.524 m` flush with `metro-door-portal` + rounded window
+reveals/watertight black rubber gaskets + `cabinBrushedMetal` separation bar + `dLowerWallGrey`
+dado + `metro-d-sidewall-vents` + plumb spandrel TVs, widening lower tumblehome via `widen_base`,
+authoring `metro-door-guides` [protected in `export_part.py` alongside `metro-d-sidewall-finishes`],
+`metro-door-portal`, `metro-operator-fascia`, high-segment `32–48` circular flanges/mounts with
+`<= 0.025 m` `seat-end-handrail` lower bosses clearing `60 mm` `seat-end-panel`, and smooth
+`form_d_seat` + subdivided `d-seatback-grab-handle`/`d-seat-armrest-trim`). Verify with
+`node tools/blender-trains/check-walkthrough.mjs` (`232` animated passenger leaves across 15 car
+bodies), `game/test/stock.test.mjs`, `game/test/trains.test.mjs`, `game/test/train-interior.test.mjs`,
+`game/test/train-lod.test.mjs`, `game/test/draw-batching.test.mjs`, `game/test/module-build.test.mjs`,
+and Unity `StationTrainAndRailParityTests` / `StationPassengerAndBatchParityTests`.
 
 For track gravel (`floor.gravel`, `碎石` / `Gravel`) in the `stone` palette group, keep Web
 (`sim/finishes.ts`, `render/materials.ts` `drawBallastTexture` shared with `PieceBuilder.ts`,

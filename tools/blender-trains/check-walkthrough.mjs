@@ -86,12 +86,24 @@ function checkCar(part, tier) {
   }
   const routes = doc.nodes.filter(n => n.name?.startsWith('cabin-route-display-screen'));
   assert.equal(routes.length, (spec.doorsPerSide - Number(express && cab)) * 2, path + ' route LCD count');
+  if (express) {
+    assert(has('metro-d-sidewall-finishes'), path + ' Type D sidewall finishes');
+    const swMats = doc.meshes[node('metro-d-sidewall-finishes').mesh].primitives
+      .map(p => doc.materials[p.material]?.name);
+    for (const expected of ['cabinLining', 'rubber', 'dLowerWallGrey', 'cabinBrushedMetal', 'trainDark', 'darkSteel'])
+      assert(swMats.includes(expected), path + ' missing D sidewall material ' + expected);
+    assert.equal(has('metro-d-sidewall-vents'), tier !== 'low', path + ' D sidewall vent slats tier');
+  }
   if (express && cab) {
     const wall = doc.nodes.find(n => n.name === 'd-driver-cab-partition');
     const sign = part.lamp === 'tail' ? -1 : 1;
     const extent = n => [position(n).min, position(n).max].map(p => sign*(p[0]+(n.translation?.[0] ?? 0)));
     near(Math.min(...extent(wall)), 4.10, 'D passenger bulkhead');
     assert(Math.max(...extent(wall)) < 4.35, path + ' crew opening blocked');
+    for (const endCap of doc.nodes.filter(n => n.name === 'd-driver-cab-partition' || n.name?.startsWith('driver-cab-crew-door'))) {
+      const mats = doc.meshes[endCap.mesh].primitives.map(p => doc.materials[p.material]?.name);
+      assert(mats.every(m => m === 'floor.hardwood'), path + ' wood finish on ' + endCap.name);
+    }
     const rails = doc.nodes.filter(n => n.name?.startsWith('overhead-handrail'));
     assert.equal(rails.length, 2, path);
     for (const rail of rails) {
@@ -174,7 +186,8 @@ function checkCar(part, tier) {
   const seen = new Set();
   for (const clip of doc.animations) {
     const side = clip.name === 'OpenPlus' ? 1 : -1;
-    assert.equal(clip.channels.length, spec.doorsPerSide * 2 - Number(express && cab), path);
+    // Type D cab-end single doors are crew-only and decoupled from passenger OpenPlus/OpenMinus clips.
+    assert.equal(clip.channels.length, (spec.doorsPerSide - Number(express && cab)) * 2, path);
     for (const { target, sampler } of clip.channels) {
       const door = doc.nodes[target.node], children = door.children.map(i => doc.nodes[i]);
       assert.equal(target.path, 'translation');
@@ -208,6 +221,7 @@ function checkCar(part, tier) {
       const min = axis => Math.min(...bounds.map(b => b.min[axis]));
       const max = axis => Math.max(...bounds.map(b => b.max[axis]));
       const single = express && max(0) - min(0) > .75;
+      assert(!single, path + ' crew-only single door must not animate in ' + clip.name + ': ' + door.name);
       if (!single) {
         // Only rubber may reach the meeting plane. A coincident folded
         // metal return produces a flickering vertical line when open.
@@ -243,6 +257,16 @@ function checkCar(part, tier) {
       }
       assert(Math.abs(max(0) - min(0) - sealedWidth) < .0005, path + ' sealed width');
       assert(Math.max(Math.abs(min(1) + y + dy), Math.abs(max(1) + y + dy)) < spec.width / 2 + .08, path);
+    }
+  }
+  if (express && cab) {
+    const crewLeaves = doc.nodes.filter(n => /Door\d+$/.test(n.name ?? '') && !seen.has(n.name));
+    assert.equal(crewLeaves.length, 2, path + ' two static crew doors decoupled from passenger animation');
+    for (const door of crewLeaves) {
+      const children = (door.children ?? []).map(i => doc.nodes[i]);
+      const marker = children.find(n => n.name === 'd-door-motion');
+      assert(marker && Math.abs(Math.abs(marker.translation[0]) - (spec.singleEndDoorWidth + .03)) < .001,
+        path + ' crew door retains d-door-motion marker');
     }
   }
   return seen.size;
