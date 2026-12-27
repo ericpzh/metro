@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
+import { messages } from '../src/i18n/messages.js';
 import {
   buildStaticTrainCatalog,
   collectR2AssetEntries,
@@ -168,4 +169,16 @@ test('studio deploy helpers enumerate static train catalog and R2 assets', () =>
   const r2Entries = collectR2AssetEntries();
   assert.ok(r2Entries.some(e => e.key === 'anime-people/manifest.json'));
   assert.ok(r2Entries.some(e => e.key === 'train-unity-models/train-a-cab-lead.glb'));
+});
+
+test('studio messages catalogue provides non-empty zh and en entries', () => {
+  const keys = Object.keys(messages);
+  assert.ok(keys.length > 200);
+  for (const key of keys) {
+    const entry = messages[key];
+    assert.equal(typeof entry?.zh, 'string', `Missing zh for ${key}`);
+    assert.equal(typeof entry?.en, 'string', `Missing en for ${key}`);
+    assert.ok(entry.zh.length > 0, `Empty zh for ${key}`);
+    assert.ok(entry.en.length > 0, `Empty en for ${key}`);
+  }
 });

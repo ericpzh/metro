@@ -17,114 +17,122 @@ import {
   ACTION_GROUPS,
   ALL_ACTIONS,
   HAND_MODES,
+  actionGroupLabel,
+  actionLabel,
   getActionById,
+  handModeLabel,
   isMovingRootAction,
-  localizedLabel,
 } from './actions.js';
-import {
-  localizeBag,
-  localizeBodyFull,
-  localizeBodyShort,
-  localizeCity,
-  localizeHairColor,
-  localizeHairLabel,
-  localizeOutfit,
-  localizeStaffRole,
-} from './labels.js';
 import {
   createBlenderCompareBoard,
   resolveBlenderOverridesForSpec,
 } from './blender-compare.js';
-import { initStudioChrome, localeCompare, setAttr, setText, t } from '../studio-i18n.js';
+import {
+  hasMsg,
+  initStudioChrome,
+  localeCompare,
+  localizeCity,
+  msg,
+  setMsg,
+  setMsgAttr,
+} from '../studio-i18n.js';
+
+const localizeBodyShort = (key, fallback) => msg(`body_short_${key}`, null, fallback ?? key);
+const localizeBodyFull = (key, fallback) => msg(`body_full_${key}`, null, fallback ?? key);
+const localizeBag = bagId => msg(`bag_${bagId}`, null, bagId);
+const localizeHairColor = (key, fallback) => msg(`hair_color_${key}`, null, fallback ?? key);
+const localizeHairLabel = (code, fallback) => (
+  hasMsg(`hair_style_${code}`) ? `${code} ${msg(`hair_style_${code}`)}` : (fallback ?? code)
+);
+const localizeOutfit = (id, fallback) => msg(`outfit_${id}`, null, fallback ?? id);
+const localizeStaffRole = (key, fallback) => msg(`staff_role_${key}`, null, fallback ?? key);
 
 initStudioChrome('people');
 function applyPeopleLocale() {
-  setAttr('.page-switch', 'aria-label', '工坊视图', 'Studio view');
-  setText('[data-page-view="studio"]', '3D 预览', 'Live 3D Studio');
+  setMsgAttr('.page-switch', 'aria-label', 'people_studio_view_aria');
+  setMsg('[data-page-view="studio"]', 'people_tab_studio');
   const compareBtn = document.querySelector('[data-page-view="blender-compare"]');
   if (compareBtn?.firstChild) {
-    compareBtn.firstChild.textContent = t('目录与工作台 ', 'Catalogue & Workbench ');
+    compareBtn.firstChild.textContent = msg('people_tab_workbench');
   }
-  setAttr('#type-seg', 'aria-label', '角色类型', 'Character type');
-  setText('[data-person-type="passenger"]', '乘客', 'Passenger');
-  setText('[data-person-type="staff"]', '员工', 'Staff');
-  setText('#randomize', '随机', 'Random');
-  setAttr('#randomize', 'title', '随机生成角色 (R)', 'Randomize character (R)');
-  setText('label[for="body"]', '体型', 'Body');
-  setAttr('#body-pills', 'aria-label', '体型', 'Body type');
-  setText('label[for="outfit"]', '服装', 'Outfit');
-  setText('label[for="bag"]', '包袋', 'Bag');
-  setText('label[for="city"]', '城市', 'City');
-  setText('label[for="role"]', '岗位', 'Role');
-  setText('label[for="haircut"]', '发型', 'Hairstyle');
-  setAttr('#hair-swatches', 'aria-label', '发色', 'Hair colour');
-  setText('label[for="motion"]', '动作', 'Action');
-  setAttr('.quick-chips', 'aria-label', '快捷动作', 'Quick pose presets');
-  setText('label[for="hand-mode"]', '惯用手', 'Handedness');
-  setText('[data-quick-action="Idle"]', '站立', 'Idle');
-  setText('[data-quick-action="Walk"]', '行走', 'Walk');
-  setText('[data-quick-action="WalkFast"]', '快走', 'Fast');
-  setText('[data-quick-action="Sit"]', '坐姿', 'Sit');
-  setText('[data-quick-action="StairsUp"]', '楼梯', 'Stairs');
-  setAttr('.stage-tools > .seg', 'aria-label', '镜头聚焦区域', 'Camera focus zone');
-  setText('[data-focus="full"]', '全身', 'Full');
-  setText('[data-focus="head"]', '头部', 'Head');
-  setText('[data-focus="torso"]', '上身', 'Torso');
-  setText('[data-focus="hands"]', '手部', 'Hands');
-  setText('[data-focus="legs"]', '腿部', 'Legs');
-  setAttr('[data-focus="full"]', 'title', '全身取景', 'Full body framing');
-  setAttr('[data-focus="head"]', 'title', '头部与发型特写', 'Close-up on head & hair');
-  setAttr('[data-focus="torso"]', 'title', '上装与袖口特写', 'Close-up on upper outfit & sleeves');
-  setAttr('[data-focus="hands"]', 'title', '手部、手腕与提包特写', 'Close-up on hands, wrists & bag grip');
-  setAttr('[data-focus="legs"]', 'title', '腿部、下装与鞋履特写', 'Close-up on legs, skirt/shorts & shoes');
-  setText('#blender-reload-btn', '刷新', '↻ Refresh');
-  setAttr('#blender-reload-btn', 'title', '刷新本地暂存模型', 'Refresh local Blender workbench staging');
-  setText('[data-angle="0"]', '正面', 'Front');
-  setText('[data-angle="0.65"]', '四分之三', '3/4');
-  setText('[data-angle="1.57"]', '侧面', 'Side');
-  setText('[data-angle="3.14"]', '背面', 'Back');
-  setAttr('[data-angle="0"]', 'title', '正面视角 (1)', 'Front view (1)');
-  setAttr('[data-angle="0.65"]', 'title', '四分之三视角 (2)', 'Three-quarter view (2)');
-  setAttr('[data-angle="1.57"]', 'title', '侧面视角 (3)', 'Side view (3)');
-  setAttr('[data-angle="3.14"]', 'title', '背面视角 (4)', 'Back view (4)');
-  setText('#turntable', '旋转', 'Spin');
-  setAttr('#turntable', 'title', '切换 360° 旋转 (T)', 'Toggle 360° turntable spin (T)');
-  setText('#play', '暂停', 'Pause');
-  setAttr('#play', 'title', '播放 / 暂停 (空格)', 'Play / Pause (Space)');
-  setText('#step-back', '-1帧', '-1f');
-  setText('#step-fwd', '+1帧', '+1f');
-  setAttr('#step-back', 'title', '后退 0.04 秒 (,)', 'Step back 0.04 s (,)');
-  setAttr('#step-fwd', 'title', '前进 0.04 秒 (.)', 'Step forward 0.04 s (.)');
-  setText('#reset', '重置', 'Reset');
-  setAttr('#reset', 'title', '重置动作到 0.00 秒', 'Reset clip to 0.00 s');
-  setAttr('#timeline', 'aria-label', '动画时间轴', 'Animation timeline');
-  setAttr('#speed', 'aria-label', '播放速度', 'Playback speed');
-  setText('.pb-label', '速度', 'Speed');
+  setMsgAttr('#type-seg', 'aria-label', 'people_type_aria');
+  setMsg('[data-person-type="passenger"]', 'people_type_passenger');
+  setMsg('[data-person-type="staff"]', 'people_type_staff');
+  setMsg('#randomize', 'people_randomize');
+  setMsgAttr('#randomize', 'title', 'people_randomize_title');
+  setMsg('label[for="body"]', 'people_label_body');
+  setMsgAttr('#body-pills', 'aria-label', 'people_label_body');
+  setMsg('label[for="outfit"]', 'people_label_outfit');
+  setMsg('label[for="bag"]', 'people_label_bag');
+  setMsg('label[for="city"]', 'people_label_city');
+  setMsg('label[for="role"]', 'people_label_role');
+  setMsg('label[for="haircut"]', 'people_label_haircut');
+  setMsgAttr('#hair-swatches', 'aria-label', 'people_label_hair_color_aria');
+  setMsg('label[for="motion"]', 'people_label_motion');
+  setMsgAttr('.quick-chips', 'aria-label', 'people_quick_actions_aria');
+  setMsg('label[for="hand-mode"]', 'people_label_hand_mode');
+  setMsg('[data-quick-action="Idle"]', 'people_quick_idle');
+  setMsg('[data-quick-action="Walk"]', 'people_quick_walk');
+  setMsg('[data-quick-action="WalkFast"]', 'people_quick_fast');
+  setMsg('[data-quick-action="Sit"]', 'people_quick_sit');
+  setMsg('[data-quick-action="StairsUp"]', 'people_quick_stairs');
+  setMsgAttr('.stage-tools > .seg', 'aria-label', 'people_focus_aria');
+  setMsg('[data-focus="full"]', 'people_focus_full');
+  setMsg('[data-focus="head"]', 'people_focus_head');
+  setMsg('[data-focus="torso"]', 'people_focus_torso');
+  setMsg('[data-focus="hands"]', 'people_focus_hands');
+  setMsg('[data-focus="legs"]', 'people_focus_legs');
+  setMsgAttr('[data-focus="full"]', 'title', 'people_focus_full_title');
+  setMsgAttr('[data-focus="head"]', 'title', 'people_focus_head_title');
+  setMsgAttr('[data-focus="torso"]', 'title', 'people_focus_torso_title');
+  setMsgAttr('[data-focus="hands"]', 'title', 'people_focus_hands_title');
+  setMsgAttr('[data-focus="legs"]', 'title', 'people_focus_legs_title');
+  setMsg('#blender-reload-btn', 'people_refresh');
+  setMsgAttr('#blender-reload-btn', 'title', 'people_refresh_title');
+  setMsg('[data-angle="0"]', 'people_angle_front');
+  setMsg('[data-angle="0.65"]', 'people_angle_3q');
+  setMsg('[data-angle="1.57"]', 'people_angle_side');
+  setMsg('[data-angle="3.14"]', 'people_angle_back');
+  setMsgAttr('[data-angle="0"]', 'title', 'people_angle_front_title');
+  setMsgAttr('[data-angle="0.65"]', 'title', 'people_angle_3q_title');
+  setMsgAttr('[data-angle="1.57"]', 'title', 'people_angle_side_title');
+  setMsgAttr('[data-angle="3.14"]', 'title', 'people_angle_back_title');
+  setMsg('#turntable', 'people_turntable');
+  setMsgAttr('#turntable', 'title', 'people_turntable_title');
+  setMsg('#play', 'people_pause');
+  setMsgAttr('#play', 'title', 'people_play_title');
+  setMsg('#step-back', 'people_step_back');
+  setMsg('#step-fwd', 'people_step_fwd');
+  setMsgAttr('#step-back', 'title', 'people_step_back_title');
+  setMsgAttr('#step-fwd', 'title', 'people_step_fwd_title');
+  setMsg('#reset', 'people_reset');
+  setMsgAttr('#reset', 'title', 'people_reset_title');
+  setMsgAttr('#timeline', 'aria-label', 'people_timeline_aria');
+  setMsgAttr('#speed', 'aria-label', 'people_speed_aria');
+  setMsg('.pb-label', 'people_speed_label');
   const toggleChips = document.querySelectorAll('.pb-toggles .toggle-chip');
-  const toggleCopy = [
-    ['设备', 'Equip', '切换车站设施道具', 'Toggle station equipment props'],
-    ['描边', 'Outline', '切换卡通描边', 'Toggle cel ink outline'],
-    ['骨骼', 'Rig', '切换 50 骨骼叠加显示', 'Toggle 50-bone skeleton overlay'],
-  ];
+  const toggleKeys = ['equip', 'outline', 'rig'];
   toggleChips.forEach((chip, i) => {
+    const key = toggleKeys[i];
+    if (!key) return;
     const span = chip.querySelector('span');
-    if (span && toggleCopy[i]) span.textContent = t(toggleCopy[i][0], toggleCopy[i][1]);
-    if (toggleCopy[i]) chip.title = t(toggleCopy[i][2], toggleCopy[i][3]);
+    if (span) span.textContent = msg(`people_toggle_${key}`);
+    chip.title = msg(`people_toggle_${key}_title`);
   });
-  setText('#bc-modal-title', '预览', 'Preview');
-  setText('#bc-modal-close', '关闭 (Esc)', 'Close (Esc)');
-  setAttr('[data-step="outfit"][data-dir="-1"]', 'title', '上一套服装 ([)', 'Previous outfit ([)');
-  setAttr('[data-step="outfit"][data-dir="1"]', 'title', '下一套服装 (])', 'Next outfit (])');
-  setAttr('[data-step="bag"][data-dir="-1"]', 'title', '上一个包袋', 'Previous bag');
-  setAttr('[data-step="bag"][data-dir="1"]', 'title', '下一个包袋', 'Next bag');
-  setAttr('[data-step="city"][data-dir="-1"]', 'title', '上一个城市', 'Previous city');
-  setAttr('[data-step="city"][data-dir="1"]', 'title', '下一个城市', 'Next city');
-  setAttr('[data-step="role"][data-dir="-1"]', 'title', '上一个岗位', 'Previous role');
-  setAttr('[data-step="role"][data-dir="1"]', 'title', '下一个岗位', 'Next role');
-  setAttr('[data-step="haircut"][data-dir="-1"]', 'title', '上一个发型', 'Previous hairstyle');
-  setAttr('[data-step="haircut"][data-dir="1"]', 'title', '下一个发型', 'Next hairstyle');
-  setAttr('[data-step="motion"][data-dir="-1"]', 'title', '上一个动作', 'Previous action');
-  setAttr('[data-step="motion"][data-dir="1"]', 'title', '下一个动作', 'Next action');
+  setMsg('#bc-modal-title', 'people_modal_title');
+  setMsg('#bc-modal-close', 'people_modal_close');
+  setMsgAttr('[data-step="outfit"][data-dir="-1"]', 'title', 'people_prev_outfit');
+  setMsgAttr('[data-step="outfit"][data-dir="1"]', 'title', 'people_next_outfit');
+  setMsgAttr('[data-step="bag"][data-dir="-1"]', 'title', 'people_prev_bag');
+  setMsgAttr('[data-step="bag"][data-dir="1"]', 'title', 'people_next_bag');
+  setMsgAttr('[data-step="city"][data-dir="-1"]', 'title', 'people_prev_city');
+  setMsgAttr('[data-step="city"][data-dir="1"]', 'title', 'people_next_city');
+  setMsgAttr('[data-step="role"][data-dir="-1"]', 'title', 'people_prev_role');
+  setMsgAttr('[data-step="role"][data-dir="1"]', 'title', 'people_next_role');
+  setMsgAttr('[data-step="haircut"][data-dir="-1"]', 'title', 'people_prev_hair');
+  setMsgAttr('[data-step="haircut"][data-dir="1"]', 'title', 'people_next_hair');
+  setMsgAttr('[data-step="motion"][data-dir="-1"]', 'title', 'people_prev_motion');
+  setMsgAttr('[data-step="motion"][data-dir="1"]', 'title', 'people_next_motion');
 }
 applyPeopleLocale();
 
@@ -186,13 +194,13 @@ resize();
 
 const allControls = [...document.querySelectorAll('aside input, aside select, aside button, .playback-bar input, .playback-bar select, .playback-bar button')];
 allControls.forEach(el => { el.disabled = true; });
-$('#status').textContent = t('正在加载人物目录…', 'Loading anime-people catalogue…');
+$('#status').textContent = msg('people_status_loading_catalog');
 
 const store = new AnimePeopleAssetStore('./anime-people/', {
   maxAnisotropy: Math.min(16, renderer.capabilities.getMaxAnisotropy()),
 });
 const manifest = await store.loadManifest().catch(err => {
-  $('#status').textContent = t('无法加载人物资源：', 'Could not load anime-people assets: ') + err.message;
+  $('#status').textContent = msg('people_status_catalog_error', { error: err.message });
   throw err;
 });
 
@@ -235,15 +243,15 @@ let lastSeenStagingStamp = null;
 
 // Populate static dropdowns
 const handEl = $('#hand-mode');
-handEl.replaceChildren(...HAND_MODES.map(h => new Option(localizedLabel(h), h.suffix)));
+handEl.replaceChildren(...HAND_MODES.map(h => new Option(handModeLabel(h), h.suffix)));
 
 const motionEl = $('#motion');
 for (const grp of ACTION_GROUPS) {
   const items = ALL_ACTIONS.filter(x => x.group === grp.id);
   if (!items.length) continue;
   const og = document.createElement('optgroup');
-  og.label = localizedLabel(grp);
-  for (const a of items) og.appendChild(new Option(localizedLabel(a), a.id));
+  og.label = actionGroupLabel(grp);
+  for (const a of items) og.appendChild(new Option(actionLabel(a), a.id));
   motionEl.appendChild(og);
 }
 
@@ -280,27 +288,34 @@ function updateBlenderStatusBanner(catalog) {
   if (navPill) navPill.textContent = String(shippedTotal);
   if (!catalog?.status) {
     if (pill) {
-      pill.textContent = t('正式版 · 在线', 'Shipped · Live');
+      pill.textContent = msg('people_blender_live');
       pill.className = 'status-pill ready';
     }
     if (sum) {
-      sum.textContent = t(
-        `已实装：20 发型 · ${manifest.outfitDefs.length} 服装（${manifest.outfitMeshes.length} 变体）· ${manifest.bagMeshes.length} 包袋 · 84 制服`,
-        `Live in Unity & Web: 20H · ${manifest.outfitDefs.length}O (${manifest.outfitMeshes.length}) · ${manifest.bagMeshes.length}B · 84S`
-      );
+      sum.textContent = msg('people_blender_summary', {
+        outfits: manifest.outfitDefs.length,
+        variants: manifest.outfitMeshes.length,
+        bags: manifest.bagMeshes.length,
+      });
     }
     return;
   }
   const st = catalog.status;
   if (pill) {
-    pill.textContent = st.blender?.available ? t(`在线 · Blender ${st.blender.version}`, `Live · Blender ${st.blender.version}`) : t('在线 · 正式版', 'Live · Shipped');
+    pill.textContent = st.blender?.available
+      ? msg('people_blender_pill_ver', { version: st.blender.version })
+      : msg('people_blender_pill_fallback');
     pill.className = `status-pill ${st.blender?.available && st.templatesReady ? 'ready' : 'batch'}`;
   }
   if (sum) {
-    sum.textContent = t(
-      `正式版：20 发型 · ${manifest.outfitDefs.length} 服装（${manifest.outfitMeshes.length} 变体）· ${manifest.bagMeshes.length} 包袋 · 84 制服 · 暂存：${st.stagedCounts.hairs}/${st.stagedCounts.outfits}/${st.stagedCounts.staff ?? 0}`,
-      `Shipped: 20H · ${manifest.outfitDefs.length}O (${manifest.outfitMeshes.length}) · ${manifest.bagMeshes.length}B · 84S · Staging: ${st.stagedCounts.hairs}H/${st.stagedCounts.outfits}O/${st.stagedCounts.staff ?? 0}S`
-    );
+    sum.textContent = msg('people_blender_summary_staging', {
+      outfits: manifest.outfitDefs.length,
+      variants: manifest.outfitMeshes.length,
+      bags: manifest.bagMeshes.length,
+      hairs: st.stagedCounts.hairs,
+      sOutfits: st.stagedCounts.outfits,
+      sStaff: st.stagedCounts.staff ?? 0,
+    });
   }
 }
 
@@ -363,7 +378,7 @@ function syncUiFromSpec() {
   if (!canDye) spec.hairColor = 'black';
   const swatch = hairColorByKey(manifest, spec.hairColor);
   const colorLabel = localizeHairColor(swatch.key, swatch.label);
-  $('#hair-color-label').textContent = canDye ? colorLabel : `${colorLabel}${t('（锁定）', ' (locked)')}`;
+  $('#hair-color-label').textContent = canDye ? colorLabel : `${colorLabel}${msg('people_hair_locked_suffix')}`;
   for (const b of swatchButtons) {
     b.disabled = !canDye && b.dataset.color !== 'black';
     b.classList.toggle('active', b.dataset.color === spec.hairColor);
@@ -441,7 +456,7 @@ function syncUiFromSpec() {
     btn.disabled = $('#bag').disabled;
   }
 
-  $('#seed-readout').textContent = t(`编号 #${spec.seed}`, `Seed #${spec.seed}`);
+  $('#seed-readout').textContent = msg('people_seed', { seed: spec.seed });
   const specTag = $('#spec-tag');
   if (specTag) {
     const bodyDef = manifest.bodies.find(b => b.key === spec.body);
@@ -450,26 +465,31 @@ function syncUiFromSpec() {
     if (isStaff) {
       const roleDef = manifest.staffRoles.find(r => r.key === spec.role);
       const roleText = localizeStaffRole(spec.role, roleDef?.label ?? spec.role);
-      specTag.textContent = t(
-        `员工 · ${bodyText} · ${localizeCity(spec.city)} ${roleText} · ${hairCode} · 黑色`,
-        `Staff · ${bodyText} · ${localizeCity(spec.city)} ${roleText} · ${hairCode} · Black`
-      );
+      specTag.textContent = msg('people_spec_staff', {
+        body: bodyText,
+        city: localizeCity(spec.city),
+        role: roleText,
+        hair: hairCode,
+      });
     } else {
       const outfitDef = manifest.outfitDefs.find(o => o.id === spec.outfitId);
       const outfitText = localizeOutfit(spec.outfitId, outfitDef?.label ?? spec.outfitId);
       const canCarryBag = outfitSupportsBags(outfitDef, blenderCatalog);
       const bagText = canCarryBag && spec.bagId !== 'none' ? ` · ${localizeBag(spec.bagId)}` : '';
-      specTag.textContent = t(
-        `乘客 · ${bodyText} · ${outfitText}${bagText} · ${hairCode}（${colorLabel}）`,
-        `Passenger · ${bodyText} · ${outfitText}${bagText} · ${hairCode} (${colorLabel})`
-      );
+      specTag.textContent = msg('people_spec_passenger', {
+        body: bodyText,
+        outfit: outfitText,
+        bag: bagText,
+        hair: hairCode,
+        color: colorLabel,
+      });
     }
   }
 }
 
 async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
   syncUiFromSpec();
-  $('#status').textContent = t('正在加载模型与贴图…', 'Loading modular mesh & atlas…');
+  $('#status').textContent = msg('people_status_loading_mesh');
   try {
     // Always display the Blender model (live local Blender export when available, else the promoted Blender library).
     const resolved = resolveBlenderOverridesForSpec(blenderCatalog, spec, { bustCache: bustBlenderCache });
@@ -492,7 +512,7 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
     }
     if (reOutfitBtn) {
       reOutfitBtn.disabled = !outfitRow?.sourceBlend;
-      reOutfitBtn.textContent = outfitRow ? `↻ ${outfitRow.id}` : (spec.type === 'staff' ? t('↻ 制服', '↻ Staff') : t('↻ 服装', '↻ Outfit'));
+      reOutfitBtn.textContent = outfitRow ? `↻ ${outfitRow.id}` : msg(spec.type === 'staff' ? 'people_reexport_staff' : 'people_reexport_outfit');
       reOutfitBtn.dataset.kind = spec.type === 'staff' ? 'staff' : 'outfit';
       reOutfitBtn.dataset.id = outfitRow?.id || '';
     }
@@ -504,9 +524,12 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
     const verts = (rig.bodyMesh?.geometry.attributes.position.count ?? 0)
       + (rig.hairMesh?.geometry.attributes.position.count ?? 0)
       + (rig.bagMesh?.geometry.attributes.position.count ?? 0);
-    $('#status').textContent = `${verts.toLocaleString()} ${t('顶点', 'verts')} · ${rig.bodyDef.baseHeightMetres.toFixed(2)} ${t('米', 'm')}`;
+    $('#status').textContent = msg('people_status_mesh_stats', {
+      verts: verts.toLocaleString(),
+      height: rig.bodyDef.baseHeightMetres.toFixed(2),
+    });
   } catch (err) {
-    $('#status').textContent = t('加载失败：', 'Load failed: ') + err.message;
+    $('#status').textContent = msg('people_status_load_failed', { error: err.message });
     console.error(err);
   }
 }
@@ -566,8 +589,11 @@ function poseCurrent() {
     : Math.max(0, Math.min(displayDuration, playTime));
   $('#timeline').max = displayDuration;
   $('#timeline').value = displayT;
-  const labelName = localizedLabel(act);
-  $('#phase').textContent = `${labelName} · ${displayT.toFixed(2)} / ${displayDuration.toFixed(2)} ${t('秒', 's')}`;
+  $('#phase').textContent = msg('people_phase', {
+    action: actionLabel(act),
+    t: displayT.toFixed(2),
+    duration: displayDuration.toFixed(2),
+  });
 }
 
 function setAction(id, resetCamera = false) {
@@ -679,7 +705,7 @@ const blenderCompareBoard = createBlenderCompareBoard({
       setAction(req.actionId, false);
       if (typeof req.time === 'number' && Number.isFinite(req.time)) {
         playing = false;
-        $('#play').textContent = t('播放', 'Play');
+        $('#play').textContent = msg('people_play');
         playTime = req.time;
         poseCurrent();
       }
@@ -805,19 +831,19 @@ $('#hand-mode').onchange = e => {
 
 $('#timeline').oninput = e => {
   playing = false;
-  $('#play').textContent = t('播放', 'Play');
+  $('#play').textContent = msg('people_play');
   playTime = Number(e.target.value);
   poseCurrent();
 };
 $('#speed').onchange = e => { speed = Number(e.target.value); };
 const togglePlay = () => {
   playing = !playing;
-  $('#play').textContent = playing ? t('暂停', 'Pause') : t('播放', 'Play');
+  $('#play').textContent = msg(playing ? 'people_pause' : 'people_play');
 };
 $('#play').onclick = togglePlay;
 const stepFrame = delta => {
   playing = false;
-  $('#play').textContent = t('播放', 'Play');
+  $('#play').textContent = msg('people_play');
   const maxT = Number($('#timeline').max) || 1;
   playTime = (((playTime + delta) % maxT) + maxT) % maxT;
   poseCurrent();
@@ -898,8 +924,8 @@ async function runQuickReexport(btn, kind) {
   if (!id) return;
   const orig = btn.textContent;
   btn.disabled = true;
-  btn.textContent = t('导出中…', 'Exporting…');
-  $('#status').textContent = t(`正在从 Blender 5.3 导出 ${id}…`, `Exporting ${kind} ${id} from Blender 5.3 (2048 px)…`);
+  btn.textContent = msg('people_exporting');
+  $('#status').textContent = msg('people_export_status', { kind, id });
   try {
     const res = await fetch('./api/blender/export', {
       method: 'POST',
@@ -911,7 +937,7 @@ async function runQuickReexport(btn, kind) {
     await blenderCompareBoard.refresh();
     await applyCurrentSpec({ bustBlenderCache: true });
   } catch (err) {
-    $('#status').textContent = t(`导出失败：${err.message}`, `Blender export failed: ${err.message}`);
+    $('#status').textContent = msg('people_export_failed', { error: err.message });
   } finally {
     btn.textContent = orig;
     syncUiFromSpec();

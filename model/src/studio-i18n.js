@@ -1,6 +1,7 @@
 /**
- * Shared zh / en route detection, language switcher, and UI strings for the
+ * Shared zh / en route detection, language switcher, and message lookup for the
  * Station Designer Studio (People, Trains, Sound studio).
+ * All display strings live in `./i18n/messages.js`.
  *
  * Canonical routes:
  *   Chinese (default): /studio/           /studio/trains.html      /studio/sounds.html
@@ -8,6 +9,9 @@
  *   Local dev:         /                  /trains.html             /sounds.html
  *                      /en/               /en/trains.html          /en/sounds.html
  */
+import { messages } from './i18n/messages.js';
+
+export { messages };
 
 export function detectStudioLang(
   pathname = typeof location !== 'undefined' ? location.pathname : '/',
@@ -44,69 +48,43 @@ export function studioLangHref(
 export const STUDIO_LANG = detectStudioLang();
 export const IS_EN = STUDIO_LANG === 'en';
 
-export function t(zh, en) {
-  return IS_EN ? en : zh;
+export function msg(key, vars, fallback) {
+  const entry = messages[key];
+  let out = entry ? (entry[STUDIO_LANG] ?? entry.en ?? entry.zh) : (fallback ?? key);
+  if (vars) {
+    out = out.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : `{${k}}`));
+  }
+  return out;
 }
 
-export const CITY_LABELS = {
-  guangzhou: ['广州', 'Guangzhou'],
-  shenzhen: ['深圳', 'Shenzhen'],
-  shanghai: ['上海', 'Shanghai'],
-  beijing: ['北京', 'Beijing'],
-  chengdu: ['成都', 'Chengdu'],
-  chongqing: ['重庆', 'Chongqing'],
-  wuhan: ['武汉', 'Wuhan'],
-  nanjing: ['南京', 'Nanjing'],
-  tianjin: ['天津', 'Tianjin'],
-  hangzhou: ['杭州', 'Hangzhou'],
-  xian: ['西安', "Xi'an"],
-  zhengzhou: ['郑州', 'Zhengzhou'],
-};
+export function hasMsg(key) {
+  return Object.prototype.hasOwnProperty.call(messages, key);
+}
 
 export function localizeCity(cityKey) {
-  const pair = CITY_LABELS[cityKey];
-  return pair ? t(pair[0], pair[1]) : cityKey;
-}
-
-export function splitBilingual(raw, fallbackZh, fallbackEn) {
-  const str = String(raw ?? '');
-  const idx = str.indexOf(' / ');
-  if (idx >= 0) {
-    const en = str.slice(0, idx).trim();
-    const zh = str.slice(idx + 3).trim();
-    return t(fallbackZh ?? zh, fallbackEn ?? en);
-  }
-  return t(fallbackZh ?? str, fallbackEn ?? str);
+  return msg(`city_${cityKey}`, null, cityKey);
 }
 
 export function localeCompare(a, b) {
   return String(a).localeCompare(String(b), IS_EN ? 'en' : 'zh-CN', { sensitivity: 'base' });
 }
 
-const SHARED = {
-  zh: {
-    brand: '车站设计师',
-    people: '人物',
-    trains: '列车',
-    sounds: '音效工坊',
-    langLabel: '语言切换',
-  },
-  en: {
-    brand: 'STATION DESIGNER',
-    people: 'People',
-    trains: 'Trains',
-    sounds: 'Sound studio',
-    langLabel: 'Language',
-  },
-};
+export function setMsg(selector, key, vars) {
+  const el = document.querySelector(selector);
+  if (el) el.textContent = msg(key, vars);
+}
+
+export function setMsgAttr(selector, attr, key, vars) {
+  const el = document.querySelector(selector);
+  if (el) el.setAttribute(attr, msg(key, vars));
+}
 
 export function initStudioChrome(pageKey) {
   document.documentElement.lang = IS_EN ? 'en' : 'zh-CN';
-  const copy = SHARED[STUDIO_LANG];
 
   const brand = document.querySelector('.topbar .brand');
   if (brand) {
-    brand.textContent = `▦ ${copy.brand}`;
+    brand.textContent = `▦ ${msg('brand')}`;
     brand.setAttribute('href', './');
   }
 
@@ -114,13 +92,13 @@ export function initStudioChrome(pageKey) {
   for (const a of navLinks) {
     const href = a.getAttribute('href') || '';
     if (href.includes('anime-people') || href === './') {
-      a.textContent = copy.people;
+      a.textContent = msg('nav_people');
       a.setAttribute('href', './');
     } else if (href.includes('trains')) {
-      a.textContent = copy.trains;
+      a.textContent = msg('nav_trains');
       a.setAttribute('href', './trains.html');
     } else if (href.includes('sounds')) {
-      a.textContent = copy.sounds;
+      a.textContent = msg('nav_sounds');
       a.setAttribute('href', './sounds.html');
     }
   }
@@ -130,7 +108,7 @@ export function initStudioChrome(pageKey) {
     const wrap = document.createElement('div');
     wrap.className = 'lang-switch';
     wrap.setAttribute('role', 'navigation');
-    wrap.setAttribute('aria-label', copy.langLabel);
+    wrap.setAttribute('aria-label', msg('lang_label'));
 
     const zhLink = document.createElement('a');
     zhLink.href = studioLangHref('zh');
@@ -146,21 +124,7 @@ export function initStudioChrome(pageKey) {
     right.append(wrap);
   }
 
-  if (pageKey === 'people') {
-    document.title = t('人物 — 角色工坊 · 车站设计师', 'People — Character Studio · Station Designer');
-  } else if (pageKey === 'trains') {
-    document.title = t('列车 — 车辆工坊 · 车站设计师', 'Trains — Rolling Stock Studio · Station Designer');
-  } else if (pageKey === 'sounds') {
-    document.title = t('音效工坊 · 车站设计师', 'Sound studio · Station Designer');
-  }
-}
-
-export function setText(selector, zh, en) {
-  const el = document.querySelector(selector);
-  if (el) el.textContent = t(zh, en);
-}
-
-export function setAttr(selector, attr, zh, en) {
-  const el = document.querySelector(selector);
-  if (el) el.setAttribute(attr, t(zh, en));
+  if (pageKey === 'people') document.title = msg('title_people');
+  else if (pageKey === 'trains') document.title = msg('title_trains');
+  else if (pageKey === 'sounds') document.title = msg('title_sounds');
 }

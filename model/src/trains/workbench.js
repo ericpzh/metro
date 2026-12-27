@@ -1,5 +1,5 @@
 /** Catalogue & Workbench board for /trains.html */
-import { t } from '../studio-i18n.js';
+import { msg } from '../studio-i18n.js';
 
 export function createWorkbenchController({ onSelectPart, onExportPart, onInspectPart, onPromotePart, openModal }) {
   let catalog = null;
@@ -59,7 +59,7 @@ export function createWorkbenchController({ onSelectPart, onExportPart, onInspec
       } else {
         const ph = document.createElement('div');
         ph.className = 'wb-placeholder';
-        ph.textContent = t(`${p.blendRel}（点击导出以生成预览）`, `${p.blendRel} (click ↻ Export to render preview)`);
+        ph.textContent = msg('trains_wb_placeholder', { file: p.blendRel });
         thumbDiv.appendChild(ph);
       }
       card.appendChild(thumbDiv);
@@ -74,16 +74,16 @@ export function createWorkbenchController({ onSelectPart, onExportPart, onInspec
       body.innerHTML = `
         <div class="wb-title">
           <span>${p.slug}</span>
-          <span class="tag ${vOk ? 'ok' : ''}">${vOk ? 'glTF 0e/0w' : (p.hasBlend ? t('源文件就绪', '.blend ready') : t('缺失', 'missing'))}</span>
+          <span class="tag ${vOk ? 'ok' : ''}">${vOk ? 'glTF 0e/0w' : msg(p.hasBlend ? 'trains_wb_blend_ready' : 'trains_wb_missing')}</span>
         </div>
         <div class="wb-tags">
-          <span class="tag">${p.stock ? t(`${p.stock} 型`, `Type ${p.stock}`) : t('通用', 'Shared')}</span>
+          <span class="tag">${p.stock ? msg('trains_wb_type', { stock: p.stock }) : msg('trains_stock_shared')}</span>
           <span class="tag">${p.kind}</span>
-          ${triH != null ? `<span class="tag">${t('高', 'H')} ${triH.toLocaleString()}</span>` : ''}
-          ${triB != null ? `<span class="tag">${t('均', 'B')} ${triB.toLocaleString()}</span>` : ''}
-          ${triL != null ? `<span class="tag">${t('低', 'L')} ${triL.toLocaleString()}</span>` : ''}
-          ${doors ? `<span class="tag">${t(`${doors} 门`, `${doors} doors`)}</span>` : ''}
-          ${pr ? `<span class="tag promoted">${t('已实装', 'Promoted')}</span>` : ''}
+          ${triH != null ? `<span class="tag">${msg('trains_wb_tier_h')} ${triH.toLocaleString()}</span>` : ''}
+          ${triB != null ? `<span class="tag">${msg('trains_wb_tier_b')} ${triB.toLocaleString()}</span>` : ''}
+          ${triL != null ? `<span class="tag">${msg('trains_wb_tier_l')} ${triL.toLocaleString()}</span>` : ''}
+          ${doors ? `<span class="tag">${msg('trains_wb_doors', { doors })}</span>` : ''}
+          ${pr ? `<span class="tag promoted">${msg('trains_wb_promoted')}</span>` : ''}
         </div>
       `;
 
@@ -93,27 +93,27 @@ export function createWorkbenchController({ onSelectPart, onExportPart, onInspec
       const bView = document.createElement('button');
       bView.type = 'button';
       bView.className = 'btn-primary';
-      bView.textContent = t('3D 预览', '3D Studio');
+      bView.textContent = msg('trains_wb_open_studio');
       bView.onclick = () => onSelectPart(p);
 
       const bExp = document.createElement('button');
       bExp.type = 'button';
-      bExp.textContent = t('导出', 'Export');
+      bExp.textContent = msg('trains_btn_export');
       bExp.onclick = async () => {
         bExp.disabled = true;
-        bExp.textContent = t('导出中…', 'Exporting…');
-        try { await onExportPart(p.slug); } finally { bExp.disabled = false; bExp.textContent = t('导出', 'Export'); }
+        bExp.textContent = msg('trains_btn_exporting');
+        try { await onExportPart(p.slug); } finally { bExp.disabled = false; bExp.textContent = msg('trains_btn_export'); }
       };
 
       const bAudit = document.createElement('button');
       bAudit.type = 'button';
-      bAudit.textContent = t('审查', 'Audit');
+      bAudit.textContent = msg('trains_btn_audit');
       bAudit.onclick = () => onInspectPart(p.slug);
 
       const bProm = document.createElement('button');
       bProm.type = 'button';
-      bProm.textContent = t('实装', 'Promote');
-      bProm.title = t('将 GLB 实装到 Unity Generated/Models/', 'Promote GLB to Unity Generated/Models/');
+      bProm.textContent = msg('trains_btn_promote');
+      bProm.title = msg('trains_btn_promote_title');
       bProm.onclick = () => onPromotePart(p.slug);
 
       foot.append(bView, bExp, bAudit, bProm);

@@ -1,151 +1,138 @@
 import { TrainViewport, buildThreeCarAssemblyItems } from './viewer.js';
 import { createWorkbenchController } from './workbench.js';
-import { initStudioChrome, localizeCity, setAttr, setText, t } from '../studio-i18n.js';
+import { initStudioChrome, localizeCity, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
 import { CITY_STYLE_IDS, cityLineColourPresets } from '../../../game/src/sim/cityStyles.ts';
 
-const PART_KIND_LABELS = {
-  cab: ['车头', 'Cab'],
-  mid: ['中间车', 'Intermediate car'],
-  'roof-plain': ['平车顶', 'Plain roof'],
-  'roof-well': ['下沉车顶', 'Roof well'],
-  gangway: ['贯通道', 'Gangway'],
-  pantograph: ['受电弓', 'Pantograph'],
-  mark: ['城市车标', 'City mark'],
-};
-
 function localizeClipName(name) {
-  if (name === 'OpenPlus') return t('站台侧车门开闭', 'OpenPlus');
-  if (name === 'OpenMinus') return t('非站台侧车门开闭', 'OpenMinus');
+  if (name === 'OpenPlus') return msg('trains_clip_open_plus');
+  if (name === 'OpenMinus') return msg('trains_clip_open_minus');
   return name;
 }
 
 function localizeTrainPart(part) {
   if (!part) return '—';
-  if (part.slug === 'pantograph') return t('受电弓', 'Pantograph');
+  if (part.slug === 'pantograph') return msg('trains_part_kind_pantograph');
   if (part.kind === 'mark') {
     const cityKey = part.slug.replace(/^train-mark-/, '');
-    return t(`城市车标 · ${localizeCity(cityKey)}`, `City mark · ${localizeCity(cityKey)}`);
+    return msg('trains_part_city_mark', { city: localizeCity(cityKey) });
   }
-  const stockPrefix = part.stock ? t(`${part.stock} 型 · `, `Type ${part.stock} · `) : t('通用 · ', 'Shared · ');
+  const stockPrefix = part.stock
+    ? msg('trains_part_stock_prefix', { stock: part.stock })
+    : msg('trains_part_shared_prefix');
   if (part.kind === 'cab') {
-    const end = part.lamp === 'tail' ? t('车尾（尾灯）', 'Trail cab') : t('车头（前照灯）', 'Lead cab');
-    return `${stockPrefix}${end}`;
+    return `${stockPrefix}${msg(part.lamp === 'tail' ? 'trains_part_cab_trail' : 'trains_part_cab_lead')}`;
   }
-  const pair = PART_KIND_LABELS[part.kind];
-  const kindLabel = pair ? t(pair[0], pair[1]) : part.kind;
+  const kindLabel = msg(`trains_part_kind_${part.kind}`, null, part.kind);
   return `${stockPrefix}${kindLabel}`;
 }
 
 function localizePartOption(part) {
   if (!part) return '';
-  if (part.slug === 'pantograph') return t('受电弓', 'Pantograph');
+  if (part.slug === 'pantograph') return msg('trains_part_kind_pantograph');
   if (part.kind === 'mark') {
     const cityKey = part.slug.replace(/^train-mark-/, '');
-    return t(`城市车标 · ${localizeCity(cityKey)}`, `City mark · ${localizeCity(cityKey)}`);
+    return msg('trains_part_city_mark', { city: localizeCity(cityKey) });
   }
   if (part.kind === 'cab') {
-    return part.lamp === 'tail' ? t('车尾（尾灯）', 'Trail cab') : t('车头（前照灯）', 'Lead cab');
+    return msg(part.lamp === 'tail' ? 'trains_part_cab_trail' : 'trains_part_cab_lead');
   }
-  const pair = PART_KIND_LABELS[part.kind];
-  return pair ? t(pair[0], pair[1]) : part.kind;
+  return msg(`trains_part_kind_${part.kind}`, null, part.kind);
 }
 
 initStudioChrome('trains');
 function applyTrainsLocale() {
-  setAttr('.page-switch', 'aria-label', '列车工坊视图', 'Train studio view');
-  setText('[data-page-view="studio"]', '3D 预览', 'Live 3D Studio');
+  setMsgAttr('.page-switch', 'aria-label', 'trains_view_aria');
+  setMsg('[data-page-view="studio"]', 'trains_tab_studio');
   const wbBtn = document.querySelector('[data-page-view="workbench"]');
   if (wbBtn?.firstChild) {
-    wbBtn.firstChild.textContent = t('目录与工作台 ', 'Catalogue & Workbench ');
+    wbBtn.firstChild.textContent = msg('trains_tab_workbench');
   }
   const labels = document.querySelectorAll('aside .ctrl-head label');
-  const labelMap = [
-    ['车型', 'Stock Class'],
-    ['编组模式', 'Assembly'],
-    ['模块', 'Module'],
-    ['受流方式', 'Power'],
-    ['精细度', 'LOD Tier'],
-    ['城市风格', 'City Style'],
-    ['线路涂装色', 'Line Livery'],
-    ['检查辅助', 'Inspection'],
+  const labelKeys = [
+    'trains_label_stock',
+    'trains_label_assembly',
+    'trains_label_module',
+    'trains_label_power',
+    'trains_label_tier',
+    'trains_label_city',
+    'trains_label_livery',
+    'trains_label_inspection',
   ];
   labels.forEach((el, i) => {
-    if (labelMap[i]) el.textContent = t(labelMap[i][0], labelMap[i][1]);
+    if (labelKeys[i]) el.textContent = msg(labelKeys[i]);
   });
-  setAttr('#stock-pills', 'aria-label', '车型', 'Stock class');
-  setAttr('#assembly-seg', 'aria-label', '编组模式', 'Assembly mode');
-  setAttr('#power-seg', 'aria-label', '受流方式', 'Power supply');
-  setAttr('#tier-seg', 'aria-label', '精细度', 'LOD Tier');
-  setAttr('#livery-swatches', 'aria-label', '线路涂装色', 'Line livery colours');
-  setAttr('#livery-custom', 'title', '自定义线路颜色', 'Custom line colour');
-  setAttr('#cam-presets', 'aria-label', '镜头预设', 'Camera inspection presets');
-  setAttr('#bank-seg', 'aria-label', '活动车门侧', 'Active door bank');
-  setAttr('[data-step="part"][data-dir="-1"]', 'title', '上一个模块 ([)', 'Previous module ([)');
-  setAttr('[data-step="part"][data-dir="1"]', 'title', '下一个模块 (])', 'Next module (])');
-  setAttr('[data-step="city"][data-dir="-1"]', 'title', '上一个城市', 'Previous city');
-  setAttr('[data-step="city"][data-dir="1"]', 'title', '下一个城市', 'Next city');
-  setText('#power-block .ctrl-meta', '车顶选装', 'Roof Option');
-  setText('[data-stock="SHARED"]', '通用', 'Shared');
-  setText('[data-assembly="single"]', '单模块', 'Single Module');
-  setText('[data-assembly="consist"]', '三节编组', '3-Car Consist');
-  setText('[data-power="catenary"]', '受电弓', 'Catenary (Pantograph)');
-  setText('[data-power="third-rail"]', '第三轨', 'Third Rail');
-  setText('[data-tier="high"]', '高模', 'High');
-  setText('[data-tier="balanced"]', '均衡', 'Balanced');
-  setText('[data-tier="low"]', '低模', 'Low');
-  setText('#btn-refresh', '重载', 'Reload');
-  setAttr('#btn-refresh', 'title', '重新加载模型', 'Reload GLBs from disk');
-  setText('#btn-snapshot', '截图', 'Snapshot');
-  setAttr('#btn-snapshot', 'title', '保存当前视角 PNG 截图', 'Save viewport PNG snapshot');
-  setText('#btn-reset-cam', '重置视角', 'Reset');
-  setAttr('#btn-reset-cam', 'title', '重置视角 (R)', 'Reset camera (R)');
-  setText('[data-cam="cab-nose"]', '车头', 'Cab');
-  setText('[data-cam="overview"]', '全列', 'Overview');
-  setText('[data-cam="side"]', '侧视', 'Side');
-  setText('[data-cam="driver-door"]', '司机门', 'Crew Door');
-  setText('[data-cam="driver-cab"]', '驾驶室', 'Driver Cab');
-  setText('[data-cam="doorway"]', '车门', 'Door');
-  setText('[data-cam="interior"]', '客舱', 'Interior');
-  setText('[data-cam="bogie"]', '转向架', 'Bogie');
-  setText('[data-cam="pantograph"]', '受电弓', 'Panto');
-  setText('[data-cam="gangway"]', '贯通道', 'Gangway');
-  setText('[data-cam="coupler"]', '重联', 'Coupler');
-  setText('#door-play', '开关门', 'Doors');
-  setText('#door-close', '关闭', 'Closed');
-  setAttr('#door-close', 'title', '完全关闭 (0.00)', 'Snap closed (0.00)');
-  setText('#door-plug', '塞拉 18%', 'Plug 18%');
-  setAttr('#door-plug', 'title', '塞拉外摆阶段 (0.18)', 'Plug-out phase (0.18)');
-  setText('#door-open', '全开', 'Open');
-  setAttr('#door-open', 'title', '完全打开 (1.00)', 'Snap fully open (1.00)');
-  setText('#door-phase', '关闭 · 0.00', 'Closed · 0.00');
-  setText('[data-bank="plus"]', '+Y 站台侧', '+Y Platform');
-  setText('[data-bank="minus"]', '-Y 非站台侧', '-Y Offside');
-  setText('[data-bank="both"]', '两侧', 'Both');
-  setText('#dlg-close', '关闭', 'Close');
-  const setCheckText = (id, zh, en) => {
+  setMsgAttr('#stock-pills', 'aria-label', 'trains_stock_aria');
+  setMsgAttr('#assembly-seg', 'aria-label', 'trains_assembly_aria');
+  setMsgAttr('#power-seg', 'aria-label', 'trains_power_aria');
+  setMsgAttr('#tier-seg', 'aria-label', 'trains_tier_aria');
+  setMsgAttr('#livery-swatches', 'aria-label', 'trains_livery_aria');
+  setMsgAttr('#livery-custom', 'title', 'trains_livery_custom_title');
+  setMsgAttr('#cam-presets', 'aria-label', 'trains_cam_aria');
+  setMsgAttr('#bank-seg', 'aria-label', 'trains_bank_aria');
+  setMsgAttr('[data-step="part"][data-dir="-1"]', 'title', 'trains_prev_part');
+  setMsgAttr('[data-step="part"][data-dir="1"]', 'title', 'trains_next_part');
+  setMsgAttr('[data-step="city"][data-dir="-1"]', 'title', 'trains_prev_city');
+  setMsgAttr('[data-step="city"][data-dir="1"]', 'title', 'trains_next_city');
+  setMsg('#power-block .ctrl-meta', 'trains_power_meta');
+  setMsg('[data-stock="SHARED"]', 'trains_stock_shared');
+  setMsg('[data-assembly="single"]', 'trains_assembly_single');
+  setMsg('[data-assembly="consist"]', 'trains_assembly_consist');
+  setMsg('[data-power="catenary"]', 'trains_power_catenary');
+  setMsg('[data-power="third-rail"]', 'trains_power_third_rail');
+  setMsg('[data-tier="high"]', 'trains_tier_high');
+  setMsg('[data-tier="balanced"]', 'trains_tier_balanced');
+  setMsg('[data-tier="low"]', 'trains_tier_low');
+  setMsg('#btn-refresh', 'trains_btn_refresh');
+  setMsgAttr('#btn-refresh', 'title', 'trains_btn_refresh_title');
+  setMsg('#btn-snapshot', 'trains_btn_snapshot');
+  setMsgAttr('#btn-snapshot', 'title', 'trains_btn_snapshot_title');
+  setMsg('#btn-reset-cam', 'trains_btn_reset_cam');
+  setMsgAttr('#btn-reset-cam', 'title', 'trains_btn_reset_cam_title');
+  setMsg('[data-cam="cab-nose"]', 'trains_cam_cab_nose');
+  setMsg('[data-cam="overview"]', 'trains_cam_overview');
+  setMsg('[data-cam="side"]', 'trains_cam_side');
+  setMsg('[data-cam="driver-door"]', 'trains_cam_driver_door');
+  setMsg('[data-cam="driver-cab"]', 'trains_cam_driver_cab');
+  setMsg('[data-cam="doorway"]', 'trains_cam_doorway');
+  setMsg('[data-cam="interior"]', 'trains_cam_interior');
+  setMsg('[data-cam="bogie"]', 'trains_cam_bogie');
+  setMsg('[data-cam="pantograph"]', 'trains_cam_pantograph');
+  setMsg('[data-cam="gangway"]', 'trains_cam_gangway');
+  setMsg('[data-cam="coupler"]', 'trains_cam_coupler');
+  setMsg('#door-play', 'trains_door_play');
+  setMsg('#door-close', 'trains_door_close');
+  setMsgAttr('#door-close', 'title', 'trains_door_close_title');
+  setMsg('#door-plug', 'trains_door_plug');
+  setMsgAttr('#door-plug', 'title', 'trains_door_plug_title');
+  setMsg('#door-open', 'trains_door_open');
+  setMsgAttr('#door-open', 'title', 'trains_door_open_title');
+  setMsg('#door-phase', 'trains_phase_closed');
+  setMsg('[data-bank="plus"]', 'trains_bank_plus');
+  setMsg('[data-bank="minus"]', 'trains_bank_minus');
+  setMsg('[data-bank="both"]', 'trains_bank_both');
+  setMsg('#dlg-close', 'trains_dlg_close');
+  const setCheckText = (id, key) => {
     const input = document.getElementById(id);
     if (input?.parentElement) {
-      input.parentElement.lastChild.textContent = ' ' + t(zh, en);
+      input.parentElement.lastChild.textContent = ' ' + msg(key);
     }
   };
-  setCheckText('chk-guides', '轨道与站台', 'Track & Platform');
-  setCheckText('chk-cutaway', '剖切车顶', 'Cutaway Roof');
-  setCheckText('chk-wireframe', '线框', 'Wireframe');
-  setCheckText('chk-dark', '深色背景', 'Dark Studio');
-  setText('#status', 'WASD / QE 移动 · 拖拽旋转 · 右键平移 · 滚轮缩放', 'WASD / QE to move · Drag to orbit · Right-drag to pan · Scroll to zoom');
-  setText('#stats-pill', '加载中…', 'Loading…');
-  setText('#btn-reexport', '导出', 'Export');
-  setText('#btn-inspect', '审查', 'Audit');
-  setText('#btn-promote', '实装', 'Promote');
-  setText('#wb-refresh', '刷新', '↻ Refresh');
-  setText('[data-wb-stock="ALL"]', '全部 (35)', 'All (35)');
-  setText('[data-wb-stock="A"]', 'A 型', 'Type A');
-  setText('[data-wb-stock="B"]', 'B 型', 'Type B');
-  setText('[data-wb-stock="C"]', 'C 型', 'Type C');
-  setText('[data-wb-stock="D"]', 'D 型', 'Type D');
-  setText('[data-wb-stock="L"]', 'L 型', 'Type L');
-  setText('[data-wb-stock="SHARED"]', '通用', 'Shared');
-  setText('#workbench-panel .board-header h2', 'Blender 5.3 列车目录与工作台', 'Blender 5.3 Train Catalogue & Workbench');
+  setCheckText('chk-guides', 'trains_chk_guides');
+  setCheckText('chk-cutaway', 'trains_chk_cutaway');
+  setCheckText('chk-wireframe', 'trains_chk_wireframe');
+  setCheckText('chk-dark', 'trains_chk_dark');
+  setMsg('#status', 'trains_status_hint');
+  setMsg('#stats-pill', 'trains_status_loading_pill');
+  setMsg('#btn-reexport', 'trains_btn_export');
+  setMsg('#btn-inspect', 'trains_btn_audit');
+  setMsg('#btn-promote', 'trains_btn_promote');
+  setMsg('#wb-refresh', 'trains_wb_refresh');
+  setMsg('[data-wb-stock="ALL"]', 'trains_wb_all');
+  for (const s of ['A', 'B', 'C', 'D', 'L']) {
+    setMsg(`[data-wb-stock="${s}"]`, 'trains_wb_type', { stock: s });
+  }
+  setMsg('[data-wb-stock="SHARED"]', 'trains_stock_shared');
+  setMsg('#workbench-panel .board-header h2', 'trains_wb_heading');
 }
 applyTrainsLocale();
 
@@ -205,8 +192,8 @@ const workbench = createWorkbenchController({
   openModal,
 });
 
-function setStatus(msg) {
-  document.getElementById('status').textContent = msg;
+function setStatus(text) {
+  document.getElementById('status').textContent = text;
 }
 
 function getPartsForStock(stock) {
@@ -254,14 +241,14 @@ async function reloadScene(resetCam = false) {
   primaryVp.resize();
 
   const label = state.assembly === 'consist' && state.stock !== 'SHARED'
-    ? t(
-      `${state.stock} 型 · 三节${state.power === 'catenary' ? '受电弓' : '第三轨'}编组`,
-      `Type ${state.stock} · 3-Car ${state.power === 'catenary' ? 'Overhead' : 'Third-Rail'} Consist`
-    )
+    ? msg('trains_consist_label', {
+      stock: state.stock,
+      power: msg(state.power === 'catenary' ? 'trains_consist_power_catenary' : 'trains_consist_power_third_rail'),
+    })
     : localizeTrainPart(part);
   specTag.textContent = label;
-  statsPill.textContent = t('正在加载模型…', 'Loading GLB…');
-  setStatus(t(`正在加载 ${label}…`, `Loading ${label}…`));
+  statsPill.textContent = msg('trains_status_loading_glb');
+  setStatus(msg('trains_status_loading_label', { label }));
 
   const opts = {
     stockSpec,
@@ -282,18 +269,18 @@ async function reloadScene(resetCam = false) {
     primaryVp.setGuidesVisible(state.guides, stockSpec?.width || 3.0);
     primaryVp.setDarkTheme(state.dark);
 
-    statsPill.textContent = t(
-      `${pMeta.triangles.toLocaleString()} 三角面 · ${pMeta.meshes} 网格 · ${pMeta.doors} 门`,
-      `${pMeta.triangles.toLocaleString()} tris · ${pMeta.meshes} meshes · ${pMeta.doors} doors`
-    );
-    document.getElementById('lod-tri-meta').textContent = t(
-      `${pMeta.triangles.toLocaleString()} 三角面`,
-      `${pMeta.triangles.toLocaleString()} tris`
-    );
+    statsPill.textContent = msg('trains_stats_pill', {
+      tris: pMeta.triangles.toLocaleString(),
+      meshes: pMeta.meshes,
+      doors: pMeta.doors,
+    });
+    document.getElementById('lod-tri-meta').textContent = msg('trains_lod_tris', {
+      tris: pMeta.triangles.toLocaleString(),
+    });
     const clipsText = pMeta.clips.length
       ? pMeta.clips.map(localizeClipName).join(' / ')
-      : t('静态模块', 'Static module');
-    setStatus(t(`就绪 · ${clipsText}`, `Ready · ${clipsText}`));
+      : msg('trains_clip_static');
+    setStatus(msg('trains_status_ready', { clips: clipsText }));
 
     if (resetCam) {
       const kind = state.assembly === 'consist' ? 'cab' : (part?.kind || 'cab');
@@ -302,8 +289,8 @@ async function reloadScene(resetCam = false) {
       primaryVp.flyToPreset(preset, kind, lamp, true);
     }
   } catch (err) {
-    statsPill.textContent = t('加载失败', 'Load failed');
-    setStatus(t(`错误：${err.message}`, `Error: ${err.message}`));
+    statsPill.textContent = msg('trains_status_load_failed');
+    setStatus(msg('trains_status_error', { error: err.message }));
   }
 }
 
@@ -311,12 +298,12 @@ function updateDoorPhaseUI() {
   document.getElementById('door-scrub').value = String(state.doorPhase);
   const pct = Math.round(state.doorPhase * 100);
   const label = state.doorPhase <= 0.005
-    ? t('关闭 · 0.00', 'Closed · 0.00')
+    ? msg('trains_phase_closed')
     : state.doorPhase <= 0.185
-      ? t(`塞拉 · ${pct}%`, `Plug · ${pct}%`)
+      ? msg('trains_phase_plug', { pct })
       : state.doorPhase >= 0.995
-        ? t('全开 · 1.00', 'Open · 1.00')
-        : t(`滑动 · ${pct}%`, `Slide · ${pct}%`);
+        ? msg('trains_phase_open')
+        : msg('trains_phase_slide', { pct });
   document.getElementById('door-phase').textContent = label;
   primaryVp.setDoorPose(state.doorPhase, state.doorBank);
 }
@@ -328,20 +315,17 @@ function syncControls() {
   }
   const spec = state.catalog?.stocks?.[state.stock];
   document.getElementById('stock-spec-meta').textContent = spec
-    ? t(
-      `${spec.width} 米 × ${spec.length} 米 · ${spec.doorsPerSide} 门`,
-      `${spec.width}m × ${spec.length}m · ${spec.doorsPerSide} doors`
-    )
-    : t('通用部件', 'Shared Parts');
+    ? msg('trains_stock_spec', { width: spec.width, length: spec.length, doors: spec.doorsPerSide })
+    : msg('trains_stock_shared_parts');
 
   const isShared = state.stock === 'SHARED';
   if (isShared) state.assembly = 'single';
   document.getElementById('assembly-block').hidden = isShared;
   document.getElementById('module-block').hidden = state.assembly === 'consist';
   document.getElementById('power-block').hidden = state.assembly !== 'consist';
-  document.getElementById('assembly-meta').textContent = state.assembly === 'consist'
-    ? t('三节实时编组', '3-Car Live Assembly')
-    : t('单模块', 'Single Module');
+  document.getElementById('assembly-meta').textContent = msg(
+    state.assembly === 'consist' ? 'trains_assembly_consist_live' : 'trains_assembly_single'
+  );
 
   for (const b of document.querySelectorAll('#assembly-seg button')) {
     b.classList.toggle('active', b.dataset.assembly === state.assembly);
@@ -421,12 +405,16 @@ async function fetchCatalog() {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     state.catalog = await r.json();
     const st = state.catalog.status;
-    pill.textContent = st.blender?.available ? `Blender ${st.blender.version}` : t('离线', 'Offline');
+    pill.textContent = st.blender?.available ? `Blender ${st.blender.version}` : msg('trains_status_offline');
     pill.className = 'status-pill ' + (st.blender?.available ? 'ready' : 'offline');
-    summary.textContent = t(
-      `${st.migratedBlends}/${st.totalParts} 个源文件 · 暂存 高:${st.staged.high} 均:${st.staged.balanced} 低:${st.staged.low} · 已实装:${st.promotedParts}`,
-      `${st.migratedBlends}/${st.totalParts} .blend · Staged H:${st.staged.high} B:${st.staged.balanced} L:${st.staged.low} · Promoted:${st.promotedParts}`
-    );
+    summary.textContent = msg('trains_blender_summary', {
+      migrated: st.migratedBlends,
+      total: st.totalParts,
+      high: st.staged.high,
+      balanced: st.staged.balanced,
+      low: st.staged.low,
+      promoted: st.promotedParts,
+    });
     workbench.setCatalog(state.catalog);
   } catch (err) {
     try {
@@ -435,7 +423,7 @@ async function fetchCatalog() {
       state.catalog = await staticRes.json();
       applyHostedReadOnlyMode();
     } catch {
-      pill.textContent = t('接口错误', 'API error');
+      pill.textContent = msg('trains_status_api_error');
       pill.className = 'status-pill offline';
       summary.textContent = err.message;
     }
@@ -445,9 +433,9 @@ async function fetchCatalog() {
 async function handleExportPart(slug) {
   const target = slug || state.partSlug;
   const pill = document.getElementById('blender-status-pill');
-  pill.textContent = t('导出中…', 'Exporting…');
+  pill.textContent = msg('trains_btn_exporting');
   pill.className = 'status-pill busy';
-  setStatus(t(`正在运行 Blender 5.3 导出与渲染：${target}…`, `Running Blender 5.3 export + render for ${target}…`));
+  setStatus(msg('trains_export_status', { target }));
   try {
     const r = await fetch('./api/blender-trains/export', {
       method: 'POST',
@@ -459,16 +447,16 @@ async function handleExportPart(slug) {
     state.bust = Date.now();
     await fetchCatalog();
     if (target === state.partSlug || state.assembly === 'consist') await reloadScene(false);
-    setStatus(t(`已导出 ${target} (glTF 0e/0w)`, `Exported ${target} (glTF 0e/0w)`));
+    setStatus(msg('trains_export_done', { target }));
   } catch (err) {
-    openModal(t(`导出失败：${target}`, `Export Failed: ${target}`), `<pre>${err.message}</pre>`);
+    openModal(msg('trains_export_failed', { target }), `<pre>${err.message}</pre>`);
     await fetchCatalog();
   }
 }
 
 async function handleInspectPart(slug) {
   const target = slug || state.partSlug;
-  setStatus(t(`正在 Blender 5.3 中审查 ${target}…`, `Auditing ${target} in Blender 5.3…`));
+  setStatus(msg('trains_audit_status', { target }));
   try {
     const r = await fetch('./api/blender-trains/inspect', {
       method: 'POST',
@@ -476,17 +464,17 @@ async function handleInspectPart(slug) {
       body: JSON.stringify({ slug: target }),
     });
     const data = await r.json();
-    openModal(t(`Blender 审查 · ${target}`, `Blender Audit · ${target}`), `<pre>${JSON.stringify(data, null, 2)}</pre>`);
-    setStatus(t(`已完成 ${target} 审查`, `Audit complete for ${target}`));
+    openModal(msg('trains_audit_modal', { target }), `<pre>${JSON.stringify(data, null, 2)}</pre>`);
+    setStatus(msg('trains_audit_done', { target }));
   } catch (err) {
-    openModal(t(`审查错误 · ${target}`, `Audit Error · ${target}`), `<pre>${err.message}</pre>`);
+    openModal(msg('trains_audit_error', { target }), `<pre>${err.message}</pre>`);
   }
 }
 
 async function handlePromotePart(slug) {
   const target = slug || state.partSlug;
-  if (!confirm(t(`确认将 "${target}" 的 Blender GLB 实装到 Unity Generated/Models/？（保留现有 .meta GUID）`, `Promote validated Blender GLBs for "${target}" into Unity Generated/Models/? (Existing .meta GUIDs are preserved.)`))) return;
-  setStatus(t(`正在将 ${target} 实装到 Unity…`, `Promoting ${target} to Unity…`));
+  if (!confirm(msg('trains_promote_confirm', { target }))) return;
+  setStatus(msg('trains_promote_status', { target }));
   try {
     const r = await fetch('./api/blender-trains/promote', {
       method: 'POST',
@@ -497,10 +485,10 @@ async function handlePromotePart(slug) {
     if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
     state.bust = Date.now();
     await fetchCatalog();
-    openModal(t(`已实装 · ${target}`, `Promoted · ${target}`), `<pre>${JSON.stringify(data, null, 2)}</pre>`);
-    setStatus(t(`已将 ${target} 实装到 Unity`, `Promoted ${target} to Unity`));
+    openModal(msg('trains_promote_modal', { target }), `<pre>${JSON.stringify(data, null, 2)}</pre>`);
+    setStatus(msg('trains_promote_done', { target }));
   } catch (err) {
-    openModal(t(`实装错误 · ${target}`, `Promote Error · ${target}`), `<pre>${err.message}</pre>`);
+    openModal(msg('trains_promote_error', { target }), `<pre>${err.message}</pre>`);
   }
 }
 
@@ -528,7 +516,7 @@ function rebuildCitySwatches(pickFirstLine = false) {
     b.className = 'swatch';
     b.dataset.hex = preset.colour;
     b.dataset.lineId = preset.id;
-    b.title = t(`${cityLabel} ${preset.id} 号线 (${preset.colour})`, `${cityLabel} L${preset.id} (${preset.colour})`);
+    b.title = msg('trains_livery_tooltip', { city: cityLabel, line: preset.id, hex: preset.colour });
     b.style.background = preset.colour;
     b.onclick = () => {
       state.lineId = preset.id;
@@ -680,14 +668,14 @@ playBtn.onclick = () => {
   if (state.doorPlaying) {
     state.doorDir = state.doorPhase >= 0.99 ? -1 : 1;
   }
-  playBtn.textContent = state.doorPlaying ? t('暂停', 'Pause') : t('开关门', 'Doors');
+  playBtn.textContent = msg(state.doorPlaying ? 'trains_door_pause' : 'trains_door_play');
 };
-document.getElementById('door-close').onclick = () => { state.doorPlaying = false; playBtn.textContent = t('开关门', 'Doors'); state.doorPhase = 0; updateDoorPhaseUI(); };
-document.getElementById('door-plug').onclick = () => { state.doorPlaying = false; playBtn.textContent = t('开关门', 'Doors'); state.doorPhase = 0.18; updateDoorPhaseUI(); };
-document.getElementById('door-open').onclick = () => { state.doorPlaying = false; playBtn.textContent = t('开关门', 'Doors'); state.doorPhase = 1; updateDoorPhaseUI(); };
+document.getElementById('door-close').onclick = () => { state.doorPlaying = false; playBtn.textContent = msg('trains_door_play'); state.doorPhase = 0; updateDoorPhaseUI(); };
+document.getElementById('door-plug').onclick = () => { state.doorPlaying = false; playBtn.textContent = msg('trains_door_play'); state.doorPhase = 0.18; updateDoorPhaseUI(); };
+document.getElementById('door-open').onclick = () => { state.doorPlaying = false; playBtn.textContent = msg('trains_door_play'); state.doorPhase = 1; updateDoorPhaseUI(); };
 document.getElementById('door-scrub').addEventListener('input', e => {
   state.doorPlaying = false;
-  playBtn.textContent = t('开关门', 'Doors');
+  playBtn.textContent = msg('trains_door_play');
   state.doorPhase = parseFloat(e.target.value);
   updateDoorPhaseUI();
 });
