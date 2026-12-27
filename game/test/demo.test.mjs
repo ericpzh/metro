@@ -148,8 +148,8 @@ test('the demo boots at the authored time with a fresh floor', () => {
 test('the third demo builds its six ground-level entrances', () => {
   // 天河公园's head-houses stand on the unpaved street: the graph walks the
   // concrete pad each one draws (`exitFloorCells` in `sim/station.ts`), so the
-  // entrances are live without a block of authored floor under them. The two
-  // -20 m platform faces the author left off the entrance route stay off it.
+  // entrances are live without a block of authored floor under them, and all
+  // eight platform edges are reachable from them.
   const g = buildGraph(referenceStation('tianhe'))
   assert.deepEqual(g.exits.map((e) => e.name).sort(), ['B口', 'C口', 'D口', 'E1口', 'E2口', 'F口'])
   const fromExits = reachable(g, g.exits.map((e) => e.node))
@@ -159,8 +159,10 @@ test('the third demo builds its six ground-level entrances', () => {
     'edge-track-13-right',
     'edge-track-53-left',
     'edge-track-54-right',
+    'edge-track-55-left',
     'edge-track-55-right',
     'edge-track-57-left-0',
+    'edge-track-57-right-0',
   ])
 })
 

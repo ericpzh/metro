@@ -48,8 +48,8 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 // 1,488 站台门端, 974 盲道, 863 围栏 and their other props. Its head-houses stand
 // on the unpaved street: the graph walks the concrete pad each one draws
 // (`exitFloorCells`, `sim/station.ts`), which is what gives a ground-level
-// entrance its node. `demo.test.mjs` pins its authored counts, and the two -20 m
-// platform faces its author left off the entrance route stay off it.
+// entrance its node. `demo.test.mjs` pins its authored counts and verifies that
+// all eight platform edges are reachable from its six entrances.
 //
 // The raw documents live beside this file as `demo-station.json`,
 // `tanwei-station.json` and `tianhe-station.json` so they are not hand-edited;
