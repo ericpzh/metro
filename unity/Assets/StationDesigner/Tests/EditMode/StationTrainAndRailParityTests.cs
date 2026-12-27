@@ -296,24 +296,52 @@ namespace Metro.EditModeTests {
         /* ---------------------------------------- 2. Train cabin lifecycle parity */
 
         [Test]
-        public void CabinWaveSpawnsAtBerthNotApproachBoardersHoldThroughClosingAndDespawnAtHold() {
+        public void CabinWaveSpawnsWithApproachingTrainMovesThroughDepartAndDespawnsWithTrain() {
             var doc = CabinLifecycleDocument(alightPerTrain: 8);
             var graph = StationWalkGraphBuilder.Build(doc);
             var runtime = new StationServiceRuntime(new StationServiceOptions {
                 Spawn = false, AlightPerTrain = 8,
             });
             runtime.Build(doc, graph, 42u);
+            Assert.IsTrue(StationTrainPose.TryBerth(doc, doc.Lines[0], true, "track-1", doc.Lines[0].ModelScale, out var berth, out var fail), fail);
 
-            // Approach ticks: NO alighting wave spawns while the train is approaching.
-            for (int t = 0; t < 6; t++) {
+            // Approach ticks: the alighting wave spawns with the approaching consist and rides rigidly with it.
+            Dictionary<int, (double ox, double oy, double oz)> approachOffsets = null;
+            StationPassengerFrame[] prevApproachFrames = null;
+            var adjacentMethod = typeof(PassengerCrowdRenderer).GetMethod("Adjacent",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(adjacentMethod, "PassengerCrowdRenderer.Adjacent missing");
+            for (int t = 1; t < 15; t++) {
                 runtime.Step(t, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Approach, t, 0) });
-                Assert.AreEqual(0, runtime.Spawned, "wave must not spawn during Approach t=" + t);
-                Assert.AreEqual(0, runtime.PassengerCount, "no cabin riders during Approach t=" + t);
+                Assert.AreEqual(8, runtime.Spawned, "wave spawns with the approaching consist at t=" + t);
+                Assert.AreEqual(8, runtime.PassengerCount, "all 8 riders stay aboard during Approach t=" + t);
+                berth.Pose(TrainPhase.Approach, t, out double tx, out double ty, out double tz);
+                var frames = runtime.PassengerFrames();
+                Assert.AreEqual(8, frames.Length, "all 8 riders published during Approach t=" + t);
+                if (approachOffsets == null) {
+                    approachOffsets = frames.ToDictionary(p => p.SimId, p => (p.X - tx, p.Y - ty, p.Z - tz));
+                } else {
+                    for (int i = 0; i < frames.Length; i++) {
+                        var p = frames[i];
+                        var off = approachOffsets[p.SimId];
+                        Assert.AreEqual(off.ox, p.X - tx, 1e-5, $"pax {p.SimId} x follows approaching train at t={t}");
+                        Assert.AreEqual(off.oy, p.Y - ty, 1e-5, $"pax {p.SimId} y follows approaching train at t={t}");
+                        Assert.AreEqual(off.oz, p.Z - tz, 1e-5, $"pax {p.SimId} z follows approaching train at t={t}");
+                        Assert.AreEqual(0.0, p.WalkWeight, 1e-6, $"pax {p.SimId} stands still inside approaching train");
+                        Assert.AreEqual(StationPassengerActivity.Wait, p.Activity, $"pax {p.SimId} idles inside approaching train");
+                    }
+                    // Verify crowd renderer smoothly interpolates riders moving with the fast train.
+                    var p0 = SessionPassengerFeed.Map(prevApproachFrames[0]);
+                    var p1 = SessionPassengerFeed.Map(frames[0]);
+                    Assert.IsTrue((bool)adjacentMethod.Invoke(null, new object[] { p0, p1 }),
+                        $"same-train approaching rider must interpolate smoothly across tick {t}");
+                }
+                prevApproachFrames = frames;
             }
 
-            // Berth: alighting wave spawns inside the cabin across doors.
-            runtime.Step(6, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Berth, 0, 0) });
-            Assert.AreEqual(8, runtime.Spawned, "alighting wave spawns on Berth");
+            // Berth: same 8 riders arrive cleanly at the berth mark without re-spawning.
+            runtime.Step(15, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Berth, 0, 0) });
+            Assert.AreEqual(8, runtime.Spawned, "alighting wave does not re-spawn at Berth");
             Assert.IsTrue(runtime.TryDoorStates("1", "track-1", out var berthDoors));
             Assert.Greater(berthDoors.Sum(d => d.CabinRows), 0, "cabin rows populated at Berth");
 
@@ -322,33 +350,71 @@ namespace Metro.EditModeTests {
             Assert.Greater(seeded, 0, "boarders queued at platform doors");
 
             // Opening + Dwell: alighting wave clears, doors release, boarders enter the cabin.
-            double simT = 7;
+            double simT = 16;
             runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Opening, 0, 0.0) });
-            runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Opening, 1, 0.5) });
-            for (int d = 0; d < 18; d++) {
+            runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Opening, 1, 1.0 / 3.0) });
+            runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Opening, 2, 2.0 / 3.0) });
+            for (int d = 0; d < 19; d++) {
                 runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Dwell, d, 1.0) });
             }
             Assert.Greater(runtime.Alighted, 0, "alighting wave stepped out onto platform");
             Assert.Greater(runtime.Boarded, 0, "queued boarders boarded the consist");
             Assert.Greater(runtime.Onboard, 0, "boarded riders are inside the cabin");
 
-            // Closing: boarders MUST stay inside the cabin while doors are closing.
+            // Closing & Hold: boarders stay inside the cabin while doors close and hold.
             int onboardBeforeClosing = runtime.Onboard;
             runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Closing, 0, 1.0) });
-            Assert.AreEqual(onboardBeforeClosing, runtime.Onboard, "boarders stay onboard at Closing t=0");
-            runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Closing, 1, 0.5) });
-            Assert.AreEqual(onboardBeforeClosing, runtime.Onboard, "boarders stay onboard through Closing t=1");
-            var closingFrames = runtime.PassengerFrames();
-            Assert.GreaterOrEqual(closingFrames.Count(p => p.ServerId == "line:1|track-1"), onboardBeforeClosing,
-                "onboard riders remain published during Closing");
-
-            // Hold: EmptyTrain despawns cabin riders BEFORE Depart.
+            runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Closing, 1, 2.0 / 3.0) });
+            runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Closing, 2, 1.0 / 3.0) });
+            Assert.AreEqual(onboardBeforeClosing, runtime.Onboard, "boarders stay onboard through Closing");
             runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Hold, 0, 0.0) });
-            Assert.AreEqual(0, runtime.Onboard, "cabin riders despawn at Hold before Depart");
-            Assert.AreEqual(0, runtime.OnboardFor("1", "track-1"), "service onboard count cleared at Hold");
-            var holdFrames = runtime.PassengerFrames();
-            Assert.AreEqual(0, holdFrames.Count(p => p.ServerId == "line:1|track-1"),
-                "no cabin riders remain after Hold");
+            runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Hold, 1, 0.0) });
+            Assert.AreEqual(onboardBeforeClosing, runtime.Onboard, "boarders stay onboard through Hold");
+
+            // Depart: boarders ride away rigidly with the departing consist.
+            Dictionary<int, (double ox, double oy, double oz)> departOffsets = null;
+            StationPassengerFrame? prevDepartSample = null;
+            double firstDepartTrainX = 0, lastDepartTrainX = 0;
+            for (int t = 0; t < 15; t++) {
+                runtime.Step(simT++, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Depart, t, 0.0) });
+                Assert.AreEqual(onboardBeforeClosing, runtime.Onboard, "boarders stay onboard through Depart t=" + t);
+                berth.Pose(TrainPhase.Depart, t, out double tx, out double ty, out double tz);
+                if (t == 0) firstDepartTrainX = tx;
+                lastDepartTrainX = tx;
+                var riders = runtime.PassengerFrames().Where(p => p.ServerId == "line:1|track-1").ToArray();
+                Assert.AreEqual(onboardBeforeClosing, riders.Length, "all boarded riders published during Depart t=" + t);
+                if (departOffsets == null) {
+                    departOffsets = riders.ToDictionary(p => p.SimId, p => (p.X - tx, p.Y - ty, p.Z - tz));
+                } else {
+                    for (int i = 0; i < riders.Length; i++) {
+                        var p = riders[i];
+                        var off = departOffsets[p.SimId];
+                        Assert.AreEqual(off.ox, p.X - tx, 1e-5, $"departing pax {p.SimId} x follows train at t={t}");
+                        Assert.AreEqual(off.oy, p.Y - ty, 1e-5, $"departing pax {p.SimId} y follows train at t={t}");
+                        Assert.AreEqual(off.oz, p.Z - tz, 1e-5, $"departing pax {p.SimId} z follows train at t={t}");
+                        Assert.AreEqual(0.0, p.WalkWeight, 1e-6, $"departing pax {p.SimId} stands still inside train");
+                    }
+                    if (prevDepartSample.HasValue) {
+                        var p0 = SessionPassengerFeed.Map(prevDepartSample.Value);
+                        var p1 = SessionPassengerFeed.Map(riders[0]);
+                        Assert.IsTrue((bool)adjacentMethod.Invoke(null, new object[] { p0, p1 }),
+                            $"same-train departing rider must interpolate smoothly across tick {t}");
+                    }
+                }
+                prevDepartSample = riders[0];
+            }
+            Assert.Greater(Math.Abs(lastDepartTrainX - firstDepartTrainX), 20.0, "departing consist moved away along track");
+
+            // Consist leaves the world (`None`, sequence 0): riders despawn with the train.
+            runtime.Step(simT++, true, 0, new[] { new StationTrainFrame {
+                Id = "1|track-1", LineId = "1", TrackId = "track-1",
+                Phase = TrainPhase.None, PhaseSeconds = 0, DoorFraction = 0, ServiceSequence = 0,
+            } });
+            Assert.AreEqual(0, runtime.Onboard, "cabin riders despawn when the consist leaves");
+            Assert.AreEqual(0, runtime.OnboardFor("1", "track-1"), "service onboard count cleared when consist leaves");
+            var afterFrames = runtime.PassengerFrames();
+            Assert.AreEqual(0, afterFrames.Count(p => p.ServerId == "line:1|track-1"),
+                "no cabin riders remain after the consist leaves the world");
         }
 
         [Test]
@@ -618,7 +684,7 @@ namespace Metro.EditModeTests {
             var graph = StationWalkGraphBuilder.Build(doc);
             var runtime = new StationServiceRuntime(new StationServiceOptions { Spawn = false, AlightPerTrain = 24 });
             runtime.Build(doc, graph, 77u);
-            Assert.IsTrue(StationTrainPose.TryBerth(doc, doc.Lines[0], true, "track-1", 0.98, out var berth, out var fail), fail);
+            Assert.IsTrue(StationTrainPose.TryBerth(doc, doc.Lines[0], true, "track-1", doc.Lines[0].ModelScale, out var berth, out var fail), fail);
 
             // Berth: all 24 passengers spawn inside the car cabin, never on the PSD platform row (y >= 3.0).
             runtime.Step(6, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Berth, 0, 0) });
@@ -633,12 +699,20 @@ namespace Metro.EditModeTests {
                 Assert.Less(p.Y, 3.0, $"pax {p.SimId} must spawn inside the car, not on the platform PSD tile");
             }
 
-            // Opening t=0: doors begin opening, everyone still seated inside cabin.
+            // Opening t=0,1,2 and Dwell t=0: leaves are still travelling open, so everyone stays seated inside cabin.
             runtime.Step(7, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Opening, 0, 0.0) });
+            runtime.Step(8, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Opening, 1, 1.0 / 3.0) });
+            runtime.Step(9, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Opening, 2, 2.0 / 3.0) });
+            runtime.Step(10, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Dwell, 0, 1.0) });
+            Assert.AreEqual(0, runtime.Alighted, "nobody alights while doors are still opening");
             var preStepFrames = runtime.PassengerFrames().ToDictionary(p => p.SimId);
+            foreach (var p in preStepFrames.Values) {
+                Assert.AreEqual(StationPassengerState.Alighting, p.State, $"pax {p.SimId} waits inside cabin until full dwell");
+                Assert.Less(p.Y, 3.0, $"pax {p.SimId} remains inside car while doors finish opening");
+            }
 
-            // Opening t=1: Row 0 (12 pax) steps out onto the platform doorway; Row 1 (12 pax) shuffles forward inside the car!
-            runtime.Step(8, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Opening, 1, 0.5) });
+            // Dwell t=1: Row 0 (12 pax) steps out onto the platform doorway; Row 1 (12 pax) shuffles forward inside the car!
+            runtime.Step(11, true, 0, new[] { TrainFrame("1", "track-1", TrainPhase.Dwell, 1, 1.0) });
             var postStepFrames = runtime.PassengerFrames();
             int steppedOut = 0;
             int shuffledInside = 0;
@@ -1515,7 +1589,7 @@ namespace Metro.EditModeTests {
                 Services = new StationServiceOptions { Spawn = true },
             });
             bool reachedDwell = false;
-            for (int tick = 0; tick < 20; tick++) {
+            for (int tick = 0; tick < 25; tick++) {
                 session.Advance(1.0);
                 var snap = session.Snapshot();
                 if (snap.Trains != null && snap.Trains.Length > 0 && snap.Trains[0].Phase == TrainPhase.Dwell) {
@@ -1524,6 +1598,14 @@ namespace Metro.EditModeTests {
                 }
             }
             Assert.IsTrue(reachedDwell, "consist reached dwell");
+            // At dwell t=0, doors just finished opening: neither side has released or alighted yet.
+            Assert.AreEqual(0, session.Services.Alighted, "no alighters leave while doors are still opening");
+            Assert.IsTrue(session.Services.TryDoorStates("1", "plat", out var openingStates), "service exposes door states at dwell t=0");
+            for (int i = 0; i < openingStates.Length; i++) {
+                Assert.IsFalse(openingStates[i].Released, "doors wait until full dwell before releasing for boarding");
+            }
+            // One tick into full dwell: right (board-only) releases immediately while left stays alight-only.
+            session.Advance(1.0);
             Assert.IsTrue(session.Services.TryDoorStates("1", "plat", out var doorStates), "service exposes door states");
             for (int i = 0; i < doorStates.Length; i++) {
                 var door = doorStates[i];
@@ -1531,7 +1613,7 @@ namespace Metro.EditModeTests {
                     Assert.IsFalse(door.Released, "alight-only left door must never release for boarding");
                 } else if (door.PlatformId == "edge-plat-right") {
                     Assert.AreEqual(0, door.CabinRows, "board-only right door must never seat alighters");
-                    Assert.IsTrue(door.Released, "board-only right door releases immediately for boarding");
+                    Assert.IsTrue(door.Released, "board-only right door releases immediately once doors are fully open");
                 }
             }
 

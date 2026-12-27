@@ -41,7 +41,7 @@ import { dirname, resolve } from 'node:path'
 import { World } from '../../game/src/sim/world.ts'
 import { trainDoorMotion, TRAIN_DOOR_PLUG_PHASE } from '../../game/src/render/trainDoorMotion.ts'
 import { STOCK, trainRatedCapacity } from '../../game/src/sim/stock.ts'
-import { DEFAULT_SIM_TIME } from '../../game/src/sim/constants.ts'
+import { DEFAULT_SIM_TIME, TRAIN_DOOR_TRAVEL } from '../../game/src/sim/constants.ts'
 
 const args = process.argv.slice(2)
 const output = resolve(args.find(a => !a.startsWith('--')) ?? 'unity/Assets/StationDesigner/Tests/EditMode/station-service-oracle.json')
@@ -49,8 +49,8 @@ const zooPath = resolve('unity/Assets/StationDesigner/Demos/zoo.metro.json')
 
 /* ------------------------------------------------------------------- inputs */
 
-/** The view's leaf travel (`TrainSystem.DOOR_TRAVEL_S`): 2 s for a full crossing. */
-const DOOR_TRAVEL_S = 2
+/** The view's leaf travel (`TrainSystem.DOOR_TRAVEL_S` / `TRAIN_DOOR_TRAVEL`). */
+const DOOR_TRAVEL_S = TRAIN_DOOR_TRAVEL
 /** `TrainSystem.advanceTrainDoors` step: `dt * (1000 / stateIntervalMs) / DOOR_TRAVEL_S`. */
 const stateIntervalMs = 100
 const renderHz = 10
@@ -383,15 +383,15 @@ const UP = { trackId: 'track-1', edgeId: 'edge-track-1-left', side: 'left', dir:
 const DOWN = { trackId: 'track-5', edgeId: 'edge-track-5-left', side: 'right', dir: 'down' }
 
 const cases = []
-const zoo = runCase('zoo-line-5-up', stationSpec({ ...UP, alightPerTrain: 200 }), { ridersPerDoor: 3, ticks: 60 })
+const zoo = runCase('zoo-line-5-up', stationSpec({ ...UP, alightPerTrain: 200 }), { ridersPerDoor: 3, ticks: 65 })
 cases.push(zoo)
-const zero = runCase('zero-alighters', stationSpec({ ...UP, alightPerTrain: 0 }), { ridersPerDoor: 3, ticks: 60 })
+const zero = runCase('zero-alighters', stationSpec({ ...UP, alightPerTrain: 0 }), { ridersPerDoor: 3, ticks: 65 })
 cases.push(zero)
-const opposite = runCase('opposite-bank', stationSpec({ ...DOWN, alightPerTrain: 200 }), { ridersPerDoor: 3, ticks: 60 })
+const opposite = runCase('opposite-bank', stationSpec({ ...DOWN, alightPerTrain: 200 }), { ridersPerDoor: 3, ticks: 65 })
 cases.push(opposite)
-const saturated = runCase('saturated-cabin', stationSpec({ ...UP, alightPerTrain: 600 }), { ridersPerDoor: 1, ticks: 60 })
+const saturated = runCase('saturated-cabin', stationSpec({ ...UP, alightPerTrain: 600 }), { ridersPerDoor: 1, ticks: 65 })
 cases.push(saturated)
-const idle = runCase('no-riders', stationSpec({ ...UP, alightPerTrain: 200 }), { ridersPerDoor: 0, ticks: 60 })
+const idle = runCase('no-riders', stationSpec({ ...UP, alightPerTrain: 200 }), { ridersPerDoor: 0, ticks: 65 })
 cases.push(idle)
 
 for (const c of cases) delete c.prevAlighted

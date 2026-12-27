@@ -260,6 +260,8 @@ namespace Metro.Sim {
             public string Key = "", LineId = "", TrackId = "";
             public int Sequence;
             public TrainPhase Last = TrainPhase.None;
+            public TrainPhase Phase = TrainPhase.None;
+            public double PhaseSeconds;
             public double BerthTime;
             public bool Seated;
             /// <summary>`train.alightLeft`: the wave the cabin could not hold.</summary>
@@ -4059,9 +4061,25 @@ namespace Metro.Sim {
 
         /// <summary>
         /// Keep a boarded rider walking on its boarding tick so the renderer smoothly walks
-        /// it from the doorway into the cabin, then transition to standing idle inside the car.
+        /// it from the doorway into the cabin, then pin it to its moving cabin slot while
+        /// standing idle inside the car until the consist leaves the world.
         /// </summary>
         void StepTrainRiding(Passenger passenger) {
+            if (watches.TryGetValue(passenger.TrainKey ?? "", out TrainWatch watch) &&
+                passenger.TrainDoor >= 0 && passenger.TrainDoor < watch.Doors.Count) {
+                var door = watch.Doors[passenger.TrainDoor];
+                if (door.Node >= 0 && door.Node < graph.NodeCount) {
+                    var berth = BerthFor(watch.LineId, watch.TrackId);
+                    if (StationTrainPose.CabinWorldPos(berth, watch.Phase, watch.PhaseSeconds,
+                            graph.NodeX[door.Node], graph.NodeY[door.Node],
+                            passenger.TrainFile, passenger.TrainRow,
+                            out double slotX, out double slotY, out double slotZ)) {
+                        passenger.X = slotX;
+                        passenger.Y = slotY;
+                        passenger.Z = slotZ;
+                    }
+                }
+            }
             if (simTime > passenger.ActivityStart + 1e-9) {
                 passenger.Activity = StationPassengerActivity.Wait;
                 passenger.WalkWeight = 0;
@@ -4069,9 +4087,10 @@ namespace Metro.Sim {
         }
 
         /// <summary>
-        /// The source's `stepTrainRider` cabin-queue phase (`trainPhase === 1`): as front rows
-        /// leave through the doorway and `TrainRow` decrements, waiting alighters shuffle forward
-        /// inside the car toward their doorway slot rather than staying frozen in the aisle.
+        /// The source's `stepTrainRider` cabin-queue phase (`trainPhase === 1`): riders ride
+        /// rigidly with the approaching or departing consist while standing idle, and as front
+        /// rows leave at the platform waiting alighters shuffle forward inside the car toward
+        /// their doorway slot.
         /// </summary>
         void StepCabinWait(Passenger passenger) {
             if (watches.TryGetValue(passenger.TrainKey ?? "", out TrainWatch watch) &&
@@ -4081,11 +4100,21 @@ namespace Metro.Sim {
                     var berth = BerthFor(watch.LineId, watch.TrackId);
                     double nodeX = graph.NodeX[door.Node], nodeY = graph.NodeY[door.Node], nodeZ = graph.NodeZ[door.Node];
                     double slotX, slotY, slotZ;
-                    if (!StationTrainPose.CabinWorldPos(berth, nodeX, nodeY, passenger.TrainFile, passenger.TrainRow,
-                            out slotX, out slotY, out slotZ)) {
+                    if (!StationTrainPose.CabinWorldPos(berth, watch.Phase, watch.PhaseSeconds, nodeX, nodeY,
+                            passenger.TrainFile, passenger.TrainRow, out slotX, out slotY, out slotZ)) {
                         slotX = nodeX + passenger.TrainFile * 0.3;
                         slotY = nodeY + (passenger.TrainRow % 2 == 0 ? -.15 : .15);
                         slotZ = nodeZ;
+                    }
+                    bool trainMoving = watch.Phase == TrainPhase.Approach || watch.Phase == TrainPhase.Depart;
+                    if (trainMoving) {
+                        passenger.X = slotX;
+                        passenger.Y = slotY;
+                        passenger.Z = slotZ;
+                        if (berth != null) passenger.Heading = StationTrainPose.CabinDoorHeading(berth, nodeX, nodeY, towardDoor: true);
+                        passenger.Activity = StationPassengerActivity.Wait;
+                        passenger.WalkWeight = 0;
+                        return;
                     }
                     double prevX = passenger.X, prevY = passenger.Y;
                     double k = Math.Min(1.0, Dt / 0.35);
@@ -4097,10 +4126,16 @@ namespace Metro.Sim {
                     if (dist > 1e-4) {
                         passenger.Heading = Math.Atan2(my, mx);
                         passenger.WalkDistance += dist;
+                        passenger.Activity = StationPassengerActivity.Walk;
                         passenger.WalkWeight = 1;
                     } else {
-                        double toX = nodeX - passenger.X, toY = nodeY - passenger.Y;
-                        if (Math.Abs(toX) + Math.Abs(toY) > 1e-9) passenger.Heading = Math.Atan2(toY, toX);
+                        if (berth != null) {
+                            passenger.Heading = StationTrainPose.CabinDoorHeading(berth, nodeX, nodeY, towardDoor: true);
+                        } else {
+                            double toX = nodeX - passenger.X, toY = nodeY - passenger.Y;
+                            if (Math.Abs(toX) + Math.Abs(toY) > 1e-9) passenger.Heading = Math.Atan2(toY, toX);
+                        }
+                        passenger.Activity = StationPassengerActivity.Wait;
                         passenger.WalkWeight = 0;
                     }
                     return;
@@ -4621,11 +4656,12 @@ namespace Metro.Sim {
         /// <item>a consist arriving at **berth** seats its alighting wave, once per berth —
         /// a *new* <see cref="StationTrainFrame.ServiceSequence"/> re-seats even when the
         /// previous stop's cabin had not fully drained;</item>
-        /// <item>each tick whose *pre-transition* phase was opening or dwell runs
+        /// <item>each tick whose *pre-transition* phase was dwell runs
         /// `stepAlighting`; on the tick a phase transition is reported the transition
         /// already happened, so the phase the source was in when it stepped is the phase
-        /// *before* the one the frame now publishes: opening at t=0 is skipped (berth ran),
-        /// dwell at t=0 and closing at t=0 are stepped (opening and dwell ran);</item>
+        /// *before* the one the frame now publishes: opening (all ticks) and dwell at t=0
+        /// are skipped (berth and opening ran while the leaves were still travelling),
+        /// while dwell at t&gt;0 and closing at t=0 are stepped (dwell ran with doors fully open);</item>
         /// <item>the tick the doors begin to close (`closing`, t=0) is `closeDoors`:
         /// every doorway's latch shuts and whoever is still queued is left behind;</item>
         /// <item>the tick the consist reaches `hold` (t=0) is `emptyTrain`: the riders ride
@@ -4641,8 +4677,9 @@ namespace Metro.Sim {
                 string key = (frame.LineId ?? "") + "|" + (frame.TrackId ?? "");
                 seen.Add(key);
                 var watch = Watch(frame.LineId, frame.TrackId);
-                // A new consist run for this service: its own stop starts from nothing.
+                // A previous consist run departed or was replaced: clear any riders still aboard it.
                 if (frame.ServiceSequence != watch.Sequence) {
+                    if (watch.Sequence != 0) EmptyTrain(watch);
                     watch.Sequence = frame.ServiceSequence;
                     watch.Seated = false;
                     watch.AlightLeft = 0;
@@ -4650,27 +4687,44 @@ namespace Metro.Sim {
                     watch.BerthTime = 0;
                     watch.ResetDoors(watch.Doors.Count);
                 }
-                if (frame.Phase == TrainPhase.Berth) {
+                watch.Phase = frame.Phase;
+                watch.PhaseSeconds = frame.PhaseSeconds;
+                if (frame.Phase == TrainPhase.None) {
+                    if (watch.Seated || watch.Onboard > 0) EmptyTrain(watch);
+                    watch.Last = TrainPhase.None;
+                    continue;
+                }
+                if (frame.Phase == TrainPhase.Approach) {
+                    if (!watch.Seated && BerthFor(frame.LineId, frame.TrackId) != null) {
+                        watch.Seated = true;
+                        watch.BerthTime = simTime;
+                        SeatAlightingWave(watch, frame);
+                    }
+                } else if (frame.Phase == TrainPhase.Berth) {
                     if (!watch.Seated) {
                         watch.Seated = true;
                         watch.BerthTime = simTime;
                         SeatAlightingWave(watch, frame);
                     }
-                } else if (frame.Phase == TrainPhase.Opening && frame.PhaseSeconds <= 0) {
-                    // The berth tick: the source opens the doors but does not alight yet.
-                } else if (frame.Phase == TrainPhase.Opening || frame.Phase == TrainPhase.Dwell ||
+                } else if (frame.Phase == TrainPhase.Opening ||
+                           (frame.Phase == TrainPhase.Dwell && frame.PhaseSeconds <= 0)) {
+                    // Leaves are still travelling open (`opening` ticks, ending at `dwell` t=0):
+                    // hold alighting and boarding until the doors are fully open.
+                } else if (frame.Phase == TrainPhase.Dwell ||
                            (frame.Phase == TrainPhase.Closing && frame.PhaseSeconds <= 0)) {
                     if (watch.Seated) StepAlighters(watch);
                 }
                 if (frame.Phase == TrainPhase.Closing && frame.PhaseSeconds <= 0 && watch.Last != TrainPhase.Closing) {
                     CloseDoors(watch);
                 }
-                if (frame.Phase == TrainPhase.Hold && watch.Last != TrainPhase.Hold) EmptyTrain(watch);
                 watch.Last = frame.Phase;
             }
             var stale = new List<string>();
             foreach (var pair in watches) if (!seen.Contains(pair.Key)) stale.Add(pair.Key);
-            for (int i = 0; i < stale.Count; i++) watches.Remove(stale[i]);
+            for (int i = 0; i < stale.Count; i++) {
+                EmptyTrain(watches[stale[i]]);
+                watches.Remove(stale[i]);
+            }
         }
 
         TrainWatch Watch(string lineId, string trackId) {
@@ -4765,7 +4819,9 @@ namespace Metro.Sim {
             var berth = BerthFor(watch.LineId, watch.TrackId);
             double nodeX = graph.NodeX[door.Node], nodeY = graph.NodeY[door.Node], nodeZ = graph.NodeZ[door.Node];
             double x, y, z;
-            if (!StationTrainPose.CabinWorldPos(berth, nodeX, nodeY, file, row, out x, out y, out z)) {
+            bool hasConsist = StationTrainPose.CabinWorldPos(berth, watch.Phase, watch.PhaseSeconds,
+                nodeX, nodeY, file, row, out x, out y, out z);
+            if (!hasConsist) {
                 // The source's **no-consist** branch: a platform edge with no rail under it.
                 // There is no car to stand in and none drawn, so the wave waits where it would
                 // leave from  at its own doorway, at the car floor's height over the platform.
@@ -4775,6 +4831,9 @@ namespace Metro.Sim {
                 z = nodeZ;
             }
             double dx = nodeX - x, dy = nodeY - y;
+            double heading = hasConsist
+                ? StationTrainPose.CabinDoorHeading(berth, nodeX, nodeY, towardDoor: true)
+                : (Math.Abs(dx) + Math.Abs(dy) > 1e-9 ? Math.Atan2(dy, dx) : 0);
             string destExitId;
             int destExit = PickExit(out destExitId);
             var errands = SampleErrands(door.Node, entry: false, boarding: true);
@@ -4782,7 +4841,7 @@ namespace Metro.Sim {
                 Id = ++nextPassengerId,
                 X = x, Y = y, Z = z,
                 SeatX = x, SeatY = y, SeatZ = z,
-                Heading = Math.Abs(dx) + Math.Abs(dy) > 1e-9 ? Math.Atan2(dy, dx) : 0,
+                Heading = heading,
                 DoorNode = door.Node,
                 TrainKey = watch.Key,
                 TrainDoor = doorIndex,
@@ -4790,7 +4849,8 @@ namespace Metro.Sim {
                 TrainRow = row,
                 Phase = Phase.Alighting,
                 Boards = false,
-                Activity = StationPassengerActivity.Walk,
+                Activity = StationPassengerActivity.Wait,
+                WalkWeight = 0,
                 ServerId = "line:" + watch.LineId + "|" + watch.TrackId,
                 // The trip's destination is sampled when the wave is seated (the source's
                 // `sampleTripFromTrain`), not when the rider reaches the platform.

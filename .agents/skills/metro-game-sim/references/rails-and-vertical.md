@@ -80,18 +80,26 @@ encoding (`World.trainRenderState`) and renderer decoding.
     acceleration (`x = D · p²`). Mirrored in Unity `StationSimulationSession.cs`,
     `StationServiceDoors.cs` (`DoorTravelSeconds = 3`), `StationTrainPose.ApproachRemaining`, and
     `TrainConsistViews.cs`.
-  - At `approach → berth`, `loadAlighting` seats the alighting cohort inside cabin doorway
-    queues (`cabinSlot`, up to `CABIN_MAX_ROWS = 12` rows × 2 abreast per door; excess stays on
-    `train.alightLeft` and refills as front rows step out) and increments
-    `metrics.trainArrivals`.
-  - During `opening` and `dwell`, `stepAlighting` steps pairs out every
+  - On dispatch (`maybeDispatch`), track-bound consists immediately run `loadAlighting` to seat
+    the alighting cohort inside cabin doorway queues (`cabinSlot`, up to `CABIN_MAX_ROWS = 12`
+    rows × 2 abreast per door; excess stays on `train.alightLeft` and refills as front rows step
+    out) so passengers ride in smoothly with the approaching train; trackless fallback services
+    still seat at `approach → berth`, where `metrics.trainArrivals` increments.
+  - `cabinWorldPos` measures doorway local offsets against the fixed berth anchor and transforms
+    slots into the consist's live moving frame (`World.trainAt`), while `writeTransfer` /
+    `activityTransfer` emit `AgentRenderState.Riding` + `Wait` facing the doorway during
+    `approach` and `depart` so riders stand idle and glide rigidly with the cars.
+  - During `opening`, riders wait inside the cabin and behind the PSDs until the leaves finish
+    travelling. Only during `dwell` does `stepAlighting` step pairs out every
     `CABIN_ALIGHT_PAIR_S = 1.2 s` up to `CABIN_ALIGHT_MAX_S = 15 s`; once a doorway's own cabin
     queue and `inFlight` count drain, that doorway opens boarding at `DOOR_RATE = 1.2 pax/s`.
     Past `CABIN_ALIGHT_MAX_S`, remaining unalighted arrivals add to `metrics.leftBehind` and
     all doorways open for boarding.
   - At `dwell → closing`, `closeDoors` abandons queued platform boarders (counting them in
-    `leftBehind`). Riders aboard (`agent.train >= 0`) pin to `World.trainAt` and are excluded
-    from collision separation, density derate, congestion pricing, and LOS.
+    `leftBehind`). Riders aboard (`agent.train >= 0`) remain inside through `closing`, `hold`,
+    and `depart`, riding out with `World.trainAt` and despawning via `emptyTrain` when the
+    consist leaves the world at the end of `depart` (and are excluded from collision separation,
+    density derate, congestion pricing, and LOS).
   - `World.rebuild` sets riders down without a `leftBehind` penalty only if an edit alters that
     consist's doorway server list.
 - **Train pose buffer (`World.trainRenderState`)** — 10 floats per train:

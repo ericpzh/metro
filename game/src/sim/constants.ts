@@ -411,10 +411,11 @@ export const PSD_FULL_DOOR_WIDTH_SCALE = 1.5
  * for `TRAIN_DWELL`, shuts them over `TRAIN_DOOR_TRAVEL`, waits
  * `TRAIN_DEPART_HOLD`, then runs out over `TRAIN_DEPART_S`.
  *
- * Boarding is served while the doors are commanded open (opening + dwell); when
- * the doors begin to close the door queues are abandoned and counted left
- * behind. The leaf travel is rendered, so a 3 s `TRAIN_DOOR_TRAVEL` matches the
- * real plug-and-slide door mechanics.
+ * Alighting and boarding are served once the doors are fully open (`dwell`);
+ * while the leaves are opening passengers wait inside the cabin and behind the
+ * screen doors, and when the doors begin to close the door queues are abandoned
+ * and counted left behind. The leaf travel is rendered, so a 3 s
+ * `TRAIN_DOOR_TRAVEL` matches the real plug-and-slide door mechanics.
  */
 export const TRAIN_APPROACH_S = 15
 export const TRAIN_BERTH_HOLD = 1

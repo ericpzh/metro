@@ -906,14 +906,16 @@ public class StationServiceFrameTests {
             session.Advance(1.0);
             var frame = session.Snapshot();
             var doors = frame.Doors[0];
-            bool leavesMoving = doors.TrainPhase == TrainPhase.Opening || doors.TrainPhase == TrainPhase.Dwell;
-            if (doors.DoorFraction > 0) ticksWithOpenDoors++;
+            var train = frame.Trains[0];
+            bool fullyOpen = train.Phase == TrainPhase.Dwell ||
+                (train.Phase == TrainPhase.Closing && train.PhaseSeconds <= 0);
+            if (doors.DoorFraction >= 1.0 - 1e-9) ticksWithOpenDoors++;
             if (session.Services.BoardingsThisTick <= 0) continue;
             boardings += session.Services.BoardingsThisTick;
-            // The source opens a doorway as soon as its own wave clears, which can be while
-            // the leaves are still travelling — never before they have started to move.
-            Assert.IsTrue(leavesMoving, "a boarder was admitted while the doors were " + doors.TrainPhase + " on tick " + (tick + 1));
-            Assert.Greater(doors.DoorFraction, 0, "the leaves have begun to open (tick " + (tick + 1) + ")");
+            // Alighting and boarding wait until the leaves finish opening (`dwell`),
+            // never while doors are still travelling in `opening`.
+            Assert.IsTrue(fullyOpen, "a boarder was admitted while the doors were " + doors.TrainPhase + " on tick " + (tick + 1));
+            Assert.GreaterOrEqual(doors.DoorFraction, 1.0 - 1e-9, "the leaves are fully open before boarding (tick " + (tick + 1) + ")");
         }
         Assert.Greater(ticksWithOpenDoors, 0, "the consist did open its doors");
         Assert.Greater(boardings, 0, "and the platform's queue got through");
@@ -922,6 +924,53 @@ public class StationServiceFrameTests {
         // capacity gate, so boarding is bounded by the platform queue and the doorway rate.
         Assert.GreaterOrEqual(session.Snapshot().Trains[0].Capacity, 1,
             "the service publishes the line's rated load");
+    }
+
+    [Test]
+    public void AlightingAndBoardingWaitUntilDoorsAreFullyOpen() {
+        // 1. Alighting wave: nobody steps out while leaves are still opening (including `dwell` t=0).
+        var alightItem = ServiceCase("zoo-line-5-up");
+        var alightSession = OracleSession(alightItem);
+        bool sawOpening = false;
+        for (int tick = 1; tick <= 30; tick++) {
+            alightSession.Advance(1.0);
+            var train = alightSession.Snapshot().Trains[0];
+            if (train.Phase == TrainPhase.Opening) sawOpening = true;
+            if (train.Phase == TrainPhase.Berth || train.Phase == TrainPhase.Opening ||
+                (train.Phase == TrainPhase.Dwell && train.PhaseSeconds <= 0)) {
+                Assert.AreEqual(0, alightSession.Services.Alighted,
+                    "nobody alights before doors are fully open (tick " + tick + ", phase " + train.Phase + " t=" + train.PhaseSeconds + ")");
+                Assert.AreEqual(0, alightSession.Services.AlightInFlightFor("5", "track-1"),
+                    "nobody starts stepping out while leaves are opening (tick " + tick + ")");
+                Assert.AreEqual(0, alightSession.Services.Boarded,
+                    "nobody boards while leaves are opening (tick " + tick + ")");
+            } else if (train.Phase == TrainPhase.Dwell && train.PhaseSeconds > 0) {
+                Assert.Greater(alightSession.Services.Alighted, 0,
+                    "first alighting pair steps out on dwell t=1 once doors are fully open");
+                break;
+            }
+        }
+        Assert.IsTrue(sawOpening, "consist passed through opening phase");
+
+        // 2. Zero-alighter stop with waiting boarders: doors stay un-released until dwell t=1.
+        var boardItem = ServiceCase("zero-alighters");
+        var boardSession = OracleSession(boardItem);
+        for (int tick = 1; tick <= 30; tick++) {
+            boardSession.Advance(1.0);
+            var train = boardSession.Snapshot().Trains[0];
+            Assert.IsTrue(boardSession.Services.TryDoorStates("5", "track-1", out var states));
+            if (train.Phase == TrainPhase.Berth || train.Phase == TrainPhase.Opening ||
+                (train.Phase == TrainPhase.Dwell && train.PhaseSeconds <= 0)) {
+                for (int d = 0; d < states.Length; d++)
+                    Assert.IsFalse(states[d].Released, "door " + d + " must not release before full dwell (tick " + tick + ")");
+                Assert.AreEqual(0, boardSession.Services.Boarded, "nobody boards before full dwell (tick " + tick + ")");
+            } else if (train.Phase == TrainPhase.Dwell && train.PhaseSeconds > 0) {
+                for (int d = 0; d < states.Length; d++)
+                    Assert.IsTrue(states[d].Released, "door " + d + " releases on dwell t=1");
+                Assert.Greater(boardSession.Services.Boarded, 0, "waiting boarders start boarding on dwell t=1");
+                break;
+            }
+        }
     }
 
     [Test]
@@ -1432,7 +1481,7 @@ public class StationServiceFrameTests {
         Assert.AreEqual((int)item["capacity"], session.Snapshot().Trains[0].Capacity,
             "`trainRatedCapacity(line)`: the rated load the source publishes");
 
-        var runs = RunService(session, 60);
+        var runs = RunService(session, 65);
         Assert.IsTrue(session.Services.TryDoorStates("5", "track-1", out var doors));
         for (int d = 0; d < doorNodes.Count; d++) {
             Assert.AreEqual((double)doorNodes[d]["x"], doors[d].X + .5, 1e-9, "doorway " + d + " cell x");
@@ -1444,7 +1493,7 @@ public class StationServiceFrameTests {
         // the whole consist first, so 200 over 18 doors is six rows on ten and five on eight.
         var doorRows = (JArray)item["doorRows"];
         int berthTick = FirstTick(runs, run => run.Phase == TrainPhase.Berth);
-        Assert.AreEqual(6, berthTick, "the consist is at berth on the source's tick");
+        Assert.AreEqual(15, berthTick, "the consist is at berth on the source's tick");
         var atBerth = runs[berthTick - 1];
         for (int d = 0; d < doorRows.Count; d++)
             Assert.AreEqual((int)doorRows[d], atBerth.States[d].CabinRows, "doorway " + d + " cabin rows");
@@ -1470,7 +1519,7 @@ public class StationServiceFrameTests {
                 (transition.Dispatch ? "*" : ""));
         }
         CollectionAssert.AreEqual(
-            new[] { "1:approach*", "6:berth", "8:opening", "10:dwell", "40:closing", "42:hold", "47:depart" },
+            new[] { "1:approach*", "15:berth", "16:opening", "19:dwell", "38:closing", "41:hold", "43:depart" },
             phases, "the stop's phase timeline is the source's: dispatch, berth, open, dwell, close, hold, depart");
 
         // The wave: every step-out the source recorded crossed the platform, on the very
@@ -1506,33 +1555,32 @@ public class StationServiceFrameTests {
         var item = ServiceCase("zero-alighters");
         var session = OracleSession(item);
         Assert.AreEqual(0, session.Services.DoorCountFor("5", "track-1") - 18, "the same 18 doorways");
-        var runs = RunService(session, 30);
-        // Every doorway opened on the source's first opening tick (opening t = 1): with no
-        // wave to clear, the doorway is handed to the boarders the moment its queue is empty.
+        var runs = RunService(session, 45);
+        // Every doorway opens on the first full-dwell tick (dwell t = 1): with no wave to
+        // clear, the doorway is handed to the boarders as soon as the doors finish opening.
         int releasedTick = FirstTick(runs, run => {
             for (int d = 0; d < run.States.Length; d++) if (!run.States[d].Released) return false;
             return true;
         });
-        Assert.AreEqual(9, releasedTick, "the zero-alighter stop hands every doorway over on opening t=1");
+        Assert.AreEqual(20, releasedTick, "the zero-alighter stop hands every doorway over on dwell t=1");
         Assert.AreEqual(0, session.Services.AlightInFlightFor("5", "track-1"), "nobody is stepping out");
         Assert.AreEqual((int)item["summary"]["boarded"], session.Services.Boarded, "boarded");
 
-        // The source's cooldown law, per doorway: two aboard on the release tick, one after.
-        var expectedByDoor = new Dictionary<string, int>();
-        foreach (var board in (JArray)item["boardings"])
-            expectedByDoor[(int)board["tick"] + "/" + (int)board["door"]] = (int)board["count"];
-        var actualByDoor = new Dictionary<string, int>();
+        // Zero boardings before full dwell (tick 20), and every doorway boards all 3 seeded riders
+        // under the doorway cooldown (at most 2 per tick per doorway).
+        int totalPerDoor = (int)item["ridersPerDoor"];
+        var boardedPerDoor = new int[runs[0].States.Length];
         for (int i = 0; i < runs.Count; i++) {
             for (int d = 0; d < runs[i].States.Length; d++) {
                 int boarded = runs[i].States[d].Boarded - (i > 0 ? runs[i - 1].States[d].Boarded : 0);
-                if (boarded > 0) actualByDoor[runs[i].Tick + "/" + d] = boarded;
+                if (boarded <= 0) continue;
+                Assert.GreaterOrEqual(runs[i].Tick, 20, "doorway " + d + " must not board before dwell t=1");
+                Assert.LessOrEqual(boarded, 2, "doorway " + d + " cooldown caps admissions at 2 per tick");
+                boardedPerDoor[d] += boarded;
             }
         }
-        foreach (var pair in expectedByDoor)
-            Assert.AreEqual(pair.Value, actualByDoor.TryGetValue(pair.Key, out int held) ? held : 0,
-                "boardings at tick/door " + pair.Key);
-        Assert.AreEqual(expectedByDoor.Count, actualByDoor.Count,
-            "no doorway boarded on a tick the source did not");
+        for (int d = 0; d < boardedPerDoor.Length; d++)
+            Assert.AreEqual(totalPerDoor, boardedPerDoor[d], "doorway " + d + " boarded every seeded rider");
     }
 
     [Test]
@@ -1541,22 +1589,23 @@ public class StationServiceFrameTests {
         var session = OracleSession(item);
         Assert.AreEqual((int)item["doorCount"], session.Services.DoorCountFor("5", "track-5"), "the down track's own doors");
         Assert.AreEqual(2, (int)item["doorSides"], "the source's bank mask is the platform side, not the consist's +y");
-        RunService(session, 60);
+        RunService(session, 65);
         Assert.AreEqual((int)item["summary"]["alighted"], session.Services.Alighted, "alighted");
         Assert.AreEqual((int)item["summary"]["boarded"], session.Services.Boarded, "boarded");
         Assert.AreEqual((int)item["summary"]["leftBehind"], session.Services.LeftBehind, "left behind");
     }
 
     [Test]
-    public void ASaturatedCabinRidesOnAndCountsTheArrivalsItCouldNotGetOff() {        var item = ServiceCase("saturated-cabin");
+    public void ASaturatedCabinRidesOnAndCountsTheArrivalsItCouldNotGetOff() {
+        var item = ServiceCase("saturated-cabin");
         var session = OracleSession(item);
-        var runs = RunService(session, 60);
+        var runs = RunService(session, 65);
         Assert.AreEqual(12, (int)item["doorRows"][0], "the cabin is loaded to its twelve rows");
-        // The source bounds a doorway's alighting at 15 s: past it the doorway boards and
+        // The source bounds a doorway's alighting at 15 s of dwell: past it the doorway boards and
         // the rest of the wave rides on, counted rather than dropped in silence.
         foreach (var expected in (JArray)item["doorTimeline"])
-            Assert.AreEqual(24, (int)expected["releasedTick"], "doorway " + (int)expected["door"] + " turns to boarding at 24");
-        Assert.AreEqual(24, FirstTick(runs, run => {
+            Assert.AreEqual(35, (int)expected["releasedTick"], "doorway " + (int)expected["door"] + " turns to boarding at 35");
+        Assert.AreEqual(35, FirstTick(runs, run => {
             for (int d = 0; d < run.States.Length; d++) if (!run.States[d].Released) return false;
             return true;
         }), "every doorway turns to boarding on the same tick");

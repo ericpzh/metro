@@ -155,18 +155,30 @@ test('Spanish solution (alightSide=left, boardSide=right) restricts alighting to
   assert.equal(seatedLeft, 48, 'all 48 alighters seated at left doors')
   assert.equal(seatedRight, 0, 'zero alighters seated at right doors')
 
-  // Step through opening & dwell: verify right-side doors open for boarding immediately while left-side doors never open for boarding.
+  // While the doors are still opening, neither side alights nor opens for boarding.
   advanceToState(w, 'opening')
+  while (w.trains[0]?.state === 'opening') {
+    w.tickOnce()
+    for (const d of leftPlat.doors) {
+      assert.equal(w.graph.servers[d].rate, 0, 'left (alight-only) door stays shut during opening')
+    }
+    for (const d of rightPlat.doors) {
+      assert.equal(w.graph.servers[d].rate, 0, 'right (board-only) door waits until doors are fully open')
+    }
+    assert.equal(w.totals.alighted, 0, 'no alighters leave while doors are still opening')
+  }
+  assert.equal(w.trains[0]?.state, 'dwell', 'train reached full dwell')
+  // On the first full-dwell tick, right-side doors open immediately for boarding while left-side doors never open for boarding.
   w.tickOnce()
   for (const d of leftPlat.doors) {
     assert.equal(w.graph.servers[d].rate, 0, 'left (alight-only) door must not open for boarding')
   }
   for (const d of rightPlat.doors) {
-    assert.ok(w.graph.servers[d].rate > 0, 'right (board-only) door opens immediately for boarding')
+    assert.ok(w.graph.servers[d].rate > 0, 'right (board-only) door opens immediately once doors are fully open')
   }
 
   // Run through the rest of dwell and check nobody ever targets a left door for boarding.
-  const dwellSteps = TRAIN_DOOR_TRAVEL + TRAIN_DWELL
+  const dwellSteps = TRAIN_DWELL
   for (let i = 0; i < dwellSteps; i++) {
     w.tickOnce()
     for (const d of leftPlat.doors) {

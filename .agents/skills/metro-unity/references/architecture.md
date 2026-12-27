@@ -175,9 +175,13 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
     flanking waiting nodes (`PlatformWaitingNodes`, `PsdQueueClearDepth`, full-stream advance
     and `NextWalkStepToward` obstacle detour when `door.Rate > 0`, live-rank slot refresh while
     closed, `StepDoor` flush in `CloseDoors`, and keeping unboarded overflow in `door.Queue`
-    for the next train), door load commitments, cabin alighting/boarding (alighters spawn
-    inside the train cabin and walk out through the aligned train door and PSD; boarders walk
-    into the cabin, rendered in `PassengerCrowdView`), synchronized train stop choreography
+    for the next train), door load commitments, cabin alighting/boarding (track-bound alighters
+    spawn on `TrainPhase.Approach` and ride rigidly with the approaching consist via
+    `StationTrainPose.CabinWorldPos(berth, phase, phaseSeconds, ...)` while standing idle;
+    alighting and boarding wait until doors finish opening on `TrainPhase.Dwell` `t > 0`;
+    boarders and any remaining cabin riders stay visible through `Closing`, `Hold`, and `Depart`
+    with smooth same-train `PassengerCrowdView.Adjacent` interpolation and despawn in `EmptyTrain`
+    when the consist exits), synchronized train stop choreography
     (`StationSimulationSession.cs` `15 / 1 / 3 / 19 / 3 / 2 / 15 = 58 s`, `StationServiceDoors.cs`
     `DoorTravelSeconds = 3`, `StationTrainPose.ApproachRemaining` constant-deceleration braking +
     constant-acceleration departure mirrored in `TrainConsistViews.cs`, and flashing door warning

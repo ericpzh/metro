@@ -509,26 +509,43 @@ namespace Metro.Sim {
         }
 
         /// <summary>
-        /// `World.cabinWorldPos`: the world plan position of a cabin slot, from the consist's
-        /// own pose, the doorway's node and the car frame. The car runs along the consist's
-        /// local +x (the facing) and its doors face local ±y, which is the frame `cabinSlot`
-        /// answers in.
+        /// `World.cabinWorldPos`: the world plan position of a cabin slot at berth.
         /// </summary>
         public static bool CabinWorldPos(StationTrainBerth berth, double nodeX, double nodeY, int file, int row,
-            out double x, out double y, out double z) {
+            out double x, out double y, out double z) =>
+            CabinWorldPos(berth, TrainPhase.Berth, 0, nodeX, nodeY, file, row, out x, out y, out z);
+
+        /// <summary>
+        /// `World.cabinWorldPos`: the world plan position of a cabin slot in the consist's live
+        /// moving frame (`phase`, `phaseSeconds`). The doorway's consist-local offset is measured
+        /// against the fixed berth anchor and then transformed by the consist's current pose so
+        /// riders move rigidly with approaching and departing trains.
+        /// </summary>
+        public static bool CabinWorldPos(StationTrainBerth berth, TrainPhase phase, double phaseSeconds,
+            double nodeX, double nodeY, int file, int row, out double x, out double y, out double z) {
             x = y = z = 0;
             if (berth == null) return false;
-            berth.Pose(TrainPhase.Berth, 0, out double atX, out double atY, out double atZ);
-            double dx = nodeX - atX, dy = nodeY - atY;
+            double dx = nodeX - berth.X, dy = nodeY - berth.Y;
             double doorX = dx * berth.Fx + dy * berth.Fy;
             double across = -dx * berth.Fy + dy * berth.Fx;
             int side = across >= 0 ? 1 : -1;
             CabinSlot(doorX / berth.Scale, side, file, row, out double sx, out double sy);
             double lx = sx * berth.Scale, ly = sy * berth.Scale;
+            berth.Pose(phase, phaseSeconds, out double atX, out double atY, out double atZ);
             x = atX + lx * berth.Fx - ly * berth.Fy;
             y = atY + lx * berth.Fy + ly * berth.Fx;
             z = atZ + CabinFloorHeight * berth.Scale;
             return true;
+        }
+
+        /// <summary>Heading in document axes facing the doorway side (`towardDoor = true`) or inboard (`false`).</summary>
+        public static double CabinDoorHeading(StationTrainBerth berth, double nodeX, double nodeY, bool towardDoor) {
+            if (berth == null) return 0;
+            double dx = nodeX - berth.X, dy = nodeY - berth.Y;
+            double across = -dx * berth.Fy + dy * berth.Fx;
+            int side = across >= 0 ? 1 : -1;
+            int face = towardDoor ? side : -side;
+            return Math.Atan2(face * berth.Fx, -face * berth.Fy);
         }
 
         /// <summary>`World.stepOut`: the pair steps either side of the doorway's centre, along

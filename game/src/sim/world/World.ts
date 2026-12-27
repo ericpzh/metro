@@ -930,9 +930,13 @@ export class World {
         }
       }
       out[o + 2] = z
+      const ridingTrain = a.train >= 0 && a.trainPhase === 1 ? this.trainById(a.train) : undefined
+      const trainMoving = ridingTrain !== undefined && (ridingTrain.state === 'approach' || ridingTrain.state === 'depart')
       out[o + 3] = a.state === STATE_RIDING && a.rideWalking
         ? (a.liftServer >= 0 ? AgentRenderState.Walking : AgentRenderState.StairWalking)
-        : a.state
+        : trainMoving
+          ? AgentRenderState.Riding
+          : a.state
       out[o + 4] = this.activityTransfer(a)
       out[o + 5] = a.id
       n++
@@ -1023,6 +1027,21 @@ export class World {
         : a.activity === 7 || a.activity === 14 ? railTimeline(a.rideTotal-a.rideT,a.rideTotal,a.activityVariant)
         : dwellTimeline(elapsed,a.activityTotal,a.activity)
       return packActivity(a.activity, time, a.activityYaw)
+    }
+    if (a.train >= 0 && a.trainPhase === 1) {
+      const train = this.trainById(a.train)
+      if (train && (train.state === 'approach' || train.state === 'depart' || a.state === STATE_RIDING)) {
+        const anchor = this.trainAnchor(train)
+        const s = this.graph.servers[train.doors[a.trainDoor]]
+        if (anchor && s) {
+          const dx = this.graph.nodeX[s.node] - anchor.x
+          const dy = this.graph.nodeY[s.node] - anchor.y
+          const side = (-dx * anchor.fy + dy * anchor.fx) >= 0 ? 1 : -1
+          const face = a.state === STATE_RIDING ? -side : side
+          const yaw = Math.atan2(face * anchor.fx, -face * anchor.fy)
+          return packActivity(12, (this.tick * SIM_DT + a.id * .71) % 12, yaw)
+        }
+      }
     }
     if (a.state === STATE_RIDING && a.liftServer >= 0 && a.liftPhase === 1 && !a.rideWalking) {
       const car = this.graph.servers[a.liftServer]?.lift
@@ -1230,7 +1249,7 @@ export class World {
           // Running in; the consist comes to a stand at the platform mark.
           if (train.t >= TRAIN_APPROACH_S) {
             this.setTrainState(train, 'berth')
-            this.loadAlighting(train)
+            if (train.cabins.length === 0) this.loadAlighting(train)
             this.metrics.trainArrivals++
           }
           break
@@ -1242,8 +1261,8 @@ export class World {
           }
           break
         case 'opening':
-          // The leaves travel; the doorways step their passengers out while they do.
-          this.stepAlighting(train)
+          // The leaves travel; riders wait inside and on the platform until
+          // the doors are fully open (`dwell`).
           if (train.t >= TRAIN_DOOR_TRAVEL) this.setTrainState(train, 'dwell')
           break
         case 'dwell':
@@ -1255,10 +1274,10 @@ export class World {
           }
           break
         case 'closing':
-          // The leaves shut; the queues have already been abandoned.
+          // The leaves shut; the queues have already been abandoned. Riders stay
+          // aboard through `hold` and `depart` and despawn when the consist leaves.
           if (train.t >= TRAIN_DOOR_TRAVEL) {
             this.setTrainState(train, 'hold')
-            this.emptyTrain(train)
           }
           break
         case 'hold':
@@ -1313,8 +1332,10 @@ export class World {
         alightT: 0,
         doorFlowKey: this.doorFlowSignature(doors),
       }
-      // Cabin passengers are created at berth, before opening (§1.13, §5.9).
+      // Track-bound consists carry their alighting wave in during approach;
+      // no-track fallback services still seat at berth so nobody stands on an empty platform.
       this.trains.push(train)
+      if (this.trainAnchor(train)) this.loadAlighting(train)
       this.nextDispatch.set(key, this.simTime + this.headwayFor(line, period))
       return true
     }
@@ -1442,8 +1463,9 @@ export class World {
   private cabinWorldPos(train: Train, door: number, file: number, row: number): [number, number, number] | null {
     const s = this.graph.servers[train.doors[door]]
     if (!s) return null
+    const anchor = this.trainAnchor(train)
     const at = this.trainAt(train, this.poseScratch)
-    if (!at) {
+    if (!anchor || !at) {
       // A platform edge with no rail under it (§6.3: dispatch needs a track to
       // *draw* a consist, not to run one). There is no car to stand in and none
       // drawn to stand in it, so the wave waits where it would leave from — at
@@ -1455,18 +1477,24 @@ export class World {
         g.nodeZ[s.node],
       ]
     }
-    // The doorway's own place in the consist's frame: the screen door stands on
-    // the cell its car door falls in, so the two are the same point to the half
-    // metre the graph rounds to.
-    const dx = this.graph.nodeX[s.node] - at.x
-    const dy = this.graph.nodeY[s.node] - at.y
-    const doorX = dx * at.fx + dy * at.fy
-    const across = -dx * at.fy + dy * at.fx
+    // Measure the doorway's consist-local position against the fixed berth anchor,
+    // then transform the cabin slot into the consist's live moving frame (`at`).
+    const dx = this.graph.nodeX[s.node] - anchor.x
+    const dy = this.graph.nodeY[s.node] - anchor.y
+    const doorX = dx * anchor.fx + dy * anchor.fy
+    const across = -dx * anchor.fy + dy * anchor.fx
     const side = across >= 0 ? 1 : -1
     const scale = trainScaleForStorey(this.data.storeyHeight)
     const [sx, sy] = cabinSlot(doorX / scale, side, file, row)
     const lx = sx * scale, ly = sy * scale
-    return [at.x + lx * at.fx - ly * at.fy, at.y + lx * at.fy + ly * at.fx, at.z + CABIN_FLOOR_Z * trainScaleForStorey(this.data.storeyHeight)]
+    return [at.x + lx * at.fx - ly * at.fy, at.y + lx * at.fy + ly * at.fx, at.z + CABIN_FLOOR_Z * scale]
+  }
+
+  private trainById(id: number): Train | undefined {
+    for (let i = 0; i < this.trains.length; i++) {
+      if (this.trains[i].id === id) return this.trains[i]
+    }
+    return undefined
   }
 
   /**

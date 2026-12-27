@@ -350,10 +350,6 @@ namespace Metro.App.Views {
                     string trainKey = parsed.trainKey;
                     if (trainRenderer != null && trainRenderer.TryGetConsist(trainKey, out var consist) && consist != null) {
                         if (!consist.Visible) return false;
-                        if (pose.State == StationPassengerState.Boarding &&
-                            (consist.Phase == TrainPhase.Approach || consist.Phase == TrainPhase.Depart)) {
-                            return false;
-                        }
                         if (consist.Berth != null && consist.Berth.Track != null) {
                             var trackBands = StationModuleLevels.Of(consist.Berth.Track, grid);
                             band = trackBands.Length > 0 ? trackBands[0] : StationModuleLevels.Band(grid, consist.Berth.Track.Z);
@@ -2534,10 +2530,15 @@ namespace Metro.App.Views {
             bool trainTransfer =
                 (prior.State == StationPassengerState.Alighting && IsOnFoot(current.State)) ||
                 (IsOnFoot(prior.State) && current.State == StationPassengerState.Boarding);
+            bool sameTrain =
+                (prior.State == StationPassengerState.Alighting || prior.State == StationPassengerState.Boarding) &&
+                prior.State == current.State &&
+                string.Equals(prior.ServerId, current.ServerId, StringComparison.Ordinal);
             if (!ground && !ramp && !lift && !trainTransfer &&
                 (prior.State != current.State || !string.Equals(prior.ServerId, current.ServerId, StringComparison.Ordinal)))
                 return false;
             double dx = current.X - prior.X, dy = current.Y - prior.Y, dz = current.Z - prior.Z;
+            if (sameTrain) return Math.Abs(dz) < .75;
             double maxPlanar = trainTransfer ? 4.5 : 3.0;
             return Math.Abs(dz) < (lift ? 3.0 : ramp ? 2.0 : .75) && dx * dx + dy * dy < maxPlanar * maxPlanar;
         }

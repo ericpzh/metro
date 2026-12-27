@@ -19,7 +19,7 @@ import assert from 'node:assert/strict'
 import { World } from '../src/sim/world.ts'
 import { defaultLine, placeTrack } from '../src/build/rail.ts'
 import { CABIN_ALIGHT_PAIR_S, CABIN_FLOOR_Z, CABIN_HALF_W, trainScaleForStorey } from '../src/sim/stock.ts'
-import { TRAIN_DWELL } from '../src/sim/constants.ts'
+import { TRAIN_DOOR_TRAVEL, TRAIN_DWELL } from '../src/sim/constants.ts'
 
 /** A platform beside a 120 m rail: a B6 consist's own cadence, cut into the edge. */
 function platformStation(alightPerTrain, inRate = 0) {
@@ -65,34 +65,92 @@ function runTo(w, state, limit = 120) {
   return -1
 }
 
-test('the wave spawns after stopping and before the doors open', () => {
+test('the wave spawns with the approaching train and rides in with it to the berth', () => {
   const w = new World(platformStation(192), 99)
   w.tickOnce()
   const train = w.trains[0]
   assert.ok(train, 'the line dispatched a consist')
+  assert.equal(train.state, 'approach', 'the consist starts approaching')
   assert.ok(train.doors.length > 0, 'the consist has doorways to serve')
-  assert.equal(aboard(w).length, 0, 'the approaching train has no cabin passengers yet')
+  assert.equal(aboard(w).length, 192, 'every passenger of the wave spawns with the approaching train')
+  assert.equal(w.totals.alighted, 0, 'nobody has stepped onto the platform yet')
+
+  // Record each rider's offset relative to the consist origin on tick 1; as the
+  // consist glides in to the berth, riders move rigidly with the car.
+  const firstPose = w.trainRenderState()
+  const startTrainX = firstPose[0]
+  const offsets = new Map(aboard(w).map((a) => [a.id, [a.x - firstPose[0], a.y - firstPose[1], a.z - firstPose[2]]]))
+  const transfer = new Float32Array(256 * 6)
   while (train.state === 'approach') {
-    assert.equal(aboard(w).length, 0, 'passengers spawned while the train was moving')
+    const pose = w.trainRenderState()
+    const riders = aboard(w)
+    assert.equal(riders.length, 192, 'the whole wave stays aboard during approach')
+    for (const a of riders) {
+      const [ox, oy, oz] = offsets.get(a.id)
+      assert.ok(Math.abs((a.x - pose[0]) - ox) < 1e-5, `rider ${a.id} drifted along x during approach`)
+      assert.ok(Math.abs((a.y - pose[1]) - oy) < 1e-5, `rider ${a.id} drifted along y during approach`)
+      assert.ok(Math.abs((a.z - pose[2]) - oz) < 1e-5, `rider ${a.id} drifted along z during approach`)
+    }
+    const count = w.writeTransfer(transfer)
+    assert.equal(count, 192)
+    for (let i = 0; i < count; i++) {
+      assert.equal(transfer[i * 6 + 3], 6, 'approaching riders emit Riding state so walk animation stays off')
+    }
     w.tickOnce()
   }
   assert.equal(train.state, 'berth', 'the train stopped with its doors shut')
-  assert.equal(aboard(w).length, 192, 'every passenger of the wave is already in a car')
+  const berthPose = w.trainRenderState()
+  assert.ok(Math.abs(berthPose[0] - startTrainX) > 20, 'the consist travelled along the track with its riders')
+  assert.equal(aboard(w).length, 192, 'every passenger of the wave arrived in the car')
   assert.equal(w.totals.alighted, 0, 'and nobody has stepped onto the platform yet')
 
   // A rider stands in the cabin the model draws: the car floor over the consist
   // origin, not the platform surface under it.
-  const pose = w.trainRenderState()
   for (const a of aboard(w)) {
     assert.equal(a.state, 7, 'a rider of the wave is alighting, not walking the floor')
     const floorZ = CABIN_FLOOR_Z * trainScaleForStorey()
-    assert.ok(Math.abs(pose[2] + floorZ - 1) < 1e-6, 'scaled train floor is flush with the platform')
-    assert.ok(Math.abs(a.z - (pose[2] + floorZ)) < 1e-6, `rider z ${a.z} is not on the scaled cabin floor`)
+    assert.ok(Math.abs(berthPose[2] + floorZ - 1) < 1e-6, 'scaled train floor is flush with the platform')
+    assert.ok(Math.abs(a.z - (berthPose[2] + floorZ)) < 1e-6, `rider z ${a.z} is not on the scaled cabin floor`)
   }
   // Seated by doorway, in rows: one pair to a row at the front of each queue.
   const depth = train.cabins.map((queue) => queue.length)
   assert.ok(depth.every((n) => n > 0), 'every doorway was given its share of the wave')
   assert.ok(Math.max(...depth) - Math.min(...depth) <= 2, `the wave is spread over the doorways, got ${depth}`)
+})
+
+test('passengers wait inside the cabin and behind screen doors until opening finishes', () => {
+  // 1. Alighting wave: nobody steps out while leaves are still travelling open (`opening` ticks, ending at `dwell` t=0).
+  const wAlight = new World(platformStation(192, 0), 99)
+  assert.ok(runTo(wAlight, 'opening') > 0, 'alighting fixture reached opening')
+  const trainA = wAlight.trains[0]
+  let openingTicks = 0
+  while (trainA.state === 'opening') {
+    wAlight.tickOnce()
+    openingTicks++
+    assert.equal(wAlight.totals.alighted, 0, `nobody alighted on opening tick ${openingTicks}`)
+    assert.ok(trainA.inFlight.every((n) => n === 0), `nobody started stepping out on opening tick ${openingTicks}`)
+    assert.ok(aboard(wAlight).every((a) => a.trainPhase === 1), 'every rider stays standing in the cabin until full dwell')
+  }
+  assert.equal(openingTicks, TRAIN_DOOR_TRAVEL, 'waited for the entire door-opening travel')
+  assert.equal(trainA.state, 'dwell', 'consist transitioned to dwell once leaves finished opening')
+  assert.equal(trainA.t, 0, 'dwell starts at t=0 with nobody stepped out yet')
+  wAlight.tickOnce()
+  assert.ok(wAlight.totals.alighted > 0, 'front row steps out on the first full-dwell tick')
+
+  // 2. Zero-alighter stop with waiting boarders: doors stay closed to boarders until full dwell too.
+  const wBoard = new World(platformStation(0, 6000), 99)
+  assert.ok(runTo(wBoard, 'opening') > 0, 'boarding fixture reached opening')
+  const trainB = wBoard.trains[0]
+  while (trainB.state === 'opening') {
+    wBoard.tickOnce()
+    for (const d of trainB.doors) {
+      assert.equal(wBoard.graph.servers[d].rate, 0, 'door stays closed to boarders while leaves are still opening')
+    }
+    assert.equal(wBoard.totals.boarded, 0, 'nobody boards while leaves are still opening')
+  }
+  assert.equal(trainB.state, 'dwell')
+  wBoard.tickOnce()
+  assert.ok(trainB.doors.every((d) => wBoard.graph.servers[d].rate > 0), 'every clear door opens on dwell t=1')
 })
 
 test('the wave leaves a doorway at a time, over the dwell', () => {
@@ -162,18 +220,33 @@ test('boarders ride in the cabin and leave the world with the train', () => {
     assert.ok(Math.abs(a.z - (pose[2] + CABIN_FLOOR_Z)) < 0.2, 'a boarder is drawn off the cabin floor')
   }
   runTo(w, 'closing')
-  assert.ok(aboard(w).length > 0, 'riders remain while the doors close')
+  const ridersAtClosing = aboard(w).length
+  assert.ok(ridersAtClosing > 0, 'riders remain while the doors close')
   const train = w.trains[0]
   runTo(w, 'hold')
   assert.equal(train.state, 'hold', 'the train is sealed and has not started moving')
-  assert.equal(aboard(w).length, 0, 'cabin riders despawn after closing and before moving')
-  // The consist departs with them: nobody is left standing on the platform.
+  assert.equal(aboard(w).length, ridersAtClosing, 'cabin riders stay aboard through hold')
+  runTo(w, 'depart')
+  const departStartPose = w.trainRenderState()
+  const departOffsets = new Map(aboard(w).map((a) => [a.id, [a.x - departStartPose[0], a.y - departStartPose[1], a.z - departStartPose[2]]]))
+  // The consist departs with its riders moving rigidly inside the cars, and despawns them together.
+  let movedWithTrain = false
   for (let i = 0; i < 80; i++) {
     w.tickOnce()
     if (w.trains.length === 0) break
+    const curPose = w.trainRenderState()
+    assert.equal(aboard(w).length, ridersAtClosing, 'boarded riders stay aboard throughout departure')
+    if (Math.abs(curPose[0] - departStartPose[0]) > 20) movedWithTrain = true
+    for (const a of aboard(w)) {
+      const [ox, oy, oz] = departOffsets.get(a.id)
+      assert.ok(Math.abs((a.x - curPose[0]) - ox) < 1e-5, `departing rider ${a.id} drifted along x`)
+      assert.ok(Math.abs((a.y - curPose[1]) - oy) < 1e-5, `departing rider ${a.id} drifted along y`)
+      assert.ok(Math.abs((a.z - curPose[2]) - oz) < 1e-5, `departing rider ${a.id} drifted along z`)
+    }
   }
+  assert.ok(movedWithTrain, 'departing riders travelled away with the consist')
   assert.equal(w.trains.length, 0, 'the consist left the world')
-  assert.equal(aboard(w).length, 0, 'and took its riders with it')
+  assert.equal(aboard(w).length, 0, 'and despawned its riders when it left')
   // Whoever is left is a boarder still queueing for the *next* train, never a
   // passenger the consist abandoned in the cabin.
   assert.equal(w.pool.live.filter((a) => a.state === 6 || a.state === 7).length, 0, 'somebody was left riding a departed train')
