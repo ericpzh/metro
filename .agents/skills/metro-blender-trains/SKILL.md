@@ -53,7 +53,7 @@ Every Unity formation (`50` formations + `@zoo`), `TrainDoorRig.cs`, `TrainLiver
 2. **Dimensional Hardpoints (`game/src/sim/stock.ts` & `TrainConsist.cs`):**
    - `CABIN_FLOOR_Z = 0.62 m` (riders stand here; aligns flush with platform `+1.0 m` at `TRAIN_ORIGIN_Z = 0.38 m`).
    - `DOOR_SILL_Z = 0.57 m`, `DOOR_HEAD_Z = 2.63 m`, `CABIN_CEILING_Z = 2.99 m`.
-   - `CAR_GAP = 0.55 m` → inboard car body face must sit cleanly at `±(stock.length - 0.55) / 2` so inter-car gangways seal without gaps or Z-fighting.
+   - `CAR_GAP = 0.25 m` → inboard car body face must sit cleanly at `±(stock.length - 0.25) / 2` so inter-car gangways seal without gaps or Z-fighting.
    - **Roof well gap:** `2.24 m` span (`±1.12 m`) centered at `Ref_RoofWell_Centre`, floor at `PANTOGRAPH_MOUNT_Z = 2.85 m`; plain roof crown at `3.15 m` (A/B/C/L) or `3.25 m` (D); pantograph carbon contact at `PANTOGRAPH_CONTACT_Z = 3.57 m`.
    - Use the non-exported `Hardpoints` collection empties (`Ref_DoorCentre_NN_Plus/Minus`, `Ref_CabinFloor_Z062`, `Ref_DoorSill_Z057`, `Ref_DoorHead_Z263`, `Ref_PlatformEdge_PlusY/MinusY`, `Ref_RoofWell_Centre`) as visual snap guides when modeling.
 3. **Collection Conventions:**
@@ -82,14 +82,14 @@ Every Unity formation (`50` formations + `@zoo`), `TrainDoorRig.cs`, `TrainLiver
    - **Zero coplanar seams:** Never leave interior partitions (`*-driver-cab-partition`), floor slabs (`cabin-floor`), or interior linings coplanar with the outer shell (`cab-shell`, `d-cab-shell`, `car-end-bulkhead`). Keep partitions inset `≥ 25 mm`, floor slabs trimmed `≥ 20 mm` inside outer bulkhead faces, and any separate exterior livery/trim overlays offset cleanly (`≥ 4 mm`) — or prefer assigning `lineLivery` directly to face material slots on one continuous bodyside mesh. (`tools/blender-trains/py/fix_coplanar_seams.py` holds the idempotent baseline cleanup pass.)
 6. **3-Tier LOD Rules (`High` / `Balanced` / `Low`):**
    - `export_part.py` exports all 3 tiers from the same `.blend`:
-     - **Micro-detail culling:** Tag fine close-up geometry (individual cab pushbuttons, rotary knobs, louvers, interior straps, bogie bolts) with custom property `metro_lod_min = "high"` (or place in a sub-collection named `DetailHighOnly`) so `Balanced` and `Low` drop it cleanly. Use `metro_lod_min = "balanced"` (or `DetailBalancedUp`) to keep in `High`/`Balanced` and omit in `Low`.
+     - **Micro-detail culling:** Tag fine close-up geometry (individual cab pushbuttons, rotary knobs, louvers, bogie bolts) with custom property `metro_lod_min = "high"` (or place in a sub-collection named `DetailHighOnly`) so `Balanced` and `Low` drop it cleanly. Use `metro_lod_min = "balanced"` (or `DetailBalancedUp`) to keep in `High`/`Balanced` and omit in `Low`.
      - **Artist-authored LOD overrides:** If you add collections named `LOD_Balanced` or `LOD_Low`, `export_part.py` exports those directly instead of auto-decimating.
      - **Default auto-LOD:** When no override collection is present, `export_part.py` applies UV/material/seam-delimited `DECIMATE` (`~50%` Balanced, `~25%` Low) to dense meshes while preserving low-poly flat planes and door silhouettes.
 
 ## How to Modify Train Models in Blender
 
 ### Automated Hero Upgrade Pass (`tools/blender-trains/py/upgrade_train_models.py`)
-All 15 car `.blend` files (`A`/`B`/`C`/`D`/`L` × `cab-lead`, `cab-trail`, `mid`) have been upgraded with an **idempotent** headless Blender 5.3 modeling pass (`tools/blender-trains/py/upgrade_train_models.py`, tagged via `metro_upgrade_v1` / `scene["metro_crew_cut_v1"]` / `scene["metro_hero_upgrade_v1"]`). Re-run or iterate on any car via:
+Run `tools/blender-trains/py/upgrade_train_models.py` on the affected Blender sources. The fleet pass covers 15 car bodies and five gangways. The script replaces generated fittings tagged `metro_upgrade_v1` and preserves door rig names. Edit the generator for repeatable changes. The following example updates one cab and validates the full export.
 
 ```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --factory-startup blender/trains/type-a/train-a-cab-lead.blend --python tools/blender-trains/py/upgrade_train_models.py -- --save
@@ -99,7 +99,7 @@ npm run blender:trains:export -- --formations --jobs 4
 ### 1. Grooved & Recessed Passenger Doors
 1. Open `blender/trains/type-<a>/train-a-cab-lead.blend` (or `train-a-mid.blend`) in Blender 5.3 and turn on `Hardpoints` (`Ref_DoorCentre_*`, `Ref_DoorSill_Z057`, `Ref_DoorHead_Z263`, `Ref_PlatformEdge_*`).
 2. **Unified multi-material door leaves (`DoorsPlus` / `DoorsMinus`):** Rebuild or edit each `<PartId>Door<NN>` mesh *in place* as **one unified multi-material mesh** (outer `trainBody`, interior `cabinLining`, `rubber` seals/gaskets, `glass`, `cabinBrushedMetal` kickplates/pulls/lock plates, `trainDark` grooves) so its object name, closed origin, and `metro_*` custom properties stay intact and the entire door leaf (including glass & seals) plugs out and slides cleanly in `OpenPlus`/`OpenMinus`. Never leave orphaned legacy sub-meshes (`train-door-window*`, `train-door-perimeter-seal*`, `d-door-window-*`) detached in `TrainBody`.
-3. **Curvature & interior flatness:** Use the canonical stock bodyside profile (`sample_bodyside_profile(..., stock_cls)` in `upgrade_train_models.py`) rather than re-sampling meshes with window cutouts. Subdivide straight edges around the window ring so lower tumblehome (`A/B/C/L`) and full drum (`D`) curves stay silky-smooth, recess the outer face `12 mm` with a chamfered perimeter reveal groove, and keep the interior `cabinLining` face cleanly vertical down to `CABIN_FLOOR_Z = 0.62 m`. Keep outward plug travel (`+0.06 m`) strictly inside `Ref_PlatformEdge_*`.
+3. **Curvature & interior flatness:** Use the canonical stock bodyside profile (`sample_bodyside_profile(..., stock_cls)` in `upgrade_train_models.py`) rather than re-sampling meshes with window cutouts. Subdivide straight edges around the window ring so lower tumblehome (`A/B/C/L`) and full drum (`D`) curves stay silky-smooth, recess the outer face `12 mm` with a chamfered perimeter reveal groove, and keep the interior `cabinLining` face cleanly vertical down to `CABIN_FLOOR_Z = 0.62 m`. Keep outward plug travel (`0.06 m` for A/B/C/L and `0.09 m` for D) strictly inside `Ref_PlatformEdge_*`.
 4. **Doorway pocket surround (`TrainBody`):** Add stepped curved pocket jambs (`darkSteel` + `rubber` seal), extruded top rain-gutter drip rails above `DOOR_HEAD_Z = 2.63 m`, and grooved metallic threshold sills tucked strictly inside the lower skirt curve (do not duplicate existing interior door-post grab handles).
 
 ### 2. Non-Flat Recessed Driver Doors
@@ -119,6 +119,15 @@ npm run blender:trains:export -- --formations --jobs 4
 ### 4. Keeping `cab-lead` and `cab-trail` Synchronized
 - `upgrade_train_models.py` reads `metro_train_lamp` (`head` → `+X`, `tail` → `-X` rotated `180°` around Z) so running it on both `train-<stock>-cab-lead.blend` and `train-<stock>-cab-trail.blend` keeps both ends 100% synchronized.
 - For manual edits in Blender, mirror/rotate cab edits `180°` around Z onto `cab-trail`, swap `headlight` → `taillight`, verify `Train<Stock>CabTrailDoor<NN>` names & `metro_*` properties, and run `npm run blender:trains:inspect -- train-<stock>-cab-trail`.
+
+### 5. Drop-in clearance and interior checks
+
+- Use the Guangzhou photos under `.preview/wiki-train-ref/images/guangzhou/` for proportions. Inspect an assembled three-car train in Train Studio from the aisle, platform, cab seat and gangway. Check both door poses.
+- Keep the ceiling cassette at Z = 2.80 m under the 2.85 m pantograph bed. Mirror the roof well centre on the trailing cab. The 0.25 m gap between bodies is narrower than the 0.412 m bellows assembly because its clamps cover both body edges.
+- Keep the rounded grips and `metro-handle-pivots` together on High and Balanced. Low omits both. The grip bottom is at Z = 2.225 m. The red and amber `metro-door-indicators` are static fittings.
+- Preserve `driver-cab-seat` for Unity and Train Studio. The web exporter saves the cushion centre in `metro_driver_seat` before merging meshes. Verify the driver sits behind the wiper in both directions. Type A has a lateral offset of −0.745 m in the leading cab.
+- Adjust A/B crew openings through `metro_crew_setback` and check the nose paint, gutter and rear rail against the platform screen ends. Keep passenger door centres fixed. On D, carry the forked stripe across the moving single leaf and trim the raised cab floor against the shell.
+- After a full formation export, run `node tools/blender-trains/check-walkthrough.mjs`. It checks all three tiers, including 236 animated leaves per tier. Run `node --test game/test/train-cab.test.mjs game/test/train-lod.test.mjs` after web sync. Include changed gangways in Unity tier rebuilds.
 
 ## Export, Review & Promote to Unity
 

@@ -6,7 +6,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { PASSENGER_LIBRARY, STAFF_UNIFORM_OUTFIT } from '../src/render/passengerModel.ts'
 import { buildTrain, createModelMaterials, deriveCabAccentColour, disposeModelMaterials, disposeObject, setDoorsSides } from '../src/render/models.ts'
 import { MODEL_DETAILS } from '../src/render/detailPolicy.ts'
 import { batchTrainDoors, batchTrainStatic, batchTrainTransparent } from '../src/render/trainBatches.ts'

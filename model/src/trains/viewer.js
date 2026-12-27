@@ -7,8 +7,9 @@ import { drawNanjingLogo } from '../../../game/src/render/nanjingBranding.ts';
 import { drawChongqingTrainBadge } from '../../../game/src/render/chongqingBranding.ts';
 import { createTrackAndPlatformGuides } from './track.js';
 
-const CAR_GAP = 0.55;
+const CAR_GAP = 0.25;
 const CAB_ACCENT_WHITE_MIX = 0.514;
+const DISPLAY_MATERIALS = new Set(['cabinRouteArtwork', 'cabinTvArtwork', 'driverCabDisplay']);
 
 /** Harmonise Type B's lower cab accent strip with any line colour in sRGB space. */
 function deriveCabAccent(hex) {
@@ -205,6 +206,12 @@ export class TrainViewport {
         if (/^Train[A-Z0-9]+Door\d+$/i.test(o.name)) doors++;
         if (o.isMesh) {
           if (o.material.map) o.material.map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+          // Diffuse the studio softboxes on anti-glare display covers. The
+          // surrounding stainless bezels still reflect the full environment.
+          if (DISPLAY_MATERIALS.has(o.material.name)) {
+            o.material.roughness = 0.62;
+            o.material.envMapIntensity = 0.2;
+          }
           meshes++;
           const g = o.geometry;
           triangles += Math.round((g.index ? g.index.count : g.attributes.position.count) / 3);
@@ -339,6 +346,7 @@ export class TrainViewport {
         n.includes('ac') ||
         n.includes('cabin-light') ||
         n.includes('cabin-ring-light') ||
+        n.includes('metro-light-housings') ||
         n.includes('driver-cab-light')
       ) {
         o.visible = !enabled;
@@ -404,18 +412,26 @@ export class TrainViewport {
           eye: new THREE.Vector3(noseX - noseSign * 1.3, 1.85, -3.6),
           target: new THREE.Vector3(noseX - noseSign * 1.55, 1.68, -1.1),
         };
-      case 'driver-cab':
-        // Inside driver cab looking forward over wrap-around console & windscreen (Class 700/0 POV)
-        if (this.currentStock === 'D') {
+      case 'driver-cab': {
+        // Use the same named cushion that anchors the Unity driver. The two
+        // offset cabs are mirrored, including in three-car assembly previews.
+        let seat = null;
+        this.modelRoot.traverse(node => {
+          if (!node.isMesh || !node.name.startsWith('driver-cab-seat')) return;
+          const center = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
+          if (!seat || noseSign * (center.x - seat.x) > 0) seat = center;
+        });
+        if (seat) {
           return {
-            eye: new THREE.Vector3(noseX - noseSign * 3.55, 2.50, 0.0),
-            target: new THREE.Vector3(noseX - noseSign * 2.10, 1.96, 0.0),
+            eye: seat.clone().add(new THREE.Vector3(-noseSign * .09, .88, 0)),
+            target: seat.clone().add(new THREE.Vector3(noseSign * 1.2, .30, 0)),
           };
         }
         return {
           eye: new THREE.Vector3(noseX - noseSign * 2.48, 2.02, 0.0),
           target: new THREE.Vector3(noseX - noseSign * 1.15, 1.44, 0.0),
         };
+      }
       case 'doorway': {
         const dx = kind === 'cab' ? noseX - noseSign * 5.2 : 0;
         return {

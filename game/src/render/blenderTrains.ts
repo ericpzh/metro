@@ -501,14 +501,14 @@ export function tryBuildBlenderTrain(mats: ModelMaterials, pose: TrainPose): THR
   driverCabAnchor.name = 'driver-cab-interior'
   driverCabAnchor.position.x = leadNose
   driverCabAnchor.rotation.z = dirSign >= 0 ? 0 : Math.PI
-  const centreY = pose.stock === 'C' ? -s.width * 0.205 : 0
-  const deskX = express ? -2.27 : -0.65
-  const seatFloor = CABIN_FLOOR_Z + (express ? 0.47 : 0)
-  const seatX = express ? deskX - 0.93 : deskX - 0.68
-  driverCabAnchor.userData.driverSeat = {
-    position: new THREE.Vector3(seatX, centreY, seatFloor),
-    express,
-  }
+  // Both directions use cab-lead at the driving end. The anchor already
+  // rotates with it, so convert the exported cushion to nose-relative space once.
+  const seat = leadTpl.root.children[0]?.userData.metro_driver_seat
+  const position = Array.isArray(seat) && seat.length === 3
+    ? new THREE.Vector3(seat[0] - s.length / 2 - cabExt, seat[1], seat[2] - .427)
+    : new THREE.Vector3(express ? -3.2 : -1.33, pose.stock === 'C' ? -s.width * .205 : 0,
+        CABIN_FLOOR_Z + (express ? .47 : 0))
+  driverCabAnchor.userData.driverSeat = { position, express }
   g.add(driverCabAnchor)
 
   g.scale.setScalar(pose.modelScale ?? 1)

@@ -162,6 +162,12 @@ def export_web_tier(blend_path, out_root, tier):
     root = bpy.data.objects.new(part_id, None)
     scene.collection.objects.link(root)
 
+    # Static batching removes the named cushion. Preserve its car-local centre
+    # on the part so the game can place the driver in the correct windscreen.
+    if kind == "cab":
+        lo, hi = world_bounds([bpy.data.objects["driver-cab-seat"]])
+        root["metro_driver_seat"] = [round((a+b)/2, 5) for a,b in zip(lo, hi)]
+
     bpy.context.view_layer.update()
     door_objs = []
     static_objs = []

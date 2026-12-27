@@ -25,6 +25,7 @@ from common import (
 
 LOW_OMIT_PREFIXES = (
     "hanging-strap",
+    "metro-handle-pivots",
     "cabin-ring-light",
     "bogie-wheel-face-bolt",
     "seat-end-grip",
@@ -128,7 +129,8 @@ def apply_tier_decimation(obj, tier):
     # Keep the mating profiles and simplify the solid fittings instead.
     if obj.name.startswith(("cab-shell", "cab-face-paint", "cab-livery-paint",
                             "driver-cab-lining", "d-cab-shell", "d-cab-mask",
-                            "d-cab-livery", "d-cab-gold-trim", "d-cab-side-black",
+                            "d-cab-livery", "d-cab-gold-trim", "metro-d-flank",
+                            "car-intercar-gangway", "d-intercar-gangway", "cabin-ceiling",
                             "car-side-skin", "car-end-bulkhead", "car-roof", "cabin-roof-lining",
                             "metro-driver-cab-console", "metro-crew-door")):
         return

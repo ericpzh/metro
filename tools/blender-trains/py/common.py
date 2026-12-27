@@ -11,7 +11,7 @@ from mathutils import Euler, Matrix, Vector
 JSON_MARKER = "METRO_BLENDER_JSON:"
 
 # Exact mirror of game/src/sim/stock.ts & unity/.../TrainConsist.cs
-CAR_GAP = 0.55
+CAR_GAP = 0.25
 DOOR_END_INSET = 2.8
 CAB_END_EXTENSION = 1.8
 DOOR_SILL_Z = 0.57

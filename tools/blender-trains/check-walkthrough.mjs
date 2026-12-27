@@ -27,7 +27,79 @@ function checkCar(part, tier) {
   const root = doc.nodes[doc.scenes[doc.scene].nodes[0]];
   assert.equal(root.name, part.id);
   near(root.rotation[0], -Math.SQRT1_2, 'Z-up car root');
+  const position = node => doc.accessors[doc.meshes[node.mesh].primitives[0].attributes.POSITION];
+  if (part.kind === 'gangway') {
+    const bellows = doc.nodes.find(n => n.name?.endsWith('intercar-gangway'));
+    const { min, max } = position(bellows);
+    assert(min[0] < -.20 && max[0] > .20, path + ' retaining lips');
+    assert(max[1] > spec.width / 2 + .015, path + ' clamp must cover livery');
+    return 0;
+  }
   assert(has('metro-doorway-pockets-grooved'), path);
+  assert(has('metro-interior-mounts') && has('metro-gangway-threshold'), path);
+  assert.equal(has('metro-light-housings'), tier !== 'low', path);
+  const metal = doc.materials.find(m => m.name === 'cabinBrushedMetal').pbrMetallicRoughness;
+  assert(metal.metallicFactor >= .7 && metal.roughnessFactor < .4, path + ' cabin stainless');
+  for (const [material, image] of [
+    ['cabinRouteArtwork', 'MetroPassengerRoute'], ['cabinTvArtwork', 'MetroPassengerSafety'],
+    ['cabinFloor', 'MetroVinyl_cabinFloor'], ['cabinAisle', 'MetroVinyl_cabinAisle'],
+    ...(cab && tier === 'high' ? [['cabSwitchLegends', 'MetroPanelLegends']] : []),
+  ]) {
+    const pbr = doc.materials.find(m => m.name === material)?.pbrMetallicRoughness;
+    const texture = doc.textures[pbr?.baseColorTexture?.index];
+    assert.equal(doc.images[texture?.source]?.name, image, path + ' ' + material);
+  }
+  // The underframe cap used to share the bulkhead plane and flicker at eye level.
+  // Measure both ends of middle cars and only the gangway end of driving cars.
+  const node = name => doc.nodes.find(n => n.name === name);
+  assert(has('metro-door-indicators'), path);
+  assert.equal(has('metro-d-flank'), cab && express, path);
+  assert.equal(has('metro-handle-pivots'), tier !== 'low', path);
+  assert.equal(has('hanging-strap'), has('metro-handle-pivots'), path);
+  for (const grip of doc.nodes.filter(n => n.name?.startsWith('hanging-strap'))) {
+    const z = grip.translation?.[2] ?? 0;
+    const { min, max } = position(grip);
+    assert(Math.abs(min[2] + z - 2.225) < .002 && max[2] + z >= 2.395, path + ' grip height');
+  }
+  // Check the actual liner below the pantograph, including the mirrored return cab.
+  const liner = node('cabin-ceiling');
+  const xyz = doc.meshes[liner.mesh].primitives[0].attributes.POSITION;
+  const wellX = (part.lamp === 'tail' ? 1 : -1) * ((spec.length - .25) / 2 - 2);
+  const corners = new Set();
+  for (let i = 0; i < doc.accessors[xyz].count; ++i) {
+    const [x, y, z] = [0, 1, 2].map(k => sample(xyz, i, k) + (liner.translation?.[k] ?? 0));
+    if (Math.abs(z - 2.80) < .001 && Math.abs(Math.abs(x - wellX) - 1.12) < .001
+        && Math.abs(Math.abs(y) - .55) < .001) corners.add(Math.sign(x - wellX) + ',' + Math.sign(y));
+  }
+  assert.equal(corners.size, 4, path + ' pantograph cover');
+  if (cab && part.stock === 'A') {
+    const y = n => (position(n).min[1] + position(n).max[1]) / 2 + (n.translation?.[1] ?? 0);
+    assert(Math.abs(y(node('driver-cab-seat')) - y(node('cab-wiper-blade'))) < .10, path + ' sightline');
+  }
+  if (cab && part.stock === 'A') {
+    // Eight-car A at the Tianhe screen ends. Even the rear grab-iron
+    // mounting plates have to sit outside the 173-cell screen line.
+    const mounts = doc.meshes[node('metro-crew-door-recessed-surround').mesh].primitives;
+    const inner = Math.min(...mounts.map(p => {
+      const box = doc.accessors[p.attributes.POSITION];
+      return Math.min(Math.abs(box.min[0]), Math.abs(box.max[0]));
+    }));
+    assert((3.5 * spec.length + inner) * .98 > 173 / 2, path + ' crew door clearance');
+  }
+  const beam = doc.nodes.find(n => {
+    if (!n.name?.startsWith('Mesh_') || n.mesh == null) return false;
+    const { min, max } = position(n);
+    return max[0] - min[0] > 10 && Math.abs(max[1] - min[1] - 1.25) < .001
+      && Math.abs(max[2] - min[2] - .22) < .001;
+  });
+  assert(beam, path + ' underframe');
+  const walls = doc.nodes.filter(n => n.name?.startsWith('car-end-bulkhead'));
+  assert.equal(walls.length, cab ? 1 : 2, path);
+  for (const wall of walls) {
+    const side = Math.sign(wall.translation[0]);
+    const extent = node => (node.translation?.[0] ?? 0) + position(node)[side > 0 ? 'max' : 'min'][0];
+    near(side * (extent(wall) - extent(beam)), .03, 'underframe setback');
+  }
   assert.equal(has('metro-driver-cab-console-hero'), cab, path);
   assert.equal(has('metro-driver-cab-micro-controls'), cab && tier === 'high', path);
   assert.equal(has('metro-crew-door-recessed-panel'), cab && 'ABL'.includes(part.stock), path);
@@ -72,6 +144,7 @@ function checkCar(part, tier) {
       const min = axis => Math.min(...bounds.map(b => b.min[axis]));
       const max = axis => Math.max(...bounds.map(b => b.max[axis]));
       const single = express && max(0) - min(0) > .75;
+      if (express) assert(materials.some(m => m.name === 'lineLivery'), path + ' moving stripe');
       const width = single ? spec.singleEndDoorWidth : spec.doorWidth / 2;
       near(Math.abs(dx), width + (express ? (single ? .03 : .02) : 0), 'travel');
       // Collapsing a beveled edge can shift its tangent by a fraction of a mm.
@@ -85,6 +158,7 @@ function checkCar(part, tier) {
 
 const cars = getAllTrainParts().filter(p => ['cab', 'mid'].includes(p.kind));
 for (const tier of ['high', 'balanced', 'low']) {
+  for (const joint of getAllTrainParts().filter(p => p.kind === 'gangway')) checkCar(joint, tier);
   const count = cars.reduce((sum, part) => sum + checkCar(part, tier), 0);
   console.log(tier, cars.length, 'car bodies,', count, 'animated leaves checked');
 }
