@@ -121,6 +121,7 @@ function applyTrainsLocale() {
   setCheckText('chk-cutaway', 'trains_chk_cutaway');
   setCheckText('chk-wireframe', 'trains_chk_wireframe');
   setCheckText('chk-dark', 'trains_chk_dark');
+  setCheckText('chk-door-sound', 'trains_chk_door_sound');
   setMsg('#status', 'trains_status_hint');
   setMsg('#stats-pill', 'trains_status_loading_pill');
   setMsg('#wb-refresh', 'trains_wb_refresh');
@@ -154,11 +155,13 @@ const state = {
   dark: false,
   doorPhase: 0,
   doorBank: 'plus',
+  doorSound: false,
   doorPlaying: false,
   doorCycleState: 'idle',
   runActive: false,
   runPhase: 'idle',
   runPhaseProgress: 0,
+  runSpeedKmh: 0,
   camPreset: 'overview',
   bust: Date.now(),
   hosted: false,
@@ -206,6 +209,7 @@ function stopTrainAnimations({ resetOffset = true } = {}) {
     state.runActive = false;
     state.runPhase = 'idle';
     state.runPhaseProgress = 0;
+    state.runSpeedKmh = 0;
     lastRunBedScale = -1;
     studioAudio.setRunBed(false, { fadeOut: 0.45 });
   }
@@ -344,7 +348,8 @@ function updateDoorPhaseUI() {
   let label;
   if (state.runActive) {
     const runPct = Math.round(state.runPhaseProgress * 100);
-    label = msg(`trains_run_phase_${state.runPhase}`, { pct: runPct }, msg('trains_phase_closed'));
+    const kmh = Math.round(state.runSpeedKmh || 0);
+    label = msg(`trains_run_phase_${state.runPhase}`, { pct: runPct, kmh }, msg('trains_phase_closed'));
   } else if (state.doorPlaying && state.doorCycleState === 'closing-warn') {
     label = msg('trains_phase_closing_warn');
   } else {
@@ -635,7 +640,7 @@ document.getElementById('btn-snapshot').onclick = () => {
 // Door & Station Stop playback bar
 const playBtn = document.getElementById('door-play');
 playBtn.onclick = async () => {
-  await studioAudio.unlock();
+  if (state.doorSound) await studioAudio.unlock();
   if (state.doorPlaying) {
     stopTrainAnimations({ resetOffset: false });
     updateDoorPhaseUI();
@@ -647,7 +652,7 @@ playBtn.onclick = async () => {
   state.doorCycleState = res.state;
   syncTransportButtons();
   updateDoorPhaseUI();
-  emitTrainCues(res.events);
+  if (state.doorSound) emitTrainCues(res.events);
 };
 
 const runBtn = document.getElementById('train-run');
@@ -661,11 +666,17 @@ runBtn.onclick = async () => {
   }
   stopTrainAnimations({ resetOffset: true });
   const halfLen = Math.max(4, (primaryVp.currentBounds.max.x - primaryVp.currentBounds.min.x) * 0.5);
-  const safeTravel = Math.max(60, Math.min(110, STUDIO_TRACK_LENGTH * 0.5 - halfLen - 12));
-  const res = stationRun.start(safeTravel);
+  const maxTravel = Math.max(60, STUDIO_TRACK_LENGTH * 0.5 - halfLen - 12);
+  // 79 m approach over 15 s -> exact 35 km/h entry slowing to 5 km/h then crisp stop;
+  // 96 m depart over 15 s -> constant 0.85 m/s^2 acceleration from 0 to 46 km/h.
+  const res = stationRun.start({
+    approachM: Math.min(79, maxTravel),
+    departM: Math.min(96, maxTravel),
+  });
   state.runActive = true;
   state.runPhase = res.phase;
   state.runPhaseProgress = res.phaseProgress;
+  state.runSpeedKmh = res.speedKmh;
   state.doorPhase = res.doorPhase;
   primaryVp.setTrainOffset(res.trainX);
   lastRunBedScale = res.bedScale;
@@ -676,28 +687,33 @@ runBtn.onclick = async () => {
 };
 
 document.getElementById('door-close').onclick = async () => {
-  await studioAudio.unlock();
+  if (state.doorSound) await studioAudio.unlock();
   const wasOpen = state.doorPhase > 0.05;
   stopTrainAnimations({ resetOffset: false });
   state.doorPhase = 0;
   updateDoorPhaseUI();
-  if (wasOpen) studioAudio.trigger('door-close-movement', { gainScale: 1.0 });
+  if (wasOpen && state.doorSound) studioAudio.trigger('door-close-movement', { gainScale: 1.0 });
 };
 document.getElementById('door-plug').onclick = async () => {
-  await studioAudio.unlock();
+  if (state.doorSound) await studioAudio.unlock();
   stopTrainAnimations({ resetOffset: false });
   state.doorPhase = 0.18;
   updateDoorPhaseUI();
-  studioAudio.trigger('door-open-movement', { gainScale: 0.72, maxDuration: 0.7, fadeOut: 0.2 });
+  if (state.doorSound) studioAudio.trigger('door-open-movement', { gainScale: 0.72, maxDuration: 0.7, fadeOut: 0.2 });
 };
 document.getElementById('door-open').onclick = async () => {
-  await studioAudio.unlock();
+  if (state.doorSound) await studioAudio.unlock();
   const wasClosed = state.doorPhase < 0.95;
   stopTrainAnimations({ resetOffset: false });
   state.doorPhase = 1;
   updateDoorPhaseUI();
-  if (wasClosed) studioAudio.trigger('door-open-movement', { gainScale: 1.0, fadeOut: 0.25 });
+  if (wasClosed && state.doorSound) studioAudio.trigger('door-open-movement', { gainScale: 1.0, fadeOut: 0.25 });
 };
+document.getElementById('chk-door-sound').addEventListener('change', async e => {
+  state.doorSound = Boolean(e.target.checked);
+  if (state.doorSound) await studioAudio.unlock();
+  else if (!state.runActive) studioAudio.stopEffects();
+});
 document.getElementById('door-scrub').addEventListener('input', e => {
   stopTrainAnimations({ resetOffset: false });
   state.doorPhase = parseFloat(e.target.value);
@@ -759,6 +775,7 @@ function frame(ts) {
     state.runActive = res.active;
     state.runPhase = res.phase;
     state.runPhaseProgress = res.phaseProgress;
+    state.runSpeedKmh = res.speedKmh;
     state.doorPhase = res.doorPhase;
     primaryVp.setTrainOffset(res.trainX);
     if (!res.active) {
@@ -776,7 +793,7 @@ function frame(ts) {
     state.doorCycleState = res.state;
     state.doorPhase = res.doorPhase;
     updateDoorPhaseUI();
-    emitTrainCues(res.events);
+    if (state.doorSound) emitTrainCues(res.events);
   }
   primaryVp.tick(dt);
   requestAnimationFrame(frame);

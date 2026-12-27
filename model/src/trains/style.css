@@ -114,7 +114,11 @@ input[type=range]{width:100%;accent-color:#2d6155;cursor:pointer}
 .pb-transport{display:flex;align-items:center;gap:5px}
 .pb-btn{padding:5px 12px;font-size:12px;min-width:84px}
 .pb-icon{padding:5px 8px;font-size:11.5px;background:#fff;border-color:#c9d5ce}
+.pb-toggles{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.door-sound-chip{white-space:nowrap}
 .pb-run.active{background:#1c3d4d;border-color:#173240;color:#fff;font-weight:600}
+.run-standalone{width:100%;padding:8px 12px;font-size:12.5px;font-weight:600;border-radius:6px;background:#e5f2ec;border-color:#7fb09f;color:#1b4d3e}
+.run-standalone:hover:not(.active):not(:disabled){background:#d4eae0}
 .pb-scrub{flex:1;min-width:180px;display:flex;align-items:center;gap:10px}
 .pb-scrub input[type=range]{flex:1;margin:0}
 #door-phase{font-size:11.5px;color:#3d5855;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:118px;text-align:right;font-weight:600}
