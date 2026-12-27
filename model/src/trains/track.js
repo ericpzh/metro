@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { createModelMaterials } from '../../../game/src/render/models/PieceBuilder.ts';
+import { TactileModel } from '../../../game/src/render/models/pieces/TactileModel.ts';
+import { BenchModel } from '../../../game/src/render/models/pieces/BenchModel.ts';
+import { BinModel } from '../../../game/src/render/models/pieces/BinModel.ts';
+import { RailSignalModel, setRailSignal } from '../../../game/src/render/models/pieces/RailSignalModel.ts';
 
 /**
  * High-detail standard-gauge (1,435 mm) ballasted railway track & platform
@@ -354,7 +359,73 @@ function createFasteningClipGeometry() {
   return new THREE.TubeGeometry(curve, 14, 0.0075, 6, false);
 }
 
-/** Build the complete high-detail studio track, ballast, formation, subgrade, and platform guide. */
+/** Generate a clean 1 m × 1 m architectural granite/terrazzo tile texture for the platform deck. */
+function createPlatformTileTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#dadcd7';
+  g.fillRect(0, 0, size, size);
+  const rand = mulberry32(0x41a2b3c4);
+  for (let i = 0; i < 1800; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 0.8 + rand() * 1.8;
+    g.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(90,96,94,0.12)';
+    g.fillRect(x, y, r, r);
+  }
+  // Crisp 1 m × 1 m tile grout lines (2×2 sub-tiles per repeat)
+  g.strokeStyle = 'rgba(110,118,115,0.34)';
+  g.lineWidth = 2;
+  g.strokeRect(1, 1, size - 2, size - 2);
+  g.beginPath();
+  g.moveTo(size / 2, 0); g.lineTo(size / 2, size);
+  g.moveTo(0, size / 2); g.lineTo(size, size / 2);
+  g.stroke();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Build a single shared in-game PieceBuilder context (reused across platform props). */
+let sharedGameCtx = null;
+function getGameBuildCtx() {
+  if (sharedGameCtx) return sharedGameCtx;
+  const mats = createModelMaterials();
+  sharedGameCtx = {
+    mats,
+    preview: false,
+    detail: 'high',
+    data: { name: 'Train studio', modules: [], cells: [], lines: [] },
+    trackCells: new Set(),
+    finish: () => mats.concrete,
+    owned: [],
+  };
+  return sharedGameCtx;
+}
+
+/** Wrap a Z-up in-game PieceBuilder object into studio Y-up coordinates. */
+function placeGamePiece(Builder, type, cfg, [x, y, z], rotY = 0) {
+  const ctx = getGameBuildCtx();
+  const mod = { id: `studio-${type}`, type, x: 0, y: 0, z: -1, rot: 0, w: 1, h: 1, cfg };
+  const obj = new Builder(ctx).build(mod);
+  obj.position.set(0, 0, 0);
+  obj.rotation.set(0, 0, 0);
+  const axes = new THREE.Group();
+  axes.rotation.x = -Math.PI / 2;
+  axes.add(obj);
+  const placed = new THREE.Group();
+  placed.add(axes);
+  placed.position.set(x, y, z);
+  placed.rotation.y = rotY;
+  return { placed, obj };
+}
+
+/** Build the complete high-detail studio track, ballast, formation, subgrade, and in-game platform guide. */
 export function createTrackAndPlatformGuides() {
   const group = new THREE.Group();
   group.name = 'StudioTrackPlatformGuides';
@@ -539,36 +610,104 @@ export function createTrackAndPlatformGuides() {
   }
 
   // --- 7. Platform Edge Guide (along glTF -Z = Blender +Y platform door bank) ---
+  // Uses zero-overlap slab/wall seams + real in-game TactileModel, BenchModel, BinModel & RailSignalModel!
   const platGroup = new THREE.Group();
   platGroup.name = 'PlatformEdgeGuide';
 
-  const copingMat = new THREE.MeshStandardMaterial({ color: 0xdfe3de, roughness: 0.78, metalness: 0.0 });
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0xd3d9d3, roughness: 0.86, metalness: 0.0 });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x9aa29f, roughness: 0.90, metalness: 0.0 });
-  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xe6b800, roughness: 0.62, metalness: 0.0 });
+  const copingDepth = 0.50;
+  const deckDepth = 3.10;
+  const edgeGap = 0.05;
+  const slabThick = 0.08;
+  const slabBotY = CABIN_FLOOR_Y - slabThick; // 0.54 m
+  const copingFrontZ = -edgeGap;
+  const copingBackZ = -(edgeGap + copingDepth); // -0.55 m
+  const deckBackZ = copingBackZ - deckDepth;    // -3.65 m
 
-  // Cantilevered coping slab (80 mm thick)
-  const coping = new THREE.Mesh(new THREE.BoxGeometry(trackLen, 0.08, 0.52), copingMat);
-  coping.position.set(0, CABIN_FLOOR_Y - 0.04, -(0.26 + 0.05));
+  const tileTex = createPlatformTileTexture();
+  tileTex.repeat.set(trackLen / 2, deckDepth / 2);
+
+  const copingMat = new THREE.MeshStandardMaterial({ color: 0xe3e6e1, roughness: 0.72, metalness: 0.02 });
+  const deckMat = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.78, metalness: 0.02 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x9aa29f, roughness: 0.90, metalness: 0.0 });
+
+  // Cantilevered granite coping slab (0.08 m thick, strictly z = -0.05 .. -0.55)
+  const coping = new THREE.Mesh(new THREE.BoxGeometry(trackLen, slabThick, copingDepth), copingMat);
+  coping.position.set(0, slabBotY + slabThick / 2, (copingFrontZ + copingBackZ) / 2);
   platGroup.add(coping);
 
-  // Main platform deck behind coping
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(trackLen, 0.14, 2.85), deckMat);
-  deck.position.set(0, CABIN_FLOOR_Y - 0.07, -(0.52 + 1.425 + 0.05));
+  // Main tiled platform deck (same 0.08 m thick, strictly behind coping z = -0.55 .. -3.65 — zero overlap!)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(trackLen, slabThick, deckDepth), deckMat);
+  deck.position.set(0, slabBotY + slabThick / 2, (copingBackZ + deckBackZ) / 2);
   platGroup.add(deck);
 
-  // Recessed under-platform wall down to formation level
-  const wallH = (CABIN_FLOOR_Y - 0.08) - FORMATION_TOP_Y;
-  const underWall = new THREE.Mesh(new THREE.BoxGeometry(trackLen, wallH, 3.05), wallMat);
-  underWall.position.set(0, FORMATION_TOP_Y + wallH / 2, -(0.32 + 1.525 + 0.05));
+  // Recessed under-platform concrete wall (strictly below slabBotY down to FORMATION_TOP_Y — zero Z-fighting!)
+  const wallFrontZ = -(edgeGap + 0.24);
+  const wallDepth = Math.abs(deckBackZ - wallFrontZ);
+  const wallH = slabBotY - FORMATION_TOP_Y;
+  const underWall = new THREE.Mesh(new THREE.BoxGeometry(trackLen, wallH, wallDepth), wallMat);
+  underWall.position.set(0, FORMATION_TOP_Y + wallH / 2, (wallFrontZ + deckBackZ) / 2);
   platGroup.add(underWall);
 
-  // Safety yellow tactile strip
-  const tactile = new THREE.Mesh(new THREE.BoxGeometry(trackLen, 0.012, 0.30), yellowMat);
-  tactile.position.set(0, CABIN_FLOOR_Y + 0.006, -0.45);
-  platGroup.add(tactile);
+  // Real in-game yellow tactile paving strip (TactileModel, instanced across full platform length)
+  const gameCtx = getGameBuildCtx();
+  const tactileProto = new TactileModel(gameCtx).build({
+    id: 'studio-tactile',
+    type: 'tactile',
+    x: 0,
+    y: 0,
+    z: -1,
+    rot: 0,
+    w: 1,
+    h: 1,
+    cfg: { variant: 'guide', colour: 'yellow' },
+  });
+  tactileProto.position.set(0, 0, 0);
+  tactileProto.rotation.set(0, 0, 0);
+  tactileProto.updateMatrixWorld(true);
+  const tileCount = Math.floor(trackLen);
+  const tactileStartX = -((tileCount - 1) / 2);
+  const tactileZ = copingBackZ - 0.14; // cleanly on the safety edge behind coping
+  const rotToYUp = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
+  const instMat = new THREE.Matrix4();
+  const tileXform = new THREE.Matrix4();
+  tactileProto.traverse(child => {
+    if (!child.isMesh) return;
+    const im = new THREE.InstancedMesh(child.geometry, child.material, tileCount);
+    const localM = new THREE.Matrix4().multiplyMatrices(rotToYUp, child.matrixWorld);
+    for (let i = 0; i < tileCount; i++) {
+      tileXform.makeTranslation(tactileStartX + i, CABIN_FLOOR_Y + 0.001, tactileZ);
+      instMat.multiplyMatrices(tileXform, localM);
+      im.setMatrixAt(i, instMat);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    platGroup.add(im);
+  });
+
+  // Real in-game 2 m perforated station benches (BenchModel) facing the train
+  for (const bx of [-18, -6, 6, 18]) {
+    const { placed } = placeGamePiece(BenchModel, 'bench', { variant: 'perforated-2' }, [bx, CABIN_FLOOR_Y, -2.55], 0);
+    platGroup.add(placed);
+  }
+
+  // Real in-game stainless dual-stream litter bins (BinModel) beside the benches
+  for (const bx of [-12, 0, 12]) {
+    const { placed } = placeGamePiece(BinModel, 'bin', {}, [bx, CABIN_FLOOR_Y, -2.65], 0);
+    platGroup.add(placed);
+  }
 
   group.add(platGroup);
   group.userData.platformGroup = platGroup;
+
+  // Real in-game trackside aspect rail signal (RailSignalModel) on the offside ballast shoulder
+  const { placed: sigPlaced, obj: sigObj } = placeGamePiece(
+    RailSignalModel,
+    'rail-signal',
+    {},
+    [13.8, BALLAST_TOP_Y - 0.04, 1.52],
+    Math.PI / 2,
+  );
+  setRailSignal(sigObj, true, gameCtx.mats);
+  group.add(sigPlaced);
+
   return group;
 }
