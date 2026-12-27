@@ -177,7 +177,10 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
     closed, `StepDoor` flush in `CloseDoors`, and keeping unboarded overflow in `door.Queue`
     for the next train), door load commitments, cabin alighting/boarding (alighters spawn
     inside the train cabin and walk out through the aligned train door and PSD; boarders walk
-    into the cabin, rendered in `PassengerCrowdView`), multi-leg errand queuing/dwell,
+    into the cabin, rendered in `PassengerCrowdView`), synchronized train stop choreography
+    (`StationSimulationSession.cs` `15 / 1 / 3 / 19 / 3 / 2 / 15 = 58 s`, `StationServiceDoors.cs`
+    `DoorTravelSeconds = 3`, `StationTrainPose.ApproachRemaining` constant-deceleration braking +
+    constant-acceleration departure mirrored in `TrainConsistViews.cs`), multi-leg errand queuing/dwell,
     and deterministic walking profiles (`StationPassengerWalking`, mirrored in
     `PassengerCrowdView`). Verified by `StationSimParityTests`,
     `StationErrandsAndWalkingTests`, and `StationTrainAndRailParityTests`.

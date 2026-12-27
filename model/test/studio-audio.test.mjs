@@ -94,22 +94,25 @@ test('Train door cycle transitions cleanly through open -> dwell -> warning -> c
   assert.equal(ctrl.active, false);
 });
 
-test('Train station stop runs all 8 synced phases including berth & depart holds and returns train cleanly to origin', () => {
+test('Train station stop runs all 8 synced phases (alarm starts before close and stays ON through close) and returns train cleanly to origin', () => {
   const run = createStationRunController();
   const seenPhases = [];
   const seenCues = [];
   let departHoldSteps = 0;
 
-  const first = run.start(110);
+  const first = run.start({ approachM: 146, departM: 125 });
   assert.equal(first.active, true);
   assert.equal(first.phase, 'arriving');
-  assert.equal(first.trainX, -110);
+  assert.equal(first.trainX, -146);
+  assert.ok(first.speedKmh >= 63 && first.speedKmh <= 66, `expected ~64.7 km/h Zoo entry speed, got ${first.speedKmh}`);
   assert.ok(first.bedScale > 0 && first.bedScale < 1.0, 'arriving keeps base bed moderate underneath motor room tone');
   seenPhases.push(first.phase);
   seenCues.push(...first.events.map(e => e.id));
 
   let last = first;
   let minDryBed = Infinity;
+  let prevDepartSpeed = -1;
+  let departMaxSpeed = 0;
   for (let i = 0; i < 600 && last.active; i++) {
     last = run.step(0.1);
     if (seenPhases[seenPhases.length - 1] !== last.phase) seenPhases.push(last.phase);
@@ -122,9 +125,15 @@ test('Train station stop runs all 8 synced phases including berth & depart holds
       assert.equal(last.trainX, 0);
       assert.ok(!seenCues.includes('train-speed-up'), 'train-speed-up must wait until depart-hold completes');
     }
+    if (last.phase === 'departing') {
+      assert.ok(last.speedKmh >= prevDepartSpeed - 1e-6, 'departing speed must increase monotonically under constant acceleration');
+      prevDepartSpeed = last.speedKmh;
+      departMaxSpeed = Math.max(departMaxSpeed, last.speedKmh);
+    }
     seenCues.push(...last.events.map(e => e.id));
   }
 
+  assert.ok(departMaxSpeed >= 58 && departMaxSpeed <= 61, `expected ~60 km/h exit speed under constant acceleration, got ${departMaxSpeed}`);
   assert.ok(minDryBed >= 1.4, `dry/gap phases must keep a steady boosted base bed without dipping (saw ${minDryBed})`);
   assert.ok(departHoldSteps >= 19, `Expected ~2s depart-hold wait, saw ${departHoldSteps} x 0.1s steps`);
   assert.equal(last.active, false);

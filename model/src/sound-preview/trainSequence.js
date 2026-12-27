@@ -1,8 +1,8 @@
-import { createStationRunController, STATION_RUN_PHASES } from '../trains/sound-events.js';
+import { createStationRunController, STATION_RUN_PHASES, trainApproachRemaining } from '../trains/sound-events.js';
 
 export const TRAIN_RUN_TRAVEL_M = 105;
 export const TRAIN_RUN_DURATION_S = STATION_RUN_PHASES.reduce((sum, p) => sum + p.duration, 0);
-export const TRAIN_GAP_DURATION_S = 16.3;
+export const TRAIN_GAP_DURATION_S = 17.2;
 export const TRAIN_CYCLE_DURATION_S = TRAIN_RUN_DURATION_S + TRAIN_GAP_DURATION_S;
 
 export const TRAIN_CUE_FILES = Object.freeze({
@@ -51,8 +51,7 @@ export function trainRunState(seconds, moving = true, travelM = TRAIN_RUN_TRAVEL
       let doorPhase = 0;
       let gain = 1;
       if (phase.id === 'arriving') {
-        const q = 1 - p;
-        x = -travelM * q * q;
+        x = -travelM * trainApproachRemaining(p);
         gain = Math.min(1, rem / 1.0);
       } else if (phase.id === 'opening') {
         doorPhase = p;
@@ -178,7 +177,11 @@ export function createTrainSequenceAudio(engine, { getTuning, getPolicy, travelM
     stopCue(cue.id);
     const source = engine.context.createBufferSource();
     source.buffer = buffer;
-    source.loop = false;
+    source.loop = Boolean(cue.loop);
+    if (source.loop && cue.loopEnd > cue.loopStart) {
+      source.loopStart = cue.loopStart;
+      source.loopEnd = cue.loopEnd;
+    }
 
     const tuning = getTuning?.(cue.id) || { gain: 1, pitchSt: 0, hpHz: 20, lpHz: 16000, softDb: 0 };
     const gainScale = Number.isFinite(cue.gainScale) ? cue.gainScale : 1;
@@ -206,8 +209,12 @@ export function createTrainSequenceAudio(engine, { getTuning, getPolicy, travelM
     }
 
     const duration = Number.isFinite(buffer?.duration) ? buffer.duration : 0;
-    const startOffset = Math.max(0, (Number(cue.offset) || 0) + extraOffset);
-    if (duration > 0 && startOffset >= duration - 0.04) {
+    const rawOffset = Math.max(0, (Number(cue.offset) || 0) + extraOffset);
+    let startOffset = rawOffset;
+    if (source.loop && cue.loopEnd > cue.loopStart && rawOffset >= cue.loopEnd) {
+      const span = cue.loopEnd - cue.loopStart;
+      startOffset = cue.loopStart + ((rawOffset - cue.loopStart) % span);
+    } else if (!source.loop && duration > 0 && rawOffset >= duration - 0.04) {
       source.disconnect();
       hp?.disconnect();
       lp?.disconnect();

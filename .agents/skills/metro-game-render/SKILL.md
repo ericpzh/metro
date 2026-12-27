@@ -277,9 +277,14 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   physical triangle clipping at 5 m planes and a separate front-wall bucket; translates
   tray `Group`s only; renders dashed guide lines; teleports cross-floor passengers by
   tray identity; never edits station state or worker data.
-* **Spatial audio frames** (`audioScene.ts`): Pure Z-up distance/pan projection emitted
-  from `SceneRenderer` at ≤ 10 Hz (1×) or ~30 Hz (accelerated) using ≤ 256 passenger
-  samples, ≤ 64 rendered vehicles, and active live trains (parked consists stay silent).
+* **Spatial audio frames** (`audioScene.ts`, `trainAudioPoints.ts`): Pure Z-up
+  architectural acoustics emitted from `SceneRenderer` at ≤ 10 Hz (1×) or ~30 Hz
+  (accelerated), silencing immediately on sim pause (`playing: false`). Models 1 m
+  voxel DDA concrete occlusion (`>= 0.5 m` blocks sound, including concrete track beds
+  and underground tunnel shells), `5 m` stair/escalator diffraction portals, tight
+  Walk Mode vs Editor distance profiles, exact physical train emitters (pantograph/motor
+  cars, every open door leaf, distributed PA speakers), and RMS multi-emitter mixing
+  using ≤ 256 passenger samples, ≤ 64 rendered vehicles, and active live trains.
 
 ## Verification Commands
 

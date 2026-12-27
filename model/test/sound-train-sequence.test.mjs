@@ -12,7 +12,7 @@ import { STATION_RUN_PHASES } from '../src/trains/sound-events.js';
 
 test('trainRunState matches the full trains.html station-stop sequence and loops with a silent gap', () => {
   assert.equal(TRAIN_CYCLE_DURATION_S, 64);
-  assert.ok(Math.abs(TRAIN_RUN_DURATION_S - 47.7) < 1e-6);
+  assert.ok(Math.abs(TRAIN_RUN_DURATION_S - 46.8) < 1e-6);
 
   const held = trainRunState(32, false);
   assert.equal(held.phase, 'Held at platform');
@@ -35,16 +35,16 @@ test('trainRunState matches the full trains.html station-stop sequence and loops
     t += phase.duration;
   }
 
-  // Doors open through boarding & closing-warn, closed at berth/depart holds
+  // Doors open through boarding & closing-warn (25..26.8s), close while alarm stays ON (26.8..29.8s), closed at holds
   assert.equal(trainRunState(15.5, true).doorPhase, 0);
   assert.ok(trainRunState(17.5, true).doorPhase > 0.4 && trainRunState(17.5, true).doorPhase < 0.6);
   assert.equal(trainRunState(20.0, true).doorPhase, 1);
-  assert.equal(trainRunState(26.0, true).doorPhase, 1);
-  assert.ok(trainRunState(29.2, true).doorPhase > 0.4 && trainRunState(29.2, true).doorPhase < 0.6);
-  assert.equal(trainRunState(31.5, true).doorPhase, 0);
+  assert.equal(trainRunState(25.8, true).doorPhase, 1);
+  assert.ok(trainRunState(28.3, true).doorPhase > 0.4 && trainRunState(28.3, true).doorPhase < 0.6);
+  assert.equal(trainRunState(30.8, true).doorPhase, 0);
 
-  // Departure accelerates quadratically out to +travelM
-  const midDep = trainRunState(40.2, true); // 7.5s into 15s departing -> p = 0.5
+  // Departure accelerates quadratically out to +travelM (departing is 31.8..46.8s -> midpoint 39.3s)
+  const midDep = trainRunState(39.3, true); // 7.5s into 15s departing -> p = 0.5
   assert.equal(midDep.phase, 'departing');
   assert.ok(Math.abs(midDep.x - TRAIN_RUN_TRAVEL_M * 0.25) < 1e-6);
 

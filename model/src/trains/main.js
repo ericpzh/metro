@@ -21,26 +21,34 @@ function formatRunTime(sec) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-function resolveRunCueAt(timeS) {
+function resolveRunCuesAt(timeS) {
   const t = Math.max(0, Math.min(RUN_TOTAL_DURATION_S, timeS));
+  const out = [];
   for (const p of RUN_PHASE_STARTS) {
-    if (t < p.end) {
-      const local = t - p.start;
-      if (p.cue) {
-        return {
+    const local = t - p.start;
+    if (local < 0) break;
+    if (p.cue) {
+      const span = p.cue.maxDuration > 0 ? p.cue.maxDuration : p.duration;
+      if (local < span - 0.04) {
+        let offset = (p.cue.offset ?? 0) + local;
+        if (p.cue.loop && p.cue.loopEnd > p.cue.loopStart && offset >= p.cue.loopEnd) {
+          offset = p.cue.loopStart + ((offset - p.cue.loopStart) % (p.cue.loopEnd - p.cue.loopStart));
+        }
+        out.push({
           ...p.cue,
-          offset: (p.cue.offset ?? 0) + local,
+          offset,
           maxDuration: p.cue.maxDuration > 0 ? Math.max(0.08, p.cue.maxDuration - local) : 0,
-        };
+        });
       }
-      if (p.delayedCue && local >= p.delayedCue.at) {
-        const dLocal = local - p.delayedCue.at;
-        return dLocal < 1.2 ? { ...p.delayedCue.cue, offset: (p.delayedCue.cue.offset ?? 0) + dLocal } : null;
+    }
+    if (p.delayedCue && local >= p.delayedCue.at && t < p.end) {
+      const dLocal = local - p.delayedCue.at;
+      if (dLocal < 1.2) {
+        out.push({ ...p.delayedCue.cue, offset: (p.delayedCue.cue.offset ?? 0) + dLocal });
       }
-      return null;
     }
   }
-  return null;
+  return out;
 }
 
 function localizeClipName(name) {
@@ -237,6 +245,9 @@ function emitTrainCues(events) {
       gainScale: ev.gainScale ?? 1,
       offset: ev.offset ?? 0,
       maxDuration: ev.maxDuration ?? 0,
+      loop: Boolean(ev.loop),
+      loopStart: ev.loopStart ?? 0,
+      loopEnd: ev.loopEnd ?? 0,
       fadeIn: ev.fadeIn ?? 0,
       fadeOut: ev.fadeOut ?? 0.25,
     });
@@ -268,12 +279,13 @@ function stopTrainAnimations({ resetOffset = true } = {}) {
 
 function getRunTravel() {
   const halfLen = Math.max(4, (primaryVp.currentBounds.max.x - primaryVp.currentBounds.min.x) * 0.5);
-  const maxTravel = Math.max(60, STUDIO_TRACK_LENGTH * 0.5 - halfLen - 12);
-  // 79 m approach over 15 s -> exact 35 km/h entry slowing to 5 km/h then crisp stop;
-  // 96 m depart over 15 s -> constant 0.85 m/s^2 acceleration from 0 to 46 km/h.
+  const maxTravel = Math.max(80, STUDIO_TRACK_LENGTH * 0.5 - halfLen - 12);
+  // Match Zoo demo station kinematics:
+  //   - 146 m approach over 15 s -> 64.7 km/h entry, 1.09 m/s^2 service braking to low creep then crisp stop
+  //   - 125 m depart over 15 s -> 1.11 m/s^2 constant acceleration reaching 60.0 km/h exit speed
   return {
-    approachM: Math.min(79, maxTravel),
-    departM: Math.min(96, maxTravel),
+    approachM: Math.min(146, maxTravel),
+    departM: Math.min(125, maxTravel),
   };
 }
 
@@ -348,8 +360,8 @@ function seekRunTo(targetTimeS, { keepPlaying = false } = {}) {
     state.runPaused = false;
     lastRunBedScale = res.bedScale;
     studioAudio.setRunBed(true, { scale: res.bedScale, fadeIn: 0.25 });
-    const cue = resolveRunCueAt(clamped);
-    if (cue) emitTrainCues([cue]);
+    const cues = resolveRunCuesAt(clamped);
+    if (cues.length > 0) emitTrainCues(cues);
   } else {
     state.runActive = false;
     state.runPaused = true;

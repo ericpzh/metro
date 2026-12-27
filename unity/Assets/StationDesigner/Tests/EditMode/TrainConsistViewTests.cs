@@ -254,16 +254,17 @@ namespace Metro.EditModeTests {
                 "approach starts beyond the entrance end: half a consist plus the connected rail");
             Assert.AreEqual(-(view.Berth.HalfLength + view.Berth.ApproachRun), view.OffsetMetres, .01f);
             zooRenderer.Apply(Frame(true,
-                Train("5|track-1", TrainPhase.Approach, 3, 0),
+                Train("5|track-1", TrainPhase.Approach, 7.5, 0),
                 Train("5|track-5", TrainPhase.None, 0, 0)));
-            Assert.AreEqual(.5f, TrainConsistGeometry.ApproachProgress(3), 1e-4f);
+            Assert.AreEqual(.5f, TrainConsistGeometry.ApproachProgress(7.5), 1e-4f);
             var midpoint = view.DocumentPosition;
             Assert.Greater(midpoint.x, start.x, "the consist moved toward the platform");
             Assert.Less(midpoint.x, berth.x, "and has not reached it yet");
-            Assert.AreEqual(berth.x - (view.Berth.HalfLength + view.Berth.ApproachRun) * .25f, midpoint.x, .05f);
+            float expectedRem = (float)StationTrainPose.ApproachRemaining(0.5);
+            Assert.AreEqual(berth.x - (view.Berth.HalfLength + view.Berth.ApproachRun) * expectedRem, midpoint.x, .05f);
             // The phase's last drawn frame lands exactly on the mark.
             zooRenderer.Apply(Frame(true,
-                Train("5|track-1", TrainPhase.Approach, 5, 0),
+                Train("5|track-1", TrainPhase.Approach, StationSimConstants.TrainApproachSeconds - 1, 0),
                 Train("5|track-5", TrainPhase.None, 0, 0)));
             Assert.AreEqual(berth.x, view.DocumentPosition.x, 1e-3f, "approach ends at the berth");
             foreach (var phase in new[] { TrainPhase.Berth, TrainPhase.Opening, TrainPhase.Dwell, TrainPhase.Closing, TrainPhase.Hold }) {
@@ -311,7 +312,7 @@ namespace Metro.EditModeTests {
             var view = Consist("5|track-1");
             var berth = view.Berth.DocumentPosition;
             zooRenderer.Apply(Frame(true,
-                Train("5|track-1", TrainPhase.Depart, 5, 0),
+                Train("5|track-1", TrainPhase.Depart, StationSimConstants.TrainDepartSeconds - 1, 0),
                 Train("5|track-5", TrainPhase.None, 0, 0)));
             float expected = (view.Berth.HalfLength + view.Berth.DepartRun) * view.Berth.DirectionSign;
             Assert.AreEqual(expected, view.OffsetMetres, .05f,

@@ -33,7 +33,7 @@ namespace Metro.Sim {
         /// <summary>`PLATFORM_BOARD_APPROACH`: how near the door head a boarder must stand, metres.</summary>
         public const double BoardApproach = 1.5;
         /// <summary>`DOOR_TRAVEL_S` / `TRAIN_DOOR_TRAVEL`: sim seconds for a full leaf crossing.</summary>
-        public const double DoorTravelSeconds = 2;
+        public const double DoorTravelSeconds = 3;
         /// <summary>`DOOR_END_INSET`: metres of car the ends keep clear of a passenger door.</summary>
         public const double DoorEndInset = 2.8;
         /// <summary>`CAB_END_EXTENSION`: extra cab-end length (unscaled metres) added at each outer end of A/B/C/L consists so the single crew door aligns outside the PSD.</summary>

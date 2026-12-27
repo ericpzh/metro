@@ -41,6 +41,7 @@ import {
   TRAIN_DEPART_S,
   TRAIN_DOOR_TRAVEL,
   TRAIN_DWELL,
+  trainApproachRemaining,
   WALK_SPEED,
   ZONE_LINES_BLOCK,
   clamp,
@@ -1762,7 +1763,7 @@ export class World {
       // over the platform — and its last drawn frame lands on the mark, so it is
       // standing still by the tick the berth (and its seating wave) begins.
       const q = approachProgress(train.t)
-      offset = -(1 - q) * (1 - q) * (half + a.approachRun) * a.dirSign
+      offset = -trainApproachRemaining(q) * (half + a.approachRun) * a.dirSign
     } else if (train.state === 'depart') {
       // Ease in: pull away gently, then run up to speed, only leaving the world
       // once the whole consist has cleared the connected rail.

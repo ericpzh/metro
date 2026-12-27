@@ -71,9 +71,15 @@ encoding (`World.trainRenderState`) and renderer decoding.
   `(line, track)` key, boarding only at PSD door servers derived from that track
   (`doorsByTrack` via `platform-edge.cfg.from`). `connectedRun` extends approach/departure
   travel end-to-end across collinear attached tunnels and bridges.
-- **Stop choreography (`sim/constants.ts`)** — Fixed phase durations:
-  `approach (6 s) → berth (2 s) → opening (2 s) → dwell (30 s) → closing (2 s) → hold (5 s) →
-  depart (6 s)`.
+- **Stop choreography (`sim/constants.ts`, `World.ts`)** — Fixed phase durations (`58 s` total):
+  `approach (15 s) → berth (1 s) → opening (3 s) → dwell (19 s) → closing (3 s) → hold (2 s) →
+  depart (15 s)`.
+  - `trainApproachRemaining(q)` (`TRAIN_APPROACH_CLAMP_Q = 0.94`, `TRAIN_APPROACH_CREEP_RATIO = 5 / 35`)
+    applies constant service deceleration down to `~14.3%` creep over `94%` of approach followed by
+    a firm friction holding-brake stop in the final `6%`; departure accelerates at constant
+    acceleration (`x = D · p²`). Mirrored in Unity `StationSimulationSession.cs`,
+    `StationServiceDoors.cs` (`DoorTravelSeconds = 3`), `StationTrainPose.ApproachRemaining`, and
+    `TrainConsistViews.cs`.
   - At `approach → berth`, `loadAlighting` seats the alighting cohort inside cabin doorway
     queues (`cabinSlot`, up to `CABIN_MAX_ROWS = 12` rows × 2 abreast per door; excess stays on
     `train.alightLeft` and refills as front rows step out) and increments

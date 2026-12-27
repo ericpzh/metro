@@ -449,14 +449,34 @@ namespace Metro.Sim {
             return steps > 1 ? Math.Pow(steps / (steps - 1), 2) : 1.0;
         }
 
+        /// <summary>`TRAIN_APPROACH_CLAMP_Q`: fraction of braking spent in constant service deceleration before holding brake clamps.</summary>
+        public const double ApproachClampQ = 0.94;
+        /// <summary>`TRAIN_APPROACH_CREEP_RATIO`: ratio of pre-stop creep (~5 km/h) to entry speed (~35 km/h).</summary>
+        public const double ApproachCreepRatio = 5.0 / 35.0;
+        const double ApproachTotalArea = (ApproachClampQ + ApproachCreepRatio) * 0.5;
+
+        /// <summary>`trainApproachRemaining(q)`: constant service deceleration to creep, then firm holding brake to 0.</summary>
+        public static double ApproachRemaining(double q) {
+            double u = Clamp01(q);
+            double s;
+            if (u <= ApproachClampQ) {
+                s = u - ((1.0 - ApproachCreepRatio) / (2.0 * ApproachClampQ)) * u * u;
+            } else {
+                double sClamp = ((1.0 + ApproachCreepRatio) * 0.5) * ApproachClampQ;
+                double tail = 1.0 - ApproachClampQ;
+                double rem = 1.0 - u;
+                s = sClamp + (ApproachCreepRatio / (2.0 * tail)) * (tail * tail - rem * rem);
+            }
+            return Clamp01(1.0 - s / ApproachTotalArea);
+        }
+
         /// <summary>The signed metres from the berth along the track facing (`World.trainAt`).</summary>
         public static double OffsetMetres(TrainPhase phase, double phaseSeconds, StationTrainBerth berth) {
             if (berth == null) return 0;
             switch (phase) {
                 case TrainPhase.Approach: {
                     double q = ApproachProgress(phaseSeconds);
-                    double remainder = 1 - q;
-                    return -remainder * remainder * (berth.HalfLength + berth.ApproachRun) * berth.DirectionSign;
+                    return -ApproachRemaining(q) * (berth.HalfLength + berth.ApproachRun) * berth.DirectionSign;
                 }
                 case TrainPhase.Depart: {
                     double p = Math.Min(1, phaseSeconds / StationSimConstants.TrainDepartSeconds);

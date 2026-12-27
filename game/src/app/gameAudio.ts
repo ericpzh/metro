@@ -10,6 +10,10 @@ export interface StemTuning {
   readonly lpHz: number
   readonly softDb: number
   readonly maxDuration?: number
+  readonly loop?: boolean
+  readonly loopStart?: number
+  readonly loopEnd?: number
+  readonly startOffset?: number
 }
 
 export const AMBIENT_FILES: Record<AmbientKind, { readonly file: string; readonly tuning?: StemTuning; readonly startOffset?: number }> = {
@@ -43,7 +47,18 @@ export const STATION_EVENT_SPECS: Record<
   },
   'door-warning': {
     file: 'station/door-closing-warning.mp3',
-    tuning: { gain: 0.58, hpHz: 350, lpHz: 10000, softDb: -18 },
+    // Starts 1.8 s before doors begin closing and stays ON continuously across the full 3.0 s close (4.8 s total).
+    tuning: {
+      gain: 0.58,
+      hpHz: 350,
+      lpHz: 10000,
+      softDb: -18,
+      loop: true,
+      loopStart: 0.60,
+      loopEnd: 2.60,
+      startOffset: 0.45,
+      maxDuration: 4.80,
+    },
     cooldownMs: 1200,
   },
   'door-close': {
@@ -217,8 +232,13 @@ export class GameAudio {
     const gain = context.createGain()
     const pan = context.createStereoPanner()
     source.buffer = buffer
-    source.loop = loop
-    gain.gain.value = opts?.gain ?? (loop ? 0 : 0.8)
+    const useLoop = Boolean(loop || opts?.tuning?.loop)
+    source.loop = useLoop
+    if (useLoop && opts?.tuning?.loopEnd && opts.tuning.loopEnd > (opts.tuning.loopStart ?? 0)) {
+      source.loopStart = opts.tuning.loopStart ?? 0
+      source.loopEnd = opts.tuning.loopEnd
+    }
+    gain.gain.value = opts?.gain ?? (useLoop ? 0 : 0.8)
     pan.pan.value = opts?.pan ?? 0
     const chain = createTuningChain(context, bus, opts?.tuning)
     source.connect(gain).connect(pan).connect(chain.input)
@@ -231,12 +251,14 @@ export class GameAudio {
       pan.disconnect()
       chain.dispose()
     }
-    source.start()
+    const startOffset = opts?.tuning?.startOffset ?? 0
+    if (startOffset > 0 && buffer.duration > startOffset + 0.04) source.start(0, startOffset)
+    else source.start()
     const maxDur = opts?.tuning?.maxDuration ?? 0
-    if (!loop && maxDur > 0) {
+    if (maxDur > 0) {
       const now = context.currentTime ?? 0
       const stopAt = now + maxDur
-      const fadeAt = Math.max(now, stopAt - Math.min(0.22, maxDur * 0.35))
+      const fadeAt = Math.max(now, stopAt - Math.min(0.16, maxDur * 0.35))
       if (typeof gain.gain.setValueAtTime === 'function' && typeof gain.gain.linearRampToValueAtTime === 'function') {
         gain.gain.setValueAtTime(gain.gain.value, fadeAt)
         gain.gain.linearRampToValueAtTime(0.0001, stopAt)

@@ -72,7 +72,8 @@ interface TrainEntry {
 const DOOR_TRAVEL_S = TRAIN_DOOR_TRAVEL
 /** Door close slam in `door-close-movement.mp3` lands ~0.58 s after onset; fire at `doorT <= 0.20` (`~0.60 s` before 0). */
 const DOOR_CLOSE_SLAM_LEAD_S = 0.60
-const DOOR_WARNING_DURATION_S = 2.70
+/** Closing alarm starts 1.8 s before doors begin closing and stays ON continuously across the 3.0 s closing stroke (4.8 s total). */
+const DOOR_WARN_PRE_CLOSE_S = 1.80
 
 /**
  * Keep eight dormant configurations for later services. The least recently seen
@@ -692,16 +693,23 @@ export class TrainSystem extends SceneSystem {
             entry.broadcastEmitted = true
             this.pushTrainEvent('broadcast', entry)
           }
-          const warnAt = Math.max(TRAIN_DOOR_TRAVEL + 1, TRAIN_DOOR_TRAVEL + TRAIN_DWELL - DOOR_WARNING_DURATION_S)
+          const warnAt = Math.max(TRAIN_DOOR_TRAVEL + 1, TRAIN_DOOR_TRAVEL + TRAIN_DWELL - DOOR_WARN_PRE_CLOSE_S)
           if (!entry.warningEmitted && entry.doorOpenSimS >= warnAt) {
             entry.warningEmitted = true
             this.pushTrainEvent('door-warning', entry)
           }
-        } else if (!entry.closeSlamEmitted && prevMaxDoor > curMaxDoor) {
-          const slamThresh = Math.min(0.95, DOOR_CLOSE_SLAM_LEAD_S / DOOR_TRAVEL_S)
-          if (curMaxDoor <= slamThresh) {
-            entry.closeSlamEmitted = true
-            this.pushTrainEvent('door-close', entry)
+        } else if (prevMaxDoor > curMaxDoor) {
+          // Fallback if a train joined mid-dwell: ensure alarm still plays while closing.
+          if (!entry.warningEmitted) {
+            entry.warningEmitted = true
+            this.pushTrainEvent('door-warning', entry)
+          }
+          if (!entry.closeSlamEmitted) {
+            const slamThresh = Math.min(0.95, DOOR_CLOSE_SLAM_LEAD_S / DOOR_TRAVEL_S)
+            if (curMaxDoor <= slamThresh) {
+              entry.closeSlamEmitted = true
+              this.pushTrainEvent('door-close', entry)
+            }
           }
         }
       }

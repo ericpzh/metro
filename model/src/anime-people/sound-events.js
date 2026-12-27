@@ -67,10 +67,10 @@ export const PEOPLE_SOUND_MAP = Object.freeze({
     ...makeSteps([4.12, 4.68, 5.24, 5.80, 6.36, 6.92], { gainScale: 0.85, baseRate: 1.0 }),
   ],
 
-  // Glazed lift: floor button tap -> closing warning -> door close slam (lands at 4.2s) -> arrival reopen
+  // Glazed lift: floor button tap -> closing alarm starts 0.75 s before close and stays ON until door slam at 4.2 s -> arrival reopen
   Lift: [
     { at: 1.35, id: 'ui-tap', gainScale: 0.95 },
-    { at: 2.05, id: 'door-closing-warning', gainScale: 0.62, maxDuration: 1.65, fadeOut: 0.25 },
+    { at: 1.85, id: 'door-closing-warning', gainScale: 0.62, loop: true, loopStart: 0.60, loopEnd: 2.60, offset: 0.45, maxDuration: 2.35, fadeOut: 0.14 },
     { at: 3.60, id: 'door-close-movement', gainScale: 0.78 },
     { at: 6.60, id: 'door-open-movement', gainScale: 0.76, maxDuration: 1.85, fadeOut: 0.25 },
   ],

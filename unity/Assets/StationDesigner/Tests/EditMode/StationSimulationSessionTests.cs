@@ -256,36 +256,36 @@ public class StationSimulationSessionTests {
         Assert.AreEqual(23400.0, Train(session.Snapshot()).NextDispatchSimTime, 1e-12, "dispatch is due at the boot instant");
 
         var seen = new System.Collections.Generic.List<(long tick, TrainPhase phase, double door)>();
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 65; i++) {
             session.Advance(1.0);
             var train = Train(session.Snapshot());
             seen.Add((session.Tick, train.Phase, train.DoorFraction));
         }
-        // approach 6 s, berth 2 s, opening 2 s, dwell 30 s, closing 2 s, hold 5 s, depart 6 s.
+        // approach 15 s, berth 1 s, opening 3 s, dwell 19 s, closing 3 s, hold 2 s, depart 15 s (58 s total).
         // The consist dispatches on the first tick and its phase clock advances in that
-        // same tick, so approach is ticks 1-5 and berth starts at 6.
-        AssertPhase(seen, 5, TrainPhase.Approach);
-        AssertPhase(seen, 6, TrainPhase.Berth);
-        AssertPhase(seen, 8, TrainPhase.Opening);
-        AssertPhase(seen, 10, TrainPhase.Dwell);
-        AssertPhase(seen, 39, TrainPhase.Dwell);
-        AssertPhase(seen, 40, TrainPhase.Closing);
-        AssertPhase(seen, 42, TrainPhase.Hold);
-        AssertPhase(seen, 47, TrainPhase.Depart);
-        AssertPhase(seen, 53, TrainPhase.None);
+        // same tick, so approach is ticks 1-14 and berth starts at 15.
+        AssertPhase(seen, 14, TrainPhase.Approach);
+        AssertPhase(seen, 15, TrainPhase.Berth);
+        AssertPhase(seen, 16, TrainPhase.Opening);
+        AssertPhase(seen, 19, TrainPhase.Dwell);
+        AssertPhase(seen, 37, TrainPhase.Dwell);
+        AssertPhase(seen, 38, TrainPhase.Closing);
+        AssertPhase(seen, 41, TrainPhase.Hold);
+        AssertPhase(seen, 43, TrainPhase.Depart);
+        AssertPhase(seen, 58, TrainPhase.None);
         // The leaves' commanded fraction: open over dwell, shut over the closing phase.
-        Assert.AreEqual(0.0, seen[7].door, 1e-12, "the opening begins shut");
-        Assert.AreEqual(0.5, seen[8].door, 1e-12, "opening travels over two seconds");
-        Assert.AreEqual(1.0, seen[9].door, 1e-12, "dwell holds them wide");
-        Assert.AreEqual(1.0, seen[38].door, 1e-12, "the last dwell second");
-        Assert.AreEqual(1.0, seen[39].door, 1e-12, "the closing phase starts wide");
-        Assert.AreEqual(0.5, seen[40].door, 1e-12, "and travels back over two seconds");
-        Assert.AreEqual(0.0, seen[41].door, 1e-12, "sealed at the hold");
+        Assert.AreEqual(0.0, seen[15].door, 1e-12, "the opening begins shut");
+        Assert.AreEqual(1.0 / 3.0, seen[16].door, 1e-12, "opening travels over three seconds");
+        Assert.AreEqual(1.0, seen[18].door, 1e-12, "dwell holds them wide");
+        Assert.AreEqual(1.0, seen[36].door, 1e-12, "the last dwell second");
+        Assert.AreEqual(1.0, seen[37].door, 1e-12, "the closing phase starts wide");
+        Assert.AreEqual(2.0 / 3.0, seen[38].door, 1e-12, "and travels back over three seconds");
+        Assert.AreEqual(0.0, seen[40].door, 1e-12, "sealed at the hold");
         // The next dispatch is the headway after the instant the consist was dispatched
         // (offpeak: 240 s here, and the dispatch happened on the first tick at 06:30:01).
         double next = Train(session.Snapshot()).NextDispatchSimTime;
         Assert.AreEqual(23401.0 + 240.0, next, 1e-12);
-        Assert.AreEqual(next + 6 - 1 - session.Clock.SimTime, Train(session.Snapshot()).ArrivalSeconds[0], 1e-9,
+        Assert.AreEqual(next + StationSimConstants.TrainApproachSeconds - 1 - session.Clock.SimTime, Train(session.Snapshot()).ArrivalSeconds[0], 1e-9,
             "the arrival forecast is measured from the snapshot instant");
     }
 
@@ -302,7 +302,7 @@ public class StationSimulationSessionTests {
     public void PlatformDoorsFollowTheBerthingConsist() {
         var session = Session();
         session.SetPlaying(true);
-        for (int i = 0; i < 10; i++) session.Advance(1.0);
+        for (int i = 0; i < 19; i++) session.Advance(1.0);
         var frame = session.Snapshot();
         Assert.AreEqual(1, frame.Doors.Length, "one platform edge in the fixture");
         Assert.AreEqual("edge-1", frame.Doors[0].PlatformId);
@@ -310,7 +310,7 @@ public class StationSimulationSessionTests {
         Assert.AreEqual("track-1", frame.Doors[0].TrackId);
         Assert.AreEqual(1.0, frame.Doors[0].DoorFraction, 1e-12, "the doors are wide open at the dwell");
         Assert.AreEqual(TrainPhase.Dwell, frame.Doors[0].TrainPhase);
-        for (int i = 0; i < 32; i++) session.Advance(1.0);
+        for (int i = 0; i < 22; i++) session.Advance(1.0);
         Assert.AreEqual(0.0, session.Snapshot().Doors[0].DoorFraction, 1e-12, "and shut once the consist is sealed");
     }
 

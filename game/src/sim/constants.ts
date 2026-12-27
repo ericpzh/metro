@@ -422,6 +422,29 @@ export const TRAIN_DOOR_TRAVEL = 3
 export const TRAIN_DWELL = 19
 export const TRAIN_DEPART_HOLD = 2
 export const TRAIN_DEPART_S = 15
+
+/**
+ * Metro service braking profile: constant deceleration from entry speed (~35 km/h)
+ * down to low creep (~5 km/h, ratio 5/35) across the first 94% of braking, followed
+ * by a firm friction holding brake bringing the consist crisply to 0 km/h in the final 6%.
+ */
+export const TRAIN_APPROACH_CLAMP_Q = 0.94
+export const TRAIN_APPROACH_CREEP_RATIO = 5 / 35
+const TRAIN_APPROACH_AREA = (TRAIN_APPROACH_CLAMP_Q + TRAIN_APPROACH_CREEP_RATIO) / 2
+
+export function trainApproachRemaining(q: number): number {
+  const u = Math.max(0, Math.min(1, q))
+  let s: number
+  if (u <= TRAIN_APPROACH_CLAMP_Q) {
+    s = u - ((1 - TRAIN_APPROACH_CREEP_RATIO) / (2 * TRAIN_APPROACH_CLAMP_Q)) * u * u
+  } else {
+    const sClamp = ((1 + TRAIN_APPROACH_CREEP_RATIO) / 2) * TRAIN_APPROACH_CLAMP_Q
+    const tail = 1 - TRAIN_APPROACH_CLAMP_Q
+    const rem = 1 - u
+    s = sClamp + (TRAIN_APPROACH_CREEP_RATIO / (2 * tail)) * (tail * tail - rem * rem)
+  }
+  return Math.max(0, Math.min(1, 1 - s / TRAIN_APPROACH_AREA))
+}
 /** Running-rail crown and centreline offsets in the track model (metres). */
 // The deeper trench adds the missing underfloor height, preserving the roof and platform datums.
 export const TRACK_UNDERFLOOR_DROP = 0.49

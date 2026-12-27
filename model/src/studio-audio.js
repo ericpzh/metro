@@ -314,6 +314,9 @@ export function createStudioAudio({ engine = new SoundEngine(), mount = true } =
     gainScale = 1,
     offset = 0,
     maxDuration = 0,
+    loop = false,
+    loopStart = 0,
+    loopEnd = 0,
     fadeIn = 0,
     fadeOut = 0.22,
     rateScale = 1,
@@ -331,7 +334,9 @@ export function createStudioAudio({ engine = new SoundEngine(), mount = true } =
     const tuning = resolveTuning(entry, gainScale);
     try {
       const voice = await engine.play(entry.file, entry.bus || 'effects', {
-        loop: false,
+        loop,
+        loopStart,
+        loopEnd,
         gain: tuning.gain,
         offset,
         tuning,

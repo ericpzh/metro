@@ -38,12 +38,12 @@ namespace Metro.Sim {
     public static class StationSimConstants {
         public const double SimSecondsPerTick = 1.0;
         /// <summary>Train stop choreography, in simulated seconds (constants.ts).</summary>
-        public const double TrainApproachSeconds = 6;
-        public const double TrainBerthHold = 2;
-        public const double TrainDoorTravel = 2;
-        public const double TrainDwell = 30;
-        public const double TrainDepartHold = 5;
-        public const double TrainDepartSeconds = 6;
+        public const double TrainApproachSeconds = 15;
+        public const double TrainBerthHold = 1;
+        public const double TrainDoorTravel = 3;
+        public const double TrainDwell = 19;
+        public const double TrainDepartHold = 2;
+        public const double TrainDepartSeconds = 15;
         /// <summary>Escalator running speed, m/s (constants.ts).</summary>
         public const double EscalatorSpeed = 0.5;
         /// <summary>A lift car's door travel, dwell and speed (constants.ts).</summary>

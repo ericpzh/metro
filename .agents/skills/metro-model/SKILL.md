@@ -44,23 +44,29 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   7 hair dye swatches, 12 city staff packs, camera focus presets & turntable spin, and the clean
   **Model Library** (`模型库` / `blender-compare.js`) showcasing **Hairstyles (20)**, **Outfits (35)**,
   **Staff Uniforms (84)**, and **Details** directly with 4-angle turnarounds and one-click `View in 3D`,
+  shared `studio-audio.js` floating audio dock + `src/anime-people/sound-events.js` (turnstile beep on `QR`/`Card`
+  gate tap; `Lift` open/close mechanical cues and looped closing alarm from `1.85 s` until the `4.20 s` slam),
   with no Phase 1/2/3 workbench framing, reference-target comparison, review decisions, or export buttons).
 - `model/trains.html` (**Trains** tab) — dedicated **Blender 5.3** rolling-stock train studio &
   workbench (`http://localhost:5175/trains.html`, `https://stationdesigner.com/studio/trains.html`) for all 35 train modules
   (`Types A/B/C/D/L` × 6 parts + `pantograph` + 4 city marks): always displays the High-detail Blender model
   (local staging GLB when available in dev, else promoted Blender GLB from `train-unity-models/`,
   with no LOD tier switcher, source switcher, side-by-side comparison viewport, or floating `正式版`/`STAGING` badge);
-  defaults to live 3-Car Consist (`consist`, `overview` camera) with Single Module toggle (`Catenary` / `Third Rail`),
+  defaults to live 3-Car Consist (`consist`, `overview` camera) on a `440 m` open track (`±220 m`, `84 m` platform,
+  fog `175–360 m`, `far = 800`) with Single Module toggle (`Catenary` / `Third Rail`),
   static `zh-CN` markup synced to `model/src/i18n/messages.js` and `min-height` reserved on `.swatches` to prevent
   initial refresh flash/layout shift, shared `studio-audio.js` floating dock + `src/trains/sound-events.js`
-  (`createDoorCycleController`, `createStationRunController`, `STATION_RUN_PHASES`), 12-city style toggle
+  (`createDoorCycleController`, `createStationRunController`, `STATION_RUN_PHASES`, `resolveRunCuesAt`), 12-city style toggle
   (`广州`/`深圳`/`上海`/`北京`/`成都`/`重庆`/`武汉`/`南京`/`天津`/`杭州`/`西安`/`郑州`,
   updating cab/side marks via `CanvasTexture` with `flipY = true` and dynamic per-city
   line livery swatches from `cityLineColourPresets`), live `lineLivery` & Type B `bCabAccent` recoloring,
   compact left-sidebar **Door controls** (`#door-block`: `OpenPlus`/`OpenMinus` plug-and-slide door scrubbing,
   default-off **Door sound** `#chk-door-sound`, disabled while `Station run` is active or paused), bottom
-  **Station run** (`进出站演示`) timeline bar (`#run-playback-bar`: play/pause/resume, reset, `47.7 s` scrubber,
-  and 8 clickable proportional phase segments with audio always enabled), `logarithmicDepthBuffer: true` + `RoomEnvironment` IBL,
+  **Station run** (`进出站演示`) timeline bar (`#run-playback-bar`: play/pause/resume, reset, `46.8 s` scrubber,
+  live `km/h` speed readout, and 8 clickable proportional phase segments with constant-floor `station-base-noise`
+  bed crossfade, Zoo-matched `146 m` / `64.7 km/h` `trainApproachRemaining` braking & `125 m` / `60.0 km/h`
+  constant-acceleration departure, and `4.8 s` continuous looped closing alarm starting `1.8 s` before close and
+  ending on the `door-close-movement` slam), `logarithmicDepthBuffer: true` + `RoomEnvironment` IBL,
   single-row (`width: max-content`) 11-button inspection camera dock
   (`Cab`, `Overview`, `Side`, `Crew Door`, `Driver Cab`, `Doorway`, `Interior`,
   `Bogie`, `Pantograph`, `Gangway`, `Coupler`), `WASD`/`QE` (+ `Shift` boost) camera movement,
@@ -200,12 +206,14 @@ the game separately with `node --test game/test/passenger-*.test.mjs game/test/s
 - **Spatial ambience & speed lab (`ambient.js`, `spatial.js`, `audio.js`, `trainSequence.js`):**
   Two continuous loops (`crowd` → `station/station-base-noise.mp3`, `traffic` → `traffic.mp3`) routed
   through `SoundEngine.ambient` with a live `highpass → lowpass → highshelf → trim` Web Audio chain and
-  pitch scaling across `loop` and `skip` modes; `train` runs the shared `47.7 s` `进出站演示` sequence
+  pitch scaling across `loop` and `skip` modes; `train` runs the shared `46.8 s` `进出站演示` sequence
   from `src/trains/sound-events.js` (`createStationRunController()`, `STATION_RUN_PHASES`) followed by a
-  `16.3 s` silent gap (`64.0 s` cycle), routing all 6 cues (`train-slow-down`, `door-open-movement`,
-  `station-broadcast`, `door-closing-warning`, `door-close-movement`, `train-speed-up`) through a shared
-  spatial train bus with live per-cue tuning and an SVG train marker featuring quadratic `±105 m`
-  braking/acceleration and a `doorPhase`-scaled door-open ring. Includes `4` camera scenarios,
+  `17.2 s` silent gap (`64.0 s` cycle), routing all 6 cues (`train-slow-down`, `door-open-movement`,
+  `station-broadcast`, `door-closing-warning` looped across `4.8 s`, `door-close-movement`,
+  `train-speed-up`) through a shared spatial train bus with live per-cue tuning, timed-loop support
+  (`loop`/`loopStart`/`loopEnd` + `maxDuration` in `audio.js` & `studio-audio.js`), and an SVG train
+  marker featuring `trainApproachRemaining` braking, constant-acceleration departure, and a
+  `doorPhase`-scaled door-open ring. Includes `4` camera scenarios,
   `1×`/`4×`/`16×`/`64×` tactics (`natural`, `cap2`, `rate`, `skip`, `mute`) with soloing, and imports
   `ambientTactic` and `AmbientVoice` directly from `game/src/app/ambientPlayback.ts` so defaults match
   the game policy. Playback/train position stays per-tab; tuning changes sync from `sounds.html` to
@@ -219,13 +227,15 @@ the game separately with `node --test game/test/passenger-*.test.mjs game/test/s
   (`station-base-noise.mp3` base bed on `ambience`; `train-slow-down.mp3` braking and
   `train-speed-up.mp3` departing motor from `BV1rS4y1L73J` on `train`; plus five additive stems on
   `effects`: `station-broadcast.mp3` voice-only Mandarin/Cantonese PA, `door-closing-warning.mp3`
-  Line 21 pulsed warning, `door-open-movement.mp3` & `door-close-movement.mp3` from `BV1i1421y7Ar`,
-  and `turnstile-tap-open.mp3` single fare-gate beep from `BV1zz2FBUE8i`, documented with
-  `default_tuning` presets) **plus** `EXTRA_TRAFFIC_ITEM` (`street-traffic`, `traffic.mp3`,
+  Line 21 pulsed warning, `door-open-movement.mp3` & `door-close-movement.mp3` from `BV1i1421y7Ar`
+  loudness-matched at `-18.5 LUFS`, and `turnstile-tap-open.mp3` single fare-gate beep from
+  `BV1zz2FBUE8i`, with light `6 dB` noise-floor cleanup only on `door-open-movement` &
+  `station-broadcast` to avoid audible room-tone steps against `station-base-noise`, and
+  documented `default_tuning` presets) **plus** `EXTRA_TRAFFIC_ITEM` (`street-traffic`, `traffic.mp3`,
   `bus: 'traffic'`, loop) appended in `stationSounds.js` for 9 live-tunable cards total without
   altering `public/sounds/station/manifest.json`. Exposes `getTuning(id)` and
   `onTuningChange(id, tuning)` so `#ambience-section` reflects live slider, `Raw`, and `Reset`
-  changes immediately. Ship unmasked source audio (never apply destructive `afftdn` denoising, brickwall
+  changes immediately. Ship unmasked source audio (never apply heavy destructive `afftdn` denoising, brickwall
   `3 kHz` lowpass blankets, or artificial reverb) and let the user dial **Gain**, **Pitch (`-18..+6 st`)**,
   **Low-cut (HP)**, **High-cut (LP)**, and **Treble Soften (`-18..0 dB`)** live in Web
   Audio (`SoundEngine.play(..., { tuning })` / `SoundEngine.ambient(..., tuning)`) while overlaying clips over Base Noise,

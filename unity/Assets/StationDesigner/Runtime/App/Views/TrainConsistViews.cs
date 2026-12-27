@@ -686,9 +686,8 @@ namespace Metro.App.Views {
             if (berth == null) return 0f;
             switch (phase) {
                 case TrainPhase.Approach: {
-                    float q = ApproachProgress(phaseSeconds);
-                    float remainder = 1f - q;
-                    return -remainder * remainder * (berth.HalfLength + berth.ApproachRun) * berth.DirectionSign;
+                    double q = ApproachProgress(phaseSeconds);
+                    return -(float)StationTrainPose.ApproachRemaining(q) * (berth.HalfLength + berth.ApproachRun) * berth.DirectionSign;
                 }
                 case TrainPhase.Depart: {
                     float p = Mathf.Min(1f, (float)(phaseSeconds / StationSimConstants.TrainDepartSeconds));

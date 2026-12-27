@@ -35,13 +35,14 @@ export class SoundEngine {
   })());
   return this.pending.get(file);
  }
- async play(file, bus='effects', {loop=false, epoch=this.epoch, gain=.8, offset=0, tuning=null, maxDuration=0, fadeIn=0, fadeOut=.18, rateScale=1}={}) {
+ async play(file, bus='effects', {loop=false, loopStart=0, loopEnd=0, epoch=this.epoch, gain=.8, offset=0, tuning=null, maxDuration=0, fadeIn=0, fadeOut=.18, rateScale=1}={}) {
   const buffer=await this.load(file);
   if(epoch!==this.epoch) return null;
   // Bound one-shot overlap; loops use three separate, retained source nodes.
   if(!loop && [...this.voices].filter(v=>!v.loop).length>=8) return null;
   const source=this.context.createBufferSource(), level=this.context.createGain(), pan=this.context.createStereoPanner();
   source.buffer=buffer; source.loop=loop; level.gain.value=gain;
+  if(loop && loopEnd>loopStart) { source.loopStart=loopStart; source.loopEnd=loopEnd; }
   let rate=(TUNING[file]?.rate ?? 1) * (Number.isFinite(rateScale) && rateScale > 0 ? rateScale : 1);
   let hp=null, lp=null, soft=null;
   if(tuning && typeof this.context.createBiquadFilter==='function') {
@@ -88,7 +89,7 @@ export class SoundEngine {
   this.voices.add(voice);
   source.onended=()=>{this.voices.delete(voice); source.disconnect(); hp?.disconnect(); lp?.disconnect(); soft?.disconnect(); level.disconnect(); pan.disconnect();};
   if(startOffset>0) source.start(0,startOffset); else source.start();
-  if(!loop && maxDuration>0) {
+  if(maxDuration>0) {
    const fade=Math.min(fadeOut, maxDuration * 0.45);
    const stopAt=now + maxDuration;
    const fadeAt=Math.max(now + fadeIn, stopAt - fade);

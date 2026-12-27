@@ -114,9 +114,9 @@ namespace Metro.EditModeTests {
                     Assert.AreSame(texture, entry.DigitalTexture, "live changes repaint the existing texture");
                     Assert.AreEqual(0, StationClockArtwork.Apply(scope, null, clock, 0, zoo, frame));
                 }
-                Check(TrainPhase.Approach, 5, 1, "00:01");
-                Check(TrainPhase.Berth, 0, 0, "00:41");
-                Check(TrainPhase.Hold, 4, 0, "00:01");
+                Check(TrainPhase.Approach, 14, 1, "00:01");
+                Check(TrainPhase.Berth, 0, 0, "00:28");
+                Check(TrainPhase.Hold, 1, 0, "00:01");
                 Check(TrainPhase.Depart, 0, 271, "04:31");
             } finally {
                 StationDisplayArtwork.ReleaseScope(scope);

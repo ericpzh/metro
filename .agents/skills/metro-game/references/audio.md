@@ -8,14 +8,15 @@ commits a document edit or triggers extra scene raycasts.
 
 | File | Ownership |
 | --- | --- |
-| `game/src/app/gameAudio.ts` | `GameAudio` singleton (`gameAudio`): `AudioContext` unlock, dynamics compressor limiter (`-12 dB`, `8:1`), decoded buffer cache, bounded one-shot SFX pool, and spatial ambient beds. |
+| `game/src/app/gameAudio.ts` | `GameAudio` singleton (`gameAudio`): `AudioContext` unlock, dynamics compressor limiter (`-12 dB`, `8:1`), decoded buffer cache, Web Audio biquad tuning chain (`highpass → lowpass → highshelf@2800Hz`), bounded one-shot & timed-loop SFX/station-event pool, pause silence (`setPlaying`), and spatial ambient beds. |
 | `game/src/app/audioSettings.ts` | Four local volume channels (`master`, `effects`, `ambient`, `music`) persisted in `metro-game.audio`, plus `audioAssetBase()` route resolution. |
 | `game/src/app/audioActions.ts` | Pure `actionSound()` classifier observing pre/post tool outcomes inside existing pointer dispatches. |
 | `game/src/app/ambientPlayback.ts` | Shared speed-scaling policy (`ambientTactic`, `gameAmbientPolicy`) and granular sample-skipping player (`AmbientVoice`); imported directly by `model/sounds.html` so studio defaults match runtime. |
 | `game/src/app/gameMusic.ts` | `GameMusic` singleton (`gameMusic`): single `HTMLAudioElement` (`preload = 'none'`) streaming full tracks independently of simulation pause. |
 | `game/src/app/musicTracks.ts` | Ordered 8-track playlist (`MUSIC_TRACKS`) with author, source, credit, and Creative Commons license URLs. |
 | `game/src/app/windows/topbar/MusicSetting.tsx` | Bilingual music slider, play/pause button, and hover/focus track credits panel inside `SettingsMenu.tsx`. |
-| `game/src/render/audioScene.ts` | Pure Z-up spatial projection (`sourceMix`) and bounded crowd clustering (`crowdSound`) emitted by `SceneRenderer`. |
+| `game/src/render/audioScene.ts` | Pure Z-up architectural acoustics: 1 m voxel DDA concrete occlusion (`createAudioOccluder`), concrete track beds & tunnel shells, `5 m` stair/escalator diffraction portals, Walk vs Editor distance profiles, multi-emitter RMS summation (`combineEmitters`), and bounded crowd clustering (`crowdSound`) emitted by `SceneRenderer`. |
+| `game/src/render/trainAudioPoints.ts` | Exact physical 3D emitter positions on rolling stock consists: pantograph/motor cars (`trainMotorPositions`), every active open door leaf (`trainDoorPositions`), and distributed platform PA speakers (`trainBroadcastPositions`). |
 
 ## Volume Preferences and Asset Paths
 
@@ -45,24 +46,48 @@ commits a document edit or triggers extra scene raycasts.
   `pointerdown` / `keydown` gestures (never on mount) and decodes the 6 small WAVs
   once. One-shot playback enforces a `65 ms` cooldown and an 8-voice pool cap.
 
-## Spatial Ambience and Simulation Speed Scaling
+## Spatial Ambience, Architectural Acoustics, and Station Events
 
-- **Three CC0 ambient loops (`game/public/audio/`):** `crowd.mp3`, `train.mp3`, and
-  `traffic.mp3`, loaded lazily only when their projected gain exceeds `0.005`.
-- **Renderer framing (`render/audioScene.ts`, `SceneRenderer`):**
-  - Emits frames at most `10 Hz` (`100 ms`) at `1×` and `~30 Hz` (`33 ms`) above `1×`
-    from the active camera (position, height, and right vector).
-  - Distance attenuation uses `reference = 18 m` / `radius = 160 m` for `crowd`, and
-    `reference = 28 m` / `radius = 240 m` for `train`/`traffic` (silent beyond
-    `radius`).
-  - Samples at most `256` passenger positions (clustered into `16 × 16 × 5 m` cells for
-    one crowd bed), at most `64` rendered vehicles, and active live trains only
-    (parked consists stay silent).
+- **Audio assets (`game/public/audio/`):**
+  - Four ambient beds (`AMBIENT_FILES` in `gameAudio.ts`): `crowd` (`station/station-base-noise.mp3`),
+    `train` (`station/train-speed-up.mp3`), `train-brake` (`station/train-slow-down.mp3`, `startOffset: 0.5`),
+    and `traffic` (`traffic.mp3`). Legacy Freesound `crowd.mp3` and `train.mp3` were removed.
+  - Five spatial station events (`STATION_EVENT_SPECS`): `door-open` (`door-open-movement.mp3`),
+    `door-warning` (`door-closing-warning.mp3`), `door-close` (`door-close-movement.mp3`),
+    `broadcast` (`station-broadcast.mp3`), and `turnstile` (`turnstile-tap-open.mp3`), each routed
+    through the live Web Audio biquad tuning chain (`highpass → lowpass → highshelf@2800Hz → gain`).
+  - Timed looping on station events: `door-warning` loops its `0.60–2.60 s` pulse window from
+    `startOffset: 0.45`, triggered `1.8 s` before doors begin closing (`DOOR_WARN_PRE_CLOSE_S` in
+    `TrainSystem.ts`) and staying ON across the full `3.0 s` closing stroke (`maxDuration: 4.80 s`)
+    until the `door-close` slam lands `0.60 s` before closure.
+  - Loaded lazily only when projected gain exceeds `0.005`.
+- **Pause silence:** Pausing the simulation (`setPlaying(false)` / `playing: false` on
+  `AudioSceneFrame`) immediately silences all ambient beds and active spatial station events, while
+  leaving UI tool cues and streaming background music independent.
+- **Architectural acoustics & renderer framing (`render/audioScene.ts`, `render/trainAudioPoints.ts`, `SceneRenderer`):**
+  - Emits frames at most `10 Hz` (`100 ms`) at `1×` and `~30 Hz` (`33 ms`) above `1×` from the
+    active camera (position and right vector), with distinct distance cutoffs for first-person Walk
+    Mode (`WALK_AMBIENT_PROFILES` / `WALK_EVENT_PROFILES`, e.g. `45–75 m` ambient, `22–55 m` events)
+    and overhead Editor View (`EDITOR_AMBIENT_PROFILES` / `EDITOR_EVENT_PROFILES`, e.g. `120–220 m`
+    ambient, `48–130 m` events; strictly silent beyond `radius`).
+  - **3D voxel concrete occlusion (`createAudioOccluder`, `CONCRETE_BLOCK_METRES = 0.5`):** Traces a
+    1 m voxel DDA ray across authored solid cells, the inverted `z = 0` virtual street slab,
+    concrete `trackCells` beds, and underground tunnel shells (`moduleAcousticsOf`); crossing
+    `>= 0.5 m` of concrete completely blocks sound (`gain = 0`). Open stair/escalator landings
+    provide local inter-floor diffraction (`STAIR_PORTAL_RADIUS_M = 5.0 m`, `0.65` gain) so trains on
+    lower platforms are audible only near stairwell openings, not through solid floor slabs.
+  - **Exact physical emitters & RMS mixing (`trainAudioPoints.ts`, `combineEmitters`):** Train
+    traction/braking anchors at every pantograph/motor car (`trainMotorPositions`), door cues emit
+    simultaneously from every active open door leaf (`trainDoorPositions`), and station PA emits from
+    distributed platform speakers (`trainBroadcastPositions`), combined via incoherent RMS summation
+    (`sqrt(sum(g_i²))`) and power-weighted stereo pan. Samples at most `256` passenger positions
+    (clustered into `16 × 16 × 5 m` cells), at most `64` rendered vehicles, and active live trains
+    only (parked consists stay silent).
   - Muted ambience detaches `onAudioFrame`; suspended editor views stay silent while
     the standalone exploded viewer emits from its own camera and tray positions.
 - **Speed tactics (`app/ambientPlayback.ts`):**
   - `crowd`: always `natural` (`1×` uninterrupted loop).
-  - `train`: `natural` at `1×`; `skip` above `1×`.
+  - `train` / `train-brake`: `natural` at `1×`; `skip` above `1×`.
   - `traffic`: `rate` (playback rate = sim speed) at `1×` and `4×`; `skip` at `>= 16×`.
   - Sample-skipping (`AmbientVoice`) schedules natural-pitch `120 ms` grains with
     `15 ms` linear crossfades (`105 ms` hop), advancing source offset by simulation
@@ -91,7 +116,7 @@ Runtime `game/src/` never imports `model/`. Bake audio assets offline from the
 repository root:
 
 ```powershell
-# Re-bake 6 shaped SFX WAVs + copy 3 CC0 ambient MP3s from model/ -> game/public/audio/
+# Re-bake 6 shaped SFX WAVs + copy traffic.mp3 + 8 Guangzhou Metro stems from model/ -> game/public/audio/
 node tools/prepare-game-audio.mjs
 
 # Fetch/transcode 8 full music tracks (80 kbps MP3) + SHA-256 manifest -> game/public/audio/music/
@@ -106,7 +131,7 @@ node tools/check-game-audio.mjs
 node tools/check-game-music.mjs
 ```
 
-- **Current limits:** Ambient loops wrap the full recording (possible loop seam) and
-  use distance/pan projection without room occlusion or reverb.
-- For sound-studio auditioning and procedural WAV / CC0 source collection under
+- **Current limits:** Concrete occlusion uses direct 1 m voxel DDA plus local `5 m`
+  stair/escalator portals without late room reverb or multi-bounce hall reflections.
+- For sound-studio auditioning and procedural WAV / station stem collection under
   `model/sounds.html`, see [`metro-model`](../../metro-model/SKILL.md).

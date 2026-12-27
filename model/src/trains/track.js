@@ -22,8 +22,8 @@ export const RAIL_CENTER_Z = TRACK_GAUGE / 2 + RAIL_HEAD_WIDTH / 2; // 0.7535 m
 export const RAIL_TOP_Y = -0.6700;
 export const RAIL_HEIGHT = 0.172;
 export const RAIL_BASE_Y = RAIL_TOP_Y - RAIL_HEIGHT; // -0.842 m
-/** Long open-track bed so 15 s braking arrival & 15 s departure run match real metro speeds (~50 km/h). */
-export const STUDIO_TRACK_LENGTH = 320;
+/** Long open-track bed so 15 s Zoo-speed arrival (~65 km/h) & 60 km/h departure fit even a 3-car Type A consist cleanly. */
+export const STUDIO_TRACK_LENGTH = 440;
 /** Station platform deck stays centered at x = 0 (frames a 3-car Type A consist cleanly). */
 export const STUDIO_PLATFORM_LENGTH = 84;
 const PAD_THICKNESS = 0.010;
@@ -422,7 +422,7 @@ export function createTrackAndPlatformGuides() {
 
   // --- 1. Studio ground skirt below subgrade ---
   const studioFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(trackLen + 120, 140),
+    new THREE.PlaneGeometry(trackLen + 140, 160),
     new THREE.MeshStandardMaterial({ color: 0xc9d2cf, roughness: 0.94, metalness: 0.0 }),
   );
   studioFloor.rotation.x = -Math.PI / 2;

@@ -2,9 +2,11 @@
  * Pure deterministic animation + sound event controllers for the Trains (列车) tab,
  * tuned directly to the measured envelopes of the approved Guangzhou Metro stems:
  *   - `door-open-movement.mp3` (3.60 s, open-stop bump at 2.70 s) -> 3.0 s door open
- *   - `door-closing-warning.mp3` (2.70 s) -> 2.7 s closing warning
- *   - `door-close-movement.mp3` (1.45 s, heavy slam at 0.58 s) -> 3.0 s smooth close,
- *     triggered at t = 2.42 s (0.58 s before 0.00) so the slam lands right on closure!
+ *   - `door-closing-warning.mp3` (looped 0.60..2.60 s pulse cadence) -> starts 1.8 s
+ *     BEFORE doors begin closing (`closing-warn`) and stays ON continuously across the
+ *     entire 3.0 s door closing stroke (`4.8 s` total), stopping right at closure!
+ *   - `door-close-movement.mp3` (1.45 s, heavy slam at 0.58 s) -> overlaid at t = 2.42 s
+ *     of closing (0.58 s before 0.00) so the slam lands right on closure as the alarm ends
  *   - `train-slow-down.mp3` (16.0 s, braking halt at 15.5 s) -> 15.0 s braking arrival (offset 0.5 s)
  *   - `train-speed-up.mp3` (16.0 s, VVVF acceleration 0..15.5 s) -> 15.0 s departing run (offset 0.0 s)
  */
@@ -12,13 +14,26 @@
 export const DOOR_CYCLE_DURATIONS = Object.freeze({
   opening: 3.0,
   dwellOpen: 1.4,
-  closingWarn: 2.7,
+  closingWarn: 1.8,
   closing: 3.0,
   dwellClosed: 1.5,
 });
 
 /** Trigger `door-close-movement.mp3` 0.58 s before `doorPhase === 0` so the heavy slam hits at closure. */
 const DOOR_CLOSE_CUE_AT_S = DOOR_CYCLE_DURATIONS.closing - 0.58;
+/** Total closing alarm span: pre-close warning (1.8 s) + entire door-closing stroke (3.0 s) = 4.8 s. */
+const DOOR_ALARM_SPAN_S = DOOR_CYCLE_DURATIONS.closingWarn + DOOR_CYCLE_DURATIONS.closing;
+const DOOR_ALARM_CUE = Object.freeze({
+  id: 'door-closing-warning',
+  offset: 0.45,
+  loop: true,
+  loopStart: 0.60,
+  loopEnd: 2.60,
+  maxDuration: DOOR_ALARM_SPAN_S,
+  fadeIn: 0.04,
+  fadeOut: 0.14,
+  gainScale: 1.0,
+});
 
 export const STATION_RUN_PHASES = Object.freeze([
   {
@@ -47,13 +62,13 @@ export const STATION_RUN_PHASES = Object.freeze([
   },
   {
     id: 'closing-warn',
-    duration: 2.7,
+    duration: DOOR_CYCLE_DURATIONS.closingWarn,
     bedScale: 1.45,
-    cue: { id: 'door-closing-warning', offset: 0, maxDuration: 0, fadeIn: 0.04, fadeOut: 0.2, gainScale: 1.0 },
+    cue: DOOR_ALARM_CUE,
   },
   {
     id: 'closing',
-    duration: 3.0,
+    duration: DOOR_CYCLE_DURATIONS.closing,
     bedScale: 1.45,
     cue: null,
     delayedCue: { at: DOOR_CLOSE_CUE_AT_S, cue: { id: 'door-close-movement', offset: 0, maxDuration: 0, fadeIn: 0.02, fadeOut: 0.15, gainScale: 1.0 } },
@@ -85,7 +100,7 @@ export function createDoorCycleController() {
     if (doorPhase >= 0.95) {
       state = 'closing-warn';
       elapsed = 0;
-      events.push({ id: 'door-closing-warning', gainScale: 1.0 });
+      events.push({ ...DOOR_ALARM_CUE });
     } else {
       state = 'opening';
       elapsed = doorPhase * DOOR_CYCLE_DURATIONS.opening;
@@ -121,7 +136,7 @@ export function createDoorCycleController() {
       if (elapsed >= DOOR_CYCLE_DURATIONS.dwellOpen) {
         state = 'closing-warn';
         elapsed = 0;
-        events.push({ id: 'door-closing-warning', gainScale: 1.0 });
+        events.push({ ...DOOR_ALARM_CUE });
       }
     } else if (state === 'closing-warn') {
       doorPhase = 1;
@@ -164,30 +179,75 @@ export function createDoorCycleController() {
   };
 }
 
+/** Service braking clamps smoothly from ~35 km/h down to ~5 km/h across 94% of braking, then stops firmly in the final 6%. */
+export const APPROACH_CLAMP_Q = 0.94;
+export const APPROACH_CREEP_RATIO = 5 / 35;
+const APPROACH_TOTAL_AREA = (APPROACH_CLAMP_Q + APPROACH_CREEP_RATIO) / 2;
+
+/**
+ * Normalized remaining distance `[1 -> 0]` for metro service braking:
+ * constant deceleration from entry speed (`~35 km/h`) down to low creep (`~5 km/h`)
+ * over `q in [0, 0.94]`, followed by a firm holding-brake stop to `0 km/h` in `[0.94, 1]`.
+ */
+export function trainApproachRemaining(q) {
+  const u = Math.max(0, Math.min(1, q));
+  let s;
+  if (u <= APPROACH_CLAMP_Q) {
+    s = u - ((1 - APPROACH_CREEP_RATIO) / (2 * APPROACH_CLAMP_Q)) * u * u;
+  } else {
+    const sClamp = ((1 + APPROACH_CREEP_RATIO) / 2) * APPROACH_CLAMP_Q;
+    const tail = 1 - APPROACH_CLAMP_Q;
+    const rem = 1 - u;
+    s = sClamp + (APPROACH_CREEP_RATIO / (2 * tail)) * (tail * tail - rem * rem);
+  }
+  return Math.max(0, Math.min(1, 1 - s / APPROACH_TOTAL_AREA));
+}
+
+/** Instantaneous normalized speed `dx/dq` divided by total travel `D` for `trainApproachRemaining`. */
+export function trainApproachSpeedNorm(q) {
+  const u = Math.max(0, Math.min(1, q));
+  if (u <= APPROACH_CLAMP_Q) {
+    return (1 - (1 - APPROACH_CREEP_RATIO) * (u / APPROACH_CLAMP_Q)) / APPROACH_TOTAL_AREA;
+  }
+  const tail = 1 - APPROACH_CLAMP_Q;
+  return (APPROACH_CREEP_RATIO * ((1 - u) / tail)) / APPROACH_TOTAL_AREA;
+}
+
 export function createStationRunController() {
   let active = false;
   let phaseIndex = 0;
   let elapsed = 0;
-  let travelM = 105;
+  let approachM = 146;
+  let departM = 125;
   let doorPhase = 0;
   let trainX = 0;
+  let speedKmh = 0;
   let delayedEmitted = false;
 
-  function start(nextTravelM = 105) {
-    travelM = Math.max(20, Math.min(140, Number(nextTravelM) || 105));
+  function start(travel = 146) {
+    if (travel && typeof travel === 'object') {
+      approachM = Math.max(20, Math.min(180, Number(travel.approachM) || 146));
+      departM = Math.max(20, Math.min(180, Number(travel.departM) || 125));
+    } else {
+      const m = Math.max(20, Math.min(180, Number(travel) || 146));
+      approachM = m;
+      departM = Math.min(180, Math.round(m * (125 / 146)));
+    }
     active = true;
     phaseIndex = 0;
     elapsed = 0;
     doorPhase = 0;
-    trainX = -travelM;
+    trainX = -approachM;
     delayedEmitted = false;
     const first = STATION_RUN_PHASES[0];
+    speedKmh = (approachM / first.duration) * trainApproachSpeedNorm(0) * 3.6;
     return {
       active,
       phase: first.id,
       phaseProgress: 0,
       doorPhase,
       trainX,
+      speedKmh,
       bedScale: first.bedScale,
       events: first.cue ? [{ ...first.cue }] : [],
     };
@@ -198,12 +258,13 @@ export function createStationRunController() {
     phaseIndex = 0;
     elapsed = 0;
     trainX = 0;
+    speedKmh = 0;
     delayedEmitted = false;
   }
 
   function step(dt) {
     if (!active || !(dt > 0)) {
-      return { active, phase: 'idle', phaseProgress: 0, doorPhase, trainX, bedScale: 0, events: [] };
+      return { active, phase: 'idle', phaseProgress: 0, doorPhase, trainX, speedKmh: 0, bedScale: 0, events: [] };
     }
 
     elapsed += dt;
@@ -225,7 +286,8 @@ export function createStationRunController() {
         elapsed = 0;
         doorPhase = 0;
         trainX = 0;
-        return { active: false, phase: 'done', phaseProgress: 1, doorPhase: 0, trainX: 0, bedScale: 0, events };
+        speedKmh = 0;
+        return { active: false, phase: 'done', phaseProgress: 1, doorPhase: 0, trainX: 0, speedKmh: 0, bedScale: 0, events };
       }
       const nextPhase = STATION_RUN_PHASES[phaseIndex];
       if (nextPhase.cue) events.push({ ...nextPhase.cue });
@@ -236,30 +298,35 @@ export function createStationRunController() {
     const bedScale = delayedEmitted && cur.postCueBedScale !== undefined ? cur.postCueBedScale : cur.bedScale;
 
     if (cur.id === 'arriving') {
-      // Smooth quadratic braking deceleration matching the game's World.ts `(1 - q)^2` curve
-      const rem = 1 - p;
-      trainX = -travelM * rem * rem;
+      // Constant service deceleration (~35 km/h -> ~5 km/h over 94%), then firm holding brake stop to 0 km/h
+      trainX = -approachM * trainApproachRemaining(p);
+      speedKmh = (approachM / cur.duration) * trainApproachSpeedNorm(p) * 3.6;
       doorPhase = 0;
     } else if (cur.id === 'berth-hold' || cur.id === 'depart-hold') {
       // Stopped at platform with doors sealed closed (matching TRAIN_BERTH_HOLD & TRAIN_DEPART_HOLD)
       trainX = 0;
+      speedKmh = 0;
       doorPhase = 0;
     } else if (cur.id === 'opening') {
       trainX = 0;
+      speedKmh = 0;
       doorPhase = p;
     } else if (cur.id === 'boarding' || cur.id === 'closing-warn') {
       trainX = 0;
+      speedKmh = 0;
       doorPhase = 1;
     } else if (cur.id === 'closing') {
       trainX = 0;
+      speedKmh = 0;
       doorPhase = 1 - p;
     } else if (cur.id === 'departing') {
-      // Smooth quadratic traction acceleration matching the game's World.ts `p^2` curve
-      trainX = travelM * p * p;
+      // Pure constant acceleration from standstill (`x = 0.5 * a * t^2`, `v = a * t`)
+      trainX = departM * p * p;
+      speedKmh = ((2 * departM * p) / cur.duration) * 3.6;
       doorPhase = 0;
     }
 
-    return { active, phase: cur.id, phaseProgress: p, doorPhase, trainX, bedScale, events };
+    return { active, phase: cur.id, phaseProgress: p, doorPhase, trainX, speedKmh, bedScale, events };
   }
 
   return {
@@ -267,6 +334,7 @@ export function createStationRunController() {
     get phase() { return active ? STATION_RUN_PHASES[phaseIndex].id : 'idle'; },
     get doorPhase() { return doorPhase; },
     get trainX() { return trainX; },
+    get speedKmh() { return speedKmh; },
     start,
     stop,
     step,
