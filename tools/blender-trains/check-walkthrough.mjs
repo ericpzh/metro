@@ -42,6 +42,25 @@ function checkCar(part, tier) {
   assert.equal(has('metro-seat-windscreen'), tier !== 'low', path);
   assert.equal(has('metro-pillar-fittings'), tier !== 'low', path);
   assert.equal(has('metro-light-housings'), tier !== 'low', path);
+  for (const name of ['metro-hvac-screens', 'metro-cabinet-hardware']) {
+    const equipment = doc.nodes.filter(n => n.name === name);
+    assert.equal(equipment.length, tier === 'high' ? 1 : 0, path + ' ' + name);
+    if (!equipment.length) continue;
+    const roof = name === 'metro-hvac-screens';
+    const surfaces = doc.meshes[equipment[0].mesh].primitives;
+    assert(surfaces.some(p => doc.materials[p.material].name === (roof ? 'steel' : 'cabSafetyYellow')), path);
+    for (const surface of surfaces) {
+      const { min, max } = doc.accessors[surface.attributes.POSITION];
+      assert(min[1] > -spec.width/2 && max[1] < spec.width/2, path + ' equipment width');
+      if (roof) {
+        assert(min[2] >= spec.roofCrown && max[2] < spec.roofCrown + .20, path + ' HVAC clearance');
+        assert(min[0] < 0 && max[0] > 0, path + ' both roof units');
+      } else {
+        assert(min[2] > -.34 && max[2] < .44, path + ' cabinet clearance');
+        assert(min[1] < 0 && max[1] > 0, path + ' both cabinet rows');
+      }
+    }
+  }
   const metal = doc.materials.find(m => m.name === 'cabinBrushedMetal').pbrMetallicRoughness;
   assert(metal.metallicFactor >= .7 && metal.roughnessFactor < .4, path + ' cabin stainless');
   for (const [material, image] of [
@@ -54,9 +73,56 @@ function checkCar(part, tier) {
     const texture = doc.textures[pbr?.baseColorTexture?.index];
     assert.equal(doc.images[texture?.source]?.name, image, path + ' ' + material);
   }
-  // The underframe cap used to share the bulkhead plane and flicker at eye level.
-  // Measure both ends of middle cars and only the gangway end of driving cars.
   const node = name => doc.nodes.find(n => n.name === name);
+  // A backface-culled view from the aisle must see both inner walls.
+  const lining = doc.nodes.filter(n => n.name?.startsWith('cabin-wall-lining'));
+  assert(lining.length >= 2, path + ' missing side linings');
+  for (const panel of lining) {
+    const { POSITION, NORMAL } = doc.meshes[panel.mesh].primitives[0].attributes;
+    for (let i = 0; i < doc.accessors[POSITION].count; i++) {
+      const y = sample(POSITION, i, 1) + (panel.translation?.[1] ?? 0);
+      assert(y * sample(NORMAL, i, 1) < 0, path + ' outward-facing ' + panel.name);
+    }
+  }
+  // The underfloor must reach both rolled edges all the way to the end of
+  // the straight body. Test the actual panel joins, including the D sill.
+  assert(has('metro-underfloor'), path + ' missing underfloor');
+  const belly = position(node('metro-underfloor'));
+  const sillName = express ? 'd-car-sill' : 'car-side-skin';
+  const sills = doc.nodes.filter(n => n.name?.startsWith(sillName) && position(n).max[2] < .571);
+  assert.equal(sills.length, 2, path + ' lower edges');
+  for (const sill of sills) {
+    const box = position(sill);
+    for (const end of ['min', 'max'])
+      near(box[end][0] + (sill.translation?.[0] ?? 0), belly[end][0], 'underfloor length');
+    const side = box.max[1] > 0 ? 'max' : 'min';
+    const inside = side === 'max' ? 'min' : 'max';
+    near(box[inside][1], belly[side][1], 'underfloor width');
+    near(box.min[2], belly.min[2], 'underfloor height');
+    if (express) {
+      const skin = position(node('d-car-lower-skin'));
+      near(Math.abs(box[side][1]), Math.min(Math.abs(skin.min[1]), Math.abs(skin.max[1])), 'D sill joint');
+    }
+  }
+  if (express && cab) {
+    // A continuous annulus pierced by two quarter lights has Euler characteristic -2.
+    // The old paint exported thousands of separately displaced triangles.
+    const p = doc.meshes[node('d-cab-livery').mesh].primitives[0];
+    const a = doc.accessors[p.indices], view = doc.bufferViews[a.bufferView];
+    const bytes = { 5121: 1, 5123: 2, 5125: 4 }[a.componentType];
+    assert(bytes, path + ' invalid paint index format');
+    const offset = end + 8 + (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    const index = i => file.readUIntLE(offset + i * bytes, bytes);
+    const edges = new Set();
+    for (let i = 0; i < a.count; i += 3) {
+      for (let j = 0; j < 3; j++) {
+        const u = index(i + j), v = index(i + (j + 1) % 3);
+        edges.add(Math.min(u, v) + ',' + Math.max(u, v));
+      }
+    }
+    assert.equal(doc.accessors[p.attributes.POSITION].count - edges.size + a.count / 3, -2,
+      path + ' torn nose paint or blocked quarter lights');
+  }
   assert(has('metro-door-guides') && has('metro-door-portal') && has('metro-operator-fascia'), path);
   const guides = doc.meshes[node('metro-door-guides').mesh].primitives;
   function verticesAt(primitives, height) {
@@ -162,6 +228,8 @@ function checkCar(part, tier) {
     }));
     assert((3.5 * spec.length + inner) * .98 > 173 / 2, path + ' crew door clearance');
   }
+  // The underframe cap used to share the bulkhead plane and flicker at eye level.
+  // Measure both ends of middle cars and only the gangway end of driving cars.
   const beam = doc.nodes.find(n => {
     if (!n.name?.startsWith('Mesh_') || n.mesh == null) return false;
     const { min, max } = position(n);
@@ -178,8 +246,14 @@ function checkCar(part, tier) {
   }
   assert.equal(has('metro-driver-cab-console-hero'), cab, path);
   assert.equal(has('metro-driver-cab-micro-controls'), cab && tier === 'high', path);
-  assert.equal(has('metro-crew-door-recessed-panel'), cab && 'ABL'.includes(part.stock), path);
-  assert.equal(has('metro-cab-drop-light'), cab && part.stock === 'C', path);
+  const lead = part.slug.endsWith('-cab-lead');
+  assert.equal(has('metro-crew-door-recessed-panel'), cab && !lead && 'ABL'.includes(part.stock), path);
+  for (const side of ['plus', 'minus']) {
+    const name = 'metro-crew-door-' + side;
+    assert.equal(has(name), lead && part.stock !== 'D', path);
+    if (has(name)) assert(side === 'plus' ? position(node(name)).min[1] > 0 : position(node(name)).max[1] < 0, path);
+  }
+  assert.equal(has('metro-cab-drop-light'), cab && !lead && part.stock === 'C', path);
   assert.equal(has('metro-end-bench-window'), cab && 'AB'.includes(part.stock), path);
   assert.deepEqual(doc.animations.map(a => a.name).sort(), ['OpenMinus', 'OpenPlus']);
 

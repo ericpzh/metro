@@ -22,6 +22,7 @@ import {
 import { cityLineMapSlug } from '../../../game/src/render/lineMapCity.ts';
 import { createTrackAndPlatformGuides } from './track.js';
 import { evaluateDoorWarningLights } from './sound-events.js';
+import { bindDriverCab, StudioDriver } from './driver.js';
 
 const LINEMAP_URLS = import.meta.glob('../../../game/src/assets/linemaps/*.{jpg,png}', {
   eager: true,
@@ -215,6 +216,9 @@ export class TrainViewport {
   }
 
   clearModel() {
+    this.driver?.pose(null);
+    this.driver?.rig.root.removeFromParent();
+    this.driverCab = null;
     for (const m of this.mixers) m.stopAllAction();
     this.mixers = [];
     this.doorActions = [];
@@ -342,6 +346,11 @@ export class TrainViewport {
 
     this.modelRoot.updateMatrixWorld(true);
     this.currentBounds = new THREE.Box3().setFromObject(this.modelRoot);
+    this.driverCab = bindDriverCab(this.modelRoot, stockSpec?.width ?? 3);
+    if (this.driverCab) {
+      this.driver ??= new StudioDriver();
+      this.modelRoot.add(this.driver.rig.root);
+    }
     this.currentMeta = { triangles, meshes, doors, clips: [...clipNames].sort() };
 
     if (liveryHex) this.applyLivery(liveryHex);
@@ -359,6 +368,7 @@ export class TrainViewport {
   }
 
   applyCityStyle(city = 'guangzhou', lineId = '1', liveryHex = '#edcf3b') {
+    if (this.driverCab) this.driver.dress(city).catch(err => console.error('Train driver', err));
     const key = `${city}|${lineId}|${liveryHex}`;
     if (this._cityKey !== key) {
       this._cityKey = key;
@@ -675,6 +685,14 @@ export class TrainViewport {
           target: new THREE.Vector3(c.x, 1.5, 0),
         };
       case 'driver-door':
+        if (this.driverCab) {
+          const side = this.driverBank === 'minus' ? -1 : 1;
+          const x = this.driverCab.panels.find(p => p.side === side).x;
+          return {
+            eye: new THREE.Vector3(x + .95, 2.02, -side * (this.driverCab.halfWidth + 4.2)),
+            target: new THREE.Vector3(x, 1.55, -side * this.driverCab.halfWidth),
+          };
+        }
         return {
           eye: new THREE.Vector3(noseX - noseSign * 1.3, 1.85, -3.6),
           target: new THREE.Vector3(noseX - noseSign * 1.55, 1.68, -1.1),

@@ -13,6 +13,7 @@ const ANIME_VERTEX = /* glsl */ `
 #include <common>
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
+#include <logdepthbuf_pars_vertex>
 #include <fog_pars_vertex>
 
 varying vec2 vUv;
@@ -43,6 +44,7 @@ void main() {
   vec4 mvPosition = viewMatrix * worldPosition;
   gl_Position = projectionMatrix * mvPosition;
 
+  #include <logdepthbuf_vertex>
   #include <fog_vertex>
 }
 `;
@@ -68,6 +70,7 @@ vec3 applyAnimeHairDye(vec4 pigment) {
 
 const ANIME_FRAGMENT = /* glsl */ `
 #include <common>
+#include <logdepthbuf_pars_fragment>
 #include <fog_pars_fragment>
 
 uniform sampler2D uAtlas;
@@ -128,6 +131,7 @@ void main() {
     if (here > 0.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, ink, smoothstep(0.10, 0.19, other - here));
   }
 
+  #include <logdepthbuf_fragment>
   #include <fog_fragment>
 }
 `;
@@ -136,6 +140,7 @@ const OUTLINE_VERTEX = /* glsl */ `
 #include <common>
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
+#include <logdepthbuf_pars_vertex>
 #include <fog_pars_vertex>
 
 attribute vec2 uv1;
@@ -168,12 +173,14 @@ void main() {
   vec4 mvPosition = modelViewMatrix * vec4(extruded, 1.0);
   gl_Position = projectionMatrix * mvPosition;
 
+  #include <logdepthbuf_vertex>
   #include <fog_vertex>
 }
 `;
 
 const OUTLINE_FRAGMENT = /* glsl */ `
 #include <common>
+#include <logdepthbuf_pars_fragment>
 #include <fog_pars_fragment>
 
 uniform sampler2D uAtlas;
@@ -197,6 +204,7 @@ void main() {
   // Matches StationAnimePerson.shader's soft dark-ink outline tint derived from the atlas colour.
   vec3 inkSrgb = clamp(c * vec3(0.42, 0.31, 0.37) + vec3(0.053, 0.035, 0.068), 0.0, 1.0);
   gl_FragColor = vec4(inkSrgb, 1.0);
+  #include <logdepthbuf_fragment>
   #include <fog_fragment>
 }
 `;

@@ -212,7 +212,7 @@ namespace Metro.App.Views {
         static Mesh octCylinderY;
         static Mesh hexCylinderZ;
 
-        static Mesh UnitCylinder(int segs, bool alongZ) {
+        internal static Mesh UnitCylinder(int segs, bool alongZ) {
             if (alongZ) return hexCylinderZ ? hexCylinderZ : (hexCylinderZ = BuildUnitCylinder(6, true, "booth hex cyl z"));
             if (segs <= 6) return hexCylinderY ? hexCylinderY : (hexCylinderY = BuildUnitCylinder(6, false, "booth hex cyl y"));
             return octCylinderY ? octCylinderY : (octCylinderY = BuildUnitCylinder(8, false, "booth oct cyl y"));

@@ -1,6 +1,8 @@
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { blenderTrainStore, tryBuildBlenderTrain } from '../src/render/blenderTrains.ts'
+import { driverStopProgress, poseTrainDriver, trainDriver } from '../src/render/stationStaffView.ts'
+import { TRAIN_BERTH_HOLD, TRAIN_DEPART_HOLD } from '../src/sim/constants.ts'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import * as D_PROFILE from '../src/render/models/pieces/DTrainShell.ts'
@@ -56,6 +58,80 @@ test('the Blender driver follows the exported cushion behind the A wiper in both
       const expected = new THREE.Vector3(dirSign * 22.47, -dirSign * .745, .62)
       assert.ok(position.distanceTo(expected) < .001, `${detail} ${dirSign} driver at ${position.toArray()}`)
       disposeObject(train)
+    }
+  })
+})
+
+test('crew panels and driver follow the stop clock independently of the passenger banks', t => {
+  t.mock.method(blenderTrainStore, 'canFetchInBrowser', () => true)
+  t.mock.method(blenderTrainStore, 'hasConsistParts', () => true)
+  t.mock.method(blenderTrainStore, 'getPart', (tier, slug) => {
+    const root = new THREE.Group()
+    if (slug.endsWith('-cab-lead')) {
+      const glb = readFileSync(new URL(`../public/trains/${tier}/${slug}.glb`, import.meta.url))
+      const doc = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)))
+      const part = new THREE.Group()
+      part.userData = doc.nodes[doc.scenes[doc.scene].nodes[0]].extras
+      root.add(part)
+      for (const n of doc.nodes.filter(n => n.name.startsWith('metro-crew-door-') || n.extras?.metro_crew_only)) {
+        const bounds = doc.accessors[doc.meshes[n.mesh].primitives[0].attributes.POSITION]
+        const geo = new THREE.BufferGeometry()
+        geo.setAttribute('position', new THREE.Float32BufferAttribute([...bounds.min, ...bounds.max], 3))
+        const panel = new THREE.Mesh(geo)
+        panel.name = n.name
+        panel.userData = n.extras ?? {}
+        if (n.translation) panel.position.fromArray(n.translation)
+        part.add(panel)
+      }
+    }
+    return { root, slug }
+  })
+  withKit(mats => {
+    for (const stock of STOCK_CLASSES) for (const dirSign of [-1, 1]) {
+      const group = tryBuildBlenderTrain(mats, {
+        x: 0, y: 0, z: 0, yaw: 0, colour: '#087f81', cars: 2, stock, dirSign, detail: 'low',
+      })
+      const cab = group.getObjectByName('driver-cab-interior')
+      const { position, express } = cab.userData.driverSeat
+      const driver = trainDriver(position, express, stock, 'low')
+      cab.add(driver)
+      const spot = position.clone()
+      const panels = group.userData.crewPanels
+      assert.equal(panels.length, 2)
+      const panel = panels[dirSign > 0 ? 0 : 1]
+      const opposite = panels.find(p => p !== panel)
+      const sample = (phase, seconds) => poseTrainDriver(driver, panel, spot, dirSign,
+        driverStopProgress({ phase, seconds }, 0), phase === 'hold')
+      const pull = express ? .13 : .08
+      sample('berth', TRAIN_BERTH_HOLD * .11)
+      assert.equal(Math.abs(panel.rotation.z), 0)
+      assert.ok(Math.abs(panel.position.y - panel.userData.closed.y + dirSign * pull / 2) < 1e-6)
+      const unseating = panel.position.clone()
+      sample('berth', TRAIN_BERTH_HOLD * .4)
+      assert.ok(driver.geometry.getAttribute('passengerPose').getW(0) > 0)
+      const hinge = panel.userData.hinge
+      const fixed = hinge.clone().add(panel.userData.closed)
+      fixed.y -= dirSign * pull
+      const tip = hinge.clone()
+      tip.x += .45
+      assert.ok(hinge.clone().applyQuaternion(panel.quaternion).add(panel.position).distanceTo(fixed) < 1e-6)
+      assert.ok(Math.abs(tip.applyQuaternion(panel.quaternion).add(panel.position).y) < Math.abs(fixed.y) - .44)
+      for (const phase of ['opening', 'dwell', 'closing']) {
+        sample(phase, 0)
+        assert.ok(cab.localToWorld(spot.clone()).y > STOCK[stock].width / 2)
+        assert.ok(Math.abs(spot.x - position.x) < 3)
+        assert.equal(driver.geometry.getAttribute('passengerPose').getW(0), 0)
+        assert.ok(opposite.position.equals(opposite.userData.closed))
+      }
+      sample('hold', TRAIN_DEPART_HOLD * .89)
+      assert.ok(panel.position.distanceTo(unseating) < 1e-6)
+      assert.equal(Math.abs(panel.rotation.z), 0)
+      sample('hold', TRAIN_DEPART_HOLD)
+      assert.ok(spot.equals(position))
+      assert.ok(panel.position.equals(panel.userData.closed))
+      assert.equal(Math.abs(panel.rotation.z), 0)
+      assert.ok(driver.geometry.getAttribute('passengerActivity').getX(0) < 0)
+      disposeObject(group)
     }
   })
 })
@@ -933,6 +1009,7 @@ test('A/B/L single cab crew doors align outside trimmed PSD ends while open PSD 
  for(const id of EXAMPLE_STATION_IDS){
   const data=referenceStation(id)
   for(const edge of data.modules.filter(m=>m.type==='platform-edge')){
+   if(edge.cfg.psd==='none')continue // Unscreened edges have no sliding leaf or end partition.
    const track=data.modules.find(m=>m.id===edge.cfg.from&&m.type==='track')
    const line=data.lines.find(l=>l.id===edge.cfg.line)
    if(!track||!line||!['A','B','L'].includes(line.stock))continue

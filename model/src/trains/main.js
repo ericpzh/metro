@@ -284,6 +284,7 @@ function stopTrainAnimations({ resetOffset = true } = {}) {
     studioAudio.setRunBed(false, { fadeOut: 0.45 });
   }
   if (resetOffset) primaryVp.setTrainOffset(0);
+  primaryVp.driver?.pose(primaryVp.driverCab, 'idle', 0, state.doorBank, 0);
   primaryVp.setDoorWarningState('off', 0, state.doorBank);
   studioAudio.stopEffects();
   syncTransportButtons();
@@ -549,6 +550,8 @@ function updateDoorPhaseUI() {
   }
   document.getElementById('door-phase').textContent = label;
   primaryVp.setDoorPose(state.doorPhase, state.doorBank);
+  primaryVp.driverBank = state.doorBank;
+  primaryVp.driver?.pose(primaryVp.driverCab, state.runPhase, state.runPhaseProgress, state.doorBank, state.runTime);
 }
 
 function syncControls() {

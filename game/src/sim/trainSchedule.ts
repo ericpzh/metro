@@ -24,6 +24,8 @@ export interface TrainService {
 /** Same order as the live train poses. The berth is a waypoint only on approach. */
 export interface TrainDriverRun {
   id: number
+  phase: TrainState
+  seconds: number
   berth?: [number, number]
   end: [number, number]
   z: number

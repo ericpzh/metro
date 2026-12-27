@@ -174,6 +174,53 @@ namespace Metro.EditModeTests {
             }
         }
 
+        [TestCase("5|track-1")]
+        [TestCase("5|track-5")]
+        public void DriverChecksPlatformAndClosesCrewDoorBeforeDeparture(string id) {
+            var view = Consist(id);
+            Assert.IsTrue(view.CrewPanel != null, "leading panel survives static compaction");
+            var closed = view.CrewPanel.localPosition;
+            var closedRotation = view.CrewPanel.localRotation;
+            var original = view.Phase;
+            var seconds = view.PhaseSeconds;
+            try {
+                view.Phase = TrainPhase.Berth;
+                view.PhaseSeconds = 0;
+                view.PoseDriver(0);
+                var start = view.CrewPanel.position;
+                view.PoseDriver(.11f * (float)StationSimConstants.TrainBerthHold);
+                var travel = view.Root.transform.InverseTransformVector(view.CrewPanel.position - start);
+                float side = (view.DoorBankMask & 1) != 0 ? 1f : -1f;
+                Assert.AreEqual(-side * (view.DriverExpress ? .065f : .04f) * view.Scale, travel.z, .0001f);
+                Assert.AreEqual(0f, travel.x, .0001f);
+                Assert.Less(Quaternion.Angle(closedRotation, view.CrewPanel.localRotation), .01f);
+                view.PoseDriver(.8f);
+                Assert.Greater(view.DriverGait, 0f);
+                Assert.Greater(Vector3.Distance(closed, view.CrewPanel.localPosition), .1f);
+                foreach (var phase in new[] { TrainPhase.Opening, TrainPhase.Dwell, TrainPhase.Closing }) {
+                    view.Phase = phase;
+                    view.PoseDriver(0);
+                    Assert.AreEqual(90f, Quaternion.Angle(closedRotation, view.CrewPanel.localRotation), .01f);
+                    Assert.Greater(view.DriverPosition.z * ((view.DoorBankMask & 1) != 0 ? 1 : -1), 1.5f);
+                    Assert.AreEqual(0f, view.DriverGait);
+                    Assert.Less(Mathf.Cos((90f - view.DriverYaw) * Mathf.Deg2Rad), -.99f);
+                }
+                view.Phase = TrainPhase.Hold;
+                view.PoseDriver(.9f);
+                Assert.Greater(view.DriverGait, 0f);
+                view.PhaseSeconds = StationSimConstants.TrainDepartHold;
+                view.PoseDriver(0);
+                Assert.Less(Vector3.Distance(closed, view.CrewPanel.localPosition), .0001f);
+                Assert.Less(Quaternion.Angle(closedRotation, view.CrewPanel.localRotation), .01f);
+                Assert.AreEqual(view.DriverSeatLocalPos, view.DriverPosition);
+                Assert.AreEqual(0f, view.DriverRise);
+            } finally {
+                view.Phase = original;
+                view.PhaseSeconds = seconds;
+                view.PoseDriver(0);
+            }
+        }
+
         [Test]
         public void CarsSitOnTheDerivedTrackAndAtTheAuthoredBerth() {
             var view = Consist("5|track-1");
@@ -186,8 +233,9 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(1f, view.Berth.Facing.x, 1e-6f);
             Assert.AreEqual(0f, view.Berth.Facing.y, 1e-6f);
             Assert.AreEqual(1, view.Berth.DirectionSign, "track-1 runs up");
-            Assert.AreEqual(65.5f, view.Berth.ApproachRun, .01f, "connected rail behind the berth");
-            Assert.AreEqual(65.5f, view.Berth.DepartRun, .01f, "connected rail ahead of the berth");
+            // Zoo has a 15 m connection and a further 32 m of track at each end.
+            Assert.AreEqual(50.5f + 15f + 32f, view.Berth.ApproachRun, .01f, "connected rail behind the berth");
+            Assert.AreEqual(50.5f + 15f + 32f, view.Berth.DepartRun, .01f, "connected rail ahead of the berth");
             Assert.AreEqual((16.8f * 6f + 2f * TrainConsist.CabEndExtension) * .98f * .5f, view.Berth.HalfLength, .02f, "half the stock envelope");
             Assert.AreEqual(6, view.Cars, "six cars drawn");
             var centres = TrainConsistGeometry.CarCentres("L", 6, .98f);

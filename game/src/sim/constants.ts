@@ -404,7 +404,7 @@ export const PSD_FULL_DOOR_WIDTH_SCALE = 1.5
  * `train-speed-up.mp3` 16 s) while staying under the 60 s minimum peak headway:
  *
  *   approach ─ berth ─ opening ─ dwell ─ closing ─ hold ─ depart
- *     15 s      1 s      3 s      19 s     3 s      2 s    15 s   (58 s cycle)
+ *     15 s      3 s      3 s      19 s     3 s      2 s    15 s   (60 s cycle)
  *
  * The consist runs in, waits `TRAIN_BERTH_HOLD` at the mark with the doors
  * shut, opens them over `TRAIN_DOOR_TRAVEL`, stands with the doors fully open
@@ -418,7 +418,7 @@ export const PSD_FULL_DOOR_WIDTH_SCALE = 1.5
  * `TRAIN_DOOR_TRAVEL` matches the real plug-and-slide door mechanics.
  */
 export const TRAIN_APPROACH_S = 15
-export const TRAIN_BERTH_HOLD = 1
+export const TRAIN_BERTH_HOLD = 3
 export const TRAIN_DOOR_TRAVEL = 3
 export const TRAIN_DWELL = 19
 export const TRAIN_DEPART_HOLD = 2

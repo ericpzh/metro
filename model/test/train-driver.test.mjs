@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { bindDriverCab, StudioDriver } from '../src/trains/driver.js';
+
+for (const bank of ['plus', 'minus']) {
+  test('Type D driver door swings inward and resets on ' + bank, () => {
+    const root = new THREE.Group();
+    function add(name, x, z) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(.8, 2, .08));
+      mesh.name = name;
+      mesh.position.set(x, 1.517, z);
+      root.add(mesh);
+    }
+    add('driver-cab-seat', 6.85, 0);
+    add('TrainDCabLeadDoor12', 4.75, -1.55);
+    add('TrainDCabLeadDoor13', 4.75, 1.55);
+    const cab = bindDriverCab(root, 3.1);
+    const side = bank === 'plus' ? 1 : -1;
+    const leaf = cab.panels.find(p => p.side === side);
+    const opposite = cab.panels.find(p => p !== leaf);
+    const driver = Object.create(StudioDriver.prototype);
+    driver.rig = { root: new THREE.Group() };
+    const pose = (phase, t) => {
+      driver.pose(cab, phase, t, bank, 0);
+      assert.equal(opposite.hinge.rotation.y, 0);
+      assert.equal(opposite.hinge.position.z, opposite.closedZ);
+      return leaf.node.getWorldPosition(new THREE.Vector3());
+    };
+    const closed = pose('idle', 0);
+    const halfway = pose('berth-hold', .11);
+    assert.equal(halfway.x, closed.x);
+    assert.ok(Math.abs(halfway.z - closed.z - side * .065) < 1e-6);
+    const clear = pose('berth-hold', .16);
+    assert.equal(clear.x, closed.x);
+    assert.ok(Math.abs(clear.z - closed.z - side * .13) < 1e-6);
+    const pivot = leaf.hinge.position.clone();
+    const partial = pose('berth-hold', .23);
+    assert.ok(Math.abs(partial.z) < Math.abs(clear.z));
+    for (const phase of ['opening', 'boarding', 'closing-warn', 'closing']) {
+      const open = pose(phase, .5);
+      assert.ok(Math.abs(open.x - pivot.x - .06) < 1e-6);
+      assert.ok(Math.abs(open.z - pivot.z - side * .4) < 1e-6);
+      assert.ok(leaf.hinge.position.equals(pivot));
+    }
+    assert.ok(pose('depart-hold', .77).distanceTo(partial) < 1e-6);
+    assert.ok(pose('depart-hold', .89).distanceTo(halfway) < 1e-6);
+    assert.ok(pose('depart-hold', 1).equals(closed));
+    assert.ok(pose('berth-hold', .23).equals(partial));
+    assert.ok(pose('idle', 0).equals(closed));
+  });
+}

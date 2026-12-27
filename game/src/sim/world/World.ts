@@ -1844,7 +1844,8 @@ export class World {
         const scale = trainScaleForStorey(this.data.storeyHeight)
         const half = trainLength({ stock: a.stock, cars: a.cars, modelScale: scale }) / 2
         const run = trainDepartureRun(a, half)
-        driverRuns.push({ id: train.id, berth: train.state === 'approach' ? [a.x, a.y] : undefined,
+        driverRuns.push({ id: train.id, phase: train.state, seconds: train.t,
+          berth: train.state === 'approach' ? [a.x, a.y] : undefined,
           end: [a.x + run * a.fx, a.y + run * a.fy], z: a.z - trainOriginForScale(scale) + 1 })
       }
     }

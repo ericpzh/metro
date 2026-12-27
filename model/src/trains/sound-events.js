@@ -44,7 +44,7 @@ export const STATION_RUN_PHASES = Object.freeze([
   },
   {
     id: 'berth-hold',
-    duration: 1.0,
+    duration: 3.0,
     bedScale: 1.45,
     cue: null,
   },

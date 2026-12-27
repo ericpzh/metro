@@ -32,7 +32,7 @@ function bakeStaticCopy(source: THREE.BufferGeometry, matrix: THREE.Matrix4, kee
  */
 export function batchTrainStatic(root: THREE.Group): void {
   const doors = (root.userData.doors ?? []) as THREE.Object3D[]
-  const doorSet = new Set(doors)
+  const doorSet = new Set([...doors, ...(root.userData.crewPanels ?? [])])
   // Merge repeated opaque siblings inside each door leaf before instancing.
   for (const door of doors) batchStaticParts(door, new Set([door]), true)
 
@@ -146,7 +146,7 @@ interface GlassBatch { mesh: THREE.BatchedMesh; sources: THREE.Mesh[]; local: TH
 export function batchTrainTransparent(root: THREE.Group): void {
   const transparent: THREE.Mesh[] = []
   root.traverseVisible(object => {
-    if (object instanceof THREE.Mesh && !Array.isArray(object.material) && object.material.transparent) transparent.push(object)
+    if (!object.userData.crewPanel && object instanceof THREE.Mesh && !Array.isArray(object.material) && object.material.transparent) transparent.push(object)
   })
   batchSortedMovingParts(root, transparent)
 }

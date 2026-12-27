@@ -12,7 +12,7 @@ import { STATION_RUN_PHASES, trainDepartProgress } from '../src/trains/sound-eve
 
 test('trainRunState matches the full trains.html station-stop sequence and loops with a silent gap', () => {
   assert.equal(TRAIN_CYCLE_DURATION_S, 64);
-  assert.ok(Math.abs(TRAIN_RUN_DURATION_S - 46.8) < 1e-6);
+  assert.ok(Math.abs(TRAIN_RUN_DURATION_S - 48.8) < 1e-6);
 
   const held = trainRunState(32, false);
   assert.equal(held.phase, 'Held at platform');
@@ -35,16 +35,16 @@ test('trainRunState matches the full trains.html station-stop sequence and loops
     t += phase.duration;
   }
 
-  // Doors open through boarding & closing-warn (25..26.8s), close while alarm stays ON (26.8..29.8s), closed at holds
+  // Doors open through boarding & closing-warn (27..28.8s), close while alarm stays ON (28.8..31.8s), closed at holds
   assert.equal(trainRunState(15.5, true).doorPhase, 0);
-  assert.ok(trainRunState(17.5, true).doorPhase > 0.4 && trainRunState(17.5, true).doorPhase < 0.6);
-  assert.equal(trainRunState(20.0, true).doorPhase, 1);
-  assert.equal(trainRunState(25.8, true).doorPhase, 1);
-  assert.ok(trainRunState(28.3, true).doorPhase > 0.4 && trainRunState(28.3, true).doorPhase < 0.6);
-  assert.equal(trainRunState(30.8, true).doorPhase, 0);
+  assert.ok(trainRunState(19.5, true).doorPhase > 0.4 && trainRunState(19.5, true).doorPhase < 0.6);
+  assert.equal(trainRunState(22.0, true).doorPhase, 1);
+  assert.equal(trainRunState(27.8, true).doorPhase, 1);
+  assert.ok(trainRunState(30.3, true).doorPhase > 0.4 && trainRunState(30.3, true).doorPhase < 0.6);
+  assert.equal(trainRunState(32.8, true).doorPhase, 0);
 
-  // Departure accelerates via VVVF launch curve out to +travelM (departing is 31.8..46.8s -> midpoint 39.3s)
-  const midDep = trainRunState(39.3, true); // 7.5s into 15s departing -> p = 0.5
+  // Departure accelerates via VVVF launch curve out to +travelM (departing is 33.8..48.8s -> midpoint 41.3s)
+  const midDep = trainRunState(41.3, true); // 7.5s into 15s departing -> p = 0.5
   assert.equal(midDep.phase, 'departing');
   assert.ok(Math.abs(midDep.x - TRAIN_RUN_TRAVEL_M * trainDepartProgress(0.5)) < 1e-6);
 
@@ -103,7 +103,7 @@ test('createTrainSequenceAudio fires all 6 cues with live tuning and scales rate
   await Promise.resolve();
   for (const k of seq.cueVoices.keys()) fired.add(k);
 
-  // Step smoothly through the full 47.7 s run at 0.5 s intervals
+  // Step smoothly through the full 48.8 s run at 0.5 s intervals
   for (let step = 0; step < 100; step++) {
     seq.step(0.5, 1, true);
     await Promise.resolve();

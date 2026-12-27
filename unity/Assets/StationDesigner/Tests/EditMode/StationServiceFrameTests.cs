@@ -1481,7 +1481,7 @@ public class StationServiceFrameTests {
         Assert.AreEqual((int)item["capacity"], session.Snapshot().Trains[0].Capacity,
             "`trainRatedCapacity(line)`: the rated load the source publishes");
 
-        var runs = RunService(session, 65);
+        var runs = RunService(session, (int)item["removedTick"] + 7);
         Assert.IsTrue(session.Services.TryDoorStates("5", "track-1", out var doors));
         for (int d = 0; d < doorNodes.Count; d++) {
             Assert.AreEqual((double)doorNodes[d]["x"], doors[d].X + .5, 1e-9, "doorway " + d + " cell x");
@@ -1519,7 +1519,7 @@ public class StationServiceFrameTests {
                 (transition.Dispatch ? "*" : ""));
         }
         CollectionAssert.AreEqual(
-            new[] { "1:approach*", "15:berth", "16:opening", "19:dwell", "38:closing", "41:hold", "43:depart" },
+            new[] { "1:approach*", "15:berth", "18:opening", "21:dwell", "40:closing", "43:hold", "45:depart" },
             phases, "the stop's phase timeline is the source's: dispatch, berth, open, dwell, close, hold, depart");
 
         // The wave: every step-out the source recorded crossed the platform, on the very
@@ -1562,11 +1562,11 @@ public class StationServiceFrameTests {
             for (int d = 0; d < run.States.Length; d++) if (!run.States[d].Released) return false;
             return true;
         });
-        Assert.AreEqual(20, releasedTick, "the zero-alighter stop hands every doorway over on dwell t=1");
+        Assert.AreEqual(22, releasedTick, "the zero-alighter stop hands every doorway over on dwell t=1");
         Assert.AreEqual(0, session.Services.AlightInFlightFor("5", "track-1"), "nobody is stepping out");
         Assert.AreEqual((int)item["summary"]["boarded"], session.Services.Boarded, "boarded");
 
-        // Zero boardings before full dwell (tick 20), and every doorway boards all 3 seeded riders
+        // Zero boardings before full dwell, and every doorway boards all 3 seeded riders
         // under the doorway cooldown (at most 2 per tick per doorway).
         int totalPerDoor = (int)item["ridersPerDoor"];
         var boardedPerDoor = new int[runs[0].States.Length];
@@ -1574,7 +1574,7 @@ public class StationServiceFrameTests {
             for (int d = 0; d < runs[i].States.Length; d++) {
                 int boarded = runs[i].States[d].Boarded - (i > 0 ? runs[i - 1].States[d].Boarded : 0);
                 if (boarded <= 0) continue;
-                Assert.GreaterOrEqual(runs[i].Tick, 20, "doorway " + d + " must not board before dwell t=1");
+                Assert.GreaterOrEqual(runs[i].Tick, releasedTick, "doorway " + d + " must not board before dwell t=1");
                 Assert.LessOrEqual(boarded, 2, "doorway " + d + " cooldown caps admissions at 2 per tick");
                 boardedPerDoor[d] += boarded;
             }
@@ -1604,8 +1604,8 @@ public class StationServiceFrameTests {
         // The source bounds a doorway's alighting at 15 s of dwell: past it the doorway boards and
         // the rest of the wave rides on, counted rather than dropped in silence.
         foreach (var expected in (JArray)item["doorTimeline"])
-            Assert.AreEqual(35, (int)expected["releasedTick"], "doorway " + (int)expected["door"] + " turns to boarding at 35");
-        Assert.AreEqual(35, FirstTick(runs, run => {
+            Assert.AreEqual(37, (int)expected["releasedTick"], "doorway " + (int)expected["door"] + " turns to boarding at 37");
+        Assert.AreEqual(37, FirstTick(runs, run => {
             for (int d = 0; d < run.States.Length; d++) if (!run.States[d].Released) return false;
             return true;
         }), "every doorway turns to boarding on the same tick");

@@ -12,6 +12,7 @@ import { batchTrainDoors, batchTrainStatic, batchTrainTransparent } from '../../
 import { buildTrain, deriveCabAccentColour, disposeObject, setDoors, setDoorsSides } from '../../models.ts'
 import type { TrainPose } from '../../models.ts'
 import {
+  blenderTrainStore,
   preloadBlenderTrainsForStocks,
   refreshBlenderTrainScreens,
   subscribeBlenderTrains,
@@ -29,7 +30,7 @@ import { SceneSystem } from './SceneSystem.ts'
 import type { SceneContext } from './SceneSystem.ts'
 import type { LevelSystem } from './LevelSystem.ts'
 import { refreshChongqingTrainMark } from '../../chongqingTrainMark.ts'
-import { trainDriver, updateTrainDriverCity } from '../../stationStaffView.ts'
+import { driverStopProgress, poseTrainDriver, trainDriver, updateTrainDriverCity } from '../../stationStaffView.ts'
 import type { VisitStaffTarget } from '../../stationStaffView.ts'
 import type { TrainDriverRun } from '../../../sim/trainSchedule.ts'
 import { setStaffUniformCity } from '../../staffUniforms.ts'
@@ -60,7 +61,10 @@ interface TrainEntry {
   active: boolean
   /** Snapshots this consist has been absent for, so an old one can be evicted. */
   missed: number
-  driver?: THREE.InstancedMesh
+  driver?: ReturnType<typeof trainDriver>
+  driverProgress?: number
+  driverPanel?: THREE.Object3D
+  driverAlpha?: number
   driverSeat?: THREE.Vector3
   driverRun?: TrainDriverRun
   /** Lightweight per-consist audio state for braking/accel and door events. */
@@ -216,7 +220,8 @@ export class TrainSystem extends SceneSystem {
     const height = 1.38 * trainScaleForStorey(this.ctx.storeyHeight)
     for (const entry of this.trainSlots.values()) {
       const point = this.visibleDriver(entry)
-      if (point) visit({ id: this.driverId(entry), role: 'driver', moving: true }, point.x, point.y, point.z, height)
+      if (point) visit({ id: this.driverId(entry), role: 'driver', moving: true }, point.x, point.y, point.z,
+        height * ((entry.driverProgress ?? 0) >= .15 ? 1.23 : 1))
     }
   }
 
@@ -285,7 +290,29 @@ export class TrainSystem extends SceneSystem {
     driver.visible = this.driversVisible
     cab.add(driver)
     entry.driver = driver
-    entry.driverSeat = seat.position
+    entry.driverSeat = seat.position.clone()
+    entry.driverProgress = undefined
+  }
+
+  private updateDriver(entry: TrainEntry, alpha: number): void {
+    const { driver, driverSeat, driverRun, group } = entry
+    const panels = group.userData.crewPanels as THREE.Object3D[] | undefined
+    const sides = group.userData.doorSides
+    if (!driver || !driverSeat || !panels?.length) return
+    const side = (sides & 1 ? 1 : -1) * group.userData.trainPose.dirSign
+    const panel = panels.find(p => p.name === (side > 0 ? 'crew-plus' : 'crew-minus'))
+    if (!panel) return
+    const progress = sides ? driverStopProgress(driverRun, alpha) : 0
+    if (panel !== entry.driverPanel) {
+      if (entry.driverPanel) {
+        entry.driverPanel.position.copy(entry.driverPanel.userData.closed)
+        entry.driverPanel.rotation.z = 0
+        entry.driverPanel.userData.poseHinges(0, 0)
+      }
+      entry.driverPanel = panel
+    } else if (progress === entry.driverProgress) return
+    entry.driverProgress = progress
+    poseTrainDriver(driver, panel, driverSeat, side, progress, driverRun?.phase === 'hold')
   }
 
   /** Repaint retained badges, including parked trains, without replacing geometry. */
@@ -320,8 +347,26 @@ export class TrainSystem extends SceneSystem {
       stocks.add(line.stock)
       if (line.power === 'catenary') hasCatenary = true
     }
-    if (stocks.size > 0) {
-      void preloadBlenderTrainsForStocks(this.ctx.graphicsQuality ?? 'high', stocks, hasCatenary)
+    const detail = this.ctx.graphicsQuality ?? 'high'
+    if (stocks.size > 0 && blenderTrainStore.canFetchInBrowser()) {
+      const preloadKey = `${detail}:${[...stocks].sort().join(',')}:${hasCatenary ? 1 : 0}`
+      const allReady = [...stocks].every(stock => {
+        const power = hasCatenary ? 'catenary' : 'third-rail'
+        return blenderTrainStore.hasConsistParts(detail, stock, 4, power)
+      })
+      if (!allReady && !this.blenderPreloadAttempted.has(preloadKey)) {
+        this.blenderPreloadAttempted.add(preloadKey)
+        // Wait for the async Blender GLB templates instead of spending ~4 s
+        // building throwaway procedural parked consists that will be discarded
+        // as soon as the GLBs arrive.
+        void preloadBlenderTrainsForStocks(detail, stocks, hasCatenary).then(() => {
+          if (this.ctx.disposed || this.presentationData !== data) return
+          if (this.prepareForStation(data)) this.onTrainsUpgraded?.()
+        })
+        return false
+      }
+    } else if (stocks.size > 0) {
+      void preloadBlenderTrainsForStocks(detail, stocks, hasCatenary)
     }
     const key = Array.from(buffer).join(',')
     if (key === this.preparationKey) return false
@@ -373,12 +418,17 @@ export class TrainSystem extends SceneSystem {
     group.userData.renderFamily = 'train'
     group.userData.shapeKey = shapeKey
     group.userData.trainPose = fullPose
-    if (this.drawBatching) {
+    if (group.userData.blenderTrain) {
+      // Blender GLBs are already material-merged per car and share cached
+      // template geometries (`sharedGeometry = true`), so skip CPU-side
+      // `batchTrainStatic`/`batchTrainTransparent` geometry cloning & merging.
+      if (this.drawBatching) batchTrainDoors(group)
+    } else if (this.drawBatching) {
       batchTrainStatic(group)
       batchTrainDoors(group)
       batchTrainTransparent(group)
     } else {
-      batchStaticParts(group, new Set(group.userData.doors as THREE.Object3D[]), false)
+      batchStaticParts(group, new Set([...group.userData.doors, ...(group.userData.crewPanels ?? [])]), false)
     }
     group.userData.doorT = [0, 0]
     const data = this.ctx.stationData ?? this.presentationData
@@ -394,14 +444,24 @@ export class TrainSystem extends SceneSystem {
     return entry
   }
 
-  /** Hot-swap any procedural placeholder consists once their Blender GLBs finish loading. */
+  private pendingUpgradeRaf = 0
+  private blenderPreloadAttempted = new Set<string>()
+
+  /** Hot-swap at most one procedural placeholder consist per frame once its Blender GLBs finish loading. */
   private upgradePendingConsists(): void {
+    this.pendingUpgradeRaf = 0
+    if (this.ctx.disposed) return
     let upgraded = false
+    let morePending = false
     const data = this.ctx.stationData ?? this.presentationData
     for (const entry of this.trainSlots.values()) {
       if (entry.group.userData.blenderTrain) continue
       const savedPose = entry.group.userData.trainPose as TrainPose | undefined
       if (!savedPose || savedPose.cars < 2) continue
+      if (upgraded) {
+        morePending = true
+        break
+      }
       const livery = entry.group.userData.liveryMaterial as THREE.MeshStandardMaterial | undefined
       const freshPose: TrainPose = {
         ...savedPose,
@@ -420,12 +480,14 @@ export class TrainSystem extends SceneSystem {
       next.userData.renderFamily = 'train'
       next.userData.shapeKey = entry.group.userData.shapeKey
       next.userData.trainPose = freshPose
-      if (this.drawBatching) {
+      if (next.userData.blenderTrain) {
+        if (this.drawBatching) batchTrainDoors(next)
+      } else if (this.drawBatching) {
         batchTrainStatic(next)
         batchTrainDoors(next)
         batchTrainTransparent(next)
       } else {
-        batchStaticParts(next, new Set(next.userData.doors as THREE.Object3D[]), false)
+        batchStaticParts(next, new Set([...next.userData.doors, ...(next.userData.crewPanels ?? [])]), false)
       }
       const oldGroup = entry.group
       next.userData.levelZs = oldGroup.userData.levelZs
@@ -454,11 +516,19 @@ export class TrainSystem extends SceneSystem {
       upgraded = true
     }
     if (upgraded) this.onTrainsUpgraded?.()
+    if (morePending && !this.ctx.disposed && typeof requestAnimationFrame === 'function') {
+      this.pendingUpgradeRaf = requestAnimationFrame(() => this.upgradePendingConsists())
+    }
   }
 
   /** Unload all active and parked consists + driver material before switching LOD tiers. */
   unloadModels(): void {
+    if (this.pendingUpgradeRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.pendingUpgradeRaf)
+      this.pendingUpgradeRaf = 0
+    }
     this.preparationKey = ''
+    this.blenderPreloadAttempted.clear()
     for (const entry of this.trainSlots.values()) this.dropConsist(entry.group)
     this.trainSlots.clear()
     this.driverMaterial?.dispose()
@@ -477,6 +547,7 @@ export class TrainSystem extends SceneSystem {
     if (this.drawBatching === enabled) return
     this.drawBatching = enabled
     this.preparationKey = ''
+    this.blenderPreloadAttempted.clear()
     for (const entry of this.trainSlots.values()) this.dropConsist(entry.group)
     this.trainSlots.clear()
     this.setTrains(this.lastBuffer, this.lastDriverRuns)
@@ -666,7 +737,9 @@ export class TrainSystem extends SceneSystem {
       entry.group.userData.doorOpen = doorsOpen ? 1 : 0
       entry.group.userData.doorSides = doorSides
       entry.driverRun = driverRuns?.[i]
+      entry.driverAlpha = 0
       this.staffLeadingCab(entry)
+      this.updateDriver(entry, 0)
       this.level.applyGroupLevel(entry.group, 'train')
     }
     const parked: TrainEntry[] = []
@@ -735,6 +808,8 @@ export class TrainSystem extends SceneSystem {
       const prevDoorT = (entry.group.userData.doorT as number[] | undefined) ?? [0, 0]
       const prevMaxDoor = Math.max(prevDoorT[0], prevDoorT[1])
       this.advanceTrainDoors(entry.group, doorDt)
+      if (this.playing) entry.driverAlpha = alpha
+      this.updateDriver(entry, entry.driverAlpha ?? 0)
       const curDoorT = (entry.group.userData.doorT as number[] | undefined) ?? [0, 0]
       const curMaxDoor = Math.max(curDoorT[0], curDoorT[1])
       const doorIsOpenCmd = ((entry.group.userData.doorOpen as number) ?? 0) > 0.5
@@ -873,6 +948,10 @@ export class TrainSystem extends SceneSystem {
   }
 
   override dispose(): void {
+    if (this.pendingUpgradeRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.pendingUpgradeRaf)
+      this.pendingUpgradeRaf = 0
+    }
     this.unsubscribeBlenderTrains?.()
     this.unsubscribeBlenderTrains = undefined
     for (const entry of this.trainSlots.values()) this.dropConsist(entry.group)

@@ -26,7 +26,7 @@ from common import (
     parse_script_args,
     world_bounds,
 )
-from export_part import apply_tier_decimation, collect_source_meshes
+from export_part import apply_tier_decimation, collect_source_meshes, prepare_driver_doors
 
 
 def merge_static_by_material(static_objs, parent_node):
@@ -148,6 +148,7 @@ def export_web_tier(blend_path, out_root, tier):
         or (tier == "low" and bpy.data.collections.get("LOD_Low") is not None)
     )
 
+    prepare_driver_doors(stock_cls, lamp)
     kept_meshes = collect_source_meshes(tier)
     if not kept_meshes:
         raise RuntimeError(f"{slug} [{tier}]: no exportable meshes found")
@@ -170,13 +171,17 @@ def export_web_tier(blend_path, out_root, tier):
 
     bpy.context.view_layer.update()
     door_objs = []
+    crew_objs = []
     static_objs = []
     for o in kept_meshes:
         if o.animation_data:
             o.animation_data_clear()
         if not has_override_lod:
             apply_tier_decimation(o, tier)
-        if DOOR_NAME_RE.search(o.name):
+        if o.name in ("metro-crew-door-plus", "metro-crew-door-minus"):
+            o.parent = root
+            crew_objs.append(o)
+        elif DOOR_NAME_RE.search(o.name):
             door_objs.append(o)
         else:
             static_objs.append(o)
@@ -198,7 +203,7 @@ def export_web_tier(blend_path, out_root, tier):
         o["metro_plug_travel"] = plug
 
     merged_static = merge_static_by_material(static_objs, root)
-    all_final = door_objs + merged_static
+    all_final = door_objs + merged_static + crew_objs
 
     # Web `blenderTrains.ts` paints city- and line-adaptive canvases onto these
     # cabin screen material slots at runtime, so strip their baked PNG textures

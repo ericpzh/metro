@@ -317,6 +317,14 @@ export function createAnimeCrowdMaterial(
           int f1 = min(f0 + 1, ${STAFF_SAMPLES - 1});
           int baseStart = bodyIdx == 1 ? STAFF_START_M[clipIdx] : STAFF_START_W[clipIdx];
           blendBone(baseStart + f0, baseStart + f1, fract(fExact), bone, r0, r1, r2);
+          // Blend the seated cab pose into standing before the first stride.
+          if (actMode < 0.0) {
+            vec4 a, b, c;
+            fetchBoneRows(ANIME_IDLE_FRAMES[clamp(bodyIdx, 0, 3)], bone, a, b, c);
+            r0 = mix(r0, a, -actMode);
+            r1 = mix(r1, b, -actMode);
+            r2 = mix(r2, c, -actMode);
+          }
           return;
         }
         ` : ''}

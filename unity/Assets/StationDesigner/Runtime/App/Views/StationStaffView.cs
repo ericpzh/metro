@@ -99,6 +99,10 @@ namespace Metro.App.Views {
         }
 
         sealed class TrainDriverActor {
+            public Transform[] RigTransforms;
+            public Vector3[] SeatedPositions;
+            public Quaternion[] SeatedRotations;
+            public float LastRise = -1f;
             public string TrainId;
             public TrainConsistView Consist;
             public GameObject Root;
@@ -874,8 +878,8 @@ namespace Metro.App.Views {
                     if (driver.Root.activeSelf != active) driver.Root.SetActive(active);
                     if (!active) continue;
 
-                    driver.Root.transform.localPosition = consist.DriverSeatLocalPos;
-                    driver.Root.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                    driver.Root.transform.localPosition = consist.DriverPosition;
+                    driver.Root.transform.localRotation = Quaternion.Euler(0f, consist.DriverYaw, 0f);
                     driver.Root.transform.localScale = Vector3.one;
 
                     if (driver.Target != null && world != null) {
@@ -891,11 +895,34 @@ namespace Metro.App.Views {
                     }
 
                     double t = simTimeSeconds + driver.Phase;
-                    if (!driver.Sampled || double.IsNaN(driver.LastAnimTime) || Math.Abs(t - driver.LastAnimTime) >= 0.05) {
+                    if (!driver.Sampled || driver.LastRise != consist.DriverRise || consist.DriverGait > 0 ||
+                        double.IsNaN(driver.LastAnimTime) || Math.Abs(t - driver.LastAnimTime) >= 0.05) {
                         var task = driver.Express ? StaffTask.ExpressDriver : StaffTask.Driver;
-                        SampleStaffRigClips(driver.Rig, driver.Bones, driver.IdleClip, driver.WaitClip, driver.SitClip, driver.WalkClip,
-                            walking: false, 0.0, 0f, task, (float)t);
-                        driver.ContactRig.Staff(task, (float)t, false);
+                        float rise = consist.DriverRise;
+                        var bones = driver.RigTransforms;
+                        if (rise < 1f) {
+                            SampleStaffRigClips(driver.Rig, driver.Bones, driver.IdleClip, driver.WaitClip, driver.SitClip,
+                                driver.WalkClip, false, 0.0, 0f, task, (float)t);
+                            driver.ContactRig.Staff(task, (float)t, false);
+                        }
+                        if (rise > 0f) {
+                            if (rise < 1f) {
+                                for (int j = 0; j < bones.Length; j++) {
+                                    driver.SeatedPositions[j] = bones[j].localPosition;
+                                    driver.SeatedRotations[j] = bones[j].localRotation;
+                                }
+                            }
+                            SampleStaffRigClips(driver.Rig, driver.Bones, driver.IdleClip, driver.WaitClip, driver.SitClip,
+                                driver.WalkClip, true, consist.DriverDistance, consist.DriverGait, StaffTask.None, (float)t);
+                            driver.ContactRig.Staff(StaffTask.None, (float)t, consist.DriverGait > 0);
+                            if (rise < 1f) {
+                                for (int j = 0; j < bones.Length; j++) {
+                                    bones[j].localPosition = Vector3.Lerp(driver.SeatedPositions[j], bones[j].localPosition, rise);
+                                    bones[j].localRotation = Quaternion.Slerp(driver.SeatedRotations[j], bones[j].localRotation, rise);
+                                }
+                            }
+                        }
+                        driver.LastRise = rise;
                         driver.Sampled = true;
                         driver.LastAnimTime = t;
                     }
@@ -964,6 +991,9 @@ namespace Metro.App.Views {
             var task = consist.DriverExpress ? StaffTask.ExpressDriver : StaffTask.Driver;
 
             return new TrainDriverActor {
+                RigTransforms = bones,
+                SeatedPositions = new Vector3[bones.Length],
+                SeatedRotations = new Quaternion[bones.Length],
                 TrainId = consist.TrainId,
                 Consist = consist,
                 Root = root,

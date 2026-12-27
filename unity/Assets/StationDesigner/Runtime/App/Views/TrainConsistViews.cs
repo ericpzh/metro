@@ -140,6 +140,135 @@ namespace Metro.App.Views {
         public bool HasDriverSeat;
         public Vector3 DriverSeatLocalPos;
         public bool DriverExpress;
+        public Transform CrewPanel;
+        public Vector3 DriverPosition;
+        public float DriverYaw = 90f, DriverRise, DriverGait, DriverDistance;
+        Vector3 panelClosed, threshold, crewHinge;
+        Transform hingeCarrier, hingeStraps;
+        float HingeTravel => DriverExpress ? .13f : .08f;
+        // Three rigid groups per cab. Mirror the assembly, including its rotation,
+        // for the opposite side. Meshes share the lifetime of the primitive library.
+        static readonly Mesh[,] hingeMeshes = new Mesh[2, 3];
+        Mesh HingeMesh(int part) {
+            int stock = DriverExpress ? 1 : 0;
+            if (hingeMeshes[stock, part]) return hingeMeshes[stock, part];
+            var shapes = new List<CombineInstance>();
+            void Add(float x, float y, float z, float w, float h, float d, bool pin = false) {
+                shapes.Add(new CombineInstance {
+                    mesh = pin ? BoothModuleViews.UnitCylinder(8, false) : BoothModuleViews.Cube(),
+                    transform = Matrix4x4.TRS(new Vector3(x, y, z), Quaternion.identity, new Vector3(w, h, d))
+                });
+            }
+            foreach (float y in new[] { 1.025f, 1.515f, 2.29f }) {
+                float reach = DriverExpress ? (y < 1.1f ? .095f : .134f) : .037f;
+                if (part == 0) {
+                    Add(-.044f, y, -HingeTravel/2, .038f, .098f, HingeTravel+.064f);
+                    foreach (float dy in new[] { -.038f, .038f })
+                        Add(-.033f, y+dy, -HingeTravel/2, .018f, .017f, HingeTravel+.064f);
+                } else if (part == 1) {
+                    Add(-.018f, y, 0, .044f, .056f, .04f);
+                    Add(0, y, 0, .015f, .126f, .015f, true);
+                } else {
+                    foreach (float dy in new[] { -.047f, .047f }) {
+                        Add(0, y+dy, 0, .021f, .032f, .021f, true);
+                        Add(.008f, y+dy, reach/2, .02f, .025f, reach);
+                    }
+                    Add(.023f, y, reach, .048f, .117f, .022f);
+                }
+            }
+            var mesh = new Mesh { name = "Crew hinge " + part };
+            mesh.CombineMeshes(shapes.ToArray());
+            return hingeMeshes[stock, part] = mesh;
+        }
+
+        void MountHinges() {
+            Transform Part(string name, int index, Transform parent) {
+                var go = new GameObject(name) { layer = Root.layer };
+                go.transform.SetParent(parent, false);
+                go.AddComponent<MeshFilter>().sharedMesh = HingeMesh(index);
+                go.AddComponent<MeshRenderer>().sharedMaterial = StationCommonMaterials.SharedStainless();
+                return go.transform;
+            }
+            var frame = Part("CrewHingeTracks", 0, Root.transform);
+            frame.localPosition = new Vector3(crewHinge.x, 0, crewHinge.z);
+            frame.localScale = new Vector3(Scale, Scale, crewSide * Scale);
+            hingeCarrier = Part("CrewHingePins", 1, frame);
+            hingeStraps = Part("CrewHingeStraps", 2, hingeCarrier);
+        }
+        Quaternion panelRotation;
+        int crewSide;
+
+        public void BindCrewPanel() {
+            DriverPosition = DriverSeatLocalPos;
+            if (DoorBankMask == 0 || !HasDriverSeat) return;
+            crewSide = (DoorBankMask & 1) != 0 ? 1 : -1;
+            var root = Root.transform;
+            foreach (var node in root.GetComponentsInChildren<Transform>(true)) {
+                if (DriverExpress) {
+                    if (node.name != "d-door-motion" || Mathf.Abs(Mathf.Abs(node.localPosition.x) - .83f) > .001f) continue;
+                } else if (node.name != "metro-crew-door-plus" && node.name != "metro-crew-door-minus") continue;
+                var panel = DriverExpress ? node.parent : node;
+                // Measure in consist space, even when the car pivot is at the centreline.
+                var bounds = new Bounds();
+                bool found = false;
+                foreach (var filter in panel.GetComponentsInChildren<MeshFilter>(true)) {
+                    if (!filter.sharedMesh) continue;
+                    var box = filter.sharedMesh.bounds;
+                    var matrix = root.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                    if (!found) bounds = new Bounds(matrix.MultiplyPoint3x4(box.center), Vector3.zero);
+                    found = true;
+                    for (int i = 0; i < 8; i++) bounds.Encapsulate(matrix.MultiplyPoint3x4(new Vector3(
+                        (i & 1) == 0 ? box.min.x : box.max.x, (i & 2) == 0 ? box.min.y : box.max.y,
+                        (i & 4) == 0 ? box.min.z : box.max.z)));
+                }
+                if (!found) continue;
+                var centre = bounds.center;
+                if (centre.x <= 0 || centre.z * crewSide <= 0) continue;
+                CrewPanel = panel;
+                panelClosed = root.InverseTransformPoint(panel.position);
+                panelRotation = Quaternion.Inverse(root.rotation) * panel.rotation;
+                crewHinge = new Vector3(bounds.min.x, centre.y, centre.z);
+                if (DriverExpress) crewHinge.z -= crewSide * .06f * Scale;
+                threshold = centre;
+                MountHinges();
+                return;
+            }
+        }
+
+        // The passenger rig also writes D's single leaves. Apply crew travel last.
+        public void PoseDriver(float alpha) {
+            if (!CrewPanel) return;
+            float seconds = (float)PhaseSeconds + Mathf.Clamp01(alpha);
+            bool returning = Phase == TrainPhase.Hold;
+            float p = Phase == TrainPhase.Berth ? seconds / (float)StationSimConstants.TrainBerthHold :
+                returning ? 1f - seconds / (float)StationSimConstants.TrainDepartHold :
+                Phase == TrainPhase.Opening || Phase == TrainPhase.Dwell || Phase == TrainPhase.Closing ? 1f : 0f;
+            float Ease(float a, float b) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a, b, p));
+            DriverRise = Ease(0f, .15f);
+            // Match driverMotion.ts. Pull clear of the jamb before turning, then reverse to reseat.
+            var pivot = crewHinge;
+            float pull = HingeTravel * Ease(.06f, .16f);
+            float angle = 90f * Ease(.16f, .39f);
+            hingeCarrier.localPosition = Vector3.back * pull;
+            hingeStraps.localRotation = Quaternion.AngleAxis(angle, Vector3.up);
+            pivot.z -= crewSide * Scale * pull;
+            var swing = Quaternion.AngleAxis(crewSide * angle, Vector3.up);
+            CrewPanel.SetPositionAndRotation(Root.transform.TransformPoint(pivot + swing * (panelClosed - crewHinge)),
+                Root.transform.rotation * swing * panelRotation);
+            float across = Ease(DriverExpress ? .48f : .32f, .90f);
+            float along = Ease(.14f, DriverExpress ? .52f : .42f);
+            float width = TrainConsist.TryStock(Stock, out var facts) ? facts.Width : 3f;
+            float dx = (threshold.x - DriverSeatLocalPos.x) * along;
+            float dz = (crewSide * (width * .5f + .52f) * Scale - DriverSeatLocalPos.z) * across;
+            float dy = (TrainConsistGeometry.CabinFloorZ * Scale - DriverSeatLocalPos.y) * along;
+            if (!DriverExpress) dy += Scale * .18f * Ease(.50f, .67f) * (1f - Ease(.67f, .86f));
+            DriverPosition = DriverSeatLocalPos + new Vector3(dx, dy, dz);
+            float heading = DriverExpress ? 180f - 90f * Ease(.38f, .60f) : 90f;
+            DriverYaw = 90f - crewSide * Mathf.Lerp((returning ? heading - 180f : heading) * Ease(.04f, .24f),
+                returning ? -180f : 180f, Ease(.80f, 1f));
+            DriverDistance = Mathf.Sqrt(dx * dx + dz * dz) * (returning ? -1f : 1f);
+            DriverGait = Ease(.14f, .33f) * (1f - Ease(.80f, .92f));
+        }
 
         /// <summary>The service run this consist last showed; a new run never blends from the old.</summary>
         public int ServiceSequence;
@@ -182,6 +311,7 @@ namespace Metro.App.Views {
             DoorWarningLights.ApplyTrainDoorLamps(LiveryBinding, DoorWarningMode.Off, 0f);
             Phase = TrainPhase.None;
             PhaseSeconds = 0;
+            PoseDriver(0f);
             ServiceSequence = 0;
             // Back on its mark: a parked consist has no pose of its own, and a restart that
             // publishes `None` leaves the previous departure offset in no place at all.
@@ -858,6 +988,7 @@ namespace Metro.App.Views {
                 view.DriverSeatLocalPos = new Vector3(seatX, seatY, seatZ);
                 view.HasDriverSeat = true;
             }
+            view.BindCrewPanel();
         }
 
         static Mesh CombineSingleTier(string name, IReadOnlyList<CombineInstance> source, int vertexCount) {
@@ -949,7 +1080,8 @@ namespace Metro.App.Views {
             for (int i = 0; i < allTransforms.Length; i++) {
                 var t = allTransforms[i];
                 if (t == null || t == subtreeRoot) continue;
-                if (preserveDoors && DoorLeafPattern.IsMatch(t.name)) {
+                if (preserveDoors && (DoorLeafPattern.IsMatch(t.name) ||
+                    t.name == "metro-crew-door-plus" || t.name == "metro-crew-door-minus")) {
                     MarkSubtree(t, protectedNodes);
                     MarkAncestors(t, subtreeRoot, protectedNodes);
                 } else if (IsAnchorName(t.name)) {
@@ -1432,6 +1564,7 @@ namespace Metro.App.Views {
                 for (int i = 0; i < consists.Count; i++) {
                     var view = consists[i];
                     if (view.Berth != null && view.DoorBankMask == 0) view.Rig?.Reset();
+                    if (activeIds.Contains(view.TrainId)) view.PoseDriver(playing ? alpha : 0f);
                 }
                 // Only now, with the first pose and the door banks written, may a consist draw.
                 for (int i = 0; i < consists.Count; i++) {

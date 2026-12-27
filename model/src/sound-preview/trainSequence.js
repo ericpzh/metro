@@ -2,7 +2,7 @@ import { createStationRunController, STATION_RUN_PHASES, trainApproachRemaining,
 
 export const TRAIN_RUN_TRAVEL_M = 105;
 export const TRAIN_RUN_DURATION_S = STATION_RUN_PHASES.reduce((sum, p) => sum + p.duration, 0);
-export const TRAIN_GAP_DURATION_S = 17.2;
+export const TRAIN_GAP_DURATION_S = 64 - TRAIN_RUN_DURATION_S;
 export const TRAIN_CYCLE_DURATION_S = TRAIN_RUN_DURATION_S + TRAIN_GAP_DURATION_S;
 
 export const TRAIN_CUE_FILES = Object.freeze({

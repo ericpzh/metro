@@ -1,8 +1,11 @@
 import * as THREE from 'three'
+import { driverMotion } from './driverMotion.ts'
 import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
 import { floorBandOrGround, floorsKey } from '../sim/floors.ts'
 import { hashString } from '../sim/rng.ts'
 import { trainScaleForStorey } from '../sim/stock.ts'
+import { TRAIN_BERTH_HOLD, TRAIN_DEPART_HOLD } from '../sim/constants.ts'
+import type { TrainDriverRun } from '../sim/trainSchedule.ts'
 import { MECHANIC_INSPECTION_SECONDS, OFFICE_SHIFT_SECONDS, type StaffPoint, type StaffPost, type StaffRole } from '../sim/stationStaff.ts'
 import { levelSide } from './levelSlicing.ts'
 import { ANIME_META } from './animeCrowdMeta.ts'
@@ -137,6 +140,7 @@ export function updateTrainDriverCity(driver: StaffMesh, city: unknown): void {
   const hair = driver.userData.hairMesh as StaffMesh | undefined
   if (!identity || !hair) return
   const spec = generateAnimeStaff(city, 'driver', `driver:${identity}`)
+  driver.userData.spec = spec
   writeStaffParts(driver, hair, 0, spec)
   driver.geometry.getAttribute('animePart').needsUpdate = true
   driver.geometry.getAttribute('animeTile').needsUpdate = true
@@ -159,9 +163,46 @@ export function trainDriver(
   writeStaff(mesh, hair, 0, spec, { x: spot.x, y: spot.y, z: spot.z, yaw: 0 }, 1, staffWorkAction(clip), staffWorkPhase(identity, clip))
   uploadPair({ mesh, hair, slots: 1 })
   mesh.userData.driverIdentity = identity
+  mesh.userData.spec = spec
+  mesh.userData.clip = clip
+  mesh.userData.phase = staffWorkPhase(identity, clip)
   mesh.userData.hairMesh = hair
   mesh.add(hair)
   return mesh
+}
+
+// Sample from the train clock so seeking or replacing a model mid-stop needs no event replay.
+export function driverStopProgress(run: TrainDriverRun | undefined, alpha: number): number {
+  if (!run) return 0
+  const t = run.seconds + alpha
+  switch (run.phase) {
+    case 'berth': return Math.min(1, t / TRAIN_BERTH_HOLD)
+    case 'opening': case 'dwell': case 'closing': return 1
+    case 'hold': return Math.max(0, 1 - t / TRAIN_DEPART_HOLD)
+    default: return 0
+  }
+}
+
+export function poseTrainDriver(mesh: StaffMesh, panel: THREE.Object3D, spot: THREE.Vector3,
+  side: number, progress: number, returning: boolean): void {
+  const cab = mesh.parent!
+  const { position: seat, express } = cab.userData.driverSeat
+  const { spec, clip, phase } = mesh.userData
+  const { closed, hinge, doorX } = panel.userData
+  const { x, y, z, yaw, rise, pull, swing, distance, gait } = driverMotion(progress, returning,
+    express, side, seat.x, seat.y, seat.z, doorX, cab.userData.halfWidth)
+  panel.rotation.z = -side * swing
+  panel.position.copy(hinge).applyQuaternion(panel.quaternion).negate().add(hinge).add(closed)
+  panel.position.y -= side * pull
+  panel.userData.poseHinges(pull, swing)
+  spot.set(x, y, z)
+  const hair = mesh.userData.hairMesh as StaffMesh
+  writeStaff(mesh, hair, 0, spec, { x: spot.x, y: spot.y, z: spot.z, yaw }, 1,
+    rise < 1 ? staffWorkAction(clip) : 0, phase, distance, gait)
+  for (const part of [mesh, hair]) {
+    part.geometry.getAttribute('passengerActivity').setW(0, rise < 1 ? -rise : 0)
+  }
+  uploadPair({ mesh, hair, slots: 1 })
 }
 
 export class StationStaffView {

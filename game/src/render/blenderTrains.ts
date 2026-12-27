@@ -14,6 +14,8 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import type { ModelDetail } from './detailPolicy.ts'
+import { EXPRESS_HINGE_INSET } from './driverMotion.ts'
+import { crewHinges } from './crewHinges.ts'
 import type { FinishId } from '../sim/types.ts'
 import type { ModelMaterials } from './models/PieceBuilder.ts'
 import { canvasTexture } from './models/PieceBuilder.ts'
@@ -408,12 +410,15 @@ function instantiatePart(
 
   const cloneNode = (src: THREE.Object3D): THREE.Object3D => {
     if (src instanceof THREE.Mesh) {
-      // Clone geometry so `disposeObject` on consist eviction never disposes the cached template geometry.
-      const geo = src.geometry.clone()
+      // Share cached template geometry across consists so building/upgrading a
+      // multi-million-triangle Blender consist never clones vertex buffers on
+      // the main thread. `sharedGeometry = true` tells `disposeObject` to skip
+      // disposing it; `disposeTemplate` frees it on tier unload/dispose.
       const mat = Array.isArray(src.material)
         ? src.material.map(m => resolveMat(m))
         : resolveMat(src.material)
-      const mesh = new THREE.Mesh(geo, mat)
+      const mesh = new THREE.Mesh(src.geometry, mat)
+      mesh.userData.sharedGeometry = true
       mesh.name = src.name
       mesh.position.copy(src.position)
       mesh.quaternion.copy(src.quaternion)
@@ -435,7 +440,15 @@ function instantiatePart(
     : template.root
 
   for (const child of partRoot.children) {
-    if (DOOR_NAME_RE.test(child.name)) {
+    const crew = child.name.startsWith('metro-crew-door-') ||
+      (child.userData.metro_crew_only && child.name.includes('CabLead'))
+    if (crew) {
+      const panel = cloneNode(child)
+      const plus = child.name.startsWith('metro-crew-door-') ? child.name.endsWith('plus') : child.userData.metro_side > 0
+      panel.name = plus ? 'crew-plus' : 'crew-minus'
+      panel.traverse(node => { node.userData.crewPanel = true })
+      wrap.add(panel)
+    } else if (DOOR_NAME_RE.test(child.name)) {
       const doorObj = cloneNode(child)
       const localX = child.position.x
       const localY = child.position.y
@@ -617,6 +630,33 @@ export function tryBuildBlenderTrain(
         CABIN_FLOOR_Z + (express ? .47 : 0))
   driverCabAnchor.userData.driverSeat = { position, express }
   g.add(driverCabAnchor)
+  // Bind in nose-relative space, including the reversed formation and D's offset pivot.
+  const panels: THREE.Object3D[] = []
+  for (const name of ['crew-plus', 'crew-minus']) {
+    const panel = g.getObjectByName(name)
+    if (!panel) continue
+    driverCabAnchor.attach(panel)
+    const bounds = new THREE.Box3()
+    panel.traverse(node => {
+      if (!(node instanceof THREE.Mesh)) return
+      node.geometry.computeBoundingBox()
+      bounds.union(node.geometry.boundingBox!)
+    })
+    panel.userData.closed = panel.position.clone()
+    panel.userData.hinge = bounds.getCenter(new THREE.Vector3())
+    panel.userData.hinge.x = bounds.min.x
+    if (express) panel.userData.hinge.y -= (name === 'crew-plus' ? 1 : -1) * EXPRESS_HINGE_INSET
+    panel.userData.hinge.z = 0
+    const hardware = crewHinges(express, name === 'crew-plus' ? 1 : -1, mats.darkSteel)
+    hardware.frame.position.copy(panel.userData.hinge).add(panel.position)
+    hardware.frame.position.z = 0
+    driverCabAnchor.add(hardware.frame)
+    panel.userData.poseHinges = hardware.pose
+    panel.userData.doorX = panel.position.x + bounds.getCenter(new THREE.Vector3()).x
+    panels.push(panel)
+  }
+  g.userData.crewPanels = panels
+  driverCabAnchor.userData.halfWidth = s.width / 2
 
   const { extPlus, extMinus } = attachTrainExteriorDoorLamps(g, mats, ownedMats, pose.stock, pose.cars, detail)
   g.userData.doorWarningRig = { amber: doorWarnAmber, red: doorWarnRed, extPlus, extMinus }

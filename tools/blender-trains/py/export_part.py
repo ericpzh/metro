@@ -128,6 +128,8 @@ def apply_tier_decimation(obj, tier):
     # those surfaces independently opens cracks through the window and nose.
     # Keep the mating profiles and simplify the solid fittings instead.
     if obj.name.startswith(("cab-shell", "cab-face-paint", "cab-livery-paint",
+                            "a-cab-apron-paint", "b-cab-accent-paint", "c-cab-cheek-",
+                            "c-cab-skirt-paint", "metro-doorway-pockets-grooved",
                             "driver-cab-lining", "d-cab-shell", "d-cab-mask",
                             "d-cab-livery", "d-cab-gold-trim", "metro-d-flank",
                             "car-intercar-gangway", "d-intercar-gangway", "cabin-ceiling",
@@ -196,6 +198,30 @@ def bind_formation_doors(path, doors, express):
         out.write(binary)
 
 
+def prepare_driver_doors(stock, lamp):
+    """Split the mirrored panel in the export scene only. Keep passenger clips independent."""
+    if lamp != "head" or stock == "D":
+        return
+    import bmesh
+    panel = bpy.data.objects.get("metro-crew-door-recessed-panel")
+    if stock == "C" and not panel:
+        from upgrade_train_models import ensure_upgrade_materials, upgrade_crew_doors
+        upgrade_crew_doors(stock, lamp, ensure_upgrade_materials(), convert_drop_light=True)
+        panel = bpy.data.objects["metro-crew-door-recessed-panel"]
+    for sign, suffix in ((1, "plus"), (-1, "minus")):
+        leaf = panel.copy()
+        leaf.data = panel.data.copy()
+        leaf.name = "metro-crew-door-" + suffix
+        panel.users_collection[0].objects.link(leaf)
+        bm = bmesh.new()
+        bm.from_mesh(leaf.data)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if sign * v.co.y < 0], context="VERTS")
+        bm.to_mesh(leaf.data)
+        bm.free()
+    bpy.data.objects.remove(panel, do_unlink=True)
+    bpy.context.view_layer.update()
+
+
 def export_single_tier(blend_path, out_root, tier):
     """Open blend fresh, prune non-exported objects in place (preserving exact names), and export GLB."""
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(blend_path))
@@ -221,6 +247,7 @@ def export_single_tier(blend_path, out_root, tier):
         or (tier == "low" and bpy.data.collections.get("LOD_Low") is not None)
     )
 
+    prepare_driver_doors(stock_cls, lamp)
     kept_meshes = collect_source_meshes(tier)
     if not kept_meshes:
         raise RuntimeError(f"{slug} [{tier}]: no exportable meshes found in {EXPORT_COLLECTIONS}")
