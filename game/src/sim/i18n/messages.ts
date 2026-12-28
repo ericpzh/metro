@@ -808,8 +808,8 @@ export const messages = {
   "platform_flow_both": { "zh": "两侧上下", "en": "Both sides" },
   "platform_flow_left_board": { "zh": "左上右下", "en": "Board L · Alight R" },
   "platform_flow_left_alight": { "zh": "左下右上", "en": "Alight L · Board R" },
-  "platform_flow_left_only": { "zh": "左下左上", "en": "Left side" },
-  "platform_flow_right_only": { "zh": "右下右上", "en": "Right side" },
+  "platform_flow_left_only": { "zh": "左侧上下", "en": "Left only" },
+  "platform_flow_right_only": { "zh": "右侧上下", "en": "Right only" },
   "third_rail": {
     "zh": "第三轨",
     "en": "Third rail"
