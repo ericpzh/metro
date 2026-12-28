@@ -14,7 +14,7 @@ const IS_HIGH = DETAIL === 'high'
 // lightboxes the station palette offers. Each asset is the game's own
 // BillboardModel output for one placed module at a stable local origin: a dark
 // steel housing slab flat on the local −y wall, a steel edge frame, and the lit
-// poster plate on y = −0.315 facing +y into the room.
+// poster plate on y = −0.426 facing +y into the room.
 //
 // The artwork is a real repository poster (`game/src/assets/posters/*.webp`),
 // not a drawn canvas. `render/adArt.ts` is browser-only (it needs `Image` and a
@@ -251,7 +251,7 @@ for (const spec of plan) {
     `${spec.paletteId}: poster texture lost its pixels`)
 
   // Source-space bounds, before the glTF Z-up -> Y-up wrapper. The housing sits
-  // on y = -0.42 and the lit plate on y = -0.315.
+  // on y = -0.47 and the lit plate on y = -0.426.
   const bounds = new THREE.Box3().setFromObject(root)
   assert.equal(bounds.isEmpty(), false, `${spec.paletteId}: empty bounds`)
   const size = bounds.getSize(new THREE.Vector3())
@@ -281,8 +281,8 @@ for (const spec of plan) {
     totalHeightMetres: spec.values.totalHeight ?? 0,
     mountFace: 'local -y wall',
     litFace: 'local +y',
-    housingY: -0.42,
-    posterY: -0.315,
+    housingY: -0.47,
+    posterY: -0.426,
   }
 
   const gltfRoot = new THREE.Group()

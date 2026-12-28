@@ -7782,11 +7782,11 @@
         ],
         "max": [
           1.6244,
-          -0.3078,
+          -0.4201,
           2
         ]
       },
-      "triangles": 3990,
+      "triangles": 3846,
       "materials": [
         "billboardPoster",
         "black",
@@ -7873,11 +7873,11 @@
         ],
         "max": [
           2.5133,
-          -0.3078,
+          -0.4201,
           3
         ]
       },
-      "triangles": 5322,
+      "triangles": 5130,
       "materials": [
         "billboardPoster",
         "black",
@@ -7964,11 +7964,11 @@
         ],
         "max": [
           3.4022,
-          -0.3078,
+          -0.4201,
           4
         ]
       },
-      "triangles": 5938,
+      "triangles": 5746,
       "materials": [
         "billboardPoster",
         "black",
@@ -8055,11 +8055,11 @@
         ],
         "max": [
           1.2333,
-          -0.3078,
+          -0.4201,
           2
         ]
       },
-      "triangles": 3766,
+      "triangles": 3622,
       "materials": [
         "billboardPoster",
         "black",
@@ -8146,11 +8146,11 @@
         ],
         "max": [
           1.9,
-          -0.3078,
+          -0.4201,
           3
         ]
       },
-      "triangles": 4558,
+      "triangles": 4414,
       "materials": [
         "billboardPoster",
         "black",
@@ -8237,11 +8237,11 @@
         ],
         "max": [
           2.5667,
-          -0.3078,
+          -0.4201,
           4
         ]
       },
-      "triangles": 5482,
+      "triangles": 5290,
       "materials": [
         "billboardPoster",
         "black",
@@ -8328,11 +8328,11 @@
         ],
         "max": [
           0.99,
-          -0.3078,
+          -0.4201,
           2.295
         ]
       },
-      "triangles": 3082,
+      "triangles": 2986,
       "materials": [
         "billboardPoster",
         "black",
@@ -8419,11 +8419,11 @@
         ],
         "max": [
           1.47,
-          -0.3078,
+          -0.4201,
           2.145
         ]
       },
-      "triangles": 3298,
+      "triangles": 3154,
       "materials": [
         "billboardPoster",
         "black",
@@ -8510,11 +8510,11 @@
         ],
         "max": [
           0.46,
-          -0.3078,
+          -0.4201,
           2.4
         ]
       },
-      "triangles": 2742,
+      "triangles": 2694,
       "materials": [
         "billboardPoster",
         "black",
@@ -8601,11 +8601,11 @@
         ],
         "max": [
           0.46,
-          -0.3078,
+          -0.4201,
           2.07
         ]
       },
-      "triangles": 2466,
+      "triangles": 2418,
       "materials": [
         "billboardPoster",
         "black",
@@ -8692,11 +8692,11 @@
         ],
         "max": [
           0.92,
-          -0.3078,
+          -0.4201,
           2.15
         ]
       },
-      "triangles": 2718,
+      "triangles": 2622,
       "materials": [
         "billboardPoster",
         "black",
@@ -8783,11 +8783,11 @@
         ],
         "max": [
           0.49,
-          -0.3078,
+          -0.4201,
           1.96
         ]
       },
-      "triangles": 2442,
+      "triangles": 2394,
       "materials": [
         "billboardPoster",
         "black",

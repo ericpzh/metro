@@ -42,7 +42,7 @@ namespace Metro.AssetExample
         // frame-hardware meshes (stepped snap bezel, gasket, screws, hinges, locks,
         // cooling louvers, right-flank access hatch, conduit gland, wall cleats).
         private const double HousingMinY = -0.5;
-        private const double BezelFrontMaxY = -0.308;
+        private const double BezelFrontMaxY = -0.4202;
         private const double FrameWidthMargin = 0.12;
         private const double FrameHeightMargin = 0.24;
         private const int MinHousingTriangles = 200;
