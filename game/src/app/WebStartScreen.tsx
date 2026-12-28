@@ -117,7 +117,7 @@ export function WebStartScreen({
   return (
     <div className="startScreenRoot" data-start-screen="true" data-start-view={view}>
       <div className="webStartBackdrop" aria-hidden="true" />
-      <div className={`startScreenScrim${view === 'menu' ? ' menuScrim' : ' modalScrim'}`} aria-hidden="true" />
+      <div className={`startScreenScrim${view === 'menu' || view === 'credits' ? ' menuScrim' : ' modalScrim'}`} aria-hidden="true" />
 
       <input
         ref={fileInputRef}
@@ -186,8 +186,8 @@ export function WebStartScreen({
         </main>
       )}
 
-      {view === 'menu' && (
-        <main className="startMenuStage">
+      {(view === 'menu' || view === 'credits') && (
+        <main className="startMenuStage" aria-hidden={view === 'credits'}>
           <div className="startMenuColumn">
             <header className="startTitleBlock">
               <div className="startBrandRule" aria-hidden="true" />
@@ -346,9 +346,14 @@ export function WebStartScreen({
       )}
 
       {view === 'credits' && (
-        <main className="startCenterStage">
+        <div
+          className="startCreditsOverlay"
+          onClick={event => {
+            if (event.target === event.currentTarget) setView('menu')
+          }}
+        >
           <StartScreenCredits onBack={() => setView('menu')} />
-        </main>
+        </div>
       )}
 
       {loadError && (

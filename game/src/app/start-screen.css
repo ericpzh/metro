@@ -625,10 +625,76 @@ dialog.closeConfirmDialog::backdrop {
   max-height: calc(100vh / var(--start-scale) - 48px);
 }
 
-/* Credits Panel */
+/* Credits Popup Modal */
+@keyframes startCreditsOverlayIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes startCreditsPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.startCreditsOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(4, 12, 22, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: startCreditsOverlayIn 150ms ease-out;
+}
+
 .startCreditsPanel {
-  width: min(760px, calc(100vw / var(--start-scale) - 40px));
+  width: min(720px, calc(100vw / var(--start-scale) - 40px));
   max-height: calc(100vh / var(--start-scale) - 48px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
+  animation: startCreditsPanelIn 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.startCreditsHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.startCreditsCloseBtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--start-border);
+  border-radius: var(--start-radius-btn);
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.startCreditsCloseBtn:hover {
+  color: var(--ui-heading, var(--text));
+  border-color: var(--accent);
+  background: rgba(72, 168, 255, 0.12);
 }
 
 .startCreditsBody {
@@ -638,29 +704,35 @@ dialog.closeConfirmDialog::backdrop {
 .startCreditsCreatorCard {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--start-border);
+  gap: 14px;
+  padding: 10px 16px 10px 12px;
+  border: 1px solid rgba(235, 134, 72, 0.26);
   border-radius: var(--start-radius-card);
-  background: linear-gradient(90deg, rgba(72, 168, 255, 0.12), var(--start-row-bg) 52%);
+  background: linear-gradient(90deg, rgba(235, 134, 72, 0.11), var(--start-row-bg) 52%);
 }
 
-.startCreditsCreatorBadge {
+.startCreditsCreatorAvatarFrame {
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
-  background: rgba(72, 168, 255, 0.16);
-  border: 1px solid rgba(112, 192, 255, 0.34);
-  color: var(--accent);
-  font-size: 14px;
+  background: radial-gradient(circle at 50% 50%, rgba(235, 134, 72, 0.28), transparent 72%);
+  overflow: visible;
+}
+
+.startCreditsCreatorAvatar {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.36));
 }
 
 .startCreditsCreatorName {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--ui-heading, var(--text));
@@ -785,102 +857,8 @@ dialog.closeConfirmDialog::backdrop {
   letter-spacing: 0.01em;
 }
 
-.startCreditsMusicCard {
-  display: block;
-  padding: 10px 12px;
-  border: 1px solid var(--start-border);
-  border-radius: var(--start-radius-card);
-  background: var(--start-row-bg);
-}
-
-.startCreditsTrackList {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.startCreditsTrackItem {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  font-size: 12px;
-  min-width: 0;
-  transition: background 140ms ease;
-}
-
-.startCreditsTrackItem:hover {
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.startCreditsTrackMain {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
-  color: var(--ui-heading, var(--text));
-}
-
-.startCreditsTrackMain > svg {
-  flex: none;
-  width: 11px;
-  height: 11px;
-  color: var(--accent);
-  opacity: 0.85;
-}
-
-.startCreditsTrackText {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25;
-}
-
-.startCreditsTrackText > strong {
-  font-weight: 600;
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.startCreditsTrackAuthor {
-  color: var(--muted);
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.startCreditsTrackLicense {
-  flex: none;
-  padding: 2px 7px;
-  border-radius: 999px;
-  border: 1px solid rgba(72, 168, 255, 0.24);
-  background: rgba(72, 168, 255, 0.08);
-  color: var(--accent);
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background 140ms ease, border-color 140ms ease;
-}
-
-.startCreditsTrackLicense:hover {
-  background: rgba(72, 168, 255, 0.18);
-  border-color: var(--accent);
-}
-
 @media (max-width: 640px) {
-  .startCreditsFamilyGrid,
-  .startCreditsTrackList {
+  .startCreditsFamilyGrid {
     grid-template-columns: 1fr;
   }
 }
@@ -1557,14 +1535,33 @@ dialog.closeConfirmDialog::backdrop {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-:root[data-ui-theme="studio"] .startCreditsCreatorCard {
+:root[data-ui-theme="studio"] .startCreditsOverlay {
+  background: rgba(34, 42, 30, 0.34);
+}
+
+:root[data-ui-theme="studio"] .startCreditsPanel {
+  box-shadow: 0 22px 54px rgba(34, 42, 30, 0.24);
+}
+
+:root[data-ui-theme="studio"] .startCreditsCloseBtn {
   border-color: #dfe4d7;
+  background: #f7f8f2;
+  color: #53634f;
+}
+
+:root[data-ui-theme="studio"] .startCreditsCloseBtn:hover {
+  background: #e9ede1;
+  border-color: #91a089;
+  color: #303a30;
+}
+
+:root[data-ui-theme="studio"] .startCreditsCreatorCard {
+  border-color: rgba(210, 112, 66, 0.28);
   background: linear-gradient(90deg, #fae7dc, #f7f8f2 52%);
 }
 
-:root[data-ui-theme="studio"] .startCreditsCreatorBadge {
-  background: #fdfef9;
-  border-color: #e4c6b5;
+:root[data-ui-theme="studio"] .startCreditsCreatorAvatar {
+  filter: drop-shadow(0 3px 6px rgba(46, 55, 38, 0.16));
 }
 
 :root[data-ui-theme="studio"] .startCreditsFamilyCard {
@@ -1608,20 +1605,6 @@ dialog.closeConfirmDialog::backdrop {
   background: #fdfef9;
   border-color: #dfe4d7;
   color: #303a30;
-}
-
-:root[data-ui-theme="studio"] .startCreditsMusicCard {
-  border-color: #dfe4d7;
-  background: #f7f8f2;
-}
-
-:root[data-ui-theme="studio"] .startCreditsTrackItem:hover {
-  background: rgba(46, 55, 38, 0.05);
-}
-
-:root[data-ui-theme="studio"] .startCreditsTrackLicense {
-  border-color: #dfe4d7;
-  background: #fdfef9;
 }
 
 :root[data-ui-theme="studio"] .startSettingsSliderWrap > .iconBtn {

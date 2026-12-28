@@ -382,7 +382,7 @@ export function UnityStartScreen({
     <div className="startScreenRoot" data-start-screen="true" data-start-view={view}>
       <div className="unityStartViewport" ref={canvasHostRef} />
       <div className={`startScreenVeil${veilVisible ? ' visible' : ''}`} aria-hidden="true" />
-      <div className={`startScreenScrim${view === 'menu' ? ' menuScrim' : ' modalScrim'}`} aria-hidden="true" />
+      <div className={`startScreenScrim${view === 'menu' || view === 'credits' ? ' menuScrim' : ' modalScrim'}`} aria-hidden="true" />
 
       <input
         ref={fileInputRef}
@@ -453,8 +453,8 @@ export function UnityStartScreen({
         </main>
       )}
 
-      {view === 'menu' && (
-        <main className="startMenuStage">
+      {(view === 'menu' || view === 'credits') && (
+        <main className="startMenuStage" aria-hidden={view === 'credits'}>
           <div className="startMenuColumn">
             <header className="startTitleBlock">
               <div className="startBrandRule" aria-hidden="true" />
@@ -653,9 +653,14 @@ export function UnityStartScreen({
       )}
 
       {view === 'credits' && (
-        <main className="startCenterStage">
+        <div
+          className="startCreditsOverlay"
+          onClick={event => {
+            if (event.target === event.currentTarget) setView('menu')
+          }}
+        >
           <StartScreenCredits onBack={() => setView('menu')} />
-        </main>
+        </div>
       )}
 
       {loadError && (

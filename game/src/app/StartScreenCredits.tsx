@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
-import { FaAward, FaMusic, FaUser } from 'react-icons/fa6'
+import { FaAward, FaXmark } from 'react-icons/fa6'
 import { useLanguage } from './i18n.ts'
-import { MUSIC_TRACKS } from './musicTracks.ts'
 import { t } from '../sim/i18n.ts'
+import creatorErikazePortrait from '../assets/credits/creator-erikaze.webp'
 import deepseekChanPortrait from '../assets/credits/deepseek-chan.webp'
 import gptChanPortrait from '../assets/credits/gpt-chan.webp'
 import claudeChanPortrait from '../assets/credits/claude-chan.webp'
@@ -90,10 +90,20 @@ export function StartScreenCredits({ onBack }: StartScreenCreditsProps): React.R
       aria-labelledby="start-credits-heading"
       data-start-view="credits"
     >
-      <header className="startPanelHeader">
-        <div className="startPanelTitle">
-          <FaAward aria-hidden="true" />
-          <h2 id="start-credits-heading">{t('start_credits')}</h2>
+      <header className="startPanelHeader startCreditsHeader">
+        <div className="startCreditsHeaderRow">
+          <div className="startPanelTitle">
+            <FaAward aria-hidden="true" />
+            <h2 id="start-credits-heading">{t('start_credits')}</h2>
+          </div>
+          <button
+            type="button"
+            className="startCreditsCloseBtn"
+            aria-label={t('start_settings_back')}
+            onClick={onBack}
+          >
+            <FaXmark aria-hidden="true" />
+          </button>
         </div>
         <p className="startPanelSubtitle">{t('start_credits_subtitle')}</p>
       </header>
@@ -102,8 +112,14 @@ export function StartScreenCredits({ onBack }: StartScreenCreditsProps): React.R
         <div className="startSettingsSection">
           <h3 className="startSettingsSectionTitle">{t('start_credits_creator')}</h3>
           <div className="startCreditsCreatorCard">
-            <span className="startCreditsCreatorBadge" aria-hidden="true">
-              <FaUser />
+            <span className="startCreditsCreatorAvatarFrame">
+              <img
+                src={creatorErikazePortrait}
+                alt={CREDIT_CREATOR}
+                className="startCreditsCreatorAvatar"
+                width={64}
+                height={64}
+              />
             </span>
             <span className="startCreditsCreatorName">{CREDIT_CREATOR}</span>
           </div>
@@ -139,33 +155,6 @@ export function StartScreenCredits({ onBack }: StartScreenCreditsProps): React.R
                 </div>
               </div>
             ))}
-          </div>
-        </div>
-
-        <div className="startSettingsSection">
-          <h3 className="startSettingsSectionTitle">{t('start_credits_music')}</h3>
-          <div className="startCreditsMusicCard">
-            <ul className="startCreditsTrackList">
-              {MUSIC_TRACKS.map(track => (
-                <li key={track.file} className="startCreditsTrackItem">
-                  <span className="startCreditsTrackMain">
-                    <FaMusic aria-hidden="true" />
-                    <span className="startCreditsTrackText">
-                      <strong>{track.title}</strong>
-                      <span className="startCreditsTrackAuthor">{track.author}</span>
-                    </span>
-                  </span>
-                  <a
-                    className="startCreditsTrackLicense"
-                    href={track.licenseUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {track.license}
-                  </a>
-                </li>
-              ))}
-            </ul>
           </div>
         </div>
       </div>

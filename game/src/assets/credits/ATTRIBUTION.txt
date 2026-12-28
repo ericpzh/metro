@@ -1,4 +1,5 @@
-AI model mascot chibi stickers in this directory (matching waist-up set):
+Creator portrait & AI model mascot chibi stickers in this directory:
+- creator-erikaze.webp (creator profile portrait, transparent 256×256 WebP)
 - claude-chan.webp
 - deepseek-chan.webp
 - gemini-chan.webp

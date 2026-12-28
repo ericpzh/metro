@@ -255,7 +255,7 @@ export const messages = {
   start_view_demo_station: { zh: '示例车站', en: 'View Demo Station' },
   start_settings: { zh: '设置', en: 'Settings' },
   start_credits: { zh: '制作名单', en: 'Credits' },
-  start_credits_subtitle: { zh: '作者、协助制作与背景音乐', en: 'Creator, production help and music credits.' },
+  start_credits_subtitle: { zh: '作者与协助制作', en: 'Creator and production help.' },
   start_credits_creator: { zh: '作者', en: 'Creator' },
   start_credits_ai_models: { zh: '协助制作', en: 'Production Help' },
   start_credits_music: { zh: '背景音乐', en: 'Music' },
