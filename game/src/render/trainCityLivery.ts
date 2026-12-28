@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { CityStyle } from '../sim/cityStyles.ts'
 import { STOCK, type StockClass } from '../sim/stock.ts'
 import type { ModelMaterials } from './models/PieceBuilder.ts'
+import { bindCityFront } from './trainCityFront.ts'
 import profiles from '../../../unity/Assets/StationDesigner/Resources/TrainCityLiveries.json' with { type: 'json' }
 import detailSlots from '../../../unity/Assets/StationDesigner/Resources/TrainDetailSlots.json' with { type: 'json' }
 
@@ -13,35 +14,19 @@ interface Profile extends Partial<Record<Detail, string>> {
   body: string
   door: string
   mask?: string
+  frontAccent?: string
+  frontPanel?: string
   bands: [number, number, string][]
   divider?: number // Type B windscreen post offset from centre, in metres
 }
 
 // Blender merges by slot for the game. Studio keeps the original names
 // (GLTFLoader strips the dot from Blender's numeric duplicate suffix).
-function detailSlot(name: string): Detail | undefined {
+function detailSlot(name: string): Detail | 'front' | undefined {
+  if (name.startsWith('static_front_')) return 'front'
   const key = name.replace(/[.\d]+$/, '')
   return (key.startsWith('static_city_') ? key.slice(12) :
-    detailSlots[key as keyof typeof detailSlots]) as Detail | undefined
-}
-
-// Follow the rake of the B screen from the lower edge of its gasket.
-// Work in consist coordinates so the two cabs mirror one another.
-function screenPost(frame: THREE.Mesh, inverse: THREE.Matrix4, yUp: boolean) {
-  const local = new THREE.Matrix4().multiplyMatrices(inverse, frame.matrixWorld)
-  const bounds = new THREE.Box3()
-  const p = new THREE.Vector3(), positions = frame.geometry.getAttribute('position')
-  for (let i = 0; i < positions.count; i++)
-    bounds.expandByPoint(p.fromBufferAttribute(positions, i).applyMatrix4(local))
-  const sign = bounds.max.x > 0 ? 1 : -1
-  const post = new THREE.Mesh(new THREE.BoxGeometry(.024, .086, 1.058), frame.material)
-  post.name = 'b-cab-windscreen-divider'
-  post.userData.cityDivider = true // keep independent through static batching
-  post.rotation.y = -sign * Math.atan(.18)
-  if (yUp) post.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0), -Math.PI / 2)
-  post.position.x = (sign > 0 ? bounds.max.x : bounds.min.x) - sign * .084
-  post.position[yUp ? 'y' : 'z'] = 2.163
-  return post
+    detailSlots[key as keyof typeof detailSlots]) as Detail | 'front' | undefined
 }
 
 export function trainCityLivery(city: CityStyle, stock: StockClass): Profile | undefined {
@@ -94,7 +79,7 @@ function paintBands(map: THREE.DataTexture, profile: Profile, line: string) {
  * Only material instances are per consist. The UV projection is city-independent. */
 export function bindTrainCityPaint(root: THREE.Group, stock: StockClass, kit?: ModelMaterials) {
   const materials = new Map<Slot, { mat: THREE.MeshStandardMaterial; original: THREE.MeshStandardMaterial }>()
-  const posts: THREE.Mesh[] = []
+  const originals: THREE.Mesh[] = []
   const doors = new Set<THREE.Object3D>(root.userData.doors)
   root.updateWorldMatrix(true, true)
   const inverse = root.matrixWorld.clone().invert()
@@ -102,7 +87,12 @@ export function bindTrainCityPaint(root: THREE.Group, stock: StockClass, kit?: M
     leaf ||= doors.has(node) || /Door\d+$/.test(node.name) || node.userData.crewPanel || node.name.startsWith('metro-crew-door')
     if ((node as THREE.Mesh).isMesh) {
       const mesh = node as THREE.Mesh
-      const detail = detailSlot(node.name)
+      const role = detailSlot(node.name)
+      if (stock !== 'D' && (role === 'front' || role === 'frame' || role === 'lamp')) {
+        originals.push(mesh)
+        mesh.userData.cabFront = true
+      }
+      const detail = role === 'front' ? undefined : role
       const bind = (mat: THREE.Material) => {
         const body = mat === kit?.trainBody || mat.name === 'trainBody'
         const mask = mat === kit?.bCabGraphite || mat.name === 'bCabGraphite'
@@ -127,12 +117,11 @@ export function bindTrainCityPaint(root: THREE.Group, stock: StockClass, kit?: M
         return instance
       }
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(bind) : bind(mesh.material)
-      if (stock === 'B' && detail === 'frame') posts.push(screenPost(mesh, inverse, !kit))
     }
     for (const child of node.children) visit(child, leaf)
   }
   visit(root, false)
-  for (const post of posts) root.add(post)
+  const front = bindCityFront(root,stock,originals,inverse,kit)
 
   let lastCity: CityStyle | undefined, lastLine: string | undefined
   return (city: CityStyle, line: string) => {
@@ -140,10 +129,6 @@ export function bindTrainCityPaint(root: THREE.Group, stock: StockClass, kit?: M
     lastCity = city
     lastLine = line
     const profile = trainCityLivery(city, stock)
-    for (const post of posts) {
-      post.visible = !!profile?.divider
-      post.position[kit ? 'y' : 'z'] = Math.sign(post.position.x) * (kit ? 1 : -1) * (profile?.divider ?? 0)
-    }
     for (const [slot, { mat, original }] of materials) {
       if (slot !== 'body') {
         const paint = profile?.[slot === 'aisle' ? 'floor' : slot]
@@ -184,5 +169,6 @@ export function bindTrainCityPaint(root: THREE.Group, stock: StockClass, kit?: M
         paintBands(mat.map as THREE.DataTexture, profile, line)
       }
     }
+    return front?.(city,profile)
   }
 }

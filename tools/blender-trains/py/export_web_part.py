@@ -34,7 +34,7 @@ RESOURCES = Path(__file__).resolve().parents[3] / "unity/Assets/StationDesigner/
 DETAIL_SLOTS = json.loads((RESOURCES / "TrainDetailSlots.json").read_text(encoding="utf-8"))
 
 
-def merge_static_by_material(static_objs, parent_node):
+def merge_static_by_material(static_objs, parent_node, stock):
     """Evaluate modifiers on static objects and merge triangles sharing the same material into one mesh."""
     eval_dg = bpy.context.evaluated_depsgraph_get()
     # Group (bm, material) by material pointer name (or None for untextured fallback)
@@ -68,7 +68,11 @@ def merge_static_by_material(static_objs, parent_node):
             mi = f.material_index
             mat = src_mats[mi] if 0 <= mi < len(src_mats) else None
             key = mat.name if mat is not None else "__default__"
-            if slot:
+            if slot == "front":
+                # Keep the original face available for cities without a match.
+                if stock in ("A", "B", "C", "L"):
+                    key = f"front_{key}"
+            elif slot:
                 key = f"city_{slot}"
                 if key in mats_by_key and mats_by_key[key] != mat:
                     raise ValueError(f"{o.name}: incompatible materials for {key}")
@@ -213,7 +217,7 @@ def export_web_tier(blend_path, out_root, tier):
         o["metro_travel"] = travel
         o["metro_plug_travel"] = plug
 
-    merged_static = merge_static_by_material(static_objs, root)
+    merged_static = merge_static_by_material(static_objs, root, stock_cls)
     all_final = door_objs + merged_static + crew_objs
 
     # Web `blenderTrains.ts` paints city- and line-adaptive canvases onto these

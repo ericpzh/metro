@@ -6,47 +6,47 @@
     "L": { "body": "#fffaf1", "door": "#f6f3ea", "bands": [[1.27,1.31,"#8c283d"],[2.65,2.69,"#b6a697"]], "frame": "#252536", "lamp": "#bcbfc6", "grip": "#cf1235", "strap": "#c11335", "floor": "#767980" }
   },
   "shenzhen": {
-    "A": { "body": "#c0c6c9", "door": "#9ea8af", "mask": "#202731", "bands": [[1.60,2.64,"#313c46"],[2.67,2.73,"line"]], "frame": "#202c33", "lamp": "#c4c8c6", "grip": "#bdc6ca", "strap": "#bdc6ca", "floor": "#58789a" },
-    "B": { "body": "#acb7bf", "door": "#8595a3", "mask": "#202c38", "bands": [[1.60,2.63,"#2b3a46"],[2.63,2.68,"#dce4e6"]], "frame": "#31373e", "lamp": "#949ca2", "floor": "#415e7b" }
+    "A": { "body": "#c0c6c9", "door": "#9ea8af", "mask": "#202731", "frontAccent": "#f7f7ee", "bands": [[1.60,2.64,"#313c46"],[2.67,2.73,"line"]], "frame": "#202c33", "lamp": "#c4c8c6", "grip": "#bdc6ca", "strap": "#bdc6ca", "floor": "#58789a" },
+    "B": { "body": "#acb7bf", "door": "#8595a3", "mask": "#202c38", "frontAccent": "#26aee0", "frontPanel": "#eef1ef", "bands": [[1.60,2.63,"#2b3a46"],[2.63,2.68,"#dce4e6"]], "frame": "#31373e", "lamp": "#949ca2", "floor": "#415e7b" }
   },
   "shanghai": {
-    "A": { "body": "#fcfaf3", "door": "#f2f1ee", "mask": "#393a3c", "bands": [[0.71,0.76,"#696e73"],[2.68,2.74,"line"]], "frame": "#201d20", "lamp": "#c3c6c4", "seat": "#9fc888", "grip": "#c3c6c4", "strap": "#bd3539", "floor": "#565458" },
-    "C": { "body": "#d9dcdb", "door": "#aab0b2", "bands": [[0.68,0.76,"#f9c446"],[0.76,0.88,"#ee762a"],[1.60,2.63,"#272d33"]], "frame": "#41464a", "lamp": "#303238", "seat": "#e98eaa", "grip": "#b6b9b7", "strap": "#d86a8b", "floor": "#777479" }
+    "A": { "body": "#fcfaf3", "door": "#f2f1ee", "mask": "#393a3c", "frontAccent": "#ac2831", "bands": [[0.71,0.76,"#696e73"],[2.68,2.74,"line"]], "frame": "#201d20", "lamp": "#c3c6c4", "seat": "#9fc888", "grip": "#c3c6c4", "strap": "#bd3539", "floor": "#565458" },
+    "C": { "body": "#d9dcdb", "door": "#aab0b2", "frontAccent": "#f8f8f6", "bands": [[0.68,0.76,"#f9c446"],[0.76,0.88,"#ee762a"],[1.60,2.63,"#272d33"]], "frame": "#41464a", "lamp": "#303238", "seat": "#e98eaa", "grip": "#b6b9b7", "strap": "#d86a8b", "floor": "#777479" }
   },
   "beijing": {
-    "A": { "body": "#f4f5f6", "door": "#dadddf", "mask": "#191e2a", "bands": [[1.58,2.63,"#282f39"],[2.63,2.88,"line"]], "frame": "#101421", "lamp": "#262731", "seat": "#b3df59", "grip": "#f4b723", "floor": "#404857" },
-    "B": { "body": "#b9babc", "door": "#96999c", "mask": "#30333b", "bands": [[0.65,0.70,"#696d75"],[1.31,1.36,"line"],[2.66,2.73,"#757882"]], "frame": "#191b21", "lamp": "#929699", "seat": "#2561c7", "grip": "#bcc5ce", "strap": "#ffcd17", "floor": "#708aa0", "divider": 0.24 },
+    "A": { "body": "#f4f5f6", "door": "#dadddf", "mask": "#191e2a", "frontAccent": "#ffe449", "bands": [[1.58,2.63,"#282f39"],[2.63,2.88,"line"]], "frame": "#101421", "lamp": "#262731", "seat": "#b3df59", "grip": "#f4b723", "floor": "#404857" },
+    "B": { "body": "#b9babc", "door": "#96999c", "mask": "#30333b", "frontAccent": "#08afc0", "bands": [[0.65,0.70,"#696d75"],[1.31,1.36,"line"],[2.66,2.73,"#757882"]], "frame": "#191b21", "lamp": "#929699", "seat": "#2561c7", "grip": "#bcc5ce", "strap": "#ffcd17", "floor": "#708aa0", "divider": 0.24 },
     "D": { "body": "#faf8f3", "door": "#f1f0ef", "bands": [], "frame": "#191c30", "lamp": "#72253d" },
-    "L": { "body": "#a2d6f2", "door": "#57a5d9", "bands": [[0.61,0.88,"#1978bd"],[1.60,2.63,"#1a3044"],[2.63,2.94,"#187bbb"]], "frame": "#122637", "lamp": "#205885", "seat": "#896d58", "grip": "#eee2cb", "floor": "#666564" }
+    "L": { "body": "#a2d6f2", "door": "#57a5d9", "frontAccent": "#1585ea", "bands": [[0.61,0.88,"#1978bd"],[1.60,2.63,"#1a3044"],[2.63,2.94,"#187bbb"]], "frame": "#122637", "lamp": "#205885", "seat": "#896d58", "grip": "#eee2cb", "floor": "#666564" }
   },
   "chengdu": {
-    "A": { "body": "#f3f1ee", "door": "#e1dfdd", "mask": "#33333c", "bands": [[1.25,1.32,"#dea443"],[1.60,2.63,"#49424a"],[2.63,2.70,"line"]], "frame": "#212631", "lamp": "#c0c6ce", "strap": "#f5a52a" },
-    "B": { "body": "#dbdfe3", "door": "#c0c8d0", "mask": "#212731", "bands": [[0.76,0.82,"line"],[2.63,2.68,"#818994"]], "frame": "#090f19", "lamp": "#141620" }
+    "A": { "body": "#f3f1ee", "door": "#e1dfdd", "mask": "#33333c", "frontAccent": "#1788ef", "frontPanel": "#91cbef", "bands": [[1.25,1.32,"#dea443"],[1.60,2.63,"#49424a"],[2.63,2.70,"line"]], "frame": "#212631", "lamp": "#c0c6ce", "strap": "#f5a52a" },
+    "B": { "body": "#dbdfe3", "door": "#c0c8d0", "mask": "#212731", "frontAccent": "#bcf2d8", "bands": [[0.76,0.82,"line"],[2.63,2.68,"#818994"]], "frame": "#090f19", "lamp": "#141620" }
   },
   "chongqing": {
-    "B": { "body": "#b7bec5", "door": "#697680", "mask": "#222630", "bands": [[1.57,2.65,"#252a32"],[2.65,2.81,"line"]], "frame": "#191c25", "lamp": "#b8b5bd", "grip": "#e872a1", "strap": "#f078a8", "floor": "#62616a", "divider": 0.21 }
+    "B": { "body": "#b7bec5", "door": "#697680", "mask": "#222630", "frontAccent": "#ce4b80", "bands": [[1.57,2.65,"#252a32"],[2.65,2.81,"line"]], "frame": "#191c25", "lamp": "#b8b5bd", "grip": "#e872a1", "strap": "#f078a8", "floor": "#62616a", "divider": 0.21 }
   },
   "wuhan": {
     "A": { "body": "#f9fbfa", "door": "#f1f4f4", "mask": "#18232c", "bands": [[1.60,2.63,"#25333f"],[0.68,0.76,"#596b77"]], "frame": "#10151b", "lamp": "#ff9e27" },
-    "B": { "body": "#f2f6f9", "door": "#e3edf2", "mask": "#142531", "bands": [[1.31,1.36,"#749cbe"],[1.60,2.63,"#405566"]], "frame": "#122333", "lamp": "#d4dfe5", "grip": "#82bf3e", "strap": "#bbc5bc", "floor": "#62666c" }
+    "B": { "body": "#f2f6f9", "door": "#e3edf2", "mask": "#142531", "frontAccent": "#38bafa", "bands": [[1.31,1.36,"#749cbe"],[1.60,2.63,"#405566"]], "frame": "#122333", "lamp": "#d4dfe5", "grip": "#82bf3e", "strap": "#bbc5bc", "floor": "#62666c" }
   },
   "nanjing": {
-    "A": { "body": "#ced3d6", "door": "#b2bec5", "mask": "#273746", "bands": [[1.22,1.53,"line"],[1.60,2.63,"#34414c"],[2.63,2.82,"line"]], "frame": "#232831", "lamp": "#c1c6cd", "seat": "#e12b45", "grip": "#b9bfc4", "strap": "#b9bfc4", "floor": "#77787b" },
-    "B": { "body": "#bdc5c8", "door": "#a4adb2", "mask": "#233239", "bands": [[1.60,2.63,"#333d40"],[2.63,2.86,"line"]], "frame": "#282731", "lamp": "#d5dae0", "seat": "#ca78b2", "grip": "#b6bbc1", "divider": 0.32 },
+    "A": { "body": "#ced3d6", "door": "#b2bec5", "mask": "#273746", "frontAccent": "#309efb", "frontPanel": "#f2f3f5", "bands": [[1.22,1.53,"line"],[1.60,2.63,"#34414c"],[2.63,2.82,"line"]], "frame": "#232831", "lamp": "#c1c6cd", "seat": "#e12b45", "grip": "#b9bfc4", "strap": "#b9bfc4", "floor": "#77787b" },
+    "B": { "body": "#bdc5c8", "door": "#a4adb2", "mask": "#233239", "frontAccent": "#8546d4", "bands": [[1.60,2.63,"#333d40"],[2.63,2.86,"line"]], "frame": "#282731", "lamp": "#d5dae0", "seat": "#ca78b2", "grip": "#b6bbc1", "divider": 0.32 },
     "D": { "body": "#c3c1bd", "door": "#a8a7a5", "bands": [], "frame": "#242531", "lamp": "#353239" }
   },
   "tianjin": {
     "B": { "body": "#e9e9e6", "door": "#c4c8ca", "mask": "#282832", "bands": [[1.52,1.60,"line"],[1.60,2.63,"#383e41"],[2.63,2.73,"line"]], "frame": "#201f24", "lamp": "#c7c9cf", "seat": "#b1caed", "grip": "#244ead", "strap": "#214699", "floor": "#737a86", "divider": 0.23 }
   },
   "hangzhou": {
-    "A": { "body": "#f4f5fb", "door": "#dce0e6", "mask": "#292635", "bands": [[1.50,1.60,"line"],[1.60,2.63,"#31313f"],[2.63,2.68,"#b89769"]], "frame": "#201e28", "lamp": "#eaf3ff" },
-    "B": { "body": "#fbfaf7", "door": "#f8f6ef", "mask": "#212129", "bands": [[1.60,2.63,"#302f37"],[2.63,2.69,"line"]], "frame": "#1e1f24", "lamp": "#d8dddf" }
+    "A": { "body": "#f4f5fb", "door": "#dce0e6", "mask": "#292635", "frontAccent": "#efba43", "frontPanel": "#b1afb0", "bands": [[1.50,1.60,"line"],[1.60,2.63,"#31313f"],[2.63,2.68,"#b89769"]], "frame": "#201e28", "lamp": "#eaf3ff" },
+    "B": { "body": "#fbfaf7", "door": "#f8f6ef", "mask": "#212129", "frontAccent": "#ff9947", "frontPanel": "#b5b2b4", "bands": [[1.60,2.63,"#302f37"],[2.63,2.69,"line"]], "frame": "#1e1f24", "lamp": "#d8dddf" }
   },
   "xian": {
-    "B": { "body": "#b5bdc4", "door": "#a2acb3", "mask": "#283744", "bands": [[1.27,1.32,"#354d63"],[2.61,2.69,"line"],[2.72,2.75,"#526576"]], "frame": "#232833", "lamp": "#59869b", "divider": 0.28 }
+    "B": { "body": "#b5bdc4", "door": "#a2acb3", "mask": "#283744", "frontAccent": "#13c9ec", "bands": [[1.27,1.32,"#354d63"],[2.61,2.69,"line"],[2.72,2.75,"#526576"]], "frame": "#232833", "lamp": "#59869b", "divider": 0.28 }
   },
   "zhengzhou": {
     "A": { "body": "#e6e9ed", "door": "#c9d1db", "mask": "#1c3046", "bands": [[0.68,0.74,"#475f7a"],[2.62,2.79,"line"]], "frame": "#1b2430", "lamp": "#33383d", "grip": "#32a565", "strap": "#b7bebc", "floor": "#888d8f" },
-    "B": { "body": "#faf8f0", "door": "#eeede8", "mask": "#303443", "bands": [[0.77,0.82,"#ca9d56"],[1.60,2.63,"#363c4a"]], "frame": "#272732", "lamp": "#e2ded8", "grip": "#eb8a22", "strap": "#bec0c0", "floor": "#808184" }
+    "B": { "body": "#faf8f0", "door": "#eeede8", "mask": "#303443", "frontAccent": "#b0a69c", "bands": [[0.77,0.82,"#ca9d56"],[1.60,2.63,"#363c4a"]], "frame": "#272732", "lamp": "#e2ded8", "grip": "#eb8a22", "strap": "#bec0c0", "floor": "#808184" }
   }
 }

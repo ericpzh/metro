@@ -6,6 +6,7 @@ import { createCommonStainless, isCommonStainless } from '../src/render/commonMa
 import { CITY_STYLE_IDS } from '../src/sim/cityStyles.ts'
 import { STOCK_CLASSES } from '../src/sim/stock.ts'
 import { trainCityLivery, bindTrainCityPaint } from '../src/render/trainCityLivery.ts'
+import { cabFaces, makeCabFace } from '../src/render/models/pieces/CityCabFace.ts'
 import { batchTrainStatic } from '../src/render/trainBatches.ts'
 
 test('train paint requires an exact city and stock exterior reference', () => {
@@ -42,6 +43,10 @@ test('exported Web cars preserve independently paintable fittings across detail 
         ...(tier === 'high' ? ['grip', 'strap'] : [])]) {
         assert.ok(names.has('static_city_' + key), path + ' ' + key)
       }
+      if (part !== 'mid' && stock !== 'D') {
+        assert.ok(names.has('static_front_trainBody'), path)
+        assert.ok(names.has(part === 'cab-lead' ? 'static_front_headlight' : 'static_front_taillight'), path)
+      }
       assert.ok(names.has('static_cabinBrushedMetal'), 'rails remain separate from seats')
     }
   }
@@ -62,12 +67,24 @@ test('photo-backed fittings reset independently of the cab and leave shared stee
   const emergency = add('emergency-cover', trim)
   const floor = add('static_city_aisle', new THREE.MeshStandardMaterial({ map: new THREE.Texture() }))
   const map = floor.material.map
-  for (const sign of [-1, 1]) add('static_city_frame', trim).position.x = sign * 11
+  const faces = [-1,1].map(sign => {
+    const frame = add('static_front_trainBody', trim)
+    frame.position.x = sign * 11
+    return frame
+  })
   const repaint = bindTrainCityPaint(root, 'B', {})
   repaint('beijing', '#abcdef')
   batchTrainStatic(root)
-  const posts = root.children.filter(c => c.userData.cityDivider)
-  assert.deepEqual(posts.map(p => p.position.y), [-.24, .24])
+  const fronts = root.children.filter(c => c.name === 'city-cab')
+  assert.equal(fronts.length, 2)
+  assert.ok(faces.every(c => !c.visible))
+  function splitAt(offset) {
+    for (const front of fronts) {
+      const pane = front.getObjectByName('city-cab-glass').geometry.attributes.position
+      for (let i = 0; i < pane.count; i++) assert.ok(Math.abs(pane.getY(i)-offset) > .04)
+    }
+  }
+  splitAt(.24)
   assert.equal(seat.material.color.getHexString(), '2561c7')
   assert.equal(strap.material.color.getHexString(), 'ffcd17')
   assert.equal(floor.material.map, null)
@@ -75,16 +92,19 @@ test('photo-backed fittings reset independently of the cab and leave shared stee
   assert.ok(isCommonStainless(rail.material))
   assert.equal(emergency.material, trim)
   repaint('wuhan', '#abcdef')
-  assert.ok(posts.every(p => !p.visible))
+  assert.ok(fronts.every(f => f.getObjectByName('city-cab-marker')))
+  assert.ok(fronts.every(f => f.getObjectByName('city-cab-accent').material.color.getHexString() === '38bafa'))
+  repaint('wuhan', '#ff0000')
+  assert.ok(fronts.every(f => f.getObjectByName('city-cab-accent').material.color.getHexString() === '38bafa'))
   assert.ok(isCommonStainless(seat.material))
   assert.equal(grip.material.color.getHexString(), '82bf3e')
   repaint('xian', '#abcdef')
-  assert.ok(posts.every(p => p.visible))
-  assert.deepEqual(posts.map(p => p.position.y), [-.28, .28])
+  splitAt(.28)
   assert.ok(grip.material.color.equals(trim.color))
   assert.equal(floor.material.map, map)
   repaint('shanghai', '#abcdef')
-  assert.ok(posts.every(p => !p.visible))
+  assert.ok(faces.every(p => p.visible))
+  assert.ok(fronts.every(f => !f.children.length))
   assert.ok(seat.material.color.equals(steel.color))
 })
 
@@ -135,4 +155,65 @@ test('retained cars can switch in and out of a city livery after batching withou
   for (const m of root.userData.ownedMats) m.dispose()
   for (const m of root.children) m.geometry.dispose()
   trainBody.dispose()
+})
+
+test('every referenced non-Guangzhou A/B/C/L cab has paired optics and cut glazing', () => {
+  const layouts = new Set()
+  for (const city of CITY_STYLE_IDS) for (const stock of STOCK_CLASSES) {
+    const key = city + stock
+    const expected = city !== 'guangzhou' && stock !== 'D' && !!trainCityLivery(city, stock)
+    assert.equal(!!cabFaces[key], expected, key)
+    if (!expected) continue
+    const meshes = makeCabFace(key, stock)
+    for (const role of ['mask', 'glass', 'housing', 'head', 'tail']) {
+      const geo = meshes.get(role)
+      geo.computeBoundingBox()
+      assert.ok(geo.boundingBox.min.y < 0 && geo.boundingBox.max.y > 0, key + role)
+    }
+    const {min, max} = meshes.get('head').boundingBox
+    const profile = trainCityLivery(city, stock)
+    assert.equal(meshes.has('accent'), !!profile.frontAccent, key)
+    assert.equal(meshes.has('insert'), !!profile.frontPanel, key)
+    const door = meshes.get('seam')
+    assert.equal(!!door, !!profile.divider || ['shenzhenA','shanghaiA','beijingA','wuhanA','nanjingA','shanghaiC'].includes(key), key)
+    if (door) {
+      door.computeBoundingBox()
+      assert.ok(door.boundingBox.min.z < 1.18 && door.boundingBox.max.z > 2.85, key)
+      if (profile.divider) assert.ok(Math.abs(door.boundingBox.min.y - profile.divider) < .001, key)
+    }
+    layouts.add([min.z,max.z,max.y].map(v=>v.toFixed(3)).join('/'))
+    if (key === 'zhengzhouA') {
+      assert.ok(max.y > 1.24 && max.z > 1.5)
+      assert.ok(meshes.get('glass').boundingBox.max.y > 1.1)
+    }
+    for (const mesh of meshes.values()) mesh.dispose()
+  }
+  assert.equal(layouts.size,20)
+})
+
+test('paint follows the cab contours around the lenses, doors and badge', () => {
+  const probes = {
+    beijingA: [[.62,1.27,'accent'], [.62,1.50,'mask'], [1.23,.95,'accent']],
+    beijingB: [[1.21,1.91,'accent'], [0,1.17,'body']],
+    chongqingB: [[.68,1.3,'accent'], [.68,1.97,'glass']],
+    wuhanB: [[1.11,1.72,'accent'], [0,1.25,'mask']],
+    nanjingA: [[1.06,1.48,'insert'], [.63,1.48,'accent']],
+    hangzhouA: [[0,1.1,'accent'], [0,1.4,'body'], [0,1.82,'insert']],
+    hangzhouB: [[0,1.4,'insert'], [0,1.06,'accent']],
+    xianB: [[0,1.36,'body'], [.68,1.35,'accent']],
+    zhengzhouB: [[0,1.29,'accent'], [0,1.54,'mask']],
+  }
+  const material = new THREE.MeshBasicMaterial({side: THREE.DoubleSide})
+  for (const [key, samples] of Object.entries(probes)) {
+    const parts = makeCabFace(key,key.at(-1))
+    const fields = [...parts].filter(([role]) => ['accent','body','insert','mask','glass'].includes(role))
+      .map(([role,geometry]) => Object.assign(new THREE.Mesh(geometry,material),{name:role}))
+    for (const [y,z,expected] of samples) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(2,y,z),new THREE.Vector3(-1,0,0))
+      const hit = ray.intersectObjects(fields,false)[0]
+      assert.equal(hit?.object.name,expected,key + ' at ' + [y,z])
+    }
+    for (const mesh of parts.values()) mesh.dispose()
+  }
+  material.dispose()
 })

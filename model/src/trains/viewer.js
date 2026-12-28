@@ -451,12 +451,13 @@ export class TrainViewport {
     const tailBox = new THREE.Box3();
     const headMats = new Set();
     const tailMats = new Set();
+    const cityBeams = [new THREE.Box3(), new THREE.Box3()];
     const tmpBox = new THREE.Box3();
 
     this.modelRoot.updateMatrixWorld(true);
     const invRoot = this.modelRoot.matrixWorld.clone().invert();
     this.modelRoot.traverse(o => {
-      if (!o.isMesh) return;
+      if (!o.isMesh || (o.userData.cabFront && !o.visible)) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       let hasHead = false;
       let hasTail = false;
@@ -464,6 +465,17 @@ export class TrainViewport {
         if (!m) continue;
         if (m.name === 'headlight') { headMats.add(m); hasHead = true; }
         else if (m.name === 'taillight') { tailMats.add(m); hasTail = true; }
+      }
+      // Upper markers glow independently of the lower projector positions.
+      if (o.name === 'city-cab-marker') return;
+      if (hasHead && o.name === 'city-cab-head') {
+        const toRoot = invRoot.clone().multiply(o.matrixWorld);
+        const positions = o.geometry.attributes.position;
+        const v = new THREE.Vector3();
+        for (let i = 0; i < positions.count; i++) {
+          v.fromBufferAttribute(positions, i).applyMatrix4(toRoot);
+          cityBeams[v.z < 0 ? 0 : 1].expandByPoint(v);
+        }
       }
       if (hasHead || hasTail) {
         tmpBox.setFromObject(o);
@@ -493,7 +505,9 @@ export class TrainViewport {
       this._headSpotLights.push(spot);
 
       const lampSpanZ = Math.max(0.4, headBox.max.z - headBox.min.z);
-      const beamZs = lampSpanZ > 0.7 ? [headBox.min.z + 0.16, headBox.max.z - 0.16] : [hc.z];
+      const beamZs = cityBeams.every(box => !box.isEmpty())
+        ? cityBeams.map(box => box.getCenter(new THREE.Vector3()).z)
+        : lampSpanZ > 0.7 ? [headBox.min.z + 0.16, headBox.max.z - 0.16] : [hc.z];
       for (const bz of beamZs) {
         const cone = this._createHeadlightBeamCone(12.5, 0.11, 1.55);
         cone.position.set(frontX, lampY, bz);
@@ -795,7 +809,7 @@ export class TrainViewport {
     this.currentMeta = { triangles, meshes, doors, clips: [...clipNames].sort() };
 
     if (liveryHex) this.applyLivery(liveryHex);
-    this.applyCityStyle(city, lineId, liveryHex || '#edcf3b');
+    this.applyCityStyle(city, lineId, liveryHex || '#edcf3b', false);
     this.setWireframe(Boolean(wireframe));
     this.setCutaway(Boolean(cutaway));
     this.setDoorPose(doorPhase || 0, doorBank || 'plus');
@@ -807,8 +821,13 @@ export class TrainViewport {
     return this.currentMeta;
   }
 
-  applyCityStyle(city = 'guangzhou', lineId = '1', liveryHex = '#edcf3b') {
-    this.repaintCityPaint?.(city, liveryHex);
+  applyCityStyle(city = 'guangzhou', lineId = '1', liveryHex = '#edcf3b', refreshLights = true) {
+    const changedFront = this.repaintCityPaint?.(city, liveryHex);
+    if (changedFront && refreshLights) {
+      this._rebuildTrainLights();
+      this._applyLighting();
+      this.setWireframe(this._wireframe);
+    }
     // Type D uses crisp sculpted geometry for window masks & livery stripes; never project
     // side band textures onto Type D's curved nose flank even if Vite cached an older JSON module.
     if (this.currentStock === 'D' && this.modelRoot) {
@@ -963,7 +982,7 @@ export class TrainViewport {
         n.includes('roof') ||
         n.includes('ceiling') ||
         n.includes('pantograph') ||
-        n.includes('ac') ||
+        (n.includes('ac') && !o.userData.cabFront) ||
         n.includes('cabin-light') ||
         n.includes('cabin-ring-light') ||
         n.includes('metro-light-housings') ||

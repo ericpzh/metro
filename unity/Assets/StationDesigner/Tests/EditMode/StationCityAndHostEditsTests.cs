@@ -536,6 +536,69 @@ namespace Metro.Tests {
         }
 
         [Test]
+        public void CityCabFrontSwitchesOpticsAndGlazingOnBothEnds() {
+            var catalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
+            var compact = typeof(TrainConsistViews).GetMethod("CompactConsistInstance",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            var cache = Activator.CreateInstance(compact.GetParameters()[2].ParameterType);
+            var meshes = new List<Mesh>();
+            var materials = new List<Material>();
+            var pool = new Dictionary<string, Material>();
+            var layoutMethod = typeof(TrainLiveryBinder).Assembly.GetType("Metro.App.Views.TrainCityFront")
+                .GetMethod("Layout", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            try {
+                foreach (var key in new[] { "A.4.overhead", "B.4.overhead", "C.4.overhead", "L.4.third-rail" }) {
+                    Assert.IsTrue(catalogue.TryGet(key, out var entry));
+                    var train = UnityEngine.Object.Instantiate(entry.prefab);
+                    owned.Add(train);
+                    var stock = key.Substring(0, 1);
+                    StationCommonMaterials.UpgradePrefabHierarchy(train, entry.prefab.name);
+                    var original = TrainLampRig.Measure(train, null);
+                    compact.Invoke(null, new object[] { train, key, cache, meshes, null });
+                    var binding = TrainLiveryBinder.Capture(train, stock);
+                    var profiles = JObject.Parse(Resources.Load<TextAsset>("TrainCityLiveries").text);
+                    foreach (var city in profiles.Properties().Select(p => p.Name).Where(c => c != "guangzhou")
+                        .Concat(new[] { "guangzhou" })) {
+                        TrainLiveryBinder.Apply(binding, "1", "#208cd5", city, pool, materials, false);
+                        var layout = (TrainLampLayout)layoutMethod.Invoke(null, new object[] { binding, train.transform, original });
+                        var active = train.GetComponentsInChildren<MeshFilter>(true)
+                            .Where(m => m.name == "City cab glass" && m.transform.parent.gameObject.activeSelf).ToArray();
+                        var expected = city != "guangzhou" && profiles[city][stock] != null;
+                        Assert.AreEqual(expected ? 2 : 0, active.Length, key + city);
+                        foreach (var pane in active) {
+                            var nose = pane.transform.parent;
+                            var housing = nose.Find("City cab housing");
+                            Assert.IsTrue(housing != null && housing.gameObject.activeSelf, key + city);
+                            var seam = nose.Find("City cab seam");
+                            var hasDoor = profiles[city][stock]["divider"] != null ||
+                                (stock == "A" && new[] { "shenzhen", "shanghai", "wuhan", "beijing", "nanjing" }.Contains(city)) ||
+                                stock == "C";
+                            Assert.AreEqual(hasDoor, seam != null && seam.gameObject.activeSelf, key + city);
+                            var accent = nose.Find("City cab accent");
+                            var paint = (string)profiles[city][stock]["frontAccent"];
+                            Assert.AreEqual(paint != null, accent != null && accent.gameObject.activeSelf, key + city);
+                        }
+                        if (!expected) {
+                            Assert.AreSame(original, layout);
+                            continue;
+                        }
+                        Assert.IsTrue(layout.HeadLowerLeft.Present && layout.HeadLowerRight.Present, key + city);
+                        Assert.IsTrue(layout.TailLowerLeft.Present && layout.TailLowerRight.Present, key + city);
+                        Assert.AreEqual(original.HeadDirX, layout.HeadDirX);
+                        Assert.AreEqual(original.TailDirX, layout.TailDirX);
+                        Assert.AreEqual(original.HeadLowerLeft.Center.x, layout.HeadLowerLeft.Center.x, .4f, key + city);
+                        Assert.AreNotEqual(original.HeadLowerLeft.Center, layout.HeadLowerLeft.Center);
+                        Assert.IsFalse(train.GetComponentsInChildren<MeshRenderer>(true)
+                            .Any(m => m.name == "StaticBody city_front" && m.gameObject.activeSelf));
+                    }
+                }
+            } finally {
+                foreach (var mat in materials) TrainLiveryBinder.ReleaseMaterial(mat);
+                foreach (var mesh in meshes) UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [Test]
         public void TrainLiveryBinderRecoloursGltfastLiveryAccentAndMarksAcrossAllFiveStocks() {
             var catalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
             Assert.IsNotNull(catalogue, "Expected promoted TrainCatalogue asset.");
@@ -588,16 +651,21 @@ namespace Metro.Tests {
                     if (binding.Stock == "D") Assert.AreSame(seat.Template, finish, "no Beijing D bench reference");
                     else Assert.AreNotSame(seat.Template, finish);
                     if (binding.Stock == "B") {
-                        Assert.AreEqual(2, binding.Dividers.Count);
-                        Assert.IsTrue(binding.Dividers.All(p => p.gameObject.activeSelf));
-                        Assert.AreEqual(.24f, Mathf.Abs(binding.Dividers[0].localPosition.z), .001f);
+                        var panes = instance.GetComponentsInChildren<MeshFilter>(true)
+                            .Where(m => m.name == "City cab glass" && m.transform.parent.gameObject.activeSelf).ToArray();
+                        Assert.AreEqual(2, panes.Length);
+                        Assert.IsTrue(panes.All(m => m.sharedMesh.vertices.All(v => Mathf.Abs(v.z - .24f) > .04f)));
                         Assert.AreEqual("2561C7", ColorUtility.ToHtmlStringRGB(finish.GetColor("_BaseColor")));
                     }
                     var painted = body.Renderer.sharedMaterials[body.MaterialIndex];
                     var stripes = painted.GetTexture("baseColorTexture");
-                    Assert.IsNotNull(stripes);
-                    Assert.AreEqual(512, stripes.width);
-                    Assert.AreEqual(16, stripes.height);
+                    if (binding.Stock == "D") {
+                        Assert.IsNull(stripes, "Type D uses sculpted livery stripes rather than projected side bands");
+                    } else {
+                        Assert.IsNotNull(stripes);
+                        Assert.AreEqual(512, stripes.width);
+                        Assert.AreEqual(16, stripes.height);
+                    }
                     Assert.AreSame(mesh, body.Renderer.GetComponent<MeshFilter>().sharedMesh);
                     TrainLiveryBinder.Apply(binding, c.lineId, c.hex, binding.Stock == "B" ? "shanghai" : "chongqing",
                         pool, createdMats, false);
@@ -605,7 +673,8 @@ namespace Metro.Tests {
                         Assert.AreSame(slot.Template, slot.Renderer.sharedMaterials[slot.MaterialIndex], c.key + " no exterior photo");
                     foreach (var slot in binding.Details.Values.SelectMany(parts => parts))
                         Assert.AreSame(slot.Template, slot.Renderer.sharedMaterials[slot.MaterialIndex], c.key + " restore stock fittings");
-                    Assert.IsFalse(binding.Dividers.Any(p => p.gameObject.activeSelf));
+                    Assert.IsFalse(instance.GetComponentsInChildren<Transform>(true)
+                        .Any(p => p.name == "City cab" && p.gameObject.activeSelf));
                     TrainLiveryBinder.Apply(binding, c.lineId, c.hex, paintCity, pool, createdMats, false);
                     Assert.AreSame(painted, body.Renderer.sharedMaterials[body.MaterialIndex], "reuse pooled city paint");
                     Assert.Greater(binding.Livery.Count, 0, c.key + " must expose lineLivery slots after compaction");
@@ -885,8 +954,8 @@ namespace Metro.Tests {
                     return mat.GetColor(mat.HasProperty("_BaseColor") ? "_BaseColor" : "baseColorFactor");
                 }
                 var beforePaint = before.LiveryBinding.Body.First();
-                var beforeBands = beforePaint.Renderer.sharedMaterials[beforePaint.MaterialIndex].mainTexture;
-                Assert.AreEqual(512, beforeBands.width);
+                Assert.IsNull(beforePaint.Renderer.sharedMaterials[beforePaint.MaterialIndex].mainTexture,
+                    "Type D uses sculpted livery stripes rather than projected side bands");
                 // 1. Live colour edit recolours retained D-stock livery in place.
                 string colReply = host.Router.Handle(Envelope("c-col", "edit.line.update",
                     new JObject { ["lineId"] = "4", ["patch"] = new JObject { ["colour"] = "#00843d" } },
@@ -894,9 +963,7 @@ namespace Metro.Tests {
                 Assert.AreEqual("commit", (string)JObject.Parse(colReply)["kind"], colReply);
                 Assert.IsTrue(trainRenderer.TryGetConsist("4|track-9", out var recoloured));
                 Assert.AreSame(before.Root, recoloured.Root);
-                var afterBands = beforePaint.Renderer.sharedMaterials[beforePaint.MaterialIndex].mainTexture;
-                Assert.AreEqual(512, afterBands.width);
-                Assert.AreNotSame(beforeBands, afterBands);
+                Assert.IsNull(beforePaint.Renderer.sharedMaterials[beforePaint.MaterialIndex].mainTexture);
                 Assert.IsTrue(ColorUtility.TryParseHtmlString("#00843d", out var green));
                 foreach (var slot in recoloured.LiveryBinding.Livery) {
                     var c = LinePaint(slot);

@@ -10,7 +10,7 @@
  *   node tools/blender-trains/sync-web.mjs [--stock A] [--tiers high,balanced,low] [--jobs 4]
  */
 
-import { copyFileSync, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   PY_DIR,
@@ -97,13 +97,17 @@ async function main() {
     return res;
   });
 
+  const manifestPath = join(WEB_TRAINS_ROOT, 'manifest.json');
+  // A targeted cab export must not remove untouched car and roof entries.
+  const previous = (opts.slugs.length || opts.stock) && existsSync(manifestPath)
+    ? JSON.parse(readFileSync(manifestPath, 'utf8')).parts : {};
   const manifest = {
     schemaVersion: 1,
     updatedAt: new Date().toISOString(),
     blenderVersion: blender.version,
     draco: true,
     zUp: true,
-    parts: {},
+    parts: previous,
     totalsBytes: { high: 0, balanced: 0, low: 0 },
   };
   for (const r of results) {
@@ -117,14 +121,15 @@ async function main() {
       roofWellX: r.roofWellX,
       tiers: Object.fromEntries(
         Object.entries(r.tiers).map(([t, info]) => {
-          manifest.totalsBytes[t] = (manifest.totalsBytes[t] || 0) + info.bytes;
           return [t, { bytes: info.bytes, meshes: info.meshes, triangles: info.triangles, doors: info.doors }];
         }),
       ),
     };
   }
 
-  const manifestPath = join(WEB_TRAINS_ROOT, 'manifest.json');
+  for (const part of Object.values(manifest.parts)) {
+    for (const [tier, info] of Object.entries(part.tiers)) manifest.totalsBytes[tier] += info.bytes;
+  }
   const tmpManifest = `${manifestPath}.${process.pid}.tmp`;
   writeFileSync(tmpManifest, JSON.stringify(manifest, null, 2) + '\n');
   for (let attempt = 0; attempt < 8; attempt++) {

@@ -85,9 +85,10 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   live `15°–90°` FoV slider (`#fov-slider`, default `40°`),
   mobile-responsive layout (3D viewport first, swipeable camera dock, adaptive portrait FOV),
   cutaway roof & track/platform guides, static `train-catalog.json` read-only fallback on `/studio/`
-  (appending per-object `?v=<12-char-sha256>` versions from `model/worker/r2-versions.json` to GLBs and
-  `/train-previews/*.png`, and via `dist-studio/r2-versions.json` under `VITE_STUDIO_HOSTED=1` for
-  `anime-people/*`, so Cloudflare Edge & browsers cache assets immutably until re-uploaded to R2),
+  (appending per-object `?v=<12-char-sha256>` versions from `model/worker/r2-versions.json` to GLBs, `train-unity-tiers/{balanced,low}/*`
+  via `tierVersions`, and `/train-previews/*.png` — deriving `hasUnityBalanced`/`hasUnityLow` from tracked `r2-versions.json` so fresh
+  Cloudflare Workers Builds checkouts without gitignored `unity/Build/model-tiers/` still expose all 3 LODs — and via
+  `dist-studio/r2-versions.json` under `VITE_STUDIO_HOSTED=1` for `anime-people/*`, so Cloudflare Edge & browsers cache assets immutably until re-uploaded to R2),
   and the **Model Library (35)** board (`model/src/trains/workbench.js`) with R2/staging Eevee `three-quarter` & `side`
   previews for all 35 parts + one-click `3D Preview` (no export/audit/promote buttons in the studio UI).
 - `model/sounds.html` — ordered `01` Interactions (six selected cues) → `02` Station & Train

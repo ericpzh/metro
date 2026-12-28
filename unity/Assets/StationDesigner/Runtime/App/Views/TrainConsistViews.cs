@@ -130,6 +130,7 @@ namespace Metro.App.Views {
         public TrainLiveryBinding LiveryBinding;
         /// <summary>Volumetric headlight/taillight beam cones and optical lamp glares for this consist.</summary>
         public TrainLampRig LampRig;
+        internal TrainLampLayout StockLamps;
         /// <summary>Measured passenger-cabin volumes (consist-local) lit by the interior ring lights.</summary>
         public TrainCabinBox[] CabinBoxes = Array.Empty<TrainCabinBox>();
         public bool CabinsUnderground;
@@ -1212,6 +1213,7 @@ namespace Metro.App.Views {
                     int subCount = Math.Max(1, item.Mesh.subMeshCount);
                     var shadow = forceShadowMode ?? item.Renderer.shadowCastingMode;
                     string detail = TrainLiveryBinder.DetailSlot(item.Filter.name);
+                    if (detail == "front" && baseKey.StartsWith("D", StringComparison.Ordinal)) detail = null;
                     for (int s = 0; s < subCount; s++) {
                         var mat = item.Mats[Math.Min(s, item.Mats.Length - 1)];
                         if (mat == null) continue;
@@ -1520,7 +1522,9 @@ namespace Metro.App.Views {
                 ownedLiveryMaterials,
                 recaptureVisibility: false,
                 routeInfo: TrainScreenRouteInfo.FromDocument(document, line, berth.DirectionSign));
-            view.LampRig = TrainLampRig.Attach(instance, lampLayout, track.Z < 0);
+            view.StockLamps = lampLayout;
+            view.LampRig = TrainLampRig.Attach(instance,
+                TrainCityFront.Layout(view.LiveryBinding, instance.transform, lampLayout), track.Z < 0);
             view.CabinBoxes = lampLayout.Cabins.ToArray();
             view.CabinsUnderground = track.Z < 0;
             var grid = StationLevelGrid.FromDocument(document);
@@ -1736,10 +1740,20 @@ namespace Metro.App.Views {
                     ? line.Colour
                     : StationCityStyles.LineColourFor(c.LineId, document.City);
                 int dirSign = c.Berth != null ? c.Berth.DirectionSign : 1;
+                var previousCity = c.LiveryBinding.City;
                 TrainLiveryBinder.Apply(
                     c.LiveryBinding, c.LineId, colour, document.City,
                     liveryMaterials, ownedLiveryMaterials, recaptureVisibility: true,
                     routeInfo: TrainScreenRouteInfo.FromDocument(document, line, dirSign));
+                if (previousCity != c.LiveryBinding.City && c.LiveryBinding.Fronts.Count > 0 && c.StockLamps != null) {
+                    if (c.LampRig?.Root != null) {
+                        c.LampRig.Root.SetActive(false);
+                        DestroyNow(c.LampRig.Root);
+                    }
+                    c.LampRig = TrainLampRig.Attach(c.Root,
+                        TrainCityFront.Layout(c.LiveryBinding, c.Root.transform, c.StockLamps), c.CabinsUnderground);
+                    c.Root.GetComponent<StationVisibilityTarget>()?.Refresh();
+                }
             }
         }
 
@@ -2028,7 +2042,9 @@ namespace Metro.App.Views {
                 newLiveryMaterials,
                 recaptureVisibility: false,
                 routeInfo: TrainScreenRouteInfo.FromDocument(document, line, berth.DirectionSign));
-            view.LampRig = TrainLampRig.Attach(instance, lampLayout, track.Z < 0);
+            view.StockLamps = lampLayout;
+            view.LampRig = TrainLampRig.Attach(instance,
+                TrainCityFront.Layout(view.LiveryBinding, instance.transform, lampLayout), track.Z < 0);
             view.CabinBoxes = lampLayout.Cabins.ToArray();
             view.CabinsUnderground = track.Z < 0;
 

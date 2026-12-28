@@ -147,7 +147,7 @@ interface GlassBatch { mesh: THREE.BatchedMesh; sources: THREE.Mesh[]; local: TH
 export function batchTrainTransparent(root: THREE.Group): void {
   const transparent: THREE.Mesh[] = []
   root.traverseVisible(object => {
-    if (!object.userData.crewPanel && object instanceof THREE.Mesh && !Array.isArray(object.material) && object.material.transparent) transparent.push(object)
+    if (!object.userData.crewPanel && !object.userData.cabFront && object instanceof THREE.Mesh && !Array.isArray(object.material) && object.material.transparent) transparent.push(object)
   })
   batchSortedMovingParts(root, transparent)
 }

@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: train-a-roof-plain.glb
   tier: 2
   meshes:
-  - {fileID: 9021356718912439818}
---- !u!43 &9021356718912439818
+  - {fileID: 7055427110133219544}
+--- !u!43 &7055427110133219544
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

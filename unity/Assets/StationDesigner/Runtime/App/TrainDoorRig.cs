@@ -494,7 +494,7 @@ namespace Metro.App {
             observedPlus = -1;
             observedMinus = -1;
             for (int i = 0; i < leaves.Count; i++) {
-                if (leaves[i].door < 0) continue;
+                if (leaves[i].door < 0 || leaves[i].travel <= 0f) continue;
                 if (leaves[i].bank >= 0) {
                     if (observedPlus < 0 || leaves[i].closed.x < leaves[observedPlus].closed.x) observedPlus = i;
                 } else {
