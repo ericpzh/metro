@@ -101,28 +101,30 @@ export function StartScreenCredits({ onBack }: StartScreenCreditsProps): React.R
       <div className="startSettingsBody startCreditsBody">
         <div className="startSettingsSection">
           <h3 className="startSettingsSectionTitle">{t('start_credits_creator')}</h3>
-          <div className="startSettingsList">
-            <div className="startSettingsRow startCreditsCreatorRow">
-              <div className="startSettingsRowLabel">
-                <FaUser aria-hidden="true" />
-                <span className="startCreditsCreatorName">{CREDIT_CREATOR}</span>
-              </div>
-            </div>
+          <div className="startCreditsCreatorCard">
+            <span className="startCreditsCreatorBadge" aria-hidden="true">
+              <FaUser />
+            </span>
+            <span className="startCreditsCreatorName">{CREDIT_CREATOR}</span>
           </div>
         </div>
 
         <div className="startSettingsSection">
           <h3 className="startSettingsSectionTitle">{t('start_credits_ai_models')}</h3>
-          <div className="startSettingsList">
+          <div className="startCreditsFamilyGrid">
             {CREDIT_MODEL_SECTIONS.map(section => (
-              <div key={section.id} className="startSettingsRow startCreditsFamilyRow" data-credit-group={section.id}>
-                <span className={`startCreditsFamilyAvatarFrame startCreditsFamily-${section.id}`}>
+              <div
+                key={section.id}
+                className={`startCreditsFamilyCard startCreditsFamily-${section.id}`}
+                data-credit-group={section.id}
+              >
+                <span className="startCreditsFamilyAvatarFrame">
                   <img
                     src={section.mascotAvatar}
                     alt={section.label}
                     className="startCreditsFamilyAvatar"
-                    width={84}
-                    height={84}
+                    width={86}
+                    height={86}
                   />
                 </span>
                 <div className="startCreditsFamilyContent">
@@ -142,28 +144,28 @@ export function StartScreenCredits({ onBack }: StartScreenCreditsProps): React.R
 
         <div className="startSettingsSection">
           <h3 className="startSettingsSectionTitle">{t('start_credits_music')}</h3>
-          <div className="startSettingsList">
-            <div className="startSettingsRow startCreditsMusicCard">
-              <ul className="startCreditsTrackList">
-                {MUSIC_TRACKS.map(track => (
-                  <li key={track.file} className="startCreditsTrackItem">
-                    <span className="startCreditsTrackMain">
-                      <FaMusic aria-hidden="true" />
+          <div className="startCreditsMusicCard">
+            <ul className="startCreditsTrackList">
+              {MUSIC_TRACKS.map(track => (
+                <li key={track.file} className="startCreditsTrackItem">
+                  <span className="startCreditsTrackMain">
+                    <FaMusic aria-hidden="true" />
+                    <span className="startCreditsTrackText">
                       <strong>{track.title}</strong>
-                      <span className="startCreditsTrackAuthor">— {track.author}</span>
+                      <span className="startCreditsTrackAuthor">{track.author}</span>
                     </span>
-                    <a
-                      className="startCreditsTrackLicense"
-                      href={track.licenseUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {track.license}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
+                  </span>
+                  <a
+                    className="startCreditsTrackLicense"
+                    href={track.licenseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {track.license}
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </div>

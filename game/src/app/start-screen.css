@@ -627,12 +627,36 @@ dialog.closeConfirmDialog::backdrop {
 
 /* Credits Panel */
 .startCreditsPanel {
-  width: min(640px, calc(100vw / var(--start-scale) - 40px));
+  width: min(760px, calc(100vw / var(--start-scale) - 40px));
   max-height: calc(100vh / var(--start-scale) - 48px);
 }
 
-.startCreditsCreatorRow {
-  justify-content: flex-start;
+.startCreditsBody {
+  gap: 14px;
+}
+
+.startCreditsCreatorCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--start-border);
+  border-radius: var(--start-radius-card);
+  background: linear-gradient(90deg, rgba(72, 168, 255, 0.12), var(--start-row-bg) 52%);
+}
+
+.startCreditsCreatorBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(72, 168, 255, 0.16);
+  border: 1px solid rgba(112, 192, 255, 0.34);
+  color: var(--accent);
+  font-size: 14px;
 }
 
 .startCreditsCreatorName {
@@ -642,19 +666,58 @@ dialog.closeConfirmDialog::backdrop {
   color: var(--ui-heading, var(--text));
 }
 
-.startCreditsGroupLabel {
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.startCreditsFamilyGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
-.startCreditsFamilyRow {
+.startCreditsFamilyCard {
+  --credit-accent: #7cc8ff;
+  --credit-glow: rgba(124, 200, 255, 0.22);
+  --credit-border: rgba(124, 200, 255, 0.24);
+  --credit-tint: rgba(124, 200, 255, 0.07);
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 14px;
+  gap: 12px;
+  padding: 12px 14px 12px 10px;
+  border: 1px solid var(--credit-border);
+  border-radius: var(--start-radius-card);
+  background: linear-gradient(135deg, var(--credit-tint), var(--start-row-bg) 62%);
+  transition: border-color 160ms ease, transform 160ms ease, background 160ms ease;
+}
+
+.startCreditsFamilyCard:hover {
+  border-color: var(--credit-accent);
+  transform: translateY(-1px);
+}
+
+.startCreditsFamily-claude {
+  --credit-accent: #f6a273;
+  --credit-glow: rgba(235, 118, 66, 0.28);
+  --credit-border: rgba(235, 118, 66, 0.30);
+  --credit-tint: rgba(235, 118, 66, 0.09);
+}
+
+.startCreditsFamily-deepseek {
+  --credit-accent: #7cc8ff;
+  --credit-glow: rgba(85, 182, 255, 0.28);
+  --credit-border: rgba(85, 182, 255, 0.30);
+  --credit-tint: rgba(85, 182, 255, 0.09);
+}
+
+.startCreditsFamily-gemini {
+  --credit-accent: #b8a8ff;
+  --credit-glow: rgba(146, 126, 245, 0.30);
+  --credit-border: rgba(146, 126, 245, 0.32);
+  --credit-tint: rgba(146, 126, 245, 0.10);
+}
+
+.startCreditsFamily-gpt {
+  --credit-accent: #f3d692;
+  --credit-glow: rgba(242, 206, 130, 0.26);
+  --credit-border: rgba(242, 206, 130, 0.28);
+  --credit-tint: rgba(242, 206, 130, 0.08);
 }
 
 .startCreditsFamilyAvatarFrame {
@@ -662,35 +725,24 @@ dialog.closeConfirmDialog::backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 84px;
-  height: 84px;
-  border: 1px solid var(--start-border);
-  border-radius: var(--start-radius-card);
-  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.14), transparent 72%);
-  overflow: hidden;
-}
-
-.startCreditsFamily-deepseek {
-  background: radial-gradient(circle at 50% 42%, rgba(85, 182, 255, 0.24), transparent 72%);
-}
-
-.startCreditsFamily-gpt {
-  background: radial-gradient(circle at 50% 42%, rgba(242, 206, 130, 0.24), transparent 72%);
-}
-
-.startCreditsFamily-claude {
-  background: radial-gradient(circle at 50% 42%, rgba(235, 118, 66, 0.24), transparent 72%);
-}
-
-.startCreditsFamily-gemini {
-  background: radial-gradient(circle at 50% 42%, rgba(138, 120, 240, 0.26), transparent 72%);
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 52%, var(--credit-glow), transparent 70%);
+  overflow: visible;
 }
 
 .startCreditsFamilyAvatar {
-  width: 80px;
-  height: 80px;
+  width: 86px;
+  height: 86px;
   object-fit: contain;
   display: block;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.36));
+  transition: transform 180ms ease;
+}
+
+.startCreditsFamilyCard:hover .startCreditsFamilyAvatar {
+  transform: scale(1.05);
 }
 
 .startCreditsFamilyContent {
@@ -701,10 +753,18 @@ dialog.closeConfirmDialog::backdrop {
   flex: 1;
 }
 
+.startCreditsGroupLabel {
+  color: var(--credit-accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+}
+
 .startCreditsModelList {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -713,26 +773,30 @@ dialog.closeConfirmDialog::backdrop {
 .startCreditsChip {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
-  padding: 3px 10px;
-  border: 1px solid var(--start-border);
-  border-radius: var(--start-radius-btn);
-  background: var(--ui-081a2c, #081a2c);
+  min-height: 22px;
+  padding: 2px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 999px;
+  background: rgba(6, 18, 32, 0.62);
   color: var(--ui-heading, var(--text));
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
 }
 
 .startCreditsMusicCard {
   display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--start-border);
+  border-radius: var(--start-radius-card);
+  background: var(--start-row-bg);
 }
 
 .startCreditsTrackList {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -742,15 +806,24 @@ dialog.closeConfirmDialog::backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 6px;
   font-size: 12px;
+  min-width: 0;
+  transition: background 140ms ease;
+}
+
+.startCreditsTrackItem:hover {
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .startCreditsTrackMain {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
+  flex: 1;
   color: var(--ui-heading, var(--text));
 }
 
@@ -759,14 +832,27 @@ dialog.closeConfirmDialog::backdrop {
   width: 11px;
   height: 11px;
   color: var(--accent);
+  opacity: 0.85;
 }
 
-.startCreditsTrackMain > strong {
+.startCreditsTrackText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.startCreditsTrackText > strong {
   font-weight: 600;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .startCreditsTrackAuthor {
   color: var(--muted);
+  font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -774,14 +860,29 @@ dialog.closeConfirmDialog::backdrop {
 
 .startCreditsTrackLicense {
   flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(72, 168, 255, 0.24);
+  background: rgba(72, 168, 255, 0.08);
   color: var(--accent);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease;
 }
 
 .startCreditsTrackLicense:hover {
-  text-decoration: underline;
+  background: rgba(72, 168, 255, 0.18);
+  border-color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .startCreditsFamilyGrid,
+  .startCreditsTrackList {
+    grid-template-columns: 1fr;
+  }
 }
 
 .startSettingsBody {
@@ -1456,16 +1557,71 @@ dialog.closeConfirmDialog::backdrop {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
+:root[data-ui-theme="studio"] .startCreditsCreatorCard {
+  border-color: #dfe4d7;
+  background: linear-gradient(90deg, #fae7dc, #f7f8f2 52%);
+}
+
+:root[data-ui-theme="studio"] .startCreditsCreatorBadge {
+  background: #fdfef9;
+  border-color: #e4c6b5;
+}
+
+:root[data-ui-theme="studio"] .startCreditsFamilyCard {
+  background: linear-gradient(135deg, var(--credit-tint), #f7f8f2 62%);
+}
+
+:root[data-ui-theme="studio"] .startCreditsFamily-claude {
+  --credit-accent: #b84a1c;
+  --credit-glow: rgba(235, 118, 66, 0.22);
+  --credit-border: rgba(210, 112, 66, 0.28);
+  --credit-tint: rgba(235, 118, 66, 0.08);
+}
+
+:root[data-ui-theme="studio"] .startCreditsFamily-deepseek {
+  --credit-accent: #1d64a8;
+  --credit-glow: rgba(85, 168, 240, 0.22);
+  --credit-border: rgba(74, 148, 218, 0.28);
+  --credit-tint: rgba(85, 168, 240, 0.08);
+}
+
+:root[data-ui-theme="studio"] .startCreditsFamily-gemini {
+  --credit-accent: #5b48b8;
+  --credit-glow: rgba(138, 120, 240, 0.22);
+  --credit-border: rgba(128, 110, 224, 0.28);
+  --credit-tint: rgba(138, 120, 240, 0.08);
+}
+
+:root[data-ui-theme="studio"] .startCreditsFamily-gpt {
+  --credit-accent: #8f6b1e;
+  --credit-glow: rgba(226, 186, 98, 0.24);
+  --credit-border: rgba(196, 158, 76, 0.30);
+  --credit-tint: rgba(226, 186, 98, 0.09);
+}
+
+:root[data-ui-theme="studio"] .startCreditsFamilyAvatar {
+  filter: drop-shadow(0 3px 6px rgba(46, 55, 38, 0.16));
+}
+
 :root[data-ui-theme="studio"] .startCreditsChip {
   border-radius: 999px;
-  background: #e9ede1;
-  border-color: transparent;
+  background: #fdfef9;
+  border-color: #dfe4d7;
   color: #303a30;
 }
 
-:root[data-ui-theme="studio"] .startCreditsFamilyAvatarFrame {
-  background: #fdfef9;
+:root[data-ui-theme="studio"] .startCreditsMusicCard {
   border-color: #dfe4d7;
+  background: #f7f8f2;
+}
+
+:root[data-ui-theme="studio"] .startCreditsTrackItem:hover {
+  background: rgba(46, 55, 38, 0.05);
+}
+
+:root[data-ui-theme="studio"] .startCreditsTrackLicense {
+  border-color: #dfe4d7;
+  background: #fdfef9;
 }
 
 :root[data-ui-theme="studio"] .startSettingsSliderWrap > .iconBtn {
