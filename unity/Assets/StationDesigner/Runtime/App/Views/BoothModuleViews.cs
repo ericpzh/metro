@@ -950,7 +950,7 @@ namespace Metro.App.Views {
             HwCyl(x, y, housingTopZ + saddleH + earH + 0.007f, collarR * 0.92f, 0.010f, false, 6, SlotSteel);
         }
 
-        static Mesh BuildUnitCylinder(int segs, bool alongZ, string name) {
+        internal static Mesh BuildUnitCylinder(int segs, bool alongZ, string name) {
             var verts = new List<Vector3>(segs * 6 + 2);
             var norms = new List<Vector3>(segs * 6 + 2);
             var uvs = new List<Vector2>(segs * 6 + 2);

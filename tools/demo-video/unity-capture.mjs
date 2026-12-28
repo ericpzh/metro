@@ -1036,18 +1036,27 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     })
     await client.call('capture.still', { path: resolve(directory, 'after.png'), width, height, compositeUi: true, syncUi: true, rafs: 2 })
   } else if (shot.stage === 'city') {
+    const cityDoc = stageDocument(shot, shot.stationName, ui[language].nav.brand)
+    const platformTrack = cityDoc.modules.find(m => m.type === 'track' && !m.cfg?.bridge && !m.cfg?.tunnel)
+    const activeZ = platformTrack ? Math.max(0, platformTrack.z) : 0
     await client.call('setPresentation', {
-      quality: 'high', upscaling: 'native', activeLevel: 0,
-      hideUi: false, hideGround: false, hideRoof: false, hideWalls: false,
-      showLevels: false, cutaway: false, gridVisible: false,
+      quality: 'high', upscaling: 'native', activeLevel: activeZ,
+      hideUi: true, hideGround: false, hideRoof: false, hideWalls: false,
+      autoCeiling: false, showLevels: false, cutaway: false, gridVisible: false,
       voidColor: '#f4f3ed', hideUiCanvas: true,
     })
-    const center = [0.5, 1, 2.3], radius = 14, heightOff = 7
+    if (platformTrack) {
+      const ff = await client.call('simFastForward', {
+        openDoorZ: platformTrack.z, openDoorMinDwell: 2, maxSimSeconds: 600, stepSimSeconds: 1, pauseAfter: true,
+      })
+      if (!ff.matched) throw new Error(`${shot.id}: city-showcase train did not open doors at z=${platformTrack.z}`)
+    }
+    const center = [-1, -2.5, 2.5], radius = 25.5, heightOff = 9.8
     const a0 = shot.spin.from * Math.PI / 180
     await client.call('setCamera', {
       target: center,
       position: [center[0] + Math.sin(a0) * radius, center[1] + Math.cos(a0) * radius, center[2] + heightOff],
-      fov: 55, ortho: false, aspect: width / height,
+      fov: 46, ortho: false, aspect: width / height,
     })
     fixture = { ...(await client.call('query')), orbit: { center, radius, height: heightOff, from: shot.spin.from, to: shot.spin.to, follow: false } }
     await client.call('capture.still', { path: resolve(directory, 'before.png'), width, height, compositeUi: false })

@@ -14,7 +14,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import type { ModelDetail } from './detailPolicy.ts'
-import { crewHingeInset } from './driverMotion.ts'
+import { crewHingeInset, crewHingeOffset } from './driverMotion.ts'
 import { crewHinges } from './crewHinges.ts'
 import { bindTrainCityPaint } from './trainCityLivery.ts'
 import type { FinishId } from '../sim/types.ts'
@@ -431,7 +431,10 @@ function instantiatePart(
     grp.position.copy(src.position)
     grp.quaternion.copy(src.quaternion)
     grp.scale.copy(src.scale)
-    for (const child of src.children) grp.add(cloneNode(child))
+    for (const child of src.children) {
+      if (src.userData.metro_crew_only && child instanceof THREE.Mesh && child.material.name === 'cabinDoorDecals') continue
+      grp.add(cloneNode(child))
+    }
     return grp
   }
 
@@ -645,7 +648,7 @@ export function tryBuildBlenderTrain(
     })
     panel.userData.closed = panel.position.clone()
     panel.userData.hinge = bounds.getCenter(new THREE.Vector3())
-    panel.userData.hinge.x = bounds.min.x
+    panel.userData.hinge.x = bounds.min.x + crewHingeOffset(express)
     panel.userData.hinge.y -= (name === 'crew-plus' ? 1 : -1) * crewHingeInset(express)
     panel.userData.hinge.z = 0
     const hardware = crewHinges(express, name === 'crew-plus' ? 1 : -1, mats.darkSteel)

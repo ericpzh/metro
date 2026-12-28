@@ -42,9 +42,30 @@ function checkCar(part, tier) {
   assert.equal(has('metro-seat-windscreen'), tier !== 'low', path);
   assert.equal(has('metro-pillar-fittings'), tier !== 'low', path);
   assert.equal(has('metro-light-housings'), tier !== 'low', path);
+  assert.equal(has('metro-bogie-hardware'), tier === 'high', path);
+  assert.equal(has('metro-d-undertray'), express, path);
+  assert.equal(has('metro-d-undertray-fittings'), express && tier === 'high', path);
+  if (express) {
+    assert(!doc.nodes.some(n => n.name?.startsWith('underframe-')), path + ' concealed equipment');
+    const tray = doc.nodes.find(n => n.name === 'metro-d-undertray');
+    const { min, max } = position(tray);
+    near(min[2], -.38, 'belly pan height');
+    assert(min[1] > -spec.width/2 && max[1] < spec.width/2, path + ' casing width');
+    const lead = part.slug.endsWith('-cab-lead');
+    near(min[0], cab && !lead ? -9.82 : -9.83, 'left pilot');
+    near(max[0], lead ? 9.82 : 9.83, 'right pilot');
+    const coords = doc.meshes[tray.mesh].primitives[0].attributes.POSITION;
+    for (let i = 0; i < doc.accessors[coords].count; i++) {
+      const x = sample(coords, i), z = sample(coords, i, 2);
+      if (z >= .22) continue;
+      for (const centre of [cab && !lead ? -4.5 : -7, lead ? 4.5 : 7]) {
+        assert(Math.abs(x - centre) > 1.2, path + ' bogie opening');
+      }
+    }
+  }
   for (const name of ['metro-hvac-screens', 'metro-cabinet-hardware']) {
     const equipment = doc.nodes.filter(n => n.name === name);
-    assert.equal(equipment.length, tier === 'high' ? 1 : 0, path + ' ' + name);
+    assert.equal(equipment.length, tier === 'high' && !(express && name === 'metro-cabinet-hardware') ? 1 : 0, path + ' ' + name);
     if (!equipment.length) continue;
     const roof = name === 'metro-hvac-screens';
     const surfaces = doc.meshes[equipment[0].mesh].primitives;

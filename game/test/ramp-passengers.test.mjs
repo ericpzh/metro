@@ -402,7 +402,7 @@ test('escalator riders follow the rendered incline and exit landing height acros
       assert.equal(a.z, w.graph.nodeZ[s.exitNode], 'sim z returns to graph floor on dismount')
       if (withExit && dir === 'up') {
         w.writeTransfer(out)
-        assert.equal(out[2], w.graph.nodeZ[s.exitNode] + EXIT_BASE_HEIGHT, 'exit deck render lift avoids a vertical pop on dismount')
+        assert.equal(out[2], Math.fround(w.graph.nodeZ[s.exitNode] + EXIT_BASE_HEIGHT), 'exit deck render lift avoids a vertical pop on dismount')
       }
     }
   }

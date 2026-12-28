@@ -200,7 +200,7 @@ export interface StationGraph {
   /** Edge-aligned floor-standing glass curtain walls blocking passenger walking and crowd shoves. */
   glassWalls: RampWall[]
   exits: Array<{ id: string; node: number; name: string }>
-  /** Packed `(x, y, z)` floor cells covered by a raised `+0.25 m` exit head-house pad. */
+  /** Packed `(x, y, z)` floor cells covered by a raised `+0.45 m` exit head-house pad. */
   exitDeckCells: ReadonlySet<number>
   stops: ActivityStop[]
   /** Node grid bounds, for density overlays. */

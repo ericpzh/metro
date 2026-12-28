@@ -180,15 +180,22 @@ namespace Metro.App.Views {
                     Add(x, y - .044f, z, w, .008f, HingeTravel + .04f);
                     Add(x, y + h - .052f, z, w, .008f, HingeTravel + .04f);
                     Add(x, centre, -HingeTravel - .026f, w, h, .012f);
-                    Add(x, centre, (reach + .036f) / 2, w, h, reach - .004f);
+                    Add(x, centre, .026f, w, h, .012f);
                     Add(front - .004f, y - .03f, z, .008f, .02f, HingeTravel + .04f);
                     Add(front - .004f, y + h / 2 - .018f, z, .008f, h - .076f, HingeTravel + .04f);
+                    foreach (float dy in new[] { -.023f, .023f }) {
+                        Add(-.022f, y + dy, z, .006f, .006f, HingeTravel + .048f);
+                        Add(-.031f, y + dy * .74f, z, .017f, .006f, HingeTravel + .04f);
+                    }
+                    foreach (float end in new[] { -HingeTravel - .023f, .023f })
+                        Add(-.022f, y, end, .006f, .04f, .006f);
                     foreach (float dy in new[] { -.034f, h - .062f })
                         foreach (float end in new[] { -HingeTravel - .01f, .01f })
                             Axle(front, y + dy, end, .0045f, .004f);
                 } else if (part == 1) {
                     float shoe = drive ? -.094f : -.046f;
-                    Add(shoe / 2, y, 0, -shoe, .036f, .039f);
+                    Add(shoe / 2, y, 0, -shoe, .026f, .039f);
+                    Add(-.043f, y, 0, .007f, .036f, .039f);
                     Add(shoe + .003f, y, 0, .006f, .078f, .038f);
                     Add(0, y, 0, .017f, .124f, .017f, true);
                 } else if (part == 2) {
@@ -202,7 +209,7 @@ namespace Metro.App.Views {
                 Axle(-.069f, TopHinge + .145f, -HingeTravel / 2, .01f, .062f);
             } else if (part == 1) {
                 foreach (float dz in new[] { -.014f, .014f })
-                    Add(-.076f, TopHinge + .052f, dz, .016f, .073f, .009f);
+                    Add(-.076f, TopHinge + .05f, dz, .016f, .077f, .009f);
                 Add(-.076f, TopHinge + .088f, 0, .016f, .008f, .037f);
             } else if (part == 3) {
                 Add(0, -LeverRadius / 2, 0, .014f, LeverRadius, .026f);
@@ -244,10 +251,17 @@ namespace Metro.App.Views {
 
         public void BindCrewPanel() {
             DriverPosition = DriverSeatLocalPos;
+            var nodes = Root.GetComponentsInChildren<Transform>(true);
+            // Older D exports include passenger warning decals on both single cab leaves.
+            if (DriverExpress) foreach (var node in nodes) {
+                if (node.name != "d-door-motion" || Mathf.Abs(Mathf.Abs(node.localPosition.x) - .83f) > .001f) continue;
+                var decal = node.parent.Find("cabin-door-leaf-warnings");
+                if (decal) decal.gameObject.SetActive(false);
+            }
             if (DoorBankMask == 0 || !HasDriverSeat) return;
             crewSide = (DoorBankMask & 1) != 0 ? 1 : -1;
             var root = Root.transform;
-            foreach (var node in root.GetComponentsInChildren<Transform>(true)) {
+            foreach (var node in nodes) {
                 if (DriverExpress) {
                     if (node.name != "d-door-motion" || Mathf.Abs(Mathf.Abs(node.localPosition.x) - .83f) > .001f) continue;
                 } else if (node.name != "metro-crew-door-plus" && node.name != "metro-crew-door-minus") continue;
@@ -272,6 +286,7 @@ namespace Metro.App.Views {
                 panelClosed = root.InverseTransformPoint(panel.position);
                 panelRotation = Quaternion.Inverse(root.rotation) * panel.rotation;
                 crewHinge = new Vector3(bounds.min.x, centre.y, centre.z);
+                crewHinge.x += (DriverExpress ? .035f : .028f) * Scale;
                 crewHinge.z -= crewSide * (DriverExpress ? .06f : .03f) * Scale;
                 threshold = centre;
                 MountHinges();
@@ -986,22 +1001,24 @@ namespace Metro.App.Views {
         sealed class StaticMatKey : IEquatable<StaticMatKey> {
             public readonly Material Material;
             public readonly UnityEngine.Rendering.ShadowCastingMode Shadow;
-            public StaticMatKey(Material material, UnityEngine.Rendering.ShadowCastingMode shadow) {
-                Material = material; Shadow = shadow;
+            public readonly string Detail;
+            public StaticMatKey(Material material, UnityEngine.Rendering.ShadowCastingMode shadow, string detail) {
+                Material = material; Shadow = shadow; Detail = detail;
             }
             public bool Equals(StaticMatKey other) =>
-                other != null && ReferenceEquals(Material, other.Material) && Shadow == other.Shadow;
+                other != null && ReferenceEquals(Material, other.Material) && Shadow == other.Shadow && Detail == other.Detail;
             public override bool Equals(object obj) => obj is StaticMatKey other && Equals(other);
             public override int GetHashCode() {
                 unchecked {
                     int h = Material != null ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Material) : 0;
-                    return (h * 397) ^ (int)Shadow;
+                    return (h * 397) ^ (int)Shadow ^ (Detail?.GetHashCode() ?? 0);
                 }
             }
         }
 
         sealed class StaticCombineBucket {
             public Material Material;
+            public string Detail;
             public UnityEngine.Rendering.ShadowCastingMode Shadow;
             public readonly List<CombineInstance> Combines = new List<CombineInstance>();
             public int VertexCount;
@@ -1181,12 +1198,13 @@ namespace Metro.App.Views {
                     var localMat = rootInv * item.Filter.transform.localToWorldMatrix;
                     int subCount = Math.Max(1, item.Mesh.subMeshCount);
                     var shadow = forceShadowMode ?? item.Renderer.shadowCastingMode;
+                    string detail = TrainLiveryBinder.DetailSlot(item.Filter.name);
                     for (int s = 0; s < subCount; s++) {
                         var mat = item.Mats[Math.Min(s, item.Mats.Length - 1)];
                         if (mat == null) continue;
-                        var key = new StaticMatKey(mat, shadow);
+                        var key = new StaticMatKey(mat, shadow, detail);
                         if (!buckets.TryGetValue(key, out var bucket)) {
-                            bucket = new StaticCombineBucket { Material = mat, Shadow = shadow };
+                            bucket = new StaticCombineBucket { Material = mat, Shadow = shadow, Detail = detail };
                             buckets[key] = bucket;
                             order.Add(bucket);
                         }
@@ -1207,7 +1225,8 @@ namespace Metro.App.Views {
                     if (matName == "trainBody" && preserveDoors && TrainConsist.TryStock(baseKey.Substring(0, 1), out var stock))
                         TrainLiveryBinder.ProjectBody(combined, stock.Width * .5f);
                     ownedMeshes.Add(combined);
-                    builtParts.Add(new StaticCombinedPart(combined, bucket.Material, bucket.Shadow, matName));
+                    string label = bucket.Detail == null ? matName : "city_" + bucket.Detail;
+                    builtParts.Add(new StaticCombinedPart(combined, bucket.Material, bucket.Shadow, label));
                 }
                 cachedParts = builtParts.ToArray();
                 cache[cacheKey] = cachedParts;

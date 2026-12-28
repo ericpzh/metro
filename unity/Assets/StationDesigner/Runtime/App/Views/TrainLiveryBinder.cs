@@ -29,6 +29,8 @@ namespace Metro.App.Views {
         public readonly List<Slot> Body = new List<Slot>();
         public readonly List<Slot> Doors = new List<Slot>();
         public readonly List<Slot> Mask = new List<Slot>();
+        public readonly Dictionary<string, List<Slot>> Details = new Dictionary<string, List<Slot>>();
+        public readonly List<Transform> Dividers = new List<Transform>();
         public string LineColour = "";
         public string City = StationCityStyles.DefaultCity;
         public readonly List<Slot> Livery = new List<Slot>();
@@ -539,6 +541,34 @@ namespace Metro.App.Views {
             if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, srgb);
         }
 
+        static JObject detailSlots;
+        internal static string DetailSlot(string name) {
+            const string prefix = "StaticBody city_";
+            if (name.StartsWith(prefix, StringComparison.Ordinal)) return name.Substring(prefix.Length);
+            detailSlots ??= JObject.Parse(Resources.Load<TextAsset>("TrainDetailSlots").text);
+            int suffix = name.IndexOf('.');
+            return (string)detailSlots[suffix < 0 ? name : name.Substring(0, suffix)];
+        }
+
+        // Type B's screen slopes back 180 mm per metre. Locate the post
+        // from the combined seal's sill so both cab ends use the same fit.
+        static Transform ScreenPost(MeshRenderer frame) {
+            const string label = "b-cab-windscreen-divider";
+            var existing = frame.transform.Find(label);
+            if (existing != null) return existing;
+            var bounds = frame.GetComponent<MeshFilter>().sharedMesh.bounds;
+            float sign = Mathf.Sign(bounds.center.x);
+            var post = new GameObject(label);
+            post.transform.SetParent(frame.transform, false);
+            post.transform.localPosition = new Vector3(bounds.center.x + sign * (bounds.extents.x - .084f), 2.163f, 0);
+            post.transform.localScale = new Vector3(.024f, 1.058f, .086f);
+            post.transform.localRotation = Quaternion.Euler(0, 0, sign * Mathf.Atan(.18f) * Mathf.Rad2Deg);
+            post.AddComponent<MeshFilter>().sharedMesh = OpeningBuilder.UnitCube;
+            post.AddComponent<MeshRenderer>().sharedMaterial = frame.sharedMaterial;
+            post.SetActive(false);
+            return post.transform;
+        }
+
         public static TrainLiveryBinding Capture(GameObject consistRoot, string stock = "") {
             var binding = new TrainLiveryBinding { Stock = stock };
             if (consistRoot == null) return binding;
@@ -548,10 +578,17 @@ namespace Metro.App.Views {
                 if (mr == null) continue;
                 var mats = mr.sharedMaterials;
                 if (mats == null) continue;
+                var detail = DetailSlot(mr.name);
                 for (int m = 0; m < mats.Length; m++) {
                     var mat = mats[m];
                     string name = BaseMaterialName(mat);
-                    if (name == "trainBody" || name == "bCabGraphite") {
+                    if (detail != null) {
+                        if (!binding.Details.TryGetValue(detail, out var parts))
+                            binding.Details[detail] = parts = new List<TrainLiveryBinding.Slot>();
+                        parts.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                        if (stock == "B" && mr.name == "StaticBody city_frame")
+                            binding.Dividers.Add(ScreenPost(mr));
+                    } else if (name == "trainBody" || name == "bCabGraphite") {
                         // Compaction leaves the passenger and crew door hierarchies independent.
                         var slots = name == "bCabGraphite" ? binding.Mask :
                             mr.name == "StaticBody trainBody" ? binding.Body : binding.Doors;
@@ -652,7 +689,9 @@ namespace Metro.App.Views {
             var profile = profiles[city]?[binding.Stock];
             void Paint(List<TrainLiveryBinding.Slot> slots, string role, JArray bands = null) {
                 if (slots.Count == 0) return;
-                bool active = ColorUtility.TryParseHtmlString((string)profile?[role], out var colour);
+                bool active = ColorUtility.TryParseHtmlString((string)profile?[role == "aisle" ? "floor" : role], out var colour);
+                if (role == "aisle") colour = (colour.linear * .84f).gamma;
+                colour.a = 1;
                 string label = (bands != null ? BodyPaintPrefix + line : "trainBody:" + role) + "|" + city + "|" + binding.Stock;
                 foreach (var slot in slots) {
                     if (slot.Renderer == null || slot.Template == null) continue;
@@ -662,7 +701,16 @@ namespace Metro.App.Views {
                     }
                     string key = label + "|" + slot.Template.GetEntityId();
                     if (!pool.TryGetValue(key, out var mat) || mat == null) {
-                        mat = new Material(slot.Template) { name = label, hideFlags = HideFlags.HideAndDontSave };
+                        // Painted passenger fittings must not inherit a brushed
+                        // stainless shader from the original bench or lamp bezel.
+                        if (binding.Details.ContainsKey(role)) {
+                            mat = new Material(StationCommonMaterials.FindSectionLitShader());
+                            mat.SetFloat("_Cull", 0);
+                            mat.SetFloat("_Metallic", .03f);
+                            mat.SetFloat("_Smoothness", role == "seat" ? .56f : role == "floor" || role == "aisle" ? .14f : .42f);
+                        } else mat = new Material(slot.Template);
+                        mat.name = label;
+                        mat.hideFlags = HideFlags.HideAndDontSave;
                         SetMaterialColor(mat, bands == null ? colour : Color.white);
                         if (bands != null) {
                             int id = mat.HasProperty(GltfBaseTextureId) ? GltfBaseTextureId : BaseMapId;
@@ -674,9 +722,19 @@ namespace Metro.App.Views {
                     AssignSlot(slot, mat, recapture);
                 }
             }
-            Paint(binding.Body, "body", profile?["bands"] as JArray);
+            var bands = profile?["bands"] as JArray;
+            Paint(binding.Body, "body", bands != null && bands.Count > 0 ? bands : null);
             Paint(binding.Doors, "door");
             Paint(binding.Mask, "mask");
+            foreach (var pair in binding.Details) Paint(pair.Value, pair.Key);
+            float offset = (float?)profile?["divider"] ?? 0;
+            foreach (var post in binding.Dividers) {
+                var pos = post.localPosition;
+                pos.z = Mathf.Sign(pos.x) * offset;
+                post.localPosition = pos;
+                post.GetComponent<MeshRenderer>().sharedMaterial = post.parent.GetComponent<MeshRenderer>().sharedMaterial;
+                post.gameObject.SetActive(offset != 0);
+            }
         }
 
         public static void Apply(

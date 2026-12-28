@@ -1316,7 +1316,7 @@ namespace Metro.Sim {
 
         // ------------------------------------------------------------- exit enclosure & derived floor
 
-        public const double ExitHeight = 3.2;
+        public const double ExitHeight = 3.85;
         public const double ExitBackY = -5.5;
         public const double ExitFrontY = 2.3;
         public const double ExitGlassY0 = -5.5;

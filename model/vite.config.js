@@ -280,6 +280,7 @@ function rewriteStudioRoute(req, res, next) {
 const rootToPeople={
  name:'root-to-people',
  configureServer(server){
+  server.watcher.add(resolve(REPO_ROOT,'unity','Assets','StationDesigner','Resources','TrainCityLiveries.json'));
   server.middlewares.use(rewriteStudioRoute);
   attachBlenderMiddleware(server);
  },

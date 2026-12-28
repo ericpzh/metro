@@ -28,12 +28,18 @@ export async function prepareMontage(page,shot,bridgeStartX=82){
     __metro.getState().setPlaying(false);
     return true;
   })()`,{tries:450,every:24,what:'the matching bridge cut position'})
+ }else if(shot.stage==='city'){
+  const trackZ=await page.evaluate('(()=>{const s=__metro.getState();const t=s.station.modules.find(m=>m.type==="track"&&!m.cfg?.bridge&&!m.cfg?.tunnel);s.setHideUI(true);s.setActiveZ(t?Math.max(0,t.z):0);s.setHideGround(false);s.setHideRoof(false);s.setHideWalls(false);s.setAutoCeiling(false);if(t){s.setSpeed(64);s.setPlaying(true)}return t?t.z:null})()')
+  if(trackZ!==null){
+   await waitFor(page.evaluate,`(()=>{const b=__scene.trains.lastBuffer;for(let i=0;i<b.length;i+=10)if(Math.abs(b[i+2]-(${trackZ}))<1&&b[i+5]>.5)return true;return false})()`,{tries:360,every:30,what:'the city-showcase train at open doors'})
+   await page.evaluate('__metro.getState().setPlaying(false);__metro.getState().setSpeed(1);__scene.trains.updateTrains(performance.now(),0)')
+  }
  }else await page.evaluate(`(()=>{const s=__metro.getState();s.setHideUI(false);s.setActiveZ(0);s.setHideGround(false);s.setHideRoof(false);if(${shot.stage==='equipment'}){s.setHideGround(true);s.setAutoCeiling(false);s.setCutaway(true);s.placeSection([0,-10000,0]);for(let i=0;i<4&&__metro.getState().section.orientation.azimuth!==0;i++)s.rotateSection();s.setSectionOffset(0);s.setHideSectionSurface(true)}})()`)
  await sleep(200)
  await page.evaluate(`(()=>{
   const c=__scene.cameraSys,Vector=c.camera.position.constructor,Box=__scene.ctx.bounds.constructor;
-  c.setOrtho(false);c.setFov(${shot.panelCapture?43:55});c.controls.enableDamping=false;c.controls.minDistance=.1;
-  let center=new Vector(.5,1,2.3),radius=14,height=7;
+  c.setOrtho(false);c.setFov(${shot.panelCapture?43:shot.stage==='city'?46:55});c.controls.enableDamping=false;c.controls.minDistance=.1;
+  let center=new Vector(${shot.stage==='city'?'-1,-2.5,2.5':'.5,1,2.3'}),radius=${shot.stage==='city'?25.5:14},height=${shot.stage==='city'?9.8:7};
   if(${JSON.stringify(shot.stage)}==='equipment'){
    const box=new Box();for(const root of __scene.modules.moduleMeshes.children)if(String(root.userData.moduleId??'').startsWith('video-focus')){root.visible=true;root.updateWorldMatrix(true,true);box.expandByObject(root)}
    if(box.isEmpty())throw Error('Equipment stage has no rendered fixture');

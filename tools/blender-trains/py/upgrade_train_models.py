@@ -1181,6 +1181,38 @@ def door_portal(bm, cx, dw, profile, stock, side):
     """Service columns with a hand well and removable lower access panel."""
     face = jamb_face(stock)
     back = profile(2.63)-.054
+    spec_half = STOCK_SPECS[stock]["width"] / 2
+    plinth_cap = spec_half - (.132 if stock == "D" else .082)
+
+    def wall_back(z, keep_upper=False):
+        # Bury the outer edge inside the curved black rubber pocket jamb
+        # (profile(z) - 0.048..0.077) while keeping z < 0.75 inside plinth_cap.
+        y = profile(z) - (.058 if z < .75 else .056)
+        if z < .75:
+            y = min(y, plinth_cap)
+        elif keep_upper:
+            y = max(y, back)
+        return max(face + .026, y)
+
+    def loft_back_panel(u0, u1, d0, z_list, mat, sign_x, edge_x, keep_upper=False):
+        """Prism whose inner face sits at face+d0 and whose outer face hugs profile(z)."""
+        xa, xb = sorted((edge_x + sign_x * u0, edge_x + sign_x * u1))
+        prev = None
+        for z in z_list:
+            y_in = side * (face + d0)
+            y_out = side * wall_back(z, keep_upper=keep_upper)
+            ring = [bm.verts.new(p) for p in (
+                (xa, y_in, z), (xb, y_in, z), (xb, y_out, z), (xa, y_out, z),
+            )]
+            if side < 0:
+                ring = ring[::-1]
+            if prev:
+                add_bridged_rings(bm, prev, ring, mat)
+            else:
+                bm.faces.new(ring[::-1]).material_index = mat
+            prev = ring
+        bm.faces.new(prev).material_index = mat
+
     # Span the operator from the door seal to the lower edge of the LCD.
     add_box_to_bm(bm,(cx,side*(back+face)/2,2.638),(dw+.415,back-face,.018),4,bevel=.008)
     add_box_to_bm(bm,(cx,side*(face+.012),2.634),(dw+.382,.017,.014),1,bevel=.003)
@@ -1191,11 +1223,23 @@ def door_portal(bm, cx, dw, profile, stock, side):
         def panel(u0,u1,d0,d1,b,t,mat,r=.004):
             add_box_to_bm(bm,at((u0+u1)/2,(d0+d1)/2,(b+t)/2),
                           (u1-u0,d1-d0,t-b),mat,bevel=r)
-        # Tucked return at the curved skirt, rubber toe and brushed service band.
+        # Upper service column + curved-back lower panel & dark rubber toe plinth
+        # lofted flush into the curved doorway pocket jamb with zero gap.
         depth = back-face
         panel(.004,.209,0,depth,1.003,2.64,4,.012)
+        if stock == "D":
+            # Seal the doorway-facing reveal of the upper column against D's outward drum curve.
+            loft_back_panel(.004, .062, .010,
+                            (1.003, 1.15, 1.35, 1.60, 1.85, 2.10, 2.35, 2.52, 2.636),
+                            4, sign, edge, keep_upper=True)
         panel(.005,.208,-.002,.059,.704,1.008,4,.009)
-        panel(.008,.205,.002,.031,.618,.708,1,.005)
+        loft_back_panel(.005, .208, .016,
+                        (.706, .735, .749, .752, .79, .84, .90, .96, 1.006),
+                        4, sign, edge, keep_upper=(stock == "D"))
+        panel(.004,.205,.002,.031,.618,.708,1,.005)
+        loft_back_panel(.004, .205, .010,
+                        (.619, .640, .665, .690, .707),
+                        1, sign, edge, keep_upper=False)
         panel(.012,.201,-.005,.029,.711,.743,3)
         # Recess the grab into the panel between two moulded cheeks.
         panel(.003,.078,-.063,.012,1.004,2.626,4,.010)
@@ -1204,11 +1248,11 @@ def door_portal(bm, cx, dw, profile, stock, side):
         panel(.067,.205,-.062,.012,1.848,2.625,4,.009)
         turned_part(bm,at(.137,-.035,1.078),(0,0,1),
                     [(0,.024),(.024,.024),(.030,.017),(.758,.017),
-                     (.764,.024),(.782,.024)],3,32)
+                     (.764,.024),(.782,.024)],3,36)
         # Bearing access cover on the door-facing reveal.
         panel(-.002,.015,-.003,.028,.766,.936,3,.003)
         for z in (.788,.914):
-            turned_part(bm,at(.001,.013,z),(-sign,0,0),[(0,.009),(.006,.009)],1,8)
+            turned_part(bm,at(.001,.013,z),(-sign,0,0),[(0,.009),(.006,.009)],1,24)
 
 
 def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, mats):
@@ -1373,10 +1417,11 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
             for low,high,material in ((1.05,1.16,8),(1.01,1.045,9)):
                 row = [bm.verts.new(face_point(x,z)) for x,z in ((a,low),(b,low),(b,high),(a,high))]
                 bm.faces.new(row if side<0 else row[::-1]).material_index = material
-    u = .25 if sign == -side else .5
-    corners = [point(pull_x + side*dx, z, .055) for dx,z in
-               ((-.036,2.027),(.036,2.027),(.036,2.277),(-.036,2.277))]
-    add_uv_quad_to_bm(bm, uv, *corners, u, .5, u+.25, 0, 7)
+    if not single:
+        u = .25 if sign == -side else .5
+        corners = [point(pull_x + side*dx, z, .055) for dx,z in
+                   ((-.036,2.027),(.036,2.027),(.036,2.277),(-.036,2.277))]
+        add_uv_quad_to_bm(bm, uv, *corners, u, .5, u+.25, 0, 7)
     mesh = bpy.data.meshes.new(obj.name + "_Mesh")
     for m in mat_list:
         mesh.materials.append(m)
@@ -2756,7 +2801,7 @@ def _upgrade_sidewall_tvs(stock, kind, lamp, objects, mats):
 
 
 def form_windscreens(stock, objects, mats, col):
-    """Seat glass in the wall channel and bridge both clamps to the curved rail."""
+    """Full-aperture tempered glass windscreen filling wall-to-rail & panel rim, with rail-hugging clamps."""
     from mathutils.bvhtree import BVHTree
     rails = {}
     for obj in objects:
@@ -2773,30 +2818,163 @@ def form_windscreens(stock, objects, mats, col):
         key = min((k for k in rails if k[1] == side), key=lambda k: abs(k[0]-x))
         assert abs(key[0]-x) < .01
         rail = rails[key]
-        tree = BVHTree.FromPolygons([rail.matrix_world @ v.co for v in rail.data.vertices],
-                                    [p.vertices[:] for p in rail.data.polygons])
+
+        # Extract the actual curved handrail centerline and the seat-end-panel upper rim in (|y|, z).
+        rail_pts = [rail.matrix_world @ v.co for v in rail.data.vertices]
+        panel_pts = [obj.matrix_world @ v.co for v in obj.data.vertices]
         inner = min(abs(lo.y), abs(hi.y))
         wall = 1.524 if stock == "D" else STOCK_SPECS[stock]["width"]/2 - .060
-        y_wall = wall - .018
-        y_mid = inner + .24
-        y_front = inner + .095
-        profile = [(y_wall,1.655), (y_wall,2.020), (y_mid+.14,1.930),
-                   (y_mid,1.785), (y_front,1.565), (y_front+.02,1.385), (y_mid,1.485)]
-        rings = [[glass_bm.verts.new((x+dx,side*y,z)) for y,z in profile] for dx in (-.0035,.0035)]
+        y_wall = wall - .016
+
+        # Build monotonic panel top envelope z_panel(y) from inner to y_wall.
+        p_bins = {}
+        for v in panel_pts:
+            by = round(abs(v.y), 2)
+            if by not in p_bins or v.z > p_bins[by]:
+                p_bins[by] = v.z
+        p_keys = sorted(k for k in p_bins if inner - 0.005 <= k <= y_wall + 0.05)
+
+        def panel_top_z(yq):
+            if not p_keys:
+                return 1.45
+            if yq <= p_keys[0]:
+                return p_bins[p_keys[0]]
+            if yq >= p_keys[-1]:
+                return p_bins[p_keys[-1]]
+            for a, b in zip(p_keys, p_keys[1:]):
+                if a <= yq <= b:
+                    t = (yq - a) / max(1e-6, b - a)
+                    return p_bins[a] * (1.0 - t) + p_bins[b] * t
+            return p_bins[p_keys[-1]]
+
+        # Trace handrail centerline around the bend using polar angle from an interior pivot.
+        # Pivot sits well inside the seat-end-panel so every angle crosses the curved rail once.
+        piv_y = y_wall + 0.08
+        piv_z = 1.12
+        ang_bins = {}
+        for v in rail_pts:
+            ay = abs(v.y)
+            if v.z < 1.08 or ay > y_wall + 0.01:
+                continue
+            ang = math.atan2(v.z - piv_z, piv_y - ay)
+            ba = round(ang, 2)
+            ang_bins.setdefault(ba, []).append((ay, v.z))
+        # Sort from wall (largest angle, top-right) around bend down to aisle grip (smallest angle).
+        raw_curve = []
+        for ba in sorted(ang_bins.keys(), reverse=True):
+            pts_b = ang_bins[ba]
+            cy = sum(p[0] for p in pts_b) / len(pts_b)
+            cz = sum(p[1] for p in pts_b) / len(pts_b)
+            if cz >= panel_top_z(cy) + 0.020:
+                raw_curve.append((cy, cz))
+
+        # Resample the rail centerline smoothly to 14 stations and offset inward by 22 mm
+        # (tube radius ~16 mm + 6 mm clean shadow reveal -> fills the entire gap up to the railing!).
+        if len(raw_curve) < 4:
+            continue
+        # Light 3-tap smoothing so bin quantization never creates kinks
+        smooth_c = [raw_curve[0]]
+        for i in range(1, len(raw_curve) - 1):
+            smooth_c.append((
+                0.25 * raw_curve[i-1][0] + 0.5 * raw_curve[i][0] + 0.25 * raw_curve[i+1][0],
+                0.25 * raw_curve[i-1][1] + 0.5 * raw_curve[i][1] + 0.25 * raw_curve[i+1][1],
+            ))
+        smooth_c.append(raw_curve[-1])
+
+        # Arc-length resample to 14 evenly spaced stations along the handrail centerline.
+        dists = [0.0]
+        for a, b in zip(smooth_c, smooth_c[1:]):
+            dists.append(dists[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+        total_len = dists[-1]
+        if total_len < 0.15:
+            continue
+
+        def sample_rail(u):
+            target = u * total_len
+            for i in range(len(dists) - 1):
+                if dists[i] <= target <= dists[i + 1]:
+                    t = (target - dists[i]) / max(1e-6, dists[i + 1] - dists[i])
+                    a, b = smooth_c[i], smooth_c[i + 1]
+                    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            return smooth_c[-1]
+
+        rail_samples = [sample_rail(i / 27.0) for i in range(28)]
+        rail_samples[0] = (y_wall, rail_samples[0][1])
+
+        # Tuck the glass outer edge 3-4 mm INTO the inner surface of the curved handrail tube
+        # (tube radius ~18 mm -> 14 mm offset from centerline) so there is zero air gap anywhere
+        # along the curved railing.
+        glass_top = []
+        for i, (ry, rz) in enumerate(rail_samples):
+            p_prev = rail_samples[max(0, i - 1)]
+            p_next = rail_samples[min(len(rail_samples) - 1, i + 1)]
+            ty, tz = p_next[0] - p_prev[0], p_next[1] - p_prev[1]
+            tlen = math.hypot(ty, tz) or 1.0
+            ty, tz = ty / tlen, tz / tlen
+            # As we walk from wall (large y, high z) to aisle (small y, low z), inward normal is (-tz, +ty)
+            ny, nz = -tz, ty
+            if ny * (y_wall - ry) + nz * (1.20 - rz) < 0:
+                ny, nz = -ny, -nz
+            gy = ry + ny * 0.014 if i > 0 else y_wall
+            gz = rz + nz * 0.014
+            z_floor = panel_top_z(gy) - 0.005
+            if gz < z_floor + 0.012:
+                gz = z_floor + 0.012
+            glass_top.append((gy, gz))
+
+        # Bottom contour hugs the curved seat-end-panel upper rim cleanly (tucked 6 mm into panel/trim).
+        y_start_bot = glass_top[-1][0]
+        glass_bot = []
+        for i in range(1, 13):
+            t = i / 12.0
+            by = y_start_bot + (y_wall - y_start_bot) * t
+            bz = panel_top_z(by) - 0.006
+            glass_bot.append((by, bz))
+
+        # Assemble clean simple CCW polygon in (y, z): top rail curve (wall->aisle) + bottom rim (aisle->wall).
+        profile = glass_top + glass_bot
+        # Remove any near-duplicate consecutive vertices
+        clean_prof = [profile[0]]
+        for p in profile[1:]:
+            if math.hypot(p[0] - clean_prof[-1][0], p[1] - clean_prof[-1][1]) > 0.004:
+                clean_prof.append(p)
+        if math.hypot(clean_prof[0][0] - clean_prof[-1][0], clean_prof[0][1] - clean_prof[-1][1]) <= 0.004:
+            clean_prof.pop()
+
+        rings = [[glass_bm.verts.new((x + dx, side * y, z)) for y, z in clean_prof] for dx in (-.0038, .0038)]
         for ring in rings:
             glass_bm.faces.new(ring)
         add_bridged_rings(glass_bm, *rings, 0)
-        add_box_to_bm(glass_bm, (x,side*(wall-.011),1.838), (.022,.030,.355), 1, bevel=.002)
-        for i in (2,3):
-            a, b = profile[i:i+2]
-            centre = Vector((x,side*((a[0]+b[0])/2+.007),(a[1]+b[1])/2))
-            hit, _, _, distance = tree.find_nearest(centre)
-            assert .02 < distance < .13
-            axis = (hit-centre).normalized()
-            add_box_to_bm(glass_bm, centre, (.026,.039,.031), 1, bevel=.004)
-            turned_part(glass_bm, centre, axis, [(.008,.009),(distance-.01,.009),
-                        (distance-.005,.013),(distance+.010,.013)], 1, 20)
-            add_cylinder_to_bm(glass_bm, centre-Vector((.014,0,0)), centre+Vector((.014,0,0)), .006, 1, 16)
+
+        # Wall U-channel retainer along the full wall edge height of the glass.
+        z_wall_bot = glass_bot[-1][1]
+        z_wall_top = glass_top[0][1]
+        add_box_to_bm(glass_bm, (x, side * (wall - .011), (z_wall_bot + z_wall_top) * 0.5),
+                      (.022, .030, max(0.20, z_wall_top - z_wall_bot + 0.016)), 1, bevel=.002)
+
+        # Two machined stainless glass clamps seated DIRECTLY ON the curved handrail tube
+        # (collar hugging the tube + tight pinch jaw gripping the glass edge with zero gap!).
+        for u_clamp in (0.28, 0.62):
+            ry, rz = sample_rail(u_clamp)
+            ra = sample_rail(max(0.0, u_clamp - 0.04))
+            rb = sample_rail(min(1.0, u_clamp + 0.04))
+            tang = Vector((0.0, side * (rb[0] - ra[0]), rb[1] - ra[1])).normalized()
+            # Inward normal in YZ plane pointing from rail centerline into the glass edge
+            inw = Vector((0.0, -side * tang.z, side * tang.y)).normalized()
+            if inw.dot(Vector((0.0, side * (y_wall - ry), 1.25 - rz))) < 0:
+                inw = -inw
+            p_rail = Vector((x, side * ry, rz))
+            # Wrap-around 28-segment circular collar touching/hugging the railing directly
+            turned_part(glass_bm, p_rail - tang * 0.017, tang,
+                        [(0.0, 0.023), (0.004, 0.025), (0.030, 0.025), (0.034, 0.023)], 1, 28)
+            # Short cylindrical bridge stem directly from collar into the pinch pad (no floating gap!)
+            p_pad = p_rail + inw * 0.026
+            turned_part(glass_bm, p_rail + inw * 0.010, inw,
+                        [(0.0, 0.012), (0.016, 0.011)], 1, 24)
+            # Rounded glass pinch clamp block straddling the glass edge + circular cap bolts
+            add_box_to_bm(glass_bm, p_pad, (0.024, 0.034, 0.030), 1, bevel=0.004)
+            add_cylinder_to_bm(glass_bm, p_pad - Vector((0.0135, 0, 0)),
+                               p_pad + Vector((0.0135, 0, 0)), 0.006, 1, 20)
     if glass_bm.verts:
         create_mesh_object("metro-seat-windscreen", glass_bm, [mats["glass"], mats["cabinBrushedMetal"]],
                            col, lod_min="balanced")
@@ -3636,6 +3814,78 @@ def fit_d_bulkhead(lamp):
     bpy.context.view_layer.update()
 
 
+def _smoothstep(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def drop_d_nose(lamp):
+    """Sculpt the Type D nose & windscreen lower into the CRRC Guangzhou Line 18/22 aerodynamic profile.
+
+    Applies one continuous C2 deformation across the entire nose assembly (shell, lining, windscreen,
+    black mask, blue livery, gold brow, headlights, wiper, city emblems, and coupler cover seams)
+    starting smoothly at x = 5.85 m so all features stay glued to the hull while lowering both the
+    windscreen/face and the lower chin onto the slim dark snowplow fairing. Also lowers Type D's
+    raised cab platform & console anchor by 0.22 m so the driver sightline matches the lowered
+    windscreen with zero interior poke-through.
+    """
+    scene = bpy.context.scene
+    if scene.get("metro_d_nose_drop_v2"):
+        return
+    sign = -1 if lamp == "tail" else 1
+
+    def deform(p):
+        xa = sign * p.x
+        if xa <= 5.85:
+            return
+        wx = _smoothstep((xa - 5.85) / (9.65 - 5.85))
+        # Lower the entire upper front face (windscreen, headlights, blue mask, gold brow, emblems)
+        # smoothly toward the front tip (-0.56 m at nose prow), with an extra -0.18 m drop on the
+        # lower chin (z < 1.35 m) so the white coupler cover stays compact right above the slim chin.
+        wz_low = _smoothstep((1.35 - p.z) / (1.35 - 0.55))
+        dz = -(0.56 * wx + 0.18 * wx * wz_low)
+        p.z += dz
+        # Keep the lowered nose prow plump and sculpted rather than pinched.
+        p.y *= 1.0 + 0.12 * wx * wz_low * (1.0 - 0.35 * _smoothstep((xa - 9.45) / 0.60))
+
+    nose_prefixes = (
+        "d-cab-shell", "driver-cab-lining",
+        "d-cab-livery", "d-cab-gold-trim", "d-cab-mask",
+        "d-cab-windscreen", "d-windscreen-seal",
+        "d-cab-quarter-window-", "d-cab-roof-hatch-seam",
+        "d-cab-upper-marker-light", "d-cab-upper-projector",
+        "d-cab-lower-",
+        "d-cab-lamp-", "d-cab-accent-band", "d-headlight", "d-taillight",
+        "cab-wiper-",
+        "d-metro-mark", "d-beijing-cab-mark", "d-chengdu-cab-mark", "d-chongqing-cab-mark",
+        "d-nanjing-side-mark",
+        "d-cab-coupler-cover-",
+    )
+    for obj in list(bpy.data.objects):
+        if obj.type != "MESH":
+            continue
+        if obj.name.startswith(nose_prefixes):
+            edit_world_vertices(obj, deform)
+            if obj.name in ("d-cab-shell", "driver-cab-lining", "d-cab-livery", "d-cab-gold-trim", "d-cab-mask"):
+                set_smooth_by_angle(obj.data, 45.0)
+
+    # Lower Type D's raised cab platform, step, and cached console/seat Z anchors by 0.22 m so
+    # the driver sightline stays centred in the lowered windscreen and the console clears the shell.
+    cab_drop = 0.22
+    for name in ("driver-cab-raised-platform", "driver-cab-platform-step", "driver-cab-step-nosing"):
+        obj = bpy.data.objects.get(name)
+        if obj is not None:
+            def _drop_plat(p):
+                if p.z > 0.63:
+                    p.z = max(0.62, p.z - cab_drop)
+            edit_world_vertices(obj, _drop_plat)
+    if scene.get("metro_cab_floor_z") is not None:
+        scene["metro_cab_floor_z"] = round(float(scene["metro_cab_floor_z"]) - cab_drop, 4)
+    if scene.get("metro_cab_desk_z") is not None:
+        scene["metro_cab_desk_z"] = round(float(scene["metro_cab_desk_z"]) - cab_drop, 4)
+    scene["metro_d_nose_drop_v2"] = True
+
+
 def refine_d_cab(lamp,mats):
     """Stop the window band aft of the end door, then wrap paint onto the drum."""
     from mathutils.bvhtree import BVHTree
@@ -3704,11 +3954,730 @@ def refine_d_cab(lamp,mats):
     create_mesh_object("metro-d-flank",bm,[bpy.data.materials["lineLivery"],bpy.data.materials["trainTrim"],
                        mats["trainDark"],mats["trainBody"]],ensure_collection("TrainBody"),recalc_normals=False)
 
+    # Seal the perimeter return walls of both the cab quarter-window gasket and headlight/taillight
+    # housing down into d-cab-livery and d-cab-shell. Kept in a dedicated mesh (NOT metro-d-flank)
+    # so polish_surfaces.fit_d_inserts() never pulls its vertices out to the barrel width.
+    bm_seal = bmesh.new()
+    rubber_mat = bpy.data.materials.get("rubber") or mats["trainDark"]
+
+    def _ordered_boundary_loop(mesh_obj):
+        bm_tmp = bmesh.new()
+        bm_tmp.from_mesh(mesh_obj.data)
+        b_edges = [e for e in bm_tmp.edges if e.is_boundary]
+        if not b_edges:
+            bm_tmp.free()
+            return []
+        adj = {}
+        for e in b_edges:
+            v0, v1 = e.verts[0], e.verts[1]
+            adj.setdefault(v0, []).append(v1)
+            adj.setdefault(v1, []).append(v0)
+        start = b_edges[0].verts[0]
+        loop_v = [start]
+        prev_v, cur_v = None, start
+        while True:
+            nxts = [v for v in adj.get(cur_v, []) if v != prev_v]
+            if not nxts or nxts[0] == start:
+                break
+            prev_v, cur_v = cur_v, nxts[0]
+            loop_v.append(cur_v)
+        M = mesh_obj.matrix_world
+        pts = [M @ v.co for v in loop_v]
+        bm_tmp.free()
+        return pts
+
+    def _extrude_inward_skirt(loop_pts, n_out, top_offset, depth, mat_idx, close_back=False):
+        n_pts = len(loop_pts)
+        if n_pts < 3:
+            return
+        ctr = sum(loop_pts, Vector((0, 0, 0))) / n_pts
+        top_v = [bm_seal.verts.new(p + n_out * top_offset) for p in loop_pts]
+        bot_v = [bm_seal.verts.new(p + n_out * (top_offset - depth)) for p in loop_pts]
+        for i in range(n_pts):
+            j = (i + 1) % n_pts
+            q = (top_v[i], top_v[j], bot_v[j], bot_v[i])
+            mid = (top_v[i].co + top_v[j].co) * 0.5
+            out_dir = mid - ctr
+            fn = (q[1].co - q[0].co).cross(q[3].co - q[0].co)
+            if fn.dot(out_dir) < 0:
+                q = q[::-1]
+            bm_seal.faces.new(q).material_index = mat_idx
+        if close_back:
+            # Dark opaque inner cap behind the recessed pocket so no interior/sky can ever peek through.
+            c_bot = bm_seal.verts.new(ctr + n_out * (top_offset - depth))
+            for i in range(n_pts):
+                j = (i + 1) % n_pts
+                tri = (c_bot, bot_v[i], bot_v[j])
+                fn = (tri[1].co - tri[0].co).cross(tri[2].co - tri[0].co)
+                if fn.dot(n_out) < 0:
+                    tri = (tri[0], tri[2], tri[1])
+                bm_seal.faces.new(tri).material_index = 1
+
+    for side in (-1, 1):
+        n_approx = Vector((sign * 0.45, side * 0.58, 0.67)).normalized()
+        glass_obj = next((o for o in bpy.data.objects if o.type == "MESH"
+                          and o.name.startswith("d-cab-quarter-window-glass")
+                          and any((o.matrix_world @ v.co).y * side > 0.5 for v in o.data.vertices)), None)
+        seal_obj = next((o for o in bpy.data.objects if o.type == "MESH"
+                         and o.name.startswith("d-cab-quarter-window-seal")
+                         and any((o.matrix_world @ v.co).y * side > 0.5 for v in o.data.vertices)), None)
+        lamp_obj = next((o for o in bpy.data.objects if o.type == "MESH"
+                         and o.name.startswith("d-cab-lamp-housing")
+                         and any((o.matrix_world @ v.co).y * side > 0.3 for v in o.data.vertices)), None)
+
+        if glass_obj is not None and seal_obj is not None:
+            g_loop = _ordered_boundary_loop(glass_obj)
+            if len(g_loop) >= 8:
+                # 1) Rubber glazing return from glass edge down onto the seal (-9 mm)
+                _extrude_inward_skirt(g_loop, n_approx, top_offset=0.0002, depth=0.010, mat_idx=0)
+                # 2) Outer rubber gasket wall tracing the exact outer rim of d-cab-quarter-window-seal
+                #    plunging 32 mm inward straight through d-cab-livery (-10 mm) and d-cab-shell (-18 mm)
+                s_ws = [seal_obj.matrix_world @ v.co for v in seal_obj.data.vertices]
+                ctr = sum(g_loop, Vector((0, 0, 0))) / len(g_loop)
+                n_g = len(g_loop)
+                outer_loop = []
+                for i, p in enumerate(g_loop):
+                    t_prev = (p - g_loop[(i - 1) % n_g]).normalized()
+                    t_next = (g_loop[(i + 1) % n_g] - p).normalized()
+                    tang = (t_prev + t_next).normalized()
+                    out_t = tang.cross(n_approx).normalized()
+                    if out_t.dot(p - ctr) < 0:
+                        out_t = -out_t
+                    # Compute local miter factor at sharp corners so the rubber wall meets sharp seal tips
+                    n_prev = t_prev.cross(n_approx).normalized()
+                    if n_prev.dot(out_t) < 0:
+                        n_prev = -n_prev
+                    miter = 1.0 / max(0.62, out_t.dot(n_prev))
+                    near = [v for v in s_ws if abs((v - p).dot(tang)) < 0.022 and (v - p).dot(out_t) > 0.002]
+                    ov = max((v - p).dot(out_t) for v in near) if near else 0.016
+                    ov = max(0.014 * miter, min(0.026 * miter, ov))
+                    outer_loop.append(p + out_t * ov)
+                _extrude_inward_skirt(outer_loop, n_approx, top_offset=-0.0036, depth=0.034, mat_idx=0, close_back=True)
+
+        if lamp_obj is not None:
+            l_loop = _ordered_boundary_loop(lamp_obj)
+            if len(l_loop) >= 8:
+                # Molded rubber return skirt beneath headlight/taillight housing into d-cab-livery & d-cab-shell
+                _extrude_inward_skirt(l_loop, n_approx, top_offset=-0.0005, depth=0.024, mat_idx=0)
+
+    if len(bm_seal.verts) > 0:
+        bmesh.ops.remove_doubles(bm_seal, verts=list(bm_seal.verts), dist=0.0001)
+        create_mesh_object("metro-d-quarter-seals", bm_seal, [rubber_mat, mats["trainDark"]],
+                           ensure_collection("TrainBody"), recalc_normals=False)
+    else:
+        bm_seal.free()
+
+def soften_underframe(obj, radius):
+    """Imported plates have split triangle corners. Weld before cutting the perimeter."""
+    if obj.get("metro_edge_radius"):
+        return
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=.00001)
+    bmesh.ops.dissolve_limit(bm, angle_limit=.001, verts=list(bm.verts), edges=list(bm.edges))
+    edges = [e for e in bm.edges if e.is_manifold and e.calc_face_angle() > .35]
+    bmesh.ops.bevel(bm, geom=edges, offset=radius, segments=2, affect="EDGES", clamp_overlap=True)
+    bm.to_mesh(obj.data)
+    bm.free()
+    set_smooth_by_angle(obj.data, 32)
+    obj["metro_edge_radius"] = radius
+
+
+def harness(bm, points, radius, material, round_bends=False, segs=16):
+    """Continuous jacket through control stations with no exposed segment caps."""
+    pts = list(map(Vector, points))
+    # Round the changes of direction while retaining both socket locations.
+    if round_bends:
+        pts = [pts[0]] + [a.lerp(b,t) for a,b in zip(pts,pts[1:]) for t in (.25,.75)] + [pts[-1]]
+    normal = Vector((0, 0, 1))
+    prev = None
+    for i, p in enumerate(pts):
+        axis = (pts[min(i+1,len(pts)-1)] - pts[max(i-1,0)]).normalized()
+        if abs(axis.dot(normal)) > 0.98:
+            normal = Vector((1, 0, 0))
+        tangent = axis.cross(normal).normalized()
+        normal = tangent.cross(axis).normalized()
+        row = [bm.verts.new(p + radius*(math.cos(a)*normal + math.sin(a)*tangent))
+               for a in (math.tau*j/segs for j in range(segs))]
+        if prev:
+            add_bridged_rings(bm, prev, row, material)
+        else:
+            bm.faces.new(row[::-1]).material_index = material
+        prev = row
+    bm.faces.new(prev).material_index = material
+
+
+def _rebuild_axis_cylinder(obj, axis_idx, steps=36, chamfer=0.0):
+    """Replace a low-segment world-axis-aligned cylinder mesh with a true smooth circle."""
+    if obj.get("metro_circle_v2"):
+        return
+    lo, hi = world_bounds([obj])
+    cx, cy, cz = (lo[0]+hi[0])/2, (lo[1]+hi[1])/2, (lo[2]+hi[2])/2
+    sx, sy, sz = hi[0]-lo[0], hi[1]-lo[1], hi[2]-lo[2]
+    dims = [sx, sy, sz]
+    length = dims[axis_idx]
+    other = [dims[i] for i in range(3) if i != axis_idx]
+    rad = sum(other) / 4.0
+    if length < 1e-4 or rad < 1e-4:
+        return
+    bm = bmesh.new()
+    axis_vec = [0.0, 0.0, 0.0]
+    axis_vec[axis_idx] = 1.0
+    origin = [cx, cy, cz]
+    origin[axis_idx] = (lo[axis_idx])
+    ch = min(chamfer, length * 0.22, rad * 0.18) if chamfer > 0 else 0.0
+    if ch > 1e-4:
+        profile = [
+            (0.0, rad - ch), (ch, rad),
+            (length - ch, rad), (length, rad - ch),
+        ]
+    else:
+        profile = [(0.0, rad), (length, rad)]
+    turned_part(bm, tuple(origin), tuple(axis_vec), profile, 0, steps)
+    _replace_world_mesh(obj, bm, recalc_normals=True)
+    set_smooth_by_angle(obj.data, 35.0)
+    obj["metro_circle_v2"] = True
+
+
+def _rebuild_air_reservoir_and_straps(parts):
+    """Rebuild underframe air reservoir as a 48-seg domed vessel with contoured circular straps."""
+    reservoirs = [o for o in parts if o.type == "MESH" and o.name.startswith("underframe-air-reservoir")]
+    if not reservoirs:
+        return
+    res_info = []
+    for obj in reservoirs:
+        lo, hi = world_bounds([obj])
+        cx, cy, cz = (lo[0]+hi[0])/2, (lo[1]+hi[1])/2, (lo[2]+hi[2])/2
+        length = hi[0] - lo[0]
+        rad = ((hi[1] - lo[1]) + (hi[2] - lo[2])) / 4.0
+        res_info.append((lo[0], hi[0], cy, cz, rad))
+        if obj.get("metro_circle_v2"):
+            continue
+        dome = min(rad * 0.52, length * 0.16)
+        bm = bmesh.new()
+        profile = []
+        # Smooth ellipsoidal dished left end cap
+        for i in range(1, 10):
+            ang = (math.pi * 0.5) * (i / 10.0)
+            profile.append((dome * (1.0 - math.cos(ang)), rad * math.sin(ang)))
+        # Left girth weld seam bead
+        profile.extend([
+            (dome, rad), (dome + 0.004, rad + 0.003), (dome + 0.012, rad + 0.003), (dome + 0.016, rad),
+            (length - dome - 0.016, rad), (length - dome - 0.012, rad + 0.003),
+            (length - dome - 0.004, rad + 0.003), (length - dome, rad),
+        ])
+        # Smooth ellipsoidal dished right end cap
+        for i in range(1, 10):
+            ang = (math.pi * 0.5) * (1.0 - i / 10.0)
+            profile.append((length - dome + dome * math.cos(ang), rad * math.sin(ang)))
+        turned_part(bm, (lo[0], cy, cz), (1, 0, 0), profile, 0, steps=48)
+        _replace_world_mesh(obj, bm, recalc_normals=True)
+        set_smooth_by_angle(obj.data, 45.0)
+        obj["metro_circle_v2"] = True
+
+    # Rebuild clunky flat square underframe-tank-strap boxes into 48-seg circular steel saddle bands.
+    for obj in parts:
+        if obj.type != "MESH" or not obj.name.startswith("underframe-tank-strap") or obj.get("metro_circle_v2"):
+            continue
+        lo, hi = world_bounds([obj])
+        sx = (lo[0] + hi[0]) / 2.0
+        # Match owning reservoir
+        match = min(res_info, key=lambda r: abs(sx - (r[0] + r[1]) / 2.0))
+        _, _, cy, cz, rad = match
+        band_w = max(0.036, hi[0] - lo[0])
+        x0, x1 = sx - band_w / 2.0, sx + band_w / 2.0
+        r_in = rad + 0.001
+        r_out = rad + 0.015
+        segs = 48
+        bm = bmesh.new()
+        r0_in = [bm.verts.new((x0, cy + r_in * math.cos(a), cz + r_in * math.sin(a)))
+                 for a in (math.tau * i / segs for i in range(segs))]
+        r1_in = [bm.verts.new((x1, cy + r_in * math.cos(a), cz + r_in * math.sin(a)))
+                 for a in (math.tau * i / segs for i in range(segs))]
+        r0_out = [bm.verts.new((x0, cy + r_out * math.cos(a), cz + r_out * math.sin(a)))
+                  for a in (math.tau * i / segs for i in range(segs))]
+        r1_out = [bm.verts.new((x1, cy + r_out * math.cos(a), cz + r_out * math.sin(a)))
+                  for a in (math.tau * i / segs for i in range(segs))]
+        add_bridged_rings(bm, r0_out, r1_out, 0)
+        add_bridged_rings(bm, r1_in, r0_in, 0)
+        add_bridged_rings(bm, r0_in, r0_out, 0)
+        add_bridged_rings(bm, r1_out, r1_in, 0)
+        # Top mounting cradle saddle meeting the vertical tank hanger + bottom tension lug
+        add_box_to_bm(bm, (sx, cy, cz + rad + 0.024), (band_w * 1.15, 0.115, 0.032), 0, bevel=0.004)
+        add_box_to_bm(bm, (sx, cy, cz - rad - 0.018), (band_w * 0.92, 0.056, 0.026), 0, bevel=0.003)
+        _replace_world_mesh(obj, bm, recalc_normals=True)
+        set_smooth_by_angle(obj.data, 40.0)
+        obj["metro_circle_v2"] = True
+
+    for obj in parts:
+        if obj.type == "MESH" and obj.name.startswith("underframe-tank-hanger"):
+            soften_underframe(obj, 0.005)
+
+
+def smooth_underframe_circles(parts, stock):
+    """Upgrade low-segment underframe, bogie & coupler cylinders to true smooth circles."""
+    if stock != "D":
+        _rebuild_air_reservoir_and_straps(parts)
+    for obj in parts:
+        if obj.type != "MESH" or obj.get("metro_circle_v2"):
+            continue
+        name = obj.name
+        if name.startswith("underframe-cable-conduit"):
+            _rebuild_axis_cylinder(obj, 0, steps=32)
+        elif name.startswith("bogie-bearing-cap"):
+            _rebuild_axis_cylinder(obj, 1, steps=40, chamfer=0.004)
+        elif name.startswith("bogie-bearing-centre"):
+            _rebuild_axis_cylinder(obj, 1, steps=36, chamfer=0.003)
+        elif name.startswith("bogie-brake-disc"):
+            _rebuild_axis_cylinder(obj, 1, steps=48, chamfer=0.002)
+        elif name.startswith("bogie-axle") and not name.startswith("bogie-axle-box"):
+            _rebuild_axis_cylinder(obj, 1, steps=36)
+        elif name.startswith("bogie-traction-motor"):
+            _rebuild_axis_cylinder(obj, 1, steps=36, chamfer=0.006)
+        elif name.startswith("bogie-trailing-arm-pivot"):
+            _rebuild_axis_cylinder(obj, 1, steps=36, chamfer=0.003)
+        elif name.startswith("bogie-wheel-face-bolt"):
+            _rebuild_axis_cylinder(obj, 1, steps=24, chamfer=0.002)
+        elif name.startswith(("bogie-spring-seat", "bogie-air-spring-top-plate")) and "bracket" not in name:
+            _rebuild_axis_cylinder(obj, 2, steps=36, chamfer=0.003)
+        elif name.startswith("bogie-brake-pipe"):
+            _rebuild_axis_cylinder(obj, 0, steps=28)
+        elif name.startswith("bogie-motor-coupling"):
+            _rebuild_axis_cylinder(obj, 0, steps=32, chamfer=0.003)
+        elif name.startswith(("bogie-damper-body", "bogie-damper-rod")):
+            # Angled dampers: keep exact tilt by subdividing/smoothing cleanly along local cylinder axis.
+            if len(obj.data.polygons) < 120:
+                mod = obj.modifiers.new(name="SmoothCircle", type="SUBSURF")
+                mod.levels = 1
+                mod.render_levels = 1
+                bm = bmesh.new()
+                deps = bpy.context.evaluated_depsgraph_get()
+                bm.from_object(obj, deps)
+                obj.modifiers.remove(mod)
+                bm.to_mesh(obj.data)
+                bm.free()
+                set_smooth_by_angle(obj.data, 45.0)
+                obj["metro_circle_v2"] = True
+        elif name.startswith("Mesh_") and len(obj.data.vertices) == 98 and len(obj.data.polygons) == 48:
+            # 16-sided Scharfenberg front coupler centering cone -> smooth 36-segment machined cone.
+            lo, hi = world_bounds([obj])
+            if 0.15 < (hi[0] - lo[0]) < 0.25 and 0.18 < (hi[1] - lo[1]) < 0.26 and max(abs(lo[0]), abs(hi[0])) > 8.0:
+                sign = 1 if (lo[0] + hi[0]) > 0 else -1
+                cy, cz = (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0
+                r_base = ((hi[1] - lo[1]) + (hi[2] - lo[2])) / 4.0
+                L = hi[0] - lo[0]
+                x_base = lo[0] if sign > 0 else hi[0]
+                bm = bmesh.new()
+                turned_part(bm, (x_base, cy, cz), (sign, 0, 0),
+                            [(0.0, r_base), (L * 0.14, r_base), (L * 0.88, r_base * 0.26), (L, 0.008)],
+                            0, steps=36)
+                _replace_world_mesh(obj, bm, recalc_normals=True)
+                set_smooth_by_angle(obj.data, 45.0)
+                obj["metro_circle_v2"] = True
+
+
+def frame_hardware(parts, metals, mats):
+    bm = bmesh.new()
+    steel, dark, black, silver, red = range(5)
+    for obj in parts:
+        if obj.name.startswith(("bogie-axle-box", "bogie-upper-cheek-frame", "bogie-upper-frame-flange",
+                                "bogie-upper-frame-axle-bracket", "bogie-upper-frame-inspection-cover",
+                                "underframe-inverter", "underframe-battery-cabinet", "underframe-access-lid")):
+            soften_underframe(obj, .004 if "cover" in obj.name or "lid" in obj.name else .012)
+        if obj.name.startswith("bogie-brake-caliper"):
+            # Machined 32-segment pneumatic brake cylinder actuator + pushrod boot on each caliper.
+            lo, hi = world_bounds([obj])
+            cx, cy, cz = (lo[0]+hi[0])/2, (lo[1]+hi[1])/2, (lo[2]+hi[2])/2
+            s = 1 if cy > 0 else -1
+            turned_part(bm, (cx, cy - s * 0.015, cz + 0.045), (0, s, 0),
+                        [(0.0, 0.056), (0.014, 0.062), (0.095, 0.062),
+                         (0.105, 0.044), (0.125, 0.044), (0.132, 0.024)], dark, 32)
+            turned_part(bm, (cx, cy + s * 0.117, cz + 0.045), (0, s, 0),
+                        [(0.0, 0.018), (0.014, 0.018)], silver, 24)
+            add_box_to_bm(bm, (cx, cy + s * 0.025, cz - 0.018), (0.145, 0.082, 0.032), steel, bevel=0.004)
+            continue
+        if not obj.name.startswith("bogie-upper-cheek-frame"):
+            continue
+        lo, hi = world_bounds([obj])
+        x = (lo[0]+hi[0])/2
+        s = 1 if lo[1] > 0 else -1
+
+        def pt(u, depth, z):
+            return (x+u, s*depth, z)
+
+        def stud(u, depth, z, r):
+            turned_part(bm, pt(u,depth,z), (0,s,0), [(-.003,r*1.35),(.006,r*1.35)], dark, 24)
+            turned_part(bm, pt(u,depth,z), (0,s,0), [(.005,r),(.018,r),(.021,r*.82)], silver, 6)
+
+        # Lateral bump-stop rubber snubber + bolted housing at bogie centreline.
+        turned_part(bm, pt(0.0, 1.080, 0.085), (0, s, 0),
+                    [(0.0, 0.048), (0.016, 0.048), (0.020, 0.036), (0.054, 0.036), (0.060, 0.028)],
+                    black, 32)
+
+        for sign in (-1,1):
+            axle = sign*.72
+            for i in range(6):
+                a = math.tau*i/6
+                stud(axle+.112*math.cos(a), 1.0925, -.27+.112*math.sin(a), .014)
+            for dx in (-.113,.113):
+                for z in (.075,.235):
+                    stud(sign*.4+dx, 1.1025, z, .012)
+            # Outboard hydraulic damper with two clevis eyes and a painted collar.
+            u = sign*.207
+            turned_part(bm, pt(u,1.146,-.119), (0,0,1),
+                        [(0,.036),(.03,.046),(.052,.046),(.06,.023),(.196,.023)], steel, 32)
+            turned_part(bm, pt(u,1.146,.055), (0,0,1),
+                        [(0,.037),(.014,.053),(.198,.053),(.213,.042),(.235,.042)], dark, 36)
+            turned_part(bm, pt(u,1.146,.181), (0,0,1), [(0,.054),(.022,.054)], red, 36)
+            for z in (-.112,.295):
+                turned_part(bm, pt(u,1.015,z), (0,s,0), [(0,.043),(.167,.043)], dark, 32)
+                stud(u,1.182,z,.024)
+            for dx in (-.072,.072):
+                stud(dx,1.08,.07 if sign<0 else .206,.019)
+            # Wheel-flange lubricator / sand-pipe nozzle tucked inboard of axlebox.
+            harness(bm, [pt(sign * 0.98, 0.90, 0.04), pt(sign * 1.04, 0.84, -0.18),
+                         pt(sign * 1.02, 0.78, -0.44)], 0.011, steel, round_bends=True, segs=16)
+            # Axle pickup cable, clipped to the frame above the primary spring.
+            harness(bm, [pt(sign*a,d,h) for a,d,h in (
+                (.72,1.099,-.27),(.72,1.16,-.27),(.77,1.185,-.29),(.90,1.19,-.32),
+                (1.012,1.182,-.289),(1.066,1.17,-.19),(1.063,1.15,-.025),
+                (1.01,1.135,.084),(.93,1.132,.123),(.74,1.136,.14),(.64,1.13,.17),
+                (.60,1.114,.235),(.60,1.07,.26))], .013, black, round_bends=True, segs=16)
+            for a,h in ((1.045,.039),(.75,.14)):
+                add_box_to_bm(bm,pt(sign*a,1.113,h),(.044,.08,.054),silver)
+                stud(sign*a,1.153,h,.011)
+    create_mesh_object("metro-bogie-hardware", bm, metals+[mats["cabEmergencyRed"]],
+                       ensure_collection("BogiesUnderframe"), lod_min="high")
+
+
+def d_undertray(parts, metals):
+    """Segmented belly pan, bogie openings and a hull-conforming tapered pilot below the D cab."""
+    from mathutils.bvhtree import BVHTree
+    col = ensure_collection("BogiesUnderframe")
+    shell, detail = bmesh.new(), bmesh.new()
+    steel, dark, black, silver = range(4)
+    rail = next(o for o in parts if o.name == "underframe-equipment-rail")
+    # Hidden, unparented source rails have an unevaluated matrix_world after reload.
+    ends = [(rail.matrix_basis @ Vector(c)).x for c in rail.bound_box]
+    left, right = round(min(ends),5)-.13, round(max(ends),5)+.13
+    # Keep the stock equipment editable but omit concealed meshes from every export.
+    for obj in parts:
+        if obj.name.startswith("underframe-"):
+            obj.hide_render = obj.hide_viewport = True
+
+    cab_shell = bpy.data.objects.get("d-cab-shell")
+    cab_tree = None
+    if cab_shell is not None:
+        cab_tree = BVHTree.FromPolygons(
+            [cab_shell.matrix_world @ v.co for v in cab_shell.data.vertices],
+            [p.vertices[:] for p in cab_shell.data.polygons],
+        )
+
+    def section(x, width, bottom, inset=0, top=0.482):
+        # Rolled shoulders meet a broad, nearly flat underside.
+        sh_top = min(top - 0.036, max(0.305, top - 0.045))
+        profile = [(width-.008, top), (width, sh_top), (width, min(0.305, sh_top - 0.02))]
+        z_curve_top = profile[-1][1]
+        for i in range(1,9):
+            a = math.pi*i/16
+            profile.append((width*(.72+.28*math.cos(a)), z_curve_top+(bottom-z_curve_top)*math.sin(a)))
+        return [shell.verts.new((x, s*(y-inset), z+inset)) for s, seq in
+                ((1,profile),(-1,reversed(profile))) for y,z in seq]
+
+    def loft(stations):
+        prev = None
+        for station in stations:
+            row = section(*station)
+            if prev:
+                add_bridged_rings(shell, prev, row, dark)
+            else:
+                shell.faces.new(row[::-1]).material_index = dark
+            prev = row
+        shell.faces.new(prev).material_index = dark
+
+    def nose_hull_contact(x_world, width_low, z_bot):
+        """Sample the dropped d-cab-shell so the slim dark chin spoiler hugs the white nose with zero gap."""
+        if cab_tree is None:
+            return (width_low, 0.25, 0.30)
+        hit_c = cab_tree.ray_cast((x_world, 0.0, -1.0), (0.0, 0.0, 1.0), 3.0)[0]
+        z_center = hit_c.z if hit_c else 0.0
+        # Find the tight hull contact slightly above z_center so the dark fairing rises cleanly
+        # into the curved white nose without ever rising high up the cheek.
+        z_seam = max(z_center + 0.040, z_bot + 0.08)
+        y_seam = width_low
+        for dz in (0.04, 0.07, 0.10, 0.14, 0.18):
+            zt = z_center + dz
+            h = cab_tree.ray_cast((x_world, 2.0, zt), (0.0, -1.0, 0.0), 2.0)[0]
+            if h is not None and h.y > 0.05:
+                y_seam = min(width_low, h.y - 0.008)
+                z_seam = zt
+                if h.y >= width_low - 0.025:
+                    break
+        # Tuck top crest cleanly inside the white nose belly so zero daylight passes from any angle.
+        return (max(0.05, y_seam), z_seam, max(z_seam + 0.040, z_center + 0.070))
+
+    def loft_cab_pilot(end_sign):
+        """Sleek, slim dark aerodynamic chin spoiler dropping along the white Type D nose to x = 9.82 m."""
+        # At the bogie (x=6.02) the skirt meets the tall undertray (-0.38..+0.45); forward of x=6.5 it
+        # follows the lowered white nose down into a slim ~18 cm aerodynamic snowplow lip.
+        raw = [
+            (6.02, 1.355, -0.380),
+            (6.35, 1.230, -0.378),
+            (6.75, 1.150, -0.375),
+            (7.15, 1.100, -0.372),
+            (7.55, 1.050, -0.368),
+            (7.95, 0.985, -0.362),
+            (8.35, 0.900, -0.354),
+            (8.75, 0.790, -0.342),
+            (9.10, 0.665, -0.328),
+            (9.40, 0.525, -0.308),
+            (9.62, 0.365, -0.278),
+            (9.75, 0.220, -0.235),
+            (9.82, 0.100, -0.175),
+        ]
+        prev = None
+        for x_abs, w_low, z_bot in raw:
+            xw = end_sign * x_abs
+            y_top, z_seam, z_crest = nose_hull_contact(xw, w_low, z_bot)
+            w_side = min(w_low, y_top + 0.010 if x_abs > 6.5 else w_low)
+            z_bot_clamped = min(z_bot, z_seam - 0.025)
+            z_sh = z_bot_clamped + (z_seam - z_bot_clamped) * 0.58
+            prof = [
+                (max(0.015, y_top * 0.65), z_crest),
+                (y_top, z_seam),
+                (w_side, z_sh),
+            ]
+            for i in range(1, 9):
+                a = math.pi * i / 16.0
+                prof.append((w_side * (0.76 + 0.24 * math.cos(a)),
+                             z_sh + (z_bot_clamped - z_sh) * math.sin(a)))
+            ring = [shell.verts.new((xw, s * y, z)) for s, seq in
+                    ((1, prof), (-1, reversed(prof))) for y, z in seq]
+            if prev:
+                add_bridged_rings(shell, prev, ring, dark)
+            else:
+                shell.faces.new(ring[::-1]).material_index = dark
+            prev = ring
+        shell.faces.new(prev).material_index = dark
+
+    count = round((right-left)/1.35)
+    pitch = (right-left)/count
+    for i in range(count):
+        a, b = left+i*pitch, left+(i+1)*pitch
+        loft([(a+.003,1.49,-.38,.009),(a+.014,1.49,-.38),
+              (b-.014,1.49,-.38),(b-.003,1.49,-.38,.009)])
+        for s in (-1,1):
+            for j in range(6):
+                turned_part(detail,(a+pitch*(j+.5)/6,s*1.488,.392),(0,s,0),
+                            [(0,.014),(.009,.014)],silver,6)
+            if i in (0,count-3,count-1):
+                x = (a+b)/2
+                add_box_to_bm(detail,(x,s*1.482,.201),(.51,.027,.266),black,(-s*.107,0,0))
+                add_box_to_bm(detail,(x,s*1.49,.201),(.49,.023,.245),dark,(-s*.107,0,0))
+                for dx in (-.197,.197):
+                    for z in (.123,.28):
+                        turned_part(detail,(x+dx,s*(1.497+.107*(z-.201)),z),(0,s,0),
+                                    [(0,.013),(.011,.013)],steel,24)
+                add_box_to_bm(detail,(x,s*1.51,.264),(.117,.012,.027),black)
+            elif i in (1,2,count-2):
+                # Each louvre follows the rolled skin down to the return.
+                x = (a+b)/2
+                for j in range(14):
+                    angle = .065+j*.073
+                    y = 1.49*(.72+.28*math.cos(angle))
+                    z = .305-.685*math.sin(angle)
+                    tilt = -s*math.atan2(.417*math.sin(angle),.685*math.cos(angle))
+                    add_box_to_bm(detail,(x,s*y,z),(.445,.029,.054),black,(tilt,0,0))
+                    add_box_to_bm(detail,(x,s*(y+.014),z),(.409,.021,.009),steel,(tilt,0,0))
+    for end, edge in ((-1,left),(1,right)):
+        cab = abs(edge)<4
+        # The centre of the truck sits 1.65 m beyond the equipment rail.
+        centre = edge+end*1.52
+        for s in (-1,1):
+            add_box_to_bm(shell,(centre,s*1.414,.372),(3.06,.15,.225),dark)
+            for j in range(14):
+                turned_part(detail,(centre+(j-6.5)*.21,s*1.488,.392),(0,s,0),
+                            [(0,.014),(.009,.014)],silver,6)
+        # Sweep the two lips back from the wheel faces.
+        for sign in (-1,1):
+            lip = centre+sign*1.52
+            taper = 1.355 if cab and sign==end else 1.49
+            loft([(lip-sign*.002,taper-.003,-.38),(lip-sign*.11,taper-.012,-.20),
+                  (lip-sign*.21,taper-.026,.09),(lip-sign*.265,taper-.042,.228)])
+        if cab:
+            loft_cab_pilot(end)
+        else:
+            loft([(end*8.52,1.49,-.38),(end*9.65,1.49,-.38),(end*9.83,1.42,-.31)])
+    create_mesh_object("metro-d-undertray",shell,metals,col)
+    create_mesh_object("metro-d-undertray-fittings",detail,metals,col,lod_min="high")
+
+
+def detail_air_brake_and_piping(parts, metals, mats):
+    """Rich pneumatic fittings on A/B/C/L air reservoir, twin-tower air dryer, brake pipes & jacking pads."""
+    col = ensure_collection("BogiesUnderframe")
+    steel, dark, black, silver, yellow, red = range(6)
+    bm = bmesh.new()
+
+    rails = [o for o in parts if o.type == "MESH" and o.name.startswith("underframe-equipment-rail")]
+    if rails:
+        r_lo, r_hi = world_bounds(rails)
+        x_min, x_max = r_lo[0] + 0.12, r_hi[0] - 0.12
+        # Continuous longitudinal main-reservoir & brake-pipe runs on both sides + periodic U-clamps.
+        for rail in rails:
+            lo, hi = world_bounds([rail])
+            ry = (lo[1] + hi[1]) / 2.0
+            s = 1 if ry > 0 else -1
+            py_main = ry - s * 0.085
+            py_aux = ry - s * 0.135
+            z_pipe = lo[2] - 0.025
+            add_cylinder_to_bm(bm, (x_min, py_main, z_pipe), (x_max, py_main, z_pipe), 0.018, steel, 24)
+            add_cylinder_to_bm(bm, (x_min, py_aux, z_pipe + 0.012), (x_max, py_aux, z_pipe + 0.012), 0.013, dark, 20)
+            n_clamps = max(4, int((x_max - x_min) / 1.45))
+            for i in range(n_clamps + 1):
+                cx = x_min + (x_max - x_min) * (i / n_clamps)
+                add_box_to_bm(bm, (cx, ry - s * 0.105, z_pipe + 0.024), (0.036, 0.125, 0.044), dark, bevel=0.003)
+                turned_part(bm, (cx, py_main, z_pipe), (1, 0, 0), [(-0.014, 0.024), (0.014, 0.024)], silver, 24)
+            # Flexible armored bogie brake jumper hoses at both ends of the rail.
+            for end_x, d_x in ((x_min, -1), (x_max, 1)):
+                harness(bm, [
+                    (end_x, py_main, z_pipe),
+                    (end_x + d_x * 0.18, py_main - s * 0.03, z_pipe - 0.12),
+                    (end_x + d_x * 0.42, py_main - s * 0.06, z_pipe - 0.18),
+                    (end_x + d_x * 0.65, py_main - s * 0.02, z_pipe - 0.08),
+                ], 0.015, black, round_bends=True, segs=16)
+            # Solebar jacking point pads near both bogie bolster zones (yellow/black lifting lugs).
+            for jx in (x_min - 0.28, x_max + 0.28):
+                add_box_to_bm(bm, (jx, ry + s * 0.21, 0.445), (0.26, 0.085, 0.065), dark, bevel=0.005)
+                add_box_to_bm(bm, (jx, ry + s * 0.245, 0.445), (0.20, 0.024, 0.042), yellow, bevel=0.003)
+
+    # Air reservoir valves, domed end manifolds, drain cock, nameplate & twin-tower air dryer.
+    for obj in parts:
+        if obj.type != "MESH" or not obj.name.startswith("underframe-air-reservoir"):
+            continue
+        lo, hi = world_bounds([obj])
+        cx, cy, cz = (lo[0]+hi[0])/2.0, (lo[1]+hi[1])/2.0, (lo[2]+hi[2])/2.0
+        rad = ((hi[1] - lo[1]) + (hi[2] - lo[2])) / 4.0
+        s = 1 if cy > 0 else -1
+        # Machined end-cap flange bosses & hex union fittings at both domed ends.
+        for ex, d_x in ((lo[0], -1), (hi[0], 1)):
+            turned_part(bm, (ex - d_x * 0.015, cy, cz), (d_x, 0, 0),
+                        [(0.0, 0.048), (0.022, 0.048), (0.026, 0.032), (0.048, 0.032), (0.056, 0.022)],
+                        steel, 32)
+            # Smoothly curved pneumatic feed pipe sweeping cleanly inboard & up to the longitudinal brake pipe.
+            ctrl = [
+                Vector((ex + d_x * 0.036, cy, cz)),
+                Vector((ex + d_x * 0.068, cy - s * 0.02, cz + 0.02)),
+                Vector((ex + d_x * 0.078, cy - s * 0.06, cz + 0.14)),
+                Vector((ex + d_x * 0.052, cy - s * 0.08, cz + 0.28)),
+                Vector((ex - d_x * 0.020, cy - s * 0.085, 0.395)),
+            ]
+            # Smooth cubic-like subdivision along the bend so the pipe silhouette is silky curved
+            pts = [ctrl[0]]
+            for a, b in zip(ctrl, ctrl[1:]):
+                pts.append(a.lerp(b, 0.33))
+                pts.append(a.lerp(b, 0.67))
+            pts.append(ctrl[-1])
+            harness(bm, pts, 0.014, silver, round_bends=True, segs=16)
+        # Bottom condensate drain cock valve + drain nozzle + manual pull-ring loop.
+        turned_part(bm, (cx, cy, cz - rad + 0.006), (0, 0, -1),
+                    [(0.0, 0.026), (0.018, 0.026), (0.022, 0.015), (0.046, 0.015), (0.058, 0.010)],
+                    silver, 24)
+        add_box_to_bm(bm, (cx, cy + s * 0.024, cz - rad - 0.024), (0.014, 0.048, 0.010), red, bevel=0.002)
+        # Safety pressure-relief valve & inspection gauge tee on outboard upper shoulder.
+        turned_part(bm, (cx - 0.22, cy + s * (rad * 0.70), cz + rad * 0.70), (0, s * 0.707, 0.707),
+                    [(0.0, 0.022), (0.016, 0.022), (0.020, 0.014), (0.044, 0.014)], silver, 24)
+        # Riveted stainless spec nameplate on outboard barrel face.
+        add_box_to_bm(bm, (cx, cy + s * (rad + 0.004), cz + 0.015), (0.24, 0.006, 0.085), silver, bevel=0.001)
+        for dx in (-0.105, 0.105):
+            for dz in (-0.030, 0.030):
+                turned_part(bm, (cx + dx, cy + s * (rad + 0.006), cz + 0.015 + dz), (0, s, 0),
+                            [(0.0, 0.005), (0.004, 0.005)], dark, 16)
+        # Twin-tower finned pneumatic air dryer & manifold block mounted inboard behind reservoir.
+        dy_in = cy - s * (rad + 0.175)
+        add_box_to_bm(bm, (cx, dy_in, cz + 0.155), (0.36, 0.155, 0.075), dark, bevel=0.006)
+        for dx in (-0.095, 0.095):
+            turned_part(bm, (cx + dx, dy_in, cz - 0.135), (0, 0, 1),
+                        [(0.0, 0.064), (0.014, 0.070), (0.245, 0.070), (0.265, 0.056), (0.275, 0.044)],
+                        steel, 32)
+            # Cooling fins on each desiccant tower
+            for kz in range(5):
+                zf = cz - 0.09 + kz * 0.045
+                turned_part(bm, (cx + dx, dy_in, zf), (0, 0, 1), [(0.0, 0.077), (0.008, 0.077)], silver, 32)
+        # Isolation ball-valve with bright red handle on manifold face.
+        turned_part(bm, (cx, dy_in + s * 0.075, cz + 0.155), (0, s, 0), [(0.0, 0.022), (0.024, 0.022)], silver, 24)
+        add_box_to_bm(bm, (cx + 0.032, dy_in + s * 0.098, cz + 0.155), (0.072, 0.012, 0.014), red, bevel=0.002)
+
+    if len(bm.verts) > 0:
+        create_mesh_object("metro-underframe-piping", bm,
+                           metals + [mats["cabSafetyYellow"], mats["cabEmergencyRed"]],
+                           col, lod_min="high")
+    else:
+        bm.free()
+
+
+def detail_cab_coupler(parts, metals, mats):
+    """Add machined draft-gear flange, ribbed rubber bellows, angle-cock valves & contact ribs on A/B/C/L couplers."""
+    col = ensure_collection("BogiesUnderframe")
+    steel, dark, black, silver, yellow, red = range(6)
+    # Locate the coupler head box (v > 1000, darkSteel, width ~0.56 m, near cab end).
+    head = None
+    for obj in parts:
+        if obj.type != "MESH" or not obj.name.startswith("Mesh_"):
+            continue
+        if len(obj.data.vertices) < 1000:
+            continue
+        lo, hi = world_bounds([obj])
+        if 0.45 < (hi[1] - lo[1]) < 0.65 and 0.25 < (hi[2] - lo[2]) < 0.42 and max(abs(lo[0]), abs(hi[0])) > 8.0:
+            head = (obj, lo, hi)
+            break
+    if head is None:
+        return
+    _, h_lo, h_hi = head
+    hx = (h_lo[0] + h_hi[0]) / 2.0
+    sign = 1 if hx > 0 else -1
+    hz = (h_lo[2] + h_hi[2]) / 2.0
+    x_back = h_lo[0] if sign > 0 else h_hi[0]
+    bm = bmesh.new()
+    # Ribbed circular rubber draft-gear bellows along the shank behind the coupler head.
+    for i in range(5):
+        bx = x_back - sign * (0.08 + i * 0.068)
+        turned_part(bm, (bx, 0.0, hz), (-sign, 0, 0),
+                    [(0.0, 0.088), (0.018, 0.112), (0.036, 0.112), (0.054, 0.088)], black, 32)
+    # Bolted circular draft-gear exit flange collar behind bellows.
+    flange_x = x_back - sign * 0.44
+    turned_part(bm, (flange_x, 0.0, hz), (sign, 0, 0),
+                [(0.0, 0.152), (0.024, 0.152), (0.030, 0.128)], dark, 36)
+    for i in range(8):
+        a = math.tau * i / 8.0
+        turned_part(bm, (flange_x + sign * 0.022, 0.132 * math.cos(a), hz + 0.132 * math.sin(a)),
+                    (sign, 0, 0), [(0.0, 0.012), (0.014, 0.012)], silver, 6)
+    # Twin pneumatic air-hose shut-off angle-cock valves (red + yellow handles) mounted to the coupler head.
+    for sy, h_mat in ((-1, red), (1, yellow)):
+        vy = sy * 0.27
+        vx = x_back - sign * 0.04
+        vz = hz - 0.035
+        add_box_to_bm(bm, (vx, sy * 0.175, vz), (0.042, 0.16, 0.032), dark, bevel=0.003)
+        turned_part(bm, (vx, vy, vz), (sign, 0, 0),
+                    [(-0.03, 0.024), (0.03, 0.024), (0.04, 0.018)], silver, 24)
+        add_box_to_bm(bm, (vx, vy + sy * 0.035, vz + 0.032), (0.018, 0.055, 0.016), h_mat, bevel=0.003)
+    # Under-head electric contact box cooling fins & latch hooks.
+    for dy in (-0.11, -0.055, 0.0, 0.055, 0.11):
+        add_box_to_bm(bm, (hx, dy, h_lo[2] - 0.055), (0.21, 0.014, 0.072), dark, bevel=0.002)
+    for sy in (-1, 1):
+        add_box_to_bm(bm, (hx, sy * 0.185, h_lo[2] - 0.045), (0.045, 0.024, 0.068), silver, bevel=0.003)
+    create_mesh_object("metro-coupler-details", bm,
+                       metals + [mats["cabSafetyYellow"], mats["cabEmergencyRed"]],
+                       col, lod_min="high")
+
+
 def detail_exterior_equipment(mats):
     """Fit the Guanhu A7 roof screens and A8-style service hardware to each imported shell."""
     parts = list(bpy.context.scene.objects)
+    stock = bpy.context.scene.get("metro_train_stock")
     steel, dark, black, silver, yellow = range(5)
     metals = [mats[name] for name in ("steel", "darkSteel", "trainDark", "doorSatin")]
+
+    smooth_underframe_circles(parts, stock)
 
     def box(center, size, material, tilt=0):
         add_box_to_bm(bm, center, size, material, (tilt, 0, 0))
@@ -3734,7 +4703,7 @@ def detail_exterior_equipment(mats):
             ring(fan, z+.014, .265, .014, .009, silver)
             ring(fan, z+.012, .157, .009, .007, steel)
             turned_part(bm, (fan, 0, z+.007), (0, 0, 1),
-                        [(0,.067), (.014,.067), (.021,.054), (.023,.028)], silver, 24)
+                        [(0,.067), (.014,.067), (.021,.054), (.023,.028)], silver, 36)
             for i in range(4):
                 a = math.pi*(i+.5)/4
                 add_box_to_bm(bm, (fan,0,z+.016), (.51,.009,.007), steel, (0,0,a))
@@ -3756,6 +4725,14 @@ def detail_exterior_equipment(mats):
                     box((sx,sign*.769,z-.085+row*.029), (.626,.025,.009), steel, sign*.38)
     create_mesh_object("metro-hvac-screens", bm, metals, ensure_collection("RoofEquipment"), lod_min="high")
 
+    frame_hardware(parts, metals, mats)
+    if stock == "D":
+        d_undertray(parts, metals)
+        return
+
+    detail_air_brake_and_piping(parts, metals, mats)
+    detail_cab_coupler(parts, metals, mats)
+
     bm = bmesh.new()
     sockets = {}
     for obj in parts:
@@ -3773,29 +4750,47 @@ def detail_exterior_equipment(mats):
         # Folded lid edges, hinges and over-centre catches around the original locks.
         for sign in (-1,1):
             panel(0,.01,sign*.334,(w-.07,.023,.023),dark)
+            for dx in (-.43,-.22,.22,.43):
+                mount = (x+w*dx,face,z+sign*.284)
+                turned_part(bm,mount,(0,side,0),[(-.002,.021),(.006,.021)],dark,24)
+                turned_part(bm,mount,(0,side,0),[(.006,.014),(.016,.014)],silver,6)
             panel(sign*(w/2-.048),.009,0,(.023,.021,.65),dark)
             u = sign*w*.38
             panel(u,.012,-.041,(.068,.028,.028),silver)
             panel(u,.019,.009,(.026,.019,.093),dark)
             turned_part(bm,(x+u,face+side*.027,z+.04),(0,side,0),
-                        [(0,.017),(.009,.017)],silver,6)
+                        [(0,.017),(.009,.017)],silver,24)
             panel(u,.012,-.295,(.095,.025,.056),dark)
             add_cylinder_to_bm(bm,(x+u-.06,face+side*.026,z-.314),
-                               (x+u+.06,face+side*.026,z-.314),.013,silver,10)
+                               (x+u+.06,face+side*.026,z-.314),.013,silver,20)
         if obj.name.startswith("underframe-inverter"):
+            for sign in (-1,1):
+                panel(sign*(w*.285+.012),.025,0,(.024,.04,.437),silver)
+                panel(0,.025,sign*.213,(w*.57,.04,.021),silver)
+            for j in range(-11,12):
+                panel(w*.024*j,.038,0,(.009,.009,.406),steel)
             for row in range(-5,6):
                 panel(0,.018,row*.038+.008,(w*.57,.034,.009),dark,-.37)
         else:
             panel(0,.004,0,(.014,.01,.65),black)
+            for sign in (-1,1):
+                panel(sign*.17,.006,.155,(.135,.014,.075),silver)
+                for j in range(3):
+                    panel(sign*.17,.014,.139+j*.016,(.099,.004,.005),dark)
             for sign in (-1,1):
                 u = sign*w*.19
                 panel(u,.005,.016,(.21,.012,.097),dark)
                 for end in (-1,1):
                     panel(u+end*.079,.024,.016,(.023,.043,.023),silver)
                 panel(u,.044,.016,(.18,.023,.023),silver)
+            # Bolted circular inspection/drain port on battery cabinet lower face.
+            turned_part(bm, (x, face + side * 0.008, z - 0.21), (0, side, 0),
+                        [(0.0, 0.036), (0.010, 0.036), (0.014, 0.024)], steel, 28)
         # Small electrical warning plate above the vents.
-        panel(0,.009,.268,(.148,.02,.079),black)
-        panel(0,.02,.268,(.13,.006,.063),yellow)
+        for depth,size,mat in ((.019,.064,black),(.022,.051,yellow)):
+            vertices = [bm.verts.new((x+u*size,face+side*depth,z+.269+v*size))
+                        for u,v in ((-1,-.65),(1,-.65),(0,1.05))]
+            bm.faces.new(vertices if side<0 else vertices[::-1]).material_index = mat
         bolt = [( .005,.025),(-.018,-.003),(-.003,-.003),
                 (-.008,-.025),(.018,.004),(.003,.004)]
         verts = [bm.verts.new((x+u,face+side*.024,z+.268+v)) for u,v in bolt]
@@ -3810,12 +4805,16 @@ def detail_exterior_equipment(mats):
             if b-a > .55:
                 continue
             for u in (a,b):
-                turned_part(bm,(u,y,z+.226),(0,side,0),
-                            [(0,.036),(.024,.036),(.025,.024),(.053,.024)],dark,8)
-            points = [(a+(b-a)*t,y+side*(.048+.024*math.sin(math.pi*t)),
-                       z+.226-.103*math.sin(math.pi*t)) for t in (i/8 for i in range(9))]
-            for start, end in zip(points,points[1:]):
-                add_cylinder_to_bm(bm,start,end,.014,black,8)
+                box((u,y+side*.009,z+.176),(.107,.02,.164),dark)
+            for j in range(3):
+                h = z+.224-j*.048
+                for u in (a,b):
+                    turned_part(bm,(u,y,h),(0,side,0),
+                                [(.018,.021),(.038,.021),(.04,.016),(.053,.016)],silver,24)
+                points = [(a+(b-a)*(.5-.5*math.cos(math.pi*t)),
+                           y+side*(.049+.033*math.sin(math.pi*t)),
+                           h-(.103+j*.014)*math.sin(math.pi*t)**2) for t in (i/12 for i in range(13))]
+                harness(bm,points,.013,black,segs=16)
     create_mesh_object("metro-cabinet-hardware", bm, metals + [mats["cabSafetyYellow"]],
                        ensure_collection("BogiesUnderframe"), lod_min="high")
 
@@ -3854,6 +4853,8 @@ def main():
 
     cleaned = cleanup_previous_upgrades()
     widen_base(stock_cls,kind,lamp)
+    if stock_cls == "D" and kind == "cab":
+        drop_d_nose(lamp)
     mats = ensure_upgrade_materials()
     detail_exterior_equipment(mats)
     build_passenger_displays()

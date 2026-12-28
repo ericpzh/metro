@@ -570,7 +570,44 @@ namespace Metro.Tests {
                     owned.Add(instance);
                     compact.Invoke(null, new object[] { instance, c.key, compactCache, ownedMeshes, null });
 
-                    var binding = TrainLiveryBinder.Capture(instance);
+                    var binding = TrainLiveryBinder.Capture(instance, c.key.Substring(0, 1));
+                    Assert.Greater(binding.Body.Count, 0, c.key + " compacted body paint");
+                    Assert.Greater(binding.Doors.Count, 0, c.key + " moving doors");
+                    var body = binding.Body[0];
+                    var mesh = body.Renderer.GetComponent<MeshFilter>().sharedMesh;
+                    var uv = mesh.uv;
+                    Assert.AreEqual(mesh.vertexCount, uv.Length);
+                    Assert.IsTrue(uv.Any(p => (p.y < .25f || p.y > .75f) && p.x > .35f && p.x < .72f),
+                        c.key + " exterior mapping must reach the window band");
+                    var paintCity = binding.Stock == "C" ? "shanghai" : "beijing";
+                    TrainLiveryBinder.Apply(binding, c.lineId, c.hex, paintCity, pool, createdMats, false);
+                    foreach (var role in new[] { "frame", "lamp", "seat", "floor" })
+                        Assert.IsTrue(binding.Details.ContainsKey(role), c.key + " missing " + role);
+                    var seat = binding.Details["seat"][0];
+                    var finish = seat.Renderer.sharedMaterials[seat.MaterialIndex];
+                    if (binding.Stock == "D") Assert.AreSame(seat.Template, finish, "no Beijing D bench reference");
+                    else Assert.AreNotSame(seat.Template, finish);
+                    if (binding.Stock == "B") {
+                        Assert.AreEqual(2, binding.Dividers.Count);
+                        Assert.IsTrue(binding.Dividers.All(p => p.gameObject.activeSelf));
+                        Assert.AreEqual(.24f, Mathf.Abs(binding.Dividers[0].localPosition.z), .001f);
+                        Assert.AreEqual("2561C7", ColorUtility.ToHtmlStringRGB(finish.GetColor("_BaseColor")));
+                    }
+                    var painted = body.Renderer.sharedMaterials[body.MaterialIndex];
+                    var stripes = painted.GetTexture("baseColorTexture");
+                    Assert.IsNotNull(stripes);
+                    Assert.AreEqual(512, stripes.width);
+                    Assert.AreEqual(16, stripes.height);
+                    Assert.AreSame(mesh, body.Renderer.GetComponent<MeshFilter>().sharedMesh);
+                    TrainLiveryBinder.Apply(binding, c.lineId, c.hex, binding.Stock == "B" ? "shanghai" : "chongqing",
+                        pool, createdMats, false);
+                    foreach (var slot in binding.Body.Concat(binding.Doors).Concat(binding.Mask))
+                        Assert.AreSame(slot.Template, slot.Renderer.sharedMaterials[slot.MaterialIndex], c.key + " no exterior photo");
+                    foreach (var slot in binding.Details.Values.SelectMany(parts => parts))
+                        Assert.AreSame(slot.Template, slot.Renderer.sharedMaterials[slot.MaterialIndex], c.key + " restore stock fittings");
+                    Assert.IsFalse(binding.Dividers.Any(p => p.gameObject.activeSelf));
+                    TrainLiveryBinder.Apply(binding, c.lineId, c.hex, paintCity, pool, createdMats, false);
+                    Assert.AreSame(painted, body.Renderer.sharedMaterials[body.MaterialIndex], "reuse pooled city paint");
                     Assert.Greater(binding.Livery.Count, 0, c.key + " must expose lineLivery slots after compaction");
                     if (c.expectAccent) {
                         Assert.Greater(binding.CabAccent.Count, 0, c.key + " must expose bCabAccent slots after compaction");
@@ -657,7 +694,7 @@ namespace Metro.Tests {
                 Assert.AreEqual(bakedAccent.b, derivedGz2.b, 0.01f);
             } finally {
                 for (int i = 0; i < createdMats.Count; i++) {
-                    if (createdMats[i] != null) UnityEngine.Object.DestroyImmediate(createdMats[i]);
+                    TrainLiveryBinder.ReleaseMaterial(createdMats[i]);
                 }
                 for (int i = 0; i < ownedMeshes.Count; i++) {
                     if (ownedMeshes[i] != null) UnityEngine.Object.DestroyImmediate(ownedMeshes[i]);
@@ -739,7 +776,10 @@ namespace Metro.Tests {
                 .FirstOrDefault(mf => mf.name == "a-cab-mark" && mf.sharedMesh != null);
             Assert.IsNotNull(markFilter, "Expected a-cab-mark mesh on FormationA4Overhead");
             var mesh = markFilter.sharedMesh;
-            var verts = mesh.vertices;
+            // The Blender module is Z-up under a rotated parent. Measure the
+            // top and bottom in the assembled train's Y-up frame.
+            var toTrain = entry.prefab.transform.worldToLocalMatrix * markFilter.transform.localToWorldMatrix;
+            var verts = mesh.vertices.Select(toTrain.MultiplyPoint3x4).ToArray();
             var uvs = mesh.uv;
             float maxY = verts.Max(v => v.y);
             float minY = verts.Min(v => v.y);
@@ -839,15 +879,27 @@ namespace Metro.Tests {
                 Assert.IsTrue(trainRenderer.TryGetConsist("4|track-9", out var before));
                 Assert.AreEqual("D.4.third-rail", before.FormationKey);
 
-                // 1. Live colour edit recolours retained D-stock glTFast livery in place.
+                // The live host upgrades glTFast paint to Station Section Lit.
+                Color LinePaint(TrainLiveryBinding.Slot slot) {
+                    var mat = slot.Renderer.sharedMaterials[slot.MaterialIndex];
+                    return mat.GetColor(mat.HasProperty("_BaseColor") ? "_BaseColor" : "baseColorFactor");
+                }
+                var beforePaint = before.LiveryBinding.Body.First();
+                var beforeBands = beforePaint.Renderer.sharedMaterials[beforePaint.MaterialIndex].mainTexture;
+                Assert.AreEqual(512, beforeBands.width);
+                // 1. Live colour edit recolours retained D-stock livery in place.
                 string colReply = host.Router.Handle(Envelope("c-col", "edit.line.update",
                     new JObject { ["lineId"] = "4", ["patch"] = new JObject { ["colour"] = "#00843d" } },
                     host.CurrentRevision));
                 Assert.AreEqual("commit", (string)JObject.Parse(colReply)["kind"], colReply);
                 Assert.IsTrue(trainRenderer.TryGetConsist("4|track-9", out var recoloured));
+                Assert.AreSame(before.Root, recoloured.Root);
+                var afterBands = beforePaint.Renderer.sharedMaterials[beforePaint.MaterialIndex].mainTexture;
+                Assert.AreEqual(512, afterBands.width);
+                Assert.AreNotSame(beforeBands, afterBands);
                 Assert.IsTrue(ColorUtility.TryParseHtmlString("#00843d", out var green));
                 foreach (var slot in recoloured.LiveryBinding.Livery) {
-                    var c = slot.Renderer.sharedMaterials[slot.MaterialIndex].GetColor("baseColorFactor");
+                    var c = LinePaint(slot);
                     Assert.AreEqual(green.r, c.r, 0.01f);
                     Assert.AreEqual(green.g, c.g, 0.01f);
                     Assert.AreEqual(green.b, c.b, 0.01f);
@@ -869,7 +921,7 @@ namespace Metro.Tests {
                     .Count(t => t.name.StartsWith("Pan", StringComparison.Ordinal));
                 Assert.AreEqual(2, panCount, "4-car overhead D-stock must mount 2 pantograph assemblies");
                 foreach (var slot in overhead.LiveryBinding.Livery) {
-                    var c = slot.Renderer.sharedMaterials[slot.MaterialIndex].GetColor("baseColorFactor");
+                    var c = LinePaint(slot);
                     Assert.AreEqual(green.r, c.r, 0.01f);
                     Assert.AreEqual(green.g, c.g, 0.01f);
                     Assert.AreEqual(green.b, c.b, 0.01f);

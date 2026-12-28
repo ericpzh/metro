@@ -11,7 +11,9 @@ Differences from export_part.py (Unity):
 """
 
 import argparse
+import json
 import os
+from pathlib import Path
 import sys
 import bmesh
 import bpy
@@ -27,6 +29,9 @@ from common import (
     world_bounds,
 )
 from export_part import apply_tier_decimation, collect_source_meshes, prepare_driver_doors
+
+RESOURCES = Path(__file__).resolve().parents[3] / "unity/Assets/StationDesigner/Resources"
+DETAIL_SLOTS = json.loads((RESOURCES / "TrainDetailSlots.json").read_text(encoding="utf-8"))
 
 
 def merge_static_by_material(static_objs, parent_node):
@@ -55,12 +60,18 @@ def merge_static_by_material(static_objs, parent_node):
         bm_src.faces.ensure_lookup_table()
         uv_src = bm_src.loops.layers.uv.active
 
-        # Bucket faces by material key
+        # Keep independently painted parts separate even when they share
+        # stock steel or trim with other fittings. Retain the original material.
+        slot = DETAIL_SLOTS.get(o.name.split(".")[0])
         faces_by_key = {}
         for f in bm_src.faces:
             mi = f.material_index
             mat = src_mats[mi] if 0 <= mi < len(src_mats) else None
             key = mat.name if mat is not None else "__default__"
+            if slot:
+                key = f"city_{slot}"
+                if key in mats_by_key and mats_by_key[key] != mat:
+                    raise ValueError(f"{o.name}: incompatible materials for {key}")
             mats_by_key.setdefault(key, mat)
             faces_by_key.setdefault(key, []).append(f)
 
@@ -226,30 +237,46 @@ def export_web_tier(blend_path, out_root, tier):
         eo.to_mesh_clear()
 
     mn, mx = world_bounds(all_final)
-    out_glb = os.path.join(out_root, tier, file_name)
-    os.makedirs(os.path.dirname(os.path.abspath(out_glb)), exist_ok=True)
-
-    bpy.ops.export_scene.gltf(
-        filepath=os.path.abspath(out_glb),
-        export_format="GLB",
-        use_selection=False,
-        use_active_scene=True,
-        export_yup=False,
-        export_apply=True,
-        export_texcoords=True,
-        export_normals=True,
-        export_materials="EXPORT",
-        export_image_format="AUTO",
-        export_extras=True,
-        export_animations=False,
-        export_cameras=False,
-        export_lights=False,
-        export_draco_mesh_compression_enable=True,
-        export_draco_mesh_compression_level=6,
-        export_draco_position_quantization=14,
-        export_draco_normal_quantization=10,
-        export_draco_texcoord_quantization=12,
-    )
+    out_glb = os.path.abspath(os.path.join(out_root, tier, file_name))
+    os.makedirs(os.path.dirname(out_glb), exist_ok=True)
+    tmp_glb = f"{out_glb}.{os.getpid()}.tmp.glb"
+    try:
+        bpy.ops.export_scene.gltf(
+            filepath=tmp_glb,
+            export_format="GLB",
+            use_selection=False,
+            use_active_scene=True,
+            export_yup=False,
+            export_apply=True,
+            export_texcoords=True,
+            export_normals=True,
+            export_materials="EXPORT",
+            export_image_format="AUTO",
+            export_extras=True,
+            export_animations=False,
+            export_cameras=False,
+            export_lights=False,
+            export_draco_mesh_compression_enable=True,
+            export_draco_mesh_compression_level=6,
+            export_draco_position_quantization=14,
+            export_draco_normal_quantization=10,
+            export_draco_texcoord_quantization=12,
+        )
+        import time
+        for attempt in range(8):
+            try:
+                os.replace(tmp_glb, out_glb)
+                break
+            except OSError:
+                if attempt == 7:
+                    raise
+                time.sleep(0.15 * (attempt + 1))
+    finally:
+        if os.path.exists(tmp_glb):
+            try:
+                os.remove(tmp_glb)
+            except OSError:
+                pass
 
     return {
         "meta": {

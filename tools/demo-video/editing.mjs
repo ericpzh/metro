@@ -16,8 +16,8 @@ export const placementLayout=[
  item('checkout-1117','checkout','shop-counter'),
  item('bin-484','bin','paid-hall'),
 ]
-export const serviceRooms=['ticket-9625','ticket-579'].map(sourceId=>{
- const m=reference.modules.find(m=>m.id===sourceId);return {sourceId,x:m.x,y:m.y,w:m.w,h:m.h}
+export const serviceRooms=['ticket-9625','ticket-579'].flatMap(sourceId=>{
+ const m=reference.modules.find(m=>m.id===sourceId);return m?[{sourceId,x:m.x,y:m.y,w:m.w,h:m.h}]:[]
 })
 export const hall={x0:0,x1:32,y0:-24,y1:10,z:1}
 const frames='new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))'

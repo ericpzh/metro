@@ -37,6 +37,8 @@ export default defineConfig(({ mode }) => ({
       allow: [
         searchForWorkspaceRoot(fileURLToPath(new URL('.', import.meta.url))),
         fileURLToPath(new URL('../unity/Assets/StationDesigner/Resources/SkyPanoramas/', import.meta.url)),
+        fileURLToPath(new URL('../unity/Assets/StationDesigner/Resources/TrainCityLiveries.json', import.meta.url)),
+        fileURLToPath(new URL('../unity/Assets/StationDesigner/Resources/TrainDetailSlots.json', import.meta.url)),
       ],
     },
   },

@@ -72,7 +72,7 @@ const engineSources = engine === 'unity'
   ? (unityExe && existsSync(unityExe) ? [{ file: unityExe.replaceAll('\\', '/'), sha256: createHash('sha256').update(readFileSync(unityExe)).digest('hex') }] : [])
   : fileHashes(resolve('game/dist'))
 const sources = [...engineSources, ...fileHashes(resolve('tools/demo-video')),
-  ...['tools/demo-video.mjs', 'video/demo-station.metro.json','video/demo-camera.json','web/src/artworks.js', 'web/src/i18n.js', 'game/src/data/demo-station.json', 'game/src/data/tanwei-station.json','game/src/data/tianhe-station.json','.agents/skills/metro-repo/references/performance.md'].map(file => ({ file, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') }))]
+  ...['tools/demo-video.mjs', 'video/demo-station.metro.json','video/demo-camera.json','video/city-showcase.metro.json','web/src/artworks.js', 'web/src/i18n.js', 'game/src/data/demo-station.json', 'game/src/data/tanwei-station.json','game/src/data/tianhe-station.json','.agents/skills/metro-repo/references/performance.md'].map(file => ({ file, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') }))]
 const sourceHash = createHash('sha256').update(JSON.stringify(sources)).digest('hex')
 const gitRevision = (await command('git', ['rev-parse', 'HEAD'], { capture: true })).stdout.trim()
 const gameBuild = engine === 'unity'
@@ -181,7 +181,7 @@ try {
       takes.push(take); console.log(`Reusing ${shot.id}`); continue
     }
     console.log(`Framing ${shot.id} (${shot.station}, ${shot.seconds}s)…`)
-    const reuseStation=(previousShot?.stage==='city'&&shot.stage==='city')
+    const reuseStation=false
     let bridgeStartX
     if (shot.stage==='bridge' && shot.montageIndex>1) {
       const predecessor = plan[plan.indexOf(shot)-1]

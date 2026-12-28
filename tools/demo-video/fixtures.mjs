@@ -3,8 +3,17 @@ import {readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {emptyStation} from '../../game/src/data/reference-station.ts'
 import {createModule} from '../../game/src/build/model.ts'
+import {parse} from '../../game/src/persistence/save.ts'
+import {lineColourFor} from '../../game/src/sim/cityStyles.ts'
 import {ui} from '../../web/src/i18n.js'
 import {structuralBase,colouredBase} from './interior.mjs'
+
+export const CITY_SHOWCASE_SAVE=resolve('video/city-showcase.metro.json')
+function loadCityShowcase(){
+ const loaded=parse(readFileSync(CITY_SHOWCASE_SAVE,'utf8'))
+ if(!loaded.ok)throw new Error(`Invalid city showcase save (${CITY_SHOWCASE_SAVE}): ${loaded.error}`)
+ return loaded.state
+}
 
 const zoo=JSON.parse(readFileSync(resolve('game/src/data/demo-station.json'),'utf8'))
 const tanwei=JSON.parse(readFileSync(resolve('game/src/data/tanwei-station.json'),'utf8'))
@@ -23,18 +32,10 @@ export function stageDocument(shot,name,brand){
  if(shot.stage==='colours')return structuralBase(name)
  if(shot.stage==='placement')return doc
  if(shot.stage==='city'){
-  doc.name=ui.zh.demos.zoo.name;doc.nameEn=ui.en.demos.zoo.name
-  doc.modules=[{id:'video-focus',type:'exit',x:0,y:0,z:0,rot:0,cfg:{name:'A口',covered:true,bays:2,inRate:0,open:false}},
-   {id:'video-guide',type:'guidepost',x:4,y:3,z:0,rot:0,cfg:{exitId:'video-focus'}}]
-  // The head-house is built around the runs under it: two down escalators,
-  // one per bay, descend through the opened wellway toward the mouth. Their
-  // lower landings are below the plaza, so only the top of each run reads
-  // through the glass — the entrance looks inhabited rather than an empty box.
-  for(const [i,column] of [0,1].entries())doc.modules.push({
-   id:`video-escalator-${i}`,type:'escalator',storeyHeight:5,x:column,y:-9,z:-5,rot:0,
-   from:{x:column,y:0,z:0},to:{x:column,y:-9,z:-5},cfg:{incline:30,dir:'down'}
-  })
-  doc.cityStyle=shot.city
+  const cityDoc=loadCityShowcase()
+  cityDoc.cityStyle=shot.city
+  cityDoc.lines=cityDoc.lines.map(line=>({...line,colour:lineColourFor(line.id,shot.city)}))
+  return cityDoc
  }else if(shot.stage==='bridge'){
   const power=['D','L'].includes(shot.stock)?'catenary':'third-rail'
   const line={...structuredClone(zoo.lines[0]),id:shot.lineNumber,name,stock:shot.stock,cars:shot.stock==='D'?8:6,power,colour:shot.colour,alightPerTrain:0,travelSign:1,headwayProfile:{peak:90,offpeak:90,late:90}}

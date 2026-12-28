@@ -127,11 +127,11 @@ def apply_tier_decimation(obj, tier):
     # The imported skin, lining and glass meet along split edges. COLLAPSE on
     # those surfaces independently opens cracks through the window and nose.
     # Keep the mating profiles and simplify the solid fittings instead.
-    if obj.name.startswith(("cab-shell", "cab-face-paint", "cab-livery-paint",
+    if obj.name.startswith(("metro-d-undertray", "cab-shell", "cab-face-paint", "cab-livery-paint",
                             "a-cab-apron-paint", "b-cab-accent-paint", "c-cab-cheek-",
                             "c-cab-skirt-paint", "metro-doorway-pockets-grooved",
                             "driver-cab-lining", "d-cab-shell", "d-cab-mask",
-                            "d-cab-livery", "d-cab-gold-trim", "metro-d-flank",
+                            "d-cab-livery", "d-cab-gold-trim", "metro-d-flank", "metro-d-quarter-seals",
                             "car-intercar-gangway", "d-intercar-gangway", "cabin-ceiling",
                             "car-side-skin", "car-end-bulkhead", "car-roof", "cabin-roof-lining",
                             "metro-door-guides", "metro-d-sidewall-finishes", "metro-driver-cab-console", "metro-crew-door")):

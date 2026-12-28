@@ -6,7 +6,8 @@ import { CITY_STYLE_IDS,GUANGZHOU_LINE_COLOURS } from '../../game/src/sim/citySt
 import { graphicHtml } from './design.mjs'
 import { ui } from '../../web/src/i18n.js'
 import { music } from './audio.mjs'
-import {stageDocument} from './fixtures.mjs'
+import {stageDocument,CITY_SHOWCASE_SAVE} from './fixtures.mjs'
+import {readFileSync} from 'node:fs'
 import {authoredState,authoredSteps,authoredFrameSteps,validateAuthoredReplay,isFrameModule,authoredCamera} from './authored-layout.mjs'
 import {serialize,parse} from '../../game/src/persistence/save.ts'
 import {decorCatalogue} from './catalogue.mjs'
@@ -43,7 +44,7 @@ test('both locales produce the same contiguous 71.8-second recording schedule', 
 
 test('montage angles carry forward at constant speed across every cut',()=>{
  const plan=timeline('zh')
- for(const [kind,total,step] of [['city',180,180/CITY_STYLE_IDS.length],['stock',50,10]]){
+ for(const [kind,total,step] of [['city',72,72/CITY_STYLE_IDS.length],['stock',50,10]]){
   const group=plan.filter(s=>s.kind===kind)
   assert.equal(group.at(-1).spin.to-group[0].spin.from,total)
   for(let i=0;i<group.length;i++){
@@ -100,9 +101,10 @@ test('city identity and the five train liveries use the requested station and ga
    assert.equal(doc.lines[0].colour,GUANGZHOU_LINE_COLOURS[shot.lineNumber]);assert.equal(doc.modules[0].cfg.line,shot.lineNumber)
   }
   if(shot.stage==='city'){
-   assert.equal(doc.name,'动物园');assert.equal(doc.nameEn,'Zoo')
-   assert.equal(doc.modules.filter(m=>m.type==='escalator').length,2)
-   assert.ok(doc.modules.filter(m=>m.type==='escalator').every(m=>m.from.z===0&&m.to.z===-5))
+   assert.equal(doc.cityStyle,shot.city)
+   assert.ok(doc.modules.length>0)
+   const loaded=parse(readFileSync(CITY_SHOWCASE_SAVE,'utf8'))
+   assert.ok(loaded.ok);assert.equal(loaded.droppedCells,0);assert.equal(loaded.droppedModules,0)
   }
  }
 })

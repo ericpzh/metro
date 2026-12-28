@@ -232,7 +232,7 @@ namespace Metro.Tests {
                 }
                 p.RidePath = null;
                 p.X = 20.5; p.Y = .5; p.Z = 1;
-                Assert.AreEqual(1.25f, Render(p).Position.y, 1e-4f);
+                Assert.AreEqual(1.45f, Render(p).Position.y, 1e-4f);
             }
         }
 

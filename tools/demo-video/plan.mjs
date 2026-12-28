@@ -27,7 +27,7 @@ export const shots = [
   // delivered cut ends as the panel closes, not on the empty editor behind it.
   { id: '09-demand', station: 'tianhe', seconds: 2.2, playbackRate: 4, kind: 'demand', section: 'simulation', copy: '06', view: 'demand', level: -5, orbit: 0 },
   { id:'montage-placement',station:'empty',stage:'placement',seconds:22.5,playbackRate:8,trimStart:1,kind:'placement',section:'building',copy:'04',view:'showcase',orbit:0 },
-  ...CITY_STYLE_IDS.map((city,i) => ({ id: `city-${city}`, station: 'empty', stage:'city',seconds: .4, kind: 'city', section: 'overview', copy: '01', city, view: 'entrance', spin:montageSweep(i,CITY_STYLE_IDS.length,180,-90) })),
+  ...CITY_STYLE_IDS.map((city,i) => ({ id: `city-${city}`, station: 'empty', stage:'city',seconds: .4, kind: 'city', section: 'overview', copy: '01', city, view: 'entrance', spin:montageSweep(i,CITY_STYLE_IDS.length,72,-36) })),
   ...['A', 'B', 'C', 'D', 'L'].map((stock,i) => ({ id: `stock-${stock}`, station: 'empty',stage:'bridge', seconds: .8, kind: 'stock', section: 'trains', copy: '11', stock,lineNumber:String(i+1),colour:GUANGZHOU_LINE_COLOURS[String(i+1)], view: 'bridge', spin:montageSweep(i,5,50,15) })),
   { id: '10-play', station: 'tanwei', seconds: 3.6, kind: 'cta', section: 'simulation', copy: 'footer', view: 'exterior', orbit: .22,zoomEnd:1.45 },
 ]

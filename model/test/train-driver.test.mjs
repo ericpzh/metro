@@ -15,7 +15,18 @@ for (const bank of ['plus', 'minus']) {
     add('driver-cab-seat', 6.85, 0);
     add('TrainDCabLeadDoor12', 4.75, -1.55);
     add('TrainDCabLeadDoor13', 4.75, 1.55);
+    const label = name => {
+      const warning = new THREE.Group();
+      warning.name = 'cabin-door-leaf-warnings_13';
+      root.getObjectByName(name).add(warning);
+      return warning;
+    };
+    add('TrainDCabLeadDoor10', 2.75, 1.55);
+    const crew = label('TrainDCabLeadDoor13');
+    const passenger = label('TrainDCabLeadDoor10');
     const cab = bindDriverCab(root, 3.1);
+    assert.equal(crew.visible, false);
+    assert.equal(passenger.visible, true);
     const side = bank === 'plus' ? 1 : -1;
     const leaf = cab.panels.find(p => p.side === side);
     const opposite = cab.panels.find(p => p !== leaf);
@@ -58,7 +69,7 @@ for (const bank of ['plus', 'minus']) {
     for (const phase of ['opening', 'boarding', 'closing-warn', 'closing']) {
       const open = pose(phase, .5);
       assert.ok(Math.abs(open.x - pivot.x - .06) < 1e-6);
-      assert.ok(Math.abs(open.z - pivot.z - side * .4) < 1e-6);
+      assert.ok(Math.abs(open.z - pivot.z - side * .365) < 1e-6);
       assert.ok(leaf.hinge.position.equals(pivot));
     }
     assert.ok(pose('depart-hold', .77).distanceTo(partial) < 1e-6);

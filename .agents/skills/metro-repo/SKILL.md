@@ -330,32 +330,45 @@ pitch (`doorCentres` / `DoorCentres`) separate from passenger service doorways
 (`passengerDoorCentres` in `game/src/sim/stock.ts`, `DoorCentres(..., passengerOnly: true)` in
 Unity `TrainConsist.cs` and `StationServiceDoors.cs`) across Web (`build/rail.ts` `railSummary`,
 `sim/station.ts`, `sim/track.ts` `psdEndTrim`, `sim/walkMode.ts` using `STOCK.D.passengerCabInset
-= 5.95`, `render/doorWarningLights.ts`, `render/trainAudioPoints.ts`, `render/blenderTrains.ts`
+= 5.95`, `render/doorWarningLights.ts` seating Type D exterior warning lamps flush on the curved
+roof shoulder at `z = 2.71 m` with `28°` tilt, `render/trainAudioPoints.ts`, `render/blenderTrains.ts`
 skipping `metro_crew_only` and binding `floor.hardwood`/`floor.softwood` directly to live
 `MaterialSet.finish` via `TrainSystem.ts`, `TrainCabinRefit.ts`/`DriverCab.ts`, `DTrainShell.ts`
 naming single leaves `d-crew-door`), Train Studio (`model/src/trains/viewer.js` `_attachExteriorDoorLamps`
-skipping unpaired single crew doors), Unity (`RuntimeAssemblies.cs`, `StationWalkPhysics.cs`
-`cabEnd = 5.95`, `TrainDoorRig.cs` zeroing travel/plug on `0.83 m` `d-door-motion` crew leaves,
-`TrainLiveryBinder.cs` binding `floor.hardwood`/`floor.softwood` to pooled
+skipping unpaired single crew doors and matching Type D's `z = 2.71 m` tilted shoulder mount, plus
+`model/vite.config.js` watching `TrainCityLiveries.json`), Unity (`RuntimeAssemblies.cs`,
+`StationWalkPhysics.cs` `cabEnd = 5.95`, `TrainDoorRig.cs` zeroing travel/plug on `0.83 m`
+`d-door-motion` crew leaves, `TrainLiveryBinder.cs` binding `floor.hardwood`/`floor.softwood` to pooled
 `StationCellRenderer.CurrentFinishes.For(...)` clones with `_VertexColorWeight = 0f`), and
 Blender (`tools/blender-trains/py/upgrade_train_models.py` moving Type D `d-driver-cab-partition`
 to `D_CAB_WALL = 4.10 m` with `floor.hardwood` box UVs, tagging single leaves `metro_crew_only = True`
 and decoupling them from `OpenPlus`/`OpenMinus` in `export_part.py`, building flat vertical
 `metro-d-sidewall-finishes` at `|Y| = 1.524 m` flush with `metro-door-portal` + rounded window
 reveals/watertight black rubber gaskets + `cabinBrushedMetal` separation bar + `dLowerWallGrey`
-dado + `metro-d-sidewall-vents` + plumb spandrel TVs, widening lower tumblehome via `widen_base`,
-authoring `metro-door-guides` [protected in `export_part.py` alongside `metro-d-sidewall-finishes`],
-`metro-door-portal`, `metro-operator-fascia`, high-segment `32–48` circular flanges/mounts with
-`<= 0.025 m` `seat-end-handrail` lower bosses clearing `60 mm` `seat-end-panel`, smooth
-`form_d_seat` (with `0.50` decimation floor in `export_part.py` and diagonal-cap guard in
-`check-walkthrough.mjs`), `form_d_armrest` returning both ends into `d-seat-pair-base`,
-subdivided `d-seatback-grab-handle`, slotted top-hinge crew-door carriage drive
-(`crewHinges.ts` / `driverMotion.ts` `crewHingeInset` / `TrainConsistViews.cs` / `model/src/trains/driver.js`),
-and per-city train livery binding (`trainCityLivery.ts` / `TrainCityLiveries.json` / `TrainLiveryBinder.cs`)). Verify with
-`node tools/blender-trains/check-walkthrough.mjs` (`232` animated passenger leaves across 15 car
-bodies), `game/test/stock.test.mjs`, `game/test/trains.test.mjs`, `game/test/train-interior.test.mjs`,
-`game/test/train-city-livery.test.mjs`, `game/test/train-lod.test.mjs`, `game/test/draw-batching.test.mjs`, `game/test/module-build.test.mjs`,
-`model/test/train-driver.test.mjs`, and Unity `StationTrainAndRailParityTests` / `TrainConsistViewTests` / `StationPassengerAndBatchParityTests`.
+dado + `metro-d-sidewall-vents` + plumb spandrel TVs, lowering the Type D nose face/windscreen/cab
+platform via `drop_d_nose` (`metro_d_nose_drop_v2`) onto a slim hull-conforming `metro-d-undertray`
+chin spoiler to `9.82 m` and sealing both the quarter-window gasket and headlight/taillight housing
+into `d-cab-livery`/`d-cab-shell` via dedicated molded rubber return skirts (`metro-d-quarter-seals`,
+protected in `export_part.py` and kept separate from `metro-d-flank` so `fit_d_inserts` never moves it),
+widening lower tumblehome via `widen_base`, authoring `metro-door-guides` [protected in `export_part.py`
+alongside `metro-d-sidewall-finishes`], curved-back `metro-door-portal` lower column & dark toe plinth
+flush into the doorway pocket jamb inside `plinth_cap`, `metro-operator-fascia`, full-aperture 28-station
+`form_windscreens` glass tucked into the curved handrail with rail-hugging clamp collars, high-segment
+`24–48` circular interior & underbody hardware including 48-segment domed `underframe-air-reservoir` +
+contoured circular `underframe-tank-strap*`, `smooth_underframe_circles`, `high`-tier
+`metro-underframe-piping`/`metro-coupler-details`/bogie caliper actuators, `<= 0.025 m`
+`seat-end-handrail` lower bosses clearing `60 mm` `seat-end-panel`, smooth `form_d_seat` [with `0.50`
+decimation floor in `export_part.py` and diagonal-cap guard in `check-walkthrough.mjs`], `form_d_armrest`
+returning both ends into `d-seat-pair-base`, subdivided `d-seatback-grab-handle`, slotted top-hinge
+crew-door carriage drive [`crewHinges.ts` / `driverMotion.ts` `crewHingeInset` / `TrainConsistViews.cs` /
+`model/src/trains/driver.js`], and per-city train livery binding [`trainCityLivery.ts` /
+`TrainCityLiveries.json` with empty `"bands": []` on Type D / `TrainLiveryBinder.cs` /
+`TrainDetailSlots.json`]). Verify with `node tools/blender-trains/check-walkthrough.mjs` (`232` animated
+passenger leaves across 15 car bodies), `game/test/stock.test.mjs`, `game/test/trains.test.mjs`,
+`game/test/train-interior.test.mjs`, `game/test/train-city-livery.test.mjs`, `game/test/train-lod.test.mjs`,
+`game/test/draw-batching.test.mjs`, `game/test/module-build.test.mjs`, `model/test/train-driver.test.mjs`,
+`model/test/train-lighting.test.mjs`, and Unity `StationTrainAndRailParityTests` /
+`TrainConsistViewTests` / `StationPassengerAndBatchParityTests`.
 
 For track gravel (`floor.gravel`, `碎石` / `Gravel`) in the `stone` palette group, keep Web
 (`sim/finishes.ts`, `render/materials.ts` `drawBallastTexture` shared with `PieceBuilder.ts`,

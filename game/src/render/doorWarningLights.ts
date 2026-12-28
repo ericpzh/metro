@@ -185,21 +185,28 @@ export function attachTrainExteriorDoorLamps(
   ownedMats.push(extPlus, extMinus)
 
   const s = STOCK[stock]
-  const lampZ = DOOR_HEAD_Z + 0.052
-  const halfW = stock === 'D' ? dHalfWidth(lampZ) : carShellAt(s.width, lampZ, detail).y
+  const express = stock === 'D'
+  // On Type D, clear the upper plug-door track and seat flush onto the curved roof shoulder.
+  const lampZ = express ? 2.71 : DOOR_HEAD_Z + 0.052
+  const halfW = express ? dHalfWidth(lampZ) : carShellAt(s.width, lampZ, detail).y
+  const tilt = express ? 0.49 : 0
   const centres = passengerDoorCentres({ stock, cars })
   const isLow = detail === 'low'
-  const segW = detail === 'high' ? 12 : 8
-  const segH = detail === 'high' ? 8 : 6
+  const segW = detail === 'high' ? 16 : 10
+  const segH = detail === 'high' ? 10 : 6
 
   for (const cx of centres) {
     for (const side of [1, -1] as const) {
       const mat = side > 0 ? extPlus : extMinus
+      const nY = side * Math.cos(tilt)
+      const nZ = Math.sin(tilt)
+      const baseY = side * (halfW + (express ? -0.002 : 0.008))
       if (!isLow) {
         const bezel = new THREE.Mesh(new THREE.SphereGeometry(1, segW, segH), mats.darkSteel)
         bezel.name = 'train-door-warn-bezel'
         bezel.scale.set(0.082, 0.014, 0.026)
-        bezel.position.set(cx, side * (halfW + 0.008), lampZ)
+        bezel.position.set(cx, baseY, lampZ)
+        if (tilt) bezel.rotation.x = -side * tilt
         root.add(bezel)
       }
       const lensGeo = isLow
@@ -208,7 +215,9 @@ export function attachTrainExteriorDoorLamps(
       const lens = new THREE.Mesh(lensGeo, mat)
       lens.name = 'train-door-warn-lens'
       if (!isLow) lens.scale.set(0.064, 0.016, 0.018)
-      lens.position.set(cx, side * (halfW + (isLow ? 0.012 : 0.014)), lampZ)
+      const lift = isLow ? 0.008 : 0.006
+      lens.position.set(cx, baseY + nY * lift, lampZ + nZ * lift)
+      if (tilt) lens.rotation.x = -side * tilt
       root.add(lens)
     }
   }

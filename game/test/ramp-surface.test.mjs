@@ -122,7 +122,7 @@ test('actual stair soffits and escalator trusses meet the calculated terrain pla
       const upper = mod.from.z > mod.to.z ? mod.from : mod.to
       const exit = createModule('exit-covered-1', upper.x, upper.y, upper.z, 'exit', 0)
       const modules = raisedExit ? [mod, exit] : [mod]
-      if (raisedExit) assert.equal(exitLandingHeight(modules, upper), 0.25)
+      if (raisedExit) assert.equal(exitLandingHeight(modules, upper), 0.45)
       const ctx = { mats, finish: () => mats.concrete, data: { name: 'contact', seed: 1, cells: [], modules, lines: [] }, preview: false }
       const group = type === 'escalator' ? new EscalatorModel(ctx).build(mod) : new StairModel(ctx).build(mod)
       group.updateMatrixWorld(true)

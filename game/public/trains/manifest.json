@@ -1,532 +1,10 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T12:26:04.814Z",
+  "updatedAt": "2026-12-28T07:21:33.520Z",
   "blenderVersion": "5.3.1",
   "draco": true,
   "zUp": true,
   "parts": {
-    "train-a-cab-lead": {
-      "id": "TrainACabLead",
-      "slug": "train-a-cab-lead",
-      "file": "train-a-cab-lead.glb",
-      "kind": "cab",
-      "stock": "A",
-      "lamp": "head",
-      "roofWellX": -8.875,
-      "tiers": {
-        "high": {
-          "bytes": 1963540,
-          "meshes": 62,
-          "triangles": 460030,
-          "doors": 20
-        },
-        "balanced": {
-          "bytes": 1565352,
-          "meshes": 56,
-          "triangles": 262490,
-          "doors": 20
-        },
-        "low": {
-          "bytes": 1174652,
-          "meshes": 56,
-          "triangles": 131334,
-          "doors": 20
-        }
-      }
-    },
-    "train-a-cab-trail": {
-      "id": "TrainACabTrail",
-      "slug": "train-a-cab-trail",
-      "file": "train-a-cab-trail.glb",
-      "kind": "cab",
-      "stock": "A",
-      "lamp": "tail",
-      "roofWellX": 8.875,
-      "tiers": {
-        "high": {
-          "bytes": 1943564,
-          "meshes": 60,
-          "triangles": 460032,
-          "doors": 20
-        },
-        "balanced": {
-          "bytes": 1545532,
-          "meshes": 54,
-          "triangles": 262510,
-          "doors": 20
-        },
-        "low": {
-          "bytes": 1155392,
-          "meshes": 54,
-          "triangles": 131347,
-          "doors": 20
-        }
-      }
-    },
-    "train-a-mid": {
-      "id": "TrainAMid",
-      "slug": "train-a-mid",
-      "file": "train-a-mid.glb",
-      "kind": "mid",
-      "stock": "A",
-      "lamp": null,
-      "roofWellX": -8.875,
-      "tiers": {
-        "high": {
-          "bytes": 1380540,
-          "meshes": 42,
-          "triangles": 389326,
-          "doors": 20
-        },
-        "balanced": {
-          "bytes": 1181184,
-          "meshes": 41,
-          "triangles": 216076,
-          "doors": 20
-        },
-        "low": {
-          "bytes": 815060,
-          "meshes": 41,
-          "triangles": 88993,
-          "doors": 20
-        }
-      }
-    },
-    "train-a-roof-plain": {
-      "id": "TrainARoofPlain",
-      "slug": "train-a-roof-plain",
-      "file": "train-a-roof-plain.glb",
-      "kind": "roof-plain",
-      "stock": "A",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 2604,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 2604,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 2604,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        }
-      }
-    },
-    "train-a-roof-well": {
-      "id": "TrainARoofWell",
-      "slug": "train-a-roof-well",
-      "file": "train-a-roof-well.glb",
-      "kind": "roof-well",
-      "stock": "A",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 2760,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 2760,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 2760,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        }
-      }
-    },
-    "train-a-gangway": {
-      "id": "TrainAGangway",
-      "slug": "train-a-gangway",
-      "file": "train-a-gangway.glb",
-      "kind": "gangway",
-      "stock": "A",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 27912,
-          "meshes": 6,
-          "triangles": 7788,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 27912,
-          "meshes": 6,
-          "triangles": 7788,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 24220,
-          "meshes": 6,
-          "triangles": 7428,
-          "doors": 0
-        }
-      }
-    },
-    "train-b-cab-lead": {
-      "id": "TrainBCabLead",
-      "slug": "train-b-cab-lead",
-      "file": "train-b-cab-lead.glb",
-      "kind": "cab",
-      "stock": "B",
-      "lamp": "head",
-      "roofWellX": -7.625,
-      "tiers": {
-        "high": {
-          "bytes": 1776876,
-          "meshes": 59,
-          "triangles": 405393,
-          "doors": 16
-        },
-        "balanced": {
-          "bytes": 1414052,
-          "meshes": 53,
-          "triangles": 231226,
-          "doors": 16
-        },
-        "low": {
-          "bytes": 1069536,
-          "meshes": 53,
-          "triangles": 116323,
-          "doors": 16
-        }
-      }
-    },
-    "train-b-cab-trail": {
-      "id": "TrainBCabTrail",
-      "slug": "train-b-cab-trail",
-      "file": "train-b-cab-trail.glb",
-      "kind": "cab",
-      "stock": "B",
-      "lamp": "tail",
-      "roofWellX": 7.625,
-      "tiers": {
-        "high": {
-          "bytes": 1757212,
-          "meshes": 57,
-          "triangles": 405395,
-          "doors": 16
-        },
-        "balanced": {
-          "bytes": 1394644,
-          "meshes": 51,
-          "triangles": 231228,
-          "doors": 16
-        },
-        "low": {
-          "bytes": 1050092,
-          "meshes": 51,
-          "triangles": 116324,
-          "doors": 16
-        }
-      }
-    },
-    "train-b-mid": {
-      "id": "TrainBMid",
-      "slug": "train-b-mid",
-      "file": "train-b-mid.glb",
-      "kind": "mid",
-      "stock": "B",
-      "lamp": null,
-      "roofWellX": -7.625,
-      "tiers": {
-        "high": {
-          "bytes": 1229420,
-          "meshes": 38,
-          "triangles": 334922,
-          "doors": 16
-        },
-        "balanced": {
-          "bytes": 1055648,
-          "meshes": 37,
-          "triangles": 185804,
-          "doors": 16
-        },
-        "low": {
-          "bytes": 732188,
-          "meshes": 37,
-          "triangles": 75956,
-          "doors": 16
-        }
-      }
-    },
-    "train-b-roof-plain": {
-      "id": "TrainBRoofPlain",
-      "slug": "train-b-roof-plain",
-      "file": "train-b-roof-plain.glb",
-      "kind": "roof-plain",
-      "stock": "B",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 2616,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 2616,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 2616,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        }
-      }
-    },
-    "train-b-roof-well": {
-      "id": "TrainBRoofWell",
-      "slug": "train-b-roof-well",
-      "file": "train-b-roof-well.glb",
-      "kind": "roof-well",
-      "stock": "B",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 2784,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 2784,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 2784,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        }
-      }
-    },
-    "train-b-gangway": {
-      "id": "TrainBGangway",
-      "slug": "train-b-gangway",
-      "file": "train-b-gangway.glb",
-      "kind": "gangway",
-      "stock": "B",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 27888,
-          "meshes": 6,
-          "triangles": 7788,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 27888,
-          "meshes": 6,
-          "triangles": 7788,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 24200,
-          "meshes": 6,
-          "triangles": 7428,
-          "doors": 0
-        }
-      }
-    },
-    "train-c-cab-lead": {
-      "id": "TrainCCabLead",
-      "slug": "train-c-cab-lead",
-      "file": "train-c-cab-lead.glb",
-      "kind": "cab",
-      "stock": "C",
-      "lamp": "head",
-      "roofWellX": -7.375,
-      "tiers": {
-        "high": {
-          "bytes": 1863148,
-          "meshes": 58,
-          "triangles": 412059,
-          "doors": 16
-        },
-        "balanced": {
-          "bytes": 1499988,
-          "meshes": 52,
-          "triangles": 239529,
-          "doors": 16
-        },
-        "low": {
-          "bytes": 1130320,
-          "meshes": 52,
-          "triangles": 123412,
-          "doors": 16
-        }
-      }
-    },
-    "train-c-cab-trail": {
-      "id": "TrainCCabTrail",
-      "slug": "train-c-cab-trail",
-      "file": "train-c-cab-trail.glb",
-      "kind": "cab",
-      "stock": "C",
-      "lamp": "tail",
-      "roofWellX": 7.375,
-      "tiers": {
-        "high": {
-          "bytes": 1816080,
-          "meshes": 55,
-          "triangles": 399625,
-          "doors": 16
-        },
-        "balanced": {
-          "bytes": 1451252,
-          "meshes": 49,
-          "triangles": 226666,
-          "doors": 16
-        },
-        "low": {
-          "bytes": 1081420,
-          "meshes": 49,
-          "triangles": 110332,
-          "doors": 16
-        }
-      }
-    },
-    "train-c-mid": {
-      "id": "TrainCMid",
-      "slug": "train-c-mid",
-      "file": "train-c-mid.glb",
-      "kind": "mid",
-      "stock": "C",
-      "lamp": null,
-      "roofWellX": -7.375,
-      "tiers": {
-        "high": {
-          "bytes": 1246384,
-          "meshes": 38,
-          "triangles": 335430,
-          "doors": 16
-        },
-        "balanced": {
-          "bytes": 1075452,
-          "meshes": 37,
-          "triangles": 187544,
-          "doors": 16
-        },
-        "low": {
-          "bytes": 750916,
-          "meshes": 37,
-          "triangles": 77587,
-          "doors": 16
-        }
-      }
-    },
-    "train-c-roof-plain": {
-      "id": "TrainCRoofPlain",
-      "slug": "train-c-roof-plain",
-      "file": "train-c-roof-plain.glb",
-      "kind": "roof-plain",
-      "stock": "C",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 2648,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 2648,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 2648,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        }
-      }
-    },
-    "train-c-roof-well": {
-      "id": "TrainCRoofWell",
-      "slug": "train-c-roof-well",
-      "file": "train-c-roof-well.glb",
-      "kind": "roof-well",
-      "stock": "C",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 2812,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 2812,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 2812,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        }
-      }
-    },
-    "train-c-gangway": {
-      "id": "TrainCGangway",
-      "slug": "train-c-gangway",
-      "file": "train-c-gangway.glb",
-      "kind": "gangway",
-      "stock": "C",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 27948,
-          "meshes": 6,
-          "triangles": 7788,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 27948,
-          "meshes": 6,
-          "triangles": 7788,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 24260,
-          "meshes": 6,
-          "triangles": 7428,
-          "doors": 0
-        }
-      }
-    },
     "train-d-cab-lead": {
       "id": "TrainDCabLead",
       "slug": "train-d-cab-lead",
@@ -537,21 +15,21 @@
       "roofWellX": -7.925,
       "tiers": {
         "high": {
-          "bytes": 2318572,
-          "meshes": 57,
-          "triangles": 431780,
+          "bytes": 1925232,
+          "meshes": 63,
+          "triangles": 474837,
           "doors": 14
         },
         "balanced": {
-          "bytes": 1817872,
-          "meshes": 51,
-          "triangles": 267690,
+          "bytes": 1411680,
+          "meshes": 57,
+          "triangles": 269562,
           "doors": 14
         },
         "low": {
-          "bytes": 1456792,
-          "meshes": 51,
-          "triangles": 160259,
+          "bytes": 1098716,
+          "meshes": 56,
+          "triangles": 155863,
           "doors": 14
         }
       }
@@ -566,21 +44,21 @@
       "roofWellX": 7.925,
       "tiers": {
         "high": {
-          "bytes": 2403772,
-          "meshes": 56,
-          "triangles": 450196,
+          "bytes": 1977704,
+          "meshes": 62,
+          "triangles": 491357,
           "doors": 14
         },
         "balanced": {
-          "bytes": 1848612,
-          "meshes": 50,
-          "triangles": 276952,
+          "bytes": 1432948,
+          "meshes": 56,
+          "triangles": 277872,
           "doors": 14
         },
         "low": {
-          "bytes": 1458976,
-          "meshes": 50,
-          "triangles": 162108,
+          "bytes": 1103860,
+          "meshes": 55,
+          "triangles": 160227,
           "doors": 14
         }
       }
@@ -595,21 +73,21 @@
       "roofWellX": -7.925,
       "tiers": {
         "high": {
-          "bytes": 1719488,
-          "meshes": 41,
-          "triangles": 416790,
+          "bytes": 1621640,
+          "meshes": 43,
+          "triangles": 476744,
           "doors": 16
         },
         "balanced": {
-          "bytes": 1205140,
-          "meshes": 40,
-          "triangles": 226048,
+          "bytes": 1173700,
+          "meshes": 43,
+          "triangles": 249379,
           "doors": 16
         },
         "low": {
-          "bytes": 750148,
-          "meshes": 40,
-          "triangles": 85925,
+          "bytes": 803392,
+          "meshes": 42,
+          "triangles": 113023,
           "doors": 16
         }
       }
@@ -701,180 +179,6 @@
         }
       }
     },
-    "train-l-cab-lead": {
-      "id": "TrainLCabLead",
-      "slug": "train-l-cab-lead",
-      "file": "train-l-cab-lead.glb",
-      "kind": "cab",
-      "stock": "L",
-      "lamp": "head",
-      "roofWellX": -6.275,
-      "tiers": {
-        "high": {
-          "bytes": 1607996,
-          "meshes": 52,
-          "triangles": 343007,
-          "doors": 12
-        },
-        "balanced": {
-          "bytes": 1282360,
-          "meshes": 46,
-          "triangles": 197352,
-          "doors": 12
-        },
-        "low": {
-          "bytes": 981356,
-          "meshes": 46,
-          "triangles": 100528,
-          "doors": 12
-        }
-      }
-    },
-    "train-l-cab-trail": {
-      "id": "TrainLCabTrail",
-      "slug": "train-l-cab-trail",
-      "file": "train-l-cab-trail.glb",
-      "kind": "cab",
-      "stock": "L",
-      "lamp": "tail",
-      "roofWellX": 6.275,
-      "tiers": {
-        "high": {
-          "bytes": 1588844,
-          "meshes": 50,
-          "triangles": 343009,
-          "doors": 12
-        },
-        "balanced": {
-          "bytes": 1263008,
-          "meshes": 44,
-          "triangles": 197354,
-          "doors": 12
-        },
-        "low": {
-          "bytes": 961800,
-          "meshes": 44,
-          "triangles": 100531,
-          "doors": 12
-        }
-      }
-    },
-    "train-l-mid": {
-      "id": "TrainLMid",
-      "slug": "train-l-mid",
-      "file": "train-l-mid.glb",
-      "kind": "mid",
-      "stock": "L",
-      "lamp": null,
-      "roofWellX": -6.275,
-      "tiers": {
-        "high": {
-          "bytes": 1086352,
-          "meshes": 34,
-          "triangles": 277314,
-          "doors": 12
-        },
-        "balanced": {
-          "bytes": 942420,
-          "meshes": 33,
-          "triangles": 155287,
-          "doors": 12
-        },
-        "low": {
-          "bytes": 661228,
-          "meshes": 33,
-          "triangles": 62806,
-          "doors": 12
-        }
-      }
-    },
-    "train-l-roof-plain": {
-      "id": "TrainLRoofPlain",
-      "slug": "train-l-roof-plain",
-      "file": "train-l-roof-plain.glb",
-      "kind": "roof-plain",
-      "stock": "L",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 2616,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 2616,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 2616,
-          "meshes": 1,
-          "triangles": 86,
-          "doors": 0
-        }
-      }
-    },
-    "train-l-roof-well": {
-      "id": "TrainLRoofWell",
-      "slug": "train-l-roof-well",
-      "file": "train-l-roof-well.glb",
-      "kind": "roof-well",
-      "stock": "L",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 2784,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 2784,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 2784,
-          "meshes": 1,
-          "triangles": 98,
-          "doors": 0
-        }
-      }
-    },
-    "train-l-gangway": {
-      "id": "TrainLGangway",
-      "slug": "train-l-gangway",
-      "file": "train-l-gangway.glb",
-      "kind": "gangway",
-      "stock": "L",
-      "lamp": null,
-      "roofWellX": null,
-      "tiers": {
-        "high": {
-          "bytes": 27888,
-          "meshes": 6,
-          "triangles": 7788,
-          "doors": 0
-        },
-        "balanced": {
-          "bytes": 27888,
-          "meshes": 6,
-          "triangles": 7788,
-          "doors": 0
-        },
-        "low": {
-          "bytes": 24200,
-          "meshes": 6,
-          "triangles": 7428,
-          "doors": 0
-        }
-      }
-    },
     "pantograph": {
       "id": "TrainPantograph",
       "slug": "pantograph",
@@ -906,8 +210,8 @@
     }
   },
   "totalsBytes": {
-    "high": 25935464,
-    "balanced": 20772284,
-    "low": 15418748
+    "high": 5624992,
+    "balanced": 4114836,
+    "low": 3076336
   }
 }

@@ -954,7 +954,7 @@ export class TrainSystem extends SceneSystem {
     if (!owned) return
     for (const m of owned) {
       const map = (m as THREE.MeshStandardMaterial).map
-      if (map) map.dispose()
+      if (map && !m.userData.sharedMap) map.dispose()
       m.dispose()
     }
     group.userData.ownedMats = []

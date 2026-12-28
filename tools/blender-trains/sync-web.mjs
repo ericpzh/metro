@@ -10,7 +10,7 @@
  *   node tools/blender-trains/sync-web.mjs [--stock A] [--tiers high,balanced,low] [--jobs 4]
  */
 
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   PY_DIR,
@@ -124,7 +124,18 @@ async function main() {
     };
   }
 
-  writeFileSync(join(WEB_TRAINS_ROOT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  const manifestPath = join(WEB_TRAINS_ROOT, 'manifest.json');
+  const tmpManifest = `${manifestPath}.${process.pid}.tmp`;
+  writeFileSync(tmpManifest, JSON.stringify(manifest, null, 2) + '\n');
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      renameSync(tmpManifest, manifestPath);
+      break;
+    } catch (err) {
+      if (attempt === 7) throw err;
+      await new Promise(r => setTimeout(r, 120 * (attempt + 1)));
+    }
+  }
   console.log('\nTotals:');
   for (const t of ['high', 'balanced', 'low']) {
     console.log(`  ${t.padEnd(9)}: ${(manifest.totalsBytes[t] / 1048576).toFixed(2)} MiB`);
