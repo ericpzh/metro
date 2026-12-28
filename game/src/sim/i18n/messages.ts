@@ -255,9 +255,9 @@ export const messages = {
   start_view_demo_station: { zh: '示例车站', en: 'View Demo Station' },
   start_settings: { zh: '设置', en: 'Settings' },
   start_credits: { zh: '制作名单', en: 'Credits' },
-  start_credits_subtitle: { zh: '项目作者、制作协力与背景音乐署名', en: 'Creator, production assistance, and music behind Station Designer.' },
+  start_credits_subtitle: { zh: '作者、协助制作与背景音乐', en: 'Creator, production help and music credits.' },
   start_credits_creator: { zh: '作者', en: 'Creator' },
-  start_credits_ai_models: { zh: '制作协力', en: 'Production Assistance' },
+  start_credits_ai_models: { zh: '协助制作', en: 'Production Help' },
   start_credits_music: { zh: '背景音乐', en: 'Music' },
   start_settings_confirm: { zh: '确定', en: 'Confirm' },
   start_settings_back: { zh: '返回', en: 'Back' },
@@ -806,8 +806,8 @@ export const messages = {
   "platform_side_left": { "zh": "左侧", "en": "Left" },
   "platform_side_right": { "zh": "右侧", "en": "Right" },
   "platform_flow_both": { "zh": "两侧上下", "en": "Both sides" },
-  "platform_flow_left_board": { "zh": "左上右下", "en": "Board L · Alight R" },
-  "platform_flow_left_alight": { "zh": "左下右上", "en": "Alight L · Board R" },
+  "platform_flow_left_board": { "zh": "左上车 · 右下车", "en": "Board left · Alight right" },
+  "platform_flow_left_alight": { "zh": "左下车 · 右上车", "en": "Alight left · Board right" },
   "third_rail": {
     "zh": "第三轨",
     "en": "Third rail"
@@ -4337,6 +4337,6 @@ export const messages = {
   },
   "walk_riding_train": {
     "zh": "列车车厢内",
-    "en": "Aboard train"
+    "en": "Inside the train"
   }
 } as const
