@@ -144,13 +144,16 @@ export function buildStaticTrainCatalog(r2Versions = loadR2Versions()) {
     const lowPath = resolve(UNITY_TIERS_EXPORT_DIR, 'low', p.file);
     const stagedBalancedPath = resolve(STAGING_ROOT, 'balanced', p.file);
     const stagedLowPath = resolve(STAGING_ROOT, 'low', p.file);
-    const hasUnityBalanced = existsSync(balancedPath) || existsSync(stagedBalancedPath);
-    const hasUnityLow = existsSync(lowPath) || existsSync(stagedLowPath);
     const tierVersions = {};
     for (const tier of ['balanced', 'low']) {
       const v = r2Versions[`train-unity-tiers/${tier}/${p.file}`];
       if (v) tierVersions[tier] = v;
     }
+    // Cloudflare Workers Builds runs on a fresh checkout where gitignored
+    // unity/Build/model-tiers and .preview/blender-trains do not exist; derive
+    // hosted tier availability from tracked model/worker/r2-versions.json too.
+    const hasUnityBalanced = Boolean(tierVersions.balanced) || existsSync(balancedPath) || existsSync(stagedBalancedPath);
+    const hasUnityLow = Boolean(tierVersions.low) || existsSync(lowPath) || existsSync(stagedLowPath);
     return {
       slug: p.slug,
       id: p.id,

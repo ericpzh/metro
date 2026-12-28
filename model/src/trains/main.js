@@ -479,8 +479,8 @@ function hasStagedGlb(file, tier) {
 function hasUnityTierGlb(file, tier) {
   const part = (state.catalog?.parts || []).find(p => p.file === file);
   if (!part) return false;
-  if (tier === 'balanced') return Boolean(part.hasUnityBalanced);
-  if (tier === 'low') return Boolean(part.hasUnityLow);
+  if (tier === 'balanced') return Boolean(part.hasUnityBalanced || part.tierVersions?.balanced);
+  if (tier === 'low') return Boolean(part.hasUnityLow || part.tierVersions?.low);
   return Boolean(part.hasUnityGlb);
 }
 
