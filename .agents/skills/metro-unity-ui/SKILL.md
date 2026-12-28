@@ -202,7 +202,10 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   `View Demo Station`, expanded pure-DOM `app/StartScreenSettings.tsx` with Confirm & Back — keep
   its unmount-only revert callback ref-guarded so parent re-renders on live language/theme preview
   never trigger `revertToSnapshot()`, mount `gameMusic` on `WebStartScreen`, and verify both Web and
-  Unity shells with `npm run check:start-settings` / `tools/check-start-settings.mjs`), styled
+  Unity shells with `npm run check:start-settings` / `tools/check-start-settings.mjs` — plus
+  `Credits` / `制作名单` via `app/StartScreenCredits.tsx`, re-exported from
+  `unity-ui/StartScreenCredits.tsx`, with static `.webp` imports from `game/src/assets/credits/`
+  because `publicDir: false`), styled
   across all three themes (`blueprint`, `site`, `studio`) via shared `app/start-screen.css` (re-exported
   alongside `app/startScreenState.ts` and `app/CloseConfirmDialog.tsx` for Web parity). In-game, `TopBar.tsx` exposes a back-to-main
   button and `Esc` runs a non-leaking fallback chain (`edit.cancel` → `cancelPick` → `select` tool

@@ -231,8 +231,14 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     route/demo metadata lightweight, and `readWebAutosaveSummary` checks
     `metro-game.autosave.v1` (`SaveFileV1`: `format: 'metro-save'`, `formatVersion <= 1`,
     `static.cells`, top-level `name`/`nameEn`) without importing `persistence/save.ts`). Shares
-    `startScreenState.ts`, `StartScreenSettings.tsx`, `CloseConfirmDialog.tsx`, and
-    `start-screen.css` with Unity (`game/test/start-screen.test.mjs`). In-game,
+    `startScreenState.ts`, `StartScreenSettings.tsx`, `StartScreenCredits.tsx`,
+    `CloseConfirmDialog.tsx`, and `start-screen.css` with Unity (`game/test/start-screen.test.mjs`).
+    `StartScreenCredits.tsx` stays lightweight (zero Three.js/`store.ts`/station JSON imports)
+    and adds the `制作名单` / `Credits` menu action (`start_credits`), listing creator `Erikaze`,
+    `制作协力` / `Production Assistance` (`Claude`, `DeepSeek` [including `V4.1 Flash`, `1017`, `1214`],
+    `Gemini`, `GPT` sorted alphabetically with matching 256×256 MIT WebP portraits statically imported
+    from `game/src/assets/credits/` alongside `ATTRIBUTION.txt` — no `xx娘` / `-chan` labels
+    or `角色立绘` row in UI), and `MUSIC_TRACKS`. In-game,
     `TopBar.tsx` exposes a back-to-main button (`onReturnToStartScreen`) and `Escape`
     runs the non-leaking chain (`cancelActiveDrag` → `moveDraft` → `pickDraft` →
     `select` tool → clear selection → save-first `CloseConfirmDialog` back to

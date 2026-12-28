@@ -79,6 +79,7 @@ test('Web start screen stays lightweight and never statically imports Three.js, 
     'main.tsx',
     'app/WebStartScreen.tsx',
     'app/StartScreenSettings.tsx',
+    'app/StartScreenCredits.tsx',
     'app/startScreenState.ts',
     'app/demoRoute.ts',
     'app/windows/topbar/exampleStationMeta.ts',
@@ -101,6 +102,7 @@ test('Web start screen stays lightweight and never statically imports Three.js, 
 test('Web start screen, TopBar, AppShell, and boot wire full menu actions and return-to-menu flow', () => {
   const startSrc = readSrc('app/WebStartScreen.tsx')
   const settingsSrc = readSrc('app/StartScreenSettings.tsx')
+  const creditsSrc = readSrc('app/StartScreenCredits.tsx')
   const mainSrc = readSrc('main.tsx')
   const bootSrc = readSrc('app/boot.tsx')
   const topBarSrc = readSrc('app/windows/topbar/TopBar.tsx')
@@ -112,8 +114,42 @@ test('Web start screen, TopBar, AppShell, and boot wire full menu actions and re
   assert.match(startSrc, /data-start-action="load-station"/)
   assert.match(startSrc, /data-start-action="view-demo"/)
   assert.match(startSrc, /data-start-action="settings"/)
+  assert.match(startSrc, /data-start-action="credits"/)
+  assert.match(startSrc, /<StartScreenCredits\b/)
   assert.match(startSrc, /webStartBackdrop/)
   assert.doesNotMatch(startSrc, /<canvas\b/, 'Web start menu does not mount a 3D canvas')
+
+  assert.match(creditsSrc, /data-start-view="credits"/)
+  assert.match(creditsSrc, /data-start-action="credits-back"/)
+  assert.match(creditsSrc, /deepseek-chan\.webp/)
+  assert.match(creditsSrc, /gpt-chan\.webp/)
+  assert.match(creditsSrc, /claude-chan\.webp/)
+  assert.match(creditsSrc, /gemini-chan\.webp/)
+  assert.doesNotMatch(creditsSrc, /娘/)
+  assert.doesNotMatch(creditsSrc, /-chan(?!\.webp)\b/)
+  assert.doesNotMatch(creditsSrc, /start_credits_art/)
+  for (const name of [
+    'Erikaze',
+    'DeepSeek V4',
+    'DeepSeek V4.1 Flash',
+    'DeepSeek V4.1 Flash 1017',
+    'DeepSeek V4.1 Flash 1214',
+    'Sol 6',
+    'Sol 6.1',
+    'Sol 6.2',
+    'Luna 6',
+    'Terra 6',
+    'Astra 6.3',
+    'Opus 5.5',
+    'Sonnet 5.5',
+    'Hydrogen',
+    'Carbon',
+    'Argon',
+    'Helium',
+    'Neon',
+  ]) {
+    assert.ok(creditsSrc.includes(name), `Credits include ${name}`)
+  }
 
   assert.match(settingsSrc, /data-setting="graphics-quality"/)
   assert.match(settingsSrc, /data-setting="upscaling"/)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FaFolderOpen, FaGear, FaMapLocationDot, FaPlay, FaPlus } from 'react-icons/fa6'
+import { FaAward, FaFolderOpen, FaGear, FaMapLocationDot, FaPlay, FaPlus } from 'react-icons/fa6'
 import { IoLanguageSharp } from 'react-icons/io5'
 import type { ExampleStationId } from '../data/reference-station.ts'
 import { EXAMPLE_STATIONS } from '../app/windows/topbar/exampleStations.ts'
@@ -11,6 +11,7 @@ import type { StationHost } from '../app/windows/StationHost.tsx'
 import { getDesktopFileBridge, openDesktopSaveFile } from './desktopFiles.ts'
 import { stationBridge } from './stationBridge.ts'
 import { StartScreenSettings } from './StartScreenSettings.tsx'
+import { StartScreenCredits } from './StartScreenCredits.tsx'
 import {
   START_SCREEN_SHOTS,
   START_SCREEN_SIM_SPEED,
@@ -21,7 +22,7 @@ import {
   type StartScreenShot,
 } from './startScreenState.ts'
 
-type StartView = 'booting' | 'language' | 'menu' | 'demos' | 'settings'
+type StartView = 'booting' | 'language' | 'menu' | 'demos' | 'settings' | 'credits'
 
 interface AutosaveInfo {
   name: string
@@ -532,6 +533,19 @@ export function UnityStartScreen({
                   <strong>{t('start_settings')}</strong>
                 </span>
               </button>
+
+              <button
+                type="button"
+                className="startMenuBtn"
+                data-start-action="credits"
+                disabled={busyAction}
+                onClick={() => setView('credits')}
+              >
+                <span className="startMenuBtnIcon" aria-hidden="true"><FaAward /></span>
+                <span className="startMenuBtnCopy">
+                  <strong>{t('start_credits')}</strong>
+                </span>
+              </button>
             </nav>
           </div>
 
@@ -635,6 +649,12 @@ export function UnityStartScreen({
             onOpenBenchmark={onOpenBenchmark ? () => leaveStartScreen(onOpenBenchmark) : undefined}
             onSyncPreferences={syncStartPreferences}
           />
+        </main>
+      )}
+
+      {view === 'credits' && (
+        <main className="startCenterStage">
+          <StartScreenCredits onBack={() => setView('menu')} />
         </main>
       )}
 

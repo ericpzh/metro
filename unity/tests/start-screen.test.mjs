@@ -254,6 +254,7 @@ test('unityLoading fences commits by command id so stale background showcase com
 test('Unity start screen and expanded settings page keep pure-DOM controls, required actions, and C# cache wiring', () => {
   const startSource = readFileSync(join(repo, 'game/src/unity-ui/UnityStartScreen.tsx'), 'utf8')
   const settingsSource = readFileSync(join(repo, 'game/src/app/StartScreenSettings.tsx'), 'utf8')
+  const creditsSource = readFileSync(join(repo, 'game/src/app/StartScreenCredits.tsx'), 'utf8')
   const mainSource = readFileSync(join(repo, 'game/src/unity-ui/main.tsx'), 'utf8')
   const prefsCs = readFileSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationPreferencesStore.cs'), 'utf8')
   const presenterCs = readFileSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationDesktopUiPresenter.cs'), 'utf8')
@@ -267,6 +268,10 @@ test('Unity start screen and expanded settings page keep pure-DOM controls, requ
   assert.match(startSource, /data-start-action="load-station"/)
   assert.match(startSource, /data-start-action="view-demo"/)
   assert.match(startSource, /data-start-action="settings"/)
+  assert.match(startSource, /data-start-action="credits"/)
+  assert.match(startSource, /<StartScreenCredits\b/)
+  assert.match(creditsSource, /Erikaze/)
+  assert.match(creditsSource, /data-start-action="credits-back"/)
   assert.match(startSource, /prefs\.get/)
   assert.match(startSource, /prefs\.setLanguage/)
   assert.match(startSource, /startScreen\.set/)

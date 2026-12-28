@@ -1,0 +1,10 @@
+AI model mascot portraits in this directory (matching chibi set):
+- deepseek-chan.webp (from Assets/processed/DeepSeek.webp)
+- gpt-chan.webp (from Assets/processed/ChatGPT.webp)
+- claude-chan.webp (from Assets/processed/Claude.webp)
+- gemini-chan.webp (from Assets/processed/Gemini.webp)
+
+Source: https://github.com/Koloyaaa/DaFeiYu
+License: MIT License — Copyright (c) 2026 DornGames @LéoWEE
+Character designs inspired by ZipZipPipe and the open AI-chan community.
+Centered and resized to 256×256 transparent WebP.

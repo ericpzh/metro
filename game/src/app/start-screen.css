@@ -67,7 +67,8 @@ dialog.closeConfirmDialog::backdrop {
   font-family: var(--font);
 }
 
-:root[data-ui-scaling="true"] .startScreenRoot .startSettingsPanel {
+:root[data-ui-scaling="true"] .startScreenRoot .startSettingsPanel,
+:root[data-ui-scaling="true"] .startScreenRoot .startCreditsPanel {
   zoom: var(--ui-scale-drag, var(--ui-scale, 1));
 }
 
@@ -624,6 +625,165 @@ dialog.closeConfirmDialog::backdrop {
   max-height: calc(100vh / var(--start-scale) - 48px);
 }
 
+/* Credits Panel */
+.startCreditsPanel {
+  width: min(640px, calc(100vw / var(--start-scale) - 40px));
+  max-height: calc(100vh / var(--start-scale) - 48px);
+}
+
+.startCreditsCreatorRow {
+  justify-content: flex-start;
+}
+
+.startCreditsCreatorName {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ui-heading, var(--text));
+}
+
+.startCreditsGroupLabel {
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.startCreditsFamilyRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+}
+
+.startCreditsFamilyAvatarFrame {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  border: 1px solid var(--start-border);
+  border-radius: var(--start-radius-card);
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.14), transparent 72%);
+  overflow: hidden;
+}
+
+.startCreditsFamily-deepseek {
+  background: radial-gradient(circle at 50% 42%, rgba(85, 182, 255, 0.24), transparent 72%);
+}
+
+.startCreditsFamily-gpt {
+  background: radial-gradient(circle at 50% 42%, rgba(242, 206, 130, 0.24), transparent 72%);
+}
+
+.startCreditsFamily-claude {
+  background: radial-gradient(circle at 50% 42%, rgba(235, 118, 66, 0.24), transparent 72%);
+}
+
+.startCreditsFamily-gemini {
+  background: radial-gradient(circle at 50% 42%, rgba(138, 120, 240, 0.26), transparent 72%);
+}
+
+.startCreditsFamilyAvatar {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+  display: block;
+}
+
+.startCreditsFamilyContent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.startCreditsModelList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.startCreditsChip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 10px;
+  border: 1px solid var(--start-border);
+  border-radius: var(--start-radius-btn);
+  background: var(--ui-081a2c, #081a2c);
+  color: var(--ui-heading, var(--text));
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.startCreditsMusicCard {
+  display: block;
+}
+
+.startCreditsTrackList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.startCreditsTrackItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.startCreditsTrackMain {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--ui-heading, var(--text));
+}
+
+.startCreditsTrackMain > svg {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  color: var(--accent);
+}
+
+.startCreditsTrackMain > strong {
+  font-weight: 600;
+}
+
+.startCreditsTrackAuthor {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.startCreditsTrackLicense {
+  flex: none;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.startCreditsTrackLicense:hover {
+  text-decoration: underline;
+}
+
 .startSettingsBody {
   flex: 1;
   min-height: 0;
@@ -1002,6 +1162,12 @@ dialog.closeConfirmDialog::backdrop {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
+:root[data-ui-theme="site"] .startCreditsChip {
+  background: #141a22;
+  border-color: var(--line);
+  color: var(--text);
+}
+
 :root[data-ui-theme="site"] .startSettingsPanel .tileSlider::-webkit-slider-runnable-track {
   border-radius: 2px;
 }
@@ -1288,6 +1454,18 @@ dialog.closeConfirmDialog::backdrop {
   border-color: var(--accent);
   color: #9f3d1e;
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+:root[data-ui-theme="studio"] .startCreditsChip {
+  border-radius: 999px;
+  background: #e9ede1;
+  border-color: transparent;
+  color: #303a30;
+}
+
+:root[data-ui-theme="studio"] .startCreditsFamilyAvatarFrame {
+  background: #fdfef9;
+  border-color: #dfe4d7;
 }
 
 :root[data-ui-theme="studio"] .startSettingsSliderWrap > .iconBtn {
