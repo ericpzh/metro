@@ -12,13 +12,14 @@
  *   /studio/sounds       -> 308 /studio/sounds.html
  *   /studio/anime-people/*       -> R2 bucket `STUDIO_ASSETS` (key: `anime-people/*`)
  *   /studio/train-unity-models/* -> R2 bucket `STUDIO_ASSETS` (key: `train-unity-models/*`)
+ *   /studio/train-unity-tiers/*  -> R2 bucket `STUDIO_ASSETS` (key: `train-unity-tiers/*`)
  *   /studio/train-previews/*     -> R2 bucket `STUDIO_ASSETS` (key: `train-previews/*`)
  *   everything else      -> Worker Static Assets (`model/dist-studio/`)
  */
 
 import r2Versions from './r2-versions.json' with { type: 'json' };
 
-const R2_PREFIXES = ['/anime-people/', '/train-unity-models/', '/train-previews/'];
+const R2_PREFIXES = ['/anime-people/', '/train-unity-models/', '/train-unity-tiers/', '/train-previews/'];
 
 const MIME_BY_EXT = {
   '.bin': 'application/octet-stream',

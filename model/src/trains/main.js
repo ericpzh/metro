@@ -487,6 +487,10 @@ function hasUnityTierGlb(file, tier) {
 function buildGlbUrl(tier, file) {
   if (state.hosted) {
     const part = (state.catalog?.parts || []).find(p => p.file === file);
+    if (tier !== 'high' && hasUnityTierGlb(file, tier)) {
+      const tv = part?.tierVersions?.[tier];
+      return tv ? `./train-unity-tiers/${tier}/${file}?v=${encodeURIComponent(tv)}` : `./train-unity-tiers/${tier}/${file}`;
+    }
     const v = part?.version;
     return v ? `./train-unity-models/${file}?v=${encodeURIComponent(v)}` : `./train-unity-models/${file}`;
   }
@@ -629,8 +633,6 @@ function syncControls() {
   for (const b of document.querySelectorAll('#power-seg button')) {
     b.classList.toggle('active', b.dataset.power === state.power);
   }
-  const tierBlock = document.getElementById('tier-block');
-  if (tierBlock) tierBlock.hidden = Boolean(state.hosted);
   for (const b of document.querySelectorAll('#tier-seg button')) {
     b.classList.toggle('active', b.dataset.tier === state.tier);
   }
@@ -718,8 +720,6 @@ function applyHostedReadOnlyMode() {
   if (refreshBtn) refreshBtn.hidden = true;
   const wbRefreshBtn = document.getElementById('wb-refresh');
   if (wbRefreshBtn) wbRefreshBtn.hidden = true;
-  const tierBlock = document.getElementById('tier-block');
-  if (tierBlock) tierBlock.hidden = true;
 }
 
 async function fetchCatalog() {

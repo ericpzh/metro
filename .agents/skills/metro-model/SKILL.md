@@ -54,8 +54,8 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   (`Types A/B/C/D/L` × 6 parts + `pantograph` + 4 city marks): renders the Blender model
   (local staging GLB from `/train-blender-staging/{tier}/` when available in dev, falling back to `/train-unity-tiers/{tier}/`
   for `balanced`/`low` and promoted `train-unity-models/` for `high`, with a 3-LOD tier selector `#tier-block`/`#tier-seg`
-  for `High`/`Balanced`/`Low` plus `?tier=`/`?lod=` URL overrides in local dev — hidden in hosted read-only mode — verified by
-  `model/test/train-lod-ui.test.mjs`, and no source switcher, side-by-side comparison viewport, or floating `正式版`/`STAGING` badge);
+  for `High`/`Balanced`/`Low` plus `?tier=`/`?lod=` URL overrides in both local dev and hosted `/studio/` via R2 `train-unity-tiers/{balanced,low}/*`, verified by
+  `model/test/train-lod-ui.test.mjs` and `model/test/studio-worker.test.mjs`, and no source switcher, side-by-side comparison viewport, or floating `正式版`/`STAGING` badge);
   defaults to live 3-Car Consist (`consist`, `overview` camera) on a `520 m` open track (`±260 m`, `84 m` platform,
   fog `210–440 m`, `far = 900`) with Single Module toggle (`Catenary` / `Third Rail`),
   static `zh-CN` markup synced to `model/src/i18n/messages.js` and `min-height` reserved on `.swatches` to prevent
@@ -281,7 +281,7 @@ Run from the repository root:
 | Task | Command |
 | --- | --- |
 | Install / run / build `model/` | `npm run setup:model` · `npm run dev:model` · `npm run build:model` · `npm run preview:model` |
-| Build / sync R2 / deploy `/studio` | `npm run build:studio` (`model/dist-studio/` + `r2-versions.json` + `train-catalog.json` with `VITE_STUDIO_HOSTED=1`) · `npm run sync:studio:r2` (uploads changed `anime-people/*`, `train-unity-models/*`, & `train-previews/*` to R2 `stationdesigner-studio-assets` and updates tracked `model/worker/r2-versions.json`) · commit `model/worker/r2-versions.json` + `git push` for Cloudflare Workers Builds auto-deploy (or manual `npm run deploy:studio` on `stationdesigner.com/studio*`) |
+| Build / sync R2 / deploy `/studio` | `npm run build:studio` (`model/dist-studio/` + `r2-versions.json` + `train-catalog.json` with `VITE_STUDIO_HOSTED=1`) · `npm run sync:studio:r2` (uploads changed `anime-people/*`, `train-unity-models/*`, `train-unity-tiers/{balanced,low}/*`, & `train-previews/*` to R2 `stationdesigner-studio-assets` and updates tracked `model/worker/r2-versions.json`) · commit `model/worker/r2-versions.json` + `git push` for Cloudflare Workers Builds auto-deploy (or manual `npm run deploy:studio` on `stationdesigner.com/studio*`) |
 | Sync Unity anime people → `model/` + `game/` | `npm run sync:anime-people` (add `-- --rebuild-unity` after C# model edits; `-- --skip-game-bake` for `model/` only) |
 | Pre-capture 4K Unity 360° orbit / showcase / custom batch | `npm run capture:anime-orbit` · `npm run capture:anime-showcase` · `npm run capture:anime-unity -- --all-animations --mode video --resolution 2160x2160` |
 | Bake game anime crowd pack from `model/` | `npm run bake:anime-game` (alias: `npm run bake:passengers`) |

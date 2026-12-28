@@ -114,6 +114,10 @@ test('studio worker serves R2 assets with proper headers, HEAD, 304, and rejects
       { bytes: Buffer.from('glTF'), etag: '"t1"', contentType: 'application/octet-stream' },
     ],
     [
+      'train-unity-tiers/low/train-a-cab-lead.glb',
+      { bytes: Buffer.from('glTF-low'), etag: '"t1l"', contentType: 'application/octet-stream' },
+    ],
+    [
       'train-previews/train-a-mid/three-quarter.png',
       { bytes: Buffer.from('PNGDATA'), etag: '"p1"', contentType: 'image/png' },
     ],
@@ -136,6 +140,15 @@ test('studio worker serves R2 assets with proper headers, HEAD, 304, and rejects
   assert.equal(resGlb.status, 200);
   assert.equal(resGlb.headers.get('content-type'), 'model/gltf-binary');
   assert.equal(resGlb.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+
+  const resTierGlb = await worker.fetch(
+    new Request('https://stationdesigner.com/studio/en/train-unity-tiers/low/train-a-cab-lead.glb?v=456'),
+    env,
+  );
+  assert.equal(resTierGlb.status, 200);
+  assert.equal(resTierGlb.headers.get('content-type'), 'model/gltf-binary');
+  assert.equal(resTierGlb.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.equal(await resTierGlb.text(), 'glTF-low');
 
   const resPreview = await worker.fetch(
     new Request('https://stationdesigner.com/studio/en/train-previews/train-a-mid/three-quarter.png'),
@@ -227,6 +240,8 @@ test('studio deploy helpers enumerate static train catalog and R2 assets', () =>
   assert.equal(versionForSha256('b277ec0d05db89e614ed92c00fa251529c0702a4c8b0575d7e6beac5b05783b6'), 'b277ec0d05db');
   const catalog = buildStaticTrainCatalog({
     'train-unity-models/train-a-cab-lead.glb': 'b277ec0d05db',
+    'train-unity-tiers/balanced/train-a-cab-lead.glb': 'ccc222ddd333',
+    'train-unity-tiers/low/train-a-cab-lead.glb': 'eee444fff555',
     'train-previews/train-a-cab-lead/three-quarter.png': 'aaa111bbb222',
   });
   assert.equal(catalog.hosted, true);
@@ -234,11 +249,15 @@ test('studio deploy helpers enumerate static train catalog and R2 assets', () =>
   assert.equal(catalog.parts.length, 35);
   const lead = catalog.parts.find(p => p.slug === 'train-a-cab-lead');
   assert.equal(lead.version, 'b277ec0d05db');
+  assert.equal(lead.tierVersions?.balanced, 'ccc222ddd333');
+  assert.equal(lead.tierVersions?.low, 'eee444fff555');
   assert.equal(lead.renderVersions['three-quarter'], 'aaa111bbb222');
 
   const r2Entries = collectR2AssetEntries();
   assert.ok(r2Entries.some(e => e.key === 'anime-people/manifest.json'));
   assert.ok(r2Entries.some(e => e.key === 'train-unity-models/train-a-cab-lead.glb'));
+  assert.ok(r2Entries.some(e => e.key === 'train-unity-tiers/balanced/train-a-cab-lead.glb'));
+  assert.ok(r2Entries.some(e => e.key === 'train-unity-tiers/low/train-a-cab-lead.glb'));
 });
 
 test('studio messages catalogue provides non-empty zh and en entries', () => {

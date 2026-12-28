@@ -27,6 +27,7 @@ import {
   STAGING_ROOT,
   STOCK_SPECS,
   UNITY_MODELS_DIR,
+  UNITY_TIERS_EXPORT_DIR,
   getAllTrainParts,
 } from './blender-trains/catalog.mjs';
 
@@ -139,6 +140,17 @@ export function buildStaticTrainCatalog(r2Versions = loadR2Versions()) {
       if (v) renderVersions[view] = v;
     }
     const glbVersion = r2Versions[`train-unity-models/${p.file}`];
+    const balancedPath = resolve(UNITY_TIERS_EXPORT_DIR, 'balanced', p.file);
+    const lowPath = resolve(UNITY_TIERS_EXPORT_DIR, 'low', p.file);
+    const stagedBalancedPath = resolve(STAGING_ROOT, 'balanced', p.file);
+    const stagedLowPath = resolve(STAGING_ROOT, 'low', p.file);
+    const hasUnityBalanced = existsSync(balancedPath) || existsSync(stagedBalancedPath);
+    const hasUnityLow = existsSync(lowPath) || existsSync(stagedLowPath);
+    const tierVersions = {};
+    for (const tier of ['balanced', 'low']) {
+      const v = r2Versions[`train-unity-tiers/${tier}/${p.file}`];
+      if (v) tierVersions[tier] = v;
+    }
     return {
       slug: p.slug,
       id: p.id,
@@ -149,7 +161,10 @@ export function buildStaticTrainCatalog(r2Versions = loadR2Versions()) {
       folder: p.folder,
       blendRel: p.blendRel,
       hasUnityGlb: existsSync(p.unityGlbPath),
+      hasUnityBalanced,
+      hasUnityLow,
       ...(glbVersion ? { version: glbVersion } : {}),
+      ...(Object.keys(tierVersions).length ? { tierVersions } : {}),
       renders,
       ...(Object.keys(renderVersions).length ? { renderVersions } : {}),
     };
@@ -185,6 +200,19 @@ export function collectR2AssetEntries() {
         size: statSync(full).size,
         contentType: 'model/gltf-binary',
       });
+    }
+    for (const tier of ['balanced', 'low']) {
+      const unityTier = resolve(UNITY_TIERS_EXPORT_DIR, tier, part.file);
+      const stagedTier = resolve(STAGING_ROOT, tier, part.file);
+      const tierFile = existsSync(unityTier) ? unityTier : (existsSync(stagedTier) ? stagedTier : null);
+      if (tierFile) {
+        entries.push({
+          key: `train-unity-tiers/${tier}/${part.file}`,
+          filePath: tierFile,
+          size: statSync(tierFile).size,
+          contentType: 'model/gltf-binary',
+        });
+      }
     }
     for (const view of ['three-quarter.png', 'side.png']) {
       const renderFile = resolve(rendersRoot, part.slug, view);
