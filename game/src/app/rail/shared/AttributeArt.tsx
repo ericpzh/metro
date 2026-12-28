@@ -235,9 +235,9 @@ export function RoadFixturesArt({ enabled }: { enabled: boolean }): React.ReactE
 /**
  * Dual-platform passenger flow glyph: a track corridor down the middle with
  * directional arrows showing 两侧上下 (both sides), 左上右下 (left board, right alight),
- * or 左下右上 (left alight, right board).
+ * 左下右上 (left alight, right board), 左下左上 (left side only), or 右下右上 (right side only).
  */
-export function PlatformDoorFlowArt({ flow }: { flow: 'both' | 'left-board' | 'left-alight' }): React.ReactElement {
+export function PlatformDoorFlowArt({ flow }: { flow: 'both' | 'left-board' | 'left-alight' | 'left-only' | 'right-only' }): React.ReactElement {
   if (flow === 'left-board') {
     // Left -> Track (board), Track -> Right (alight)
     return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
@@ -254,6 +254,24 @@ export function PlatformDoorFlowArt({ flow }: { flow: 'both' | 'left-board' | 'l
       <path d="M9.3 3.2V16.8M10.7 3.2V16.8" strokeWidth="0.55" opacity="0.55" />
       <path d="M7.2 8.7H4.7V6.8L1.8 10L4.7 13.2V11.3H7.2Z" fill="currentColor" />
       <path d="M18.2 8.7H15.7V6.8L12.8 10L15.7 13.2V11.3H18.2Z" fill="currentColor" />
+    </svg>
+  }
+  if (flow === 'left-only') {
+    // Left side only: paired outward (alight) + inward (board) arrows on the left.
+    return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.75" strokeLinejoin="round">
+      <rect x="8.1" y="2.4" width="3.8" height="15.2" rx="0.7" fill="currentColor" fillOpacity="0.18" />
+      <path d="M9.3 3.2V16.8M10.7 3.2V16.8" strokeWidth="0.55" opacity="0.55" />
+      <path d="M7.2 5.4H4.7V4.1L2.0 6.4L4.7 8.7V7.4H7.2Z" fill="currentColor" />
+      <path d="M2.0 12.6H4.5V11.3L7.2 13.6L4.5 15.9V14.6H2.0Z" fill="currentColor" />
+    </svg>
+  }
+  if (flow === 'right-only') {
+    // Right side only: paired inward (board) + outward (alight) arrows on the right.
+    return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.75" strokeLinejoin="round">
+      <rect x="8.1" y="2.4" width="3.8" height="15.2" rx="0.7" fill="currentColor" fillOpacity="0.18" />
+      <path d="M9.3 3.2V16.8M10.7 3.2V16.8" strokeWidth="0.55" opacity="0.55" />
+      <path d="M18.0 5.4H15.5V4.1L12.8 6.4L15.5 8.7V7.4H18.0Z" fill="currentColor" />
+      <path d="M12.8 12.6H15.3V11.3L18.0 13.6L15.3 15.9V14.6H12.8Z" fill="currentColor" />
     </svg>
   }
   // Both sides board & alight: paired outward + inward arrows on both left and right.

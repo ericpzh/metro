@@ -604,7 +604,7 @@ export class TrainSystem extends SceneSystem {
       entry.active = false
       entry.missed++
     }
-    const berthedTrains: Array<{ sig: string; x: number; y: number; z: number; fx: number; fy: number; half: number; doorsOpen: boolean }> = []
+    const berthedTrains: Array<{ sig: string; x: number; y: number; z: number; fx: number; fy: number; half: number; doorsOpen: boolean; doorSides: number }> = []
     const occurrences = new Map<string, number>()
     for (let i = 0; i < n; i++) {
       const o = i * STRIDE
@@ -631,7 +631,7 @@ export class TrainSystem extends SceneSystem {
       const sig = `${modelKey}:${occurrence}`
       if (doorSides !== 0) {
         const cls = STOCK_CLASSES[stockIdx] ?? 'B'
-        berthedTrains.push({ sig, x, y, z, fx: Math.cos(yaw), fy: Math.sin(yaw), half: trainLength({ stock: cls, cars, modelScale }) / 2, doorsOpen })
+        berthedTrains.push({ sig, x, y, z, fx: Math.cos(yaw), fy: Math.sin(yaw), half: trainLength({ stock: cls, cars, modelScale }) / 2, doorsOpen, doorSides })
       }
       let entry = this.trainSlots.get(sig)
       const shapeKey = `${modelScale}:${dirSign}:${cars}:${stockIdx}:${flags&4}`
@@ -771,11 +771,15 @@ export class TrainSystem extends SceneSystem {
         const dx = psd.x - t.x
         const dy = psd.y - t.y
         const along = Math.abs(dx * t.fx + dy * t.fy)
-        const across = Math.abs(dx * t.fy - dy * t.fx)
+        const acrossSigned = -dx * t.fy + dy * t.fx
+        const across = Math.abs(acrossSigned)
         if (along <= t.half + psd.half + 2 && across <= 3.5) {
-          berthSig = t.sig
-          if (t.doorsOpen) open = true
-          if (open) break
+          const sideBit = acrossSigned >= 0 ? 1 : 2
+          if ((t.doorSides & sideBit) !== 0) {
+            berthSig = t.sig
+            if (t.doorsOpen) open = true
+            if (open) break
+          }
         }
       }
       psd.group.userData.berthTrainSig = berthSig

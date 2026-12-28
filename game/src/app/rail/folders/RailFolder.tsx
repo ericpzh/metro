@@ -55,7 +55,11 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
     ? 'platform_flow_left_board'
     : platformFlow === 'left-alight'
       ? 'platform_flow_left_alight'
-      : 'platform_flow_both'
+      : platformFlow === 'left-only'
+        ? 'platform_flow_left_only'
+        : platformFlow === 'right-only'
+          ? 'platform_flow_right_only'
+          : 'platform_flow_both'
   const tunnelBed = track && track.cfg.tunnel ? trackBedStyle(track) : trackBedDefault
   const setRailLineNow = (id: string): void => {
     if (track) st().updateRail(track.id, { line: id })

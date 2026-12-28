@@ -173,6 +173,8 @@ function appendPlatformDoorFlowArrows(
   const d = mod.d ?? 1
   const alightSide = platformAlightSide(mod)
   const boardSide = platformBoardSide(mod)
+  const trackDir = mod.cfg.dir ?? line?.direction ?? 'up'
+  const dirSign = trackDir === 'terminal' ? terminalApproachSignForTrack(mod, modules) : (trackDir === 'down' ? -1 : 1)
   const count = Math.max(1, Math.min(6, Math.round(mod.w / 20)))
   const arrowZ = 1.06
   const sides: ReadonlyArray<{ side: 'left' | 'right'; y: number; outAngle: number; inAngle: number }> = [
@@ -180,8 +182,8 @@ function appendPlatformDoorFlowArrows(
     { side: 'right', y: -0.85, outAngle: -Math.PI / 2, inAngle: Math.PI / 2 },
   ]
   for (const s of sides) {
-    const canAlight = platformSideAllowed(alightSide, s.side, true)
-    const canBoard = platformSideAllowed(boardSide, s.side, true)
+    const canAlight = platformSideAllowed(alightSide, s.side, true, dirSign)
+    const canBoard = platformSideAllowed(boardSide, s.side, true, dirSign)
     if (!canAlight && !canBoard) continue
     for (let i = 0; i < count; i++) {
       const cx = ((i + 0.5) / count) * mod.w - 0.5
@@ -350,14 +352,17 @@ function buildPlatformPreview(
   {
     const alightSide = platformAlightSide(mod)
     const boardSide = platformBoardSide(mod)
+    const dirSign = mod.cfg.dir === 'terminal'
+      ? terminalApproachSignForTrack(mod, modules)
+      : (mod.cfg.dir === 'down' ? -1 : 1)
     const count = Math.max(1, Math.min(6, Math.round(mod.w / 20)))
     const sides: ReadonlyArray<{ side: 'left' | 'right'; y: number; outAngle: number; inAngle: number }> = [
       { side: 'left', y: d + 0.35, outAngle: Math.PI / 2, inAngle: -Math.PI / 2 },
       { side: 'right', y: -1.35, outAngle: -Math.PI / 2, inAngle: Math.PI / 2 },
     ]
     for (const s of sides) {
-      const canAlight = platformSideAllowed(alightSide, s.side, true)
-      const canBoard = platformSideAllowed(boardSide, s.side, true)
+      const canAlight = platformSideAllowed(alightSide, s.side, true, dirSign)
+      const canBoard = platformSideAllowed(boardSide, s.side, true, dirSign)
       for (let i = 0; i < count; i++) {
         const axBase = ((i + 0.5) / count) * mod.w - 0.5
         if (canAlight) {

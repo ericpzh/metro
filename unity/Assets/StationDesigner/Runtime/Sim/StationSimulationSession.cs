@@ -1274,11 +1274,13 @@ namespace Metro.Sim {
             public readonly string LineId;
             public readonly string TrackId;
             public readonly bool HasServiceTracks;
-            public DoorEdgeMeta(string platformId, string lineId, string trackId, bool hasServiceTracks) {
+            public readonly bool SideOpen;
+            public DoorEdgeMeta(string platformId, string lineId, string trackId, bool hasServiceTracks, bool sideOpen) {
                 PlatformId = platformId;
                 LineId = lineId;
                 TrackId = trackId;
                 HasServiceTracks = hasServiceTracks;
+                SideOpen = sideOpen;
             }
         }
         /// <summary>The bounded crowd/gate/boarding slice (plan 11 C3).</summary>
@@ -2435,7 +2437,24 @@ namespace Metro.Sim {
                         }
                         string resolvedTrackId = StationServiceDoors.OwnerTrackForEdge(document, edge, lineFact, haveLine);
                         bool hasServiceTracks = StationServiceDoors.ServiceTracks(document, edge.LineId ?? "").Count > 0;
-                        meta[i] = new DoorEdgeMeta(edge.Id, edge.LineId, resolvedTrackId, hasServiceTracks);
+                        bool sideOpen = true;
+                        if (!string.IsNullOrEmpty(resolvedTrackId)) {
+                            var tracks = document.ModulesOfType("track");
+                            for (int t = 0; t < tracks.Count; t++) {
+                                var trackFact = tracks[t];
+                                if (!string.Equals(trackFact.Id, resolvedTrackId, StringComparison.Ordinal)) continue;
+                                if (!trackFact.Tunnel && !trackFact.Bridge) {
+                                    string trackDir = string.IsNullOrEmpty(trackFact.Dir)
+                                        ? (haveLine && !string.IsNullOrEmpty(lineFact.Direction) ? lineFact.Direction : "up")
+                                        : trackFact.Dir;
+                                    int activeMask = StationTrainPose.TrackDoorSides(document, trackFact, edge.LineId ?? "", trackDir);
+                                    int sideBit = string.Equals(edge.Side, "left", StringComparison.Ordinal) ? 1 : 2;
+                                    if (activeMask != 0 && (activeMask & sideBit) == 0) sideOpen = false;
+                                }
+                                break;
+                            }
+                        }
+                        meta[i] = new DoorEdgeMeta(edge.Id, edge.LineId, resolvedTrackId, hasServiceTracks, sideOpen);
                     }
                     cachedDoorMeta = meta;
                 }
@@ -2447,7 +2466,7 @@ namespace Metro.Sim {
                 var active = !m.HasServiceTracks || !string.IsNullOrEmpty(m.TrackId)
                     ? ActiveTrain(m.LineId, m.TrackId)
                     : null;
-                double fraction = active.HasValue ? DoorFractionOf(active.Value.Phase, active.Value.T) : 0;
+                double fraction = m.SideOpen && active.HasValue ? DoorFractionOf(active.Value.Phase, active.Value.T) : 0;
                 frames[i] = new StationDoorFrame {
                     PlatformId = m.PlatformId, LineId = m.LineId, TrackId = m.TrackId,
                     DoorFraction = fraction, TrainPhase = active?.Phase ?? TrainPhase.None,

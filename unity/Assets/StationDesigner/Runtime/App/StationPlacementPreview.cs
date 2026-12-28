@@ -1690,12 +1690,15 @@ namespace Metro.App {
             if (previewTrack != null) {
                 string previewAlight = previewTrack.Text("alightSide");
                 string previewBoard = previewTrack.Text("boardSide");
-                var alightFlowMesh = BuildPlatformDoorFlowArrowMesh(width, depth, previewAlight, previewBoard, true, 1.032f, outsideEdge: true);
+                int previewFlowDirSign = string.Equals(plan.Direction, "terminal", StringComparison.Ordinal)
+                    ? platformInboundSign
+                    : (string.Equals(plan.Direction, "down", StringComparison.Ordinal) ? -1 : 1);
+                var alightFlowMesh = BuildPlatformDoorFlowArrowMesh(width, depth, previewAlight, previewBoard, true, 1.032f, outsideEdge: true, dirSign: previewFlowDirSign);
                 if (alightFlowMesh != null) {
                     AttachGuideMesh(overlayRoot.transform, "platform preview alight arrows", alightFlowMesh,
                         ok ? PlatformAlightArrowMaterial() : EscalatorArrowMaterial(false));
                 }
-                var boardFlowMesh = BuildPlatformDoorFlowArrowMesh(width, depth, previewAlight, previewBoard, false, 1.032f, outsideEdge: true);
+                var boardFlowMesh = BuildPlatformDoorFlowArrowMesh(width, depth, previewAlight, previewBoard, false, 1.032f, outsideEdge: true, dirSign: previewFlowDirSign);
                 if (boardFlowMesh != null) {
                     AttachGuideMesh(overlayRoot.transform, "platform preview board arrows", boardFlowMesh,
                         EscalatorArrowMaterial(ok));
@@ -2111,7 +2114,7 @@ namespace Metro.App {
             return mesh;
         }
 
-        public static Mesh BuildPlatformDoorFlowArrowMesh(int w, int d, string alightSide, string boardSide, bool buildAlight, float up = 1.06f, bool outsideEdge = false) {
+        public static Mesh BuildPlatformDoorFlowArrowMesh(int w, int d, string alightSide, string boardSide, bool buildAlight, float up = 1.06f, bool outsideEdge = false, int dirSign = 1) {
             int count = Mathf.Max(1, Mathf.Min(6, Mathf.RoundToInt(w / 20f)));
             var vertices = new List<Vector3>(count * 14);
             var triangles = new List<int>(count * 18);
@@ -2141,8 +2144,8 @@ namespace Metro.App {
                     ? (outsideEdge ? d + 0.35f : d - 0.15f)
                     : (outsideEdge ? -1.35f : -0.85f);
                 bool outPositive = sideIdx == 0;
-                bool canAlight = Metro.Sim.StationTrainPose.PlatformSideAllowed(alightSide, side, true);
-                bool canBoard = Metro.Sim.StationTrainPose.PlatformSideAllowed(boardSide, side, true);
+                bool canAlight = Metro.Sim.StationTrainPose.PlatformSideAllowed(alightSide, side, true, dirSign);
+                bool canBoard = Metro.Sim.StationTrainPose.PlatformSideAllowed(boardSide, side, true, dirSign);
                 if (buildAlight && !canAlight) continue;
                 if (!buildAlight && !canBoard) continue;
                 float xShift = (canAlight && canBoard) ? (buildAlight ? -0.60f : 0.60f) : 0f;
@@ -2549,7 +2552,10 @@ namespace Metro.App {
                     if (hasLeft && hasRight) {
                         string alightSide = module.Config.Text("alightSide");
                         string boardSide = module.Config.Text("boardSide");
-                        var alightMesh = BuildPlatformDoorFlowArrowMesh(width, depth, alightSide, boardSide, true, 1.06f);
+                        int flowDirSign = string.Equals(trackDir, Metro.Sim.StationTrainPose.TerminalDirection, StringComparison.Ordinal)
+                            ? StationRailPlanner.TerminalApproachSignForTrack(index, module.Facts)
+                            : (string.Equals(trackDir, "down", StringComparison.Ordinal) ? -1 : 1);
+                        var alightMesh = BuildPlatformDoorFlowArrowMesh(width, depth, alightSide, boardSide, true, 1.06f, dirSign: flowDirSign);
                         if (alightMesh != null) {
                             var go = new GameObject("platform alight arrows");
                             go.transform.SetParent(transform, false);
@@ -2562,7 +2568,7 @@ namespace Metro.App {
                             overlayMeshes.Add(alightMesh);
                             into.Add(go);
                         }
-                        var boardMesh = BuildPlatformDoorFlowArrowMesh(width, depth, alightSide, boardSide, false, 1.06f);
+                        var boardMesh = BuildPlatformDoorFlowArrowMesh(width, depth, alightSide, boardSide, false, 1.06f, dirSign: flowDirSign);
                         if (boardMesh != null) {
                             var go = new GameObject("platform board arrows");
                             go.transform.SetParent(transform, false);

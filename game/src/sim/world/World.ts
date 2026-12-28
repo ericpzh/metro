@@ -88,7 +88,7 @@ import { liftDoorDir, liftDoorSideMask, liftLandingSide } from '../lifts.ts'
 import { crossingDir, isUnpaidZone } from '../zones.ts'
 import { STOCK, STOCK_CLASSES, CABIN_ALIGHT_MAX_S, CABIN_ALIGHT_PAIR_S, CABIN_FLOOR_Z, trainLength, trainOriginForScale, trainScaleForStorey, CABIN_MAX_ROWS, CABIN_PAIR_HALF, cabinSlot, trainRatedCapacity } from '../stock.ts'
 import { History } from '../history.ts'
-import { connectedRailRun, platformAlightSide, platformBoardSide, platformSideAllowed, railLineDirection, rotateLocal, trackFacing, trackTrainCentreV, trainApproachSign, type TrackModule } from '../track.ts'
+import { connectedRailRun, platformAlightSide, platformBoardSide, platformDoorSideOpen, platformSideAllowed, railLineDirection, rotateLocal, trackFacing, trackTrainCentreV, trainApproachSign, type TrackModule } from '../track.ts'
 import { AgentRenderState, packKey, ZONES, type LineDef, type StationData, type Trip } from '../types.ts'
 import type { DynamicSnapshot, LineAnchor, Metrics, Train, TrainAt, TrainState } from './types.ts'
 
@@ -598,9 +598,11 @@ export class World {
         if (!hasLeft || !hasRight) continue
         const alightSide = platformAlightSide(track)
         const boardSide = platformBoardSide(track)
+        const line = this.lineById.get(track.cfg.line)
+        const dirSign = line ? trainApproachSign(track, line, connectedRailRun(track, this.data.modules)) : (track.cfg.dir === 'down' ? -1 : 1)
         for (const entry of entries) {
-          const canAlight = platformSideAllowed(alightSide, entry.side, true) ? 1 : 0
-          const canBoard = platformSideAllowed(boardSide, entry.side, true) ? 1 : 0
+          const canAlight = platformSideAllowed(alightSide, entry.side, true, dirSign) ? 1 : 0
+          const canBoard = platformSideAllowed(boardSide, entry.side, true, dirSign) ? 1 : 0
           for (const d of entry.doors) {
             this.doorAlightAllowed[d] = canAlight
             this.doorBoardAllowed[d] = canBoard
@@ -1746,13 +1748,23 @@ export class World {
         // Edges that predate `cfg.from` match by direction instead.
         let doorSides = 0
         let dirSides = 0
+        const lineHasPsd = line.psd !== 'none'
         for (const m of this.data.modules) {
           if (m.type !== 'platform-edge' || m.cfg.line !== line.id) continue
+          if (lineHasPsd && m.cfg.psd === 'none') continue
           const bit = m.cfg.side === 'left' ? 1 : 2
           if (m.cfg.from === track.id) doorSides |= bit
           else if (!m.cfg.from && m.cfg.dir === trackDir) dirSides |= bit
         }
         if (doorSides === 0) doorSides = dirSides
+        if (doorSides === 3 && !track.cfg.tunnel && !track.cfg.bridge) {
+          const alightSide = platformAlightSide(track)
+          const boardSide = platformBoardSide(track)
+          let activeSides = 0
+          if (platformDoorSideOpen(alightSide, boardSide, 'left', true, dirSign)) activeSides |= 1
+          if (platformDoorSideOpen(alightSide, boardSide, 'right', true, dirSign)) activeSides |= 2
+          doorSides = activeSides
+        }
         const approachRun = dirSign >= 0 ? run.back : run.fwd
         const departRun = terminal ? approachRun : dirSign >= 0 ? run.fwd : run.back
         this.lineAnchors.set(trainKey(line.id, track.id), { x, y, z, fx, fy, yaw: Math.atan2(fy, fx), dirSign, terminal, cars: line.cars, stock: line.stock, colour, doorSides, approachRun, departRun })

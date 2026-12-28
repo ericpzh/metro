@@ -67,13 +67,49 @@ namespace Metro.Sim {
         }
 
         /// <summary>
-        /// Whether an active platform edge on <paramref name="edgeSide"/> is allowed under
-        /// <paramref name="setting"/>. Only narrows traffic when both platform sides have open doors.
+        /// Map a track-local platform edge side (<c>left</c> = local +y, <c>right</c> = local -y)
+        /// to the train's own left/right side given its travel heading (<paramref name="dirSign"/>).
         /// </summary>
-        public static bool PlatformSideAllowed(string setting, string edgeSide, bool bothSidesOpen) {
+        public static string TrainEdgeSide(string edgeSide, int dirSign = 1) {
+            if (dirSign >= 0) return edgeSide;
+            if (string.Equals(edgeSide, "left", StringComparison.Ordinal)) return "right";
+            if (string.Equals(edgeSide, "right", StringComparison.Ordinal)) return "left";
+            return edgeSide;
+        }
+
+        /// <summary>
+        /// Whether an active platform edge on <paramref name="edgeSide"/> is allowed under
+        /// <paramref name="setting"/> (expressed in the train's own left/right frame).
+        /// Only narrows traffic when both platform sides have open doors.
+        /// </summary>
+        public static bool PlatformSideAllowed(string setting, string edgeSide, bool bothSidesOpen, int dirSign = 1) {
             if (!bothSidesOpen) return true;
             string norm = NormalizePlatformDoorSide(setting);
-            return norm == "both" || string.Equals(norm, edgeSide, StringComparison.Ordinal);
+            return norm == "both" || string.Equals(norm, TrainEdgeSide(edgeSide, dirSign), StringComparison.Ordinal);
+        }
+
+        /// <summary>Whether train doors and PSDs on <paramref name="edgeSide"/> should open for boarding or alighting.</summary>
+        public static bool PlatformDoorSideOpen(string alightSide, string boardSide, string edgeSide, bool bothSidesOpen, int dirSign = 1) {
+            return PlatformSideAllowed(alightSide, edgeSide, bothSidesOpen, dirSign)
+                || PlatformSideAllowed(boardSide, edgeSide, bothSidesOpen, dirSign);
+        }
+
+        /// <summary>Filter a dual-sided track door mask by per-platform boarding/alighting side settings.</summary>
+        public static int FilterPlatformDoorSidesMask(int trackDoorSides, string alightSide, string boardSide, bool tunnel, bool bridge, int dirSign = 1) {
+            if (tunnel || bridge || (trackDoorSides & 3) != 3) return trackDoorSides;
+            int active = 0;
+            if (PlatformDoorSideOpen(alightSide, boardSide, "left", true, dirSign)) active |= 1;
+            if (PlatformDoorSideOpen(alightSide, boardSide, "right", true, dirSign)) active |= 2;
+            return active;
+        }
+
+        /// <summary>Resolve a platform track's travel heading sign (+1 along local +x, -1 along local -x).</summary>
+        public static int PlatformDirSign(StationSessionDocument document, StationModuleFact track, StationLineFact line, bool haveLine) {
+            if (track.Dir == TerminalDirection) {
+                ConnectedRun(document, track, out double back, out double forward, out bool backStopped, out bool forwardStopped);
+                return TerminalApproachSign(track.Width, back, forward, backStopped, forwardStopped);
+            }
+            return DirectionSign(track, line, haveLine);
         }
 
         /// <summary>
@@ -241,13 +277,24 @@ namespace Metro.Sim {
             var selected = new List<StationModuleFact>(2);
             SelectBerthPlatformEdges(document, track, lineId, direction, selected);
             string linePsd = null;
+            StationLineFact lineFact = default;
+            bool haveLine = false;
             for (int i = 0; i < document.Lines.Count; i++) {
                 if (string.Equals(document.Lines[i].Id, lineId, StringComparison.Ordinal)) {
-                    linePsd = document.Lines[i].Psd;
+                    lineFact = document.Lines[i];
+                    haveLine = true;
+                    linePsd = lineFact.Psd;
                     break;
                 }
             }
-            return DoorSidesMask(selected, linePsd);
+            int dirSign = PlatformDirSign(document, track, lineFact, haveLine);
+            return FilterPlatformDoorSidesMask(
+                DoorSidesMask(selected, linePsd),
+                track.AlightSide,
+                track.BoardSide,
+                track.Tunnel,
+                track.Bridge,
+                dirSign);
         }
 
         /// <summary>Maps track-local <see cref="TrackDoorSides"/> into consist-local door bank bits using travel heading.</summary>
@@ -400,7 +447,13 @@ namespace Metro.Sim {
             bool terminal = track.Dir == TerminalDirection;
             int dirSign = terminal ? TerminalApproachSign(track.Width, back, forward, backStopped, forwardStopped) : DirectionSign(track, line, haveLine);
             double approachRun = terminal && dirSign < 0 ? forward : back;
-            int trackSides = DoorSidesMask(selectedEdges, linePsd);
+            int trackSides = FilterPlatformDoorSidesMask(
+                DoorSidesMask(selectedEdges, linePsd),
+                track.AlightSide,
+                track.BoardSide,
+                track.Tunnel,
+                track.Bridge,
+                dirSign);
             int bankMask = ConsistDoorBankMask(trackSides, dirSign);
             var entry = new StationTrainBerth {
                 LineId = line.Id ?? track.LineId ?? "",

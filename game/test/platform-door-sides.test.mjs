@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { World } from '../src/sim/world.ts'
 import { TRAIN_APPROACH_S, TRAIN_BERTH_HOLD, TRAIN_DOOR_TRAVEL, TRAIN_DWELL } from '../src/sim/constants.ts'
-import { nextPlatformDoorFlow, nextPlatformDoorSide, platformAlightSide, platformBoardSide, platformDoorFlowOf, platformDoorSidesForFlow, platformSideAllowed } from '../src/sim/track.ts'
+import { nextPlatformDoorFlow, nextPlatformDoorSide, platformAlightSide, platformBoardSide, platformDoorFlowOf, platformDoorSideOpen, platformDoorSidesForFlow, platformSideAllowed } from '../src/sim/track.ts'
 import { defaultLine, placeTrack, setPlatformDoorSides } from '../src/build/rail.ts'
 import { serialize, parse } from '../src/persistence/save.ts'
 import { toState } from '../src/build/model.ts'
@@ -309,14 +309,28 @@ test('3D track direction overlay draws lateral alight/board arrows only on dual-
   matAlight.dispose()
 })
 
-test('merged 3-option flow cycles 两侧上下 -> 左上右下 -> 左下右上 and platform preview renders side flow arrows', () => {
+test('merged 5-option flow cycles 两侧上下 -> 左上右下 -> 左下右上 -> 左下左上 -> 右下右上 and platform preview renders side flow arrows', () => {
   assert.equal(nextPlatformDoorFlow('both'), 'left-board')
   assert.equal(nextPlatformDoorFlow('left-board'), 'left-alight')
-  assert.equal(nextPlatformDoorFlow('left-alight'), 'both')
+  assert.equal(nextPlatformDoorFlow('left-alight'), 'left-only')
+  assert.equal(nextPlatformDoorFlow('left-only'), 'right-only')
+  assert.equal(nextPlatformDoorFlow('right-only'), 'both')
   assert.deepEqual(platformDoorSidesForFlow('left-board'), { alightSide: 'right', boardSide: 'left' })
   assert.deepEqual(platformDoorSidesForFlow('left-alight'), { alightSide: 'left', boardSide: 'right' })
+  assert.deepEqual(platformDoorSidesForFlow('left-only'), { alightSide: 'left', boardSide: 'left' })
+  assert.deepEqual(platformDoorSidesForFlow('right-only'), { alightSide: 'right', boardSide: 'right' })
+  assert.deepEqual(platformDoorSidesForFlow('both'), { alightSide: 'both', boardSide: 'both' })
   assert.equal(platformDoorFlowOf('right', 'left'), 'left-board')
   assert.equal(platformDoorFlowOf('left', 'right'), 'left-alight')
+  assert.equal(platformDoorFlowOf('left', 'left'), 'left-only')
+  assert.equal(platformDoorFlowOf('right', 'right'), 'right-only')
+  assert.equal(platformDoorFlowOf('both', 'both'), 'both')
+
+  assert.equal(platformDoorSideOpen('left', 'left', 'left', true), true)
+  assert.equal(platformDoorSideOpen('left', 'left', 'right', true), false)
+  assert.equal(platformDoorSideOpen('right', 'right', 'left', true), false)
+  assert.equal(platformDoorSideOpen('right', 'right', 'right', true), true)
+  assert.equal(platformDoorSideOpen('left', 'left', 'right', false), true, 'single-sided platform falls back to opening sole side')
 
   const dual = dualPlatformStation({ alightSide: 'right', boardSide: 'left' })
   const track = dual.modules.find((m) => m.type === 'track')
@@ -329,6 +343,80 @@ test('merged 3-option flow cycles 两侧上下 -> 左上右下 -> 左下右上 a
   assert.ok(previewNames.includes('platform-preview-alight-arrow-right'), 'preview shows alight arrow on right for 左上右下')
   assert.ok(!previewNames.includes('platform-preview-alight-arrow-left'), 'preview omits alight arrow on left')
   assert.ok(!previewNames.includes('platform-preview-board-arrow-right'), 'preview omits board arrow on right')
+
+  const leftOnlyDual = dualPlatformStation({ alightSide: 'left', boardSide: 'left' })
+  const leftOnlyTrack = leftOnlyDual.modules.find((m) => m.type === 'track')
+  const leftOnlyPreview = buildModule(leftOnlyTrack, { mats: stubMats, finish: () => stubMat, preview: true, data: leftOnlyDual })
+  const leftOnlyNames = []
+  leftOnlyPreview.traverse((o) => { if (o.isMesh) leftOnlyNames.push(o.name) })
+  assert.ok(leftOnlyNames.includes('platform-preview-alight-arrow-left'), 'preview shows alight arrow on left for 左下左上')
+  assert.ok(leftOnlyNames.includes('platform-preview-board-arrow-left'), 'preview shows board arrow on left for 左下左上')
+  assert.ok(!leftOnlyNames.includes('platform-preview-alight-arrow-right'), 'preview omits alight arrow on right for 左下左上')
+  assert.ok(!leftOnlyNames.includes('platform-preview-board-arrow-right'), 'preview omits board arrow on right for 左下左上')
+
+  const rightOnlyDual = dualPlatformStation({ alightSide: 'right', boardSide: 'right' })
+  const rightOnlyTrack = rightOnlyDual.modules.find((m) => m.type === 'track')
+  const rightOnlyOverlay = buildTrackDirectionOverlay(rightOnlyTrack, rightOnlyDual.modules, stubMat, stubMat, rightOnlyDual.lines)
+  const rightOnlyNames = []
+  rightOnlyOverlay.traverse((o) => { if (o.isMesh) rightOnlyNames.push(o.name) })
+  assert.ok(rightOnlyNames.includes('platform-alight-arrow-right'), 'overlay shows alight arrow on right for 右下右上')
+  assert.ok(rightOnlyNames.includes('platform-board-arrow-right'), 'overlay shows board arrow on right for 右下右上')
+  assert.ok(!rightOnlyNames.includes('platform-alight-arrow-left'), 'overlay omits alight arrow on left for 右下右上')
+  assert.ok(!rightOnlyNames.includes('platform-board-arrow-left'), 'overlay omits board arrow on left for 右下右上')
+
+  stubMat.dispose()
+})
+
+test('left-only (左下左上) and right-only (右下右上) only open train doors on the active side of a dual platform', () => {
+  const leftOnly = dualPlatformStation({ alightSide: 'left', boardSide: 'left' })
+  const leftWorld = new World(leftOnly, 101)
+  let leftFlags = -1
+  for (let i = 0; i < 600; i++) {
+    leftWorld.tickOnce()
+    const pose = leftWorld.trainRenderState()
+    if (pose.length >= 10) {
+      leftFlags = pose[9] | 0
+      break
+    }
+  }
+  assert.equal(leftFlags & 3, 1, '左下左上 opens only left train door bank (bit 0)')
+
+  const rightOnly = dualPlatformStation({ alightSide: 'right', boardSide: 'right' })
+  const rightWorld = new World(rightOnly, 101)
+  let rightFlags = -1
+  for (let i = 0; i < 600; i++) {
+    rightWorld.tickOnce()
+    const pose = rightWorld.trainRenderState()
+    if (pose.length >= 10) {
+      rightFlags = pose[9] | 0
+      break
+    }
+  }
+  assert.equal(rightFlags & 3, 2, '右下右上 opens only right train door bank (bit 1) on up track')
+
+  // On a 下行 (down, dirSign = -1) track, the train's own right side is track-local +y (left edge, bit 0),
+  // and the train's own left side is track-local -y (right edge, bit 1).
+  const downRightOnly = dualPlatformStation({ alightSide: 'right', boardSide: 'right' })
+  const downTrack = downRightOnly.modules.find((m) => m.type === 'track')
+  downTrack.cfg.dir = 'down'
+  const downWorld = new World(downRightOnly, 101)
+  let downFlags = -1
+  for (let i = 0; i < 600; i++) {
+    downWorld.tickOnce()
+    const pose = downWorld.trainRenderState()
+    if (pose.length >= 10) {
+      downFlags = pose[9] | 0
+      break
+    }
+  }
+  assert.equal(downFlags & 3, 1, '右下右上 on 下行 track opens train right = track-local +y (bit 0)')
+  const stubMat = new THREE.MeshBasicMaterial()
+  const downOverlay = buildTrackDirectionOverlay(downTrack, downRightOnly.modules, stubMat, stubMat, downRightOnly.lines)
+  const downNames = []
+  downOverlay.traverse((o) => { if (o.isMesh) downNames.push(o.name) })
+  assert.ok(downNames.includes('platform-alight-arrow-left'), '右下右上 on 下行 track places alight arrow on track-local +y (train right)')
+  assert.ok(downNames.includes('platform-board-arrow-left'), '右下右上 on 下行 track places board arrow on track-local +y (train right)')
+  assert.ok(!downNames.includes('platform-alight-arrow-right'), '右下右上 on 下行 track omits arrow on track-local -y (train left)')
   stubMat.dispose()
 })
 

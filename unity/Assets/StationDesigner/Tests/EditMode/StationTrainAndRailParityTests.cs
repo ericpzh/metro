@@ -1632,10 +1632,44 @@ namespace Metro.EditModeTests {
                 Assert.IsTrue(singleSlots[i].CanBoard, "single remaining side falls back to allowing boarding");
             }
 
+            // Left-only (左下左上) and right-only (右下右上) only allow doors & PSDs on the chosen side of a dual platform.
+            var leftOnlyPatch = StationHostEdits.PlanPlatformDoorSides(configured.Index, "plat", "left", "left", out errCode);
+            Assert.IsNotNull(leftOnlyPatch, errCode);
+            var leftOnly = StationLocalEdit.TryApplyCells(configured, leftOnlyPatch, "door-sides-left-only", out errCode);
+            Assert.IsNotNull(leftOnly, errCode);
+            var leftOnlyDoc = StationSessionProjection.Document(leftOnly.Document, leftOnly.Index);
+            var leftOnlySlots = StationServiceDoors.ForService(leftOnlyDoc, walkGraph, "1", "plat", out _);
+            for (int i = 0; i < leftOnlySlots.Count; i++) {
+                bool isLeft = leftOnlySlots[i].Side == "left";
+                Assert.AreEqual(isLeft, leftOnlySlots[i].CanAlight, "left-only alight side matches");
+                Assert.AreEqual(isLeft, leftOnlySlots[i].CanBoard, "left-only board side matches");
+            }
+            Assert.AreEqual(1, StationTrainPose.TrackDoorSides(leftOnlyDoc, leftOnlyDoc.ModulesOfType("track")[0], "1", "up"), "left-only opens only left train door bank");
+
+            var rightOnlyPatch = StationHostEdits.PlanPlatformDoorSides(leftOnly.Index, "plat", "right", "right", out errCode);
+            Assert.IsNotNull(rightOnlyPatch, errCode);
+            var rightOnly = StationLocalEdit.TryApplyCells(leftOnly, rightOnlyPatch, "door-sides-right-only", out errCode);
+            Assert.IsNotNull(rightOnly, errCode);
+            var rightOnlyDoc = StationSessionProjection.Document(rightOnly.Document, rightOnly.Index);
+            Assert.AreEqual(2, StationTrainPose.TrackDoorSides(rightOnlyDoc, rightOnlyDoc.ModulesOfType("track")[0], "1", "up"), "right-only opens only right train door bank on up track");
+
+            // On a 下行 (down, dirSign = -1) track, left/right follow the train's own heading:
+            // train right = track-local +y (bit 0 / "left" edge), train left = track-local -y (bit 1 / "right" edge).
+            var downTrack = rightOnlyDoc.ModulesOfType("track")[0];
+            downTrack.Dir = "down";
+            Assert.AreEqual(1, StationTrainPose.TrackDoorSides(rightOnlyDoc, downTrack, "1", "down"), "right-only on down track opens train right = track-local +y (bit 0)");
+            var downRightMesh = StationPlacementPreview.BuildPlatformDoorFlowArrowMesh(44, 3, "right", "right", true, 1.06f, outsideEdge: false, dirSign: -1);
+            try {
+                Assert.IsNotNull(downRightMesh);
+                Assert.Greater(downRightMesh.bounds.center.z, 1.5f, "right-only on down track places arrows on track-local +z (train right)");
+            } finally {
+                if (downRightMesh != null) UnityEngine.Object.DestroyImmediate(downRightMesh);
+            }
+
             // Resetting back to both omits alightSide and boardSide keys cleanly.
-            var resetPatch = StationHostEdits.PlanPlatformDoorSides(configured.Index, "plat", "both", "both", out errCode);
+            var resetPatch = StationHostEdits.PlanPlatformDoorSides(rightOnly.Index, "plat", "both", "both", out errCode);
             Assert.IsNotNull(resetPatch, errCode);
-            var reset = StationLocalEdit.TryApplyCells(configured, resetPatch, "door-sides-reset", out errCode);
+            var reset = StationLocalEdit.TryApplyCells(rightOnly, resetPatch, "door-sides-reset", out errCode);
             Assert.IsNotNull(reset, errCode);
             Assert.IsTrue(reset.Index.TryGetModule("plat", out var resetRec));
             Assert.IsFalse(resetRec.Config.Has("alightSide"));

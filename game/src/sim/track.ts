@@ -41,18 +41,22 @@ export function nextPlatformDoorSide(side: PlatformDoorSide): PlatformDoorSide {
   }
 }
 
-/** Combined 3-option dual-platform flow preset: both sides, left board / right alight, or left alight / right board. */
-export type PlatformDoorFlow = 'both' | 'left-board' | 'left-alight'
+/** Combined 5-option dual-platform flow preset: both sides, left board / right alight, left alight / right board, left only, or right only. */
+export type PlatformDoorFlow = 'both' | 'left-board' | 'left-alight' | 'left-only' | 'right-only'
 
 export function platformDoorFlowOf(alightSide: PlatformDoorSide, boardSide: PlatformDoorSide): PlatformDoorFlow {
   if (boardSide === 'left' && alightSide === 'right') return 'left-board'
   if (alightSide === 'left' && boardSide === 'right') return 'left-alight'
+  if (alightSide === 'left' && boardSide === 'left') return 'left-only'
+  if (alightSide === 'right' && boardSide === 'right') return 'right-only'
   return 'both'
 }
 
 export function platformDoorSidesForFlow(flow: PlatformDoorFlow): { alightSide: PlatformDoorSide; boardSide: PlatformDoorSide } {
   if (flow === 'left-board') return { alightSide: 'right', boardSide: 'left' }
   if (flow === 'left-alight') return { alightSide: 'left', boardSide: 'right' }
+  if (flow === 'left-only') return { alightSide: 'left', boardSide: 'left' }
+  if (flow === 'right-only') return { alightSide: 'right', boardSide: 'right' }
   return { alightSide: 'both', boardSide: 'both' }
 }
 
@@ -60,21 +64,46 @@ export function nextPlatformDoorFlow(flow: PlatformDoorFlow): PlatformDoorFlow {
   switch (flow) {
     case 'both': return 'left-board'
     case 'left-board': return 'left-alight'
-    case 'left-alight': return 'both'
+    case 'left-alight': return 'left-only'
+    case 'left-only': return 'right-only'
+    case 'right-only': return 'both'
   }
 }
 
 /**
+ * Map a track-local platform edge side (`'left'` = local `+y`, `'right'` = local `-y`)
+ * to the train's own left/right side given its travel heading (`dirSign >= 0` for `+x`,
+ * `dirSign < 0` for `-x`).
+ */
+export function trainEdgeSide(edgeSide: 'left' | 'right', dirSign = 1): 'left' | 'right' {
+  return dirSign < 0 ? (edgeSide === 'left' ? 'right' : 'left') : edgeSide
+}
+
+/**
  * Whether an active platform edge on `edgeSide` is permitted for boarding or
- * alighting under `setting`. Only narrows traffic when both platform sides have
- * open doors — single-sided platforms always allow both boarding and alighting.
+ * alighting under `setting` (expressed in the train's own left/right frame).
+ * Only narrows traffic when both platform sides have open doors — single-sided
+ * platforms always allow both boarding and alighting.
  */
 export function platformSideAllowed(
   setting: PlatformDoorSide,
   edgeSide: 'left' | 'right',
   bothSidesOpen: boolean,
+  dirSign = 1,
 ): boolean {
-  return !bothSidesOpen || setting === 'both' || setting === edgeSide
+  return !bothSidesOpen || setting === 'both' || setting === trainEdgeSide(edgeSide, dirSign)
+}
+
+/** Whether train doors and PSDs on `edgeSide` should open for boarding or alighting. */
+export function platformDoorSideOpen(
+  alightSide: PlatformDoorSide,
+  boardSide: PlatformDoorSide,
+  edgeSide: 'left' | 'right',
+  bothSidesOpen: boolean,
+  dirSign = 1,
+): boolean {
+  return platformSideAllowed(alightSide, edgeSide, bothSidesOpen, dirSign)
+    || platformSideAllowed(boardSide, edgeSide, bothSidesOpen, dirSign)
 }
 
 export function nextTrackBedStyle(bed: TrackBed): TrackBed {

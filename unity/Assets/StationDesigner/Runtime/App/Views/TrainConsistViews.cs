@@ -788,13 +788,20 @@ namespace Metro.App.Views {
                     platformPoints.Add(new Vector3(m.X + .5f, m.Y + .5f, m.Z + .5f));
                 }
             }
+            trackSides = StationTrainPose.FilterPlatformDoorSidesMask(
+                trackSides,
+                track.Config.Text("alightSide"),
+                track.Config.Text("boardSide"),
+                track.Config.Bool("tunnel"),
+                track.Config.Bool("bridge"),
+                dirSign);
             berth = new TrainBerth {
                 LineId = line.Id, TrackId = track.Id, Stock = line.Stock, Cars = line.Cars, Scale = modelScale,
                 DocumentPosition = position, Facing = facing,
                 DirectionSign = dirSign,
                 Terminal = terminal,
                 HalfLength = TrainConsist.Length(line.Stock, line.Cars, modelScale) * .5f,
-                ApproachRun = approachRun, DepartRun = terminal ? approachRun : forward,
+                ApproachRun = approachRun, DepartRun = departRun,
                 HasPlatform = activeEdge != null,
                 TrackDoorSides = trackSides,
                 DoorBankMask = StationTrainPose.ConsistDoorBankMask(trackSides, dirSign),

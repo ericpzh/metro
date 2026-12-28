@@ -430,10 +430,11 @@ namespace Metro.Sim {
                 if (hasLeft && hasRight) {
                     string alightSide = StationTrainPose.NormalizePlatformDoorSide(track.AlightSide);
                     string boardSide = StationTrainPose.NormalizePlatformDoorSide(track.BoardSide);
+                    int dirSign = StationTrainPose.PlatformDirSign(document, track, line, haveLine);
                     for (int i = 0; i < slots.Count; i++) {
                         var s = slots[i];
-                        s.CanAlight = StationTrainPose.PlatformSideAllowed(alightSide, s.Side, true);
-                        s.CanBoard = StationTrainPose.PlatformSideAllowed(boardSide, s.Side, true);
+                        s.CanAlight = StationTrainPose.PlatformSideAllowed(alightSide, s.Side, true, dirSign);
+                        s.CanBoard = StationTrainPose.PlatformSideAllowed(boardSide, s.Side, true, dirSign);
                         slots[i] = s;
                     }
                 }

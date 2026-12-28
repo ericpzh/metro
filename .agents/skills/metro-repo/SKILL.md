@@ -297,25 +297,31 @@ and hover/selection overlays. Verify with
 `StationTrainAndRailParityTests.TerminalTrackExtensionsPreserveTwoWayDirectionAndSyncOnPlatformEdit`.
 
 For per-platform boarding/alighting side selection (`alightSide` / `boardSide`, default `'both'`
-omitted for backwards compatibility, exposed as one 3-option `两侧上下` / `左上右下` / `左下右上`
-tile in `RailFolder.tsx` with `PlatformDoorFlowArt`) and `0 m` virtual ground PSD derivation,
-keep Web (`sim/types.ts` `PlatformDoorSide`, `sim/track.ts` `platformDoorSide`/`platformSideAllowed`/
-`platformDoorFlowOf`/`platformDoorSidesForFlow`/`nextPlatformDoorFlow`, `sim/world/World.ts`
-`doorAlightAllowed`/`doorBoardAllowed`/`boardDoorsByLine`, `build/model/State.ts` `STRING_CFG_KEYS`,
+omitted for backwards compatibility, exposed as one 5-option `两侧上下` / `左上右下` / `左下右上` /
+`左下左上` / `右下右上` tile in `RailFolder.tsx` with `PlatformDoorFlowArt`, where `左`/`右` always
+follow the train's own travel heading `dirSign`) and `0 m` virtual ground PSD derivation,
+keep Web (`sim/types.ts` `PlatformDoorSide`, `sim/track.ts` `platformDoorSide`/`trainEdgeSide`/
+`platformSideAllowed`/`platformDoorSideOpen`/`platformDoorFlowOf`/`platformDoorSidesForFlow`/
+`nextPlatformDoorFlow`, `sim/world/World.ts` `doorAlightAllowed`/`doorBoardAllowed`/`boardDoorsByLine`
++ `buildLineAnchors` `doorSides` filtering, `TrainSystem.ts` side-checked `psdGroups`,
+`build/model/State.ts` `STRING_CFG_KEYS`,
 `build/rail.ts` `setPlatformDoorSides` + `derivePlatformEdges` treating unexcavated `GROUND_Z`
 virtual street via `groundHoleReader` as walkable platform floor, `RailSlice.ts`, `PickSlice.ts`,
 `PickTool.ts`, `PlatformTool.ts`, `Viewport.tsx`, `TrackModel.ts` `previewPlatformEdgeRuns` +
 `buildPlatformPreview` lateral flow arrows + `buildTrackDirectionOverlay`, `ModuleSystem.ts`)
-and Unity (`StationTrainPose.cs` `NormalizePlatformDoorSide`/`PlatformSideAllowed`,
-`StationSimulationSession.cs`, `StationLoadCoordinator.cs`, `StationServiceDoors.cs` `CanAlight`/
-`CanBoard`, `StationServiceRuntime.cs`, `StationModuleEdits.cs` `StringConfigKeys`,
+and Unity (`StationTrainPose.cs` `NormalizePlatformDoorSide`/`TrainEdgeSide`/`PlatformSideAllowed`/
+`PlatformDoorSideOpen`/`FilterPlatformDoorSidesMask`/`PlatformDirSign`,
+`StationSimulationSession.cs` `DoorFrames` side filtering, `StationLoadCoordinator.cs`,
+`StationServiceDoors.cs` `CanAlight`/`CanBoard`, `StationServiceRuntime.cs`, `TrainConsistViews.cs`,
+`StationModuleEdits.cs` `StringConfigKeys`,
 `StationHostEdits.cs` `PlanPlatformDoorSides`, `StationPointerRouter.cs` `edit.rail.doorSides`,
 `StationRailTool.cs`, `StationRailPlanning.cs` `Plan` + `DerivePlatformEdges` `CollectStaticGroundHoles`,
 `StationPlacementPreview.cs` `BuildPlatformDoorFlowArrowMesh`/`ShowRail`/`BuildDirectionArrowOverlay`,
 `stationHostBridge.ts`, `unity-ui/main.tsx`, `toolAdapter.ts`) in lockstep so dual-sided platforms
-route boarders and seat/release alighters strictly on their allowed sides (simultaneously on
-Spanish-solution platforms), single-sided platforms or deleted-PSD sides always fall back to serving
-their sole open side, and intact `0 m` virtual ground derives PSDs on both sides. Verify with
+route boarders, seat/release alighters, and open train doors & PSDs strictly on their allowed
+train-relative sides (simultaneously on Spanish-solution platforms, single-bank only on `左下左上` /
+`右下右上`), single-sided platforms or deleted-PSD sides always fall back to serving their sole open
+side, and intact `0 m` virtual ground derives PSDs on both sides. Verify with
 `game/test/platform-door-sides.test.mjs`, `game/test/rail.test.mjs`, `game/test/trains.test.mjs`,
 and Unity `StationTrainAndRailParityTests.PlatformDoorSidesControlAlightingAndBoardingWhenBothSidesOpen`.
 
