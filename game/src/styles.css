@@ -4274,6 +4274,9 @@ input.tileSlider {
 .settingsScaleBound{flex:none;color:var(--muted);font-family:var(--mono);font-size:10px;font-variant-numeric:tabular-nums}
 .settingsScaleRow>.iconBtn{width:28px;height:28px;padding:0;flex-shrink:0;border-radius:0}
 .settingsScaleRow>.iconBtn:disabled{opacity:.35;cursor:default;background:transparent;border-color:var(--line)}
+.settingsScaleRow>.settingsAutoToggle{height:24px;padding:0 7px;flex-shrink:0;border-radius:0;font-size:10px;line-height:1;color:var(--muted);border:1px solid var(--bp-line);background:var(--ui-081a2c, #081a2c)}
+.settingsScaleRow>.settingsAutoToggle.on{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--ui-081a2c, #081a2c))}
+.settingsScaleRow>.settingsAutoToggle:disabled{opacity:.35;cursor:default}
 
 /* The studio uses soft surfaces and the site's dark theme keeps crisp edges. */
 :root[data-ui-theme="studio"] button, :root[data-ui-theme="studio"] a.ghost { border-radius: 5px; }
@@ -4346,6 +4349,7 @@ input.tileSlider {
 :root[data-ui-theme="site"] .settingsAction { border-radius: 4px; }
 :root[data-ui-theme="site"] .settingsScaleBadge { border-radius: 3px; border-color: var(--line); background: var(--panel2); }
 :root[data-ui-theme="site"] .settingsScaleRow > .iconBtn,
+:root[data-ui-theme="site"] .settingsScaleRow > .settingsAutoToggle,
 :root[data-ui-theme="site"] .settingsMusicRow > .iconBtn { border-radius: 4px; }
 
 /* Studio: a quiet workspace, with rounded, image-led cards and open section headers. */
@@ -4396,7 +4400,7 @@ input.tileSlider {
 :root[data-ui-theme="studio"] .settingsHeading { letter-spacing: 0; font-size: 14px; }
 :root[data-ui-theme="studio"] .settingsAudio, :root[data-ui-theme="studio"] .settingsMusic, :root[data-ui-theme="studio"] .settingsScale { border-radius: 7px; }
 :root[data-ui-theme="studio"] .settingsScaleBadge { border-radius: 999px; border-color: transparent; background: #e9ede1; color: #53634f; letter-spacing: 0; }
-:root[data-ui-theme="studio"] .settingsScaleRow > .iconBtn, :root[data-ui-theme="studio"] .settingsMusicRow > .iconBtn { border-radius: 5px; }
+:root[data-ui-theme="studio"] .settingsScaleRow > .iconBtn, :root[data-ui-theme="studio"] .settingsScaleRow > .settingsAutoToggle, :root[data-ui-theme="studio"] .settingsMusicRow > .iconBtn { border-radius: 5px; }
 :root[data-ui-theme="studio"] .settingsToggleGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; }
 :root[data-ui-theme="studio"] .settingsToggle { aspect-ratio: auto; min-height: 66px; display: grid; grid-template-columns: 26px 1fr; align-content: center; align-items: center; column-gap: 8px; }
 :root[data-ui-theme="studio"] .settingsToggle > svg { grid-row: span 2; }

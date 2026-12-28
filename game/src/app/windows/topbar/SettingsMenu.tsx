@@ -22,7 +22,6 @@ import { reportIssueHrefFor } from '../../reportIssueRoute.ts'
 import type { UpscalingMode } from '../../../render/upscaling.ts'
 import type { GraphicsQuality } from '../../../render/detailPolicy.ts'
 import {
-  MODEL_DETAIL_SETTINGS,
   useStationHost,
   type ModelDetailProfile,
   type ModelDetailSetting,
@@ -30,10 +29,10 @@ import {
   type StationHost,
 } from '../StationHost.tsx'
 import { detectWebGraphicsQuality } from '../../hardwareProfile.ts'
-import type { GraphicsQualitySetting } from '../../graphicsQuality.ts'
+import { resolveGraphicsQuality, type GraphicsQualitySetting } from '../../graphicsQuality.ts'
 
 const upscalingModes = ['native', 'ultra', 'quality', 'balanced', 'performance'] as const
-const modelDetailProfiles: readonly ModelDetailSetting[] = MODEL_DETAIL_SETTINGS
+const modelDetailProfiles: readonly ModelDetailProfile[] = ['low', 'balanced', 'high']
 
 function modelDetailProfileLabel(profile: ModelDetailSetting | undefined): string {
   return profile === 'auto' ? t('model_detail_auto')
@@ -65,18 +64,19 @@ function ModelDetailSlider({
   onCommit: (next: ModelDetailSetting) => void
 }): React.ReactElement {
   useLanguage()
-  const [dragPreview, setDragPreview] = useState<ModelDetailSetting | undefined>()
+  const [dragPreview, setDragPreview] = useState<ModelDetailProfile | undefined>()
   const draggingRef = useRef(false)
-  const dragValueRef = useRef<ModelDetailSetting | undefined>(undefined)
+  const dragValueRef = useRef<ModelDetailProfile | undefined>(undefined)
 
-  const displayed = dragPreview ?? current
-  const index = displayed ? Math.max(0, modelDetailProfiles.indexOf(displayed)) : 0
+  const isAuto = current === 'auto' && dragPreview === undefined
+  const effectiveResolved: ModelDetailProfile | undefined = dragPreview
+    ?? (current === 'auto' ? resolved : current)
+  const displayed: ModelDetailSetting | undefined = dragPreview ?? current
+  const index = effectiveResolved ? Math.max(0, modelDetailProfiles.indexOf(effectiveResolved)) : 0
   const label = t('model_detail')
-  const isAuto = displayed === 'auto'
-  const effectiveResolved = isAuto ? resolved : (displayed as ModelDetailProfile | undefined)
   const profileLabel = isAuto && effectiveResolved
     ? `${t('model_detail_auto')} · ${modelDetailProfileLabel(effectiveResolved)}`
-    : modelDetailProfileLabel(displayed)
+    : modelDetailProfileLabel(effectiveResolved ?? displayed)
   const statusLabel = failed ? t('setting_unavailable') : profileLabel
 
   return (
@@ -92,11 +92,11 @@ function ModelDetailSlider({
         <span>{label}</span>
         <span className="settingsScaleReadout">
           {!failed && isAuto && <span className="settingsScaleBadge">{t('model_detail_auto')}</span>}
-          <output>{failed ? t('setting_unavailable') : isAuto && effectiveResolved ? modelDetailProfileLabel(effectiveResolved) : modelDetailProfileLabel(displayed)}</output>
+          <output>{failed ? t('setting_unavailable') : modelDetailProfileLabel(effectiveResolved ?? displayed)}</output>
         </span>
       </div>
       <div className="settingsScaleRow">
-        <span className="settingsScaleBound" aria-hidden="true">{t('model_detail_auto')}</span>
+        <span className="settingsScaleBound" aria-hidden="true">{t('model_detail_low')}</span>
         <Slider
           min={0}
           max={modelDetailProfiles.length - 1}
@@ -110,8 +110,8 @@ function ModelDetailSlider({
           data-profile={displayed ?? ''}
           onDragStart={() => {
             draggingRef.current = true
-            dragValueRef.current = current
-            setDragPreview(current)
+            dragValueRef.current = effectiveResolved
+            setDragPreview(effectiveResolved)
           }}
           onChange={(event) => {
             const nextIndex = Math.max(0, Math.min(modelDetailProfiles.length - 1, Math.round(Number(event.target.value))))
@@ -133,6 +133,19 @@ function ModelDetailSlider({
           }}
         />
         <span className="settingsScaleBound" aria-hidden="true">{t('model_detail_high')}</span>
+        <button
+          type="button"
+          className={`ghost settingsAutoToggle${isAuto ? ' on' : ''}`}
+          disabled={disabled}
+          aria-pressed={isAuto}
+          data-setting="model-detail-auto"
+          onClick={() => {
+            if (isAuto) onCommit(effectiveResolved ?? 'high')
+            else onCommit('auto')
+          }}
+        >
+          {t('model_detail_auto')}
+        </button>
       </div>
     </div>
   )
@@ -186,7 +199,9 @@ function ModelDetailSetting({ readOrSet, onBeginSwitch }: { readOrSet: NonNullab
   }
 
   const current = requested ?? state?.setting
-  const resolved = requested === undefined ? state?.resolved : (requested === 'auto' ? state?.resolved : requested)
+  const resolved = requested === undefined
+    ? state?.resolved
+    : (requested === 'auto' ? (state?.autoResolved ?? state?.resolved) : requested)
   return <ModelDetailSlider
     current={current}
     resolved={resolved}
@@ -196,7 +211,10 @@ function ModelDetailSetting({ readOrSet, onBeginSwitch }: { readOrSet: NonNullab
     onCommit={(next) => {
       if (next === latest.current) return
       latest.current = next
-      onBeginSwitch?.()
+      const targetResolved = next === 'auto' ? applied.current?.autoResolved : next
+      if (!targetResolved || targetResolved !== applied.current?.resolved) {
+        onBeginSwitch?.()
+      }
       void change(next)
     }}
   />
@@ -403,7 +421,10 @@ export function SettingsMenu(): React.ReactElement {
           <WebModelDetailSetting
             qualitySetting={qualitySetting}
             quality={quality}
-            onChange={(next) => { if (root.current) root.current.open = false; setQualitySetting(next) }}
+            onChange={(next) => {
+              if (resolveGraphicsQuality(next) !== quality && root.current) root.current.open = false
+              setQualitySetting(next)
+            }}
           />
         )}
         {hostUpscaling ? (

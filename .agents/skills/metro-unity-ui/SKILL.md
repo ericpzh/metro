@@ -230,8 +230,8 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   upscaling presets (`ultra`/`quality`/`balanced`/`performance`/`native`), and 5
   anti-aliasing modes (`off`/`fxaa`/`smaa`/`msaa2`/`msaa4`) via
   `graphics.get`/`graphics.set` (restoring `PlayerPrefs` afterward, including `auto`; in-game
-  `SettingsMenu.tsx` pairs `UiScaleSetting` and 6-step `AntiAliasingSetting` [`auto` + 5 modes] in a 2-column
-  `.settingsSliderPair` above 4-step `ModelDetailSlider` [`auto`/`low`/`balanced`/`high`] + `UpscalingSlider`, and `StartScreenSettings.tsx`
+  `SettingsMenu.tsx` pairs `UiScaleSetting` and `AntiAliasingSetting` (5-step slider + `Auto` toggle beside it) in a 2-column
+  `.settingsSliderPair` above `ModelDetailSlider` (3-step slider + `Auto` toggle beside it) + `UpscalingSlider`, and `StartScreenSettings.tsx`
   exposes the same modes with resolved `Auto` badges in the Graphics section), and 4 views
   (`regular` | `explode` | LOD0 close-up `tour` | `night` via `benchmarkCameraTour.ts`), record native
   C# frames/memory/hardware via `StationBenchmarkRecorder`, and plot FPS,

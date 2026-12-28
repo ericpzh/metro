@@ -111,14 +111,18 @@ namespace Metro.App {
         internal JObject PopulateReplyPayload(JObject payload) {
             payload ??= new JObject();
             string resolvedProfile = ModelDetailTiers.ProfileName(ActiveTier);
+            string autoProfile = ModelDetailTiers.ProfileName(StationHardwareProfile.RecommendModelDetail());
             string resolvedAa = StationAntiAliasing.ResolveMode(antialiasing);
+            string autoAa = StationHardwareProfile.RecommendAntiAliasing();
             payload["profile"] = profile;
             payload["resolvedProfile"] = resolvedProfile;
+            payload["autoProfile"] = autoProfile;
             payload["upscaling"] = upscaling;
             payload["renderScale"] = StationFsrUpscaler.ScaleFor(upscaling);
             payload["upscalingBackend"] = StationFsrUpscaler.BackendFor(upscaling);
             payload["antialiasing"] = antialiasing;
             payload["resolvedAntialiasing"] = resolvedAa;
+            payload["autoAntialiasing"] = autoAa;
             payload["msaaSamples"] = StationAntiAliasing.MsaaSamplesFor(resolvedAa);
             return payload;
         }

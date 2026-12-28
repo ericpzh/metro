@@ -99,9 +99,12 @@ namespace Metro.Tests {
                 Assert.That(settings.TryHandle(new StationCommand { Type = "graphics.set", Payload = setAll }, setAll, out code, out _), Is.True, code);
                 Assert.That((string)setAll["profile"], Is.EqualTo("low"));
                 Assert.That((string)setAll["resolvedProfile"], Is.EqualTo("low"));
+                Assert.That(ModelDetailTiers.TryParse((string)setAll["autoProfile"], out _), Is.True);
                 Assert.That((string)setAll["upscaling"], Is.EqualTo("performance"));
                 Assert.That((string)setAll["antialiasing"], Is.EqualTo("msaa2"));
                 Assert.That((string)setAll["resolvedAntialiasing"], Is.EqualTo("msaa2"));
+                Assert.That(StationAntiAliasing.IsValidMode((string)setAll["autoAntialiasing"]), Is.True);
+                Assert.That((string)setAll["autoAntialiasing"], Is.Not.EqualTo("auto"));
                 Assert.That((int)setAll["msaaSamples"], Is.EqualTo(2));
                 Assert.That((float)setAll["renderScale"], Is.EqualTo(0.5f).Within(1e-5f));
 

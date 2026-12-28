@@ -767,41 +767,57 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     redo: () => { sendHistoryStep('edit.redo') },
     getHistory: getHostHistory,
     subscribeHistory: listener => stationBridge.subscribe(listener),
-    modelDetail: async profile => {
+    modelDetail: (() => {
+      let cached: ModelDetailState | null = null
       const parseModelDetail = (result: Record<string, unknown>): ModelDetailState => {
         const applied = result.profile
         const resolved = result.resolvedProfile
+        const autoProfile = result.autoProfile
         const isProfile = (v: unknown): v is ModelDetailProfile => v === 'high' || v === 'balanced' || v === 'low'
-        if (applied === 'auto' && isProfile(resolved)) return { setting: 'auto', resolved }
-        if (isProfile(applied)) return { setting: applied, resolved: isProfile(resolved) ? resolved : applied }
+        if (applied === 'auto' && isProfile(resolved)) {
+          cached = { setting: 'auto', resolved, autoResolved: isProfile(autoProfile) ? autoProfile : resolved }
+          return cached
+        }
+        if (isProfile(applied)) {
+          const concrete = isProfile(resolved) ? resolved : applied
+          cached = { setting: applied, resolved: concrete, autoResolved: isProfile(autoProfile) ? autoProfile : undefined }
+          return cached
+        }
         throw new Error('Invalid model detail reply')
       }
-      if (profile === undefined) {
-        const result = await stationBridge.request('graphics.get')
-        return parseModelDetail(result)
-      }
-      return await new Promise<ModelDetailState>((resolve, reject) => {
-        runWithUnityLoading(
-          { title: t('loading_model_detail_title'), detail: t('loading_model_detail_detail') },
-          () => {
-            void stationBridge
-              .request('graphics.set', { profile }, { timeoutMs: 60_000 })
-              .then(result => {
-                dismissUnityLoadingSoon()
-                try {
-                  resolve(parseModelDetail(result))
-                } catch (error) {
+      return async profile => {
+        if (profile === undefined) {
+          const result = await stationBridge.request('graphics.get')
+          return parseModelDetail(result)
+        }
+        const targetResolved = profile === 'auto' ? cached?.autoResolved : profile
+        if (targetResolved && cached && targetResolved === cached.resolved) {
+          const result = await stationBridge.request('graphics.set', { profile })
+          return parseModelDetail(result)
+        }
+        return await new Promise<ModelDetailState>((resolve, reject) => {
+          runWithUnityLoading(
+            { title: t('loading_model_detail_title'), detail: t('loading_model_detail_detail') },
+            () => {
+              void stationBridge
+                .request('graphics.set', { profile }, { timeoutMs: 60_000 })
+                .then(result => {
+                  dismissUnityLoadingSoon()
+                  try {
+                    resolve(parseModelDetail(result))
+                  } catch (error) {
+                    reject(error)
+                  }
+                }, error => {
+                  dismissUnityLoadingSoon()
                   reject(error)
-                }
-              }, error => {
-                dismissUnityLoadingSoon()
-                reject(error)
-              })
-          },
-          { maxMs: 65_000 },
-        )
-      })
-    },
+                })
+            },
+            { maxMs: 65_000 },
+          )
+        })
+      }
+    })(),
     upscaling: async mode => {
       const result = mode === undefined
         ? await stationBridge.request('graphics.get')
@@ -816,9 +832,15 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
         : await stationBridge.request('graphics.set', { antialiasing: mode })
       const applied = result.antialiasing
       const resolved = result.resolvedAntialiasing
+      const autoAa = result.autoAntialiasing
       const isMode = (v: unknown): v is AntiAliasingMode => v === 'off' || v === 'fxaa' || v === 'smaa' || v === 'msaa2' || v === 'msaa4'
-      if (applied === 'auto' && isMode(resolved)) return { setting: 'auto', resolved }
-      if (isMode(applied)) return { setting: applied, resolved: isMode(resolved) ? resolved : applied }
+      if (applied === 'auto' && isMode(resolved)) {
+        return { setting: 'auto', resolved, autoResolved: isMode(autoAa) ? autoAa : resolved }
+      }
+      if (isMode(applied)) {
+        const concrete = isMode(resolved) ? resolved : applied
+        return { setting: applied, resolved: concrete, autoResolved: isMode(autoAa) ? autoAa : undefined }
+      }
       throw new Error('Invalid antialiasing reply')
     },
     newStation: () => {

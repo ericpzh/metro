@@ -123,10 +123,10 @@ export function StartScreenSettings({
     () => snapshotRef.current.graphicsQuality ?? 'auto',
   )
   const [draftModelDetail, setDraftModelDetail] = useState<ModelDetailSetting | null>(null)
-  const [resolvedModelDetail, setResolvedModelDetail] = useState<ModelDetailProfile | null>(null)
+  const [autoModelDetail, setAutoModelDetail] = useState<ModelDetailProfile | null>(null)
   const [draftUpscaling, setDraftUpscaling] = useState<UpscalingMode | null>(() => snapshotRef.current.upscaling)
   const [draftAntiAliasing, setDraftAntiAliasing] = useState<AntiAliasingSetting | null>(null)
-  const [resolvedAntiAliasing, setResolvedAntiAliasing] = useState<AntiAliasingMode | null>(null)
+  const [autoAntiAliasing, setAutoAntiAliasing] = useState<AntiAliasingMode | null>(null)
   const [graphicsLoading, setGraphicsLoading] = useState<boolean>(() => Boolean(host?.modelDetail || host?.upscaling || host?.antialiasing))
   const [graphicsFailed, setGraphicsFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -145,10 +145,10 @@ export function StartScreenSettings({
         snapshotRef.current.upscaling = upscaling
         snapshotRef.current.antialiasing = aaState?.setting ?? null
         setDraftModelDetail(detailState?.setting ?? null)
-        setResolvedModelDetail(detailState?.resolved ?? null)
+        setAutoModelDetail(detailState?.autoResolved ?? (detailState?.setting === 'auto' ? detailState.resolved : null))
         setDraftUpscaling(upscaling)
         setDraftAntiAliasing(aaState?.setting ?? null)
-        setResolvedAntiAliasing(aaState?.resolved ?? null)
+        setAutoAntiAliasing(aaState?.autoResolved ?? (aaState?.setting === 'auto' ? aaState.resolved : null))
         setGraphicsFailed(false)
       } catch {
         if (active) setGraphicsFailed(true)
@@ -439,28 +439,35 @@ export function StartScreenSettings({
                 <div className="startSettingsRowLabel">
                   <PiHighDefinition aria-hidden="true" />
                   <span>{t('model_detail')}</span>
-                  {draftModelDetail === 'auto' && resolvedModelDetail && (
-                    <span className="settingsScaleBadge">{modelDetailLabel(resolvedModelDetail)}</span>
-                  )}
                 </div>
                 <div className="startSettingsChoices" role="group" aria-label={t('model_detail')}>
                   {graphicsFailed && !draftModelDetail ? (
                     <span className="startSettingsStatus">{t('setting_unavailable')}</span>
                   ) : (
-                    MODEL_DETAIL_PROFILES.map(profile => (
-                      <button
-                        key={profile}
-                        type="button"
-                        className={`startChoiceBtn${draftModelDetail === profile ? ' on' : ''}`}
-                        aria-pressed={draftModelDetail === profile}
-                        disabled={graphicsLoading && draftModelDetail === null}
-                        data-setting="model-detail"
-                        data-value={profile}
-                        onClick={() => setDraftModelDetail(profile)}
-                      >
-                        {modelDetailLabel(profile)}
-                      </button>
-                    ))
+                    MODEL_DETAIL_PROFILES.map(profile => {
+                      const active = draftModelDetail === profile
+                        || (draftModelDetail === 'auto' && autoModelDetail === profile)
+                      return (
+                        <button
+                          key={profile}
+                          type="button"
+                          className={`startChoiceBtn${active ? ' on' : ''}`}
+                          aria-pressed={active}
+                          disabled={graphicsLoading && draftModelDetail === null}
+                          data-setting="model-detail"
+                          data-value={profile}
+                          onClick={() => {
+                            if (profile === 'auto' && draftModelDetail === 'auto' && autoModelDetail) {
+                              setDraftModelDetail(autoModelDetail)
+                            } else {
+                              setDraftModelDetail(profile)
+                            }
+                          }}
+                        >
+                          {modelDetailLabel(profile)}
+                        </button>
+                      )
+                    })
                   )}
                 </div>
               </div>
@@ -469,24 +476,31 @@ export function StartScreenSettings({
                 <div className="startSettingsRowLabel">
                   <PiHighDefinition aria-hidden="true" />
                   <span>{t('model_detail')}</span>
-                  {draftGraphicsQuality === 'auto' && webAutoQuality && (
-                    <span className="settingsScaleBadge">{graphicsQualityLabel(webAutoQuality)}</span>
-                  )}
                 </div>
                 <div className="startSettingsChoices" role="group" aria-label={t('model_detail')}>
-                  {GRAPHICS_QUALITIES.map(quality => (
-                    <button
-                      key={quality}
-                      type="button"
-                      className={`startChoiceBtn${draftGraphicsQuality === quality ? ' on' : ''}`}
-                      aria-pressed={draftGraphicsQuality === quality}
-                      data-setting="graphics-quality"
-                      data-value={quality}
-                      onClick={() => setDraftGraphicsQuality(quality)}
-                    >
-                      {graphicsQualityLabel(quality)}
-                    </button>
-                  ))}
+                  {GRAPHICS_QUALITIES.map(quality => {
+                    const active = draftGraphicsQuality === quality
+                      || (draftGraphicsQuality === 'auto' && webAutoQuality === quality)
+                    return (
+                      <button
+                        key={quality}
+                        type="button"
+                        className={`startChoiceBtn${active ? ' on' : ''}`}
+                        aria-pressed={active}
+                        data-setting="graphics-quality"
+                        data-value={quality}
+                        onClick={() => {
+                          if (quality === 'auto' && draftGraphicsQuality === 'auto' && webAutoQuality) {
+                            setDraftGraphicsQuality(webAutoQuality)
+                          } else {
+                            setDraftGraphicsQuality(quality)
+                          }
+                        }}
+                      >
+                        {graphicsQualityLabel(quality)}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             )}
@@ -523,28 +537,35 @@ export function StartScreenSettings({
                 <div className="startSettingsRowLabel">
                   <PiSparkle aria-hidden="true" />
                   <span>{t('antialiasing')}</span>
-                  {draftAntiAliasing === 'auto' && resolvedAntiAliasing && (
-                    <span className="settingsScaleBadge">{antialiasingLabel(resolvedAntiAliasing)}</span>
-                  )}
                 </div>
                 <div className="startSettingsChoices startSettingsChoicesWrap" role="group" aria-label={t('antialiasing')}>
                   {graphicsFailed && !draftAntiAliasing ? (
                     <span className="startSettingsStatus">{t('setting_unavailable')}</span>
                   ) : (
-                    ANTI_ALIASING_SETTINGS.map(mode => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className={`startChoiceBtn${draftAntiAliasing === mode ? ' on' : ''}`}
-                        aria-pressed={draftAntiAliasing === mode}
-                        disabled={graphicsLoading && draftAntiAliasing === null}
-                        data-setting="antialiasing"
-                        data-value={mode}
-                        onClick={() => setDraftAntiAliasing(mode)}
-                      >
-                        {antialiasingLabel(mode)}
-                      </button>
-                    ))
+                    ANTI_ALIASING_SETTINGS.map(mode => {
+                      const active = draftAntiAliasing === mode
+                        || (draftAntiAliasing === 'auto' && autoAntiAliasing === mode)
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          className={`startChoiceBtn${active ? ' on' : ''}`}
+                          aria-pressed={active}
+                          disabled={graphicsLoading && draftAntiAliasing === null}
+                          data-setting="antialiasing"
+                          data-value={mode}
+                          onClick={() => {
+                            if (mode === 'auto' && draftAntiAliasing === 'auto' && autoAntiAliasing) {
+                              setDraftAntiAliasing(autoAntiAliasing)
+                            } else {
+                              setDraftAntiAliasing(mode)
+                            }
+                          }}
+                        >
+                          {antialiasingLabel(mode)}
+                        </button>
+                      )
+                    })
                   )}
                 </div>
               </div>

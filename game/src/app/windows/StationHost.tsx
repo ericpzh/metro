@@ -14,11 +14,13 @@ export const ANTI_ALIASING_SETTINGS: readonly AntiAliasingSetting[] = ['auto', '
 export interface ModelDetailState {
   setting: ModelDetailSetting
   resolved: ModelDetailProfile
+  autoResolved?: ModelDetailProfile
 }
 
 export interface AntiAliasingState {
   setting: AntiAliasingSetting
   resolved: AntiAliasingMode
+  autoResolved?: AntiAliasingMode
 }
 
 /**
