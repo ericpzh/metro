@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { messages } from '../src/i18n/messages.js';
+
+const MODEL_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+
+test('trains.html exposes all 3 LOD tier buttons and stays in sync with main.js labelKeys', () => {
+  const html = readFileSync(resolve(MODEL_ROOT, 'trains.html'), 'utf8');
+  const mainJs = readFileSync(resolve(MODEL_ROOT, 'src/trains/main.js'), 'utf8');
+
+  assert.match(html, /id="tier-block"/);
+  assert.match(html, /id="tier-seg"/);
+  for (const tier of ['high', 'balanced', 'low']) {
+    assert.match(html, new RegExp(`data-tier="${tier}"`), `Missing data-tier="${tier}" button`);
+  }
+
+  const asideMatch = html.match(/<aside>([\s\S]*?)<\/aside>/);
+  assert.ok(asideMatch, 'Expected <aside> in trains.html');
+  const htmlLabelCount = (asideMatch[1].match(/<div class="ctrl-head">[\s\S]*?<label\b/g) || []).length;
+  const labelKeysMatch = mainJs.match(/const labelKeys = \[([\s\S]*?)\];/);
+  assert.ok(labelKeysMatch, 'Expected labelKeys array in main.js');
+  const jsLabelKeys = [...labelKeysMatch[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+  assert.equal(jsLabelKeys.length, htmlLabelCount, 'aside .ctrl-head label count must match labelKeys');
+  assert.ok(jsLabelKeys.includes('trains_label_tier'));
+
+  for (const key of ['trains_label_tier', 'trains_tier_aria', 'trains_tier_high', 'trains_tier_balanced', 'trains_tier_low', 'trains_tier_meta']) {
+    assert.ok(messages[key]?.zh && messages[key]?.en, `Missing bilingual i18n entry for ${key}`);
+  }
+});
+
+test('vite.config.js mounts Unity model-tiers fallback alongside Blender staging for 3-LOD selection', () => {
+  const viteCfg = readFileSync(resolve(MODEL_ROOT, 'vite.config.js'), 'utf8');
+  assert.match(viteCfg, /\/train-unity-tiers\//);
+  assert.match(viteCfg, /hasUnityBalanced/);
+  assert.match(viteCfg, /hasUnityLow/);
+});

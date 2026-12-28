@@ -320,6 +320,7 @@ export const messages = {
   trains_tier_high: { zh: '高', en: 'High' },
   trains_tier_balanced: { zh: '均衡', en: 'Balanced' },
   trains_tier_low: { zh: '低', en: 'Low' },
+  trains_tier_meta: { zh: 'LOD · {tier}', en: 'LOD · {tier}' },
   trains_btn_refresh: { zh: '重新加载', en: 'Reload' },
   trains_btn_refresh_title: { zh: '重新加载模型', en: 'Reload models from disk' },
   trains_btn_snapshot: { zh: '截图', en: 'Snapshot' },

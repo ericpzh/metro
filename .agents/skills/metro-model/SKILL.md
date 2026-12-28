@@ -51,9 +51,11 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   with no Phase 1/2/3 workbench framing, reference-target comparison, review decisions, or export buttons).
 - `model/trains.html` (**Trains** tab) — dedicated **Blender 5.3** rolling-stock train studio &
   workbench (`http://localhost:5175/trains.html`, `https://stationdesigner.com/studio/trains.html`) for all 35 train modules
-  (`Types A/B/C/D/L` × 6 parts + `pantograph` + 4 city marks): always displays the High-detail Blender model
-  (local staging GLB when available in dev, else promoted Blender GLB from `train-unity-models/`,
-  with no LOD tier switcher, source switcher, side-by-side comparison viewport, or floating `正式版`/`STAGING` badge);
+  (`Types A/B/C/D/L` × 6 parts + `pantograph` + 4 city marks): renders the Blender model
+  (local staging GLB from `/train-blender-staging/{tier}/` when available in dev, falling back to `/train-unity-tiers/{tier}/`
+  for `balanced`/`low` and promoted `train-unity-models/` for `high`, with a 3-LOD tier selector `#tier-block`/`#tier-seg`
+  for `High`/`Balanced`/`Low` plus `?tier=`/`?lod=` URL overrides in local dev — hidden in hosted read-only mode — verified by
+  `model/test/train-lod-ui.test.mjs`, and no source switcher, side-by-side comparison viewport, or floating `正式版`/`STAGING` badge);
   defaults to live 3-Car Consist (`consist`, `overview` camera) on a `520 m` open track (`±260 m`, `84 m` platform,
   fog `210–440 m`, `far = 900`) with Single Module toggle (`Catenary` / `Third Rail`),
   static `zh-CN` markup synced to `model/src/i18n/messages.js` and `min-height` reserved on `.swatches` to prevent

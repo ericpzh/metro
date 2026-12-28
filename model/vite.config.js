@@ -22,6 +22,7 @@ import {
  STAGING_ROOT as TRAIN_STAGING_ROOT,
  STOCK_SPECS as TRAIN_STOCK_SPECS,
  UNITY_MODELS_DIR as TRAIN_UNITY_MODELS_DIR,
+ UNITY_TIERS_EXPORT_DIR as TRAIN_UNITY_TIERS_DIR,
  findTrainPart,
  getAllTrainParts,
  getStatus as getTrainBlenderStatus,
@@ -176,6 +177,8 @@ function attachBlenderMiddleware(server){
      slug:p.slug,id:p.id,stock:p.stock,kind:p.kind,lamp:p.lamp,file:p.file,folder:p.folder,blendRel:p.blendRel,
      hasBlend:existsSync(p.blendPath),
      hasUnityGlb:existsSync(p.unityGlbPath),
+     hasUnityBalanced:existsSync(join(TRAIN_UNITY_TIERS_DIR,'balanced',p.file)),
+     hasUnityLow:existsSync(join(TRAIN_UNITY_TIERS_DIR,'low',p.file)),
      hasStagedHigh:existsSync(join(TRAIN_STAGING_ROOT,'high',p.file)),
      hasStagedBalanced:existsSync(join(TRAIN_STAGING_ROOT,'balanced',p.file)),
      hasStagedLow:existsSync(join(TRAIN_STAGING_ROOT,'low',p.file)),
@@ -242,6 +245,10 @@ function attachBlenderMiddleware(server){
   }
   if(url.pathname.startsWith('/train-unity-models/')){
    serveFileFromRoot(req,res,TRAIN_UNITY_MODELS_DIR,url.pathname.slice('/train-unity-models/'.length),'no-store');
+   return;
+  }
+  if(url.pathname.startsWith('/train-unity-tiers/')){
+   serveFileFromRoot(req,res,TRAIN_UNITY_TIERS_DIR,url.pathname.slice('/train-unity-tiers/'.length),'no-store');
    return;
   }
   if(url.pathname.startsWith('/train-blender-staging/')){

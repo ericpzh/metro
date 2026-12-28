@@ -233,6 +233,37 @@ function checkCar(part, tier) {
     const { min, max } = position(n);
     assert(max[1]-min[1] < (express ? .09 : .025), path + ' deep TV box');
   }
+  // Door jamb hazard stripes and emergency intercom/usage stickers must sit flush (<= 1.2 mm)
+  // on their host portal wall or red box front rather than floating into the doorway/aisle.
+  const jambFace = spec.width / 2 - (express ? .215 : .172);
+  for (const n of doc.nodes.filter(n => n.name?.startsWith('cabin-door-jamb-stripe'))) {
+    const { min, max } = position(n);
+    const ty = n.translation?.[1] ?? 0;
+    const absY = Math.abs((min[1] + max[1]) * 0.5 + ty);
+    const gap = (jambFace - .063) - absY;
+    assert(gap >= .0004 && gap <= .0012, `${path} floating jamb stripe gap=${(gap * 1000).toFixed(2)}mm on ${n.name}`);
+  }
+  for (const n of doc.nodes.filter(n => n.name?.startsWith('cabin-door-emergency-label'))) {
+    const p = doc.meshes[n.mesh].primitives[0];
+    const xyz = p.attributes.POSITION;
+    const ty = n.translation?.[1] ?? 0;
+    const tz = n.translation?.[2] ?? 0;
+    let upperCount = 0, lowerCount = 0;
+    for (let i = 0; i < doc.accessors[xyz].count; i++) {
+      const absY = Math.abs(sample(xyz, i, 1) + ty);
+      const z = sample(xyz, i, 2) + tz;
+      if (z > 2.16) {
+        const gap = (jambFace - .084) - absY;
+        assert(gap >= .0004 && gap <= .0012, `${path} floating emergency faceplate gap=${(gap * 1000).toFixed(2)}mm on ${n.name}`);
+        upperCount++;
+      } else {
+        const gap = (jambFace - .062) - absY;
+        assert(gap >= .0004 && gap <= .0012, `${path} floating emergency usage sticker gap=${(gap * 1000).toFixed(2)}mm on ${n.name}`);
+        lowerCount++;
+      }
+    }
+    assert(upperCount >= 4 && lowerCount >= 4, `${path} emergency label must have flush upper + lower quads on ${n.name}`);
+  }
   assert(has('metro-door-indicators'), path);
   assert.equal(has('metro-d-flank'), cab && express, path);
   assert.equal(has('metro-handle-pivots'), tier !== 'low', path);
@@ -254,8 +285,28 @@ function checkCar(part, tier) {
   }
   assert.equal(corners.size, 4, path + ' pantograph cover');
   if (cab && part.stock === 'A') {
+    assert(!has('a-cab-bumper-panel-seam'), path + ' unwanted Type A bumper seam line');
     const y = n => (position(n).min[1] + position(n).max[1]) / 2 + (n.translation?.[1] ?? 0);
     assert(Math.abs(y(node('driver-cab-seat')) - y(node('cab-wiper-blade'))) < .10, path + ' sightline');
+  }
+  if (cab && 'AB'.includes(part.stock)) {
+    const pre = part.stock.toLowerCase();
+    const recesses = doc.nodes.filter(n => n.name?.startsWith(`${pre}-cab-bumper-grille-recess`));
+    const slats = doc.nodes.filter(n => n.name?.startsWith(`${pre}-cab-bumper-grille-slat`));
+    for (const rec of recesses) {
+      const rBox = position(rec);
+      const rty = rec.translation?.[1] ?? 0;
+      const rMinY = rBox.min[1] + rty, rMaxY = rBox.max[1] + rty;
+      const side = (rMinY + rMaxY) > 0 ? 1 : -1;
+      for (const slat of slats) {
+        const sBox = position(slat);
+        const sty = slat.translation?.[1] ?? 0;
+        const sMinY = sBox.min[1] + sty, sMaxY = sBox.max[1] + sty;
+        if (((sMinY + sMaxY) > 0 ? 1 : -1) !== side) continue;
+        assert(sMinY <= rMinY + .004 && sMaxY >= rMaxY - .004,
+          `${path} floating bumper grille slat ${slat.name} Y=[${sMinY.toFixed(4)},${sMaxY.toFixed(4)}] vs recess [${rMinY.toFixed(4)},${rMaxY.toFixed(4)}]`);
+      }
+    }
   }
   if (cab && part.stock === 'A') {
     // Eight-car A at the Tianhe screen ends. Even the rear grab-iron
@@ -308,6 +359,14 @@ function checkCar(part, tier) {
       assert(!seen.has(door.name), path);
       seen.add(door.name);
       assert(children.some(n => n.name === 'cabin-door-leaf-warnings'), path);
+      const warnChild = children.find(n => n.name === 'cabin-door-leaf-warnings');
+      if (warnChild) {
+        const wBox = position(warnChild);
+        const wAbsY = Math.abs((wBox.min[1] + wBox.max[1]) * 0.5 + (warnChild.translation?.[1] ?? 0) + door.translation[1]);
+        const doorSkinAbsY = spec.width / 2 - .048 - (express ? .006 : 0);
+        const gap = doorSkinAbsY - wAbsY;
+        assert(gap >= .0004 && gap <= .0012, `${path} floating door leaf sticker gap=${(gap * 1000).toFixed(2)}mm on ${door.name}`);
+      }
       const { input, output } = clip.samplers[sampler];
       const last = doc.accessors[input].count - 1;
       const [x, y, z] = door.translation;

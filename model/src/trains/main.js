@@ -103,6 +103,7 @@ function applyTrainsLocale() {
     'trains_label_assembly',
     'trains_label_module',
     'trains_label_power',
+    'trains_label_tier',
     'trains_label_city',
     'trains_label_livery',
     'trains_label_inspection',
@@ -117,6 +118,10 @@ function applyTrainsLocale() {
   setMsgAttr('#stock-pills', 'aria-label', 'trains_stock_aria');
   setMsgAttr('#assembly-seg', 'aria-label', 'trains_assembly_aria');
   setMsgAttr('#power-seg', 'aria-label', 'trains_power_aria');
+  setMsgAttr('#tier-seg', 'aria-label', 'trains_tier_aria');
+  setMsg('[data-tier="high"]', 'trains_tier_high');
+  setMsg('[data-tier="balanced"]', 'trains_tier_balanced');
+  setMsg('[data-tier="low"]', 'trains_tier_low');
   setMsgAttr('#livery-swatches', 'aria-label', 'trains_livery_aria');
   setMsgAttr('#livery-custom', 'title', 'trains_livery_custom_title');
   setMsgAttr('#cam-presets', 'aria-label', 'trains_cam_aria');
@@ -471,6 +476,14 @@ function hasStagedGlb(file, tier) {
   return false;
 }
 
+function hasUnityTierGlb(file, tier) {
+  const part = (state.catalog?.parts || []).find(p => p.file === file);
+  if (!part) return false;
+  if (tier === 'balanced') return Boolean(part.hasUnityBalanced);
+  if (tier === 'low') return Boolean(part.hasUnityLow);
+  return Boolean(part.hasUnityGlb);
+}
+
 function buildGlbUrl(tier, file) {
   if (state.hosted) {
     const part = (state.catalog?.parts || []).find(p => p.file === file);
@@ -478,6 +491,7 @@ function buildGlbUrl(tier, file) {
     return v ? `./train-unity-models/${file}?v=${encodeURIComponent(v)}` : `./train-unity-models/${file}`;
   }
   if (hasStagedGlb(file, tier)) return `./train-blender-staging/${tier}/${file}?v=${state.bust}`;
+  if (tier !== 'high' && hasUnityTierGlb(file, tier)) return `./train-unity-tiers/${tier}/${file}?v=${state.bust}`;
   return `./train-unity-models/${file}?v=${state.bust}`;
 }
 
@@ -615,6 +629,15 @@ function syncControls() {
   for (const b of document.querySelectorAll('#power-seg button')) {
     b.classList.toggle('active', b.dataset.power === state.power);
   }
+  const tierBlock = document.getElementById('tier-block');
+  if (tierBlock) tierBlock.hidden = Boolean(state.hosted);
+  for (const b of document.querySelectorAll('#tier-seg button')) {
+    b.classList.toggle('active', b.dataset.tier === state.tier);
+  }
+  const tierMetaEl = document.getElementById('tier-meta');
+  if (tierMetaEl) {
+    tierMetaEl.textContent = msg('trains_tier_meta', { tier: msg(`trains_tier_${state.tier}`) });
+  }
   for (const b of document.querySelectorAll('#bank-seg button')) {
     b.classList.toggle('active', b.dataset.bank === state.doorBank);
   }
@@ -695,6 +718,8 @@ function applyHostedReadOnlyMode() {
   if (refreshBtn) refreshBtn.hidden = true;
   const wbRefreshBtn = document.getElementById('wb-refresh');
   if (wbRefreshBtn) wbRefreshBtn.hidden = true;
+  const tierBlock = document.getElementById('tier-block');
+  if (tierBlock) tierBlock.hidden = true;
 }
 
 async function fetchCatalog() {
@@ -803,6 +828,14 @@ document.getElementById('power-seg').addEventListener('click', e => {
   const b = e.target.closest('button[data-power]');
   if (!b) return;
   state.power = b.dataset.power;
+  syncControls();
+  reloadScene(false);
+});
+
+document.getElementById('tier-seg')?.addEventListener('click', e => {
+  const b = e.target.closest('button[data-tier]');
+  if (!b || b.dataset.tier === state.tier) return;
+  state.tier = b.dataset.tier;
   syncControls();
   reloadScene(false);
 });
@@ -1131,6 +1164,8 @@ window.__trainStudio = {
   const params = new URLSearchParams(location.search);
   if (params.get('stock')) state.stock = params.get('stock').toUpperCase();
   if (params.get('part')) state.partSlug = params.get('part');
+  const tierParam = (params.get('tier') || params.get('lod') || '').toLowerCase();
+  if (['high', 'balanced', 'low'].includes(tierParam)) state.tier = tierParam;
   if (['none', 'full', 'half'].includes((params.get('psd') || '').toLowerCase())) {
     state.psd = params.get('psd').toLowerCase();
   }

@@ -1419,7 +1419,9 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
                 bm.faces.new(row if side<0 else row[::-1]).material_index = material
     if not single:
         u = .25 if sign == -side else .5
-        corners = [point(pull_x + side*dx, z, .055) for dx,z in
+        # Seat 0.8 mm proud of the 0.048 m interior cabinLining face so the sticker
+        # sits flush against the door panel with zero floating gap or z-fighting.
+        corners = [point(pull_x + side*dx, z, .0488) for dx,z in
                    ((-.036,2.027),(.036,2.027),(.036,2.277),(-.036,2.277))]
         add_uv_quad_to_bm(bm, uv, *corners, u, .5, u+.25, 0, 7)
     mesh = bpy.data.meshes.new(obj.name + "_Mesh")
@@ -3456,24 +3458,64 @@ def upgrade_interior(stock, kind, lamp, mats):
         x,y,z = (lo+hi)*.5
         side = 1 if y>0 else -1
         if name in ("cabin-door-jamb-stripe","cabin-door-emergency-cover","cabin-door-emergency-label"):
-            # Keep the original artwork and emergency release on the new fascia.
-            inset = {"cabin-door-jamb-stripe":.004,"cabin-door-emergency-cover":.010,
-                     "cabin-door-emergency-label":.028}[name]
-            target = jamb_face(stock)-.063-inset
-            if obj.data.users > 1:
-                obj.data = obj.data.copy()
-            inv = obj.matrix_world.inverted()
-            for v in obj.data.vertices:
-                p = obj.matrix_world @ v.co
-                if name.endswith("stripe"):
-                    p.y = side*target
-                    p.z = 1.04 + 1.5*(p.z-lo.z)/(hi.z-lo.z)
-                else:
-                    p.y += side*target-y
-                    dx,dw = min(_doorway_centres(stock,kind,lamp),key=lambda bay: abs(bay[0]-x))
-                    p.x += dx+math.copysign(dw/2+.137,x-dx)-x
-                v.co = inv @ p
-            obj.data.update()
+            # Seat jamb stripes and emergency stickers flush on their exact host faces:
+            # - metro-door-portal door-side cheek flat face: |Y| = jamb_face - 0.063, u in [0.013, 0.068]
+            # - metro-door-portal upper panel flat face:     |Y| = jamb_face - 0.062, u in [0.076, 0.196]
+            # - cabin-door-emergency-cover (22 mm box):      |Y| in [jamb_face - 0.084, jamb_face - 0.062]
+            dx, dw = min(_doorway_centres(stock, kind, lamp), key=lambda bay: abs(bay[0] - x))
+            if name == "cabin-door-jamb-stripe":
+                target = jamb_face(stock) - .063 - .0008
+                cx_stripe = dx + math.copysign(dw / 2 + .0405, x - dx)
+                if obj.data.users > 1:
+                    obj.data = obj.data.copy()
+                inv = obj.matrix_world.inverted()
+                for v in obj.data.vertices:
+                    p = obj.matrix_world @ v.co
+                    p.x += cx_stripe - x
+                    p.y = side * target
+                    p.z = 1.04 + 1.5 * (p.z - lo.z) / (hi.z - lo.z)
+                    v.co = inv @ p
+                obj.data.update()
+            elif name == "cabin-door-emergency-cover":
+                target = jamb_face(stock) - .062 - .011
+                cx_em = dx + math.copysign(dw / 2 + .137, x - dx)
+                if obj.data.users > 1:
+                    obj.data = obj.data.copy()
+                inv = obj.matrix_world.inverted()
+                for v in obj.data.vertices:
+                    p = obj.matrix_world @ v.co
+                    p.y += side * target - y
+                    p.x += cx_em - x
+                    v.co = inv @ p
+                obj.data.update()
+            else:
+                # Split cabin-door-emergency-label into two flush quads inside the same object:
+                # upper red intercom faceplate flush on the red box front (jamb_face - 0.084),
+                # and lower yellow "Emergency use" sticker flush on the white wall below (jamb_face - 0.062).
+                cx_em = dx + math.copysign(dw / 2 + .137, x - dx)
+                half_w = .055
+                x_l = cx_em - side * half_w
+                x_r = cx_em + side * half_w
+                y_box_face = side * (jamb_face(stock) - .084 - .0008)
+                y_wall_face = side * (jamb_face(stock) - .062 - .0008)
+                u0, u1 = 390.0 / 512.0, 506.0 / 512.0
+                ebm = bmesh.new()
+                euv = ebm.loops.layers.uv.new("UVMap")
+                add_uv_quad_to_bm(
+                    ebm, euv,
+                    (x_l, y_box_face, 2.167), (x_r, y_box_face, 2.167),
+                    (x_r, y_box_face, 2.373), (x_l, y_box_face, 2.373),
+                    u0, 208.0 / 512.0, u1, 4.0 / 512.0, 0,
+                )
+                add_uv_quad_to_bm(
+                    ebm, euv,
+                    (x_l, y_wall_face, 2.092), (x_r, y_wall_face, 2.092),
+                    (x_r, y_wall_face, 2.158), (x_l, y_wall_face, 2.158),
+                    u0, 281.0 / 512.0, u1, 215.0 / 512.0, 0,
+                )
+                if obj.matrix_world.to_3x3().determinant() < 0:
+                    bmesh.ops.reverse_faces(ebm, faces=ebm.faces)
+                _replace_world_mesh(obj, ebm, recalc_normals=False)
         elif name in ("cabin-floor","cabin-aisle-floor"):
             uv = obj.data.uv_layers.active.data
             for loop in obj.data.loops:
@@ -4819,6 +4861,72 @@ def detail_exterior_equipment(mats):
                        ensure_collection("BogiesUnderframe"), lod_min="high")
 
 
+def fit_bumper_grille_slats(stock, lamp):
+    """Extend Type A/B front bumper grille slats flush into both side walls of their
+    recess pockets and sweep their outer ends along the curved nose so slats never float
+    or poke through the outer bevel."""
+    from mathutils.bvhtree import BVHTree
+
+    s = stock.lower()
+    end = -1.0 if lamp == "tail" else 1.0
+    recess_objs = [o for o in bpy.data.objects if o.type == "MESH" and o.name.split(".")[0] == f"{s}-cab-bumper-grille-recess"]
+    slat_objs = [o for o in bpy.data.objects if o.type == "MESH" and o.name.split(".")[0] == f"{s}-cab-bumper-grille-slat"]
+    if not recess_objs or not slat_objs:
+        return
+
+    shell_objs = [o for o in bpy.data.objects if o.type == "MESH" and o.name.split(".")[0] in (
+        "cab-shell", f"{s}-cab-bumper-grille-bevel", f"{s}-cab-bumper-grille-surround")]
+    f_verts, f_polys = [], []
+    for ob in shell_objs:
+        off = len(f_verts)
+        f_verts.extend([ob.matrix_world @ v.co for v in ob.data.vertices])
+        f_polys.extend([[off + i for i in p.vertices] for p in ob.data.polygons])
+    ftree = BVHTree.FromPolygons(f_verts, f_polys)
+
+    for rec in recess_objs:
+        r_pts = [rec.matrix_world @ v.co for v in rec.data.vertices]
+        side = 1 if (min(p.y for p in r_pts) + max(p.y for p in r_pts)) > 0 else -1
+        rtree = BVHTree.FromPolygons(r_pts, [list(p.vertices) for p in rec.data.polygons])
+        for slat in slat_objs:
+            s_pts = [slat.matrix_world @ v.co for v in slat.data.vertices]
+            cy = (min(p.y for p in s_pts) + max(p.y for p in s_pts)) * 0.5
+            if (1 if cy > 0 else -1) != side:
+                continue
+            cx = (min(p.x for p in s_pts) + max(p.x for p in s_pts)) * 0.5
+            cz = (min(p.z for p in s_pts) + max(p.z for p in s_pts)) * 0.5
+            h_neg = rtree.ray_cast(Vector((cx, cy, cz)), Vector((0.0, -1.0, 0.0)))[0]
+            h_pos = rtree.ray_cast(Vector((cx, cy, cz)), Vector((0.0, 1.0, 0.0)))[0]
+            if h_neg is None or h_pos is None:
+                continue
+            target_y_min = h_neg.y - 0.004
+            target_y_max = h_pos.y + 0.004
+            y_outer = target_y_min if side < 0 else target_y_max
+            hit_front = ftree.ray_cast(Vector((end * 16.0, y_outer, cz)), Vector((-end, 0.0, 0.0)))[0]
+            outer_pts = [p for p in s_pts if (p.y < cy if side < 0 else p.y > cy)]
+            outer_front_abs_x = max(end * p.x for p in outer_pts)
+            dx_pull = 0.0
+            if hit_front is not None:
+                limit_abs_x = end * hit_front.x - 0.012
+                if outer_front_abs_x > limit_abs_x:
+                    dx_pull = outer_front_abs_x - limit_abs_x
+
+            if slat.data.users > 1:
+                slat.data = slat.data.copy()
+            inv = slat.matrix_world.inverted()
+            for v in slat.data.vertices:
+                p = slat.matrix_world @ v.co
+                if p.y < cy:
+                    p.y = target_y_min
+                    if side < 0 and dx_pull > 0.0:
+                        p.x -= end * dx_pull
+                else:
+                    p.y = target_y_max
+                    if side > 0 and dx_pull > 0.0:
+                        p.x -= end * dx_pull
+                v.co = inv @ p
+            slat.data.update()
+
+
 def cleanup_previous_upgrades():
     """Remove any previously generated metro_upgrade_v1 auxiliary objects (preserving Train*DoorNN objects)."""
     removed = 0
@@ -4867,6 +4975,12 @@ def main():
     crew_res = {"crew_doors": 0}
     cab_res = {"driver_cab": False}
     if kind == "cab":
+        if stock_cls == "A":
+            for o in list(bpy.data.objects):
+                if o.type == "MESH" and o.name.split(".")[0] == "a-cab-bumper-panel-seam":
+                    bpy.data.objects.remove(o, do_unlink=True)
+        if stock_cls in ("A", "B"):
+            fit_bumper_grille_slats(stock_cls, lamp)
         passenger_end_fittings(stock_cls, lamp, mats)
         if stock_cls in ("A", "B"):
             end_bench_windows(stock_cls, lamp, mats)
