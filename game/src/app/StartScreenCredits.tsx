@@ -18,10 +18,10 @@ export interface CreditModelGroup {
 }
 
 export const CREDIT_AI_MODEL_GROUPS: readonly (readonly string[])[] = [
-  ['Opus 5.5', 'Sonnet 5.5'],
+  ['Claude Opus 5.5', 'Claude Sonnet 5.5'],
   ['DeepSeek V4', 'DeepSeek V4.1 Flash', 'DeepSeek V4.1 Flash 1017', 'DeepSeek V4.1 Flash 1214'],
-  ['Argon', 'Carbon', 'Helium', 'Hydrogen', 'Neon'],
-  ['Astra 6.3', 'Luna 6', 'Sol 6', 'Sol 6.1', 'Sol 6.2', 'Terra 6'],
+  ['Gemini Argon', 'Gemini Carbon', 'Gemini Helium', 'Gemini Hydrogen', 'Gemini Neon'],
+  ['GPT-6.3 Astra', 'GPT-6.2 Sol', 'GPT-6.1 Terra', 'GPT-6.1 Sol', 'GPT-6 Sol', 'GPT-6 Luna'],
 ]
 
 export const CREDIT_AI_MODEL_AVATARS: Readonly<Record<string, string>> = {
