@@ -214,11 +214,13 @@ namespace Metro.App {
 
         internal readonly struct YieldedModelDetailPlan {
             public readonly StationCommand Command;
+            public readonly string RequestedProfile;
             public readonly ModelDetailTier TargetTier;
             public readonly JObject Payload;
 
-            public YieldedModelDetailPlan(StationCommand command, ModelDetailTier targetTier, JObject payload) {
+            public YieldedModelDetailPlan(StationCommand command, string requestedProfile, ModelDetailTier targetTier, JObject payload) {
                 Command = command;
+                RequestedProfile = requestedProfile;
                 TargetTier = targetTier;
                 Payload = payload;
             }
@@ -238,10 +240,10 @@ namespace Metro.App {
             var settings = StationGraphicsSettings.ActiveInstance;
             if (settings == null) return false;
             var payload = command.Payload != null ? (JObject)command.Payload.DeepClone() : new JObject();
-            if (!settings.TryValidateProfileChange(payload, out var targetTier, out bool profileChanged) || !profileChanged)
+            if (!settings.TryValidateProfileChange(payload, out string requestedProfile, out var targetTier, out bool profileChanged) || !profileChanged)
                 return false;
             if (command.SessionId.Length > 0) host.NoteClientSession(command.SessionId);
-            plan = new YieldedModelDetailPlan(command, targetTier, payload);
+            plan = new YieldedModelDetailPlan(command, requestedProfile, targetTier, payload);
             return true;
         }
 

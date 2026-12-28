@@ -3,8 +3,23 @@ import type { ExampleStationId } from '../../data/exampleStationIds.ts'
 import type { UpscalingMode } from '../../render/upscaling.ts'
 
 export type ModelDetailProfile = 'high' | 'balanced' | 'low'
+export type ModelDetailSetting = ModelDetailProfile | 'auto'
+export const MODEL_DETAIL_SETTINGS: readonly ModelDetailSetting[] = ['auto', 'low', 'balanced', 'high']
+
 export type AntiAliasingMode = 'off' | 'fxaa' | 'smaa' | 'msaa2' | 'msaa4'
+export type AntiAliasingSetting = AntiAliasingMode | 'auto'
 export const ANTI_ALIASING_MODES: readonly AntiAliasingMode[] = ['off', 'fxaa', 'smaa', 'msaa2', 'msaa4']
+export const ANTI_ALIASING_SETTINGS: readonly AntiAliasingSetting[] = ['auto', 'off', 'fxaa', 'smaa', 'msaa2', 'msaa4']
+
+export interface ModelDetailState {
+  setting: ModelDetailSetting
+  resolved: ModelDetailProfile
+}
+
+export interface AntiAliasingState {
+  setting: AntiAliasingSetting
+  resolved: AntiAliasingMode
+}
 
 /**
  * The station runtime that owns the document. In the Three/TS app there is no
@@ -20,9 +35,9 @@ export interface StationHost {
   save(): void
   /** True when running inside the native desktop Unity executable/Editor overlay rather than a web browser. */
   desktop?: boolean
-  modelDetail?(profile?: ModelDetailProfile): Promise<ModelDetailProfile>
+  modelDetail?(profile?: ModelDetailSetting): Promise<ModelDetailState>
   upscaling?(mode?: UpscalingMode): Promise<UpscalingMode>
-  antialiasing?(mode?: AntiAliasingMode): Promise<AntiAliasingMode>
+  antialiasing?(mode?: AntiAliasingSetting): Promise<AntiAliasingState>
   /** Desktop Unity player hook to open the interactive benchmark route in-place. */
   openBenchmark?(): void
   /** Unity shell hook to return from the active station to the Start Screen (with save-first confirmation). */

@@ -329,8 +329,8 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationCameraMath` mirrors Web's zoom limits (`MinDistance = 2f`, `OrthoZoomMin = 0.03f`)
   and visible-span `MoveSpeedForSpan` (inverse zoom-in scaling below the 40 m reference span,
   capped at `MaxBasePanSpeed = 30f` normal / `MaxShiftPanSpeed = 60f` Shift).
-  `StationGraphicsSettings` + `ModelDetailTiers` own independent 3-tier models
-  (`high` / `balanced` / `low`, bridged via `graphics.get` / `graphics.set`). Only the
+  `StationGraphicsSettings` + `StationHardwareProfile` + `ModelDetailTiers` own independent 3-tier models
+  (`auto` / `high` / `balanced` / `low`, defaulting to `auto` when unset in `PlayerPrefs`, bridged via `graphics.get` / `graphics.set` with `resolvedProfile` and `resolvedAntialiasing`). `StationHardwareProfile` classifies capability-first (software/weak/low-RAM/low-VRAM → `Low`/`fxaa|off`; integrated GPUs evaluated by system RAM before VRAM so 128–1024 MB Windows BIOS carve-outs stay `Balanced`/`smaa` on `> 8 GB` laptops; discrete `> 4 GB` or unknown desktops default to `High`/`msaa4`, stepping to `msaa2` at 4K `<= 8 GB`). Only the
   active tier's prefabs (`Resources/ModelTiers/{High,Balanced,Low}/<PrefabName>.prefab`)
   and procedural geometry are resident at runtime (zero
   cross-storey LOD step-down, zero `forceMeshLod` overrides; previews and picking use the
@@ -353,9 +353,9 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `GraphicsJobMode.Native` off and `QualitySettings.maxQueuedFrames` at default on Win64 D3D12.
 - **Runtime FSR 1.0 upscaling & anti-aliasing:** `StationFsrUpscaler` supports `native`, `ultra`,
   `quality`, `balanced`, and `performance`. Uses URP native FSR (`urp-fsr1`). `StationAntiAliasing` (`PlayerPrefs` `metro.graphics.antialiasing`,
-  exposed via `graphics.get`/`graphics.set` `antialiasing`/`msaaSamples`) supports
-  `off`, `fxaa`, `smaa` (`AntialiasingQuality.High`), `msaa2`, and `msaa4`
-  (defaulting to `msaa4`), clamping MSAA to GPU
+  exposed via `graphics.get`/`graphics.set` `antialiasing`/`resolvedAntialiasing`/`msaaSamples`) supports
+  `auto`, `off`, `fxaa`, `smaa` (`AntialiasingQuality.High`), `msaa2`, and `msaa4`
+  (defaulting to `auto`), clamping MSAA to GPU
   support, keeping `renderPostProcessing` off for `off`/`msaa*`, applying to main
   and exploded game cameras (`StationRenderRig`, `StationExplodedView`), and
   leaving offscreen CCTV/reflection cameras untouched (`StationFsrSettingsTests`,

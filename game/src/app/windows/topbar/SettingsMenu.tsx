@@ -21,13 +21,23 @@ import { useStore } from '../../store.ts'
 import { reportIssueHrefFor } from '../../reportIssueRoute.ts'
 import type { UpscalingMode } from '../../../render/upscaling.ts'
 import type { GraphicsQuality } from '../../../render/detailPolicy.ts'
-import { useStationHost, type ModelDetailProfile, type StationHost } from '../StationHost.tsx'
+import {
+  MODEL_DETAIL_SETTINGS,
+  useStationHost,
+  type ModelDetailProfile,
+  type ModelDetailSetting,
+  type ModelDetailState,
+  type StationHost,
+} from '../StationHost.tsx'
+import { detectWebGraphicsQuality } from '../../hardwareProfile.ts'
+import type { GraphicsQualitySetting } from '../../graphicsQuality.ts'
 
 const upscalingModes = ['native', 'ultra', 'quality', 'balanced', 'performance'] as const
-const modelDetailProfiles: readonly ModelDetailProfile[] = ['low', 'balanced', 'high']
+const modelDetailProfiles: readonly ModelDetailSetting[] = MODEL_DETAIL_SETTINGS
 
-function modelDetailProfileLabel(profile: ModelDetailProfile | undefined): string {
-  return profile === 'high' ? t('model_detail_high')
+function modelDetailProfileLabel(profile: ModelDetailSetting | undefined): string {
+  return profile === 'auto' ? t('model_detail_auto')
+    : profile === 'high' ? t('model_detail_high')
     : profile === 'balanced' ? t('model_detail_balanced')
     : profile === 'low' ? t('model_detail_low')
     : '…'
@@ -41,26 +51,32 @@ function upscalingModeLabel(mode: UpscalingMode | undefined): string {
 
 function ModelDetailSlider({
   current,
+  resolved,
   failed = false,
   disabled = false,
   busy = false,
   onCommit,
 }: {
-  current: ModelDetailProfile | undefined
+  current: ModelDetailSetting | undefined
+  resolved?: ModelDetailProfile | undefined
   failed?: boolean
   disabled?: boolean
   busy?: boolean
-  onCommit: (next: ModelDetailProfile) => void
+  onCommit: (next: ModelDetailSetting) => void
 }): React.ReactElement {
   useLanguage()
-  const [dragPreview, setDragPreview] = useState<ModelDetailProfile | undefined>()
+  const [dragPreview, setDragPreview] = useState<ModelDetailSetting | undefined>()
   const draggingRef = useRef(false)
-  const dragValueRef = useRef<ModelDetailProfile | undefined>(undefined)
+  const dragValueRef = useRef<ModelDetailSetting | undefined>(undefined)
 
   const displayed = dragPreview ?? current
   const index = displayed ? Math.max(0, modelDetailProfiles.indexOf(displayed)) : 0
   const label = t('model_detail')
-  const profileLabel = modelDetailProfileLabel(displayed)
+  const isAuto = displayed === 'auto'
+  const effectiveResolved = isAuto ? resolved : (displayed as ModelDetailProfile | undefined)
+  const profileLabel = isAuto && effectiveResolved
+    ? `${t('model_detail_auto')} · ${modelDetailProfileLabel(effectiveResolved)}`
+    : modelDetailProfileLabel(displayed)
   const statusLabel = failed ? t('setting_unavailable') : profileLabel
 
   return (
@@ -70,15 +86,17 @@ function ModelDetailSlider({
       aria-label={label}
       data-setting-group="model-detail"
       data-profile={displayed ?? ''}
+      data-resolved-profile={effectiveResolved ?? ''}
     >
       <div className="settingsScaleLabel">
         <span>{label}</span>
         <span className="settingsScaleReadout">
-          <output>{statusLabel}</output>
+          {!failed && isAuto && <span className="settingsScaleBadge">{t('model_detail_auto')}</span>}
+          <output>{failed ? t('setting_unavailable') : isAuto && effectiveResolved ? modelDetailProfileLabel(effectiveResolved) : modelDetailProfileLabel(displayed)}</output>
         </span>
       </div>
       <div className="settingsScaleRow">
-        <span className="settingsScaleBound" aria-hidden="true">{t('model_detail_low')}</span>
+        <span className="settingsScaleBound" aria-hidden="true">{t('model_detail_auto')}</span>
         <Slider
           min={0}
           max={modelDetailProfiles.length - 1}
@@ -121,12 +139,12 @@ function ModelDetailSlider({
 }
 
 function ModelDetailSetting({ readOrSet, onBeginSwitch }: { readOrSet: NonNullable<StationHost['modelDetail']>; onBeginSwitch?: () => void }): React.ReactElement {
-  const [profile, setProfile] = useState<ModelDetailProfile>()
-  const [requested, setRequested] = useState<ModelDetailProfile>()
+  const [state, setState] = useState<ModelDetailState>()
+  const [requested, setRequested] = useState<ModelDetailSetting>()
   const [failed, setFailed] = useState(false)
-  const applied = useRef<ModelDetailProfile | undefined>(undefined)
-  const latest = useRef<ModelDetailProfile | undefined>(undefined)
-  const queued = useRef<ModelDetailProfile | undefined>(undefined)
+  const applied = useRef<ModelDetailState | undefined>(undefined)
+  const latest = useRef<ModelDetailSetting | undefined>(undefined)
+  const queued = useRef<ModelDetailSetting | undefined>(undefined)
   const sending = useRef(false)
   useLanguage()
   useEffect(() => {
@@ -134,13 +152,13 @@ function ModelDetailSetting({ readOrSet, onBeginSwitch }: { readOrSet: NonNullab
     void readOrSet().then(value => {
       if (!active) return
       applied.current = value
-      if (latest.current === undefined) latest.current = value
-      setProfile(value)
+      if (latest.current === undefined) latest.current = value.setting
+      setState(value)
     }, () => { if (active) setFailed(true) })
     return () => { active = false }
   }, [readOrSet])
 
-  async function change(value: ModelDetailProfile): Promise<void> {
+  async function change(value: ModelDetailSetting): Promise<void> {
     queued.current = value
     setRequested(value)
     setFailed(false)
@@ -153,11 +171,11 @@ function ModelDetailSetting({ readOrSet, onBeginSwitch }: { readOrSet: NonNullab
         try {
           const result = await readOrSet(next)
           applied.current = result
-          if (queued.current === undefined) latest.current = result
-          setProfile(result)
+          if (queued.current === undefined) latest.current = result.setting
+          setState(result)
           setFailed(false)
         } catch {
-          if (queued.current === undefined) latest.current = applied.current
+          if (queued.current === undefined) latest.current = applied.current?.setting
           setFailed(true)
         }
       }
@@ -167,12 +185,14 @@ function ModelDetailSetting({ readOrSet, onBeginSwitch }: { readOrSet: NonNullab
     }
   }
 
-  const current = requested ?? profile
+  const current = requested ?? state?.setting
+  const resolved = requested === undefined ? state?.resolved : (requested === 'auto' ? state?.resolved : requested)
   return <ModelDetailSlider
     current={current}
+    resolved={resolved}
     failed={failed}
     busy={requested !== undefined}
-    disabled={profile === undefined && !failed && requested === undefined}
+    disabled={state === undefined && !failed && requested === undefined}
     onCommit={(next) => {
       if (next === latest.current) return
       latest.current = next
@@ -182,8 +202,20 @@ function ModelDetailSetting({ readOrSet, onBeginSwitch }: { readOrSet: NonNullab
   />
 }
 
-function WebModelDetailSetting({ quality, onChange }: { quality: GraphicsQuality; onChange: (next: GraphicsQuality) => void }): React.ReactElement {
-  return <ModelDetailSlider current={quality} onCommit={onChange} />
+function WebModelDetailSetting({
+  qualitySetting,
+  quality,
+  onChange,
+}: {
+  qualitySetting: GraphicsQualitySetting
+  quality: GraphicsQuality
+  onChange: (next: GraphicsQualitySetting) => void
+}): React.ReactElement {
+  return <ModelDetailSlider
+    current={qualitySetting}
+    resolved={qualitySetting === 'auto' ? quality : detectWebGraphicsQuality()}
+    onCommit={onChange}
+  />
 }
 
 function UpscalingSlider({
@@ -320,7 +352,8 @@ export function SettingsMenu(): React.ReactElement {
   const [menuOpen, setMenuOpen] = useState(false)
   const theme = useSyncExternalStore(subscribeUiTheme, getUiTheme)
   const quality = useStore(s => s.graphicsQuality)
-  const setQuality = useStore(s => s.setGraphicsQuality)
+  const qualitySetting = useStore(s => s.graphicsQualitySetting)
+  const setQualitySetting = useStore(s => s.setGraphicsQualitySetting)
   const upscalingMode = useStore(s => s.upscalingMode)
   const setUpscalingMode = useStore(s => s.setUpscalingMode)
   const edgeScrolling = useStore(s => s.edgeScrolling)
@@ -368,8 +401,9 @@ export function SettingsMenu(): React.ReactElement {
           menuOpen && <ModelDetailSetting readOrSet={modelDetail} onBeginSwitch={() => { if (root.current) root.current.open = false }} />
         ) : (
           <WebModelDetailSetting
+            qualitySetting={qualitySetting}
             quality={quality}
-            onChange={(next) => { if (root.current) root.current.open = false; setQuality(next) }}
+            onChange={(next) => { if (root.current) root.current.open = false; setQualitySetting(next) }}
           />
         )}
         {hostUpscaling ? (

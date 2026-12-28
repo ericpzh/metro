@@ -2,10 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Slider } from '../../Slider.tsx'
 import { t } from '../../../sim/i18n.ts'
 import { useLanguage } from '../../i18n.ts'
-import { ANTI_ALIASING_MODES, type AntiAliasingMode, type StationHost } from '../StationHost.tsx'
+import {
+  ANTI_ALIASING_SETTINGS,
+  type AntiAliasingSetting as AntiAliasingPreference,
+  type AntiAliasingState,
+  type StationHost,
+} from '../StationHost.tsx'
 
 /**
- * Discrete 5-step anti-aliasing slider (`Off`, `FXAA`, `SMAA`, `MSAA 2×`, `MSAA 4×`)
+ * Discrete 6-step anti-aliasing slider (`Auto`, `Off`, `FXAA`, `SMAA`, `MSAA 2×`, `MSAA 4×`)
  * rendered alongside `UiScaleSetting` in the Unity settings dropdown.
  */
 export function AntiAliasingSetting({
@@ -13,12 +18,12 @@ export function AntiAliasingSetting({
 }: {
   readOrSet: NonNullable<StationHost['antialiasing']>
 }): React.ReactElement {
-  const [mode, setMode] = useState<AntiAliasingMode>()
-  const [requested, setRequested] = useState<AntiAliasingMode>()
+  const [state, setState] = useState<AntiAliasingState>()
+  const [requested, setRequested] = useState<AntiAliasingPreference>()
   const [failed, setFailed] = useState(false)
-  const applied = useRef<AntiAliasingMode | undefined>(undefined)
-  const latest = useRef<AntiAliasingMode | undefined>(undefined)
-  const queued = useRef<AntiAliasingMode | undefined>(undefined)
+  const applied = useRef<AntiAliasingState | undefined>(undefined)
+  const latest = useRef<AntiAliasingPreference | undefined>(undefined)
+  const queued = useRef<AntiAliasingPreference | undefined>(undefined)
   const sending = useRef(false)
   useLanguage()
 
@@ -27,13 +32,13 @@ export function AntiAliasingSetting({
     void readOrSet().then(value => {
       if (!active) return
       applied.current = value
-      if (latest.current === undefined) latest.current = value
-      setMode(value)
+      if (latest.current === undefined) latest.current = value.setting
+      setState(value)
     }, () => { if (active) setFailed(true) })
     return () => { active = false }
   }, [readOrSet])
 
-  async function change(value: AntiAliasingMode): Promise<void> {
+  async function change(value: AntiAliasingPreference): Promise<void> {
     queued.current = value
     setRequested(value)
     setFailed(false)
@@ -46,11 +51,11 @@ export function AntiAliasingSetting({
         try {
           const result = await readOrSet(next)
           applied.current = result
-          if (queued.current === undefined) latest.current = result
-          setMode(result)
+          if (queued.current === undefined) latest.current = result.setting
+          setState(result)
           setFailed(false)
         } catch {
-          if (queued.current === undefined) latest.current = applied.current
+          if (queued.current === undefined) latest.current = applied.current?.setting
           setFailed(true)
         }
       }
@@ -60,12 +65,23 @@ export function AntiAliasingSetting({
     }
   }
 
-  const current = requested ?? mode
-  const index = current ? Math.max(0, ANTI_ALIASING_MODES.indexOf(current)) : 0
+  const current = requested ?? state?.setting
+  const isAuto = current === 'auto'
+  const resolved = requested === undefined
+    ? state?.resolved
+    : (requested === 'auto' ? state?.resolved : requested)
+  const index = current ? Math.max(0, ANTI_ALIASING_SETTINGS.indexOf(current)) : 0
   const label = t('antialiasing')
-  const modeLabel = current ? t(`antialiasing_${current}`) : '…'
+  const modeLabel = current
+    ? (isAuto && resolved ? `${t('antialiasing_auto')} · ${t(`antialiasing_${resolved}`)}` : t(`antialiasing_${current}`))
+    : '…'
   const statusLabel = failed ? t('setting_unavailable') : modeLabel
-  const disabled = mode === undefined && !failed && requested === undefined
+  const outputLabel = failed
+    ? t('setting_unavailable')
+    : current
+      ? (isAuto && resolved ? t(`antialiasing_${resolved}`) : t(`antialiasing_${current}`))
+      : '…'
+  const disabled = state === undefined && !failed && requested === undefined
 
   return (
     <div
@@ -74,18 +90,20 @@ export function AntiAliasingSetting({
       aria-label={label}
       data-setting-group="antialiasing"
       data-mode={current ?? ''}
+      data-resolved-mode={resolved ?? ''}
     >
       <div className="settingsScaleLabel">
         <span>{label}</span>
         <span className="settingsScaleReadout">
-          <output>{statusLabel}</output>
+          {!failed && isAuto && <span className="settingsScaleBadge">{t('antialiasing_auto')}</span>}
+          <output>{outputLabel}</output>
         </span>
       </div>
       <div className="settingsScaleRow">
-        <span className="settingsScaleBound" aria-hidden="true">{t('antialiasing_off')}</span>
+        <span className="settingsScaleBound" aria-hidden="true">{t('antialiasing_auto')}</span>
         <Slider
           min={0}
-          max={ANTI_ALIASING_MODES.length - 1}
+          max={ANTI_ALIASING_SETTINGS.length - 1}
           step={1}
           value={index}
           disabled={disabled}
@@ -95,8 +113,8 @@ export function AntiAliasingSetting({
           data-setting="antialiasing"
           data-mode={current ?? ''}
           onChange={(event) => {
-            const nextIndex = Math.max(0, Math.min(ANTI_ALIASING_MODES.length - 1, Math.round(Number(event.target.value))))
-            const next = ANTI_ALIASING_MODES[nextIndex]
+            const nextIndex = Math.max(0, Math.min(ANTI_ALIASING_SETTINGS.length - 1, Math.round(Number(event.target.value))))
+            const next = ANTI_ALIASING_SETTINGS[nextIndex]
             if (!next || next === latest.current) return
             latest.current = next
             void change(next)

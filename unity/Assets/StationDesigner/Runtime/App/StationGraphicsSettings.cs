@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace Metro.App {
     public sealed class StationGraphicsSettings : IStationCommandHandler, IStationStateContributor {
+        public const string AutoProfile = "auto";
         const string Preference = "metro.graphics.model-detail";
         const string UpscalingPreference = "metro.graphics.upscaling";
         const string AntiAliasingPreference = "metro.graphics.antialiasing";
@@ -15,13 +16,17 @@ namespace Metro.App {
         readonly StationModelDetailConfiguration config;
 
         internal static StationGraphicsSettings ActiveInstance { get; private set; }
-        public ModelDetailTier ActiveTier => ModelDetailTiers.TryParse(profile, out var tier) ? tier : ModelDetailTier.High;
+        public string ProfileSetting => profile;
+        public ModelDetailTier ActiveTier => ResolveProfile(profile);
+        public string AntiAliasingSetting => antialiasing;
+        public string ResolvedAntiAliasing => StationAntiAliasing.ResolveMode(antialiasing);
 
         StationGraphicsSettings() {
             config = StationModelDetailConfiguration.Load();
             string defaultProfile = config.DefaultProfile.ToString().ToLowerInvariant();
+            if (!Valid(defaultProfile)) defaultProfile = AutoProfile;
             profile = PlayerPrefs.GetString(Preference, defaultProfile);
-            if (!Valid(profile)) profile = "high";
+            if (!Valid(profile)) profile = AutoProfile;
             upscaling = PlayerPrefs.GetString(UpscalingPreference, "native");
             if (!StationFsrUpscaler.IsValidMode(upscaling)) upscaling = "native";
             antialiasing = PlayerPrefs.GetString(AntiAliasingPreference, StationAntiAliasing.DefaultMode);
@@ -33,17 +38,16 @@ namespace Metro.App {
         public string Capability => "graphics";
         public string Key => Capability;
         public JObject BuildPayload(StationDocument document, StationIndex index) =>
-            new JObject {
-                ["profile"] = profile,
-                ["upscaling"] = upscaling,
-                ["renderScale"] = StationFsrUpscaler.ScaleFor(upscaling),
-                ["upscalingBackend"] = StationFsrUpscaler.BackendFor(upscaling),
-                ["antialiasing"] = antialiasing,
-                ["msaaSamples"] = StationAntiAliasing.MsaaSamplesFor(antialiasing),
-            };
+            PopulateReplyPayload(new JObject());
         public bool Handles(string type) => type == "graphics.get" || type == "graphics.set";
 
-        internal bool TryValidateProfileChange(JObject payload, out ModelDetailTier targetTier, out bool profileChanged) {
+        internal static ModelDetailTier ResolveProfile(string value) {
+            if (value == AutoProfile) return StationHardwareProfile.RecommendModelDetail();
+            return ModelDetailTiers.TryParse(value, out var tier) ? tier : ModelDetailTier.High;
+        }
+
+        internal bool TryValidateProfileChange(JObject payload, out string requestedProfile, out ModelDetailTier targetTier, out bool profileChanged) {
+            requestedProfile = profile;
             targetTier = ActiveTier;
             profileChanged = false;
             if (payload == null) return false;
@@ -52,7 +56,9 @@ namespace Metro.App {
             bool hasAntiAliasing = payload["antialiasing"] != null;
             if (!hasProfile) return false;
             var profileValue = payload["profile"].Type == JTokenType.String ? (string)payload["profile"] : null;
-            if (!ModelDetailTiers.TryParse(profileValue, out targetTier)) return false;
+            if (!Valid(profileValue)) return false;
+            requestedProfile = profileValue;
+            targetTier = ResolveProfile(profileValue);
             if (hasUpscaling) {
                 var upValue = payload["upscaling"].Type == JTokenType.String ? (string)payload["upscaling"] : null;
                 if (!StationFsrUpscaler.IsValidMode(upValue)) return false;
@@ -61,7 +67,7 @@ namespace Metro.App {
                 var aaValue = payload["antialiasing"].Type == JTokenType.String ? (string)payload["antialiasing"] : null;
                 if (!StationAntiAliasing.IsValidMode(aaValue)) return false;
             }
-            profileChanged = !string.Equals(ModelDetailTiers.ProfileName(targetTier), profile, System.StringComparison.Ordinal);
+            profileChanged = targetTier != ActiveTier;
             return true;
         }
 
@@ -91,8 +97,11 @@ namespace Metro.App {
             }
         }
 
-        internal void CommitProfile(ModelDetailTier tier) {
-            profile = ModelDetailTiers.ProfileName(tier);
+        internal void CommitProfile(ModelDetailTier tier) =>
+            CommitProfile(ModelDetailTiers.ProfileName(tier), tier);
+
+        internal void CommitProfile(string requestedProfile, ModelDetailTier tier) {
+            profile = Valid(requestedProfile) ? requestedProfile : ModelDetailTiers.ProfileName(tier);
             ModelDetailTiers.Active = tier;
             ApplyAnimeTextureMipmapLimit(tier);
             PlayerPrefs.SetString(Preference, profile);
@@ -101,12 +110,16 @@ namespace Metro.App {
 
         internal JObject PopulateReplyPayload(JObject payload) {
             payload ??= new JObject();
+            string resolvedProfile = ModelDetailTiers.ProfileName(ActiveTier);
+            string resolvedAa = StationAntiAliasing.ResolveMode(antialiasing);
             payload["profile"] = profile;
+            payload["resolvedProfile"] = resolvedProfile;
             payload["upscaling"] = upscaling;
             payload["renderScale"] = StationFsrUpscaler.ScaleFor(upscaling);
             payload["upscalingBackend"] = StationFsrUpscaler.BackendFor(upscaling);
             payload["antialiasing"] = antialiasing;
-            payload["msaaSamples"] = StationAntiAliasing.MsaaSamplesFor(antialiasing);
+            payload["resolvedAntialiasing"] = resolvedAa;
+            payload["msaaSamples"] = StationAntiAliasing.MsaaSamplesFor(resolvedAa);
             return payload;
         }
 
@@ -119,7 +132,7 @@ namespace Metro.App {
                 bool hasAntiAliasing = payload["antialiasing"] != null;
                 if (!hasProfile && !hasUpscaling && !hasAntiAliasing) {
                     rejectCode = "invalid-graphics-profile";
-                    rejectReason = "Specify profile (high, balanced, or low), upscaling (native, ultra, quality, balanced, or performance), or antialiasing (off, fxaa, smaa, msaa2, or msaa4).";
+                    rejectReason = "Specify profile (auto, high, balanced, or low), upscaling (native, ultra, quality, balanced, or performance), or antialiasing (auto, off, fxaa, smaa, msaa2, or msaa4).";
                     return false;
                 }
                 string requestedProfile = profile;
@@ -127,7 +140,7 @@ namespace Metro.App {
                     var value = payload["profile"].Type == JTokenType.String ? (string)payload["profile"] : null;
                     if (!Valid(value)) {
                         rejectCode = "invalid-graphics-profile";
-                        rejectReason = "Choose high, balanced, or low.";
+                        rejectReason = "Choose auto, high, balanced, or low.";
                         return false;
                     }
                     requestedProfile = value;
@@ -147,7 +160,7 @@ namespace Metro.App {
                     var value = payload["antialiasing"].Type == JTokenType.String ? (string)payload["antialiasing"] : null;
                     if (!StationAntiAliasing.IsValidMode(value)) {
                         rejectCode = "invalid-antialiasing-mode";
-                        rejectReason = "Choose off, fxaa, smaa, msaa2, or msaa4.";
+                        rejectReason = "Choose auto, off, fxaa, smaa, msaa2, or msaa4.";
                         return false;
                     }
                     requestedAntiAliasing = value;
@@ -177,7 +190,7 @@ namespace Metro.App {
             return true;
         }
 
-        static bool Valid(string value) => value == "high" || value == "balanced" || value == "low";
+        static bool Valid(string value) => value == AutoProfile || value == "high" || value == "balanced" || value == "low";
 
         void Apply() {
             ModelDetailTiers.Active = ActiveTier;

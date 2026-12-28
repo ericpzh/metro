@@ -26,16 +26,23 @@ import { benchmarkHrefFor } from './languageRoute.ts'
 import { reportIssueHrefFor } from './reportIssueRoute.ts'
 import { readEdgeScrolling, saveEdgeScrolling } from './edgeScrolling.ts'
 import { readShareStats, saveShareStats } from './statsSettings.ts'
-import { readGraphicsQuality, saveGraphicsQuality } from './graphicsQuality.ts'
+import { readGraphicsQualitySetting, saveGraphicsQuality, type GraphicsQualitySetting } from './graphicsQuality.ts'
 import { readUpscalingMode, saveUpscalingMode } from './upscaling.ts'
 import { t, type Language } from '../sim/i18n.ts'
-import type { GraphicsQuality } from '../render/detailPolicy.ts'
 import type { UpscalingMode } from '../render/upscaling.ts'
-import { ANTI_ALIASING_MODES, type AntiAliasingMode, type ModelDetailProfile, type StationHost } from './windows/StationHost.tsx'
+import {
+  ANTI_ALIASING_SETTINGS,
+  type AntiAliasingMode,
+  type AntiAliasingSetting,
+  type ModelDetailProfile,
+  type ModelDetailSetting,
+  type StationHost,
+} from './windows/StationHost.tsx'
+import { detectWebGraphicsQuality } from './hardwareProfile.ts'
 import type { StartSettingsSnapshot } from './startScreenState.ts'
 
-const MODEL_DETAIL_PROFILES: readonly ModelDetailProfile[] = ['high', 'balanced', 'low']
-const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['high', 'balanced', 'low']
+const MODEL_DETAIL_PROFILES: readonly ModelDetailSetting[] = ['auto', 'high', 'balanced', 'low']
+const GRAPHICS_QUALITIES: readonly GraphicsQualitySetting[] = ['auto', 'high', 'balanced', 'low']
 const UPSCALING_MODES: readonly UpscalingMode[] = ['native', 'ultra', 'quality', 'balanced', 'performance']
 const MIN_SCALE_PCT = Math.round(UI_SCALE_MIN * 100)
 const MAX_SCALE_PCT = Math.round(UI_SCALE_MAX * 100)
@@ -44,7 +51,7 @@ const STEP_SCALE_PCT = Math.round(UI_SCALE_STEP * 100)
 export interface StartSettingsPreferencesPatch {
   edgeScrolling: boolean
   shareStats: boolean
-  graphicsQuality?: GraphicsQuality
+  graphicsQuality?: GraphicsQualitySetting
   upscalingMode?: UpscalingMode
 }
 
@@ -60,7 +67,7 @@ function captureInitialSnapshot(hasHost: boolean): StartSettingsSnapshot {
     musicPaused: music.paused,
     edgeScrolling: readEdgeScrolling(),
     shareStats: readShareStats(),
-    graphicsQuality: hasHost ? null : readGraphicsQuality(),
+    graphicsQuality: hasHost ? null : readGraphicsQualitySetting(),
     modelDetail: null,
     upscaling: hasHost ? null : readUpscalingMode(),
     antialiasing: null,
@@ -112,12 +119,14 @@ export function StartScreenSettings({
   const [draftVolumes, setDraftVolumes] = useState<AudioVolumes>(() => ({ ...snapshotRef.current.volumes }))
   const [draftEdgeScrolling, setDraftEdgeScrolling] = useState<boolean>(() => snapshotRef.current.edgeScrolling)
   const [draftShareStats, setDraftShareStats] = useState<boolean>(() => snapshotRef.current.shareStats)
-  const [draftGraphicsQuality, setDraftGraphicsQuality] = useState<GraphicsQuality>(
-    () => snapshotRef.current.graphicsQuality ?? 'high',
+  const [draftGraphicsQuality, setDraftGraphicsQuality] = useState<GraphicsQualitySetting>(
+    () => snapshotRef.current.graphicsQuality ?? 'auto',
   )
-  const [draftModelDetail, setDraftModelDetail] = useState<ModelDetailProfile | null>(null)
+  const [draftModelDetail, setDraftModelDetail] = useState<ModelDetailSetting | null>(null)
+  const [resolvedModelDetail, setResolvedModelDetail] = useState<ModelDetailProfile | null>(null)
   const [draftUpscaling, setDraftUpscaling] = useState<UpscalingMode | null>(() => snapshotRef.current.upscaling)
-  const [draftAntiAliasing, setDraftAntiAliasing] = useState<AntiAliasingMode | null>(null)
+  const [draftAntiAliasing, setDraftAntiAliasing] = useState<AntiAliasingSetting | null>(null)
+  const [resolvedAntiAliasing, setResolvedAntiAliasing] = useState<AntiAliasingMode | null>(null)
   const [graphicsLoading, setGraphicsLoading] = useState<boolean>(() => Boolean(host?.modelDetail || host?.upscaling || host?.antialiasing))
   const [graphicsFailed, setGraphicsFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -126,18 +135,20 @@ export function StartScreenSettings({
     let active = true
     const loadGraphics = async (): Promise<void> => {
       try {
-        const [detail, upscaling, antialiasing] = await Promise.all([
+        const [detailState, upscaling, aaState] = await Promise.all([
           host?.modelDetail ? host.modelDetail() : Promise.resolve(null),
           host?.upscaling ? host.upscaling() : Promise.resolve(null),
           host?.antialiasing ? host.antialiasing() : Promise.resolve(null),
         ])
         if (!active) return
-        snapshotRef.current.modelDetail = detail
+        snapshotRef.current.modelDetail = detailState?.setting ?? null
         snapshotRef.current.upscaling = upscaling
-        snapshotRef.current.antialiasing = antialiasing
-        setDraftModelDetail(detail)
+        snapshotRef.current.antialiasing = aaState?.setting ?? null
+        setDraftModelDetail(detailState?.setting ?? null)
+        setResolvedModelDetail(detailState?.resolved ?? null)
         setDraftUpscaling(upscaling)
-        setDraftAntiAliasing(antialiasing)
+        setDraftAntiAliasing(aaState?.setting ?? null)
+        setResolvedAntiAliasing(aaState?.resolved ?? null)
         setGraphicsFailed(false)
       } catch {
         if (active) setGraphicsFailed(true)
@@ -275,18 +286,21 @@ export function StartScreenSettings({
 
   const track = MUSIC_TRACKS[music.track]!
   const scalePct = Math.round((draftScaleCustom ? draftScale : liveScaleState.defaultScale) * 100)
-  const modelDetailLabel = (profile: ModelDetailProfile): string =>
-    profile === 'high' ? t('model_detail_high')
+  const modelDetailLabel = (profile: ModelDetailSetting): string =>
+    profile === 'auto' ? t('model_detail_auto')
+      : profile === 'high' ? t('model_detail_high')
       : profile === 'balanced' ? t('model_detail_balanced')
       : t('model_detail_low')
-  const graphicsQualityLabel = (quality: GraphicsQuality): string =>
-    quality === 'high' ? t('model_detail_high')
+  const graphicsQualityLabel = (quality: GraphicsQualitySetting): string =>
+    quality === 'auto' ? t('model_detail_auto')
+      : quality === 'high' ? t('model_detail_high')
       : quality === 'balanced' ? t('model_detail_balanced')
       : t('model_detail_low')
   const upscalingLabel = (mode: UpscalingMode): string =>
     mode === 'native' ? t('share_stats_off') : t(`upscaling_${mode}`)
-  const antialiasingLabel = (mode: AntiAliasingMode): string =>
+  const antialiasingLabel = (mode: AntiAliasingSetting): string =>
     t(`antialiasing_${mode}`)
+  const webAutoQuality = !hasHost && draftGraphicsQuality === 'auto' ? detectWebGraphicsQuality() : null
 
   return (
     <section
@@ -425,6 +439,9 @@ export function StartScreenSettings({
                 <div className="startSettingsRowLabel">
                   <PiHighDefinition aria-hidden="true" />
                   <span>{t('model_detail')}</span>
+                  {draftModelDetail === 'auto' && resolvedModelDetail && (
+                    <span className="settingsScaleBadge">{modelDetailLabel(resolvedModelDetail)}</span>
+                  )}
                 </div>
                 <div className="startSettingsChoices" role="group" aria-label={t('model_detail')}>
                   {graphicsFailed && !draftModelDetail ? (
@@ -452,6 +469,9 @@ export function StartScreenSettings({
                 <div className="startSettingsRowLabel">
                   <PiHighDefinition aria-hidden="true" />
                   <span>{t('model_detail')}</span>
+                  {draftGraphicsQuality === 'auto' && webAutoQuality && (
+                    <span className="settingsScaleBadge">{graphicsQualityLabel(webAutoQuality)}</span>
+                  )}
                 </div>
                 <div className="startSettingsChoices" role="group" aria-label={t('model_detail')}>
                   {GRAPHICS_QUALITIES.map(quality => (
@@ -503,12 +523,15 @@ export function StartScreenSettings({
                 <div className="startSettingsRowLabel">
                   <PiSparkle aria-hidden="true" />
                   <span>{t('antialiasing')}</span>
+                  {draftAntiAliasing === 'auto' && resolvedAntiAliasing && (
+                    <span className="settingsScaleBadge">{antialiasingLabel(resolvedAntiAliasing)}</span>
+                  )}
                 </div>
                 <div className="startSettingsChoices startSettingsChoicesWrap" role="group" aria-label={t('antialiasing')}>
                   {graphicsFailed && !draftAntiAliasing ? (
                     <span className="startSettingsStatus">{t('setting_unavailable')}</span>
                   ) : (
-                    ANTI_ALIASING_MODES.map(mode => (
+                    ANTI_ALIASING_SETTINGS.map(mode => (
                       <button
                         key={mode}
                         type="button"

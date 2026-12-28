@@ -233,7 +233,7 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
 
 ## LOD Policy, Batching & Resource Retention
 
-* **Independent 3-tier model policy & loading-screen reload** (`detailPolicy.ts`,
+* **Independent 3-tier model policy, `auto` hardware default & loading-screen reload** (`detailPolicy.ts`, `app/graphicsQuality.ts`, `app/hardwareProfile.ts`,
   `tierGeometry.ts`, `gameLoading.ts`): Every model builder (`PieceBuilder` subclasses,
   trains, trees, road vehicles, grass, and baked 3-tier modular anime passengers/staff) constructs
   only the selected tier (`high` | `balanced` | `low`) directly — zero runtime

@@ -26,7 +26,7 @@ test('settings uses matching square tiles for controls and outbound actions', ()
     assert.match(topBar, new RegExp(`<${icon} aria-hidden="true"\\s*\/>`), `${icon} decorates its labelled tile`)
   }
   assert.match(topBar, /setUiTheme\(uiThemes\[\(uiThemes.indexOf\(theme\) \+ 1\) % uiThemes.length\]\)/)
-  assert.match(topBar, /const modelDetailProfiles: readonly ModelDetailProfile\[\] = \['low', 'balanced', 'high'\]/)
+  assert.match(topBar, /const modelDetailProfiles: readonly ModelDetailSetting\[\] = MODEL_DETAIL_SETTINGS/)
   assert.match(topBar, /data-setting="model-detail"/)
   assert.match(topBar, /data-setting="upscaling"/)
   assert.match(topBar, /data-setting="tutorial"/)

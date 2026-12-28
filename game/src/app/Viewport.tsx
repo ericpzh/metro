@@ -4,6 +4,7 @@ import {actionSound} from './audioActions.ts'
 import {getAudioVolumes,subscribeAudioVolumes} from './audioSettings.ts'
 import { getUiTheme, subscribeUiTheme, themeVoidColor } from './uiTheme.ts'
 import { showGameLoading, switchModelDetailWithLoading } from './gameLoading.ts'
+import { readWebglRendererFromContext, recordWebglRenderer } from './hardwareProfile.ts'
 import { replayDensityHandler, replayFrameHandler, setDensityHandler, setSimDensityDemand } from './store/slices/SimSlice.ts'
 import { TouchZoom } from './touchZoom.ts'
 import { placementSurface } from './tools/placementSurface.ts'
@@ -580,6 +581,7 @@ export function Viewport(): React.ReactElement {
     const canvas = canvasRef.current
     if (!canvas) return
     const scene = new SceneRenderer(canvas)
+    recordWebglRenderer(readWebglRendererFromContext(scene.renderer.getContext()))
     const initialQuality = useStore.getState().graphicsQuality
     appliedQualityRef.current = initialQuality
     scene.setGraphicsQuality(initialQuality)

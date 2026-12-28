@@ -125,8 +125,8 @@ function syncStartPreferencesToStore(prefs: StartSettingsPreferencesPatch): void
   const store = useStore.getState()
   if (store.edgeScrolling !== prefs.edgeScrolling) store.setEdgeScrolling(prefs.edgeScrolling)
   if (store.shareStats !== prefs.shareStats) store.setShareStats(prefs.shareStats)
-  if (prefs.graphicsQuality && store.graphicsQuality !== prefs.graphicsQuality) {
-    store.setGraphicsQuality(prefs.graphicsQuality)
+  if (prefs.graphicsQuality && store.graphicsQualitySetting !== prefs.graphicsQuality) {
+    store.setGraphicsQualitySetting(prefs.graphicsQuality)
   }
   if (prefs.upscalingMode && store.upscalingMode !== prefs.upscalingMode) {
     store.setUpscalingMode(prefs.upscalingMode)

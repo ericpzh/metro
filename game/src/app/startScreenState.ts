@@ -2,9 +2,9 @@ import type { ExampleStationId } from '../data/exampleStationIds.ts'
 import type { Language, MessageKey } from '../sim/i18n.ts'
 import type { UiTheme } from './uiTheme.ts'
 import type { AudioVolumes } from './audioSettings.ts'
-import type { GraphicsQuality } from '../render/detailPolicy.ts'
+import type { GraphicsQualitySetting } from './graphicsQuality.ts'
 import type { UpscalingMode } from '../render/upscaling.ts'
-import type { AntiAliasingMode, ModelDetailProfile } from './windows/StationHost.tsx'
+import type { AntiAliasingSetting, ModelDetailSetting } from './windows/StationHost.tsx'
 import { LANGUAGE_STORAGE_KEY } from './languageRoute.ts'
 
 export type StartScreenShotId =
@@ -187,10 +187,10 @@ export interface StartSettingsSnapshot {
   musicPaused: boolean
   edgeScrolling: boolean
   shareStats: boolean
-  graphicsQuality?: GraphicsQuality | null
-  modelDetail: ModelDetailProfile | null
+  graphicsQuality?: GraphicsQualitySetting | null
+  modelDetail: ModelDetailSetting | null
   upscaling: UpscalingMode | null
-  antialiasing: AntiAliasingMode | null
+  antialiasing: AntiAliasingSetting | null
 }
 
 export function hasSettingsChanged(base: StartSettingsSnapshot, draft: StartSettingsSnapshot): boolean {

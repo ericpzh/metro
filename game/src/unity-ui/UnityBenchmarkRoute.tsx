@@ -2,7 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import type { ExampleStationId } from '../data/reference-station.ts'
 import type { UpscalingMode } from '../render/upscaling.ts'
 import type { Language } from '../sim/i18n.ts'
-import { ANTI_ALIASING_MODES, type AntiAliasingMode, type ModelDetailProfile } from '../app/windows/StationHost.tsx'
+import {
+  ANTI_ALIASING_MODES,
+  type AntiAliasingMode,
+  type AntiAliasingSetting,
+  type ModelDetailProfile,
+  type ModelDetailSetting,
+} from '../app/windows/StationHost.tsx'
 import { useStore } from '../app/store.ts'
 import { setLanguage, useLanguage } from '../app/i18n.ts'
 import { benchmarkHrefFor, benchmarkLanguagePath, isBenchmarkPath } from '../app/languageRoute.ts'
@@ -86,10 +92,14 @@ const DURATION_MS = 30_000
 const SPEED = 16
 const isModelDetailProfile = (value: unknown): value is ModelDetailProfile =>
   value === 'low' || value === 'balanced' || value === 'high'
+const isModelDetailSetting = (value: unknown): value is ModelDetailSetting =>
+  value === 'auto' || isModelDetailProfile(value)
 const isUpscalingMode = (value: unknown): value is UpscalingMode =>
   value === 'native' || value === 'ultra' || value === 'quality' || value === 'balanced' || value === 'performance'
 const isAntiAliasingMode = (value: unknown): value is AntiAliasingMode =>
   value === 'off' || value === 'fxaa' || value === 'smaa' || value === 'msaa2' || value === 'msaa4'
+const isAntiAliasingSetting = (value: unknown): value is AntiAliasingSetting =>
+  value === 'auto' || isAntiAliasingMode(value)
 const LOCKED_GAME_EVENTS = [
   'click', 'dblclick', 'auxclick', 'contextmenu', 'pointerdown', 'pointerup', 'pointermove',
   'pointercancel', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'touchstart', 'touchmove',
@@ -327,9 +337,9 @@ export function UnityBenchmarkRoute({
 
   const begin = async (): Promise<void> => {
     const loaderHost = window as UnityLoaderWindow
-    let savedDetail: ModelDetailProfile | null = null
+    let savedDetail: ModelDetailSetting | null = null
     let savedUpscaling: UpscalingMode | null = null
-    let savedAntiAliasing: AntiAliasingMode | null = null
+    let savedAntiAliasing: AntiAliasingSetting | null = null
     setError('')
     setResult(null)
     setRemaining(30)
@@ -353,9 +363,9 @@ export function UnityBenchmarkRoute({
       // Apply the benchmark's selected LOD, FSR, and anti-aliasing modes before opening the
       // station, and restore the player's saved PlayerPrefs settings when this run finishes.
       const currentGraphics = await stationBridge.request<{ profile?: unknown; upscaling?: unknown; antialiasing?: unknown }>('graphics.get', {})
-      if (isModelDetailProfile(currentGraphics.profile)) savedDetail = currentGraphics.profile
+      if (isModelDetailSetting(currentGraphics.profile)) savedDetail = currentGraphics.profile
       if (isUpscalingMode(currentGraphics.upscaling)) savedUpscaling = currentGraphics.upscaling
-      if (isAntiAliasingMode(currentGraphics.antialiasing)) savedAntiAliasing = currentGraphics.antialiasing
+      if (isAntiAliasingSetting(currentGraphics.antialiasing)) savedAntiAliasing = currentGraphics.antialiasing
       const appliedGraphics = await stationBridge.request<{ profile?: unknown; upscaling?: unknown; upscalingBackend?: unknown; antialiasing?: unknown }>('graphics.set', {
         profile: modelDetail,
         upscaling: upscalingMode,

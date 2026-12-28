@@ -8,6 +8,7 @@ namespace Metro.App {
     /// Runtime anti-aliasing controller for Station Designer (Unity 6 URP).
     ///
     /// Supported modes:
+    /// - <c>auto</c>: selects a concrete mode from <see cref="StationHardwareProfile"/>.
     /// - <c>off</c>: disables MSAA and camera post-process AA.
     /// - <c>fxaa</c>: URP built-in Fast Approximate Anti-aliasing on game cameras.
     /// - <c>smaa</c>: URP built-in Subpixel Morphological Anti-aliasing (High) on game cameras.
@@ -18,20 +19,29 @@ namespace Metro.App {
     /// post-processing and are never modified by this controller.
     /// </summary>
     public static class StationAntiAliasing {
-        public const string DefaultMode = "msaa4";
+        public const string AutoMode = "auto";
+        public const string DefaultMode = AutoMode;
 
-        static string activeMode = DefaultMode;
-        static int activeMsaaSamples = MsaaSamplesFor(DefaultMode);
+        static string configuredMode = DefaultMode;
+        static string activeMode = "smaa";
+        static int activeMsaaSamples = 1;
         static bool sceneHookInstalled;
 
+        public static string ConfiguredMode => configuredMode;
         public static string ActiveMode => activeMode;
         public static int ActiveMsaaSamples => activeMsaaSamples;
 
         public static bool IsValidMode(string value) =>
-            value == "off" || value == "fxaa" || value == "smaa" || value == "msaa2" || value == "msaa4";
+            value == AutoMode || value == "off" || value == "fxaa" || value == "smaa" || value == "msaa2" || value == "msaa4";
+
+        public static string ResolveMode(string mode) {
+            if (mode == AutoMode) return StationHardwareProfile.RecommendAntiAliasing();
+            return IsValidMode(mode) ? mode : DefaultMode;
+        }
 
         public static int MsaaSamplesFor(string mode) {
-            switch (mode) {
+            string effective = mode == AutoMode ? StationHardwareProfile.RecommendAntiAliasing() : mode;
+            switch (effective) {
                 case "msaa2": return 2;
                 case "msaa4": return 4;
                 default: return 1;
@@ -51,12 +61,12 @@ namespace Metro.App {
         }
 
         public static int EffectiveMsaaSamplesFor(string mode) =>
-            ClampSupportedMsaa(MsaaSamplesFor(mode));
+            ClampSupportedMsaa(MsaaSamplesFor(ResolveMode(mode)));
 
         public static void Apply(string mode) {
-            string normalized = IsValidMode(mode) ? mode : DefaultMode;
-            activeMode = normalized;
-            activeMsaaSamples = EffectiveMsaaSamplesFor(normalized);
+            configuredMode = IsValidMode(mode) ? mode : DefaultMode;
+            activeMode = ResolveMode(configuredMode);
+            activeMsaaSamples = EffectiveMsaaSamplesFor(activeMode);
 
             EnsureSceneHook();
             ConfigureUrpAsset(activeMsaaSamples);

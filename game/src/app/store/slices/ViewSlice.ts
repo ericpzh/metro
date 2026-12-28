@@ -12,7 +12,12 @@ import type { Section, Vec3 } from '../../../render/section.ts'
 import type { AppState } from '../Store.ts'
 import type { GraphicsQuality } from '../../../render/detailPolicy.ts'
 import type { UpscalingMode } from '../../../render/upscaling.ts'
-import { readGraphicsQuality, saveGraphicsQuality } from '../../graphicsQuality.ts'
+import {
+  readGraphicsQualitySetting,
+  resolveGraphicsQuality,
+  saveGraphicsQuality,
+  type GraphicsQualitySetting,
+} from '../../graphicsQuality.ts'
 import { readUpscalingMode, saveUpscalingMode } from '../../upscaling.ts'
 import { readEdgeScrolling, saveEdgeScrolling } from '../../edgeScrolling.ts'
 import { stationHostCommit } from '../../stationHostBridge.ts'
@@ -38,7 +43,9 @@ export interface ViewSlice {
   enterWalkMode: (spawn: WalkSpawnPoint) => void
   exitWalkMode: (relocate?: boolean) => void
   graphicsQuality: GraphicsQuality
+  graphicsQualitySetting: GraphicsQualitySetting
   setGraphicsQuality: (quality: GraphicsQuality) => void
+  setGraphicsQualitySetting: (setting: GraphicsQualitySetting) => void
   upscalingMode: UpscalingMode
   setUpscalingMode: (mode: UpscalingMode) => void
   edgeScrolling: boolean
@@ -175,8 +182,10 @@ export const INITIAL_VIEW_STATE = {
 } as const
 
 export const createViewSlice: StateCreator<AppState, [], [], ViewSlice> = (set, get) => ({
-  graphicsQuality: readGraphicsQuality(),
-  setGraphicsQuality: (quality) => { saveGraphicsQuality(quality); set({ graphicsQuality: quality }) },
+  graphicsQuality: (() => resolveGraphicsQuality(readGraphicsQualitySetting()))(),
+  graphicsQualitySetting: readGraphicsQualitySetting(),
+  setGraphicsQuality: (quality) => { saveGraphicsQuality(quality); set({ graphicsQuality: quality, graphicsQualitySetting: quality }) },
+  setGraphicsQualitySetting: (setting) => { saveGraphicsQuality(setting); set({ graphicsQualitySetting: setting, graphicsQuality: resolveGraphicsQuality(setting) }) },
   upscalingMode: readUpscalingMode(),
   setUpscalingMode: (mode) => { saveUpscalingMode(mode); set({ upscalingMode: mode }) },
   edgeScrolling: readEdgeScrolling(),

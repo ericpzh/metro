@@ -36,7 +36,12 @@ import {
 import { getUiTheme, initUiTheme, subscribeUiTheme } from '../app/uiTheme.ts'
 import { getUiScale, initUiScale } from '../app/uiScale.ts'
 import { demoStationForPath, gamePathFor } from '../app/demoRoute.ts'
-import type { ModelDetailProfile, StationHost } from '../app/windows/StationHost.tsx'
+import type {
+  AntiAliasingMode,
+  ModelDetailProfile,
+  ModelDetailState,
+  StationHost,
+} from '../app/windows/StationHost.tsx'
 import { openingLevel } from '../app/openingLevel.ts'
 import { parse } from '../persistence/save.ts'
 import { attachCanvasCameraGestures, attachViewStateBridge, createStationCameraPort, createUnityViewCubeAdapter, type ViewStateBridgeController } from './cameraAdapter.ts'
@@ -763,23 +768,31 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     getHistory: getHostHistory,
     subscribeHistory: listener => stationBridge.subscribe(listener),
     modelDetail: async profile => {
-      if (profile === undefined) {
-        const result = await stationBridge.request('graphics.get')
+      const parseModelDetail = (result: Record<string, unknown>): ModelDetailState => {
         const applied = result.profile
-        if (applied === 'high' || applied === 'balanced' || applied === 'low') return applied
+        const resolved = result.resolvedProfile
+        const isProfile = (v: unknown): v is ModelDetailProfile => v === 'high' || v === 'balanced' || v === 'low'
+        if (applied === 'auto' && isProfile(resolved)) return { setting: 'auto', resolved }
+        if (isProfile(applied)) return { setting: applied, resolved: isProfile(resolved) ? resolved : applied }
         throw new Error('Invalid model detail reply')
       }
-      return await new Promise<ModelDetailProfile>((resolve, reject) => {
+      if (profile === undefined) {
+        const result = await stationBridge.request('graphics.get')
+        return parseModelDetail(result)
+      }
+      return await new Promise<ModelDetailState>((resolve, reject) => {
         runWithUnityLoading(
           { title: t('loading_model_detail_title'), detail: t('loading_model_detail_detail') },
           () => {
             void stationBridge
               .request('graphics.set', { profile }, { timeoutMs: 60_000 })
               .then(result => {
-                const applied = result.profile
                 dismissUnityLoadingSoon()
-                if (applied === 'high' || applied === 'balanced' || applied === 'low') resolve(applied)
-                else reject(new Error('Invalid model detail reply'))
+                try {
+                  resolve(parseModelDetail(result))
+                } catch (error) {
+                  reject(error)
+                }
               }, error => {
                 dismissUnityLoadingSoon()
                 reject(error)
@@ -802,7 +815,10 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
         ? await stationBridge.request('graphics.get')
         : await stationBridge.request('graphics.set', { antialiasing: mode })
       const applied = result.antialiasing
-      if (applied === 'off' || applied === 'fxaa' || applied === 'smaa' || applied === 'msaa2' || applied === 'msaa4') return applied
+      const resolved = result.resolvedAntialiasing
+      const isMode = (v: unknown): v is AntiAliasingMode => v === 'off' || v === 'fxaa' || v === 'smaa' || v === 'msaa2' || v === 'msaa4'
+      if (applied === 'auto' && isMode(resolved)) return { setting: 'auto', resolved }
+      if (isMode(applied)) return { setting: applied, resolved: isMode(resolved) ? resolved : applied }
       throw new Error('Invalid antialiasing reply')
     },
     newStation: () => {

@@ -484,6 +484,7 @@ namespace Metro.App {
         System.Collections.IEnumerator RunYieldedModelDetailSwitch(StationCommandRouter.YieldedModelDetailPlan plan) {
             ClearPreloadedDemos();
             var command = plan.Command;
+            var requestedProfile = plan.RequestedProfile;
             var targetTier = plan.TargetTier;
             var payload = plan.Payload;
             var settings = StationGraphicsSettings.ActiveInstance;
@@ -492,7 +493,7 @@ namespace Metro.App {
             Exception reloadError = null;
             var enumerator = coordinator.ReloadWorldForModelDetailYielded(
                 targetTier,
-                () => settings?.CommitProfile(targetTier),
+                () => settings?.CommitProfile(requestedProfile, targetTier),
                 err => reloadError = err);
             while (enumerator.MoveNext()) {
                 yield return enumerator.Current;

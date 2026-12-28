@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { createStore } from 'zustand/vanilla'
 import { MODEL_DETAILS, isDenseStation, isGraphicsQuality, nextGraphicsQuality } from '../src/render/detailPolicy.ts'
 import { createViewSlice } from '../src/app/store/slices/ViewSlice.ts'
-import { readGraphicsQuality } from '../src/app/graphicsQuality.ts'
+import { readGraphicsQuality, readGraphicsQualitySetting, GRAPHICS_QUALITY_SETTINGS, isGraphicsQualitySetting } from '../src/app/graphicsQuality.ts'
+import { detectWebGraphicsQuality, recommendWebGraphicsQuality } from '../src/app/hardwareProfile.ts'
 import { switchModelDetailWithLoading } from '../src/app/gameLoading.ts'
 
 test('graphics quality defines three independent tiers and cycles high -> balanced -> low -> high', () => {
@@ -22,12 +23,19 @@ test('quality persists all three tiers separately from station saves and survive
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage'), values = new Map()
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v) } })
   try {
-    assert.equal(readGraphicsQuality(), 'high')
+    const expectedAuto = detectWebGraphicsQuality()
+    assert.equal(readGraphicsQualitySetting(), 'auto')
+    assert.equal(readGraphicsQuality(), expectedAuto)
+    assert.deepEqual([...GRAPHICS_QUALITY_SETTINGS], ['auto', 'low', 'balanced', 'high'])
+    assert.equal(isGraphicsQualitySetting('auto'), true)
+    assert.equal(isGraphicsQualitySetting('ultra'), false)
     const store = createStore((...args) => ({ ...createViewSlice(...args), version: 7, stationEpoch: 3 }))
-    assert.equal(store.getState().graphicsQuality, 'high', 'a fresh store defaults to high with no stored preference')
+    assert.equal(store.getState().graphicsQualitySetting, 'auto', 'a fresh store defaults to auto with no stored preference')
+    assert.equal(store.getState().graphicsQuality, expectedAuto)
     for (const tier of ['balanced', 'low', 'high']) {
       store.getState().setGraphicsQuality(tier)
       assert.equal(readGraphicsQuality(), tier)
+      assert.equal(readGraphicsQualitySetting(), tier)
       assert.equal(store.getState().version, 7)
       assert.equal(store.getState().stationEpoch, 3)
       assert.equal(
@@ -36,16 +44,74 @@ test('quality persists all three tiers separately from station saves and survive
         `a reloaded store restores persisted ${tier} quality`,
       )
     }
+    store.getState().setGraphicsQualitySetting('auto')
+    assert.equal(readGraphicsQualitySetting(), 'auto')
+    assert.equal(store.getState().graphicsQualitySetting, 'auto')
+    assert.equal(isGraphicsQuality(store.getState().graphicsQuality), true, 'auto resolves to a concrete tier')
+    assert.equal(isGraphicsQuality(readGraphicsQuality()), true)
     values.set('metro-game.graphics-quality', 'bad')
-    assert.equal(readGraphicsQuality(), 'high')
+    assert.equal(readGraphicsQualitySetting(), 'auto')
+    assert.equal(readGraphicsQuality(), expectedAuto)
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw Error('blocked') } })
-    assert.equal(readGraphicsQuality(), 'high')
+    assert.equal(readGraphicsQualitySetting(), 'auto')
+    assert.equal(readGraphicsQuality(), expectedAuto)
     store.getState().setGraphicsQuality('balanced')
     assert.equal(store.getState().graphicsQuality, 'balanced')
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor)
     else delete globalThis.localStorage
   }
+})
+
+test('recommendWebGraphicsQuality classifies software, weak, integrated, mobile, entry discrete, masked, and unknown GPUs', () => {
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))',
+    cpuCores: 16, memoryGb: 8, devicePixelRatio: 1, screenWidth: 1920, screenHeight: 1080,
+  }), 'low')
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0 ps_5_0)',
+    cpuCores: 12, memoryGb: 8, devicePixelRatio: 1.5, screenWidth: 2560, screenHeight: 1440,
+  }), 'high')
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Laptop GPU Direct3D11)',
+    cpuCores: 12, memoryGb: 8, devicePixelRatio: 1, screenWidth: 1920, screenHeight: 1080,
+  }), 'balanced')
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: 'ANGLE (Intel, Intel(R) Arc(TM) Graphics Direct3D11)',
+    cpuCores: 14, memoryGb: 8, devicePixelRatio: 1.5, screenWidth: 1920, screenHeight: 1080,
+  }), 'balanced')
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: 'ANGLE (Intel, Intel(R) Arc(TM) B580 Graphics Direct3D11)',
+    cpuCores: 12, memoryGb: 8, devicePixelRatio: 1, screenWidth: 2560, screenHeight: 1440,
+  }), 'high')
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11)',
+    cpuCores: 8, memoryGb: 8, devicePixelRatio: 1.25, screenWidth: 1920, screenHeight: 1080,
+  }), 'balanced')
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: 'ANGLE (Intel, Intel(R) HD Graphics 4600)',
+    cpuCores: 4, memoryGb: 4, devicePixelRatio: 1, screenWidth: 1366, screenHeight: 768,
+  }), 'low')
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: 'Apple GPU',
+    cpuCores: 8, memoryGb: null, devicePixelRatio: 2, screenWidth: 1512, screenHeight: 982, maxTouchPoints: 0,
+  }), 'high')
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: 'Apple GPU',
+    cpuCores: 6, memoryGb: null, devicePixelRatio: 3, screenWidth: 393, screenHeight: 852, maxTouchPoints: 5,
+  }), 'balanced')
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: null,
+    cpuCores: 4, memoryGb: 4, devicePixelRatio: 1, screenWidth: 1920, screenHeight: 1080,
+  }), 'balanced')
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: null,
+    cpuCores: 8, memoryGb: 8, devicePixelRatio: 1, screenWidth: 1920, screenHeight: 1080,
+  }), 'high')
+  assert.equal(recommendWebGraphicsQuality({
+    gpuRenderer: 'Future Unlisted Discrete GPU 9000',
+    cpuCores: 8, memoryGb: 8, devicePixelRatio: 1, screenWidth: 1920, screenHeight: 1080,
+  }), 'high')
 })
 
 test('switchModelDetailWithLoading shows the loading shell before switching models and hides it after completion or failure', async () => {
@@ -78,10 +144,11 @@ test('settings dropdown owns 3-tier model detail slider, native opposite languag
   const menu = readFileSync(new URL('../src/app/windows/topbar/SettingsMenu.tsx', import.meta.url), 'utf8')
   assert.match(menu, /import \{ FaGear \} from 'react-icons\/fa6'/)
   assert.match(menu, /<FaGear aria-hidden="true" \/>/)
-  assert.match(menu, /const modelDetailProfiles: readonly ModelDetailProfile\[\] = \['low', 'balanced', 'high'\]/)
+  assert.match(menu, /const modelDetailProfiles: readonly ModelDetailSetting\[\] = MODEL_DETAIL_SETTINGS/)
   assert.match(menu, /data-setting="model-detail"/)
   assert.match(menu, /onDragEnd=/)
-  assert.match(menu, /setQuality\(next\)/)
+  assert.match(menu, /setQualitySetting\(next\)/)
+  assert.match(menu, /t\('model_detail_auto'\)/)
   assert.match(menu, /t\('model_detail_high'\)/)
   assert.match(menu, /t\('model_detail_balanced'\)/)
   assert.match(menu, /t\('model_detail_low'\)/)
