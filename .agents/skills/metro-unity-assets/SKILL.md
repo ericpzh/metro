@@ -151,8 +151,12 @@ prefab in `runtime-views.json` through `build-runtime-views.mjs` and regenerate 
   into `unity/Assets/StationDesigner/Resources/TvmArt/` (`48` PNGs, crisp
   uncompressed trilinear Clamp `nPOTScale: 0` sRGB via `ensure-meta.mjs`, loaded
   by `StationTvmStyle`). Verify with `node tools/unity-assets/export-tvm-art.mjs --check`.
-- **Billboard posters (`export-posters.mjs`):** Decodes `game/src/assets/posters/*.webp` into PNGs
-  capped at `512 px` plus `posters.json` under `unity/Assets/StationDesigner/Resources/Posters/`.
+- **Billboard posters (`export-posters.mjs`):** Decodes `game/src/assets/posters/*.webp` (`74`
+  posters: `67` commercial parody-brand ads + `7` civic/public posters, no real commercial logos,
+  QR codes, or third-party IP characters) into PNGs capped at `512 px` plus `posters.json` under
+  `unity/Assets/StationDesigner/Resources/Posters/`. Preserve existing slugs/filenames so saved
+  `cfg.poster` values and Unity `.meta` GUIDs stay intact; verify with
+  `node --test game/test/billboard.test.mjs` and `node --test unity/tests/asset-meta.test.mjs`.
 - **City line maps (`export-linemaps.mjs`):** Decodes `game/src/assets/linemaps/*` (all 12 cities)
   into opaque-backed PNGs capped at `1024 px` (`--edge`) plus `linemaps.json` (with source SHA-256)
   under `unity/Assets/StationDesigner/Resources/LineMaps/`.

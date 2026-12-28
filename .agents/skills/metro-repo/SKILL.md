@@ -36,6 +36,24 @@ web lab and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For **billboard ad posters** (`game/src/assets/posters/*.webp`, `74` total:
+`33` landscape `512×288`, `37` portrait `288×512`, `4` square `384×384`, indexed
+by `game/src/sim/posterCatalogue.ts`), keep commercial ads strictly on
+**parody/fake brands** (e.g., `WcBurger`/`麦波堡`/`金圆门`, `CFC`/`肯快炸`,
+`FizzPop`/`爽口气泡`, `StarCola`/`星际可乐`, `Frosty`/`霜柠`, `SunBurst`/`橘光`,
+`moose coffee`/`鹿鸣咖啡`, `CHATEA`/`云岭茶坊`, `集市购`, `喵铺`, `快达`, `邻选`,
+`饱了吗`, `快付通`, `必圆客`, `REDTOM`/`红果酱`, `米星`, `远航EV`, `蔚风`, `越途`,
+`极驰`, `云雀`, `星图导航`, `雷霆互娱`, `清凉茶`, `金罐凉饮`, `活力宝`, `果醋一号`,
+`老街沙士`, `南粤沙示`, `岭南冰糕`, `海岛牌`, `气泡林`, `脆片王`, `南超`) with
+no real commercial logos, scannable QR codes, or third-party game/anime IP
+characters (`67` commercial parody posters + `7` civic/public posters). Keep
+existing poster slugs unchanged when replacing artwork so saved stations in
+`game/src/data/*.json` and Unity `.meta` GUIDs stay valid; re-encode WebPs via
+`tools/prep-posters.py` (quality `76`, method `6`), sync Unity PNGs +
+`posters.json` via `node tools/unity-assets/export-posters.mjs`, and verify with
+`node --test game/test/billboard.test.mjs` and
+`node --test unity/tests/asset-meta.test.mjs`.
+
 For **in-game anime passengers and staff**, use [Unity animation contacts](../metro-unity/SKILL.md#anime-animation-contacts)
 for walking speed, hands, station fixtures, stairs, exploded-view tray offsets
 (`PassengerPose.PresentationOffset{X,Y,Z}` + `AnimeContact.Resolve` keeping
