@@ -44,6 +44,7 @@ function stubContext() {
     get(target, key) {
       if (key in target) return target[key]
       if (key === 'measureText') return (text) => ({ width: String(text ?? '').length * 8 })
+      if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} })
       if (key === 'canvas') return stubCanvas()
       return () => undefined
     },
@@ -964,7 +965,7 @@ test('PSD station plaques and yellow lights stay centred over door openings on e
       assert.equal(round(lights[i].scale.x * 2), 0.15, 'lens is 15 cm wide')
       assert.equal(round(lights[i].scale.z * 2), 0.064, 'lens is 6.4 cm tall')
       assert.equal(round(plaques[i].geometry.parameters.height), 0.6, 'header is 60 cm tall')
-      assert.equal(round(leaves[0].geometry.parameters.height), 2.35, 'door glass meets the header without a gap')
+      assert.equal(round(leaves[0].geometry.parameters.height), 2.23, 'door glass sits cleanly between the 6 cm top and bottom rails')
       assert.equal(plaques[i].material.side, THREE.FrontSide)
     }
   }
@@ -1057,12 +1058,12 @@ const PIECES = [
   ['站名 楷书 竖排', calligraphy('calligraphy-kai-v'), 1, '0.98×0×2.6'],
   ['线网图 墙面', palette('linemap-wall'), 3, '1.92×0.185×1.94'],
   ['线网图 立式', palette('linemap-stand'), 5, '1.86×0.62×2.28'],
-  ['出入口 有盖 单向', palette('exit-covered-1'), 46, '3.1×8.118×4'],
-  ['出入口 有盖 双向', palette('exit'), 46, '4.1×8.118×4'],
-  ['出入口 有盖 三向', palette('exit-covered-3'), 46, '5.1×8.118×4'],
-  ['出入口 无盖 单向', palette('exit-uncovered-1'), 45, '3.04×8.08×1.25'],
-  ['出入口 无盖 双向', palette('exit-uncovered-2'), 47, '4.04×8.08×1.25'],
-  ['出入口 无盖 三向', palette('exit-uncovered-3'), 47, '5.04×8.08×1.25'],
+  ['出入口 有盖 单向', palette('exit-covered-1'), 82, '3.1×9.089×4.65'],
+  ['出入口 有盖 双向', palette('exit'), 82, '4.1×9.089×4.65'],
+  ['出入口 有盖 三向', palette('exit-covered-3'), 82, '5.1×10.049×4.65'],
+  ['出入口 无盖 单向', palette('exit-uncovered-1'), 97, '3×8.365×1.55'],
+  ['出入口 无盖 双向', palette('exit-uncovered-2'), 101, '4×8.365×1.55'],
+  ['出入口 无盖 三向', palette('exit-uncovered-3'), 105, '5×9.287×1.55'],
   ['出入口 地面 单向', palette('exit-doorway-1'), 3, '3×0.072×0.78'],
   ['出入口 地面 双向', palette('exit-doorway-2'), 3, '4×0.072×0.78'],
   ['出入口 地面 三向', palette('exit-doorway-3'), 3, '5×0.072×0.78'],
@@ -2146,6 +2147,83 @@ test('train-door glazing sits in an aperture with no painted backing in any pose
   }
 })
 
+test('PSD visible track-side hardware stays fixed while clear-lidded releases and guide shoes follow leaves', () => {
+  for (const height of ['full', 'half']) for (const side of ['left', 'right']) {
+    const mod = { ...edge(height, side), w: 24 }
+    const make = detail => buildModule(mod, { ...ctx, detail, data: { ...data, modules: [mod], lines: [LINE] } })
+    const group = make('high')
+    const named = name => group.children.filter(o => o.name === 'psd-' + name)
+    const panes = named('door-glass')
+    const half = height === 'half'
+    const fixed = half
+      ? [...named('pocket-lid'), ...named('pocket-mask'), ...named('inspection-cover'), ...named('cover-catch')]
+      : [...named('transom-housing'), ...named('transom-door'), ...named('cover-catch'), ...named('panic-bar')]
+    assert.ok(panes.length > 2)
+    assert.ok(fixed.length > 0)
+    // Permanently occluded internal drive machinery is omitted.
+    for (const hidden of ['motor', 'pulley', 'timing-belt', 'linear-guide', 'hanger-track', 'load-roller', 'belt-clamp', 'bearing-block']) {
+      assert.equal(named(hidden).length, 0, 'occluded internal ' + hidden + ' should be omitted')
+    }
+    assert.equal(named('release-lever').length, panes.length)
+    assert.equal(named('guide-shoe').length, half ? 0 : panes.length)
+    for (const lid of named('release-lid')) {
+      assert.equal(lid.material, mats.glass, 'release-lid is clear glazing so red emergency lever is visible')
+    }
+    const covers = half ? ['pocket-mask', 'pocket-lid'] : ['transom-housing']
+    const toward = side === 'right' ? 1 : -1
+    const wall = named('fixed-glass')[0].position.y
+    for (const name of covers) for (const cover of named(name)) {
+      assert.equal(cover.material, mats.black)
+      assert.ok((cover.position.y - wall) * toward > cover.geometry.parameters.height / 2)
+    }
+    if (!half) assert.ok(named('panic-bar').length > 0)
+    const moving = ['release-housing', 'release-lid', 'release-lever', 'release-pivot', 'nose-trim', ...(half ? [] : ['guide-shoe'])]
+    const parked = fixed.map(o => o.position.clone())
+    for (const fraction of [0, .35, 1, 0]) {
+      setDoors(group, fraction)
+      group.updateMatrixWorld(true)
+      fixed.forEach((o, i) => assert.ok(parked[i].equals(o.position)))
+      for (const name of moving) {
+        const parts = named(name)
+        parts.forEach((part, i) => {
+          const pane = panes[Math.floor(i * panes.length / parts.length)]
+          assert.equal(part.userData.openSign, pane.userData.openSign)
+          assert.equal(part.userData.travel, pane.userData.travel)
+          assert.ok(Math.abs(part.position.y - pane.position.y) + part.geometry.parameters.height / 2 <= .060001,
+            name + ' clears Type A plug doors')
+          assert.ok(Math.abs((part.position.x - part.userData.closedX) - (pane.position.x - pane.userData.closedX)) < 1e-6)
+        })
+      }
+    }
+    const balanced = make('balanced'), low = make('low')
+    assert.ok(balanced.getObjectByName('psd-release-lever'))
+    assert.equal(balanced.getObjectByName('psd-cover-catch'), undefined)
+    assert.equal(low.getObjectByName('psd-release-lever'), undefined)
+    for (const name of covers) assert.equal(low.getObjectByName('psd-' + name).material, mats.black)
+    for (const root of [group, balanced, low]) disposeObject(root)
+  }
+})
+
+test('platform-edge static batching collapses fixed PSD mechanics into minimal draw calls', async () => {
+  const { batchStaticModule } = await import('../src/render/batchStaticModule.ts')
+  const { batchPlatformDoors } = await import('../src/render/trainBatches.ts')
+  for (const height of ['full', 'half']) {
+    const mod = { ...edge(height, 'right'), w: 140 }
+    const countDraws = (detail) => {
+      const root = buildModule(mod, { ...ctx, detail, data: { ...data, modules: [mod], lines: [LINE] } })
+      batchStaticModule(root, 'platform-edge')
+      batchPlatformDoors(root)
+      let draws = 0
+      root.traverse(o => { if (o.isMesh && o.layers.mask === 1) draws++ })
+      disposeObject(root)
+      return draws
+    }
+    const lowDraws = countDraws('low')
+    const highDraws = countDraws('high')
+    assert.ok(highDraws - lowDraws <= 10, `${height} 140 m PSD high mechanics added ${highDraws - lowDraws} draws (low=${lowDraws}, high=${highDraws})`)
+  }
+})
+
 test('screen-door slide lanes clear fixed glass, posts and caps in every pose', () => {
   for (const height of ['half', 'full']) {
     for (const side of ['left', 'right']) {
@@ -2172,8 +2250,51 @@ test('screen-door slide lanes clear fixed glass, posts and caps in every pose', 
   }
 })
 
+test('all cities share a raised, unobstructed street portal and three drained flood steps', () => {
+  for (const cityStyle of CITY_STYLE_IDS) for (const covered of [false, true]) {
+    for (const detail of ['high', 'balanced', 'low']) for (const bays of [1, 2, 6]) {
+      const mod = createModule('exit', 0, 0, 0, 'portal')
+      mod.cfg = { ...mod.cfg, bays, width: bays + 2, covered }
+      const root = buildModule(mod, { ...ctx, detail, data: { ...data, cityStyle, modules: [mod] } })
+      const label = `${cityStyle} ${covered} ${detail} ${bays}`
+      try {
+        root.updateMatrixWorld(true)
+        const steps = root.getObjectsByProperty('name', 'exit-granite-tread')
+        assert.deepEqual(steps.map(m => round(box(m).min.z - 1)), [.15, .30, .45], label)
+        for (const step of steps) assert.equal(round(box(step).getSize(new THREE.Vector3()).y), .30, label)
+        assert.equal(round(box(root.getObjectByName('exit-drain-trench')).getSize(new THREE.Vector3()).y), .25)
+        if (covered) {
+          assert.equal(root.getObjectsByProperty('name', 'exit-flood-channel').length, 2)
+          assert.equal(round(box(root.getObjectByName('exit-shutter-box')).min.z), 4.45)
+        } else {
+          assert.equal(root.getObjectsByProperty('name', 'exit-flood-channel').length, 0)
+          assert.equal(root.getObjectByName('exit-shutter-box'), undefined)
+          assert.ok(root.getObjectByName('exit-sign-board'), label)
+        }
+        assert.ok(root.getObjectByName('exit-step-handrail'), label)
+        if (detail === 'high') {
+          for (const name of covered ? ['exit-drain-grate', 'exit-anti-slip-nosing', 'exit-shutter-slot'] : ['exit-drain-grate', 'exit-anti-slip-nosing']) assert.ok(root.getObjectByName(name), name)
+        }
+        const cx = bays / 2
+        const overhead = new THREE.Raycaster(new THREE.Vector3(cx, 0, 2), new THREE.Vector3(0, 0, 1))
+        assert.equal(overhead.intersectObject(root, true).length > 0, covered, label)
+        const entrance = new THREE.Raycaster(new THREE.Vector3(cx, 5, 2.8), new THREE.Vector3(0, -1, 0), 0, 4)
+        assert.equal(entrance.intersectObject(root, true).length, 0, label)
+        if (!covered) {
+          assert.equal(root.getObjectsByProperty('name', 'exit-open-portal-column').length, 0)
+          assert.equal(root.getObjectByName('exit-open-portal-cap'), undefined)
+          assert.equal(root.getObjectsByProperty('name', 'exit-guard-glass').length, 3)
+          assert.equal(round(box(root.getObjectByName('exit-guard-cap')).max.z), 2.55)
+        }
+      } finally {
+        disposeObject(root)
+      }
+    }
+  }
+})
+
 test('all physical exit widths reach the placed model and its preview', () => {
-  for (const [id, trim] of [['exit', 0.1], ['exit-uncovered-2', 0.04], ['exit-doorway-1', 0]]) {
+  for (const [id, trim] of [['exit', 0.1], ['exit-uncovered-2', 0], ['exit-doorway-1', 0]]) {
     for (let width = 3; width <= 8; width++) {
       const mod = createModule(id, 4, 4, 0, 'sized-exit', 0, undefined, 'up', 'lane', [LINE], undefined, { exitWidth: width })
       assert.equal(mod.cfg.width, width)
@@ -2248,8 +2369,12 @@ test('the sizes that are contracts hold, and not just the numbers above', () => 
   // for a glass railing over the same plan.
   const width = (id) => round(box(build(palette(id)).group).getSize(new THREE.Vector3()).x)
   assert.deepEqual([width('exit-covered-1'), width('exit'), width('exit-covered-3')], [3.1, 4.1, 5.1], '有盖: 单向 / 双向 / 三向 are 3 / 4 / 5 blocks across')
-  assert.deepEqual([width('exit-uncovered-1'), width('exit-uncovered-2'), width('exit-uncovered-3')], [3.04, 4.04, 5.04], '无盖: the same plan under a railing')
-  assert.ok(box(build(palette('exit-uncovered-2')).group).getSize(new THREE.Vector3()).z < 1.35, 'and 无盖 has no roof to stand on')
+  assert.deepEqual([width('exit-uncovered-1'), width('exit-uncovered-2'), width('exit-uncovered-3')], [3, 4, 5], '无盖: the same plan under a railing')
+  const open = build(palette('exit-uncovered-2')).group
+  assert.equal(open.getObjectByName('exit-open-portal-cap'), undefined)
+  assert.ok(open.getObjectByName('exit-sign-board'))
+  assert.equal(open.getObjectByName('exit-canopy-segment'), undefined)
+  disposeObject(open)
 
   // A stair climbs its own rise over its own run.
   const stair = box(build(palette('stair-straight')).group).getSize(new THREE.Vector3())
@@ -2680,16 +2805,18 @@ test('full-height platform doors seal the opening and carry their decals while s
     const group = buildModule(mod, ctx)
     const leaves = group.userData.doors
     const glazing = leaves.filter((o) => o.name === 'psd-door-glass')
+    const stiles = leaves.filter((o) => o.name === 'psd-door-meeting-frame')
     assert.ok(glazing.length >= 2)
     for (let i = 0; i < glazing.length; i += 2) {
       const left = glazing[i], right = glazing[i + 1]
+      const leftStile = stiles[i], rightStile = stiles[i + 1]
       const leftW = left.geometry.parameters.width, rightW = right.geometry.parameters.width
-      const seam = left.position.x + leftW / 2
-      assert.ok(Math.abs(seam - (right.position.x - rightW / 2)) < 1e-6, 'closed leaves meet without a centre opening')
-      assert.ok(Math.abs(right.position.x + rightW / 2 - (left.position.x - leftW / 2) - (STOCK[stock].doorWidth * 1.5 * 0.98 + 0.4)) < 1e-6, 'scaled screen glazing overlaps both fixed pockets by 20 cm')
+      const seam = leftStile.position.x + leftStile.geometry.parameters.width / 2
+      assert.ok(Math.abs(seam - (rightStile.position.x - rightStile.geometry.parameters.width / 2)) < 1e-6, 'closed meeting stiles meet without a centre opening')
+      assert.ok(Math.abs(right.position.x + rightW / 2 + 0.06 - (left.position.x - leftW / 2 - 0.06) - (STOCK[stock].doorWidth * 1.5 * 0.98 + 0.4)) < 1e-6, 'scaled screen leaves overlap both fixed pockets by 20 cm')
       const bottom = left.position.z - left.geometry.parameters.height / 2
-      assert.ok(Math.abs(bottom - 1) < 1e-6, 'glazing meets the sill')
-      assert.ok(Math.abs(left.position.z + left.geometry.parameters.height / 2 - 3.35) < 1e-6, 'glazing meets the header')
+      assert.ok(Math.abs(bottom - 1.06) < 1e-6, 'glazing meets the 6 cm bottom rail without coplanar overlap')
+      assert.ok(Math.abs(left.position.z + left.geometry.parameters.height / 2 - 3.29) < 1e-6, 'glazing meets the 6 cm top rail without coplanar overlap')
     }
     const decals = leaves.filter((o) => o.geometry.type === 'PlaneGeometry' && o.name !== 'psd-door-glass')
     assert.equal(decals.length, glazing.length * 3, 'each leaf carries a band, warning and opening arrow')
@@ -2849,7 +2976,8 @@ test('raised concrete exits meet connected runs without covering escalator termi
       assert.ok(pads.length >= 4)
       assert.equal(pads[0].material, ctx.finish('floor.concrete'))
       assert.equal(round(box(pads[0]).max.z), floor + EXIT_BASE_HEIGHT)
-      assert.equal(round(box(pads[1]).max.z), floor + EXIT_BASE_HEIGHT / 2)
+      assert.equal(round(box(pads[1]).max.z), floor + .15)
+      assert.equal(round(box(pads[2]).max.z), floor + .30)
       assert.equal(round(box(pads[1]).min.z), floor)
       assert.ok(pads[0].geometry.getAttribute('color'), 'concrete supports finish vertex colours')
       assert.ok(pads[0].geometry.getAttribute('uv'), 'concrete uses metre-scaled texture UVs')
@@ -2893,12 +3021,14 @@ test('PSD sections keep track-side leaves, cadence pillars and gapless closed gl
     const toward = side === 'right' ? 1 : -1
     const fixed = group.getObjectByName('psd-fixed-glass')
     const panes = group.userData.doors.filter(o => o.name === 'psd-door-glass')
+    const stiles = group.userData.doors.filter(o => o.name === 'psd-door-meeting-frame')
     const pillars = group.children.filter(o => o.name === 'psd-section-pillar')
     assert.equal(pillars.length, panes.length / 2 + 1)
     for (let i = 0; i < panes.length; i += 2) {
       const a = panes[i], b = panes[i + 1]
+      const sa = stiles[i], sb = stiles[i + 1]
       assert.ok((a.position.y - fixed.position.y) * toward > 0)
-      assert.ok(Math.abs(a.position.x + a.geometry.parameters.width / 2 - b.position.x + b.geometry.parameters.width / 2) < 1e-6)
+      assert.ok(Math.abs(sa.position.x + sa.geometry.parameters.width / 2 - (sb.position.x - sb.geometry.parameters.width / 2)) < 1e-6)
       if (i > 0) assert.ok(Math.abs(pillars[i / 2].position.x - (panes[i - 2].position.x + panes[i - 1].position.x + a.position.x + b.position.x) / 4) < 1e-6)
     }
     const yellow = group.getObjectByName('platform-yellow-line')
@@ -2942,7 +3072,9 @@ test('PSD thresholds are flush, meeting stiles are black and fixed pillars meet 
   const toward=side==='right'?1:-1
   for(const jamb of group.children.filter(p=>p.name==='psd-fixed-post' || p.name==='psd-section-pillar')) {
    const end=jamb.position.y+toward*jamb.geometry.parameters.height/2
-   assert.ok(Math.abs(end-panes[0].position.y)<1e-8,'fixed pillar back face meets the moving glass plane with zero side gap')
+   const stileFront=stiles[0].position.y-toward*stiles[0].geometry.parameters.height/2
+   assert.ok(Math.abs((stileFront-end)*toward-0.002)<1e-6,'sliding leaf frame keeps 2 mm running clearance behind fixed pillars to prevent Z-fighting')
+   assert.ok((panes[0].position.y-end)*toward>0.015,'recessed moving glass clears fixed pillars cleanly without coplanar overlap')
   }
   const stileOffsets=stiles.map((stile,i)=>stile.position.x-panes[i].position.x)
   for(const t of [0,.5,1]) {
@@ -2952,10 +3084,19 @@ test('PSD thresholds are flush, meeting stiles are black and fixed pillars meet 
   if(height==='half')for(const sticker of group.children.filter(p=>p.name==='psd-fixed-sticker'))assert.ok((panes[0].position.y-sticker.position.y)*toward>0.10,'stickers stay outside the pillar face without coplanar flicker')
   if(height==='half')for(const part of group.children.filter(p=>['psd-fixed-rail','psd-fixed-cap','half-door-rail','half-door-cap','psd-fixed-post','psd-section-pillar'].includes(p.name)))assert.equal(part.material,mats.black)
   if(rot===0){
-   const frames=group.userData.doors.filter(p=>p.geometry instanceof THREE.BoxGeometry && p.name==='' && Math.abs(p.geometry.parameters.width-0.06)<1e-6 && Math.abs(p.geometry.parameters.depth-panes[0].geometry.parameters.height)<1e-6)
+   const frames=group.userData.doors.filter(p=>p.geometry instanceof THREE.BoxGeometry && p.name==='' && Math.abs(p.geometry.parameters.width-0.06)<1e-6 && Math.abs(p.geometry.parameters.depth-stiles[0].geometry.parameters.depth)<1e-6)
    const horizRails=group.userData.doors.filter(p=>p.geometry instanceof THREE.BoxGeometry && (p.name==='half-door-bottom-rail' || (height==='full' && p.name==='' && Math.abs(p.geometry.parameters.depth-0.06)<1e-6)))
    assert.equal(frames.length,panes.length,'each moving leaf has one outer vertical stile')
    assert.equal(horizRails.length,panes.length*(height==='full'?2:1),'each moving leaf has trimmed horizontal rails')
+   for(const pane of panes){
+    const pb=box(pane)
+    for(const framePart of [...stiles,...frames,...horizRails]){
+     const fb=box(framePart)
+     const ox=Math.min(pb.max.x,fb.max.x)-Math.max(pb.min.x,fb.min.x)
+     const oz=Math.min(pb.max.z,fb.max.z)-Math.max(pb.min.z,fb.min.z)
+     assert.ok(!(ox>1e-5 && oz>1e-5),'moving leaf glazing must stay strictly inside leaf stiles and rails')
+    }
+   }
    for(const rail of horizRails){
     const rb=box(rail)
     for(const stile of [...stiles,...frames]){
@@ -3106,7 +3247,8 @@ for (const bays of [1,2,3]) for (const rot of [0,1,2,3]) test(`Shenzhen covered 
   const rearGlass = root.getObjectByName('shenzhen-rear-glass')
   assert.ok(rearGlass, 'the rear glass panel is drawn')
   const rearBox = box(rearGlass)
-  assert.ok(rearBox.min.z <= mod.z + 1 + EXIT_BASE_HEIGHT + 1e-6, 'the rear glass connects down to the head-house base')
+  assert.equal(round(rearBox.min.z), mod.z + 2.2, 'rear glass sits on the 1.20 m knee wall')
+  assert.equal(round(box(root.getObjectByName('shenzhen-rear-plinth')).max.z), round(rearBox.min.z))
   for(const pane of glass) for(const frame of opaque) {
     const overlap=new THREE.Box3().setFromObject(pane).intersect(new THREE.Box3().setFromObject(frame)).getSize(new THREE.Vector3())
     assert.ok(overlap.x*overlap.y*overlap.z < 1e-8,`${pane.name} must not overlap ${frame.name}`)
@@ -3137,9 +3279,9 @@ test('uncovered Shenzhen exits retain the open railing model',()=>{
 
 test('Shenzhen canopy curves progressively down to the rear plinth', async()=>{
   const { shenzhenRoofHeight: height }=await import('../src/render/models/pieces/ShenzhenExitCanopy.ts')
-  assert.equal(height(2.3),3.2)
-  assert.ok(Math.abs(height(-5.6)-1.08)<1e-6)
-  assert.ok(Math.abs(height(-1.65)-2.67)<1e-6)
+  assert.equal(height(2.3),3.85)
+  assert.ok(Math.abs(height(-5.6)-3.09)<1e-6)
+  assert.ok(Math.abs(height(-1.65)-3.66)<1e-6)
   assert.ok(height(-3)-height(-4)>height(1)-height(0),'rear becomes steeper')
 })
 
@@ -3217,7 +3359,7 @@ for(const bays of [1,2,3])for(const rot of [0,1,2,3])test(`Chengdu covered exit 
   assert.equal(sign.material.map,map);assert.equal(map.version,version+1)
   assert.equal(map.image.width,expectedWidth);assert.equal(map.image.height,384,'repaint retains native resolution')
   assert.deepEqual(mod,saved,'preview geometry must not mutate authored placement')
-  assert.ok(box(root).getSize(new THREE.Vector3()).z<4.01)
+  assert.ok(box(root).getSize(new THREE.Vector3()).z<5)
   disposeObject(root)
 })
 
@@ -3357,7 +3499,7 @@ for(const rot of [0,1,2,3])test(`Shanghai city models rotation ${rot}: covered s
 
       assert.ok(!names.includes('shenzhen-curved-canopy'))
     }
-    assert.ok(box(root).getSize(new THREE.Vector3()).z<4.01)
+    assert.ok(box(root).getSize(new THREE.Vector3()).z<5)
     disposeObject(root)
   }
 })
@@ -3379,7 +3521,7 @@ for(const bays of [1,2,3,4])for(const rot of [0,1,2,3])test(`Wuhan ${bays} bays 
       assert.equal(panes.length,3)
       const header=root.getObjectByName('wuhan-entrance-sign'),house=header.parent
       for(const pane of panes){
-        for(const t of [.001,.25,.5,.75,.999])for(const z of [.4501,1,2,EXIT_H-.0801]){
+        for(const t of [.001,.25,.5,.75,.999])for(const z of [.7501,1,2,EXIT_H-.0801]){
           const side=pane.name==='wuhan-side-glass',x=side?pane.position.x:cx-half+.14+(2*half-.28)*t,y=side?EXIT_BACK_Y+(1.88-EXIT_BACK_Y)*t:EXIT_BACK_Y
           const p=house.localToWorld(new THREE.Vector3(x,y,z)),n=new THREE.Vector3(...(side?[Math.sign(x-cx),0,0]:[0,-1,0])).transformDirection(house.matrixWorld)
           assert.ok(new THREE.Raycaster(p.clone().addScaledVector(n,.2),n.clone().negate()).intersectObject(pane).length,`${low?'Low':'High'} ${pane.name} gap at ${t},${z}`)
@@ -3499,12 +3641,12 @@ for(const bays of [1,2,3,4])for(const rot of [0,1,2,3])test(`Chongqing ${bays} b
         const x=pane.geometry.boundingBox?.getCenter(new THREE.Vector3()).x??0,side=Math.sign(x-cx)
         for(let i=0;i<=24;i++){
           const y=EXIT_BACK_Y+.001+(1.35-EXIT_BACK_Y-.002)*i/24
-          for(const z of [.3501,.6,height(y)-.162])hit(pane,[x,y,z],[side,0,0])
+          for(const z of [.7501,1.1,height(y)-.162])hit(pane,[x,y,z],[side,0,0])
         }
-        for(const z of [.36,.8,1.5,2.2,2.9])hit(pane,[x,1.36+.70*z/(EXIT_H-.04)-.0001,z],[side,0,0])
+        for(const z of [.76,.8,1.5,2.2,2.9])hit(pane,[x,1.36+.70*z/(EXIT_H-.04)-.0001,z],[side,0,0])
       }
       const rear=panes.find(m=>m.name==='chongqing-rear-glass')
-      for(const x of [cx-half+.151,cx,cx+half-.151])for(const z of [.3501,.6,chongqingRoofHeight(EXIT_BACK_Y)-.1601])hit(rear,[x,EXIT_BACK_Y,z],[0,-1,0])
+      for(const x of [cx-half+.151,cx,cx+half-.151])for(const z of [.7501,1.1,chongqingRoofHeight(EXIT_BACK_Y)-.1601])hit(rear,[x,EXIT_BACK_Y,z],[0,-1,0])
     }
   }finally{disposeObject(highRoot);disposeObject(lowRoot)}
 })
@@ -3532,12 +3674,12 @@ for(const bays of [1,2,3,4])for(const rot of [0,1,2,3])test(`Nanjing ${bays} bay
         const x=pane.geometry.boundingBox?.getCenter(new THREE.Vector3()).x??0,side=Math.sign(x-cx)
         for(let i=0;i<=24;i++){
           const y=EXIT_BACK_Y+.001+(.54-EXIT_BACK_Y-.002)*i/24
-          for(const z of [.3501,.6,height(y)-.162])hit(pane,[x,y,z],[side,0,0])
+          for(const z of [.7501,1.1,height(y)-.162])hit(pane,[x,y,z],[side,0,0])
         }
-        for(const z of [.36,.8,1.5,2.2,2.8])hit(pane,[x,0.55+.55*z/(EXIT_H-.04)-.0001,z],[side,0,0])
+        for(const z of [.76,.8,1.5,2.2,2.8])hit(pane,[x,0.55+.55*z/(EXIT_H-.04)-.0001,z],[side,0,0])
       }
       const rear=panes.find(m=>m.name==='nanjing-rear-glass')
-      for(const x of [cx-half+.151,cx,cx+half-.151])for(const z of [.3501,.6,nanjingRoofHeight(EXIT_BACK_Y)-.1601])hit(rear,[x,EXIT_BACK_Y,z],[0,-1,0])
+      for(const x of [cx-half+.151,cx,cx+half-.151])for(const z of [.7501,1.1,nanjingRoofHeight(EXIT_BACK_Y)-.1601])hit(rear,[x,EXIT_BACK_Y,z],[0,-1,0])
     }
   }finally{disposeObject(highRoot);disposeObject(lowRoot)}
 })

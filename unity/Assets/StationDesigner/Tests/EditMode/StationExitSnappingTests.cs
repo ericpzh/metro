@@ -314,7 +314,7 @@ public class StationExitSnappingTests {
                 "the escalator-only exit composes two approaches: " + string.Join("; ", street.ExitNotes));
             foreach (var note in composed) {
                 StringAssert.StartsWith("exit-floor-composed:", note);
-                StringAssert.Contains("5strips:2runs:retired", note);
+                StringAssert.Contains("6strips:2runs:retired", note);
             }
 
             // The live composed strip mesh must cover exactly the source's concrete cells and
@@ -333,7 +333,8 @@ public class StationExitSnappingTests {
                 var vertices = mesh.vertices;
                 var triangles = mesh.triangles;
                 foreach (var cell in PlateCells(exit, openings)) {
-                    bool covered = CoveredByTopFace(vertices, triangles, cell.LX, cell.LY);
+                    float top = cell.LY > openings.UpperEdge ? .30f : .45f;
+                    bool covered = CoveredByTopFace(vertices, triangles, cell.LX, cell.LY, top);
                     bool expectedCovered = Covers(expected, cell.LX, cell.LY);
                     Assert.AreEqual(expectedCovered, covered,
                         id + " cell " + cell.X + "," + cell.Y + " (" + cell.LX + "," + cell.LY + ")" +
@@ -475,6 +476,15 @@ public class StationExitSnappingTests {
                 foreach (var cell in PlateCells(exit, openings)) {
                     float cx = cell.X + .5f;
                     float cy = cell.Y + .5f;
+                    // Probe underneath the lintel at the street row. Its cell centre
+                    // crosses the middle tread and its 8 mm granite finish.
+                    if (cell.LY > openings.UpperEdge) {
+                        var step = FirstSurface(world, cx, cy, tops + .2f, exit.Facts.Z);
+                        Assert.IsTrue(step.Found, id + " missing middle tread");
+                        StringAssert.StartsWith("exit-granite-tread", step.Name);
+                        Assert.AreEqual(exit.Facts.Z + 1.308f, step.Z, .001f);
+                        continue;
+                    }
                     bool floored = CoversTopFace(top, cx, cy);
                     var hit = FirstSurface(world, cx, cy, exit.Facts.Z + 8f, exit.Facts.Z - 14f);
                     string where = id + " cell " + cell.X + "," + cell.Y;
@@ -630,8 +640,8 @@ public class StationExitSnappingTests {
         return false;
     }
 
-    /// <summary>True when a top-face triangle (y = the 0.25 m pad top) covers the plan point.</summary>
-    static bool CoveredByTopFace(Vector3[] vertices, int[] triangles, double lx, double ly) {        const float top = (float)StationExitOpenings.BaseHeight;
+    /// <summary>True when a tread or landing triangle at the requested height covers the plan point.</summary>
+    static bool CoveredByTopFace(Vector3[] vertices, int[] triangles, double lx, double ly, float top) {
         for (int i = 0; i + 2 < triangles.Length; i += 3) {
             var a = vertices[triangles[i]];
             var b = vertices[triangles[i + 1]];
@@ -846,6 +856,40 @@ public class StationExitSnappingTests {
     static JObject SnapshotRow(string id) =>
         (JObject)((JArray)Oracle["snapExitToRamp"]).First(row => (string)row["id"] == id);
 
+    [TestCase("High", "CityExitShanghai", "city-shanghai-exit-canopy")]
+    [TestCase("Balanced", "CityExitHangzhou4", "city-hangzhou-exit-canopy-4")]
+    [TestCase("Low", "ExitUncovered3", "exit-uncovered-3")]
+    public void ExitFloodStepsKeepTheirGoingOnWideHouses(string tier, string prefab, string key) {
+        var asset = Resources.Load<GameObject>("ModelTiers/" + tier + "/" + prefab);
+        Assert.IsNotNull(asset);
+        var model = UnityEngine.Object.Instantiate(asset);
+        try {
+            var exit = ExitRecord(key.StartsWith("city-") ? "exit" : "exit-uncovered-2", 0, 0, 0, 0, 6);
+            var fit = typeof(StationStreetModuleRenderer).GetMethod("FitExitPrefab", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.IsNotNull(fit);
+            fit.Invoke(null, new object[] { model, exit, key });
+            var parts = model.GetComponentsInChildren<MeshRenderer>();
+            var steps = parts.Where(r => r.name.StartsWith("exit-granite-tread")).OrderBy(r => r.bounds.center.y).ToArray();
+            Assert.AreEqual(3, steps.Length);
+            float edge = (float)StationFootprints.ExitLengthMetrics(exit).StreetEdge;
+            for (int i = 0; i < steps.Length; i++) {
+                Assert.AreEqual(.30f, steps[i].bounds.size.z, .001f, "tread depth");
+                Assert.AreEqual(edge - .30f * i, steps[i].bounds.max.z, .001f, "over the matching concrete step");
+                Assert.AreEqual(.15f * (i + 1), steps[i].bounds.min.y, .001f, "seated at top of riser");
+            }
+            if (key.Contains("uncovered")) {
+                Assert.IsFalse(parts.Any(r => r.name.StartsWith("exit-shutter-box") || r.name.StartsWith("exit-open-portal-")));
+                Assert.IsTrue(parts.Any(r => r.name.StartsWith("exit-sign-board")));
+            } else {
+                Assert.IsTrue(parts.Any(r => r.name.StartsWith("exit-shutter-box")));
+            }
+            Assert.IsTrue(parts.Any(r => r.name.StartsWith("exit-drain-trench")));
+            Assert.IsTrue(parts.All(r => r.sharedMaterial != null));
+        } finally {
+            UnityEngine.Object.DestroyImmediate(model);
+        }
+    }
+
     [TestCase("exit")]
     [TestCase("exit-uncovered-2")]
     public void PickingEitherRunSnapsToOneContinuousOpening(string toolType) {
@@ -875,7 +919,7 @@ public class StationExitSnappingTests {
         Assert.IsTrue(StationFootprints.ModuleFloorOk(exit, Document(new JArray { hole })),
             "street access supports an exit over a carved shaft");
         Assert.IsTrue(openings.IsWellwayCell(14, 10));
-        Assert.AreEqual(5, openings.Pads.Count, "three perimeter steps and two side strips");
+        Assert.AreEqual(6, openings.Pads.Count, "three steps, rear pad and two side strips");
         Assert.IsTrue(openings.LandingPads.Any(p => p.X == 0 && Math.Abs(p.Y + p.Length / 2 - openings.OpeningFront) < Tolerance),
             "the lower stair landing connects to the street-side pad");
     }
@@ -909,7 +953,7 @@ public class StationExitSnappingTests {
         var openings = StationExitOpenings.For(bank, exit);
         Assert.AreEqual(3, openings.Runs.Count);
         Assert.AreEqual(1.5, openings.LandingBack, Tolerance);
-        Assert.AreEqual(5, openings.Pads.Count, "three perimeter steps and two outer side strips");
+        Assert.AreEqual(6, openings.Pads.Count, "three steps, rear pad and two outer side strips");
         Assert.AreEqual(4, openings.LandingPads.Count, "stair top landing plus one approach per run");
     }
 
@@ -942,7 +986,7 @@ public class StationExitSnappingTests {
         var openings = StationExitOpenings.For(bank, exit);
         Assert.AreEqual(3, openings.Runs.Count);
         Assert.AreEqual(1.5, openings.LandingBack, Tolerance);
-        Assert.AreEqual(5, openings.Pads.Count, "three perimeter steps and two outer side strips");
+        Assert.AreEqual(6, openings.Pads.Count, "three steps, rear pad and two outer side strips");
         Assert.IsTrue(openings.LandingPads.Any(p => Math.Abs(p.X - 0.5) < 1e-6 && Math.Abs(p.Y + p.Length / 2 - openings.OpeningFront) < 1e-6),
             "the 2-cell staggered stair landing bridges smoothly to the street-side pad");
     }

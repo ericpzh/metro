@@ -1,9 +1,11 @@
+import { dressKneeWall } from './ExitPortal.ts'
+import { EXIT_EAVE, EXIT_KNEE } from './ExitLanding.ts'
 import * as THREE from 'three'
 import { createCommonStainless } from '../../commonMaterials.ts'
 import { slab, plate, canvasTexture, ownedMaterial, type ModuleContext } from '../PieceBuilder.ts'
 import { drawMetroMark } from '../../cityBranding.ts'
 import { isLowDetail, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
-import { EXIT_H, EXIT_REACH, EXIT_BACK, EXIT_BACK_Y } from '../../../sim/exits.ts'
+import { EXIT_H, EXIT_REACH, EXIT_BACK_Y } from '../../../sim/exits.ts'
 
 /** Zhaojiabang: a shallow silver barrel vault carried by red V braces. */
 export function buildShanghaiCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,width:number):void {
@@ -15,7 +17,7 @@ export function buildShanghaiCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,wi
   const panelSlab=(mat:THREE.Material,x:number,y:number,z:number,sx:number,sy:number,sz:number,sign?:-1|1)=>{
     const m=new THREE.Mesh(tierPanelGeometry(sx,sy,sz,'y',undefined,sign),mat);m.position.set(x,y,z);g.add(m);return m
   }
-  const half=width/2,side=half-.13,y0=-EXIT_REACH,y1=EXIT_BACK,depth=y1-y0
+  const half=width/2,side=half-.13,y0=-EXIT_REACH,y1=EXIT_EAVE,depth=y1-y0
   const vaultSegs=tierSegments(16,8,4)
   const vaultZ=(t:number)=>EXIT_H-.03+.34*4*t*(1-t)
   const vault=(segments:number)=>{
@@ -33,13 +35,24 @@ export function buildShanghaiCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,wi
   }
   const roof=new THREE.Mesh(vault(vaultSegs),silver)
   roof.rotation.x=Math.PI/2;roof.position.set(cx,y1,0);roof.name='shanghai-vaulted-canopy';g.add(roof)
+  if (!low) {
+    for (let i=1;i<6;i++) {
+      const rib = new THREE.Mesh(vault(vaultSegs), metal)
+      rib.scale.set(1,1,.036/depth)
+      rib.rotation.x = Math.PI/2
+      rib.position.set(cx,y0+depth*i/6,.022)
+      rib.name = 'shanghai-vault-rib'
+      g.add(rib)
+    }
+  }
   const sideRoofTop=vaultZ(.13/width)+.02
   const start=EXIT_BACK_Y+.06,end=1.74,span=(1.85-EXIT_BACK_Y)/4
   for(const sign of [-1,1]) {
     const x=cx+sign*side
-    const base=panelSlab(stone,x,(start+end)/2,.45,.22,end-start,.9);base.name='shanghai-stone-plinth'
+    dressKneeWall(g, ctx, x, (start+end)/2, end-start, .22, false)
+    const base=panelSlab(stone,x,(start+end)/2,EXIT_KNEE/2,.22,end-start,EXIT_KNEE);base.name='shanghai-stone-plinth'
     for(let i=0;i<4;i++){
-      const y=EXIT_BACK_Y+i*span,lo=i===0?0:.9
+      const y=EXIT_BACK_Y+i*span,lo=i===0?0:EXIT_KNEE
       if(i===0||!low) {
         const postTop=i===0?sideRoofTop:EXIT_H
         const post=i===0?panelSlab(metal,x,y,(lo+postTop)/2,.12,.1,postTop-lo):slab(g,metal,x,y,(lo+postTop)/2,.12,.1,postTop-lo)
@@ -49,21 +62,21 @@ export function buildShanghaiCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,wi
       if(low) {
         if(i===0) {
           // One clear panel behind the large V brace carries all four bays at Low.
-          const lowGeo=new THREE.PlaneGeometry(.745-a,EXIT_H-.08-.91)
+          const lowGeo=new THREE.PlaneGeometry(.745-a,EXIT_H-.08-(EXIT_KNEE+.01))
           lowGeo.rotateX(Math.PI/2).rotateZ(Math.PI/2)
           const pane=new THREE.Mesh(lowGeo,ctx.mats.glass)
-          pane.position.set(x,(a+.745)/2,(.91+EXIT_H-.08)/2)
+          pane.position.set(x,(a+.745)/2,((EXIT_KNEE+.01)+EXIT_H-.08)/2)
           pane.name='shanghai-side-glass';g.add(pane)
         }
       } else {
-        const pane=slab(g,ctx.mats.glass,x,(a+b)/2,(.91+EXIT_H-.08)/2,.035,b-a,EXIT_H-.08-.91)
+        const pane=slab(g,ctx.mats.glass,x,(a+b)/2,((EXIT_KNEE+.01)+EXIT_H-.08)/2,.035,b-a,EXIT_H-.08-(EXIT_KNEE+.01))
         pane.name='shanghai-side-glass'
       }
     }
-    const pier=panelSlab(metal,x,(.75+end)/2,(.9+EXIT_H)/2,.22,end-.75,EXIT_H-.9)
+    const pier=panelSlab(metal,x,(.75+end)/2,(EXIT_KNEE+EXIT_H)/2,.22,end-.75,EXIT_H-EXIT_KNEE)
     pier.name='shanghai-logo-pier'
     const jamb=panelSlab(metal,x,1.85,EXIT_H/2,.22,.22,EXIT_H);jamb.name='shanghai-front-jamb'
-    const footY=-.62, footZ=.91
+    const footY=-.62, footZ=(EXIT_KNEE+.01)
     for(const topY of [-1.95,.70]) {
       const rise=EXIT_H-footZ, run=topY-footY
       const brace=panelSlab(red,x+sign*.075,(footY+topY)/2,(footZ+EXIT_H)/2,.10,.14,Math.hypot(rise,run))
@@ -74,11 +87,11 @@ export function buildShanghaiCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,wi
       plate(g,mat,.45,.45,x+sign*.115,1.16,2.68,sign*Math.PI/2).name='shanghai-entrance-side-logo'
     }
   }
-  const rearPlinth=panelSlab(stone,cx,EXIT_BACK_Y,.45,width-.38,.10,.9);rearPlinth.name='shanghai-rear-plinth'
+  const rearPlinth=panelSlab(stone,cx,EXIT_BACK_Y,EXIT_KNEE/2,width-.38,.22,EXIT_KNEE);rearPlinth.name='shanghai-rear-plinth'
   const rearHalf=half-.18
   const rearShape=new THREE.Shape()
-  rearShape.moveTo(-rearHalf,.90)
-  rearShape.lineTo(rearHalf,.90)
+  rearShape.moveTo(-rearHalf,EXIT_KNEE)
+  rearShape.lineTo(rearHalf,EXIT_KNEE)
   for(let i=vaultSegs;i>=0;i--) {
     const t=i/vaultSegs
     const rx=THREE.MathUtils.clamp(width*(t-.5),-rearHalf,rearHalf)

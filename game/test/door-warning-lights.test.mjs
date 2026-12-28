@@ -99,6 +99,84 @@ test('full-height PSD runs own independent flashing indicator materials and star
   }
 })
 
+test('half-height PSD runs mount twin flashing doorway lamps flanking each opening', () => {
+  const previous = globalThis.document
+  globalThis.document = { createElement: canvas }
+  try {
+    const mats = createModelMaterials()
+    const line = { id: '1', name: 'Line 1', colour: '#00629b', stock: 'B', cars: 6, direction: 'up', power: 'third-rail', psd: 'half' }
+    const data = { name: 'Test', cells: [], modules: [], lines: [line] }
+    const owned = []
+    const ctx = {
+      mats,
+      preview: false,
+      detail: 'high',
+      data,
+      trackCells: new Set(),
+      finish: () => mats.concrete,
+      owned,
+    }
+    const makeHalf = (id, y) => buildPsd(ctx, {
+      id, type: 'platform-edge', x: 0, y, z: 0, w: 24, rot: 0,
+      cfg: { name: 'PSD', line: '1', dir: 'up', side: 'left', psd: 'half' },
+    })
+
+    const a = makeHalf('psd-half-a', 0)
+    const b = makeHalf('psd-half-b', 10)
+    const matA = a.userData.psdIndicatorMat
+    const matB = b.userData.psdIndicatorMat
+    assert.ok(matA instanceof THREE.MeshStandardMaterial)
+    assert.ok(matB instanceof THREE.MeshStandardMaterial)
+    assert.notEqual(matA, matB, 'each half-height PSD run owns an independent indicator material')
+    assert.equal(matA.emissiveIntensity, 0, 'idle half-height lamp starts dark/unlit')
+
+    const panesA = a.userData.doors.filter(o => o.name === 'psd-door-glass')
+    const lightsA = a.children.filter(o => o.name === 'psd-station-light')
+    const bezelsA = a.children.filter(o => o.name === 'psd-station-light-bezel')
+    assert.equal(lightsA.length, panesA.length, 'two warning lights per doorway (one on each jamb side)')
+    assert.equal(bezelsA.length, panesA.length, 'two mounting bezels per doorway')
+    assert.ok(lightsA.every(l => l.geometry.type === 'BufferGeometry'), 'half-height warning light uses a chamfered rectangular plastic housing, not a sphere')
+    for (const light of lightsA) {
+      const s = new THREE.Box3().setFromObject(light).getSize(new THREE.Vector3())
+      assert.ok(Math.abs(s.x - 0.084) < 1e-4 && Math.abs(s.y - 0.088) < 1e-4 && Math.abs(s.z - 0.032) < 1e-4)
+    }
+    assert.ok(lightsA.every(l => l.userData.psdIndicator === true && l.material === matA))
+
+    // Verify track-side emergency release glass lid clears its rim/end frame and nose-trim with zero overlap.
+    const lids = a.children.filter(o => o.name === 'psd-release-lid')
+    const rims = a.children.filter(o => o.name === 'psd-release-rim' || o.name === 'psd-release-end' || o.name === 'psd-nose-trim')
+    assert.ok(lids.length > 0 && rims.length > 0)
+    for (const lid of lids) {
+      const lb = new THREE.Box3().setFromObject(lid)
+      for (const rim of rims) {
+        const rb = new THREE.Box3().setFromObject(rim)
+        const ox = Math.min(lb.max.x, rb.max.x) - Math.max(lb.min.x, rb.min.x)
+        const oy = Math.min(lb.max.y, rb.max.y) - Math.max(lb.min.y, rb.min.y)
+        const oz = Math.min(lb.max.z, rb.max.z) - Math.max(lb.min.z, rb.min.z)
+        assert.ok(!(ox > -1e-4 && oy > -1e-4 && oz > -1e-4),
+          `psd-release-lid must stay strictly clear of ${rim.name} without coplanar Z-fighting`)
+      }
+    }
+
+    applyPsdIndicatorFlash(matA, 'opening', 0.05)
+    assert.ok(matA.emissiveIntensity > 1.0, 'half-height PSD flashes amber during opening')
+    assert.equal(matB.emissiveIntensity, 0, 'unrelated half-height platform stays dark')
+
+    applyPsdIndicatorFlash(matA, 'closing-warn', 0.05)
+    assert.ok(matA.emissiveIntensity > 2.0, 'half-height PSD flashes bright amber during closing-warn')
+
+    applyPsdIndicatorFlash(matA, 'closing-warn', 0.22)
+    assert.equal(matA.emissiveIntensity, 0, 'flash cycles off cleanly during off-duty half')
+
+    disposeObject(a)
+    disposeObject(b)
+    for (const m of owned) m.dispose()
+    disposeModelMaterials(mats)
+  } finally {
+    globalThis.document = previous
+  }
+})
+
 test('trains mount exterior doorway warning beacons and flash only the active openable door bank', () => {
   const previous = globalThis.document
   globalThis.document = { createElement: canvas }

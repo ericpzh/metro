@@ -171,7 +171,7 @@ namespace Metro.View {
                         if (cfg.Int("width", 0) > 0)
                             return First(canopy, bays >= 4 ? CityPart("exit-canopy-4") : "", CityPart("exit-canopy"),
                                 "exit-covered-" + bays, bays >= 4 ? "exit-covered-3" : "exit", "exit");
-                        return First(canopy, "exit-covered-" + bays, "exit");
+                        return First(canopy, CityPart("exit-canopy"), "exit-covered-" + bays, "exit");
                     }
                     if (bays >= 4 && cfg.Int("width", 0) > 0)
                         return First("exit-uncovered-" + bays, "exit-uncovered-3", "exit-uncovered-1");

@@ -15,6 +15,8 @@ import { psdStyleFor, type CityPsdStyle, type CityStyle } from '../../../sim/cit
 import { signInkForBg } from '../../../sim/sign.ts'
 import type { Module } from '../../../sim/types.ts'
 import { finishPsdHousing } from './PsdHousing.ts'
+import { addHalfPsdWarningLights } from './HalfPsdWarningLight.ts'
+import { addPsdMechanics } from './PsdMechanics.ts'
 import { drawPsdHeader, psdHeaderInfo, PSD_HEADER_HEIGHT, PSD_HEADER_PIXELS } from './PsdHeader.ts'
 import { createPsdIndicatorMaterial } from '../../doorWarningLights.ts'
 
@@ -203,9 +205,9 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
   // The shared pane finishes keep the same offset against flush platform walls.
   const fixedGlass = housingOnly ? mats.glass : mats.psdFixedGlass
   const movingGlass = housingOnly ? mats.tintedGlass : mats.psdMovingGlass
-  const psdIndicatorMat = !housingOnly && !half && !fixedSpan ? ownedMaterial(ctx, createPsdIndicatorMaterial()) : null
+  const psdIndicatorMat = !housingOnly && !fixedSpan ? ownedMaterial(ctx, createPsdIndicatorMaterial()) : null
   if (psdIndicatorMat) g.userData.psdIndicatorMat = psdIndicatorMat
-  const fullHeightIndicator = housingOnly ? mats.glow : (psdIndicatorMat ?? mats.psdIndicator)
+  const psdIndicator = housingOnly ? mats.glow : (psdIndicatorMat ?? mats.psdIndicator)
   const platYaw = toward < 0 ? Math.PI : 0
   // Openings that actually fall on this run, ascending. The cadence is measured
   // from the *consist* centre, which is the rail's run centre — not this edge's,
@@ -224,6 +226,7 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
     .filter((dx) => dx - widthAt(dx) / 2 > x0 + 0.1 && dx + widthAt(dx) / 2 < x0 + len - 0.1)
     .sort((a, b) => a - b)
 
+  const mechanics = openings.length > 0
   // Sill and head run the full length; the glass itself is broken at the doors.
   // Keep the platform-side edge fixed, and extend the flush sill beneath the
   // full slide lane so neither bank exposes the trench under its moving doors.
@@ -248,7 +251,17 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
     // A deeper equipment/signage fascia, fitted to the existing full-height envelope.
     const headerBottom = glassH
     const headerZ = z0 + headerBottom + headerH / 2
-    slab(g, mats.white, cx, yWall, headerZ, len, 0.24, headerH).name = 'psd-info-housing'
+    if (mechanics) {
+      // The sign face and end caps form the front of the transom. The
+      // removable black covers are fitted from the track side.
+      slab(g, mats.white, cx, yWall - toward * .07, headerZ, len, .10, headerH).name = 'psd-info-housing'
+      slab(g, mats.black, cx, yWall + toward * .05, z0 + headerBottom + .58, len, .14, .04).name = 'psd-drive-cover'
+      for (const x of [x0 + .01, x0 + len - .01]) {
+        slab(g, mats.black, x, yWall + toward * .05, z0 + headerBottom + .28, .02, .14, .56).name = 'psd-drive-end'
+      }
+    } else {
+      slab(g, mats.white, cx, yWall, headerZ, len, .24, headerH).name = 'psd-info-housing'
+    }
     slab(g, mats.black, cx, yWall, z0 + fullHeight - 0.025, len, 0.28, 0.05)
     // Station panels sit above train-aligned doorways; route panels fill
     // the fixed spans between them. Both face the platform only (§5.9).
@@ -402,9 +415,11 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
   // Door leaves at the timetable's door centres. Each leaf is the tinted glass
   // panel plus its outer frame; both slide clear of the opening (doorW/2) as the
   // train berths, the tinted panel parking behind the fixed glass beside it.
-  // The sliding lane is behind the fixed screen, towards the track.
-  // The glass meets the track-side face of the fixed pillars exactly.
-  const leafY = yWall + toward * slideOffset
+  // 2 mm track-side running clearance prevents coplanar Z-fighting where sliding
+  // leaves pass behind fixed posts, pillars, and caps (matching Unity OpeningModuleViews).
+  const leafClearance = 0.002
+  const leafY = yWall + toward * (slideOffset + leafClearance)
+  const glassY = leafY + toward * 0.02
   const leaves: THREE.Mesh[] = []
   g.userData.line = mod.cfg.line
   g.userData.psdCityStyle = psdStyle
@@ -414,8 +429,14 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
       const overlap = 0.20
       const leafW = doorW / 2 + overlap
       const leafX = dx + s * leafW / 2
-      // Exact half-opening widths meet at the centre; the inner seals cover the seam.
-      const glass = plate(g, movingGlass, leafW, doorH, leafX, leafY, leafMid, 0)
+      // Span horizontal rails and glazing strictly between the 3 cm meeting stile
+      // and 6 cm outer stile (and between top/bottom rails) so glazing never
+      // shares a coplanar face with any leaf frame member or fixed jamb post.
+      const railW = Math.max(0.04, leafW - 0.09)
+      const railX = leafX - s * 0.015
+      const paneH = Math.max(0.04, doorH - (half ? 0.06 : 0.12))
+      const paneMid = half ? leafMid + 0.03 : leafMid
+      const glass = plate(g, movingGlass, railW, paneH, railX, glassY, paneMid, 0)
       glass.name = 'psd-door-glass'
       const frameMat = mats.black
       const frame = slab(g, frameMat, dx + s * (doorW / 2 + overlap - 0.03), leafY, leafMid, 0.06, 0.04, doorH)
@@ -424,10 +445,6 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
       const meetingFrame = slab(g, mats.black, dx + s * 0.015, leafY, leafMid, 0.03, 0.04, doorH)
       meetingFrame.name = 'psd-door-meeting-frame'
       registerDoorLeaf(meetingFrame, s, doorW / 2, leaves)
-      // Span horizontal rails strictly between the 3 cm meeting stile and 6 cm outer stile
-      // so moving leaf rails and vertical frames never share coplanar side/front/back faces.
-      const railW = Math.max(0.04, leafW - 0.09)
-      const railX = leafX - s * 0.015
       if (half) {
         const bottomRail = slab(g, mats.black, railX, leafY, z0 + 0.03, railW, 0.04, 0.06)
         bottomRail.name = 'half-door-bottom-rail'
@@ -444,22 +461,26 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
           registerDoorLeaf(slab(g, frameMat, railX, leafY, z, railW, 0.04, 0.06), s, doorW / 2, leaves)
         }
       }
-      const stripe = band(leafX - leafW / 2, leafX + leafW / 2, leafY - toward * 0.001, true)
+      // Seat moving decals on the platform side of the recessed glass plane, strictly
+      // inside the frame aperture so they clear fixed posts and vertical stiles.
+      const stripe = band(railX - railW / 2, railX + railW / 2, glassY - toward * 0.002, true)
       if (stripe) registerDoorLeaf(stripe, s, doorW / 2, leaves)
       if (warningMat) {
-        const warningW = Math.min(0.52 * decalScale, leafW - 0.1)
-        const warning = plate(g, warningMat, warningW, warningW * 0.75, leafX, leafY - toward * 0.002, z0 + 1.88 * decalScale, platYaw)
+        const warningW = Math.min(0.52 * decalScale, railW - 0.04)
+        const warning = plate(g, warningMat, warningW, warningW * 0.75, railX, glassY - toward * 0.003, z0 + 1.88 * decalScale, platYaw)
         warning.name = 'psd-door-warning'
         warning.renderOrder = 3
         registerDoorLeaf(warning, s, doorW / 2, leaves)
       }
-      const arrowSize = Math.min(0.24 * decalScale, leafW - 0.1)
-      const arrow = plate(g, arrowMats[s < 0 ? 0 : 1], arrowSize, arrowSize, leafX, leafY - toward * 0.002, z0 + 1.48 * decalScale, platYaw)
+      const arrowSize = Math.min(0.24 * decalScale, railW - 0.04)
+      const arrow = plate(g, arrowMats[s < 0 ? 0 : 1], arrowSize, arrowSize, railX, glassY - toward * 0.003, z0 + 1.48 * decalScale, platYaw)
       arrow.name = 'psd-door-arrow'
       arrow.renderOrder = 3
       registerDoorLeaf(arrow, s, doorW / 2, leaves)
     }
-    // A raised oval amber lens in a small metal bezel, below the bilingual name.
+    // A raised oval amber lens in a small metal bezel, below the bilingual name on
+    // full-height screens (half-height twin rectangular plastic housings are added
+    // by `addHalfPsdWarningLights` below).
     if (!half) {
       const lampZ = z0 + doorH + 0.085
       const oval = (material: THREE.Material, width: number, depth: number, height: number, face: number, z: number) => {
@@ -470,7 +491,7 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
         return mesh
       }
       oval(mats.steel, 0.19, 0.036, 0.09, 0.137, lampZ).name = 'psd-station-light-bezel'
-      const stationLight = oval(fullHeightIndicator, 0.15, 0.05, 0.064, 0.155, lampZ)
+      const stationLight = oval(psdIndicator, 0.15, 0.05, 0.064, 0.155, lampZ)
       stationLight.name = 'psd-station-light'
       if (psdIndicatorMat) stationLight.userData.psdIndicator = true
       // City-specific full-height PSD door number / car badge at the upper fixed-glass corner.
@@ -504,6 +525,12 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
   g.userData.doors = leaves
   // Sliding leaves retain independent faces so they still seal as they move.
   if (!fixedSpan) finishPsdHousing(g)
+  // Independent fittings have explicit clearances. Keep them out of the
+  // housing face subtraction and the legacy frame depth adjustment above.
+  if (half && openings.length > 0) {
+    addHalfPsdWarningLights(g, mats, psdIndicator, Boolean(psdIndicatorMat), yWall, z0, openings, widthAt)
+  }
+  if (mechanics) addPsdMechanics(g, mats, leaves, yWall, toward, z0, half, doorH, x0, x0 + len, openings, widthAt)
   g.position.set(mod.x + 0.5, mod.y + 0.5, mod.z)
   if (mod.rot) g.rotation.z = (mod.rot * Math.PI) / 2
   // 隐藏墙壁 fades the whole screen along with the block walls.

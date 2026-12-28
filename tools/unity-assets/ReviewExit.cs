@@ -97,21 +97,21 @@ namespace Metro.AssetExample
         }
 
         // exitWidth(bays) = bays + 2, and the sim's own constants (EXIT_REACH 5.6,
-        // EXIT_BACK 2.3, EXIT_BASE_HEIGHT 0.25) set the head-house depth and
-        // height. A 有盖 head-house is 4.0 m tall, a 无盖 railing 1.25 m, a
+        // EXIT_EAVE 3.45, EXIT_BASE_HEIGHT 0.45) set the head-house depth and
+        // height. A 有盖 head-house is 4.65 m tall, a 无盖 lintel 4.35 m, a
         // doorway header 0.78 m; the 虚拟 marker is the 4 m 导向柱.
         private static readonly Expected[] Rows =
         {
-            new Expected { paletteId = "exit", prefab = "Exit", id = "station.exit.standard", style = "head-house", covered = true, bays = 2, width = 4.10f, depth = 8.12f, height = 4.00f, yaw = 180f },
-            new Expected { paletteId = "exit-covered-1", prefab = "ExitCovered1", id = "station.exit.covered-1", style = "head-house", covered = true, bays = 1, width = 3.10f, depth = 8.12f, height = 4.00f, yaw = 180f },
-            new Expected { paletteId = "exit-covered-3", prefab = "ExitCovered3", id = "station.exit.covered-3", style = "head-house", covered = true, bays = 3, width = 5.10f, depth = 8.12f, height = 4.00f, yaw = 180f },
+            new Expected { paletteId = "exit", prefab = "Exit", id = "station.exit.standard", style = "head-house", covered = true, bays = 2, width = 4.10f, depth = 9.089f, height = 4.65f, yaw = 180f },
+            new Expected { paletteId = "exit-covered-1", prefab = "ExitCovered1", id = "station.exit.covered-1", style = "head-house", covered = true, bays = 1, width = 3.10f, depth = 9.089f, height = 4.65f, yaw = 180f },
+            new Expected { paletteId = "exit-covered-3", prefab = "ExitCovered3", id = "station.exit.covered-3", style = "head-house", covered = true, bays = 3, width = 5.10f, depth = 9.089f, height = 4.65f, yaw = 180f },
             new Expected { paletteId = "exit-doorway-1", prefab = "ExitDoorway1", id = "station.exit.doorway-1", style = "doorway", covered = true, bays = 1, width = 3.00f, depth = 0.07f, height = 0.78f, yaw = 180f },
             new Expected { paletteId = "exit-doorway-2", prefab = "ExitDoorway2", id = "station.exit.doorway-2", style = "doorway", covered = true, bays = 2, width = 4.00f, depth = 0.07f, height = 0.78f, yaw = 180f },
             new Expected { paletteId = "exit-doorway-3", prefab = "ExitDoorway3", id = "station.exit.doorway-3", style = "doorway", covered = true, bays = 3, width = 5.00f, depth = 0.07f, height = 0.78f, yaw = 180f },
             new Expected { paletteId = "exit-doorway-4", prefab = "ExitDoorway4", id = "station.exit.doorway-4", style = "doorway", covered = true, bays = 4, width = 6.00f, depth = 0.07f, height = 0.78f, yaw = 180f },
-            new Expected { paletteId = "exit-uncovered-1", prefab = "ExitUncovered1", id = "station.exit.uncovered-1", style = "head-house", covered = false, bays = 1, width = 3.04f, depth = 8.08f, height = 1.25f, yaw = 180f },
-            new Expected { paletteId = "exit-uncovered-2", prefab = "ExitUncovered2", id = "station.exit.uncovered-2", style = "head-house", covered = false, bays = 2, width = 4.04f, depth = 8.08f, height = 1.25f, yaw = 180f },
-            new Expected { paletteId = "exit-uncovered-3", prefab = "ExitUncovered3", id = "station.exit.uncovered-3", style = "head-house", covered = false, bays = 3, width = 5.04f, depth = 8.08f, height = 1.25f, yaw = 180f },
+            new Expected { paletteId = "exit-uncovered-1", prefab = "ExitUncovered1", id = "station.exit.uncovered-1", style = "head-house", covered = false, bays = 1, width = 3.04f, depth = 8.365f, height = 4.35f, yaw = 180f },
+            new Expected { paletteId = "exit-uncovered-2", prefab = "ExitUncovered2", id = "station.exit.uncovered-2", style = "head-house", covered = false, bays = 2, width = 4.04f, depth = 8.365f, height = 4.35f, yaw = 180f },
+            new Expected { paletteId = "exit-uncovered-3", prefab = "ExitUncovered3", id = "station.exit.uncovered-3", style = "head-house", covered = false, bays = 3, width = 5.04f, depth = 8.365f, height = 4.35f, yaw = 180f },
             new Expected { paletteId = "exit-virtual", prefab = "ExitVirtual", id = "station.exit.virtual", style = "virtual", covered = true, bays = 1, width = 0.16f, depth = 0.59f, height = 4.00f, yaw = -90f },
         };
 
@@ -152,11 +152,11 @@ namespace Metro.AssetExample
             Require(parameters.exitSpecs != null && parameters.exitSpecs.Length == Count,
                 $"Expected {Count} exit spec entries, got {parameters.exitSpecs?.Length ?? 0}");
             Require(Mathf.Approximately(parameters.enclosedLengthMetres, 4f), $"Unexpected enclosed length {parameters.enclosedLengthMetres}");
-            Require(Mathf.Approximately(parameters.canopyHeightMetres, 3.2f), $"Unexpected canopy height {parameters.canopyHeightMetres}");
+            Require(Mathf.Approximately(parameters.canopyHeightMetres, 3.85f), $"Unexpected canopy height {parameters.canopyHeightMetres}");
             Require(Mathf.Approximately(parameters.canopyReachMetres, 5.6f), $"Unexpected canopy reach {parameters.canopyReachMetres}");
-            Require(Mathf.Approximately(parameters.streetOverhangMetres, 2.3f), $"Unexpected street overhang {parameters.streetOverhangMetres}");
+            Require(Mathf.Approximately(parameters.streetOverhangMetres, 3.45f), $"Unexpected street overhang {parameters.streetOverhangMetres}");
             Require(Mathf.Approximately(parameters.backWallMetres, -5.5f), $"Unexpected back wall {parameters.backWallMetres}");
-            Require(Mathf.Approximately(parameters.baseHeightMetres, 0.25f), $"Unexpected base height {parameters.baseHeightMetres}");
+            Require(Mathf.Approximately(parameters.baseHeightMetres, 0.45f), $"Unexpected base height {parameters.baseHeightMetres}");
             Require(!string.IsNullOrEmpty(parameters.exitWidths) && parameters.exitWidths.Contains("bays + 2"),
                 "The manifest does not record the bay width rule");
 
@@ -371,14 +371,9 @@ namespace Metro.AssetExample
                     // covered variants, the railing 0.04 m on the open ones. Since 18 §6
                     // a head-house is **pad-free**: the source's `exitConcrete` plinth is
                     // retired at export and the runtime lays the floor from the linked
-                    // runs' openings, so one material fewer than the legacy shape is the
-                    // current contract (the legacy count is still accepted for a
-                    // not-yet-regenerated asset and named by the pad check below).
-                    int legacyMaterials = expected.covered ? 7 : 5;
-                    Require(materials.Length == legacyMaterials || materials.Length == legacyMaterials - 1,
-                        $"{expected.paletteId}: expected {(expected.covered ? 7 : 5)} (legacy) or {(expected.covered ? 6 : 4)} (pad-free) materials, got {materials.Length}");
-                    Require(textures == (expected.covered ? 1 : 2),
-                        $"{asset.paletteId}: expected {(expected.covered ? 1 : 2)} textures, got {textures}");
+                    // runs' openings. Both variants include the stainless step rails.
+                    Require(materials.Length == (expected.covered ? 10 : 7), $"{asset.paletteId}: unexpected material count {materials.Length}");
+                    Require(textures == 1, $"{asset.paletteId}: expected one header texture, got {textures}");
                     Require(asset.alphaMaterials.Length == 1, $"{asset.paletteId}: expected one alpha slot, got {asset.alphaMaterials.Length}");
                     if (expected.covered)
                     {
@@ -393,8 +388,8 @@ namespace Metro.AssetExample
                         else
                             Require(!materials.Any(material => material.name == "exitConcrete"),
                                 $"{asset.paletteId}: a pad-free exit still exports the concrete plinth material");
-                        Require(!materials.Any(material => material.name == "steel"),
-                            $"{asset.paletteId}: a covered exit with no runs draws no steel handrail");
+                        Require(materials.Any(material => material.name == "steel"),
+                            $"{asset.paletteId}: missing step rails");
                     }
                     else
                     {

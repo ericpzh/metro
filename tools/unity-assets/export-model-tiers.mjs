@@ -164,6 +164,33 @@ for (const tier of TIERS) {
     }
   }
 
+  // Overlay any promoted Blender 5.3 exit models so full tier rebuilds never
+  // clobber Blender-authored exit LODs with legacy procedural Three.js exports.
+  const promotedExitsPath = resolve('unity/asset-recipes/blender-exits-promoted.json')
+  let blenderExitOverlay = 0
+  if ((!ONLY || ONLY.has('exit') || ONLY.has('civic') || ONLY.has('civic-ref')) && existsSync(promotedExitsPath)) {
+    const promotedExits = JSON.parse(await readFile(promotedExitsPath, 'utf8'))
+    const entries = Object.values(promotedExits.parts || {})
+    for (const entry of entries) {
+      const stagedPath = resolve('.preview/blender-exits', tier, entry.file)
+      if (!existsSync(stagedPath)) {
+        const res = spawnSync(
+          process.execPath,
+          [resolve('tools/blender-exits/cli.mjs'), 'export', entry.slug, '--tiers', tier],
+          { encoding: 'utf8' },
+        )
+        if (res.status !== 0) {
+          throw new Error(`Failed to re-export promoted Blender exit ${entry.slug} [${tier}]: ${res.stderr || res.stdout}`)
+        }
+      }
+      await copyFile(stagedPath, join(tierDir, entry.file))
+      blenderExitOverlay++
+    }
+    if (blenderExitOverlay > 0) {
+      console.log(`  [${tier}] blender-exits    OVERLAY (${blenderExitOverlay} promoted exit glbs)`)
+    }
+  }
+
   const exported = new Set((await readdir(tierDir)).filter(f => f.toLowerCase().endsWith('.glb')))
   const failed = results.filter(r => !r.ok)
   const coveredCanonical = [...canonicalGlbs].filter(f => exported.has(f)).length

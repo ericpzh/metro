@@ -22,6 +22,7 @@ import {
 } from '../../../game/src/render/trainScreenArt.ts';
 import { cityLineMapSlug } from '../../../game/src/render/lineMapCity.ts';
 import { createTrackAndPlatformGuides } from './track.js';
+import { buildStudioPsd } from './psd.js';
 import { evaluateDoorWarningLights } from './sound-events.js';
 import { bindDriverCab, StudioDriver } from './driver.js';
 
@@ -130,6 +131,17 @@ export class TrainViewport {
     this.guides = createTrackAndPlatformGuides();
     this.scene.add(this.guides);
 
+    this.psdWrap = new THREE.Group();
+    this.psdWrap.name = 'StudioPsdWrap';
+    this.scene.add(this.psdWrap);
+    this.studioPsd = null;
+    this._psdConfig = null;
+    this._lastDoorPhase = 0;
+    this._lastDoorBank = 'plus';
+    this._lastWarnMode = 'off';
+    this._lastWarnTime = 0;
+    this._wireframe = false;
+
     this.modelRoot = new THREE.Group();
     this.modelRoot.name = 'LoadedTrainRoot';
     this.scene.add(this.modelRoot);
@@ -186,11 +198,38 @@ export class TrainViewport {
 
   setGuidesVisible(visible, stockWidth = 3.0) {
     this.guides.visible = visible;
+    this.psdWrap.visible = visible;
     const pg = this.guides.userData.platformGroup;
     if (pg) {
       // Position platform edge just outside half-width on glTF -Z (+Y Blender bank)
       pg.position.z = -(stockWidth * 0.5 + 0.07);
     }
+  }
+
+  setPsdConfig(config) {
+    this._psdConfig = config ? { ...config } : null;
+    if (this.studioPsd) {
+      this.psdWrap.remove(this.studioPsd.root);
+      this.studioPsd.dispose();
+      this.studioPsd = null;
+    }
+    if (!config || config.mode === 'none') return;
+    const built = buildStudioPsd(config);
+    if (!built) return;
+    this.studioPsd = built;
+    this.psdWrap.add(built.root);
+    if (this._wireframe) {
+      built.root.traverse(o => {
+        if (!o.isMesh) return;
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+          if (m && 'wireframe' in m) m.wireframe = true;
+        }
+      });
+    }
+    const plusOpen = (this._lastDoorBank === 'plus' || this._lastDoorBank === 'both') ? this._lastDoorPhase : 0;
+    built.setPose(plusOpen);
+    const plusWarn = (this._lastDoorBank === 'plus' || this._lastDoorBank === 'both') ? this._lastWarnMode : 'off';
+    built.setWarning(plusWarn, this._lastWarnTime);
   }
 
   _createCityMarkTextures() {
@@ -490,13 +529,16 @@ export class TrainViewport {
   }
 
   setWireframe(enabled) {
-    this.modelRoot.traverse(o => {
-      if (!o.isMesh) return;
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) {
-        if (m) m.wireframe = enabled;
-      }
-    });
+    this._wireframe = Boolean(enabled);
+    for (const target of [this.modelRoot, this.psdWrap]) {
+      target.traverse(o => {
+        if (!o.isMesh) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (m) m.wireframe = this._wireframe;
+        }
+      });
+    }
   }
 
   setCutaway(enabled) {
@@ -601,6 +643,9 @@ export class TrainViewport {
   }
 
   setDoorWarningState(mode = 'off', timeS = 0, bank = 'plus') {
+    this._lastWarnMode = mode;
+    this._lastWarnTime = timeS;
+    this._lastDoorBank = bank;
     const flash = evaluateDoorWarningLights(mode, timeS);
     const applyLens = (mat, active, onColor, offColor, emissiveColor, intensity) => {
       if (!mat) return;
@@ -627,6 +672,10 @@ export class TrainViewport {
     const extIntensity = flash.urgent ? 3.2 : 2.2;
     applyLens(this.doorWarningMats.extPlus, plusOn, extColor, WARN_EXT_OFF, extEmissive, extIntensity);
     applyLens(this.doorWarningMats.extMinus, minusOn, extColor, WARN_EXT_OFF, extEmissive, extIntensity);
+    if (this.studioPsd) {
+      const psdWarn = (bank === 'plus' || bank === 'both') ? mode : 'off';
+      this.studioPsd.setWarning(psdWarn, timeS);
+    }
   }
 
   setTrainOffset(x = 0) {
@@ -637,6 +686,8 @@ export class TrainViewport {
 
   setDoorPose(phase, bank = 'plus') {
     const p = Math.max(0, Math.min(1, phase));
+    this._lastDoorPhase = p;
+    this._lastDoorBank = bank;
     for (const rec of this.doorActions) {
       const plusT = (bank === 'plus' || bank === 'both') ? p : 0;
       const minusT = (bank === 'minus' || bank === 'both') ? p : 0;
@@ -649,6 +700,10 @@ export class TrainViewport {
         rec.minusAction.weight = 1;
       }
       rec.mixer.update(0);
+    }
+    if (this.studioPsd) {
+      const plusT = (bank === 'plus' || bank === 'both') ? p : 0;
+      this.studioPsd.setPose(plusT);
     }
   }
 

@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "source": {
-    "head": "73d69b333cb245e0ca5614a828d59045aa985a29",
+    "head": "e5b692ab579d7ee51782d0dfb14ed877a5822e55",
     "files": {
-      "game/src/sim/exits.ts": "5f359c348beedb3baf4457327568cd64a7327d822d381c8192f8a8790a06cdd7",
-      "game/src/sim/stairs.ts": "fc640d620e184549ea49f51db6a2c7381dc809fcdc7e9e701e1a7ac4b7d508a4",
-      "game/src/render/models/pieces/ExitModel.ts": "ac800ce352acdba783cc76e694515a3f41be8f293a2ecf038d2f72dd435369e7",
-      "unity/Assets/StationDesigner/Demos/zoo.metro.json": "593fe50afb840b0c6dfa364befe7be011d51a28bba87039dd5ac0d07be211f3a"
+      "game/src/sim/exits.ts": "f40badd0d7857bef04a600ad42e6de0f712ac068322c184ad07245428a032e20",
+      "game/src/sim/stairs.ts": "cabe74bfffdacfda4fdf9b1f0b4a8fe22fbba5296da6f50556ce5a2cfd876fb3",
+      "game/src/render/models/pieces/ExitModel.ts": "79a8d9163a7e3181db9fa2198fc35f77b5d9c02c8c55e60cef2154e59a93570a",
+      "unity/Assets/StationDesigner/Demos/zoo.metro.json": "112d94445fa0b574d2a57d566ac0afacd86b5c77e82ff9e29a4df9dcee3d85e5"
     },
-    "zooTextSha256": "593fe50afb840b0c6dfa364befe7be011d51a28bba87039dd5ac0d07be211f3a"
+    "zooTextSha256": "112d94445fa0b574d2a57d566ac0afacd86b5c77e82ff9e29a4df9dcee3d85e5"
   },
   "zooExits": [
     {
@@ -48,60 +48,67 @@
       "yHi": 2.5,
       "pads": [
         {
-          "x": -1.38,
+          "x": -1,
           "y": -1.5,
-          "width": 0.24,
+          "width": 1,
           "length": 6,
-          "height": 0.25
+          "height": 0.45
         },
         {
           "x": 0,
           "y": 0,
           "width": 1,
           "length": 1,
-          "height": 0.25
+          "height": 0.45
         },
         {
           "x": 0,
           "y": 1,
           "width": 1,
           "length": 1,
-          "height": 0.25
+          "height": 0.45
         },
         {
           "x": 0.5,
           "y": -5,
           "width": 4,
           "length": 1,
-          "height": 0.25
+          "height": 0.45
         },
         {
           "x": 0.5,
-          "y": 1.85,
+          "y": 1.7,
           "width": 4,
-          "length": 0.7,
-          "height": 0.25
+          "length": 0.4,
+          "height": 0.45
+        },
+        {
+          "x": 0.5,
+          "y": 2.05,
+          "width": 4,
+          "length": 0.3,
+          "height": 0.3
         },
         {
           "x": 0.5,
           "y": 2.35,
           "width": 4,
           "length": 0.3,
-          "height": 0.125
+          "height": 0.15
         },
         {
           "x": 1,
           "y": 1,
           "width": 1,
           "length": 1,
-          "height": 0.25
+          "height": 0.45
         },
         {
-          "x": 2.38,
+          "x": 2,
           "y": -1.5,
-          "width": 0.24,
+          "width": 1,
           "length": 6,
-          "height": 0.25
+          "height": 0.45
         }
       ],
       "groundCells": [
@@ -204,11 +211,6 @@
       "openingCells": [
         [
           85,
-          14,
-          0
-        ],
-        [
-          85,
           15,
           0
         ],
@@ -218,16 +220,6 @@
           0
         ],
         [
-          85,
-          17,
-          0
-        ],
-        [
-          86,
-          14,
-          0
-        ],
-        [
           86,
           15,
           0
@@ -235,16 +227,6 @@
         [
           86,
           16,
-          0
-        ],
-        [
-          86,
-          17,
-          0
-        ],
-        [
-          87,
-          14,
           0
         ],
         [
@@ -258,16 +240,6 @@
           0
         ],
         [
-          87,
-          17,
-          0
-        ],
-        [
-          88,
-          14,
-          0
-        ],
-        [
           88,
           15,
           0
@@ -275,16 +247,6 @@
         [
           88,
           16,
-          0
-        ],
-        [
-          88,
-          17,
-          0
-        ],
-        [
-          89,
-          14,
           0
         ],
         [
@@ -298,16 +260,6 @@
           0
         ],
         [
-          89,
-          17,
-          0
-        ],
-        [
-          90,
-          14,
-          0
-        ],
-        [
           90,
           15,
           0
@@ -315,11 +267,6 @@
         [
           90,
           16,
-          0
-        ],
-        [
-          90,
-          17,
           0
         ]
       ],
@@ -522,53 +469,60 @@
       "yHi": 2.5,
       "pads": [
         {
-          "x": -1.38,
+          "x": -1,
           "y": -1.5,
-          "width": 0.24,
+          "width": 1,
           "length": 6,
-          "height": 0.25
+          "height": 0.45
         },
         {
           "x": 0,
           "y": 1,
           "width": 1,
           "length": 1,
-          "height": 0.25
+          "height": 0.45
         },
         {
           "x": 0.5,
           "y": -5,
           "width": 4,
           "length": 1,
-          "height": 0.25
+          "height": 0.45
         },
         {
           "x": 0.5,
-          "y": 1.85,
+          "y": 1.7,
           "width": 4,
-          "length": 0.7,
-          "height": 0.25
+          "length": 0.4,
+          "height": 0.45
+        },
+        {
+          "x": 0.5,
+          "y": 2.05,
+          "width": 4,
+          "length": 0.3,
+          "height": 0.3
         },
         {
           "x": 0.5,
           "y": 2.35,
           "width": 4,
           "length": 0.3,
-          "height": 0.125
+          "height": 0.15
         },
         {
           "x": 1,
           "y": 1,
           "width": 1,
           "length": 1,
-          "height": 0.25
+          "height": 0.45
         },
         {
-          "x": 2.38,
+          "x": 2,
           "y": -1.5,
-          "width": 0.24,
+          "width": 1,
           "length": 6,
-          "height": 0.25
+          "height": 0.45
         }
       ],
       "groundCells": [
@@ -696,11 +650,6 @@
       "openingCells": [
         [
           59,
-          14,
-          0
-        ],
-        [
-          59,
           15,
           0
         ],
@@ -710,16 +659,6 @@
           0
         ],
         [
-          59,
-          17,
-          0
-        ],
-        [
-          60,
-          14,
-          0
-        ],
-        [
           60,
           15,
           0
@@ -727,16 +666,6 @@
         [
           60,
           16,
-          0
-        ],
-        [
-          60,
-          17,
-          0
-        ],
-        [
-          61,
-          14,
           0
         ],
         [
@@ -750,16 +679,6 @@
           0
         ],
         [
-          61,
-          17,
-          0
-        ],
-        [
-          62,
-          14,
-          0
-        ],
-        [
           62,
           15,
           0
@@ -767,16 +686,6 @@
         [
           62,
           16,
-          0
-        ],
-        [
-          62,
-          17,
-          0
-        ],
-        [
-          63,
-          14,
           0
         ],
         [
@@ -790,16 +699,6 @@
           0
         ],
         [
-          63,
-          17,
-          0
-        ],
-        [
-          64,
-          14,
-          0
-        ],
-        [
           64,
           15,
           0
@@ -807,11 +706,6 @@
         [
           64,
           16,
-          0
-        ],
-        [
-          64,
-          17,
           0
         ]
       ],

@@ -145,21 +145,21 @@ namespace Metro.AssetExample
         }
 
         // One covered 双向 head-house per city, in checklist order. Sizes are Unity
-        // metres: x across the head-house, y up from the 0.25 m plinth, z along the
-        // run (5.6 m of canopy over the run plus the 2.3 m street overhang). The
+        // metres: x across the head-house, y up from the 0.45 m plinth, z along the
+        // run (5.6 m of canopy over the run plus the 3.45 m street overhang). The
         // extra height on Nanjing and Beijing is the rooftop sign; the extra WIDTH
         // on Shenzhen is the projecting metro blade.
         private static readonly Expected[] Rows =
         {
             // The inline Guangzhou default: red steel portal frame, blue waved roof.
-            new Expected { city = "guangzhou", paletteId = "city-exit-guangzhou", prefab = "CityExitGuangzhou", entrance = "#c22f28", canopyNode = "exit-canopy-segment", headerNode = null, headerWidth = 512, headerHeight = 96, width = 4.10f, height = 4.00f, depth = 8.12f, yaw = 180f },
-            new Expected { city = "shenzhen", paletteId = "city-exit-shenzhen", prefab = "CityExitShenzhen", entrance = "#101b2b", canopyNode = "shenzhen-curved-canopy", headerNode = null, headerWidth = 512, headerHeight = 96, width = 4.56f, height = 3.59f, depth = 8.10f, yaw = 180f },
-            new Expected { city = "shanghai", paletteId = "city-exit-shanghai", prefab = "CityExitShanghai", entrance = "#353b35", canopyNode = "shanghai-vaulted-canopy", headerNode = null, headerWidth = 512, headerHeight = 96, width = 4.00f, height = 3.92f, depth = 8.10f, yaw = 180f },
-            new Expected { city = "beijing", paletteId = "city-exit-beijing", prefab = "CityExitBeijing", entrance = "#073563", canopyNode = "beijing-stainless-canopy", headerNode = "beijing-entrance-sign", headerWidth = 512, headerHeight = 96, width = 4.00f, height = 4.58f, depth = 8.10f, yaw = 180f },
-            new Expected { city = "chengdu", paletteId = "city-exit-chengdu", prefab = "CityExitChengdu", entrance = "#343433", canopyNode = "chengdu-silver-curved-roof", headerNode = "chengdu-entrance-sign", headerWidth = 2048, headerHeight = 384, width = 4.00f, height = 3.65f, depth = 8.10f, yaw = 180f },
-            new Expected { city = "chongqing", paletteId = "city-exit-chongqing", prefab = "CityExitChongqing", entrance = "#f2f0dd", canopyNode = "chongqing-silver-roof", headerNode = "chongqing-entrance-sign", headerWidth = 2048, headerHeight = 384, width = 4.00f, height = 3.45f, depth = 8.22f, yaw = 180f },
-            new Expected { city = "wuhan", paletteId = "city-exit-wuhan", prefab = "CityExitWuhan", entrance = "#183b70", canopyNode = "wuhan-flat-silver-roof", headerNode = "wuhan-entrance-sign", headerWidth = 2048, headerHeight = 384, width = 4.03f, height = 3.75f, depth = 8.14f, yaw = 180f },
-            new Expected { city = "nanjing", paletteId = "city-exit-nanjing", prefab = "CityExitNanjing", entrance = "#14213f", canopyNode = "nanjing-sloped-silver-roof", headerNode = "nanjing-entrance-sign", headerWidth = 2048, headerHeight = 384, width = 4.00f, height = 4.86f, depth = 8.49f, yaw = 180f },
+            new Expected { city = "guangzhou", paletteId = "city-exit-guangzhou", prefab = "CityExitGuangzhou", entrance = "#c22f28", canopyNode = "exit-canopy-segment", headerNode = null, headerWidth = 710, headerHeight = 96, width = 4.100f, height = 4.650f, depth = 9.089f, yaw = 180f },
+            new Expected { city = "shenzhen", paletteId = "city-exit-shenzhen", prefab = "CityExitShenzhen", entrance = "#101b2b", canopyNode = "shenzhen-curved-canopy", headerNode = null, headerWidth = 710, headerHeight = 96, width = 4.560f, height = 4.463f, depth = 9.060f, yaw = 180f },
+            new Expected { city = "shanghai", paletteId = "city-exit-shanghai", prefab = "CityExitShanghai", entrance = "#353b35", canopyNode = "shanghai-vaulted-canopy", headerNode = null, headerWidth = 710, headerHeight = 96, width = 4.000f, height = 4.792f, depth = 9.060f, yaw = 180f },
+            new Expected { city = "beijing", paletteId = "city-exit-beijing", prefab = "CityExitBeijing", entrance = "#073563", canopyNode = "beijing-stainless-canopy", headerNode = "beijing-entrance-sign", headerWidth = 710, headerHeight = 96, width = 4.000f, height = 4.975f, depth = 9.070f, yaw = 180f },
+            new Expected { city = "chengdu", paletteId = "city-exit-chengdu", prefab = "CityExitChengdu", entrance = "#343433", canopyNode = "chengdu-silver-curved-roof", headerNode = "chengdu-entrance-sign", headerWidth = 2842, headerHeight = 384, width = 4.000f, height = 4.500f, depth = 9.050f, yaw = 180f },
+            new Expected { city = "chongqing", paletteId = "city-exit-chongqing", prefab = "CityExitChongqing", entrance = "#f2f0dd", canopyNode = "chongqing-silver-roof", headerNode = "chongqing-entrance-sign", headerWidth = 2842, headerHeight = 384, width = 4.000f, height = 4.354f, depth = 9.087f, yaw = 180f },
+            new Expected { city = "wuhan", paletteId = "city-exit-wuhan", prefab = "CityExitWuhan", entrance = "#183b70", canopyNode = "wuhan-flat-silver-roof", headerNode = "wuhan-entrance-sign", headerWidth = 2842, headerHeight = 384, width = 4.030f, height = 4.603f, depth = 9.139f, yaw = 180f },
+            new Expected { city = "nanjing", paletteId = "city-exit-nanjing", prefab = "CityExitNanjing", entrance = "#14213f", canopyNode = "nanjing-sloped-silver-roof", headerNode = "nanjing-entrance-sign", headerWidth = 2842, headerHeight = 384, width = 4.004f, height = 4.982f, depth = 9.087f, yaw = 180f },
         };
 
         private class ImportedCity
@@ -213,11 +213,11 @@ namespace Metro.AssetExample
             Require(parameters.citySpecs != null && parameters.citySpecs.Length == Count,
                 $"Expected {Count} city spec entries, got {parameters.citySpecs?.Length ?? 0}");
             Require(Mathf.Approximately(parameters.enclosedLengthMetres, 4f), $"Unexpected enclosed length {parameters.enclosedLengthMetres}");
-            Require(Mathf.Approximately(parameters.canopyHeightMetres, 3.2f), $"Unexpected canopy height {parameters.canopyHeightMetres}");
+            Require(Mathf.Approximately(parameters.canopyHeightMetres, 3.85f), $"Unexpected canopy height {parameters.canopyHeightMetres}");
             Require(Mathf.Approximately(parameters.canopyReachMetres, 5.6f), $"Unexpected canopy reach {parameters.canopyReachMetres}");
-            Require(Mathf.Approximately(parameters.streetOverhangMetres, 2.3f), $"Unexpected street overhang {parameters.streetOverhangMetres}");
+            Require(Mathf.Approximately(parameters.streetOverhangMetres, 3.45f), $"Unexpected street overhang {parameters.streetOverhangMetres}");
             Require(Mathf.Approximately(parameters.backWallMetres, -5.5f), $"Unexpected back wall {parameters.backWallMetres}");
-            Require(Mathf.Approximately(parameters.baseHeightMetres, 0.25f), $"Unexpected base height {parameters.baseHeightMetres}");
+            Require(Mathf.Approximately(parameters.baseHeightMetres, 0.45f), $"Unexpected base height {parameters.baseHeightMetres}");
             Require(!string.IsNullOrEmpty(parameters.exitWidths) && parameters.exitWidths.Contains("exitWidth(2) = 4"),
                 "The manifest does not record the shared two-bay width");
 
@@ -383,7 +383,7 @@ namespace Metro.AssetExample
             Require(filters.Length == asset.meshes, $"{label}: expected {asset.meshes} mesh nodes, got {filters.Length}");
 
             // The bounds are large and off-centre through the run: the canopy
-            // reaches 5.6 m along -y and only 2.3 m past the street doorway, so
+            // reaches 5.6 m along -y and projects past the street doorway, so
             // min, max and size are all checked against the manifest.
             var bounds = renderers[0].bounds;
             foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);

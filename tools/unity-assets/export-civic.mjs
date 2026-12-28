@@ -88,8 +88,8 @@ const { createModule } = await import('../../game/src/build/model/Equipment.ts')
 const { buildModule } = await import('../../game/src/render/models.ts')
 const { REFERENCE_CITY_STYLES, cityStyleFor, lineColourFor } = await import('../../game/src/sim/cityStyles.ts')
 const { exitPlateLayout } = await import('../../game/src/render/exitHeaderResolution.ts')
-const { EXIT_BACK, EXIT_BACK_Y, EXIT_H, EXIT_L, EXIT_REACH, exitWidth } = await import('../../game/src/sim/exits.ts')
-const { EXIT_BASE_HEIGHT } = await import('../../game/src/sim/exitLanding.ts')
+const { EXIT_BACK_Y, EXIT_H, EXIT_L, EXIT_REACH, exitWidth } = await import('../../game/src/sim/exits.ts')
+const { EXIT_BASE_HEIGHT, EXIT_EAVE } = await import('../../game/src/render/models/pieces/ExitLanding.ts')
 
 /**
  * The eight city canopies, in checklist row order. `headerNode` is the builder's
@@ -325,11 +325,8 @@ for (const spec of CITIES) {
   assert.ok(stats.textures.some(texture => texture.name === header.material),
     `${spec.city}: the header plate is not in the texture list`)
 
-  // A city head-house occupies the shared 4 m (two-bay) footprint: ~8.1 m deep
-  // through the run (5.6 m canopy reach plus the 2.3 m street overhang), 4.0 m
-  // wide plus the frame, and 3.2 m to the canopy on a 0.25 m plinth, with each
-  // city's own roof profile and trim above that.
-  assert.ok(size.y > 7.8 && size.y < 8.8, `${spec.city}: unexpected run depth ${size.y}`)
+  // The projecting canopy extends 1.55 m beyond the street columns.
+  assert.ok(size.y > 8.9 && size.y < 9.5, `${spec.city}: unexpected run depth ${size.y}`)
   assert.ok(size.x > exitWidth(spec.bays) - .1 && size.x < exitWidth(spec.bays) + .6, `${spec.city}: unexpected width ${size.x}`)
   assert.ok(size.z > 3.3 && size.z < 5.2, `${spec.city}: unexpected height ${size.z}`)
   // Bounds are off-centre through the run (the canopy reaches 5.6 m to −y and
@@ -357,7 +354,7 @@ for (const spec of CITIES) {
     enclosedLengthMetres: EXIT_L,
     canopyHeightMetres: EXIT_H,
     canopyReachMetres: EXIT_REACH,
-    streetOverhangMetres: EXIT_BACK,
+    streetOverhangMetres: EXIT_EAVE,
     backWallMetres: EXIT_BACK_Y,
     baseHeightMetres: EXIT_BASE_HEIGHT,
     canopyNode: spec.canopy,
@@ -459,6 +456,7 @@ const summary = {
   schemaVersion: 1,
   family: 'civic',
   sourcePaths: [
+    'game/src/render/models/pieces/ExitPortal.ts',
     'game/src/render/models/pieces/ExitModel.ts',
     'game/src/render/models/pieces/ReferenceCityWayfinding.ts',
     'game/src/render/models/pieces/ShenzhenExitCanopy.ts',
@@ -497,7 +495,7 @@ const summary = {
     enclosedLengthMetres: EXIT_L,
     canopyHeightMetres: EXIT_H,
     canopyReachMetres: EXIT_REACH,
-    streetOverhangMetres: EXIT_BACK,
+    streetOverhangMetres: EXIT_EAVE,
     backWallMetres: EXIT_BACK_Y,
     baseHeightMetres: EXIT_BASE_HEIGHT,
     headerPolicy: 'one prefab serves both of a city\'s checklist rows: the printed header fascia is part of the exit asset (ExitModel.exitHeaderCanvas), and the manifest records its texture name, pixel size and city under `header`',

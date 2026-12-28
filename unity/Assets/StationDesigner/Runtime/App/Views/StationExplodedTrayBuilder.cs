@@ -2034,7 +2034,7 @@ namespace Metro.App.Views {
                     StationCommonMaterials.UpgradePrefabHierarchy(instance, entry.prefab.name);
                     TrainConsistViews.CompactConsistInstance(
                         instance, formationKey, staticBodyCache, ownedMeshes, ShadowCastingMode.Off);
-                    var liveryBinding = TrainLiveryBinder.Capture(instance);
+                    var liveryBinding = TrainLiveryBinder.Capture(instance, line.Stock);
                     TrainLiveryBinder.Apply(
                         liveryBinding,
                         line.Id,
@@ -2648,7 +2648,7 @@ namespace Metro.App.Views {
             ownedMeshes.Clear();
 
             for (int i = 0; i < ownedMaterials.Count; i++) {
-                DestroyUnityObject(ownedMaterials[i]);
+                TrainLiveryBinder.ReleaseMaterial(ownedMaterials[i]);
             }
             ownedMaterials.Clear();
 

@@ -2890,6 +2890,67 @@ public class OpeningModuleViewTests {
         }
     }
 
+    [TestCase("full", "left")]
+    [TestCase("full", "right")]
+    [TestCase("half", "left")]
+    [TestCase("half", "right")]
+    public void PsdMechanicsKeepDrivesFixedAndReleasesOnTheSlidingLeaves(string height, string side) {
+        var parent = Root("PSD mechanics");
+        var palette = new OpeningPalette(shader);
+        palettes.Add(palette);
+        var facts = new ModuleFacts { Id = "edge", Type = "platform-edge", Width = 24, Depth = 1 };
+        var request = new OpeningModuleViews.OpeningRequest {
+            ModuleId = facts.Id, Type = facts.Type, Width = 24, Depth = 1, Side = side, Psd = height,
+            StoreyHeight = 5, Dir = "up", LineId = "5", HasLine = true, Stock = "B", Cars = 6, ModelScale = .98f,
+        };
+        var previous = ModelDetailTiers.Active;
+        try {
+            ModelDetailTiers.Active = ModelDetailTier.High;
+            Assert.IsTrue(OpeningModuleViews.TryBuild(request, facts, new[] { facts }, catalogue, parent, palette, out var view),
+                view.Diagnostic);
+            bool half = height == "half";
+            Assert.Greater(view.OpeningCount, 1);
+            // Permanently occluded internal drive machinery is omitted.
+            Assert.IsNull(view.Part("psd-motor"));
+            Assert.IsNull(view.Part("psd-pulley"));
+            Assert.IsNull(view.Part("psd-linear-guide"));
+            Assert.IsNull(view.Part("psd-hanger-track"));
+            var cover = half ? "psd-pocket-mask" : "psd-transom-housing";
+            Assert.AreEqual("black", view.Part(cover).Material);
+            float toward = side == "left" ? -1f : 1f;
+            foreach (var box in view.Boxes.Where(b => b.Part == cover || b.Part == "psd-pocket-lid")) {
+                float front = toward > 0 ? box.Min.z : box.Max.z;
+                Assert.Greater((front - view.Run.WallOffset) * toward, 0f, "cover behind platform glass");
+            }
+            var fixedPart = view.Part(half ? "psd-pocket-lid" : "psd-transom-door").Node;
+            var fixedPosition = fixedPart.position;
+            foreach (var leaf in view.Leaves) {
+                var release = leaf.Node.GetComponentsInChildren<MeshFilter>().Single(f =>
+                    f.gameObject.name.EndsWith(" " + OpeningColour.Red, StringComparison.Ordinal));
+                var bounds = release.sharedMesh.bounds;
+                AssertNear("release height", half ? .55f : .92f, leaf.Closed.y + bounds.center.y - 1f, 1e-4f);
+                AssertNear("lever width", .186f, bounds.size.x, 1e-4f);
+                Assert.LessOrEqual(Mathf.Abs(bounds.center.z) + bounds.extents.z, .0601f);
+                foreach (var filter in leaf.Node.GetComponentsInChildren<MeshFilter>()) {
+                    var mesh = filter.sharedMesh.bounds;
+                    Assert.LessOrEqual(Mathf.Abs(mesh.center.z) + mesh.extents.z, .0621f, "Type A plug clearance");
+                }
+            }
+            view.Apply(OpeningState.Uniform(1f));
+            Assert.AreEqual(fixedPosition, fixedPart.position);
+            foreach (var leaf in view.Leaves)
+                AssertNear("slide travel", leaf.Closed.x + leaf.Sign * leaf.Travel, leaf.Node.localPosition.x, 1e-4f);
+            ModelDetailTiers.Active = ModelDetailTier.Low;
+            Assert.IsTrue(OpeningModuleViews.TryBuild(request, facts, new[] { facts }, catalogue, parent, palette, out var low),
+                low.Diagnostic);
+            Assert.IsNull(low.Part("psd-cover-catch"));
+            Assert.AreEqual("black", low.Part(cover).Material);
+            Assert.AreEqual(view.Leaves.Count, low.Leaves.Count);
+        } finally {
+            ModelDetailTiers.Active = previous;
+        }
+    }
+
     [Test]
     public void HalfHeightPsdFixedCapSpansFixedPanelsOnlyAndMovingLeavesCarryTopFrame() {
         var parent = Root("half-height PSD top frame");
@@ -2906,7 +2967,25 @@ public class OpeningModuleViewTests {
         Assert.IsTrue(OpeningModuleViews.TryBuild(request, facts, new[] { facts }, catalogue, parent, palette, out var view),
             view.Diagnostic);
 
-        Assert.IsNull(view.Part("psd-station-light"), "half-height PSD has no overhead oval indicator");
+        var lightPart = view.Part("psd-station-light");
+        var bezelPart = view.Part("psd-station-light-bezel");
+        Assert.IsNotNull(lightPart?.Node, "half-height PSD must emit twin jamb-mounted psd-station-light indicators");
+        Assert.IsNotNull(bezelPart?.Node, "half-height PSD must emit twin jamb-mounted psd-station-light-bezel collars");
+        var lightBoxes = view.Boxes.Where(b => b.Part == "psd-station-light").ToList();
+        var bezelBoxes = view.Boxes.Where(b => b.Part == "psd-station-light-bezel").ToList();
+        Assert.AreEqual(view.Run.Openings.Count * 2, lightBoxes.Count,
+            "half-height PSD emits two warning lights per opening (one on each jamb side)");
+        Assert.AreEqual(view.Run.Openings.Count * 2, bezelBoxes.Count);
+        foreach (var opening in view.Run.Openings) {
+            Assert.IsFalse(lightBoxes.Any(b => b.Min.x < opening.Centre && b.Max.x > opening.Centre),
+                "jamb-mounted lights must flank doorway #" + opening.Index + " rather than bridging it");
+        }
+        view.ApplyIndicatorFlash(DoorWarningMode.ClosingWarn, .05f);
+        var lightRenderer = lightPart.Node.GetComponent<MeshRenderer>();
+        var mpb = new MaterialPropertyBlock();
+        lightRenderer.GetPropertyBlock(mpb, 0);
+        Assert.Greater(mpb.GetColor("_EmissionColor").maxColorComponent, 1f,
+            "half-height PSD doorway lamps must flash via the same ApplyIndicatorFlash path");
         var capBoxes = view.Boxes.Where(b => b.Part == "psd-fixed-cap").ToList();
         Assert.AreEqual(view.Run.Panels.Count(p => p.y - p.x > .05f), capBoxes.Count,
             "psd-fixed-cap must emit one cap per fixed panel, not one continuous bar across doorways");
@@ -2925,7 +3004,7 @@ public class OpeningModuleViewTests {
         foreach (var leaf in view.Leaves) {
             Assert.IsNotNull(leaf.Node);
             var blackFilter = leaf.Node.GetComponentsInChildren<MeshFilter>(true)
-                .FirstOrDefault(f => f.gameObject.name.IndexOf("glass", StringComparison.OrdinalIgnoreCase) < 0);
+                .FirstOrDefault(f => f.gameObject.name.EndsWith(" black", StringComparison.Ordinal));
             Assert.IsNotNull(blackFilter?.sharedMesh, "half-height leaf must carry combined black frame/rail/cap mesh");
             var meshBounds = blackFilter.sharedMesh.bounds;
             float topInHolder = leaf.Closed.y + meshBounds.max.y;

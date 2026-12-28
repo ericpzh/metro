@@ -1,0 +1,2444 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-28T04:26:08.310Z",
+  "blenderVersion": "5.3.1",
+  "draco": true,
+  "zUp": true,
+  "parts": {
+    "city-exit-beijing": {
+      "id": "CityExitBeijing",
+      "slug": "city-exit-beijing",
+      "file": "city-exit-beijing.glb",
+      "city": "beijing",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 40320,
+          "meshes": 13,
+          "triangles": 3786,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.62,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.975
+            ],
+            "size": [
+              4,
+              9.07,
+              4.975
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 35552,
+          "meshes": 13,
+          "triangles": 2490,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.62,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.975
+            ],
+            "size": [
+              4,
+              9.07,
+              4.975
+            ]
+          }
+        },
+        "low": {
+          "bytes": 23976,
+          "meshes": 12,
+          "triangles": 1058,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.62,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.975
+            ],
+            "size": [
+              4,
+              9.07,
+              4.975
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-chengdu": {
+      "id": "CityExitChengdu",
+      "slug": "city-exit-chengdu",
+      "file": "city-exit-chengdu.glb",
+      "city": "chengdu",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 115112,
+          "meshes": 13,
+          "triangles": 11138,
+          "bounds": {
+            "min": [
+              -1.497,
+              -5.6,
+              0
+            ],
+            "max": [
+              2.497,
+              3.45,
+              4.5
+            ],
+            "size": [
+              3.994,
+              9.05,
+              4.5
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 74028,
+          "meshes": 13,
+          "triangles": 6114,
+          "bounds": {
+            "min": [
+              -1.497,
+              -5.6,
+              0
+            ],
+            "max": [
+              2.497,
+              3.45,
+              4.5
+            ],
+            "size": [
+              3.994,
+              9.05,
+              4.5
+            ]
+          }
+        },
+        "low": {
+          "bytes": 46172,
+          "meshes": 12,
+          "triangles": 2438,
+          "bounds": {
+            "min": [
+              -1.497,
+              -5.6,
+              0
+            ],
+            "max": [
+              2.497,
+              3.45,
+              4.5
+            ],
+            "size": [
+              3.994,
+              9.05,
+              4.5
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-chongqing": {
+      "id": "CityExitChongqing",
+      "slug": "city-exit-chongqing",
+      "file": "city-exit-chongqing.glb",
+      "city": "chongqing",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 51468,
+          "meshes": 12,
+          "triangles": 4990,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.637,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.323
+            ],
+            "size": [
+              4,
+              9.087,
+              4.323
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 38952,
+          "meshes": 12,
+          "triangles": 2554,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.635,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.3
+            ],
+            "size": [
+              4,
+              9.085,
+              4.3
+            ]
+          }
+        },
+        "low": {
+          "bytes": 24284,
+          "meshes": 11,
+          "triangles": 1108,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.635,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.3
+            ],
+            "size": [
+              4,
+              9.085,
+              4.3
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-guangzhou": {
+      "id": "CityExitGuangzhou",
+      "slug": "city-exit-guangzhou",
+      "file": "city-exit-guangzhou.glb",
+      "city": "guangzhou",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 28864,
+          "meshes": 12,
+          "triangles": 3484,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.632,
+              0
+            ],
+            "max": [
+              2.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              4.1,
+              9.08887,
+              4.65
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 27284,
+          "meshes": 12,
+          "triangles": 1884,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.63,
+              0
+            ],
+            "max": [
+              2.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              4.1,
+              9.08687,
+              4.65
+            ]
+          }
+        },
+        "low": {
+          "bytes": 18984,
+          "meshes": 11,
+          "triangles": 880,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.63,
+              0
+            ],
+            "max": [
+              2.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              4.1,
+              9.08687,
+              4.65
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-hangzhou-1": {
+      "id": "CityExitHangzhou1",
+      "slug": "city-exit-hangzhou-1",
+      "file": "city-exit-hangzhou-1.glb",
+      "city": "hangzhou",
+      "bays": 1,
+      "covered": true,
+      "thresholdOrigin": [
+        0,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 24692,
+          "meshes": 12,
+          "triangles": 2242,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.595,
+              0
+            ],
+            "max": [
+              1.502,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              3.004,
+              9.05557,
+              4.67589
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 24820,
+          "meshes": 12,
+          "triangles": 1448,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.595,
+              0
+            ],
+            "max": [
+              1.5,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              3,
+              9.05557,
+              4.67589
+            ]
+          }
+        },
+        "low": {
+          "bytes": 18592,
+          "meshes": 11,
+          "triangles": 730,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.595,
+              0
+            ],
+            "max": [
+              1.5,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              3,
+              9.05557,
+              4.67589
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-hangzhou-2": {
+      "id": "CityExitHangzhou2",
+      "slug": "city-exit-hangzhou-2",
+      "file": "city-exit-hangzhou-2.glb",
+      "city": "hangzhou",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 24952,
+          "meshes": 12,
+          "triangles": 2350,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.595,
+              0
+            ],
+            "max": [
+              2.502,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              4.004,
+              9.05557,
+              4.67589
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 25128,
+          "meshes": 12,
+          "triangles": 1504,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.595,
+              0
+            ],
+            "max": [
+              2.5,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              4,
+              9.05557,
+              4.67589
+            ]
+          }
+        },
+        "low": {
+          "bytes": 18420,
+          "meshes": 11,
+          "triangles": 730,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.595,
+              0
+            ],
+            "max": [
+              2.5,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              4,
+              9.05557,
+              4.67589
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-hangzhou-3": {
+      "id": "CityExitHangzhou3",
+      "slug": "city-exit-hangzhou-3",
+      "file": "city-exit-hangzhou-3.glb",
+      "city": "hangzhou",
+      "bays": 3,
+      "covered": true,
+      "thresholdOrigin": [
+        1,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 25036,
+          "meshes": 12,
+          "triangles": 2458,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.595,
+              0
+            ],
+            "max": [
+              3.502,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              5.004,
+              9.05557,
+              4.67589
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 25132,
+          "meshes": 12,
+          "triangles": 1560,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.595,
+              0
+            ],
+            "max": [
+              3.5,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              5,
+              9.05557,
+              4.67589
+            ]
+          }
+        },
+        "low": {
+          "bytes": 18204,
+          "meshes": 11,
+          "triangles": 730,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.595,
+              0
+            ],
+            "max": [
+              3.5,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              5,
+              9.05557,
+              4.67589
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-hangzhou-4": {
+      "id": "CityExitHangzhou4",
+      "slug": "city-exit-hangzhou-4",
+      "file": "city-exit-hangzhou-4.glb",
+      "city": "hangzhou",
+      "bays": 4,
+      "covered": true,
+      "thresholdOrigin": [
+        1.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 25232,
+          "meshes": 12,
+          "triangles": 2566,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.595,
+              0
+            ],
+            "max": [
+              4.502,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              6.004,
+              9.05557,
+              4.67589
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 25144,
+          "meshes": 12,
+          "triangles": 1616,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.595,
+              0
+            ],
+            "max": [
+              4.5,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              6,
+              9.05557,
+              4.67589
+            ]
+          }
+        },
+        "low": {
+          "bytes": 18140,
+          "meshes": 11,
+          "triangles": 730,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.595,
+              0
+            ],
+            "max": [
+              4.5,
+              3.46057,
+              4.67589
+            ],
+            "size": [
+              6,
+              9.05557,
+              4.67589
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-nanjing": {
+      "id": "CityExitNanjing",
+      "slug": "city-exit-nanjing",
+      "file": "city-exit-nanjing.glb",
+      "city": "nanjing",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 166732,
+          "meshes": 20,
+          "triangles": 6410,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.637,
+              0
+            ],
+            "max": [
+              2.502,
+              3.45,
+              4.98163
+            ],
+            "size": [
+              4.004,
+              9.087,
+              4.98163
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 147240,
+          "meshes": 20,
+          "triangles": 3316,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.635,
+              0
+            ],
+            "max": [
+              2.502,
+              3.45,
+              4.98163
+            ],
+            "size": [
+              4.004,
+              9.085,
+              4.98163
+            ]
+          }
+        },
+        "low": {
+          "bytes": 125100,
+          "meshes": 19,
+          "triangles": 1486,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.635,
+              0
+            ],
+            "max": [
+              2.502,
+              3.45,
+              4.98163
+            ],
+            "size": [
+              4.004,
+              9.085,
+              4.98163
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-shanghai": {
+      "id": "CityExitShanghai",
+      "slug": "city-exit-shanghai",
+      "file": "city-exit-shanghai.glb",
+      "city": "shanghai",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 70708,
+          "meshes": 15,
+          "triangles": 4014,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.792
+            ],
+            "size": [
+              4,
+              9.06,
+              4.792
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 66368,
+          "meshes": 15,
+          "triangles": 2642,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.792
+            ],
+            "size": [
+              4,
+              9.06,
+              4.792
+            ]
+          }
+        },
+        "low": {
+          "bytes": 52720,
+          "meshes": 14,
+          "triangles": 938,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.77
+            ],
+            "size": [
+              4,
+              9.06,
+              4.77
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-shenzhen": {
+      "id": "CityExitShenzhen",
+      "slug": "city-exit-shenzhen",
+      "file": "city-exit-shenzhen.glb",
+      "city": "shenzhen",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 48660,
+          "meshes": 13,
+          "triangles": 4488,
+          "bounds": {
+            "min": [
+              -2.06,
+              -5.61,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.463
+            ],
+            "size": [
+              4.56,
+              9.06,
+              4.463
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 43928,
+          "meshes": 13,
+          "triangles": 2840,
+          "bounds": {
+            "min": [
+              -2.06,
+              -5.61,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.44
+            ],
+            "size": [
+              4.56,
+              9.06,
+              4.44
+            ]
+          }
+        },
+        "low": {
+          "bytes": 34088,
+          "meshes": 12,
+          "triangles": 1540,
+          "bounds": {
+            "min": [
+              -2.06,
+              -5.61,
+              0
+            ],
+            "max": [
+              2.5,
+              3.45,
+              4.44
+            ],
+            "size": [
+              4.56,
+              9.06,
+              4.44
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-tianjin-1": {
+      "id": "CityExitTianjin1",
+      "slug": "city-exit-tianjin-1",
+      "file": "city-exit-tianjin-1.glb",
+      "city": "tianjin",
+      "bays": 1,
+      "covered": true,
+      "thresholdOrigin": [
+        0,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 50964,
+          "meshes": 22,
+          "triangles": 2526,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              1.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              3.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 51080,
+          "meshes": 22,
+          "triangles": 1584,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              1.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              3.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        },
+        "low": {
+          "bytes": 42784,
+          "meshes": 20,
+          "triangles": 750,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              1.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              3.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-tianjin-2": {
+      "id": "CityExitTianjin2",
+      "slug": "city-exit-tianjin-2",
+      "file": "city-exit-tianjin-2.glb",
+      "city": "tianjin",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 51380,
+          "meshes": 22,
+          "triangles": 2646,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              2.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              4.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 51348,
+          "meshes": 22,
+          "triangles": 1640,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              2.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              4.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        },
+        "low": {
+          "bytes": 42564,
+          "meshes": 20,
+          "triangles": 750,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              2.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              4.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-tianjin-3": {
+      "id": "CityExitTianjin3",
+      "slug": "city-exit-tianjin-3",
+      "file": "city-exit-tianjin-3.glb",
+      "city": "tianjin",
+      "bays": 3,
+      "covered": true,
+      "thresholdOrigin": [
+        1,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 51580,
+          "meshes": 22,
+          "triangles": 2760,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              3.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              5.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 51392,
+          "meshes": 22,
+          "triangles": 1696,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              3.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              5.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        },
+        "low": {
+          "bytes": 42428,
+          "meshes": 20,
+          "triangles": 750,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              3.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              5.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-tianjin-4": {
+      "id": "CityExitTianjin4",
+      "slug": "city-exit-tianjin-4",
+      "file": "city-exit-tianjin-4.glb",
+      "city": "tianjin",
+      "bays": 4,
+      "covered": true,
+      "thresholdOrigin": [
+        1.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 51688,
+          "meshes": 22,
+          "triangles": 2874,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              4.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              6.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 51368,
+          "meshes": 22,
+          "triangles": 1752,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              4.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              6.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        },
+        "low": {
+          "bytes": 42368,
+          "meshes": 20,
+          "triangles": 750,
+          "bounds": {
+            "min": [
+              -2,
+              -5.73,
+              0
+            ],
+            "max": [
+              4.526,
+              3.5465,
+              4.99341
+            ],
+            "size": [
+              6.526,
+              9.2765,
+              4.99341
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-wuhan": {
+      "id": "CityExitWuhan",
+      "slug": "city-exit-wuhan",
+      "file": "city-exit-wuhan.glb",
+      "city": "wuhan",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 65180,
+          "meshes": 12,
+          "triangles": 6842,
+          "bounds": {
+            "min": [
+              -1.515,
+              -5.64,
+              0
+            ],
+            "max": [
+              2.515,
+              3.4985,
+              4.603
+            ],
+            "size": [
+              4.03,
+              9.1385,
+              4.603
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 43992,
+          "meshes": 12,
+          "triangles": 3983,
+          "bounds": {
+            "min": [
+              -1.515,
+              -5.64,
+              0
+            ],
+            "max": [
+              2.515,
+              3.4985,
+              4.6025
+            ],
+            "size": [
+              4.03,
+              9.1385,
+              4.6025
+            ]
+          }
+        },
+        "low": {
+          "bytes": 31500,
+          "meshes": 10,
+          "triangles": 2057,
+          "bounds": {
+            "min": [
+              -1.515,
+              -5.64,
+              0
+            ],
+            "max": [
+              2.515,
+              3.4985,
+              4.6025
+            ],
+            "size": [
+              4.03,
+              9.1385,
+              4.6025
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-xian-1": {
+      "id": "CityExitXian1",
+      "slug": "city-exit-xian-1",
+      "file": "city-exit-xian-1.glb",
+      "city": "xian",
+      "bays": 1,
+      "covered": true,
+      "thresholdOrigin": [
+        0,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 33088,
+          "meshes": 13,
+          "triangles": 2882,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.615,
+              0
+            ],
+            "max": [
+              1.502,
+              3.59892,
+              4.8073
+            ],
+            "size": [
+              3.004,
+              9.21392,
+              4.8073
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 33172,
+          "meshes": 13,
+          "triangles": 1934,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.615,
+              0
+            ],
+            "max": [
+              1.5,
+              3.59892,
+              4.78751
+            ],
+            "size": [
+              3,
+              9.21392,
+              4.78751
+            ]
+          }
+        },
+        "low": {
+          "bytes": 21364,
+          "meshes": 11,
+          "triangles": 834,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.615,
+              0
+            ],
+            "max": [
+              1.5,
+              3.59892,
+              4.78751
+            ],
+            "size": [
+              3,
+              9.21392,
+              4.78751
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-xian-2": {
+      "id": "CityExitXian2",
+      "slug": "city-exit-xian-2",
+      "file": "city-exit-xian-2.glb",
+      "city": "xian",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 33364,
+          "meshes": 13,
+          "triangles": 3002,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.615,
+              0
+            ],
+            "max": [
+              2.502,
+              3.59892,
+              4.8073
+            ],
+            "size": [
+              4.004,
+              9.21392,
+              4.8073
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 33356,
+          "meshes": 13,
+          "triangles": 1990,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.615,
+              0
+            ],
+            "max": [
+              2.5,
+              3.59892,
+              4.78751
+            ],
+            "size": [
+              4,
+              9.21392,
+              4.78751
+            ]
+          }
+        },
+        "low": {
+          "bytes": 21084,
+          "meshes": 11,
+          "triangles": 834,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.615,
+              0
+            ],
+            "max": [
+              2.5,
+              3.59892,
+              4.78751
+            ],
+            "size": [
+              4,
+              9.21392,
+              4.78751
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-xian-3": {
+      "id": "CityExitXian3",
+      "slug": "city-exit-xian-3",
+      "file": "city-exit-xian-3.glb",
+      "city": "xian",
+      "bays": 3,
+      "covered": true,
+      "thresholdOrigin": [
+        1,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 33688,
+          "meshes": 13,
+          "triangles": 3116,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.615,
+              0
+            ],
+            "max": [
+              3.502,
+              3.59892,
+              4.8073
+            ],
+            "size": [
+              5.004,
+              9.21392,
+              4.8073
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 33532,
+          "meshes": 13,
+          "triangles": 2046,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.615,
+              0
+            ],
+            "max": [
+              3.5,
+              3.59892,
+              4.78751
+            ],
+            "size": [
+              5,
+              9.21392,
+              4.78751
+            ]
+          }
+        },
+        "low": {
+          "bytes": 21028,
+          "meshes": 11,
+          "triangles": 834,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.615,
+              0
+            ],
+            "max": [
+              3.5,
+              3.59892,
+              4.78751
+            ],
+            "size": [
+              5,
+              9.21392,
+              4.78751
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-xian-4": {
+      "id": "CityExitXian4",
+      "slug": "city-exit-xian-4",
+      "file": "city-exit-xian-4.glb",
+      "city": "xian",
+      "bays": 4,
+      "covered": true,
+      "thresholdOrigin": [
+        1.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 33768,
+          "meshes": 13,
+          "triangles": 3230,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.615,
+              0
+            ],
+            "max": [
+              4.502,
+              3.59892,
+              4.8073
+            ],
+            "size": [
+              6.004,
+              9.21392,
+              4.8073
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 33400,
+          "meshes": 13,
+          "triangles": 2102,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.615,
+              0
+            ],
+            "max": [
+              4.5,
+              3.59892,
+              4.78751
+            ],
+            "size": [
+              6,
+              9.21392,
+              4.78751
+            ]
+          }
+        },
+        "low": {
+          "bytes": 20896,
+          "meshes": 11,
+          "triangles": 834,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.615,
+              0
+            ],
+            "max": [
+              4.5,
+              3.59892,
+              4.78751
+            ],
+            "size": [
+              6,
+              9.21392,
+              4.78751
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-zhengzhou-1": {
+      "id": "CityExitZhengzhou1",
+      "slug": "city-exit-zhengzhou-1",
+      "file": "city-exit-zhengzhou-1.glb",
+      "city": "zhengzhou",
+      "bays": 1,
+      "covered": true,
+      "thresholdOrigin": [
+        0,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 27420,
+          "meshes": 14,
+          "triangles": 2486,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.635,
+              0
+            ],
+            "max": [
+              1.502,
+              3.57103,
+              4.59942
+            ],
+            "size": [
+              3.004,
+              9.20603,
+              4.59942
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 27444,
+          "meshes": 14,
+          "triangles": 1538,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.635,
+              0
+            ],
+            "max": [
+              1.5,
+              3.57103,
+              4.57705
+            ],
+            "size": [
+              3,
+              9.20603,
+              4.57705
+            ]
+          }
+        },
+        "low": {
+          "bytes": 20084,
+          "meshes": 13,
+          "triangles": 698,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.635,
+              0
+            ],
+            "max": [
+              1.5,
+              3.57103,
+              4.57705
+            ],
+            "size": [
+              3,
+              9.20603,
+              4.57705
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-zhengzhou-2": {
+      "id": "CityExitZhengzhou2",
+      "slug": "city-exit-zhengzhou-2",
+      "file": "city-exit-zhengzhou-2.glb",
+      "city": "zhengzhou",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 27752,
+          "meshes": 14,
+          "triangles": 2606,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.635,
+              0
+            ],
+            "max": [
+              2.502,
+              3.57103,
+              4.59942
+            ],
+            "size": [
+              4.004,
+              9.20603,
+              4.59942
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 27660,
+          "meshes": 14,
+          "triangles": 1594,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.635,
+              0
+            ],
+            "max": [
+              2.5,
+              3.57103,
+              4.57705
+            ],
+            "size": [
+              4,
+              9.20603,
+              4.57705
+            ]
+          }
+        },
+        "low": {
+          "bytes": 19824,
+          "meshes": 13,
+          "triangles": 698,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.635,
+              0
+            ],
+            "max": [
+              2.5,
+              3.57103,
+              4.57705
+            ],
+            "size": [
+              4,
+              9.20603,
+              4.57705
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-zhengzhou-3": {
+      "id": "CityExitZhengzhou3",
+      "slug": "city-exit-zhengzhou-3",
+      "file": "city-exit-zhengzhou-3.glb",
+      "city": "zhengzhou",
+      "bays": 3,
+      "covered": true,
+      "thresholdOrigin": [
+        1,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 27928,
+          "meshes": 14,
+          "triangles": 2720,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.635,
+              0
+            ],
+            "max": [
+              3.502,
+              3.57103,
+              4.59942
+            ],
+            "size": [
+              5.004,
+              9.20603,
+              4.59942
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 27760,
+          "meshes": 14,
+          "triangles": 1650,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.635,
+              0
+            ],
+            "max": [
+              3.5,
+              3.57103,
+              4.57705
+            ],
+            "size": [
+              5,
+              9.20603,
+              4.57705
+            ]
+          }
+        },
+        "low": {
+          "bytes": 19696,
+          "meshes": 13,
+          "triangles": 698,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.635,
+              0
+            ],
+            "max": [
+              3.5,
+              3.57103,
+              4.57705
+            ],
+            "size": [
+              5,
+              9.20603,
+              4.57705
+            ]
+          }
+        }
+      }
+    },
+    "city-exit-zhengzhou-4": {
+      "id": "CityExitZhengzhou4",
+      "slug": "city-exit-zhengzhou-4",
+      "file": "city-exit-zhengzhou-4.glb",
+      "city": "zhengzhou",
+      "bays": 4,
+      "covered": true,
+      "thresholdOrigin": [
+        1.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 28028,
+          "meshes": 14,
+          "triangles": 2834,
+          "bounds": {
+            "min": [
+              -1.502,
+              -5.635,
+              0
+            ],
+            "max": [
+              4.502,
+              3.57103,
+              4.59942
+            ],
+            "size": [
+              6.004,
+              9.20603,
+              4.59942
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 27660,
+          "meshes": 14,
+          "triangles": 1706,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.635,
+              0
+            ],
+            "max": [
+              4.5,
+              3.57103,
+              4.57705
+            ],
+            "size": [
+              6,
+              9.20603,
+              4.57705
+            ]
+          }
+        },
+        "low": {
+          "bytes": 19604,
+          "meshes": 13,
+          "triangles": 698,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.635,
+              0
+            ],
+            "max": [
+              4.5,
+              3.57103,
+              4.57705
+            ],
+            "size": [
+              6,
+              9.20603,
+              4.57705
+            ]
+          }
+        }
+      }
+    },
+    "exit": {
+      "id": "Exit",
+      "slug": "exit",
+      "file": "exit.glb",
+      "city": "guangzhou",
+      "bays": 2,
+      "covered": true,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 28860,
+          "meshes": 12,
+          "triangles": 3484,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.632,
+              0
+            ],
+            "max": [
+              2.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              4.1,
+              9.08887,
+              4.65
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 27280,
+          "meshes": 12,
+          "triangles": 1884,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.63,
+              0
+            ],
+            "max": [
+              2.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              4.1,
+              9.08687,
+              4.65
+            ]
+          }
+        },
+        "low": {
+          "bytes": 18984,
+          "meshes": 11,
+          "triangles": 880,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.63,
+              0
+            ],
+            "max": [
+              2.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              4.1,
+              9.08687,
+              4.65
+            ]
+          }
+        }
+      }
+    },
+    "exit-covered-1": {
+      "id": "ExitCovered1",
+      "slug": "exit-covered-1",
+      "file": "exit-covered-1.glb",
+      "city": "guangzhou",
+      "bays": 1,
+      "covered": true,
+      "thresholdOrigin": [
+        0,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 27776,
+          "meshes": 12,
+          "triangles": 3076,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.632,
+              0
+            ],
+            "max": [
+              1.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              3.1,
+              9.08887,
+              4.65
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 26916,
+          "meshes": 12,
+          "triangles": 1828,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.63,
+              0
+            ],
+            "max": [
+              1.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              3.1,
+              9.08687,
+              4.65
+            ]
+          }
+        },
+        "low": {
+          "bytes": 19212,
+          "meshes": 11,
+          "triangles": 880,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.63,
+              0
+            ],
+            "max": [
+              1.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              3.1,
+              9.08687,
+              4.65
+            ]
+          }
+        }
+      }
+    },
+    "exit-covered-3": {
+      "id": "ExitCovered3",
+      "slug": "exit-covered-3",
+      "file": "exit-covered-3.glb",
+      "city": "guangzhou",
+      "bays": 3,
+      "covered": true,
+      "thresholdOrigin": [
+        1,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 29396,
+          "meshes": 12,
+          "triangles": 3748,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.632,
+              0
+            ],
+            "max": [
+              3.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              5.1,
+              9.08887,
+              4.65
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 27448,
+          "meshes": 12,
+          "triangles": 1940,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.63,
+              0
+            ],
+            "max": [
+              3.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              5.1,
+              9.08687,
+              4.65
+            ]
+          }
+        },
+        "low": {
+          "bytes": 18896,
+          "meshes": 11,
+          "triangles": 880,
+          "bounds": {
+            "min": [
+              -1.55,
+              -5.63,
+              0
+            ],
+            "max": [
+              3.55,
+              3.45687,
+              4.65
+            ],
+            "size": [
+              5.1,
+              9.08687,
+              4.65
+            ]
+          }
+        }
+      }
+    },
+    "exit-uncovered-1": {
+      "id": "ExitUncovered1",
+      "slug": "exit-uncovered-1",
+      "file": "exit-uncovered-1.glb",
+      "city": "guangzhou",
+      "bays": 1,
+      "covered": false,
+      "thresholdOrigin": [
+        0,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 21308,
+          "meshes": 9,
+          "triangles": 2570,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              1.5,
+              2.755,
+              1.55
+            ],
+            "size": [
+              3,
+              8.365,
+              1.55
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 20004,
+          "meshes": 9,
+          "triangles": 1210,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              1.5,
+              2.755,
+              1.55
+            ],
+            "size": [
+              3,
+              8.365,
+              1.55
+            ]
+          }
+        },
+        "low": {
+          "bytes": 13948,
+          "meshes": 9,
+          "triangles": 446,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              1.5,
+              2.755,
+              1.55
+            ],
+            "size": [
+              3,
+              8.365,
+              1.55
+            ]
+          }
+        }
+      }
+    },
+    "exit-uncovered-2": {
+      "id": "ExitUncovered2",
+      "slug": "exit-uncovered-2",
+      "file": "exit-uncovered-2.glb",
+      "city": "guangzhou",
+      "bays": 2,
+      "covered": false,
+      "thresholdOrigin": [
+        0.5,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 21792,
+          "meshes": 9,
+          "triangles": 2726,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              2.5,
+              2.755,
+              1.55
+            ],
+            "size": [
+              4,
+              8.365,
+              1.55
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 20392,
+          "meshes": 9,
+          "triangles": 1272,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              2.5,
+              2.755,
+              1.55
+            ],
+            "size": [
+              4,
+              8.365,
+              1.55
+            ]
+          }
+        },
+        "low": {
+          "bytes": 13724,
+          "meshes": 9,
+          "triangles": 446,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              2.5,
+              2.755,
+              1.55
+            ],
+            "size": [
+              4,
+              8.365,
+              1.55
+            ]
+          }
+        }
+      }
+    },
+    "exit-uncovered-3": {
+      "id": "ExitUncovered3",
+      "slug": "exit-uncovered-3",
+      "file": "exit-uncovered-3.glb",
+      "city": "guangzhou",
+      "bays": 3,
+      "covered": false,
+      "thresholdOrigin": [
+        1,
+        2.5,
+        0
+      ],
+      "tiers": {
+        "high": {
+          "bytes": 22104,
+          "meshes": 9,
+          "triangles": 2882,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              3.5,
+              2.755,
+              1.55
+            ],
+            "size": [
+              5,
+              8.365,
+              1.55
+            ]
+          }
+        },
+        "balanced": {
+          "bytes": 20412,
+          "meshes": 9,
+          "triangles": 1334,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              3.5,
+              2.755,
+              1.55
+            ],
+            "size": [
+              5,
+              8.365,
+              1.55
+            ]
+          }
+        },
+        "low": {
+          "bytes": 13592,
+          "meshes": 9,
+          "triangles": 446,
+          "bounds": {
+            "min": [
+              -1.5,
+              -5.61,
+              0
+            ],
+            "max": [
+              3.5,
+              2.755,
+              1.55
+            ],
+            "size": [
+              5,
+              8.365,
+              1.55
+            ]
+          }
+        }
+      }
+    }
+  },
+  "totalsBytes": {
+    "high": 1288840,
+    "balanced": 1169192,
+    "low": 862260
+  }
+}

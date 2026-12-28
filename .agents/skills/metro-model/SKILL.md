@@ -66,7 +66,11 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   with `flipY = false` on both `map` and `emissiveMap` using city default routes and official city line maps,
   and dynamic per-city line livery swatches from `cityLineColourPresets`), live `lineLivery` & Type B `bCabAccent` recoloring,
   compact left-sidebar **Door controls** (`#door-block`: `OpenPlus`/`OpenMinus` plug-and-slide door scrubbing,
-  default-off **Door sound** `#chk-door-sound`, disabled while `Station run` is active or paused), bottom
+  default-off **Door sound** `#chk-door-sound`, **Platform Screen Door (PSD)** `None`/`Full`/`Half` toggle via
+  `model/src/trains/psd.js` — sharing live `buildPsd` + `batchStaticModule` + `batchPlatformDoors`, synchronized with
+  train doors and `Station run` flashing warning lights across both full-height and half-height screens, seated `6 mm`
+  flush on top of the `0.620 m` studio coping strictly behind the coping front edge, verified by `model/test/train-psd.test.mjs`,
+  disabled while `Station run` is active or paused), bottom
   **Station run** (`进出站演示`) timeline bar (`#run-playback-bar`: play/pause/resume, reset, `46.8 s` scrubber,
   live `km/h` speed readout, and 8 clickable proportional phase segments with constant-floor `station-base-noise`
   bed crossfade, 3-stage `200 m` / `82.5 km/h` fast-entry + `-1.96 m/s²` mid-phase `trainApproachRemaining` braking

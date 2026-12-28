@@ -1540,6 +1540,7 @@ namespace Metro.App {
             float cx = x0 + len * .5f;
             float wall = layout.WallOffset;
             const float z0 = 1f;
+            bool mechanics = layout.Openings.Count > 0;
 
             // Sill, foundation, yellow safety line, fascia and the fascia's line-colour band. Each is its own
             // named part so its bounds can be compared with `PsdModel.ts` (RCA 15 §5).
@@ -1554,8 +1555,16 @@ namespace Metro.App {
                 float headerBottom = layout.GlassHeight;
                 int lineColourSlot = PsdBottomTrimSlot(request.CityStyle, request.LineColour, paint);
                 cavity.Part("psd-info-housing", OpeningPartRole.Fascia);
-                cavity.Box(OpeningColour.White, Local(cx, wall, z0 + headerBottom + PsdHeaderHeight * .5f),
-                    LocalSize(len, .24f, PsdHeaderHeight));
+                float bottom = z0 + headerBottom;
+                if (mechanics) {
+                    // The removable black service panels close the beam from the track side.
+                    cavity.Box(OpeningColour.White, Local(cx, wall - toward * .07f, bottom + .30f), LocalSize(len, .10f, PsdHeaderHeight));
+                    cavity.Box(OpeningColour.Black, Local(cx, wall + toward * .05f, bottom + .58f), LocalSize(len, .14f, .04f));
+                    foreach (float end in new[] { x0 + .01f, x0 + len - .01f })
+                        cavity.Box(OpeningColour.Black, Local(end, wall + toward * .05f, bottom + .28f), LocalSize(.02f, .14f, .56f));
+                } else {
+                    cavity.Box(OpeningColour.White, Local(cx, wall, bottom + PsdHeaderHeight * .5f), LocalSize(len, .24f, PsdHeaderHeight));
+                }
                 cavity.Part("psd-fascia-cap", OpeningPartRole.Fascia);
                 cavity.Box(OpeningColour.Black, Local(cx, wall, z0 + PsdFullHeight - .025f), LocalSize(len, .28f, .05f));
                 cavity.Part("psd-line-colour-band", OpeningPartRole.Fascia);
@@ -1650,7 +1659,29 @@ namespace Metro.App {
                     cavity.Oval(OpeningColour.Indicator, Local(opening.Centre, wall - toward * .155f, lampZ),
                         LocalSize(.15f, .05f, .064f));
                 }
+            } else if (half && layout.Openings.Count > 0) {
+                // Separate half-height warning light model: slim chamfered dark mounting collar
+                // carrying a chamfered rectangular plastic diffuser housing on both jamb sides.
+                float capTop = z0 + PsdHalfHeight;
+                cavity.Part("psd-station-light-bezel", OpeningPartRole.Fascia);
+                foreach (var opening in layout.Openings) {
+                    foreach (float s in new[] { -1f, 1f }) {
+                        float lampX = opening.Centre + s * (opening.Width * .5f + .045f);
+                        cavity.ChamferedBox(OpeningColour.DarkSteel, Local(lampX, wall, capTop + .004f),
+                            LocalSize(.088f, .094f, .008f));
+                    }
+                }
+                cavity.Part("psd-station-light", OpeningPartRole.Fascia);
+                foreach (var opening in layout.Openings) {
+                    foreach (float s in new[] { -1f, 1f }) {
+                        float lampX = opening.Centre + s * (opening.Width * .5f + .045f);
+                        cavity.ChamferedBox(OpeningColour.Indicator, Local(lampX, wall, capTop + .024f),
+                            LocalSize(.084f, .088f, .032f));
+                    }
+                }
             }
+
+            if (mechanics) PsdMechanics.Fixed(cavity, layout, half, toward);
 
             // The moving leaves: tinted glass plus its frame, meeting frame, rails, and printed safety vinyl.
             // Each opening owns two leaves, and the pair parts by exactly one door width.
@@ -1715,6 +1746,10 @@ namespace Metro.App {
                         parts.Part("half-door-cap", OpeningPartRole.Frame);
                         parts.Box(OpeningColour.Black, Local(0f, toward * (leafClearance + .03f), z0 + PsdHalfHeight - .025f - layout.LeafMid),
                             LocalSize(opening.LeafWidth, .06f, .05f));
+                    }
+                    if (!ModelDetailTiers.IsLow()) {
+                        parts.Part("psd-leaf-mechanics", OpeningPartRole.Frame);
+                        PsdMechanics.Leaf(parts, layout, opening, half, toward, sign);
                     }
                     // The decals sit on the platform face of the recessed moving glass (clear of fixed posts) and slide with the leaf.
                     float decalBandOffset = leafClearance + frameDepth * .5f - .007f;
@@ -3307,7 +3342,8 @@ namespace Metro.App {
         public const int Indicator = 9;
         public const int PsdGlass = 10;
         public const int PsdSteel = 11;
-        public const int Count = 12;
+        public const int DarkSteel = 12;
+        public const int Count = 13;
 
         public static readonly Color[] Values = {
             new Color(.92f, .92f, .9f),                      // white fascia
@@ -3322,6 +3358,7 @@ namespace Metro.App {
             new Color(1f, 0xd2 / 255f, 0x1c / 255f),         // full-height PSD oval indicator (#ffd21c)
             new Color(.66f, .72f, .73f, .30f),              // fixed architectural glazing
             new Color(.64f, .63f, .60f),                    // satin stainless PSD jambs
+            new Color(.235f, .263f, .298f),                 // graphite drive housings
         };
 
         /// <summary>The stable name of one palette slot, for a part's material note or a test.</summary>
@@ -3340,6 +3377,7 @@ namespace Metro.App {
                 case Indicator: return "psd-indicator";
                 case PsdGlass: return "glass";
                 case PsdSteel: return "brushed-steel";
+                case DarkSteel: return "dark-steel";
                 default: return "slot-" + colour.ToString(CultureInfo.InvariantCulture);
             }
         }
@@ -3650,6 +3688,8 @@ namespace Metro.App {
 
         static Mesh unitCube;
         static Mesh unitSphere;
+        static Mesh unitDisc;
+        static Mesh unitDiscLow;
 
         public OpeningBuilder(Transform parent, OpeningPalette palette) {
             root = parent;
@@ -3765,6 +3805,96 @@ namespace Metro.App {
             }
         }
 
+        static Mesh unitChamferedBox;
+        static Mesh unitChamferedBottomBox;
+        static Mesh unitBeveledBox;
+
+        static Mesh UnitChamferedBox => unitChamferedBox ? unitChamferedBox : (unitChamferedBox = BuildUnitChamferedBox(1, "opening unit chamfered box"));
+        static Mesh UnitChamferedBottomBox => unitChamferedBottomBox ? unitChamferedBottomBox : (unitChamferedBottomBox = BuildUnitChamferedBox(-1, "opening unit chamfered bottom box"));
+        static Mesh UnitBeveledBox => unitBeveledBox ? unitBeveledBox : (unitBeveledBox = BuildUnitChamferedBox(0, "opening unit beveled box"));
+
+        // capMode: +1 = flat bottom / chamfered top, -1 = flat top / chamfered bottom, 0 = chamfered both.
+        static Mesh BuildUnitChamferedBox(int capMode, string meshName) {
+            const float cb = 0.11f;
+            const float tb = 0.16f;
+            static Vector2[] Ring(float inset) {
+                float rx = Mathf.Max(0.01f, 0.5f - inset);
+                float rz = Mathf.Max(0.01f, 0.5f - inset);
+                float c = Mathf.Min(Mathf.Max(0.01f, cb - inset * 0.45f), rx * 0.45f, rz * 0.45f);
+                float c1 = c * 0.38f;
+                return new[] {
+                    new Vector2(rx - c, -rz),
+                    new Vector2(rx - c1, -rz + c1),
+                    new Vector2(rx, -rz + c),
+                    new Vector2(rx, rz - c),
+                    new Vector2(rx - c1, rz - c1),
+                    new Vector2(rx - c, rz),
+                    new Vector2(-rx + c, rz),
+                    new Vector2(-rx + c1, rz - c1),
+                    new Vector2(-rx, rz - c),
+                    new Vector2(-rx, -rz + c),
+                    new Vector2(-rx + c1, -rz + c1),
+                    new Vector2(-rx + c, -rz),
+                };
+            }
+            var layers = capMode > 0
+                ? new[] { (-0.5f, 0f), (0.5f - tb, 0f), (0.5f - tb * 0.32f, tb * 0.42f), (0.5f, tb) }
+                : capMode < 0
+                    ? new[] { (-0.5f, tb), (-0.5f + tb * 0.32f, tb * 0.42f), (-0.5f + tb, 0f), (0.5f, 0f) }
+                    : new[] { (-0.5f, tb), (-0.5f + tb * 0.32f, tb * 0.42f), (-0.5f + tb, 0f), (0.5f - tb, 0f), (0.5f - tb * 0.32f, tb * 0.42f), (0.5f, tb) };
+            var rings = new Vector2[layers.Length][];
+            for (int i = 0; i < layers.Length; i++) rings[i] = Ring(layers[i].Item2);
+            int n = rings[0].Length;
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            void PushTri(Vector3 a, Vector3 b, Vector3 c) {
+                int s = verts.Count;
+                verts.Add(a); verts.Add(b); verts.Add(c);
+                uvs.Add(new Vector2(a.x + 0.5f, a.z + 0.5f));
+                uvs.Add(new Vector2(b.x + 0.5f, b.z + 0.5f));
+                uvs.Add(new Vector2(c.x + 0.5f, c.z + 0.5f));
+                tris.Add(s); tris.Add(s + 1); tris.Add(s + 2);
+            }
+            // Side walls & bevel bands (Unity left-handed CW viewed from outside)
+            for (int li = 0; li < layers.Length - 1; li++) {
+                float y0 = layers[li].Item1, y1 = layers[li + 1].Item1;
+                for (int i = 0; i < n; i++) {
+                    int j = (i + 1) % n;
+                    var p0 = new Vector3(rings[li][i].x, y0, rings[li][i].y);
+                    var p1 = new Vector3(rings[li][j].x, y0, rings[li][j].y);
+                    var p2 = new Vector3(rings[li + 1][j].x, y1, rings[li + 1][j].y);
+                    var p3 = new Vector3(rings[li + 1][i].x, y1, rings[li + 1][i].y);
+                    PushTri(p0, p2, p1);
+                    PushTri(p0, p3, p2);
+                }
+            }
+            // Top cap (+Y)
+            int last = layers.Length - 1;
+            float yTop = layers[last].Item1;
+            for (int i = 0; i < n; i++) {
+                int j = (i + 1) % n;
+                PushTri(new Vector3(0f, yTop, 0f),
+                    new Vector3(rings[last][j].x, yTop, rings[last][j].y),
+                    new Vector3(rings[last][i].x, yTop, rings[last][i].y));
+            }
+            // Bottom cap (-Y)
+            float yBot = layers[0].Item1;
+            for (int i = 0; i < n; i++) {
+                int j = (i + 1) % n;
+                PushTri(new Vector3(0f, yBot, 0f),
+                    new Vector3(rings[0][i].x, yBot, rings[0][i].y),
+                    new Vector3(rings[0][j].x, yBot, rings[0][j].y));
+            }
+            var mesh = new Mesh { name = meshName };
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         internal static Mesh SharedUnitCube => UnitCube;
 
         static IEnumerable<(Vector3 normal, Vector3 right, Vector3 up)> CubeFaces() {
@@ -3821,6 +3951,56 @@ namespace Metro.App {
             });
         }
 
+        // Across-facing hardware. Normalise the radius-one cylinder once so the
+        // instance scale is also the exact size used for part bounds and trim.
+        internal void Disc(int colour, Vector3 centre, Vector3 size) {
+            bool high = ModelDetailTiers.IsHigh();
+            ref Mesh disc = ref (high ? ref unitDisc : ref unitDiscLow);
+            if (!disc) {
+                disc = BoothModuleViews.BuildUnitCylinder(high ? 16 : 8, true, high ? "opening unit disc" : "opening unit disc low");
+                var vertices = disc.vertices;
+                for (int i = 0; i < vertices.Length; i++) {
+                    vertices[i].x *= .5f;
+                    vertices[i].y *= .5f;
+                }
+                disc.vertices = vertices;
+                disc.RecalculateBounds();
+            }
+            var batch = Current();
+            if (!batch.Boxes.TryGetValue(colour, out var parts)) batch.Boxes.Add(colour, parts = new List<CombineInstance>());
+            parts.Add(new CombineInstance { mesh = disc, transform = Matrix4x4.TRS(centre, Quaternion.identity, size) });
+        }
+
+        /// <summary>Accumulate one flat-bottom chamfered rectangular housing scaled to <paramref name="size"/>.</summary>
+        public void ChamferedBox(int colour, Vector3 centre, Vector3 size) {
+            var batch = Current();
+            if (!batch.Boxes.TryGetValue(colour, out var parts)) batch.Boxes.Add(colour, parts = new List<CombineInstance>());
+            parts.Add(new CombineInstance {
+                mesh = UnitChamferedBox,
+                transform = Matrix4x4.TRS(centre, Quaternion.identity, size),
+            });
+        }
+
+        /// <summary>Accumulate one flat-top chamfered rectangular housing scaled to <paramref name="size"/>.</summary>
+        public void ChamferedBottomBox(int colour, Vector3 centre, Vector3 size) {
+            var batch = Current();
+            if (!batch.Boxes.TryGetValue(colour, out var parts)) batch.Boxes.Add(colour, parts = new List<CombineInstance>());
+            parts.Add(new CombineInstance {
+                mesh = UnitChamferedBottomBox,
+                transform = Matrix4x4.TRS(centre, Quaternion.identity, size),
+            });
+        }
+
+        /// <summary>Accumulate one all-edge beveled rectangular hardware block scaled to <paramref name="size"/>.</summary>
+        public void BeveledBox(int colour, Vector3 centre, Vector3 size) {
+            var batch = Current();
+            if (!batch.Boxes.TryGetValue(colour, out var parts)) batch.Boxes.Add(colour, parts = new List<CombineInstance>());
+            parts.Add(new CombineInstance {
+                mesh = UnitBeveledBox,
+                transform = Matrix4x4.TRS(centre, Quaternion.identity, size),
+            });
+        }
+
         /// <summary>Accumulate one ellipsoid (unit sphere scaled to <paramref name="size"/>) into its part's batch.</summary>
         public void Oval(int colour, Vector3 centre, Vector3 size) {
             var batch = Current();
@@ -3839,6 +4019,15 @@ namespace Metro.App {
         public void Part(string name, OpeningPartRole role = OpeningPartRole.Other) {
             current = new Batch { Name = name ?? "", Role = role };
             order.Add(current);
+        }
+
+        // Keep one named part per repeated fitting across the whole run.
+        Dictionary<string, Batch> repeated;
+        internal void RepeatedPart(string name) {
+            repeated ??= new Dictionary<string, Batch>();
+            if (repeated.TryGetValue(name, out current)) return;
+            Part(name, OpeningPartRole.Frame);
+            repeated.Add(name, current);
         }
 
         Batch Current() {
@@ -3982,6 +4171,7 @@ namespace Metro.App {
             }
 
             order.Clear();
+            repeated?.Clear();
             current = null;
             // The combined meshes belong to the palette and are freed with it. `AssemblyOwner`
             // from the lead's kit is deliberately not used: its `OnDestroy` calls `Object.Destroy`,

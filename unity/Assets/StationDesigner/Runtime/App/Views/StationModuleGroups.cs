@@ -4137,6 +4137,17 @@ namespace Metro.App.Views {
                 root.transform.GetChild(0).SetParent(geometry, false);
             geometry.localPosition = new Vector3(shift, 0, lengthShift);
             geometry.localScale = new Vector3(scale, 1, lengthScale);
+            if (lengthScale == 1f) return;
+            // The exported threshold is anchored at the street edge. Keep its
+            // three 300 mm treads aligned to the run-time concrete strips. The
+            // nested glTF node still uses the source model's Y-along-run axis.
+            foreach (var part in geometry.GetComponentsInChildren<Transform>(true)) {
+                if (part.name != "exit-threshold") continue;
+                var size = part.localScale;
+                size.y /= lengthScale;
+                part.localScale = size;
+                break;
+            }
         }
 
         StagedStreetItem StageExitItem(

@@ -45,7 +45,7 @@ public class StationOutdoorConnectionTests {
         Assert.IsNotNull(read, "Zoo fixture missing: " + ZooPath);
         zoo = read.Document;
         zooFacts = zoo.Modules.Select(module => module.Facts).ToArray();
-        Assert.AreEqual(4295, zooFacts.Length, "the Zoo fixture's module count changed");
+        Assert.AreEqual(4751, zooFacts.Length, "the Zoo fixture's module count changed");
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -334,14 +334,14 @@ public class StationOutdoorConnectionTests {
             Assert.AreEqual(.5, openings.Runs[0].Half, 1e-9, id + " run half-width (a 1.2 m escalator body)");
             Assert.AreEqual(.5, openings.LandingBack, 1e-9, id + " exitLandingBack");
             Assert.AreEqual(2.5, openings.YHi, 1e-9, id + " the cell-aligned street edge");
-            Assert.AreEqual(2.2, openings.UpperEdge, 1e-9, id + " the upper floor stops one riser short");
-            // 3 pads (upper floor, riser, mouth row) plus the two side strips between the runs.
-            Assert.AreEqual(5, openings.Pads.Count, id + " floor strip count");
-            // The two runs are flush, so the wellway is two whole blocks wide and five long.
+            Assert.AreEqual(1.9, openings.UpperEdge, 1e-9, id + " the upper floor stops two treads short");
+            // 4 pads (upper floor, two treads, mouth row) plus the two side strips between the runs.
+            Assert.AreEqual(6, openings.Pads.Count, id + " floor strip count");
+            // The two runs are flush, so the wellway is two whole blocks wide and six long before the run landings.
             var cells = openings.WellwayCells().Select(key => key.X + "," + key.Y).OrderBy(text => text, StringComparer.Ordinal).ToArray();
             int startX = record.Facts.X - 4;
             var expected = new List<string>();
-            for (int x = startX; x < startX + 5; x++) { expected.Add(x + ",15"); expected.Add(x + ",16"); }
+            for (int x = startX; x < startX + 6; x++) { expected.Add(x + ",15"); expected.Add(x + ",16"); }
             expected.Sort(StringComparer.Ordinal);
             CollectionAssert.AreEqual(expected, cells, id + " wellway cells");
         }
@@ -420,7 +420,7 @@ public class StationOutdoorConnectionTests {
                 .Where(note => note.StartsWith("exit-floor-composed:", StringComparison.Ordinal)).ToList();
             Assert.AreEqual(2, composedNotes.Count, "one note per head-house: " + string.Join("; ", street.ExitNotes));
             foreach (var note in composedNotes) {
-                StringAssert.Contains("exit-floor-composed:5strips:2runs", note);
+                StringAssert.Contains("exit-floor-composed:6strips:2runs", note);
                 StringAssert.Contains("retired", note);
             }
             foreach (var built in street.Current.Modules.Where(module => module.Type == "exit")) {
@@ -432,16 +432,16 @@ public class StationOutdoorConnectionTests {
                 var bounds = filter.sharedMesh.bounds;
                 Assert.AreEqual(0f, bounds.min.y, .001f, built.ModuleId + " pad sits on the walk");
                 Assert.AreEqual((float)StationExitOpenings.BaseHeight, bounds.max.y, .001f,
-                    built.ModuleId + " pad is the source's 0.25 m plinth");
+                    built.ModuleId + " pad is the source's 0.45 m plinth");
                 Assert.AreEqual((float)openings.Width, bounds.size.x, .01f, built.ModuleId + " pad width");
                 Assert.AreEqual((float)(openings.YHi - StationExitOpenings.BackY), bounds.size.z, .01f,
                     built.ModuleId + " pad runs from the back wall to the cell-aligned street edge");
-                // The strips and the wellway are an exact partition of the plan: 22 m² of pad plus
-                // the 2 × 5 m wellway is the 4 × 8 m plate, so no concrete covers a run column.
+                // The strips and the wellway are an exact partition of the plan: 20 m² of pad plus
+                // the 2 × 6 m wellway is the 4 × 8 m plate, so no concrete covers a run column.
                 double padArea = 0;
                 foreach (var pad in openings.Pads) padArea += pad.Width * pad.Length;
                 double wellwayArea = openings.WellwayCells().Count * 1.0;
-                Assert.AreEqual(22.0, padArea, .01, built.ModuleId + " pad area");
+                Assert.AreEqual(20.0, padArea, .01, built.ModuleId + " pad area");
                 Assert.AreEqual(openings.Width * (openings.YHi - StationExitOpenings.BackY),
                     padArea + wellwayArea, .01, built.ModuleId + " pad + wellway must tile the plate");
                 // 18 §6: the prefab's baked plinth is taken **out of the drawn hierarchy**, not

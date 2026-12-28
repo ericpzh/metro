@@ -76,8 +76,8 @@ const { createModelMaterials } = await import('../../game/src/render/models/Piec
 const { createModule } = await import('../../game/src/build/model/Equipment.ts')
 const { buildModule } = await import('../../game/src/render/models.ts')
 const { DEFAULT_CITY_STYLE } = await import('../../game/src/sim/cityStyles.ts')
-const { EXIT_BACK, EXIT_BACK_Y, EXIT_H, EXIT_L, EXIT_REACH, exitWidth } = await import('../../game/src/sim/exits.ts')
-const { EXIT_BASE_HEIGHT } = await import('../../game/src/sim/exitLanding.ts')
+const { EXIT_BACK_Y, EXIT_H, EXIT_L, EXIT_REACH, exitWidth } = await import('../../game/src/sim/exits.ts')
+const { EXIT_BASE_HEIGHT, EXIT_EAVE } = await import('../../game/src/render/models/pieces/ExitLanding.ts')
 
 /** The eleven family models, in review-row order. */
 const MODELS = [
@@ -110,13 +110,13 @@ const mats = createModelMaterials()
 // every `placeLocal` takes its standalone offset and the default Guangzhou city
 // style drives the red canopy frame, blue waved roof and printed header.
 const data = { cells: [], modules: [], lines: [], name: 'Station', nameEn: 'Station' }
-// The head-house floor is a 0.25 m concrete plinth. The empty document has no
+// The head-house floor is a 0.45 m concrete plinth. The empty document has no
 // authored cell finish to inherit, so one solid concrete-coloured material
 // stands in for `floor.concrete` (the stair recipe does the same with
 // `stairFinish`); it is builder-owned and named by its authored colour.
 const exitConcrete = new THREE.MeshStandardMaterial({ name: 'exitConcrete', color: 0xb5b0a6, roughness: 0.88, metalness: 0.03 })
 const ctx = {
-  mats, data, ads: {}, trackCells: new Set(),
+  mats, data, ads: {}, trackCells: new Set(), canonicalExitLength: true,
   finish: (name) => (name === 'floor.concrete' ? exitConcrete : mats.darkSteel),
 }
 const paletteNames = new Map(Object.entries(mats).map(([name, material]) => [material, name]))
@@ -272,7 +272,7 @@ for (const spec of MODELS) {
     enclosedLengthMetres: spec.style === 'head-house' ? EXIT_L : 0,
     canopyHeightMetres: spec.style === 'head-house' && spec.covered ? EXIT_H : 0,
     canopyReachMetres: spec.style === 'head-house' && spec.covered ? EXIT_REACH : 0,
-    streetOverhangMetres: spec.style === 'head-house' && spec.covered ? EXIT_BACK : 0,
+    streetOverhangMetres: spec.style === 'head-house' && spec.covered ? EXIT_EAVE : 0,
     backWallMetres: spec.style === 'head-house' && spec.covered ? EXIT_BACK_Y : 0,
     baseHeightMetres: spec.style === 'head-house' ? EXIT_BASE_HEIGHT : 0,
   }
@@ -357,7 +357,7 @@ if (IS_HIGH) {
   assert.equal(assets.find(asset => asset.paletteId === 'exit-virtual').textures, 7, 'the 虚拟 marker must carry its seven canvas plates')
   // Covered head-houses include the roof overhang. Open head-houses end at the railings.
   for (const asset of assets.filter(entry => entry.style === 'head-house')) {
-    const [minDepth, maxDepth] = asset.parameters.covered ? [7.5, 8.5] : [7.3, 7.6]
+    const [minDepth, maxDepth] = asset.parameters.covered ? [8.9, 9.2] : [8.2, 8.5]
     assert.ok(asset.size[1] > minDepth && asset.size[1] < maxDepth, `${asset.paletteId}: unexpected run depth ${asset.size[1]}`)
   }
   for (const asset of assets.filter(entry => entry.style === 'doorway')) {
@@ -366,7 +366,7 @@ if (IS_HIGH) {
   }
 } else {
   for (const asset of assets.filter(entry => entry.style === 'head-house')) {
-    assert.ok(asset.size[1] > 6.5 && asset.size[1] < 9.0, `${asset.paletteId}: unexpected run depth ${asset.size[1]}`)
+    assert.ok(asset.size[1] > 6.5 && asset.size[1] < 9.2, `${asset.paletteId}: unexpected run depth ${asset.size[1]}`)
   }
   for (const asset of assets.filter(entry => entry.style === 'doorway')) {
     assert.ok(asset.size[1] > 0 && asset.size[2] > 0, `${asset.paletteId}: unexpected doorway header ${asset.size.join(' x ')}`)
@@ -377,6 +377,7 @@ const summary = {
   schemaVersion: 1,
   family: 'exit',
   sourcePaths: [
+    'game/src/render/models/pieces/ExitPortal.ts',
     'game/src/render/models/pieces/ExitModel.ts',
     'game/src/render/models/pieces/DoorwayExitModel.ts',
     'game/src/render/models/pieces/ExitLanding.ts',
@@ -400,7 +401,7 @@ const summary = {
     enclosedLengthMetres: EXIT_L,
     canopyHeightMetres: EXIT_H,
     canopyReachMetres: EXIT_REACH,
-    streetOverhangMetres: EXIT_BACK,
+    streetOverhangMetres: EXIT_EAVE,
     backWallMetres: EXIT_BACK_Y,
     baseHeightMetres: EXIT_BASE_HEIGHT,
     virtualMarker: 'exit-virtual is a visual marker and placement preview, not a full exit: a 1 x 1 导向柱 pillar drawn by GuidepostModel through the exit palette id. It has no head-house plan, floor pad, run opening or street doorway; it records marker=true and its seven canvas plates.',

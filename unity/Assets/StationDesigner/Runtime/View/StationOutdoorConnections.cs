@@ -1335,7 +1335,7 @@ namespace Metro.View {
     /// </summary>
     public sealed class StationExitOpenings {
         /// <summary>`EXIT_BASE_HEIGHT` (`sim/exitLanding.ts`): the head-house plinth, metres.</summary>
-        public const double BaseHeight = .25;
+        public const double BaseHeight = .45;
         /// <summary>`EXIT_BACK` (`sim/exits.ts`): canopy overhang past the street doorway, metres.</summary>
         public const double Back = 2.3;
         /// <summary>`EXIT_BACK_Y`: the back wall, local y (lands on the cell boundary at `y = −5`).</summary>
@@ -1402,7 +1402,7 @@ namespace Metro.View {
         public double OpeningLo { get; private set; }
         /// <summary>Local x of the open wellway's high edge.</summary>
         public double OpeningHi { get; private set; }
-        /// <summary>The upper floor's street-side edge, one riser short of `YHi`.</summary>
+        /// <summary>The upper floor's street-side edge, two treads short of `YHi`.</summary>
         public double UpperEdge { get; }
 
         /// <summary>True when the exit is a street head-house (not a 地面 panel, not a 虚拟 pillar).</summary>
@@ -1450,7 +1450,7 @@ namespace Metro.View {
             double openingFront = yHi - 1;           // one metre of plate at the street
             double mouthEdge = length.MouthEdge;     // the removed street block at the mouth
             double stepDepth = .3;
-            double upperEdge = yHi - stepDepth;
+            double upperEdge = yHi - 2 * stepDepth;
 
             double wellwayLo = double.PositiveInfinity, wellwayHi = double.NegativeInfinity;
             foreach (var run in runs) {
@@ -1464,7 +1464,8 @@ namespace Metro.View {
                 double padLo = spanCentre - spanHalf;
                 double padHi = spanCentre + spanHalf;
                 pads.Add(new StationExitPad(spanCentre, (openingFront + upperEdge) / 2, width, upperEdge - openingFront, BaseHeight));
-                pads.Add(new StationExitPad(spanCentre, yHi - stepDepth / 2, width, stepDepth, BaseHeight / 2));
+                for (int i = 0; i < 2; i++)
+                    pads.Add(new StationExitPad(spanCentre, yHi - (i + .5) * stepDepth, width, stepDepth, BaseHeight * (i + 1) / 3));
                 pads.Add(new StationExitPad(spanCentre, (mouthEdge + corridorBackY) / 2, width, corridorBackY - mouthEdge, BaseHeight));
                 double stripLength = openingFront - corridorBackY;
                 double stripY = (openingFront + corridorBackY) / 2;

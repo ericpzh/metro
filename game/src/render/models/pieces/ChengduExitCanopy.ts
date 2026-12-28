@@ -1,3 +1,5 @@
+import { roofSeams } from './ExitPortal.ts'
+import { EXIT_EAVE, EXIT_KNEE } from './ExitLanding.ts'
 import * as THREE from 'three'
 import { createCommonStainless } from '../../commonMaterials.ts'
 import { slab, ownedMaterial, type ModuleContext } from '../PieceBuilder.ts'
@@ -7,11 +9,12 @@ import { EXIT_H, EXIT_REACH, EXIT_BACK, EXIT_BACK_Y } from '../../../sim/exits.t
 /** Green rolled edges follow the silver roof's descending rear profile (P3). */
 export function chengduRoofHeight(y:number):number {
   const t=THREE.MathUtils.clamp((EXIT_BACK-y)/(EXIT_BACK+EXIT_REACH),0,1)
-  return EXIT_H-2.28*t*t
+  return EXIT_H-.92*t*t
 }
 
 /** One shared coarse profile keeps Low roof, trim, glazing and posts together. */
 function lowRoofHeight(y:number):number {
+  if (y >= EXIT_BACK) return EXIT_H
   const middle=(EXIT_BACK-EXIT_REACH)/2,a=y<middle?-EXIT_REACH:middle,b=y<middle?middle:EXIT_BACK
   return THREE.MathUtils.lerp(chengduRoofHeight(a),chengduRoofHeight(b),(y-a)/(b-a))
 }
@@ -42,7 +45,7 @@ function behindJamb(points:readonly SectionPoint[]):SectionPoint[] {
 function skin(x:number,width:number,y0:number,y1:number,offset:number,depth:number,steps:number,bottom?:number):THREE.BufferGeometry {
   const points:SectionPoint[]=[]
   const middle=(EXIT_BACK-EXIT_REACH)/2
-  const ys=steps===2?[y0,...(middle>y0&&middle<y1?[middle]:[]),y1]:Array.from({length:steps+1},(_,i)=>y0+(y1-y0)*i/steps)
+  const ys=steps===2?[y0,...(middle>y0&&middle<y1?[middle]:[]),...(y1>EXIT_BACK?[EXIT_BACK]:[]),y1]:Array.from({length:steps+1},(_,i)=>y0+(y1-y0)*i/steps)
   const height=steps===2?lowRoofHeight:chengduRoofHeight
   for(const y of ys)points.push([y,height(y)+offset])
   for(const y of [...ys].reverse())points.push([y,bottom??height(y)+offset-depth])
@@ -54,7 +57,7 @@ export function buildChengduCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
   const green=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#84b59a',metalness:.22,roughness:.54}))
   const dark=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#333b3c',roughness:.7}))
   const stone=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#989c98',roughness:.95}))
-  const y0=-EXIT_REACH,y1=EXIT_BACK,side=width/2-.15
+  const y0=-EXIT_REACH,y1=EXIT_EAVE,side=width/2-.15
   const steps=tierSegments(64,28,2)
   const low=isLowDetail()
   const roofHeightAt=low?lowRoofHeight:chengduRoofHeight
@@ -64,6 +67,7 @@ export function buildChengduCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
   }
   // Stop both silver skins inside the green edge's inner face, including end caps.
   const innerWidth=2*(side-.14)-.008
+  roofSeams(house, ctx, cx, innerWidth, y => chengduRoofHeight(y)+.14, y1, y0)
   addSkin('chengdu-silver-curved-roof',cx,innerWidth,y0,y1,.14,.15,silver)
   addSkin('chengdu-pale-soffit',cx,innerWidth-.10,y0+.04,y1-.04,-.025,.025,silver)
   for(const sign of [-1,1]) {
@@ -74,14 +78,14 @@ export function buildChengduCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
       const mesh=new THREE.Mesh(extrudedSection(x,w,[[EXIT_BACK_Y,lo],[jambBack(lo)-JOINT_GAP,lo],[jambBack(hi)-JOINT_GAP,hi],[EXIT_BACK_Y,hi]]),material)
       mesh.name=name;house.add(mesh)
     }
-    fittedBand('chengdu-stone-plinth',stone,.28,0,.50)
-    fittedBand('chengdu-green-sill',green,.24,.50,.59)
+    fittedBand('chengdu-stone-plinth',stone,.28,0,EXIT_KNEE)
+    fittedBand('chengdu-green-sill',green,.24,EXIT_KNEE,EXIT_KNEE+.09)
     const n=5,start=EXIT_BACK_Y,end=1.64,span=(end-start)/n
     for(let i=0;i<n;i++) {
       const a=start+i*span,b=a+span
-      addSkin('chengdu-side-glass',x,.035,a+.065,i===n-1?EXIT_BACK:b-.065,-.06,0,ctx.mats.glass,.61)
-      const h=roofHeightAt(a)-.06-.59
-      const mullion=slab(house,dark,x,a,.59+h/2,.095,.09,h);mullion.name='chengdu-glazing-mullion'
+      addSkin('chengdu-side-glass',x,.035,a+.065,i===n-1?EXIT_BACK:b-.065,-.06,0,ctx.mats.glass,EXIT_KNEE+.11)
+      const h=roofHeightAt(a)-.06-EXIT_KNEE-.09
+      const mullion=slab(house,dark,x,a,EXIT_KNEE+.09+h/2,.095,.09,h);mullion.name='chengdu-glazing-mullion'
     }
     // Horizontal end cuts seat the inclined leg on the floor, with its true rear
     // face shared by the fitted stone, sill and final glazing panel.
@@ -89,10 +93,10 @@ export function buildChengduCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
     jamb.name='chengdu-slanted-front-jamb';house.add(jamb)
   }
   const rearPlinthW=2*(side-.14)
-  const rearPlinth=slab(house,stone,cx,EXIT_BACK_Y+.14,.25,rearPlinthW,.28,.50);rearPlinth.name='chengdu-rear-plinth'
+  const rearPlinth=slab(house,stone,cx,EXIT_BACK_Y+.14,EXIT_KNEE/2,rearPlinthW,.28,EXIT_KNEE);rearPlinth.name='chengdu-rear-plinth'
   const rearSillW=2*(side-.12)
-  const rearSill=slab(house,green,cx,EXIT_BACK_Y+.12,.545,rearSillW,.24,.09);rearSill.name='chengdu-rear-sill'
-  const rearTop=roofHeightAt(EXIT_BACK_Y)-.01,rearBottom=.59,rearH=rearTop-rearBottom
+  const rearSill=slab(house,green,cx,EXIT_BACK_Y+.12,EXIT_KNEE+.045,rearSillW,.24,.09);rearSill.name='chengdu-rear-sill'
+  const rearTop=roofHeightAt(EXIT_BACK_Y)-.01,rearBottom=EXIT_KNEE+.09,rearH=rearTop-rearBottom
   const rear=slab(house,ctx.mats.glass,cx,EXIT_BACK_Y,rearBottom+rearH/2,2*(side-.045),.035,rearH);rear.name='chengdu-rear-glass'
   if(!low) {
     const lampSegs=tierSegments(24,8,4)

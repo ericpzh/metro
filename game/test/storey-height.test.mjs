@@ -184,10 +184,11 @@ test('full PSD glazing fills below the top-mounted 0.6-metre information plate w
   const data={...emptyStation(),modules:[mod],lines:[{id:'1',colour:'#c8102e',stock:'B',cars:4,psd:'full'}]}
   const group=buildModule(mod,{data,mats,trackCells:new Set(),finish:()=>mats.steel,owned:[]})
   const named=name=>group.children.filter(c=>c.name===name)
-  for(const name of ['psd-door-glass','psd-fixed-glass']) {
-   assert.ok(named(name).length>0)
-   assert.ok(named(name).every(mesh=>Math.abs(mesh.geometry.parameters.height-2.35)<1e-8))
-  }
+  assert.ok(named('psd-fixed-glass').length>0)
+  assert.ok(named('psd-fixed-glass').every(mesh=>Math.abs(mesh.geometry.parameters.height-2.35)<1e-8))
+  assert.ok(named('psd-door-glass').length>0)
+  // Moving glass is inset strictly between the 6 cm top and bottom leaf rails (2.35 - 0.12 = 2.23).
+  assert.ok(named('psd-door-glass').every(mesh=>Math.abs(mesh.geometry.parameters.height-2.23)<1e-8))
   assert.ok(named('psd-station-header').every(mesh=>Math.abs(mesh.geometry.parameters.height-.6)<1e-8))
   assert.equal(named('psd-fixed-transom-glass').length,0)
   assert.equal(named('psd-header-padding').length,0)

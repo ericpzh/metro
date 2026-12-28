@@ -1,7 +1,9 @@
+import { roofSeams, dressKneeWall } from './ExitPortal.ts'
+import { EXIT_EAVE, EXIT_KNEE } from './ExitLanding.ts'
 import { drawModelText } from '../../modelLabels.ts'
 import * as THREE from 'three'
 import { CITY_STYLES, type ReferenceCityStyle } from '../../../sim/cityStyles.ts'
-import { EXIT_BACK, EXIT_BACK_Y, EXIT_H, EXIT_L } from '../../../sim/exits.ts'
+import { EXIT_BACK_Y, EXIT_H, EXIT_L } from '../../../sim/exits.ts'
 import { tForLanguage } from '../../../sim/i18n.ts'
 import type { LineDef, Module, StationData } from '../../../sim/types.ts'
 import { bindArtwork, bindArtworkTexture } from '../../artwork.ts'
@@ -12,22 +14,22 @@ import { canvasTexture, ownedMaterial, placeLocal, plate, type ModuleContext } f
 const hangzhouSteel = CITY_STYLES.hangzhou.entranceColour
 const styles = {
   tianjin: {
-    frame: '#40484b', roof: '#363b40', base: '#a99e89', column: .46, plinth: .38,
+    frame: '#40484b', roof: '#363b40', base: '#a99e89', column: .46, plinth: EXIT_KNEE,
     fall: .12, roofDepth: .20, glassRoof: false, reveal: '#706055', overhang: .24,
     pylon: '#192632', edge: '#26313b', pylonWidth: .45, pylonDepth: .45,
   },
   hangzhou: {
-    frame: hangzhouSteel, roof: hangzhouSteel, base: '#a49e94', column: .19, plinth: .33,
+    frame: hangzhouSteel, roof: hangzhouSteel, base: '#a49e94', column: .19, plinth: EXIT_KNEE,
     fall: 1.13, roofDepth: .14, glassRoof: true, reveal: '#576267', overhang: 0,
     pylon: '#8e908e', crown: '#b8b7b1', edge: '#555756', pylonWidth: .63, pylonDepth: .23,
   },
   xian: {
-    frame: '#333e47', roof: '#263441', base: '#999c98', column: .23, plinth: .53,
+    frame: '#333e47', roof: '#263441', base: '#999c98', column: .23, plinth: EXIT_KNEE,
     fall: .74, roofDepth: .32, glassRoof: false, reveal: '#a42c38', overhang: .38,
     pylon: '#244358', crown: '#b31c28', edge: '#264860', pylonWidth: .42, pylonDepth: .42,
   },
   zhengzhou: {
-    frame: '#777d7b', roof: '#b39a6c', base: '#999b95', column: .27, plinth: .29,
+    frame: '#777d7b', roof: '#b39a6c', base: '#999b95', column: .27, plinth: EXIT_KNEE,
     fall: .12, roofDepth: .25, glassRoof: false, reveal: '#77664b', overhang: .34,
     pylon: '#252322', edge: '#963627', pylonWidth: .30, pylonDepth: .30,
   },
@@ -419,11 +421,12 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
   const rise = style.fall / (front - rear)
   const angle = Math.atan(rise)
   const height = (y: number) => EXIT_H + rise * (y - front)
-  const roofFront = EXIT_BACK + style.overhang
+  const roofFront = EXIT_EAVE + style.overhang * .35
   const roofCentre = (rear + roofFront) / 2
   const roofLength = (roofFront - rear) / Math.cos(angle)
   const low = isLowDetail()
   const balanced = isBalancedDetail()
+  if (!style.glassRoof) roofSeams(g, ctx, cx, width, y => height(y) + style.roofDepth, roofFront)
   const roofSheet = tierSlab(g, style.glassRoof ? ctx.mats.glass : roof, cx, roofCentre,
     height(roofCentre) + style.roofDepth / 2, width, roofLength, style.roofDepth)
   roofSheet.rotation.x = angle
@@ -463,6 +466,7 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
     edge.rotation.x = angle
     const plinthStart = hangzhou ? stoneToe : rear + style.column / 2
     const plinthEnd = front - style.column / 2
+    dressKneeWall(g, ctx, x, (plinthStart + plinthEnd) / 2, plinthEnd - plinthStart, style.column, false)
     tierSlab(g, stone, x, (plinthStart + plinthEnd) / 2, style.plinth / 2, style.column, plinthEnd - plinthStart, style.plinth)
     if (hangzhou) {
       const wedge = new THREE.Shape()
@@ -525,7 +529,7 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
   if (city === 'tianjin') {
     const x = cx - side
     const roofSignY = front + .21
-    const roofSignZ = height(roofSignY) + .49
+    const roofSignZ = height(roofSignY) + .43
     tierSlab(g, roof, x, roofSignY, roofSignZ - .2, .16, .14, .29)
     tierSlab(g, roof, x, roofSignY, roofSignZ, .53, .20, .52).name = 'tianjin-roof-sign'
     const bladeWidth = .41

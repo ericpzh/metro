@@ -40,7 +40,7 @@ export const EXIT_WELLWAY_WIDTH = 6
 /** Length of the enclosed part: local y ∈ [−EXIT_L/2, +EXIT_L/2]. */
 export const EXIT_L = 4.0
 /** Canopy height above the walk, metres. */
-export const EXIT_H = 3.2
+export const EXIT_H = 3.85
 /** Doorway feet are 0.4 m deep; keep their near face on the anchor block's edge. */
 export const EXIT_DOORWAY_EDGE_IN = 0.4 / 2 - 0.5
 

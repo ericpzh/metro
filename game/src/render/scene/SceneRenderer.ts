@@ -51,6 +51,11 @@ import {
   preloadBlenderTrainsForStocks,
   releaseOtherBlenderTrainTiers,
 } from '../blenderTrains.ts'
+import {
+  preloadBlenderExitsForCity,
+  releaseOtherBlenderExitTiers,
+  subscribeBlenderExits,
+} from '../blenderExits.ts'
 import { LiftSystem } from './systems/LiftSystem.ts'
 import { CrowdSystem } from './systems/CrowdSystem.ts'
 import { GridSystem } from './systems/GridSystem.ts'
@@ -257,6 +262,8 @@ export class SceneRenderer {
   private artReady = false
   private readonly artworkReady: Promise<void>
   private readonly unsubPassengerAssets: () => void
+  private readonly unsubBlenderExits: () => void
+  private blenderExitRefreshQueued = false
   private pendingBuildViews: StationData | null = null
   private pendingPrewarm: { data: StationData; levels: number[]; index: number; selectionDone: boolean } | null = null
   private trainPrograms = new WeakMap<THREE.Object3D, boolean>()
@@ -431,6 +438,7 @@ export class SceneRenderer {
       preloadPassengerAssets(quality, city),
       ...(quality !== 'low' ? [preloadPassengerAssets('low', city)] : []),
       ...(lineStocks.size > 0 ? [preloadBlenderTrainsForStocks(quality, lineStocks, hasCatenary)] : []),
+      preloadBlenderExitsForCity(quality, city),
     ])
     await new Promise<void>((resolve) => {
       if (this.ctx.disposed) { resolve(); return }
@@ -464,6 +472,7 @@ export class SceneRenderer {
     this.modules.unloadModels()
     this.trains.unloadModels()
     releaseOtherBlenderTrainTiers(quality)
+    releaseOtherBlenderExitTiers(quality)
     this.roads.unloadModels()
     this.crowd.switchDetail(quality)
     // 2. Rebuild station modules, trains, crowd and road vehicles at the new tier.
@@ -548,6 +557,37 @@ export class SceneRenderer {
     this.trains.onTrainsUpgraded = () => this.requestRender()
     this.lifts = new LiftSystem(this.ctx)
     this.unsubPassengerAssets = subscribePassengerAssets(() => this.requestRender())
+    this.unsubBlenderExits = subscribeBlenderExits(() => {
+      if (this.ctx.disposed || this.blenderExitRefreshQueued) return
+      const data = this.ctx.stationData
+      if (!data || this.standalonePresentation || this.pendingModuleStages) return
+      if (!data.modules.some(m => m.type === 'exit' && m.cfg.style !== 'doorway' && m.cfg.style !== 'virtual')) return
+      this.blenderExitRefreshQueued = true
+      queueMicrotask(() => {
+        this.blenderExitRefreshQueued = false
+        if (this.ctx.disposed || this.ctx.stationData !== data || this.standalonePresentation || this.pendingModuleStages) return
+        const upgradeIds = new Set<string>()
+        for (const m of data.modules) {
+          if (m.type !== 'exit' || m.cfg.style === 'doorway' || m.cfg.style === 'virtual') continue
+          const root = this.modules.moduleRootsById.get(m.id)
+          if (root && !root.getObjectByName('blender-exit-shell')) upgradeIds.add(m.id)
+        }
+        if (upgradeIds.size === 0) return
+        const keep = new Set<string>()
+        for (const m of data.modules) {
+          if (!upgradeIds.has(m.id)) keep.add(m.id)
+        }
+        this.modules.buildModules(data, new Set(), true, keep)
+        this.ctx.levelKey = ''
+        this.level.applyLevel()
+        this.sectionSys.applyClip()
+        this.modules.refreshSelection()
+        this.modules.refreshCollisionHighlight()
+        this.modules.refreshHoverHighlight()
+        this.ghostSys.clearModulePreview()
+        this.requestRender()
+      })
+    })
     this.crowd = new CrowdSystem(this.ctx)
     this.modules = new ModuleSystem(this.ctx)
     this.ghostSys = new GhostSystem(this.ctx)
@@ -1952,6 +1992,7 @@ export class SceneRenderer {
     this.roads.dispose()
     this.trains.dispose()
     this.unsubPassengerAssets()
+    this.unsubBlenderExits()
     this.crowd.dispose()
     this.upscaler.dispose()
     this.renderer.dispose()

@@ -1,4 +1,4 @@
-import { buildNanjingCanopy } from './NanjingExitCanopy.ts'
+import { buildNanjingCanopy, drawNanjingPortalLabel } from './NanjingExitCanopy.ts'
 import { buildReferenceCityCanopy, drawReferenceCityHeader, referenceFascia } from './ReferenceCityWayfinding.ts'
 import { drawNanjingHeader } from './NanjingExitHeader.ts'
 import { buildChengduCanopy } from './ChengduExitCanopy.ts'
@@ -23,8 +23,11 @@ import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import { PieceBuilder, finishSlab, canvasTexture, drawMetroMark, slab, plate, ownedMaterial, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
-import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_H, EXIT_L, EXIT_LENGTH_PIVOT, EXIT_REACH, EXIT_W, attachedExitLift, exitLengthMetrics, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, exitRunOpenings, exitSpan, exitWellwaySpan, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
-import { EXIT_BASE_HEIGHT } from './ExitLanding.ts'
+import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_H, EXIT_LENGTH_PIVOT, EXIT_REACH, EXIT_W, attachedExitLift, exitLengthMetrics, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, exitRunOpenings, exitSpan, exitWellwaySpan, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
+import { buildFloodSteps, buildPortal, dressKneeWall, entranceStone, roofSeams } from './ExitPortal.ts'
+import { EXIT_BASE_HEIGHT, EXIT_KNEE, EXIT_EAVE } from './ExitLanding.ts'
+import { tryBuildBlenderExitShell } from '../../blenderExits.ts'
+import { currentModelDetail } from '../tierGeometry.ts'
 import { DoorwayExitModel } from './DoorwayExitModel.ts'
 import { GuidepostModel } from './StreetDecorModel.ts'
 import type { Module } from '../../../sim/types.ts'
@@ -203,24 +206,6 @@ function lowTubeGeometry(sx: number, sy: number, sz: number): THREE.BufferGeomet
   return low
 }
 
-function panelSlab(
-  parent: THREE.Object3D,
-  mat: THREE.Material,
-  x: number,
-  y: number,
-  z: number,
-  sx: number,
-  sy: number,
-  sz: number,
-  axis: 'x' | 'y' | 'z' = 'y',
-  sign?: -1 | 1,
-): THREE.Mesh {
-  const mesh = new THREE.Mesh(tierPanelGeometry(sx, sy, sz, axis, undefined, sign), mat)
-  mesh.position.set(x, y, z)
-  parent.add(mesh)
-  return mesh
-}
-
 function buildWavyRoof(
   g: THREE.Group,
   mat: THREE.Material,
@@ -251,7 +236,7 @@ function buildWavyRoof(
     const ya = y0 + i * step
     const za = heightAt(i / n)
     const zb = heightAt((i + 1) / n)
-    const seg = slab(g, mat, cx, ya + step / 2, (za + zb) / 2, w, Math.hypot(step, zb - za) + 0.03, 0.1)
+    const seg = slab(g, mat, cx, ya + step / 2, (za + zb) / 2, w, Math.hypot(step, zb - za) + 0.012, .21)
     seg.name = 'exit-canopy-segment'
     // Tilt the segment so its long (y) axis follows the slope between crests.
     seg.rotation.x = Math.atan2(zb - za, step)
@@ -390,11 +375,8 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   const { centre: xc, half: hw } = exitSpan(mod)
   const length = exitLengthMetrics(mod, ctx.canonicalExitLength ? EXIT_W : undefined)
   const W = hw * 2 // across the run group plus its side blocks
-  const L = EXIT_L // enclosed part: local y ∈ [−2, +2]
   const H = EXIT_H // canopy height above the walk
   const REACH = EXIT_REACH // how far the canopy reaches over the escalator run (−y)
-  const BACK = EXIT_BACK // canopy overhang past the street doorway (+y)
-  const hl = L / 2
   const covered = mod.cfg.covered !== false
   const entrance = cityStyleFor(ctx.data.cityStyle).entrance
   const lift = attachedExitLift(mod, modelNeighbours(ctx, 'lift'))
@@ -418,7 +400,8 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   g.userData.exitHeaderScale=exitHeaderScale(ctx.data.cityStyle)
   const beijing = cityStyleFor(ctx.data.cityStyle).entrance === 'beijing'
   if (covered) g.userData.exitCityStyle = ctx.data.cityStyle ?? 'guangzhou'
-  const side = hw - 0.06 // the glass line, just inside the frame
+  const side = hw - (covered ? .06 : .11)
+  const stone = entranceStone(ctx)
   const BACKY = EXIT_BACK_Y // back wall, just past where the runs go under the floor
   const runs = exitRunOpenings(modelNeighbours(ctx, 'stair', 'escalator', 'walkway'), mod)
 
@@ -457,11 +440,11 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     const mesh = finishSlab(g, concrete, x, y, height / 2, w, len, height)
     mesh.name = 'exit-concrete-base'
   }
-  // Two 125 mm risers fit inside the street-edge cell, like a stair block.
+  // Three equal flood risers share the street-edge cell with the landing.
   const stepDepth = 0.3
-  const upperEdge = yHi - stepDepth
+  const upperEdge = yHi - 2 * stepDepth
   pad(xc, (openingFront + upperEdge) / 2, W, upperEdge - openingFront)
-  pad(xc, yHi - stepDepth / 2, W, stepDepth, EXIT_BASE_HEIGHT / 2)
+  for (let i = 0; i < 2; i++) pad(xc, yHi - (i + .5) * stepDepth, W, stepDepth, EXIT_BASE_HEIGHT * (i + 1) / 3)
   // The mouth-most row, solid full width so the back rail sits on the pad.
   pad(xc, (mouthEdge + corridorBack) / 2, W, corridorBack - mouthEdge)
   // The descending corridor between them opens across the stretched plan.
@@ -507,6 +490,39 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
       g.add(mesh)
     }
   }
+
+  // Prefer the canonical Blender 5.3 exit shell (Draco GLB) in browsers when no
+  // side lift cutout is required; keeps runtime concrete wellway pads & live signage.
+  if (!bay && !ctx.canonicalExitLength) {
+    const blenderShell = tryBuildBlenderExitShell({
+      ctx,
+      cityStyle: ctx.data.cityStyle,
+      covered,
+      bays: mod.cfg.bays ?? Math.max(1, Math.round(W) - 2),
+      targetCentreX: xc,
+      targetWidth: W,
+      lengthScale: length.scale,
+      detail: currentModelDetail(),
+      bindHeaderTexture: (pw, ph) => bindExitHeaderMap(g, ctx, mod, pw, ph),
+      bindNanjingPortalLabel: () => {
+        if (typeof document === 'undefined') return null
+        const paint = (canvasCtx: CanvasRenderingContext2D, data: StationData) => {
+          const next = data.modules.find(m => m.id === mod.id)
+          const exit = (next?.type === 'exit' ? next.cfg.name : mod.cfg.name) || '1'
+          drawNanjingPortalLabel(canvasCtx, data.name, data.nameEn || '', exit)
+        }
+        const map = canvasTexture(384, 960, canvasCtx => paint(canvasCtx, ctx.data))
+        bindArtworkTexture(g, map, paint)
+        return map
+      },
+    })
+    if (blenderShell) {
+      g.add(blenderShell)
+      return g
+    }
+  }
+
+  buildFloodSteps(g, ctx, xc, W, yHi)
   const house = new THREE.Group()
   house.position.z = EXIT_BASE_HEIGHT
   if (length.scale !== 1) {
@@ -515,51 +531,44 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   }
   g.add(house)
 
-  // 无盖 railing: the 围栏 glass panel, not a bare steel rail — a steel top and
-  // bottom rail with a glass sheet between them and a post at each joint. Built
-  // along a fixed local x (railZ) or y (railX), so it reads as the same fence
-  // piece the player places by hand.
-  const lowPosts = new Set<string>()
-  const post = (x: number, y: number, keep: boolean): void => {
-    if (high) slab(house, mats.darkSteel, x, y, 0.02, 0.16, 0.16, 0.04)
-    if (low) {
-      const key = `${x.toFixed(5)},${y.toFixed(5)}`
-      if (!keep || lowPosts.has(key)) return
-      lowPosts.add(key)
-      const upright = new THREE.Mesh(lowTubeGeometry(0.08, 0.08, 1.0), mats.steel)
-      upright.position.set(x, y, 0.5)
-      house.add(upright)
-      return
+  // A low stone curb carries the glass infill around the open well.
+  const guard = (rear: boolean, fixed: number, start: number, end: number): void => {
+    const len = end - start
+    if (len <= .01) return
+    const mid = (start + end) / 2
+    const part = (name: string, mat: THREE.Material, at: number, z: number, span: number, depth: number, h: number) => {
+      const w = rear ? span : depth, d = rear ? depth : span
+      const geo = mat === mats.glass ? tierPanelGeometry(w, d, h, rear ? 'y' : 'x') : new THREE.BoxGeometry(w, d, h)
+      const mesh = new THREE.Mesh(geo, mat)
+      mesh.position.set(rear ? at : fixed, rear ? fixed : at, z)
+      mesh.name = name
+      house.add(mesh)
     }
-    slab(house, mats.steel, x, y, 0.5, 0.08, 0.08, 1.0)
+    part('exit-guard-curb', stone, mid, .12, len, .22, .24)
+    part('exit-guard-glass', mats.glass, mid, .65, len, .012, .80)
+    part('exit-guard-cap', mats.steel, mid, 1.07, len, .075, .06)
+    if (low) return
+    part('exit-guard-shoe', mats.darkSteel, mid, .27, len, .095, .06)
+    const count = Math.max(1, Math.ceil(len / 1.45))
+    for (let i = 0; i <= count; i++) {
+      const at = start + .035 + (len - .07) * i / count
+      part('exit-guard-post', mats.steel, at, .65, .055, .066, .8)
+      if (high) {
+        part('exit-guard-foot', mats.steel, at, .285, .12, .122, .09)
+        for (const z of [.39, .92]) part('exit-guard-clamp', mats.steel, at, z, .14, .04, .054)
+      }
+    }
   }
-  const railZ = (cx: number, y0: number, y1: number): void => {
-    const len = y1 - y0
-    const cy = (y0 + y1) / 2
-    panelSlab(house, mats.steel, cx, cy, 0.955, 0.07, len, 0.09, 'z')
-    if (!low) slab(house, mats.steel, cx, cy, 0.06, 0.07, len, 0.08)
-    panelSlab(house, mats.glass, cx, cy, 0.52, 0.03, len, 0.76, 'x', 1)
-    const n = Math.max(1, Math.round(len / 1.4))
-    for (let i = 0; i <= n; i++) post(cx, y0 + (len * i) / n, i === 0 || i === n)
-  }
-  const railX = (cy: number, x0: number, x1: number): void => {
-    const len = x1 - x0
-    const cx = (x0 + x1) / 2
-    panelSlab(house, mats.steel, cx, cy, 0.955, len, 0.07, 0.09, 'z')
-    if (!low) slab(house, mats.steel, cx, cy, 0.06, len, 0.07, 0.08)
-    panelSlab(house, mats.glass, cx, cy, 0.52, len, 0.03, 0.76, 'y', 1)
-    const n = Math.max(1, Math.round(len / 1.4))
-    for (let i = 0; i <= n; i++) post(x0 + (len * i) / n, cy, i === 0 || i === n)
-  }
+  const railZ = (x: number, a: number, b: number) => guard(false, x, a, b)
+  const railX = (y: number, a: number, b: number) => guard(true, y, a, b)
 
   // The canopy profile, shared by the roof, the glazing and the sign: it rises
   // toward the street doorway (+y), so the sign side stands tallest.
   const ry0 = -REACH
-  const ry1 = BACK
-  const waveAmp = 0.16
+  const ry1 = EXIT_EAVE
+  const waveAmp = .11
   const periods = 0.85
-  const heightAt = (t: number): number => (referenceCity || shenzhen || shanghai || beijing || chengdu || chongqing || wuhan || nanjing) ? H : H + 0.4 * (t - 0.5) - waveAmp * Math.sin(t * Math.PI * 2 * periods)
-  const topAt = (y: number): number => heightAt((y - ry0) / (ry1 - ry0))
+  const heightAt = (t: number): number => H - .21 + .21 * t - waveAmp * Math.sin(t * Math.PI * 2 * periods)
 
   if (covered && referenceCity) {
     buildReferenceCityCanopy(house, ctx, referenceCity, xc, W)
@@ -585,10 +594,10 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     // the glass hangs inside. Because it is all glass, the back is a glazed
     // wall too; the roof rises toward the street doorway (+y) so the sign side
     // stands tallest, and the side glass follows the wave with no gap.
-    const frameX = side + 0.03 // posts just outside the glass
-    const frameTop = H + 0.55 // top beam, just clear of the wave crest
+    const frameX = side + .03 // posts just outside the glass
+    const frameTop = H + .35 // top beam, just clear of the wave crest
     const frameSection = .22
-    const frameYs = [BACKY + 0.3, (BACKY + EXIT_GLASS_Y1) / 2, EXIT_GLASS_Y1 - 0.15]
+    const frameYs = [BACKY + .11, (BACKY + EXIT_GLASS_Y1) / 2, EXIT_GLASS_Y1 - .05]
     for (const fy of frameYs) {
       if (low && fy === frameYs[1]) continue
       for (const sx of [-1, 1]) {
@@ -611,25 +620,27 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     // Blue waved canopy, rising toward the street doorway (+y). `heightAt` is
     // the profile the roof, the glazing and the sign share, so the glass meets
     // the roof edge with no gap and the sign hangs off the roof itself.
-    // The canopy overhangs the frame, but never past the plan the exit claims
-    // (a 单向 is only three blocks, so its roof is trimmed to the floor edge).
+    // Keep the projecting eave inside the house width.
     const roofW = Math.min(frameX * 2 + 0.6, W)
     const roofSpans = tierSegments(22, 7, 2)
     buildWavyRoof(house, mats.blue, xc, ry0, ry1, roofW, roofSpans, heightAt)
 
-    const sillTop = .30
-    const sillDepth = .14
-    const sillInset = sillDepth / 2 - (frameX - side)
+    const sillTop = EXIT_KNEE
+    const sillDepth = .20
+    const sillX = side - .03
+    const sillInset = sillDepth / 2 + side - sillX
     const roofY = (fraction: number): number => THREE.MathUtils.lerp(ry0, ry1, fraction)
     const profiledHeight = (y: number, spans: number): number => {
       const t = THREE.MathUtils.clamp((y - ry0) / (ry1 - ry0), 0, 1) * spans
       const i = Math.min(spans - 1, Math.floor(t))
       return THREE.MathUtils.lerp(heightAt(i / spans), heightAt((i + 1) / spans), t - i)
     }
+    roofSeams(house, ctx, xc, W, y => profiledHeight(y, roofSpans) + .106, ry1, ry0)
     const sideGlass = (sign: number, start: number, end: number): void => {
       if (end <= start) return
       const mid = (start + end) / 2
-      const sill = panelSlab(house, mats.exitRed, xc + sign * frameX, mid, sillTop / 2, sillDepth, end - start, sillTop, 'x')
+      const sill = slab(house, stone, xc + sign * sillX, mid, sillTop / 2, sillDepth, end - start, sillTop)
+      dressKneeWall(house, ctx, xc + sign * sillX, mid, end - start, sillDepth, false)
       sill.name = 'exit-side-sill'
 
       // Shared vertices at each roof knot leave the sheet vertical and the sill edge level.
@@ -657,6 +668,15 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
       panel.position.set(xc + sign * side, mid, 0)
       panel.name = 'exit-side-glass'
       house.add(panel)
+      if (!low) {
+        const bays = Math.ceil((end - start) / 1.48)
+        for (let i = 1; i < bays; ++i) {
+          const y = start + (end - start) * i / bays
+          if (frameYs.some(f => Math.abs(f - y) < .15)) continue
+          const h = profiledHeight(y, roofSpans) - sillTop
+          slab(house, mats.darkSteel, xc + sign * side, y, sillTop + h / 2, .12, .06, h).name = 'exit-glazing-mullion'
+        }
+      }
     }
     for (const sx of [-1, 1]) {
       if (bayBuild && bayHeight && bayBuild.side === sx) {
@@ -670,7 +690,8 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
       const sillLo = lo === xc - side ? Math.min(hi, lo + sillInset) : lo
       const sillHi = hi === xc + side ? Math.max(sillLo, hi - sillInset) : hi
       if (sillHi > sillLo) {
-        const sill = panelSlab(house, mats.exitRed, (sillLo + sillHi) / 2, BACKY, sillTop / 2, sillHi - sillLo, sillDepth, sillTop, 'y')
+        const sill = slab(house, stone, (sillLo + sillHi) / 2, BACKY, sillTop / 2, sillHi - sillLo, .26, sillTop)
+        dressKneeWall(house, ctx, (sillLo + sillHi) / 2, BACKY, sillHi - sillLo, .26, true)
         sill.name = 'exit-rear-sill'
       }
       const top = profiledHeight(BACKY, roofSpans)
@@ -691,7 +712,7 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     if (high) {
       for (let i = 0; i < 3; i++) {
         const ly = 1.2 - i * 2.0
-        slab(house, mats.glow, xc, ly, topAt(ly) - 0.1, 0.16, 0.9, 0.04)
+        slab(house, mats.glow, xc, ly, profiledHeight(ly, roofSpans) - .117, 0.16, 0.9, 0.04)
       }
     }
 
@@ -711,28 +732,22 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     } else railX(BACKY, xc - side, xc + side)
   }
 
-  // The exit's own name (A口 / 北门) prints on the header board, so renaming it in
-  // the inspector updates the model.
-  //
-  // 有盖 hangs the board off the canopy at the street doorway: its top edge meets
-  // the roof underside, so the sign reads as part of the head-house rather than
-  // floating on a frame. 无盖 has no roof — and nothing to hang from — so the board
-  // is fixed over the *mouth* railing instead: it lies over that fence's glass and
-  // faces back up the runs, toward the wellway the crowd descends, so the railing
-  // carries it and it needs no posts of its own. Both read from the same side
-  // (+y, the head-house's own length), which is where a passenger stands.
-  const signBoard = 0.62
+  // Covered exits mount the live sign on the overhead portal fascia; uncovered
+  // exits omit the front portal frame and fix the sign board over the rear
+  // guardrail facing back across the wellway toward the street steps (+y).
   const fascia = covered && referenceCity ? referenceFascia(referenceCity, W) : undefined
-  const signY = fascia?.y ?? (covered ? nanjing ? 2.44 : chongqing ? 2.50 : chengdu ? hl + .22 : hl - .02 : BACKY)
-  const signZ = covered ? topAt(hl + 0.06) - signBoard / 2 - 0.02 : 0.52
-  // Hangzhou's backing matches the printed plate's charcoal in the same lighting.
+  const signY = covered ? (fascia?.y ?? (nanjing || chongqing ? 2.48 : chengdu ? 2.29 : 2.12)) : BACKY
+  const signZ = covered ? 3.41 : 0.65
   const beam = fascia?.beamColour ? ownedMaterial(ctx, new THREE.MeshBasicMaterial({ color: fascia.beamColour })) : mats.darkSteel
-  panelSlab(house, beam, xc, signY, signZ, fascia ? fascia.width + .04 : W - .06, 0.12, signBoard, 'y')
+  buildPortal(house, ctx, xc, W, covered, signY, beam, fascia ? fascia.width + .08 : W - .035)
+  if (!covered) {
+    slab(house, beam, xc, signY, signZ, W - .16, .12, .62).name = 'exit-sign-board'
+  }
   const plateWidth = fascia?.width ?? W - .3
   const plateHeight = fascia ? .58 : .5
   const map = bindExitHeaderMap(house, ctx, mod, plateWidth, plateHeight)
   const headerMaterial = ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map }))
-  const header = plate(house, headerMaterial, plateWidth, plateHeight, xc, signY + 0.08, signZ, Math.PI)
+  const header = plate(house, headerMaterial, plateWidth, plateHeight, xc, signY + (covered ? .006 : .066), signZ, Math.PI)
   header.name = 'exit-entrance-sign'
   if (chengdu) header.name = 'chengdu-entrance-sign'
   if (chongqing) header.name = 'chongqing-entrance-sign'

@@ -1,3 +1,5 @@
+import { roofSeams } from './ExitPortal.ts'
+import { EXIT_EAVE, EXIT_KNEE } from './ExitLanding.ts'
 import * as THREE from 'three'
 import { slab, plate, ownedMaterial, canvasTexture, type ModuleContext } from '../PieceBuilder.ts'
 import { isBalancedDetail, isLowDetail, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
@@ -7,7 +9,7 @@ import { tForLanguage, t } from '../../../sim/i18n.ts'
 /** Shared roof/glazing profile: level at the street, curving down to the rear plinth. */
 export function shenzhenRoofHeight(y: number): number {
   const t = THREE.MathUtils.clamp((EXIT_BACK-y)/(EXIT_BACK+EXIT_REACH),0,1)
-  return EXIT_H-2.12*t*t
+  return EXIT_H-.76*t*t
 }
 
 function curvedPanel(x: number, width: number, y0: number, y1: number, bottom: number | null, topOffset: number, segments: number, thickness = .16, flatSheet = false): THREE.BufferGeometry {
@@ -43,7 +45,8 @@ export function buildShenzhenCanopy(house: THREE.Group, ctx: ModuleContext, cent
   const roofSegs = tierSegments(32, 14, 4)
   const glassSegs = tierSegments(8, 4, 1)
   const half = width / 2, side = half - .13
-  const y0 = -EXIT_REACH, y1 = EXIT_BACK
+  const y0 = -EXIT_REACH, y1 = EXIT_EAVE
+  roofSeams(house, ctx, centre, width, y => shenzhenRoofHeight(y)+.14, y1, y0)
   const roof = new THREE.Mesh(curvedPanel(centre,width,y0,y1,null,.14,roofSegs),frame)
   roof.name = 'shenzhen-curved-canopy';house.add(roof)
   // Pale underside follows the same curve; a thin skin avoids coplanar dark faces.
@@ -61,25 +64,25 @@ export function buildShenzhenCanopy(house: THREE.Group, ctx: ModuleContext, cent
   const baseStart=EXIT_BACK_Y+.05, baseEnd=frontY-.11
   for (const sign of [-1,1]) {
     const x = centre + sign*side
-    const base = panelSlab(stone, x, (baseStart+baseEnd)/2, .48, .22, baseEnd-baseStart, .96)
+    const base = panelSlab(stone, x, (baseStart+baseEnd)/2, EXIT_KNEE/2, .22, baseEnd-baseStart, EXIT_KNEE)
     base.name = 'shenzhen-stone-plinth'
     for (let i=0;i<count;i++) {
       const y = EXIT_BACK_Y+i*span
-      const start=i===0?0:.96, height=shenzhenRoofHeight(y)-(i===0?.025:.06)-start
+      const start=i===0?0:EXIT_KNEE, height=shenzhenRoofHeight(y)-(i===0?.025:.06)-start
       const post=panelSlab(frame,x,y,start+height/2,.12,.10,height)
       post.name='shenzhen-glazing-mullion'
       if (!low && i<count) {
-        const glass=new THREE.Mesh(curvedPanel(x,.035,y+.055,y+span-(i===count-1?.115:.055),1.005,-.06,glassSegs),ctx.mats.glass)
+        const glass=new THREE.Mesh(curvedPanel(x,.035,y+.055,y+span-(i===count-1?.115:.055),EXIT_KNEE+.045,-.06,glassSegs),ctx.mats.glass)
         house.add(glass)
         glass.name='shenzhen-side-glass'
       }
     }
     if (low) {
-      const glass=new THREE.Mesh(curvedPanel(x,0,EXIT_BACK_Y+.055,frontY-.115,1.005,-.06,4,.16,true),ctx.mats.glass)
+      const glass=new THREE.Mesh(curvedPanel(x,0,EXIT_BACK_Y+.055,frontY-.115,EXIT_KNEE+.045,-.06,4,.16,true),ctx.mats.glass)
       house.add(glass)
       glass.name='shenzhen-side-glass'
     }
-    const gasket=panelSlab(frame,x,(baseStart+baseEnd)/2,.98,.07,baseEnd-baseStart,.04)
+    const gasket=panelSlab(frame,x,(baseStart+baseEnd)/2,EXIT_KNEE+.02,.07,baseEnd-baseStart,.04)
     gasket.name='shenzhen-glazing-base-gasket'
     const jamb = panelSlab(frame,x,1.85,EXIT_H/2,.22,.22,EXIT_H)
     jamb.name='shenzhen-front-jamb'
@@ -112,7 +115,8 @@ export function buildShenzhenCanopy(house: THREE.Group, ctx: ModuleContext, cent
   }
   // The mouth has no stone plinth across it, so the rear glass must reach the
   // head-house base; stopping at the side plinth's top left the low end open.
-  const rearBottom=0, rearTop=shenzhenRoofHeight(EXIT_BACK_Y)-.045
+  panelSlab(stone,centre,EXIT_BACK_Y,EXIT_KNEE/2,width-.38,.22,EXIT_KNEE).name='shenzhen-rear-plinth'
+  const rearBottom=EXIT_KNEE, rearTop=shenzhenRoofHeight(EXIT_BACK_Y)-.045
   const rear=panelSlab(ctx.mats.glass,centre,EXIT_BACK_Y,(rearBottom+rearTop)/2,width-.38,.035,rearTop-rearBottom,1)
   rear.name='shenzhen-rear-glass'
   // Recessed downlights sit below the soffit, visible from the street approach.

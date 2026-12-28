@@ -1,5 +1,6 @@
 import { TrainViewport, buildThreeCarAssemblyItems } from './viewer.js';
 import { STUDIO_TRACK_LENGTH } from './track.js';
+import { stockSupportsPsd } from './psd.js';
 import { createWorkbenchController } from './workbench.js';
 import { initStudioChrome, localizeCity, markStudioLocaleReady, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
 import { BROADCAST_MANDARIN_DURATION_S, CITY_STYLE_IDS, cityLineColourPresets, cityUsesCantoneseBroadcast } from '../../../game/src/sim/cityStyles.ts';
@@ -105,6 +106,7 @@ function applyTrainsLocale() {
     'trains_label_livery',
     'trains_label_inspection',
     'trains_label_fov',
+    'trains_label_psd',
     'trains_label_doors',
   ];
   labels.forEach((el, i) => {
@@ -116,6 +118,11 @@ function applyTrainsLocale() {
   setMsgAttr('#livery-swatches', 'aria-label', 'trains_livery_aria');
   setMsgAttr('#livery-custom', 'title', 'trains_livery_custom_title');
   setMsgAttr('#cam-presets', 'aria-label', 'trains_cam_aria');
+  setMsgAttr('#psd-seg', 'aria-label', 'trains_psd_aria');
+  setMsg('#psd-meta', 'trains_psd_meta');
+  setMsg('[data-psd="none"]', 'trains_psd_none');
+  setMsg('[data-psd="full"]', 'trains_psd_full');
+  setMsg('[data-psd="half"]', 'trains_psd_half');
   setMsgAttr('#bank-seg', 'aria-label', 'trains_bank_aria');
   setMsgAttr('[data-step="part"][data-dir="-1"]', 'title', 'trains_prev_part');
   setMsgAttr('[data-step="part"][data-dir="1"]', 'title', 'trains_next_part');
@@ -203,6 +210,7 @@ const state = {
   lineId: '1',
   livery: '#edcf3b',
   guides: true,
+  psd: 'none',        // 'none' | 'full' | 'half'
   cutaway: false,
   wireframe: false,
   dark: false,
@@ -471,6 +479,18 @@ function buildItems() {
   return [{ url: buildGlbUrl(state.tier, part.file), x: 0, rotY: 0 }];
 }
 
+function refreshPsd() {
+  primaryVp.setPsdConfig({
+    mode: state.psd,
+    stock: state.stock,
+    assembly: state.assembly,
+    partSlug: state.partSlug,
+    city: state.city,
+    lineId: state.lineId,
+    liveryHex: state.livery,
+  });
+}
+
 let loadSeq = 0;
 async function reloadScene(resetCam = false) {
   stopTrainAnimations({ resetOffset: true });
@@ -509,6 +529,7 @@ async function reloadScene(resetCam = false) {
     if (seq !== loadSeq) return;
 
     primaryVp.setGuidesVisible(state.guides, stockSpec?.width || 3.0);
+    refreshPsd();
     primaryVp.setDarkTheme(state.dark);
 
     statsPill.textContent = msg('trains_stats_pill', {
@@ -581,6 +602,12 @@ function syncControls() {
   }
   for (const b of document.querySelectorAll('#bank-seg button')) {
     b.classList.toggle('active', b.dataset.bank === state.doorBank);
+  }
+  const psdSupported = stockSupportsPsd(state.stock, state.assembly, state.partSlug);
+  const psdBlock = document.getElementById('psd-block');
+  if (psdBlock) psdBlock.hidden = !psdSupported;
+  for (const b of document.querySelectorAll('#psd-seg button')) {
+    b.classList.toggle('active', b.dataset.psd === state.psd);
   }
 
   // Populate module select
@@ -698,6 +725,7 @@ function rebuildCitySwatches(pickFirstLine = false) {
       syncControls();
       primaryVp.applyLivery(preset.colour);
       primaryVp.applyCityStyle(state.city, state.lineId, state.livery);
+      refreshPsd();
     };
     swatchWrap.appendChild(b);
   }
@@ -709,6 +737,7 @@ function setCityStyle(nextCity, pickFirstLine = true) {
   syncControls();
   primaryVp.applyLivery(state.livery);
   primaryVp.applyCityStyle(state.city, state.lineId, state.livery);
+  refreshPsd();
 }
 
 citySelectEl.addEventListener('change', e => setCityStyle(e.target.value, true));
@@ -777,6 +806,22 @@ document.getElementById('livery-custom').addEventListener('input', e => {
   syncControls();
   primaryVp.applyLivery(state.livery);
   primaryVp.applyCityStyle(state.city, state.lineId, state.livery);
+  refreshPsd();
+});
+
+document.getElementById('psd-seg')?.addEventListener('click', e => {
+  const b = e.target.closest('button[data-psd]');
+  if (!b) return;
+  state.psd = b.dataset.psd;
+  if (state.psd !== 'none' && !state.guides) {
+    state.guides = true;
+    const chk = document.getElementById('chk-guides');
+    if (chk) chk.checked = true;
+    const w = state.catalog?.stocks?.[state.stock]?.width || 3.0;
+    primaryVp.setGuidesVisible(true, w);
+  }
+  syncControls();
+  refreshPsd();
 });
 
 document.getElementById('chk-guides').addEventListener('change', e => {
@@ -1043,6 +1088,9 @@ window.__trainStudio = {
   const params = new URLSearchParams(location.search);
   if (params.get('stock')) state.stock = params.get('stock').toUpperCase();
   if (params.get('part')) state.partSlug = params.get('part');
+  if (['none', 'full', 'half'].includes((params.get('psd') || '').toLowerCase())) {
+    state.psd = params.get('psd').toLowerCase();
+  }
   if (params.get('city') && CITY_STYLE_IDS.includes(params.get('city').toLowerCase())) {
     state.city = params.get('city').toLowerCase();
     rebuildCitySwatches(true);

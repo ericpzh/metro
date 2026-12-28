@@ -93,7 +93,13 @@
     "blender:trains:render": "node tools/blender-trains/cli.mjs render",
     "blender:trains:promote": "node tools/blender-trains/cli.mjs promote",
     "blender:trains:sync-web": "node tools/blender-trains/sync-web.mjs",
-    "blender:trains:exec": "node tools/blender-trains/cli.mjs exec"
+    "blender:trains:exec": "node tools/blender-trains/cli.mjs exec",
+    "blender:exits:status": "node tools/blender-exits/cli.mjs status",
+    "blender:exits:import": "node tools/blender-exits/cli.mjs import-all",
+    "blender:exits:upgrade": "node tools/blender-exits/cli.mjs upgrade",
+    "blender:exits:export": "node tools/blender-exits/cli.mjs export",
+    "blender:exits:promote": "node tools/blender-exits/cli.mjs promote",
+    "blender:exits:sync-web": "node tools/blender-exits/sync-web.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.151.1"

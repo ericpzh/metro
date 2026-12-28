@@ -333,7 +333,7 @@ for (const rot of [0, 1, 2, 3]) test(`Covered exit glazing seals to the roof and
       const sillTop = sill.position.z + sill.geometry.parameters.depth / 2
       for (let i = 0; i < position.count; i++) {
         const point = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrix)
-        const expected = point.z < .31 ? sillTop : height(point.y)
+        const expected = point.z < .76 ? sillTop : height(point.y)
         assert.ok(Math.abs(point.z - expected) < 1e-5, `${mesh.name}, tier=${tier}: ${point.z} vs ${expected}`)
       }
       if (mesh !== rear) {
