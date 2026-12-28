@@ -1253,6 +1253,35 @@ namespace Metro.EditModeTests {
             return n > 0 ? (float)(sum / n) : 0f;
         }
 
+        [Test]
+        public void AsymmetricDownTrackUsesForwardEndForApproachRunAndBackEndForDepartRun() {
+            // Platform track [0..40], asymmetric bridge only on the +x (forward) end [40..100].
+            // A `down` (dirSign = -1) train approaches from +x (forward = 80 m) and departs toward -x (back = 20 m).
+            var bridge = Track("bridge-fwd", 40, 0, 10, 60, 3, "5", "down");
+            ((JObject)bridge["cfg"])["bridge"] = true;
+            var read = ReadProbe("asym-down",
+                new[] {
+                    Track("track-down", 0, 0, 10, 40, 3, "5", "down"),
+                    bridge,
+                    Edge("edge-down", 0, 3, 10, 40, "5", "down", "track-down"),
+                },
+                new[] { Line("5", "L", 4, "third-rail", "up") });
+            Assert.IsNotNull(read?.Document);
+            var line = read.Document.Lines[0];
+            var track = read.Index.ModulesOfType("track")[0];
+
+            Assert.IsTrue(TrainConsistGeometry.TryBerth(read.Document, read.Index, line, track, .98f, out var viewBerth, out var viewFail), viewFail);
+            Assert.AreEqual(-1, viewBerth.DirectionSign, "down track runs along -x");
+            Assert.AreEqual(80f, viewBerth.ApproachRun, 1e-3f, "view approachRun uses forward (+x) connected run for dirSign < 0");
+            Assert.AreEqual(20f, viewBerth.DepartRun, 1e-3f, "view departRun uses back (-x) connected run for dirSign < 0");
+
+            var simDoc = StationSessionProjection.Document(read.Document, read.Index);
+            Assert.IsTrue(StationTrainPose.TryBerth(simDoc, simDoc.Lines[0], true, "track-down", .98, out var simBerth, out var simFail), simFail);
+            Assert.AreEqual(-1, simBerth.DirectionSign, "sim down track runs along -x");
+            Assert.AreEqual(80.0, simBerth.ApproachRun, 1e-3, "sim approachRun uses forward (+x) connected run for dirSign < 0");
+            Assert.AreEqual(20.0, simBerth.DepartRun, 1e-3, "sim departRun uses back (-x) connected run for dirSign < 0");
+        }
+
         static string Describe(List<TrainDoorEvent> events) {
             var builder = new System.Text.StringBuilder();
             for (int i = 0; i < events.Count; i++) {

@@ -760,7 +760,8 @@ namespace Metro.App.Views {
             else StationRailGeometry.SelectBerthPlatformEdges(document, track, line.Id, direction, selectedEdges);
             bool terminal = direction == StationTrainPose.TerminalDirection;
             int dirSign = terminal ? StationTrainPose.TerminalApproachSign(track.Width, back, forward, backStopped, forwardStopped) : DirectionSign(track, line);
-            float approachRun = terminal && dirSign < 0 ? forward : back;
+            float approachRun = dirSign >= 0 ? back : forward;
+            float departRun = terminal ? approachRun : (dirSign >= 0 ? forward : back);
             List<ModuleFacts> edgeFacts;
             if (index != null) {
                 var edges = index.ModulesOfType("platform-edge");
@@ -2685,6 +2686,7 @@ namespace Metro.App.Views {
         long lastTick = long.MinValue;
         long lastEpoch = long.MinValue;
         int lastViewsGeneration = -1;
+        long tickSpan = 1;
         bool hasFrame;
 
         public void Tick(StationDocument document, StationIndex index, StationFrameClock clock) {
@@ -2706,17 +2708,24 @@ namespace Metro.App.Views {
                     lastEpoch = clock.Epoch;
                     lastViewsGeneration = viewsGen;
                     lastTick = published.Tick;
+                    tickSpan = 1;
                     frame = published.Motion;
                     hasFrame = true;
                     renderer.Apply(frame, 1f, true);
                     return;
                 }
                 if (!hasFrame || published.Tick != lastTick) {
+                    tickSpan = hasFrame && published.Tick > lastTick ? published.Tick - lastTick : 1;
                     frame = published.Motion;
                     lastTick = published.Tick;
                     hasFrame = true;
                 }
-                renderer.Apply(frame, (float)clock.Fraction, false);
+                // Match PassengerCrowdView's multi-tick span scaling so approaching/departing
+                // consists stay locked 1:1 with their cabin riders during fast-forward.
+                float alpha = tickSpan > 1
+                    ? (float)(1.0 - (1.0 - clock.Fraction) / tickSpan)
+                    : (float)clock.Fraction;
+                renderer.Apply(frame, alpha, false);
             } catch (Exception error) {
                 renderer.LastError = error.GetType().Name + ": " + error.Message;
             }

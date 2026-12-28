@@ -661,14 +661,20 @@ export class TrainSystem extends SceneSystem {
           colour:`#${colour.toString(16).padStart(6,'0')}`,dirSign,yaw })
         reappeared = true
       } else {
-        // Continue from where this consist was last drawn. A consist that has
-        // reappeared after an absent snapshot snaps to its approach start rather
-        // than streaking back across the platform from its previous service.
+        // Advance from the previous sim tick pose (matching `CrowdSystem`'s
+        // `prev = cur`) so approaching/departing consists stay locked 1:1 with
+        // their cabin riders instead of compounding render-frame lag. A consist
+        // that has reappeared after an absent snapshot snaps to its approach
+        // start rather than streaking back from its previous service.
         reappeared = entry.missed > 1 || Boolean(entry.group.userData.parked)
         moveDist = Math.hypot(x - entry.to.x, y - entry.to.y, z - entry.to.z)
-        if (this.resumeSnapshotPending && !entry.group.userData.parked) entry.from.copy(entry.group.position)
-        else if (entry.missed === 1) entry.from.copy(entry.group.position)
-        else {
+        if (this.resumeSnapshotPending && !entry.group.userData.parked) {
+          // Duplicate resume copy: keep the frozen interpolation span intact
+          // (matching `CrowdSystem.setAgents`) so play/pause never snaps.
+          if (moveDist > 1e-6) entry.from.copy(entry.to)
+        } else if (entry.missed === 1) {
+          entry.from.copy(entry.to)
+        } else {
           entry.from.set(x, y, z)
           // Prepared/parked consists have no current live pose. A first paused
           // snapshot must place them too, without waiting for interpolation.

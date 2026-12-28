@@ -154,3 +154,30 @@ test('Chongqing same-colour lines retain distinct numbered badges through prepar
     assert.equal(trainFlags(3,lines[1],lines)&7,3);assert.equal(trainFlags(3,lines[1],lines)>>>3,2)
   }finally{trains.dispose();disposeModelMaterials(mats);globalThis.document=previous}
 })
+
+test('consecutive approach snapshots advance from exact previous tick without compounding lag', () => {
+  const previous = globalThis.document
+  globalThis.document = { createElement() { const canvas = { width: 0, height: 0 }; const { g } = stubCanvas(); g.canvas = canvas; canvas.getContext = () => g; return canvas } }
+  const mats = createModelMaterials(), ctx = new SceneContextData(new THREE.Scene(), {}, mats, {}), trains = new TrainSystem(ctx)
+  trains.level = { applyGroupLevel(group) { group.visible = !group.userData.parked } }
+  const pose = (x) => new Float32Array([x, 0, 0, 1, 0, 0, 0xc70541, 1, 0, 1])
+  try {
+    ctx.stateIntervalMs = 1000
+    trains.setPlaying(true)
+    // Tick 1: train appears at x = -100.
+    ctx.lastStateTime = 1000
+    trains.setTrains(pose(-100))
+    // Tick 2: train moves to x = -80; render only reaches alpha = 0.5 (x = -90).
+    ctx.lastStateTime = 2000
+    trains.setTrains(pose(-80))
+    trains.updateTrains(2500, 0.5)
+    const [entry] = [...trains.trainSlots.values()]
+    assert.ok(Math.abs(entry.group.position.x - (-90)) < 1e-4, 'mid-tick render sits at alpha=0.5')
+    // Tick 3: train moves to x = -60. `from` must be exact previous tick (-80), not stale -90.
+    ctx.lastStateTime = 3000
+    trains.setTrains(pose(-60))
+    assert.ok(Math.abs(entry.from.x - (-80)) < 1e-4, 'from tracks exact previous tick pose')
+    trains.updateTrains(3500, 0.5)
+    assert.ok(Math.abs(entry.group.position.x - (-70)) < 1e-4, 'alpha=0.5 aligns 1:1 with CrowdSystem')
+  } finally { trains.dispose(); disposeModelMaterials(mats); globalThis.document = previous }
+})

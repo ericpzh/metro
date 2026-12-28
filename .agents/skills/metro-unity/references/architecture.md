@@ -184,7 +184,11 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
     when the consist exits), synchronized train stop choreography
     (`StationSimulationSession.cs` `15 / 1 / 3 / 19 / 3 / 2 / 15 = 58 s`, `StationServiceDoors.cs`
     `DoorTravelSeconds = 3`, `StationTrainPose.ApproachRemaining` constant-deceleration braking +
-    constant-acceleration departure mirrored in `TrainConsistViews.cs`, and flashing door warning
+    constant-acceleration departure mirrored in `TrainConsistViews.cs` with `dirSign`-aware
+    `ApproachRun`/`DepartRun` (`dirSign >= 0 ? back : forward` / `terminal ? approachRun : (dirSign >= 0 ? forward : back)`)
+    in both `StationTrainPose.TryBerth` and `TrainConsistGeometry.TryBerth` plus `TrainConsistFrameSink.Tick`
+    matching `PassengerCrowdView`'s multi-tick `tickSpan` scaling `1 - (1 - clock.Fraction) / tickSpan`
+    during fast-forward, and flashing door warning
     lights via `DoorWarningLights` in `TrainLiveryBinder.cs`, `OpeningView.ApplyIndicatorFlash` in
     `OpeningModuleViews.cs`, `ModuleMotion.cs`, and `TrainConsistViews.cs` driving `psd-station-light`
     and `cabButtonAmber`/`cabEmergencyRed` via `MaterialPropertyBlock` at `2.5 Hz` opening and `3.33 Hz`

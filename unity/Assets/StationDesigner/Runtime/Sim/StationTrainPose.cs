@@ -446,7 +446,8 @@ namespace Metro.Sim {
             }
             bool terminal = track.Dir == TerminalDirection;
             int dirSign = terminal ? TerminalApproachSign(track.Width, back, forward, backStopped, forwardStopped) : DirectionSign(track, line, haveLine);
-            double approachRun = terminal && dirSign < 0 ? forward : back;
+            double approachRun = dirSign >= 0 ? back : forward;
+            double departRun = terminal ? approachRun : (dirSign >= 0 ? forward : back);
             int trackSides = FilterPlatformDoorSidesMask(
                 DoorSidesMask(selectedEdges, linePsd),
                 track.AlightSide,
@@ -469,7 +470,7 @@ namespace Metro.Sim {
                 Terminal = terminal,
                 HalfLength = StationServiceCadence.TrainLength(stock.Cls, Math.Max(0, line.Cars), modelScale) * .5,
                 ApproachRun = approachRun,
-                DepartRun = terminal ? approachRun : forward,
+                DepartRun = departRun,
                 HasPlatform = hasEdge,
                 TrackDoorSides = trackSides,
                 DoorBankMask = bankMask,
