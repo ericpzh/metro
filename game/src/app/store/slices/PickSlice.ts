@@ -98,6 +98,7 @@ export interface PickDraft {
   suspendedCeiling: boolean
   halfWall: boolean
   halfCorner: boolean
+  halfWallAlign: 'edge' | 'center'
   triangles: boolean
   autoWalls: boolean
   boards: SignBoards
@@ -187,6 +188,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         suspendedCeiling: s.suspendedCeiling,
         halfWall: s.halfWall,
         halfCorner: s.halfCorner,
+        halfWallAlign: s.halfWallAlign,
         triangles: s.triangles,
         autoWalls: s.autoWalls,
         boards: s.currentBoards,
@@ -256,6 +258,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       suspendedCeiling: d.suspendedCeiling,
       halfWall: d.halfWall,
       halfCorner: d.halfCorner,
+      halfWallAlign: d.halfWallAlign,
       triangles: d.triangles,
       autoWalls: d.autoWalls,
       currentBoards: d.boards,

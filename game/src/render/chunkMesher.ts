@@ -702,11 +702,15 @@ export function meshChunk(
       const [cx, cy] = planTriangleCorner(shape.side)
       return facing === (cx ? 'e' : 'w') || facing === (cy ? 'n' : 's')
     }
-    if (shape.kind === 'corner') return false
+    if (shape.kind === 'corner' || shape.kind === 'center-corner') return false
     // A compound cut covers at most the quarters it keeps, never the whole face:
     // leave the neighbour's face drawn. Where the two pieces do meet, both faces
     // are inside the union and invisible.
     if (shape.kind === 'cuts') return false
+    if (shape.kind === 'center-half') {
+      const along = shape.axis === 'x' ? (facing === 'e' || facing === 'w') : (facing === 'n' || facing === 's')
+      return along && currentShape?.kind === 'center-half' && currentShape.axis === shape.axis
+    }
     if (shape.side === facing) return true
     // A panel hugs `side`; a facing across the run is along its ridge. Two
     // courses of one run share that plane through their own thickness, so it is
@@ -765,16 +769,20 @@ export function meshChunk(
     // an 上 wedge's tip (or over a 下 one's) still shows its cap there. Only a
     // wedge whose flat base faces the cell covers it — 上 below, 下 above.
     const ownShape = thin?.get(key(x, y, z))
-    if (!up) {
-      const over = thin?.get(above)
-      const samePlan = over?.kind === 'triangle' && over.triangle === 'plan' && ownShape?.kind === 'triangle' && ownShape.triangle === 'plan' && over.side === ownShape.side
-      if (over?.kind === 'cuts' || (over?.kind === 'corner' && !(ownShape?.kind === 'corner' && ownShape.side === over.side)) || (over?.kind === 'half' && !(ownShape?.kind === 'half' && ownShape.side === over.side)) || (over?.kind === 'triangle' && over.triangle !== 'upper' && !samePlan)) up = true
+    const shapeCoversVertical = (coverShape: CellShape | undefined, baseShape: CellShape | undefined, isOver: boolean): boolean => {
+      if (coverShape === undefined) return true
+      if (coverShape.kind === 'cuts') return false
+      if (coverShape.kind === 'corner') return baseShape?.kind === 'corner' && baseShape.side === coverShape.side
+      if (coverShape.kind === 'half') return baseShape?.kind === 'half' && baseShape.side === coverShape.side
+      if (coverShape.kind === 'center-corner') return baseShape?.kind === 'center-corner'
+      if (coverShape.kind === 'center-half') {
+        return baseShape?.kind === 'center-corner' || (baseShape?.kind === 'center-half' && baseShape.axis === coverShape.axis)
+      }
+      const samePlan = coverShape.triangle === 'plan' && baseShape?.kind === 'triangle' && baseShape.triangle === 'plan' && coverShape.side === baseShape.side
+      return (isOver ? coverShape.triangle === 'upper' : coverShape.triangle === 'lower') || samePlan
     }
-    if (!down) {
-      const under = thin?.get(key(x, y, z - 1))
-      const samePlan = under?.kind === 'triangle' && under.triangle === 'plan' && ownShape?.kind === 'triangle' && ownShape.triangle === 'plan' && under.side === ownShape.side
-      if (under?.kind === 'cuts' || (under?.kind === 'corner' && !(ownShape?.kind === 'corner' && ownShape.side === under.side)) || (under?.kind === 'half' && !(ownShape?.kind === 'half' && ownShape.side === under.side)) || (under?.kind === 'triangle' && under.triangle !== 'lower' && !samePlan)) down = true
-    }
+    if (!up && !shapeCoversVertical(thin?.get(above), ownShape, true)) up = true
+    if (!down && !shapeCoversVertical(thin?.get(key(x, y, z - 1)), ownShape, false)) down = true
     // Sides cull only against a covering block (`coversSide`): a full block, or
     // a wedge whose full-height face is the interface. A wedge's thin edge or
     // triangular end leaves the neighbour's side exposed.
@@ -782,6 +790,12 @@ export function meshChunk(
     let W = sideOpen(x, y, z, x - 1, y, 'e')
     let N = sideOpen(x, y, z, x, y + 1, 's')
     let S = sideOpen(x, y, z, x, y - 1, 'n')
+    if (ownShape?.kind === 'center-half') {
+      if (ownShape.axis === 'x') { N = true; S = true }
+      else { E = true; W = true }
+    } else if (ownShape?.kind === 'center-corner') {
+      E = true; W = true; N = true; S = true
+    }
     if (!up && !down && !E && !W && !N && !S && !slope?.has(key(x, y, z))) continue
 
     const k = key(x, y, z)
@@ -869,6 +883,11 @@ export function meshChunk(
       const east = thinShape.side === 'e' || thinShape.side === 's'
       const north = thinShape.side === 'n' || thinShape.side === 'e'
       sections.push(buildProfile({ e: E, w: W, n: N, s: S }, { x0: east ? 0.5 : 0, x1: east ? 1 : 0.5, y0: north ? 0.5 : 0, y1: north ? 1 : 0.5 }))
+    } else if (thinShape?.kind === 'center-half') {
+      const rect = thinShape.axis === 'x' ? { x0: 0, x1: 1, y0: 0.25, y1: 0.75 } : { x0: 0.25, x1: 0.75, y0: 0, y1: 1 }
+      sections.push(buildProfile({ e: E, w: W, n: N, s: S }, rect))
+    } else if (thinShape?.kind === 'center-corner') {
+      sections.push(buildProfile({ e: E, w: W, n: N, s: S }, { x0: 0.25, x1: 0.75, y0: 0.25, y1: 0.75 }))
     } else if (isHalfWallShape(thinShape)) {
       sections.push(buildThinProfile(thinShape.side, E, W, N, S))
     } else if (thinShape?.kind === 'cuts') {

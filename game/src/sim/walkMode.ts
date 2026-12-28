@@ -826,6 +826,15 @@ function cellBlocksAtPoint(cell: Cell, px: number, py: number, footZ: number): b
     if (shape.side === 'e') return inE && inS
     return inW && inS
   }
+  if (shape.kind === 'center-half') {
+    return shape.axis === 'x'
+      ? (ly >= 0.25 - WALK_RADIUS && ly <= 0.75 + WALK_RADIUS)
+      : (lx >= 0.25 - WALK_RADIUS && lx <= 0.75 + WALK_RADIUS)
+  }
+  if (shape.kind === 'center-corner') {
+    return lx >= 0.25 - WALK_RADIUS && lx <= 0.75 + WALK_RADIUS &&
+      ly >= 0.25 - WALK_RADIUS && ly <= 0.75 + WALK_RADIUS
+  }
   if (shape.kind === 'cuts') {
     for (const r of cutRectangles(shape.mask)) {
       if (px >= cell.x + r.x0 - WALK_RADIUS && px <= cell.x + r.x1 + WALK_RADIUS &&

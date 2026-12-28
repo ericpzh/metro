@@ -2594,6 +2594,7 @@ namespace Metro.Build {
                         if (nz != groundZ || StationFootprints.IsGroundHole(index, bx, by)) return false;
                         continue;
                     }
+                    if (!StationCellRules.CenterWallOf(back.Tags).IsFull) return false;
                     int cut = StationCellRules.WallCutMask(back.Tags);
                     if (cut != 0) {
                         if ((cut & neededHalf) != neededHalf && HasHalfWallTag(back.Tags)) return false;

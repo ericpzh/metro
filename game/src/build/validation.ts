@@ -125,7 +125,7 @@ const lastCutPreview = new WeakMap<BlockIndex, { key: string; preview: Placement
 
 export function checkCutCells(station: PlacementDoc, cells: Array<[number, number, number]>, shape: CellShape): PlacementPreview {
   const occupied = blockIndex(station.cells, station.modules)
-  const shapeKey = `${shape.kind}:${shape.kind === 'triangle' ? `${shape.triangle}:${shape.side}` : shape.kind === 'cuts' ? shape.mask : shape.side}`
+  const shapeKey = `${shape.kind}:${shape.kind === 'triangle' ? `${shape.triangle}:${shape.side}` : shape.kind === 'cuts' ? shape.mask : shape.kind === 'center-half' ? shape.axis : shape.kind === 'center-corner' ? 'c' : shape.side}`
   const key = `${shapeKey}|${cells.map(c => c.join(',')).join('|')}`
   const cached = lastCutPreview.get(occupied)
   if (cached?.key === key) return cached.preview

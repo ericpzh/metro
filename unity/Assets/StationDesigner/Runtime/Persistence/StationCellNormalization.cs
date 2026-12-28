@@ -37,6 +37,11 @@ namespace Metro.Persistence {
                 return new Shape{kind="cuts",mask=mask};
             }
             foreach(var tag in tags) {
+                if (tag == "half-wall:cx") return new Shape{kind="center-half",side="x"};
+                if (tag == "half-wall:cy") return new Shape{kind="center-half",side="y"};
+                if (tag == "half-corner:c") return new Shape{kind="center-corner"};
+            }
+            foreach(var tag in tags) {
                 var split=tag.Split(':'); if(split.Length!=2 || Array.IndexOf(Sides,split[1])<0)continue;
                 if(split[0]=="tri-upper" || split[0]=="tri-lower" || split[0]=="tri-plan")return new Shape{kind="triangle",side=split[1],triangle=split[0].Substring(4)};
             }
@@ -50,6 +55,8 @@ namespace Metro.Persistence {
         }
         static Rect Bounds(Shape s) {
             if(s==null || s.kind=="triangle")return new Rect(0,1,0,1);
+            if(s.kind=="center-half")return s.side=="y"?new Rect(.25,.75,0,1):new Rect(0,1,.25,.75);
+            if(s.kind=="center-corner")return new Rect(.25,.75,.25,.75);
             var rects=Rectangles(s.mask);
             return new Rect(rects.Min(r=>r.x0),rects.Max(r=>r.x1),rects.Min(r=>r.y0),rects.Max(r=>r.y1));
         }
@@ -107,6 +114,8 @@ namespace Metro.Persistence {
         }
         static StationCellShape ToCellShape(Shape shape) {
             if (shape == null) return StationCellShape.Full;
+            if (shape.kind == "center-half") return StationCellShape.CenterHalf(shape.side == "y");
+            if (shape.kind == "center-corner") return StationCellShape.CenterCorner();
             var side = string.IsNullOrEmpty(shape.side) ? StationWallSide.N : (StationWallSide)Array.IndexOf(Sides, shape.side);
             if (shape.kind == "half") return StationCellShape.Half(side);
             if (shape.kind == "corner") return StationCellShape.Corner(side);

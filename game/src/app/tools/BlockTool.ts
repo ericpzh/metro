@@ -21,7 +21,7 @@ import type { CellShape } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
 import { cutLineCellCount, dragCellCount, pendingCells, rectCells, triangleLineCells } from './geometry/cells.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
-import { cutShapeFor, shapeWallSide, thinGhost } from './geometry/walls.ts'
+import { cutShapeFor, shapeCenterArg, shapeDragSide, shapeWallSide, thinGhost } from './geometry/walls.ts'
 import { ToolController } from './ToolController.ts'
 import type { PointerInfo } from './ToolContext.ts'
 
@@ -111,7 +111,7 @@ export class BlockTool extends ToolController {
       if (held) d.shape = shape
       // A deliberate drag grows a line along the selected panel/ridge axis.
       const target: [number, number, number] = hit.solid ? hit.place : hit.cell
-      const side = shape !== null && shape.kind !== 'cuts' ? shape.side : null
+      const side = shapeDragSide(shape)
       const dragging = held && performance.now() - d.downTime >= LONG_PRESS_MS && isMoved(d, info)
       const cutDrag = dragging && shape !== null && side !== null
       // A run over the drag budget is refused whole: every wedge is drawn red
@@ -343,7 +343,7 @@ export class BlockTool extends ToolController {
       if ((st.halfWall || st.triangles) && d.single === true && d.wall === true) {
         const shape = d.shape ?? null
         const triangle = shape?.kind === 'triangle' ? { kind: shape.triangle, side: shape.side } : null
-        const side = shape !== null && shape.kind !== 'cuts' ? shape.side : null
+        const side = shapeDragSide(shape)
         if (rect && shape && side !== null && cutLineCellCount(d.anchor, [target[0], target[1], d.z], side) > this.multiPlace.limit) {
           this.multiPlace.setNotice(true)
           return
@@ -352,14 +352,14 @@ export class BlockTool extends ToolController {
         const line =
           rect && shape && side !== null ? triangleLineCells(d.anchor, [target[0], target[1], d.z], d.z, side) : [d.anchor]
         const station = st.station
-        const { state: next, changed, blocked } = addWalls(station, line, shapeWallSide(shape), 1, triangle, shape?.kind === 'corner' ? shape.side : null)
+        const { state: next, changed, blocked } = addWalls(station, line, shapeWallSide(shape), 1, triangle, shape?.kind === 'corner' ? shape.side : null, shapeCenterArg(shape))
         if (changed > 0) st.commit(next)
         // The cut piece answers to the same block verdict, so name the same
         // conflict the red ghost boxed rather than a bare `equipment`. A cut cell
         // whose quarters are free is a merge, not a refusal; only overlapping
         // pieces are `occupied`. A full wall or a 三角 is simply already there, and
         // the `changed === 0` branch below says so.
-        const label = triangle ? msg('wedge') : shape?.kind === 'corner' ? msg('half_wall_corner') : msg('half_wall')
+        const label = triangle ? msg('wedge') : (shape?.kind === 'corner' || shape?.kind === 'center-corner') ? msg('half_wall_corner') : msg('half_wall')
         if (blocked > 0 && shape !== null) {
           const check = checkCutCells(station, line, shape)
           const reason = [...check.refused.values()][0]
@@ -474,7 +474,7 @@ export class BlockTool extends ToolController {
       const d = this.ctx.drag.current
       if (d?.active === true && d.wall === true && d.single === true) d.shape = shape
       const held = d?.active === true && d.wall === true && d.single === true
-      const side = shape !== null && shape.kind !== 'cuts' ? shape.side : null
+      const side = shapeDragSide(shape)
       const line = held && shape && side !== null && performance.now() - d.downTime >= LONG_PRESS_MS
         ? triangleLineCells(d.anchor, base, d.z, side) : [held ? d.anchor : base]
       if (line.length > this.multiPlace.limit) {

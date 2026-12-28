@@ -943,26 +943,32 @@ namespace Metro.View {
                 // A wedge's slope leaves the square above/below it half open: only a
                 // wedge whose flat base faces the cell covers it ( below,  above).
                 var ownShape = session.ShapeAt(key);
-                if (!up) {
-                    var over = session.ShapeAt(above);
-                    if (over.Kind == StationShapeKind.Cuts ||
-                        (over.Kind == StationShapeKind.Corner && !(ownShape.Kind == StationShapeKind.Corner && ownShape.Side == over.Side)) ||
-                        (over.Kind == StationShapeKind.Half && !(ownShape.Kind == StationShapeKind.Half && ownShape.Side == over.Side)) ||
-                        (over.Kind == StationShapeKind.Triangle && over.Triangle != StationTriangleKind.Upper &&
-                         !(over.Triangle == StationTriangleKind.Plan && ownShape.IsTriangle && ownShape.Triangle == over.Triangle && ownShape.Side == over.Side))) up = true;
+                static bool ShapeCoversVertical(StationCellShape coverShape, StationCellShape baseShape, bool isOver) {
+                    if (coverShape.IsFull) return true;
+                    if (coverShape.Kind == StationShapeKind.Cuts) return false;
+                    if (coverShape.Kind == StationShapeKind.Corner) return baseShape.Kind == StationShapeKind.Corner && baseShape.Side == coverShape.Side;
+                    if (coverShape.Kind == StationShapeKind.Half) return baseShape.Kind == StationShapeKind.Half && baseShape.Side == coverShape.Side;
+                    if (coverShape.Kind == StationShapeKind.CenterCorner) return baseShape.Kind == StationShapeKind.CenterCorner;
+                    if (coverShape.Kind == StationShapeKind.CenterHalf) {
+                        return baseShape.Kind == StationShapeKind.CenterCorner ||
+                               (baseShape.Kind == StationShapeKind.CenterHalf && baseShape.IsCenterHalfY == coverShape.IsCenterHalfY);
+                    }
+                    bool samePlan = coverShape.Triangle == StationTriangleKind.Plan && baseShape.IsTriangle &&
+                                    baseShape.Triangle == StationTriangleKind.Plan && coverShape.Side == baseShape.Side;
+                    return (isOver ? coverShape.Triangle == StationTriangleKind.Upper : coverShape.Triangle == StationTriangleKind.Lower) || samePlan;
                 }
-                if (!down) {
-                    var under = session.ShapeAt(new StationCellKey(x, y, z - 1));
-                    if (under.Kind == StationShapeKind.Cuts ||
-                        (under.Kind == StationShapeKind.Corner && !(ownShape.Kind == StationShapeKind.Corner && ownShape.Side == under.Side)) ||
-                        (under.Kind == StationShapeKind.Half && !(ownShape.Kind == StationShapeKind.Half && ownShape.Side == under.Side)) ||
-                        (under.Kind == StationShapeKind.Triangle && under.Triangle != StationTriangleKind.Lower &&
-                         !(under.Triangle == StationTriangleKind.Plan && ownShape.IsTriangle && ownShape.Triangle == under.Triangle && ownShape.Side == under.Side))) down = true;
-                }
+                if (!up && !ShapeCoversVertical(session.ShapeAt(above), ownShape, true)) up = true;
+                if (!down && !ShapeCoversVertical(session.ShapeAt(new StationCellKey(x, y, z - 1)), ownShape, false)) down = true;
                 var e = SideOpen(x, y, z, x + 1, y, StationFace.W);
                 var w = SideOpen(x, y, z, x - 1, y, StationFace.E);
                 var n = SideOpen(x, y, z, x, y + 1, StationFace.S);
                 var s = SideOpen(x, y, z, x, y - 1, StationFace.N);
+                if (ownShape.Kind == StationShapeKind.CenterHalf) {
+                    if (ownShape.IsCenterHalfY) { e = true; w = true; }
+                    else { n = true; s = true; }
+                } else if (ownShape.Kind == StationShapeKind.CenterCorner) {
+                    e = true; w = true; n = true; s = true;
+                }
                 if (!up && !down && !e && !w && !n && !s && cut == null) return;
                 resultCell(key, x, y, z, cut, filled, shape: ownShape, up, down, e, w, n, s);
             }
@@ -1000,6 +1006,13 @@ namespace Metro.View {
                     var north = shape.Side == StationWallSide.N || shape.Side == StationWallSide.E;
                     sections.Add(BuildProfile(e, w, n, s,
                         new StationCellInset(east ? 0.5 : 0, east ? 1 : 0.5, north ? 0.5 : 0, north ? 1 : 0.5)));
+                } else if (shape.Kind == StationShapeKind.CenterHalf) {
+                    var inset = shape.IsCenterHalfY
+                        ? new StationCellInset(0.25, 0.75, 0, 1)
+                        : new StationCellInset(0, 1, 0.25, 0.75);
+                    sections.Add(BuildProfile(e, w, n, s, inset));
+                } else if (shape.Kind == StationShapeKind.CenterCorner) {
+                    sections.Add(BuildProfile(e, w, n, s, new StationCellInset(0.25, 0.75, 0.25, 0.75)));
                 } else if (shape.IsHalfWall) {
                     sections.Add(BuildThinProfile(shape.Side, e, w, n, s));
                 } else if (shape.Kind == StationShapeKind.Cuts) {
@@ -1413,8 +1426,14 @@ namespace Metro.View {
                     return facing == (cx == 1 ? StationFace.E : StationFace.W) ||
                            facing == (cy == 1 ? StationFace.N : StationFace.S);
                 }
-                if (shape.Kind == StationShapeKind.Corner) return false;
+                if (shape.Kind == StationShapeKind.Corner || shape.Kind == StationShapeKind.CenterCorner) return false;
                 if (shape.Kind == StationShapeKind.Cuts) return false;
+                if (shape.Kind == StationShapeKind.CenterHalf) {
+                    var along = shape.IsCenterHalfY
+                        ? (facing == StationFace.N || facing == StationFace.S)
+                        : (facing == StationFace.E || facing == StationFace.W);
+                    return along && currentShape.Kind == StationShapeKind.CenterHalf && currentShape.IsCenterHalfY == shape.IsCenterHalfY;
+                }
                 if (shape.Side == StationFaces.Side(facing)) return true;
                 // A panel hugs `side`; a facing across the run is along its ridge.
                 var ridge = shape.Side == StationWallSide.E || shape.Side == StationWallSide.W

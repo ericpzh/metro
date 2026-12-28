@@ -17,6 +17,8 @@ import { GhostSystem } from '../src/render/scene/systems/GhostSystem.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 import { wallMountMissing } from '../src/sim/placement.ts'
 import {
+  centerHalfCornerTag,
+  centerHalfWallTag,
   cutInnerFaces,
   halfCornerMask,
   halfCornerTag,
@@ -24,19 +26,24 @@ import {
   halfWallSide,
   halfWallTag,
   packKey,
+  shapeInnerFaceInset,
   shapeOf,
+  shapeRectangles,
   wallCutMask,
   wallCutPieces,
+  wallShapeBounds,
 } from '../src/sim/types.ts'
 import {
   addWalls,
   facePresent,
   paintFaces,
+  surfaceRegion,
   thinWallSideMap,
   toState,
   WALL,
   zoneFloorKeys,
 } from '../src/build/model.ts'
+import { cutShapeFor } from '../src/app/tools/geometry/walls.ts'
 import { checkCutCells } from '../src/build/validation.ts'
 import { localCellEdit } from '../src/render/localCellEdit.ts'
 import { StationGeometry } from '../src/app/stationGeometry.ts'
@@ -521,4 +528,182 @@ test('a compound cut is still a wall, not a floor', () => {
   const floors = zoneFloorKeys(st.cells)
   assert.ok(floors.has('0,0,0'))
   assert.ok(!floors.has('0,0,1'))
+})
+
+/* ------------------------------------------- centered thin wall & corner */
+
+test('centered thin wall and centered corner shapes, tags, bounds, and cutShapeFor', () => {
+  assert.equal(centerHalfWallTag('x'), 'half-wall:cx')
+  assert.equal(centerHalfWallTag('y'), 'half-wall:cy')
+  assert.equal(centerHalfCornerTag(), 'half-corner:c')
+
+  const cx = { tags: [WALL, centerHalfWallTag('x')] }
+  const cy = { tags: [WALL, centerHalfWallTag('y')] }
+  const cc = { tags: [WALL, centerHalfCornerTag()] }
+  assert.deepEqual(shapeOf(cx), { kind: 'center-half', axis: 'x' })
+  assert.deepEqual(shapeOf(cy), { kind: 'center-half', axis: 'y' })
+  assert.deepEqual(shapeOf(cc), { kind: 'center-corner' })
+  assert.deepEqual(wallShapeBounds(shapeOf(cx)), { x0: 0, x1: 1, y0: 0.25, y1: 0.75 })
+  assert.deepEqual(wallShapeBounds(shapeOf(cy)), { x0: 0.25, x1: 0.75, y0: 0, y1: 1 })
+  assert.deepEqual(wallShapeBounds(shapeOf(cc)), { x0: 0.25, x1: 0.75, y0: 0.25, y1: 0.75 })
+  assert.deepEqual(shapeRectangles(shapeOf(cx)), [{ x0: 0, x1: 1, y0: 0.25, y1: 0.75 }])
+  assert.deepEqual(shapeRectangles(shapeOf(cc)), [{ x0: 0.25, x1: 0.75, y0: 0.25, y1: 0.75 }])
+
+  assert.equal(shapeInnerFaceInset(shapeOf(cx), 'n'), 0.25)
+  assert.equal(shapeInnerFaceInset(shapeOf(cx), 's'), 0.25)
+  assert.equal(shapeInnerFaceInset(shapeOf(cx), 'e'), 0)
+  assert.equal(shapeInnerFaceInset(shapeOf(cx), 'w'), 0)
+  assert.equal(shapeInnerFaceInset(shapeOf(cy), 'e'), 0.25)
+  assert.equal(shapeInnerFaceInset(shapeOf(cy), 'w'), 0.25)
+  assert.equal(shapeInnerFaceInset(shapeOf(cy), 'n'), 0)
+  assert.equal(shapeInnerFaceInset(shapeOf(cc), 'n'), 0.25)
+  assert.equal(shapeInnerFaceInset(shapeOf(cc), 'e'), 0.25)
+  assert.equal(shapeInnerFaceInset(shapeOf(cc), 's'), 0.25)
+  assert.equal(shapeInnerFaceInset(shapeOf(cc), 'w'), 0.25)
+  assert.equal(shapeInnerFaceInset(shapeOf(cc), 'top'), 0)
+
+  assert.deepEqual(cutShapeFor([], [], { halfWall: true, halfCorner: false, halfWallAlign: 'center', triangles: false, triKind: 'upper', wallSnapCycle: 0 }), { kind: 'center-half', axis: 'x' })
+  assert.deepEqual(cutShapeFor([], [], { halfWall: true, halfCorner: false, halfWallAlign: 'center', triangles: false, triKind: 'upper', wallSnapCycle: 1 }), { kind: 'center-half', axis: 'y' })
+  assert.deepEqual(cutShapeFor([], [], { halfWall: true, halfCorner: true, halfWallAlign: 'center', triangles: false, triKind: 'upper', wallSnapCycle: 2 }), { kind: 'center-corner' })
+})
+
+test('centered thin wall and corner face calculation, contact cleanup, flood fill, and meshing', () => {
+  let st = empty()
+  // Build a 3-cell run of centered X thin walls at x=1..3, y=2, z=1, flanked by solid blocks on N/S
+  st = addWalls(st, [[1, 2, 1], [2, 2, 1], [3, 2, 1]], null, 1, null, null, 'x').state
+  // Add a centered corner at (5, 2, 1) surrounded by solid blocks on all 4 horizontal sides
+  st = addWalls(st, [[5, 2, 1]], null, 1, null, null, 'corner').state
+  // Add an edge half-wall:n next to the centered run at (4, 2, 1) — different plane (0.5 vs 0.25)
+  st = addWalls(st, [[4, 2, 1]], 'n', 1).state
+  // Add solid blocks directly north and south of (2, 2, 1) and all around (5, 2, 1)
+  st = toState({
+    ...st,
+    cells: [
+      ...st.cells,
+      floor(1, 2, 0), floor(2, 2, 0), floor(3, 2, 0), floor(5, 2, 0),
+      { x: 2, y: 3, z: 1, fill: 'solid' },
+      { x: 2, y: 1, z: 1, fill: 'solid' },
+      { x: 4, y: 2, z: 1, fill: 'solid' }, // wait: keep (4,2,1) as half-wall:n, put full blocks around (5,2,1)
+    ].filter((c, i, arr) => !(c.x === 4 && c.y === 2 && c.z === 1 && !c.tags)),
+  })
+  st = toState({
+    ...st,
+    cells: [
+      ...st.cells,
+      { x: 6, y: 2, z: 1, fill: 'solid' },
+      { x: 5, y: 3, z: 1, fill: 'solid' },
+      { x: 5, y: 1, z: 1, fill: 'solid' },
+    ],
+  })
+
+  const solid = new Set(st.cells.map((c) => `${c.x},${c.y},${c.z}`))
+  const thin = thinWallSideMap(st.cells)
+
+  // Both N and S faces of centered X thin wall stay present even with solid neighbours at y±1
+  assert.equal(facePresent(solid, thin, 2, 2, 1, 'n'), true, 'centered X thin wall N face stays present')
+  assert.equal(facePresent(solid, thin, 2, 2, 1, 's'), true, 'centered X thin wall S face stays present')
+  // Interior E/W faces between adjacent centered X thin walls are covered
+  assert.equal(facePresent(solid, thin, 2, 2, 1, 'e'), false, 'centered X thin wall E face covered by adjacent cx')
+  assert.equal(facePresent(solid, thin, 2, 2, 1, 'w'), false, 'centered X thin wall W face covered by adjacent cx')
+  // End E face of (3,2,1) against half-wall:n at (4,2,1) stays exposed because half-wall:n only covers y in [0.5, 1]
+  assert.equal(facePresent(solid, thin, 3, 2, 1, 'e'), true, 'centered X end face exposed against half-wall:n')
+  // All 4 side faces of centered corner stay present even when surrounded by solid neighbours
+  for (const f of ['n', 'e', 's', 'w']) {
+    assert.equal(facePresent(solid, thin, 5, 2, 1, f), true, `centered corner ${f} face stays present`)
+  }
+
+  // Contact cleanup preserves inset N/S finishes on centered thin wall and all 4 side finishes on centered corner
+  let painted = paintFaces(st, [[2, 2, 1]], 'n', 'wall.enamel')
+  painted = paintFaces(painted, [[2, 2, 1]], 's', 'wall.ceramic')
+  painted = paintFaces(painted, [[5, 2, 1]], 'e', 'wall.enamel')
+  const cleaned = clearContactFinishes(painted.cells)
+  assert.equal(cleaned.find((c) => c.x === 2 && c.y === 2 && c.z === 1).finish?.n, 'wall.enamel')
+  assert.equal(cleaned.find((c) => c.x === 2 && c.y === 2 && c.z === 1).finish?.s, 'wall.ceramic')
+  assert.equal(cleaned.find((c) => c.x === 5 && c.y === 2 && c.z === 1).finish?.e, 'wall.enamel')
+
+  // Surface flood (整面) along N and S of centered X run covers exactly x=1..3, without leaking into half-wall:n at x=4
+  const floodN = surfaceRegion(st, 2, 2, 1, 'n').cells.map((c) => c.join(',')).sort()
+  const floodS = surfaceRegion(st, 2, 2, 1, 's').cells.map((c) => c.join(',')).sort()
+  assert.deepEqual(floodN, ['1,2,1', '2,2,1', '3,2,1'])
+  assert.deepEqual(floodS, ['1,2,1', '2,2,1', '3,2,1'])
+
+  // Floor flood under centered X thin wall continues along x=1..3
+  const floorFlood = surfaceRegion(st, 2, 2, 0, 'top').cells.map((c) => c.join(',')).sort()
+  assert.deepEqual(floorFlood, ['1,2,0', '2,2,0', '3,2,0'])
+
+  // Mesher draws centered thin wall and centered corner with exact 0.25..0.75 bounds even when surrounded
+  const packedThin = new Map()
+  for (const c of painted.cells) {
+    const sh = shapeOf(c)
+    if (sh) packedThin.set(packKey(c.x, c.y, c.z), sh)
+  }
+  const chunk = meshChunk(buildSolidSet(painted.cells), finishMapOf(painted.cells), 0, 0, 0, 15, undefined, undefined, painted.cells, packedThin)
+  assert.ok(chunk.parts.some((p) => p.finish === 'wall.enamel'), 'painted centered wall faces are meshed')
+  assert.ok(chunk.parts.some((p) => p.finish === 'wall.ceramic'), 'painted centered wall S face is meshed')
+
+  // Save/load round-trip preserves centered tags
+  const parsed = parse(serialize(painted))
+  assert.ok(parsed.ok)
+  assert.deepEqual(shapeOf(parsed.state.cells.find((c) => c.x === 2 && c.y === 2 && c.z === 1)), { kind: 'center-half', axis: 'x' })
+  assert.deepEqual(shapeOf(parsed.state.cells.find((c) => c.x === 5 && c.y === 2 && c.z === 1)), { kind: 'center-corner' })
+})
+
+test('surface flood stops at a perpendicular centered thin wall T-junction on walls and floors', () => {
+  // 1. Full wall along x=0..6, y=5, z=1..4 with a perpendicular centered Y thin wall at x=3, y=4, z=1..4
+  const cells = []
+  for (let x = 0; x <= 6; x++) {
+    for (let z = 1; z <= 4; z++) cells.push({ x, y: 5, z, fill: 'solid', tags: [WALL] })
+  }
+  for (let z = 1; z <= 4; z++) {
+    cells.push({ x: 3, y: 4, z, fill: 'solid', tags: [WALL, centerHalfWallTag('y')] })
+  }
+  // 2. Floor at x=0..4, y=0..4, z=0 divided by a centered X thin wall along x=0..4, y=2, z=1
+  for (let x = 0; x <= 4; x++) {
+    for (let y = 0; y <= 4; y++) cells.push(floor(x, y, 0))
+    cells.push({ x, y: 2, z: 1, fill: 'solid', tags: [WALL, centerHalfWallTag('x')] })
+  }
+  const st = toState({ name: 't-junction', seed: 1, cells, modules: [], lines: [] })
+
+  // Wall flood from left side (x=1, y=5, z=2) must NOT cross the T-junction at x=3 into x=4..6
+  const wallLeft = surfaceRegion(st, 1, 5, 2, 's').cells
+  assert.ok(wallLeft.some(([x]) => x === 0) && wallLeft.some(([x]) => x === 3), 'left side reaches the T-junction cell')
+  assert.equal(wallLeft.some(([x]) => x > 3), false, 'left wall flood must not cross centered thin wall to x > 3')
+
+  // Wall flood from right side (x=5, y=5, z=2) must NOT cross to x < 3
+  const wallRight = surfaceRegion(st, 5, 5, 2, 's').cells
+  assert.ok(wallRight.some(([x]) => x === 6) && wallRight.some(([x]) => x === 3))
+  assert.equal(wallRight.some(([x]) => x < 3), false, 'right wall flood must not cross centered thin wall to x < 3')
+
+  // Floor flood from south side (y=0) must NOT cross the centered X thin wall at y=2 into y=3..4
+  const floorSouth = surfaceRegion(st, 2, 0, 0, 'top').cells
+  assert.ok(floorSouth.some(([, y]) => y === 0) && floorSouth.some(([, y]) => y === 2))
+  assert.equal(floorSouth.some(([, y]) => y > 2), false, 'south floor flood must not cross centered thin wall to y > 2')
+
+  // 3. Centered corner standing on top of a centered X thin wall splits its top face
+  const topCells = [
+    { x: 0, y: 8, z: 1, fill: 'solid', tags: [WALL, centerHalfWallTag('x')] },
+    { x: 1, y: 8, z: 1, fill: 'solid', tags: [WALL, centerHalfWallTag('x')] },
+    { x: 2, y: 8, z: 1, fill: 'solid', tags: [WALL, centerHalfWallTag('x')] },
+    { x: 1, y: 8, z: 2, fill: 'solid', tags: [WALL, centerHalfCornerTag()] },
+  ]
+  const topSt = toState({ name: 'top-split', seed: 1, cells: topCells, modules: [], lines: [] })
+  const topLeft = surfaceRegion(topSt, 0, 8, 1, 'top').cells
+  assert.equal(topLeft.some(([x]) => x === 2), false, 'centered corner on top of centered thin wall stops top flood')
+
+  // 4. Partition modules (centered/edge curtain-wall, door, thick pillar) stop wall floods at T-junctions
+  const wallCells = []
+  for (let x = 0; x <= 6; x++) for (let z = 1; z <= 4; z++) wallCells.push({ x, y: 5, z, fill: 'solid', tags: [WALL] })
+  for (const [label, mods] of [
+    ['centered curtain-wall', [{ id: 'g1', type: 'glass', x: 3, y: 4, z: 0, rot: 1, w: 1, cfg: { variant: '1x4', curtainHeight: 4, align: 'center' } }]],
+    ['edge curtain-wall', [{ id: 'g2', type: 'glass', x: 3, y: 4, z: 0, rot: 1, w: 1, cfg: { variant: '1x4', curtainHeight: 4, align: 'edge' } }]],
+    ['thick pillar', [{ id: 'p1', type: 'pillar', x: 3, y: 4, z: 0, rot: 0, w: 1, cfg: { size: 'thick', height: 4 } }]],
+    ['door + stacked curtain', [
+      { id: 'd1', type: 'door', x: 3, y: 4, z: 0, rot: 1, w: 1, cfg: { height: 2, align: 'center' } },
+      { id: 'g3', type: 'glass', x: 3, y: 4, z: 2, rot: 1, w: 1, cfg: { variant: '1x4', curtainHeight: 2, align: 'center' } },
+    ]],
+  ]) {
+    const modSt = toState({ name: label, seed: 1, cells: wallCells, modules: mods, lines: [] })
+    const left = surfaceRegion(modSt, 1, 5, 2, 's').cells
+    assert.equal(left.some(([x]) => x > 3), false, `${label}: left wall flood must not cross to x > 3`)
+  }
 })

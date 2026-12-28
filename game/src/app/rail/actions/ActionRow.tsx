@@ -48,7 +48,7 @@ import { moduleThumbnail, STAIR_LIFT_THUMBNAILS, WEDGE_THUMBNAILS } from '../../
 import { PositionTile, RotateTile } from '../shared/RotateTile.tsx'
 import { ColourTile, hexColour } from '../shared/ColourTile.tsx'
 import { InlineExpand } from '../shared/InlinePanel.tsx'
-import { AlignTile, SpanAlignTile } from '../shared/AlignTile.tsx'
+import { AlignTile, SpanAlignTile, WallAlignTile } from '../shared/AlignTile.tsx'
 import { SpacingTile } from '../shared/SpacingTile.tsx'
 import { resolveToolModuleAlign, resolveToolModuleSpanAlign, supportsModuleAlign, supportsModuleSpanAlign } from '../../../sim/moduleAlign.ts'
 
@@ -60,7 +60,7 @@ import { builderAttributeState } from '../../store/builderAttributes.ts'
 function actionTileState(state:AppState){
   return {...builderAttributeState(state),tool:state.tool,moduleType:state.moduleType,
     railLineId:state.railLineId,guideExitId:state.guideExitId,wallSnapCycle:state.wallSnapCycle,
-    halfWall:state.halfWall,halfCorner:state.halfCorner,triangles:state.triangles,triKind:state.triKind,
+    halfWall:state.halfWall,halfCorner:state.halfCorner,halfWallAlign:state.halfWallAlign,triangles:state.triangles,triKind:state.triKind,
     calligraphyEnglish:state.calligraphyEnglish,calligraphyColour:state.calligraphyColour,cityStyle:state.station.cityStyle,
     station:{nameEn:state.station.nameEn,lines:state.station.lines,modules:state.station.modules.filter(m=>m.type==='exit')}}
 }
@@ -121,7 +121,17 @@ function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
   return (
     <>
       {cut !== null ? (
-        cut === 'corner' ? <PositionTile position={state.wallSnapCycle} corners shortcut="Tab" onClick={() => st().rotateWallSnap()} /> : <RotateTile rotation={state.wallSnapCycle} label={t('rotate')} onClick={() => st().rotateWallSnap()} />
+        cut === 'corner'
+          ? (state.halfWallAlign === 'edge' ? <PositionTile position={state.wallSnapCycle} corners shortcut="Tab" onClick={() => st().rotateWallSnap()} /> : null)
+          : <RotateTile rotation={state.wallSnapCycle} label={t('rotate')} onClick={() => st().rotateWallSnap()} />
+      ) : null}
+      {cut === 'half' || cut === 'corner' ? (
+        <WallAlignTile
+          align={state.halfWallAlign}
+          corner={cut === 'corner'}
+          shortcut={cut === 'corner' ? 'Shift+Tab' : 'Tab'}
+          onToggle={() => st().toggleHalfWallAlign()}
+        />
       ) : null}
       {cut === 'triangle' ? (
         <Block

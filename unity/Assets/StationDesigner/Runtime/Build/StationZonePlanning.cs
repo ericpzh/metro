@@ -271,6 +271,7 @@ namespace Metro.Build {
             if (StationZoneLimits.IsCeilingPlate(cell, LevelBase, StoreyHeight, Floors)) return false;
             var shape = ShapeAt(cell.Key);
             if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
+                shape.Kind == StationShapeKind.CenterHalf || shape.Kind == StationShapeKind.CenterCorner ||
                 shape.Kind == StationShapeKind.Cuts ||
                 (shape.Kind == StationShapeKind.Triangle && shape.Triangle == StationTriangleKind.Upper)) return false;
             if (!OpenAbove(cell.X, cell.Y, cell.Z)) return false;
@@ -291,6 +292,7 @@ namespace Metro.Build {
             var shape = ShapeAt(key);
             if (shape.IsFull) return false;
             return shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
+                   shape.Kind == StationShapeKind.CenterHalf || shape.Kind == StationShapeKind.CenterCorner ||
                    shape.Kind == StationShapeKind.Cuts ||
                    (shape.Kind == StationShapeKind.Triangle && shape.Triangle == StationTriangleKind.Lower);
         }

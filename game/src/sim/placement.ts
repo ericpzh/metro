@@ -67,7 +67,7 @@ import { monitorCells } from './monitors.ts'
 import { RAIL_SIGNAL_HEIGHT, RAIL_SIGNAL_SCALE, STREET_LAMP_HEIGHT } from './constants.ts'
 import { tvBackToBack, tvFacing } from './tvs.ts'
 import { OUTDOOR_SURFACE_HEIGHT } from './constants.ts'
-import { HALF_WALL, halfWallMask, halfWallSide, isWallBlock, packKey, shapeCutMask, triangleOf, wallCutMask, type Cell, type CellShape, type GlassVariant, type LineDef, type Module, type Vec3i, type WallSide } from './types.ts'
+import { centerWallOf, HALF_WALL, halfWallMask, halfWallSide, isWallBlock, packKey, shapeCutMask, shapeOf, triangleOf, wallCutMask, type Cell, type CellShape, type GlassVariant, type LineDef, type Module, type Vec3i, type WallSide } from './types.ts'
 
 /** An axis-aligned world-space box, half-open: [x0,x1) × [y0,y1) × [z0,z1). */
 export interface ModuleBox {
@@ -1890,7 +1890,7 @@ export function aimBracketSign(
     return cell[0] === place[0]! + dx && cell[1] === place[1]! + dy
   })
   const { pillarId: _host, bracketOffset: _offset, bracketFace: _face, ...cfg } = mod.cfg
-  if (!host && backing?.fill === 'solid' && (triangleOf(backing) || wallCutMask(backing))) {
+  if (!host && backing?.fill === 'solid' && shapeOf(backing) !== null) {
     const face = snapBracketFace(backing, [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!)
     return face ? { ...mod, x: backing.x, y: backing.y, z: backing.z - 1, rot: rot ?? 0, cfg: { ...cfg, bracketFace: face } } : null
   }
@@ -2092,7 +2092,7 @@ export function aimWallMountedFace(
       cfg: { ...bare.cfg, pillarId: host.id, wallFace: face },
     } as Module
   }
-  if (backing?.fill !== 'solid' || (!triangleOf(backing) && !wallCutMask(backing))) return null
+  if (backing?.fill !== 'solid' || shapeOf(backing) === null) return null
   const spec = wallFaceSpec(bare)
   if (!spec) return null
   const face = snapWallFace(cells, backing, [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!, spec)
@@ -2159,6 +2159,7 @@ export function wallMountMissing(cells: readonly Cell[], candidate: Module, modu
         if ((cut & neededHalf) !== neededHalf && back.tags?.some(t => t.startsWith(`${HALF_WALL}:`))) return true
         continue
       }
+      if (centerWallOf(back) !== null) return true
       const side = halfWallSide(back)
       if (side !== null && side !== needed) return true
     }

@@ -231,6 +231,86 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void CenteredThinWallsAndCornersSnapWallDecorAndCalculateMaterialFaces() {
+            var save = Save();
+            var cells = (JArray)save["static"]["cells"];
+            for (int x = 1; x <= 4; x++) {
+                for (int z = 1; z <= 4; z++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = 6, ["z"] = z, ["fill"] = "solid", ["tags"] = new JArray("wall", "half-wall:cx"),
+                    });
+                }
+            }
+            cells.Add(new JObject {
+                ["x"] = 6, ["y"] = 6, ["z"] = 2, ["fill"] = "solid", ["tags"] = new JArray("wall", "half-corner:c"),
+            });
+            cells.Add(new JObject { ["x"] = 2, ["y"] = 7, ["z"] = 2, ["fill"] = "solid" });
+            cells.Add(new JObject { ["x"] = 2, ["y"] = 5, ["z"] = 2, ["fill"] = "solid" });
+
+            var read = StationDocumentReader.Read(save.ToString(), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(read.Document, out var shaped, out _));
+
+            // 1. Wall decor snapping on both south (y=6.25) and north (y=6.75) faces of centered thin wall
+            foreach (var tool in new[] { "light-spot", "light-wall", "billboard-wide", "glass-2x2", "mirror",
+                    "linemap-wall", "monitor-wall", "sign-wall", "urinal", "tvm-recharge-wall",
+                    "tunnel-wall-light" }) {
+                var planS = StationModulePlacement.Resolve(shaped, new StationPlacementRequest {
+                    ToolType = tool,
+                    Hit = new StationPlacementHit(3, 6, 2, 3, 5, 2, true, new StationPoint(3.5, 6.25, 2.5), 2.5),
+                });
+                Assert.IsTrue(planS.Ok, tool + " south: " + planS.Reason);
+                var recS = StationModulePlacement.ToRecord(planS.Candidate);
+                Assert.IsTrue(StationBracketFaces.TryWallFace(recS.Config, out var faceS), tool + " stores wallFace S");
+                Assert.AreEqual(0.25, faceS.Y, 1e-6);
+
+                var planN = StationModulePlacement.Resolve(shaped, new StationPlacementRequest {
+                    ToolType = tool,
+                    Hit = new StationPlacementHit(3, 6, 2, 3, 7, 2, true, new StationPoint(3.5, 6.75, 2.5), 2.5),
+                });
+                Assert.IsTrue(planN.Ok, tool + " north: " + planN.Reason);
+                var recN = StationModulePlacement.ToRecord(planN.Candidate);
+                Assert.IsTrue(StationBracketFaces.TryWallFace(recN.Config, out var faceN), tool + " stores wallFace N");
+                Assert.AreEqual(0.75, faceN.Y, 1e-6);
+            }
+
+            // 2. Centered corner snaps compact wall fixtures on all 4 sides
+            var ccPlan = StationModulePlacement.Resolve(shaped, new StationPlacementRequest {
+                ToolType = "light-wall",
+                Hit = new StationPlacementHit(6, 6, 2, 7, 6, 2, true, new StationPoint(6.75, 6.5, 2.5), 2.5),
+            });
+            Assert.IsTrue(ccPlan.Ok, "light-wall on centered corner: " + ccPlan.Reason);
+            Assert.IsTrue(StationBracketFaces.TryWallFace(StationModulePlacement.ToRecord(ccPlan.Candidate).Config, out var ccFace));
+            Assert.AreEqual(0.75, ccFace.X, 1e-6);
+
+            // 3. Material face calculation: inset N/S faces stay present even with solid neighbours at y±1, and flood runs across x=1..4
+            var snapshot = StationPaintSnapshot.FromDocument(read.Document);
+            Assert.IsTrue(StationFinishEdits.FacePresent(snapshot, new StationCellKey(2, 6, 2), StationFace.N));
+            Assert.IsTrue(StationFinishEdits.FacePresent(snapshot, new StationCellKey(2, 6, 2), StationFace.S));
+            Assert.IsFalse(StationFinishEdits.FacePresent(snapshot, new StationCellKey(2, 6, 2), StationFace.E));
+            Assert.IsFalse(StationFinishEdits.FacePresent(snapshot, new StationCellKey(2, 6, 2), StationFace.W));
+            var flood = StationFinishEdits.FloodRegion(snapshot, new StationCellKey(2, 6, 2), StationFace.N, out _);
+            Assert.AreEqual(16, flood.Count, "4 wide x 4 tall centered thin wall flood covers all 16 cells");
+
+            // 4. T-junction: perpendicular centered Y thin wall at x=3, y=9, z=1..4 abutting full wall at x=0..6, y=10, z=1..4
+            var tSave = Save();
+            var tCells = (JArray)tSave["static"]["cells"];
+            for (int x = 0; x <= 6; x++) {
+                for (int z = 1; z <= 4; z++) {
+                    tCells.Add(new JObject { ["x"] = x, ["y"] = 10, ["z"] = z, ["fill"] = "solid", ["tags"] = new JArray("wall") });
+                }
+            }
+            for (int z = 1; z <= 4; z++) {
+                tCells.Add(new JObject { ["x"] = 3, ["y"] = 9, ["z"] = z, ["fill"] = "solid", ["tags"] = new JArray("wall", "half-wall:cy") });
+            }
+            var tRead = StationDocumentReader.Read(tSave.ToString(), StationSource.None);
+            var tSnap = StationPaintSnapshot.FromDocument(tRead.Document);
+            var tFloodLeft = StationFinishEdits.FloodRegion(tSnap, new StationCellKey(1, 10, 2), StationFace.S, out _);
+            Assert.IsFalse(tFloodLeft.Exists(c => c.X > 3), "left wall flood must not cross centered thin wall T-junction to X > 3");
+            var tFloodRight = StationFinishEdits.FloodRegion(tSnap, new StationCellKey(5, 10, 2), StationFace.S, out _);
+            Assert.IsFalse(tFloodRight.Exists(c => c.X < 3), "right wall flood must not cross centered thin wall T-junction to X < 3");
+        }
+
+        [Test]
         public void AWallPieceStandsOnTheFloorAtTheFootOfTheColumn() {
             // The pointer hits the wall course at (2,2,2) from the air cell (2,3,2) in front.
             var at = StationModulePlacement.AimCell(index, WallHit("monitor-wall", 2, 2, 2, 2, 3));

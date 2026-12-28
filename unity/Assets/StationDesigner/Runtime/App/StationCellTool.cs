@@ -1407,11 +1407,12 @@ namespace Metro.App {
             if (current.IsCut) {
                 // 半墙 / 薄墙角 / 三角: one piece per click, a ridge-locked line per drag — the
                 // only axis read off the target, so a run can never turn across its own cut.
+                bool canDragLine = current.Shape.Kind != StationShapeKind.CenterCorner;
                 var side = current.Shape.Side;
-                var line = current.Dragging
+                var line = current.Dragging && canDragLine
                     ? StationCellPlanner.TriangleLineCells(anchor, target, z, side)
                     : new List<StationCellKey> { anchor };
-                int count = StationCellPlanner.CutLineCellCount(anchor, target, side);
+                int count = canDragLine ? StationCellPlanner.CutLineCellCount(anchor, target, side) : 1;
                 if (current.Dragging && count > StationCellPlanner.MaxDragCells) {
                     var tooLarge = new StationCellPreview {
                         Kind = "cut",
@@ -2058,15 +2059,16 @@ namespace Metro.App {
     public readonly struct StationCellToolSettings {
         public readonly bool HalfWall;
         public readonly bool HalfCorner;
+        public readonly bool HalfWallCenter;
         public readonly bool Triangles;
         public readonly StationTriangleKind TriKind;
         public readonly int WallSnapCycle;
         public readonly bool AutoWalls;
         public readonly bool SuspendedCeiling;
 
-        StationCellToolSettings(bool halfWall, bool halfCorner, bool triangles, StationTriangleKind triKind,
+        StationCellToolSettings(bool halfWall, bool halfCorner, bool halfWallCenter, bool triangles, StationTriangleKind triKind,
             int cycle, bool autoWalls, bool suspendedCeiling) {
-            HalfWall = halfWall; HalfCorner = halfCorner; Triangles = triangles; TriKind = triKind;
+            HalfWall = halfWall; HalfCorner = halfCorner; HalfWallCenter = halfWallCenter; Triangles = triangles; TriKind = triKind;
             WallSnapCycle = cycle; AutoWalls = autoWalls; SuspendedCeiling = suspendedCeiling;
         }
 
@@ -2083,7 +2085,14 @@ namespace Metro.App {
         public StationCellShape Shape {
             get {
                 var side = Sides[((WallSnapCycle % 4) + 4) % 4];
-                if (HalfWall) return HalfCorner ? StationCellShape.Corner(side) : StationCellShape.Half(side);
+                if (HalfWall) {
+                    if (HalfWallCenter) {
+                        return HalfCorner
+                            ? StationCellShape.CenterCorner()
+                            : StationCellShape.CenterHalf(side == StationWallSide.E || side == StationWallSide.W);
+                    }
+                    return HalfCorner ? StationCellShape.Corner(side) : StationCellShape.Half(side);
+                }
                 if (Triangles) return StationCellShape.Wedge(TriKind, side);
                 return StationCellShape.Full;
             }
@@ -2091,9 +2100,11 @@ namespace Metro.App {
 
         public static StationCellToolSettings Read() {
             var triKind = StationToolSelection.Setting("triKind");
+            var align = StationToolSelection.Setting("halfWallAlign");
             return new StationCellToolSettings(
                 StationToolSelection.SettingBool("halfWall"),
                 StationToolSelection.SettingBool("halfCorner"),
+                string.Equals(align, "center", StringComparison.Ordinal),
                 StationToolSelection.SettingBool("triangles"),
                 triKind switch {
                     "lower" => StationTriangleKind.Lower,

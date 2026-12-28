@@ -513,6 +513,11 @@ export class GhostSystem extends SceneSystem {
         if (shape.kind === 'cuts') {
           h = Math.imul(h ^ 4, 16777619)
           h = Math.imul(h ^ shape.mask, 16777619)
+        } else if (shape.kind === 'center-half') {
+          h = Math.imul(h ^ 6, 16777619)
+          h = Math.imul(h ^ (shape.axis === 'x' ? 1 : 2), 16777619)
+        } else if (shape.kind === 'center-corner') {
+          h = Math.imul(h ^ 7, 16777619)
         } else {
           h = Math.imul(h ^ (shape.kind === 'half' ? 0 : shape.kind === 'corner' ? 3 : shape.triangle === 'upper' ? 1 : shape.triangle === 'lower' ? 2 : 5), 16777619)
           for (let i = 0; i < shape.side.length; i++) h = Math.imul(h ^ shape.side.charCodeAt(i), 16777619)

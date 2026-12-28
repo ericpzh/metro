@@ -7,6 +7,8 @@ import { thinWallCells } from '../../sim/openings.ts';
 import { blockIndex } from '../../sim/blockIndex.ts';
 import { blockReason } from '../validation.ts';
 import {
+  centerHalfCornerTag,
+  centerHalfWallTag,
   halfCornerMask,
   halfCornerTag,
   halfWallMask,
@@ -16,6 +18,7 @@ import {
   TRI_SIDES,
   triangleTag,
   wallCutMask,
+  type CenterWallAxis,
   type CellShape,
   type TriangleKind,
   type TriSide,
@@ -308,6 +311,7 @@ export function addWalls(
   height?: number,
   triangle: { kind: TriangleKind; side: TriSide } | null = null,
   corner: WallSide | null = null,
+  center: CenterWallAxis | 'corner' | null = null,
 ): { state: StationState; changed: number; blocked: number } {
   // "Already there" means already **solid**, exactly as `addCells` reads it: a
   // `void` record is the street's own dug hole, and a wall course laid over it
@@ -318,7 +322,7 @@ export function addWalls(
   const run = height === undefined ? storeyWallRun(baseCells, state.levelBase, state.storeyHeight, state.floors) : baseCells.flatMap(([x, y, z]) => Array.from({ length: height }, (_, dz) => [x, y, z + dz] as [number, number, number]));
   if (run.length === 0) return { state, changed: 0, blocked: 0 };
   const level = blockIndex(state.cells, state.modules);
-  const cutMask = corner !== null ? halfCornerMask(corner) : side !== null ? halfWallMask(side) : 0;
+  const cutMask = center !== null ? 0 : corner !== null ? halfCornerMask(corner) : side !== null ? halfWallMask(side) : 0;
   const runKeys = new Set<string>();
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const [x, y, z] of run) {
@@ -348,7 +352,11 @@ export function addWalls(
     }
   }
   const tags =
-    corner !== null ? [WALL, halfCornerTag(corner)] : triangle !== null ? [WALL, triangleTag(triangle.kind, triangle.side)] : side === null ? [WALL] : [WALL, halfWallTag(side)];
+    center !== null ? [WALL, center === 'corner' ? centerHalfCornerTag() : centerHalfWallTag(center)]
+    : corner !== null ? [WALL, halfCornerTag(corner)]
+    : triangle !== null ? [WALL, triangleTag(triangle.kind, triangle.side)]
+    : side === null ? [WALL]
+    : [WALL, halfWallTag(side)];
   const added: Cell[] = [];
   const merged: Array<{ index: number; cell: Cell }> = [];
   let blocked = 0;

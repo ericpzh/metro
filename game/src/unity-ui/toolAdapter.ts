@@ -84,6 +84,7 @@ export interface ToolAdapterState {
   wallSnapCycle: number
   halfWall: boolean
   halfCorner: boolean
+  halfWallAlign?: Setting
   triangles: boolean
   triKind: Setting
   autoWalls: boolean
@@ -167,6 +168,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     // same press lays, so all of them belong in the payload (`BlockTool` reads them per event).
     halfWall: state.halfWall,
     halfCorner: state.halfCorner,
+    halfWallAlign: state.halfWallAlign ?? 'edge',
     triangles: state.triangles,
     triKind: state.triKind,
     wallSnapCycle: state.wallSnapCycle,

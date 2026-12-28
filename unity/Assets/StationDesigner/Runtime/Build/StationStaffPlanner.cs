@@ -334,10 +334,9 @@ namespace Metro.Build {
                             if (cell != null && cell.IsSolid) {
                                 var shape = StationCellRules.ShapeOf(cell.Tags);
                                 if (shape.IsFull || shape.IsTriangle) return false;
-                                int mask = shape.Kind == StationShapeKind.Cuts ? shape.Mask
-                                    : shape.Kind == StationShapeKind.Half ? StationCellRules.HalfMask(shape.Side)
-                                    : StationCellRules.CornerMask(shape.Side);
-                                var rects = StationCellRules.CutRectangles(mask);
+                                var rects = shape.Kind == StationShapeKind.Cuts
+                                    ? StationCellRules.CutRectangles(shape.Mask)
+                                    : new List<StationCutRect> { StationCellRules.Bounds(shape) };
                                 for (int r = 0; r < rects.Count; r++) {
                                     var part = rects[r];
                                     if (x + part.X0 < box.X1 && x + part.X1 > box.X0 &&

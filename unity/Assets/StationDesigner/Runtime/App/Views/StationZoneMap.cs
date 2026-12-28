@@ -353,6 +353,7 @@ namespace Metro.App.Views {
             var shape = StationCellRules.ShapeOf(cell.Tags);
             if (StationZoneLimits.IsUndergroundArtifactAtGround(cell, shape)) return false;
             if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
+                shape.Kind == StationShapeKind.CenterHalf || shape.Kind == StationShapeKind.CenterCorner ||
                 shape.Kind == StationShapeKind.Cuts ||
                 (shape.Kind == StationShapeKind.Triangle && shape.Triangle == StationTriangleKind.Upper)) return false;
             var above = index.GetCell(new StationCellKey(cell.X, cell.Y, cell.Z + 1));
@@ -363,6 +364,8 @@ namespace Metro.App.Views {
                 var aboveShape = StationCellRules.ShapeOf(above.Tags);
                 bool openAbove = aboveShape.Kind == StationShapeKind.Half ||
                                  aboveShape.Kind == StationShapeKind.Corner ||
+                                 aboveShape.Kind == StationShapeKind.CenterHalf ||
+                                 aboveShape.Kind == StationShapeKind.CenterCorner ||
                                  aboveShape.Kind == StationShapeKind.Cuts ||
                                  (aboveShape.Kind == StationShapeKind.Triangle && aboveShape.Triangle == StationTriangleKind.Lower);
                 if (!openAbove) return false;
@@ -399,6 +402,7 @@ namespace Metro.App.Views {
             var shape = ShapeAt(shapes, cell.Key);
             if (StationZoneLimits.IsUndergroundArtifactAtGround(cell, shape)) return false;
             if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
+                shape.Kind == StationShapeKind.CenterHalf || shape.Kind == StationShapeKind.CenterCorner ||
                 shape.Kind == StationShapeKind.Cuts ||
                 (shape.Kind == StationShapeKind.Triangle && shape.Triangle == StationTriangleKind.Upper)) return false;
             if (!OpenAbove(cell.X, cell.Y, cell.Z, solid, shapes, groundHoles)) return false;
@@ -425,6 +429,7 @@ namespace Metro.App.Views {
             }
             if (!shapes.TryGetValue(key, out var shape)) return false;
             return shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
+                   shape.Kind == StationShapeKind.CenterHalf || shape.Kind == StationShapeKind.CenterCorner ||
                    shape.Kind == StationShapeKind.Cuts ||
                    (shape.Kind == StationShapeKind.Triangle && shape.Triangle == StationTriangleKind.Lower);
         }

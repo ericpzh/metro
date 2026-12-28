@@ -1167,7 +1167,8 @@ namespace Metro.App {
                     AppendVerticalWedgeSlopePreview(cell, shape, wedgeVertices, wedgeIndices);
                 } else if (shape.Kind == StationShapeKind.Cuts) {
                     BuildCutFacePreview(cell, face, shape.Mask, material);
-                } else if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner) {
+                } else if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
+                           shape.Kind == StationShapeKind.CenterHalf || shape.Kind == StationShapeKind.CenterCorner) {
                     BuildBox(FaceBounds(cell, face, StationCellRules.Bounds(shape)), material, cellOwned);
                 } else {
                     BuildBox(FaceBounds(cell, face), material, cellOwned);
@@ -1251,7 +1252,8 @@ namespace Metro.App {
                     AppendVerticalWedgeSlopePreview(cell, shape, vertices, triangles);
                 } else if (shape.Kind == StationShapeKind.Cuts) {
                     AppendCutFacePreview(cell, face, shape.Mask, vertices, triangles);
-                } else if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner) {
+                } else if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
+                           shape.Kind == StationShapeKind.CenterHalf || shape.Kind == StationShapeKind.CenterCorner) {
                     var bounds = FaceBounds(cell, face, StationCellRules.Bounds(shape));
                     BoxFaces.AppendAxisAligned(vertices, triangles, bounds.center, bounds.size);
                 } else {

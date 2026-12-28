@@ -46,7 +46,7 @@ namespace Metro.Build {
     /// `shapeOf` do: a whole block (Full), a  panel, a  quarter, the
     /// compound `Cuts` arrangement, or a  wedge.
     /// </summary>
-    public enum StationShapeKind { Full = 0, Half = 1, Corner = 2, Cuts = 3, Triangle = 4 }
+    public enum StationShapeKind { Full = 0, Half = 1, Corner = 2, Cuts = 3, Triangle = 4, CenterHalf = 5, CenterCorner = 6 }
 
     public static class StationFaces {
         public static readonly StationFace[] All = {
@@ -157,11 +157,14 @@ namespace Metro.Build {
         public static readonly StationCellShape Full = new StationCellShape(StationShapeKind.Full, StationWallSide.S, 0, StationTriangleKind.Upper);
         public static StationCellShape Half(StationWallSide side) => new StationCellShape(StationShapeKind.Half, side, 0, StationTriangleKind.Upper);
         public static StationCellShape Corner(StationWallSide side) => new StationCellShape(StationShapeKind.Corner, side, 0, StationTriangleKind.Upper);
+        public static StationCellShape CenterHalf(bool yAxis) => new StationCellShape(StationShapeKind.CenterHalf, yAxis ? StationWallSide.E : StationWallSide.N, 0, StationTriangleKind.Upper);
+        public static StationCellShape CenterCorner() => new StationCellShape(StationShapeKind.CenterCorner, StationWallSide.N, 0, StationTriangleKind.Upper);
         public static StationCellShape Cuts(int mask) => new StationCellShape(StationShapeKind.Cuts, StationWallSide.N, mask, StationTriangleKind.Upper);
         public static StationCellShape Wedge(StationTriangleKind triangle, StationWallSide side) => new StationCellShape(StationShapeKind.Triangle, side, 0, triangle);
 
         public bool IsFull => Kind == StationShapeKind.Full;
         public bool IsHalfWall => Kind == StationShapeKind.Half;
+        public bool IsCenterHalfY => Kind == StationShapeKind.CenterHalf && (Side == StationWallSide.E || Side == StationWallSide.W);
         public bool IsTriangle => Kind == StationShapeKind.Triangle;
 
         public bool Equals(StationCellShape other) =>
@@ -172,6 +175,8 @@ namespace Metro.Build {
             StationShapeKind.Full => "full",
             StationShapeKind.Half => "half-wall:" + StationFaces.Name(StationFaces.FaceOfSide(Side)),
             StationShapeKind.Corner => "half-corner:" + StationFaces.Name(StationFaces.FaceOfSide(Side)),
+            StationShapeKind.CenterHalf => IsCenterHalfY ? "half-wall:cy" : "half-wall:cx",
+            StationShapeKind.CenterCorner => "half-corner:c",
             StationShapeKind.Cuts => "cuts:" + Mask.ToString(CultureInfo.InvariantCulture),
             _ => "tri-" + (Triangle == StationTriangleKind.Plan ? "plan" : Triangle == StationTriangleKind.Upper ? "upper" : "lower") + ":" + StationFaces.Name(StationFaces.FaceOfSide(Side)),
         };
@@ -282,10 +287,23 @@ namespace Metro.Build {
             return StationCellShape.Cuts(mask);
         }
 
+        /// <summary>`centerWallOf`: centered thin wall (`half-wall:cx`/`cy`) or centered corner (`half-corner:c`), or Full.</summary>
+        public static StationCellShape CenterWallOf(IEnumerable<string> tags) {
+            if (tags == null) return StationCellShape.Full;
+            foreach (var tag in tags) {
+                if (tag == "half-wall:cx") return StationCellShape.CenterHalf(false);
+                if (tag == "half-wall:cy") return StationCellShape.CenterHalf(true);
+                if (tag == "half-corner:c") return StationCellShape.CenterCorner();
+            }
+            return StationCellShape.Full;
+        }
+
         /// <summary>`shapeOf`: the cut shape of a block, Full when it fills its cell.</summary>
         public static StationCellShape ShapeOf(IEnumerable<string> tags) {
             var mask = WallCutMask(tags);
             if (mask != 0) return ShapeFromCutMask(mask);
+            var center = CenterWallOf(tags);
+            if (!center.IsFull) return center;
             return TriangleOf(tags);
         }
 
@@ -310,6 +328,14 @@ namespace Metro.Build {
         /// <summary>The horizontal bounds a cut piece keeps (`wallShapeBounds`); full cell for Full.</summary>
         public static StationCutRect Bounds(StationCellShape shape) {
             if (shape.IsFull) return new StationCutRect(0, 1, 0, 1);
+            if (shape.Kind == StationShapeKind.CenterHalf) {
+                return shape.IsCenterHalfY
+                    ? new StationCutRect(0.25, 0.75, 0, 1)
+                    : new StationCutRect(0, 1, 0.25, 0.75);
+            }
+            if (shape.Kind == StationShapeKind.CenterCorner) {
+                return new StationCutRect(0.25, 0.75, 0.25, 0.75);
+            }
             if (shape.Kind == StationShapeKind.Half) {
                 return new StationCutRect(
                     shape.Side == StationWallSide.E ? 0.5 : 0,
@@ -388,6 +414,23 @@ namespace Metro.Build {
             StationWallSide.E => StationWallSide.W,
             _ => StationWallSide.E,
         };
+
+        /// <summary>How far `face` is inset inside its own cell (`0`, `0.25`, or `0.5`).</summary>
+        public static double InnerFaceInset(StationCellShape shape, StationFace face) {
+            if (shape.IsFull || face == StationFace.Top || face == StationFace.Bottom) return 0d;
+            if (shape.Kind == StationShapeKind.CenterHalf) {
+                return (shape.IsCenterHalfY ? (face == StationFace.E || face == StationFace.W) : (face == StationFace.N || face == StationFace.S)) ? 0.25 : 0d;
+            }
+            if (shape.Kind == StationShapeKind.CenterCorner) return 0.25;
+            if (shape.Kind == StationShapeKind.Corner) {
+                var eastWest = shape.Side == StationWallSide.N || shape.Side == StationWallSide.W ? StationFace.E : StationFace.W;
+                var northSouth = shape.Side == StationWallSide.N || shape.Side == StationWallSide.E ? StationFace.S : StationFace.N;
+                return (face == eastWest || face == northSouth) ? 0.5 : 0d;
+            }
+            if (shape.Kind == StationShapeKind.Cuts) return CutInnerFaces(shape.Mask).Contains(face) ? 0.5 : 0d;
+            if (shape.IsHalfWall && HalfWallInnerFace(shape.Side) == StationFaces.Side(face)) return 0.5;
+            return 0d;
+        }
 
         /// <summary>Whether a tag list makes the cell a wall for every wall rule (`isWallBlock`).</summary>
         public static bool IsWallBlock(IEnumerable<string> tags) {
@@ -632,8 +675,16 @@ namespace Metro.Build {
         readonly HashSet<StationCellKey> suspendedCeilings = new HashSet<StationCellKey>();
         Dictionary<StationCellKey, StationSlopePatch[]> slopePatches;
         HashSet<StationCellKey> stairCutCells;
+        Dictionary<StationCellKey, int> partitions;
         internal IEnumerable<StationCellKey> SuspendedCeilingKeys => suspendedCeilings;
         public bool IsSuspendedCeiling(StationCellKey key) => suspendedCeilings.Contains(key);
+        internal int PartitionFlagsAt(StationCellKey key) =>
+            partitions != null && partitions.TryGetValue(key, out var flags) ? flags : 0;
+        internal bool HasPartitions => partitions != null && partitions.Count > 0;
+
+        internal void RebuildPartitions(IReadOnlyList<StationModuleRecord> modules) {
+            partitions = StationFinishEdits.BuildPartitionMap(modules);
+        }
 
         /// <summary>Attach derived ramp underside slope patches (from <c>StationRampOpenings</c>)
         /// so <see cref="StationFinishEdits"/> exposes vertical wall faces beside stairs and escalators.</summary>
@@ -717,6 +768,7 @@ namespace Metro.Build {
                 LevelBase = nextDoc.LevelBase;
                 StoreyHeight = nextDoc.StoreyHeight;
                 Floors = nextDoc.Floors;
+                RebuildPartitions(nextDoc.Modules);
             }
             Revision = revision;
             if (delta != null) {
@@ -752,6 +804,7 @@ namespace Metro.Build {
             snapshot.Cells.AddRange(document.Cells);
             if (groundHoles != null) foreach (var hole in groundHoles) snapshot.GroundHoles.Add(hole);
             snapshot.Index();
+            snapshot.RebuildPartitions(document.Modules);
             if (snapshot.VirtualGround) {
                 StationIndex.ComputePaddedGroundWindow(document, groundMargin,
                     out int gx0, out int gy0, out int gx1, out int gy1);
@@ -779,6 +832,7 @@ namespace Metro.Build {
             snapshot.Cells.AddRange(document.Cells);
             if (groundHoles != null) foreach (var hole in groundHoles) snapshot.GroundHoles.Add(hole);
             snapshot.Index();
+            snapshot.RebuildPartitions(document.Modules);
             if (snapshot.VirtualGround) {
                 index.GetPaddedGroundWindow(groundMargin, out int gx0, out int gy0, out int gx1, out int gy1);
                 snapshot.HasGroundWindow = true;
@@ -1040,14 +1094,7 @@ namespace Metro.Build {
             if (!isSurface) return false;
             var shape = snapshot.ShapeAt(key);
             var vertical = face != StationFace.Top && face != StationFace.Bottom;
-            var sideFace = vertical ? StationFaces.Side(face) : StationWallSide.S;
-            if (shape.Kind == StationShapeKind.Corner) {
-                var eastWest = shape.Side == StationWallSide.N || shape.Side == StationWallSide.W ? StationFace.E : StationFace.W;
-                var northSouth = shape.Side == StationWallSide.N || shape.Side == StationWallSide.E ? StationFace.S : StationFace.N;
-                if (face == eastWest || face == northSouth) return true;
-            }
-            if (shape.Kind == StationShapeKind.Cuts && StationCellRules.CutInnerFaces(shape.Mask).Contains(face)) return true;
-            if (vertical && shape.IsHalfWall && StationCellRules.HalfWallInnerFace(shape.Side) == sideFace) return true;
+            if (StationCellRules.InnerFaceInset(shape, face) > 0d) return true;
             if (shape.IsTriangle && StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side) == face) return true;
             if (shape.IsTriangle && shape.Triangle == StationTriangleKind.Plan && StationCellRules.BoundaryFace(shape, face).Count == 0) return false;
             StationFaces.Step(face, out var dx, out var dy, out var dz);
@@ -1155,28 +1202,58 @@ namespace Metro.Build {
             }
             if (!Exposed(anchor)) return result;
             var seen = new HashSet<StationCellKey> { anchor };
+            var seenMask = new Dictionary<StationCellKey, int> { [anchor] = 3 };
             result.Add(anchor);
+            var bfs = new Queue<(StationCellKey Cell, int Side)>();
+            bfs.Enqueue((anchor, 0));
             StationFaces.Plane(face, out var ax, out var ay, out var az, out var bx, out var by, out var bz);
             var steps = anchorIsPlan
                 ? (anchorPlanSide == StationWallSide.N || anchorPlanSide == StationWallSide.S
                     ? new[] { (1, 1, 0), (-1, -1, 0), (0, 0, 1), (0, 0, -1) }
                     : new[] { (1, -1, 0), (-1, 1, 0), (0, 0, 1), (0, 0, -1) })
                 : new[] { (ax, ay, az), (bx, by, bz), (-ax, -ay, -az), (-bx, -by, -bz) };
-            int head = 0;
-            while (head < result.Count) {
-                var current = result[head++];
+            int CellSplit(StationCellKey cell, double curInset) {
+                if (curInset > 0d || anchorIsPlan) return 0;
+                var occKey = new StationCellKey(cell.X + stepX, cell.Y + stepY, cell.Z + stepZ);
+                var occSolid = Occupied(occKey);
+                var shapeOcc = occSolid ? snapshot.ShapeAt(occKey) : StationCellShape.Full;
+                var patchesOcc = vertical && occSolid ? snapshot.SlopePatchesAt(occKey) : null;
+                var partFlags = snapshot.PartitionFlagsAt(occKey);
+                return CellFaceSplit(snapshot.ShapeAt(cell), shapeOcc, occSolid, patchesOcc, partFlags, face);
+            }
+            while (bfs.Count > 0) {
+                var (current, curSide) = bfs.Dequeue();
                 var inset = InsetSurface(snapshot.ShapeAt(current), face);
+                var splitA = CellSplit(current, inset);
                 foreach (var (dx, dy, dz) in steps) {
+                    if (splitA != 0 && curSide != 0) {
+                        var move = splitA == 1 ? dx : dy;
+                        if (move != 0 && move != curSide) continue;
+                    }
                     var next = new StationCellKey(current.X + dx, current.Y + dy, current.Z + dz);
-                    if (seen.Contains(next)) continue;
                     if (!Exposed(next)) continue;
                     if (InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
+                    if (inset == 0d && PartitionBlocksEdge(snapshot, stepX, stepY, stepZ, current, dx, dy, dz)) continue;
                     if (!SharedFaceEdgeOpen(snapshot, Occupied, face, stepX, stepY, stepZ, vertical, anchorIsPlan, inset, current, next, dx, dy, dz)) continue;
-                    seen.Add(next);
-                    result.Add(next);
-                    if (seen.Count > limit) {
-                        overLimit = true;
-                        return result;
+                    var splitB = CellSplit(next, inset);
+                    int nextSide = 0;
+                    if (splitB != 0) {
+                        var move = splitB == 1 ? dx : dy;
+                        if (move > 0) nextSide = -1;
+                        else if (move < 0) nextSide = 1;
+                        else if (splitA == splitB) nextSide = curSide;
+                    }
+                    int bit = nextSide < 0 ? 1 : nextSide > 0 ? 2 : 3;
+                    seenMask.TryGetValue(next, out var prevMask);
+                    if ((prevMask & bit) == bit) continue;
+                    seenMask[next] = prevMask | bit;
+                    bfs.Enqueue((next, nextSide));
+                    if (seen.Add(next)) {
+                        result.Add(next);
+                        if (seen.Count > limit) {
+                            overLimit = true;
+                            return result;
+                        }
                     }
                 }
             }
@@ -1238,44 +1315,72 @@ namespace Metro.Build {
             if (!Exposed(anchor)) return;
             anchorExposed = true;
             var seen = new HashSet<StationCellKey> { anchor };
-            var queue = new Queue<StationCellKey>();
-            queue.Enqueue(anchor);
+            var seenMask = new Dictionary<StationCellKey, int> { [anchor] = 3 };
+            var queue = new Queue<(StationCellKey Cell, int Side)>();
+            queue.Enqueue((anchor, 0));
             StationFaces.Plane(face, out var ax, out var ay, out var az, out var bx, out var by, out var bz);
             var steps = anchorIsPlan
                 ? (anchorPlanSide == StationWallSide.N || anchorPlanSide == StationWallSide.S
                     ? new[] { (1, 1, 0), (-1, -1, 0), (0, 0, 1), (0, 0, -1) }
                     : new[] { (1, -1, 0), (-1, 1, 0), (0, 0, 1), (0, 0, -1) })
                 : new[] { (ax, ay, az), (bx, by, bz), (-ax, -ay, -az), (-bx, -by, -bz) };
+            int CellSplit(StationCellKey cell, double curInset) {
+                if (curInset > 0d || anchorIsPlan) return 0;
+                var occKey = new StationCellKey(cell.X + stepX, cell.Y + stepY, cell.Z + stepZ);
+                var occSolid = Occupied(occKey);
+                var shapeOcc = occSolid ? snapshot.ShapeAt(occKey) : StationCellShape.Full;
+                var patchesOcc = vertical && occSolid ? snapshot.SlopePatchesAt(occKey) : null;
+                var partFlags = snapshot.PartitionFlagsAt(occKey);
+                return CellFaceSplit(snapshot.ShapeAt(cell), shapeOcc, occSolid, patchesOcc, partFlags, face);
+            }
             int batchIndex = 0;
             int targetBatchSize = ProgressiveBatchSize(batchIndex);
             var batch = new List<StationCellKey>(targetBatchSize);
             int pops = 0;
             while (queue.Count > 0) {
                 if ((++pops & 63) == 0 && isCancelled != null && isCancelled()) return;
-                var current = queue.Dequeue();
+                var (current, curSide) = queue.Dequeue();
                 var inset = InsetSurface(snapshot.ShapeAt(current), face);
+                var splitA = CellSplit(current, inset);
                 foreach (var (dx, dy, dz) in steps) {
+                    if (splitA != 0 && curSide != 0) {
+                        var move = splitA == 1 ? dx : dy;
+                        if (move != 0 && move != curSide) continue;
+                    }
                     var next = new StationCellKey(current.X + dx, current.Y + dy, current.Z + dz);
-                    if (seen.Contains(next)) continue;
                     if (!Exposed(next)) continue;
                     if (InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
+                    if (inset == 0d && PartitionBlocksEdge(snapshot, stepX, stepY, stepZ, current, dx, dy, dz)) continue;
                     if (!SharedFaceEdgeOpen(snapshot, Occupied, face, stepX, stepY, stepZ, vertical, anchorIsPlan, inset, current, next, dx, dy, dz)) continue;
-                    seen.Add(next);
-                    batch.Add(next);
-                    if (seen.Count > limit) {
-                        overLimit = true;
-                        if (batch.Count > 0 && (isCancelled == null || !isCancelled())) {
-                            onBatch?.Invoke(batch);
-                        }
-                        return;
+                    var splitB = CellSplit(next, inset);
+                    int nextSide = 0;
+                    if (splitB != 0) {
+                        var move = splitB == 1 ? dx : dy;
+                        if (move > 0) nextSide = -1;
+                        else if (move < 0) nextSide = 1;
+                        else if (splitA == splitB) nextSide = curSide;
                     }
-                    queue.Enqueue(next);
-                    if (batch.Count >= targetBatchSize) {
-                        if (isCancelled != null && isCancelled()) return;
-                        onBatch?.Invoke(batch);
-                        batchIndex++;
-                        targetBatchSize = ProgressiveBatchSize(batchIndex);
-                        batch = new List<StationCellKey>(targetBatchSize);
+                    int bit = nextSide < 0 ? 1 : nextSide > 0 ? 2 : 3;
+                    seenMask.TryGetValue(next, out var prevMask);
+                    if ((prevMask & bit) == bit) continue;
+                    seenMask[next] = prevMask | bit;
+                    queue.Enqueue((next, nextSide));
+                    if (seen.Add(next)) {
+                        batch.Add(next);
+                        if (seen.Count > limit) {
+                            overLimit = true;
+                            if (batch.Count > 0 && (isCancelled == null || !isCancelled())) {
+                                onBatch?.Invoke(batch);
+                            }
+                            return;
+                        }
+                        if (batch.Count >= targetBatchSize) {
+                            if (isCancelled != null && isCancelled()) return;
+                            onBatch?.Invoke(batch);
+                            batchIndex++;
+                            targetBatchSize = ProgressiveBatchSize(batchIndex);
+                            batch = new List<StationCellKey>(targetBatchSize);
+                        }
                     }
                 }
             }
@@ -1308,7 +1413,7 @@ namespace Metro.Build {
             int stepZ,
             bool vertical,
             bool anchorIsPlan,
-            bool isInset,
+            double faceInset,
             StationCellKey current,
             StationCellKey next,
             int dx,
@@ -1317,14 +1422,16 @@ namespace Metro.Build {
             if (anchorIsPlan) return true;
             var shapeA = snapshot.ShapeAt(current);
             var shapeB = snapshot.ShapeAt(next);
-            if (isInset) {
-                for (int s = 0; s < 2; s++) {
-                    var t = s == 0 ? 0.25 : 0.75;
-                    var solidX = stepX != 0 ? 0.5 - 0.25 * stepX : dx != 0 ? (dx > 0 ? 1d : 0d) : t;
-                    var solidY = stepY != 0 ? 0.5 - 0.25 * stepY : dy != 0 ? (dy > 0 ? 1d : 0d) : t;
+            if (faceInset > 0d) {
+                var planeX = stepX > 0 ? 1d - faceInset : faceInset;
+                var planeY = stepY > 0 ? 1d - faceInset : faceInset;
+                for (int s = 0; s < 4; s++) {
+                    var t = 0.125 + s * 0.25;
+                    var solidX = stepX != 0 ? planeX - 0.125 * stepX : dx != 0 ? (dx > 0 ? 1d : 0d) : t;
+                    var solidY = stepY != 0 ? planeY - 0.125 * stepY : dy != 0 ? (dy > 0 ? 1d : 0d) : t;
                     var solidZ = dz != 0 ? (dz > 0 ? 1d : 0d) : t;
-                    var openX = stepX != 0 ? 0.5 + 0.25 * stepX : solidX;
-                    var openY = stepY != 0 ? 0.5 + 0.25 * stepY : solidY;
+                    var openX = stepX != 0 ? planeX + 0.125 * stepX : solidX;
+                    var openY = stepY != 0 ? planeY + 0.125 * stepY : solidY;
                     var openA = StationCellRules.Contains(shapeA, new StationCellPoint(solidX, solidY, solidZ))
                         && !StationCellRules.Contains(shapeA, new StationCellPoint(openX, openY, solidZ));
                     if (!openA) continue;
@@ -1345,9 +1452,9 @@ namespace Metro.Build {
             var shapeOccB = occB ? snapshot.ShapeAt(occKeyB) : StationCellShape.Full;
             var patchesOccA = vertical && occA ? snapshot.SlopePatchesAt(occKeyA) : null;
             var patchesOccB = vertical && occB ? snapshot.SlopePatchesAt(occKeyB) : null;
-            var sampleCount = vertical && dz == 0 && (patchesOccA != null || patchesOccB != null) ? 3 : 2;
+            var sampleCount = vertical && dz == 0 && (patchesOccA != null || patchesOccB != null) ? 5 : 4;
             for (int s = 0; s < sampleCount; s++) {
-                var t = s == 0 ? 0.25 : s == 1 ? 0.75 : 0.999;
+                var t = s < 4 ? (0.125 + s * 0.25) : 0.999;
                 var ax = stepX != 0 ? (stepX > 0 ? 1d : 0d) : dx != 0 ? (dx > 0 ? 1d : 0d) : t;
                 var ay = stepY != 0 ? (stepY > 0 ? 1d : 0d) : dy != 0 ? (dy > 0 ? 1d : 0d) : t;
                 var az = stepZ != 0 ? (stepZ > 0 ? 1d : 0d) : dz != 0 ? (dz > 0 ? 1d : 0d) : t;
@@ -1600,17 +1707,116 @@ namespace Metro.Build {
             }
         }
 
-        /// <summary>Whether a cell's presented face is an inset surface inside its own cell.</summary>
-        static bool InsetSurface(StationCellShape shape, StationFace face) {
-            if (shape.Kind == StationShapeKind.Corner) {
-                var eastWest = shape.Side == StationWallSide.N || shape.Side == StationWallSide.W ? StationFace.E : StationFace.W;
-                var northSouth = shape.Side == StationWallSide.N || shape.Side == StationWallSide.E ? StationFace.S : StationFace.N;
-                return face == eastWest || face == northSouth;
+        const int PartSplitX = 1;
+        const int PartSplitY = 2;
+        const int PartEdgeW = 4;
+        const int PartEdgeE = 8;
+        const int PartEdgeS = 16;
+        const int PartEdgeN = 32;
+
+        static void RotateLocalInt(int dx, int dy, int rot, out int rx, out int ry) {
+            switch (((rot % 4) + 4) % 4) {
+                case 1: rx = -dy; ry = dx; return;
+                case 2: rx = -dx; ry = -dy; return;
+                case 3: rx = dy; ry = -dx; return;
+                default: rx = dx; ry = dy; return;
             }
-            if (shape.Kind == StationShapeKind.Cuts && StationCellRules.CutInnerFaces(shape.Mask).Contains(face)) return true;
-            if (face == StationFace.Top || face == StationFace.Bottom) return false;
-            return shape.IsHalfWall && StationCellRules.HalfWallInnerFace(shape.Side) == StationFaces.Side(face);
         }
+
+        internal static Dictionary<StationCellKey, int> BuildPartitionMap(IReadOnlyList<StationModuleRecord> modules) {
+            if (modules == null || modules.Count == 0) return null;
+            Dictionary<StationCellKey, int> map = null;
+            void Add(int x, int y, int z, int flag) {
+                if (map == null) map = new Dictionary<StationCellKey, int>();
+                var k = new StationCellKey(x, y, z);
+                map.TryGetValue(k, out var cur);
+                map[k] = cur | flag;
+            }
+            for (int mi = 0; mi < modules.Count; mi++) {
+                var m = modules[mi];
+                if (m == null) continue;
+                if (m.Type == "pillar" && m.Config.Text("size") == "thick") {
+                    int h = Math.Max(1, (int)Math.Round(m.Config.Number("height", 4)));
+                    for (int dz = 1; dz <= h; dz++) Add(m.X, m.Y, m.Z + dz, PartSplitX | PartSplitY);
+                    continue;
+                }
+                bool isDoor = m.Type == "door";
+                bool isCurtain = false;
+                int height = 2;
+                if (isDoor) {
+                    height = Math.Max(2, (int)Math.Round(m.Config.Number("height", 2)));
+                } else if (m.Type == "glass") {
+                    var variant = m.Config.Text("variant");
+                    bool hasCurtainH = m.Config.Has("curtainHeight");
+                    int ch = hasCurtainH ? (int)Math.Round(m.Config.Number("curtainHeight", 4)) : 4;
+                    isCurtain = hasCurtainH || variant == "1x4" || variant == "2x4" || variant == "3x4" || variant == "4x4";
+                    height = hasCurtainH ? Math.Max(2, ch) : 4;
+                }
+                if (!isDoor && !isCurtain) continue;
+                int w = Math.Max(1, (int)Math.Round((double)m.Width));
+                int rot = ((m.Rotation % 4) + 4) % 4;
+                var align = m.Config.Text("align");
+                if (string.IsNullOrEmpty(align)) align = "edge";
+                int flag;
+                if (align == "center") {
+                    flag = (rot == 1 || rot == 3) ? PartSplitX : PartSplitY;
+                } else {
+                    RotateLocalInt(0, align == "front" ? 1 : -1, rot, out var ex, out var ey);
+                    flag = ex < 0 ? PartEdgeW : ex > 0 ? PartEdgeE : ey < 0 ? PartEdgeS : PartEdgeN;
+                }
+                for (int i = 0; i < w; i++) {
+                    RotateLocalInt(i, 0, rot, out var rx, out var ry);
+                    for (int dz = 1; dz <= height; dz++) Add(m.X + rx, m.Y + ry, m.Z + dz, flag);
+                }
+            }
+            return map;
+        }
+
+        static bool PartitionBlocksEdge(StationPaintSnapshot snapshot, int stepX, int stepY, int stepZ,
+            StationCellKey current, int dx, int dy, int dz) {
+            if (!snapshot.HasPartitions || dz != 0) return false;
+            var flagsA = snapshot.PartitionFlagsAt(new StationCellKey(current.X + stepX, current.Y + stepY, current.Z + stepZ));
+            var flagsB = snapshot.PartitionFlagsAt(new StationCellKey(current.X + dx + stepX, current.Y + dy + stepY, current.Z + dz + stepZ));
+            if (dx > 0) return (flagsA & PartEdgeE) != 0 || (flagsB & PartEdgeW) != 0;
+            if (dx < 0) return (flagsA & PartEdgeW) != 0 || (flagsB & PartEdgeE) != 0;
+            if (dy > 0) return (flagsA & PartEdgeN) != 0 || (flagsB & PartEdgeS) != 0;
+            if (dy < 0) return (flagsA & PartEdgeS) != 0 || (flagsB & PartEdgeN) != 0;
+            return false;
+        }
+
+        /// <summary>Returns 1 if an occluder or partition module splits the face along X, 2 along Y, or 0 otherwise.</summary>
+        static int CellFaceSplit(StationCellShape shapeA, StationCellShape shapeOcc, bool occSolid,
+            StationSlopePatch[] patchesOcc, int partFlags, StationFace face) {
+            if (partFlags != 0) {
+                if ((face == StationFace.N || face == StationFace.S) && (partFlags & PartSplitX) != 0) return 1;
+                if ((face == StationFace.E || face == StationFace.W) && (partFlags & PartSplitY) != 0) return 2;
+                if (face == StationFace.Top || face == StationFace.Bottom) {
+                    if ((partFlags & PartSplitX) != 0 && (partFlags & PartSplitY) == 0) return 1;
+                    if ((partFlags & PartSplitY) != 0 && (partFlags & PartSplitX) == 0) return 2;
+                }
+            }
+            if (!occSolid || shapeOcc.IsFull) return 0;
+            if (patchesOcc != null && patchesOcc.Length > 0) return 0;
+            if (shapeOcc.IsTriangle || shapeOcc.Kind == StationShapeKind.Cuts) return 0;
+            var ob = StationCellRules.Bounds(shapeOcc);
+            var fb = StationCellRules.Bounds(shapeA);
+            const double eps = 1e-6;
+            if (face == StationFace.N || face == StationFace.S) {
+                bool touches = face == StationFace.N ? ob.Y0 <= eps : ob.Y1 >= 1d - eps;
+                return touches && ob.X0 > fb.X0 + eps && ob.X1 < fb.X1 - eps ? 1 : 0;
+            }
+            if (face == StationFace.E || face == StationFace.W) {
+                bool touches = face == StationFace.E ? ob.X0 <= eps : ob.X1 >= 1d - eps;
+                return touches && ob.Y0 > fb.Y0 + eps && ob.Y1 < fb.Y1 - eps ? 2 : 0;
+            }
+            if (ob.Y0 <= fb.Y0 + eps && ob.Y1 >= fb.Y1 - eps && ob.X0 > fb.X0 + eps && ob.X1 < fb.X1 - eps) return 1;
+            if (ob.X0 <= fb.X0 + eps && ob.X1 >= fb.X1 - eps && ob.Y0 > fb.Y0 + eps && ob.Y1 < fb.Y1 - eps) return 2;
+            return 0;
+        }
+
+        /// <summary>Inset distance of a cell's presented face inside its own cell (`0`, `0.25`, or `0.5`).</summary>
+        static double InsetSurface(StationCellShape shape, StationFace face) =>
+            StationCellRules.InnerFaceInset(shape, face);
 
         /// <summary>
         /// Resolve and validate one brush action. The returned writes are the edit the

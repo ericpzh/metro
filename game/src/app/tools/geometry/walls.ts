@@ -1,7 +1,7 @@
 // Wall snapping follows surrounding geometry; cut tiles use absolute directions.
 
 import { halfWallRunSide, wallDirRot, wallSnap, type WallDir } from '../../../build/model.ts'
-import type { Cell, CellShape, TriangleKind, WallSide } from '../../../sim/types.ts'
+import type { Cell, CellShape, CenterWallAxis, HalfWallAlign, TriangleKind, WallSide } from '../../../sim/types.ts'
 import { packKey, shapeCutMask, shapeFromCutMask, wallCutMask } from '../../../sim/types.ts'
 
 /**
@@ -36,6 +36,7 @@ export function halfWallSideFor(line: Array<[number, number, number]>, open: rea
 export interface CutMode {
   halfWall: boolean
   halfCorner?: boolean
+  halfWallAlign?: HalfWallAlign
   triangles: boolean
   triKind: TriangleKind
   wallSnapCycle: number
@@ -52,7 +53,12 @@ export interface CutMode {
  */
 export function cutShapeFor(_line: Array<[number, number, number]>, _open: readonly WallDir[], st: CutMode): CellShape | null {
   const side = (['n', 'e', 's', 'w'] as const)[((st.wallSnapCycle % 4) + 4) % 4]
-  if (st.halfWall) return { kind: st.halfCorner ? 'corner' : 'half', side }
+  if (st.halfWall) {
+    if (st.halfWallAlign === 'center') {
+      return st.halfCorner ? { kind: 'center-corner' } : { kind: 'center-half', axis: side === 'e' || side === 'w' ? 'y' : 'x' }
+    }
+    return { kind: st.halfCorner ? 'corner' : 'half', side }
+  }
   if (st.triangles) return { kind: 'triangle', triangle: st.triKind, side }
   return null
 }
@@ -104,4 +110,19 @@ export function thinGhost(
 /** The wall side a shape keeps, or null when it is not a 半墙. */
 export function shapeWallSide(shape: CellShape | null): WallSide | null {
   return shape?.kind === 'half' ? shape.side : null
+}
+
+/** The centered wall argument for `addWalls`, or null for edge/full shapes. */
+export function shapeCenterArg(shape: CellShape | null): CenterWallAxis | 'corner' | null {
+  if (shape?.kind === 'center-half') return shape.axis
+  if (shape?.kind === 'center-corner') return 'corner'
+  return null
+}
+
+/** The ridge/run side used for axis-locked single-course cut drags. */
+export function shapeDragSide(shape: CellShape | null): WallSide | null {
+  if (!shape || shape.kind === 'cuts') return null
+  if (shape.kind === 'center-half') return shape.axis === 'x' ? 'n' : 'e'
+  if (shape.kind === 'center-corner') return null
+  return shape.side
 }

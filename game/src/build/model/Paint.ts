@@ -1,24 +1,28 @@
 // Build model: paint — face finishes, the 材质 brush and its floods (§4.3).
 
 import { MAX_PAINT_CELLS } from '../../sim/constants.ts';
+import { doorHeightOf } from '../../sim/doors.ts';
 import { DEFAULT_FINISH, finishOf } from '../../sim/finishes.ts';
+import { glassModuleSpec, glassStandsOnFloor } from '../../sim/glassPanels.ts';
 import { GROUND_Z, PAINTED_GROUND, withGround } from '../../sim/ground.ts';
 import { blockIndex } from '../../sim/blockIndex.ts';
 import { boundaryFace, contactFaceCovered, shapeContains } from '../../sim/contactFinishes.ts';
 import { floorBand } from '../../sim/floors.ts';
+import { effectiveModuleAlign } from '../../sim/moduleAlign.ts';
 import { stationRampSlopeCuts, type SlopeCut } from '../../sim/openings.ts';
+import { rotateLocal } from '../../sim/track.ts';
 import { blockReason } from '../validation.ts';
 import {
-  cutInnerFaces,
-  halfWallInnerFace,
-  isHalfWallShape,
   isTriangleShape,
   packKey,
+  shapeInnerFaceInset,
   triangleSlopeFace,
+  wallShapeBounds,
   type Cell,
   type CellShape,
   type Face,
   type FinishId,
+  type Module,
   type TriSide,
 } from '../../sim/types.ts';
 import { cellKey, cloneCell } from './Cells.ts';
@@ -79,12 +83,7 @@ export function facePresent(
   const k = cellKey(x, y, z);
   if (!solid.has(k)) return false;
   const shape = thin.get(k);
-  if (shape?.kind === 'corner' && ((shape.side === 'n' || shape.side === 'w' ? face === 'e' : face === 'w') || (shape.side === 'n' || shape.side === 'e' ? face === 's' : face === 'n'))) return true;
-  // A compound cut has one inner face per direction a filled quarter looks into
-  // an empty one; those surfaces are inside its own cell, so a solid neighbour
-  // never covers them.
-  if (shape?.kind === 'cuts' && cutInnerFaces(shape.mask).includes(face)) return true;
-  if (isHalfWallShape(shape) && halfWallInnerFace(shape.side) === face) return true;
+  if (shapeInnerFaceInset(shape, face) > 0) return true;
   if (isTriangleShape(shape) && triangleSlopeFace(shape.triangle, shape.side) === face) return true;
   if (isTriangleShape(shape) && shape.triangle === 'plan' && boundaryFace(shape, face).length === 0) return false;
   const step = FACE_STEP[face];
@@ -337,7 +336,7 @@ function sharedFaceEdgeOpen(
   step: readonly [number, number, number],
   vertical: boolean,
   anchorPlan: TriSide | null,
-  isInset: boolean,
+  faceInset: number,
   cx: number,
   cy: number,
   cz: number,
@@ -349,13 +348,15 @@ function sharedFaceEdgeOpen(
   const shapeA = thin.get(cellKey(cx, cy, cz)) ?? null;
   const shapeB = thin.get(cellKey(cx + dx, cy + dy, cz + dz)) ?? null;
   const [sx, sy, sz] = step;
-  if (isInset) {
-    for (const t of [0.25, 0.75]) {
-      const solidX = sx !== 0 ? 0.5 - 0.25 * sx : dx !== 0 ? (dx > 0 ? 1 : 0) : t;
-      const solidY = sy !== 0 ? 0.5 - 0.25 * sy : dy !== 0 ? (dy > 0 ? 1 : 0) : t;
+  if (faceInset > 0) {
+    const planeX = sx > 0 ? 1 - faceInset : faceInset;
+    const planeY = sy > 0 ? 1 - faceInset : faceInset;
+    for (const t of [0.125, 0.375, 0.625, 0.875]) {
+      const solidX = sx !== 0 ? planeX - 0.125 * sx : dx !== 0 ? (dx > 0 ? 1 : 0) : t;
+      const solidY = sy !== 0 ? planeY - 0.125 * sy : dy !== 0 ? (dy > 0 ? 1 : 0) : t;
       const solidZ = dz !== 0 ? (dz > 0 ? 1 : 0) : t;
-      const openX = sx !== 0 ? 0.5 + 0.25 * sx : solidX;
-      const openY = sy !== 0 ? 0.5 + 0.25 * sy : solidY;
+      const openX = sx !== 0 ? planeX + 0.125 * sx : solidX;
+      const openY = sy !== 0 ? planeY + 0.125 * sy : solidY;
       const openA = shapeContains(shapeA, [solidX, solidY, solidZ]) && !shapeContains(shapeA, [openX, openY, solidZ]);
       if (!openA) continue;
       const openB = shapeContains(shapeB, [solidX - dx, solidY - dy, solidZ - dz])
@@ -373,7 +374,7 @@ function sharedFaceEdgeOpen(
   const shapeOccB = occB ? (thin.get(cellKey(cx + dx + sx, cy + dy + sy, cz + dz + sz)) ?? null) : null;
   const patchesOccA = vertical && occA ? slopePatchesFor(slope, cx + sx, cy + sy, cz + sz) : undefined;
   const patchesOccB = vertical && occB ? slopePatchesFor(slope, cx + dx + sx, cy + dy + sy, cz + dz + sz) : undefined;
-  const samples = vertical && dz === 0 && (patchesOccA || patchesOccB) ? [0.25, 0.75, 0.999] : [0.25, 0.75];
+  const samples = vertical && dz === 0 && (patchesOccA || patchesOccB) ? [0.125, 0.375, 0.625, 0.875, 0.999] : [0.125, 0.375, 0.625, 0.875];
   for (const t of samples) {
     const ax = sx !== 0 ? (sx > 0 ? 1 : 0) : dx !== 0 ? (dx > 0 ? 1 : 0) : t;
     const ay = sy !== 0 ? (sy > 0 ? 1 : 0) : dy !== 0 ? (dy > 0 ? 1 : 0) : t;
@@ -390,6 +391,108 @@ function sharedFaceEdgeOpen(
   }
   return false;
 }
+
+// Bit flags per cell for module partitions (curtain walls, doors, thick pillars):
+// 1 = splits X (center Y-running), 2 = splits Y (center X-running),
+// 4 = blocks W edge (x=0), 8 = blocks E edge (x=1), 16 = blocks S edge (y=0), 32 = blocks N edge (y=1).
+const PART_SPLIT_X = 1;
+const PART_SPLIT_Y = 2;
+const PART_EDGE_W = 4;
+const PART_EDGE_E = 8;
+const PART_EDGE_S = 16;
+const PART_EDGE_N = 32;
+
+function buildPartitionMap(modules: readonly Module[]): Map<string, number> | undefined {
+  let map: Map<string, number> | undefined;
+  const add = (x: number, y: number, z: number, flag: number): void => {
+    map ??= new Map();
+    const k = cellKey(x, y, z);
+    map.set(k, (map.get(k) ?? 0) | flag);
+  };
+  for (const m of modules) {
+    if (m.type === 'pillar' && m.cfg?.size === 'thick') {
+      const h = Math.max(1, Math.round(m.cfg.height ?? 4));
+      for (let dz = 1; dz <= h; dz++) add(m.x, m.y, m.z + dz, PART_SPLIT_X | PART_SPLIT_Y);
+      continue;
+    }
+    const isDoor = m.type === 'door';
+    const isCurtain = m.type === 'glass' && glassStandsOnFloor(glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight));
+    if (!isDoor && !isCurtain) continue;
+    const h = isDoor ? doorHeightOf(m.cfg?.height) : glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight).h;
+    const w = Math.max(1, Math.round(m.w || 1));
+    const rot = ((m.rot ?? 0) % 4 + 4) % 4;
+    const align = effectiveModuleAlign(m);
+    let flag = 0;
+    if (align === 'center') {
+      flag = (rot === 1 || rot === 3) ? PART_SPLIT_X : PART_SPLIT_Y;
+    } else {
+      const [ex, ey] = rotateLocal(rot, 0, align === 'edge' ? -1 : 1);
+      flag = ex < 0 ? PART_EDGE_W : ex > 0 ? PART_EDGE_E : ey < 0 ? PART_EDGE_S : PART_EDGE_N;
+    }
+    for (let i = 0; i < w; i++) {
+      const [rx, ry] = rotateLocal(rot, i, 0);
+      for (let dz = 1; dz <= h; dz++) add(m.x + rx, m.y + ry, m.z + dz, flag);
+    }
+  }
+  return map;
+}
+
+function partitionBlocksEdge(
+  partitions: ReadonlyMap<string, number> | undefined,
+  step: readonly [number, number, number],
+  cx: number, cy: number, cz: number,
+  dx: number, dy: number, dz: number,
+): boolean {
+  if (!partitions || dz !== 0) return false;
+  const [sx, sy, sz] = step;
+  const flagsA = partitions.get(cellKey(cx + sx, cy + sy, cz + sz)) ?? 0;
+  const flagsB = partitions.get(cellKey(cx + dx + sx, cy + dy + sy, cz + dz + sz)) ?? 0;
+  if (dx > 0) return (flagsA & PART_EDGE_E) !== 0 || (flagsB & PART_EDGE_W) !== 0;
+  if (dx < 0) return (flagsA & PART_EDGE_W) !== 0 || (flagsB & PART_EDGE_E) !== 0;
+  if (dy > 0) return (flagsA & PART_EDGE_N) !== 0 || (flagsB & PART_EDGE_S) !== 0;
+  if (dy < 0) return (flagsA & PART_EDGE_S) !== 0 || (flagsB & PART_EDGE_N) !== 0;
+  return false;
+}
+
+function cellFaceSplit(
+  shapeA: CellShape | null,
+  shapeOcc: CellShape | null,
+  occSolid: boolean,
+  patchesOcc: readonly { axis: 'x' | 'y'; lo: number; hi: number; base?: number; x0: number; x1: number; y0: number; y1: number }[] | undefined,
+  partFlags: number,
+  face: Face,
+): 'x' | 'y' | null {
+  // 1. Module partitions (centered curtain walls, centered doors, thick pillars)
+  if (partFlags !== 0) {
+    if ((face === 'n' || face === 's') && (partFlags & PART_SPLIT_X) !== 0) return 'x';
+    if ((face === 'e' || face === 'w') && (partFlags & PART_SPLIT_Y) !== 0) return 'y';
+    if (face === 'top' || face === 'bottom') {
+      if ((partFlags & PART_SPLIT_X) !== 0 && (partFlags & PART_SPLIT_Y) === 0) return 'x';
+      if ((partFlags & PART_SPLIT_Y) !== 0 && (partFlags & PART_SPLIT_X) === 0) return 'y';
+    }
+  }
+  if (!occSolid || !shapeOcc) return null;
+  if (patchesOcc && patchesOcc.length > 0) return null;
+  if (shapeOcc.kind === 'triangle' || shapeOcc.kind === 'cuts') return null;
+  const ob = wallShapeBounds(shapeOcc);
+  if (!ob) return null;
+  const fb = wallShapeBounds(shapeA) ?? { x0: 0, x1: 1, y0: 0, y1: 1 };
+  const eps = 1e-6;
+  if (face === 'n' || face === 's') {
+    const touches = face === 'n' ? ob.y0 <= eps : ob.y1 >= 1 - eps;
+    return touches && ob.x0 > fb.x0 + eps && ob.x1 < fb.x1 - eps ? 'x' : null;
+  }
+  if (face === 'e' || face === 'w') {
+    const touches = face === 'e' ? ob.x0 <= eps : ob.x1 >= 1 - eps;
+    return touches && ob.y0 > fb.y0 + eps && ob.y1 < fb.y1 - eps ? 'y' : null;
+  }
+  // top or bottom: split if occluder spans full Y of face and sits strictly inside X, or vice versa
+  if (ob.y0 <= fb.y0 + eps && ob.y1 >= fb.y1 - eps && ob.x0 > fb.x0 + eps && ob.x1 < fb.x1 - eps) return 'x';
+  if (ob.x0 <= fb.x0 + eps && ob.x1 >= fb.x1 - eps && ob.y0 > fb.y0 + eps && ob.y1 < fb.y1 - eps) return 'y';
+  return null;
+}
+
+const sideBit = (side: -1 | 0 | 1): number => (side < 0 ? 1 : side > 0 ? 2 : 3);
 
 export function surfaceRegion(
   state: StationState,
@@ -448,38 +551,68 @@ export function surfaceRegion(
     if (levels?.some(level => z <= level ? pz > level : pz <= level)) return false;
     return facePresent(solid, thin, px, py, pz, face, occupied, slope);
   };
-  const inset = (px: number, py: number, pz: number): boolean => {
-    const shape = thin.get(cellKey(px, py, pz));
-    return (shape?.kind === 'corner' && ((shape.side === 'n' || shape.side === 'w' ? face === 'e' : face === 'w') || (shape.side === 'n' || shape.side === 'e' ? face === 's' : face === 'n'))) ||
-      (shape?.kind === 'cuts' && cutInnerFaces(shape.mask).includes(face)) ||
-      (isHalfWallShape(shape) && halfWallInnerFace(shape.side) === face);
-  };
+  const inset = (px: number, py: number, pz: number): number =>
+    shapeInnerFaceInset(thin.get(cellKey(px, py, pz)), face);
   if (!exposed(x, y, z)) return { cells: [], overLimit: false };
   const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
-  const seen = new Set<string>([cellKey(x, y, z)]);
-  const queue: Array<[number, number, number]> = [[x, y, z]];
+  const anchorKey = cellKey(x, y, z);
+  const seen = new Set<string>([anchorKey]);
+  const seenMask = new Map<string, number>([[anchorKey, 3]]);
+  const result: Array<[number, number, number]> = [[x, y, z]];
+  const queue: Array<[number, number, number, -1 | 0 | 1]> = [[x, y, z, 0]];
   let head = 0;
   const plane: Array<[number, number, number]> = anchorPlan
     ? anchorPlan === 'n' || anchorPlan === 's'
       ? [[1, 1, 0], [-1, -1, 0], [0, 0, 1], [0, 0, -1]]
       : [[1, -1, 0], [-1, 1, 0], [0, 0, 1], [0, 0, -1]]
     : FACE_PLANE[face];
+  const partitions = buildPartitionMap(state.modules);
+  const cellSplit = (px: number, py: number, pz: number, curInset: number): 'x' | 'y' | null => {
+    if (curInset > 0 || anchorPlan) return null;
+    const ox = px + step[0], oy = py + step[1], oz = pz + step[2];
+    const occSolid = occupied(ox, oy, oz);
+    const shapeOcc = occSolid ? (thin.get(cellKey(ox, oy, oz)) ?? null) : null;
+    const patchesOcc = vertical && occSolid ? slopePatchesFor(slope, ox, oy, oz) : undefined;
+    const partFlags = partitions?.get(cellKey(ox, oy, oz)) ?? 0;
+    return cellFaceSplit(thin.get(cellKey(px, py, pz)) ?? null, shapeOcc, occSolid, patchesOcc, partFlags, face);
+  };
   while (head < queue.length) {
-    const [cx, cy, cz] = queue[head++];
+    const [cx, cy, cz, curSide] = queue[head++];
     const curInset = inset(cx, cy, cz);
+    const splitA = cellSplit(cx, cy, cz, curInset);
     for (const [dx, dy, dz] of plane) {
+      if (splitA !== null && curSide !== 0) {
+        const move = splitA === 'x' ? dx : dy;
+        if (move !== 0 && move !== curSide) continue;
+      }
       const nx = cx + dx;
       const ny = cy + dy;
       const nz = cz + dz;
       const k = cellKey(nx, ny, nz);
-      if (seen.has(k) || !exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz) ||
+      if (!exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz) ||
+        (curInset === 0 && partitionBlocksEdge(partitions, step, cx, cy, cz, dx, dy, dz)) ||
         !sharedFaceEdgeOpen(thin, occupied, slope, face, step, vertical, anchorPlan, curInset, cx, cy, cz, dx, dy, dz)) continue;
-      seen.add(k);
-      queue.push([nx, ny, nz]);
-      if (seen.size > limit) return { cells: queue, overLimit: true };
+      const splitB = cellSplit(nx, ny, nz, curInset);
+      let nextSide: -1 | 0 | 1 = 0;
+      if (splitB !== null) {
+        const move = splitB === 'x' ? dx : dy;
+        if (move > 0) nextSide = -1;
+        else if (move < 0) nextSide = 1;
+        else if (splitA === splitB) nextSide = curSide;
+      }
+      const bit = sideBit(nextSide);
+      const prevMask = seenMask.get(k) ?? 0;
+      if ((prevMask & bit) === bit) continue;
+      seenMask.set(k, prevMask | bit);
+      queue.push([nx, ny, nz, nextSide]);
+      if (!seen.has(k)) {
+        seen.add(k);
+        result.push([nx, ny, nz]);
+        if (seen.size > limit) return { cells: result, overLimit: true };
+      }
     }
   }
-  return { cells: queue, overLimit: false };
+  return { cells: result, overLimit: false };
 }
 
 /**
@@ -541,50 +674,78 @@ export function surfaceRegionProgressive(
     if (levels?.some(level => z <= level ? pz > level : pz <= level)) return false;
     return facePresent(solid, thin, px, py, pz, face, occupied, slope);
   };
-  const inset = (px: number, py: number, pz: number): boolean => {
-    const shape = thin.get(cellKey(px, py, pz));
-    return (shape?.kind === 'corner' && ((shape.side === 'n' || shape.side === 'w' ? face === 'e' : face === 'w') || (shape.side === 'n' || shape.side === 'e' ? face === 's' : face === 'n'))) ||
-      (shape?.kind === 'cuts' && cutInnerFaces(shape.mask).includes(face)) ||
-      (isHalfWallShape(shape) && halfWallInnerFace(shape.side) === face);
-  };
+  const inset = (px: number, py: number, pz: number): number =>
+    shapeInnerFaceInset(thin.get(cellKey(px, py, pz)), face);
   if (!exposed(x, y, z)) return { overLimit: false, anchorExposed: false };
   const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
-  const seen = new Set<string>([cellKey(x, y, z)]);
-  const queue: Array<[number, number, number]> = [[x, y, z]];
+  const anchorKey = cellKey(x, y, z);
+  const seen = new Set<string>([anchorKey]);
+  const seenMask = new Map<string, number>([[anchorKey, 3]]);
+  const queue: Array<[number, number, number, -1 | 0 | 1]> = [[x, y, z, 0]];
   let head = 0;
   const plane: Array<[number, number, number]> = anchorPlan
     ? anchorPlan === 'n' || anchorPlan === 's'
       ? [[1, 1, 0], [-1, -1, 0], [0, 0, 1], [0, 0, -1]]
       : [[1, -1, 0], [-1, 1, 0], [0, 0, 1], [0, 0, -1]]
     : FACE_PLANE[face];
+  const partitions = buildPartitionMap(state.modules);
+  const cellSplit = (px: number, py: number, pz: number, curInset: number): 'x' | 'y' | null => {
+    if (curInset > 0 || anchorPlan) return null;
+    const ox = px + step[0], oy = py + step[1], oz = pz + step[2];
+    const occSolid = occupied(ox, oy, oz);
+    const shapeOcc = occSolid ? (thin.get(cellKey(ox, oy, oz)) ?? null) : null;
+    const patchesOcc = vertical && occSolid ? slopePatchesFor(slope, ox, oy, oz) : undefined;
+    const partFlags = partitions?.get(cellKey(ox, oy, oz)) ?? 0;
+    return cellFaceSplit(thin.get(cellKey(px, py, pz)) ?? null, shapeOcc, occSolid, patchesOcc, partFlags, face);
+  };
   let batchIndex = 0;
   let targetBatchSize = progressivePaintBatchSize(batchIndex);
   let batch: Array<[number, number, number]> = [];
   while (head < queue.length) {
     if ((head & 63) === 0 && isCancelled?.()) return { overLimit: false, anchorExposed: true };
-    const [cx, cy, cz] = queue[head++];
+    const [cx, cy, cz, curSide] = queue[head++];
     const curInset = inset(cx, cy, cz);
+    const splitA = cellSplit(cx, cy, cz, curInset);
     for (const [dx, dy, dz] of plane) {
+      if (splitA !== null && curSide !== 0) {
+        const move = splitA === 'x' ? dx : dy;
+        if (move !== 0 && move !== curSide) continue;
+      }
       const nx = cx + dx;
       const ny = cy + dy;
       const nz = cz + dz;
       const k = cellKey(nx, ny, nz);
-      if (seen.has(k) || !exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz) ||
+      if (!exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz) ||
+        (curInset === 0 && partitionBlocksEdge(partitions, step, cx, cy, cz, dx, dy, dz)) ||
         !sharedFaceEdgeOpen(thin, occupied, slope, face, step, vertical, anchorPlan, curInset, cx, cy, cz, dx, dy, dz)) continue;
-      seen.add(k);
-      const cell: [number, number, number] = [nx, ny, nz];
-      batch.push(cell);
-      if (seen.size > limit) {
-        if (batch.length > 0 && !isCancelled?.()) onBatch(batch);
-        return { overLimit: true, anchorExposed: true };
+      const splitB = cellSplit(nx, ny, nz, curInset);
+      let nextSide: -1 | 0 | 1 = 0;
+      if (splitB !== null) {
+        const move = splitB === 'x' ? dx : dy;
+        if (move > 0) nextSide = -1;
+        else if (move < 0) nextSide = 1;
+        else if (splitA === splitB) nextSide = curSide;
       }
-      queue.push(cell);
-      if (batch.length >= targetBatchSize) {
-        if (isCancelled?.()) return { overLimit: false, anchorExposed: true };
-        onBatch(batch);
-        batchIndex++;
-        targetBatchSize = progressivePaintBatchSize(batchIndex);
-        batch = [];
+      const bit = sideBit(nextSide);
+      const prevMask = seenMask.get(k) ?? 0;
+      if ((prevMask & bit) === bit) continue;
+      seenMask.set(k, prevMask | bit);
+      queue.push([nx, ny, nz, nextSide]);
+      if (!seen.has(k)) {
+        seen.add(k);
+        const cell: [number, number, number] = [nx, ny, nz];
+        batch.push(cell);
+        if (seen.size > limit) {
+          if (batch.length > 0 && !isCancelled?.()) onBatch(batch);
+          return { overLimit: true, anchorExposed: true };
+        }
+        if (batch.length >= targetBatchSize) {
+          if (isCancelled?.()) return { overLimit: false, anchorExposed: true };
+          onBatch(batch);
+          batchIndex++;
+          targetBatchSize = progressivePaintBatchSize(batchIndex);
+          batch = [];
+        }
       }
     }
   }

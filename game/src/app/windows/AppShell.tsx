@@ -207,7 +207,9 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
           else if (st.moveDraft?.module.type === 'light') st.cycleMoveLightPosition()
           else if (st.tool === 'module') activateModuleBuilderShortcut(st.moduleType, st, e.shiftKey ? 'Shift+Tab' : 'Tab')
           else if (st.tool === 'block' || st.tool === 'wall') {
-            if (st.halfCorner && !e.shiftKey) st.rotateWallSnap()
+            if (st.halfWall && !st.halfCorner && !e.shiftKey) st.toggleHalfWallAlign()
+            else if (st.halfCorner && e.shiftKey) st.toggleHalfWallAlign()
+            else if (st.halfCorner && !e.shiftKey && st.halfWallAlign === 'edge') st.rotateWallSnap()
             else if (st.triangles && !e.shiftKey) st.toggleTriKind()
             else if (e.shiftKey && st.tool === 'block') st.setAutoWalls(!st.autoWalls)
           } else if (st.tool === 'rail') st.cycleRailDir()

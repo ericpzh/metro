@@ -18,7 +18,7 @@ import { nextEscalatorWidth, type EscalatorWidth } from '../../../sim/escalators
 import { gateModeOf, nextGateDoor, nextGateMode } from '../../../sim/gates.ts'
 import { DEFAULT_EXIT_LIGHT_ARROW, exitLightArrowOf, nextExitLightArrow, type ExitLightArrow } from '../../../sim/exitLights.ts'
 import { DEFAULT_TACTILE_COLOUR, nextTactileColour, tactileColourOf } from '../../../sim/floorDecor.ts'
-import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, DoorHeight, GateDoor, GateMode, StairLiftSide, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
+import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, DoorHeight, GateDoor, GateMode, HalfWallAlign, StairLiftSide, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
 import { DEFAULT_CALLIGRAPHY_AXIS, normalizeCalligraphyColour } from '../../../sim/calligraphy.ts'
 import { RAMP_LENGTH_DEFAULT, DOUBLE_RAMP_LENGTH_DEFAULT, nextRampLength, type RampLength, type RampSpan } from '../../../sim/rampLengths.ts'
 import { LIFT_INTERVAL_DEFAULT, LIFT_SIZE, nextLiftInterval, nextLiftSize, type LiftInterval, type LiftSize } from '../../../sim/lifts.ts'
@@ -114,6 +114,7 @@ export interface ToolSlice {
    */
   halfWall: boolean
   halfCorner: boolean
+  halfWallAlign: HalfWallAlign
   /**
    * The 方块 tool's wedge mode. Tab cycles the upper, lower and plan wedges.
    * R rotates the armed wedge through four directions.
@@ -265,6 +266,8 @@ export interface ToolSlice {
   setHalfWall: (on: boolean) => void
   /** Flip the 半墙 mode — the rail's tile. */
   toggleHalfWall: () => void
+  setHalfWallAlign: (align: HalfWallAlign) => void
+  toggleHalfWallAlign: () => void
   /**
    * Turn the 方块 tool's **三角** mode on (and 半墙 off), or off to leave the click a
    * plain 方块 again. `kind` picks which of the two cuts — 三角上 or 三角下 — it is.
@@ -378,6 +381,7 @@ export const INITIAL_TOOL_STATE = {
   wallSnapCycle: 0,
   halfWall: false,
   halfCorner: false,
+  halfWallAlign: 'edge' as HalfWallAlign,
   triangles: false,
   triKind: 'upper' as TriangleKind,
   stairWidth: STAIR_WIDTH_NARROW,
@@ -499,6 +503,8 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   rotateWallSnap: () => set((s) => ({ wallSnapCycle: s.wallSnapCycle + 1 })),
   setHalfWall: (on) => set({ suspendedCeiling: false, halfWall: on, halfCorner: false, triangles: false, autoWalls: false, wallSnapCycle: 0 }),
   toggleHalfWall: () => get().setHalfWall(!get().halfWall),
+  setHalfWallAlign: (halfWallAlign) => set({ halfWallAlign }),
+  toggleHalfWallAlign: () => set((s) => ({ halfWallAlign: s.halfWallAlign === 'center' ? 'edge' : 'center' })),
   setTriangles: (on, kind) => set({ suspendedCeiling: false, triangles: on, halfWall: false, halfCorner: false, autoWalls: false, wallSnapCycle: 0, ...(kind ? { triKind: kind } : {}) }),
   // One cut piece, one call. `halfWall` / `triangles` stay the fields the click reads
   // (and the ones the older setters above write); this is the rail's own way in, so

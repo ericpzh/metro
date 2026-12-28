@@ -203,3 +203,66 @@ test('wallFace checks clearance against blocking solids, persists through save/l
   assert.equal(moved.reason, '')
   assert.equal(wallFaceOf(moved.module), undefined)
 })
+
+test('all wall decor snaps cleanly onto both sides of centered thin walls and centered corners', () => {
+  // 4-wide x 4-tall centered X thin wall at x = 2..5, y = 5, z = 1..4 (y in [5.25, 5.75])
+  const cells = [...floorGrid()]
+  for (let x = 2; x <= 5; x++) {
+    for (let z = 1; z <= 4; z++) cells.push(solid(x, 5, z, 'half-wall:cx'))
+  }
+  const hitCell = cells.find(c => c.x === 3 && c.y === 5 && c.z === 2)
+
+  // Multi-cell and single-cell wall decor on BOTH north (y = 5.75) and south (y = 5.25) faces
+  const cases = [
+    ['light-wall', 3, 4, 1, false],
+    ['light-spot', 3, 4, 1, false],
+    ['exit-light-wall', 3, 4, 1, false],
+    ['tunnel-junction-box', 3, 4, 1, false],
+    ['billboard-wide', 3, 4, 0, true],
+    ['glass-2x2', 3, 4, 1, false],
+    ['mirror', 3, 4, 1, false],
+    ['linemap-wall', 3, 4, 0, false],
+    ['monitor-wall', 3, 4, 0, false],
+    ['sign-wall', 3, 4, 0, true],
+    ['urinal', 3, 4, 0, false],
+    ['tvm-recharge-wall', 3, 4, 0, false],
+    ['tunnel-wall-light', 3, 4, 1, true],
+    ['exit-doorway-2', 3, 4, 0, false],
+  ]
+
+  for (const [paletteId, x, y, z, alignZ] of cases) {
+    for (const [sideLabel, placeY, pointY, expectedTurn, expectedLocalY] of [
+      ['south', 4, 5.25, 2, 0.25],
+      ['north', 6, 5.75, 0, 0.75],
+    ]) {
+      let draft = createModule(paletteId, x, placeY, z, `c-${paletteId}-${sideLabel}`, 0)
+      if (draft.type === 'exit' && draft.cfg.style === 'doorway') draft.cfg.mountZ = 2
+      if (alignZ) draft = { ...draft, z: wallDecorAnchorZ(draft, 2) }
+      const snapped = aimWallMountedFace(cells, draft, [3, 5, 2], [3, placeY, 2], [3.5, pointY, 2.5], hitCell)
+      assert.ok(snapped, `${paletteId} snaps onto centered thin wall ${sideLabel} face`)
+      assert.equal(snapped.cfg.wallFace.y, expectedLocalY, `${paletteId} sits at y=${expectedLocalY} on ${sideLabel} face`)
+      assert.ok(Math.abs(Math.sin((snapped.cfg.wallFace.turn - expectedTurn) * Math.PI / 4)) < 1e-8)
+      assert.equal(equipmentReason(cells, [], snapped), '', `${paletteId} accepted on centered thin wall ${sideLabel} face`)
+    }
+  }
+
+  // Compact fixtures snap onto all 4 faces of a centered corner (half-corner:c)
+  const centerCorner = [...floorGrid(), solid(6, 6, 2, 'half-corner:c')]
+  const ccCell = centerCorner.at(-1)
+  for (const [place, pt, expX, expY] of [
+    [[6, 7, 2], [6.5, 6.75, 2.5], 0.5, 0.75],
+    [[6, 5, 2], [6.5, 6.25, 2.5], 0.5, 0.25],
+    [[7, 6, 2], [6.75, 6.5, 2.5], 0.75, 0.5],
+    [[5, 6, 2], [6.25, 6.5, 2.5], 0.25, 0.5],
+  ]) {
+    const snapped = aimWallMountedFace(centerCorner, createModule('light-wall', place[0], place[1], 1, 'ccl', 0), [6, 6, 2], place, pt, ccCell)
+    assert.ok(snapped)
+    assert.equal(snapped.cfg.wallFace.x, expX)
+    assert.equal(snapped.cfg.wallFace.y, expY)
+    assert.equal(equipmentReason(centerCorner, [], snapped), '', 'light-wall accepted on centered corner')
+  }
+
+  // Non-wallFace mount on adjacent air cell is refused (must snap flush to y=0.25/0.75)
+  const floating = createModule('billboard-wide', 3, 4, 0, 'float-bb', 2)
+  assert.equal(equipmentReason(cells, [], floating), 'wall', 'non-wallFace mount on adjacent cell is refused for centered thin wall')
+})

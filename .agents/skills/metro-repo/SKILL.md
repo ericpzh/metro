@@ -168,7 +168,21 @@ Unity `StationCellEditPlanning.cs` `CutCourseReason`) and partial-overlap ghost
 narrowing (`walls.ts` `thinGhost` + `BlockTool.ts`/`WallTool.ts` and Unity
 `StationPlacementPreview.PreviewCutShapeForCell`) in sync so perpendicular thin
 walls merge into 3-quarter L-corners (and complete full blocks when the 4th
-quarter is filled) while fully occupied cuts stay refused. Keep `pillar`
+quarter is filled) while fully occupied cuts stay refused. Thin walls and thin
+wall corners also expose an Edge/Center (`靠边`/`居中`, `halfWallAlign: 'edge' | 'center'`,
+`WallAlignTile` in `AlignTile.tsx`/`ActionRow.tsx`, `Tab` for thin walls, `Shift+Tab`
+for thin corners, bridged via `toolAdapter.ts` and `StationCellToolSettings`)
+writing tags `half-wall:cx` (`[0, 1] × [0.25, 0.75]`), `half-wall:cy`
+(`[0.25, 0.75] × [0, 1]`), and `half-corner:c` (`[0.25, 0.75]²`), with numeric
+`shapeInnerFaceInset`/`InnerFaceInset` (`0` / `0.25` / `0.5`), side-aware T-junction
+surface flood barriers (`cellFaceSplit`/`CellFaceSplit` + `buildPartitionMap`/`BuildPartitionMap`
+for splitting cut shapes, floor-standing `curtain-wall` glass, `door`, and `thick` `pillar`),
+and `wallFace` decor snapping across both Web (`types.ts`, `placement.ts`, `Paint.ts`,
+`chunkMesher.ts`, `GhostSystem.ts`, `walkMode.ts`) and Unity (`StationFinishEdits.cs`,
+`StationEditPlanning.cs`, `StationCellMesher.cs`, `StationPlacementPreview.cs`,
+`StationCellTool.cs`, `StationCellNormalization.cs`, `StationZonePlanning.cs`,
+`StationZoneMap.cs`, `StationStaffPlanner.cs`, `StationWalkPhysics.cs`); verify with
+`wall-cuts.test.mjs`, `wall-face-mount.test.mjs`, and Unity `StationWallAimTests`. Keep `pillar`
 material painting (`cfg.finish`, click paint,
 right-click erase, `pick` defaulting to `floor.concrete` for thick / `ceil.steel` for
 slim, and rendering on both thick and slim shafts with unpainted slim staying

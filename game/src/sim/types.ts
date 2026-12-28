@@ -129,8 +129,16 @@ export type WallSide = 'n' | 'e' | 's' | 'w'
  */
 export const HALF_WALL = 'half-wall'
 
+export type CenterWallAxis = 'x' | 'y'
+export type HalfWallAlign = 'edge' | 'center'
+
 export function halfWallTag(side: WallSide): string {
   return `${HALF_WALL}:${side}`
+}
+
+/** Tag for a centered 半墙 (`half-wall:cx` along X, `half-wall:cy` along Y). */
+export function centerHalfWallTag(axis: CenterWallAxis): string {
+  return `${HALF_WALL}:c${axis}`
 }
 
 /**
@@ -146,6 +154,11 @@ export function halfCornerTag(side: WallSide): string {
   return `${HALF_CORNER}:${side}`
 }
 
+/** Tag for a centered 薄墙角 (`half-corner:c`, centered 0.5 m × 0.5 m post). */
+export function centerHalfCornerTag(): string {
+  return `${HALF_CORNER}:c`
+}
+
 const WALL_SIDES: readonly WallSide[] = ['n', 'e', 's', 'w']
 
 /** The side a 半墙 cell's panel hugs, or null for any other block. */
@@ -156,6 +169,18 @@ export function halfWallSide(c: { tags?: string[] }): WallSide | null {
     if (!t.startsWith(`${HALF_WALL}:`)) continue
     const side = t.slice(HALF_WALL.length + 1) as WallSide
     if (WALL_SIDES.includes(side)) return side
+  }
+  return null
+}
+
+/** Centered thin wall (`half-wall:cx`/`cy`) or centered corner (`half-corner:c`), or null. */
+export function centerWallOf(c: { tags?: string[] }): { kind: 'center-half'; axis: CenterWallAxis } | { kind: 'center-corner' } | null {
+  const tags = c.tags
+  if (!tags) return null
+  for (const t of tags) {
+    if (t === `${HALF_WALL}:cx`) return { kind: 'center-half', axis: 'x' }
+    if (t === `${HALF_WALL}:cy`) return { kind: 'center-half', axis: 'y' }
+    if (t === `${HALF_CORNER}:c`) return { kind: 'center-corner' }
   }
   return null
 }
@@ -319,6 +344,8 @@ export function shapeFromCutMask(mask: number): CellShape | null {
 export type CellShape =
   | { kind: 'half'; side: WallSide }
   | { kind: 'corner'; side: WallSide }
+  | { kind: 'center-half'; axis: CenterWallAxis }
+  | { kind: 'center-corner' }
   /** Two or three quarters with no rectangle to normalize to (see `shapeFromCutMask`). */
   | { kind: 'cuts'; mask: number }
   | { kind: 'triangle'; triangle: TriangleKind; side: TriSide }
@@ -359,12 +386,24 @@ export function cutRectangles(mask: number): CutRect[] {
 export function shapeRectangles(shape: CellShape | null | undefined): CutRect[] {
   if (!shape) return [{ x0: 0, x1: 1, y0: 0, y1: 1 }]
   if (shape.kind === 'triangle') return []
+  if (shape.kind === 'center-half') {
+    return shape.axis === 'x'
+      ? [{ x0: 0, x1: 1, y0: 0.25, y1: 0.75 }]
+      : [{ x0: 0.25, x1: 0.75, y0: 0, y1: 1 }]
+  }
+  if (shape.kind === 'center-corner') return [{ x0: 0.25, x1: 0.75, y0: 0.25, y1: 0.75 }]
   return cutRectangles(shapeCutMask(shape))
 }
 
 /** Horizontal bounds of a cut piece's quarters, in cell coordinates. */
 export function wallShapeBounds(shape: CellShape | null | undefined): { x0: number; x1: number; y0: number; y1: number } | null {
   if (!shape || shape.kind === 'triangle') return null
+  if (shape.kind === 'center-half') {
+    return shape.axis === 'x'
+      ? { x0: 0, x1: 1, y0: 0.25, y1: 0.75 }
+      : { x0: 0.25, x1: 0.75, y0: 0, y1: 1 }
+  }
+  if (shape.kind === 'center-corner') return { x0: 0.25, x1: 0.75, y0: 0.25, y1: 0.75 }
   if (shape.kind === 'half') return {
     x0: shape.side === 'e' ? 0.5 : 0, x1: shape.side === 'w' ? 0.5 : 1,
     y0: shape.side === 'n' ? 0.5 : 0, y1: shape.side === 's' ? 0.5 : 1,
@@ -379,6 +418,27 @@ export function wallShapeBounds(shape: CellShape | null | undefined): { x0: numb
     x0: Math.min(...rects.map(r => r.x0)), x1: Math.max(...rects.map(r => r.x1)),
     y0: Math.min(...rects.map(r => r.y0)), y1: Math.max(...rects.map(r => r.y1)),
   }
+}
+
+/**
+ * How far `face` is inset inside its own cell (`0` for cell boundary faces,
+ * `0.25` for centered thin wall / centered corner side faces, `0.5` for edge
+ * half-wall / edge corner / compound cut inner faces). Any face with inset > 0
+ * is an interior surface of the piece that a neighbouring solid cell never covers.
+ */
+export function shapeInnerFaceInset(shape: CellShape | null | undefined, face: Face): number {
+  if (!shape || face === 'top' || face === 'bottom') return 0
+  if (shape.kind === 'center-half') {
+    return (shape.axis === 'x' ? face === 'n' || face === 's' : face === 'e' || face === 'w') ? 0.25 : 0
+  }
+  if (shape.kind === 'center-corner') return 0.25
+  if (shape.kind === 'half') return halfWallInnerFace(shape.side) === face ? 0.5 : 0
+  if (shape.kind === 'corner') {
+    return ((shape.side === 'n' || shape.side === 'w' ? face === 'e' : face === 'w') ||
+      (shape.side === 'n' || shape.side === 'e' ? face === 's' : face === 'n')) ? 0.5 : 0
+  }
+  if (shape.kind === 'cuts') return cutInnerFaces(shape.mask).includes(face) ? 0.5 : 0
+  return 0
 }
 
 /**
@@ -404,6 +464,8 @@ export function cutInnerFaces(mask: number): Face[] {
 export function shapeOf(c: { tags?: string[] }): CellShape | null {
   const mask = wallCutMask(c)
   if (mask !== 0) return shapeFromCutMask(mask)
+  const center = centerWallOf(c)
+  if (center !== null) return center
   const tri = triangleOf(c)
   if (tri !== null) return { kind: 'triangle', triangle: tri.kind, side: tri.side }
   return null

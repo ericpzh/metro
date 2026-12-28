@@ -57,3 +57,43 @@ function SpanAlignArt({ spanAlign }: { spanAlign: ModuleSpanAlign }): React.Reac
     </svg>
   )
 }
+
+/**
+ * Edge vs block-center toggle (`靠边` / `居中`, Edge / Center) for thin walls and thin wall corners.
+ */
+export function WallAlignTile({
+  align,
+  corner = false,
+  shortcut,
+  onToggle,
+}: {
+  align: 'edge' | 'center'
+  corner?: boolean
+  shortcut?: string
+  onToggle: () => void
+}): React.ReactElement {
+  useLanguage()
+  return (
+    <Block
+      tile="__wall_align"
+      label={t(align === 'center' ? 'align_center' : 'wall_align_edge')}
+      shortcut={shortcut}
+      art={<WallAlignArt align={align} corner={corner} />}
+      onClick={onToggle}
+    />
+  )
+}
+
+function WallAlignArt({ align, corner }: { align: 'edge' | 'center'; corner: boolean }): React.ReactElement {
+  const centered = align === 'center'
+  return (
+    <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <rect x="4" y="4" width="24" height="24" rx="2.5" opacity="0.48" />
+      {corner ? (
+        <rect x={centered ? 10.5 : 5.5} y={centered ? 10.5 : 5.5} width="11" height="11" rx="1.5" fill="currentColor" stroke="none" />
+      ) : (
+        <rect x="5.5" y={centered ? 11 : 5.5} width="21" height="10" rx="1.5" fill="currentColor" stroke="none" />
+      )}
+    </svg>
+  )
+}

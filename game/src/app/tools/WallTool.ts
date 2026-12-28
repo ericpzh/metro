@@ -10,7 +10,7 @@ import { triangleOf, type CellShape } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
 import { dragCellCount, straightLineCells, triangleLineCells } from './geometry/cells.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
-import { cutShapeFor, shapeWallSide, thinGhost, wallSnapAt } from './geometry/walls.ts'
+import { cutShapeFor, shapeCenterArg, shapeWallSide, thinGhost, wallSnapAt } from './geometry/walls.ts'
 import { ToolController } from './ToolController.ts'
 import type { PointerInfo } from './ToolContext.ts'
 import { storeyColumnsAt, wallColumnsAt, storeyWallRun } from '../../build/model.ts'
@@ -200,7 +200,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
       const shape = d.shape ?? null
       const triangle = shape?.kind === 'triangle' ? { kind: shape.triangle, side: shape.side } : null
       const corner = shape?.kind === 'corner' ? shape.side : null
-      const { state: next, changed, blocked } = addWalls(st.station, line, shapeWallSide(shape), d.single === true ? 1 : undefined, triangle, corner)
+      const { state: next, changed, blocked } = addWalls(st.station, line, shapeWallSide(shape), d.single === true ? 1 : undefined, triangle, corner, shapeCenterArg(shape))
       if (changed > 0) st.commit(next)
       // Name the conflict the red boxes showed — the piece, the corridor, the
       // rail bed — from the same preview the ghost drew.

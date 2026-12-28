@@ -219,7 +219,7 @@ namespace Metro.Build {
         public const double DoorPromptDist = 2.0;
         public const double TrainDoorOpenThreshold = 0.35;
         public const double TrainGapBridge = 0.85;
-        const double ExitBaseHeight = 0.25;
+        const double ExitBaseHeight = 0.45;
         const double EscalatorTransitionLength = 0.3;
         const int BucketShift = 4;
 
@@ -812,6 +812,8 @@ namespace Metro.Build {
                 string t = cell.Tags[i];
                 if (t.StartsWith("half-wall:", StringComparison.Ordinal)) {
                     string s = t.Substring("half-wall:".Length);
+                    if (s == "cx") return ly >= 0.25 - PlayerRadius && ly <= 0.75 + PlayerRadius;
+                    if (s == "cy") return lx >= 0.25 - PlayerRadius && lx <= 0.75 + PlayerRadius;
                     if (s == "w") return lx <= 0.5 + PlayerRadius;
                     if (s == "e") return lx >= 0.5 - PlayerRadius;
                     if (s == "s") return ly <= 0.5 + PlayerRadius;
@@ -819,6 +821,7 @@ namespace Metro.Build {
                 }
                 if (t.StartsWith("half-corner:", StringComparison.Ordinal)) {
                     string s = t.Substring("half-corner:".Length);
+                    if (s == "c") return lx >= 0.25 - PlayerRadius && lx <= 0.75 + PlayerRadius && ly >= 0.25 - PlayerRadius && ly <= 0.75 + PlayerRadius;
                     bool inW = lx <= 0.5 + PlayerRadius;
                     bool inE = lx >= 0.5 - PlayerRadius;
                     bool inS = ly <= 0.5 + PlayerRadius;
