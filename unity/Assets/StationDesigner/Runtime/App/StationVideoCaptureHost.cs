@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -60,8 +61,7 @@ namespace Metro.App {
         int rtHeight;
         byte[] readbackBuffer;
 
-        Process ffmpegProcess;
-        Stream ffmpegInput;
+        FfmpegPipeProcess ffmpegProcess;
         StringBuilder ffmpegStderr;
         int recordingWidth;
         int recordingHeight;
@@ -1531,6 +1531,33 @@ namespace Metro.App {
             return dst;
         }
 
+        static string ResolveFfmpegExecutable(string explicitPath) {
+            if (!string.IsNullOrEmpty(explicitPath) && File.Exists(explicitPath)) return explicitPath;
+            string envFfmpeg = Environment.GetEnvironmentVariable("FFMPEG_PATH");
+            if (!string.IsNullOrEmpty(envFfmpeg) && File.Exists(envFfmpeg)) return envFfmpeg;
+            // IL2CPP's Process.StartWithCreateProcess does not search PATH or append ".exe" reliably.
+            string[] names = { "ffmpeg.exe", "ffmpeg" };
+            string baseDir = Path.GetDirectoryName(Application.dataPath ?? "");
+            if (!string.IsNullOrEmpty(baseDir)) {
+                foreach (string name in names) {
+                    string local = Path.Combine(baseDir, name);
+                    if (File.Exists(local)) return local;
+                }
+            }
+            string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+            foreach (string rawDir in pathEnv.Split(Path.PathSeparator)) {
+                string dir = rawDir.Trim().Trim('"');
+                if (string.IsNullOrEmpty(dir)) continue;
+                try {
+                    foreach (string name in names) {
+                        string candidate = Path.Combine(dir, name);
+                        if (File.Exists(candidate)) return candidate;
+                    }
+                } catch { }
+            }
+            return "ffmpeg.exe";
+        }
+
         void HandleCaptureStart(JObject p, Action<JToken> setResult) {
             AbortFfmpeg();
             string outputMp4 = (string)p["outputMp4"] ?? throw new InvalidOperationException("capture.start requires outputMp4");
@@ -1552,25 +1579,9 @@ namespace Metro.App {
                 $"{vf}-an -c:v libx264 -preset fast -crf {crf} -pix_fmt yuv420p " +
                 $"-color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart \"{outputMp4}\"";
 
+            string ffmpegExe = ResolveFfmpegExecutable((string)p["ffmpegPath"]);
             ffmpegStderr = new StringBuilder();
-            var psi = new ProcessStartInfo {
-                FileName = "ffmpeg",
-                Arguments = ffArgs,
-                UseShellExecute = false,
-                RedirectStandardInput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-            };
-            var proc = new Process { StartInfo = psi };
-            proc.ErrorDataReceived += (_, e) => {
-                if (!string.IsNullOrEmpty(e.Data)) {
-                    lock (ffmpegStderr) { ffmpegStderr.AppendLine(e.Data); }
-                }
-            };
-            if (!proc.Start()) throw new InvalidOperationException("Failed to start ffmpeg.");
-            proc.BeginErrorReadLine();
-            ffmpegProcess = proc;
-            ffmpegInput = proc.StandardInput.BaseStream;
+            ffmpegProcess = FfmpegPipeProcess.Start(ffmpegExe, ffArgs, ffmpegStderr);
             recordedFrames = 0;
             recordingStopwatch = Stopwatch.StartNew();
 
@@ -1584,11 +1595,11 @@ namespace Metro.App {
         }
 
         void WriteCurrentFrameToPipe(bool compositeUi) {
-            if (ffmpegInput == null || ffmpegProcess == null || ffmpegProcess.HasExited) {
+            if (ffmpegProcess == null || ffmpegProcess.HasExited) {
                 throw new InvalidOperationException("FFmpeg pipe is not active.");
             }
             RenderFrameToBuffer(recordingWidth, recordingHeight, compositeUi);
-            ffmpegInput.Write(readbackBuffer, 0, readbackBuffer.Length);
+            ffmpegProcess.WriteStdin(readbackBuffer, readbackBuffer.Length);
             recordedFrames++;
         }
 
@@ -1827,28 +1838,29 @@ namespace Metro.App {
 
         void HandleCaptureFinish(Action<JToken> setResult) {
             var proc = ffmpegProcess;
-            var input = ffmpegInput;
             var stderr = ffmpegStderr;
             int frames = recordedFrames;
             int fps = recordingFps;
             long elapsedMs = recordingStopwatch != null ? recordingStopwatch.ElapsedMilliseconds : 0;
 
             ffmpegProcess = null;
-            ffmpegInput = null;
             ffmpegStderr = null;
             recordingStopwatch = null;
 
-            if (input != null) {
-                try { input.Flush(); input.Close(); } catch { }
-            }
             int exitCode = 0;
             if (proc != null) {
+                proc.CloseStdin();
                 if (!proc.WaitForExit(120000)) {
-                    try { proc.Kill(); } catch { }
+                    proc.Kill();
+                    proc.Dispose();
                     throw new TimeoutException("ffmpeg did not exit within 120s.");
                 }
                 exitCode = proc.ExitCode;
+                string pipeErr = proc.ReadCapturedStderr();
                 proc.Dispose();
+                if (!string.IsNullOrEmpty(pipeErr) && stderr != null) {
+                    lock (stderr) { stderr.AppendLine(pipeErr); }
+                }
             }
             string errText = stderr != null ? stderr.ToString() : "";
             if (exitCode != 0) {
@@ -1865,16 +1877,290 @@ namespace Metro.App {
         }
 
         void AbortFfmpeg() {
-            var input = ffmpegInput;
             var proc = ffmpegProcess;
-            ffmpegInput = null;
             ffmpegProcess = null;
             ffmpegStderr = null;
-            if (input != null) { try { input.Close(); } catch { } }
             if (proc != null) {
+                try { proc.CloseStdin(); } catch { }
                 try { if (!proc.HasExited) proc.Kill(); } catch { }
                 try { proc.Dispose(); } catch { }
             }
+        }
+
+        sealed class FfmpegPipeProcess : IDisposable {
+#if UNITY_STANDALONE_WIN && ENABLE_IL2CPP
+            const uint CREATE_NO_WINDOW = 0x08000000;
+            const uint STARTF_USESTDHANDLES = 0x00000100;
+            const uint HANDLE_FLAG_INHERIT = 0x00000001;
+            const uint WAIT_OBJECT_0 = 0x00000000;
+            const uint STILL_ACTIVE = 259;
+
+            [StructLayout(LayoutKind.Sequential)]
+            struct SECURITY_ATTRIBUTES {
+                public int nLength;
+                public IntPtr lpSecurityDescriptor;
+                [MarshalAs(UnmanagedType.Bool)]
+                public bool bInheritHandle;
+            }
+
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            struct STARTUPINFO {
+                public uint cb;
+                public string lpReserved;
+                public string lpDesktop;
+                public string lpTitle;
+                public uint dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+                public ushort wShowWindow, cbReserved2;
+                public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            struct PROCESS_INFORMATION {
+                public IntPtr hProcess, hThread;
+                public uint dwProcessId, dwThreadId;
+            }
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern bool CreatePipe(out IntPtr hReadPipe, out IntPtr hWritePipe, ref SECURITY_ATTRIBUTES lpPipeAttributes, uint nSize);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern bool SetHandleInformation(IntPtr hObject, uint dwMask, uint dwFlags);
+
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            static extern bool CreateProcessW(
+                string lpApplicationName,
+                StringBuilder lpCommandLine,
+                IntPtr lpProcessAttributes,
+                IntPtr lpThreadAttributes,
+                bool bInheritHandles,
+                uint dwCreationFlags,
+                IntPtr lpEnvironment,
+                string lpCurrentDirectory,
+                ref STARTUPINFO lpStartupInfo,
+                out PROCESS_INFORMATION lpProcessInformation);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern bool WriteFile(IntPtr hFile, byte[] lpBuffer, uint nNumberOfBytesToWrite, out uint lpNumberOfBytesWritten, IntPtr lpOverlapped);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern bool ReadFile(IntPtr hFile, byte[] lpBuffer, uint nNumberOfBytesToRead, out uint lpNumberOfBytesRead, IntPtr lpOverlapped);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern bool CloseHandle(IntPtr hObject);
+
+            IntPtr processHandle;
+            IntPtr stdinWriteHandle;
+            IntPtr stderrReadHandle;
+            Thread stderrThread;
+            readonly StringBuilder stderrBuffer = new StringBuilder();
+            bool exited;
+            int exitCode;
+
+            FfmpegPipeProcess(IntPtr processHandle, IntPtr stdinWriteHandle, IntPtr stderrReadHandle) {
+                this.processHandle = processHandle;
+                this.stdinWriteHandle = stdinWriteHandle;
+                this.stderrReadHandle = stderrReadHandle;
+                stderrThread = new Thread(DrainStderr) { IsBackground = true, Name = "ffmpeg-stderr" };
+                stderrThread.Start();
+            }
+
+            void DrainStderr() {
+                var buf = new byte[4096];
+                while (stderrReadHandle != IntPtr.Zero) {
+                    if (!ReadFile(stderrReadHandle, buf, (uint)buf.Length, out uint read, IntPtr.Zero) || read == 0) break;
+                    string text = Encoding.UTF8.GetString(buf, 0, (int)read);
+                    lock (stderrBuffer) { stderrBuffer.Append(text); }
+                }
+            }
+
+            public static FfmpegPipeProcess Start(string exePath, string arguments, StringBuilder _) {
+                string winExe = exePath.Replace('/', '\\');
+                var sa = new SECURITY_ATTRIBUTES {
+                    nLength = Marshal.SizeOf<SECURITY_ATTRIBUTES>(),
+                    lpSecurityDescriptor = IntPtr.Zero,
+                    bInheritHandle = true,
+                };
+                IntPtr stdinRead = IntPtr.Zero, stdinWrite = IntPtr.Zero;
+                IntPtr stderrRead = IntPtr.Zero, stderrWrite = IntPtr.Zero;
+                try {
+                    if (!CreatePipe(out stdinRead, out stdinWrite, ref sa, 1024 * 1024)) {
+                        int err = Marshal.GetLastWin32Error();
+                        throw new System.ComponentModel.Win32Exception(err, $"CreatePipe(stdin) failed ({err}).");
+                    }
+                    SetHandleInformation(stdinWrite, HANDLE_FLAG_INHERIT, 0);
+
+                    if (!CreatePipe(out stderrRead, out stderrWrite, ref sa, 0)) {
+                        int err = Marshal.GetLastWin32Error();
+                        throw new System.ComponentModel.Win32Exception(err, $"CreatePipe(stderr) failed ({err}).");
+                    }
+                    SetHandleInformation(stderrRead, HANDLE_FLAG_INHERIT, 0);
+
+                    var si = new STARTUPINFO {
+                        cb = (uint)Marshal.SizeOf<STARTUPINFO>(),
+                        dwFlags = STARTF_USESTDHANDLES,
+                        hStdInput = stdinRead,
+                        hStdOutput = stderrWrite,
+                        hStdError = stderrWrite,
+                    };
+                    var cmdLine = new StringBuilder($"\"{winExe}\" {arguments}");
+                    if (!CreateProcessW(winExe, cmdLine, IntPtr.Zero, IntPtr.Zero, true, CREATE_NO_WINDOW, IntPtr.Zero, null, ref si, out PROCESS_INFORMATION pi)) {
+                        int err = Marshal.GetLastWin32Error();
+                        throw new System.ComponentModel.Win32Exception(err, $"CreateProcessW failed for '{winExe}' (Win32 error {err}).");
+                    }
+                    if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+                    CloseHandle(stdinRead); stdinRead = IntPtr.Zero;
+                    CloseHandle(stderrWrite); stderrWrite = IntPtr.Zero;
+                    return new FfmpegPipeProcess(pi.hProcess, stdinWrite, stderrRead);
+                } catch {
+                    if (stdinRead != IntPtr.Zero) CloseHandle(stdinRead);
+                    if (stdinWrite != IntPtr.Zero) CloseHandle(stdinWrite);
+                    if (stderrRead != IntPtr.Zero) CloseHandle(stderrRead);
+                    if (stderrWrite != IntPtr.Zero) CloseHandle(stderrWrite);
+                    throw;
+                }
+            }
+
+            public bool HasExited {
+                get {
+                    if (exited) return true;
+                    if (processHandle == IntPtr.Zero) return true;
+                    if (GetExitCodeProcess(processHandle, out uint code) && code != STILL_ACTIVE) {
+                        exitCode = unchecked((int)code);
+                        exited = true;
+                        return true;
+                    }
+                    return false;
+                }
+            }
+
+            public int ExitCode => exitCode;
+
+            public void WriteStdin(byte[] data, int length) {
+                if (stdinWriteHandle == IntPtr.Zero) throw new InvalidOperationException("FFmpeg stdin pipe is closed.");
+                int offset = 0;
+                const int maxChunk = 1024 * 1024;
+                while (offset < length) {
+                    int chunk = Math.Min(maxChunk, length - offset);
+                    byte[] slice;
+                    if (offset == 0 && chunk == data.Length) {
+                        slice = data;
+                    } else {
+                        slice = new byte[chunk];
+                        Buffer.BlockCopy(data, offset, slice, 0, chunk);
+                    }
+                    if (!WriteFile(stdinWriteHandle, slice, (uint)chunk, out uint written, IntPtr.Zero) || written == 0) {
+                        int err = Marshal.GetLastWin32Error();
+                        throw new IOException($"WriteFile to ffmpeg stdin failed (Win32 error {err}).");
+                    }
+                    offset += (int)written;
+                }
+            }
+
+            public void CloseStdin() {
+                if (stdinWriteHandle != IntPtr.Zero) {
+                    CloseHandle(stdinWriteHandle);
+                    stdinWriteHandle = IntPtr.Zero;
+                }
+            }
+
+            public bool WaitForExit(int timeoutMs) {
+                if (exited) return true;
+                if (processHandle == IntPtr.Zero) return true;
+                uint wait = WaitForSingleObject(processHandle, (uint)timeoutMs);
+                if (wait != WAIT_OBJECT_0) return false;
+                if (GetExitCodeProcess(processHandle, out uint code)) exitCode = unchecked((int)code);
+                exited = true;
+                stderrThread?.Join(2000);
+                return true;
+            }
+
+            public void Kill() {
+                if (processHandle != IntPtr.Zero && !exited) {
+                    TerminateProcess(processHandle, 1);
+                    exited = true;
+                }
+            }
+
+            public string ReadCapturedStderr() {
+                lock (stderrBuffer) { return stderrBuffer.ToString(); }
+            }
+
+            public void Dispose() {
+                CloseStdin();
+                if (stderrReadHandle != IntPtr.Zero) {
+                    CloseHandle(stderrReadHandle);
+                    stderrReadHandle = IntPtr.Zero;
+                }
+                if (processHandle != IntPtr.Zero) {
+                    CloseHandle(processHandle);
+                    processHandle = IntPtr.Zero;
+                }
+            }
+#else
+            Process process;
+            Stream stdin;
+
+            FfmpegPipeProcess(Process process) {
+                this.process = process;
+                stdin = process.StandardInput.BaseStream;
+            }
+
+            public static FfmpegPipeProcess Start(string exePath, string arguments, StringBuilder stderr) {
+                var psi = new ProcessStartInfo {
+                    FileName = exePath,
+                    Arguments = arguments,
+                    UseShellExecute = false,
+                    RedirectStandardInput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                };
+                var proc = new Process { StartInfo = psi };
+                proc.ErrorDataReceived += (_, e) => {
+                    if (!string.IsNullOrEmpty(e.Data)) {
+                        lock (stderr) { stderr.AppendLine(e.Data); }
+                    }
+                };
+                if (!proc.Start()) throw new InvalidOperationException("Failed to start ffmpeg.");
+                proc.BeginErrorReadLine();
+                return new FfmpegPipeProcess(proc);
+            }
+
+            public bool HasExited => process == null || process.HasExited;
+            public int ExitCode => process != null ? process.ExitCode : 0;
+
+            public void WriteStdin(byte[] data, int length) {
+                if (stdin == null) throw new InvalidOperationException("FFmpeg stdin pipe is closed.");
+                stdin.Write(data, 0, length);
+            }
+
+            public void CloseStdin() {
+                if (stdin != null) {
+                    try { stdin.Flush(); stdin.Close(); } catch { }
+                    stdin = null;
+                }
+            }
+
+            public bool WaitForExit(int timeoutMs) => process == null || process.WaitForExit(timeoutMs);
+            public void Kill() { try { process?.Kill(); } catch { } }
+            public string ReadCapturedStderr() => "";
+
+            public void Dispose() {
+                CloseStdin();
+                if (process != null) {
+                    try { process.Dispose(); } catch { }
+                    process = null;
+                }
+            }
+#endif
         }
 
         // ------------------------------------------------------------------ Helpers
