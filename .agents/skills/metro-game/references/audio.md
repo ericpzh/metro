@@ -97,13 +97,16 @@ commits a document edit or triggers extra scene raycasts.
     only (parked consists stay silent).
   - Muted ambience detaches `onAudioFrame`; suspended editor views stay silent while
     the standalone exploded viewer emits from its own camera and tray positions.
-- **Speed tactics (`app/ambientPlayback.ts`):**
-  - `crowd`: always `natural` (`1×` uninterrupted loop).
-  - `train` / `train-brake`: `natural` at `1×`; `skip` above `1×`.
-  - `traffic`: `rate` (playback rate = sim speed) at `1×` and `4×`; `skip` at `>= 16×`.
-  - Sample-skipping (`AmbientVoice`) schedules natural-pitch `120 ms` grains with
-    `15 ms` linear crossfades (`105 ms` hop), advancing source offset by simulation
-    speed with at most `3` live grains and discarding missed slices after slow frames.
+  - **Speed tactics & speed-aware station cues (`app/ambientPlayback.ts`, `app/gameAudio.ts`, `model/src/sound-preview/trainSequence.js`):**
+    - `crowd`: always `natural` (`1×` uninterrupted loop).
+    - `train` / `train-brake`: `natural` one-shot at `1×`; non-wrapping one-shot `skip` above `1×`, preserving current source offset across live speed changes (`1× ↔ 4× ↔ 16× ↔ 64×`) and anchoring to dominant `runId` / `elapsedS` at all speeds.
+    - `traffic`: `rate` (playback rate = sim speed) at `1×` and `4×`; `skip` at `>= 16×`.
+    - Sample-skipping (`AmbientVoice` and `CuePlaybackVoice`) schedules natural-pitch `120 ms` grains with `15 ms` linear crossfades (`105 ms` hop), advancing source offset by simulation speed with at most `3` live grains and discarding missed slices after slow frames.
+    - **Station events at all speeds (`CuePlaybackVoice`):** `door-open`, `door-warning`, `door-close`, `broadcast`, and `turnstile` play at `1×`, `4×`, `16×`, and `64×` (never suppressed on fast-forward) with speed-scaled cooldowns and live `setSpeed()` rescaling so active cues never lag behind:
+      - Long clips (`door-open`, `broadcast`, plus `train-slow-down`/`train-speed-up` in Studio `sounds.html`) run natural-pitch granular sample-skipping capped to `remainingSim / speed`.
+      - Looped `door-warning` plays continuous natural-pitch pulses capped to `4.80 / speed` s (starting on the beep onset at `>= 8×`).
+      - Slam-anchored `door-close` aligns onset right before the `0.58 s` heavy slam (`max(0, 0.58 - 0.60 / speed)`) so the slam lands on closure at natural pitch and decays crisply.
+      - `TrainSystem` tracks `doorsClosing` and `trainId` so fast-forward worker hops never skip `door-warning` or `door-close`, and `trainSequence.js` prunes stale previous-phase cues on phase transitions while replaying crossed door cues.
 - **Tab visibility & cancellation:** Hidden tabs stop active voices/beds, increment an
   epoch counter so late async decodes are ignored, and suspend `AudioContext` until
   the next real user gesture.

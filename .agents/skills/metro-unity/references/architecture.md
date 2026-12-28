@@ -235,17 +235,24 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
 
 ## Unity audio architecture
 
-- Audio recordings live in `game/public/audio/` (six edit cues, three ambience
-  beds, eight music tracks) and play through the shared React shell via
-  `game/src/unity-ui/unityAudio.ts` (`gameAudio` + `gameMusic`).
+- Audio recordings live in `game/public/audio/` (six edit cues, four ambience beds
+  including `station/station-base-noise.mp3`, `train-speed-up.mp3`, `train-slow-down.mp3`,
+  `traffic.mp3`, five spatial station-event stems, and eight music tracks) and play through
+  the shared React shell via `game/src/unity-ui/unityAudio.ts` (`gameAudio` + `gameMusic` +
+  `CuePlaybackVoice` speed-aware playback across `1×`/`4×`/`16×`/`64×`).
 - In C#, `StationCommandRouter` (`StationEditAudioOutcome`) emits edit cues
   (`place`, `select`, `pick`, `delete`, `move`, `refused`) from command outcomes
-  without another scene pick. `StationGameHost.PublishAudio` emits bounded
-  camera-relative ambience frames (`position`, `right`, nearest moving `train`
-  and `traffic` sources, sampled `passengers` with `sampleWeight`, and `speed` —
-  using exploded-tray actors/trains while exploded view is open) on the
-  session-scoped `audio` channel outside the snapshot reducer. Hover, cancels,
-  no-ops, and parked trains remain silent.
+  without another scene pick. `StationAudioAcoustics` (`Metro.App`) computes 3D 1 m voxel
+  concrete occlusion (`>= 0.5 m` blocks sound), open `5 m` stair/escalator diffraction
+  portals, Walk vs Editor distance profiles, RMS multi-emitter mixing across continuous
+  bogie/underframe traction emitters, open train doors, platform PA speakers, and fare gates,
+  and speed-safe `EventTracker` phase catch-up (`door-open`, `broadcast`, `door-warning`,
+  `door-close`, `turnstile`) so fast-forward never skips cues. `StationGameHost.LateUpdate`
+  streams `10 Hz` (`1×`) / `30 Hz` (`> 1×`) frames carrying `position`, `right`, resolved
+  `crowd`/`train-brake`/`train`/`traffic` sources (`runId` + `elapsedS`), `events`,
+  `passengers`, `sampleWeight`, `speed`, `playing`, and `city` on the session-scoped `audio`
+  channel outside the snapshot reducer. Hover, cancels, no-ops, paused frames, and parked
+  trains remain silent.
 
 ## TypeScript parity oracles (`tools/unity-parity/`)
 

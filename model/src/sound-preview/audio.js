@@ -104,7 +104,10 @@ export class SoundEngine {
  stop() {
   this.epoch=(this.epoch??0)+1;
   for(const voice of this.loops.values())voice.stop();
-  for(const voice of this.voices) voice.source.stop();
+  for(const voice of [...this.voices]) {
+   if(typeof voice.stop==='function') voice.stop();
+   else voice.source?.stop();
+  }
   this.voices.clear();this.loops.clear();
  }
  async ambient(file,bus,policy,tuning=null){

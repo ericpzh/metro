@@ -44,6 +44,8 @@ export interface AudioSceneEvent {
   position: AudioPoint
   /** Precomputed occluded multi-emitter mix across all simultaneous points (e.g. all train doors). */
   resolved?: ResolvedAudioMix
+  /** Optional consist identifier so same-train phase cues supersede cleanly without cutting off other tracks. */
+  trainId?: string
 }
 
 export interface AudioSceneFrame {

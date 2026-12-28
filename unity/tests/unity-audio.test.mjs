@@ -107,7 +107,30 @@ test('mountUnityAudio short-circuits muted ambience and guards malformed frames'
     const frame = validFrame()
     sendAudio(session, frame)
     assert.equal(scenes.length, 1, 'valid unmuted ambience frame forwards to gameAudio.updateScene')
-    assert.deepEqual(scenes[0], frame)
+    assert.deepEqual(scenes[0].position, frame.position)
+    assert.deepEqual(scenes[0].right, frame.right)
+    assert.deepEqual(scenes[0].sources, frame.sources)
+    assert.equal(scenes[0].speed, frame.speed)
+
+    // Paused frames from Unity silence audio immediately and do not invoke updateScene
+    sendAudio(session, { ...validFrame(), playing: false })
+    assert.equal(scenes.length, 1, 'paused ambience frame short-circuits updateScene')
+
+    // Pre-resolved occluded crowd source from Unity C# is preserved without duplicating crowdSound
+    sendAudio(session, {
+      position: [0, 0, 10],
+      right: [1, 0, 0],
+      sources: [{ kind: 'crowd', position: [2, 0, 1], level: 0.3, resolved: { gain: 0.25, pan: 0.1 } }],
+      passengers: [2, 0, 0, 4, 0, 0],
+      sampleWeight: 1,
+      speed: 16,
+      playing: true,
+      city: 'shanghai',
+    })
+    assert.equal(scenes.length, 2)
+    assert.equal(scenes[1].sources.length, 1, 'resolved C# crowd source is not duplicated from passengers')
+    assert.equal(scenes[1].city, 'shanghai')
+    assert.equal(scenes[1].speed, 16)
   } finally {
     unmount()
     stationBridge.unregister()

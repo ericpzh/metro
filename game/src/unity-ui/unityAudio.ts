@@ -27,20 +27,24 @@ export function mountUnityAudio(): () => void {
       gameAudio.play(cue)
       return
     }
-    if (!useStore.getState().playing) {
+    const frame = payload as unknown as AudioSceneFrame & { passengers?: number[]; sampleWeight?: number }
+    if (frame.playing === false) {
       gameAudio.setPlaying(false)
       return
     }
     const volumes = getAudioVolumes()
     if (!volumes.master || !volumes.ambient) return
-    const frame = payload as unknown as AudioSceneFrame & { passengers?: number[]; sampleWeight?: number }
     if (!Array.isArray(frame.position) || !Array.isArray(frame.right) || !Array.isArray(frame.sources)) return
-    if (frame.passengers?.length) {
+    if (frame.passengers?.length && !frame.sources.some(s => s.kind === 'crowd')) {
       const crowd = crowdSound(frame.passengers, frame.passengers.length / 3, frame.position, 3, frame.sampleWeight)
       if (crowd) frame.sources.push(crowd)
     }
-    const city = frame.city ?? useStore.getState().station.cityStyle
-    gameAudio.updateScene({ ...frame, playing: true, city })
+    if (frame.city === undefined) {
+      const storeCity = useStore.getState().station.cityStyle
+      if (storeCity) frame.city = storeCity
+    }
+    if (frame.speed === undefined) frame.speed = useStore.getState().speed
+    gameAudio.updateScene(frame)
   })
   return () => {
     unsubscribe()

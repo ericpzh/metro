@@ -303,11 +303,52 @@ test('audio service bounds voices, releases muted beds, cancels late decodes and
   audio.updateScene({position:[0,0,2],right:[1,0,0],speed:1,city:'beijing',sources:[],events:[{kind:'broadcast',position:[8,0,2]}]})
   await settle()
   assert.equal(nodes[nodes.length-1].stopTime,BROADCAST_MANDARIN_DURATION_S,'Beijing trims Cantonese after Mandarin')
-  const beforeFast=requests.length
+  // Fast-forward (4× / 16× / 64×) must play station events in sync with simulation speed (never skipping door closing/warning or lagging behind).
+  audio.stop()
   clock+=30000
-  audio.updateScene({position:[0,0,2],right:[1,0,0],speed:16,sources:[],events:[{kind:'door-warning',position:[5,0,2]}]})
+  const warnBeforeFast=nodes.length
+  audio.updateScene({position:[0,0,2],right:[1,0,0],speed:16,sources:[],events:[
+   {kind:'door-open',position:[5,0,2],trainId:'t1'},
+   {kind:'door-warning',position:[5,0,2],trainId:'t1'},
+   {kind:'door-close',position:[5,0,2],trainId:'t1'},
+  ]})
   await settle()
-  assert.equal(requests.length,beforeFast,'fast-forward suppresses transient station events')
+  assert.ok(nodes.length>warnBeforeFast+2,'16× fast-forward plays door-open, door-warning, and door-close instead of skipping them')
+  const fastVoices=[...audio.voices].filter(v=>v.kind==='station')
+  const fastOpen=fastVoices.find(v=>v.eventKind==='door-open')
+  const fastWarn=fastVoices.find(v=>v.eventKind==='door-warning')
+  const fastClose=fastVoices.find(v=>v.eventKind==='door-close')
+  assert.ok(fastOpen && fastWarn && fastClose,'all three door sequence cues are active at 16×')
+  assert.equal(fastOpen.cue.nodes.size,2,'long door-open cue uses overlapping natural-pitch sample slices at 16×')
+  assert.ok([...fastOpen.cue.nodes].every(s=>s.playbackRate.value===1),'16× door-open keeps natural pitch')
+  assert.ok(Math.abs(fastWarn.source.stopTime-4.80/16)<1e-6,'16× door-warning compresses wall duration to 4.80 / 16 = 0.30 s')
+  assert.equal(fastWarn.source.playbackRate.value,1,'16× door-warning keeps natural pitch')
+  assert.ok(fastClose.source.startArgs[1]>0.50 && fastClose.source.startArgs[1]<0.58,'16× door-close aligns onset right before the 0.58 s heavy slam')
+  assert.ok(fastClose.source.stopTime<=0.45,'16× door-close decays crisply without lagging into departure')
+  // Live speed change (1× -> 16×) rescales active station events immediately so nothing lags behind
+  audio.stop()
+  clock+=30000
+  audio.updateScene({position:[0,0,2],right:[1,0,0],speed:1,sources:[],events:[{kind:'door-warning',position:[5,0,2],trainId:'t2'}]})
+  await settle()
+  const slowWarn=[...audio.voices].find(v=>v.kind==='station'&&v.eventKind==='door-warning')
+  assert.ok(slowWarn && Math.abs(slowWarn.source.stopTime-4.80)<1e-6,'1× door-warning runs full 4.80 s')
+  audio.setSpeed(16)
+  assert.ok(Math.abs(slowWarn.source.stopTime-4.80/16)<1e-6,'switching 1× -> 16× mid-warning immediately compresses remaining time to 0.30 s')
+  // Directional train beds at 4× / 16× / 64× sync to new runId + elapsedS and preserve offset across speed changes without wrapping past EOF
+  audio.updateScene({position:[0,0,10],right:[1,0,0],speed:16,sources:[{kind:'train',position:[10,0,0],level:.68,resolved:{gain:0.6,pan:0},runId:'fast-A:a:1',elapsedS:2}]})
+  await settle()
+  const fastTrainA=[...audio.beds.get('train').nodes]
+  assert.ok(fastTrainA.length>=1 && Math.abs(fastTrainA[0].startArgs[1]-2)<1e-6,'16× directional train starts from elapsedS')
+  audio.updateScene({position:[0,0,10],right:[1,0,0],speed:16,sources:[{kind:'train',position:[10,0,0],level:.68,resolved:{gain:0.6,pan:0},runId:'fast-B:a:2',elapsedS:5}]})
+  const fastTrainB=[...audio.beds.get('train').nodes]
+  assert.ok(fastTrainB.length>=1 && Math.abs(fastTrainB[0].startArgs[1]-5)<1e-6,'new train runId at 16× seeks immediately to its elapsedS')
+  // Advancing context clock during 1× -> 4× preserves current offset instead of rewinding to 0
+  audio.updateScene({position:[0,0,10],right:[1,0,0],speed:1,sources:[{kind:'train',position:[10,0,0],level:.68,resolved:{gain:0.6,pan:0},runId:'fast-C:a:3',elapsedS:1}]})
+  audio.context.currentTime+=3
+  audio.setSpeed(4)
+  const resumedTrain=[...audio.beds.get('train').nodes]
+  assert.ok(resumedTrain.length>=1 && Math.abs(resumedTrain[0].startArgs[1]-4)<1e-6,'speed switch 1× -> 4× continues from 1 + 3 = 4 s instead of rewinding')
+  audio.context.currentTime=0
   // Pausing the simulation immediately silences all ambient beds and active station events.
   audio.updateScene({...frame,speed:1,playing:true})
   await settle()

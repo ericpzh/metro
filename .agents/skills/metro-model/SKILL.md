@@ -228,10 +228,12 @@ the game separately with `node --test game/test/passenger-*.test.mjs game/test/s
   marker featuring 3-stage `trainApproachRemaining` braking, 2-stage VVVF `trainDepartProgress` departure, and a
   `doorPhase`-scaled door-open ring. Includes `4` camera scenarios,
   `1×`/`4×`/`16×`/`64×` tactics (`natural`, `cap2`, `rate`, `skip`, `mute`) with soloing, and imports
-  `ambientTactic` and `AmbientVoice` directly from `game/src/app/ambientPlayback.ts` so defaults match
-  the game policy. Playback/train position stays per-tab; tuning changes sync from `sounds.html` to
-  `trains.html`/`anime-people.html` via `storage` events on `metro-station-sound-tuning-v3` in
-  `src/studio-audio.js`.
+  `ambientTactic`, `AmbientVoice`, and `CuePlaybackVoice` directly from `game/src/app/ambientPlayback.ts`
+  so defaults and speed-aware playback match the game policy (granular natural-pitch sample-skipping
+  in `skip` mode, stale-phase cue pruning on phase transitions, and multi-phase fast-forward replay
+  so `door-closing-warning` and `door-close-movement` are never skipped). Playback/train position stays
+  per-tab; tuning changes sync from `sounds.html` to `trains.html`/`anime-people.html` via `storage`
+  events on `metro-station-sound-tuning-v3` in `src/studio-audio.js`.
 - **Music auditions (`music.js`):** Eight local `90`-second excerpts with `3` s
   fade-outs (`public/sounds/music/manifest.json`), audition-only (not shipped in
   game soundtrack).

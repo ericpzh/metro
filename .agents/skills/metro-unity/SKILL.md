@@ -370,11 +370,14 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `roads`, `overlays`, and `sign`; PlayMode `StationDisplayTvArtwork.StateContributor`
   defers painting to `Advance()` (`4/frame`, `skipHidden: true`, pooled
   `StationTvPlatePainter` RTs). `StationCommandRouter` (`StationEditAudioOutcome`)
-  derives edit cues without extra scene picks, and `StationGameHost.PublishAudio`
-  streams bounded camera-relative ambience inputs via `JsonTextWriter`
+  derives edit cues without extra scene picks, and `StationAudioAcoustics` +
+  `StationGameHost.LateUpdate`/`PublishAudio` stream `10 Hz` (`1×`) / `30 Hz` (`> 1×`)
+  3D concrete-occluded ambience (`crowd`, directional `train-brake`/`train` with
+  `runId`/`elapsedS`, `traffic`) and speed-safe station events (`door-open`, `broadcast`,
+  `door-warning`, `door-close`, `turnstile`) via `JsonTextWriter`
   (suppressing duplicate silent frames) on the session-scoped `audio` channel
   for `game/src/unity-ui/unityAudio.ts` using `game/public/audio/`. Hover,
-  cancels, no-ops, and parked trains stay silent.
+  cancels, no-ops, paused frames, and parked trains stay silent.
 - **Simulation & vertical circulation parity:** Sparse hierarchical routing
   (`StationSparsePolicy`/`Topology`/`Router`, default `StationRoutingMode.Sparse`)
   mirrors `game/src/sim/sparse*.ts` (`StationSparseRoutingTests`,

@@ -404,8 +404,10 @@ namespace Metro.Tests {
             session.SetPlaying(true);
             session.SetSpeed(1);
 
-            // Position edit camera explicitly and confirm document position/right mapping.
-            var camDocPos = new Vector3(10f, 5f, -5f);
+            // Position edit camera above surface street so traffic (z=0) has clear line-of-sight,
+            // and place active trains on open platform level with sliceTopZ allowing visibility.
+            fx.Host.SetActiveLevel(0);
+            var camDocPos = new Vector3(10f, 5f, 8f);
             fx.Camera.transform.SetPositionAndRotation(
                 StationCoordinates.Point(camDocPos),
                 Quaternion.LookRotation(Vector3.forward, Vector3.up));
@@ -424,14 +426,14 @@ namespace Metro.Tests {
                     SimId = i + 1,
                     X = i * 0.5,
                     Y = 2.0,
-                    Z = -10.0,
+                    Z = 1.0,
                     Visible = i != 0, // index 0 is sampled by stride=3 but skipped because Visible==false
                 };
             }
             frameCacheField.SetValue(services, syntheticFrames);
             frameCacheVerField.SetValue(services, frameVerField.GetValue(services));
 
-            // Configure TrainConsistRenderer consists: 1 far moving, 1 near moving, 1 nearer parked, 1 nearer Phase.None.
+            // Configure TrainConsistRenderer consists: consist[0] approaching (braking), consist[1] departing (accelerating).
             var consists = TrainConsistRenderer.Current?.Consists;
             Assert.IsNotNull(consists);
             Assert.GreaterOrEqual(consists.Count, 2, "Zoo must build at least 2 consists");
@@ -440,14 +442,17 @@ namespace Metro.Tests {
                 consists[i].Root.SetActive(false);
                 consists[i].Phase = TrainPhase.None;
             }
-            // Place consist[0] closer (at 14, 5, -5) and consist[1] farther (at 40, 5, -5).
-            consists[0].Root.transform.position = StationCoordinates.Point(new Vector3(14f, 5f, -5f));
+            consists[0].Root.transform.position = StationCoordinates.Point(new Vector3(14f, 5f, 1f));
             consists[0].Root.SetActive(true);
             consists[0].Phase = TrainPhase.Approach;
+            consists[0].PhaseSeconds = 3.5;
+            consists[0].ServiceSequence = 1;
 
-            consists[1].Root.transform.position = StationCoordinates.Point(new Vector3(40f, 5f, -5f));
+            consists[1].Root.transform.position = StationCoordinates.Point(new Vector3(40f, 5f, 1f));
             consists[1].Root.SetActive(true);
-            consists[1].Phase = TrainPhase.Dwell;
+            consists[1].Phase = TrainPhase.Depart;
+            consists[1].PhaseSeconds = 2.0;
+            consists[1].ServiceSequence = 1;
 
             // Populate RoadVehicleViews poses directly to verify exact nearest traffic selection.
             var vehicles = StationRoadRenderer.Current?.Vehicles;
@@ -456,9 +461,9 @@ namespace Metro.Tests {
             Assert.IsNotNull(posesField);
             var vehiclePoses = (List<RoadVehiclePose>)posesField.GetValue(vehicles);
             vehiclePoses.Clear();
-            vehiclePoses.Add(new RoadVehiclePose { Id = 1, X = 80, Y = 5, Z = 0 });
-            vehiclePoses.Add(new RoadVehiclePose { Id = 2, X = 12, Y = 6, Z = 0 }); // nearest
-            vehiclePoses.Add(new RoadVehiclePose { Id = 3, X = -50, Y = -20, Z = 0 });
+            vehiclePoses.Add(new RoadVehiclePose { Id = 1, X = 80, Y = 5, Z = 1 });
+            vehiclePoses.Add(new RoadVehiclePose { Id = 2, X = 12, Y = 6, Z = 1 }); // nearest
+            vehiclePoses.Add(new RoadVehiclePose { Id = 3, X = -50, Y = -20, Z = 1 });
 
             fx.ResetCadence();
             var reply = fx.InvokeLateUpdateAndPop();
@@ -474,6 +479,8 @@ namespace Metro.Tests {
             Assert.AreEqual(expectedRight.x, (float)rightArr[0], 1e-3f);
             Assert.AreEqual(expectedRight.y, (float)rightArr[1], 1e-3f);
             Assert.AreEqual(expectedRight.z, (float)rightArr[2], 1e-3f);
+            Assert.AreEqual(true, (bool)payload["playing"]);
+            Assert.AreEqual("guangzhou", (string)payload["city"]);
 
             // Strided passengers: Ceil(600 / 256) = 3; 200 strided indices minus hidden index 0 = 199 samples.
             Assert.AreEqual(3, (int)payload["sampleWeight"], "600 passengers stride by 3");
@@ -481,38 +488,95 @@ namespace Metro.Tests {
             Assert.AreEqual(199 * 3, samples.Count, "sampled visible passengers (<= 256) emit 3 floats each");
             Assert.LessOrEqual(samples.Count, 256 * 3);
 
-            // Nearest moving train & nearest traffic vehicle.
+            // Directional train-brake (Approach) + train (Depart) with runId, elapsedS, and resolved RMS mix.
             var sources = (JArray)payload["sources"];
-            var trainSrc = sources.Cast<JObject>().Single(s => (string)s["kind"] == "train");
-            Assert.AreEqual(0.65, (double)trainSrc["level"], 1e-6);
-            Assert.AreEqual(14f, (float)trainSrc["position"][0], 1e-3f, "nearest active moving train wins");
+            var brakeSrc = sources.Cast<JObject>().Single(s => (string)s["kind"] == "train-brake");
+            Assert.AreEqual(3.5, (double)brakeSrc["elapsedS"], 1e-6);
+            Assert.IsNotEmpty((string)brakeSrc["runId"]);
+            Assert.Greater((float)brakeSrc["resolved"]["gain"], 0.1f);
+
+            var departSrc = sources.Cast<JObject>().Single(s => (string)s["kind"] == "train");
+            Assert.AreEqual(2.0, (double)departSrc["elapsedS"], 1e-6);
+            Assert.IsNotEmpty((string)departSrc["runId"]);
+            Assert.Greater((float)departSrc["resolved"]["gain"], 0.05f);
 
             var trafficSrc = sources.Cast<JObject>().Single(s => (string)s["kind"] == "traffic");
             Assert.AreEqual(0.4, (double)trafficSrc["level"], 1e-6);
             Assert.AreEqual(12f, (float)trafficSrc["position"][0], 1e-3f, "nearest road vehicle wins");
             Assert.AreEqual(6f, (float)trafficSrc["position"][1], 1e-3f);
 
-            // Setting nearer train to TrainPhase.None skips it so farther active train wins.
-            consists[0].Phase = TrainPhase.None;
+            // Dwelling train emits door-open + broadcast events rather than traction motor sound.
+            consists[0].Phase = TrainPhase.Dwell;
+            consists[0].PhaseSeconds = 4.0;
+            consists[0].DoorBankMask = 1;
+            consists[1].Phase = TrainPhase.None;
             fx.ResetCadence();
-            var afterNone = (JObject)fx.InvokeLateUpdateAndPop()["payload"];
-            var trainAfterNone = ((JArray)afterNone["sources"]).Cast<JObject>().Single(s => (string)s["kind"] == "train");
-            Assert.AreEqual(40f, (float)trainAfterNone["position"][0], 1e-3f, "TrainPhase.None train is skipped");
+            var duringDwell = (JObject)fx.InvokeLateUpdateAndPop()["payload"];
+            Assert.IsFalse(((JArray)duringDwell["sources"]).Cast<JObject>().Any(s => (string)s["kind"] == "train" || (string)s["kind"] == "train-brake"),
+                "dwelling train emits no traction bed");
+            var dwellEvents = ((JArray)duringDwell["events"]).Cast<JObject>().Select(e => (string)e["kind"]).ToList();
+            Assert.Contains("door-open", dwellEvents, "fast-forward catch-up emits door-open when entering Dwell");
+            Assert.Contains("broadcast", dwellEvents, "Dwell emits platform PA broadcast");
 
-            // Deactivating (parking) nearer train skips it even with a moving phase.
+            // Jumping straight to Hold (simulating 64x fast-forward) still emits door-warning & door-close without skipping.
+            consists[0].Phase = TrainPhase.Hold;
+            consists[0].PhaseSeconds = 0.5;
+            fx.ResetCadence();
+            var atHold = (JObject)fx.InvokeLateUpdateAndPop()["payload"];
+            var holdEvents = ((JArray)atHold["events"]).Cast<JObject>().Select(e => (string)e["kind"]).ToList();
+            Assert.Contains("door-warning", holdEvents, "64x jump to Hold still emits door-warning");
+            Assert.Contains("door-close", holdEvents, "64x jump to Hold still emits door-close");
+
+            // Deactivating (parking) train skips it even with a moving phase.
             consists[0].Phase = TrainPhase.Approach;
             consists[0].Root.SetActive(false);
             fx.ResetCadence();
             var afterParked = (JObject)fx.InvokeLateUpdateAndPop()["payload"];
-            var trainAfterParked = ((JArray)afterParked["sources"]).Cast<JObject>().Single(s => (string)s["kind"] == "train");
-            Assert.AreEqual(40f, (float)trainAfterParked["position"][0], 1e-3f, "parked (inactive) train is skipped");
+            Assert.IsFalse(((JArray)afterParked["sources"]).Cast<JObject>().Any(s => (string)s["kind"] == "train-brake"),
+                "parked (inactive) train is skipped");
 
-            // Pausing the simulation skips ALL train audio sources.
+            // Pausing the simulation skips ALL train audio sources and sets playing=false.
+            consists[0].Root.SetActive(true);
             session.SetPlaying(false);
             fx.ResetCadence();
             var whilePaused = (JObject)fx.InvokeLateUpdateAndPop()["payload"];
-            Assert.IsFalse(((JArray)whilePaused["sources"]).Cast<JObject>().Any(s => (string)s["kind"] == "train"),
+            Assert.AreEqual(false, (bool)whilePaused["playing"]);
+            Assert.IsFalse(((JArray)whilePaused["sources"]).Cast<JObject>().Any(s => (string)s["kind"] == "train" || (string)s["kind"] == "train-brake"),
                 "paused session emits no train audio source");
+        }
+
+        [Test]
+        public void ConcreteFloorOcclusionBlocksLowerPlatformTrainExceptNearStairOpening() {
+            using var fx = new AudioHostFixture();
+            var occluder = new StationAudioAcoustics.Occluder(fx.Host.Index, fx.Host.Document?.StoreyHeight ?? 5);
+            var consists = TrainConsistRenderer.Current?.Consists;
+            Assert.IsNotNull(consists);
+            Assert.GreaterOrEqual(consists.Count, 1);
+
+            // Place a 6-car train on Zoo's -20 m platform (z = -19.62) and listen from -15 m platform (eye z = -12.38).
+            var train = consists[0];
+            train.Root.transform.position = StationCoordinates.Point(new Vector3(67.5f, -2.5f, -19.62f));
+            var emitters = new List<StationAudioAcoustics.AudioEmitter>();
+            StationAudioAcoustics.CollectTrainTractionEmitters(train, emitters);
+
+            var solidFloorMix = StationAudioAcoustics.CombineEmitters(
+                new Vector3(68f, 1.5f, -12.38f),
+                Vector3.right,
+                emitters,
+                StationAudioAcoustics.WalkTrain,
+                occluder,
+                0.78f);
+            Assert.AreEqual(0f, solidFloorMix.Gain, 1e-5f, "-20 m train must be silent through solid -15 m concrete slab");
+
+            var stairOpeningMix = StationAudioAcoustics.CombineEmitters(
+                new Vector3(34f, 3.5f, -12.38f),
+                Vector3.right,
+                emitters,
+                StationAudioAcoustics.WalkTrain,
+                occluder,
+                0.78f);
+            Assert.Greater(stairOpeningMix.Gain, 0.02f, "-20 m train softly bleeds through open -15 m stairwell");
+            Assert.Less(stairOpeningMix.Gain, 0.55f);
         }
 
         [Test]

@@ -137,3 +137,88 @@ test('createTrainSequenceAudio fires all 6 cues with live tuning and scales rate
   assert.equal(seq.active, false);
   assert.equal(seq.level, null);
 });
+
+test('createTrainSequenceAudio handles 4×, 16×, and 64× sample-skipping without lagging or skipping door closing cues', async () => {
+  const param = (v = 0) => ({
+    value: v,
+    setTargetAtTime(next) { this.value = next; },
+    setValueAtTime(next) { this.value = next; },
+    linearRampToValueAtTime(next) { this.value = next; },
+  });
+  const mkNode = () => ({
+    gain: param(1),
+    pan: param(0),
+    playbackRate: param(1),
+    frequency: param(0),
+    Q: param(0.707),
+    type: '',
+    disconnected: false,
+    connect() { return this; },
+    disconnect() { this.disconnected = true; },
+    start(...args) { this.args = args; },
+    stop(when) { this.stoppedAt = when; if (when === undefined) { this.stopped = true; this.onended?.(); } },
+  });
+
+  const tunings = Object.fromEntries(
+    TRAIN_SEQUENCE_CUE_IDS.map(id => [id, { gain: 0.7, pitchSt: 0, hpHz: 80, lpHz: 9000, softDb: -3 }]),
+  );
+
+  for (const speed of [4, 16, 64]) {
+    const currentPolicy = { mode: 'skip', rate: 1, speed };
+    const engine = {
+      epoch: 1,
+      voices: new Set(),
+      buses: { train: mkNode() },
+      context: {
+        currentTime: 0,
+        createBufferSource: mkNode,
+        createGain: mkNode,
+        createStereoPanner: mkNode,
+        createBiquadFilter: mkNode,
+      },
+      load: async () => ({ duration: 20 }),
+    };
+
+    const seq = createTrainSequenceAudio(engine, {
+      getTuning: id => tunings[id],
+      getPolicy: () => currentPolicy,
+    });
+
+    const fired = new Set();
+    let arrivalGrainNodes = 0;
+    let arrivalGrainRate = 0;
+    seq.start(0);
+    await Promise.resolve();
+    const arriving = seq.cueVoices.get('train-slow-down');
+    assert.ok(arriving, `expected arriving cue at ${speed}×`);
+    arrivalGrainNodes = arriving.voice.nodes.size;
+    arrivalGrainRate = arriving.source.playbackRate.value;
+    assert.ok(arrivalGrainNodes >= 2, `expected granular skip slices for arriving at ${speed}×, got ${arrivalGrainNodes}`);
+    assert.equal(arrivalGrainRate, 1, `skip mode keeps natural pitch at ${speed}×`);
+    for (const k of seq.cueVoices.keys()) fired.add(k);
+
+    // Step with realistic 60 fps wall dt (1/60 s) across the full 48.8 s run
+    const wallDt = 1 / 60;
+    const totalWallSteps = Math.ceil((TRAIN_RUN_DURATION_S / speed) / wallDt) + 4;
+    for (let i = 0; i < totalWallSteps; i++) {
+      engine.context.currentTime += wallDt;
+      seq.step(wallDt, speed, true);
+      await Promise.resolve();
+      // Arriving braking audio must NEVER lag into boarding / closing / departing!
+      if (seq.phase === 'opening' || seq.phase === 'boarding' || seq.phase === 'closing' || seq.phase === 'departing') {
+        assert.equal(seq.cueVoices.has('train-slow-down'), false, `train-slow-down leaked into ${seq.phase} at ${speed}×`);
+      }
+      if (seq.phase === 'departing') {
+        assert.equal(seq.cueVoices.has('door-closing-warning'), false, `door-closing-warning leaked into departing at ${speed}×`);
+      }
+      for (const k of seq.cueVoices.keys()) fired.add(k);
+    }
+
+    assert.deepEqual(
+      [...fired].sort(),
+      [...TRAIN_SEQUENCE_CUE_IDS].sort(),
+      `expected all 6 cues (including door-closing-warning & door-close-movement) to fire at ${speed}×`,
+    );
+    seq.stop();
+  }
+});

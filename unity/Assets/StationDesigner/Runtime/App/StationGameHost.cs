@@ -689,6 +689,11 @@ namespace Metro.App {
         string lastAudioSessionId = "";
         bool lastAudioPlaying;
         int lastAudioSpeed;
+        long audioOccluderToken = -1;
+        StationAudioAcoustics.Occluder audioOccluder;
+        readonly StationAudioAcoustics.EventTracker audioEvents = new StationAudioAcoustics.EventTracker();
+        readonly List<StationAudioAcoustics.AudioEmitter> audioScratchEmitters = new List<StationAudioAcoustics.AudioEmitter>(64);
+        readonly List<StationAudioAcoustics.AudioEventRecord> audioFrameEvents = new List<StationAudioAcoustics.AudioEventRecord>(16);
         readonly StringBuilder audioJsonBuilder = new StringBuilder(4096);
 
         void ResetAudioGateState() {
@@ -696,6 +701,19 @@ namespace Metro.App {
             lastAudioSessionId = "";
             lastAudioPlaying = false;
             lastAudioSpeed = 0;
+            audioOccluderToken = -1;
+            audioOccluder = null;
+            audioEvents.Reset();
+        }
+
+        StationAudioAcoustics.Occluder ResolveAudioOccluder(int sliceTopZ) {
+            if (Index == null) return null;
+            if (audioOccluder == null || audioOccluderToken != DocumentStateToken) {
+                audioOccluder = new StationAudioAcoustics.Occluder(Index, Document?.StoreyHeight ?? 5);
+                audioOccluderToken = DocumentStateToken;
+            }
+            audioOccluder.SliceTopZ = sliceTopZ;
+            return audioOccluder;
         }
 
         void LateUpdate() {
@@ -717,10 +735,16 @@ namespace Metro.App {
             int speed = usePublished ? published.Speed : session.Speed;
             double now = Time.unscaledTimeAsDouble;
             if (now < nextAudioFrame) return;
-            nextAudioFrame = now + (usePublished ? 0.1 : (playing && speed > 1 ? 1.0 / 30 : 0.1));
+            nextAudioFrame = now + (playing && speed > 1 ? 1.0 / 30 : 0.1);
 
             var position = StationCoordinates.WorldToDocument(camera.transform.position);
             var right = StationCoordinates.WorldToDocumentDirection(camera.transform.right);
+            bool walkMode = exploded == null && StationWalkMode.ActiveIsWalking;
+            bool hideUi = StationViewFeature.Active?.Visibility?.State?.HideUi == true;
+            int storeyHeight = Document?.StoreyHeight ?? 5;
+            int sliceTopZ = (exploded != null || walkMode || hideUi) ? int.MaxValue : (ActiveLevel + storeyHeight - 1);
+            var occluder = exploded != null ? null : ResolveAudioOccluder(sliceTopZ);
+
             var trayPassengers = exploded?.Builder?.PresentedPassengers;
             var passengers = exploded == null
                 ? (usePublished ? published.Motion.Passengers : session.PassengerFrames())
@@ -739,33 +763,99 @@ namespace Metro.App {
                 }
             }
 
-            var trains = exploded != null ? exploded.Builder?.PresentedConsists : TrainConsistRenderer.Current?.Consists;
-            Vector3 nearestTrain = default;
-            float bestTrain = float.PositiveInfinity;
-            if (playing && trains != null) {
-                foreach (var train in trains) {
-                    if (train.Phase == TrainPhase.None || train.Root == null || !train.Root.activeInHierarchy) continue;
-                    var point = StationCoordinates.WorldToDocument(train.Root.transform.position);
-                    float distance = (point - position).sqrMagnitude;
-                    if (distance < bestTrain) { nearestTrain = point; bestTrain = distance; }
-                }
+            StationAudioAcoustics.CombinedMix crowdMix = default;
+            if (playing && hasVisiblePassengers) {
+                crowdMix = StationAudioAcoustics.CombineCrowd(
+                    trayPassengers, passengers, stride, position, right, occluder, walkMode, audioScratchEmitters);
             }
-            bool hasTrain = bestTrain < float.PositiveInfinity;
+
+            var trains = exploded != null ? exploded.Builder?.PresentedConsists : TrainConsistRenderer.Current?.Consists;
+            bool hasBraking = false;
+            float brakeEnergy = 0f, brakePanW = 0f, brakeBestG = 0f;
+            Vector3 brakePos = default;
+            string brakeRunId = null;
+            double brakeElapsedS = 0;
+
+            bool hasAccel = false;
+            float accelEnergy = 0f, accelPanW = 0f, accelBestG = 0f;
+            Vector3 accelPos = default;
+            string accelRunId = null;
+            double accelElapsedS = 0;
+
+            Vector3 fallbackTrainPos = default;
+            float fallbackTrainDistSq = float.PositiveInfinity;
+
+            audioFrameEvents.Clear();
+            if (playing && trains != null) {
+                var trainProfile = StationAudioAcoustics.AmbientProfile("train", walkMode);
+                foreach (var train in trains) {
+                    if (train == null || train.Phase == TrainPhase.None || train.Root == null || !train.Root.activeInHierarchy) continue;
+                    var tPos = StationCoordinates.WorldToDocument(train.Root.transform.position);
+                    float dSq = (tPos - position).sqrMagnitude;
+                    if (dSq < fallbackTrainDistSq) { fallbackTrainDistSq = dSq; fallbackTrainPos = tPos; }
+
+                    if (train.Phase != TrainPhase.Approach && train.Phase != TrainPhase.Depart) continue;
+                    StationAudioAcoustics.CollectTrainTractionEmitters(train, audioScratchEmitters);
+                    var mix = StationAudioAcoustics.CombineEmitters(position, right, audioScratchEmitters, trainProfile, occluder, 0.78f);
+                    if (!mix.HasNearest || mix.Gain <= 0f) continue;
+                    float e = mix.Gain * mix.Gain;
+                    string runId = train.TrainId + ":" + train.ServiceSequence.ToString(CultureInfo.InvariantCulture) +
+                        (train.Phase == TrainPhase.Approach ? ":b" : ":a");
+                    if (train.Phase == TrainPhase.Approach) {
+                        hasBraking = true;
+                        brakeEnergy += e;
+                        brakePanW += e * mix.Pan;
+                        if (mix.Gain > brakeBestG) {
+                            brakeBestG = mix.Gain;
+                            brakePos = mix.Nearest;
+                            brakeRunId = runId;
+                            brakeElapsedS = train.PhaseSeconds;
+                        }
+                    } else {
+                        hasAccel = true;
+                        accelEnergy += e;
+                        accelPanW += e * mix.Pan;
+                        if (mix.Gain > accelBestG) {
+                            accelBestG = mix.Gain;
+                            accelPos = mix.Nearest;
+                            accelRunId = runId;
+                            accelElapsedS = train.PhaseSeconds;
+                        }
+                    }
+                }
+                audioEvents.CollectTrainEvents(trains, position, right, occluder, walkMode, audioFrameEvents);
+            }
+
+            if (playing && !crowdMix.HasNearest && fallbackTrainDistSq < float.PositiveInfinity) {
+                audioScratchEmitters.Clear();
+                audioScratchEmitters.Add(new StationAudioAcoustics.AudioEmitter(
+                    new Vector3(fallbackTrainPos.x, fallbackTrainPos.y, fallbackTrainPos.z + 1.2f), 0.22f));
+                crowdMix = StationAudioAcoustics.CombineEmitters(
+                    position, right, audioScratchEmitters, StationAudioAcoustics.AmbientProfile("crowd", walkMode), occluder, 0.25f);
+            }
+
+            if (playing && exploded == null) {
+                var gates = usePublished ? published.Motion.Gates : session.GateFrames();
+                audioEvents.CollectGateEvents(gates, Index, position, right, occluder, walkMode, audioFrameEvents);
+            }
 
             var vehicles = exploded == null ? StationRoadRenderer.Current?.Vehicles?.Poses : null;
-            Vector3 nearestTraffic = default;
-            float bestTraffic = float.PositiveInfinity;
-            if (vehicles != null) {
-                for (int i = 0; i < Mathf.Min(64, vehicles.Count); i++) {
-                    var vehicle = vehicles[i];
-                    var point = new Vector3((float)vehicle.X, (float)vehicle.Y, (float)vehicle.Z);
-                    float distance = (point - position).sqrMagnitude;
-                    if (distance < bestTraffic) { nearestTraffic = point; bestTraffic = distance; }
+            StationAudioAcoustics.CombinedMix trafficMix = default;
+            if (vehicles != null && vehicles.Count > 0) {
+                audioScratchEmitters.Clear();
+                int cap = Mathf.Min(64, vehicles.Count);
+                for (int i = 0; i < cap; i++) {
+                    var v = vehicles[i];
+                    audioScratchEmitters.Add(new StationAudioAcoustics.AudioEmitter(
+                        new Vector3((float)v.X, (float)v.Y, (float)v.Z + 1.05f), 0.4f));
                 }
+                trafficMix = StationAudioAcoustics.CombineEmitters(
+                    position, right, audioScratchEmitters, StationAudioAcoustics.AmbientProfile("traffic", walkMode), occluder, 0.55f);
             }
-            bool hasTraffic = bestTraffic < float.PositiveInfinity;
 
-            bool isSilent = !hasVisiblePassengers && !hasTrain && !hasTraffic;
+            bool hasTrain = hasBraking || hasAccel;
+            bool hasTraffic = trafficMix.HasNearest && trafficMix.Gain > 0f;
+            bool isSilent = !hasVisiblePassengers && !crowdMix.HasNearest && !hasTrain && !hasTraffic && audioFrameEvents.Count == 0;
             if (isSilent &&
                 lastAudioWasSilent &&
                 string.Equals(lastAudioSessionId, clientSessionId, StringComparison.Ordinal) &&
@@ -792,9 +882,45 @@ namespace Metro.App {
                 writer.WritePropertyName("right"); WriteAudioPoint(writer, right);
                 writer.WritePropertyName("sources");
                 writer.WriteStartArray();
-                if (hasTrain) WriteAudioSource(writer, "train", nearestTrain, .65);
-                if (hasTraffic) WriteAudioSource(writer, "traffic", nearestTraffic, .4);
+                if (playing && crowdMix.HasNearest && crowdMix.Gain > 0f) {
+                    WriteAudioSource(writer, "crowd", crowdMix.Nearest, Math.Min(0.65, crowdMix.Gain), crowdMix.Gain, crowdMix.Pan);
+                }
+                if (playing && hasBraking && brakeEnergy > 0f) {
+                    WriteAudioSource(writer, "train-brake", brakePos, 0.68,
+                        Mathf.Min(0.78f, Mathf.Sqrt(brakeEnergy)),
+                        Mathf.Clamp(brakePanW / brakeEnergy, -1f, 1f),
+                        brakeRunId, brakeElapsedS);
+                }
+                if (playing && hasAccel && accelEnergy > 0f) {
+                    WriteAudioSource(writer, "train", accelPos, 0.68,
+                        Mathf.Min(0.78f, Mathf.Sqrt(accelEnergy)),
+                        Mathf.Clamp(accelPanW / accelEnergy, -1f, 1f),
+                        accelRunId, accelElapsedS);
+                }
+                if (playing && hasTraffic) {
+                    WriteAudioSource(writer, "traffic", trafficMix.Nearest, 0.4, trafficMix.Gain, trafficMix.Pan);
+                }
                 writer.WriteEndArray();
+                if (audioFrameEvents.Count > 0) {
+                    writer.WritePropertyName("events");
+                    writer.WriteStartArray();
+                    for (int i = 0; i < audioFrameEvents.Count; i++) {
+                        var ev = audioFrameEvents[i];
+                        writer.WriteStartObject();
+                        writer.WritePropertyName("kind"); writer.WriteValue(ev.Kind);
+                        writer.WritePropertyName("position"); WriteAudioPoint(writer, ev.Position);
+                        writer.WritePropertyName("resolved");
+                        writer.WriteStartObject();
+                        writer.WritePropertyName("gain"); writer.WriteValue(ev.Gain);
+                        writer.WritePropertyName("pan"); writer.WriteValue(ev.Pan);
+                        writer.WriteEndObject();
+                        if (!string.IsNullOrEmpty(ev.TrainId)) {
+                            writer.WritePropertyName("trainId"); writer.WriteValue(ev.TrainId);
+                        }
+                        writer.WriteEndObject();
+                    }
+                    writer.WriteEndArray();
+                }
                 writer.WritePropertyName("passengers");
                 writer.WriteStartArray();
                 if (hasVisiblePassengers) {
@@ -818,6 +944,10 @@ namespace Metro.App {
                 writer.WriteEndArray();
                 writer.WritePropertyName("sampleWeight"); writer.WriteValue(stride);
                 writer.WritePropertyName("speed"); writer.WriteValue(speed);
+                writer.WritePropertyName("playing"); writer.WriteValue(playing);
+                if (!string.IsNullOrEmpty(Document?.City)) {
+                    writer.WritePropertyName("city"); writer.WriteValue(Document.City);
+                }
                 writer.WriteEndObject();
                 writer.WriteEndObject();
             }
@@ -841,11 +971,28 @@ namespace Metro.App {
             writer.WriteEndArray();
         }
 
-        static void WriteAudioSource(JsonTextWriter writer, string kind, Vector3 position, double level) {
+        static void WriteAudioSource(
+            JsonTextWriter writer,
+            string kind,
+            Vector3 position,
+            double level,
+            float resolvedGain,
+            float resolvedPan,
+            string runId = null,
+            double elapsedS = 0) {
             writer.WriteStartObject();
             writer.WritePropertyName("kind"); writer.WriteValue(kind);
             writer.WritePropertyName("position"); WriteAudioPoint(writer, position);
             writer.WritePropertyName("level"); writer.WriteValue(level);
+            writer.WritePropertyName("resolved");
+            writer.WriteStartObject();
+            writer.WritePropertyName("gain"); writer.WriteValue(resolvedGain);
+            writer.WritePropertyName("pan"); writer.WriteValue(resolvedPan);
+            writer.WriteEndObject();
+            if (!string.IsNullOrEmpty(runId)) {
+                writer.WritePropertyName("runId"); writer.WriteValue(runId);
+                writer.WritePropertyName("elapsedS"); writer.WriteValue(elapsedS);
+            }
             writer.WriteEndObject();
         }
 

@@ -1891,7 +1891,7 @@ export class SceneRenderer {
             1.0,
           )
           if (mix.nearest && mix.gain > 0.015) {
-            events.push({ kind: ev.kind, position: mix.nearest, resolved: { gain: mix.gain, pan: mix.pan } })
+            events.push({ kind: ev.kind, position: mix.nearest, resolved: { gain: mix.gain, pan: mix.pan }, trainId: ev.trainId })
           }
         }
         const gateEvents = this.crowd.drainAudioEvents()

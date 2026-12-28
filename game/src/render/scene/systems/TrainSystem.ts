@@ -75,6 +75,7 @@ interface TrainEntry {
   warningEmitted?: boolean
   broadcastEmitted?: boolean
   closeSlamEmitted?: boolean
+  doorsClosing?: boolean
   doorWarnMode?: DoorWarningMode
   motion?: 'braking' | 'accelerating' | 'stopped'
   motionRunId?: string
@@ -171,7 +172,7 @@ export class TrainSystem extends SceneSystem {
     return { braking, accelerating }
   }
   private motionRunSeq = 0
-  private pendingAudioEvents: Array<{ kind: StationAudioEventKind; positions: AudioPoint[] }> = []
+  private pendingAudioEvents: Array<{ kind: StationAudioEventKind; positions: AudioPoint[]; trainId: string }> = []
   private pushTrainEvent(kind: StationAudioEventKind, entry: TrainEntry): void {
     const p = entry.group.position
     const g = entry.audioGeom
@@ -183,10 +184,10 @@ export class TrainSystem extends SceneSystem {
       positions = [[p.x, p.y, p.z + 1.15]]
     }
     if (positions.length === 0) positions = [[p.x, p.y, p.z + 1.15]]
-    if (this.pendingAudioEvents.length >= 16) this.pendingAudioEvents.shift()
-    this.pendingAudioEvents.push({ kind, positions })
+    if (this.pendingAudioEvents.length >= 24) this.pendingAudioEvents.shift()
+    this.pendingAudioEvents.push({ kind, positions, trainId: entry.sig })
   }
-  drainAudioEvents(): Array<{ kind: StationAudioEventKind; positions: AudioPoint[] }> {
+  drainAudioEvents(): Array<{ kind: StationAudioEventKind; positions: AudioPoint[]; trainId: string }> {
     if (this.pendingAudioEvents.length === 0) return []
     const out = this.pendingAudioEvents
     this.pendingAudioEvents = []
@@ -696,6 +697,7 @@ export class TrainSystem extends SceneSystem {
         entry.warningEmitted = false
         entry.broadcastEmitted = false
         entry.closeSlamEmitted = false
+        entry.doorsClosing = false
         entry.motion = doorsOpen ? 'stopped' : 'braking'
         entry.motionElapsedS = 0
         entry.motionRunId = entry.motion === 'stopped' ? undefined : `${entry.sig}:b:${++this.motionRunSeq}`
@@ -703,6 +705,7 @@ export class TrainSystem extends SceneSystem {
         if (doorsOpen) {
           entry.motion = 'stopped'
           entry.hasOpenedDoors = true
+          entry.doorsClosing = false
           if (!entry.prevDoorOpen && doorSides !== 0) {
             this.pushTrainEvent('door-open', entry)
             entry.doorOpenSimS = 0
@@ -713,10 +716,23 @@ export class TrainSystem extends SceneSystem {
         } else {
           if (entry.prevDoorOpen && doorSides !== 0) {
             entry.closeSlamEmitted = false
+            entry.doorsClosing = true
+            // At fast-forward speeds (16× / 64×), worker ticks can flip doorsOpen -> false
+            // before rendered `doorOpenSimS` reaches `warnAt`; guarantee warning still fires.
+            if (!entry.warningEmitted) {
+              entry.warningEmitted = true
+              this.pushTrainEvent('door-warning', entry)
+            }
           }
           if (moveDist > 0.02) {
             entry.hasMoved = true
             entry.motion = entry.hasOpenedDoors ? 'accelerating' : 'braking'
+            if (entry.hasOpenedDoors && entry.doorsClosing && !entry.closeSlamEmitted && doorSides !== 0) {
+              // Fast-forward jumped directly from dwell into departure before doors finished rendering shut.
+              entry.closeSlamEmitted = true
+              entry.doorsClosing = false
+              this.pushTrainEvent('door-close', entry)
+            }
           } else if (entry.hasOpenedDoors && prevMotion === 'accelerating') {
             // Preserve active departure phase across duplicate snapshots (e.g. pause/resume or model reload).
             entry.motion = 'accelerating'
@@ -840,8 +856,9 @@ export class TrainSystem extends SceneSystem {
             entry.warningEmitted = true
             this.pushTrainEvent('door-warning', entry)
           }
-        } else if (prevMaxDoor > curMaxDoor) {
-          // Fallback if a train joined mid-dwell: ensure alarm still plays while closing.
+        } else if (prevMaxDoor > curMaxDoor || (entry.doorsClosing && !entry.closeSlamEmitted)) {
+          // Fallback if a train joined mid-dwell or fast-forward jumped straight to closed:
+          // guarantee door-warning and door-close still fire in order without skipping.
           if (!entry.warningEmitted) {
             entry.warningEmitted = true
             this.pushTrainEvent('door-warning', entry)
@@ -850,6 +867,7 @@ export class TrainSystem extends SceneSystem {
             const slamThresh = Math.min(0.95, DOOR_CLOSE_SLAM_LEAD_S / DOOR_TRAVEL_S)
             if (curMaxDoor <= slamThresh) {
               entry.closeSlamEmitted = true
+              entry.doorsClosing = false
               this.pushTrainEvent('door-close', entry)
             }
           }
