@@ -2242,7 +2242,7 @@ namespace Metro.App.Views {
                     continue;
                 }
                 if (train.ServiceSequence != view.ServiceSequence) view.ForgetSample();
-                view.Apply(train, alpha);
+                view.ApplyPose(train.Phase, train.PhaseSeconds, train.ServiceSequence, train.DoorFraction, alpha);
                 PlaceConsistInTrayLocalSpace(view);
                 activeIds.Add(train.Id);
                 positioned++;

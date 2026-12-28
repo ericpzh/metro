@@ -649,7 +649,12 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
    code, run the verification steps in
    [metro-unity-ui](../metro-unity-ui/SKILL.md#verification-checklist).
 5. **Always rebuild the portable Windows `.exe`** (`npm run build:unity:windows` →
-   `.preview/unity/StationDesigner.exe`) after Unity runtime, UI, or player fixes.
+   `.preview/unity/StationDesigner.exe`) after Unity runtime, UI, or player fixes,
+   and smoke-verify IL2CPP Release behaviour (e.g., via `-metroVideoPort`) when
+   touching hot pose/frame paths — MSVC `14.51` IL2CPP Win64 Release can miscompile
+   field forwarding out of large by-value structs (as seen in `TrainConsistView.Apply`,
+   now isolated behind `[MethodImpl(MethodImplOptions.NoInlining)]` scalar `ApplyPose`)
+   while Mono Editor tests pass.
 6. Keep scratch projects, captures, and build outputs inside `.preview/unity/`.
 
 ## Hide-walls parity

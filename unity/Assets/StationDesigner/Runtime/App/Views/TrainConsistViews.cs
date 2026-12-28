@@ -410,7 +410,8 @@ namespace Metro.App.Views {
         /// no run (berth/opening/dwell/closing/hold and a cleared `None`) stands at
         /// the mark exactly.
         /// </summary>
-        public void Apply(StationTrainFrame frame) => Apply(frame, 1f);
+        public void Apply(StationTrainFrame frame) =>
+            ApplyPose(frame.Phase, frame.PhaseSeconds, frame.ServiceSequence, frame.DoorFraction, 1f);
 
         /// <summary>
         /// Place the consist for a rendered frame that falls inside the tick interval:
@@ -424,26 +425,38 @@ namespace Metro.App.Views {
         /// clock (a seek). The sink also calls <see cref="ForgetSample"/> for a session
         /// switch or a restart, so nothing blends across a station that no longer exists.
         /// </summary>
-        public void Apply(StationTrainFrame frame, float alpha) {
-            Phase = frame.Phase;
-            PhaseSeconds = frame.PhaseSeconds;
-            ServiceSequence = frame.ServiceSequence;
-            DoorFraction = Mathf.Clamp01((float)frame.DoorFraction);
-            float target = TrainConsistGeometry.OffsetMetres(Phase, PhaseSeconds, Berth);
+        public void Apply(StationTrainFrame frame, float alpha) =>
+            ApplyPose(frame.Phase, frame.PhaseSeconds, frame.ServiceSequence, frame.DoorFraction, alpha);
+
+        /// <summary>
+        /// Scalar-argument pose application. Kept separate and non-inlined from the
+        /// by-value <see cref="StationTrainFrame"/> overload to avoid an MSVC 14.51
+        /// IL2CPP x64 optimizer bug that miscompiled store-forwarding of `frame.Phase`
+        /// into `TrainConsistGeometry.OffsetMetres` as `mov ecx, ebx` (passing the
+        /// low 32 bits of `&amp;frame` instead of `frame.Phase`, pinning every train
+        /// to `OffsetMetres = 0`).
+        /// </summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public void ApplyPose(TrainPhase phase, double phaseSeconds, int serviceSequence, double doorFraction, float alpha) {
+            float target = TrainConsistGeometry.OffsetMetres(phase, phaseSeconds, Berth);
+            Phase = phase;
+            PhaseSeconds = phaseSeconds;
+            ServiceSequence = serviceSequence;
+            DoorFraction = Mathf.Clamp01((float)doorFraction);
             if (!hasSample) {
                 previousSampleOffset = sampleOffset = target;
                 hasSample = true;
-            } else if (frame.Phase != samplePhase || frame.PhaseSeconds < samplePhaseSeconds) {
+            } else if (phase != samplePhase || phaseSeconds < samplePhaseSeconds) {
                 // Not an adjacent position on the same curve: a phase change (the
                 // approach ends at the mark, a departure starts there, so the snap is
                 // visually continuous) or a phase clock that went backwards (a seek).
                 previousSampleOffset = sampleOffset = target;
-            } else if (frame.PhaseSeconds != samplePhaseSeconds) {
+            } else if (phaseSeconds != samplePhaseSeconds) {
                 previousSampleOffset = sampleOffset;
                 sampleOffset = target;
             }
-            samplePhase = frame.Phase;
-            samplePhaseSeconds = frame.PhaseSeconds;
+            samplePhase = phase;
+            samplePhaseSeconds = phaseSeconds;
             if (alpha >= 1f) OffsetMetres = sampleOffset;
             else if (alpha <= 0f) OffsetMetres = previousSampleOffset;
             else OffsetMetres = Mathf.Lerp(previousSampleOffset, sampleOffset, alpha);
@@ -1615,7 +1628,7 @@ namespace Metro.App.Views {
                 // Another run of the same service: start from its own approach pose instead of
                 // blending out of the previous departure.
                 if (train.ServiceSequence != view.ServiceSequence) view.ForgetSample();
-                view.Apply(train, alpha);
+                view.ApplyPose(train.Phase, train.PhaseSeconds, train.ServiceSequence, train.DoorFraction, alpha);
                 var warnMode = view.DoorBankMask == 0
                     ? DoorWarningMode.Off
                     : DoorWarningLights.ResolveMode(train.Phase, train.PhaseSeconds, view.DoorFraction);

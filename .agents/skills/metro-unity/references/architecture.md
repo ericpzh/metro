@@ -186,16 +186,22 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
     `DoorTravelSeconds = 3`, `StationTrainPose.ApproachRemaining` constant-deceleration braking +
     constant-acceleration departure mirrored in `TrainConsistViews.cs` with `dirSign`-aware
     `ApproachRun`/`DepartRun` (`dirSign >= 0 ? back : forward` / `terminal ? approachRun : (dirSign >= 0 ? forward : back)`)
-    in both `StationTrainPose.TryBerth` and `TrainConsistGeometry.TryBerth` plus `TrainConsistFrameSink.Tick`
+    in both `StationTrainPose.TryBerth` and `TrainConsistGeometry.TryBerth`, `TrainConsistFrameSink.Tick`
     matching `PassengerCrowdView`'s multi-tick `tickSpan` scaling `1 - (1 - clock.Fraction) / tickSpan`
-    during fast-forward, and flashing door warning
+    during fast-forward, `[MethodImpl(MethodImplOptions.NoInlining)]` scalar `TrainConsistView.ApplyPose`
+    used by `TrainConsistView.Apply`, `TrainConsistViews.Apply`, and `StationExplodedTrayBuilder.ApplyTrainFrames`
+    to avoid an MSVC `14.51.36231` IL2CPP Win64 Release codegen bug that miscompiled by-value
+    `StationTrainFrame.Phase` forwarding (`mov ecx, ebx` passing `&frame` instead of `[rbx+20h]` to
+    `TrainConsistGeometry.OffsetMetres`, pinning standalone trains at `offset = 0` while Mono Editor passed),
+    and flashing door warning
     lights via `DoorWarningLights` in `TrainLiveryBinder.cs`, `OpeningView.ApplyIndicatorFlash` in
     `OpeningModuleViews.cs`, `ModuleMotion.cs`, and `TrainConsistViews.cs` driving `psd-station-light`
     and `cabButtonAmber`/`cabEmergencyRed` via `MaterialPropertyBlock` at `2.5 Hz` opening and `3.33 Hz`
     across the `1.8 s` pre-close warning + `3.0 s` closing stroke), multi-leg errand queuing/dwell,
     and deterministic walking profiles (`StationPassengerWalking`, mirrored in
     `PassengerCrowdView`). Verified by `StationSimParityTests`,
-    `StationErrandsAndWalkingTests`, and `StationTrainAndRailParityTests`.
+    `StationErrandsAndWalkingTests`, `StationTrainAndRailParityTests`, `TrainConsistViewTests`, and
+    PlayMode `TrainApproachPlayTests`.
 - **Vertical circulation & lifts (`StationServiceRuntime`, `StationRoutePlanner`,
   `StationWalkGraphBuilder`, `StationWalkGraphWorkspace`):**
   - Arrivals and alighters share the `0%` step-free (`StepFreeChance = 0.0`) and
