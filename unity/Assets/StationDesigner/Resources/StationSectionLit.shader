@@ -113,7 +113,12 @@ Shader "Metro/Station Section Lit"
                 if (_StationTrainCabinCount >= 0.5 && _Surface <= 0.5h)
                 {
                     half3 cabinAlbedo = SampleAlbedoAlpha(input.uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap)).rgb * _BaseColor.rgb;
-                    half3 cabinLight = StationTrainCabinLighting(input.positionWS, normalize(input.normalWS), cabinAlbedo, _Surface);
+                    half3 cabinViewWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                    half cabinAo;
+                    half3 cabinLight = StationTrainCabinLighting(
+                        input.positionWS, normalize(input.normalWS), cabinViewWS,
+                        cabinAlbedo, saturate(_Smoothness), saturate(_Metallic), _Surface, cabinAo);
+                    color.rgb *= cabinAo;
                     #ifdef _ADDITIONAL_LIGHTS_VERTEX
                         half cabinRawFog = input.fogFactorAndVertexLight.x;
                     #else

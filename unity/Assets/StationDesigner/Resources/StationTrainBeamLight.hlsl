@@ -87,16 +87,31 @@ float4 _StationTrainCabinPos[MAX_STATION_TRAIN_CABINS];   // xyz = cabin centre 
 float4 _StationTrainCabinAxis[MAX_STATION_TRAIN_CABINS];  // xyz = unit long axis WS, w = half height
 float4 _StationTrainCabinSide[MAX_STATION_TRAIN_CABINS];  // xyz = unit lateral axis WS, w = half width
 float4 _StationTrainCabinColor[MAX_STATION_TRAIN_CABINS]; // rgb = lamp colour, w = outward window spill strength
+float4 _StationTrainCabinStrip[MAX_STATION_TRAIN_CABINS]; // x = strip centre X, y = strip half length, z = strip local Y, w = strip lateral |Z|
 
-// Train cabin interior lighting. Surfaces inside a car are lit by the overhead ring-light
-// line; the same light then leaves through the side window band and washes the platform,
-// track bed, PSDs and tunnel walls next to the car. Evaluated analytically (no URP light slots).
-half3 StationTrainCabinLighting(float3 positionWS, half3 normalWS, half3 albedo, half transparent)
+// Train cabin interior lighting matching Train Studio's dual linear ceiling light bars.
+// Each car radiates downward and slightly outward from both `cabin-light-strip` diffuser
+// faces so the adjacent upper cant-rail wall is brightest and falls off smoothly toward the
+// windows, seats and floor, with Karis closest-point linear specular on handrails/poles and
+// analytical under-seat overhang occlusion (`cabinAo`). The same light also spills outward
+// through the side window band onto platforms, rails, PSDs and tunnel walls.
+half3 StationTrainCabinLighting(
+    float3 positionWS, half3 normalWS, half3 viewWS,
+    half3 albedo, half smoothness, half metallic, half transparent,
+    out half cabinAo)
 {
     half3 total = half3(0.0h, 0.0h, 0.0h);
+    cabinAo = 1.0h;
     UNITY_BRANCH
     if (_StationTrainCabinCount >= 0.5 && transparent <= 0.5h) {
         int count = (int)_StationTrainCabinCount;
+        float3 viewDir = normalize(float3(viewWS));
+        float3 normDir = normalize(float3(normalWS));
+        float3 reflDir = reflect(-viewDir, normDir);
+        half specPower = lerp(14.0h, 110.0h, smoothness * smoothness);
+        half specEnergy = lerp(0.06h, 0.78h, max(smoothness, metallic));
+        half3 specTint = lerp(half3(1.0h, 1.0h, 1.0h), albedo, metallic);
+
         [loop]
         for (int i = 0; i < MAX_STATION_TRAIN_CABINS; i++) {
             if (i >= count) break;
@@ -104,6 +119,7 @@ half3 StationTrainCabinLighting(float3 positionWS, half3 normalWS, half3 albedo,
             float4 axis = _StationTrainCabinAxis[i];
             float4 side = _StationTrainCabinSide[i];
             float4 col = _StationTrainCabinColor[i];
+            float4 strip = _StationTrainCabinStrip[i];
             float hx = pos.w;
             float hy = axis.w;
             float hz = side.w;
@@ -116,20 +132,86 @@ half3 StationTrainCabinLighting(float3 positionWS, half3 normalWS, half3 albedo,
             float az = abs(lz);
             if (ax > hx + 8.0 || az > hz + 8.0 || abs(ly) > hy + 3.0) continue;
 
-            // 1. Cabin interior: ceiling ring-light line lights floor, seats, walls and poles.
+            // 1. Cabin interior: dual outward-tilted linear ceiling light bars + under-seat cavity occlusion.
             half inside = (half)(smoothstep(hx + 0.12, hx - 0.04, ax) *
-                                 smoothstep(hz + 0.30, hz + 0.18, az) *
-                                 smoothstep(hy + 0.30, hy + 0.15, abs(ly)));
+                                 smoothstep(hz + 0.24, hz + 0.10, az) *
+                                 smoothstep(hy + 0.34, hy + 0.18, abs(ly)));
             if (inside > 0.001h) {
-                float3 lampPos = pos.xyz + axis.xyz * clamp(lx, -(hx - 0.6), hx - 0.6) + float3(0.0, hy - 0.10, 0.0);
-                float3 toLamp = lampPos - positionWS;
-                float dist = length(toLamp);
-                float3 L = toLamp / max(dist, 1e-3);
-                half ndl = saturate((half)dot(normalWS, (half3)L));
-                half wrap = saturate((half)dot(normalWS, (half3)L) * 0.65h + 0.35h);
-                half diff = lerp(ndl, wrap, 0.4h);
-                half atten = (half)(1.0 / (1.0 + dist * dist * 0.22));
-                total += albedo * (half3)col.rgb * (inside * atten * diff * 1.35h);
+                float stripCenterX = strip.y > 0.01 ? strip.x : 0.0;
+                float stripHalfLen = strip.y > 0.01 ? strip.y : max(0.5, hx - 0.5);
+                float stripLocalY = strip.y > 0.01 ? strip.z : (hy + 0.08);
+                float stripHalfZ = strip.w > 0.01 ? strip.w : min(0.83, hz * 0.62);
+
+                // Analytical under-seat overhang shadow & recessed cavity occlusion
+                // (floor at ly = -hy, cantilevered bench underside ~0.42 m above floor).
+                float hFromFloor = ly + hy;
+                half seatHeight = (half)smoothstep(0.45, 0.33, hFromFloor);
+                half seatSide = (half)smoothstep(hz - 0.60, hz - 0.36, az);
+                half seatOuterGuard = (half)smoothstep(hz + 0.03, hz - 0.04, az);
+                half seatMask = inside * seatHeight * seatSide * seatOuterGuard;
+                half seatOcc = 1.0h;
+                if (seatMask > 0.001h) {
+                    half hNorm = saturate((half)(hFromFloor / 0.42));
+                    half topDark = lerp(0.24h, 0.06h, smoothstep(0.32h, 0.96h, hNorm));
+                    half botCrease = lerp(0.12h, 1.0h, smoothstep(0.0h, 0.22h, hNorm));
+                    seatOcc = lerp(1.0h, topDark * botCrease, seatMask);
+                    cabinAo = min(cabinAo, seatOcc);
+                }
+
+                float segX = clamp(lx, stripCenterX - stripHalfLen, stripCenterX + stripHalfLen);
+                float x0 = stripCenterX - stripHalfLen;
+                float segLen = max(2.0 * stripHalfLen, 0.2);
+                float3 Ld = axis.xyz * segLen;
+                float ldDotLd = dot(Ld, Ld);
+                float rDotLd = dot(reflDir, Ld);
+                float tDen = max(ldDotLd - rDotLd * rDotLd, 1e-4);
+
+                half3 stripDiffSum = half3(0.0h, 0.0h, 0.0h);
+                half3 stripSpecSum = half3(0.0h, 0.0h, 0.0h);
+
+                [unroll]
+                for (int sIdx = 0; sIdx < 2; sIdx++) {
+                    float sgn = sIdx == 0 ? -1.0 : 1.0;
+                    float3 stripBase = pos.xyz + float3(0.0, stripLocalY - 0.015, 0.0) + side.xyz * (sgn * stripHalfZ);
+                    float3 stripPt = stripBase + axis.xyz * segX;
+                    // Outward-tilted face normal (~14 deg toward adjacent sloping upper cant-rail wall).
+                    float3 stripN = normalize(float3(0.0, -0.971, 0.0) + side.xyz * (sgn * 0.238));
+
+                    float3 toStrip = stripPt - positionWS;
+                    float distSq = dot(toStrip, toStrip);
+                    float dist = sqrt(max(distSq, 1e-4));
+                    float3 L = toStrip / dist;
+
+                    float faceDot = dot(-L, stripN);
+                    half emitLobe = (half)(smoothstep(-0.06, 0.14, faceDot) * (0.18 + 0.82 * saturate(faceDot)));
+                    // Linear strip falloff: brightest on the top sloping wall next to the bar,
+                    // grading smoothly downward across windows, seats, and the aisle floor.
+                    half atten = (half)(1.0 / (0.20 + dist * 0.62 + distSq * 0.36));
+
+                    half rawNdl = (half)dot(normalWS, (half3)L);
+                    half ndl = saturate(rawNdl);
+                    half softDiff = ndl * 0.88h + saturate(rawNdl * 0.5h + 0.5h) * 0.12h;
+                    stripDiffSum += (half3)col.rgb * (emitLobe * atten * softDiff);
+
+                    // Karis closest-point-on-segment linear specular for chrome handrails & stainless seats.
+                    float3 L0 = (stripBase + axis.xyz * x0) - positionWS;
+                    float tSpec = saturate((dot(reflDir, L0) * rDotLd - dot(L0, Ld)) / tDen);
+                    float3 toSpec = L0 + Ld * tSpec;
+                    float specDistSq = dot(toSpec, toSpec);
+                    float specDist = sqrt(max(specDistSq, 1e-4));
+                    float3 Lspec = toSpec / specDist;
+                    half specFace = (half)smoothstep(-0.04, 0.16, dot(-Lspec, stripN));
+                    half specNdl = saturate((half)dot(normalWS, (half3)Lspec));
+                    half3 H = SafeNormalize((half3)Lspec + viewWS);
+                    half specAtten = (half)(1.0 / (0.24 + specDist * 0.55 + specDistSq * 0.30));
+                    half specVal = pow(saturate(dot(normalWS, H)), specPower) * specEnergy * specFace * specAtten * (0.25h + 0.75h * specNdl);
+                    stripSpecSum += (half3)col.rgb * specVal;
+                }
+
+                // Direct strip shading attenuated inside under-seat cavities; keep metallic albedo low on diffuse.
+                half3 diffAlbedo = albedo * lerp(1.0h, 0.30h, metallic);
+                half directOcc = lerp(1.0h, seatOcc, 0.90h);
+                total += (diffAlbedo * stripDiffSum * 1.18h + specTint * stripSpecSum * 0.85h) * (inside * directOcc);
             }
 
             // 2. Window spill: light leaves through the side window band (about 0.85-1.8 m above the floor).
@@ -154,6 +236,13 @@ half3 StationTrainCabinLighting(float3 positionWS, half3 normalWS, half3 albedo,
         }
     }
     return total;
+}
+
+// Backward-compatible 4-argument overload (diffuse-only callers without view/roughness).
+half3 StationTrainCabinLighting(float3 positionWS, half3 normalWS, half3 albedo, half transparent)
+{
+    half unusedAo;
+    return StationTrainCabinLighting(positionWS, normalWS, normalWS, albedo, 0.25h, 0.0h, transparent, unusedAo);
 }
 
 // Crisp specular highlight when a train headlight sweeps across platform screen door glass.

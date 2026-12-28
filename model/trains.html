@@ -125,6 +125,24 @@
           </div>
         </div>
 
+        <!-- Lighting & Shadows -->
+        <div class="ctrl-block" id="lighting-block">
+          <div class="ctrl-head">
+            <label>光影与照明</label>
+            <span id="sun-angle-value" class="ctrl-meta">42°</span>
+          </div>
+          <div class="seg seg-grow" id="lighting-seg" role="group" aria-label="光影与照明">
+            <button type="button" data-lighting="studio" class="active">棚拍</button>
+            <button type="button" data-lighting="daylight">日光</button>
+            <button type="button" data-lighting="station">地下站</button>
+            <button type="button" data-lighting="night">夜间</button>
+          </div>
+          <div class="lighting-row">
+            <label class="toggle-chip"><input id="chk-shadows" type="checkbox" checked> 实时阴影</label>
+            <input id="sun-angle-slider" type="range" min="0" max="360" step="1" value="42" aria-label="调整主光照射角度">
+          </div>
+        </div>
+
         <!-- Field of View -->
         <div class="ctrl-block">
           <div class="ctrl-head">

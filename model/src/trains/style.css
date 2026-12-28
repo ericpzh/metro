@@ -68,6 +68,7 @@ input[type=range]{width:100%;accent-color:#2d6155;cursor:pointer}
 .color-pick{width:28px;height:24px;padding:1px;border:1px solid #cdd7d1;border-radius:4px;background:#fff;cursor:pointer}
 
 .check-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.lighting-row{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px}
 .toggle-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 7px;border:1px solid #cdd7d1;border-radius:5px;background:#fff;font-size:11.5px;font-weight:500;color:#2e4844;cursor:pointer;user-select:none}
 .toggle-chip:has(input:checked){background:#e5f2ec;border-color:#7fb09f;color:#1b4d3e}
 .toggle-chip input{margin:0;accent-color:#2d6155;cursor:pointer}

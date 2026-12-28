@@ -10,6 +10,14 @@ namespace Metro.App.Views {
     public struct TrainCabinBox {
         public Vector3 Center;
         public Vector3 Half;
+        /// <summary>Measured ceiling light strip center offset along X from <see cref="Center"/>.</summary>
+        public float StripCenterX;
+        /// <summary>Measured half-length of the ceiling light strips along X (0 = derive from <see cref="Half"/>).</summary>
+        public float StripHalfLen;
+        /// <summary>Measured diffuser face Y offset from <see cref="Center"/>.</summary>
+        public float StripLocalY;
+        /// <summary>Measured lateral half-spacing |Z| of the twin ceiling light strips (~0.83 m).</summary>
+        public float StripHalfZ;
     }
 
     /// <summary>Measured consist-local lamp clusters discovered on one train formation before static-body compaction.</summary>
@@ -258,14 +266,16 @@ namespace Metro.App.Views {
             return layout;
         }
 
-        /// <summary>Measure every car's passenger cabin from its `cabin-floor` / `cabin-ceiling` meshes.</summary>
+        /// <summary>Measure every car's passenger cabin from its `cabin-floor`, `cabin-ceiling`, and `cabin-light-strip` meshes.</summary>
         static void MeasureCabins(GameObject consistRoot, IReadOnlyList<TrainCarView> cars, TrainLampLayout layout) {
             if (cars == null) return;
             var rootInv = consistRoot.transform.worldToLocalMatrix;
             for (int c = 0; c < cars.Count; c++) {
                 var carTransform = cars[c]?.Transform;
                 if (carTransform == null) continue;
-                ClusterAcc floor = default, ceiling = default;
+                ClusterAcc floor = default, ceiling = default, strips = default;
+                float stripAbsZSum = 0f;
+                int stripCount = 0;
                 var filters = carTransform.GetComponentsInChildren<MeshFilter>(includeInactive: true);
                 for (int i = 0; i < filters.Length; i++) {
                     var mf = filters[i];
@@ -273,9 +283,16 @@ namespace Metro.App.Views {
                     string n = mf.gameObject.name;
                     bool isFloor = n.StartsWith("cabin-floor", StringComparison.Ordinal);
                     bool isCeiling = !isFloor && n.StartsWith("cabin-ceiling", StringComparison.Ordinal);
-                    if (!isFloor && !isCeiling) continue;
+                    bool isStrip = !isFloor && !isCeiling && n.StartsWith("cabin-light-strip", StringComparison.Ordinal);
+                    if (!isFloor && !isCeiling && !isStrip) continue;
                     var b = TransformBounds(mf.sharedMesh.bounds, rootInv * mf.transform.localToWorldMatrix);
-                    if (isFloor) floor.Include(b); else ceiling.Include(b);
+                    if (isFloor) floor.Include(b);
+                    else if (isCeiling) ceiling.Include(b);
+                    else {
+                        strips.Include(b);
+                        stripAbsZSum += Mathf.Abs(b.center.z);
+                        stripCount++;
+                    }
                 }
                 if (!floor.Any) continue;
                 float floorTop = floor.Bounds.max.y;
@@ -283,9 +300,25 @@ namespace Metro.App.Views {
                 if (ceilBottom - floorTop < 1.2f) continue;
                 var xr = floor.Bounds;
                 if (ceiling.Any) xr.Encapsulate(ceiling.Bounds);
+                var center = new Vector3(xr.center.x, 0.5f * (floorTop + ceilBottom), floor.Bounds.center.z);
+                var half = new Vector3(xr.extents.x, 0.5f * (ceilBottom - floorTop), floor.Bounds.extents.z);
+                float stripCenterX = 0f;
+                float stripHalfLen = Mathf.Max(0.5f, half.x - 0.5f);
+                float stripLocalY = half.y + 0.08f;
+                float stripHalfZ = Mathf.Min(0.83f, half.z * 0.62f);
+                if (strips.Any && stripCount > 0) {
+                    stripCenterX = strips.Bounds.center.x - center.x;
+                    stripHalfLen = Mathf.Max(0.5f, strips.Bounds.extents.x);
+                    stripLocalY = strips.Bounds.min.y - center.y;
+                    stripHalfZ = Mathf.Clamp(stripAbsZSum / stripCount, 0.35f, Mathf.Max(0.35f, half.z - 0.12f));
+                }
                 layout.Cabins.Add(new TrainCabinBox {
-                    Center = new Vector3(xr.center.x, 0.5f * (floorTop + ceilBottom), floor.Bounds.center.z),
-                    Half = new Vector3(xr.extents.x, 0.5f * (ceilBottom - floorTop), floor.Bounds.extents.z),
+                    Center = center,
+                    Half = half,
+                    StripCenterX = stripCenterX,
+                    StripHalfLen = stripHalfLen,
+                    StripLocalY = stripLocalY,
+                    StripHalfZ = stripHalfZ,
                 });
             }
         }
@@ -723,10 +756,11 @@ namespace Metro.App.Views {
         static readonly int AxisId = Shader.PropertyToID("_StationTrainCabinAxis");
         static readonly int SideId = Shader.PropertyToID("_StationTrainCabinSide");
         static readonly int ColorId = Shader.PropertyToID("_StationTrainCabinColor");
+        static readonly int StripId = Shader.PropertyToID("_StationTrainCabinStrip");
 
         struct Candidate {
             public float Priority;
-            public Vector4 Pos, Axis, Side, Color;
+            public Vector4 Pos, Axis, Side, Color, Strip;
         }
 
         static readonly List<Candidate> Candidates = new List<Candidate>(32);
@@ -734,6 +768,7 @@ namespace Metro.App.Views {
         static readonly Vector4[] AxisBuf = new Vector4[MaxCabins];
         static readonly Vector4[] SideBuf = new Vector4[MaxCabins];
         static readonly Vector4[] ColorBuf = new Vector4[MaxCabins];
+        static readonly Vector4[] StripBuf = new Vector4[MaxCabins];
         static int publishedCount;
 
         public static int LastCabinCount => publishedCount;
@@ -759,12 +794,22 @@ namespace Metro.App.Views {
                     var box = boxes[b];
                     var centre = xform.TransformPoint(box.Center);
                     float dist = hasCam ? Vector3.SqrMagnitude(centre - camPos) : 0f;
+                    float sx = Mathf.Abs(scale.x);
+                    float sy = Mathf.Abs(scale.y);
+                    float sz = Mathf.Abs(scale.z);
+                    float hx = box.Half.x * sx;
+                    float hy = box.Half.y * sy;
+                    float hz = box.Half.z * sz;
+                    float stripHalfLen = box.StripHalfLen > 0.01f ? box.StripHalfLen * sx : Mathf.Max(0.5f, hx - 0.5f);
+                    float stripLocalY = box.StripHalfLen > 0.01f ? box.StripLocalY * sy : hy + 0.08f;
+                    float stripHalfZ = box.StripHalfZ > 0.01f ? box.StripHalfZ * sz : Mathf.Min(0.83f * sz, hz * 0.62f);
                     Candidates.Add(new Candidate {
                         Priority = dist,
-                        Pos = new Vector4(centre.x, centre.y, centre.z, box.Half.x * Mathf.Abs(scale.x)),
-                        Axis = new Vector4(axisX.x, axisX.y, axisX.z, box.Half.y * Mathf.Abs(scale.y)),
-                        Side = new Vector4(axisZ.x, axisZ.y, axisZ.z, box.Half.z * Mathf.Abs(scale.z)),
-                        Color = new Vector4(1.0f, 0.925f, 0.80f, spill),
+                        Pos = new Vector4(centre.x, centre.y, centre.z, hx),
+                        Axis = new Vector4(axisX.x, axisX.y, axisX.z, hy),
+                        Side = new Vector4(axisZ.x, axisZ.y, axisZ.z, hz),
+                        Color = new Vector4(1.0f, 0.945f, 0.855f, spill),
+                        Strip = new Vector4(box.StripCenterX * sx, stripHalfLen, stripLocalY, stripHalfZ),
                     });
                 }
             }
@@ -776,16 +821,17 @@ namespace Metro.App.Views {
             int count = Mathf.Min(MaxCabins, Candidates.Count);
             for (int i = 0; i < count; i++) {
                 var c = Candidates[i];
-                PosBuf[i] = c.Pos; AxisBuf[i] = c.Axis; SideBuf[i] = c.Side; ColorBuf[i] = c.Color;
+                PosBuf[i] = c.Pos; AxisBuf[i] = c.Axis; SideBuf[i] = c.Side; ColorBuf[i] = c.Color; StripBuf[i] = c.Strip;
             }
             for (int i = count; i < MaxCabins; i++) {
-                PosBuf[i] = AxisBuf[i] = SideBuf[i] = ColorBuf[i] = Vector4.zero;
+                PosBuf[i] = AxisBuf[i] = SideBuf[i] = ColorBuf[i] = StripBuf[i] = Vector4.zero;
             }
             publishedCount = count;
             Shader.SetGlobalVectorArray(PosId, PosBuf);
             Shader.SetGlobalVectorArray(AxisId, AxisBuf);
             Shader.SetGlobalVectorArray(SideId, SideBuf);
             Shader.SetGlobalVectorArray(ColorId, ColorBuf);
+            Shader.SetGlobalVectorArray(StripId, StripBuf);
             Shader.SetGlobalFloat(CountId, count);
         }
 

@@ -1,6 +1,7 @@
 import { TrainViewport, buildThreeCarAssemblyItems } from './viewer.js';
 import { STUDIO_TRACK_LENGTH } from './track.js';
 import { stockSupportsPsd } from './psd.js';
+import { DEFAULT_LIGHTING_PRESET, DEFAULT_SUN_AZIMUTH_DEG, LIGHTING_PRESET_IDS } from './lighting.js';
 import { createWorkbenchController } from './workbench.js';
 import { initStudioChrome, localizeCity, markStudioLocaleReady, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
 import { BROADCAST_MANDARIN_DURATION_S, CITY_STYLE_IDS, cityLineColourPresets, cityUsesCantoneseBroadcast } from '../../../game/src/sim/cityStyles.ts';
@@ -105,6 +106,7 @@ function applyTrainsLocale() {
     'trains_label_city',
     'trains_label_livery',
     'trains_label_inspection',
+    'trains_label_lighting',
     'trains_label_fov',
     'trains_label_psd',
     'trains_label_doors',
@@ -118,6 +120,12 @@ function applyTrainsLocale() {
   setMsgAttr('#livery-swatches', 'aria-label', 'trains_livery_aria');
   setMsgAttr('#livery-custom', 'title', 'trains_livery_custom_title');
   setMsgAttr('#cam-presets', 'aria-label', 'trains_cam_aria');
+  setMsgAttr('#lighting-seg', 'aria-label', 'trains_label_lighting');
+  setMsg('[data-lighting="studio"]', 'trains_light_studio');
+  setMsg('[data-lighting="daylight"]', 'trains_light_daylight');
+  setMsg('[data-lighting="station"]', 'trains_light_station');
+  setMsg('[data-lighting="night"]', 'trains_light_night');
+  setMsgAttr('#sun-angle-slider', 'aria-label', 'trains_sun_angle_aria');
   setMsgAttr('#psd-seg', 'aria-label', 'trains_psd_aria');
   setMsg('#psd-meta', 'trains_psd_meta');
   setMsg('[data-psd="none"]', 'trains_psd_none');
@@ -181,6 +189,7 @@ function applyTrainsLocale() {
   setCheckText('chk-cutaway', 'trains_chk_cutaway');
   setCheckText('chk-wireframe', 'trains_chk_wireframe');
   setCheckText('chk-dark', 'trains_chk_dark');
+  setCheckText('chk-shadows', 'trains_chk_shadows');
   setCheckText('chk-door-sound', 'trains_chk_door_sound');
   setMsg('#status', 'trains_status_hint');
   setMsg('#stats-pill', 'trains_status_loading_pill');
@@ -214,6 +223,9 @@ const state = {
   cutaway: false,
   wireframe: false,
   dark: false,
+  lighting: DEFAULT_LIGHTING_PRESET,
+  shadows: true,
+  sunAzimuth: DEFAULT_SUN_AZIMUTH_DEG,
   fov: 40,
   doorPhase: 0,
   doorBank: 'plus',
@@ -530,6 +542,9 @@ async function reloadScene(resetCam = false) {
 
     primaryVp.setGuidesVisible(state.guides, stockSpec?.width || 3.0);
     refreshPsd();
+    primaryVp.setShadowsEnabled(state.shadows);
+    primaryVp.setLightingPreset(state.lighting);
+    primaryVp.setSunAzimuth(state.sunAzimuth);
     primaryVp.setDarkTheme(state.dark);
 
     statsPill.textContent = msg('trains_stats_pill', {
@@ -609,6 +624,15 @@ function syncControls() {
   for (const b of document.querySelectorAll('#psd-seg button')) {
     b.classList.toggle('active', b.dataset.psd === state.psd);
   }
+  for (const b of document.querySelectorAll('#lighting-seg button')) {
+    b.classList.toggle('active', b.dataset.lighting === state.lighting);
+  }
+  const chkShadowsEl = document.getElementById('chk-shadows');
+  if (chkShadowsEl) chkShadowsEl.checked = Boolean(state.shadows);
+  const sunSliderEl = document.getElementById('sun-angle-slider');
+  if (sunSliderEl) sunSliderEl.value = String(state.sunAzimuth);
+  const sunValueEl = document.getElementById('sun-angle-value');
+  if (sunValueEl) sunValueEl.textContent = `${state.sunAzimuth}°`;
 
   // Populate module select
   const list = getPartsForStock(state.stock);
@@ -841,6 +865,25 @@ document.getElementById('chk-dark').addEventListener('change', e => {
   state.dark = e.target.checked;
   primaryVp.setDarkTheme(state.dark);
 });
+document.getElementById('lighting-seg')?.addEventListener('click', e => {
+  const b = e.target.closest('button[data-lighting]');
+  if (!b) return;
+  state.lighting = primaryVp.setLightingPreset(b.dataset.lighting);
+  syncControls();
+});
+document.getElementById('chk-shadows')?.addEventListener('change', e => {
+  state.shadows = Boolean(e.target.checked);
+  primaryVp.setShadowsEnabled(state.shadows);
+});
+const sunSliderEl = document.getElementById('sun-angle-slider');
+const sunValueEl = document.getElementById('sun-angle-value');
+function applySunAzimuth(nextDeg) {
+  const deg = primaryVp.setSunAzimuth(nextDeg);
+  state.sunAzimuth = deg;
+  if (sunSliderEl) sunSliderEl.value = String(deg);
+  if (sunValueEl) sunValueEl.textContent = `${deg}°`;
+}
+sunSliderEl?.addEventListener('input', e => applySunAzimuth(e.target.value));
 const fovSliderEl = document.getElementById('fov-slider');
 const fovValueEl = document.getElementById('fov-value');
 function applyFov(nextFov) {
@@ -1094,6 +1137,16 @@ window.__trainStudio = {
   if (params.get('city') && CITY_STYLE_IDS.includes(params.get('city').toLowerCase())) {
     state.city = params.get('city').toLowerCase();
     rebuildCitySwatches(true);
+  }
+  if (params.get('light') && LIGHTING_PRESET_IDS.includes(params.get('light').toLowerCase())) {
+    state.lighting = params.get('light').toLowerCase();
+  }
+  if (params.get('shadows') === '0' || params.get('shadows') === 'false') {
+    state.shadows = false;
+  }
+  if (params.get('sun') !== null && params.get('sun') !== '') {
+    const parsed = Number(params.get('sun'));
+    if (Number.isFinite(parsed)) state.sunAzimuth = ((Math.round(parsed) % 360) + 360) % 360;
   }
   await fetchCatalog();
   syncControls();

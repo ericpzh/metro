@@ -427,6 +427,7 @@ export function createTrackAndPlatformGuides() {
   );
   studioFloor.rotation.x = -Math.PI / 2;
   studioFloor.position.y = SUBGRADE_BOT_Y - 0.005;
+  studioFloor.receiveShadow = true;
   group.add(studioFloor);
 
   // --- 2. Subgrade & Formation cross-section layers (matching engineering cross-section) ---
@@ -442,7 +443,9 @@ export function createTrackAndPlatformGuides() {
     [ 2.45, SUBGRADE_TOP_Y],
     [ 2.75, SUBGRADE_BOT_Y],
   ], trackLen, { uvScale: 0.5 });
-  group.add(new THREE.Mesh(subgradeGeo, subgradeMat));
+  const subgradeMesh = new THREE.Mesh(subgradeGeo, subgradeMat);
+  subgradeMesh.receiveShadow = true;
+  group.add(subgradeMesh);
 
   const formationTex = createEarthTexture('#9d8b72', 'rgba(225,212,190,0.28)', 'rgba(82,69,52,0.25)', 0x74839201);
   const formationMat = new THREE.MeshStandardMaterial({
@@ -456,7 +459,9 @@ export function createTrackAndPlatformGuides() {
     [ 2.15, FORMATION_TOP_Y],
     [ 2.45, SUBGRADE_TOP_Y],
   ], trackLen, { uvScale: 0.55 });
-  group.add(new THREE.Mesh(formationGeo, formationMat));
+  const formationMesh = new THREE.Mesh(formationGeo, formationMat);
+  formationMesh.receiveShadow = true;
+  group.add(formationMesh);
 
   // --- 3. Crushed-stone Ballast Prism (trapezoidal with shoulder crown & center crib) ---
   const { map: ballastMap, bumpMap: ballastBump } = createBallastTextures();
@@ -481,7 +486,9 @@ export function createTrackAndPlatformGuides() {
     [2.15, FORMATION_TOP_Y],
   ];
   const ballastGeo = createExtrudedPrismX(ballastProfile, trackLen, { uvScale: 0.72 });
-  group.add(new THREE.Mesh(ballastGeo, ballastMat));
+  const ballastMesh = new THREE.Mesh(ballastGeo, ballastMat);
+  ballastMesh.receiveShadow = true;
+  group.add(ballastMesh);
 
   // --- 4. Prestressed Concrete Sleepers (instanced) ---
   const sleeperMat = new THREE.MeshStandardMaterial({
@@ -491,6 +498,8 @@ export function createTrackAndPlatformGuides() {
   });
   const sleeperGeo = createConcreteSleeperGeometry();
   const sleepers = new THREE.InstancedMesh(sleeperGeo, sleeperMat, sleeperCount);
+  sleepers.castShadow = true;
+  sleepers.receiveShadow = true;
   const dummy = new THREE.Object3D();
   const cVar = new THREE.Color();
   const rand = mulberry32(0x9a1b2c3d);
@@ -567,6 +576,10 @@ export function createTrackAndPlatformGuides() {
   plates.instanceMatrix.needsUpdate = true;
   clips.instanceMatrix.needsUpdate = true;
   bolts.instanceMatrix.needsUpdate = true;
+  pads.receiveShadow = true;
+  plates.receiveShadow = true;
+  clips.receiveShadow = true;
+  bolts.receiveShadow = true;
   group.add(pads, plates, clips, bolts);
 
   // --- 6. UIC60 / CHN60 Vignoles Steel Rails (weathered body + burnished running crown) ---
@@ -587,10 +600,13 @@ export function createTrackAndPlatformGuides() {
     const rz = s * RAIL_CENTER_Z;
     const rail = new THREE.Mesh(railGeo, railBodyMat);
     rail.position.set(0, RAIL_BASE_Y, rz);
+    rail.castShadow = true;
+    rail.receiveShadow = true;
     group.add(rail);
 
     const crown = new THREE.Mesh(crownGeo, railCrownMat);
     crown.position.set(0, RAIL_BASE_Y, rz);
+    crown.receiveShadow = true;
     group.add(crown);
   }
 
@@ -618,11 +634,15 @@ export function createTrackAndPlatformGuides() {
   // Cantilevered granite coping slab (0.08 m thick, strictly z = -0.05 .. -0.55)
   const coping = new THREE.Mesh(new THREE.BoxGeometry(platLen, slabThick, copingDepth), copingMat);
   coping.position.set(0, slabBotY + slabThick / 2, (copingFrontZ + copingBackZ) / 2);
+  coping.castShadow = true;
+  coping.receiveShadow = true;
   platGroup.add(coping);
 
   // Main tiled platform deck (same 0.08 m thick, strictly behind coping z = -0.55 .. -3.65 — zero overlap!)
   const deck = new THREE.Mesh(new THREE.BoxGeometry(platLen, slabThick, deckDepth), deckMat);
   deck.position.set(0, slabBotY + slabThick / 2, (copingBackZ + deckBackZ) / 2);
+  deck.castShadow = true;
+  deck.receiveShadow = true;
   platGroup.add(deck);
 
   // Recessed under-platform concrete wall (strictly below slabBotY down to FORMATION_TOP_Y — zero Z-fighting!)
@@ -631,6 +651,8 @@ export function createTrackAndPlatformGuides() {
   const wallH = slabBotY - FORMATION_TOP_Y;
   const underWall = new THREE.Mesh(new THREE.BoxGeometry(platLen - 0.006, wallH, wallDepth), wallMat);
   underWall.position.set(0, FORMATION_TOP_Y + wallH / 2, (wallFrontZ + deckBackZ) / 2);
+  underWall.castShadow = true;
+  underWall.receiveShadow = true;
   platGroup.add(underWall);
 
   // Real in-game yellow tactile paving strip (TactileModel, instanced across full platform length)
@@ -665,6 +687,7 @@ export function createTrackAndPlatformGuides() {
       im.setMatrixAt(i, instMat);
     }
     im.instanceMatrix.needsUpdate = true;
+    im.receiveShadow = true;
     platGroup.add(im);
   });
 

@@ -515,7 +515,10 @@ half4 EvaluateStationStainless(
             1.0h - roughness, fixtureProfile, surfaceTransparent);
         half3 trainBeam = StationTrainBeamLighting(positionWS, N, viewWS,
             albedo.rgb, 1.0h - roughness, metallic, surfaceTransparent);
-        trainBeam += StationTrainCabinLighting(positionWS, N, albedo.rgb, surfaceTransparent);
+        half cabinAo;
+        half3 trainCabin = StationTrainCabinLighting(positionWS, N, viewWS,
+            albedo.rgb, 1.0h - roughness, metallic, surfaceTransparent, cabinAo);
+        trainBeam += trainCabin;
         half3 surfaceLight = StationSurfaceLighting(positionWS, N, viewWS,
             albedo.rgb, 1.0h - roughness, metallic, surfaceTransparent);
         half nightFactor = saturate((half)_StationOutdoorNight);
@@ -527,7 +530,7 @@ half4 EvaluateStationStainless(
         outdoorLamp *= nightScale;
         half3 roomAndOutdoorMetal = (diffuseColor + f0 * 0.42h) * indoorRoom + (diffuseColor + f0 * 0.32h) * outdoorLamp;
 
-        half3 finalRgb = indirectDiffuse + indirectSpec + globalDirect * undergroundFill + localDirect + trainBeam + surfaceLight + roomAndOutdoorMetal;
+        half3 finalRgb = (indirectDiffuse + indirectSpec + globalDirect * undergroundFill + localDirect + roomAndOutdoorMetal) * cabinAo + trainBeam + surfaceLight;
         finalRgb += fixture * fresnelIBL * half3(1.0h, 0.98h, 0.95h) * 1.75h;
         finalRgb = StainlessHighlightShoulder(finalRgb);
         finalRgb = MixFog(finalRgb, fogFactor);

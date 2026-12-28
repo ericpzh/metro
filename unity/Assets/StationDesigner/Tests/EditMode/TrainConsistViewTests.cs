@@ -854,6 +854,25 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void TrainCabinLightsMeasuresCeilingLightStripsAndPublishesStripArray() {
+            TrainBeamLights.Clear();
+            zooRenderer.Apply(Frame(true,
+                Train("5|track-1", TrainPhase.Dwell, 5, 0, 10),
+                Train("5|track-5", TrainPhase.None, 0, 0, 0)));
+            Assert.Greater(TrainCabinLights.LastCabinCount, 0, "active consist publishes cabin light volumes");
+            Assert.AreEqual((float)TrainCabinLights.LastCabinCount, Shader.GetGlobalFloat("_StationTrainCabinCount"), 0.001f);
+            var strips = Shader.GetGlobalVectorArray("_StationTrainCabinStrip");
+            Assert.IsNotNull(strips);
+            Assert.GreaterOrEqual(strips.Length, TrainCabinLights.LastCabinCount);
+            for (int i = 0; i < TrainCabinLights.LastCabinCount; i++) {
+                Assert.Greater(strips[i].y, 3.0f, "cabin " + i + " publishes ceiling strip half-length");
+                Assert.Greater(strips[i].w, 0.45f, "cabin " + i + " publishes lateral ceiling strip half-spacing");
+            }
+            TrainBeamLights.Clear();
+            Assert.AreEqual(0, TrainCabinLights.LastCabinCount);
+        }
+
+        [Test]
         public void GpuTrainHeadlightAndTaillightBeamsIlluminateDarkTunnel() {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             var cells = new List<JObject>();

@@ -866,8 +866,19 @@ and per-model triangle counts, see
   evaluated after `UndergroundFixtureLight` in `StationFinish.shader` so beams
   cut brightly through dark `0.16` underground tunnels (lighting concrete walls,
   sleepers, metallic running rails, and PSD glass glints without URP 4-light
-  popping). Verified by `TrainConsistViewTests`
+  popping). `TrainLampRig.MeasureCabins` also measures each car's `cabin-light-strip`
+  diffuser bars (`TrainCabinBox.Strip*`) and `TrainCabinLights.Sync` publishes
+  `_StationTrainCabinStrip` alongside the cabin volume arrays so
+  `StationTrainCabinLighting` (`StationTrainBeamLight.hlsl`, wired into
+  `StationSectionLit.shader`, `StationStainless.hlsl`, and `StationFinish.shader`)
+  evaluates dual outward-tilted linear ceiling light bars (brightest along the
+  adjacent sloping upper cant-rail wall with smooth downward falloff), Karis
+  closest-point-on-segment linear specular on handrails/poles/seats, and
+  analytical under-seat overhang/cavity occlusion (`out half cabinAo`, strictly
+  `1.0` outside the under-seat zone) alongside the existing outward window spill.
+  Verified by `TrainConsistViewTests`
   (`AllFiveRollingStocksMeasureHeadAndTailLampClustersAndSyncBeamLights`,
+  `TrainCabinLightsMeasuresCeilingLightStripsAndPublishesStripArray`,
   `GpuTrainHeadlightAndTaillightBeamsIlluminateDarkTunnel`).
 
 ## 4. Lighting rig, Hide UI skybox & standalone Exploded View

@@ -221,6 +221,14 @@ export function buildStudioPsd({
     placement.wallWorldZ - PSD_WALL_OFFSET,
   );
   root.add(psdGroup);
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const isTransparent = mats.every(m => !m || m.transparent || (typeof m.opacity === 'number' && m.opacity < 0.92));
+    const isFlatMark = o.name === 'platform-yellow-line';
+    o.castShadow = !isTransparent && !isFlatMark;
+    o.receiveShadow = !isTransparent;
+  });
   root.updateMatrixWorld(true);
 
   const indicatorMat = psdGroup.userData.psdIndicatorMat || null;

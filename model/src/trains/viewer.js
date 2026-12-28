@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { drawCityTrainAtlas } from '../../../game/src/render/cityBranding.ts';
 import { bindTrainCityPaint } from '../../../game/src/render/trainCityLivery.ts';
 import { drawNanjingLogo } from '../../../game/src/render/nanjingBranding.ts';
@@ -25,6 +26,17 @@ import { createTrackAndPlatformGuides } from './track.js';
 import { buildStudioPsd } from './psd.js';
 import { evaluateDoorWarningLights } from './sound-events.js';
 import { bindDriverCab, StudioDriver } from './driver.js';
+import {
+  applyUnderSeatOcclusion,
+  classifyTrainMeshShadow,
+  computeInteriorLightPositions,
+  computeKeyLightDirection,
+  computeShadowFrustum,
+  DEFAULT_LIGHTING_PRESET,
+  DEFAULT_SUN_AZIMUTH_DEG,
+  extractCeilingLightStrips,
+  resolveLightingPreset,
+} from './lighting.js';
 
 const LINEMAP_URLS = import.meta.glob('../../../game/src/assets/linemaps/*.{jpg,png}', {
   eager: true,
@@ -67,6 +79,7 @@ function deriveCabAccent(hex) {
 
 export class TrainViewport {
   constructor(container, { onCameraChange } = {}) {
+    RectAreaLightUniformsLib.init();
     this.container = container;
     this.onCameraChange = onCameraChange || null;
     this.loader = new GLTFLoader();
@@ -83,8 +96,14 @@ export class TrainViewport {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
+
+    const maxTex = this.renderer.capabilities.maxTextureSize || 2048;
+    const isNarrowViewport = Math.min(window.innerWidth || 1280, window.innerHeight || 720) <= 640;
+    this.shadowMapSize = isNarrowViewport ? Math.min(2048, maxTex) : Math.min(4096, maxTex);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE;
@@ -108,25 +127,75 @@ export class TrainViewport {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.environment = pmrem.fromScene(room, 0.025);
     this.scene.environment = this.environment.texture;
-    this.scene.environmentIntensity = 0.78;
+    this.scene.environmentIntensity = 0.68;
     room.dispose();
     pmrem.dispose();
-    const hemi = new THREE.HemisphereLight(0xf6fbff, 0x7c8a86, 0.48);
-    this.scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xfff9f0, 1.25);
-    key.position.set(18, 26, -16);
-    this.scene.add(key);
-    const fill = new THREE.DirectionalLight(0xd9ecff, 0.85);
-    fill.position.set(-16, 12, 18);
-    this.scene.add(fill);
-    const rim = new THREE.DirectionalLight(0xffffff, 0.55);
-    rim.position.set(0, 10, 22);
-    this.scene.add(rim);
 
-    // Subtle interior point light helper for inspecting driver cab / passenger saloon
-    this.cabLight = new THREE.PointLight(0xfffdf5, 0.7, 12);
-    this.cabLight.position.set(10, 2.5, 0);
-    this.scene.add(this.cabLight);
+    this.lightingPreset = DEFAULT_LIGHTING_PRESET;
+    this.sunAzimuthDeg = DEFAULT_SUN_AZIMUTH_DEG;
+    this.shadowsEnabled = true;
+    this.darkOverride = false;
+    this.trainOffsetX = 0;
+    this._cutaway = false;
+    this._underSeatAoStrength = { value: 1.0 };
+
+    this.hemiLight = new THREE.HemisphereLight(0xf4f9ff, 0x6f7c78, 0.44);
+    this.scene.add(this.hemiLight);
+
+    this.keyLight = new THREE.DirectionalLight(0xfff8ee, 1.85);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize);
+    this.keyLight.shadow.bias = -0.0002;
+    this.keyLight.shadow.normalBias = 0.016;
+    this.keyLight.shadow.radius = 2.2;
+    this.scene.add(this.keyLight);
+    this.scene.add(this.keyLight.target);
+
+    this.fillLight = new THREE.DirectionalLight(0xcfe4ff, 0.56);
+    this.fillLight.position.set(-22, 13, 24);
+    this.scene.add(this.fillLight);
+
+    this.rimLight = new THREE.DirectionalLight(0xf7fbff, 0.42);
+    this.rimLight.position.set(-8, 12, 28);
+    this.scene.add(this.rimLight);
+
+    // Per-train dynamic interior saloon lights & headlight/taillight rigs move
+    // with the train without polluting `modelRoot` bounding boxes or wireframes.
+    this.trainLightsRoot = new THREE.Group();
+    this.trainLightsRoot.name = 'TrainDynamicLightsRoot';
+    this.scene.add(this.trainLightsRoot);
+
+    // Fixed pool of 3 downward shadow-casting in-car ceiling SpotLights (1 per
+    // car in a 3-car consist, or 3 spanning a single car). Lighting is strictly
+    // fixed to the train geometry — never dependent on camera position.
+    const interiorShadowSize = isNarrowViewport ? 512 : 1024;
+    this._interiorShadowSpots = [];
+    for (let i = 0; i < 3; i++) {
+      const spot = new THREE.SpotLight(0xfff9ee, 0, 19.0, Math.PI * 0.45, 0.56, 1.18);
+      spot.name = `TrainInteriorCeilingSpot_${i}`;
+      spot.castShadow = true;
+      spot.shadow.mapSize.set(interiorShadowSize, interiorShadowSize);
+      spot.shadow.camera.near = 0.18;
+      spot.shadow.camera.far = 11.5;
+      spot.shadow.bias = -0.00022;
+      spot.shadow.normalBias = 0.006;
+      spot.shadow.radius = 2.0;
+      spot.visible = false;
+      this.trainLightsRoot.add(spot);
+      this.trainLightsRoot.add(spot.target);
+      this._interiorShadowSpots.push({ light: spot, active: false });
+    }
+
+    this._dynamicLampGroup = new THREE.Group();
+    this._dynamicLampGroup.name = 'TrainDynamicLampsAndFills';
+    this.trainLightsRoot.add(this._dynamicLampGroup);
+
+    this._ceilingStripLights = [];
+    this._interiorFillSpots = [];
+    this._headSpotLights = [];
+    this._tailSpotLights = [];
+    this._beamCones = [];
+    this._lampMaterials = { head: [], tail: [] };
 
     this.guides = createTrackAndPlatformGuides();
     this.scene.add(this.guides);
@@ -164,6 +233,322 @@ export class TrainViewport {
     this._ro = new ResizeObserver(() => this.resize());
     this._ro.observe(container);
     this.resize();
+    this._applyLighting();
+  }
+
+  _applyLighting() {
+    const preset = resolveLightingPreset(this.lightingPreset);
+    const useDark = this.darkOverride;
+    const bgHex = useDark ? preset.darkBackground : preset.background;
+    this.scene.background = new THREE.Color(bgHex);
+    if (this.scene.fog) {
+      this.scene.fog.color.setHex(bgHex);
+      this.scene.fog.near = preset.fogNear;
+      this.scene.fog.far = preset.fogFar;
+    }
+
+    this.renderer.toneMappingExposure = preset.exposure;
+    this.scene.environmentIntensity = preset.environmentIntensity;
+
+    this.hemiLight.color.setHex(preset.hemi.sky);
+    this.hemiLight.groundColor.setHex(preset.hemi.ground);
+    this.hemiLight.intensity = preset.hemi.intensity;
+
+    this.keyLight.color.setHex(preset.key.color);
+    this.keyLight.intensity = preset.key.intensity;
+    this.keyLight.shadow.bias = preset.shadowBias;
+    this.keyLight.shadow.radius = preset.shadowRadius;
+    this.keyLight.castShadow = this.shadowsEnabled;
+
+    this.fillLight.color.setHex(preset.fill.color);
+    this.fillLight.intensity = preset.fill.intensity;
+    this.fillLight.position.set(...preset.fill.position);
+
+    this.rimLight.color.setHex(preset.rim.color);
+    this.rimLight.intensity = preset.rim.intensity;
+    this.rimLight.position.set(...preset.rim.position);
+
+    for (const slot of this._interiorShadowSpots) {
+      slot.light.color.setHex(preset.interior.color);
+      slot.light.distance = preset.interior.distance;
+      slot.light.decay = preset.interior.decay;
+      slot.light.angle = preset.interior.angle;
+      slot.light.penumbra = preset.interior.penumbra;
+      slot.light.intensity = (!this._cutaway && slot.active) ? preset.interior.spotIntensity : 0;
+      slot.light.visible = !this._cutaway && slot.active && preset.interior.spotIntensity > 0.01;
+      slot.light.castShadow = this.shadowsEnabled;
+    }
+    for (const strip of this._ceilingStripLights) {
+      strip.color.setHex(preset.interior.color);
+      strip.intensity = this._cutaway ? 0 : preset.interior.stripIntensity;
+      strip.visible = !this._cutaway && preset.interior.stripIntensity > 0.01;
+    }
+    for (const rec of this._interiorFillSpots) {
+      rec.light.color.setHex(preset.interior.color);
+      rec.light.decay = preset.interior.decay;
+      rec.light.distance = 7.5;
+      rec.light.intensity = this._cutaway ? 0 : preset.interior.cabSpotIntensity;
+      rec.light.visible = !this._cutaway && rec.light.intensity > 0.01;
+    }
+    for (const spot of this._headSpotLights) {
+      spot.intensity = preset.lamps.headSpotIntensity;
+      spot.visible = preset.lamps.headSpotIntensity > 0.01;
+    }
+    for (const spot of this._tailSpotLights) {
+      spot.intensity = preset.lamps.tailSpotIntensity;
+      spot.visible = preset.lamps.tailSpotIntensity > 0.01;
+    }
+    for (const cone of this._beamCones) {
+      cone.visible = preset.lamps.beamOpacity > 0.005;
+      if (cone.material?.uniforms?.uOpacity) {
+        cone.material.uniforms.uOpacity.value = preset.lamps.beamOpacity;
+      }
+    }
+    for (const mat of this._lampMaterials.head) {
+      if (mat.emissive) mat.emissive.setHex(0xfff5d8);
+      if ('emissiveIntensity' in mat) mat.emissiveIntensity = preset.lamps.headEmissive;
+    }
+    for (const mat of this._lampMaterials.tail) {
+      if (mat.emissive) mat.emissive.setHex(0xff2318);
+      if ('emissiveIntensity' in mat) mat.emissiveIntensity = preset.lamps.tailEmissive;
+    }
+
+    this._updateKeyShadowFrustum();
+  }
+
+  _updateKeyShadowFrustum() {
+    const preset = resolveLightingPreset(this.lightingPreset);
+    const dir = computeKeyLightDirection(this.sunAzimuthDeg, preset.key.elevationDeg);
+    const frustum = computeShadowFrustum(this.currentBounds, dir, {
+      trainOffsetX: this.trainOffsetX,
+      mapSize: this.shadowMapSize,
+      distance: preset.key.distance,
+      includePlatform: this.guides.visible,
+    });
+    this.keyLight.position.copy(frustum.position);
+    this.keyLight.target.position.copy(frustum.target);
+    this.keyLight.target.updateMatrixWorld();
+
+    const cam = this.keyLight.shadow.camera;
+    cam.left = frustum.left;
+    cam.right = frustum.right;
+    cam.top = frustum.top;
+    cam.bottom = frustum.bottom;
+    cam.near = frustum.near;
+    cam.far = frustum.far;
+    cam.updateProjectionMatrix();
+    this.keyLight.shadow.normalBias = frustum.normalBias;
+    if (this.shadowsEnabled) this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  _clearTrainLights() {
+    for (const cone of this._beamCones) {
+      cone.geometry?.dispose?.();
+      cone.material?.dispose?.();
+    }
+    for (const slot of this._interiorShadowSpots) {
+      slot.light.visible = false;
+      slot.light.intensity = 0;
+      slot.active = false;
+    }
+    this._ceilingStripLights = [];
+    this._interiorFillSpots = [];
+    this._headSpotLights = [];
+    this._tailSpotLights = [];
+    this._beamCones = [];
+    this._lampMaterials = { head: [], tail: [] };
+    this._dynamicLampGroup.clear();
+  }
+
+  _createHeadlightBeamCone(length = 12.5, nearRadius = 0.12, farRadius = 1.65) {
+    const geo = new THREE.CylinderGeometry(nearRadius, farRadius, length, 24, 1, true);
+    // Align cone so tip sits at local origin and opens toward +X
+    geo.translate(0, -length * 0.5, 0);
+    geo.rotateZ(Math.PI / 2);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColor: { value: new THREE.Color(0xfff4d4) },
+        uOpacity: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          float axial = pow(clamp(vUv.y, 0.0, 1.0), 1.55) * (1.0 - smoothstep(0.90, 1.0, vUv.y));
+          float edge = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.25);
+          float alpha = axial * edge * uOpacity;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = 'train-headlight-beam';
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  _rebuildTrainLights() {
+    this._clearTrainLights();
+    this.trainLightsRoot.position.x = this.trainOffsetX;
+
+    // 1. True linear face area lights (`RectAreaLight`) seated directly along
+    //    every `cabin-light-strip*` diffuser bar in the loaded train, radiating
+    //    downward and slightly outward so the adjacent upper cant-rail wall is
+    //    brightest near the bar and falls off naturally toward windows & seats.
+    const stripSpecs = extractCeilingLightStrips(this.modelRoot);
+    for (const s of stripSpecs) {
+      const area = new THREE.RectAreaLight(0xfffaf0, 0, s.width, s.height);
+      area.position.set(s.x, s.y, s.z);
+      area.rotation.set(s.rotX, 0, 0);
+      this._dynamicLampGroup.add(area);
+      this._ceilingStripLights.push(area);
+    }
+
+    // 2. Fixed shadow-casting ceiling SpotLights (1 per car in 3-car consist,
+    //    or 3 along a single car) + cab luminaires for crisp interior shadows.
+    const fixtures = computeInteriorLightPositions(this.currentBounds, this.currentStock);
+    let shadowIdx = 0;
+    for (const f of fixtures) {
+      if (f.castShadow && shadowIdx < this._interiorShadowSpots.length) {
+        const slot = this._interiorShadowSpots[shadowIdx++];
+        slot.active = true;
+        slot.light.position.set(f.x, f.y, f.z);
+        slot.light.target.position.set(f.x, 0.62, 0);
+        slot.light.target.updateMatrixWorld();
+      } else {
+        const spot = new THREE.SpotLight(0xfffaf0, 0, 7.5, Math.PI * 0.42, 0.62, 1.2);
+        spot.position.set(f.x, f.y, f.z);
+        spot.target.position.set(f.x, 0.62, 0);
+        this._dynamicLampGroup.add(spot);
+        this._dynamicLampGroup.add(spot.target);
+        this._interiorFillSpots.push({ role: f.role, light: spot });
+      }
+    }
+
+    // 2. Collect headlight & taillight materials and anchor lamp emitters
+    const headBox = new THREE.Box3();
+    const tailBox = new THREE.Box3();
+    const headMats = new Set();
+    const tailMats = new Set();
+    const tmpBox = new THREE.Box3();
+
+    this.modelRoot.updateMatrixWorld(true);
+    const invRoot = this.modelRoot.matrixWorld.clone().invert();
+    this.modelRoot.traverse(o => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      let hasHead = false;
+      let hasTail = false;
+      for (const m of mats) {
+        if (!m) continue;
+        if (m.name === 'headlight') { headMats.add(m); hasHead = true; }
+        else if (m.name === 'taillight') { tailMats.add(m); hasTail = true; }
+      }
+      if (hasHead || hasTail) {
+        tmpBox.setFromObject(o);
+        if (!tmpBox.isEmpty()) {
+          tmpBox.applyMatrix4(invRoot);
+          if (hasHead) headBox.union(tmpBox);
+          if (hasTail) tailBox.union(tmpBox);
+        }
+      }
+    });
+
+    this._lampMaterials.head = [...headMats];
+    this._lampMaterials.tail = [...tailMats];
+
+    const center = this.currentBounds.getCenter(new THREE.Vector3());
+    if (!headBox.isEmpty()) {
+      const hc = headBox.getCenter(new THREE.Vector3());
+      const dirSign = hc.x >= center.x ? 1 : -1;
+      const frontX = dirSign > 0 ? headBox.max.x + 0.05 : headBox.min.x - 0.05;
+      // Main lower headlamps sit near headBox.min.y (upper marker lights sit high on the roof brow)
+      const lampY = Math.min(hc.y, headBox.min.y + 0.16);
+      const spot = new THREE.SpotLight(0xfff4d6, 0, 46, Math.PI * 0.23, 0.58, 1.35);
+      spot.position.set(frontX, lampY, hc.z);
+      spot.target.position.set(frontX + dirSign * 18, -0.75, hc.z);
+      this._dynamicLampGroup.add(spot);
+      this._dynamicLampGroup.add(spot.target);
+      this._headSpotLights.push(spot);
+
+      const lampSpanZ = Math.max(0.4, headBox.max.z - headBox.min.z);
+      const beamZs = lampSpanZ > 0.7 ? [headBox.min.z + 0.16, headBox.max.z - 0.16] : [hc.z];
+      for (const bz of beamZs) {
+        const cone = this._createHeadlightBeamCone(12.5, 0.11, 1.55);
+        cone.position.set(frontX, lampY, bz);
+        cone.rotation.y = dirSign > 0 ? 0 : Math.PI;
+        cone.rotation.z = dirSign > 0 ? -0.11 : 0.11;
+        this._dynamicLampGroup.add(cone);
+        this._beamCones.push(cone);
+      }
+    }
+
+    if (!tailBox.isEmpty()) {
+      const tc = tailBox.getCenter(new THREE.Vector3());
+      const dirSign = tc.x >= center.x ? 1 : -1;
+      const backX = dirSign > 0 ? tailBox.max.x + 0.16 : tailBox.min.x - 0.16;
+      const tailY = Math.min(tc.y, tailBox.min.y + 0.16);
+      // Outward-only SpotLight (never omnidirectional PointLight) so taillight
+      // glow illuminates only the track behind the train and never leaks into the cabin.
+      const tailSpot = new THREE.SpotLight(0xff291c, 0, 18.0, Math.PI * 0.24, 0.72, 1.45);
+      tailSpot.position.set(backX, tailY, tc.z);
+      tailSpot.target.position.set(backX + dirSign * 14, -0.75, tc.z);
+      this._dynamicLampGroup.add(tailSpot);
+      this._dynamicLampGroup.add(tailSpot.target);
+      this._tailSpotLights.push(tailSpot);
+    }
+  }
+
+  setShadowsEnabled(enabled) {
+    this.shadowsEnabled = Boolean(enabled);
+    this._underSeatAoStrength.value = this.shadowsEnabled ? 1.0 : 0.0;
+    this.renderer.shadowMap.enabled = this.shadowsEnabled;
+    this.keyLight.castShadow = this.shadowsEnabled;
+    for (const slot of this._interiorShadowSpots) {
+      slot.light.castShadow = this.shadowsEnabled;
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    // Recompile shadow chunks cleanly across scene materials when toggling shadowMap
+    this.scene.traverse(o => {
+      if (!o.isMesh) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m) m.needsUpdate = true;
+      }
+    });
+  }
+
+  setLightingPreset(presetId) {
+    this.lightingPreset = resolveLightingPreset(presetId).id;
+    this._applyLighting();
+    return this.lightingPreset;
+  }
+
+  setSunAzimuth(deg) {
+    const wrapped = ((Math.round(Number(deg)) % 360) + 360) % 360;
+    this.sunAzimuthDeg = Number.isFinite(wrapped) ? wrapped : DEFAULT_SUN_AZIMUTH_DEG;
+    this._updateKeyShadowFrustum();
+    return this.sunAzimuthDeg;
   }
 
   _applyFov() {
@@ -191,9 +576,8 @@ export class TrainViewport {
   }
 
   setDarkTheme(isDark) {
-    const bg = isDark ? 0x182026 : 0xd5e0dd;
-    this.scene.background = new THREE.Color(bg);
-    if (this.scene.fog) this.scene.fog.color.setHex(bg);
+    this.darkOverride = Boolean(isDark);
+    this._applyLighting();
   }
 
   setGuidesVisible(visible, stockWidth = 3.0) {
@@ -204,6 +588,7 @@ export class TrainViewport {
       // Position platform edge just outside half-width on glTF -Z (+Y Blender bank)
       pg.position.z = -(stockWidth * 0.5 + 0.07);
     }
+    this._updateKeyShadowFrustum();
   }
 
   setPsdConfig(config) {
@@ -263,7 +648,10 @@ export class TrainViewport {
     for (const m of this.mixers) m.stopAllAction();
     this.mixers = [];
     this.doorActions = [];
+    this.trainOffsetX = 0;
     this.modelRoot.position.x = 0;
+    this.trainLightsRoot.position.x = 0;
+    this._clearTrainLights();
     const retained = new Set([
       this._cityTextures.trainMark.tex,
       this._cityTextures.nanjingTrainMark.tex,
@@ -355,6 +743,9 @@ export class TrainViewport {
               mat.envMapIntensity = 0.2;
             }
           }
+          const shadowFlags = classifyTrainMeshShadow(o);
+          o.castShadow = shadowFlags.castShadow;
+          o.receiveShadow = shadowFlags.receiveShadow;
           meshes++;
           const g = o.geometry;
           triangles += Math.round((g.index ? g.index.count : g.attributes.position.count) / 3);
@@ -386,10 +777,18 @@ export class TrainViewport {
     }
 
     this.modelRoot.updateMatrixWorld(true);
+    applyUnderSeatOcclusion(this.modelRoot, this._underSeatAoStrength);
     if (stockSpec?.cls) this.repaintCityPaint = bindTrainCityPaint(this.modelRoot, stockSpec.cls);
     this.currentBounds = new THREE.Box3().setFromObject(this.modelRoot);
     this.driverCab = bindDriverCab(this.modelRoot, stockSpec?.width ?? 3);
     if (this.driverCab) {
+      for (const panel of this.driverCab.panels || []) {
+        panel.hardware?.frame?.traverse?.(o => {
+          if (!o.isMesh) return;
+          o.castShadow = true;
+          o.receiveShadow = true;
+        });
+      }
       this.driver ??= new StudioDriver();
       this.modelRoot.add(this.driver.rig.root);
     }
@@ -402,15 +801,29 @@ export class TrainViewport {
     this.setDoorPose(doorPhase || 0, doorBank || 'plus');
     this.setDoorWarningState('off', 0, doorBank || 'plus');
 
-    // Place interior helper light near front cab
-    const center = this.currentBounds.getCenter(new THREE.Vector3());
-    this.cabLight.position.set(this.currentBounds.max.x - 1.4, 2.35, center.z);
+    this._rebuildTrainLights();
+    this._applyLighting();
 
     return this.currentMeta;
   }
 
   applyCityStyle(city = 'guangzhou', lineId = '1', liveryHex = '#edcf3b') {
     this.repaintCityPaint?.(city, liveryHex);
+    // Type D uses crisp sculpted geometry for window masks & livery stripes; never project
+    // side band textures onto Type D's curved nose flank even if Vite cached an older JSON module.
+    if (this.currentStock === 'D' && this.modelRoot) {
+      this.modelRoot.traverse(o => {
+        if (!o.isMesh) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (m?.userData?.trainCityPaint && m.map) {
+            m.map.dispose();
+            m.map = null;
+            m.needsUpdate = true;
+          }
+        }
+      });
+    }
     if (this.driverCab) this.driver.dress(city).catch(err => console.error('Train driver', err));
     const key = `${city}|${lineId}|${liveryHex}`;
     if (this._cityKey !== key) {
@@ -542,6 +955,7 @@ export class TrainViewport {
   }
 
   setCutaway(enabled) {
+    this._cutaway = Boolean(enabled);
     this.modelRoot.traverse(o => {
       if (!o.isMesh) return;
       const n = o.name.toLowerCase();
@@ -555,9 +969,10 @@ export class TrainViewport {
         n.includes('metro-light-housings') ||
         n.includes('driver-cab-light')
       ) {
-        o.visible = !enabled;
+        o.visible = !this._cutaway;
       }
     });
+    this._applyLighting();
   }
 
   _attachExteriorDoorLamps(wrap, doorLeafNodes) {
@@ -573,7 +988,7 @@ export class TrainViewport {
       const cz = (box.min.z + box.max.z) * 0.5;
       const side = cz < 0 ? -1 : 1; // glTF -Z = Blender +Y (OpenPlus / platform side)
       const outerZ = side < 0 ? box.min.z : box.max.z;
-      leaves.push({ cx, side, outerZ, topY: box.max.y });
+      leaves.push({ cx, side, outerZ, topY: box.max.y, isD: /^TrainD/i.test(node.name || '') });
     }
     if (leaves.length === 0) return;
 
@@ -603,8 +1018,8 @@ export class TrainViewport {
       roughness: 0.42,
       metalness: 0.25,
     });
-    const bezelGeo = new THREE.SphereGeometry(1, 14, 10);
-    const lensGeo = new THREE.SphereGeometry(1, 14, 10);
+    const bezelGeo = new THREE.SphereGeometry(1, 18, 12);
+    const lensGeo = new THREE.SphereGeometry(1, 18, 12);
 
     // Pair adjacent leaves on each side into passenger doorway centres; skip unpaired
     // single crew/driver doors (e.g. Type D cab-end doors have no passenger alarm lamp).
@@ -623,19 +1038,33 @@ export class TrainViewport {
         const cx = (a.cx + b.cx) * 0.5;
         const topY = Math.max(a.topY, b.topY);
         const outerZ = side < 0 ? Math.min(a.outerZ, b.outerZ) : Math.max(a.outerZ, b.outerZ);
+        const express = a.isD || b.isD || this.currentStock === 'D';
         i += 2;
-        const lampY = topY + 0.052;
-        const lampZ = outerZ + side * 0.008;
+        // On Type D, the drum bodyside curves inward sharply above the door track;
+        // seat the lamp flush onto the curved upper shoulder (z=2.71 m, |Y|=1.535 m, 28 deg tilt)
+        // instead of floating out at the door-waist radius.
+        const tilt = express ? 0.49 : 0;
+        const lampY = express ? 2.71 : topY + 0.052;
+        const lampZ = express ? side * 1.535 : outerZ + side * 0.008;
+        const nY = Math.sin(tilt);
+        const nZ = side * Math.cos(tilt);
+
         const bezel = new THREE.Mesh(bezelGeo, bezelMat);
         bezel.name = 'train-door-warn-bezel';
         bezel.scale.set(0.082, 0.026, 0.014);
         bezel.position.set(cx, lampY, lampZ);
+        if (tilt) bezel.rotation.x = -side * tilt;
+        bezel.castShadow = false;
+        bezel.receiveShadow = true;
         lampGroup.add(bezel);
 
         const lens = new THREE.Mesh(lensGeo, lensMat);
         lens.name = 'train-door-warn-lens';
         lens.scale.set(0.064, 0.018, 0.016);
-        lens.position.set(cx, lampY, lampZ + side * 0.006);
+        lens.position.set(cx, lampY + nY * 0.006, lampZ + nZ * 0.006);
+        if (tilt) lens.rotation.x = -side * tilt;
+        lens.castShadow = false;
+        lens.receiveShadow = false;
         lampGroup.add(lens);
       }
     }
@@ -680,8 +1109,10 @@ export class TrainViewport {
 
   setTrainOffset(x = 0) {
     const offset = Number.isFinite(x) ? x : 0;
+    this.trainOffsetX = offset;
     this.modelRoot.position.x = offset;
-    this.cabLight.position.x = this.currentBounds.max.x - 1.4 + offset;
+    this.trainLightsRoot.position.x = offset;
+    this._updateKeyShadowFrustum();
   }
 
   setDoorPose(phase, bank = 'plus') {
@@ -784,10 +1215,10 @@ export class TrainViewport {
         };
       }
       case 'interior':
-        // Inside passenger saloon looking along the aisle
+        // Inside passenger saloon looking cleanly down the aisle, clear of center stanchions
         return {
-          eye: new THREE.Vector3(c.x - 4.2, 1.95, 0.0),
-          target: new THREE.Vector3(c.x + 4.5, 1.55, 0.0),
+          eye: new THREE.Vector3(c.x - 3.35, 1.88, -0.34),
+          target: new THREE.Vector3(c.x + 4.8, 1.40, 0.16),
         };
       case 'bogie': {
         const bx = kind === 'cab' ? noseX - noseSign * 4.5 : -4.2;
