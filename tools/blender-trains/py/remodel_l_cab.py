@@ -781,6 +781,8 @@ def remodel_l_cab_layout(lamp, mats, profile_fn):
             "cabin-door-emergency-label",
             "cabin-centre-pole",
             "cabin-centre-grip",
+            "cabin-pole-foot",
+            "cabin-ring-light",
             "cabin-route-display-housing",
             "cabin-route-display-bezel",
             "cabin-route-display-screen",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-29T09:19:16.712Z",
+  "updatedAt": "2026-12-29T18:39:40.685Z",
   "blenderVersion": "5.3.1",
   "draco": true,
   "zUp": true,
@@ -537,21 +537,21 @@
       "roofWellX": -7.925,
       "tiers": {
         "high": {
-          "bytes": 1842568,
-          "meshes": 57,
-          "triangles": 406709,
+          "bytes": 1935352,
+          "meshes": 72,
+          "triangles": 441595,
           "doors": 14
         },
         "balanced": {
-          "bytes": 1338132,
-          "meshes": 54,
-          "triangles": 135186,
+          "bytes": 1473588,
+          "meshes": 71,
+          "triangles": 162114,
           "doors": 14
         },
         "low": {
-          "bytes": 1175404,
-          "meshes": 49,
-          "triangles": 109019,
+          "bytes": 1315040,
+          "meshes": 62,
+          "triangles": 132565,
           "doors": 14
         }
       }
@@ -566,21 +566,21 @@
       "roofWellX": 7.925,
       "tiers": {
         "high": {
-          "bytes": 1894396,
-          "meshes": 57,
-          "triangles": 423390,
+          "bytes": 1990500,
+          "meshes": 73,
+          "triangles": 458488,
           "doors": 14
         },
         "balanced": {
-          "bytes": 1342096,
-          "meshes": 54,
-          "triangles": 139403,
+          "bytes": 1480004,
+          "meshes": 72,
+          "triangles": 166531,
           "doors": 14
         },
         "low": {
-          "bytes": 1179624,
-          "meshes": 49,
-          "triangles": 112614,
+          "bytes": 1319576,
+          "meshes": 63,
+          "triangles": 136325,
           "doors": 14
         }
       }
@@ -595,21 +595,21 @@
       "roofWellX": -7.925,
       "tiers": {
         "high": {
-          "bytes": 1537388,
-          "meshes": 43,
-          "triangles": 415285,
+          "bytes": 1604948,
+          "meshes": 59,
+          "triangles": 445245,
           "doors": 16
         },
         "balanced": {
-          "bytes": 926800,
-          "meshes": 42,
-          "triangles": 104339,
+          "bytes": 1034080,
+          "meshes": 57,
+          "triangles": 122211,
           "doors": 16
         },
         "low": {
-          "bytes": 764692,
-          "meshes": 35,
-          "triangles": 75572,
+          "bytes": 894992,
+          "meshes": 52,
+          "triangles": 91775,
           "doors": 16
         }
       }
@@ -624,19 +624,19 @@
       "roofWellX": null,
       "tiers": {
         "high": {
-          "bytes": 1632,
+          "bytes": 1680,
           "meshes": 1,
           "triangles": 2,
           "doors": 0
         },
         "balanced": {
-          "bytes": 1632,
+          "bytes": 1680,
           "meshes": 1,
           "triangles": 2,
           "doors": 0
         },
         "low": {
-          "bytes": 1632,
+          "bytes": 1680,
           "meshes": 1,
           "triangles": 2,
           "doors": 0
@@ -711,21 +711,21 @@
       "roofWellX": -6.275,
       "tiers": {
         "high": {
-          "bytes": 1689452,
-          "meshes": 58,
-          "triangles": 374832,
+          "bytes": 1727504,
+          "meshes": 70,
+          "triangles": 390506,
           "doors": 12
         },
         "balanced": {
-          "bytes": 1210484,
-          "meshes": 54,
-          "triangles": 91797,
+          "bytes": 1247744,
+          "meshes": 66,
+          "triangles": 99095,
           "doors": 12
         },
         "low": {
-          "bytes": 1064260,
-          "meshes": 48,
-          "triangles": 66425,
+          "bytes": 1102844,
+          "meshes": 60,
+          "triangles": 72238,
           "doors": 12
         }
       }
@@ -740,21 +740,21 @@
       "roofWellX": 6.275,
       "tiers": {
         "high": {
-          "bytes": 1667112,
-          "meshes": 56,
-          "triangles": 374812,
+          "bytes": 1726684,
+          "meshes": 70,
+          "triangles": 390450,
           "doors": 12
         },
         "balanced": {
-          "bytes": 1188640,
-          "meshes": 52,
-          "triangles": 91818,
+          "bytes": 1248736,
+          "meshes": 66,
+          "triangles": 99079,
           "doors": 12
         },
         "low": {
-          "bytes": 1041924,
-          "meshes": 46,
-          "triangles": 66442,
+          "bytes": 1102904,
+          "meshes": 60,
+          "triangles": 72216,
           "doors": 12
         }
       }
@@ -935,8 +935,8 @@
     }
   },
   "totalsBytes": {
-    "high": 26592500,
-    "balanced": 18358452,
-    "low": 15662956
+    "high": 26946620,
+    "balanced": 18836500,
+    "low": 16172456
   }
 }
