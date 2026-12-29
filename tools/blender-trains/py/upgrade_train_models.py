@@ -101,6 +101,27 @@ def _create_packed_image(name, w, h, pixels):
     return img
 
 
+def _ensure_clear_panel_glass():
+    """Ultra-clear low-opacity inspection glass so internal circuit breakers and gauges stay razor sharp."""
+    mat = bpy.data.materials.get("cabPanelGlass")
+    if mat is None:
+        mat = bpy.data.materials.new("cabPanelGlass")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Base Color"].default_value = (0.48, 0.62, 0.70, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.04
+    bsdf.inputs["Metallic"].default_value = 0.0
+    bsdf.inputs["Alpha"].default_value = 0.12
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    if hasattr(mat, "blend_method"):
+        mat.blend_method = "BLEND"
+    mat.use_backface_culling = False
+    return mat
+
+
 def ensure_pbr_mat(name, base_color, roughness=0.45, metallic=0.0, emission=None, emission_strength=0.0, image=None):
     mat = bpy.data.materials.get(name)
     if mat is None:
@@ -261,6 +282,7 @@ def ensure_upgrade_materials():
         "darkSteel": bpy.data.materials.get("darkSteel") or ensure_pbr_mat("darkSteel", (0.055, 0.068, 0.085, 1.0), 0.50, 0.55),
         "steel": bpy.data.materials.get("steel") or ensure_pbr_mat("steel", (0.52, 0.56, 0.60, 1.0), 0.22, 0.92),
         "glass": bpy.data.materials.get("glass") or ensure_pbr_mat("glass", (0.39, 0.68, 0.79, 1.0), 0.06, 0.0),
+        "cabPanelGlass": _ensure_clear_panel_glass(),
         "driverCabDisplay": bpy.data.materials["driverCabDisplay"],
         "dLowerWallGrey": ensure_pbr_mat("dLowerWallGrey", (0.20, 0.22, 0.245, 1.0), 0.52, 0.06),
         # Dedicated metro cockpit materials
@@ -268,6 +290,7 @@ def ensure_upgrade_materials():
         "cabConsoleSlate": ensure_pbr_mat("cabConsoleSlate", (0.11, 0.13, 0.16, 1.0), 0.42, 0.15),
         "cabSafetyYellow": ensure_pbr_mat("cabSafetyYellow", (0.94, 0.74, 0.04, 1.0), 0.32, 0.05),
         "cabEmergencyRed": ensure_pbr_mat("cabEmergencyRed", (0.82, 0.05, 0.04, 1.0), 0.28, 0.05, (0.9, 0.08, 0.05, 1.0), 0.15),
+        "cabBreakerRed": ensure_pbr_mat("cabBreakerRed", (0.74, 0.08, 0.07, 1.0), 0.30, 0.05),
         "cabButtonBlue": ensure_pbr_mat("cabButtonBlue", (0.08, 0.40, 0.88, 1.0), 0.26, 0.05, (0.12, 0.50, 1.0, 1.0), 0.35),
         "cabButtonGreen": ensure_pbr_mat("cabButtonGreen", (0.08, 0.65, 0.22, 1.0), 0.28, 0.05, (0.12, 0.80, 0.28, 1.0), 0.30),
         "cabButtonAmber": ensure_pbr_mat("cabButtonAmber", (0.96, 0.68, 0.05, 1.0), 0.26, 0.05, (1.0, 0.72, 0.08, 1.0), 0.35),
@@ -471,6 +494,535 @@ def passenger_end_fittings(stock, lamp, mats):
     create_mesh_object("metro-cab-partition-fittings",bm,hardware,col,lod_min="balanced")
 
 
+def _whiten_d_driver_bulkhead(lamp, mats):
+    """Keep Type D's passenger-facing bulkhead warm hardwood, while making the driver-facing cab wall white."""
+    end = -1 if lamp == "tail" else 1
+    lining = mats["cabinLining"]
+
+    def ensure_slot(mesh, mat):
+        for i, m in enumerate(mesh.materials):
+            if m == mat or (m is not None and m.name == mat.name):
+                return i
+        mesh.materials.append(mat)
+        return len(mesh.materials) - 1
+
+    part = bpy.data.objects.get("d-driver-cab-partition")
+    if part and part.type == "MESH":
+        mesh = part.data
+        mw = part.matrix_world
+        rot = mw.to_3x3()
+        l_idx = ensure_slot(mesh, lining)
+        for p in mesh.polygons:
+            n = (rot @ p.normal).normalized()
+            c = mw @ p.center
+            if end * n.x > 0.5 or end * c.x > D_CAB_WALL + 0.065:
+                p.material_index = l_idx
+
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or not obj.name.startswith("driver-cab-crew-door"):
+            continue
+        mw = obj.matrix_world
+        cx = sum((mw @ Vector(c)).x for c in obj.bound_box) / 8.0
+        if end * cx > D_CAB_WALL + 0.04:
+            mesh = obj.data
+            if mesh.materials:
+                for i in range(len(mesh.materials)):
+                    mesh.materials[i] = lining
+            else:
+                mesh.materials.append(lining)
+
+
+def cab_rear_bulkhead_panels(stock, lamp, mats):
+    """Build driver-facing rear bulkhead circuit-breaker cabinets (clear glazed) and equipment panel doors.
+
+    Reuses the driver console's high-detail gauge dials, rotary selector switches, collared
+    illuminated pushbuttons, and packed Chinese labels (`cabPrint`) alongside sculpted 3D
+    tilted-lever DIN-rail miniature circuit breakers across all 5 stocks (A, B, C, D, L).
+    """
+    for old_name in ("metro-cab-rear-panels", "metro-cab-rear-panel-details"):
+        old = bpy.data.objects.get(old_name)
+        if old is not None:
+            bpy.data.objects.remove(old, do_unlink=True)
+
+    if stock == "D":
+        _whiten_d_driver_bulkhead(lamp, mats)
+
+    from cab_art import LABELS
+
+    col = ensure_collection("DriverCab")
+    end = -1 if lamp == "tail" else 1
+    spec = STOCK_SPECS[stock]
+    seam = D_CAB_WALL if stock == "D" else spec["length"] / 2 + spec["cab_extension"] - spec.get("cab_length", 2)
+    wall = seam + 0.08
+
+    # Lateral clear span on each side of the center saloon door (door surround ends at |y|=0.415).
+    y_in = 0.455
+    y_out = {"A": 1.27, "B": 1.18, "C": 1.09, "D": 1.33, "L": 1.18}[stock]
+    z_bot, z_top = 0.74, 2.48
+
+    panel_mat_keys = (
+        "cabConsoleWhite",   # 0: powder-coated cabinet frame & flush panel doors
+        "trainDark",         # 1: crisp recessed shadow seams & dark breaker bodies
+        "darkSteel",         # 2: deep recessed electrical cabinet backplate
+        "cabConsoleSlate",   # 3: slate instrument / relay housing & louver recesses
+        "doorSatin",         # 4: hinges, locks, DIN rails, collars, louver slats
+        "cabinBrushedMetal", # 5: chrome cam-lock cylinders, terminals & escutcheons
+        "rubber",            # 6: glazing gaskets & gauge collars
+        "cabPanelGlass",     # 7: ultra-clear transparent inspection window glass
+        "cabinLining",       # 8: recessed instrument fascia plate & pointer tips
+        "cabGrabBlue",       # 9: blue circuit-breaker index bar & blue toggles
+        "cabSafetyYellow",   # 10: yellow toggles / accents
+        "cabBreakerRed",     # 11: static red breaker toggles & red switch caps
+        "cabGrabGreen",      # 12: green switch/breaker caps
+        "cabButtonGreen",    # 13: bright green illuminated switch caps
+        "cabButtonBlue",     # 14: bright blue illuminated switch caps
+        "cabPrint",          # 15: packed high-res gauges, Chinese labels & warning strips
+    )
+    panel_mats = [mats[k] for k in panel_mat_keys]
+    bm_main = bmesh.new()
+    bm_det = bmesh.new()
+    prints = {bm_main: [], bm_det: []}
+
+    # Wall-local coordinate helpers:
+    # u = viewer's left-to-right when facing the rear bulkhead from inside the cab (+end * Y)
+    # v = height (Z)
+    # d = outward from bulkhead face into cab (+end * X)
+    def pt(u, v, d):
+        return Vector((end * (wall + d), end * u, v))
+
+    def bx(bm, uc, vc, du, dv, d0, d1, mat_idx, bevel=0.0, rot_u=0.0, rot_v=0.0):
+        rot = (
+            Euler((rot_u, end * rot_v, 0.0), "XYZ")
+            if (rot_u or rot_v) else (0.0, 0.0, 0.0)
+        )
+        add_box_to_bm(
+            bm,
+            pt(uc, vc, 0.5 * (d0 + d1)),
+            (d1 - d0, du, dv),
+            mat_idx,
+            rot_euler=rot,
+            bevel=bevel,
+            bevel_segs=1 if bevel > 0 else None,
+        )
+
+    def add_glass_pane(bm, uc, vc, du, dv, d_plane, mat_idx):
+        x = end * (wall + d_plane)
+        y0, y1 = end * (uc - 0.5 * du), end * (uc + 0.5 * du)
+        z0, z1 = vc - 0.5 * dv, vc + 0.5 * dv
+        f = bm.faces.new([bm.verts.new(p) for p in ((x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1))])
+        f.material_index = mat_idx
+
+    def stamp(bm, u, v, d, w, h, rect, disc=False):
+        prints[bm].append((u, v, d, w, h, rect, 15, disc))
+
+    def cn_label(bm, u, v, d, text, w=0.036):
+        idx = LABELS.index(text)
+        stamp(bm, u, v, d, w, w * 0.3125, (idx % 8 * 128, idx // 8 * 40, 128, 40))
+
+    def cn_strip(bm, u, v, d, w, index):
+        stamp(bm, u, v, d, w, w / 8.0, (index % 2 * 512, 240 + index // 2 * 64, 512, 64))
+
+    def round_wall(bm, u, v, d_base, profile, mat_idx, steps=20):
+        turned_part(bm, pt(u, v, d_base), (end, 0.0, 0.0), profile, mat_idx, steps)
+
+    def frame_rect(bm, u0, u1, v0, v1, border, d0, d1, mat_idx, bevel=0.0):
+        lo_u, hi_u = min(u0, u1), max(u0, u1)
+        w, h = hi_u - lo_u, v1 - v0
+        uc, vc = 0.5 * (lo_u + hi_u), 0.5 * (v0 + v1)
+        bx(bm, uc, v1 - 0.5 * border, w, border, d0, d1, mat_idx, bevel=bevel)
+        bx(bm, uc, v0 + 0.5 * border, w, border, d0, d1, mat_idx, bevel=bevel)
+        ih = h - 2.0 * border
+        if ih > 0.004:
+            bx(bm, lo_u + 0.5 * border, vc, border, ih, d0, d1, mat_idx, bevel=bevel)
+            bx(bm, hi_u - 0.5 * border, vc, border, ih, d0, d1, mat_idx, bevel=bevel)
+
+    def add_hinges(bm, u_hinge, v_list, d_center=0.032):
+        for vh in v_list:
+            add_cylinder_to_bm(bm, pt(u_hinge, vh - 0.022, d_center), pt(u_hinge, vh + 0.022, d_center), 0.0045, 4, 10)
+
+    def add_flush_lock(bm, u_lock, v_lock, d_face=0.033, chrome=True):
+        """Sleek recessed metro cabinet quarter-turn cam lock (flush escutcheon + turned stud)."""
+        round_wall(bm, u_lock, v_lock, d_face - 0.0005, [(0.0, 0.011), (0.0022, 0.0105), (0.003, 0.0085)], 5 if chrome else 4, 16)
+        round_wall(bm, u_lock, v_lock, d_face + 0.0022, [(0.0, 0.0065), (0.0025, 0.006)], 1, 12)
+        bx(bm, u_lock, v_lock, 0.0026, 0.0075, d_face + 0.0035, d_face + 0.0052, 5)
+
+    def add_console_gauge(bm, u, v, d_base, r=0.044, white=False, with_label=True):
+        """Exact driver-console turned dial gauge with high-res UV-mapped cabPrint dial face."""
+        round_wall(bm, u, v, d_base, [(0.0, r), (0.009, r), (0.013, r * 0.94)], 6, 28)
+        round_wall(bm, u, v, d_base, [(0.013, r * 0.91), (0.0145, r * 0.86)], 4, 28)
+        stamp(bm, u, v, d_base + 0.015, r * 1.72, r * 1.72, (0 if white else 256, 368, 256, 256), disc=True)
+        if with_label:
+            cn_label(bm, u, v - r - 0.011, d_base + 0.0008, "电压表" if white else "压力表", w=0.046)
+
+    def add_console_switch(bm, u, v, d_base, name=None, cap_mat=13, angle=None, scale=0.72):
+        """Scaled-down driver-console rotary selector switch or collared illuminated pushbutton."""
+        s = scale
+        if angle is not None:
+            # Brushed escutcheon + printed 关/开/自动 dial + turned collar + angled wing knob + white tip
+            bx(bm, u, v, 0.042 * s, 0.036 * s, d_base, d_base + 0.004 * s, 5, bevel=0.0008)
+            stamp(bm, u, v, d_base + 0.0044 * s, 0.040 * s, 0.034 * s, (768, 864, 256, 160))
+            round_wall(bm, u, v, d_base + 0.004 * s, [(0.0, 0.0125 * s), (0.008 * s, 0.0115 * s)], 6, 16)
+            bx(bm, u, v, 0.0095 * s, 0.031 * s, d_base + 0.011 * s, d_base + 0.025 * s, 1, bevel=0.0012, rot_u=end * angle)
+            # Pointer tip along rotated vertical axis
+            tip_u = u - math.sin(angle) * (0.010 * s)
+            tip_v = v + math.cos(angle) * (0.010 * s)
+            bx(bm, tip_u, tip_v, 0.0038 * s, 0.005 * s, d_base + 0.0248 * s, d_base + 0.0262 * s, 8, rot_u=end * angle)
+        else:
+            # Turned satin collar + colored illuminated plunger cap
+            round_wall(bm, u, v, d_base, [(0.0, 0.0165 * s), (0.0035 * s, 0.0165 * s), (0.0055 * s, 0.0145 * s)], 4, 18)
+            round_wall(bm, u, v, d_base, [(0.0055 * s, 0.0125 * s), (0.009 * s, 0.0112 * s)], cap_mat, 18)
+            if cap_mat in (13, 14):
+                round_wall(bm, u, v, d_base, [(0.009 * s, 0.008 * s), (0.0098 * s, 0.007 * s)], 8, 14)
+        if name:
+            cn_label(bm, u, v - 0.026 * s, d_base + 0.0008, name, w=0.044 * s)
+
+    def add_sculpted_mcb_row(u0, u1, v_rail, d_back, count, pattern, label_names=None):
+        """Sculpted 3D DIN-rail miniature circuit breakers with stepped housings, terminals & tilted toggle levers."""
+        lo_u, hi_u = min(u0, u1), max(u0, u1)
+        span = hi_u - lo_u - 0.036
+        if span <= 0.06 or count < 2:
+            return
+        uc = 0.5 * (lo_u + hi_u)
+        # Brushed-metal DIN rail + dark mounting shadow bar
+        bx(bm_det, uc, v_rail, span + 0.024, 0.026, d_back, d_back + 0.0035, 4)
+        pitch = span / count
+        bw = min(0.030, pitch * 0.84)
+        bh = 0.072
+        for i in range(count):
+            bu = lo_u + 0.018 + (i + 0.5) * pitch
+            tmat, is_on = pattern[i % len(pattern)]
+            # Lower molded casing + stepped front escutcheon shoulder
+            bx(bm_det, bu, v_rail, bw, bh, d_back + 0.002, d_back + 0.0115, 1 if i % 2 == 0 else 3, bevel=0.0008)
+            bx(bm_det, bu, v_rail, bw * 0.94, bh * 0.54, d_back + 0.011, d_back + 0.016, 3 if i % 2 == 0 else 1, bevel=0.0008)
+            # Upper & lower brass/chrome terminal screw recesses
+            for tv in (v_rail + bh * 0.38, v_rail - bh * 0.38):
+                bx(bm_det, bu, tv, bw * 0.48, 0.008, d_back + 0.0105, d_back + 0.0125, 5)
+            # Status trip-flag window (green=ON, red=OFF/tripped)
+            bx(bm_det, bu, v_rail + 0.013, bw * 0.44, 0.006, d_back + 0.0155, d_back + 0.017, 13 if is_on else 11)
+            # Real 3D angled MCB toggle lever arm + flared finger lip (tilted up=+28 deg ON, down=-28 deg OFF)
+            tilt = math.radians(-26.0 if is_on else 26.0)
+            lv_v = v_rail - 0.003 + (0.004 if is_on else -0.004)
+            bx(bm_det, bu, lv_v, bw * 0.58, 0.007, d_back + 0.014, d_back + 0.0235, tmat, bevel=0.0008, rot_v=tilt)
+            bx(bm_det, bu, lv_v + (0.0035 if is_on else -0.0035), bw * 0.64, 0.0085, d_back + 0.0215, d_back + 0.0245, tmat, bevel=0.0008)
+        if label_names:
+            # Crisp printed Chinese circuit legend strip directly under the DIN rail
+            n_lbl = min(len(label_names), max(3, int(span / 0.088)))
+            for k in range(n_lbl):
+                lu = lo_u + 0.018 + (k + 0.5) * (span / n_lbl)
+                cn_label(bm_det, lu, v_rail - bh * 0.5 - 0.011, d_back + 0.003, label_names[k % len(label_names)], w=0.056)
+
+    def add_glazed_door(u0, u1, v0, v1, side_sign):
+        """Recessed cabinet cavity + hinged steel bezel + rubber gasket + ultra-clear glass + cam lock."""
+        lo_u, hi_u = min(u0, u1), max(u0, u1)
+        w, h = hi_u - lo_u, v1 - v0
+        uc, vc = 0.5 * (lo_u + hi_u), 0.5 * (v0 + v1)
+        # Deep recessed slate-dark equipment backplate
+        bx(bm_main, uc, vc, w - 0.004, h - 0.004, 0.003, 0.008, 2)
+        # Recessed perimeter dark shadow reveal
+        frame_rect(bm_main, lo_u, hi_u, v0, v1, 0.0045, 0.022, 0.031, 1)
+        # Hinged off-white steel window door frame
+        du0, du1 = lo_u + 0.004, hi_u - 0.004
+        dv0, dv1 = v0 + 0.004, v1 - 0.004
+        frame_w = 0.022
+        frame_rect(bm_main, du0, du1, dv0, dv1, frame_w, 0.027, 0.0355, 0, bevel=0.0014)
+        # Thin black rubber glazing gasket
+        gu0, gu1 = du0 + frame_w - 0.001, du1 - frame_w + 0.001
+        gv0, gv1 = dv0 + frame_w - 0.001, dv1 - frame_w + 0.001
+        gasket = 0.007
+        frame_rect(bm_main, gu0, gu1, gv0, gv1, gasket, 0.0285, 0.0345, 6)
+        # Ultra-clear single-layer glass cover
+        gw = max(0.02, (gu1 - gu0) - 2.0 * gasket + 0.004)
+        gh = max(0.02, (gv1 - gv0) - 2.0 * gasket + 0.004)
+        add_glass_pane(bm_main, uc, vc, gw, gh, 0.032, 7)
+        u_outer = hi_u - 0.009 if side_sign > 0 else lo_u + 0.009
+        u_inner = lo_u + 0.015 if side_sign > 0 else hi_u - 0.015
+        add_hinges(bm_main, u_outer, (v0 + 0.075, v1 - 0.075), d_center=0.033)
+        add_flush_lock(bm_main, u_inner, vc, d_face=0.0355, chrome=True)
+        return (gu0 + gasket, gu1 - gasket, gv0 + gasket, gv1 - gasket)
+
+    def add_access_panel_door(u0, u1, v0, v1, side_sign, title=None, with_vent=False, with_pull=False, strip_idx=None):
+        """Sleek flush powder-coated steel equipment door (Type A cabinet style) with flush locks & labels."""
+        lo_u, hi_u = min(u0, u1), max(u0, u1)
+        w, h = hi_u - lo_u, v1 - v0
+        uc, vc = 0.5 * (lo_u + hi_u), 0.5 * (v0 + v1)
+        bx(bm_main, uc, vc, w - 0.002, h - 0.002, 0.005, 0.025, 1)
+        gap = 0.0045
+        dw, dh = w - 2.0 * gap, h - 2.0 * gap
+        bx(bm_main, uc, vc, dw, dh, 0.024, 0.0335, 0, bevel=0.002)
+        u_outer = hi_u - 0.010 if side_sign > 0 else lo_u + 0.010
+        u_inner = lo_u + 0.030 if side_sign > 0 else hi_u - 0.030
+        add_hinges(bm_main, u_outer, (v0 + 0.10, v1 - 0.10), d_center=0.033)
+        if h > 0.56:
+            add_flush_lock(bm_main, u_inner, v1 - 0.11, d_face=0.0335, chrome=False)
+            add_flush_lock(bm_main, u_inner, v0 + 0.14, d_face=0.0335, chrome=False)
+        else:
+            add_flush_lock(bm_main, u_inner, vc, d_face=0.0335, chrome=False)
+        if title:
+            cn_label(bm_det, uc, v1 - 0.068, 0.0342, title, w=0.105)
+        if strip_idx is not None:
+            cn_strip(bm_det, uc, v1 - 0.125, 0.0342, min(dw - 0.12, 0.24), strip_idx)
+        if with_pull:
+            # Type-A equipment-cabinet style recessed rubber pull pocket + satin bar
+            pull_u = u_inner + (0.045 if side_sign > 0 else -0.045)
+            bx(bm_main, pull_u, vc, 0.036, 0.098, 0.031, 0.035, 6, bevel=0.002)
+            bx(bm_main, pull_u, vc, 0.012, 0.072, 0.0335, 0.039, 4, bevel=0.002)
+        if with_vent:
+            # Clean recessed fine louver slots (matching Type A equipment cabinet aesthetic)
+            vw = min(dw - 0.14, 0.36)
+            for j in range(9):
+                bx(bm_det, uc, v0 + 0.085 + j * 0.013, vw, 0.0055, 0.033, 0.036, 1)
+
+    # ------------------------------------------------------------------
+    # LEFT FLANK (u < 0): Primary Glazed Circuit Breaker & Gauge Cabinet
+    # ------------------------------------------------------------------
+    lu0, lu1 = -y_out, -y_in
+    lw, luc = lu1 - lu0, 0.5 * (lu0 + lu1)
+    bx(bm_main, luc, 0.5 * (z_bot + z_top), lw + 0.006, (z_top - z_bot) + 0.006, 0.001, 0.006, 1)
+    frame_rect(bm_main, lu0, lu1, z_bot, z_top, 0.020, 0.005, 0.032, 0, bevel=0.0018)
+    bx(bm_main, luc, 1.98, lw - 0.040, 0.020, 0.005, 0.032, 0, bevel=0.0014)
+    bx(bm_main, luc, 1.49, lw - 0.040, 0.020, 0.005, 0.032, 0, bevel=0.0014)
+
+    # Top bay (z = 1.990..2.460): Glazed Sculpted MCB Circuit Breaker Cabinet
+    iu0, iu1, iv0, iv1 = add_glazed_door(lu0 + 0.020, lu1 - 0.020, 1.990, z_top - 0.020, side_sign=-1)
+    n_mcb = max(8, min(12, int(round((iu1 - iu0) / 0.052))))
+    add_sculpted_mcb_row(
+        iu0, iu1, iv1 - 0.072, 0.008, n_mcb,
+        ((0, True), (0, True), (11, True), (0, True), (9, True), (9, True), (0, False), (10, True), (0, True), (12, True)),
+        ("主断合", "高速合", "受电弓升", "空调开", "客室照明", "门模式"),
+    )
+    add_sculpted_mcb_row(
+        iu0, iu1, iv0 + 0.145, 0.008, n_mcb,
+        ((9, True), (0, True), (0, True), (12, True), (0, True), (0, False), (11, True), (11, True), (0, True), (9, True)),
+        ("停放制动", "制动缓解", "强迫缓解", "窗加热", "电加热", "蜂鸣器"),
+    )
+    # Blue index header bar + yellow safety strip at bottom of upper glazed cabinet (matching Image 2)
+    sw = max(0.12, (iu1 - iu0) - 0.024)
+    bx(bm_det, 0.5 * (iu0 + iu1), iv0 + 0.028, sw, 0.028, 0.0085, 0.0115, 9)
+    cn_strip(bm_det, 0.5 * (iu0 + iu1), iv0 + 0.028, 0.0122, min(sw * 0.48, 0.22), 3)
+
+    # Middle bay (z = 1.500..1.970): Split Glazed Switch/Relay Cabinet (outer) + Console Gauges & Switches (inner)
+    m_in = lu1 - 0.020
+    m_out = lu0 + 0.020
+    m_split = m_in - 0.46 * (m_in - m_out)
+    bx(bm_main, m_split, 1.735, 0.016, 1.970 - 1.500, 0.005, 0.032, 0, bevel=0.001)
+    # Inner sub-bay: light instrument panel with 2 real driver-console gauges + scaled console rotary/pushbutton column
+    sub_u0, sub_u1 = m_split + 0.008, m_in
+    sub_w = sub_u1 - sub_u0
+    sub_uc = 0.5 * (sub_u0 + sub_u1)
+    bx(bm_main, sub_uc, 1.735, sub_w, 1.970 - 1.500, 0.006, 0.014, 8)
+    g_u = sub_u1 - min(0.072, sub_w * 0.32)
+    g_r = min(0.044, sub_w * 0.19)
+    add_console_gauge(bm_det, g_u, 1.855, 0.014, r=g_r, white=True, with_label=True)
+    add_console_gauge(bm_det, g_u, 1.650, 0.014, r=g_r, white=False, with_label=True)
+    # Scaled-down driver-console rotary switches & illuminated pushbuttons beside the gauges
+    sw_u = sub_u0 + min(0.062, sub_w * 0.27)
+    add_console_switch(bm_det, sw_u, 1.895, 0.014, "门模式", angle=0.65, scale=0.68)
+    add_console_switch(bm_det, sw_u, 1.805, 0.014, "客室照明", angle=0.0, scale=0.68)
+    add_console_switch(bm_det, sw_u, 1.715, 0.014, "灯测试", cap_mat=13, scale=0.72)
+    add_console_switch(bm_det, sw_u, 1.625, 0.014, "复位", cap_mat=11, scale=0.72)
+    add_console_switch(bm_det, sw_u, 1.545, 0.014, "备用", cap_mat=14, scale=0.72)
+
+    # Outer sub-bay: square glazed relay & auxiliary switch inspection window
+    gu_0, gu_1, gv_0, gv_1 = add_glazed_door(m_out, m_split - 0.008, 1.500, 1.970, side_sign=-1)
+    gc_u = 0.5 * (gu_0 + gu_1)
+    gw_in = max(0.08, gu_1 - gu_0)
+    # Borrowed scaled console rotary switches + pushbuttons + relay rail inside glazed box
+    bx(bm_det, gc_u, 1.735, gw_in - 0.012, (gv_1 - gv_0) - 0.016, 0.008, 0.012, 3)
+    n_mid_sw = 3 if gw_in >= 0.22 else 2
+    mid_labels = ("高速合", "高速分", "受电弓降")
+    mid_angles = (0.55, -0.55, 0.0)
+    for k in range(n_mid_sw):
+        su = gu_0 + (k + 0.5) * (gw_in / n_mid_sw)
+        add_console_switch(bm_det, su, 1.845, 0.012, mid_labels[k], angle=mid_angles[k], scale=0.62)
+        add_console_switch(bm_det, su, 1.735, 0.012, ("空调开", "空调关", "强迫缓解")[k], cap_mat=(13, 11, 14)[k], scale=0.64)
+    # Compact lower DIN terminal block + printed label
+    bx(bm_det, gc_u, 1.620, gw_in - 0.028, 0.044, 0.012, 0.020, 1, bevel=0.001)
+    bx(bm_det, gc_u, 1.620, gw_in - 0.036, 0.012, 0.0195, 0.0215, 4)
+    cn_label(bm_det, gc_u, 1.568, 0.0126, "辅助设备", w=0.072)
+
+    # Lower bay (z = 0.760..1.480): Flush Equipment Access Panel Door
+    add_access_panel_door(
+        lu0 + 0.020, lu1 - 0.020, z_bot + 0.020, 1.480,
+        side_sign=-1, title="电气柜", with_vent=True, with_pull=True, strip_idx=3,
+    )
+
+    # ------------------------------------------------------------------
+    # RIGHT FLANK (u > 0): Glazed Auxiliary Switch/Breaker Bay + Twin Panel Doors
+    # ------------------------------------------------------------------
+    ru0, ru1 = y_in, y_out
+    rw, ruc = ru1 - ru0, 0.5 * (ru0 + ru1)
+    bx(bm_main, ruc, 0.5 * (z_bot + z_top), rw + 0.006, (z_top - z_bot) + 0.006, 0.001, 0.006, 1)
+    frame_rect(bm_main, ru0, ru1, z_bot, z_top, 0.020, 0.005, 0.032, 0, bevel=0.0018)
+    bx(bm_main, ruc, 1.92, rw - 0.040, 0.020, 0.005, 0.032, 0, bevel=0.0014)
+    bx(bm_main, ruc, 1.36, rw - 0.040, 0.020, 0.005, 0.032, 0, bevel=0.0014)
+
+    # Upper bay (z = 1.930..2.460): Glazed Auxiliary Breaker & Switch Panel
+    au0, au1, av0, av1 = add_glazed_door(ru0 + 0.020, ru1 - 0.020, 1.930, z_top - 0.020, side_sign=1)
+    n_aux = max(7, min(11, int(round((au1 - au0) / 0.056))))
+    add_sculpted_mcb_row(
+        au0, au1, av1 - 0.075, 0.008, n_aux,
+        ((0, True), (9, True), (0, True), (0, True), (11, True), (0, False), (12, True), (0, True), (9, True)),
+        ("广播", "对讲", "调度", "监听", "司机室通风"),
+    )
+    # Row of 4 scaled driver-console switches (rotary + illuminated pushbuttons) below the DIN rail
+    aux_span = max(0.14, (au1 - au0) - 0.03)
+    n_aux_sw = 5 if aux_span >= 0.48 else 4
+    aux_sw_defs = (
+        ("司机室通风", 0.65, None),
+        ("雨刮器", -0.60, None),
+        ("钥匙", 0.0, None),
+        ("广播", None, 13),
+        ("对讲", None, 14),
+    )
+    for k in range(n_aux_sw):
+        su = au0 + 0.015 + (k + 0.5) * (aux_span / n_aux_sw)
+        sname, sang, scap = aux_sw_defs[k]
+        add_console_switch(bm_det, su, av0 + 0.138, 0.0085, sname, cap_mat=scap or 13, angle=sang, scale=0.68)
+    # Yellow Chinese safety strip at the bottom inside the glazed door
+    cn_strip(bm_det, 0.5 * (au0 + au1), av0 + 0.036, 0.0095, min(aux_span * 0.66, 0.28), 2)
+
+    # Middle bay (z = 1.370..1.910): Upper Flush Service Access Door
+    add_access_panel_door(
+        ru0 + 0.020, ru1 - 0.020, 1.370, 1.910,
+        side_sign=1, title="检修盖板", with_pull=True,
+    )
+
+    # Lower bay (z = 0.760..1.350): Lower Equipment Locker Door
+    add_access_panel_door(
+        ru0 + 0.020, ru1 - 0.020, z_bot + 0.020, 1.350,
+        side_sign=1, title="应急用品", with_vent=True, with_pull=True,
+    )
+
+    # Finalize UV-mapped printed faces (dials, labels, warning strips) on both BMs
+    # Note: recalc_face_normals BEFORE adding planar UV faces so they keep exact outward normal +end * X
+    bmesh.ops.recalc_face_normals(bm_det, faces=bm_det.faces)
+    for bm in (bm_main, bm_det):
+        if not prints[bm]:
+            continue
+        uv_layer = bm.loops.layers.uv.new("UVMap")
+        iw, ih = panel_mats[15].node_tree.nodes.get("Image Texture").image.size
+        for u, v, d, w, h, (px0, py0, pw, ph), mi, disc in prints[bm]:
+            corners = (
+                [(math.cos(i * math.tau / 32), math.sin(i * math.tau / 32)) for i in range(32)]
+                if disc else [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+            )
+            verts = [bm.verts.new(pt(u + a * w * 0.5, v + b * h * 0.5, d)) for a, b in corners]
+            face = bm.faces.new(verts)
+            face.material_index = mi
+            for loop, (a, b) in zip(face.loops, corners):
+                loop[uv_layer].uv = (
+                    (px0 + pw * 0.5 + a * (pw * 0.5 - 2)) / iw,
+                    1.0 - (py0 + ph * 0.5 - b * (ph * 0.5 - 2)) / ih,
+                )
+
+    obj_main = create_mesh_object("metro-cab-rear-panels", bm_main, panel_mats, col, recalc_normals=False)
+    obj_det = create_mesh_object("metro-cab-rear-panel-details", bm_det, panel_mats, col, lod_min="balanced", recalc_normals=False)
+    return {
+        "rear_panels_tris": triangle_count([obj_main]),
+        "rear_details_tris": triangle_count([obj_det]),
+    }
+
+
+def fix_interior_livery_materials(stock, mats):
+    """Ensure exterior trainBody material (which receives city livery stripes/bands) never
+    appears on interior cabin walls, cab linings, or interior display housings.
+
+    Reassigns strictly interior surfaces from trainBody -> cabinLining while leaving all
+    exterior skin faces 100% untouched:
+      1. driver-cab-lining (all cab cars): entire mesh is an inward-facing interior shell.
+      2. *-car-window-panel* / Mesh_10 / Mesh_33 / Mesh_38: inward saloon faces only.
+      3. cabin-tv-housing*, cabin-route-display-housing*, metro-gangway-display-housing*:
+         interior passenger display enclosures.
+      4. metro-crew-door-recessed-surround: strictly inward-facing cab pocket trim only.
+    """
+    half_w = STOCK_SPECS[stock]["width"] * 0.5
+    lining_mat = mats["cabinLining"]
+
+    def ensure_mat_slot(mesh, mat):
+        for i, m in enumerate(mesh.materials):
+            if m == mat or (m is not None and m.name == mat.name):
+                return i
+        mesh.materials.append(mat)
+        return len(mesh.materials) - 1
+
+    def replace_all_trainbody(obj):
+        mesh = obj.data
+        changed = 0
+        for i, m in enumerate(mesh.materials):
+            if m is not None and m.name == "trainBody":
+                mesh.materials[i] = lining_mat
+                changed += 1
+        return changed
+
+    stats = {"whole_objs": 0, "reassigned_faces": 0}
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or not obj.data.materials:
+            continue
+        base = obj.name.split(".")[0]
+        has_tb = any(m is not None and m.name == "trainBody" for m in obj.data.materials)
+        if not has_tb:
+            continue
+
+        # 1 & 3: Whole interior objects that must never carry exterior livery paint
+        if base in (
+            "driver-cab-lining",
+            "cabin-tv-housing",
+            "cabin-route-display-housing",
+            "metro-gangway-display-housing",
+        ):
+            if replace_all_trainbody(obj):
+                stats["whole_objs"] += 1
+            continue
+
+        # 2: Car window panels (6 cm wall between exterior skin and interior saloon)
+        if base.endswith("-car-window-panel") or base in ("Mesh_10", "Mesh_33", "Mesh_38"):
+            mesh = obj.data
+            mw = obj.matrix_world
+            rot = mw.to_3x3()
+            tb_idxs = {i for i, m in enumerate(mesh.materials) if m is not None and m.name == "trainBody"}
+            inward_polys = []
+            for p in mesh.polygons:
+                if p.material_index not in tb_idxs:
+                    continue
+                c = mw @ p.center
+                n = (rot @ p.normal).normalized()
+                ay = abs(c.y)
+                s_dot = (1.0 if c.y >= 0.0 else -1.0) * n.y
+                # Interior wall face (|y| ~ half_w - 0.06, facing inward) or strictly inner edge
+                if ay < half_w - 0.032 and (s_dot < -0.25 or ay < half_w - 0.045):
+                    inward_polys.append(p)
+            if inward_polys:
+                l_idx = ensure_mat_slot(mesh, lining_mat)
+                for p in inward_polys:
+                    p.material_index = l_idx
+                stats["reassigned_faces"] += len(inward_polys)
+            continue
+
+        # 4: Recessed crew door surround — inward interior pocket faces inside the cab
+        if base == "metro-crew-door-recessed-surround":
+            mesh = obj.data
+            mw = obj.matrix_world
+            rot = mw.to_3x3()
+            tb_idxs = {i for i, m in enumerate(mesh.materials) if m is not None and m.name == "trainBody"}
+            inward_polys = []
+            for p in mesh.polygons:
+                if p.material_index not in tb_idxs:
+                    continue
+                c = mw @ p.center
+                n = (rot @ p.normal).normalized()
+                ay = abs(c.y)
+                s_dot = (1.0 if c.y >= 0.0 else -1.0) * n.y
+                if (s_dot < -0.45 and ay < half_w - 0.020) or (ay < half_w - 0.045 and s_dot < 0.20):
+                    inward_polys.append(p)
+            if inward_polys:
+                l_idx = ensure_mat_slot(mesh, lining_mat)
+                for p in inward_polys:
+                    p.material_index = l_idx
+                stats["reassigned_faces"] += len(inward_polys)
+
+    return stats
+
+
 def end_bench_windows(stock, lamp, mats):
     """Glaze the blank short bays beside the A/B cab, like the C/L end seats."""
     spec = STOCK_SPECS[stock]
@@ -672,18 +1224,25 @@ def door_bays(doors, stock_cls):
             yield cx, width, single, side, leaves
 
 
+def ribbon_bounds(t, top, bottom, length, radius):
+    hi = top-(top-.572)*(t/length)**1.83
+    lo = bottom-(bottom-.572)*min(1,t/radius)**1.57
+    return lo, hi
+
+
 def express_stripes(bm, side, sign, start, stop, surface, blue, gold):
     """Two diverging ribbons, shared by the moving leaf and the fixed nose."""
     for i, (top, bottom, length, radius) in enumerate((
-            (1.16,1.05,2.44,1.92), (1.045,1.01,1.38,1.16))):
+            (1.16,1.05,2.44,2.34), (1.045,1.01,1.19,1.00))):
         end = min(stop, 4.35+length)
+        if start >= end:
+            continue
         n = max(1,math.ceil((end-start)/.028))
         prev = None
         for k in range(n+1):
             x = start+(end-start)*k/n
             t = max(0,x-4.35)
-            hi = top-(top-.555)*(t/length)**1.83
-            lo = bottom-(bottom-.555)*min(1,t/radius)**1.57
+            lo, hi = ribbon_bounds(t,top,bottom,length,radius)
             # A continuous boundary tapers the pinstripe into the second sweep.
             gilt = i and start < 5.15
             frac = max(.002, 1-t/.775) if gilt else 0
@@ -697,18 +1256,18 @@ def express_stripes(bm, side, sign, start, stop, surface, blue, gold):
 
 # The carriage pivots follow the same L path as the animation. Both guides
 # are built in positive transverse coordinates and mirrored at the last step.
-def guide_axis(profile, drum, upper):
+def guide_axis(profile, upper):
     if upper:
-        return profile(2.62) - (.034 if drum else .028)
-    return profile(.635) - (.044 if drum else .030)
+        return profile(2.62) - .028
+    return profile(.635) - .030
 
 
-def door_followers(bm, point, profile, drum, x):
-    # Coordinates local to the moving door, including the D car's deeper skin.
+def door_followers(bm, point, profile, x):
+    # Coordinates local to the moving door.
     for upper in (False, True):
-        axis = guide_axis(profile, drum, upper)
+        axis = guide_axis(profile, upper)
         def pos(dx, dy, z):
-            return point(x+dx, z, profile(z)-axis-dy-(.006 if drum else 0))
+            return point(x+dx, z, profile(z)-axis-dy)
 
         z = 2.567 if upper else .655
         # Cast clevis with a rolled edge, two hex heads and a vertical journal.
@@ -721,11 +1280,112 @@ def door_followers(bm, point, profile, drum, x):
                     [(.012,.011),(.017,.011),(.019,.006),(.054 if upper else .029,.006)],4,12)
 
 
-def operator_tracks(bm, cx, dw, profile, drum, side, leaves):
+# The plug stroke draws the shoe towards the mouth of the channel. After
+# plugging out, the tip still reaches 30 mm inside the channel.
+# (channel floor, ceiling, door attachment height)
+SLIDE_WAYS = ((.622, .634, .651), (2.594, 2.611, 2.577))
+SHOE_OFFSET = .065
+SHOE_WIDTH = .074
+SHOE_CAPTURE = .030
+
+
+def way_extent(leaves):
+    # Travel plus the distance to the far edge of the shoe and the end stop.
+    return leaves[0]["metro_travel"] + SHOE_OFFSET + SHOE_WIDTH/2 + .008
+
+
+def concealed_hangers(bm, org, cx, side, profile, stroke, lining):
+    for floor, roof, anchor in SLIDE_WAYS:
+        wall = profile((floor + roof)/2)
+        upper = anchor < floor
+        def block(d0, d1, z0, z1, mat):
+            center = Vector((cx, side*(wall-(d0+d1)/2), (z0+z1)/2)) - org
+            add_box_to_bm(bm, center, (SHOE_WIDTH, d1-d0, z1-z0), mat)
+        # Bent clevis buried in the door's end cap. The long arm slides
+        # transversely in the receiver before running along the car.
+        block(.011, .018, min(anchor,floor+.002), max(anchor,roof-.002), 6)
+        reach = stroke + SHOE_CAPTURE
+        block(.015, reach-.008, floor+.002, roof-.002, 6)
+        block(reach-.012, reach, floor+.0003, roof-.0003, 4)
+        # Wrap the concealed stem onto the inboard face with a small
+        # two-bolt mounting plate that follows the curve of the leaf.
+        z = anchor + (-.006 if upper else .006)
+        def mount(x, h, inset):
+            return Vector((cx+x, side*(profile(h)-inset), h)) - org
+        rings = [[bm.verts.new(mount(x,h,d)) for x,d in (
+            (-.045,.017),(.045,.017),(.045,lining+.003),(-.045,lining+.003))]
+            for h in (z-.014,z+.014)]
+        add_bridged_rings(bm, *rings, 6)
+        for ring in rings:
+            bm.faces.new(ring).material_index = 6
+        for x in (-.031,.031):
+            add_cylinder_to_bm(bm,mount(x,z,lining+.001),mount(x,z,lining+.005),.006,5,8)
+
+
+def recessed_ways(bm, cx, width, profile, side, leaves):
+    # A shallow extension behind each jamb receives the open door. Only
+    # the centre of the channel needs the full depth of the plug stroke.
+    stroke = leaves[0]["metro_plug_travel"]
+    length = 2*way_extent(leaves)
+    for floor, roof, anchor in SLIDE_WAYS:
+        wall = profile((floor+roof)/2)
+        depth = stroke + SHOE_CAPTURE + .004
+        def strip(x, w, d0, d1, z0, z1, mat):
+            add_box_to_bm(bm, (x,side*(wall-(d0+d1)/2),(z0+z1)/2),
+                          (w,d1-d0,z1-z0),mat)
+        # Continuous inner web, bearing surfaces and stops. No sill rail
+        # or rain lip projects through the painted bodyside.
+        strip(cx,width,depth,depth+.012,floor-.002,roof+.003,1)
+        # Continue the two bearing faces behind the jamb, across the
+        # notched end of the shell. Cap the slot against daylight.
+        for sign in (-1,1):
+            w = (length-width)/2
+            end = cx+sign*(width+w)/2
+            strip(end,w,.037,.045,floor,roof,2)
+            strip(end,w,.008,.037,floor-.002,floor,1)
+            strip(end,w,.008,.037,roof,roof+.002,1)
+            strip(cx+sign*(length/2-.002),.004,.006,.038,floor,roof,1)
+        if anchor < floor:
+            strip(cx,width,.020,depth,2.5915,floor,1)
+            strip(cx,width,wall-profile(2.63)+.001,depth,roof,2.630,0)
+            strip(cx,width,.058,depth,2.586,2.5915,2)
+        else:
+            strip(cx,width,.005,depth,.620,floor,1)
+            strip(cx,width,.020,depth,roof,.6365,1)
+            strip(cx,width,.059,depth,.6365,.642,2)
+
+
+def cut_way_ends(stock, bays, profile):
+    # Notch just the outer shell at each travel stop, leaving the cabin
+    # lining and the service posts intact. Each cut spans both banks.
+    scene = bpy.context.scene
+    if scene.get("metro_passenger_stops_v1"):
+        return
+    names = ("d-car-lower-skin", "d-car-window-surround") if stock == "D" else ("car-side-skin", "l-car-window-panel")
+    for obj in list(scene.objects):
+        if obj.type != "MESH" or obj.name.split(".")[0] not in names:
+            continue
+        corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+        for floor, roof, _ in SLIDE_WAYS:
+            if max(p.z for p in corners) < floor or min(p.z for p in corners) > roof:
+                continue
+            for cx, width, single, side, leaves in bays:
+                if single or side < 0:
+                    continue
+                extent = way_extent(leaves)
+                if max(p.x for p in corners) < cx-extent or min(p.x for p in corners) > cx+extent:
+                    continue
+                cut_rectangular_side_opening(obj, cx-extent, cx+extent, floor, roof, profile((floor+roof)/2)-.046)
+    scene["metro_passenger_stops_v1"] = True
+
+
+def operator_tracks(bm, cx, dw, profile, stock, side, leaves):
     """Real slots between separate rail faces. The plug pockets open into
     one longitudinal way, with short extensions beyond the jambs at full slide."""
+    if stock in ("D", "L"):
+        return
     for upper in (False, True):
-        axis = guide_axis(profile, drum, upper)
+        axis = guide_axis(profile, upper)
         stroke = leaves[0]["metro_plug_travel"]
         run = axis + stroke
         stops = []
@@ -939,15 +1599,21 @@ def door_portal(bm, cx, dw, profile, stock, side):
             loft_back_panel(.004, .062, .010,
                             (1.003, 1.15, 1.35, 1.60, 1.85, 2.10, 2.35, 2.52, 2.636),
                             4, sign, edge, keep_upper=True)
-        panel(.005,.208,-.002,.059,.704,1.008,4,.009)
-        loft_back_panel(.005, .208, .016,
-                        (.706, .735, .749, .752, .79, .84, .90, .96, 1.006),
-                        4, sign, edge, keep_upper=(stock == "D"))
-        panel(.004,.205,.002,.031,.618,.708,1,.005)
-        loft_back_panel(.004, .205, .010,
-                        (.619, .640, .665, .690, .707),
-                        1, sign, edge, keep_upper=False)
-        panel(.012,.201,-.005,.029,.711,.743,3)
+        if stock in ("D","L"):
+            # Wider outer cheek and an uninterrupted white return in place of the grille.
+            panel(.199,.247,-.062,depth,1.001,2.626,4,.007)
+            loft_back_panel(.109,.247,.016,(.619,.690,.750,.810,.910,1.006),4,sign,edge)
+            loft_back_panel(.005,.112,.016,(.785,.810,.910,1.006),4,sign,edge)
+        else:
+            panel(.005,.208,-.002,.059,.704,1.008,4,.009)
+            loft_back_panel(.005, .208, .016,
+                            (.706, .735, .749, .752, .79, .84, .90, .96, 1.006),
+                            4, sign, edge, keep_upper=(stock == "D"))
+            panel(.004,.205,.002,.031,.618,.708,1,.005)
+            loft_back_panel(.004, .205, .010,
+                            (.619, .640, .665, .690, .707),
+                            1, sign, edge, keep_upper=False)
+            panel(.012,.201,-.005,.029,.711,.743,3)
         # Recess the grab into the panel between two moulded cheeks.
         panel(.003,.078,-.063,.012,1.004,2.626,4,.010)
         panel(.195,.213,-.062,.013,1.004,2.626,4,.006)
@@ -956,6 +1622,9 @@ def door_portal(bm, cx, dw, profile, stock, side):
         turned_part(bm,at(.137,-.035,1.078),(0,0,1),
                     [(0,.024),(.024,.024),(.030,.017),(.758,.017),
                      (.764,.024),(.782,.024)],3,36)
+        if stock in ("D","L"):
+            lower_guide_housing(bm,edge,sign,side,face,profile,stock)
+            continue
         # Bearing access cover on the door-facing reveal.
         panel(-.002,.015,-.003,.028,.766,.936,3,.003)
         for z in (.788,.914):
@@ -968,11 +1637,13 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
     half = width / (2 if single else 4)
     cx = bay_x if single else bay_x + sign * half
     drum = stock == "D"
+    flush = stock in ("D", "L")
     waist = STOCK_SPECS[stock]["width"] / 2
     # Imported animation tracks may have been evaluated one frame into the plug.
     obj.location = (bay_x, 0, 0) if drum else (cx, side * (waist - .025), 1.6)
-    # DTrainShell and the Unity formation review pose use a longer stroke.
-    obj["metro_plug_travel"] = .09 if drum else DOOR_PLUG_TRAVEL
+    # Keep the open D door inside the same platform envelope after bringing
+    # its skin out to the body. The crew rig uses its own inward stroke.
+    obj["metro_plug_travel"] = (.09 if single else .077) if drum else DOOR_PLUG_TRAVEL
     org = obj.location.copy()
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
@@ -980,8 +1651,18 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
                                   "cabinBrushedMetal", "trainDark", "doorSatin", "cabinDoorDecals")]
 
     def point(x, z, depth):
-        # Set the D door 6 mm deeper so even its lip clears the platform edge.
-        return Vector((x, side * (profile(z) - depth - (.006 if drum else 0)), z)) - org
+        if stock == "L" and depth < .048:
+            depth = .0015 + (depth - .012) * (.22 if depth < .012 else .0465 / .036)
+        elif drum:
+            # Keep the inner lining datum and set the outer surface just
+            # behind the wall, with rubber and grips recessed into the skin.
+            if depth < .012:
+                depth = .0015 + (depth - .012) * .22
+            elif depth < .048:
+                depth = .0015 + (depth - .012) * (.0525 / .036)
+            else:
+                depth += .006
+        return Vector((x, side * (profile(z) - depth), z)) - org
 
     def vertex(x, z, depth):
         return bm.verts.new(point(x, z, depth))
@@ -1003,6 +1684,8 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
     za, zb = 1.16, 2.49
     levels = [bottom, bottom + .012, .662, .69, .72, .75, .81, .86, .91,
               1.05, za, 1.35, 1.6, 1.85, 2.3, 2.4, zb, 2.54, top - .012, top]
+    if drum:
+        levels = sorted(set(levels + [.6859, .7678, .8601, .9618, 1.0722, 2.51]))
     prev = None
     for z in levels:
         dz = min(z - bottom, top - z)
@@ -1012,8 +1695,10 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
             (x1, .040), (b, inside), (a, inside), (x0, .040))]
         if prev:
             for i, material in enumerate((0, 0, 0, 2, 1, 1, 1, 2)):
-                if i in (1, 5) and za < z <= zb:
+                if (single and i == 1 and z <= za) or (i in (1, 5) and za < z <= zb):
                     continue
+                if flush and ((i == 0 and (single or sign < 0)) or (i == 2 and (single or sign > 0))):
+                    material = 2  # Exposed edge seal follows the moving bevel.
                 j = (i + 1) % 8
                 bm.faces.new((prev[i], prev[j], row[j], row[i])).material_index = material
         else:
@@ -1031,9 +1716,11 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
     for interior in (False, True):
         depth = .048 if interior else .012
         step = -1 if interior else 1
+        # Leave a continuous strip for the two flush recessed crew pulls.
+        jamb = .14 if single and not interior else 0
         prev = None
         for w, h, radius, z, d, mat in (
-            ((b-a)/2, (zb-za)/2, 0, (za+zb)/2, depth, 0),
+            ((b-a)/2-jamb, (zb-za)/2, 0, (za+zb)/2, depth, 0),
             (ww+.023, wh+.023, .097, wz, depth, int(interior)),
             (ww+.012, wh+.012, .086, wz, depth + step*.006, int(interior)),
             (ww+.007, wh+.007, .081, wz, depth + step*.006, 6),
@@ -1044,8 +1731,8 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
             if not radius:
                 # Match the five changes of slope in the full-height side strips.
                 for i, height in enumerate((1.35,1.6,1.85,2.3,2.4)):
-                    points[5+i] = (b,height)
-                    points[27-i] = (a,height)
+                    points[5+i] = (b-jamb,height)
+                    points[27-i] = (a+jamb,height)
             row = glass if interior and d == .030 else [vertex(x, zt, d) for x, zt in points]
             if prev:
                 for i in range(len(row)):
@@ -1080,14 +1767,22 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
             (.025, .046), (.021, .051), (.004, .051), (0, .044))], levels, 2)
     for z, h, d, mat in ((.684,.022,.052,6), (.716,.009,.051,5), (.75,.044,.053,6),
                          (.815,.006,.009,6), (2.503,.005,.009,5)):
-        if single and d < .01:
+        if flush and d < .01:
             continue  # Keep the cab-side sweep clear of the horizontal bead.
         low, high = z - h/2, z + h/2
         base = .045 if d > .03 else .015
-        moulding([(a+.012, base), (b-.012, base), (b-.012, d), (a+.012, d)],
+        left, right = a+.012, b-.012
+        if flush and not single and z == .716:
+            # The roller crosses the end seal before the slide starts.
+            # Continue the same recessed track through the jamb pocket.
+            if sign < 0:
+                left = bay_x - width/2 - .081
+            else:
+                right = bay_x + width/2 + .081
+        moulding([(left, base), (right, base), (right, d), (left, d)],
                  [low, *(s for s in levels if low < s < high), high], mat)
 
-    pull_x = cx - sign * (half - .063)
+    pull_x = cx + (math.copysign(1, cx) if single else -sign) * (half - .063)
     lock_x = cx + sign * (half - .085)
     for x, z, w, h, d, mat in (
         (pull_x, 1.53, .044, .144, .051, 6), (pull_x, 1.53, .026, .117, .053, 5),
@@ -1096,14 +1791,33 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
         moulding([(x-w/2,.046),(x+w/2,.046),(x+w/2,d),(x-w/2,d)], [z-h/2,z+h/2], mat)
 
     if single:
-        for x in (cx-.302,cx+.302):
-            # A rolled pull inside a narrow stainless recess.
-            moulding([(x-.025,.017),(x+.025,.017),(x+.024,.009),(x-.024,.009)],
-                     [1.19,1.35,1.6,1.85,1.935],5)
-            moulding([(x+.014*math.cos(k*math.pi/8),.009+.0035*math.sin(k*math.pi/8))
-                      for k in range(16)], [1.205,1.35,1.6,1.85,1.92],4)
+        # Fold the skin into each pull, with a rolled paddle below the
+        # exterior plane. Use the same stations as the surrounding sheet.
+        for direction in (-1,1):
+            edge = b if direction > 0 else a
+            prev = None
+            for z in [za,1.35,1.6,1.85,2.3,2.4,zb]:
+                row = [vertex(edge-direction*u,z,d) for u,d in
+                       ((0,.012),(.046,.012),(.050,.022),(.090,.022),(.094,.012),(.14,.012))]
+                if prev:
+                    pocket = 1.35 < z <= 1.85
+                    pairs = [(0,1),(4,5)] + ([(1,2),(2,3),(3,4)] if pocket else [(1,4)])
+                    for i,j in pairs:
+                        f = bm.faces.new((prev[i],prev[j],row[j],row[i]))
+                        f.material_index = 5 if pocket and 1 <= i <= 3 else 0
+                        window_faces.append((f,side))
+                if z in (1.35,1.85):
+                    bm.faces.new(row[1:5]).material_index = 5
+                prev = row
+            x = edge-direction*.07
+            moulding([(x+.012*math.cos(k*math.pi/8),.0175+.0045*math.sin(k*math.pi/8))
+                      for k in range(16)], [1.36,1.6,1.84],4)
+        bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=.00001)
 
-    door_followers(bm, point, profile, drum, pull_x + sign*.022)
+    if flush and not single:
+        concealed_hangers(bm, org, bay_x + sign*SHOE_OFFSET, side, profile, obj["metro_plug_travel"], .054 if drum else .048)
+    elif not flush:
+        door_followers(bm, point, profile, pull_x + sign*.022)
 
     # Independent warning decal on each moving stile, facing the aisle.
     bmesh.ops.recalc_face_normals(bm, faces=[f for f in bm.faces if f.material_index != 3])
@@ -1116,10 +1830,31 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
         def face_point(x,z):
             for low,high in zip(levels,levels[1:]):
                 if low<=z<=high:
-                    return point(x,low,.008).lerp(point(x,high,.008),(z-low)/(high-low))
+                    p = point(x, low, .012).lerp(point(x, high, .012), (z-low)/(high-low))
+                    p.y += side * .0014
+                    return p
             raise ValueError("Stripe extends beyond door")
         if single:
-            express_stripes(bm,side,math.copysign(1,cx),4.375,5.125,face_point,8,9)
+            # Paint the moving nose ribbon directly into the curved skin.
+            # A separate decal can sink through the tapered bow between chords.
+            prev = None
+            for k in range(29):
+                x = a+(b-a)*k/28
+                lo, hi = ribbon_bounds(abs(x)-4.35,1.16,1.05,2.44,2.34)
+                row = []
+                for z0,z1 in zip(levels,levels[1:]):
+                    if z1 > za:
+                        break
+                    if not row:
+                        row.append(vertex(x,z0,.019))
+                    for z in (max(z0,min(lo,z1)),max(z0,min(hi,z1)),z1):
+                        row.append(row[-1] if abs(row[-1].co.z-z)<1e-6 else vertex(x,z,.012))
+                if prev:
+                    for j in range(len(row)-1):
+                        q = list(dict.fromkeys((prev[j],row[j],row[j+1],prev[j+1])))
+                        if len(q)>=3:
+                            bm.faces.new(q if side<0 else q[::-1]).material_index = 8 if j%3==1 else 0
+                prev = row
         else:
             for low,high,material in ((1.05,1.16,8),(1.01,1.045,9)):
                 row = [bm.verts.new(face_point(x,z)) for x,z in ((a,low),(b,low),(b,high),(a,high))]
@@ -1131,7 +1866,7 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
         z_cuts = [0.88, 0.91, 1.22]
         prev_r = None
         for z in z_cuts:
-            row = [bm.verts.new(point(a, z, .009)), bm.verts.new(point(b, z, .009))]
+            row = [bm.verts.new(point(a, z, .006)), bm.verts.new(point(b, z, .006))]
             if prev_r is not None:
                 q = (prev_r[0], prev_r[1], row[1], row[0])
                 bm.faces.new(q if side < 0 else q[::-1]).material_index = liv_idx
@@ -1156,19 +1891,350 @@ def build_sculpted_door_leaf(obj, profile, stock, bay_x, width, single, side, ma
         bpy.data.meshes.remove(old)
 
 
-def upgrade_passenger_doors(stock_cls, mats):
-    """Rebuild all passenger door leaves and author grooved recessed doorway pockets, rain gutters & grab rails."""
+def finish_operator_tracks(tracks, mats, col):
+    if tracks.faces:
+        create_mesh_object("metro-door-guides", tracks, mats, col)
+    else:
+        tracks.free()
+
+
+def d_door_profile():
+    # Fit the actual chords of the polished shell, including the tapered sill.
+    from polish_surfaces import profile_width
+    stations = set()
+    for name in ("d-car-lower-skin", "d-car-window-surround", "d-car-window-pillar",
+                 "d-car-window-surround.001"):
+        obj = bpy.data.objects[name]
+        for v in obj.data.vertices:
+            p = obj.matrix_world @ v.co
+            stations.add((round(p.z, 5), round(abs(p.y), 5)))
+    section = sorted(stations)
+    return lambda z: profile_width(section, min(z, DOOR_HEAD_Z))
+
+
+def d_door_returns(bm, cx, width, profile, side):
+    # Short folded header and sill instead of a rail sticking out through the skin.
+    for heights, inner in (((.620, .628, .634), 1.474), ((2.594, 2.601, 2.630), 1.515)):
+        prev = None
+        for z in heights:
+            y = profile(z) - .001
+            row = [bm.verts.new((cx + dx, side*d, z)) for dx, d in
+                   ((-width/2,y), (width/2,y), (width/2,inner), (-width/2,inner))]
+            if prev:
+                add_bridged_rings(bm, prev, row, 2 if z in (.634, 2.601) else 0)
+            else:
+                bm.faces.new(row).material_index = 2
+            prev = row
+        bm.faces.new(prev).material_index = 2
+
+
+def hinge_bays(bottom, top):
+    # Pocket heights shared by D and L, allowing 1 mm above and below the
+    # housings in crewHinges.ts and TrainConsistView.HingeMesh.
+    return [(bottom,.976,.007), (.976,1.074,.042), (1.074,1.466,.007),
+            (1.466,1.564,.042), (1.564,2.241,.007), (2.241,2.470,.089),
+            (2.470,top,.007)]
+
+
+def d_crew_portal(bm, cx, width, profile, side):
+    # The white returns continue all the way to the curved seal. Only the
+    # latch side carries a grab. The other jamb receives three hinge cassettes.
+    nose = math.copysign(1, cx)
+    for direction in (-nose, nose):
+        edge = cx + direction * width/2
+        hinge = direction == -nose
+        inner = 1.322 if hinge else 1.430
+        # Leave the cassette faces exposed, with a solid backing behind them.
+        spans = hinge_bays(.620, 2.605) if hinge else [(.620, 2.605, .007)]
+        for bottom, top, inset in spans:
+            prev = None
+            for z in [bottom, *(h for h in (.65,.69,.75,.81,.86,.96,1.05,1.35,1.6,1.85,2.3,2.4,2.51,2.58)
+                                if bottom < h < top), top]:
+                back = profile(z) - .057
+                # Extend the edge of the lining into the seal even beside a slot.
+                outline = [(inset,inner+.009), (inset+.009,inner), (.137,inner),
+                           (.137,back), (.004,back), (.004,min(1.526,back-.008)),
+                           (inset,min(1.526,back-.008))]
+                row = [bm.verts.new((edge+direction*x, side*y, z)) for x,y in outline]
+                if prev:
+                    add_bridged_rings(bm, prev, row, 4)
+                else:
+                    bm.faces.new(row).material_index = 4
+                prev = row
+            bm.faces.new(prev).material_index = 4
+        if not hinge:
+            x = edge + direction*.072
+            for z in (1.02,1.93):
+                add_cylinder_to_bm(bm,(x,side*1.44,z),(x,side*1.363,z),.019,3,32)
+            add_cylinder_to_bm(bm,(x,side*1.363,1.0),(x,side*1.363,1.95),.016,3,32)
+    add_box_to_bm(bm,(cx,side*1.424,2.645),(width+.28,.214,.088),4,bevel=.01)
+
+
+def paint_d_shoulder(sign):
+    """Split the existing shell faces so no second skin can flicker over the roof."""
+    scene = bpy.context.scene
+    if scene.get("metro_d_shoulder_v1"):
+        return
+    for obj in list(scene.objects):
+        name = obj.name.split(".")[0]
+        if name not in ("d-car-shoulder", "d-car-roof", "d-cab-shell", "d-cab-gold-trim"):
+            continue
+        mesh = obj.data
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        wm = obj.matrix_world
+        bmesh.ops.transform(bm, matrix=wm, verts=list(bm.verts))
+        nose = name.startswith("d-cab")
+        # The grey shoulder narrows to the lower edge of the nose ribbon.
+        if name == "d-cab-gold-trim":
+            bmesh.ops.bisect_plane(bm, geom=list(bm.verts)+list(bm.edges)+list(bm.faces),
+                                   plane_co=(sign*6.86,0,0),plane_no=(sign,0,0),clear_inner=True)
+        else:
+            bands = [(2.690,.055), (2.865,-.069)]
+            for height,slope in bands:
+                if name == "d-car-roof":
+                    break
+                geom = list(bm.verts)+list(bm.edges)+list(bm.faces)
+                bmesh.ops.bisect_plane(bm,geom=geom,plane_co=(sign*5.45,0,height),
+                                       plane_no=(-sign*slope if nose else 0,0,1),dist=.00001)
+            slot = len(mesh.materials)
+            for key in ("doorSatin","lineLivery"):
+                mesh.materials.append(bpy.data.materials[key])
+            for f in bm.faces:
+                p = f.calc_center_median()
+                dx = sign*p.x-5.45 if nose else 0
+                if dx > 1.41:
+                    continue
+                if p.z >= bands[0][0]+dx*bands[0][1]:
+                    f.material_index = slot + int(p.z >= bands[1][0]+dx*bands[1][1])
+        bmesh.ops.transform(bm, matrix=wm.inverted(), verts=list(bm.verts))
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.update()
+    scene["metro_d_shoulder_v1"] = True
+
+
+def forward_d_entry(sign, profile):
+    """Keep a non-exported copy of the uncut hull for repeatable surface sampling."""
+    from mathutils.bvhtree import BVHTree
+    scene = bpy.context.scene
+    shell = bpy.data.objects["d-cab-shell"]
+    source = bpy.data.meshes.get("D entry mould")
+    if source is None:
+        source = shell.data.copy()
+        source.name = "D entry mould"
+        source.use_fake_user = True
+    tree = BVHTree.FromPolygons([shell.matrix_world @ v.co for v in source.vertices],
+                               [f.vertices[:] for f in source.polygons])
+    def radius(x,z):
+        if abs(x) <= 5.45:
+            return profile(z)
+        hit = tree.ray_cast((x,2,z),(0,-1,0),2)[0]
+        if hit is None:
+            raise ValueError(f"No D hull at {x}, {z}")
+        return hit.y
+
+    center, width, _ = canonical_doorways("D","cab")[-1]
+    rear, front = center-width/2, center+width/2
+    if not scene.get("metro_d_entry_v1"):
+        # Close the old bay with the adjacent, matching courses of the drum.
+        for obj in list(scene.objects):
+            name = obj.name.split(".")[0]
+            if name == "Ref_DoorCentre_03_Plus" or name == "Ref_DoorCentre_03_Minus":
+                obj.location.x = sign*center
+            if obj.type != "MESH":
+                continue
+            if name in ("d-car-lower-skin","cabin-wall-lining","cabin-wall-header"):
+                def extend(p):
+                    if abs(sign*p.x-5.15)<.0001:
+                        p.x = sign*4.35
+                edit_world_vertices(obj,extend)
+            if name == "cabin-door-threshold" and sign*obj.location.x > 4.3:
+                obj.location.x = sign*center
+                bpy.context.view_layer.update()
+                def tread(p):
+                    p.y = math.copysign(min(abs(p.y),radius(p.x,.62)-.047),p.y)
+                edit_world_vertices(obj,tread)
+            if name == "d-nanjing-side-mark":
+                def relocate(p):
+                    p.x -= sign*.76
+                    p.y = math.copysign(profile(p.z)+.004,p.y)
+                edit_world_vertices(obj,relocate)
+        for obj in (shell,bpy.data.objects["driver-cab-lining"]):
+            a,b = sorted([sign*rear,sign*front])
+            cut_rectangular_side_opening(obj,a,b,.57,2.63,1.10)
+        scene["metro_d_entry_v1"] = True
+
+    old = bpy.data.objects.get("metro-d-flank")
+    if old:
+        bpy.data.objects.remove(old,do_unlink=True)
+    bm = bmesh.new()
+    for side in (-1,1):
+        def skin(x,z):
+            return (x,side*(radius(x,z)+.005),z)
+        express_stripes(bm,side,sign,4.35,rear,skin,0,1)
+        express_stripes(bm,side,sign,front,6.79,skin,0,1)
+        # The black band terminates in a swept point behind the new jamb.
+        prev = None
+        for i in range(49):
+            t = (i-24)/24
+            z = 2.075+.555*t
+            tip = 4.10+.63*math.sqrt(1-abs(t))
+            row = [bm.verts.new((sign*x,side*profile(z),z)) for x in (4.015,tip,5.15)]
+            if prev:
+                for j in (0,1):
+                    q = (prev[j],prev[j+1],row[j+1],row[j])
+                    bm.faces.new(q if side*sign<0 else q[::-1]).material_index = 2+j
+            prev = row
+    create_mesh_object("metro-d-flank",bm,[bpy.data.materials[k] for k in
+                       ("lineLivery","trainTrim","trainDark","trainBody")],
+                       ensure_collection("TrainBody"),recalc_normals=False)
+    return radius
+
+
+# One rigid crank, with its roller running in the existing kickplate groove.
+# The roller ends 68 mm behind the jamb so even the last 20 mm of overtravel
+# leaves it inside the track. Its transverse displacement follows the plug.
+BOX_RADIUS = .190
+BOX_PIN = .081
+BOX_STOP = math.radians(86)
+
+
+def lower_pivot(profile, stock):
+    plug = .077 if stock == "D" else .060
+    groove = profile(.716) - (.057 if stock == "D" else .051)
+    reach = BOX_RADIUS * math.sin(BOX_STOP) - plug
+    return groove - .010 - reach, math.asin(reach / BOX_RADIUS)
+
+
+def clear_box_sweep(bays, profile):
+    """Recess the crank into the jamb. Only the roller needs a narrow outer slot."""
+    scene = bpy.context.scene
+    if scene.get("metro_box_pockets_v1"):
+        return
+    for obj in list(scene.objects):
+        name = obj.name.split(".")[0]
+        if obj.type != "MESH" or name not in ("cabin-wall-lining","d-car-lower-skin","car-side-skin"):
+            continue
+        lo,hi = world_bounds([obj])
+        if lo[2] > .763 or hi[2] < .669:
+            continue
+        lining = name == "cabin-wall-lining"
+        for cx,dw,single,side,_ in bays:
+            if single or side < 0:
+                continue
+            for direction in (-1,1):
+                edge = cx + direction*dw/2
+                a,b = sorted((edge-direction*.004,edge+direction*(.104 if lining else .083)))
+                if hi[0] < a or lo[0] > b:
+                    continue
+                z0,z1 = (.669,.763) if lining else (.701,.731)
+                cut_rectangular_side_opening(obj,a,b,z0,z1,profile(.716)-.16)
+    scene["metro_box_pockets_v1"] = True
+
+
+def lower_guide_housing(bm, edge, sign, side, face, profile, stock):
+    # The white cheek is continuous down to the floor. Leave a swept
+    # pocket between the two bearing blocks for the rotating box.
+    pin, _ = lower_pivot(profile, stock)
+    def block(a,b,c,d,lo,hi,mat=4,r=.004):
+        add_box_to_bm(bm,(edge+sign*(a+b)/2,side*(c+d)/2,(lo+hi)/2),
+                      (b-a,d-c,hi-lo),mat,bevel=r,bevel_segs=2)
+    block(.004,.247,face-.062,face+.028,.783,1.012,r=.008)
+    block(.106,.247,face-.062,face+.026,.618,.791,r=.008)
+    block(.004,.112,face-.062,face+.022,.618,.651,r=.006)
+    block(.100,.111,face-.058,face+.022,.650,.784,1,.002)
+    for z in (.656,.776):
+        block(.048,.120,pin-.024,pin+.022,z-.010,z+.010,r=.005)
+    # Return the exposed edge of the cut lining into the dark pocket.
+    for z in (.666,.766):
+        block(.004,.105,face+.014,profile(z)-.068,z-.003,z+.003,1,.001)
+    x, y = edge+sign*BOX_PIN, side*pin
+    add_cylinder_to_bm(bm,(x,y,.647),(x,y,.785),.011,3,24)
+    for z in (.672,.760):
+        add_cylinder_to_bm(bm,(x,y,z-.006),(x,y,z+.006),.017,1,24)
+
+
+def lower_door_runner(leaf, edge, side, profile, stock, mats):
+    bm = bmesh.new()
+    sign = int(leaf["metro_open_sign"])
+    pin, closed = lower_pivot(profile, stock)
+    def case(a,b,w,h,mat,r):
+        add_box_to_bm(bm,(-sign*(a+b)/2,0,0),(b-a,w,h),mat,bevel=r,bevel_segs=3)
+    # Folded steel enclosure, recessed end cap and small track roller.
+    case(-.012,.147,.032,.082,0,.005)
+    case(.144,.150,.027,.074,1,.002)
+    case(.147,.187,.015,.021,0,.003)
+    x = -sign*BOX_RADIUS
+    add_cylinder_to_bm(bm,(x,0,-.012),(x,0,.012),.0105,1,24)
+    for a in (.014,.129):
+        for z in (-.026,.026):
+            add_cylinder_to_bm(bm,(-sign*a,-.017,z),(-sign*a,.017,z),.003,1,12)
+    bmesh.ops.rotate(bm,cent=Vector((0,0,0)),matrix=Matrix.Rotation(-sign*side*closed,3,"Z"),
+                     verts=list(bm.verts))
+    runner = create_mesh_object("metro-runner-"+leaf.name[-2:],bm,[mats["doorSatin"],mats["darkSteel"]],
+                                ensure_collection("TrainBody"))
+    runner.location = (edge+sign*BOX_PIN,side*pin,.716)
+    runner["metro_side"] = int(side)
+    runner["metro_open_sign"] = sign
+    runner["metro_plug_travel"] = leaf["metro_plug_travel"]
+    runner["metro_radius"] = BOX_RADIUS
+    runner["metro_stop"] = BOX_STOP
+
+
+def d_flat_led(bm, cx, side):
+    # Flat amber diffuser flush with the underside of the operator cover.
+    prev = None
+    for w,h,r,z,mat in ((.166,.032,.029,2.633,0),(.166,.032,.029,2.630,0),
+                         (.158,.024,.023,2.629,3),(.154,.020,.019,2.6285,1)):
+        row = [bm.verts.new((cx+x,side*(1.401+y),z))
+               for x,y in rounded_rect_ring(0,0,w,h,r,corner_segs=6)]
+        if prev:
+            add_bridged_rings(bm,prev,row,mat)
+        prev = row
+    bm.faces.new(prev).material_index = 1
+
+
+def upgrade_passenger_doors(stock_cls, mats, *, doors_only=False):
+    """Rebuild passenger door leaves, fixed jambs and sliding gear for both banks."""
     door_objs = [o for o in bpy.data.objects if o.type == "MESH" and DOOR_NAME_RE.search(o.name)]
     if not door_objs:
         return {"doors_rebuilt": 0, "doorways": 0}
 
-    profile_fn = sample_bodyside_profile(stock_cls)
+    profile_fn = d_door_profile() if stock_cls == "D" else sample_bodyside_profile(stock_cls)
 
+    if stock_cls == "D":
+        scene = bpy.context.scene
+        nose = -1 if scene.get("metro_train_lamp") == "tail" else 1
+        if scene["metro_train_kind"] == "cab":
+            center = canonical_doorways("D","cab")[-1][0]
+            for obj in door_objs:
+                if obj.get("metro_crew_only") or nose*obj.location.x > 4.3:
+                    obj.location.x = nose*center
+            hull = forward_d_entry(nose, profile_fn)
+        paint_d_shoulder(nose)
+
+    for old in list(bpy.data.objects):
+        if old.name.startswith("metro-runner-"):
+            bpy.data.objects.remove(old, do_unlink=True)
     bays = list(door_bays(door_objs, stock_cls))
+
+    if stock_cls in ("D", "L"):
+        cut_way_ends(stock_cls, bays, profile_fn)
+        clear_box_sweep(bays, profile_fn)
+        # Strip only the original low grilles on partial upgrades, leaving
+        # the cant-rail reveals in the same mesh intact.
+        pillar = bpy.data.objects.get("metro-pillar-fittings")
+        if pillar:
+            bm = bmesh.new()
+            bm.from_mesh(pillar.data)
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < 1], context="VERTS")
+            bm.to_mesh(pillar.data)
+            bm.free()
 
     # Remove orphaned legacy door-leaf sub-meshes detached during initial import
     orphan_prefixes = (
-        "d-door-interior-jamb", "d-door-interior-sill",
+        "d-door-interior-jamb", "d-door-interior-sill", "d-door-interior-header",
         "cabin-door-jamb-handle", "cabin-door-threshold-groove",
         "train-door-perimeter-seal",
         "train-door-meeting-seal",
@@ -1210,16 +2276,16 @@ def upgrade_passenger_doors(stock_cls, mats):
                 obj["metro_crew_only"] = True
             build_sculpted_door_leaf(obj, profile_fn, stock_cls, cx, dw, single, side, mats)
 
-        operator_tracks(tracks,cx,dw,profile_fn,stock_cls=="D",side,leaves)
+        operator_tracks(tracks,cx,dw,profile_fn,stock_cls,side,leaves)
+        concealed = stock_cls in ("D", "L") and not single
+        if concealed:
+            recessed_ways(bm_pockets, cx, dw, profile_fn, side, leaves)
+            for obj in leaves:
+                lower_door_runner(obj, cx+obj["metro_open_sign"]*dw/2, side, profile_fn, stock_cls, mats)
+        elif single:
+            d_door_returns(bm_pockets, cx, dw, profile_fn, side)
         if single:
-            # Slim crew vestibule returns with a satin grab at each jamb.
-            for direction in (-1,1):
-                x = cx + direction*(dw/2+.072)
-                add_box_to_bm(portal,(x,side*1.472,1.62),(.135,.085,2.0),4,bevel=.012)
-                for z in (1.02,1.93):
-                    add_cylinder_to_bm(portal,(x,side*1.44,z),(x,side*1.363,z),.019,3,32)
-                add_cylinder_to_bm(portal,(x,side*1.363,1.0),(x,side*1.363,1.95),.016,3,32)
-            add_box_to_bm(portal,(cx,side*1.46,2.646),(dw+.28,.19,.09),4,bevel=.01)
+            d_crew_portal(portal, cx, dw, profile_fn, side)
         else:
             door_portal(portal,cx,dw,profile_fn,stock_cls,side)
 
@@ -1227,18 +2293,38 @@ def upgrade_passenger_doors(stock_cls, mats):
         for direction in (-1, 1):
             edge = cx + direction * dw / 2
             prev = None
-            for z in (.632, .65, .69, .72, .75, .81, .86, .91, 1.05, 1.35, 1.6,
-                      1.85, 2.3, 2.4, 2.49, 2.54, 2.58, 2.6115):
+            heights = [.632, .65, .69, .72, .75, .81, .86, .91, 1.05, 1.35, 1.6,
+                       1.85, 2.3, 2.4, 2.49, 2.54, 2.58, 2.6115]
+            if stock_cls == "D":
+                heights = sorted(heights + [.6859,.7678,.8601,.9618,1.0722,1.19,1.3142,
+                                            1.4436,1.52,1.5769,1.7128,2.2564,2.35,2.3858,2.51])
+            if concealed:
+                heights[0], heights[-1] = .634, 2.594
+                heights = sorted(heights + [.669,.701,.731,.763])
+            for z in heights:
                 yp = profile_fn(z)
                 # Carry the dark lip past the very end of the window panel.
                 # Otherwise its square corner cuts through the angled return.
                 section = [(.014, -.002), (-.003, -.002), (-.005, .012),
                            (-.005, .048), (-.014, .055), (-.014, .077),
                            (.001, .083), (.006, .083), (.006, .063), (.03, .063)]
+                if concealed:
+                    section = [(.001,.001), (-.003,.001), (-.004,.012), (-.004,.048),
+                               (-.014,.056), (-.014,.077), (.001,.083), (.006,.083),
+                               (.006,.063), (.030,.063)]
+                elif stock_cls == "D":
+                    section = [(.001,.001), (-.003,.001), (-.004,.012), (-.004,.048),
+                               (-.004,.055), (-.004,.077), (.001,.083), (.006,.083),
+                               (.006,.063), (.030,.063)]
                 ring = [bm_pockets.verts.new((edge + direction*x, side*(yp-depth), z))
                         for x, depth in section]
                 if prev:
                     for i, material in enumerate((1,1,2,2,2,2,4,4,4,1)):
+                        if concealed and .669 < z <= .763:
+                            # Cut back the lining for the swing, and the outer
+                            # edge seal only through the narrow roller throat.
+                            if i >= 2 or .701 < z <= .731:
+                                continue
                         j = (i+1) % len(ring)
                         bm_pockets.faces.new((prev[i], prev[j], ring[j], ring[i])).material_index = material
                 else:
@@ -1246,7 +2332,9 @@ def upgrade_passenger_doors(stock_cls, mats):
                 prev = ring
             bm_pockets.faces.new(prev).material_index = 1
 
-        if not single:
+        if stock_cls == "D" and not single:
+            d_flat_led(indicators,cx,side)
+        elif not single:
             # Twin status lenses and the sounder recessed into the operator soffit.
             py = side*(jamb_face(stock_cls)+.063)
             for offset,mi in ((-.063,1),(.063,2)):
@@ -1271,13 +2359,30 @@ def upgrade_passenger_doors(stock_cls, mats):
             prev = ring
         bm_pockets.faces.new(prev).material_index = 1
 
-    fascia = bmesh.new()
-    operator_fascia(fascia,stock_cls,bays)
-    create_mesh_object("metro-operator-fascia",fascia,pocket_mats,ensure_collection("PassengerInterior"))
-    create_mesh_object("metro-door-guides",tracks,pocket_mats,body_col)
+    if stock_cls == "D" and bpy.context.scene["metro_train_kind"] == "cab":
+        # Form the leaf, jamb, header and sill on the very same nose section.
+        # Keep the hinge axis straight by leaving its inner post plumb.
+        def wrap(p):
+            if nose*p.x > 5.40:
+                delta = hull(p.x,p.z) - profile_fn(p.z)
+                p.y += math.copysign(1,p.y)*delta
+        for obj in door_objs:
+            if obj.get("metro_crew_only"):
+                bpy.context.view_layer.update()
+                edit_world_vertices(obj,wrap)
+                set_smooth_by_angle(obj.data,32)
+        for bm in (bm_pockets,portal):
+            for v in bm.verts:
+                wrap(v.co)
+
+    if not doors_only:
+        fascia = bmesh.new()
+        operator_fascia(fascia,stock_cls,bays)
+        create_mesh_object("metro-operator-fascia",fascia,pocket_mats,ensure_collection("PassengerInterior"))
+    finish_operator_tracks(tracks, pocket_mats, body_col)
     create_mesh_object("metro-door-portal",portal,pocket_mats,ensure_collection("PassengerInterior"))
     create_mesh_object("metro-doorway-pockets-grooved", bm_pockets, pocket_mats, body_col, smooth_angle=35.0)
-    create_mesh_object("metro-door-indicators",indicators,[mats["doorSatin"],mats["cabButtonAmber"],
+    create_mesh_object("metro-d-door-led" if stock_cls == "D" else "metro-door-indicators",indicators,[mats["doorSatin"],mats["cabButtonAmber"],
                        mats["cabEmergencyRed"],mats["trainDark"]],ensure_collection("PassengerInterior"))
 
     return {"doors_rebuilt": len(door_objs), "doorways": len(bays), "removed_orphans": removed_orphans}
@@ -1336,6 +2441,65 @@ def cut_rectangular_side_opening(obj, x0, x1, z0, z1, y_min_abs):
     bm.free()
     obj.data.update()
     return len(del_faces)
+
+
+def crew_exterior_fittings(bm_surr, stock_cls, cx, hw, half_w, side, crew_z1, profile_fn):
+    # Gutter with a folded edge, vertical grab irons and bolted standoffs.
+    gutter = 2*hw + (.048 if stock_cls == "A" else .102)
+    add_box_to_bm(bm_surr, (cx, side*(half_w+.012), crew_z1+.033),
+                  (gutter, .038, .015), 0, bevel=.003)
+    add_box_to_bm(bm_surr, (cx, side*(half_w+.024), crew_z1+.024),
+                  (gutter-.016, .014, .006), 1)
+    for direction in (-1, 1):
+        rx = cx + direction * (hw + .065)
+        for rz in (.937, 1.826):
+            add_box_to_bm(bm_surr, (rx, side*(half_w+.005), rz), (.062,.014,.074), 3, bevel=.005)
+            for dx in (-.018, .018):
+                add_cylinder_to_bm(bm_surr, (rx+dx,side*(half_w+.011),rz+.021),
+                                   (rx+dx,side*(half_w+.015),rz+.021), .005, 1, 8)
+        # Bent tubular returns, tangent to the long vertical span.
+        path = [(0, .937)]
+        for h, sense in ((.968, -1), (1.795, 1)):
+            for i in range(6):
+                t = math.pi/2 * (i/5 if sense < 0 else 1-i/5)
+                path.append((.016+.031*math.sin(t), h+sense*.031*math.cos(t)))
+        path.append((0, 1.826))
+        prev = None
+        for i, (dy,z) in enumerate(path):
+            tangent = (Vector(path[min(i+1,len(path)-1)]) - Vector(path[max(i-1,0)])).normalized()
+            ring = []
+            for k in range(12):
+                t = k * math.tau / 12
+                r = .012 * math.sin(t)
+                ring.append(bm_surr.verts.new((rx+.012*math.cos(t),
+                            side*(half_w+dy+r*tangent.y), z-r*tangent.x)))
+            if prev:
+                add_bridged_rings(bm_surr, prev, ring, 3)
+            prev = ring
+
+    sill_y = profile_fn(.79)
+    add_box_to_bm(bm_surr, (cx, side*(sill_y-.036), .783), (.51,.105,.026), 3, bevel=.004)
+    for off in (.005,.023,.041):
+        add_box_to_bm(bm_surr, (cx,side*(sill_y-off),.797), (.47,.006,.003), 1)
+    for st_z in (.568,.67):
+        ys = profile_fn(st_z)
+        add_box_to_bm(bm_surr, (cx,side*(ys+.012),st_z), (.37,.051,.054), 4, bevel=.006)
+        add_box_to_bm(bm_surr, (cx,side*(ys+.031),st_z-.018), (.34,.035,.012), 3, bevel=.002)
+        for k in range(-6,7):
+            add_box_to_bm(bm_surr, (cx+k*.024,side*(ys+.044),st_z-.010), (.011,.012,.005), 3)
+
+def l_crew_post(bm, edge, nose, side):
+    # The partition is only 98 mm behind the moving edge on L. Leave the
+    # upper drive bay open right back to it and recess both lower slides.
+    for bottom, top, inset in hinge_bays(.762, 2.558):
+        if inset >= .089:
+            continue
+        front = edge - nose*inset
+        rear = edge - nose*.099
+        add_box_to_bm(bm, ((front+rear)/2, side*1.234, (bottom+top)/2),
+                      (abs(front-rear), .242, top-bottom), 5, bevel=.004)
+    # Bridge the three bays to the fixed seal, following the tapered wall.
+    add_box_to_bm(bm, (edge-nose*.045, side*1.361, 1.66), (.086,.020,1.79), 5, bevel=.003)
 
 
 def upgrade_crew_doors(stock_cls, lamp, mats, *, convert_drop_light=False):
@@ -1430,6 +2594,9 @@ def upgrade_crew_doors(stock_cls, lamp, mats, *, convert_drop_light=False):
 
     # Build Recessed Crew Door Surround & Boarding Stirrups (TrainBody)
     surr_mats = [mats["trainBody"], mats["darkSteel"], mats["rubber"], mats["doorSatin"], mats["trainDark"]]
+    flush = stock_cls == "L"
+    if flush:
+        surr_mats.append(mats["cabinLining"])
     bm_surr = bmesh.new()
 
     # Build Inset Sculpted Non-Flat Crew Door Panel with Real Pierced Window (DriverCab)
@@ -1446,12 +2613,20 @@ def upgrade_crew_doors(stock_cls, lamp, mats, *, convert_drop_light=False):
         # A pressed return folds all the way through the cut to the inside liner.
         # Profiled corners have matching stations on both lips, including the sill.
         prev = None
-        for inset, radius, depth, material in (
+        reveal = (
                 (-.019, .019, -.004, 0), (.004, .048, -.005, 0),
                 (.023, .066, .028, 0), (.024, .066, .040, 1),
                 (.042, .057, .045, 2), (.042, .057, .087, 2),
                 (.025, .065, .092, 1), (.011, .071, .080, 0),
-                (.011, .071, .026, 0), (-.019, .019, .019, 0)):
+                (.011, .071, .026, 0), (-.019, .019, .019, 0))
+        if flush:
+            # Thin outer rim and an unobstructed inward path all the way
+            # through the seal. The first ring closes the square shell cut.
+            reveal = ((-.001,.001,.001,0), (.025,.058,.001,0),
+                      (.031,.060,.004,2), (.034,.060,.008,2),
+                      (.034,.060,.060,2), (.026,.064,.066,5),
+                      (-.002,.002,.040,5))
+        for inset, radius, depth, material in reveal:
             ring = [bm_surr.verts.new((x, side * (profile_fn(z) - depth), z))
                     for x,z in rounded_rect_ring(cx, cz, hw-inset, hh-inset, radius, 5, 8)]
             if prev:
@@ -1461,53 +2636,13 @@ def upgrade_crew_doors(stock_cls, lamp, mats, *, convert_drop_light=False):
             prev = ring
         add_bridged_rings(bm_surr, prev, start, 0)
 
-        # Gutter with a folded edge, vertical grab irons and bolted standoffs.
-        gutter = 2*hw + (.048 if stock_cls in ("A", "L") else .102)
-        add_box_to_bm(bm_surr, (cx, side*(half_w+.012), crew_z1+.033),
-                      (gutter, .038, .015), 0, bevel=.003)
-        add_box_to_bm(bm_surr, (cx, side*(half_w+.024), crew_z1+.024),
-                      (gutter-.016, .014, .006), 1)
-        grab_dirs = (-nose_sign,) if stock_cls == "L" else (-1, 1)
-        for direction in grab_dirs:
-            rx = cx + direction * (hw + .065)
-            for rz in (.937, 1.826):
-                add_box_to_bm(bm_surr, (rx, side*(half_w+.005), rz), (.062,.014,.074), 3, bevel=.005)
-                for dx in (-.018, .018):
-                    add_cylinder_to_bm(bm_surr, (rx+dx,side*(half_w+.011),rz+.021),
-                                       (rx+dx,side*(half_w+.015),rz+.021), .005, 1, 8)
-            # Bent tubular returns, tangent to the long vertical span.
-            path = [(0, .937)]
-            for h, sense in ((.968, -1), (1.795, 1)):
-                for i in range(6):
-                    t = math.pi/2 * (i/5 if sense < 0 else 1-i/5)
-                    path.append((.016+.031*math.sin(t), h+sense*.031*math.cos(t)))
-            path.append((0, 1.826))
-            prev = None
-            for i, (dy,z) in enumerate(path):
-                tangent = (Vector(path[min(i+1,len(path)-1)]) - Vector(path[max(i-1,0)])).normalized()
-                ring = []
-                for k in range(12):
-                    t = k * math.tau / 12
-                    r = .012 * math.sin(t)
-                    ring.append(bm_surr.verts.new((rx+.012*math.cos(t),
-                                side*(half_w+dy+r*tangent.y), z-r*tangent.x)))
-                if prev:
-                    add_bridged_rings(bm_surr, prev, ring, 3)
-                prev = ring
+        if flush:
+            l_crew_post(bm_surr, cx - nose_sign*(hw-.038), nose_sign, side)
+        else:
+            crew_exterior_fittings(bm_surr, stock_cls, cx, hw, half_w, side, crew_z1, profile_fn)
 
-        sill_y = profile_fn(.79)
-        add_box_to_bm(bm_surr, (cx, side*(sill_y-.036), .783), (.51,.105,.026), 3, bevel=.004)
-        for off in (.005,.023,.041):
-            add_box_to_bm(bm_surr, (cx,side*(sill_y-off),.797), (.47,.006,.003), 1)
-        for st_z in (.568,.67):
-            ys = profile_fn(st_z)
-            add_box_to_bm(bm_surr, (cx,side*(ys+.012),st_z), (.37,.051,.054), 4, bevel=.006)
-            add_box_to_bm(bm_surr, (cx,side*(ys+.031),st_z-.018), (.34,.035,.012), 3, bevel=.002)
-            for k in range(-6,7):
-                add_box_to_bm(bm_surr, (cx+k*.024,side*(ys+.044),st_z-.010), (.011,.012,.005), 3)
-
-        CREW_RECESS = .046
-        CREW_THICK = .038
+        CREW_RECESS = .002 if flush else .046
+        CREW_THICK = .052 if flush else .038
         door_hw = hw - .038
         door_hh = hh - .038
 
@@ -1572,15 +2707,23 @@ def upgrade_crew_doors(stock_cls, lamp, mats, *, convert_drop_light=False):
             add_box_to_bm(bm_leaf,(cx,cy_out(z,depth),z), (win_hw*2,.009,h),material)
         for x in (cx-.115,cx+.115):
             add_box_to_bm(bm_leaf,(x,cy_in(1.93,-.006),1.93),(.042,.018,.022),4,bevel=.003)
-        for z in (1.025,1.515,2.29):
+        if not flush:
             hx = cx - nose_sign*(door_hw-.017)
-            add_cylinder_to_bm(bm_leaf,(hx,cy_out(z,-.009),z-.042),
-                               (hx,cy_out(z,-.009),z+.042),.011,4,12)
+            for z in (1.025,1.515,2.29):
+                add_cylinder_to_bm(bm_leaf,(hx,cy_out(z,-.009),z-.042),
+                                   (hx,cy_out(z,-.009),z+.042),.011,4,12)
 
         # Exterior recessed flush latch cup & paddle handle (forward side of crew door)
         latch_x = cx + nose_sign * (door_hw - 0.075)
         latch_z = 1.44
-        yo_l = cy_out(latch_z, 0.0)
+        # On L the paddle and lock sit behind the outer sheet in a cut cup.
+        yo_l = cy_out(latch_z, .023 if flush else 0.0)
+        if flush:
+            add_box_to_bm(bm_leaf, (latch_x, yo_l-side*.003, 1.39), (.080,.009,.254), 5)
+            for dx in (-.039,.039):
+                add_box_to_bm(bm_leaf,(latch_x+dx,yo_l+side*.012,1.39),(.004,.024,.254),2)
+            for z in (1.265,1.515):
+                add_box_to_bm(bm_leaf,(latch_x,yo_l+side*.012,z),(.074,.024,.004),2)
         add_box_to_bm(bm_leaf, (latch_x, yo_l + side * 0.002, latch_z), (0.068, 0.008, 0.145), 5, bevel=0.002)
         for dx in (-.032, .032):
             add_box_to_bm(bm_leaf,(latch_x+dx,yo_l+side*.007,latch_z),(.006,.012,.15),4,bevel=.002)
@@ -1589,15 +2732,16 @@ def upgrade_crew_doors(stock_cls, lamp, mats, *, convert_drop_light=False):
             add_cylinder_to_bm(bm_leaf,(latch_x,yo_l,latch_z-.11),
                                (latch_x,yo_l+side*depth,latch_z-.11),radius,material,16)
         add_box_to_bm(bm_leaf,(latch_x,yo_l+side*.009,latch_z-.11),(.004,.004,.013),4)
-        safety_z = .835 if stock_cls == "L" else .935
-        for dx in (-.19,.19):
-            add_box_to_bm(bm_leaf,(cx+dx,cy_out(safety_z,-.002),safety_z),(.064,.005,.017),7)
-        if stock_cls == "L":
-            # Continuous solid 3 mm lineLivery band across the Type L driver crew door leaf (z = 0.88..1.22).
+        if not flush:
+            safety_z = .935
+            for dx in (-.19,.19):
+                add_box_to_bm(bm_leaf,(cx+dx,cy_out(safety_z,-.002),safety_z),(.064,.005,.017),7)
+        else:
+            # Keep the moving stripe just below the exterior plane.
             lx0, lx1 = cx - door_hw + .016, cx + door_hw - .016
             z_cuts = (0.88, 0.91, 1.22)
-            out_r = [[bm_leaf.verts.new((lx0, cy_out(lz, -.0028), lz)),
-                      bm_leaf.verts.new((lx1, cy_out(lz, -.0028), lz))] for lz in z_cuts]
+            out_r = [[bm_leaf.verts.new((lx0, cy_out(lz, -.0015), lz)),
+                      bm_leaf.verts.new((lx1, cy_out(lz, -.0015), lz))] for lz in z_cuts]
             in_r = [[bm_leaf.verts.new((lx0, cy_out(lz, .0008), lz)),
                      bm_leaf.verts.new((lx1, cy_out(lz, .0008), lz))] for lz in z_cuts]
             for iz in range(len(z_cuts) - 1):
@@ -1617,7 +2761,9 @@ def upgrade_crew_doors(stock_cls, lamp, mats, *, convert_drop_light=False):
         add_box_to_bm(bm_leaf, (cx, yi_k - side * 0.003, 0.86), (door_hw * 1.78, 0.006, 0.13), 6, bevel=0.0015)
 
     create_mesh_object("metro-crew-door-recessed-surround", bm_surr, surr_mats, body_col, smooth_angle=35.0)
-    create_mesh_object("metro-crew-door-recessed-panel", bm_leaf, leaf_mats, cab_col, smooth_angle=35.0)
+    panel = create_mesh_object("metro-crew-door-recessed-panel", bm_leaf, leaf_mats, cab_col, smooth_angle=35.0)
+    if flush:
+        cut_rectangular_side_opening(panel, latch_x-.037, latch_x+.037, 1.267, 1.513, half_w-.0025)
 
     return {"crew_doors": 2, "removed_old": removed_old, "cut_faces": cut_faces}
 
@@ -2852,6 +3998,8 @@ def _build_pillar_fittings(stock, kind, lamp, objects, ends, mats, col):
     pillar_bm = bmesh.new()
     # Materials: 0=cabinBrushedMetal, 1=darkSteel, 2=trainDark
     for dx, dw in doorways:
+        if stock in ("D", "L"):
+            continue
         for side in (-1, 1):
             for sign in (-1, 1):
                 px = dx + sign * (dw / 2 + .108)
@@ -5846,10 +6994,14 @@ def cleanup_previous_upgrades():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cab-only", action="store_true")
+    parser.add_argument("--l-crew-only", action="store_true")
+    parser.add_argument("--d-doors-only", action="store_true")
+    parser.add_argument("--l-passenger-only", action="store_true")
     parser.add_argument("--door-header-only", action="store_true")
     parser.add_argument("--door-guides-and-piping-only", action="store_true")
     parser.add_argument("--d-headlights-only", action="store_true")
     parser.add_argument("--partition-fittings-only", action="store_true")
+    parser.add_argument("--cab-rear-and-lining-only", action="store_true")
     parser.add_argument("--front-bumper-coupler-only", action="store_true")
     parser.add_argument("--hvac-only", action="store_true")
     parser.add_argument("--save", action="store_true")
@@ -5860,6 +7012,36 @@ def main():
     stock_cls = str(scene.get("metro_train_stock", "A"))
     kind = str(scene.get("metro_train_kind", "mid"))
     lamp = str(scene.get("metro_train_lamp", "")) or None
+
+    if args.l_crew_only:
+        if stock_cls != "L" or kind != "cab":
+            raise ValueError("Expected a Type L cab")
+        for name in ("metro-crew-door-recessed-surround", "metro-crew-door-recessed-panel"):
+            obj = bpy.data.objects.get(name)
+            if obj:
+                bpy.data.objects.remove(obj, do_unlink=True)
+        result = upgrade_crew_doors(stock_cls, lamp, bpy.data.materials)
+        if args.save:
+            bpy.context.preferences.filepaths.save_version = 0
+            bpy.ops.wm.save_mainfile(compress=True)
+        emit_json({"ok": True, "slug": slug, **result})
+        return
+
+    if args.d_doors_only or args.l_passenger_only:
+        expected = "D" if args.d_doors_only else "L"
+        if stock_cls != expected or kind not in ("cab", "mid"):
+            raise ValueError(f"Expected a Type {expected} car")
+        for name in ("metro-door-guides", "metro-door-portal", "metro-doorway-pockets-grooved",
+                     "metro-door-indicators", "metro-d-door-led"):
+            obj = bpy.data.objects.get(name)
+            if obj:
+                bpy.data.objects.remove(obj, do_unlink=True)
+        result = upgrade_passenger_doors(stock_cls, bpy.data.materials, doors_only=True)
+        if args.save:
+            bpy.context.preferences.filepaths.save_version = 0
+            bpy.ops.wm.save_mainfile(compress=True)
+        emit_json({"ok": True, "slug": slug, **result})
+        return
 
     if args.hvac_only:
         if kind not in ("cab", "mid") or stock_cls not in ("A", "B", "C", "D", "L"):
@@ -5907,11 +7089,30 @@ def main():
                 bpy.data.objects.remove(o, do_unlink=True)
         mats = ensure_upgrade_materials()
         passenger_end_fittings(stock_cls, lamp, mats)
+        cab_rear_bulkhead_panels(stock_cls, lamp, mats)
         if args.save:
             bpy.context.preferences.filepaths.save_version = 0
             bpy.ops.wm.save_mainfile(compress=True)
         all_meshes = [o for o in bpy.data.objects if o.type == "MESH"]
         emit_json({"ok": True, "slug": slug, "stock": stock_cls, "lamp": lamp,
+                   "meshes": len(all_meshes), "triangles": triangle_count(all_meshes)})
+        return
+
+    if args.cab_rear_and_lining_only:
+        if kind not in ("cab", "mid"):
+            emit_json({"ok": True, "slug": slug, "skipped": True, "reason": f"kind={kind}"})
+            return
+        mats = ensure_upgrade_materials()
+        lining_stats = fix_interior_livery_materials(stock_cls, mats)
+        rear_stats = {}
+        if kind == "cab":
+            rear_stats = cab_rear_bulkhead_panels(stock_cls, lamp, mats)
+        if args.save:
+            bpy.context.preferences.filepaths.save_version = 0
+            bpy.ops.wm.save_mainfile(compress=True)
+        all_meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+        emit_json({"ok": True, "slug": slug, "stock": stock_cls, "kind": kind, "lamp": lamp,
+                   **lining_stats, **rear_stats,
                    "meshes": len(all_meshes), "triangles": triangle_count(all_meshes)})
         return
 
@@ -5945,8 +7146,8 @@ def main():
         pocket_mats = [mats[k] for k in ("trainBody", "darkSteel", "rubber", "doorSatin", "cabinLining", "cabinLight")]
         tracks = bmesh.new()
         for cx, dw, single, side, leaves in bays:
-            operator_tracks(tracks, cx, dw, profile_fn, stock_cls == "D", side, leaves)
-        create_mesh_object("metro-door-guides", tracks, pocket_mats, body_col)
+            operator_tracks(tracks, cx, dw, profile_fn, stock_cls, side, leaves)
+        finish_operator_tracks(tracks, pocket_mats, body_col)
 
         removed_pads = 0
         fitted_hangers = 0
@@ -5980,8 +7181,8 @@ def main():
         pocket_mats = [mats[k] for k in ("trainBody", "darkSteel", "rubber", "doorSatin", "cabinLining", "cabinLight")]
         tracks = bmesh.new()
         for cx, dw, single, side, leaves in bays:
-            operator_tracks(tracks, cx, dw, profile_fn, stock_cls == "D", side, leaves)
-        create_mesh_object("metro-door-guides", tracks, pocket_mats, body_col)
+            operator_tracks(tracks, cx, dw, profile_fn, stock_cls, side, leaves)
+        finish_operator_tracks(tracks, pocket_mats, body_col)
 
         # 2. Lift top ring of metro-doorway-pockets-grooved (2.598 -> 2.6115 m) in-place
         pocket = bpy.data.objects.get("metro-doorway-pockets-grooved")
@@ -6070,19 +7271,22 @@ def main():
         if stock_cls in ("A", "B"):
             build_bumper_anti_climbers(stock_cls, lamp, mats)
         passenger_end_fittings(stock_cls, lamp, mats)
+        cab_rear_bulkhead_panels(stock_cls, lamp, mats)
         if stock_cls in ("A", "B"):
             end_bench_windows(stock_cls, lamp, mats)
         if stock_cls == "C":
             cab_side_lights(mats)
         crew_res = upgrade_crew_doors(stock_cls, lamp, mats)
         cab_res = upgrade_driver_cab(stock_cls, lamp, mats)
-        if stock_cls=="D":
+        if stock_cls=="D" and not scene.get("metro_d_entry_v1"):
             refine_d_cab(lamp,mats)
 
-    if stock_cls == "D" and scene.get("metro_surfaces_v1"):
+    if stock_cls == "D" and scene.get("metro_surfaces_v1") and not scene.get("metro_d_entry_v1"):
         # Re-seat the regenerated door skirts and window band on the polished shell.
         from polish_surfaces import fit_d_inserts
         fit_d_inserts()
+
+    fix_interior_livery_materials(stock_cls, mats)
 
     # Pack all generated textures into the .blend so it remains 100% self-contained
     try:

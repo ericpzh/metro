@@ -1,6 +1,6 @@
-// The curved Type D leaf needs the hinge axis nearer the inside face so its
-// lower edge clears the rear jamb as the panel turns. Distances are in metres.
-export const crewHingeInset = (express: boolean) => express ? .06 : .03
+// Type D's three recessed jamb pockets share a fixed centreline, independent
+// of the skirt curvature and the mesh bounds at each detail level.
+export const crewHingeAxis = (express: boolean, centre: number) => express ? 1.49 : centre - .03
 // Keep the trailing edge in front of the fixed rail (19 mm behind the pin).
 export const crewHingeOffset = () => .010
 export const crewDoorTravel = (express: boolean) => express ? .13 : .08

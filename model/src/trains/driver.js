@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AnimeCharacterRig, AnimePeopleAssetStore } from '../anime-people/loader.js';
 import { generateAnimePerson } from '../anime-people/generator.js';
-import { driverMotion, crewHingeInset, crewHingeOffset, CREW_RETURN_SHARE } from '../../../game/src/render/driverMotion.ts';
+import { driverMotion, crewHingeAxis, crewHingeOffset, CREW_RETURN_SHARE } from '../../../game/src/render/driverMotion.ts';
 import { crewHinges } from '../../../game/src/render/crewHinges.ts';
 
 export function stationDriverProgress(phase, fraction) {
@@ -15,7 +15,7 @@ export function stationDriverProgress(phase, fraction) {
 
 // Bind once at the berth, before the assembly moves. The GLBs are Y-up with
 // the platform on -Z. D has two single leaves outside the passenger clips.
-export function bindDriverCab(root, width) {
+export function bindDriverCab(root, width, stock) {
   const panels = [];
   let seat;
   root.traverse(node => {
@@ -25,7 +25,7 @@ export function bindDriverCab(root, width) {
       const center = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
       if (!seat || center.x > seat.x) seat = center;
     }
-    const express = /^TrainDCabLeadDoor1[23]$/.test(node.name);
+    const express = /^TrainDCab(LeadDoor1[23]|TrailDoor0[01])$/.test(node.name);
     if (!express && !/^metro-crew-door-(plus|minus)$/.test(node.name)) return;
     const box = new THREE.Box3().setFromObject(node);
     panels.push({ node, box, express });
@@ -34,18 +34,22 @@ export function bindDriverCab(root, width) {
   seat.y -= .427;
   const steel = new THREE.MeshStandardMaterial({ color: 0x87939c, metalness: .62, roughness: .35 });
   const cover = new THREE.MeshStandardMaterial({ color: 0xc2c9cc, metalness: .32, roughness: .42 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xececeb, roughness: .59 });
   for (const panel of panels) {
     const { node, box } = panel;
     const center = box.getCenter(new THREE.Vector3());
     panel.side = center.z < 0 ? 1 : -1;
     panel.x = center.x;
+    panel.nose = center.x < 0 ? -1 : 1;
     panel.hinge = new THREE.Group();
     panel.hinge.name = 'CrewHinge';
-    panel.closedZ = center.z + panel.side * crewHingeInset(panel.express);
-    panel.hinge.position.set(box.min.x + crewHingeOffset(), center.y, panel.closedZ);
+    panel.closedZ = -panel.side * crewHingeAxis(panel.express, Math.abs(center.z));
+    const edge = panel.nose > 0 ? box.min.x : box.max.x;
+    panel.hinge.position.set(edge + panel.nose * crewHingeOffset(), center.y, panel.closedZ);
     root.add(panel.hinge);
     panel.hinge.attach(node);
-    panel.hardware = crewHinges(panel.express, panel.side, steel, cover);
+    panel.hardware = crewHinges(panel.express, panel.side, steel, panel.express || stock === 'L' ? white : cover);
+    panel.hardware.frame.scale.x = panel.nose;
     panel.hardware.frame.position.set(panel.hinge.position.x, 0, panel.closedZ);
     panel.hardware.frame.rotation.x = -Math.PI / 2;
     panel.hardware.bindPivot(delta => {
@@ -57,6 +61,9 @@ export function bindDriverCab(root, width) {
     });
     root.add(panel.hardware.frame);
   }
+  // Prefer the leading cab for a consist. A standalone rear module can
+  // still demonstrate the same door cycle in its own nose coordinates.
+  panels.sort((a, b) => b.nose - a.nose);
   return { seat, panels, halfWidth: width / 2 };
 }
 
@@ -90,15 +97,15 @@ export class StudioDriver {
     if (!panel) return;
     const { seat } = cab;
     const p = driverMotion(stationDriverProgress(phase, fraction), phase === 'depart-hold',
-      panel.express, side, seat.x, -seat.z, seat.y, panel.x, cab.halfWidth);
+      panel.express, side, panel.nose * seat.x, -seat.z, seat.y, panel.nose * panel.x, cab.halfWidth);
     for (const leaf of cab.panels) {
       leaf.hinge.position.z = leaf.closedZ + (leaf === panel ? side * p.pull : 0);
-      leaf.hinge.rotation.y = leaf === panel ? -side * p.swing : 0;
+      leaf.hinge.rotation.y = leaf === panel ? -panel.nose * side * p.swing : 0;
       leaf.hardware.pose(leaf === panel ? p.pull : 0, leaf === panel ? p.swing : 0);
     }
     if (!rig.root.visible) return;
-    rig.root.position.set(p.x, p.z, -p.y);
-    rig.root.rotation.y = Math.PI / 2 + p.yaw;
+    rig.root.position.set(panel.nose * p.x, p.z, -p.y);
+    rig.root.rotation.y = panel.nose * Math.PI / 2 + panel.nose * p.yaw;
     if (p.doorTime >= 0) {
       rig.sampleClip('Wait', 0, { mode: 'staff-work', task: 'door', time: p.doorTime });
       return;

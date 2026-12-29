@@ -14,7 +14,7 @@ import profiles from '../../../../../unity/Assets/StationDesigner/Resources/Trai
 // Metres in front elevation, measured from the centreline and car datum.
 // See blender/trains/city-details.md for the source photograph of each fleet.
 export type Point = [number, number]
-export type CabFinish = 'body' | 'mask' | 'accent' | 'insert' | 'seam' | 'housing' |
+export type CabFinish = 'body' | 'mask' | 'accent' | 'insert' | 'lining' | 'seam' | 'housing' |
   'rubber' | 'glass' | 'chrome' | 'rim' | 'head' | 'tail' | 'marker' | 'amber' | 'panel'
 export type Panel = (role: CabFinish, shape: THREE.Shape, lift: number, depth?: number) => void
 type Boundary = [number, number, number, number, number]
@@ -224,6 +224,31 @@ export function makeCabFace(key: string, stock: StockClass): Map<CabFinish,THREE
     if (stock==='A'||stock==='B') cutCabApertures(mesh,cabBumperOpenings(stock),1,CAB_RECESS_BACK)
     if (mesh.geometry.attributes.position.count) add(mesh,finishes[i])
     else mesh.geometry.dispose()
+  }
+  // Inset interior cab lining so exterior nose livery (mask/accent/insert) never shows inside the cab.
+  {
+    const lining = new THREE.Mesh(cabShellGeometry(width, 5), shell.material)
+    lining.position.copy(shell.position)
+    cutCabApertures(lining, openings)
+    if (stock === 'A' || stock === 'B') cutCabApertures(lining, cabBumperOpenings(stock), 1, CAB_RECESS_BACK)
+    const geo = lining.geometry
+    const pos = geo.getAttribute('position'), nrm = geo.getAttribute('normal')
+    const p = new THREE.Vector3(), n = new THREE.Vector3()
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i)
+      n.fromBufferAttribute(nrm, i)
+      p.addScaledVector(n, -.012)
+      pos.setXYZ(i, p.x, p.y, p.z)
+      nrm.setXYZ(i, -n.x, -n.y, -n.z)
+    }
+    for (let i = 0; i < pos.count; i += 3) for (const attr of [pos, nrm]) {
+      p.fromBufferAttribute(attr, i + 1)
+      n.fromBufferAttribute(attr, i + 2)
+      attr.setXYZ(i + 1, n.x, n.y, n.z)
+      attr.setXYZ(i + 2, p.x, p.y, p.z)
+    }
+    if (pos.count) add(lining, 'lining')
+    else geo.dispose()
   }
   const panel: Panel = (role,shape,lift,depth = 0) => {
     const geometry = depth

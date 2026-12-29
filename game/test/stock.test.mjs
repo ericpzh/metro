@@ -64,7 +64,7 @@ test('D stock uses the supplied dimensions and eight-car capacity', () => {
   assert.equal(STOCK.D.crushPerCar * 8, 2600)
 })
 
-test('D doors clear the swept cabs and mirror four doorways on every car', () => {
+test('D crew doors sit in the swept cabs and passenger doors keep their spacing', () => {
   for (const cars of [1, 2, 3, 4, 6, 8]) {
     const s = STOCK.D, total = s.length * cars
     const doors = doorCentres({ stock: 'D', cars })
@@ -77,7 +77,9 @@ test('D doors clear the swept cabs and mirror four doorways on every car', () =>
       assert.deepEqual(widths, [c === 0 ? .8 : 1.4, 1.4, 1.4, c === cars - 1 ? .8 : 1.4])
     }
     doors.forEach((x, i) => assert.ok(Math.abs(x + doors.at(-1 - i)) < 1e-8, 'opposite cabs share a mirrored layout'))
-    assert.ok(doors[0] + total / 2 - doorWidthAt({stock:'D',cars},doors[0]) / 2 > s.cabLength, 'passenger doors clear the cab')
+    assert.ok(Math.abs(doors[0] + total / 2 - 4.10) <= .051, 'driver entry in tapered nose')
+    assert.ok(doors[1] + total / 2 - s.doorWidth / 2 > s.cabLength, 'passenger doors clear the cab')
+    if (cars > 1) assert.ok(Math.abs(doors[1] + total / 2 - 9.30) <= .051, 'first passenger opening stays put')
   }
 })
 

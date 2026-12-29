@@ -551,7 +551,7 @@ export function bindTrainCityPaint(root: THREE.Group, stock: StockClass, kit?: M
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
     const bounds = mesh.geometry.boundingBox!.clone().applyMatrix4(local)
     const sign = Math.sign(bounds.max.x + bounds.min.x)
-    const depth = mesh.name === 'cab-shell' ? 2 : 2.008
+    const depth = 2
     noses.push(sign > 0 ? bounds.min.x + depth : bounds.max.x - depth)
   }
   for (const mesh of toProject) {

@@ -40,10 +40,10 @@ from common import (
     parse_script_args,
 )
 
-GLASS_MATS = {"glass", "trainGlass"}
+GLASS_MATS = {"glass", "trainGlass", "cabPanelGlass"}
 
 PROTECTED_MATS = {
-    "glass", "trainGlass", "lineLivery", "bCabAccent",
+    "glass", "trainGlass", "cabPanelGlass", "lineLivery", "bCabAccent",
     "trainMark", "chongqingTrainMark", "nanjingTrainMark",
     "headlight", "taillight",
     "driverCabDisplay", "cabinRouteArtwork", "cabinTvArtwork",
@@ -310,6 +310,16 @@ def run_visibility_sweep(bvh, tri_count, kind, stock, lamp, bmin, bmax, seat_box
                                 (scx + nose_sign * 0.12, scy + dy, smax[2] + dz),
                                 (ccx + nose_sign * 0.35, ccy, ccz + 0.05),
                                 (0, 0, 1), 96, 80, 74.0, 6.0)
+            # High-res focused passes on rear bulkhead cabinets (both flanks, upper/mid/lower)
+            seam_x = 4.10 if stock == "D" else spec["length"] * 0.5 + spec["cab_extension"] - spec.get("cab_length", 2.0)
+            wall_x = nose_sign * (seam_x + 0.08)
+            for ty in (-0.85, 0.0, 0.85):
+                for tz in (1.15, 1.75, 2.22):
+                    for dy in (-0.25, 0.25):
+                        _cast_persp(bvh, vis,
+                                    (wall_x + nose_sign * 0.95, ty + dy, tz),
+                                    (wall_x, ty, tz),
+                                    (0, 0, 1), 96, 80, 72.0, 4.0)
             # Type D cab vestibule between bulkhead (4.10m) and driver seat
             if stock == "D":
                 _cast_cubemap(bvh, vis, (nose_sign * 4.75, 0.0, 1.75), res=52, max_dist=8.0)

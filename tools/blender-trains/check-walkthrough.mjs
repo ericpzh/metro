@@ -13,6 +13,7 @@ function checkCar(part, tier) {
   const doc = JSON.parse(file.subarray(20, end));
   const spec = STOCK_SPECS[part.stock];
   const express = part.stock === 'D';
+  const concealed = express || part.stock === 'L';
   const cab = part.kind === 'cab';
   const has = name => doc.nodes.some(n => n.name === name);
   const near = (a, b, label) => assert(Math.abs(a - b) < 1e-5, path + ' ' + label + ': ' + a + ' vs ' + b);
@@ -20,7 +21,7 @@ function checkCar(part, tier) {
   function sample(index, frame, component = 0) {
     const a = doc.accessors[index], v = doc.bufferViews[a.bufferView];
     assert.equal(a.componentType, 5126);
-    const stride = v.byteStride ?? (a.type === 'VEC3' ? 12 : 4);
+    const stride = v.byteStride ?? ({ VEC4: 16, VEC3: 12 }[a.type] ?? 4);
     return file.readFloatLE(end + 8 + (v.byteOffset ?? 0) + (a.byteOffset ?? 0) + stride * frame + component * 4);
   }
 
@@ -172,7 +173,7 @@ function checkCar(part, tier) {
       path + ' torn nose paint or blocked quarter lights');
   }
   assert(has('metro-door-portal') && has('metro-operator-fascia'), path);
-  assert.equal(has('metro-door-guides'), tier !== 'low', path);
+  assert.equal(has('metro-door-guides'), !concealed && tier !== 'low', path);
   const guides = has('metro-door-guides') ? doc.meshes[node('metro-door-guides').mesh].primitives : [];
   function verticesAt(primitives, height) {
     const points = [];
@@ -217,7 +218,14 @@ function checkCar(part, tier) {
     assert(Math.max(...extent(wall)) < 4.35, path + ' crew opening blocked');
     for (const endCap of doc.nodes.filter(n => n.name === 'd-driver-cab-partition' || n.name?.startsWith('driver-cab-crew-door'))) {
       const mats = doc.meshes[endCap.mesh].primitives.map(p => doc.materials[p.material]?.name);
-      assert(mats.every(m => m === 'floor.hardwood'), path + ' wood finish on ' + endCap.name);
+      if (endCap.name === 'd-driver-cab-partition') {
+        assert(mats.includes('floor.hardwood') && mats.includes('cabinLining'),
+          path + ' D partition needs hardwood passenger face and white cab face');
+      } else {
+        const cx = (extent(endCap)[0] + extent(endCap)[1]) * 0.5;
+        const expected = cx > 4.14 ? 'cabinLining' : 'floor.hardwood';
+        assert(mats.every(m => m === expected), path + ` ${expected} finish on ` + endCap.name);
+      }
     }
     const rails = doc.nodes.filter(n => n.name?.startsWith('overhead-handrail'));
     assert.equal(rails.length, 2, path);
@@ -274,7 +282,14 @@ function checkCar(part, tier) {
     }
     assert(upperCount >= 4 && lowerCount >= 4, `${path} emergency label must have flush upper + lower quads on ${n.name}`);
   }
-  assert.equal(has('metro-door-indicators'), tier !== 'low', path);
+  assert.equal(has('metro-door-indicators'), !express && tier !== 'low', path);
+  assert.equal(has('metro-d-door-led'), express, path);
+  if (express) {
+    const lens = doc.meshes[node('metro-d-door-led').mesh].primitives.find(p => doc.materials[p.material].name === 'cabButtonAmber');
+    const { min, max } = doc.accessors[lens.attributes.POSITION];
+    near(min[2], 2.6285, 'LED face');
+    near(max[2], 2.629, 'LED rim');
+  }
   assert.equal(has('metro-d-flank'), cab && express, path);
   assert.equal(has('metro-handle-pivots'), tier === 'high', path);
   assert.equal(doc.nodes.some(n => n.name?.startsWith('hanging-strap')), has('metro-handle-pivots'), path);
@@ -354,6 +369,22 @@ function checkCar(part, tier) {
   }
   assert.equal(has('metro-driver-cab-console-hero'), cab, path);
   assert.equal(has('metro-driver-cab-micro-controls'), cab && tier === 'high', path);
+  assert.equal(has('metro-cab-rear-panels'), cab, path + ' rear bulkhead cabinets & panel doors');
+  assert.equal(has('metro-cab-rear-panel-details'), cab && tier !== 'low', path + ' rear bulkhead breaker/gauge details');
+  if (cab) {
+    const cabLining = node('driver-cab-lining');
+    assert(cabLining, path + ' missing driver-cab-lining');
+    const cabLiningMats = doc.meshes[cabLining.mesh].primitives.map(p => doc.materials[p.material]?.name);
+    assert(cabLiningMats.every(m => m === 'cabinLining'), path + ' driver-cab-lining must use cabinLining, not exterior trainBody');
+    const rearMats = doc.meshes[node('metro-cab-rear-panels').mesh].primitives.map(p => doc.materials[p.material]?.name);
+    assert(rearMats.includes('cabPanelGlass') && rearMats.includes('cabConsoleWhite'), path + ' rear bulkhead panels must include glazed glass cover & panel doors');
+  }
+  for (const hName of ['cabin-tv-housing', 'cabin-route-display-housing', 'metro-gangway-display-housing']) {
+    for (const hNode of doc.nodes.filter(n => n.name?.startsWith(hName))) {
+      const hMats = doc.meshes[hNode.mesh].primitives.map(p => doc.materials[p.material]?.name);
+      assert(!hMats.includes('trainBody'), path + ' interior housing must not use exterior trainBody: ' + hNode.name);
+    }
+  }
   const lead = part.slug.endsWith('-cab-lead');
   assert.equal(has('metro-cab-instruments'), cab, path);
   if (cab) {
@@ -376,22 +407,68 @@ function checkCar(part, tier) {
       near(Math.max(...ladder), .27, 'right edge of ladder cover');
     }
   }
-  assert.equal(has('metro-crew-door-recessed-panel'), cab && !lead && 'ABL'.includes(part.stock), path);
+  assert(!has('metro-crew-door-recessed-panel'), path);
   for (const side of ['plus', 'minus']) {
     const name = 'metro-crew-door-' + side;
-    assert.equal(has(name), lead && part.stock !== 'D', path);
+    assert.equal(has(name), cab && !express, path);
     if (has(name)) assert(side === 'plus' ? position(node(name)).min[1] > 0 : position(node(name)).max[1] < 0, path);
   }
-  assert.equal(has('metro-cab-drop-light'), cab && !lead && part.stock === 'C', path);
+  if (cab && part.stock === 'L') {
+    for (const suffix of ['plus', 'minus', 'recessed-surround']) {
+      const parts = doc.meshes[node('metro-crew-door-' + suffix).mesh].primitives;
+      for (const p of parts) {
+        const { min, max } = doc.accessors[p.attributes.POSITION];
+        assert(min[2] >= .7579 && max[2] <= 2.5621, path + ' projecting crew step or header');
+        assert(Math.max(-min[1], max[1]) <= spec.width/2 + .0001, path + ' projecting crew fitting');
+      }
+      if (suffix === 'recessed-surround') {
+        assert(parts.some(p => doc.materials[p.material].name === 'cabinLining'), path + ' missing hinge post');
+      } else {
+        const skin = parts.find(p => doc.materials[p.material].name === 'trainBody');
+        const { min, max } = doc.accessors[skin.attributes.POSITION];
+        assert(Math.max(-min[1], max[1]) >= spec.width/2 - .0021, path + ' recessed crew door');
+      }
+    }
+  }
+  assert(!has('metro-cab-drop-light'), path);
   assert.equal(has('metro-end-bench-window'), cab && 'AB'.includes(part.stock), path);
   assert.deepEqual(doc.animations.map(a => a.name).sort(), ['OpenMinus', 'OpenPlus']);
 
+  if (express) {
+    // Only the sliding pairs carry shoes in the recessed header and sill.
+    for (const door of doc.nodes.filter(n => /Door\d+$/.test(n.name ?? ''))) {
+      const parts = doc.meshes[door.mesh].primitives;
+      const skin = parts.find(p => doc.materials[p.material].name === 'trainBody');
+      for (const p of parts) {
+        const { min, max } = doc.accessors[p.attributes.POSITION];
+        const hanger = ['doorSatin','cabinBrushedMetal'].includes(doc.materials[p.material].name)
+          && !door.extras?.metro_crew_only;
+        if (!hanger) assert(min[2] >= .6367 && max[2] <= 2.5913, path + ' exposed guide on ' + door.name);
+        assert(Math.max(Math.abs(min[1]),Math.abs(max[1])) <= spec.width/2 + .0001, path + ' proud fitting');
+      }
+      const crew = !door.children?.some(i => doc.nodes[i].name === 'cabin-door-leaf-warnings');
+      if (crew) near(Math.abs(door.translation[0]), 5.95, 'forward crew entry');
+      const section = crew ? [[.75,1.574],[1.05,1.617],[1.85,1.648],[2.51,1.619]]
+                           : [[.75,1.58],[1.05,1.6194],[1.85,1.65],[2.51,1.6216]];
+      for (const [height, wall] of section) {
+        const face = Math.max(...verticesAt([skin],height).map(([,y])=>Math.abs(y)));
+        assert(Math.abs(face-wall)<.002, path + ' recessed skin ' + door.name + ' at ' + height);
+      }
+    }
+  }
   const seen = new Set();
   for (const clip of doc.animations) {
     const side = clip.name === 'OpenPlus' ? 1 : -1;
     // Type D cab-end single doors are crew-only and decoupled from passenger OpenPlus/OpenMinus clips.
-    assert.equal(clip.channels.length, (spec.doorsPerSide - Number(express && cab)) * 2, path);
-    for (const { target, sampler } of clip.channels) {
+    const runners = new Map(), leaves = [];
+    for (const c of clip.channels) {
+      const name = doc.nodes[c.target.node].name;
+      if (name.startsWith('metro-runner-')) runners.set(name.slice(-2), c);
+      else leaves.push(c);
+    }
+    assert.equal(leaves.length, (spec.doorsPerSide - Number(express && cab)) * 2, path);
+    assert.equal(runners.size, concealed ? leaves.length : 0, path);
+    for (const { target, sampler } of leaves) {
       const door = doc.nodes[target.node], children = door.children.map(i => doc.nodes[i]);
       assert.equal(target.path, 'translation');
       assert.match(door.name, /Door\d+$/);
@@ -410,7 +487,38 @@ function checkCar(part, tier) {
       const last = doc.accessors[input].count - 1;
       const [x, y, z] = door.translation;
       const dx = sample(output, last) - x;
-      const dy = side * (express ? .09 : .06);
+      const dy = side * (express ? .077 : .06);
+      if (concealed) {
+        const runner = runners.get(door.name.slice(-2));
+        const box = doc.nodes[runner.target.node];
+        assert.equal(runner.target.path, 'rotation', path + ' fixed jamb pivot');
+        const track = clip.samplers[runner.sampler];
+        const sign = Math.sign(dx);
+        const [pin, pinY, pinZ] = box.translation;
+        const jamb = x + sign * spec.doorWidth / (express ? 2 : 4);
+        near(pin, jamb + sign * .081, 'hinge pin');
+        near(pinZ, .716, 'roller height');
+        const groove = doc.meshes[door.mesh].primitives.find(p => doc.materials[p.material].name === 'trainDark');
+        const rail = verticesAt([groove], .7115-z).concat(verticesAt([groove], .7205-z));
+        assert(rail.length, path + ' missing door track');
+        const xs = rail.map(([u]) => x+u);
+        const start = Math.asin(Math.sin(86*Math.PI/180) - Math.abs(dy)/.190);
+        for (let i = 0; i < doc.accessors[track.input].count; i++) {
+          const t = sample(track.input, i);
+          const slide = Math.max(0, (t - .18) / .82);
+          const plug = Math.min(1, t / .18);
+          const turn = 2*Math.atan2(sample(track.output,i,2),sample(track.output,i,3));
+          const angle = start - side*sign*turn;
+          const rollerX = pin - sign*.190*Math.cos(angle);
+          const rollerY = side*pinY + .190*Math.sin(angle);
+          near(.190*(Math.sin(angle)-Math.sin(start)), plug*Math.abs(dy), 'rotating box stroke');
+          if (t >= .18) near(angle, 86*Math.PI/180, 'fixed angle during slide');
+          assert(rollerX >= Math.min(...xs)+dx*slide+.010 && rollerX <= Math.max(...xs)+dx*slide-.010,
+            path + ' roller beyond groove ' + door.name);
+          const face = Math.min(...rail.map(([,v]) => side*(v+y))) + plug*Math.abs(dy);
+          assert(Math.abs(rollerY + .010 - face) < .0035, path + ' roller detached from groove ' + door.name);
+        }
+      }
       near(y, express ? 0 : side * (spec.width / 2 - .025), 'closed pivot');
       near(sample(input, 0), 0, 'start');
       near(sample(input, last), 1, 'duration');
@@ -431,7 +539,8 @@ function checkCar(part, tier) {
       const bounds = primitives.map(p => doc.accessors[p.attributes.POSITION]);
       const min = axis => Math.min(...bounds.map(b => b.min[axis]));
       const max = axis => Math.max(...bounds.map(b => b.max[axis]));
-      const single = express && max(0) - min(0) > .75;
+      const seal = bounds[materials.findIndex(m => m.name === 'rubber')];
+      const single = express && seal.max[0] - seal.min[0] > .75;
       assert(!single, path + ' crew-only single door must not animate in ' + clip.name + ': ' + door.name);
       if (!single) {
         // Only rubber may reach the meeting plane. A coincident folded
@@ -447,11 +556,35 @@ function checkCar(part, tier) {
       const sealedWidth = width - (single ? .012 : .006);
       // The leaf skin ends at .637/2.591. Only the attached journals should
       // extend into the guide slots, without reaching the channel beds.
-      assert(Math.abs(min(2)+z-.626) < .002 && Math.abs(max(2)+z-2.621) < .002,
+      if (concealed) {
+        assert(Math.max(Math.abs(min(1)+y),Math.abs(max(1)+y)) <= spec.width/2+.0001,
+          path + ' projecting passenger door ' + door.name);
+        const skin = bounds[materials.findIndex(m => m.name === 'trainBody')];
+        near(Math.max(Math.abs(skin.min[1]+y),Math.abs(skin.max[1]+y)),spec.width/2-.0015,'flush bodyside');
+        const pocket = doc.meshes[node('metro-doorway-pockets-grooved').mesh].primitives;
+        const seam = x + (dx > 0 ? min(0) : max(0));
+        for (const [floor,roof] of [[.622,.634],[2.594,2.611]]) {
+          const shoe = verticesAt(primitives, floor+.0003-z);
+          assert(shoe.length && verticesAt(primitives,roof-.0003-z).length, path + ' missing slide shoe');
+          // The shallow end stop is 6 mm behind the wall. Check the
+          // inboard and outboard corners at every sampled animation pose.
+          const ends = verticesAt(pocket,floor).filter(([u,v]) =>
+            side*v>0 && Math.abs(u-seam-dx-Math.sign(dx)*.11)<.0001);
+          assert(ends.length, path + ' missing stop at ' + (seam+dx));
+          const wall = Math.max(...ends.map(([,v])=>side*v)) + .006;
+          for (let i=0;i<=last;i++) for (const [u,v] of shoe) {
+            const depth = wall - side*(sample(output,i,1)+v);
+            const distance = Math.abs(sample(output,i)+u-seam);
+            assert(distance < Math.abs(dx)+.106, path+' shoe past stop');
+            assert(depth >= .0179 && depth <= (distance > width ? .037 : Math.abs(dy)+.034),
+              path+' shoe outside channel '+door.name+' at '+i);
+          }
+        }
+      } else assert(Math.abs(min(2)+z-.626) < .002 && Math.abs(max(2)+z-2.621) < .002,
         path + ' missing guide journal on ' + door.name);
       // Register both journal centres to the cross-slots, then check that
       // the outer guide lip spans the full slide after the plug stroke.
-      if (tier === 'high') for (const [height, rail] of ways) {
+      if (!concealed && tier === 'high') for (const [height, rail] of ways) {
         const ring = verticesAt(primitives, height-z);
         const center = axis => {
           const values = ring.map(v => v[axis]);
@@ -466,7 +599,8 @@ function checkCar(part, tier) {
         for (const direction of [-1,1])
           assert(lip.some(([u]) => direction*(u-px-dx) > .006), path + ' short guide ' + door.name);
       }
-      assert(Math.abs(max(0) - min(0) - sealedWidth) < .0005, path + ' sealed width');
+      const span = concealed ? seal.max[0]-seal.min[0] : max(0)-min(0);
+      assert(Math.abs(span - sealedWidth) < .0005, path + ' sealed width');
       assert(Math.max(Math.abs(min(1) + y + dy), Math.abs(max(1) + y + dy)) < spec.width / 2 + .08, path);
     }
   }

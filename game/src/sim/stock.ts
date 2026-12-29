@@ -137,6 +137,8 @@ export function lineCapacityPerHour(line: {
  * where the whole consist ends up on a single 5.6 m cadence.
  */
 export const DOOR_END_INSET = 2.8
+// The crew entry is cut into the tapered nose, independent of passenger pitch.
+const D_CREW_INSET = 4.10
 
 /** Door centres from the car-door cadence — the authoritative list, §1.13. */
 export function doorCentres(line: { stock: StockClass; cars: number; modelScale?: number }): number[] {
@@ -156,7 +158,11 @@ export function doorCentres(line: { stock: StockClass; cars: number; modelScale?
     const first = cabLeft ? cabInset : DOOR_END_INSET
     const last = s.length - (cabRight ? cabInset : DOOR_END_INSET)
     const pitch = count > 1 ? (last - first) / (count - 1) : 0
-    for (let d = 0; d < count; d++) out.push(carStart + (count > 1 ? first + d * pitch : s.length / 2))
+    for (let d = 0; d < count; d++) {
+      if (s.cls === 'D' && cabLeft && d === 0) out.push(carStart + D_CREW_INSET)
+      else if (s.cls === 'D' && cabRight && d === count - 1) out.push(carStart + s.length - D_CREW_INSET)
+      else out.push(carStart + (count > 1 ? first + d * pitch : s.length / 2))
+    }
   }
   // Round the distance from the centre, not the raw position: rounding the
   // signed value would break the front/back symmetry on an exact half-decimetre.
@@ -179,7 +185,7 @@ export function passengerDoorCentres(line: { stock: StockClass; cars: number; mo
 export function doorWidthAt(line: { stock: StockClass; cars: number; modelScale?: number }, offset: number): number {
   const stock = STOCK[line.stock]
   if (stock.singleEndDoorWidth && stock.cabLength) {
-    const endInset = stock.cabLength + stock.singleEndDoorWidth / 2 + 0.3
+    const endInset = D_CREW_INSET
     const fromEnd = (trainLength(line) / 2 - Math.abs(offset)) / (line.modelScale ?? 1)
     if (Math.abs(fromEnd - endInset) < 0.06) return stock.singleEndDoorWidth * (line.modelScale ?? 1)
   }

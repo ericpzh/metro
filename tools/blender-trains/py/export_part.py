@@ -147,9 +147,20 @@ def create_door_action(obj, bank_name, closed_loc, side, open_sign, travel, plug
 
     end = bpy.context.scene.frame_end
     frames = [0, round(DOOR_PLUG_PHASE * end), end]
-    for f, p in zip(frames, (p0, p1, p2)):
-        obj.location = p
-        obj.keyframe_insert(data_path="location", frame=f)
+    if obj.name.startswith("metro-runner-"):
+        # The roller's radial projection follows the linear plug stroke.
+        stop, radius = obj["metro_stop"], obj["metro_radius"]
+        start = math.asin(math.sin(stop)-plug_travel/radius)
+        for f in [*range(frames[1]+1), end]:
+            plug = min(1, f/frames[1])
+            angle = math.asin(math.sin(stop)-(1-plug)*plug_travel/radius)
+            obj.rotation_euler.z = -side*open_sign*(angle-start)
+            obj.keyframe_insert(data_path="rotation_euler", index=2, frame=f)
+        obj.rotation_euler.z = 0
+    else:
+        for f, p in zip(frames, (p0, p1, p2)):
+            obj.location = p
+            obj.keyframe_insert(data_path="location", frame=f)
 
     if hasattr(act, "layers") and act.layers:
         for layer in act.layers:
@@ -299,8 +310,9 @@ def apply_tier_decimation(obj, tier):
                             "car-intercar-gangway", "d-intercar-gangway", "cabin-ceiling",
                             "car-side-skin", "car-end-bulkhead", "car-roof", "cabin-roof-lining",
                             "train-roof-ac-housing",
-                            "metro-d-sidewall-finishes", "d-driver-cab-partition",
+                            "metro-d-sidewall-finishes", "metro-d-door-led", "d-driver-cab-partition",
                             "metro-operator-fascia", "metro-underfloor", "driver-cab-seat", "metro-cab-instruments",
+                            "metro-cab-rear-panels", "metro-cab-rear-panel-details",
                             "metro-cab-anti-climbers", "metro-coupler-head", "collector-shoe-body")):
         return
     # Allow metro-seat-windscreen (interior clamp collars) while still protecting exterior windows/seals/lights/wipers
@@ -324,9 +336,11 @@ def apply_tier_decimation(obj, tier):
         wm = obj.matrix_world
         xs = [v.co.x for v in mesh.vertices]
         min_x, max_x = min(xs), max(xs)
+        # Preserve the mounting plates as well as the shoe on D and L.
+        sill, head = (.672, 2.556) if obj.name.startswith(("TrainD", "TrainL")) else (.635, 2.610)
         for v in mesh.vertices:
             wz = (wm @ v.co).z
-            if wz <= 0.635 or wz >= 2.610 or v.co.x <= min_x + 0.008 or v.co.x >= max_x - 0.008:
+            if wz <= sill or wz >= head or v.co.x <= min_x + 0.008 or v.co.x >= max_x - 0.008:
                 locked.add(v.index)
         active_verts, total_tris, active_tris = _select_active_verts_and_tris(mesh, lambda v: v.index not in locked)
         ratio = 0.36 if tier == "balanced" else 0.22
@@ -340,10 +354,19 @@ def apply_tier_decimation(obj, tier):
         _bake_lod_decimate(obj, 0.24, weld=True, active_verts=active_verts, active_tris=active_tris, total_tris=total_tris)
         return
 
-    # 3. Interior doorway portals: lock lower plinth (z < 0.76) so skirt clearance never drifts.
+    if obj.name.startswith("metro-runner-"):
+        # Preserve the bearing axis and roller. Simplify screw heads and box bevels.
+        active, total, tris = _select_active_verts_and_tris(mesh, lambda v: .005 < v.co.xy.length < .17)
+        _bake_lod_decimate(obj, .38 if tier == "balanced" else .16, weld=False,
+                           active_verts=active, active_tris=tris, total_tris=total)
+        return
+
+    # 3. Preserve skirt clearance. Only D/L have a recessed lower housing.
     if obj.name.startswith("metro-door-portal"):
         wm = obj.matrix_world
-        active_verts, total_tris, active_tris = _select_active_verts_and_tris(mesh, lambda v: (wm @ v.co).z >= 0.76)
+        recessed = bpy.context.scene.get("metro_train_stock") in ("D", "L")
+        active_verts, total_tris, active_tris = _select_active_verts_and_tris(
+            mesh, lambda v: recessed or (wm @ v.co).z >= .76)
         ratio = 0.26 if tier == "balanced" else 0.16
         _bake_lod_decimate(obj, ratio, weld=True, active_verts=active_verts, active_tris=active_tris, total_tris=total_tris)
         return
@@ -457,7 +480,7 @@ def finalize_train_glb(path, doors, express):
 
 def prepare_driver_doors(stock, lamp):
     """Split the mirrored panel in the export scene only. Keep passenger clips independent."""
-    if lamp != "head" or stock == "D":
+    if lamp not in ("head", "tail") or stock == "D":
         return
     import bmesh
     panel = bpy.data.objects.get("metro-crew-door-recessed-panel")
@@ -536,7 +559,11 @@ def export_single_tier(blend_path, out_root, tier):
         if o.animation_data:
             o.animation_data_clear()
 
-        if DOOR_NAME_RE.search(o.name):
+        if o.name.startswith("metro-runner-"):
+            side = int(o["metro_side"])
+            create_door_action(o, "OpenPlus" if side > 0 else "OpenMinus", tuple(o.location),
+                               side, o["metro_open_sign"], 0, o["metro_plug_travel"])
+        elif DOOR_NAME_RE.search(o.name):
             side = int(o.get("metro_side", 1 if o.location.y >= 0.0 else -1))
             open_sign = float(o.get("metro_open_sign", 1.0))
             travel = float(o.get("metro_travel", STOCK_SPECS.get(stock_cls, {}).get("door_width", 1.4) * 0.5))

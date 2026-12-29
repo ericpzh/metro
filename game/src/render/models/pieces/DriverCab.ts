@@ -46,7 +46,7 @@ export function buildDriverCab(parent: THREE.Group, mats: ModelMaterials, refit:
     box.name = name
     return box
   }
-  const glazedLining = new THREE.Mesh(shell, mats.trainBody)
+  const glazedLining = new THREE.Mesh(shell, refit.lining)
   glazedLining.name = 'driver-cab-lining'
 
   // The floor uses the actual nose silhouette at its upper and lower surfaces.

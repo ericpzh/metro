@@ -188,6 +188,15 @@ namespace Metro.EditModeTests {
                 view.PhaseSeconds = 0;
                 view.PoseDriver(0);
                 var start = view.CrewPanel.position;
+                var frames = view.Root.GetComponentsInChildren<Transform>(true)
+                    .Where(t => t.name.StartsWith("CrewHingeTracks", StringComparison.Ordinal)).ToArray();
+                Assert.AreEqual(4, frames.Length, "both sides of both cabs have hinges");
+                foreach (var mountPoint in frames) {
+                    var p = mountPoint.localPosition;
+                    Assert.IsTrue(frames.Any(other => Mathf.Abs(other.localPosition.x + p.x) < .002f &&
+                        Mathf.Abs(other.localPosition.z - p.z) < .002f &&
+                        other.localScale.x == -mountPoint.localScale.x), "mirrored cab hardware");
+                }
                 var housing = view.Root.transform.Find("CrewHingeTracks");
                 var pins = housing.Find("CrewHingePins");
                 var lever = housing.Find("CrewHingeLever");

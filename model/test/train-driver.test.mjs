@@ -15,6 +15,8 @@ for (const bank of ['plus', 'minus']) {
     add('driver-cab-seat', 6.85, 0);
     add('TrainDCabLeadDoor12', 4.75, -1.55);
     add('TrainDCabLeadDoor13', 4.75, 1.55);
+    add('TrainDCabTrailDoor00', -4.75, 1.55);
+    add('TrainDCabTrailDoor01', -4.75, -1.55);
     const label = name => {
       const warning = new THREE.Group();
       warning.name = 'cabin-door-leaf-warnings_13';
@@ -29,11 +31,17 @@ for (const bank of ['plus', 'minus']) {
     assert.equal(passenger.visible, true);
     const side = bank === 'plus' ? 1 : -1;
     const leaf = cab.panels.find(p => p.side === side);
-    const opposite = cab.panels.find(p => p !== leaf);
+    const opposite = cab.panels.find(p => p.nose > 0 && p !== leaf);
+    const rear = cab.panels.find(p => p.nose < 0 && p.side === side);
+    assert.equal(cab.panels.length, 4);
+    assert.equal(rear.hinge.position.x, -leaf.hinge.position.x);
+    assert.equal(rear.hardware.frame.scale.x, -1);
     const driver = Object.create(StudioDriver.prototype);
     driver.rig = { root: new THREE.Group() };
     const pose = (phase, t) => {
       driver.pose(cab, phase, t, bank, 0);
+      assert.equal(rear.hinge.rotation.y, 0);
+      assert.equal(rear.hinge.position.z, rear.closedZ);
       assert.equal(opposite.hinge.rotation.y, 0);
       assert.equal(opposite.hinge.position.z, opposite.closedZ);
       return leaf.node.getWorldPosition(new THREE.Vector3());

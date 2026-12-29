@@ -24,7 +24,7 @@ export function crewHinges(express: boolean, side: number, material: THREE.Mater
   for (const height of [1.025, 1.515, top]) {
     const drive = height === top
     // Housing against the jamb. The two lips leave a 40 mm slot for the shoe.
-    const reach = express ? (height < 1.1 ? .07 : drive ? .095 : .086) : .022 + setback - inset(height)
+    const reach = express ? (height < 1.1 ? .076 : drive ? .105 : .094) : .022 + setback - inset(height)
     // Stand 2 mm proud of the jamb seal so the cover cannot share its plane.
     const back = drive ? -.103 : -.056, front = -.022
     const w = front - back, x = (front + back) / 2, y = -stroke / 2

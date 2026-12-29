@@ -42,8 +42,8 @@ export function bindCityFront(root: THREE.Group, stock: StockClass, originals: T
   const ends = shells.map(mesh=>{
     const bounds = location(mesh)
     const sign = Math.sign(bounds.max.x+bounds.min.x)
-    // The merged Web shell also includes the inset cab lining.
-    const depth = mesh.name === 'cab-shell' ? 2 : 2.008
+    // The cab-shell rear seam sits exactly 2.0 m behind the nose datum (driver-cab-lining uses cabinLining).
+    const depth = 2
     const nose = sign > 0 ? bounds.min.x + depth : bounds.max.x - depth
     const lead = active.some(lamp=>Math.sign(location(lamp).max.x)===sign)
     const group = new THREE.Group()
@@ -78,6 +78,7 @@ export function bindCityFront(root: THREE.Group, stock: StockClass, originals: T
     const finishes: Record<CabFinish,string> = {
       body:profile.body, mask:profile.mask??'#202731', rim:profile.lamp??'#c5c8cc',
       accent:profile.frontAccent ?? profile.body, insert:profile.frontPanel ?? profile.body,
+      lining:'#edf0f4',
       chrome:'#c3ced5', glass:'#1c394a', rubber:'#111720', panel:'#34282b',
       seam:'#060a10', housing:'#47505c',
       head:'#fff7df', tail:'#ff283b', marker:'#edf6ff', amber:'#ff981e',
@@ -91,9 +92,9 @@ export function bindCityFront(root: THREE.Group, stock: StockClass, originals: T
       const mat = new THREE.MeshStandardMaterial({
         name: id===role ? name : id, color: id==='unlit'?'#35424d':id==='redLens'?'#982633':finishes[role],
         emissive: lit ? finishes[role] : 0, emissiveIntensity: lit ? 1.3 : 0,
-        roughness: role === 'glass' ? .12 : role === 'rubber' ? .7 : .36,
-        metalness: role === 'chrome' ? .38 : .04,
-        side: THREE.DoubleSide, transparent: role === 'glass',
+        roughness: role === 'glass' ? .12 : role === 'rubber' ? .7 : role === 'lining' ? .62 : .36,
+        metalness: role === 'chrome' ? .38 : role === 'lining' ? .02 : .04,
+        side: role === 'lining' ? THREE.FrontSide : THREE.DoubleSide, transparent: role === 'glass',
         opacity: role === 'glass' ? .76 : 1, depthWrite: role !== 'glass',
       })
       materials.set(id,mat)

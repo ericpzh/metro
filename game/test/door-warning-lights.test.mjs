@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import {
   applyPsdIndicatorFlash,
+  attachTrainExteriorDoorLamps,
   applyTrainDoorWarningFlash,
   evaluateDoorWarningLights,
 } from '../src/render/doorWarningLights.ts'
@@ -46,6 +47,12 @@ test('evaluateDoorWarningLights pulses at 2.5 Hz on opening and 3.33 Hz urgently
     assert.equal(lo.amber, 1)
     assert.equal(lo.psd, 0)
   }
+})
+
+test('D has no exterior warning lenses or lamp materials', () => {
+  const root = new THREE.Group(), owned = []
+  assert.deepEqual(attachTrainExteriorDoorLamps(root, {}, owned, 'D', 3), {})
+  assert.equal(root.children.length + owned.length, 0)
 })
 
 test('full-height PSD runs own independent flashing indicator materials and start idle off', () => {

@@ -14,7 +14,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import type { ModelDetail } from './detailPolicy.ts'
-import { crewHingeInset, crewHingeOffset } from './driverMotion.ts'
+import { crewHingeAxis, crewHingeOffset } from './driverMotion.ts'
 import { crewHinges } from './crewHinges.ts'
 import { bindTrainCityPaint } from './trainCityLivery.ts'
 import type { FinishId } from '../sim/types.ts'
@@ -449,15 +449,15 @@ function instantiatePart(
     : template.root
 
   for (const child of partRoot.children) {
-    const crew = child.name.startsWith('metro-crew-door-') ||
-      (child.userData.metro_crew_only && child.name.includes('CabLead'))
+    const crew = child.name.startsWith('metro-crew-door-') || child.userData.metro_crew_only
     if (crew) {
       const panel = cloneNode(child)
       const plus = child.name.startsWith('metro-crew-door-') ? child.name.endsWith('plus') : child.userData.metro_side > 0
-      panel.name = plus ? 'crew-plus' : 'crew-minus'
+      const end = template.slug.endsWith('-cab-trail') ? 'trail-' : ''
+      panel.name = end + (plus ? 'crew-plus' : 'crew-minus')
       panel.traverse(node => { node.userData.crewPanel = true })
       wrap.add(panel)
-    } else if (DOOR_NAME_RE.test(child.name)) {
+    } else if (DOOR_NAME_RE.test(child.name) || child.name.startsWith("metro-runner-")) {
       const doorObj = cloneNode(child)
       const localX = child.position.x
       const localY = child.position.y
@@ -485,11 +485,19 @@ function instantiatePart(
       doorObj.userData.openSign = flipped ? -localOpenSign : localOpenSign
       doorObj.userData.travel = travel
       doorObj.userData.plugTravel = plugTravel
+      if (child.name.startsWith("metro-runner-")) {
+        doorObj.userData.closedAngle = doorObj.rotation.z
+        doorObj.userData.runnerReach = Math.sin(child.userData.metro_stop)
+        doorObj.userData.runnerStroke = plugTravel / child.userData.metro_radius
+      }
       doorObj.userData.closedX = doorObj.position.x
       doorObj.userData.closedY = doorObj.position.y
 
       consistRoot.add(doorObj)
-      if (!child.userData.metro_crew_only) doorsOut.push(doorObj)
+      if (!child.userData.metro_crew_only) {
+        consistRoot.userData.doorParts.push(doorObj)
+        if (DOOR_NAME_RE.test(child.name)) doorsOut.push(doorObj)
+      }
     } else {
       wrap.add(cloneNode(child))
     }
@@ -570,6 +578,8 @@ export function tryBuildBlenderTrain(
 
   const doors: THREE.Object3D[] = []
   g.userData.doors = doors
+  // Sliding hardware shares the door motion but does not count as extra leaves.
+  g.userData.doorParts = []
 
   const tpl = (slug: string) => blenderTrainStore.getPart(detail, slug)!
   const leadTpl = tpl(`train-${stockLower}-cab-lead`)
@@ -650,32 +660,37 @@ export function tryBuildBlenderTrain(
   // Bind in nose-relative space, including the reversed formation and D's offset pivot.
   const panels: THREE.Object3D[] = []
   for (const name of ['crew-plus', 'crew-minus']) {
-    const panel = g.getObjectByName(name)
-    if (!panel) continue
-    driverCabAnchor.attach(panel)
-    const bounds = new THREE.Box3()
-    panel.traverse(node => {
-      if (!(node instanceof THREE.Mesh)) return
-      node.geometry.computeBoundingBox()
-      bounds.union(node.geometry.boundingBox!)
-    })
-    panel.userData.closed = panel.position.clone()
-    panel.userData.hinge = bounds.getCenter(new THREE.Vector3())
-    panel.userData.hinge.x = bounds.min.x + crewHingeOffset()
-    panel.userData.hinge.y -= (name === 'crew-plus' ? 1 : -1) * crewHingeInset(express)
-    panel.userData.hinge.z = 0
-    const hardware = crewHinges(express, name === 'crew-plus' ? 1 : -1, mats.darkSteel)
-    hardware.frame.position.copy(panel.userData.hinge).add(panel.position)
-    hardware.frame.position.z = 0
-    hardware.bindPivot(delta=>{
-      const shift = (name === 'crew-plus' ? 1 : -1) * delta
-      hardware.frame.position.y -= shift
-      panel.userData.hinge.y -= shift
-    })
-    driverCabAnchor.add(hardware.frame)
-    panel.userData.poseHinges = hardware.pose
-    panel.userData.doorX = panel.position.x + bounds.getCenter(new THREE.Vector3()).x
-    panels.push(panel)
+    const side = name === 'crew-plus' ? 1 : -1
+    for (const nose of [1, -1]) {
+      const panel = g.getObjectByName(nose > 0 ? name : 'trail-' + name)
+      if (!panel) continue
+      if (nose > 0) driverCabAnchor.attach(panel)
+      const bounds = new THREE.Box3()
+      panel.traverse(node => {
+        if (!(node instanceof THREE.Mesh)) return
+        node.geometry.computeBoundingBox()
+        bounds.union(node.geometry.boundingBox!)
+      })
+      panel.userData.closed = panel.position.clone()
+      panel.userData.hinge = bounds.getCenter(new THREE.Vector3())
+      panel.userData.hinge.x = (nose > 0 ? bounds.min.x : bounds.max.x) + nose * crewHingeOffset()
+      panel.userData.hinge.y = side * crewHingeAxis(express, Math.abs(panel.userData.hinge.y))
+      panel.userData.hinge.z = 0
+      const hardware = crewHinges(express, side, mats.darkSteel, express || pose.stock === 'L' ? refit.lining : refit.brushed)
+      hardware.frame.scale.x = nose
+      hardware.frame.position.copy(panel.userData.hinge).add(panel.position)
+      hardware.frame.position.z = 0
+      hardware.bindPivot(delta=>{
+        const shift = side * delta
+        hardware.frame.position.y -= shift
+        panel.userData.hinge.y -= shift
+      })
+      panel.parent!.add(hardware.frame)
+      if (nose < 0) continue
+      panel.userData.poseHinges = hardware.pose
+      panel.userData.doorX = panel.position.x + bounds.getCenter(new THREE.Vector3()).x
+      panels.push(panel)
+    }
   }
   g.userData.crewPanels = panels
   driverCabAnchor.userData.halfWidth = s.width / 2

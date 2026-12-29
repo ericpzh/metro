@@ -68,7 +68,7 @@ test('crew panels and driver follow the stop clock independently of the passenge
   t.mock.method(blenderTrainStore, 'hasConsistParts', () => true)
   t.mock.method(blenderTrainStore, 'getPart', (tier, slug) => {
     const root = new THREE.Group()
-    if (slug.endsWith('-cab-lead')) {
+    if (slug.endsWith('-cab-lead') || slug.endsWith('-cab-trail')) {
       const glb = readFileSync(new URL(`../public/trains/${tier}/${slug}.glb`, import.meta.url))
       const doc = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)))
       const part = new THREE.Group()
@@ -99,6 +99,13 @@ test('crew panels and driver follow the stop clock independently of the passenge
       const spot = position.clone()
       const panels = group.userData.crewPanels
       assert.equal(panels.length, 2)
+      const pins = group.getObjectsByProperty('name', 'CrewHingePins')
+      assert.equal(pins.length, 4, stock + ' two hinges per cab')
+      const mounts = pins.map(pin => pin.getWorldPosition(new THREE.Vector3()))
+      for (const point of mounts) {
+        assert.ok(mounts.some(other => Math.abs(point.x + other.x) < .002 && Math.abs(point.y - other.y) < .002),
+          stock + ' mirrored rear mount')
+      }
       const panel = panels[dirSign > 0 ? 0 : 1]
       const opposite = panels.find(p => p !== panel)
       const sample = (phase, seconds) => poseTrainDriver(driver, panel, spot, dirSign,

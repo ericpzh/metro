@@ -25,13 +25,12 @@ namespace Metro.App.Views {
             if (material == "headlight") lead = true;
             if (material == "glass") glass = renderer.sharedMaterial;
             if (material != "trainBody" || nose != null) return;
-            // The combined shell includes the 12 mm inset lining. Its square
-            // rear seam is 2.008 m from the cab datum at either end.
+            // The exterior cab-shell rear seam sits 2.0 m from the cab datum at either end.
             var bounds = renderer.GetComponent<MeshFilter>().sharedMesh.bounds;
             float sign = Mathf.Sign(bounds.center.x);
             nose = new GameObject("City cab").transform;
             nose.SetParent(car, false);
-            nose.localPosition = Vector3.right * (bounds.center.x + sign * (2.008f - bounds.extents.x));
+            nose.localPosition = Vector3.right * (bounds.center.x + sign * (2.0f - bounds.extents.x));
             nose.localRotation = Quaternion.Euler(0, sign > 0 ? 0 : 180, 0);
             nose.gameObject.SetActive(false);
         }
@@ -108,6 +107,7 @@ namespace Metro.App.Views {
                     "body" => (string)profile["body"],
                     "accent" => (string)profile["frontAccent"] ?? (string)profile["body"],
                     "insert" => (string)profile["frontPanel"] ?? (string)profile["body"],
+                    "lining" => "#edf0f4",
                     "seam" => "#060a10",
                     "housing" => "#47505c",
                     "mask" => (string)profile["mask"] ?? "#202731",
@@ -129,9 +129,9 @@ namespace Metro.App.Views {
                         color.a = .76f;
                     } else {
                         mat = new Material(StationCommonMaterials.FindSectionLitShader());
-                        mat.SetFloat("_Cull", 0);
-                        mat.SetFloat("_Smoothness", role == "rubber" ? .3f : .64f);
-                        mat.SetFloat("_Metallic", role == "chrome" ? .38f : .04f);
+                        mat.SetFloat("_Cull", role == "lining" ? 2 : 0);
+                        mat.SetFloat("_Smoothness", role == "rubber" ? .3f : role == "lining" ? .38f : .64f);
+                        mat.SetFloat("_Metallic", role == "chrome" ? .38f : role == "lining" ? .02f : .04f);
                         if (role == "marker" || role == "amber" || role == (lead ? "head" : "tail")) {
                             mat.EnableKeyword("_EMISSION");
                             mat.SetColor("_EmissionColor", color.linear * 1.3f);

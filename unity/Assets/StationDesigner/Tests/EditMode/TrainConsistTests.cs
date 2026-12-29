@@ -41,6 +41,8 @@ public class TrainConsistTests {
     [Test] public void TheDStockEndDoorStaysNarrow() {
         var centres = TrainConsist.DoorCentres("D", 8, 1f).OrderBy(value => value).ToArray();
         var widths = centres.Select(offset => TrainConsist.DoorWidthAt("D", 8, 1f, offset)).ToArray();
+        Assert.AreEqual(4.10f, centres[0] + 80.4f, .001f);
+        Assert.AreEqual(9.30f, centres[1] + 80.4f, .001f);
         Assert.Contains(.8f, widths, "the D cab's single end door is 0.8 m");
         Assert.Contains(1.4f, widths, "the other D doors are 1.4 m");
     }

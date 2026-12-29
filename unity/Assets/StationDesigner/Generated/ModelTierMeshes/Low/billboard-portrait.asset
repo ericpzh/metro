@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-8302391613898043814
+--- !u!43 &-8830480207564869291
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -179,7 +179,7 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!43 &-7515912490212902115
+--- !u!43 &-6206089492753338910
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -373,5 +373,5 @@ MonoBehaviour:
   sourceModel: billboard-portrait.glb
   tier: 2
   meshes:
-  - {fileID: -7515912490212902115}
-  - {fileID: -8302391613898043814}
+  - {fileID: -6206089492753338910}
+  - {fileID: -8830480207564869291}

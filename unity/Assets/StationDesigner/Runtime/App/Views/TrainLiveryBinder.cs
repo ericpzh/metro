@@ -593,7 +593,7 @@ namespace Metro.App.Views {
                             if (car != null && mf != null && mf.sharedMesh != null && !binding.CarNoses.ContainsKey(car)) {
                                 var b = mf.sharedMesh.bounds;
                                 float sign = Mathf.Sign(b.center.x);
-                                float depth = mr.name == "StaticBody city_front" ? 2.008f : 2.0f;
+                                float depth = 2.0f;
                                 binding.CarNoses[car] = b.center.x + sign * (depth - b.extents.x);
                             }
                         }

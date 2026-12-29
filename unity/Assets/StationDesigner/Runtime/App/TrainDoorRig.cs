@@ -120,6 +120,8 @@ namespace Metro.App {
         struct Leaf {
             public Transform node;
             public Transform parent;
+            public Transform runner;
+            public Quaternion runnerClosed;
             /// <summary>Position at fraction 0, in the consist root's local space.</summary>
             public Vector3 closed;
             /// <summary>+1 for the consist's local +z bank (source `plus`), −1 for the other.</summary>
@@ -280,7 +282,10 @@ namespace Metro.App {
             foreach (var node in root.GetComponentsInChildren<Transform>(true)) {
                 if (!IsLeaf(node.name)) continue;
                 var inRoot = root.InverseTransformPoint(node.position);
+                var runner = node.parent?.Find("metro-runner-" + node.name.Substring(node.name.Length - 2));
                 leaves.Add(new Leaf {
+                    runner = runner,
+                    runnerClosed = runner ? Quaternion.Inverse(root.rotation) * runner.rotation : Quaternion.identity,
                     node = node,
                     parent = node.parent,
                     closed = inRoot,
@@ -596,6 +601,15 @@ namespace Metro.App {
                 leaf.node.localPosition = leaf.parent
                     ? leaf.parent.InverseTransformPoint(root.TransformPoint(target))
                     : target;
+                if (leaf.runner) {
+                    // The box rotates about a fixed jamb pin. Its roller follows
+                    // the transverse stroke, then the groove slides past it.
+                    float reach = Mathf.Sin(86f * Mathf.Deg2Rad);
+                    float stroke = leaf.plugTravel / (.190f * anchors.Scale);
+                    float swing = Mathf.Asin(reach - (1f - stage.Plug) * stroke) - Mathf.Asin(reach - stroke);
+                    leaf.runner.rotation = root.rotation * Quaternion.AngleAxis(
+                        leaf.openSign * leaf.bank * swing * Mathf.Rad2Deg, Vector3.up) * leaf.runnerClosed;
+                }
             }
         }
 

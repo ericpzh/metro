@@ -157,6 +157,7 @@ namespace Metro.App.Views {
         public const float CrewSeatForward = .22f;
         Vector3 panelClosed, threshold, crewHinge;
         Transform hingeCarrier, hingeStraps, hingeLever;
+        readonly List<(Transform frame, Transform straps, int side)> crewMounts = new();
         const float LeverRadius = .098f, TopHinge = 2.29f;
         float HingeTravel => DriverExpress ? .13f : .08f;
 
@@ -170,15 +171,17 @@ namespace Metro.App.Views {
         // Straight shared pin axis. Only the mounting blocks and rotating
         // straps vary in depth along the tapered wall.
         internal void FitCrewHinges(Vector3 section) {
-            if (!hingeCarrier || section == hingeSection) return;
+            if (crewMounts.Count == 0 || section == hingeSection) return;
             hingeSection = section;
             float next = Mathf.Max(HingeInset(.90f), HingeInset(2.49f));
-            crewHinge.z -= crewSide * Scale * (next - hingeSetback);
+            float shift = Scale * (next - hingeSetback);
+            crewHinge.z -= crewSide * shift;
             hingeSetback = next;
-            var frame = hingeCarrier.parent;
-            frame.localPosition = new Vector3(crewHinge.x,0,crewHinge.z);
-            frame.GetComponent<MeshFilter>().sharedMesh = HingeMesh(0);
-            hingeStraps.GetComponent<MeshFilter>().sharedMesh = HingeMesh(2);
+            foreach (var (frame, straps, side) in crewMounts) {
+                frame.localPosition -= Vector3.forward * (side * shift);
+                frame.GetComponent<MeshFilter>().sharedMesh = HingeMesh(0);
+                straps.GetComponent<MeshFilter>().sharedMesh = HingeMesh(2);
+            }
         }
 
         Mesh HingeMesh(int part) {
@@ -202,7 +205,7 @@ namespace Metro.App.Views {
             foreach (float y in new[] { 1.025f, 1.515f, TopHinge }) {
                 bool drive = y == TopHinge;
                 float extension = hingeSetback - HingeInset(y);
-                float reach = DriverExpress ? (y < 1.1f ? .07f : drive ? .095f : .086f) : .022f + extension;
+                float reach = DriverExpress ? (y < 1.1f ? .076f : drive ? .105f : .094f) : .022f + extension;
                 if (part == 0) {
                     // Leave a 40 mm slot between the housing lips for the sliding shoe.
                     float back = drive ? -.103f : -.056f, front = -.022f;
@@ -255,27 +258,36 @@ namespace Metro.App.Views {
             return hingeMeshes[key] = mesh;
         }
 
-        void MountHinges() {
+        void MountHinges(Vector3 pivot, int nose, int side, bool active, Material lining) {
             Transform Part(string name, int index, Transform parent) {
                 var go = new GameObject(name) { layer = Root.layer };
                 go.transform.SetParent(parent, false);
                 go.AddComponent<MeshFilter>().sharedMesh = HingeMesh(index);
-                go.AddComponent<MeshRenderer>().sharedMaterial = StationCommonMaterials.SharedStainless();
+                go.AddComponent<MeshRenderer>().sharedMaterial = lining && (index == 0 || index == 2)
+                    ? lining : StationCommonMaterials.SharedStainless();
                 return go.transform;
             }
-            var frame = Part("CrewHingeTracks", 0, Root.transform);
-            frame.localPosition = new Vector3(crewHinge.x, 0, crewHinge.z);
-            frame.localScale = new Vector3(Scale, Scale, crewSide * Scale);
-            hingeCarrier = Part("CrewHingePins", 1, frame);
-            hingeStraps = Part("CrewHingeStraps", 2, hingeCarrier);
-            hingeLever = Part("CrewHingeLever", 3, frame);
-            hingeLever.localPosition = new Vector3(-.053f, TopHinge + .145f, -HingeTravel / 2);
-            PoseHinges(0, 0);
+            var frame = Part(active ? "CrewHingeTracks" : "CrewHingeTracksClosed", 0, Root.transform);
+            frame.localPosition = new Vector3(pivot.x, 0, pivot.z);
+            frame.localScale = new Vector3(nose * Scale, Scale, side * Scale);
+            var carrier = Part("CrewHingePins", 1, frame);
+            var straps = Part("CrewHingeStraps", 2, carrier);
+            var lever = Part("CrewHingeLever", 3, frame);
+            lever.localPosition = new Vector3(-.053f, TopHinge + .145f, -HingeTravel / 2);
+            lever.localRotation = CrankRotation(0);
+            crewMounts.Add((frame, straps, side));
+            if (active) {
+                hingeCarrier = carrier;
+                hingeStraps = straps;
+                hingeLever = lever;
+            }
         }
 
+        Quaternion CrankRotation(float pull) =>
+            Quaternion.AngleAxis(-Mathf.Asin((HingeTravel / 2 - pull) / LeverRadius) * Mathf.Rad2Deg, Vector3.right);
+
         void PoseHinges(float pull, float angle) {
-            float crank = Mathf.Asin((HingeTravel / 2 - pull) / LeverRadius);
-            hingeLever.localRotation = Quaternion.AngleAxis(-crank * Mathf.Rad2Deg, Vector3.right);
+            hingeLever.localRotation = CrankRotation(pull);
             hingeCarrier.localPosition = Vector3.back * pull;
             hingeStraps.localRotation = Quaternion.AngleAxis(angle, Vector3.up);
         }
@@ -291,14 +303,20 @@ namespace Metro.App.Views {
                 var decal = node.parent.Find("cabin-door-leaf-warnings");
                 if (decal) decal.gameObject.SetActive(false);
             }
-            if (DoorBankMask == 0 || !HasDriverSeat) return;
             crewSide = (DoorBankMask & 1) != 0 ? 1 : -1;
+            Material lining = null;
             var root = Root.transform;
             foreach (var node in nodes) {
                 if (DriverExpress) {
                     if (node.name != "d-door-motion" || Mathf.Abs(Mathf.Abs(node.localPosition.x) - .83f) > .001f) continue;
                 } else if (node.name != "metro-crew-door-plus" && node.name != "metro-crew-door-minus") continue;
                 var panel = DriverExpress ? node.parent : node;
+                if ((DriverExpress || Stock == "L") && !lining) {
+                    foreach (var renderer in panel.GetComponentsInChildren<MeshRenderer>(true)) {
+                        foreach (var mat in renderer.sharedMaterials)
+                            if (mat && mat.name.StartsWith("cabinLining", StringComparison.Ordinal)) lining = mat;
+                    }
+                }
                 // Measure in consist space, even when the car pivot is at the centreline.
                 var bounds = new Bounds();
                 bool found = false;
@@ -314,16 +332,17 @@ namespace Metro.App.Views {
                 }
                 if (!found) continue;
                 var centre = bounds.center;
-                if (centre.x <= 0 || centre.z * crewSide <= 0) continue;
+                int nose = centre.x > 0 ? 1 : -1, side = centre.z > 0 ? 1 : -1;
+                bool active = HasDriverSeat && DoorBankMask != 0 && nose > 0 && side == crewSide;
+                var pivot = new Vector3((nose > 0 ? bounds.min.x : bounds.max.x) + nose * .010f * Scale,
+                    centre.y, DriverExpress ? side * 1.49f * Scale : centre.z - side * .03f * Scale);
+                MountHinges(pivot, nose, side, active, lining);
+                if (!active) continue;
                 CrewPanel = panel;
                 panelClosed = root.InverseTransformPoint(panel.position);
                 panelRotation = Quaternion.Inverse(root.rotation) * panel.rotation;
-                crewHinge = new Vector3(bounds.min.x, centre.y, centre.z);
-                crewHinge.x += .010f * Scale;
-                crewHinge.z -= crewSide * (DriverExpress ? .06f : .03f) * Scale;
+                crewHinge = pivot;
                 threshold = centre;
-                MountHinges();
-                return;
             }
         }
 
@@ -1242,7 +1261,7 @@ namespace Metro.App.Views {
             for (int i = 0; i < allTransforms.Length; i++) {
                 var t = allTransforms[i];
                 if (t == null || t == subtreeRoot) continue;
-                if (preserveDoors && (DoorLeafPattern.IsMatch(t.name) ||
+                if (preserveDoors && (DoorLeafPattern.IsMatch(t.name) || t.name.StartsWith("metro-runner-", StringComparison.Ordinal) ||
                     t.name == "metro-crew-door-plus" || t.name == "metro-crew-door-minus")) {
                     MarkSubtree(t, protectedNodes);
                     MarkAncestors(t, subtreeRoot, protectedNodes);

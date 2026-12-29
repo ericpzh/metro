@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import type { ModelDetail } from './detailPolicy.ts'
 import type { ModelMaterials } from './models/PieceBuilder.ts'
 import { carShellAt } from './models/pieces/CarShellProfile.ts'
-import { dHalfWidth } from './models/pieces/DTrainShell.ts'
 import { DOOR_HEAD_Z, STOCK, passengerDoorCentres } from '../sim/stock.ts'
 import type { StockClass } from '../sim/stock.ts'
 
@@ -179,17 +178,16 @@ export function attachTrainExteriorDoorLamps(
   stock: StockClass,
   cars: number,
   detail: ModelDetail = 'high',
-): { extPlus: THREE.MeshStandardMaterial; extMinus: THREE.MeshStandardMaterial } {
+): Pick<TrainDoorWarningRig, 'extPlus' | 'extMinus'> {
+  if (stock === 'D') return {} // D has only the flat interior LED.
   const extPlus = createTrainExtLampMaterial('trainDoorWarnExtPlus')
   const extMinus = createTrainExtLampMaterial('trainDoorWarnExtMinus')
   ownedMats.push(extPlus, extMinus)
 
   const s = STOCK[stock]
-  const express = stock === 'D'
-  // On Type D, clear the upper plug-door track and seat flush onto the curved roof shoulder.
-  const lampZ = express ? 2.71 : DOOR_HEAD_Z + 0.052
-  const halfW = express ? dHalfWidth(lampZ) : carShellAt(s.width, lampZ, detail).y
-  const tilt = express ? 0.49 : 0
+  const flush = stock === 'L'
+  const lampZ = DOOR_HEAD_Z + 0.052
+  const halfW = flush ? s.width / 2 : carShellAt(s.width, lampZ, detail).y
   const centres = passengerDoorCentres({ stock, cars })
   const isLow = detail === 'low'
   const segW = detail === 'high' ? 16 : 10
@@ -198,26 +196,22 @@ export function attachTrainExteriorDoorLamps(
   for (const cx of centres) {
     for (const side of [1, -1] as const) {
       const mat = side > 0 ? extPlus : extMinus
-      const nY = side * Math.cos(tilt)
-      const nZ = Math.sin(tilt)
-      const baseY = side * (halfW + (express ? -0.002 : 0.008))
+      const baseY = side * (halfW + (flush ? 0 : 0.008))
       if (!isLow) {
         const bezel = new THREE.Mesh(new THREE.SphereGeometry(1, segW, segH), mats.darkSteel)
         bezel.name = 'train-door-warn-bezel'
-        bezel.scale.set(0.082, 0.014, 0.026)
+        bezel.scale.set(0.082, flush ? .001 : .014, 0.026)
         bezel.position.set(cx, baseY, lampZ)
-        if (tilt) bezel.rotation.x = -side * tilt
         root.add(bezel)
       }
       const lensGeo = isLow
-        ? new THREE.BoxGeometry(0.13, 0.024, 0.036)
+        ? new THREE.BoxGeometry(0.13, flush ? .002 : .024, 0.036)
         : new THREE.SphereGeometry(1, segW, segH)
       const lens = new THREE.Mesh(lensGeo, mat)
       lens.name = 'train-door-warn-lens'
-      if (!isLow) lens.scale.set(0.064, 0.016, 0.018)
-      const lift = isLow ? 0.008 : 0.006
-      lens.position.set(cx, baseY + nY * lift, lampZ + nZ * lift)
-      if (tilt) lens.rotation.x = -side * tilt
+      if (!isLow) lens.scale.set(0.064, flush ? .001 : .016, 0.018)
+      const lift = flush ? .001 : isLow ? .008 : .006
+      lens.position.set(cx, baseY + side * lift, lampZ)
       root.add(lens)
     }
   }

@@ -807,8 +807,8 @@ export class TrainViewport {
         }
         if (o.isMesh) {
           const mats = Array.isArray(o.material) ? o.material : [o.material];
-          const isDoorIndicator = (o.name || '').toLowerCase().includes('metro-door-indicators')
-            || (o.parent?.name || '').toLowerCase().includes('metro-door-indicators');
+          const isDoorIndicator = [o.name, o.parent?.name].some(name =>
+            /metro-(door-indicators|d-door-led)/i.test(name));
           if (isDoorIndicator) {
             const cloned = mats.map(m => {
               if (!m) return m;
@@ -845,7 +845,7 @@ export class TrainViewport {
         }
       });
 
-      if (doorLeafNodes.length > 0) {
+      if (doorLeafNodes.length > 0 && stockSpec?.cls !== 'D') {
         this._attachExteriorDoorLamps(wrap, doorLeafNodes);
       }
 
@@ -872,7 +872,7 @@ export class TrainViewport {
     this.modelRoot.updateMatrixWorld(true);
     applyUnderSeatOcclusion(this.modelRoot, this._underSeatAoStrength);
     this.currentBounds = new THREE.Box3().setFromObject(this.modelRoot);
-    this.driverCab = bindDriverCab(this.modelRoot, stockSpec?.width ?? 3);
+    this.driverCab = bindDriverCab(this.modelRoot, stockSpec?.width ?? 3, stockSpec?.cls);
     // Include the generated hinge tracks in the closed car section before
     // applying the city profile. Leave the moving human rig independent.
     if (stockSpec?.cls) this.repaintCityPaint = bindTrainCityPaint(this.modelRoot, stockSpec.cls);
@@ -1088,7 +1088,7 @@ export class TrainViewport {
       const cz = (box.min.z + box.max.z) * 0.5;
       const side = cz < 0 ? -1 : 1; // glTF -Z = Blender +Y (OpenPlus / platform side)
       const outerZ = side < 0 ? box.min.z : box.max.z;
-      leaves.push({ cx, side, outerZ, topY: box.max.y, isD: /^TrainD/i.test(node.name || '') });
+      leaves.push({ cx, side, outerZ, topY: box.max.y });
     }
     if (leaves.length === 0) return;
 
@@ -1138,31 +1138,24 @@ export class TrainViewport {
         const cx = (a.cx + b.cx) * 0.5;
         const topY = Math.max(a.topY, b.topY);
         const outerZ = side < 0 ? Math.min(a.outerZ, b.outerZ) : Math.max(a.outerZ, b.outerZ);
-        const express = a.isD || b.isD || this.currentStock === 'D';
+        const flush = this.currentStock?.cls === 'L';
         i += 2;
-        // On Type D, the drum bodyside curves inward sharply above the door track;
-        // seat the lamp flush onto the curved upper shoulder (z=2.71 m, |Y|=1.535 m, 28 deg tilt)
-        // instead of floating out at the door-waist radius.
-        const tilt = express ? 0.49 : 0;
-        const lampY = express ? 2.71 : topY + 0.052;
-        const lampZ = express ? side * 1.535 : outerZ + side * 0.008;
-        const nY = Math.sin(tilt);
-        const nZ = side * Math.cos(tilt);
+        const lampY = flush ? 2.682 : topY + 0.052;
+        const lampZ = flush ? side * this.currentStock.width / 2 : outerZ + side * 0.008;
 
         const bezel = new THREE.Mesh(bezelGeo, bezelMat);
         bezel.name = 'train-door-warn-bezel';
-        bezel.scale.set(0.082, 0.026, 0.014);
+        bezel.scale.set(0.082, 0.026, flush ? .001 : .014);
         bezel.position.set(cx, lampY, lampZ);
-        if (tilt) bezel.rotation.x = -side * tilt;
         bezel.castShadow = false;
         bezel.receiveShadow = true;
         lampGroup.add(bezel);
 
         const lens = new THREE.Mesh(lensGeo, lensMat);
         lens.name = 'train-door-warn-lens';
-        lens.scale.set(0.064, 0.018, 0.016);
-        lens.position.set(cx, lampY + nY * 0.006, lampZ + nZ * 0.006);
-        if (tilt) lens.rotation.x = -side * tilt;
+        lens.scale.set(0.064, 0.018, flush ? .001 : .016);
+        const lift = flush ? .001 : .006;
+        lens.position.set(cx, lampY, lampZ + side * lift);
         lens.castShadow = false;
         lens.receiveShadow = false;
         lampGroup.add(lens);

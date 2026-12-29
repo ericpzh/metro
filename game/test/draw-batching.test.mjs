@@ -421,8 +421,10 @@ test('D model keeps swept cabs inside the consist and plugs only the platform do
     }
     const corners=parts.filter(o=>o.name==='d-door-upper-corner-infill')
     assert.equal(corners.length,doorCentres({stock:'D',cars:8}).length*4,'stationary upper corners cover both jambs on both sides')
-    for (const x of doorCentres({stock:'D',cars:8}).slice(0,2)) for (const side of [-1,1]) for (const jamb of [-1,1]) {
-      const width=doorWidthAt({stock:'D',cars:8},x)
+    const crewX = Math.min(...parts.filter(o=>o.name==='d-crew-door').map(o=>new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).x))
+    const passengerX = doorCentres({stock:'D',cars:8})[1]
+    for (const x of [crewX, passengerX]) for (const side of [-1,1]) for (const jamb of [-1,1]) {
+      const width=x===crewX ? STOCK.D.singleEndDoorWidth : STOCK.D.doorWidth
       const ray=new THREE.Raycaster(new THREE.Vector3(x+jamb*(width/2-0.025),side*5,2.61),new THREE.Vector3(0,-side,0))
       assert.ok(ray.intersectObjects(corners).length,'no uncovered top corner beside single or paired doors')
     }

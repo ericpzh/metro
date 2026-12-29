@@ -23,6 +23,7 @@ PANTOGRAPH_CONTACT_Z = 3.57
 PANTOGRAPH_WELL_HALF = 1.12
 DOOR_PLUG_TRAVEL = 0.06
 DOOR_PLUG_PHASE = 0.18
+D_CREW_INSET = 4.10
 
 STOCK_SPECS = {
     "A": {
@@ -132,6 +133,8 @@ def canonical_doorways(stock_cls, kind):
             pos = first + d * pitch
             off = pos - L * 0.5
             is_single = (d == count - 1)
+            if is_single:
+                off = L/2 - D_CREW_INSET
             out.append((round(off, 4), single_w if is_single else s["door_width"], is_single))
     else:
         first = DOOR_END_INSET

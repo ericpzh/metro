@@ -23,7 +23,7 @@ import bpy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import DOOR_NAME_RE, EXPORT_COLLECTIONS, emit_json, parse_script_args
 
-GLASS_MATS = {"glass", "trainGlass"}
+GLASS_MATS = {"glass", "trainGlass", "cabPanelGlass"}
 
 # Meshes that must remain 100% untouched (exterior skins, doors, guides, glazing, walkthrough contracts).
 PROTECTED_PREFIXES = (
@@ -35,7 +35,7 @@ PROTECTED_PREFIXES = (
     "metro-d-quarter-seals", "metro-d-sidewall-finishes", "d-driver-cab-partition",
     "overhead-handrail", "d-transverse-seat", "metro-door-guides", "metro-operator-fascia",
     "metro-doorway-pockets-grooved",
-    "driver-cab-seat", "metro-crew-door", "car-intercar-gangway", "d-intercar-gangway",
+    "driver-cab-seat", "metro-cab-rear-panels", "metro-cab-rear-panel-details", "metro-crew-door", "car-intercar-gangway", "d-intercar-gangway",
     "cabin-aisle-floor", "cabin-floor", "metro-gangway-threshold",
     "bogie-upper-cheek-frame", "bogie-side-frame",
     "cabin-centre-pole", "bogie-wheel-tyre", "bogie-wheel-web", "bogie-axle",

@@ -53,6 +53,8 @@ namespace Metro.View {
 
         static float Scale(float modelScale) => modelScale > 0f ? modelScale : 1f;
 
+        const float DCrewInset = 4.10f;
+
         /// <summary>`stock.ts` `doorCentres`: offsets from the consist centre, in metres.</summary>
         public static float[] DoorCentres(string stock, int cars, float modelScale, bool passengerOnly = false) {
             if (!TryStock(stock, out var s) || cars <= 0) return Array.Empty<float>();
@@ -69,7 +71,11 @@ namespace Metro.View {
                 float pitch = doors > 1 ? (last - first) / (doors - 1) : 0f;
                 // Preserve the physical pitch, skipping only the two crew anchors for service.
                 int crew = passengerOnly && s.Cls == "D" ? 1 : 0;
-                for (int d = cabLeft ? crew : 0; d < doors - (cabRight ? crew : 0); d++) raw.Add(carStart + (doors > 1 ? first + d * pitch : s.Length * .5f));
+                for (int d = cabLeft ? crew : 0; d < doors - (cabRight ? crew : 0); d++) {
+                    if (s.Cls == "D" && cabLeft && d == 0) raw.Add(carStart + DCrewInset);
+                    else if (s.Cls == "D" && cabRight && d == doors - 1) raw.Add(carStart + s.Length - DCrewInset);
+                    else raw.Add(carStart + (doors > 1 ? first + d * pitch : s.Length * .5f));
+                }
             }
             var scale = Scale(modelScale);
             var offsets = new float[raw.Count];
@@ -86,7 +92,7 @@ namespace Metro.View {
             if (!TryStock(stock, out var s) || !s.HasCabLength || s.SingleEndDoorWidth <= 0f) return DoorWidth(stock, modelScale);
             float scale = Scale(modelScale);
             float fromEnd = (s.Length * cars * scale * .5f - Math.Abs(offset)) / scale;
-            float endInset = s.CabLength + s.SingleEndDoorWidth * .5f + .3f;
+            float endInset = DCrewInset;
             return Math.Abs(fromEnd - endInset) < .06f ? s.SingleEndDoorWidth * scale : s.DoorWidth * scale;
         }
 

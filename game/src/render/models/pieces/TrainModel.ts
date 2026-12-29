@@ -131,6 +131,13 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
   g.userData.ownedMats.push(badge)
   refreshChongqingTrainMark(badge,pose.cityStyle,pose.lineId??'1',pose.colour)
   const carDoors = doorCentres({ stock: pose.stock, cars: pose.cars })
+  // The procedural fallback has a solid nose up to the straight shell.
+  // Only the sculpted Blender cab has an entry cut into the taper.
+  if (express && s.cabLength && s.singleEndDoorWidth) {
+    const end = total / 2 - s.cabLength - s.singleEndDoorWidth / 2 - .3
+    carDoors[0] = -end
+    carDoors[carDoors.length - 1] = end
+  }
   const doors: THREE.Mesh[] = []
   g.userData.doors = doors
   // Every car boundary that has a car on both sides, in the consist's own x. A/B/C/L
@@ -163,7 +170,8 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
     // Doors in this car. `doorCentres` offsets are already measured from the
     // consist centre, the same frame the car centres use.
     const inCar = carDoors.filter((off) => off > carCentre - s.length / 2 && off < carCentre + s.length / 2).sort((a, b) => a - b)
-    const doorwayWidth = (off: number) => doorWidthAt({ stock: pose.stock, cars: pose.cars }, off)
+    const doorwayWidth = (off: number) => express && (off === carDoors[0] || off === carDoors[carDoors.length - 1])
+      ? s.singleEndDoorWidth! : doorWidthAt({ stock: pose.stock, cars: pose.cars }, off)
     const bogieCentres = carBogieCentres(inCar)
     const axleHalfSpan = .72
     // A car-side run that stops short of each doorway, so the body skin has a
@@ -404,7 +412,7 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
  * door, a lift cabin) follow `plus`.
  */
 export function setDoorsSides(root: THREE.Object3D, plus: number, minus: number): void {
-  const doors = (root.userData.doors as THREE.Mesh[] | undefined) ?? []
+  const doors = (root.userData.doorParts ?? root.userData.doors ?? []) as THREE.Object3D[]
   const plusMotion = trainDoorMotion(plus)
   const minusMotion = minus === plus ? plusMotion : trainDoorMotion(minus)
   for (const d of doors) {
@@ -415,6 +423,12 @@ export function setDoorsSides(root: THREE.Object3D, plus: number, minus: number)
     const travel = (d.userData.travel as number) ?? 0.32
     if (d.userData.plugTravel) {
       const pose = side >= 0 ? plusMotion : minusMotion
+      if (d.userData.runnerReach !== undefined) {
+        const { runnerReach, runnerStroke, closedAngle } = d.userData
+        const angle = Math.asin(runnerReach - (1 - pose.plug) * runnerStroke)
+        d.rotation.z = closedAngle - sign * side * (angle - Math.asin(runnerReach - runnerStroke))
+        continue
+      }
       d.position.x = closed + sign * travel * pose.slide
       d.position.y = d.userData.closedY + side * d.userData.plugTravel * pose.plug
     } else d.position.x = closed + sign * travel * t

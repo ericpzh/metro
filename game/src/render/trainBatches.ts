@@ -32,7 +32,7 @@ function bakeStaticCopy(source: THREE.BufferGeometry, matrix: THREE.Matrix4, kee
  * named group anchors intact.
  */
 export function batchTrainStatic(root: THREE.Group): void {
-  const doors = (root.userData.doors ?? []) as THREE.Object3D[]
+  const doors = (root.userData.doorParts ?? root.userData.doors ?? []) as THREE.Object3D[]
   const doorSet = new Set([...doors, ...(root.userData.crewPanels ?? [])])
   // Merge repeated opaque siblings inside each door leaf before instancing.
   for (const door of doors) batchStaticParts(door, new Set([door]), true)
@@ -108,7 +108,7 @@ export function sortedBatch(sources: THREE.Mesh[], geometries: THREE.BufferGeome
 
 /** Door frames, panes and feet repeat exactly; each bank keeps its own motion. */
 export function batchTrainDoors(root: THREE.Group): void {
-  const doors = (root.userData.doors ?? []) as THREE.Mesh[]
+  const doors = (root.userData.doorParts ?? root.userData.doors ?? []) as THREE.Mesh[]
   const buckets = new Map<string, THREE.Mesh[]>()
   for (const door of doors) door.traverseVisible(o => {
     if (!(o instanceof THREE.Mesh) || o instanceof THREE.SkinnedMesh || o instanceof THREE.InstancedMesh || o instanceof THREE.BatchedMesh || Array.isArray(o.material) || o.layers.mask !== 1) return

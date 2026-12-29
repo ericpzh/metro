@@ -45,7 +45,11 @@ test('exported Web cars preserve independently paintable fittings across detail 
       }
       if (part !== 'mid' && stock !== 'D') {
         assert.ok(names.has('static_front_trainBody'), path)
+        assert.ok(names.has('static_front_cabinLining'), path)
         assert.ok(names.has(part === 'cab-lead' ? 'static_front_headlight' : 'static_front_taillight'), path)
+      }
+      if (part !== 'mid') {
+        assert.ok(names.has('static_cabPanelGlass'), path)
       }
       assert.ok(names.has('static_cabinBrushedMetal'), 'rails remain separate from seats')
     }
@@ -171,7 +175,7 @@ test('every referenced non-Guangzhou A/B/C/L cab has paired optics and cut glazi
     assert.equal(!!cabFaces[key], expected, key)
     if (!expected) continue
     const meshes = makeCabFace(key, stock)
-    for (const role of ['mask', 'glass', 'housing', 'head', 'tail']) {
+    for (const role of ['mask', 'lining', 'glass', 'housing', 'head', 'tail']) {
       const geo = meshes.get(role)
       geo.computeBoundingBox()
       assert.ok(geo.boundingBox.min.y < 0 && geo.boundingBox.max.y > 0, key + role)

@@ -196,7 +196,7 @@ def export_web_tier(blend_path, out_root, tier):
         if o.name in ("metro-crew-door-plus", "metro-crew-door-minus"):
             o.parent = root
             crew_objs.append(o)
-        elif DOOR_NAME_RE.search(o.name):
+        elif DOOR_NAME_RE.search(o.name) or o.name.startswith("metro-runner-"):
             door_objs.append(o)
         else:
             static_objs.append(o)
@@ -300,7 +300,7 @@ def export_web_tier(blend_path, out_root, tier):
             "triangles": final_tris,
             "boundsMin": mn,
             "boundsMax": mx,
-            "doors": len(door_objs),
+            "doors": sum(bool(DOOR_NAME_RE.search(o.name)) for o in door_objs),
         },
     }
 

@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-3434949565787793293
+--- !u!43 &-5122087360331317691
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,4 +194,4 @@ MonoBehaviour:
   sourceModel: train-b-roof-plain.glb
   tier: 2
   meshes:
-  - {fileID: -3434949565787793293}
+  - {fileID: -5122087360331317691}

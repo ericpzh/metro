@@ -141,7 +141,9 @@ test('the entire cabin ceiling is raised continuously with clear door headers at
        const ray=new THREE.Raycaster(new THREE.Vector3(ceiling.position.x,0,2.8),new THREE.Vector3(0,y,0))
        assert.ok(ray.intersectObjects(linings)[0],'inner roof shoulders close the cabin to the sky')
       }
-      const centre=new THREE.Raycaster(new THREE.Vector3(doors[0],0,DOOR_HEAD_Z-.1),new THREE.Vector3(0,0,1)).intersectObjects(ceilings)[0]
+      // Probe above the first fitted doorway, including the solid-nose procedural cab.
+      const first = Math.min(...boards.map(board => board.position.x))
+      const centre=new THREE.Raycaster(new THREE.Vector3(first,0,DOOR_HEAD_Z-.1),new THREE.Vector3(0,0,1)).intersectObjects(ceilings)[0]
       assert.ok(centre&&Math.abs(centre.point.z-(CABIN_CEILING_Z-.05))<1e-6,'centre ceiling is raised to the same 2.94 m underside')
      }
     }

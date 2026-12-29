@@ -362,7 +362,13 @@ An absent preset means that the 1% reduction was not applied. Use `--lossless-hi
 for strict source comparisons and rerun the default export afterward to restore the preset.
 
 **Driver cab refresh.** Use the [train cab workflow](../metro-blender-trains/SKILL.md#3-chinese-metro-driver-cabs)
-with `--cab-only --save` on both ends of an upgraded stock. Preserve the seat anchor and
+with `--cab-only --save` on both ends of an upgraded stock (or `--cab-rear-and-lining-only --save`
+across all 15 cars for the rear bulkhead glazed circuit-breaker/gauge/panel-door cabinets
+`metro-cab-rear-panels` / `metro-cab-rear-panel-details`, white Type D driver-side bulkhead wall,
+and `trainBody` → `cabinLining` interior livery-bleed isolation; keep `cabPanelGlass` in
+`cull_hidden_faces.py` / `optimize_train_meshes.py` `GLASS_MATS` and inset `'lining'` + `depth = 2.0 m`
+in sync across `CityCabFace.ts`, `trainCityFront.ts`, `trainCityLivery.ts`, `TrainCityFront.cs`,
+`TrainLiveryBinder.cs`, and `TrainCabFaces.bytes`). Preserve the seat anchor and
 the UVs on `metro-cab-instruments`. Check Type A from the aisle for the left cabinet,
 center escape ladder and right desk. After exporting all three tiers, run
 `node tools/blender-trains/check-walkthrough.mjs`. Refresh the shape baseline after
