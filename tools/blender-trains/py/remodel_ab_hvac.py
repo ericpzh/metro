@@ -1,13 +1,23 @@
-"""Larger, longer twin streamlined roof HVAC units for Type A and Type B cars.
+"""Larger, longer twin streamlined roof HVAC units for Types A, B, C, and D cars.
 
-Matches Guangzhou / Chinese metro Type A (5-door, 22.0 m x 3.0 m) and Type B
-(4-door, 19.5 m x 2.8 m) reference photos:
+Matches Guangzhou / Chinese metro Type A (5-door, 22.0 m x 3.0 m), Type B
+(4-door, 19.5 m x 2.8 m), Type C (4-door, 19.0 m x 2.6 m), and Type D
+(CRRC Line 18/22, 20.1 m x 3.3 m curved drum roof) reference photos:
   - Type A: two symmetric 4.10 m units at [-7.05, -2.95] and [+2.95, +7.05]
     (spanning W12+Door 2 and Door 4+W45, 0.705 m clear of the [-9.995, -7.755] roof well),
     1.96 m wide (|y| <= 0.98 on the flat 3.15 m roof deck), 0.26 m above roof crown (z=3.41).
   - Type B: two symmetric 4.25 m units at [-6.20, -1.95] and [+1.95, +6.20]
     (spanning D1-edge..W12..D2 and D3..W34..D4-edge, 0.305 m clear of the [-8.745, -6.505] roof well),
     1.84 m wide (|y| <= 0.92 on the flat 3.15 m roof deck), 0.26 m above roof crown (z=3.41).
+  - Type C: two symmetric 4.10 m units at [-5.95, -1.85] and [+1.85, +5.95]
+    (spanning D1-edge..W12..D2 and D3..W34..D4-edge, 0.305 m clear of the [-8.495, -6.255] roof well),
+    1.72 m wide (|y| <= 0.86 on the flat 3.15 m roof deck), 0.26 m above roof crown (z=3.41).
+  - Type D: two 4.10 m units, 2.00 m wide (|y| <= 1.00, skirt buried to z=3.12 into the curved
+    drum roof shoulder z=3.154 at |y|=1.00, 0.26 m above the 3.25 m roof crown -> z=3.51):
+      - cab-lead: [-6.50, -2.40] (0.305 m clear of roof well, over rear twin windows + D1)
+        and [+0.05, +4.15] (over D2 + front twin windows, before crew door and nose taper).
+      - cab-trail: exact X-mirror [-4.15, -0.05] and [+2.40, +6.50].
+      - mid: symmetric [-6.35, -2.25] and [+2.25, +6.35] (0.455 m clear of roof well).
 """
 
 import math
@@ -77,12 +87,13 @@ def _box(bm, xc, yc, zc, dx, dy, dz, mat_idx, rot_x=0.0, skip=()):
         f.material_index = mat_idx
 
 
-# Stock-specific twin roof HVAC layout specs (symmetric around x = 0 so lead/trail/mid match exactly)
+# Stock-specific twin roof HVAC layout specs (A/B/C symmetric around x = 0; D handles cab nose)
 AB_HVAC_SPECS = {
     "A": {
         "units": ((-7.05, -2.95), (2.95, 7.05)),
         "hw_base": 0.98,
         "hw_top": 0.76,
+        "z_crown": 3.15,
         "z_base": 3.13,
         "z_knee": 3.29,
         "z_top": 3.41,
@@ -93,20 +104,57 @@ AB_HVAC_SPECS = {
         "units": ((-6.20, -1.95), (1.95, 6.20)),
         "hw_base": 0.92,
         "hw_top": 0.70,
+        "z_crown": 3.15,
         "z_base": 3.13,
         "z_knee": 3.29,
         "z_top": 3.41,
         "top_fan_y": 0.88,
         "top_fan_x": 1.18,
     },
+    "C": {
+        "units": ((-5.95, -1.85), (1.85, 5.95)),
+        "hw_base": 0.86,
+        "hw_top": 0.64,
+        "z_crown": 3.15,
+        "z_base": 3.13,
+        "z_knee": 3.29,
+        "z_top": 3.41,
+        "top_fan_y": 0.80,
+        "top_fan_x": 1.12,
+    },
+    "D": {
+        "units_cab_lead": ((-6.50, -2.40), (0.05, 4.15)),
+        "units_cab_trail": ((-4.15, -0.05), (2.40, 6.50)),
+        "units_mid": ((-6.35, -2.25), (2.25, 6.35)),
+        "hw_base": 1.00,
+        "hw_top": 0.78,
+        "z_crown": 3.25,
+        "z_base": 3.12,
+        "z_knee": 3.39,
+        "z_top": 3.51,
+        "top_fan_y": 0.98,
+        "top_fan_x": 1.12,
+    },
 }
 
 
-def build_ab_hvac(stock, lamp, mats):
-    """Replace legacy small twin roof AC pods on Type A/B cars with larger, longer streamlined HVAC units."""
+def build_ab_hvac(stock, lamp, mats, kind=None):
+    """Replace legacy small twin roof AC pods on Type A/B/C/D cars with larger, longer streamlined HVAC units."""
     spec = AB_HVAC_SPECS.get(stock)
     if spec is None:
         return
+
+    if kind is None:
+        kind = str(bpy.context.scene.get("metro_train_kind", "mid"))
+
+    if "units" in spec:
+        units = spec["units"]
+    elif kind == "mid":
+        units = spec["units_mid"]
+    elif lamp == "tail":
+        units = spec["units_cab_trail"]
+    else:
+        units = spec["units_cab_lead"]
 
     roof_col = ensure_collection("RoofEquipment")
 
@@ -117,11 +165,17 @@ def build_ab_hvac(stock, lamp, mats):
 
     hw_base = spec["hw_base"]
     hw_top = spec["hw_top"]
+    z_crown = spec["z_crown"]
     z_base = spec["z_base"]
     z_knee = spec["z_knee"]
     z_top = spec["z_top"]
     top_fan_y = spec["top_fan_y"]
     top_fan_x = spec["top_fan_x"]
+
+    z_side = z_crown + 0.072
+    z_grille = z_crown + 0.074
+    z_bevel_k0 = z_crown + 0.04
+    z_bevel_t0 = z_crown + 0.08
 
     # Upper chamfer slope geometry: (hw_base, z_knee) -> (hw_top, z_top)
     dy_s = hw_base - hw_top          # 0.22 m
@@ -151,20 +205,20 @@ def build_ab_hvac(stock, lamp, mats):
     metals = [mats[k] for k in ("steel", "darkSteel", "trainDark", "doorSatin")]
     bm_hi = bmesh.new()
 
-    for u0, u1 in spec["units"]:
+    for u0, u1 in units:
         uc = 0.5 * (u0 + u1)
         length = u1 - u0
 
-        # Abrupt ~45 deg beveled end cowls + smooth-normal bevel stop rings; bury bottom omitted.
+        # Abrupt ~45 deg beveled end cowls + smooth-normal bevel stop rings; buried bottom omitted.
         stations = [
-            (u0,        hw_base - 0.10, hw_top - 0.08, z_base, z_base + 0.06, z_base + 0.10),
+            (u0,        hw_base - 0.10, hw_top - 0.08, z_base, z_bevel_k0,    z_bevel_t0),
             (u0 + 0.10, hw_base - 0.03, hw_top - 0.02, z_base, z_knee - 0.04, z_top - 0.07),
             (u0 + 0.22, hw_base,        hw_top,        z_base, z_knee,        z_top),
             (u0 + 0.34, hw_base,        hw_top,        z_base, z_knee,        z_top),
             (u1 - 0.34, hw_base,        hw_top,        z_base, z_knee,        z_top),
             (u1 - 0.22, hw_base,        hw_top,        z_base, z_knee,        z_top),
             (u1 - 0.10, hw_base - 0.03, hw_top - 0.02, z_base, z_knee - 0.04, z_top - 0.07),
-            (u1,        hw_base - 0.10, hw_top - 0.08, z_base, z_base + 0.06, z_base + 0.10),
+            (u1,        hw_base - 0.10, hw_top - 0.08, z_base, z_bevel_k0,    z_bevel_t0),
         ]
 
         rings = []
@@ -183,7 +237,7 @@ def build_ab_hvac(stock, lamp, mats):
         bay_w = bay1 - bay0
         bay_c = 0.5 * (bay0 + bay1)
 
-        # 4 side intake grille bays along the vertical wall (z = 3.180..3.268)
+        # 4 side intake grille bays along the vertical wall
         n_side = 4
         side_slot = bay_w / n_side
         side_grilles = [(bay0 + (k + 0.5) * side_slot, side_slot - 0.14) for k in range(n_side)]
@@ -200,10 +254,10 @@ def build_ab_hvac(stock, lamp, mats):
         for side in (-1, 1):
             inward_y = ("-y",) if side > 0 else ("+y",)
             # Subtle satin equipment skirt fascia embedded 2 mm into hw_base, proud 4 mm
-            _box(bm_main, bay_c, side * (hw_base + 0.001), 3.222, bay_w, 0.006, 0.124, 1, skip=inward_y)
+            _box(bm_main, bay_c, side * (hw_base + 0.001), z_side, bay_w, 0.006, 0.124, 1, skip=inward_y)
             # Dark recessed vertical side intake grille cavities (proud 8 mm off hw_base)
             for gu, gw in side_grilles:
-                _box(bm_main, gu, side * (hw_base + 0.004), 3.224, gw, 0.010, 0.088, 2, skip=inward_y)
+                _box(bm_main, gu, side * (hw_base + 0.004), z_grille, gw, 0.010, 0.088, 2, skip=inward_y)
             # Angled upper shoulder dark recessed exhaust banks
             rot_x = -side * slope_angle
             for bu, bw in slope_banks:
@@ -211,20 +265,20 @@ def build_ab_hvac(stock, lamp, mats):
                      bw, slope_len * 0.72, 0.010, 2, rot_x=rot_x, skip=("-z",))
 
             # --- High-tier crisp louver slats, shoulder drip rail & cleats ---
-            # Longitudinal shoulder drip/hinge rail along the knee crease (z = 3.288)
+            # Longitudinal shoulder drip/hinge rail along the knee crease
             _box(bm_hi, bay_c, side * (hw_base + 0.010), z_knee - 0.002, bay_w + 0.04, 0.020, 0.014, 3, skip=inward_y)
             _box(bm_hi, bay_c, side * (hw_base + 0.006), z_knee - 0.013, bay_w + 0.02, 0.012, 0.007, 1, skip=inward_y)
             # Panel seam joints & access latch cleats between side grille bays
             for k in range(n_side + 1):
                 su = bay0 + k * side_slot
-                _box(bm_hi, su, side * (hw_base + 0.006), 3.222, 0.011, 0.010, 0.124, 1, skip=inward_y)
+                _box(bm_hi, su, side * (hw_base + 0.006), z_side, 0.011, 0.010, 0.124, 1, skip=inward_y)
                 _box(bm_hi, su, side * (hw_base + 0.012), z_knee - 0.002, 0.022, 0.024, 0.020, 0, skip=inward_y)
             # Horizontal steel louver slats inside each vertical side intake grille
             for gu, gw in side_grilles:
                 for dz_f in (-0.045, 0.045):
-                    _box(bm_hi, gu, side * (hw_base + 0.011), 3.224 + dz_f, gw + 0.014, 0.010, 0.008, 3, skip=inward_y)
+                    _box(bm_hi, gu, side * (hw_base + 0.011), z_grille + dz_f, gw + 0.014, 0.010, 0.008, 3, skip=inward_y)
                 for row in (-1, 0, 1):
-                    _box(bm_hi, gu, side * (hw_base + 0.014), 3.224 + row * 0.023, gw - 0.020, 0.014, 0.007,
+                    _box(bm_hi, gu, side * (hw_base + 0.014), z_grille + row * 0.023, gw - 0.020, 0.014, 0.007,
                          0, rot_x=side * 0.36, skip=inward_y)
             # Crisscrossed metallic exhaust grille bars on the sloped upper shoulder banks
             for bu, bw in slope_banks:

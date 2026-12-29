@@ -78,7 +78,7 @@ function checkCar(part, tier) {
         const minH = part.stock === 'L' ? spec.roofCrown - .18 : spec.roofCrown;
         const maxH = part.stock === 'L'
           ? spec.roofCrown + .42
-          : (part.stock === 'A' || part.stock === 'B' ? spec.roofCrown + .32 : spec.roofCrown + .20);
+          : spec.roofCrown + .32;
         assert(min[2] >= minH && max[2] < maxH, path + ' HVAC clearance');
         assert(min[0] < 0 && max[0] > 0, path + ' both roof units');
       } else {
