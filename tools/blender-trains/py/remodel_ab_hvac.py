@@ -197,8 +197,12 @@ def build_ab_hvac(stock, lamp, mats, kind=None):
         ]
 
     # Materials for main fairing (`train-roof-ac-housing`, preserved on High/Balanced/Low):
-    # 0: trainBody, 1: doorSatin, 2: trainDark, 3: darkSteel, 4: steel
-    main_mats = [mats["trainBody"], mats["doorSatin"], mats["trainDark"], mats["darkSteel"], mats["steel"]]
+    # 0 & 1: darkSteel (#3c434c deep charcoal gray) on Type D, trainBody / doorSatin on A/B/C
+    # 2: trainDark, 3: darkSteel, 4: steel
+    if stock == "D":
+        main_mats = [mats["darkSteel"], mats["darkSteel"], mats["trainDark"], mats["darkSteel"], mats["steel"]]
+    else:
+        main_mats = [mats["trainBody"], mats["doorSatin"], mats["trainDark"], mats["darkSteel"], mats["steel"]]
     bm_main = bmesh.new()
 
     # Materials for High-tier slatted grilles/louvers (`metro-hvac-screens`, lod_min="high"):

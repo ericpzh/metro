@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-29T18:39:28.530Z",
+  "updatedAt": "2026-12-29T18:52:28.387Z",
   "parts": {
     "train-a-cab-lead": {
       "slug": "train-a-cab-lead",
@@ -225,10 +225,10 @@
       "stock": "D",
       "kind": "cab",
       "blend": "blender/trains/type-d/train-d-cab-lead.blend",
-      "highSha256": "e904a7bee41b2302e585f400481cd8b973c2e25ecc9c95220a97d600ab840a4b",
-      "balancedSha256": "e8b843499e11f335f500494931ec90c4867af0e88f3e724ee23f6dcce64b31de",
-      "lowSha256": "34441bdfe6d1d2ffc15cfc8ea79b727b7527f0bb05a947efbca98bb351862813",
-      "promotedAt": "2026-12-29T18:39:28.507Z"
+      "highSha256": "117679eaf74189708b36e4610303707df9d4ded911250720aa6535bdb9305f47",
+      "balancedSha256": "819271aad404841108ab3f1d77d18690fb0f94086a4fc4e04e1f60b33187a1cb",
+      "lowSha256": "51cd294baf758688476f1d3909587af2b633e94c9ea138621adf21075c30a873",
+      "promotedAt": "2026-12-29T18:52:28.341Z"
     },
     "train-d-cab-trail": {
       "slug": "train-d-cab-trail",
@@ -237,10 +237,10 @@
       "stock": "D",
       "kind": "cab",
       "blend": "blender/trains/type-d/train-d-cab-trail.blend",
-      "highSha256": "89d87398a2657b0f566121d45013d0886659536348aa2f442d40c1b36193ab25",
-      "balancedSha256": "68b690414fef819334448ef4db162b22fd618808f1f1484dd6419c3bb5a54b04",
-      "lowSha256": "5626b2fccb00679eb7a99378fdc6fcefeb87c570277c70e5f2cb2cc5cf45591a",
-      "promotedAt": "2026-12-29T18:39:28.530Z"
+      "highSha256": "2e2fb7fa0a5630e43c7a7f87c08959fa4ff7b76dc3e634fd0fa62042445b81d4",
+      "balancedSha256": "66f63f9337b0f216f704569532163ee706e35697674a88068a17e7d6b6607d7c",
+      "lowSha256": "bfaac29863100fcf00c72fa3148e737d4723c1be81273ff07e20429541843e5b",
+      "promotedAt": "2026-12-29T18:52:28.370Z"
     },
     "train-d-mid": {
       "slug": "train-d-mid",
@@ -249,10 +249,10 @@
       "stock": "D",
       "kind": "mid",
       "blend": "blender/trains/type-d/train-d-mid.blend",
-      "highSha256": "ce0aaf0d86e5fa4a63a4181aa98de7ae4b3fccc549886bb2ae833a5c3ac3b8f9",
-      "balancedSha256": "7bdc3b56063d3056fd88a310eddd7aea86c69607e25808c9c4593418c559a85b",
-      "lowSha256": "8fab517f5873bc9b26d28fa2e2d668b91b54e009468ae6ed3c4d3d895b3cfbcc",
-      "promotedAt": "2026-12-29T18:16:01.973Z"
+      "highSha256": "8bd12b821b78343c7cb03c549a8e29bdfeb4192ef2fb534b8f971a8b3573422d",
+      "balancedSha256": "cfd645e9c526bde0f57b6eac91877346f38efac67f87ab60b9a7f34d94dd2b47",
+      "lowSha256": "3fc0be42217958f71243b65dc5ff46868e9de00b5a18ba9bd4cf48089caa5a00",
+      "promotedAt": "2026-12-29T18:52:28.387Z"
     },
     "train-d-roof-plain": {
       "slug": "train-d-roof-plain",
