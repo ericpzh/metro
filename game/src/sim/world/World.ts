@@ -3137,146 +3137,199 @@ export class World {
   }
 
   private stepWalk(a: Agent): void {
-    if (a.awaitingPath) return
-    if (a.path.length === 0 || a.pathIdx >= a.path.length) {
-      if (a.walker && this.useSparseRouting()) {
-        // Rolling segment ended while waiting on a pending field/coarse job: hold safely.
-        a.vx = 0
-        a.vy = 0
+    const g = this.graph
+    const startX = a.x
+    const startY = a.y
+    const startFloorZ = floorZOf(a.z)
+    let timeLeft = SIM_DT
+    let guard = 0
+    while (guard++ < 16 && timeLeft > 1e-6) {
+      if (a.dead || a.awaitingPath || a.train >= 0) return
+      if (a.path.length === 0 || a.pathIdx >= a.path.length) {
+        if (a.walker && this.useSparseRouting()) {
+          // Rolling segment ended while waiting on a pending field/coarse job: hold safely.
+          a.vx = 0
+          a.vy = 0
+          return
+        }
+        if (a.server < 0) {
+          a.state = STATE_ARRIVING
+          this.startLeg(a)
+        }
         return
       }
-      if (a.server < 0) {
-        a.state = STATE_ARRIVING
-        this.startLeg(a)
-      }
-      return
-    }
-    if (!a.screening && this.chooseGate(a)) return
-    if (a.gateChosen && !a.screening && this.tryJoinGateQueueTail(a)) return
-    if (!a.walker && !a.screening && !a.screened) this.avoidCrowdedWalk(a)
-    const g = this.graph
-    const target = a.path[a.pathIdx]
-    // Sparse rolling walker already spreads across legal floor tiles via live density + claims;
-    // avoid conflicting pull from legacy lateral lane offsets (§2.4).
-    let steering = a.walker || a.screening || a.screened ? target : walkingLaneNode(g, a.path, a.pathIdx, a.id)
-    const walkFloorZ = floorZOf(a.z)
-    if (steering !== target && (!clearWalkSegment(g, a.x, a.y, g.nodeX[steering], g.nodeY[steering], a.z) ||
-      !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[steering], g.nodeY[steering], walkFloorZ) ||
-      !roadMoveClear(this.roads, a.x, a.y, g.nodeX[steering], g.nodeY[steering], walkFloorZ))) steering = target
-    let tx = g.nodeX[steering]
-    let ty = g.nodeY[steering]
-    const tz = g.nodeZ[target]
-    const previous = a.pathIdx > 0 ? a.path[a.pathIdx - 1] : target
-    // Centre passengers walking into or out of a turnstile on the 0.70 m clear
-    // channel (+0.15 m away from the stainless cabinet) so they pass straight
-    // through the wing leaves without grazing the housing. If a served waiter
-    // fanned out laterally beside a neighbouring gate, align with the approach
-    // mouth first so it never cuts diagonally into an adjacent cabinet.
-    let gateApproachRedirect = false
-    if (steering === target) {
-      const targetSrv = g.serverForNode.get(target)
-      const prevSrv = g.serverForNode.get(previous)
-      const enteringServedGate = targetSrv !== undefined && g.servers[targetSrv].kind === 'gate' && a.servedFor === targetSrv
-      const passGateId = enteringServedGate
-        ? targetSrv
-        : prevSrv !== undefined && g.servers[prevSrv].kind === 'gate' && a.servedFor === prevSrv
-          ? prevSrv
-          : -1
-      if (passGateId >= 0) {
-        const geo = this.gateField.byServer.get(passGateId)
-        if (geo && geo.rotAligned) {
-          tx += geo.lx * geo.laneCenterU
-          ty += geo.ly * geo.laneCenterU
-          if (enteringServedGate) {
-            const u = (a.x - tx) * geo.lx + (a.y - ty) * geo.ly
-            const directClear = gateCabinetMoveClear(this.gateField, a.x, a.y, tx, ty, walkFloorZ)
-            if (Math.abs(u) > 0.25 || !directClear) {
-              const sideSign = gateWaitSideSign(g, geo, a.gateWaitNode, a.x, a.y, a.gateDir)
-              const v = (a.x - geo.gx) * geo.fx + (a.y - geo.gy) * geo.fy
-              if (v * sideSign < 0.72) {
-                // Step back outside the neighbouring gate's throat before sliding laterally.
-                const back = 0.95 * sideSign - v
-                tx = a.x + back * geo.fx
-                ty = a.y + back * geo.fy
-              } else {
-                tx += sideSign * geo.fx * 0.90
-                ty += sideSign * geo.fy * 0.90
+      if (!a.screening && this.chooseGate(a)) return
+      if (a.gateChosen && !a.screening && this.tryJoinGateQueueTail(a)) return
+      if (guard === 1 && !a.walker && !a.screening && !a.screened) this.avoidCrowdedWalk(a)
+      if (a.path.length === 0 || a.pathIdx >= a.path.length) return
+      const target = a.path[a.pathIdx]
+      // Sparse rolling walker already spreads across legal floor tiles via live density + claims;
+      // avoid conflicting pull from legacy lateral lane offsets (§2.4).
+      let steering = a.walker || a.screening || a.screened ? target : walkingLaneNode(g, a.path, a.pathIdx, a.id)
+      const walkFloorZ = floorZOf(a.z)
+      if (steering !== target && (!clearWalkSegment(g, a.x, a.y, g.nodeX[steering], g.nodeY[steering], a.z) ||
+        !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[steering], g.nodeY[steering], walkFloorZ) ||
+        !roadMoveClear(this.roads, a.x, a.y, g.nodeX[steering], g.nodeY[steering], walkFloorZ))) steering = target
+      let tx = g.nodeX[steering]
+      let ty = g.nodeY[steering]
+      const tz = g.nodeZ[target]
+      const previous = a.pathIdx > 0 ? a.path[a.pathIdx - 1] : target
+      // Centre passengers walking into or out of a turnstile on the 0.70 m clear
+      // channel (+0.15 m away from the stainless cabinet) so they pass straight
+      // through the wing leaves without grazing the housing. If a served waiter
+      // fanned out laterally beside a neighbouring gate, align with the approach
+      // mouth first so it never cuts diagonally into an adjacent cabinet.
+      let gateApproachRedirect = false
+      if (steering === target) {
+        const targetSrv = g.serverForNode.get(target)
+        const prevSrv = g.serverForNode.get(previous)
+        const enteringServedGate = targetSrv !== undefined && g.servers[targetSrv].kind === 'gate' && a.servedFor === targetSrv
+        const passGateId = enteringServedGate
+          ? targetSrv
+          : prevSrv !== undefined && g.servers[prevSrv].kind === 'gate' && a.servedFor === prevSrv
+            ? prevSrv
+            : -1
+        if (passGateId >= 0) {
+          const geo = this.gateField.byServer.get(passGateId)
+          if (geo && geo.rotAligned) {
+            tx += geo.lx * geo.laneCenterU
+            ty += geo.ly * geo.laneCenterU
+            if (enteringServedGate) {
+              const u = (a.x - tx) * geo.lx + (a.y - ty) * geo.ly
+              const directClear = gateCabinetMoveClear(this.gateField, a.x, a.y, tx, ty, walkFloorZ)
+              if (Math.abs(u) > 0.25 || !directClear) {
+                const sideSign = gateWaitSideSign(g, geo, a.gateWaitNode, a.x, a.y, a.gateDir)
+                const v = (a.x - geo.gx) * geo.fx + (a.y - geo.gy) * geo.fy
+                if (v * sideSign < 0.72) {
+                  // Step back outside the neighbouring gate's throat before sliding laterally.
+                  const back = 0.95 * sideSign - v
+                  tx = a.x + back * geo.fx
+                  ty = a.y + back * geo.fy
+                } else {
+                  tx += sideSign * geo.fx * 0.90
+                  ty += sideSign * geo.fy * 0.90
+                }
+                gateApproachRedirect = true
               }
-              gateApproachRedirect = true
             }
           }
         }
       }
-    }
-    const floorCorridor = !gateApproachRedirect && !g.serverForNode.has(target) && !g.serverForNode.has(previous) &&
-      g.nodeZone[target] === g.nodeZone[previous] && Number.isInteger(tz) && Math.abs(a.z - tz) < 0.01
-    // Crowd displacement (or a station edit) can put a rail between a body and
-    // its next waypoint. Rejoin the graph on the reachable side (§7.2 / §10.3).
-    if ((floorCorridor && !clearWalkSegment(g, a.x, a.y, tx, ty, a.z)) ||
-      !roadMoveClear(this.roads, a.x, a.y, tx, ty, walkFloorZ) ||
-      !rampMoveClear(g.rampWalls, a.x, a.y, tx, ty, walkFloorZ) ||
-      !rampMoveClear(g.glassWalls, a.x, a.y, tx, ty, walkFloorZ)) {
-      if (a.walker && this.useSparseRouting()) {
-        this.sparseRouter?.claims.release(a.id)
-        a.path = EMPTY_PATH
-        a.pathIdx = 0
-        a.walker.itinerary = null
-        a.walker.stepIdx = 0
-        a.walker.segmentEndsAtGoal = false
-        a.walker.segmentEndsAtService = false
+      const floorCorridor = !gateApproachRedirect && !g.serverForNode.has(target) && !g.serverForNode.has(previous) &&
+        g.nodeZone[target] === g.nodeZone[previous] && Number.isInteger(tz) && Math.abs(a.z - tz) < 0.01
+      // Crowd displacement (or a station edit) can put a rail between a body and
+      // its next waypoint. Rejoin the graph on the reachable side (§7.2 / §10.3).
+      if ((floorCorridor && !clearWalkSegment(g, a.x, a.y, tx, ty, a.z)) ||
+        !roadMoveClear(this.roads, a.x, a.y, tx, ty, walkFloorZ) ||
+        !rampMoveClear(g.rampWalls, a.x, a.y, tx, ty, walkFloorZ) ||
+        !rampMoveClear(g.glassWalls, a.x, a.y, tx, ty, walkFloorZ)) {
+        if (a.walker && this.useSparseRouting()) {
+          this.sparseRouter?.claims.release(a.id)
+          a.path = EMPTY_PATH
+          a.pathIdx = 0
+          a.walker.itinerary = null
+          a.walker.stepIdx = 0
+          a.walker.segmentEndsAtGoal = false
+          a.walker.segmentEndsAtService = false
+          a.vx = 0
+          a.vy = 0
+          return
+        }
+        const path = this.recoverRampRoute(a, a.destNode)
+        if (path) {
+          a.path = path
+          a.pathIdx = 0
+          a.fromNode = path[0]
+        }
         a.vx = 0
         a.vy = 0
         return
       }
-      const path = this.recoverRampRoute(a, a.destNode)
-      if (path) {
-        a.path = path
-        a.pathIdx = 0
-        a.fromNode = path[0]
+      const dist = Math.hypot(tx - a.x, ty - a.y)
+
+      // Density derate from the live neighbour count (§10.3). localDensity
+      // counts within 2 m, so the area a single agent commands is pi*r^2.
+      const n = this.localDensity(a)
+      const m2PerPax = n > 0 ? 12.57 / (n + 1) : 12.57
+      const screeningFactor = g.screeningDirections.has(previous) || g.screeningDirections.has(target) ? SCREENING_WALK_FACTOR : 1
+      const speed = a.speed * densityDerate(m2PerPax) * screeningFactor
+      const budget = speed * timeLeft
+
+      if (gateApproachRedirect) {
+        if (dist <= budget || dist < 0.02) {
+          const moveX = tx - a.x
+          const moveY = ty - a.y
+          this.tryMove(a, tx, ty)
+          if (Math.hypot(tx - a.x, ty - a.y) > 1e-6) return
+          if (dist > 1e-4) {
+            a.vx = (moveX / dist) * speed
+            a.vy = (moveY / dist) * speed
+          }
+          if (speed > 1e-6) timeLeft = Math.max(0, timeLeft - dist / speed)
+          else return
+          continue
+        }
+        const inv = budget / dist
+        this.tryMove(a, a.x + (tx - a.x) * inv, a.y + (ty - a.y) * inv)
+        a.vx = ((tx - a.x) / Math.max(dist, 1e-6)) * speed
+        a.vy = ((ty - a.y) / Math.max(dist, 1e-6)) * speed
+        return
       }
-      a.vx = 0
-      a.vy = 0
-      return
-    }
-    const dist = Math.hypot(tx - a.x, ty - a.y)
 
-    // Density derate from the live neighbour count (§10.3). localDensity
-    // counts within 2 m, so the area a single agent commands is pi*r^2.
-    const n = this.localDensity(a)
-    const m2PerPax = n > 0 ? 12.57 / (n + 1) : 12.57
-    const screeningFactor = g.screeningDirections.has(previous) || g.screeningDirections.has(target) ? SCREENING_WALK_FACTOR : 1
-    const speed = a.speed * densityDerate(m2PerPax) * screeningFactor
-    const budget = speed * SIM_DT
-
-    if (!gateApproachRedirect && (dist <= budget || dist < ARRIVE)) {
-      // An unserved arrival joins the gate queue from outside the turnstile
-      // footprint, so a waiting passenger is never snapped onto the node in the
-      // middle of the lane. Once served (`a.servedFor === srv`), the passenger
-      // walks straight into the lane centre and advances immediately.
       const srv = this.graph.serverForNode.get(target)
       const unservedGate = srv !== undefined && this.graph.servers[srv].kind === 'gate' && a.servedFor !== srv
-      const moveX = tx - a.x
-      const moveY = ty - a.y
-      if (!unservedGate) {
-        this.tryMove(a, tx, ty)
-        if (Math.hypot(tx - a.x, ty - a.y) > 1e-6) return
-        a.z = tz
+      if (dist <= budget || dist < 0.02 || (unservedGate && dist < ARRIVE)) {
+        // An unserved arrival joins the gate queue from outside the turnstile
+        // footprint, so a waiting passenger is never snapped onto the node in the
+        // middle of the lane. Once served (`a.servedFor === srv`), the passenger
+        // walks straight into the lane centre and advances immediately.
+        const moveX = tx - a.x
+        const moveY = ty - a.y
+        if (!unservedGate) {
+          if (guard > 1 && (
+            !rampMoveClear(g.rampWalls, startX, startY, tx, ty, startFloorZ) ||
+            !rampMoveClear(g.glassWalls, startX, startY, tx, ty, startFloorZ) ||
+            !roadMoveClear(this.roads, startX, startY, tx, ty, startFloorZ) ||
+            !gateCabinetMoveClear(this.gateField, startX, startY, tx, ty, startFloorZ)
+          )) return
+          this.tryMove(a, tx, ty)
+          if (Math.hypot(tx - a.x, ty - a.y) > 1e-6) return
+          a.z = tz
+          if (dist > 1e-4) {
+            a.vx = (moveX / dist) * speed
+            a.vy = (moveY / dist) * speed
+          }
+          if (speed > 1e-6) timeLeft = Math.max(0, timeLeft - dist / speed)
+          else timeLeft = 0
+        } else {
+          a.vx = 0
+          a.vy = 0
+        }
+        const stopped = this.onArrive(a)
+        if (stopped || g.screeningDirections.has(target) || a.dead || a.awaitingPath || a.train >= 0 || a.server >= 0 || a.state !== STATE_WALKING) {
+          if (unservedGate || (stopped && !(srv !== undefined && this.graph.servers[srv].kind === 'gate'))) {
+            a.vx = 0
+            a.vy = 0
+          }
+          return
+        }
+        continue
       }
-      if (!unservedGate && srv !== undefined && this.graph.servers[srv].kind === 'gate' && dist > 1e-4) {
-        a.vx = (moveX / dist) * speed
-        a.vy = (moveY / dist) * speed
-      } else {
-        a.vx = 0
-        a.vy = 0
-      }
-      this.onArrive(a)
+      const inv = budget / dist
+      const nx = a.x + (tx - a.x) * inv
+      const ny = a.y + (ty - a.y) * inv
+      if (guard > 1 && (
+        !rampMoveClear(g.rampWalls, startX, startY, nx, ny, startFloorZ) ||
+        !rampMoveClear(g.glassWalls, startX, startY, nx, ny, startFloorZ) ||
+        !roadMoveClear(this.roads, startX, startY, nx, ny, startFloorZ) ||
+        !gateCabinetMoveClear(this.gateField, startX, startY, nx, ny, startFloorZ)
+      )) return
+      this.tryMove(a, nx, ny)
+      a.z += (tz - a.z) * inv
+      a.vx = ((tx - a.x) / Math.max(dist, 1e-6)) * speed
+      a.vy = ((ty - a.y) / Math.max(dist, 1e-6)) * speed
       return
     }
-    const inv = budget / dist
-    this.tryMove(a, a.x + (tx - a.x) * inv, a.y + (ty - a.y) * inv)
-    a.z += (tz - a.z) * inv
-    a.vx = ((tx - a.x) / Math.max(dist, 1e-6)) * speed
-    a.vy = ((ty - a.y) / Math.max(dist, 1e-6)) * speed
   }
 
   /**

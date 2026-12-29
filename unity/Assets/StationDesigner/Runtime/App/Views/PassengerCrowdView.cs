@@ -492,6 +492,11 @@ namespace Metro.App.Views {
         internal bool AnimationDirty = true;
         internal Vector3 LastPosition = new Vector3(float.NaN, float.NaN, float.NaN);
         internal double LastHeading = double.NaN;
+        internal double PlayWalkPhase;
+        internal bool HasPlayWalkPhase;
+        internal float SmoothedSpeed;
+        internal float SmoothedYawRate;
+        internal float LastTurnLead;
         internal StationDrawMode LastToneMode = (StationDrawMode)(-1);
         internal bool LastToneSectionShader;
         internal Material[] OriginalMaterials = Array.Empty<Material>();
@@ -647,7 +652,7 @@ namespace Metro.App.Views {
         readonly Plane[] frustumPlanes = new Plane[6];
         readonly Vector3[] frustumNormals = new Vector3[6];
         readonly float[] frustumEffectiveDistances = new float[6];
-        const int MaxSteadyAnimationSamplesPerFrame = 96;
+        const int MaxSteadyAnimationSamplesPerFrame = 320;
         const int MaxInitialAnimationSamplesPerFrame = 128;
         const int MaxLodMeshSwapsPerFrame = 48;
         const int MaxNewSpawnsPerFrame = 24;
@@ -1336,6 +1341,11 @@ namespace Metro.App.Views {
                 SetActorForceRenderingOff(pooled, false);
                 pooled.LastPosition = new Vector3(float.NaN, float.NaN, float.NaN);
                 pooled.LastHeading = double.NaN;
+                pooled.PlayWalkPhase = 0.0;
+                pooled.HasPlayWalkPhase = false;
+                pooled.SmoothedSpeed = 0f;
+                pooled.SmoothedYawRate = 0f;
+                pooled.LastTurnLead = 0f;
                 pooled.Registered = false;
                 pooled.LastBand = int.MinValue;
                 pooled.LastSecondBand = int.MinValue;
@@ -1598,18 +1608,67 @@ namespace Metro.App.Views {
 
             float distSq = hasCam ? (worldPos - camPos).sqrMagnitude : 0f;
             float posThresholdSq = (Application.isPlaying && hasCam && !isFollowed && distSq > 400f) ? 1e-4f : 1e-8f;
-            bool posDirty = float.IsNaN(actor.LastPosition.x) || (worldPos - actor.LastPosition).sqrMagnitude > posThresholdSq;
-            bool rotDirty = double.IsNaN(actor.LastHeading) || Math.Abs(pose.Heading - actor.LastHeading) > 1e-5;
+            bool hadPrevPos = !float.IsNaN(actor.LastPosition.x);
+            Vector3 frameDelta = hadPrevPos ? (worldPos - actor.LastPosition) : Vector3.zero;
+            float planarStepSq = frameDelta.x * frameDelta.x + frameDelta.z * frameDelta.z;
+            float planarStep = planarStepSq > 1e-10f && planarStepSq < 1.5f * 1.5f ? Mathf.Sqrt(planarStepSq) : 0f;
+            bool posDirty = !hadPrevPos || (worldPos - actor.LastPosition).sqrMagnitude > posThresholdSq;
+
+            bool contacting = contact.Mode != AnimeContact.Kind.None;
+            bool onFootFree = Application.isPlaying && !isFollowed && !contacting && pose.RidePath == null &&
+                (pose.State == StationPassengerState.Walking || pose.State == StationPassengerState.Queuing);
+            float dt = Application.isPlaying ? Mathf.Clamp(Time.deltaTime, 0f, 0.05f) : 0f;
+            if (onFootFree && dt > 1e-4f) {
+                float instSpeed = planarStep / dt;
+                float speedAlpha = 1f - Mathf.Exp(-dt * 12f);
+                actor.SmoothedSpeed += (instSpeed - actor.SmoothedSpeed) * speedAlpha;
+            } else if (!Application.isPlaying || !onFootFree) {
+                actor.SmoothedSpeed = 0f;
+            }
+
+            double displayHeading = pose.Heading;
+            float turnLeadRad = 0f;
+            float yawStepAbs = 0f;
+            if (onFootFree && !double.IsNaN(actor.LastHeading) && dt > 1e-4f) {
+                // Aim the actor directly along its actual rendered floor velocity whenever moving,
+                // so bodies never crab-walk or slide sideways relative to their facing direction.
+                double targetHeading = (planarStep > 0.002f && actor.SmoothedSpeed > 0.14f)
+                    ? Math.Atan2(frameDelta.z, frameDelta.x)
+                    : pose.Heading;
+                double delta = targetHeading - actor.LastHeading;
+                while (delta > Math.PI) delta -= Math.PI * 2.0;
+                while (delta < -Math.PI) delta += Math.PI * 2.0;
+                if (Math.Abs(delta) > 1e-4) {
+                    double t = 1.0 - Math.Exp(-dt * 11.0);
+                    double maxStep = 5.5 * dt;
+                    double step = delta * t;
+                    if (step > maxStep) step = maxStep;
+                    else if (step < -maxStep) step = -maxStep;
+                    displayHeading = actor.LastHeading + step;
+                    double rem = targetHeading - displayHeading;
+                    while (rem > Math.PI) rem -= Math.PI * 2.0;
+                    while (rem < -Math.PI) rem += Math.PI * 2.0;
+                    turnLeadRad = (float)rem;
+                    yawStepAbs = (float)Math.Abs(step);
+                    float instRate = (float)(step / dt);
+                    actor.SmoothedYawRate += (instRate - actor.SmoothedYawRate) * (1f - Mathf.Exp(-dt * 12f));
+                } else {
+                    actor.SmoothedYawRate *= Mathf.Exp(-dt * 14f);
+                }
+            } else {
+                actor.SmoothedYawRate = 0f;
+            }
+            bool rotDirty = double.IsNaN(actor.LastHeading) || Math.Abs(displayHeading - actor.LastHeading) > 1e-5;
             if (posDirty && rotDirty) {
-                actor.RootTransform.SetPositionAndRotation(worldPos, PassengerAppearance.Rotation(pose.Heading));
+                actor.RootTransform.SetPositionAndRotation(worldPos, PassengerAppearance.Rotation(displayHeading));
                 actor.LastPosition = worldPos;
-                actor.LastHeading = pose.Heading;
+                actor.LastHeading = displayHeading;
             } else if (posDirty) {
                 actor.RootTransform.position = worldPos;
                 actor.LastPosition = worldPos;
             } else if (rotDirty) {
-                actor.RootTransform.rotation = PassengerAppearance.Rotation(pose.Heading);
-                actor.LastHeading = pose.Heading;
+                actor.RootTransform.rotation = PassengerAppearance.Rotation(displayHeading);
+                actor.LastHeading = displayHeading;
             }
             if (!actor.ScaleApplied) {
                 actor.RootTransform.localScale = PassengerAppearance.LocalScale(actor.Look);
@@ -1632,11 +1691,17 @@ namespace Metro.App.Views {
             }
 
             bool payment = actor.IsAnime && (pose.Activity == PassengerActivity.Card || pose.Activity == PassengerActivity.Qr);
-            bool walking = (payment || pose.Activity == PassengerActivity.Walk) &&
+            bool simWalking = (payment || pose.Activity == PassengerActivity.Walk) &&
                 !(pose.WalkWeight <= .5 && (pose.HasWalkWeight || pose.WalkWeight > 1e-6));
-            bool contacting = contact.Mode != AnimeContact.Kind.None;
-            // Reserve close-up movement even on busy frames. The explicit test/benchmark cap stays authoritative.
-            bool priority = actor.IsAnime && !AnimationSampleBudgetOverride.HasValue && hasCam && distSq < 12 * 12 &&
+            bool turnStepping = onFootFree &&
+                (pose.Activity == PassengerActivity.Walk || payment || pose.Activity == PassengerActivity.Wait || pose.Activity == PassengerActivity.Queue) &&
+                (Mathf.Abs(turnLeadRad) > 0.20f || Mathf.Abs(actor.SmoothedYawRate) > 1.25f);
+            bool movingOnFoot = onFootFree && actor.SmoothedSpeed > 0.10f &&
+                (pose.Activity == PassengerActivity.Walk || payment || pose.Activity == PassengerActivity.Wait || pose.Activity == PassengerActivity.Queue);
+            bool walking = simWalking || turnStepping || movingOnFoot;
+            // Reserve close/mid-range movement even on busy frames so visible legs stay locked to root motion.
+            // The explicit test/benchmark cap stays authoritative.
+            bool priority = actor.IsAnime && !AnimationSampleBudgetOverride.HasValue && hasCam && distSq < 40 * 40 &&
                 (walking || contacting || actor.LastContact != contact.Mode);
             // Fast path: once this frame's animation sample budget is exhausted, skip clip/gait
             // math for already-sampled non-followed actors (the rig retains its last valid pose).
@@ -1676,7 +1741,7 @@ namespace Metro.App.Views {
             string clipName;
             float time;
             AnimationClip chosen;
-            if (activity == PassengerActivity.Walk || payment || contacting) {
+            if (activity == PassengerActivity.Walk || payment || contacting || turnStepping || movingOnFoot) {
                 bool stand = !walking;
                 if (stand) {
                     clipName = IdleClipName;
@@ -1685,13 +1750,47 @@ namespace Metro.App.Views {
                 } else {
                     // WalkDistance already includes the simulation multiplier. Account for
                     // the stride actually baked for each skeleton, especially children.
-                    double distance = pose.WalkDistance / actor.ContactRig.StrideScale;
-                    var gait = PassengerAppearance.Gait(in actor.Look, distance, pose.WalkPhase, pose.WalkWeight);
-                    clipName = PassengerAppearance.WalkClipName(actor.Look.WalkProfile);
+                    // In PlayMode, integrate stride phase incrementally from actual rendered root
+                    // travel + turn pivot arc so switching between WalkSlow and Walk/WalkFast
+                    // never pops phase and feet stay locked 1:1 to floor displacement.
+                    int walkProfile = actor.Look.WalkProfile;
+                    if (Application.isPlaying && onFootFree &&
+                        (turnStepping || (actor.SmoothedSpeed > 0.01f && actor.SmoothedSpeed < 0.78f))) {
+                        walkProfile = 0;
+                    }
+                    clipName = PassengerAppearance.WalkClipName(walkProfile);
                     chosen = ResolveClip(actor, clipName, out float walkClipLength);
-                    time = contact.Mode == AnimeContact.Kind.Stairs
-                        ? AnimeContactRig.StairWalkTime(in contact, walkClipLength > 0f ? walkClipLength : 1.12f)
-                        : (float)gait.SampleTime;
+                    float cycleLen = walkClipLength > 0f ? walkClipLength : 1.12f;
+                    if (contact.Mode == AnimeContact.Kind.Stairs) {
+                        time = AnimeContactRig.StairWalkTime(in contact, cycleLen);
+                        actor.HasPlayWalkPhase = false;
+                    } else if (Application.isPlaying && onFootFree) {
+                        if (!actor.HasPlayWalkPhase) {
+                            double initDist = pose.WalkDistance / actor.ContactRig.StrideScale;
+                            var initGait = PassengerAppearance.Gait(in actor.Look, walkProfile, initDist, pose.WalkPhase, pose.WalkWeight);
+                            actor.PlayWalkPhase = initGait.Frame / PassengerAppearance.WalkFrames;
+                            actor.HasPlayWalkPhase = true;
+                        } else {
+                            double moved = posDirty ? planarStep : 0.0;
+                            double turnArc = turnStepping ? yawStepAbs * 0.24 : 0.0;
+                            double stepMeters = moved > turnArc ? moved : turnArc;
+                            if (stepMeters > 1e-6) {
+                                double profileStride = walkProfile == actor.Look.WalkProfile && actor.Look.WalkStride > 0
+                                    ? actor.Look.WalkStride
+                                    : PassengerAppearance.DefaultWalkProfiles[walkProfile].stride;
+                                double depth = actor.Look.Depth > 0 ? actor.Look.Depth : 1.0;
+                                double strideMeters = profileStride * depth * actor.ContactRig.StrideScale;
+                                if (strideMeters > 1e-4) {
+                                    actor.PlayWalkPhase = (actor.PlayWalkPhase + stepMeters / strideMeters) % 1.0;
+                                }
+                            }
+                        }
+                        time = (float)(actor.PlayWalkPhase * cycleLen);
+                    } else {
+                        double distance = pose.WalkDistance / actor.ContactRig.StrideScale;
+                        var gait = PassengerAppearance.Gait(in actor.Look, walkProfile, distance, pose.WalkPhase, pose.WalkWeight);
+                        time = (float)gait.SampleTime;
+                    }
                 }
             } else {
                 int hand = AnimePeopleGenerator.ActionMode(in actor.AnimeSpec, activity, pose.PreferredHand);
@@ -1709,20 +1808,24 @@ namespace Metro.App.Views {
                 (ReferenceEquals(actor.ClipName, clipName) || string.Equals(actor.ClipName, clipName, StringComparison.Ordinal));
             float minDelta = 1e-4f;
             if (sameClip && hasCam && !isFollowed) {
-                if (distSq > 65f * 65f) minDelta = 0.125f;
-                else if (distSq > 32f * 32f) minDelta = 0.066f;
-                else if (Application.isPlaying) minDelta = 0.033f;
+                if (distSq > 75f * 75f) minDelta = walking ? 0.055f : 0.125f;
+                else if (distSq > 35f * 35f) minDelta = walking ? 0.033f : 0.066f;
+                else if (Application.isPlaying) minDelta = walking ? 0.016f : 0.033f;
             }
             // Never-sampled actors and the followed passenger always sample immediately so no
             // passenger renders in T-pose. Already-sampled actors re-entering the frustum or
             // transitioning clips share the bounded per-frame budget so fast camera sweeps
             // cannot trigger hundreds of synchronous SampleAnimation calls on one frame.
             bool mustSample = !actor.Sampled || isFollowed;
+            double effectiveWalkDistance = Application.isPlaying && onFootFree ? actor.PlayWalkPhase : pose.WalkDistance;
+            bool turnChanged = onFootFree && Mathf.Abs(turnLeadRad - actor.LastTurnLead) > 0.03f;
             bool contactChange = actor.LastContact != contact.Mode || contacting &&
-                (posDirty || rotDirty || actor.SampleActivity != pose.ActivitySeconds || actor.SampleDistance != pose.WalkDistance);
-            bool advanced = actor.IsAnime && walking && System.Math.Abs(pose.WalkDistance - actor.SampleDistance) > .04;
-            bool wantsSample = !sameClip || contactChange || advanced || Mathf.Abs(actor.ClipTime - time) >= minDelta;
-            bool nearOrClipChange = !sameClip || !hasCam || distSq <= 35f * 35f;
+                (posDirty || rotDirty || actor.SampleActivity != pose.ActivitySeconds || actor.SampleDistance != effectiveWalkDistance);
+            bool advanced = actor.IsAnime && walking && (Application.isPlaying && onFootFree
+                ? (posDirty && planarStep > 0.005f) || (turnStepping && yawStepAbs > 0.02f)
+                : System.Math.Abs(effectiveWalkDistance - actor.SampleDistance) > .04);
+            bool wantsSample = !sameClip || contactChange || advanced || turnChanged || Mathf.Abs(actor.ClipTime - time) >= minDelta;
+            bool nearOrClipChange = walking || !sameClip || !hasCam || distSq <= 35f * 35f;
             bool budgetAllows = nearOrClipChange
                 ? globalSteadySamplesBudgetLeft > 0
                 : globalSteadySamplesBudgetLeft > 24;
@@ -1731,15 +1834,19 @@ namespace Metro.App.Views {
                 chosen.SampleAnimation(actor.Rig, Mathf.Min(time, Mathf.Max(0f, actor.LastClipLength - 0.00001f)));
                 if (actor.IsAnime) {
                     bool waiting = !contacting && (activity == PassengerActivity.Wait || activity == PassengerActivity.Queue);
-                    if (waiting) actor.ContactRig.LookAround(activity == PassengerActivity.Queue, time);
+                    if (waiting && !walking) actor.ContactRig.LookAround(activity == PassengerActivity.Queue, time);
                     actor.ContactRig.Apply(in contact, waiting || walking || clipName == IdleClipName, actor.AnimeSpec.BagId);
+                    if (onFootFree && (Mathf.Abs(turnLeadRad) > 1e-3f || Mathf.Abs(actor.SmoothedYawRate) > 0.05f)) {
+                        actor.ContactRig.ApplyTurn(turnLeadRad, actor.SmoothedYawRate, actor.SmoothedSpeed);
+                    }
                     AnimeSkirtDrape.Apply(actor.Skin, actor.AnimeBones, clipName, actor.AnimeSpec.BagId);
                     actor.ContactRig.ApplySeatedBag(actor.AnimeSpec.BagId, clipName);
                     actor.ContactRig.ApplyWashPose(actor.AnimeSpec.BagId, clipName);
                     if (actor.ContactRig.PaymentRenderer != null) actor.ContactRig.PaymentRenderer.forceRenderingOff = actor.ForceRenderingOff;
                     actor.LastContact = contact.Mode;
                     actor.SampleActivity = pose.ActivitySeconds;
-                    actor.SampleDistance = pose.WalkDistance;
+                    actor.SampleDistance = effectiveWalkDistance;
+                    actor.LastTurnLead = turnLeadRad;
                 }
                 actor.ClipName = clipName;
                 actor.ClipTime = time;
@@ -1833,6 +1940,11 @@ namespace Metro.App.Views {
             actor.HasPendingTransform = false;
             actor.PendingPosition = new Vector3(float.NaN, float.NaN, float.NaN);
             actor.PendingHeading = double.NaN;
+            actor.PlayWalkPhase = 0.0;
+            actor.HasPlayWalkPhase = false;
+            actor.SmoothedSpeed = 0f;
+            actor.SmoothedYawRate = 0f;
+            actor.LastTurnLead = 0f;
             actor.AnimationDirty = true;
             if (actor.ForceRenderingOff && actor.Skin != null) {
                 SetActorForceRenderingOff(actor, false);

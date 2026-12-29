@@ -99,8 +99,11 @@ walkway-interior cells) into a CSR graph with diagonal open-floor walks, storey-
 exit barriers, and capacity servers. `routingMode` defaults to `'sparse'`
 (`sim/sparse{Constants,Policy,Graph,Router}.ts`): 16×16-cell regions, lazy exact `canReach`,
 shared field-free `ReverseCoarseTree` reverse Dijkstra trees, LRU 16 MiB reverse distance
-fields, rolling 16-step local walking with standing occupancy, 2-step soft claims, and 3-pass
-refill priority, plus `'legacy'` A* rollback and optional WASM search hooks.
+fields, rolling 16-step local walking (`SPARSE_REFILL_THRESHOLD = 7`) with standing occupancy, 2-step soft claims, and 3-pass
+refill priority, plus `'legacy'` A* rollback and optional WASM search hooks. `World.stepWalk`
+carries leftover tick time across consecutive plain floor waypoints while verifying straight-chord
+clearance against ramps, glass walls, roads, and gate cabinets (and preserving screening-detector
+checkpoint stops).
 See [routing-and-crowd.md](references/routing-and-crowd.md).
 
 ### 2. Rolling Stock, Tracks, and Train Service

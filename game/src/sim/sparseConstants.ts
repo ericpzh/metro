@@ -2,7 +2,7 @@
 // Kept in a dedicated pure-sim module so shared passenger-bake hashes on sim/constants.ts stay stable.
 export const SPARSE_SECTOR_SIZE = 16
 export const SPARSE_WALK_HORIZON = 16
-export const SPARSE_REFILL_THRESHOLD = 4
+export const SPARSE_REFILL_THRESHOLD = 7
 export const SPARSE_CLAIM_STEPS = 2
 export const SPARSE_CLAIM_TTL_TICKS = 4
 export const SPARSE_DENSITY_DIRECT_MS = 750

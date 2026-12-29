@@ -413,6 +413,25 @@ namespace Metro.App.Views {
             b[2].localRotation *= Quaternion.Euler((pitch - .6f * lean) * Rad2Deg, -yaw * Rad2Deg, 0);
         }
 
+        /// <summary>
+        /// Procedural turning motion: head and upper torso anticipate the turn direction
+        /// ahead of the hips while the torso banks gently into curved walking paths.
+        /// Positive <paramref name="turnLeadRad"/> / <paramref name="yawRateRadPerSec"/>
+        /// correspond to a left (counter-clockwise in document XY) turn.
+        /// </summary>
+        public void ApplyTurn(float turnLeadRad, float yawRateRadPerSec, float moveSpeed) {
+            if (b.Length < 3 || b[1] == null || b[2] == null) return;
+            float clampedLead = Clamp(turnLeadRad, -0.70f, 0.70f);
+            float clampedRate = Clamp(yawRateRadPerSec, -5.0f, 5.0f);
+            if (Abs(clampedLead) < 1e-3f && Abs(clampedRate) < 1e-2f) return;
+            float chestYawDeg = Clamp((clampedLead * 0.42f + clampedRate * 0.045f) * Rad2Deg, -16f, 16f);
+            float headYawDeg = Clamp((clampedLead * 0.68f + clampedRate * 0.06f) * Rad2Deg, -24f, 24f) - chestYawDeg;
+            float speedGain = SmoothStep(0.15f, 1.15f, moveSpeed);
+            float bankDeg = Clamp(clampedRate * speedGain * 2.1f, -6.5f, 6.5f);
+            b[1].localRotation *= Quaternion.Euler(0f, -chestYawDeg, bankDeg);
+            b[2].localRotation *= Quaternion.Euler(0f, -headYawDeg, -bankDeg * 0.65f);
+        }
+
         public void Apply(in AnimeContact contact, bool neutral, string bag = null) {
             if (payment && (contact.Amount <= 0 || contact.Mode is not (AnimeContact.Kind.Reader or AnimeContact.Kind.Phone)))
                 payment.gameObject.SetActive(false);

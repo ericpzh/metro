@@ -15,7 +15,7 @@ namespace Metro.Sim {
     public static class StationSparsePolicy {
         public const int SectorSize = 16;
         public const int WalkHorizon = 16;
-        public const int RefillThreshold = 4;
+        public const int RefillThreshold = 7;
         public const int ClaimSteps = 2;
         public const int ClaimTtlTicks = 4;
         public const int DensityDirectMs = 750;

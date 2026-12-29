@@ -79,6 +79,8 @@ namespace Metro.Sim {
         sealed class Passenger {
             public int Id;
             public double X, Y, Z, Heading;
+            public double PreX, PreY, PreZ, PreWalkDistance;
+            public bool HasPrePos;
             public Phase Phase = Phase.Walking;
             public double IdentityFactor = 1;
             public double Speed = WalkSpeed;
@@ -978,9 +980,11 @@ namespace Metro.Sim {
             StepLiftQueues();
             InvalidateExactRouteCache();
             if (UseSparse) StepSparseRouting();
+            SnapshotPreStepMotion();
             StepPassengers();
             SeparateWalkers();
             HoldPlatformQueuesClear();
+            ReconcileFloorMotion();
             Compact();
             PublishServerCounts();
             Invalidate();
@@ -3811,6 +3815,51 @@ namespace Metro.Sim {
 
         // ------------------------------------------------------------- the crowd
 
+        void SnapshotPreStepMotion() {
+            for (int i = 0; i < passengers.Count; i++) {
+                var p = passengers[i];
+                p.PreX = p.X;
+                p.PreY = p.Y;
+                p.PreZ = p.Z;
+                p.PreWalkDistance = p.WalkDistance;
+                p.HasPrePos = true;
+            }
+        }
+
+        /// <summary>
+        /// Align on-foot WalkDistance, Heading, and WalkWeight to the actual net floor
+        /// displacement after StepPassengers + SeparateWalkers + HoldPlatformQueuesClear
+        /// so feet never slide, moonwalk, or levitate across separation pushes or corners.
+        /// </summary>
+        void ReconcileFloorMotion() {
+            for (int i = 0; i < passengers.Count; i++) {
+                var p = passengers[i];
+                if (!p.HasPrePos) continue;
+                p.HasPrePos = false;
+                if (p.Phase != Phase.Walking && p.Phase != Phase.Queuing && p.Phase != Phase.LiftQueuing) continue;
+                if (p.RidePath != null) continue;
+                double dx = p.X - p.PreX, dy = p.Y - p.PreY, dz = p.Z - p.PreZ;
+                if (Math.Abs(dz) > 0.75) continue;
+                double distSq = dx * dx + dy * dy;
+                if (distSq > 9.0) continue;
+                double actualDist = Math.Sqrt(distSq);
+                p.WalkDistance = p.PreWalkDistance + actualDist;
+                if (p.Phase == Phase.Walking) {
+                    bool tappingGate = p.GateServer >= 0 && simTime - p.ActivityStart <= 2;
+                    if (actualDist > 0.05) {
+                        if (!tappingGate && p.Activity == StationPassengerActivity.Walk) {
+                            p.Heading = Math.Atan2(dy, dx);
+                        }
+                        p.WalkWeight = 1;
+                    } else {
+                        p.WalkWeight = 0;
+                    }
+                } else if (actualDist <= 0.04 && p.Activity == StationPassengerActivity.Walk) {
+                    p.WalkWeight = 0;
+                }
+            }
+        }
+
         void StepPassengers() {
             for (int i = 0; i < passengers.Count; i++) {
                 var passenger = passengers[i];
@@ -3845,9 +3894,23 @@ namespace Metro.Sim {
                 if (passenger.Screening == null && ChooseApproachingGate(passenger)) return;
                 if (passenger.AlignRouteStart) {
                     int start = passenger.Path[0];
-                    if (!WalkToward(passenger, start, start, start, ref timeLeft, out bool atStart) || !atStart) return;
-                    passenger.AlignRouteStart = false;
-                    if (timeLeft <= 1e-9) return;
+                    bool skipBacktrack = false;
+                    if (passenger.Path.Length >= 2) {
+                        int next = passenger.Path[1];
+                        double dx0 = graph.NodeX[start] - passenger.X, dy0 = graph.NodeY[start] - passenger.Y;
+                        double segX = graph.NodeX[next] - graph.NodeX[start], segY = graph.NodeY[next] - graph.NodeY[start];
+                        if (dx0 * dx0 + dy0 * dy0 <= 0.75 * 0.75 && dx0 * segX + dy0 * segY < 0 &&
+                            !gateByNode.ContainsKey(next) && EdgeServer(start, next, out _) < 0) {
+                            skipBacktrack = true;
+                        }
+                    }
+                    if (skipBacktrack) {
+                        passenger.AlignRouteStart = false;
+                    } else {
+                        if (!WalkToward(passenger, start, start, start, ref timeLeft, out bool atStart) || !atStart) return;
+                        passenger.AlignRouteStart = false;
+                        if (timeLeft <= 1e-9) return;
+                    }
                 }
                 if (passenger.PathIndex >= passenger.Path.Length - 1) {
                     if (passenger.Walker != null && UseSparse) {
@@ -3863,6 +3926,11 @@ namespace Metro.Sim {
                         }
                     }
                     EndSegment(passenger);
+                    if (passenger.Phase == Phase.Walking && !passenger.AwaitingRoute &&
+                        passenger.Path.Length > 1 && passenger.PathIndex < passenger.Path.Length - 1 &&
+                        timeLeft > 1e-9) {
+                        continue;
+                    }
                     return;
                 }
                 int from = passenger.Path[passenger.PathIndex];

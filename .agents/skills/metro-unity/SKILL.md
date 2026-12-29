@@ -30,9 +30,19 @@ Payment keeps the gate ID after admission clears the server. In
 and apply `AnimeContactRig` after sampling the base clip. Keep these corrections
 in presentation so they leave route timing and simulation positions intact.
 
-- Walk phase follows cumulative `WalkDistance` and the scaled baked stride.
+- Walk phase follows cumulative `WalkDistance` and the scaled baked stride
+  (reconciled 1:1 to actual net post-separation floor displacement by
+  `StationServiceRuntime.SnapshotPreStepMotion`/`ReconcileFloorMotion`, with
+  `StepWalk` skipping backward `AlignRouteStart` jogs, continuing `timeLeft`
+  after warm sparse refills, and `StationSparsePolicy.RefillThreshold = 7`).
   Distance already includes fast-forward. Check skipped ticks and pause at
-  1×, 4×, 16× and 64×. Keep walking through card and QR reaches.
+  1×, 4×, 16× and 64×. Keep walking through card and QR reaches. In PlayMode,
+  `PassengerCrowdView` aims on-foot actors along actual rendered floor velocity,
+  integrates `PlayWalkPhase` incrementally from rendered travel + `0.24 m/rad`
+  turn pivot arcs, uses `WalkSlow` during slow shuffling/turns, prioritizes
+  walking samples (`MaxSteadyAnimationSamplesPerFrame = 320`, `40 m` priority,
+  `0.016 s` `minDelta` within `35 m`), and layers `AnimeContactRig.ApplyTurn`
+  (head/chest turn anticipation + curve banking) after `Apply`.
 - Check the approach face on both gate variants, vending keypad offsets and
   `VerticalModuleViews.FloorButton` for both elevator panels. Recheck measured
   anchors when replacing a prefab. Office, screening desk, ticket booth (8 s),

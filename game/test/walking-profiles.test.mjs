@@ -5,6 +5,8 @@ import { Rng } from '../src/sim/rng.ts'
 import { WALK_PROFILES } from '../src/sim/constants.ts'
 import { passengerProportions, passengerWalkProfile, passengerWalkSpeed } from '../src/sim/walking.ts'
 import { PASSENGER_WALK_PROFILES, passengerFrames } from '../src/render/passengerModel.ts'
+import { World } from '../src/sim/world.ts'
+import { AgentState } from '../src/sim/types.ts'
 
 test('spawned passengers keep randomly distributed slow, medium and fast profiles', () => {
   const a=new AgentPool(new Rng(4242)),b=new AgentPool(new Rng(4242))
@@ -40,5 +42,32 @@ test('all speed profiles advance by step length at a shared natural cadence', ()
     const walk=PASSENGER_WALK_PROFILES[passengerWalkProfile(id)]
     const scale=passengerProportions(id)[1]
     assert.ok(Math.abs(walk.stride*scale/passengerWalkSpeed(id)-1.12)<1e-10,'adult and child speeds match their physical stride without faster playback')
+  }
+})
+
+test('walking carries leftover tick budget across plain corridor waypoints without alternating short stalls', () => {
+  const cells = []
+  for (let x = 0; x <= 12; x++) for (let y = 0; y <= 2; y++) {
+    cells.push({ x, y, z: 0, fill: 'solid', zone: 'unpaid' })
+  }
+  const world = new World({ name: 'SmoothCorridor', seed: 7, cells, modules: [], lines: [] }, 7)
+  const path = Int32Array.from({ length: 12 }, (_, x) => world.graph.nodeIndex.get(`${x},1,0`))
+  const a = world.pool.spawn({ origin: '', stops: [], dest: '' }, 0.5, 1.5, 1, 0)
+  a.speed = 0.85
+  a.state = AgentState.Walking
+  a.path = path
+  a.pathIdx = 1
+  a.fromNode = path[0]
+  a.destNode = path[path.length - 1]
+  a.legs = [{ kind: 'exit', node: a.destNode }]
+
+  const steps = []
+  for (let t = 0; t < 8; t++) {
+    const prevX = a.x
+    world.stepWalk(a)
+    steps.push(a.x - prevX)
+  }
+  for (const dx of steps) {
+    assert.ok(Math.abs(dx - 0.85) < 1e-6, `expected steady 0.85 m/tick without stop-and-go, got ${dx}`)
   }
 })

@@ -215,6 +215,7 @@ export class CrowdSystem extends SceneSystem {
   private previousActivityScratch = [0, 0, 0]
   private activityOffsetScratch = [0,0,0]
   private yaws = new Float32Array(0)
+  private yawInit = new Uint8Array(0)
   private gaitPhases = new Float32Array(0)
   private gaitWeights = new Float32Array(0)
   private lastRenderTime = 0
@@ -669,6 +670,9 @@ export class CrowdSystem extends SceneSystem {
         grown.set(this[key])
         this[key] = grown
       }
+      const grownYawInit = new Uint8Array(capacity)
+      grownYawInit.set(this.yawInit)
+      this.yawInit = grownYawInit
     }
     this.ctx.stateIntervalMs = intervalMs > 0 ? intervalMs : this.ctx.stateIntervalMs
     // Match each incoming agent to its previous-frame position by id before
@@ -678,6 +682,7 @@ export class CrowdSystem extends SceneSystem {
     const prevId = this.prevId
     const nextId = this.nextId
     const oldYaws = this.yaws.slice()
+    const oldYawInit = this.yawInit.slice()
     const oldPhases = this.gaitPhases.slice()
     const oldWeights = this.gaitWeights.slice()
     // Finish phases before remapping: writing new prev slots must not overwrite
@@ -699,6 +704,7 @@ export class CrowdSystem extends SceneSystem {
       const old = prevId.get(buffer[o + 5])
       if (old !== undefined) {
         this.yaws[i] = oldYaws[old]
+        this.yawInit[i] = oldYawInit[old]
         const q = old * 6
         this.previousActivities[i] = this.cur[q + 4]
         this.gaitPhases[i] = oldPhases[old]
@@ -724,6 +730,7 @@ export class CrowdSystem extends SceneSystem {
         this.prev[p + 1] = buffer[o + 1]
         this.prev[p + 2] = buffer[o + 2]
         this.yaws[i] = 0
+        this.yawInit[i] = 0
         this.previousActivities[i] = buffer[o + 4]
         this.gaitPhases[i] = (buffer[o + 5] * 0.61803398875) % 1
         this.gaitWeights[i] = 0
@@ -1010,12 +1017,24 @@ export class CrowdSystem extends SceneSystem {
       const curState = this.cur[o + 3]
       const activity = unpackActivity(this.cur[o + 4], this.activityScratch)
       const priorActivity = unpackActivity(this.previousActivities[i], this.previousActivityScratch)
+      let yawStepAbs = 0
       if (dx * dx + dy * dy > 1e-6) {
         const moveYaw = Math.atan2(dy, dx)
         const rampSnap = !activity[0] && priorActivity[0] === 12
           && (curState === AgentRenderState.StairWalking || curState === AgentState.Riding)
           && Math.abs(cz - pz) < 1e-3
-        this.yaws[i] = rampSnap && Math.cos(moveYaw - priorActivity[2]) < 0.5 ? priorActivity[2] : moveYaw
+        const targetYaw = rampSnap && Math.cos(moveYaw - priorActivity[2]) < 0.5 ? priorActivity[2] : moveYaw
+        if (!this.yawInit[i] || dt <= 0 || priorActivity[0] === 12 || rampSnap) {
+          this.yaws[i] = targetYaw
+          this.yawInit[i] = 1
+        } else {
+          let delta = targetYaw - this.yaws[i]
+          while (delta > Math.PI) delta -= Math.PI * 2
+          while (delta < -Math.PI) delta += Math.PI * 2
+          const step = delta * (1 - Math.exp(-dt * 11))
+          this.yaws[i] += step
+          yawStepAbs = Math.abs(step)
+        }
       }
       let activityKind = activity[0], activityTime = activity[1]
       if (activityKind && priorActivity[0] === activityKind) {
@@ -1033,13 +1052,23 @@ export class CrowdSystem extends SceneSystem {
       const rawActivityKind = activityKind
       const retiringMove = !activity[0] && Boolean(rawActivityKind) && (dx * dx + dy * dy > 1e-4)
       activityKind = passengerDisplayedActivity(activityKind, id, activityTime)
-      if (rawActivityKind && !retiringMove && rawActivityKind !== 5 && rawActivityKind !== 6 && rawActivityKind !== 11) this.yaws[i] = activity[2]
-      const travelled = passengerWalkDistance(this.cur[o + 3], dx, dy, cz - pz)
-      const moving = travelled > 1e-5 ? 1 : 0
+      if (rawActivityKind && !retiringMove && rawActivityKind !== 5 && rawActivityKind !== 6 && rawActivityKind !== 11) {
+        this.yaws[i] = activity[2]
+        this.yawInit[i] = 1
+      }
+      const travelled = passengerWalkDistance(curState, dx, dy, cz - pz)
+      const inWalkState = curState === AgentState.Walking || curState === AgentRenderState.StairWalking
+      const turningOnFoot = inWalkState && !rawActivityKind && yawStepAbs > 1e-3
+      const moving = travelled > 1e-5 || turningOnFoot ? 1 : 0
       this.gaitWeights[i] += (moving - this.gaitWeights[i]) * Math.min(1, dt * 12)
       // Fore/aft mesh scaling changes the physical step length, including for
-      // children. Phase uses the same distance as the displayed translation.
+      // children. Phase uses the same distance as the displayed translation,
+      // plus pivot-step arc when turning sharply in place.
       const walkProfile = passengerWalkProfile(id)
+      if (turningOnFoot && travelled <= 1e-5) {
+        const turnStride = (PASSENGER_WALK_PROFILES[walkProfile]?.stride ?? 1.008) * appearance[2]
+        if (turnStride > 1e-4) this.gaitPhases[i] = (this.gaitPhases[i] + (yawStepAbs * 0.22) / turnStride) % 1
+      }
       const frames = passengerFrames(travelled * alpha / appearance[2], this.gaitPhases[i], this.gaitWeights[i], this.poseScratch, walkProfile, spec.bodyIndex)
       const frozen = this.frozen.get(id)
       if (frozen) {

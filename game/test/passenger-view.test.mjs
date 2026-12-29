@@ -509,3 +509,34 @@ test('leaving a queue onto stairs or into a lift never carries stale Wait yaw or
   assert.ok(Math.cos(yaw - Math.PI / 2) > 0.99, `walking from queue must face travel direction (+Y), got yaw=${yaw}`)
   crowd.dispose(); ctx.mats.blob.dispose()
 })
+
+test('walking turns damp smoothly and stopped walkers plant cleanly without levitating mid-stride', () => {
+  const ctx = { scene: new THREE.Scene(), mats: { blob: new THREE.MeshBasicMaterial() }, activeZ: 0, levelBase: 0, ghost: false, hideUI: true, stateIntervalMs: 1000 }
+  const crowd = new CrowdSystem(ctx)
+  const id = 77
+  const poseW = () => crowd.agents.geometry.getAttribute('passengerPose').getW(0)
+
+  // Walk east (+X) to build full gait weight.
+  crowd.setAgents(new Float32Array([0, 0, 1, AgentState.Walking, 0, id]), 1, 1000)
+  crowd.setAgents(new Float32Array([1.15, 0, 1, AgentState.Walking, 0, id]), 1, 1000)
+  let now = ctx.lastStateTime
+  for (let i = 0; i <= 10; i++) { now += 50; crowd.renderAgents(now, undefined, true) }
+  assert.ok(poseW() > 0.9, 'steady walker reaches full walk weight')
+
+  // Turning 90° north (+Y) damps smoothly across frames rather than snapping in one frame.
+  crowd.setAgents(new Float32Array([1.15, 1.15, 1, AgentState.Walking, 0, id]), 1, 1000)
+  ctx.lastStateTime = now
+  now += 30
+  crowd.renderAgents(now, undefined, true)
+  const midYaw = crowd.yaws[0]
+  assert.ok(midYaw > 0.1 && midYaw < Math.PI / 2 - 0.1, `walking turn should ease gradually, got yaw=${midYaw}`)
+  for (let i = 2; i <= 25; i++) { now += 30; crowd.renderAgents(now, undefined, true) }
+  assert.ok(Math.abs(crowd.yaws[0] - Math.PI / 2) < 0.05, 'walking turn converges to target heading')
+
+  // Stopping completely settles feet cleanly to idle (no frozen mid-stride levitation).
+  crowd.setAgents(new Float32Array([1.15, 1.15, 1, AgentState.Walking, 0, id]), 1, 1000)
+  ctx.lastStateTime = now
+  for (let i = 1; i <= 20; i++) { now += 50; crowd.renderAgents(now, undefined, true) }
+  assert.ok(poseW() < 0.01, `stopped walker should plant to idle, got ${poseW()}`)
+  crowd.dispose(); ctx.mats.blob.dispose()
+})
