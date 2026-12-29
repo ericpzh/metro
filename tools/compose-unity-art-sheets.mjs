@@ -219,6 +219,7 @@ async function compose(id, file, lang, animated) {
 for (const lang of ['en', 'zh']) {
   const sheets = []
   for (const art of gallery[lang].artworks) {
+    if (selectedSheets && !selectedSheets.includes(art.id)) continue
     const file = art.file
     const sheet = await compose(art.id, file, lang, true)
     writeFileSync(resolve(root, file), sheet)
@@ -236,6 +237,7 @@ for (const lang of ['en', 'zh']) {
     sheets.push({ ...art, file, width, height })
   }
 
+  if (selectedSheets) continue
   const english = lang === 'en'
   const title = english ? 'Station Designer · Unity art sheets' : '车站设计师 · Unity 实机图集'
   const link = english ? '中文版' : 'English'
