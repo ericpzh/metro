@@ -157,17 +157,22 @@ namespace Metro.EditModeTests {
         [Test]
         public void CircularMeshFitsBlockFacesAndIncludesLampsAndCables() {
             var lining = StationTunnelMeshes.Lining(4, 3);
-            var mesh = lining.Casing.ToMesh("tunnel test");
+            var bottomMesh = lining.Casing.ToMesh("tunnel test bottom");
+            var topMesh = lining.CasingTop.ToMesh("tunnel test top");
             try {
-                Assert.AreEqual(4, mesh.bounds.size.x, 1e-5);
-                Assert.AreEqual(6, mesh.bounds.size.y, 1e-5);
-                Assert.AreEqual(5, mesh.bounds.size.z, 1e-5);
+                var combined = bottomMesh.bounds;
+                combined.Encapsulate(topMesh.bounds);
+                Assert.AreEqual(4, combined.size.x, 1e-5);
+                Assert.AreEqual(6, combined.size.y, 1e-5);
+                Assert.AreEqual(5, combined.size.z, 1e-5);
                 Assert.AreEqual(lining.Concrete.VertexCount, lining.LiningColours.Count);
-                Assert.Greater(lining.Lamp.TriangleCount, 0);
+                Assert.AreEqual(lining.ConcreteTop.VertexCount, lining.LiningColoursTop.Count);
+                Assert.Greater(lining.TopLamp.TriangleCount, 0);
                 Assert.Greater(lining.Copper.TriangleCount, 0);
                 Assert.Greater(lining.Walkway.TriangleCount, 0);
             } finally {
-                UnityEngine.Object.DestroyImmediate(mesh);
+                UnityEngine.Object.DestroyImmediate(bottomMesh);
+                UnityEngine.Object.DestroyImmediate(topMesh);
             }
         }
 
@@ -245,7 +250,8 @@ namespace Metro.EditModeTests {
             for (int i = 0; i < tracks.Count; i++) {
                 var track = tracks[i];
                 var casing = StationTunnelRules.Casing(track, tracks);
-                var mesh = StationTunnelMeshes.Lining(track.Width, track.Depth, casing).Casing.ToMesh("stacked bore test");
+                var lined = StationTunnelMeshes.Lining(track.Width, track.Depth, casing);
+                var mesh = (i == 0 ? lined.CasingTop : lined.Casing).ToMesh("stacked bore test");
                 try { Assert.AreEqual(sharedFace, track.Z + (i == 0 ? mesh.bounds.max.y : mesh.bounds.min.y), 1e-5); }
                 finally { UnityEngine.Object.DestroyImmediate(mesh); }
             }
@@ -380,10 +386,19 @@ namespace Metro.EditModeTests {
                     world.Build(host.Index.Document, host.Index);
                     world.Activate();
                     var renderers = root.GetComponentsInChildren<MeshRenderer>();
-                    var targetName = lining == "round" ? StationTunnelMeshes.CasingPart : "track-bed";
-                    var target = Array.Find(renderers, r => r.name == targetName);
-                    Assert.IsNotNull(target, $"{lining} missing {targetName}");
-                    Assert.AreEqual(6, target.sharedMaterials.Length, $"{lining} {targetName} should render 6 distinct face materials");
+                    if (lining == "round") {
+                        var lower = Array.Find(renderers, r => r.name == StationTunnelMeshes.CasingPart);
+                        var upper = Array.Find(renderers, r => r.name == StationTunnelMeshes.CasingTopPart);
+                        Assert.IsNotNull(lower, "round missing tunnel-casing");
+                        Assert.IsNotNull(upper, "round missing tunnel-casing-top");
+                        var distinct = new HashSet<Material>(lower.sharedMaterials);
+                        distinct.UnionWith(upper.sharedMaterials);
+                        Assert.AreEqual(6, distinct.Count, "round tunnel-casing halves should together render 6 distinct face materials");
+                    } else {
+                        var target = Array.Find(renderers, r => r.name == "track-bed");
+                        Assert.IsNotNull(target, $"{lining} missing track-bed");
+                        Assert.AreEqual(6, target.sharedMaterials.Length, $"{lining} track-bed should render 6 distinct face materials");
+                    }
                 } finally {
                     StationPaintTool.Reset();
                     world.Dispose();
@@ -499,6 +514,79 @@ namespace Metro.EditModeTests {
             float centreY = (minY + maxY) * 0.5f;
             // Left and right bore copper cables mirror around local z = 1.50 m.
             Assert.That(centreY, Is.InRange(1.47f, 1.53f), "tunnel cable rack should align with the 1.50 m block course centre");
+        }
+
+        [Test]
+        public void HideCeilingAndHideRoofHideTopHalfOfRoundTunnel() {
+            var doc = JObject.Parse(Save());
+            var run = (JObject)doc["static"]["modules"][0];
+            run["cfg"]["tunnel"] = true;
+            run["cfg"]["tunnelLining"] = "round";
+            Assert.IsTrue(host.OpenDocument(doc.ToString(), "file").Accepted);
+            var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue);
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
+            var root = new GameObject("tunnel top visibility probe");
+            var world = new StationWorldView(root.transform, "tunnel top visibility probe",
+                new IStationViewRenderer[] { new StationStreetModuleRenderer() }, new StationViewAssets {
+                    Catalogue = catalogue,
+                    Shader = shader,
+                });
+            var registry = new StationVisibilityRegistry(shader);
+            try {
+                world.Build(host.Index.Document, host.Index);
+                world.Activate();
+                foreach (var record in world.Records) {
+                    registry.Register(record.View.transform, StationPartRole.Prop, record.LevelBands);
+                }
+                var renderers = root.GetComponentsInChildren<MeshRenderer>(true);
+                var casingBottom = Array.Find(renderers, r => r.name == StationTunnelMeshes.CasingPart);
+                var casingTop = Array.Find(renderers, r => r.name == StationTunnelMeshes.CasingTopPart);
+                var liningBottom = Array.Find(renderers, r => r.name == "tunnel-concrete-lining");
+                var liningTop = Array.Find(renderers, r => r.name == "tunnel-concrete-lining-top");
+                var walkway = Array.Find(renderers, r => r.name == "tunnel-service-walkway");
+                var lamp = Array.Find(renderers, r => r.name == "tunnel-light-diffuser");
+                Assert.IsNotNull(casingBottom);
+                Assert.IsNotNull(casingTop);
+                Assert.IsNotNull(liningBottom);
+                Assert.IsNotNull(liningTop);
+                Assert.IsNotNull(walkway);
+                Assert.IsNotNull(lamp);
+
+                registry.State.ActiveLevel = 0;
+                registry.State.AutoCeiling = false;
+                registry.State.HideRoof = false;
+                registry.Apply();
+                Assert.IsTrue(casingBottom.enabled && casingTop.enabled);
+                Assert.IsTrue(liningBottom.enabled && liningTop.enabled);
+                Assert.IsTrue(walkway.enabled && lamp.enabled);
+
+                // 隐藏天花板 hides top half + upper fixtures, keeps lower cradle
+                registry.State.AutoCeiling = true;
+                registry.Apply();
+                Assert.IsTrue(casingBottom.enabled && liningBottom.enabled && walkway.enabled);
+                Assert.IsFalse(casingTop.enabled);
+                Assert.IsFalse(liningTop.enabled);
+                Assert.IsFalse(lamp.enabled);
+
+                // 隐藏屋顶 alone also hides top half + upper fixtures
+                registry.State.AutoCeiling = false;
+                registry.State.HideRoof = true;
+                registry.Apply();
+                Assert.IsTrue(casingBottom.enabled && liningBottom.enabled && walkway.enabled);
+                Assert.IsFalse(casingTop.enabled);
+                Assert.IsFalse(liningTop.enabled);
+                Assert.IsFalse(lamp.enabled);
+
+                // Turning both off restores the top half
+                registry.State.HideRoof = false;
+                registry.Apply();
+                Assert.IsTrue(casingTop.enabled && liningTop.enabled && lamp.enabled);
+            } finally {
+                registry.Dispose();
+                world.Dispose();
+                UnityEngine.Object.DestroyImmediate(root);
+            }
         }
     }
 }

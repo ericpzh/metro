@@ -71,6 +71,7 @@ public class StationVisibilityTests {
         public bool Floating { get; set; }
         public bool ContactShadow { get; set; }
         public bool GradeOwned { get; set; }
+        public bool TunnelTop { get; set; }
         public Bounds Bounds { get; set; }
         public IReadOnlyList<int> LevelZs => Levels;
         public Transform Root => null;

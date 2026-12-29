@@ -10,6 +10,8 @@ import { TUNNEL_CENTRE, TUNNEL_FIXTURES, TUNNEL_RADIUS, tunnelBounds, tunnelLini
 import { trackCentre } from '../src/sim/track.ts'
 import { buildModule, createModelMaterials, disposeModelMaterials, disposeObject } from '../src/render/models.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
+import { LevelSystem } from '../src/render/scene/systems/LevelSystem.ts'
+import { SceneContextData } from '../src/render/scene/systems/SceneSystem.ts'
 import { moduleAim } from '../src/app/tools/moduleAim.ts'
 import { EquipmentTool } from '../src/app/tools/EquipmentTool.ts'
 import { PaintTool } from '../src/app/tools/PaintTool.ts'
@@ -106,17 +108,19 @@ test('both preview and placed round tunnel meshes have an open bore, flat exteri
       const group = buildModule(round, { mats, data: { cells: [], modules: [], lines: [] }, finish: () => finish, preview })
       group.updateMatrixWorld(true)
       const lining = group.getObjectByName('tunnel-concrete-lining')
-      assert.ok(lining)
+      const liningTop = group.getObjectByName('tunnel-concrete-lining-top')
+      assert.ok(lining && liningTop)
       assert.ok(group.getObjectByName('tunnel-light-diffuser'))
       assert.ok(group.getObjectByName('tunnel-cable'))
       const casing = group.getObjectByName('tunnel-casing')
-      assert.ok(casing)
-      const box = new THREE.Box3().setFromObject(casing)
+      const casingTop = group.getObjectByName('tunnel-casing-top')
+      assert.ok(casing && casingTop)
+      const box = new THREE.Box3().setFromObject(casing).union(new THREE.Box3().setFromObject(casingTop))
       assert.ok(box.min.distanceTo(new THREE.Vector3(6, 3, -1)) < 1e-5)
       assert.ok(box.max.distanceTo(new THREE.Vector3(14, 8, 5)) < 1e-5)
-      assert.equal(new THREE.Raycaster(new THREE.Vector3(5, 5.5, TUNNEL_CENTRE), new THREE.Vector3(1, 0, 0)).intersectObject(lining).length, 0)
-      assert.equal(new THREE.Raycaster(new THREE.Vector3(5, 5.5, TUNNEL_CENTRE), new THREE.Vector3(1, 0, 0)).intersectObject(casing).length, 0)
-      const cross = new THREE.Raycaster(new THREE.Vector3(6.5, 5.5, TUNNEL_CENTRE), new THREE.Vector3(0, 1, 0)).intersectObject(lining)[0]
+      assert.equal(new THREE.Raycaster(new THREE.Vector3(5, 5.5, TUNNEL_CENTRE), new THREE.Vector3(1, 0, 0)).intersectObjects([lining, liningTop]).length, 0)
+      assert.equal(new THREE.Raycaster(new THREE.Vector3(5, 5.5, TUNNEL_CENTRE), new THREE.Vector3(1, 0, 0)).intersectObjects([casing, casingTop]).length, 0)
+      const cross = new THREE.Raycaster(new THREE.Vector3(6.5, 5.5, TUNNEL_CENTRE), new THREE.Vector3(0, 1, 0)).intersectObjects([lining, liningTop])[0]
       assert.ok(Math.abs(cross.distance - TUNNEL_RADIUS) < .03, 'the inner surface faces the train')
 
       const upper = { ...round, id: 'upper', z: round.z + 5 }
@@ -137,7 +141,9 @@ test('both preview and placed round tunnel meshes have an open bore, flat exteri
     assert.notEqual(moduleGhostKey(saved), moduleGhostKey(round))
     const group = buildModule(saved, { mats, data: { cells: [], modules: [], lines: [] }, finish: () => finish })
     assert.equal(group.getObjectByName('tunnel-casing').material, finish)
+    assert.equal(group.getObjectByName('tunnel-casing-top').material, finish)
     assert.equal(group.getObjectByName('tunnel-concrete-lining').material, mats.outdoorSurface)
+    assert.equal(group.getObjectByName('tunnel-concrete-lining-top').material, mats.outdoorSurface)
     assert.equal(paintTunnelCasing(painted, round.id, null).modules[0].cfg.tunnelFinish, undefined)
     disposeObject(group)
   } finally {
@@ -231,8 +237,8 @@ test('baked liner glow moves with the wall lamps and ends at the last mounted la
   const single = build([round])
   const paired = build([round, parallel])
   try {
-    const singleLining = single.getObjectByName('tunnel-concrete-lining').geometry.attributes
-    const pairedLining = paired.getObjectByName('tunnel-concrete-lining').geometry.attributes
+    const singleLining = single.getObjectByName('tunnel-concrete-lining-top').geometry.attributes
+    const pairedLining = paired.getObjectByName('tunnel-concrete-lining-top').geometry.attributes
     const peakNearLamp = (x, angle) => {
       let delta = -Infinity
       for (let i = 0; i < pairedLining.position.count; i++) {
@@ -301,26 +307,31 @@ test('all tunnel types support independent per-face exterior materials, pick, an
       const built = buildModule(saved, { mats, data: { cells: [], modules: [saved], lines: [] }, finish: finishFor })
       built.updateMatrixWorld(true)
       const casing = built.getObjectByName('tunnel-casing')
+      const casingTop = built.getObjectByName('tunnel-casing-top')
       assert.ok(casing && Array.isArray(casing.material), `rot=${rot} casing should use multi-material groups`)
-      assert.equal(casing.material.length, 6, `rot=${rot} casing should have 6 distinct face materials`)
+      assert.ok(casingTop && Array.isArray(casingTop.material), `rot=${rot} casing-top should use multi-material groups`)
+      assert.equal(casing.material.length, 5, `rot=${rot} lower casing should have 5 distinct face materials`)
+      assert.equal(casingTop.material.length, 5, `rot=${rot} upper casing should have 5 distinct face materials`)
 
-      // Verify each triangle's world normal maps to its expected face finish material
-      const normalMat = new THREE.Matrix3().getNormalMatrix(casing.matrixWorld)
-      const geo = casing.geometry
-      const idx = geo.index
-      const nor = geo.attributes.normal
+      // Verify each triangle's world normal across both halves maps to its expected face finish material
       const seenFaces = new Set()
-      for (const group of geo.groups) {
-        const mat = casing.material[group.materialIndex]
-        const v0 = idx.getX(group.start)
-        const wn = new THREE.Vector3(nor.getX(v0), nor.getY(v0), nor.getZ(v0)).applyMatrix3(normalMat).normalize()
-        const face = Math.abs(wn.z) >= Math.max(Math.abs(wn.x), Math.abs(wn.y))
-          ? (wn.z >= 0 ? 'top' : 'bottom')
-          : Math.abs(wn.x) >= Math.abs(wn.y)
-            ? (wn.x >= 0 ? 'e' : 'w')
-            : (wn.y >= 0 ? 'n' : 's')
-        assert.equal(mat, finishFor(faceFinishes[face]), `rot=${rot} face=${face} should use ${faceFinishes[face]}`)
-        seenFaces.add(face)
+      for (const part of [casing, casingTop]) {
+        const normalMat = new THREE.Matrix3().getNormalMatrix(part.matrixWorld)
+        const geo = part.geometry
+        const idx = geo.index
+        const nor = geo.attributes.normal
+        for (const group of geo.groups) {
+          const mat = part.material[group.materialIndex]
+          const v0 = idx.getX(group.start)
+          const wn = new THREE.Vector3(nor.getX(v0), nor.getY(v0), nor.getZ(v0)).applyMatrix3(normalMat).normalize()
+          const face = Math.abs(wn.z) >= Math.max(Math.abs(wn.x), Math.abs(wn.y))
+            ? (wn.z >= 0 ? 'top' : 'bottom')
+            : Math.abs(wn.x) >= Math.abs(wn.y)
+              ? (wn.x >= 0 ? 'e' : 'w')
+              : (wn.y >= 0 ? 'n' : 's')
+          assert.equal(mat, finishFor(faceFinishes[face]), `rot=${rot} face=${face} should use ${faceFinishes[face]}`)
+          seenFaces.add(face)
+        }
       }
       assert.equal(seenFaces.size, 6)
       disposeObject(built)
@@ -426,6 +437,71 @@ test('all tunnel types support independent per-face exterior materials, pick, an
     disposeObject(builtBare)
   } finally {
     for (const m of finishMats.values()) m.dispose()
+    disposeModelMaterials(mats)
+    globalThis.document = old
+  }
+})
+
+test('hide ceiling and hide roof hide the top half of round tunnels while keeping the lower cradle visible', () => {
+  const old = globalThis.document
+  globalThis.document = { createElement: () => ({ getContext: () => stubCanvas().g }) }
+  const mats = createModelMaterials()
+  const round = makeTunnel(track, 1, 8, 'round', undefined, 'round')
+  const built = buildModule(round, { mats, data: { cells: [], modules: [round], lines: [] }, finish: () => undefined })
+  built.userData.levelZ = round.z
+  built.userData.levelZs = [round.z]
+  try {
+    const ctx = new SceneContextData()
+    ctx.activeZ = round.z
+    const level = new LevelSystem(ctx)
+    const casingBottom = built.getObjectByName('tunnel-casing')
+    const casingTop = built.getObjectByName('tunnel-casing-top')
+    const liningBottom = built.getObjectByName('tunnel-concrete-lining')
+    const liningTop = built.getObjectByName('tunnel-concrete-lining-top')
+    const walkway = built.getObjectByName('tunnel-service-walkway')
+    const lamp = built.getObjectByName('tunnel-light-diffuser')
+    const cable = built.getObjectByName('tunnel-cable')
+    assert.ok(casingBottom && casingTop && liningBottom && liningTop && walkway && lamp && cable)
+
+    // Default: both halves visible
+    level.applyGroupLevel(built, 'module')
+    assert.equal(casingBottom.visible, true)
+    assert.equal(casingTop.visible, true)
+    assert.equal(liningBottom.visible, true)
+    assert.equal(liningTop.visible, true)
+    assert.equal(walkway.visible, true)
+    assert.equal(lamp.visible, true)
+    assert.equal(cable.visible, true)
+
+    // 隐藏天花板 (autoCeiling): hides top half + upper fixtures, keeps lower half + cables/walkway
+    ctx.autoCeiling = true
+    level.applyGroupLevel(built, 'module')
+    assert.equal(casingBottom.visible, true)
+    assert.equal(liningBottom.visible, true)
+    assert.equal(walkway.visible, true)
+    assert.equal(cable.visible, true)
+    assert.equal(casingTop.visible, false)
+    assert.equal(liningTop.visible, false)
+    assert.equal(lamp.visible, false)
+
+    // 隐藏屋顶 (hideRoof) alone: also hides top half + upper fixtures
+    ctx.autoCeiling = false
+    ctx.hideRoof = true
+    level.applyGroupLevel(built, 'module')
+    assert.equal(casingBottom.visible, true)
+    assert.equal(liningBottom.visible, true)
+    assert.equal(casingTop.visible, false)
+    assert.equal(liningTop.visible, false)
+    assert.equal(lamp.visible, false)
+
+    // Turning both off restores top half
+    ctx.hideRoof = false
+    level.applyGroupLevel(built, 'module')
+    assert.equal(casingTop.visible, true)
+    assert.equal(liningTop.visible, true)
+    assert.equal(lamp.visible, true)
+  } finally {
+    disposeObject(built)
     disposeModelMaterials(mats)
     globalThis.document = old
   }

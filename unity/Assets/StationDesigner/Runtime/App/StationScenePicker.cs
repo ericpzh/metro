@@ -1129,8 +1129,11 @@ namespace Metro.App {
                 }
                 if (body.Module.Type == "exit" && sample.Distance < previousDistance)
                     sample.ExitLiftShell = IsInExitLiftShell(part.Filter.transform, record.View.transform);
-                if (body.Module.Type == "track" && sample.Distance < previousDistance)
-                    sample.TunnelCasing = part.Filter.gameObject.name == StationTunnelMeshes.CasingPart;
+                if (body.Module.Type == "track" && sample.Distance < previousDistance) {
+                    string partName = part.Filter.gameObject.name;
+                    sample.TunnelCasing = partName == StationTunnelMeshes.CasingPart ||
+                        partName == StationTunnelMeshes.CasingTopPart;
+                }
                 if (body.Module.Type == "road" && sample.Distance < previousDistance) {
                     if (TryFindRoadFixture(part.Filter.transform, record.View.transform, out var roadPiece)) {
                         sample.RoadFixtureKey = roadPiece.fixtureKey;

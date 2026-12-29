@@ -305,7 +305,11 @@ export function buildRoundTunnel(
     if (cross.dot(new THREE.Vector3(...normal)) > 0) target.push(first, first + 1, first + 2, first, first + 2, first + 3)
     else target.push(first, first + 2, first + 1, first, first + 3, first + 2)
   }
-  const addMesh = (name: string, material: THREE.Material | THREE.Material[], groups?: readonly { start: number; count: number; materialIndex: number }[]) => {
+  const addMesh = (name: string, material: THREE.Material | THREE.Material[], groups?: readonly { start: number; count: number; materialIndex: number }[], tunnelTop = false) => {
+    if (positions.length === 0 || indices.length === 0) {
+      positions.length = normals.length = colors.length = indices.length = uvs.length = 0
+      return
+    }
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
@@ -318,26 +322,13 @@ export function buildRoundTunnel(
     const mesh = new THREE.Mesh(geometry, material)
     mesh.name = name
     // 隐藏墙壁: the bore's casing and lining are the tunnel's walls.
-    if (name === 'tunnel-casing' || name === 'tunnel-concrete-lining') mesh.userData.wall = true
+    if (name === 'tunnel-casing' || name === 'tunnel-casing-top' ||
+        name === 'tunnel-concrete-lining' || name === 'tunnel-concrete-lining-top') {
+      mesh.userData.wall = true
+    }
+    if (tunnelTop) mesh.userData.tunnelTop = true
     g.add(mesh)
     positions.length = normals.length = colors.length = indices.length = uvs.length = 0
-  }
-  const casingBuckets = new Map<THREE.Material, number[]>()
-  const casingMatOrder: THREE.Material[] = []
-  const casingBucketFor = (mat: THREE.Material): number[] => {
-    let list = casingBuckets.get(mat)
-    if (!list) {
-      list = []
-      casingBuckets.set(mat, list)
-      casingMatOrder.push(mat)
-    }
-    return list
-  }
-  const flatFace = (a: Point, b: Point, c: Point, d: Point, normal: Point, localFaceIndex: number) => {
-    const faceMat = faceFinishes[localFaceIndex]
-    const mat = faceMat ?? mats.outdoorSurface
-    const shade = faceMat ? (normal[2] < -0.5 ? paintedBottomCasing : paintedCasing) : unpaintedCasing
-    quad(a, b, c, d, normal, [shade, shade, shade, shade], !!faceMat, casingBucketFor(mat))
   }
   // Explicit corners keep the outer faces planar even when the casing is wider than it is tall.
   const corners = [Math.atan2(top, right), Math.PI - Math.atan2(top, left), Math.PI + Math.atan2(bottom, left), 2 * Math.PI - Math.atan2(bottom, right)]
@@ -349,76 +340,108 @@ export function buildRoundTunnel(
     const t = Math.sin(angle - sector) / (Math.sin(angle - sector) + Math.sin(sector + step - angle))
     return [x, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
   }
-  for (let i = 0; i < rimAngles.length; i++) {
-    const a = rimAngles[i], b = rimAngles[i + 1] ?? 2 * Math.PI
-    for (const [x, sign, faceIdx] of [[start, -1, 1], [end, 1, 0]] as const) {
-      // Recess the profile slightly behind the rail bed end to keep their concrete faces distinct.
-      const innerX = x - sign * .012
-      flatFace(outer(x, a), outer(x, b), rimInner(innerX, b), rimInner(innerX, a), [sign, 0, 0], faceIdx)
+  // Split the casing at z = TUNNEL_CENTRE (angles 0 and π) so 隐藏天花板 and 隐藏屋顶
+  // can hide the top half of the tunnel while keeping the lower cradle visible.
+  for (const isTop of [false, true]) {
+    const casingBuckets = new Map<THREE.Material, number[]>()
+    const casingMatOrder: THREE.Material[] = []
+    const casingBucketFor = (mat: THREE.Material): number[] => {
+      let list = casingBuckets.get(mat)
+      if (!list) {
+        list = []
+        casingBuckets.set(mat, list)
+        casingMatOrder.push(mat)
+      }
+      return list
     }
-  }
-  // Corners order: 0 = +z (top -> idx 4), 1 = -y (left -> idx 3), 2 = -z (bottom -> idx 5), 3 = +y (right -> idx 2)
-  const sideFaceIndices = [4, 3, 5, 2] as const
-  for (let i = 0; i < 4; i++) {
-    const a = corners[i], b = corners[(i + 1) % 4]
-    const outward: Point = i === 0 ? [0, 0, 1] : i === 1 ? [0, -1, 0] : i === 2 ? [0, 0, -1] : [0, 1, 0]
-    flatFace(outer(start, a), outer(end, a), outer(end, b), outer(start, b), outward, sideFaceIndices[i]!)
-  }
-  if (casingMatOrder.length <= 1) {
-    const only = casingMatOrder[0] ?? mats.outdoorSurface
-    const list = casingBuckets.get(only)
-    if (list) indices.push(...list)
-    addMesh('tunnel-casing', only)
-  } else {
-    const groups: { start: number; count: number; materialIndex: number }[] = []
-    for (let m = 0; m < casingMatOrder.length; m++) {
-      const list = casingBuckets.get(casingMatOrder[m]!)!
-      const groupStart = indices.length
-      indices.push(...list)
-      groups.push({ start: groupStart, count: list.length, materialIndex: m })
+    const flatFace = (a: Point, b: Point, c: Point, d: Point, normal: Point, localFaceIndex: number) => {
+      const faceMat = faceFinishes[localFaceIndex]
+      const mat = faceMat ?? mats.outdoorSurface
+      const shade = faceMat ? (normal[2] < -0.5 ? paintedBottomCasing : paintedCasing) : unpaintedCasing
+      quad(a, b, c, d, normal, [shade, shade, shade, shade], !!faceMat, casingBucketFor(mat))
     }
-    addMesh('tunnel-casing', casingMatOrder, groups)
+    for (let i = 0; i < rimAngles.length; i++) {
+      const a = rimAngles[i], b = rimAngles[i + 1] ?? 2 * Math.PI
+      if (((a + b) / 2 < Math.PI) !== isTop) continue
+      for (const [x, sign, faceIdx] of [[start, -1, 1], [end, 1, 0]] as const) {
+        // Recess the profile slightly behind the rail bed end to keep their concrete faces distinct.
+        const innerX = x - sign * .012
+        flatFace(outer(x, a), outer(x, b), rimInner(innerX, b), rimInner(innerX, a), [sign, 0, 0], faceIdx)
+      }
+    }
+    if (isTop) {
+      // +z top face (idx 4), upper half of -y left face (idx 3), upper half of +y right face (idx 2)
+      flatFace(outer(start, corners[0]), outer(end, corners[0]), outer(end, corners[1]), outer(start, corners[1]), [0, 0, 1], 4)
+      flatFace(outer(start, corners[1]), outer(end, corners[1]), outer(end, Math.PI), outer(start, Math.PI), [0, -1, 0], 3)
+      flatFace(outer(start, 0), outer(end, 0), outer(end, corners[0]), outer(start, corners[0]), [0, 1, 0], 2)
+    } else {
+      // lower half of -y left face (idx 3), -z bottom face (idx 5), lower half of +y right face (idx 2)
+      flatFace(outer(start, Math.PI), outer(end, Math.PI), outer(end, corners[2]), outer(start, corners[2]), [0, -1, 0], 3)
+      flatFace(outer(start, corners[2]), outer(end, corners[2]), outer(end, corners[3]), outer(start, corners[3]), [0, 0, -1], 5)
+      flatFace(outer(start, corners[3]), outer(end, corners[3]), outer(end, 0), outer(start, 0), [0, 1, 0], 2)
+    }
+    const meshName = isTop ? 'tunnel-casing-top' : 'tunnel-casing'
+    if (casingMatOrder.length <= 1) {
+      const only = casingMatOrder[0] ?? mats.outdoorSurface
+      const list = casingBuckets.get(only)
+      if (list) indices.push(...list)
+      addMesh(meshName, only, undefined, isTop)
+    } else {
+      const groups: { start: number; count: number; materialIndex: number }[] = []
+      for (let m = 0; m < casingMatOrder.length; m++) {
+        const list = casingBuckets.get(casingMatOrder[m]!)!
+        const groupStart = indices.length
+        indices.push(...list)
+        groups.push({ start: groupStart, count: list.length, materialIndex: m })
+      }
+      addMesh(meshName, casingMatOrder, groups, isTop)
+    }
   }
 
   const ringCount = low ? 1 : Math.ceil(mod.w / 1.25)
   const panelSpan = Math.max(1, Math.round(sectors / 6))
-  for (let ring = 0; ring < ringCount; ring++) {
-    const lo = start + ring * mod.w / ringCount
-    const hi = start + (ring + 1) * mod.w / ringCount
-    const seam = ring % 2 === 0 ? 0 : Math.floor(panelSpan / 2)
-    for (let i = 0; i < sectors; i++) {
-      const a = i * step, b = (i + 1) * step
-      const ay = polar(0, a, TUNNEL_RADIUS)[1], by = polar(0, b, TUNNEL_RADIUS)[1]
-      const normal: Point = ay === by ? [0, ay > cy ? -1 : 1, 0] : [0, -Math.cos((a + b) / 2), -Math.sin((a + b) / 2)]
-      const panel = Math.floor(((i - seam + sectors) % sectors) / panelSpan)
-      const shade = (x: number, angle: number, base: THREE.Color) => {
-        const lamp = THREE.MathUtils.clamp(Math.round((x - start) / lampSpacing - .5), 0, lampCount - 1)
-        const offset = x - lampX(lamp)
-        const glow = Math.exp(-offset * offset * .8 + (Math.cos(angle - lampAngle) - 1) * 5)
-        const variation = .88 + .06 * Math.sin(ring * 8.31 + panel * 2.91) + .04 * Math.cos(3 * angle + ring)
-        return base.clone().multiplyScalar(variation + glow * .64)
-      }
-      const middleStart = high && ring > 0 ? lo + .014 : lo
-      const middleEnd = high && ring < ringCount - 1 ? hi - .014 : hi
-      const panelJoint = high && (i - seam) % 8 === 0
-      const strip = (x0: number, x1: number, r0: number, r1: number, base: THREE.Color) => {
-        quad(polar(x0, a, r0), polar(x1, a, r1), polar(x1, b, r1), polar(x0, b, r0), normal,
-          [shade(x0, a, base), shade(x1, a, base), shade(x1, b, base), shade(x0, b, base)])
-      }
-      if (high && ring > 0) strip(lo, middleStart, TUNNEL_RADIUS + .021, TUNNEL_RADIUS, joint)
-      strip(middleStart, middleEnd, TUNNEL_RADIUS, TUNNEL_RADIUS, concrete)
-      if (high && ring < ringCount - 1) strip(middleEnd, hi, TUNNEL_RADIUS, TUNNEL_RADIUS + .021, joint)
-      if (panelJoint) {
-        const r = TUNNEL_RADIUS - .005
-        quad(polar(middleStart, a, r), polar(middleEnd, a, r), polar(middleEnd, a + .008, r), polar(middleStart, a + .008, r), normal, [joint, joint, joint, joint])
-        const socket = (lo + hi) / 2
-        const socketRadius = TUNNEL_RADIUS - .009
-        quad(polar(socket - .035, a + .040, socketRadius), polar(socket + .035, a + .040, socketRadius),
-          polar(socket + .035, a + .069, socketRadius), polar(socket - .035, a + .069, socketRadius), normal, [joint, joint, joint, joint])
+  const halfSectors = sectors / 2
+  for (const isTop of [false, true]) {
+    const startSector = isTop ? 0 : halfSectors
+    const endSector = isTop ? halfSectors : sectors
+    for (let ring = 0; ring < ringCount; ring++) {
+      const lo = start + ring * mod.w / ringCount
+      const hi = start + (ring + 1) * mod.w / ringCount
+      const seam = ring % 2 === 0 ? 0 : Math.floor(panelSpan / 2)
+      for (let i = startSector; i < endSector; i++) {
+        const a = i * step, b = (i + 1) * step
+        const ay = polar(0, a, TUNNEL_RADIUS)[1], by = polar(0, b, TUNNEL_RADIUS)[1]
+        const normal: Point = ay === by ? [0, ay > cy ? -1 : 1, 0] : [0, -Math.cos((a + b) / 2), -Math.sin((a + b) / 2)]
+        const panel = Math.floor(((i - seam + sectors) % sectors) / panelSpan)
+        const shade = (x: number, angle: number, base: THREE.Color) => {
+          const lamp = THREE.MathUtils.clamp(Math.round((x - start) / lampSpacing - .5), 0, lampCount - 1)
+          const offset = x - lampX(lamp)
+          const glow = Math.exp(-offset * offset * .8 + (Math.cos(angle - lampAngle) - 1) * 5)
+          const variation = .88 + .06 * Math.sin(ring * 8.31 + panel * 2.91) + .04 * Math.cos(3 * angle + ring)
+          return base.clone().multiplyScalar(variation + glow * .64)
+        }
+        const middleStart = high && ring > 0 ? lo + .014 : lo
+        const middleEnd = high && ring < ringCount - 1 ? hi - .014 : hi
+        const panelJoint = high && (i - seam) % 8 === 0
+        const strip = (x0: number, x1: number, r0: number, r1: number, base: THREE.Color) => {
+          quad(polar(x0, a, r0), polar(x1, a, r1), polar(x1, b, r1), polar(x0, b, r0), normal,
+            [shade(x0, a, base), shade(x1, a, base), shade(x1, b, base), shade(x0, b, base)])
+        }
+        if (high && ring > 0) strip(lo, middleStart, TUNNEL_RADIUS + .021, TUNNEL_RADIUS, joint)
+        strip(middleStart, middleEnd, TUNNEL_RADIUS, TUNNEL_RADIUS, concrete)
+        if (high && ring < ringCount - 1) strip(middleEnd, hi, TUNNEL_RADIUS, TUNNEL_RADIUS + .021, joint)
+        if (panelJoint) {
+          const r = TUNNEL_RADIUS - .005
+          quad(polar(middleStart, a, r), polar(middleEnd, a, r), polar(middleEnd, a + .008, r), polar(middleStart, a + .008, r), normal, [joint, joint, joint, joint])
+          const socket = (lo + hi) / 2
+          const socketRadius = TUNNEL_RADIUS - .009
+          quad(polar(socket - .035, a + .040, socketRadius), polar(socket + .035, a + .040, socketRadius),
+            polar(socket + .035, a + .069, socketRadius), polar(socket - .035, a + .069, socketRadius), normal, [joint, joint, joint, joint])
+        }
       }
     }
+    addMesh(isTop ? 'tunnel-concrete-lining-top' : 'tunnel-concrete-lining', mats.outdoorSurface, undefined, isTop)
   }
-  addMesh('tunnel-concrete-lining', mats.outdoorSurface)
 
   for (const side of [-1, 1]) {
     const walkwayWidth = Math.min(.62, (side < 0 ? left : right) - 1.62)
@@ -429,11 +452,16 @@ export function buildRoundTunnel(
     if (high) slab(g, mats.trainDark, cx, cy + side * 1.64, .277, mod.w - .032, .043, .015).name = 'tunnel-drainage-channel'
   }
   if (!atLeastBalanced()) return
-  const wallFixture = (variant: TunnelFixture, x: number, a: number, length?: number) => {
+  const wallFixture = (variant: TunnelFixture, x: number, a: number, length?: number, tunnelTop = false) => {
     const fixture = new THREE.Group()
     fixture.position.set(...polar(x, a, TUNNEL_RADIUS - (variant === 'cable-rack' ? .013 : .025)))
     fixture.rotation.x = a + Math.PI
     buildTunnelFixture(fixture, mats, variant, length)
+    if (tunnelTop) {
+      fixture.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) o.userData.tunnelTop = true
+      })
+    }
     g.add(fixture)
   }
   const racks = Math.ceil(mod.w / 2)
@@ -446,8 +474,8 @@ export function buildRoundTunnel(
   }
   for (let i = 0; i < lampCount; i++) {
     const x = lampX(i)
-    wallFixture('wall-light', x, lampAngle)
-    if (high && x + .8 < end && rightBore >= TUNNEL_RADIUS) wallFixture('junction-box', x + .55, .37)
+    wallFixture('wall-light', x, lampAngle, undefined, true)
+    if (high && x + .8 < end && rightBore >= TUNNEL_RADIUS) wallFixture('junction-box', x + .55, .37, undefined, true)
   }
   const conduit = new THREE.Group()
   conduit.position.set(cx, cy + (rightBore < TUNNEL_RADIUS ? -1.78 : 1.78), .27)

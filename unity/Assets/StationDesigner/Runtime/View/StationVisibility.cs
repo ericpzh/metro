@@ -490,6 +490,7 @@ namespace Metro.View {
         bool Floating { get; }
         bool ContactShadow { get; }
         bool GradeOwned { get; }
+        bool TunnelTop { get; }
         Transform Root { get; }
         Bounds WorldBounds { get; }
         StationDrawMode LastMode { get; }
@@ -980,6 +981,8 @@ namespace Metro.View {
         /// other view tools keep reading the part's real role; only Hide Ground consults it.
         /// </summary>
         public bool gradeOwned;
+        /// <summary>True for the upper half of a round tunnel hidden by 隐藏天花板 / 隐藏屋顶.</summary>
+        public bool tunnelTop;
 
         Renderer[] renderers;
         MeshFilter[] meshFilters;
@@ -1029,6 +1032,7 @@ namespace Metro.View {
         public bool Floating => floating;
         public bool ContactShadow => contactShadow;
         public bool GradeOwned => gradeOwned;
+        public bool TunnelTop => tunnelTop;
         public Transform Root => transform;
         public StationDrawMode LastMode => lastMode;
         public event Action<StationDrawMode> ModeApplied;
@@ -1075,7 +1079,7 @@ namespace Metro.View {
         }
 
         public void Configure(StationPartRole partRole, int[] levelZs, int band = NoGroundBand, bool isParked = false,
-            bool isFloating = false, bool isContactShadow = false, bool isGradeOwned = false) {
+            bool isFloating = false, bool isContactShadow = false, bool isGradeOwned = false, bool isTunnelTop = false) {
             RestoreBaseMaterials();
             role = partRole;
             levels = levelZs ?? Array.Empty<int>();
@@ -1084,6 +1088,7 @@ namespace Metro.View {
             floating = isFloating;
             contactShadow = isContactShadow;
             gradeOwned = isGradeOwned;
+            tunnelTop = isTunnelTop;
             collected = false;
         }
 
@@ -1808,20 +1813,21 @@ namespace Metro.View {
 
         public StationVisibilityTarget Register(Transform root, StationPartRole role, int[] levels,
             int groundBand = StationVisibilityTarget.NoGroundBand, bool parked = false, bool floating = false,
-            bool contactShadow = false, bool gradeOwned = false) {
+            bool contactShadow = false, bool gradeOwned = false, bool tunnelTop = false) {
             if (!root) return null;
             var target = root.GetComponent<StationVisibilityTarget>() ?? root.gameObject.AddComponent<StationVisibilityTarget>();
             bool existed = !targetSet.Add(target);
             if (existed) RemoveFromIndex(target);
             else targets.Add(target);
-            target.Configure(role, levels, groundBand, parked, floating, contactShadow, gradeOwned);
+            target.Configure(role, levels, groundBand, parked, floating, contactShadow, gradeOwned, tunnelTop);
             AddToIndex(target);
-            // 隐藏墙壁: wall parts of a module (tunnel casing/lining) are their own Wall targets.
-            if (StationWallPart.Created > 0 && role != StationPartRole.Wall) {
+            // 隐藏墙壁 / 隐藏天花板 / 隐藏屋顶: wall and upper-tunnel parts of a module are their own targets.
+            if (StationWallPart.Created > 0 && role != StationPartRole.Wall && !tunnelTop) {
                 var parts = root.GetComponentsInChildren<StationWallPart>(true);
                 for (int i = 0; i < parts.Length; i++) {
                     if (parts[i].transform == root) continue;
-                    Register(parts[i].transform, StationPartRole.Wall, levels, groundBand, parked, floating, false, gradeOwned);
+                    var partRole = parts[i].Wall ? StationPartRole.Wall : role;
+                    Register(parts[i].transform, partRole, levels, groundBand, parked, floating, false, gradeOwned, parts[i].TunnelTop);
                 }
             }
             return target;
@@ -2163,6 +2169,7 @@ namespace Metro.View {
             public bool ContactShadow => false;
             /// <summary>An unregistered part that still belongs to the authored grade (20 §4).</summary>
             public bool GradeOwned { get; set; }
+            public bool TunnelTop { get; set; }
             public bool HasBounds { get; set; }
             public Bounds Bounds { get; set; }
             public Transform Root => null;
@@ -2190,12 +2197,14 @@ namespace Metro.View {
             if (target.Parked) return StationDrawMode.Hidden;
 
             bool wall = role == StationPartRole.Wall || role == StationPartRole.Psd;
+            bool hideTunnelTop = target.TunnelTop && (State.HideRoof || (State.AutoCeiling && !State.HideUi));
             if (State.Cutaway) {
                 // While a cut is on, the only thing that may hide a kept piece is the
                 // player's own 隐藏墙壁; the slice is put away. The absolute surface
                 // toggles (隐藏地面 / 隐藏屋顶 / 隐藏天花板) still apply — they are not
                 // ways of drawing a storey.
                 if (IsGradePart(target)) return StationDrawMode.Hidden;
+                if (hideTunnelTop) return StationDrawMode.Hidden;
                 if (State.HideRoof && role == StationPartRole.Roof) return StationDrawMode.Hidden;
                 if (State.AutoCeiling && role == StationPartRole.Ceiling && !State.HideUi) return StationDrawMode.Hidden;
                 if (State.HideWalls && wall) return StationDrawMode.Hidden;
@@ -2205,6 +2214,7 @@ namespace Metro.View {
                 return StationDrawMode.Base;
             }
             if (IsGradePart(target)) return StationDrawMode.Hidden;
+            if (hideTunnelTop) return StationDrawMode.Hidden;
             if (role == StationPartRole.Roof && State.HideRoof) return StationDrawMode.Hidden;
             if (role == StationPartRole.Ceiling && State.AutoCeiling && !State.HideUi) return StationDrawMode.Hidden;
 

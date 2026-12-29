@@ -5420,7 +5420,11 @@ namespace Metro.App.Views {
             Matrix4x4? trackToDocWorld = null) {
             // The casing and lining are the bore's walls: they sit under a StationWallPart so
             // the view registry hides/fades them with 隐藏墙壁 while the rails stay drawn.
-            var wallHolder = new GameObject("tunnel-walls", typeof(StationWallPart)).transform;
+            // The upper half sits under a separate StationWallPart with TunnelTop = true so
+            // 隐藏天花板 / 隐藏屋顶 hide the top half while keeping the lower cradle visible.
+            var wallObj = new GameObject("tunnel-walls");
+            StationWallPart.Attach(wallObj, wall: true, tunnelTop: false);
+            var wallHolder = wallObj.transform;
             wallHolder.SetParent(root, false);
             if (trackToDocWorld.HasValue) {
                 AddTrackConcretePart(wallHolder, parts.Casing, casing ?? palette.TunnelConcrete, finishes, surfaceFinishes,
@@ -5429,6 +5433,34 @@ namespace Metro.App.Views {
                 AddTrackPart(wallHolder, parts.Casing, casing ?? palette.TunnelConcrete, ownedMeshes, StationTunnelMeshes.CasingPart);
             }
             AddTrackPart(wallHolder, parts.Concrete, palette.TunnelConcrete, ownedMeshes, "tunnel-concrete-lining", parts.LiningColours);
+
+            if (parts.CasingTop.VertexCount > 0 || parts.ConcreteTop.VertexCount > 0) {
+                var topWallObj = new GameObject("tunnel-top-walls");
+                StationWallPart.Attach(topWallObj, wall: true, tunnelTop: true);
+                var topWallHolder = topWallObj.transform;
+                topWallHolder.SetParent(root, false);
+                if (trackToDocWorld.HasValue) {
+                    AddTrackConcretePart(topWallHolder, parts.CasingTop, casing ?? palette.TunnelConcrete, finishes, surfaceFinishes,
+                        trackToDocWorld.Value, ownedMeshes, StationTunnelMeshes.CasingTopPart);
+                } else {
+                    AddTrackPart(topWallHolder, parts.CasingTop, casing ?? palette.TunnelConcrete, ownedMeshes, StationTunnelMeshes.CasingTopPart);
+                }
+                AddTrackPart(topWallHolder, parts.ConcreteTop, palette.TunnelConcrete, ownedMeshes, "tunnel-concrete-lining-top", parts.LiningColoursTop);
+            }
+
+            if (parts.TopSteel.VertexCount > 0 || parts.TopDark.VertexCount > 0 || parts.TopCopper.VertexCount > 0 ||
+                parts.TopWarning.VertexCount > 0 || parts.TopLamp.VertexCount > 0) {
+                var topFixtureObj = new GameObject("tunnel-top-fixtures");
+                StationWallPart.Attach(topFixtureObj, wall: false, tunnelTop: true);
+                var topFixtureHolder = topFixtureObj.transform;
+                topFixtureHolder.SetParent(root, false);
+                AddTrackPart(topFixtureHolder, parts.TopSteel, palette.Steel, ownedMeshes, "tunnel-fixture-steel-top");
+                AddTrackPart(topFixtureHolder, parts.TopDark, palette.Dark, ownedMeshes, "tunnel-cables-and-drainage-top");
+                AddTrackPart(topFixtureHolder, parts.TopCopper, palette.Copper, ownedMeshes, "tunnel-copper-cables-top");
+                AddTrackPart(topFixtureHolder, parts.TopWarning, palette.Power, ownedMeshes, "tunnel-junction-warning");
+                AddTrackPart(topFixtureHolder, parts.TopLamp, palette.TunnelLamp, ownedMeshes, "tunnel-light-diffuser");
+            }
+
             AddTrackPart(root, parts.Walkway, palette.Bed, ownedMeshes, "tunnel-service-walkway");
             AddTrackPart(root, parts.Steel, palette.Steel, ownedMeshes, "tunnel-fixture-steel");
             AddTrackPart(root, parts.Dark, palette.Dark, ownedMeshes, "tunnel-cables-and-drainage");

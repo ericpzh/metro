@@ -1139,9 +1139,10 @@ namespace Metro.App.Views {
                 var mesh = filter.sharedMesh;
                 var matrix = filter.transform.localToWorldMatrix;
                 int submeshes = Mathf.Max(1, mesh.subMeshCount);
-                // A round tunnel's casing and lining (StationWallPart) are front-wall geometry:
+                // A round tunnel's casing and lining (StationWallPart with Wall=true) are front-wall geometry:
                 // they land in the tray's WallsRoot and follow SetWallsVisibility.
-                addingWallPart = filter.GetComponentInParent<StationWallPart>(true) != null;
+                var wallPart = filter.GetComponentInParent<StationWallPart>(true);
+                addingWallPart = wallPart != null && wallPart.Wall;
                 for (int s = 0; s < submeshes; s++) {
                     var mat = SubmeshMaterial(mats, s);
                     if (mat == null) continue;

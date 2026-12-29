@@ -7,15 +7,24 @@ namespace Metro.View {
     /// <summary>Open circular tunnel liner and the fixtures also sold as individual decor.</summary>
     public sealed class StationTunnelMeshes {
         public const string CasingPart = "tunnel-casing";
+        public const string CasingTopPart = "tunnel-casing-top";
         public readonly RailMeshBin Casing = new RailMeshBin();
+        public readonly RailMeshBin CasingTop = new RailMeshBin();
         public readonly RailMeshBin Concrete = new RailMeshBin();
+        public readonly RailMeshBin ConcreteTop = new RailMeshBin();
         public readonly RailMeshBin Walkway = new RailMeshBin();
         public readonly RailMeshBin Steel = new RailMeshBin();
         public readonly RailMeshBin Dark = new RailMeshBin();
         public readonly RailMeshBin Copper = new RailMeshBin();
         public readonly RailMeshBin Lamp = new RailMeshBin();
         public readonly RailMeshBin Warning = new RailMeshBin();
+        public readonly RailMeshBin TopSteel = new RailMeshBin();
+        public readonly RailMeshBin TopDark = new RailMeshBin();
+        public readonly RailMeshBin TopCopper = new RailMeshBin();
+        public readonly RailMeshBin TopLamp = new RailMeshBin();
+        public readonly RailMeshBin TopWarning = new RailMeshBin();
         public readonly List<Color> LiningColours = new List<Color>();
+        public readonly List<Color> LiningColoursTop = new List<Color>();
 
         const int Sectors = 48;
         const float Step = 2 * Mathf.PI / Sectors;
@@ -52,16 +61,22 @@ namespace Metro.View {
             return parts;
         }
 
-        void AddFixture(string variant, Vector3 origin, Vector3 forward, Vector3 up, float length) {
+        void AddFixture(string variant, Vector3 origin, Vector3 forward, Vector3 up, float length, bool top = false) {
+            RailMeshBin Target(RailMeshBin bin) => !top ? bin :
+                ReferenceEquals(bin, Steel) ? TopSteel :
+                ReferenceEquals(bin, Dark) ? TopDark :
+                ReferenceEquals(bin, Copper) ? TopCopper :
+                ReferenceEquals(bin, Lamp) ? TopLamp :
+                ReferenceEquals(bin, Warning) ? TopWarning : bin;
             Vector3 P(float x, float y, float z) => origin + Vector3.right * x + forward * y + up * z;
             void Box(RailMeshBin bin, float x, float y, float z, float w, float d, float h, int lastTier = 2) =>
-                bin.OrientedBox(P(x, y, z), Vector3.right * w, up * h, forward * d, lastTier);
+                Target(bin).OrientedBox(P(x, y, z), Vector3.right * w, up * h, forward * d, lastTier);
             void Pipe(RailMeshBin bin, float x0, float x1, float y, float z, float r, int segs = 16, int lastTier = 2) =>
-                bin.Tube(P(x0, y, z), P(x1, y, z), r, segs, lastTier);
+                Target(bin).Tube(P(x0, y, z), P(x1, y, z), r, segs, lastTier);
             void CylY(RailMeshBin bin, float x, float y0, float y1, float z, float r, int segs = 8, int lastTier = 0) =>
-                bin.Tube(P(x, y0, z), P(x, y1, z), r, segs, lastTier);
+                Target(bin).Tube(P(x, y0, z), P(x, y1, z), r, segs, lastTier);
             void CylZ(RailMeshBin bin, float x, float y, float z0, float z1, float r, int segs = 8, int lastTier = 0) =>
-                bin.Tube(P(x, y, z0), P(x, y, z1), r, segs, lastTier);
+                Target(bin).Tube(P(x, y, z0), P(x, y, z1), r, segs, lastTier);
             switch (variant) {
                 case "wall-light":
                     // Mounting channel + stamped wall ears + 4 corner hex anchor bolts
@@ -224,13 +239,13 @@ namespace Metro.View {
 
             var concrete = new Color32(168, 164, 154, 255);
             var seam = new Color32(105, 103, 95, 255);
-            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, Color ca, Color cb, Color cc, Color cd) {
-                parts.Concrete.TexturedQuad(a, b, c, d, normal, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
-                parts.LiningColours.Add(ca); parts.LiningColours.Add(cb); parts.LiningColours.Add(cc); parts.LiningColours.Add(cd);
+            void Quad(RailMeshBin bin, List<Color> colours, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, Color ca, Color cb, Color cc, Color cd) {
+                bin.TexturedQuad(a, b, c, d, normal, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+                colours.Add(ca); colours.Add(cb); colours.Add(cc); colours.Add(cd);
             }
-            void Flat(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal) {
+            void Flat(RailMeshBin bin, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal) {
                 Vector2 UV(Vector3 p) => new Vector2(normal.x != 0 ? p.z : p.x, normal.y != 0 ? p.z : p.y);
-                parts.Casing.TexturedQuad(a, b, c, d, normal, UV(a), UV(b), UV(c), UV(d));
+                bin.TexturedQuad(a, b, c, d, normal, UV(a), UV(b), UV(c), UV(d));
             }
 
             var corners = new[] { Mathf.Atan2(top, right), Mathf.PI - Mathf.Atan2(top, left),
@@ -241,21 +256,28 @@ namespace Metro.View {
             for (int i = 0; i < angles.Count; i++) {
                 float a = angles[i], b = i + 1 < angles.Count ? angles[i + 1] : 2 * Mathf.PI;
                 if (b - a < 1e-6f) continue;
-                Flat(Outer(start, a), Outer(start, b), Rim(start + .012f, b), Rim(start + .012f, a), Vector3.left);
-                Flat(Outer(end, a), Outer(end, b), Rim(end - .012f, b), Rim(end - .012f, a), Vector3.right);
+                var casingBin = (a + b) * 0.5f < Mathf.PI ? parts.CasingTop : parts.Casing;
+                Flat(casingBin, Outer(start, a), Outer(start, b), Rim(start + .012f, b), Rim(start + .012f, a), Vector3.left);
+                Flat(casingBin, Outer(end, a), Outer(end, b), Rim(end - .012f, b), Rim(end - .012f, a), Vector3.right);
             }
-            var sides = new[] { Vector3.up, Vector3.back, Vector3.down, Vector3.forward };
-            for (int i = 0; i < corners.Length; i++) {
-                float a = corners[i], b = corners[(i + 1) % corners.Length];
-                Flat(Outer(start, a), Outer(end, a), Outer(end, b), Outer(start, b), sides[i]);
-            }
+            // Split the outer casing at z = Centre (angles 0 and π) so 隐藏天花板 / 隐藏屋顶 hide the top half.
+            Flat(parts.CasingTop, Outer(start, corners[0]), Outer(end, corners[0]), Outer(end, corners[1]), Outer(start, corners[1]), Vector3.up);
+            Flat(parts.CasingTop, Outer(start, corners[1]), Outer(end, corners[1]), Outer(end, Mathf.PI), Outer(start, Mathf.PI), Vector3.back);
+            Flat(parts.CasingTop, Outer(start, 0), Outer(end, 0), Outer(end, corners[0]), Outer(start, corners[0]), Vector3.forward);
+            Flat(parts.Casing, Outer(start, Mathf.PI), Outer(end, Mathf.PI), Outer(end, corners[2]), Outer(start, corners[2]), Vector3.back);
+            Flat(parts.Casing, Outer(start, corners[2]), Outer(end, corners[2]), Outer(end, corners[3]), Outer(start, corners[3]), Vector3.down);
+            Flat(parts.Casing, Outer(start, corners[3]), Outer(end, corners[3]), Outer(end, 0), Outer(start, 0), Vector3.forward);
 
             int ringCount = Mathf.CeilToInt(width / 1.25f);
+            const int halfSectors = Sectors / 2;
             for (int ring = 0; ring < ringCount; ring++) {
                 float lo = start + ring * width / ringCount, hi = start + (ring + 1) * width / ringCount;
                 float middleStart = lo + (ring == 0 ? 0 : .014f), middleEnd = hi - (ring == ringCount - 1 ? 0 : .014f);
                 int stagger = ring % 2 == 0 ? 0 : 4;
                 for (int i = 0; i < Sectors; i++) {
+                    bool isTop = i < halfSectors;
+                    var liningBin = isTop ? parts.ConcreteTop : parts.Concrete;
+                    var liningColours = isTop ? parts.LiningColoursTop : parts.LiningColours;
                     float a = i * Step, b = (i + 1) * Step, between = (a + b) / 2;
                     float ay = Polar(0, a, r).z, by = Polar(0, b, r).z;
                     var normal = ay == by ? V(0, ay > cy ? -1 : 1, 0) : V(0, -Mathf.Cos(between), -Mathf.Sin(between));
@@ -270,18 +292,18 @@ namespace Metro.View {
                         return shade;
                     }
                     void Strip(float x0, float x1, float r0, float r1, Color basis) =>
-                        Quad(Polar(x0, a, r0), Polar(x1, a, r1), Polar(x1, b, r1), Polar(x0, b, r0), normal,
+                        Quad(liningBin, liningColours, Polar(x0, a, r0), Polar(x1, a, r1), Polar(x1, b, r1), Polar(x0, b, r0), normal,
                             Shade(x0, a, basis), Shade(x1, a, basis), Shade(x1, b, basis), Shade(x0, b, basis));
                     if (ring > 0) Strip(lo, middleStart, r + .021f, r, seam);
                     Strip(middleStart, middleEnd, r, r, concrete);
                     if (ring < ringCount - 1) Strip(middleEnd, hi, r, r + .021f, seam);
                     if ((i - stagger) % 8 == 0) {
-                        Quad(Polar(middleStart, a, r - .005f), Polar(middleEnd, a, r - .005f),
+                        Quad(liningBin, liningColours, Polar(middleStart, a, r - .005f), Polar(middleEnd, a, r - .005f),
                             Polar(middleEnd, a + .008f, r - .005f), Polar(middleStart, a + .008f, r - .005f), normal,
                             seam, seam, seam, seam);
                         float socket = (lo + hi) / 2;
                         float socketRadius = r - .009f;
-                        Quad(Polar(socket - .035f, a + .040f, socketRadius), Polar(socket + .035f, a + .040f, socketRadius),
+                        Quad(liningBin, liningColours, Polar(socket - .035f, a + .040f, socketRadius), Polar(socket + .035f, a + .040f, socketRadius),
                             Polar(socket + .035f, a + .069f, socketRadius), Polar(socket - .035f, a + .069f, socketRadius), normal,
                             seam, seam, seam, seam);
                     }
@@ -293,9 +315,9 @@ namespace Metro.View {
                 parts.Walkway.Box(V(cx, cy + side * (1.62f + walkwayWidth / 2), .075f), V(width - .032f, walkwayWidth, .39f));
                 parts.Dark.Box(V(cx, cy + side * 1.64f, .277f), V(width - .032f, .043f, .015f));
             }
-            void Mount(string variant, float x, float angle, float length = 1) => parts.AddFixture(variant,
+            void Mount(string variant, float x, float angle, float length = 1, bool isTop = false) => parts.AddFixture(variant,
                 Polar(x, angle, r - .022f), V(0, -Mathf.Cos(angle), -Mathf.Sin(angle)),
-                V(0, Mathf.Sin(angle), -Mathf.Cos(angle)), length);
+                V(0, Mathf.Sin(angle), -Mathf.Cos(angle)), length, isTop);
             int racks = Mathf.CeilToInt(width / 2);
             float rackLength = width / racks;
             // Mount angle aligns the bore cable rack centre to local z = 1.50 m (the 2nd concrete block course).
@@ -306,9 +328,9 @@ namespace Metro.View {
                 if (leftBore >= r) Mount("cable-rack", x, Mathf.PI + rackAngle, rackLength);
             }
             foreach (var (origin, inward, up) in LiningLampMounts(width, depth, casing)) {
-                parts.AddFixture("wall-light", origin, inward, up, 1);
+                parts.AddFixture("wall-light", origin, inward, up, 1, top: true);
                 float x = origin.x;
-                if (x + .8f < end && rightBore >= r) Mount("junction-box", x + .55f, .37f);
+                if (x + .8f < end && rightBore >= r) Mount("junction-box", x + .55f, .37f, isTop: true);
             }
             parts.AddFixture("floor-conduit", V(cx, cy + (rightBore < r ? -1.78f : 1.78f), .27f), Vector3.forward, Vector3.up, width);
             return parts;

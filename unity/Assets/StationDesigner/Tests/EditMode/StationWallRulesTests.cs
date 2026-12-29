@@ -29,7 +29,9 @@ namespace Metro.EditModeTests {
         [Test]
         public void TunnelCasingAndLiningAreWallParts() {
             Assert.IsTrue(StationWallRules.IsTunnelWallPart("tunnel-casing"));
+            Assert.IsTrue(StationWallRules.IsTunnelWallPart("tunnel-casing-top"));
             Assert.IsTrue(StationWallRules.IsTunnelWallPart("tunnel-concrete-lining"));
+            Assert.IsTrue(StationWallRules.IsTunnelWallPart("tunnel-concrete-lining-top"));
             Assert.IsFalse(StationWallRules.IsTunnelWallPart("tunnel-service-walkway"));
         }
     }

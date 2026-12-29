@@ -16,7 +16,8 @@ namespace Metro.View {
 
         /// <summary>The module meshes of a round tunnel that count as walls.</summary>
         public static bool IsTunnelWallPart(string partName) =>
-            partName == "tunnel-casing" || partName == "tunnel-concrete-lining";
+            partName == "tunnel-casing" || partName == "tunnel-casing-top" ||
+            partName == "tunnel-concrete-lining" || partName == "tunnel-concrete-lining-top";
 
         public static bool IsFullStoreyColumn(HashSet<StationCellKey> solid, int x, int y, int bandZ,
             int storeyHeight = StationCoordinates.StoreyHeight) {

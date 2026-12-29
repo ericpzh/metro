@@ -320,6 +320,15 @@ export class LevelSystem extends SceneSystem {
     root.traverse((o) => {
       if (!isSurfaceObject(o)) return
       const mesh = o
+      // 隐藏天花板 / 隐藏屋顶: hide the top half of round tunnels (upper casing,
+      // upper concrete lining, and upper-wall fixtures) while keeping the lower cradle.
+      if (mesh.userData.tunnelTop === true) {
+        if (this.ctx.autoCeiling || this.ctx.hideRoof) {
+          mesh.visible = false
+          return
+        }
+        mesh.visible = true
+      }
       // The ball-court net is a `LineSegments`: skipping anything that is not a
       // `Mesh` left it out of the slice walk, so it kept the wrong material (and
       // no cut plane) while the rest of its court was dressed.
