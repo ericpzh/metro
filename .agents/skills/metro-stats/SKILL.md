@@ -25,7 +25,8 @@ are required because `/stats/*` does not match bare `/stats`; never collapse to
 | Path | Responsibility |
 | --- | --- |
 | `stats/worker.js` | Worker entry, routing, CORS, origin gate, IP hash, bans, leases, rate limits, stats API. |
-| `stats/page.js` | HTML/CSS shell, bilingual `PAGE_COPY` (`zh`/`en`), totals snapshot script, dev badge. |
+| `stats/page.js` | HTML/CSS shell, bilingual `PAGE_COPY` (`zh`/`en`), totals + ranked Studio model views snapshot script, dev badge. |
+| `stats/studio-labels.js` | Bilingual human-readable aliases for Studio model IDs (trains, hairstyles, outfits, staff uniforms) shown on `/stats/`. |
 | `stats/report-page.js` | Board markup, `REPORT_STYLE`, literal `REPORT_CLIENT` script (language filter, save check). |
 | `stats/reports.js` | `/v1/reports`, `/:id/vote`, `/:id/save` handlers, UTC daily SQL quotas, chunked saves. |
 | `stats/limits.js` | Shared numeric limits for Worker and tests (never exported from `worker.js`). |
@@ -73,8 +74,10 @@ is unbound.
 | Endpoint | Contract |
 | --- | --- |
 | `GET /stats/api` | Lists `global`, `lease`, `submit`, `health`, and `reports`. |
-| `GET /stats/api/v1/health` | Checks 5 core tables (`stations`, `submit_leases`, `rate_limits`, `reports`, `report_votes`); `503` until applied, else `200` with `ipHash` (`"enabled"` / `"unconfigured"`). |
-| `GET /stats/api/v1/global` | Reads `global_counters`, live `COUNT(*)` on `stations`, and latest `updatedAt`. |
+| `GET /stats/api/v1/health` | Checks 6 core tables (`stations`, `submit_leases`, `rate_limits`, `reports`, `report_votes`, `model_views`); `503` until applied, else `200` with `ipHash` (`"enabled"` / `"unconfigured"`). |
+| `GET /stats/api/v1/global` | Reads `global_counters`, live `COUNT(*)` on `stations`, `modelViews` + ranked `studioModels` from `model_views`, and latest `updatedAt`. |
+| `GET /stats/api/v1/studio` | Reads `totalViews` and ranked `models` from `model_views`. |
+| `POST /stats/api/v1/studio/view` | `{ category, modelId }` or `{ views: [...] }` (max 10, deduplicated per batch); origin-gated, IP-ban checked, rate-limited (`STUDIO_VIEW_RATE_LIMIT = 120` / 60 s per IP hash); upserts `model_views`. |
 | `POST /stats/api/v1/lease` | `{ clientId }` → 64-hex token (`LEASE_TTL_MS = 6 min`); stores SHA-256 in `submit_leases`, sweeps expired leases/rate buckets. |
 | `POST /stats/api/v1/submit` | `{ clientId, submitId, sessionId?, lease?, station, delta }` (or `X-Stats-Lease`). Consumes lease, deduplicates `(client_id, submit_id)`, batches `clients`, `passenger_deltas`, conditional `stations` (`changes() = 1`), `submit_ips`. |
 | `GET /stats/api/v1/reports` | `sort=top\|new`, `type=all\|bug\|feature\|share`, `offset` (`REPORT_PAGE_SIZE = 40`, `hasMore`). Exposes `hasSave`, `saveName`, `saveSize`, `voted`; never `ip_hash` or save content. |
@@ -85,7 +88,8 @@ is unbound.
 **D1 tables (`stats/schema.sql`)**:
 - **Stats**: `clients`, `stations` (PK `(client_id, station_name)`),
   `passenger_deltas`, `submit_ips`, `blocked_ips`, `submit_leases`,
-  `rate_limits`, `global_counters` (+ insert triggers `stations_insert_counter`,
+  `rate_limits`, `global_counters`, `model_views` (PK `(category, model_id)` for
+  Studio 3D model views) (+ insert triggers `stations_insert_counter`,
   `passenger_delta_insert_counter`).
 - **Board**: `reports`, `report_saves`, `report_save_names`,
   `report_save_chunks`, `report_votes` (+ triggers `report_vote_insert`,

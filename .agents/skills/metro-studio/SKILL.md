@@ -42,6 +42,11 @@ public read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
 - `model/src/studio-audio.js` provides the shared floating audio dock and syncs
   sound tuning changes from `sounds.html` to `trains.html` / `anime-people.html`
   via `storage` events on `metro-station-sound-tuning-v3`.
+- `model/src/studio-stats.js` reports anonymous 3D model views (`hair`, `outfit`,
+  `staff`, `train`) to `/stats/api/v1/studio/view` (debounced and deduplicated
+  per slot; verified by `model/test/studio-stats.test.mjs`). Both People and
+  Train Studio bind `Space` to pause/resume the active animation (including when
+  focus is on a timeline scrubber).
 
 ## 1. People Tab (`model/anime-people.html`)
 

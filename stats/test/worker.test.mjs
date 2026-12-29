@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, createHmac } from 'node:crypto'
 import worker from '../worker.js'
-import { LEASE_RATE_LIMIT, LEASE_TTL_MS } from '../limits.js'
+import { LEASE_RATE_LIMIT, LEASE_TTL_MS, STUDIO_VIEW_RATE_LIMIT } from '../limits.js'
 import { FAVICON } from '../favicon.js'
 import { BRAND_MARK } from '../brand-mark.js'
 
@@ -30,7 +30,7 @@ function tokenHash(token) {
  * makes the idempotency pre-check report an existing `(client_id, submit_id)`.
  * `schema` is the number of expected tables found (0 simulates an old database).
  */
-function fakeDb({ counters = {}, stationCount = 0, latest = null, schema = true, blocked = [], duplicate = false } = {}) {
+function fakeDb({ counters = {}, stationCount = 0, latest = null, modelViews = [], schema = true, blocked = [], duplicate = false } = {}) {
   const statements = []
   const leases = new Map()
   const rateCounts = new Map()
@@ -52,11 +52,19 @@ function fakeDb({ counters = {}, stationCount = 0, latest = null, schema = true,
           if (/FROM global_counters/.test(sql)) {
             return { results: Object.entries(counters).map(([key, value]) => ({ key, value })) }
           }
+          if (/FROM model_views/.test(sql)) {
+            return { results: modelViews }
+          }
           throw new Error(`unexpected all(): ${sql}`)
         },
         async first() {
-          if (/sqlite_master/.test(sql)) return { n: schema ? 5 : 0 }
+          if (/sqlite_master/.test(sql)) return { n: schema ? 6 : 0 }
           if (/COUNT\(\*\) AS n FROM stations/.test(sql)) return { n: stationCount }
+          if (/FROM model_views/.test(sql)) {
+            const total = modelViews.reduce((sum, row) => sum + Number(row.views || 0), 0)
+            const latestView = modelViews.map(row => row.lastSeen).filter(Boolean).sort().pop() || null
+            return { total, latest: latestView }
+          }
           if (/MAX\(t\) AS t/.test(sql)) return { t: latest }
           if (/FROM blocked_ips/.test(sql)) return blocked.includes(entry.args[0]) ? { blocked: 1 } : null
           if (/FROM passenger_deltas\s+WHERE client_id = \? AND submit_id = \?/.test(sql)) {
@@ -285,6 +293,8 @@ test('global maps counters, the live station count and the latest timestamp', as
     passengersLeftBehind: 3,
     simSeconds: 3600,
     trainArrivals: 8,
+    modelViews: 0,
+    studioModels: [],
     updatedAt: '2026-10-17T10:00:00.000Z',
   })
 })
@@ -845,4 +855,151 @@ test('limiter failure refuses issuance instead of granting unlimited tokens', as
     assert.equal(response.status, 500)
     assert.equal(db.leases.size, 0)
   } finally { console.error = previous }
+})
+
+test('studio model views persist, increment, deduplicate per batch, and appear in /v1/studio and /v1/global', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { readFileSync } = await import('node:fs')
+  const sqlite = new DatabaseSync(':memory:')
+  const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8')
+  sqlite.exec(schema)
+  sqlite.exec(schema)
+  const db = {
+    prepare(sql) {
+      let args = []
+      const statement = {
+        bind(...values) { args = values; return statement },
+        async first() { return sqlite.prepare(sql).get(...args) ?? null },
+        async all() { return { results: sqlite.prepare(sql).all(...args) } },
+        async run() { return { meta: sqlite.prepare(sql).run(...args) } },
+        execute() {
+          const stmt = sqlite.prepare(sql)
+          return /^\s*SELECT/.test(sql)
+            ? { results: stmt.all(...args) } : { meta: stmt.run(...args) }
+        },
+      }
+      return statement
+    },
+    async batch(statements) {
+      sqlite.exec('BEGIN')
+      try {
+        const result = statements.map(statement => statement.execute())
+        sqlite.exec('COMMIT')
+        return result
+      } catch (error) { sqlite.exec('ROLLBACK'); throw error }
+    },
+  }
+  const env = { STATS_DB: db, IP_HASH_SECRET: SECRET }
+  try {
+    // Batch with duplicate (hair, F01) should only increment F01 once.
+    const r1 = await worker.fetch(jsonPost('/stats/api/v1/studio/view', {
+      views: [
+        { category: 'hair', modelId: 'F01' },
+        { category: 'hair', modelId: 'F01' },
+        { category: 'outfit', modelId: 'hoodie-jeans' },
+      ],
+    }), env)
+    assert.equal(r1.status, 200)
+    assert.equal((await r1.json()).recorded, 2)
+
+    // Single-object payload works too.
+    const r2 = await worker.fetch(jsonPost('/stats/api/v1/studio/view', {
+      category: 'train', modelId: 'A-consist',
+    }), env)
+    assert.equal(r2.status, 200)
+    assert.equal((await r2.json()).recorded, 1)
+
+    // Second view of train A-consist increments to 2.
+    const r3 = await worker.fetch(jsonPost('/stats/api/v1/studio/view', {
+      views: [
+        { category: 'train', modelId: 'A-consist' },
+        { category: 'staff', modelId: 'guangzhou-attendant' },
+      ],
+    }), env)
+    assert.equal(r3.status, 200)
+
+    const studio = await (await worker.fetch(request('/stats/api/v1/studio'), env)).json()
+    assert.equal(studio.ok, true)
+    assert.equal(studio.totalViews, 5)
+    assert.equal(studio.models[0].category, 'train')
+    assert.equal(studio.models[0].modelId, 'A-consist')
+    assert.equal(studio.models[0].views, 2)
+
+    const global = await (await worker.fetch(request('/stats/api/v1/global'), env)).json()
+    assert.equal(global.modelViews, 5)
+    assert.equal(global.studioModels.length, 4)
+    assert.ok(global.updatedAt)
+  } finally { sqlite.close() }
+})
+
+test('studio view endpoint enforces origin gate, validation, bans, and rate limits', async () => {
+  const blockedIp = '198.51.100.77'
+  const env = { STATS_DB: fakeDb({ blocked: [ipHash(blockedIp)] }), IP_HASH_SECRET: SECRET }
+
+  const foreign = await worker.fetch(request('/stats/api/v1/studio/view', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: 'https://evil.example' },
+    body: JSON.stringify({ category: 'train', modelId: 'A-consist' }),
+  }), env)
+  assert.equal(foreign.status, 403)
+
+  const badCategory = await worker.fetch(jsonPost('/stats/api/v1/studio/view', {
+    category: 'sound', modelId: 'beep',
+  }), env)
+  assert.equal(badCategory.status, 400)
+
+  const badId = await worker.fetch(jsonPost('/stats/api/v1/studio/view', {
+    category: 'train', modelId: '../etc/passwd',
+  }), env)
+  assert.equal(badId.status, 400)
+
+  const banned = await worker.fetch(request('/stats/api/v1/studio/view', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: ORIGIN, 'CF-Connecting-IP': blockedIp },
+    body: JSON.stringify({ category: 'train', modelId: 'A-consist' }),
+  }), env)
+  assert.equal(banned.status, 403)
+
+  const rateDb = fakeDb()
+  const rateEnv = { STATS_DB: rateDb, IP_HASH_SECRET: SECRET }
+  for (let i = 0; i < STUDIO_VIEW_RATE_LIMIT; i += 1) {
+    const ok = await worker.fetch(request('/stats/api/v1/studio/view', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Origin: ORIGIN, 'CF-Connecting-IP': '198.51.100.88' },
+      body: JSON.stringify({ category: 'train', modelId: 'A-consist' }),
+    }), rateEnv)
+    assert.equal(ok.status, 200)
+  }
+  const limited = await worker.fetch(request('/stats/api/v1/studio/view', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: ORIGIN, 'CF-Connecting-IP': '198.51.100.88' },
+    body: JSON.stringify({ category: 'train', modelId: 'A-consist' }),
+  }), rateEnv)
+  assert.equal(limited.status, 429)
+  assert.ok(Number(limited.headers.get('Retry-After')) >= 1)
+})
+
+test('stats pages render studio model views section with valid inline script', async () => {
+  const vm = await import('node:vm')
+  const { formatStudioModelLabel } = await import('../studio-labels.js')
+  assert.equal(formatStudioModelLabel('train', 'D-consist', 'zh'), 'D 型 · 三节编组')
+  assert.equal(formatStudioModelLabel('train', 'D-consist', 'en'), 'Type D · 3-Car Consist')
+  assert.equal(formatStudioModelLabel('train', 'train-d-cab-lead', 'zh'), 'D 型 · 车头（前照灯）')
+  assert.equal(formatStudioModelLabel('train', 'pantograph', 'zh'), '受电弓')
+  assert.equal(formatStudioModelLabel('train', 'train-mark-guangzhou', 'en'), 'City badge · Guangzhou')
+  assert.equal(formatStudioModelLabel('hair', 'F01', 'zh'), 'F01 · 垂顺长直')
+  assert.equal(formatStudioModelLabel('outfit', 'street-hoodie', 'en'), 'Hoodie & cargo pants')
+  assert.equal(formatStudioModelLabel('staff', 'guangzhou-driver', 'zh'), '广州 · 列车司机')
+
+  for (const path of ['/stats/', '/stats/en/']) {
+    const res = await worker.fetch(request(path), {})
+    assert.equal(res.status, 200)
+    const html = await res.text()
+    assert.ok(html.includes('id="studio-models"'))
+    assert.ok(html.includes('id="studio-tabs"'))
+    assert.ok(html.includes('https://stationdesigner.com/studio/'))
+    const scriptMatch = /<script>([\s\S]*?)<\/script>/.exec(html)
+    assert.ok(scriptMatch, `inline script missing on ${path}`)
+    new vm.Script(scriptMatch[1])
+  }
 })

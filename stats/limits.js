@@ -33,3 +33,9 @@ export const REPORT_PAGE_SIZE = 40
 // Bound public save uploads and the surrounding JSON request independently.
 export const REPORT_SAVE_MAX_BYTES = 32 * 1024 * 1024
 export const REPORT_MAX_BODY = 64 * 1024 * 1024
+
+/** Studio model-view write budget per IP hash per fixed window. */
+export const STUDIO_VIEW_RATE_LIMIT = 120
+export const STUDIO_VIEW_RATE_WINDOW_S = 60
+export const STUDIO_VIEW_MAX_BATCH = 10
+export const STUDIO_TOP_MODELS_LIMIT = 200

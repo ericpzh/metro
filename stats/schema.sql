@@ -180,3 +180,15 @@ CREATE TRIGGER IF NOT EXISTS report_vote_delete
 AFTER DELETE ON report_votes BEGIN
   UPDATE reports SET votes = votes - 1 WHERE id = OLD.report_id;
 END;
+
+-- Anonymous aggregate view counts for 3D models inspected in Station Designer
+-- Studio (/studio/ People and Trains). No browser identity or IP is stored here.
+CREATE TABLE IF NOT EXISTS model_views (
+  category   TEXT NOT NULL CHECK (category IN ('hair', 'outfit', 'staff', 'train')),
+  model_id   TEXT NOT NULL,
+  views      INTEGER NOT NULL DEFAULT 0 CHECK (views >= 0),
+  first_seen TEXT NOT NULL,
+  last_seen  TEXT NOT NULL,
+  PRIMARY KEY (category, model_id)
+);
+CREATE INDEX IF NOT EXISTS idx_model_views_rank ON model_views (views DESC, last_seen DESC);

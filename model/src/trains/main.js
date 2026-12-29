@@ -6,6 +6,7 @@ import { createWorkbenchController } from './workbench.js';
 import { initStudioChrome, localizeCity, markStudioLocaleReady, msg, setMsg, setMsgAttr } from '../studio-i18n.js';
 import { BROADCAST_MANDARIN_DURATION_S, CITY_STYLE_IDS, cityLineColourPresets, cityUsesCantoneseBroadcast } from '../../../game/src/sim/cityStyles.ts';
 import { createStudioAudio } from '../studio-audio.js';
+import { trackStudioModelViews } from '../studio-stats.js';
 import { createDoorCycleController, createStationRunController, STATION_RUN_PHASES } from './sound-events.js';
 
 const RUN_TOTAL_DURATION_S = STATION_RUN_PHASES.reduce((sum, p) => sum + p.duration, 0);
@@ -578,6 +579,13 @@ async function reloadScene(resetCam = false) {
   try {
     const pMeta = await primaryVp.loadAssembly(buildItems(), opts);
     if (seq !== loadSeq) return;
+
+    const viewedTrainId = isConsistAssembly() && state.stock !== 'SHARED'
+      ? `${state.stock}-${state.assembly}`
+      : part?.slug;
+    if (viewedTrainId) {
+      trackStudioModelViews([{ slot: 'train', category: 'train', modelId: viewedTrainId }]);
+    }
 
     primaryVp.setGuidesVisible(state.guides, stockSpec?.width || 3.0, consistCarCount());
     primaryVp.setShadowsEnabled(state.shadows);

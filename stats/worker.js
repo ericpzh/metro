@@ -49,7 +49,14 @@ import {
   LEASE_TOKEN_HEX,
   LEASE_TTL_MS,
   MAX_BODY,
+  STUDIO_TOP_MODELS_LIMIT,
+  STUDIO_VIEW_MAX_BATCH,
+  STUDIO_VIEW_RATE_LIMIT,
+  STUDIO_VIEW_RATE_WINDOW_S,
 } from './limits.js'
+
+const STUDIO_MODEL_CATEGORIES = new Set(['hair', 'outfit', 'staff', 'train'])
+const STUDIO_MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
 const STATS_PREFIX = '/stats'
 const ALLOWED_ORIGINS = new Set(['https://stationdesigner.com'])
@@ -334,6 +341,56 @@ function stationNameOf(station) {
   return 'unnamed'
 }
 
+function parseStudioViews(body) {
+  const rawList = Array.isArray(body?.views)
+    ? body.views
+    : (body && typeof body.category === 'string' && typeof body.modelId === 'string'
+      ? [{ category: body.category, modelId: body.modelId }]
+      : null)
+  if (!rawList || rawList.length === 0 || rawList.length > STUDIO_VIEW_MAX_BATCH) return null
+  const seen = new Set()
+  const out = []
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') return null
+    const category = typeof item.category === 'string' ? item.category.trim() : ''
+    const modelId = typeof item.modelId === 'string' ? item.modelId.trim() : ''
+    if (!STUDIO_MODEL_CATEGORIES.has(category) || !STUDIO_MODEL_ID_RE.test(modelId)) return null
+    const key = `${category}:${modelId}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ category, modelId })
+  }
+  return out.length > 0 ? out : null
+}
+
+async function readStudioModels(db) {
+  try {
+    const [summary, rows] = await Promise.all([
+      db.prepare(`SELECT COALESCE(SUM(views), 0) AS total, MAX(last_seen) AS latest FROM model_views`).first(),
+      db.prepare(
+        `SELECT category, model_id AS modelId, views, last_seen AS lastSeen
+           FROM model_views
+          WHERE views > 0
+          ORDER BY views DESC, last_seen DESC, category ASC, model_id ASC
+          LIMIT ?`
+      ).bind(STUDIO_TOP_MODELS_LIMIT).all(),
+    ])
+    return {
+      totalViews: Number(summary?.total || 0),
+      latest: summary?.latest || null,
+      models: (rows?.results || []).map(row => ({
+        category: row.category,
+        modelId: row.modelId,
+        views: Number(row.views || 0),
+        lastSeen: row.lastSeen || null,
+      })),
+    }
+  } catch (error) {
+    console.error('stats studio models read skipped', error)
+    return { totalViews: 0, latest: null, models: [] }
+  }
+}
+
 async function readGlobal(db) {
   const rows = await db.prepare(`SELECT key, value FROM global_counters`).all()
   const counters = Object.fromEntries((rows.results || []).map(row => [row.key, row.value]))
@@ -345,6 +402,8 @@ async function readGlobal(db) {
        SELECT MAX(last_seen) AS t FROM stations
      )`
   ).first()
+  const studio = await readStudioModels(db)
+  const latestCandidates = [updated?.t, studio.latest].filter(Boolean).sort()
   return {
     stations: Number(stationCount?.n ?? counters.stations ?? 0),
     passengersBoarded: Number(counters.passengers_boarded || 0),
@@ -353,7 +412,9 @@ async function readGlobal(db) {
     passengersLeftBehind: Number(counters.passengers_left_behind || 0),
     simSeconds: Number(counters.sim_seconds || 0),
     trainArrivals: Number(counters.train_arrivals || 0),
-    updatedAt: updated?.t || null,
+    modelViews: studio.totalViews,
+    studioModels: studio.models,
+    updatedAt: latestCandidates.length ? latestCandidates[latestCandidates.length - 1] : null,
   }
 }
 
@@ -418,6 +479,8 @@ export default {
             global: '/stats/api/v1/global',
             lease: '/stats/api/v1/lease',
             submit: '/stats/api/v1/submit',
+            studio: '/stats/api/v1/studio',
+            studioView: '/stats/api/v1/studio/view',
             health: '/stats/api/v1/health',
             reports: '/stats/api/v1/reports',
           },
@@ -431,9 +494,9 @@ export default {
         const table = await db.prepare(
           `SELECT COUNT(*) AS n FROM sqlite_master
             WHERE type = 'table'
-              AND name IN ('stations', 'submit_leases', 'rate_limits', 'reports', 'report_votes')`
+              AND name IN ('stations', 'submit_leases', 'rate_limits', 'reports', 'report_votes', 'model_views')`
         ).first()
-        if (Number(table?.n ?? 0) < 5) {
+        if (Number(table?.n ?? 0) < 6) {
           return json(
             { ok: false, environment, database: 'bound', schema: 'missing' },
             { status: 503, headers: cors }
@@ -461,6 +524,59 @@ export default {
         }
         const global = await readGlobal(db)
         return json(global, { headers: cors })
+      }
+
+      if (route === '/v1/studio') {
+        if (request.method !== 'GET') {
+          return json({ ok: false, error: 'method not allowed' }, { status: 405, headers: { Allow: 'GET', ...cors } })
+        }
+        const studio = await readStudioModels(db)
+        return json({ ok: true, totalViews: studio.totalViews, models: studio.models, updatedAt: studio.latest }, { headers: cors })
+      }
+
+      if (route === '/v1/studio/view') {
+        if (request.method !== 'POST') {
+          return json({ ok: false, error: 'method not allowed' }, { status: 405, headers: { Allow: 'POST', ...cors } })
+        }
+        if (!submitAllowed(request)) {
+          return json({ ok: false, error: 'forbidden' }, { status: 403, headers: cors })
+        }
+
+        const payload = await readPayload(request, cors)
+        if (payload.response) return payload.response
+        const views = parseStudioViews(payload.body)
+        if (!views) {
+          return json({ ok: false, error: 'invalid studio model view' }, { status: 400, headers: cors })
+        }
+
+        const ipHash = await clientIpHash(request, env)
+        if (await isBlocked(db, ipHash)) {
+          return json({ ok: false, error: 'forbidden' }, { status: 403, headers: cors })
+        }
+
+        const limitKey = ipHash ? `ip:${ipHash}` : 'unattributed'
+        const limit = await takeRateLimit(db, `studio:${limitKey}`, STUDIO_VIEW_RATE_LIMIT, STUDIO_VIEW_RATE_WINDOW_S)
+        if (!limit.ok) {
+          return json(
+            { ok: false, error: 'rate limited' },
+            { status: 429, headers: { 'Retry-After': String(limit.retryAfter), ...cors } }
+          )
+        }
+
+        const t = now()
+        const staleBefore = new Date(Date.now() - 2 * STUDIO_VIEW_RATE_WINDOW_S * 1000).toISOString()
+        await db.batch([
+          db.prepare(`DELETE FROM rate_limits WHERE updated_at < ?`).bind(staleBefore),
+          ...views.map(({ category, modelId }) => db.prepare(
+            `INSERT INTO model_views (category, model_id, views, first_seen, last_seen)
+             VALUES (?, ?, 1, ?, ?)
+             ON CONFLICT(category, model_id) DO UPDATE SET
+               views = views + 1,
+               last_seen = excluded.last_seen`
+          ).bind(category, modelId, t, t)),
+        ])
+
+        return json({ ok: true, recorded: views.length, environment }, { headers: cors })
       }
 
       if (route === '/v1/lease') {

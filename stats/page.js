@@ -13,9 +13,11 @@
 import { FAVICON } from './favicon.js'
 import { BRAND_MARK } from './brand-mark.js'
 import { renderReportContent, reportScript, REPORT_STYLE } from './report-page.js'
+import { studioLabelBundle } from './studio-labels.js'
 
 const SITE_URL = 'https://stationdesigner.com/'
 const GAME_URL = `${SITE_URL}game/`
+const STUDIO_URL = `${SITE_URL}studio/`
 const REPO_URL = 'https://github.com/ericpzh/metro'
 const SPEC_URL = `${REPO_URL}/blob/main/GAME-SPEC.md`
 const ART_URL = `${REPO_URL}/tree/main/art`
@@ -31,6 +33,7 @@ const PAGE_COPY = {
     navLabel: '站点',
     navSite: '主站',
     navGame: '游戏',
+    navStudio: '工坊',
     navStats: '全球统计',
     navReport: '问题与建议',
     report: {
@@ -80,7 +83,25 @@ const PAGE_COPY = {
       { key: 'passengersLeftBehind', label: '滞留', unit: 'Left behind' },
       { key: 'simSeconds', label: '模拟时长', unit: 'Sim time' },
       { key: 'trainArrivals', label: '列车到达', unit: 'Train arrivals' },
+      { key: 'modelViews', label: '模型浏览', unit: 'Studio' },
     ],
+    studio: {
+      eyebrow: 'Studio · Model views',
+      title: '模型浏览排行',
+      lede: '角色工坊与车辆工坊中各 3D 模型的匿名浏览次数。',
+      openStudio: '打开工坊 →',
+      filterAria: '按模型分类筛选',
+      empty: '暂无模型浏览记录。',
+      emptyCategory: '该分类暂无浏览记录。',
+      viewsUnit: '次浏览',
+      categories: {
+        all: '全部',
+        train: '列车',
+        outfit: '服装',
+        staff: '员工制服',
+        hair: '发型',
+      },
+    },
   },
   en: {
     lang: 'en',
@@ -92,6 +113,7 @@ const PAGE_COPY = {
     navLabel: 'Site',
     navSite: 'Main site',
     navGame: 'Game',
+    navStudio: 'Studio',
     navStats: 'Global stats',
     navReport: 'Issues & ideas',
     report: {
@@ -141,7 +163,26 @@ const PAGE_COPY = {
       { key: 'passengersLeftBehind', label: 'Left behind', unit: 'Passengers' },
       { key: 'simSeconds', label: 'Sim time', unit: 'Total' },
       { key: 'trainArrivals', label: 'Train arrivals', unit: 'Trains' },
+      { key: 'modelViews', label: 'Model views', unit: 'Studio' },
     ],
+    studio: {
+      eyebrow: 'Studio · Model views',
+      title: 'Most viewed models',
+      lede: 'Anonymous view counts for 3D models inspected in Character and Train Studio.',
+      openStudio: 'Open Studio →',
+      filterAria: 'Filter models by category',
+      empty: 'No model views recorded yet.',
+      emptyCategory: 'No views recorded in this category yet.',
+      viewsUnit: 'views',
+      viewUnitOne: 'view',
+      categories: {
+        all: 'All',
+        train: 'Trains',
+        outfit: 'Outfits',
+        staff: 'Staff',
+        hair: 'Hairstyles',
+      },
+    },
   },
 }
 
@@ -491,6 +532,161 @@ export function renderPage(environment, lang, section = 'stats') {
     color: #ffb4b4;
   }
 
+  /* ------------------------------------------------------ studio models ---- */
+  .studio-models {
+    max-width: var(--shell);
+    margin: 0 auto;
+    padding: 40px 32px 8px;
+  }
+  .studio-models__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px 24px;
+    margin-bottom: 20px;
+  }
+  .studio-models__eyebrow {
+    margin: 0 0 8px;
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--amber);
+  }
+  .studio-models__head h2 {
+    margin: 0 0 6px;
+    font-size: clamp(1.35rem, 2.4vw, 1.8rem);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+  .studio-models__lede {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .studio-models__link {
+    font-size: 0.86rem;
+    font-weight: 500;
+    color: var(--amber);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .studio-models__link:hover { text-decoration: underline; }
+  .studio-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .studio-tab {
+    appearance: none;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--line-2);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--ink-2);
+    font-family: var(--sans);
+    font-size: 0.8rem;
+    font-weight: 500;
+    transition: border-color 0.2s, background 0.2s, color 0.2s;
+  }
+  .studio-tab:hover {
+    border-color: var(--amber);
+    color: var(--ink);
+  }
+  .studio-tab[aria-pressed="true"] {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #0a0d13;
+    font-weight: 700;
+  }
+  .studio-tab__count {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    opacity: 0.75;
+  }
+  .model-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .model-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: linear-gradient(160deg, rgba(21, 29, 41, 0.78), rgba(10, 13, 19, 0.86));
+    text-decoration: none;
+    overflow: hidden;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+  .model-row:hover {
+    border-color: var(--line-2);
+    transform: translateY(-1px);
+  }
+  .model-row__bar {
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--amber), rgba(242, 179, 44, 0.15));
+    opacity: 0.75;
+  }
+  .model-row__rank {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--muted-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .model-row__info {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .model-row__cat {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line-2);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink-2);
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.04em;
+  }
+  .model-row__id {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--sans);
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .model-row__views {
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--amber);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .model-row__views span {
+    font-weight: 500;
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-left: 4px;
+  }
+
   /* ------------------------------------------------------------- footer ---- */
   .footer {
     margin-top: 64px;
@@ -582,7 +778,8 @@ export function renderPage(environment, lang, section = 'stats') {
     .badge { order: 3; }
     .brand__name em { display: none; }
     .hero { padding: 70px 0 44px; }
-    .hero__inner, .stats, .footer__inner, .footer__base { padding-left: 20px; padding-right: 20px; }
+    .hero__inner, .stats, .studio-models, .footer__inner, .footer__base { padding-left: 20px; padding-right: 20px; }
+    .model-list { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 560px) {
     .grid { grid-template-columns: minmax(0, 1fr); }
@@ -610,6 +807,7 @@ ${isReport ? REPORT_STYLE : ''}
       <nav class="nav__links" aria-label="${escapeHtml(copy.navLabel)}">
         <a href="${SITE_URL}" target="_blank" rel="noreferrer">${escapeHtml(copy.navSite)}</a>
         <a href="${GAME_URL}" target="_blank" rel="noreferrer">${escapeHtml(copy.navGame)}</a>
+        <a href="${STUDIO_URL}${isEnglish ? 'en/' : ''}" target="_blank" rel="noreferrer">${escapeHtml(copy.navStudio)}</a>
         <a href="/stats/${isEnglish ? 'en/' : ''}${isReport ? '' : 'report'}">${escapeHtml(isReport ? copy.navStats : copy.navReport)}</a>
         <a href="${REPO_URL}" target="_blank" rel="noreferrer">GitHub</a>
       </nav>
@@ -639,6 +837,21 @@ ${isReport ? REPORT_STYLE : ''}
         <div class="notice">${escapeHtml(copy.loadingGrid)}</div>
       </div>
     </section>
+
+    <section class="studio-models" aria-labelledby="studio-models-title">
+      <div class="studio-models__head">
+        <div>
+          <p class="studio-models__eyebrow">${escapeHtml(copy.studio.eyebrow)}</p>
+          <h2 id="studio-models-title">${escapeHtml(copy.studio.title)}</h2>
+          <p class="studio-models__lede">${escapeHtml(copy.studio.lede)}</p>
+        </div>
+        <a class="studio-models__link" href="${STUDIO_URL}${isEnglish ? 'en/' : ''}" target="_blank" rel="noreferrer">${escapeHtml(copy.studio.openStudio)}</a>
+      </div>
+      <div class="studio-tabs" id="studio-tabs" role="group" aria-label="${escapeHtml(copy.studio.filterAria)}" hidden></div>
+      <div class="model-list" id="studio-models" aria-live="polite">
+        <div class="notice">${escapeHtml(copy.loading)}</div>
+      </div>
+    </section>
     `}
   </main>
 
@@ -666,7 +879,126 @@ ${isReport ? REPORT_STYLE : ''}
     ${isReport ? reportScript(copy.report, copy.locale) : `
     const environment = ${scriptJson(String(environment))};
     const copy = ${scriptJson(copy)};
+    const studioLabels = ${scriptJson(studioLabelBundle(isEnglish ? 'en' : 'zh'))};
+    const studioBase = ${scriptJson(STUDIO_URL + (isEnglish ? 'en/' : ''))};
     const api = '/stats/api/v1/global';
+    let allStudioModels = [];
+    let activeCategory = 'all';
+
+    function formatModelAlias(model) {
+      const id = String(model.modelId || '');
+      const cat = model.category;
+      if (cat === 'hair') {
+        return studioLabels.hairs[id] ? id + ' · ' + studioLabels.hairs[id] : id;
+      }
+      if (cat === 'outfit') {
+        return studioLabels.outfits[id] || id;
+      }
+      if (cat === 'staff') {
+        const idx = id.lastIndexOf('-');
+        if (idx > 0) {
+          const city = id.slice(0, idx);
+          const role = id.slice(idx + 1);
+          if (studioLabels.cities[city] || studioLabels.roles[role]) {
+            return (studioLabels.cities[city] || city) + ' · ' + (studioLabels.roles[role] || role);
+          }
+        }
+        return id;
+      }
+      if (cat === 'train') {
+        if (studioLabels.trainParts[id]) return studioLabels.trainParts[id];
+        const consist = /^([A-Za-z])-(consist6?)$/.exec(id);
+        if (consist) {
+          const stock = consist[1].toUpperCase();
+          const kind = studioLabels.trainParts[consist[2]] || consist[2];
+          return studioLabels.isEn ? 'Type ' + stock + ' · ' + kind : stock + ' 型 · ' + kind;
+        }
+        const mark = /^train-mark-([a-z0-9-]+)$/.exec(id);
+        if (mark) {
+          return studioLabels.cityBadgePrefix + (studioLabels.cities[mark[1]] || mark[1]);
+        }
+        const part = /^train-([a-z])-(cab-lead|cab-trail|mid|roof-plain|roof-well|gangway)$/.exec(id);
+        if (part) {
+          const stock = part[1].toUpperCase();
+          const kind = studioLabels.trainParts[part[2]] || part[2];
+          return studioLabels.isEn ? 'Type ' + stock + ' · ' + kind : stock + ' 型 · ' + kind;
+        }
+      }
+      return id;
+    }
+
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+      });
+    }
+
+    function studioHref(model) {
+      return model.category === 'train' ? studioBase : studioBase + 'anime-people.html';
+    }
+
+    function formatViewsUnit(count) {
+      if (count === 1 && copy.studio.viewUnitOne) return copy.studio.viewUnitOne;
+      return copy.studio.viewsUnit;
+    }
+
+    function renderStudioModels() {
+      const tabsEl = document.getElementById('studio-tabs');
+      const listEl = document.getElementById('studio-models');
+      if (!tabsEl || !listEl) return;
+      if (!allStudioModels.length) {
+        tabsEl.hidden = true;
+        listEl.innerHTML = '<div class="notice">' + esc(copy.studio.empty) + '</div>';
+        return;
+      }
+      const order = ['all', 'train', 'outfit', 'staff', 'hair'];
+      tabsEl.hidden = false;
+      tabsEl.innerHTML = order.map(function (cat) {
+        const count = cat === 'all'
+          ? allStudioModels.length
+          : allStudioModels.filter(function (m) { return m.category === cat; }).length;
+        const pressed = activeCategory === cat ? 'true' : 'false';
+        return '<button type="button" class="studio-tab" data-studio-cat="' + cat + '" aria-pressed="' + pressed + '">' +
+          esc(copy.studio.categories[cat] || cat) +
+          '<span class="studio-tab__count">' + count.toLocaleString(copy.locale) + '</span>' +
+        '</button>';
+      }).join('');
+
+      const filtered = activeCategory === 'all'
+        ? allStudioModels
+        : allStudioModels.filter(function (m) { return m.category === activeCategory; });
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="notice">' + esc(copy.studio.emptyCategory) + '</div>';
+        return;
+      }
+      const maxViews = Math.max(1, filtered[0].views || 1);
+      listEl.innerHTML = filtered.map(function (model, idx) {
+        const pct = Math.max(4, Math.round((Number(model.views || 0) / maxViews) * 100));
+        const catLabel = copy.studio.categories[model.category] || model.category;
+        const displayName = formatModelAlias(model);
+        const viewsNum = Number(model.views || 0);
+        return '<a class="model-row" href="' + esc(studioHref(model)) + '" title="' + esc(model.modelId) + '" target="_blank" rel="noreferrer">' +
+          '<span class="model-row__rank">#' + (idx + 1) + '</span>' +
+          '<span class="model-row__info">' +
+            '<span class="model-row__cat">' + esc(catLabel) + '</span>' +
+            '<span class="model-row__id">' + esc(displayName) + '</span>' +
+          '</span>' +
+          '<span class="model-row__views">' + viewsNum.toLocaleString(copy.locale) +
+            '<span>' + esc(formatViewsUnit(viewsNum)) + '</span></span>' +
+          '<span class="model-row__bar" style="width:' + pct + '%"></span>' +
+        '</a>';
+      }).join('');
+    }
+
+    const studioTabsEl = document.getElementById('studio-tabs');
+    if (studioTabsEl) {
+      studioTabsEl.addEventListener('click', function (event) {
+        const btn = event.target.closest('button[data-studio-cat]');
+        if (!btn) return;
+        activeCategory = btn.getAttribute('data-studio-cat') || 'all';
+        renderStudioModels();
+      });
+    }
 
     const badge = document.getElementById('environment');
     if (environment !== 'production') {
@@ -708,9 +1040,13 @@ ${isReport ? REPORT_STYLE : ''}
             '<div class="card__value">' + formatValue(metric.key, data[metric.key]) + '</div>' +
           '</article>';
         }).join('');
+        allStudioModels = Array.isArray(data.studioModels) ? data.studioModels : [];
+        renderStudioModels();
         document.getElementById('updated').textContent = formatUpdated(data.updatedAt);
       } catch (error) {
         grid.innerHTML = '<div class="notice notice--error">' + copy.loadError + '</div>';
+        const listEl = document.getElementById('studio-models');
+        if (listEl) listEl.innerHTML = '<div class="notice notice--error">' + esc(copy.loadError) + '</div>';
         document.getElementById('updated').textContent = copy.dataNotLoaded;
         console.error('stats page failed to load', error);
       }

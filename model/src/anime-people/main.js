@@ -38,6 +38,7 @@ import {
   setMsgAttr,
 } from '../studio-i18n.js';
 import { createStudioAudio } from '../studio-audio.js';
+import { trackStudioModelViews } from '../studio-stats.js';
 import { collectPeopleSoundEvents } from './sound-events.js';
 import { BROADCAST_MANDARIN_DURATION_S, cityUsesCantoneseBroadcast } from '../../../game/src/sim/cityStyles.ts';
 
@@ -479,6 +480,14 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
 
     await rig.applySpec(spec, scene, resolved.overrides);
     rig.root.position.x = 0;
+
+    const viewedModels = [{ slot: 'hair', category: 'hair', modelId: hairCodeForSpec(spec) }];
+    if (spec.type === 'staff' && spec.city && spec.role) {
+      viewedModels.push({ slot: 'garment', category: 'staff', modelId: `${spec.city}-${spec.role}` });
+    } else if (spec.type !== 'staff' && spec.outfitId) {
+      viewedModels.push({ slot: 'garment', category: 'outfit', modelId: spec.outfitId });
+    }
+    trackStudioModelViews(viewedModels);
 
     poseCurrent();
     const verts = (rig.bodyMesh?.geometry.attributes.position.count ?? 0)
