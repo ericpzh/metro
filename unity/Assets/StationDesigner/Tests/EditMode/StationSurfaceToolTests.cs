@@ -730,5 +730,72 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(3, eraseMeasure.Value<int>("width"));
             StationSurfaceTool.Cancel();
         }
+
+        [Test]
+        public void SurfaceAndBlockPreviewUpdatesCachedCellMaterialColourAfterLawn() {
+            static Color MaterialColour(Material mat) {
+                Assert.IsNotNull(mat);
+                if (mat.HasProperty("_BaseColor")) return mat.GetColor("_BaseColor");
+                if (mat.HasProperty("_Color")) return mat.GetColor("_Color");
+                return mat.color;
+            }
+            static Color ExpectedSurfaceColour(string type, string variant) {
+                int rgb = StationSurfaceTool.ColourFor(type, variant, false);
+                return new Color(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 0.5f);
+            }
+
+            var previewGo = new GameObject("SurfaceColourSwitchPreview");
+            try {
+                var preview = previewGo.AddComponent<StationPlacementPreview>();
+                preview.Bind(host.Index);
+
+                var hit = StationCellFixture.Hit(4, 4, 0, true);
+
+                // 1. Preview lawn first so cellOkMaterial is initialized with lawn green.
+                ArmTile("lawn");
+                StationSurfaceTool.Aim(host, hit, Pointer(100, 100, 0));
+                preview.ShowSurface(StationSurfaceTool.Preview);
+                var fillBatch = previewGo.transform.Find("surface fill batch");
+                Assert.IsNotNull(fillBatch, "expected surface fill batch for lawn");
+                var lawnMat = fillBatch.GetComponent<MeshRenderer>().sharedMaterial;
+                var lawnColour = MaterialColour(lawnMat);
+                var expectedLawn = ExpectedSurfaceColour("lawn", "");
+                Assert.AreEqual(expectedLawn.r, lawnColour.r, 1e-3f);
+                Assert.AreEqual(expectedLawn.g, lawnColour.g, 1e-3f);
+                Assert.AreEqual(expectedLawn.b, lawnColour.b, 1e-3f);
+
+                // 2. Switch to pavement (sidewalk): cached cellOkMaterial must update from green to sidewalk grey.
+                ArmTile("sidewalk");
+                StationSurfaceTool.Aim(host, hit, Pointer(100, 100, 50));
+                preview.ShowSurface(StationSurfaceTool.Preview);
+                var sidewalkColour = MaterialColour(fillBatch.GetComponent<MeshRenderer>().sharedMaterial);
+                var expectedSidewalk = ExpectedSurfaceColour("sidewalk", "");
+                Assert.AreEqual(expectedSidewalk.r, sidewalkColour.r, 1e-3f, "pavement preview must not retain lawn green");
+                Assert.AreEqual(expectedSidewalk.g, sidewalkColour.g, 1e-3f, "pavement preview must not retain lawn green");
+                Assert.AreEqual(expectedSidewalk.b, sidewalkColour.b, 1e-3f, "pavement preview must not retain lawn green");
+
+                // 3. Switch to block placement: cached cellOkMaterial must update to cell blue.
+                var cellPreview = new StationCellPreview {
+                    Kind = "block",
+                    Check = new StationCellCheck {
+                        Shape = StationCellShape.Full,
+                    },
+                };
+                cellPreview.Check.Accepted.Add(new StationCellKey(4, 4, 1));
+                preview.ShowCells(cellPreview);
+                MeshRenderer blockRenderer = null;
+                foreach (var r in previewGo.GetComponentsInChildren<MeshRenderer>(false)) {
+                    if (r.gameObject.activeInHierarchy) { blockRenderer = r; break; }
+                }
+                Assert.IsNotNull(blockRenderer, "expected active block ghost renderer");
+                var blockColour = MaterialColour(blockRenderer.sharedMaterial);
+                Assert.AreEqual(0.09f, blockColour.r, 1e-3f, "block preview must be blue, not lawn green");
+                Assert.AreEqual(0.55f, blockColour.g, 1e-3f, "block preview must be blue, not lawn green");
+                Assert.AreEqual(1f, blockColour.b, 1e-3f, "block preview must be blue, not lawn green");
+            } finally {
+                StationSurfaceTool.Reset();
+                UnityEngine.Object.DestroyImmediate(previewGo);
+            }
+        }
     }
 }

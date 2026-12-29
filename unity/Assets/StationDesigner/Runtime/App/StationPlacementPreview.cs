@@ -3841,10 +3841,14 @@ namespace Metro.App {
         /// a marking rather than a lit block and no backface can hide it.
         /// </summary>
         Material CellMaterial(bool ok, Color colour) {
-            if (ok && cellOkMaterial != null) return cellOkMaterial;
-            if (!ok && cellBadMaterial != null) return cellBadMaterial;
-            var material = CreateUnlitTransparent(ok ? "edit cell ghost" : "edit cell refusal", colour);
-            if (ok) cellOkMaterial = material; else cellBadMaterial = material;
+            var material = ok ? cellOkMaterial : cellBadMaterial;
+            if (material == null) {
+                material = CreateUnlitTransparent(ok ? "edit cell ghost" : "edit cell refusal", colour);
+                if (ok) cellOkMaterial = material; else cellBadMaterial = material;
+            } else {
+                if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", colour);
+                if (material.HasProperty("_Color")) material.SetColor("_Color", colour);
+            }
             return material;
         }
 
