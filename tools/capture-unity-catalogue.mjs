@@ -35,6 +35,7 @@ const background = '#0d141d'
 const defaultView = [1, -1.2, .85]
 const readableWall = [1, 1.15, .8]
 const views = {
+  exit: [-1, 1.2, .85],
   escalator: [1, -.45, .72],
   stair: [1, -.45, .72],
   tvm: [.52, -1, .3],

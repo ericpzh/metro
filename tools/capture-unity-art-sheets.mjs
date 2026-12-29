@@ -133,17 +133,86 @@ async function rgb(path) {
 }
 
 // Remove the static track using a second Unity render from the same camera
-// before any train has dispatched. Keep the original rendered train pixels.
-function removeTrack(pixels, empty, tolerance) {
-  for (let i = 0; i < pixels.length; i += 3) {
-    const j = i % empty.length
-    const change = Math.max(
-      Math.abs(pixels[i] - empty[j]),
-      Math.abs(pixels[i + 1] - empty[j + 1]),
-      Math.abs(pixels[i + 2] - empty[j + 2]),
-    )
-    const opacity = Math.max(0, Math.min(1, (change - tolerance) / 12))
-    for (let c = 0; c < 3; c++) pixels[i + c] = Math.round(empty[c] + (pixels[i + c] - empty[c]) * opacity)
+// before any train has dispatched, and strip disconnected exterior islands
+// (headlight-lit track, trench, or catenary scraps) while keeping the train
+// and any enclosed interior windows.
+function removeTrack(pixels, empty, tolerance, width, height) {
+  const framePixels = width * height
+  const frameBytes = framePixels * 3
+  const opacity = new Float32Array(framePixels)
+  const visited = new Uint8Array(framePixels)
+  const main = new Uint8Array(framePixels)
+  const exterior = new Uint8Array(framePixels)
+  const queue = new Int32Array(framePixels)
+  const bg0 = empty[0], bg1 = empty[1], bg2 = empty[2]
+
+  for (let offset = 0; offset < pixels.length; offset += frameBytes) {
+    visited.fill(0)
+    main.fill(0)
+    exterior.fill(0)
+
+    for (let p = 0; p < framePixels; p++) {
+      const i = offset + p * 3
+      const j = p * 3
+      const change = Math.max(
+        Math.abs(pixels[i] - empty[j]),
+        Math.abs(pixels[i + 1] - empty[j + 1]),
+        Math.abs(pixels[i + 2] - empty[j + 2]),
+      )
+      opacity[p] = Math.max(0, Math.min(1, (change - tolerance) / 12))
+    }
+
+    let bestStart = -1, bestSize = 0
+    for (let p = 0; p < framePixels; p++) {
+      if (opacity[p] <= 0 || visited[p]) continue
+      let head = 0, tail = 0
+      queue[tail++] = p
+      visited[p] = 1
+      while (head < tail) {
+        const cur = queue[head++]
+        const x = cur % width
+        if (x > 0 && opacity[cur - 1] > 0 && !visited[cur - 1]) { visited[cur - 1] = 1; queue[tail++] = cur - 1 }
+        if (x + 1 < width && opacity[cur + 1] > 0 && !visited[cur + 1]) { visited[cur + 1] = 1; queue[tail++] = cur + 1 }
+        if (cur >= width && opacity[cur - width] > 0 && !visited[cur - width]) { visited[cur - width] = 1; queue[tail++] = cur - width }
+        if (cur + width < framePixels && opacity[cur + width] > 0 && !visited[cur + width]) { visited[cur + width] = 1; queue[tail++] = cur + width }
+      }
+      if (tail > bestSize) { bestSize = tail; bestStart = p }
+    }
+
+    if (bestStart >= 0) {
+      let head = 0, tail = 0
+      queue[tail++] = bestStart
+      main[bestStart] = 1
+      while (head < tail) {
+        const cur = queue[head++]
+        const x = cur % width
+        if (x > 0 && opacity[cur - 1] > 0 && !main[cur - 1]) { main[cur - 1] = 1; queue[tail++] = cur - 1 }
+        if (x + 1 < width && opacity[cur + 1] > 0 && !main[cur + 1]) { main[cur + 1] = 1; queue[tail++] = cur + 1 }
+        if (cur >= width && opacity[cur - width] > 0 && !main[cur - width]) { main[cur - width] = 1; queue[tail++] = cur - width }
+        if (cur + width < framePixels && opacity[cur + width] > 0 && !main[cur + width]) { main[cur + width] = 1; queue[tail++] = cur + width }
+      }
+
+      head = 0; tail = 0
+      const seed = p => { if (!main[p] && !exterior[p]) { exterior[p] = 1; queue[tail++] = p } }
+      for (let x = 0; x < width; x++) { seed(x); seed((height - 1) * width + x) }
+      for (let y = 0; y < height; y++) { seed(y * width); seed(y * width + width - 1) }
+      while (head < tail) {
+        const cur = queue[head++]
+        const x = cur % width
+        if (x > 0) seed(cur - 1)
+        if (x + 1 < width) seed(cur + 1)
+        if (cur >= width) seed(cur - width)
+        if (cur + width < framePixels) seed(cur + width)
+      }
+    }
+
+    for (let p = 0; p < framePixels; p++) {
+      const alpha = exterior[p] ? 0 : opacity[p]
+      const i = offset + p * 3
+      pixels[i] = Math.round(bg0 + (pixels[i] - bg0) * alpha)
+      pixels[i + 1] = Math.round(bg1 + (pixels[i + 1] - bg1) * alpha)
+      pixels[i + 2] = Math.round(bg2 + (pixels[i + 2] - bg2) * alpha)
+    }
   }
 }
 
@@ -159,14 +228,14 @@ async function isolateTrain(name, frame, plate, animated) {
     ], { maxBuffer: 180 * 1024 * 1024 })
     if (decoded.status !== 0 || !decoded.stdout.length || decoded.stdout.length % empty.length)
       throw new Error('Could not decode Unity frames for ' + name)
-    removeTrack(decoded.stdout, empty, 14)
+    removeTrack(decoded.stdout, empty, 14, imageWidth, imageHeight)
     const input = ['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${imageWidth}x${imageHeight}`, '-r', '12', '-i', 'pipe:0']
     if (uhd) encodeWebp(name, input, decoded.stdout)
     else encodeGif(name, width, input, decoded.stdout)
   } else {
     const path = resolve(media, name + '.png')
     const pixels = await rgb(path)
-    removeTrack(pixels, await rgb(plate), 7)
+    removeTrack(pixels, await rgb(plate), 7, width, height)
     writeFileSync(path, await sharp(pixels, { raw: { width, height, channels: 3 } }).png().toBuffer())
   }
 }
