@@ -288,6 +288,7 @@ const rootToPeople={
  name:'root-to-people',
  configureServer(server){
   server.watcher.add(resolve(REPO_ROOT,'unity','Assets','StationDesigner','Resources','TrainCityLiveries.json'));
+  server.watcher.add(resolve(REPO_ROOT,'game','src','render'));
   server.middlewares.use(rewriteStudioRoute);
   attachBlenderMiddleware(server);
  },

@@ -16,10 +16,89 @@ import argparse
 import os
 import sys
 import bpy
+import bmesh
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import CAR_GAP, STOCK_SPECS, emit_json, parse_script_args
+
+
+def strip_coplanar_bulkhead_endcaps():
+    """Delete window-panel and cabin-ceiling end-cap polygons coplanar with car-end-bulkhead outer faces.
+
+    On A/B/C/L cars, the 60 mm window-pillar boxes (trainBody) had end-cap faces at x = +/-body_half
+    that sat directly coplanar with car-end-bulkhead (cabinLining), causing dark-grey Z-fighting bands
+    on car ends (and cabin-ceiling carried a coplanar end-cap on all five stocks). Removing only those
+    coplanar end-cap faces while preserving custom split normals on surviving loops eliminates the conflict.
+    """
+    objs = [o for o in bpy.data.objects if o.type == "MESH" and o.data and o.data.vertices]
+    bhs = [o for o in objs if "car-end-bulkhead" in o.name.lower()]
+    outer_planes = []
+    for bh in bhs:
+        xs = [(bh.matrix_world @ v.co).x for v in bh.data.vertices]
+        px = max(xs) if abs(max(xs)) > abs(min(xs)) else min(xs)
+        outer_planes.append(px)
+    if not outer_planes:
+        return {"removedFaces": 0, "objects": []}
+
+    removed_total = 0
+    touched = []
+    for o in objs:
+        if o in bhs:
+            continue
+        lname = o.name.lower()
+        mats = {m.name for m in o.data.materials if m}
+        is_window_body = "trainBody" in mats and not lname.startswith("cab-")
+        is_ceiling = lname == "cabin-ceiling" or lname.startswith("cabin-ceiling.")
+        if not (is_window_body or is_ceiling):
+            continue
+
+        me = o.data
+        wm = o.matrix_world
+        rot3 = wm.to_3x3()
+        dead_indices = set()
+        for p in me.polygons:
+            c = wm @ p.center
+            n = (rot3 @ p.normal).normalized()
+            if abs(n.x) < 0.7:
+                continue
+            for px in outer_planes:
+                if abs(c.x - px) < 0.002:
+                    dead_indices.add(p.index)
+                    break
+        if not dead_indices or len(dead_indices) >= len(me.polygons):
+            continue
+
+        had_custom = me.has_custom_normals
+        kept_loop_normals = []
+        if had_custom:
+            cn = me.corner_normals
+            for p in me.polygons:
+                if p.index in dead_indices:
+                    continue
+                for li in p.loop_indices:
+                    kept_loop_normals.append(tuple(cn[li].vector))
+
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bm.faces.ensure_lookup_table()
+        dead_faces = [bm.faces[i] for i in sorted(dead_indices)]
+        bmesh.ops.delete(bm, geom=dead_faces, context="FACES")
+        loose_verts = [v for v in bm.verts if not v.link_faces]
+        if loose_verts:
+            bmesh.ops.delete(bm, geom=loose_verts, context="VERTS")
+        bm.to_mesh(me)
+        bm.free()
+        me.update()
+
+        if had_custom and len(kept_loop_normals) == len(me.loops):
+            me.normals_split_custom_set(kept_loop_normals)
+            me.update()
+
+        removed_total += len(dead_indices)
+        touched.append({"object": o.name, "removed": len(dead_indices), "customNormals": had_custom})
+
+    return {"removedFaces": removed_total, "objects": touched}
 
 
 def inset_outer_contour_yz(obj, inset_m, doorway_y_half, doorway_z_min, doorway_z_max, center_z=1.70):
@@ -57,6 +136,17 @@ def fix_blend(blend_path):
         return {"ok": True, "skipped": True, "blend": blend_path}
 
     if scene.get("metro_seams_fixed_v1"):
+        endcap_stats = strip_coplanar_bulkhead_endcaps()
+        if endcap_stats["removedFaces"] > 0 or not scene.get("metro_bulkhead_endcaps_v1"):
+            scene["metro_bulkhead_endcaps_v1"] = True
+            bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(blend_path), compress=True)
+            return {
+                "ok": True,
+                "blend": os.path.basename(blend_path),
+                "stock": stock,
+                "kind": kind,
+                "endcaps": endcap_stats,
+            }
         return {"ok": True, "alreadyFixed": True, "blend": blend_path}
 
     spec = STOCK_SPECS[stock]
@@ -155,9 +245,18 @@ def fix_blend(blend_path):
                 stats["liveryVerts"] += 1
             me.update()
 
+    endcap_stats = strip_coplanar_bulkhead_endcaps()
     scene["metro_seams_fixed_v1"] = True
+    scene["metro_bulkhead_endcaps_v1"] = True
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(blend_path), compress=True)
-    return {"ok": True, "blend": os.path.basename(blend_path), "stock": stock, "kind": kind, "stats": stats}
+    return {
+        "ok": True,
+        "blend": os.path.basename(blend_path),
+        "stock": stock,
+        "kind": kind,
+        "stats": stats,
+        "endcaps": endcap_stats,
+    }
 
 
 def main():

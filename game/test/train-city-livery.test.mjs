@@ -408,3 +408,64 @@ test('Guangzhou A narrows lower strip, bends double strips down, connects front 
   trainBody.dispose()
   livery.dispose()
 })
+
+test('standalone Type A roof modules (no cab noses) keep flat roof crown unpainted without shoulder bleed', () => {
+  const root = new THREE.Group()
+  root.userData.ownedMats = []
+  const trainBody = new THREE.MeshStandardMaterial({ color: 0xf7f9fc })
+
+  // Indexed mesh sharing seam vertices between flat roof crown (Z=3.15) and curved shoulder (Z<3.149),
+  // matching train-a-roof-plain / train-a-roof-well / train-a-mid with zero cab noses in the scene.
+  const geo = new THREE.BufferGeometry()
+  const verts = new Float32Array([
+    // Flat crown corners at Z=3.15, Y=±1.08
+    -1.12, -1.08, 3.15,  // 0
+     1.12, -1.08, 3.15,  // 1
+     1.12,  1.08, 3.15,  // 2
+    -1.12,  1.08, 3.15,  // 3
+    // Adjacent shoulder edges at Z=3.14, Y=±1.16
+    -1.12, -1.16, 3.14,  // 4
+     1.12, -1.16, 3.14,  // 5
+     1.12,  1.16, 3.14,  // 6
+    -1.12,  1.16, 3.14,  // 7
+  ])
+  geo.setAttribute('position', new THREE.BufferAttribute(verts, 3))
+  geo.setIndex([
+    0, 1, 2, 0, 2, 3, // flat roof crown
+    4, 5, 1, 4, 1, 0, // -Y shoulder sharing 0,1
+    3, 2, 6, 3, 6, 7, // +Y shoulder sharing 2,3
+  ])
+  const roof = new THREE.Mesh(geo, trainBody)
+  roof.name = 'car-roof'
+  root.add(roof)
+
+  const repaint = bindTrainCityPaint(root, 'A', { trainBody })
+  repaint('guangzhou', '#edcf3b')
+
+  const idx = roof.geometry.getIndex()
+  const uv = roof.geometry.getAttribute('uv')
+  const pos = roof.geometry.getAttribute('position')
+  assert.ok(pos.count > 8, 'shared crown/shoulder seam vertices are split even when no cab nose is present')
+  let crownTris = 0, shoulderTris = 0
+  for (let t = 0; t < idx.count; t += 3) {
+    const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2)
+    const isCrown = pos.getZ(a) >= 3.149 && pos.getZ(b) >= 3.149 && pos.getZ(c) >= 3.149
+    if (isCrown) {
+      crownTris++
+      for (const vi of [a, b, c]) {
+        assert.ok(uv.getX(vi) > 0.99 && Math.abs(uv.getY(vi) - 0.5) < 1e-4, 'flat roof crown stays mapped to unpainted body colour')
+      }
+    } else {
+      shoulderTris++
+      for (const vi of [a, b, c]) {
+        assert.ok(uv.getX(vi) < 0.80, 'shoulder vertices stay in side-height U range')
+        assert.ok(Math.abs(Math.abs(uv.getY(vi) - 0.5) - 0.48) < 1e-3, 'shoulder vertices map to outer edge (dist=2m, unpainted)')
+      }
+    }
+  }
+  assert.ok(crownTris > 0 && shoulderTris > 0, 'both crown and shoulder triangles checked')
+
+  for (const m of root.userData.ownedMats) m.dispose()
+  roof.geometry.dispose()
+  trainBody.dispose()
+})

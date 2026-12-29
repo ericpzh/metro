@@ -68,11 +68,12 @@ function projectBody(mesh: THREE.Mesh, inverse: THREE.Matrix4, halfWidth: number
   }
 
   // Separate flat roof-crown triangles (all 3 vertices at Z >= 3.149) from adjacent
-  // curved shoulder triangles so roof-wrap UVs never interpolate across shoulder quads.
+  // curved shoulder triangles so roof-wrap UVs never interpolate across shoulder quads
+  // (including single roof/mid modules with no cab noses).
   const roofVert = new Uint8Array(baseCount)
   let finalCount = baseCount
   let dupMap: Map<number, number> | undefined
-  if (hasRoofCrown && noses.length > 0) {
+  if (hasRoofCrown) {
     const idx = geometry.getIndex()
     const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(baseCount / 3)
     const usedByRoof = new Uint8Array(baseCount)

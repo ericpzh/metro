@@ -654,7 +654,7 @@ namespace Metro.App.Views {
 
             var roofVert = new bool[baseCount];
             var dupMap = new Dictionary<int, int>();
-            if (hasRoofCrown && noseX.HasValue && mesh.subMeshCount == 1) {
+            if (hasRoofCrown && mesh.subMeshCount == 1) {
                 var tris = mesh.GetTriangles(0);
                 int triCount = tris.Length / 3;
                 var usedByRoof = new bool[baseCount];
