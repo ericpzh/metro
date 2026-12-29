@@ -133,7 +133,10 @@ test('a fresh sign prints marks, not a black panel', () => {
   // The default board is an arrow, the station's own shield, the 出口 plate and an
   // arrow — so the shield's name and the plate's 出/EXIT are printed words.
   const { ops } = paint(layout, [LINE], 'left')
-  assert.ok(ops.texts.includes('5号线'), `the shield prints its line: ${JSON.stringify(ops.texts)}`)
+  assert.ok(
+    ops.texts.includes('5') && ops.texts.includes('号线') && ops.texts.includes('Line 5'),
+    `the shield prints its line: ${JSON.stringify(ops.texts)}`,
+  )
   assert.ok(ops.texts.includes('出'), 'the exit plate prints 出')
   assert.ok(ops.texts.includes('EXIT'), 'the exit plate prints EXIT')
 })
@@ -330,7 +333,10 @@ test('a board with nothing on it is the only one that prints nothing', () => {
   // makes the fallback a fix rather than a different blank face.
   const fallback = paint(defaultSignLayout({ lines: [LINE] }), [LINE], 'left')
   assert.ok(fallback.ops.filled.includes('#1f9c5e'), 'the fallback board prints the 出口 plate')
-  assert.ok(fallback.ops.texts.includes('5号线'), 'and the station’s shield')
+  assert.ok(
+    fallback.ops.texts.includes('5') && fallback.ops.texts.includes('号线') && fallback.ops.texts.includes('Line 5'),
+    'and the station’s shield',
+  )
 })
 
 test('the printed frame is the panel’s, and a patch of the board can ask for none', () => {
@@ -416,7 +422,10 @@ test('every mark the palette offers prints on its own', () => {
   // ink is not the pale one.
   const shield = paint(settleSignBins([marks[1]]).layout, [LINE], 'left')
   assert.ok(shield.ops.filled.includes('#a6224a'), 'the shield wears its line colour')
-  assert.ok(shield.ops.texts.includes('5号线'), 'and prints the line name')
+  assert.ok(
+    shield.ops.texts.includes('5') && shield.ops.texts.includes('号线') && shield.ops.texts.includes('Line 5'),
+    'and prints the line name',
+  )
   // An icon prints no words at all: it is a picture, and its caption was removed.
   const restroom = paint(settleSignBins([marks[5]]).layout, [LINE], 'left')
   assert.deepEqual(restroom.ops.texts, [], 'an icon carries no wording')
@@ -670,7 +679,7 @@ test('a sign module round-trips its boards through the save', () => {
   assert.deepEqual(state.modules[0].cfg.front, placed.cfg.front, 'the front survives toState')
   assert.deepEqual(state.modules[0].cfg.back, placed.cfg.back, 'and so does the back')
   const { ops } = paint(state.modules[0].cfg.front, [LINE], 'left')
-  assert.ok(ops.texts.includes('5号线'), 'and still prints')
+  assert.ok(ops.texts.includes('5') && ops.texts.includes('号线') && ops.texts.includes('Line 5'), 'and still prints')
   const backPlate = paint(state.modules[0].cfg.back, [LINE], 'right')
   assert.ok(backPlate.ops.texts.includes('电'), 'and the back prints its own board')
 })
@@ -861,6 +870,13 @@ test('each city sign style renders its signature line, icon, exit, frame and arr
     { id: 'i1', kind: 'icon', icon: 'train', x: 0, y: 0.2, scale: 1, side: 'both' },
     { id: 'e1', kind: 'icon', icon: 'exit', x: 0, y: 0.2, scale: 1, side: 'both' },
   ]
+
+  // Guangzhou: near-black ground, two-column rounded shield (big numeral + stacked 号线 / Line N), green 出/EXIT plate.
+  const gz = renderCity('guangzhou', baseBoard)
+  assert.ok(gz.ops.filled.includes('#0d1116'), 'Guangzhou fills near-black ground')
+  assert.ok(gz.ops.texts.includes('5') && gz.ops.texts.includes('号线') && gz.ops.texts.includes('Line 5'))
+  const gzNoEn = renderCity('guangzhou', [{ id: 'l1', kind: 'line', lineId: '5', english: false, x: 0, y: 0.2, scale: 1, side: 'both' }])
+  assert.deepEqual(gzNoEn.ops.texts, ['5', '号线'], 'Guangzhou shield without English prints numeral and 号线 only')
 
   // Nanjing: blue ground, silver frame, circular disc line badge (full arc), green exit tile.
   const nj = renderCity('nanjing', baseBoard)

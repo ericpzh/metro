@@ -60,6 +60,7 @@ function makeCanvas() {
     fillText: (t) => ops.texts.push(String(t)),
     measureText: (t) => ({ width: String(t).length * (parseFloat(g.font) || 10) * 0.95 }),
     createLinearGradient: () => ({ addColorStop: () => {} }),
+    createRadialGradient: () => ({ addColorStop: () => {} }),
     drawImage: () => {},
     getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(Math.max(1, w * h * 4)) }),
   }
@@ -194,7 +195,10 @@ test('a placed sign hangs a lit face per composed board, each printing its own',
   const [front, back] = plates
   assert.ok(front.canvas.ops.fills.includes('#a6224a'), 'the front prints its shield')
   assert.ok(front.canvas.ops.fills.includes('#1f9c5e'), 'the front prints the 出口 plate')
-  assert.ok(front.canvas.ops.texts.includes('5号线'), 'the front prints the line name')
+  assert.ok(
+    front.canvas.ops.texts.includes('5') && front.canvas.ops.texts.includes('号线') && front.canvas.ops.texts.includes('Line 5'),
+    'the front prints the line name',
+  )
   assert.ok(!back.canvas.ops.fills.includes('#a6224a'), 'the back does not print the front’s shield')
   assert.ok(back.canvas.ops.texts.includes('出'), 'the back prints its own label')
 

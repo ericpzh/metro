@@ -163,4 +163,30 @@ test('signCommitPayload carries per-face backgrounds and paintSignFace forwards 
   assert.ok(ops.filled.includes('#f5cf1b'), 'Unity signFaceProvider paints custom yellow background')
   assert.ok(ops.filled.includes('#1e2328'), 'Unity signFaceProvider applies dark ink contrast')
   assert.ok(ops.texts.includes('5') && ops.texts.includes('号线'), 'Unity signFaceProvider paints Chongqing line badge')
+
+  let gzOps = null
+  const gzResult = paintSignFace(
+    {
+      key: 'k-gz',
+      moduleId: 'sign-309',
+      face: 'front',
+      panel: { w: 1.5, h: 0.4 },
+      components: [ARROW, BADGE],
+      lines: [{ id: '5', name: '5号线', colour: '#c70541' }],
+      defaultLineId: '5',
+      cityStyle: 'guangzhou',
+    },
+    {
+      createSurface: (width, height) => {
+        const stub = stubCanvas(width, height)
+        gzOps = stub.ops
+        return { width, height, context: stub.g, pngBase64: () => 'AAAA' }
+      },
+    },
+  )
+  assert.ok('pngBase64' in gzResult)
+  assert.ok(
+    gzOps.texts.includes('5') && gzOps.texts.includes('号线') && gzOps.texts.includes('Line 5'),
+    `Unity signFaceProvider paints two-column Guangzhou shield: ${JSON.stringify(gzOps.texts)}`,
+  )
 })

@@ -400,7 +400,7 @@ test('the whole flow: compose both faces, ✓, place, and the station prints the
   const face = painted(pair.front, 'left')
   assert.ok(face.filled.includes('#a6224a'), `the shield prints in the station’s line colour: ${JSON.stringify(face.filled)}`)
   assert.ok(face.filled.includes('#1f9c5e'), 'the exit plate prints its green')
-  assert.deepEqual(face.texts, ['5号线', 'Line 5', '出', 'EXIT', '出', '站', 'E', 'x', 'i', 't'], `the front prints its marks: ${JSON.stringify(face.texts)}`)
+  assert.deepEqual(face.texts, ['5', '号线', 'Line 5', '出', 'EXIT', '出', '站', 'E', 'x', 'i', 't'], `the front prints its marks: ${JSON.stringify(face.texts)}`)
   // And a printed **back**, which is the front's marks and nothing of the front: the two
   // faces are independent documents, printed on the two plates of one sign.
   const reverse = painted(pair.back, 'right')

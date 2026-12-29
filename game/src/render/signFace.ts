@@ -1375,26 +1375,59 @@ function drawLineBadge(
   }
 
   const name = line?.name ?? t('no_line_assigned')
-  const en = comp.english ? signLineEnglish(name) : ''
+  const numMatch = matchLineNumber(name)
 
   g.fillStyle = '#ffffff'
-  g.textAlign = 'center'
-  g.textBaseline = 'top'
+  g.textBaseline = 'middle'
 
-  // One row for the name, two when the gloss is under it. The name is never split
-  // or shortened beyond what fits the shield.
-  if (en === '') {
-    const size = fitFont(g, name, w * 0.88, h * 0.6, 'bold', CJK)
-    g.font = `bold ${size}px ${CJK}`
-    g.fillText(name, x + w / 2, y + (h - size) / 2)
+  if (numMatch) {
+    const num = numMatch[1]
+    const multiDigit = num.length >= 2
+    const padX = w * (multiDigit ? 0.055 : 0.07)
+    const ix = x + padX
+    const iw = Math.max(8, w - padX * 2)
+    const numColW = iw * (multiDigit ? 0.49 : 0.38)
+    const gap = iw * (multiDigit ? 0.04 : 0.06)
+    const rx = ix + numColW + gap
+    const rw = Math.max(8, ix + iw - rx)
+
+    const numSize = fitFont(g, num, numColW, h * (multiDigit ? 0.86 : 1.02), '400', CRT_SANS)
+    g.font = `400 ${numSize}px ${CRT_SANS}`
+    g.textAlign = 'center'
+    g.fillText(num, ix + numColW / 2, y + h * 0.55)
+
+    const zhSuffix = t('printed_line_suffix')
+    const enLabel = comp.english ? `${t('printed_line_word')} ${num}` : ''
+    g.textAlign = 'left'
+    if (enLabel !== '') {
+      const zhSize = fitFont(g, zhSuffix, rw, h * 0.41, '400', CJK)
+      g.font = `400 ${zhSize}px ${CJK}`
+      g.fillText(zhSuffix, rx, y + h * 0.36)
+      const enSize = fitFont(g, enLabel, rw, h * 0.31, '400', CRT_SANS)
+      g.font = `400 ${enSize}px ${CRT_SANS}`
+      g.fillText(enLabel, rx, y + h * 0.77)
+    } else {
+      const zhSize = fitFont(g, zhSuffix, rw, h * 0.44, '400', CJK)
+      g.font = `400 ${zhSize}px ${CJK}`
+      g.fillText(zhSuffix, rx, y + h * 0.52)
+    }
     return
   }
-  const size = fitFont(g, name, w * 0.9, h * 0.52, 'bold', CJK)
-  g.font = `bold ${size}px ${CJK}`
-  g.fillText(name, x + w / 2, y + h * 0.09)
-  const enSize = fitFont(g, en, w * 0.9, h * 0.26, '600', LATIN)
-  g.font = `600 ${enSize}px ${LATIN}`
-  g.fillText(en, x + w / 2, y + h - enSize - h * 0.08)
+
+  const en = latinLineSubLabel(name, comp.english)
+  g.textAlign = 'center'
+  if (en === '') {
+    const size = fitFont(g, name, w * 0.88, h * 0.56, '500', CJK)
+    g.font = `500 ${size}px ${CJK}`
+    g.fillText(name, x + w / 2, y + h * 0.52)
+    return
+  }
+  const size = fitFont(g, name, w * 0.9, h * 0.46, '500', CJK)
+  g.font = `500 ${size}px ${CJK}`
+  g.fillText(name, x + w / 2, y + h * 0.36)
+  const enSize = fitFont(g, en, w * 0.9, h * 0.24, '400', CRT_SANS)
+  g.font = `400 ${enSize}px ${CRT_SANS}`
+  g.fillText(en, x + w / 2, y + h * 0.73)
 }
 
 /**
