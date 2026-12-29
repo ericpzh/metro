@@ -4607,6 +4607,95 @@ def _rebuild_axis_cylinder(obj, axis_idx, steps=36, chamfer=0.0):
     obj["metro_circle_v2"] = True
 
 
+def _fit_tank_hangers(parts):
+    """Seat underframe-tank-hanger posts 10 mm into the underside of underframe-equipment-rail,
+    inset 5 mm clear of both rail Y faces so they never z-fight (even under TrainSection shear)."""
+    rails = [o for o in parts if o.type == "MESH" and o.name.startswith("underframe-equipment-rail")]
+    if not rails:
+        return 0
+    rail_info = []
+    for r in rails:
+        rlo, rhi = world_bounds([r])
+        rail_info.append(((rlo[1] + rhi[1]) / 2.0, rhi[1] - rlo[1], rlo[2]))
+    updated = 0
+    for obj in parts:
+        if obj.type != "MESH" or not obj.name.startswith("underframe-tank-hanger"):
+            continue
+        lo, hi = world_bounds([obj])
+        cx, cy = (lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0
+        wx = hi[0] - lo[0]
+        ry, rwy, rz0 = min(rail_info, key=lambda ri: abs(cy - ri[0]))
+        z0 = lo[2]
+        z1 = rz0 + 0.010
+        wy = max(0.02, rwy - 0.010)
+        bm = bmesh.new()
+        add_box_to_bm(bm, (cx, ry, (z0 + z1) / 2.0), (wx, wy, z1 - z0), 0, bevel=0.005)
+        _replace_world_mesh(obj, bm, recalc_normals=True)
+        set_smooth_by_angle(obj.data, 32.0)
+        obj["metro_edge_radius"] = 0.005
+        updated += 1
+    return updated
+
+
+def _strip_floating_jacking_pads():
+    """Remove the 4 floating solebar jacking point pads (dark + yellow boxes) from metro-underframe-piping
+    in-place, preserving prior hidden-face culling on the remaining piping geometry."""
+    obj = bpy.data.objects.get("metro-underframe-piping")
+    if not obj or obj.type != "MESH":
+        return 0
+    rails = [o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith("underframe-equipment-rail")]
+    if not rails:
+        return 0
+    r_lo, r_hi = world_bounds(rails)
+    pad_xs = (r_lo[0] + 0.12 - 0.28, r_hi[0] - 0.12 + 0.28)
+    rail_ys = [(world_bounds([r])[0][1] + world_bounds([r])[1][1]) / 2.0 for r in rails]
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    mw = obj.matrix_world
+    visited = set()
+    to_delete = []
+    removed_islands = 0
+    for v in bm.verts:
+        if v in visited:
+            continue
+        comp = []
+        stack = [v]
+        visited.add(v)
+        while stack:
+            cur = stack.pop()
+            comp.append(cur)
+            for e in cur.link_edges:
+                ov = e.other_vert(cur)
+                if ov not in visited:
+                    visited.add(ov)
+                    stack.append(ov)
+        pts = [mw @ cv.co for cv in comp]
+        cx = (min(p.x for p in pts) + max(p.x for p in pts)) / 2.0
+        cy = (min(p.y for p in pts) + max(p.y for p in pts)) / 2.0
+        cz = (min(p.z for p in pts) + max(p.z for p in pts)) / 2.0
+        near_x = any(abs(cx - jx) < 0.05 for jx in pad_xs)
+        near_y = any(abs(cy - (ry + (1 if ry > 0 else -1) * 0.225)) < 0.06 for ry in rail_ys)
+        near_z = abs(cz - 0.445) < 0.03
+        if near_x and near_y and near_z:
+            to_delete.extend(comp)
+            removed_islands += 1
+    if to_delete:
+        bmesh.ops.delete(bm, geom=to_delete, context="VERTS")
+        # Drop cabSafetyYellow material slot if no surviving faces use it
+        yellow_idx = next((i for i, m in enumerate(obj.data.materials) if m and m.name == "cabSafetyYellow"), None)
+        if yellow_idx is not None and not any(f.material_index == yellow_idx for f in bm.faces):
+            for f in bm.faces:
+                if f.material_index > yellow_idx:
+                    f.material_index -= 1
+            bm.to_mesh(obj.data)
+            obj.data.materials.pop(index=yellow_idx)
+        else:
+            bm.to_mesh(obj.data)
+        obj.data.update()
+    bm.free()
+    return removed_islands
+
+
 def _rebuild_air_reservoir_and_straps(parts):
     """Rebuild underframe air reservoir as a 48-seg domed vessel with contoured circular straps."""
     reservoirs = [o for o in parts if o.type == "MESH" and o.name.startswith("underframe-air-reservoir")]
@@ -4677,9 +4766,7 @@ def _rebuild_air_reservoir_and_straps(parts):
         set_smooth_by_angle(obj.data, 40.0)
         obj["metro_circle_v2"] = True
 
-    for obj in parts:
-        if obj.type == "MESH" and obj.name.startswith("underframe-tank-hanger"):
-            soften_underframe(obj, 0.005)
+    _fit_tank_hangers(parts)
 
 
 def smooth_underframe_circles(parts, stock):
@@ -5449,9 +5536,9 @@ def detail_exterior_equipment(mats):
         build_l_cab_hvac(lamp, mats)
         parts = list(bpy.context.scene.objects)
         bm = bmesh.new()
-    elif stock in ("A", "B") and kind in ("cab", "mid"):
+    elif stock in ("A", "B", "C", "D") and kind in ("cab", "mid"):
         from remodel_ab_hvac import build_ab_hvac
-        build_ab_hvac(stock, lamp, mats)
+        build_ab_hvac(stock, lamp, mats, kind=kind)
         parts = list(bpy.context.scene.objects)
         bm = bmesh.new()
     else:
@@ -5775,7 +5862,7 @@ def main():
     lamp = str(scene.get("metro_train_lamp", "")) or None
 
     if args.hvac_only:
-        if kind not in ("cab", "mid") or stock_cls not in ("A", "B", "L"):
+        if kind not in ("cab", "mid") or stock_cls not in ("A", "B", "C", "D", "L"):
             emit_json({"ok": True, "slug": slug, "skipped": True, "reason": f"stock={stock_cls},kind={kind}"})
             return
         mats = ensure_upgrade_materials()
@@ -5784,7 +5871,7 @@ def main():
             build_l_cab_hvac(lamp, mats)
         else:
             from remodel_ab_hvac import build_ab_hvac
-            build_ab_hvac(stock_cls, lamp, mats)
+            build_ab_hvac(stock_cls, lamp, mats, kind=kind)
         if args.save:
             bpy.context.preferences.filepaths.save_version = 0
             bpy.ops.wm.save_mainfile(compress=True)
@@ -5861,20 +5948,18 @@ def main():
             operator_tracks(tracks, cx, dw, profile_fn, stock_cls == "D", side, leaves)
         create_mesh_object("metro-door-guides", tracks, pocket_mats, body_col)
 
-        rebuilt_piping = False
+        removed_pads = 0
+        fitted_hangers = 0
         if stock_cls != "D":
-            for o in list(bpy.data.objects):
-                if o.type == "MESH" and o.name == "metro-underframe-piping":
-                    bpy.data.objects.remove(o, do_unlink=True)
-            metals = [mats[name] for name in ("steel", "darkSteel", "trainDark", "doorSatin")]
-            detail_air_brake_and_piping(list(bpy.context.scene.objects), metals, mats)
-            rebuilt_piping = True
+            removed_pads = _strip_floating_jacking_pads()
+            fitted_hangers = _fit_tank_hangers(list(bpy.context.scene.objects))
 
         if args.save:
             bpy.context.preferences.filepaths.save_version = 0
             bpy.ops.wm.save_mainfile(compress=True)
         all_meshes = [o for o in bpy.data.objects if o.type == "MESH"]
-        emit_json({"ok": True, "slug": slug, "rebuilt_piping": rebuilt_piping,
+        emit_json({"ok": True, "slug": slug, "removed_pad_islands": removed_pads,
+                   "fitted_hangers": fitted_hangers,
                    "meshes": len(all_meshes), "triangles": triangle_count(all_meshes)})
         return
 
@@ -6029,6 +6114,3 @@ def main():
         "boundsMax": mx,
     })
 
-
-if __name__ == "__main__":
-    main()
