@@ -37,6 +37,12 @@ public class StationRenderTests {
             // Three divides diffuse by pi and URP does not, so the intensities are /pi.
             Assert.AreEqual(1.5f / Mathf.PI, key.intensity, 1e-4f, "key intensity is the source 1.5 / pi");
             Assert.AreEqual(0.45f / Mathf.PI, fill.intensity, 1e-4f, "fill intensity is the source 0.45 / pi");
+            Assert.AreEqual(255f / 255f, key.color.r, 1e-3f, "key color stays sRGB so Unity does not double-linearize it");
+            Assert.AreEqual(243f / 255f, key.color.g, 1e-3f);
+            Assert.AreEqual(224f / 255f, key.color.b, 1e-3f);
+            Assert.AreEqual(188f / 255f, fill.color.r, 1e-3f, "fill color stays sRGB so Unity does not double-linearize it");
+            Assert.AreEqual(210f / 255f, fill.color.g, 1e-3f);
+            Assert.AreEqual(255f / 255f, fill.color.b, 1e-3f);
             Assert.AreEqual(LightShadows.None, key.shadows, "the source renders no shadow maps");
             Assert.AreEqual(LightShadows.None, fill.shadows);
             AssertVector(new Vector3(-0.3841f, -0.7682f, 0.5122f), key.transform.forward, "key direction");
@@ -55,7 +61,7 @@ public class StationRenderTests {
             StationRenderRig.SetOutdoorDaylight(StationSkySystem.OutdoorDaylight(0));
             Assert.AreEqual(0f, key.intensity);
             Assert.Less(fill.intensity, StationRenderRig.FillIntensity / 10f);
-            Assert.Less(RenderSettings.ambientSkyColor.b, StationRenderRig.AmbientSky.b / 10f);
+            Assert.Less(RenderSettings.ambientSkyColor.linear.b, StationRenderRig.AmbientSky.linear.b / 10f);
             Assert.Less(Shader.GetGlobalColor("_StationAmbient").b, StationRenderRig.AmbientFlat.b / 10f);
 
             StationRenderRig.SetOutdoorDaylight(StationSkySystem.OutdoorDaylight(12 * 3600));
@@ -97,6 +103,91 @@ public class StationRenderTests {
         } finally {
             Restore(saved);
             Object.DestroyImmediate(camera.gameObject);
+            foreach (var light in new[] { Find(StationRenderRig.KeyLightName), Find(StationRenderRig.FillLightName) }) {
+                if (light) Object.DestroyImmediate(light.gameObject);
+            }
+        }
+    }
+
+    [Test]
+    public void SectionLitWhiteMatchesStationFinishWithoutReddishShift() {
+        var sectionShader = StationCommonMaterials.FindSectionLitShader();
+        var finishShader = StationFinishLibrary.FindShader();
+        Assert.IsNotNull(sectionShader, "Metro/Station Section Lit must resolve");
+        Assert.IsNotNull(finishShader, "Metro/Station Finish must resolve");
+
+        var camGo = new GameObject("lit parity camera", typeof(Camera));
+        var camera = camGo.GetComponent<Camera>();
+        camera.orthographic = true;
+        camera.orthographicSize = 1f;
+        camera.nearClipPlane = 0.1f;
+        camera.farClipPlane = 20f;
+        camera.transform.position = new Vector3(0f, 5f, 0f);
+        camera.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+
+        var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        quad.transform.position = Vector3.zero;
+        quad.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+        quad.transform.localScale = new Vector3(4f, 4f, 1f);
+        var renderer = quad.GetComponent<MeshRenderer>();
+
+        var sectionMat = new Material(sectionShader) { hideFlags = HideFlags.HideAndDontSave };
+        sectionMat.SetColor("_BaseColor", Color.white);
+        sectionMat.SetFloat("_Metallic", 0f);
+        sectionMat.SetFloat("_Smoothness", 0.5f);
+        sectionMat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+
+        var finishMat = new Material(finishShader) { hideFlags = HideFlags.HideAndDontSave };
+        finishMat.SetColor("_BaseColor", Color.white);
+        finishMat.SetFloat("_Metallic", 0f);
+        finishMat.SetFloat("_Smoothness", 0.5f);
+        finishMat.SetFloat("_VertexColorWeight", 0f);
+        finishMat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+
+        var rt = new RenderTexture(33, 33, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(33, 33, TextureFormat.RGBA32, false);
+        var saved = Snapshot();
+        try {
+            StationRenderRig.Apply(camera);
+            camera.targetTexture = rt;
+            var prevRt = RenderTexture.active;
+
+            renderer.sharedMaterial = sectionMat;
+            camera.Render();
+            RenderTexture.active = rt;
+            readback.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            readback.Apply(false, false);
+            var sectionPx = readback.GetPixel(16, 16);
+
+            renderer.sharedMaterial = finishMat;
+            camera.Render();
+            RenderTexture.active = rt;
+            readback.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            readback.Apply(false, false);
+            var finishPx = readback.GetPixel(16, 16);
+
+            RenderTexture.active = prevRt;
+            camera.targetTexture = null;
+
+            // A white upward-facing roof under StationRenderRig must stay bright neutral white
+            // (not dark reddish-beige) and closely match StationFinish's ambient+direct shading.
+            Assert.Greater(sectionPx.r, 0.78f, "white SectionLit surface should stay bright white, got " + sectionPx + " (finish=" + finishPx + ")");
+            Assert.Greater(sectionPx.b, 0.78f, "white SectionLit blue channel must not collapse into peach/red, got " + sectionPx + " (finish=" + finishPx + ")");
+            Assert.Less(Mathf.Abs(sectionPx.r - sectionPx.b), 0.04f,
+                "white SectionLit surface must not carry a strong warm/red tint, got " + sectionPx + " (finish=" + finishPx + ")");
+            Assert.AreEqual(finishPx.r, sectionPx.r, 0.06f, "SectionLit and StationFinish red must agree: " + sectionPx + " vs " + finishPx);
+            Assert.AreEqual(finishPx.g, sectionPx.g, 0.06f, "SectionLit and StationFinish green must agree: " + sectionPx + " vs " + finishPx);
+            Assert.AreEqual(finishPx.b, sectionPx.b, 0.06f, "SectionLit and StationFinish blue must agree: " + sectionPx + " vs " + finishPx);
+        } finally {
+            Restore(saved);
+            camera.targetTexture = null;
+            rt.Release();
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(readback);
+            Object.DestroyImmediate(sectionMat);
+            Object.DestroyImmediate(finishMat);
+            Object.DestroyImmediate(quad);
+            Object.DestroyImmediate(camGo);
             foreach (var light in new[] { Find(StationRenderRig.KeyLightName), Find(StationRenderRig.FillLightName) }) {
                 if (light) Object.DestroyImmediate(light.gameObject);
             }

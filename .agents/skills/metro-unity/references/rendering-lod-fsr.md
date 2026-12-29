@@ -888,6 +888,13 @@ and per-model triangle counts, see
   `Station Fill` `0.45/π`, global `_StationAmbient`, `_StationHemiSky`,
   `_StationHemiGround`, `reflectionIntensity = 0`, no shadows, linear fog
   `120–320 m`, dark void `(18, 26, 34)` or `StudioVoidColor` `(244, 243, 237)`).
+  Keep `Light.color` in sRGB (never `.linear`) and convert the linear trilight
+  sums (`flat + sky`, equator, ground) with `.gamma` when assigning
+  `RenderSettings.ambient*Color`, because Unity converts both properties from
+  sRGB to linear internally under `ColorSpace.Linear`; double-linearizing turns
+  `#fff3e0` sunlight orange-red and crushes cool sky SH ambient on
+  `StationSectionLit` models (trains/GLBs) relative to `StationFinish` concrete
+  (`StationRenderTests.SectionLitWhiteMatchesStationFinishWithoutReddishShift`).
 - **Hide UI skybox, theme sync & horizon fog (`StationSkySystem`):**
   `view.set { key: "theme", value }` (`blueprint` | `site` | `studio`, accepted
   even before `rig.Configure`) updates `StationSkySystem.SetTheme` void colour

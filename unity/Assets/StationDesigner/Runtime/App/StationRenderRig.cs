@@ -45,11 +45,13 @@ namespace Metro.App {
         public static readonly Color HemisphereGround = new Color(0.02316f, 0.02843f, 0.04095f) * (1.15f / Mathf.PI);
 
         // The trilight ambient is still set so anything reading `RenderSettings` (the
-        // reflection probe, a URP Lit material the finish library did not build) agrees
-        // with the finish shader instead of falling back to a flat colour.
-        public static readonly Color AmbientSky = AmbientFlat + HemisphereSky;
-        public static readonly Color AmbientEquator = AmbientFlat + (HemisphereSky + HemisphereGround) * 0.5f;
-        public static readonly Color AmbientGround = AmbientFlat + HemisphereGround;
+        // reflection probe, a URP Lit / StationSectionLit material the finish library did
+        // not build) agrees with the finish shader instead of falling back to a flat colour.
+        // Unity converts `RenderSettings.ambient*Color` from sRGB to linear when building
+        // the trilight SH probe in Linear projects, so store the linear irradiance as gamma.
+        public static readonly Color AmbientSky = (AmbientFlat + HemisphereSky).gamma;
+        public static readonly Color AmbientEquator = (AmbientFlat + (HemisphereSky + HemisphereGround) * 0.5f).gamma;
+        public static readonly Color AmbientGround = (AmbientFlat + HemisphereGround).gamma;
 
         static Light stationFill;
         static float appliedDaylight = -1f;
@@ -71,9 +73,9 @@ namespace Metro.App {
             float outdoorNight = 1f - Mathf.Clamp01(daylight);
             Shader.SetGlobalFloat("_StationOutdoorNight", outdoorNight);
             Metro.App.Views.RoadVehicleViews.SyncNightFactor(outdoorNight);
-            RenderSettings.ambientSkyColor = flat + sky;
-            RenderSettings.ambientEquatorColor = flat + (sky + ground) * 0.5f;
-            RenderSettings.ambientGroundColor = flat + ground;
+            RenderSettings.ambientSkyColor = (flat + sky).gamma;
+            RenderSettings.ambientEquatorColor = (flat + (sky + ground) * 0.5f).gamma;
+            RenderSettings.ambientGroundColor = (flat + ground).gamma;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -131,8 +133,10 @@ namespace Metro.App {
                 light = new GameObject(name, typeof(Light)).GetComponent<Light>();
                 light.type = LightType.Directional;
             }
-            // Light colours are linear; the source authors them in sRGB.
-            light.color = color.linear;
+            // Unity's Light.color is always authored in sRGB and converted to linear by
+            // the engine when uploading to shaders (even with lightsUseLinearIntensity);
+            // passing `.linear` double-linearizes the tint and shifts #fff3e0 orange-red.
+            light.color = color;
             light.intensity = intensity;
             light.transform.rotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
             light.shadows = LightShadows.None;
