@@ -657,6 +657,12 @@ namespace Metro.Build {
                 StationFootprints.RotateLocal(module.Rotation, module.Width - 1, module.Depth - 1, out var dx, out var dy);
                 AddCount(cgxAcc, module.X + (int)Math.Round(dx), sign);
                 AddCount(cgyAcc, module.Y + (int)Math.Round(dy), sign);
+            } else if (string.Equals(module.Type, "building", StringComparison.Ordinal) ||
+                       string.Equals(module.Type, "court", StringComparison.Ordinal)) {
+                var spec = StationFootprints.FloorDecorSpec(module);
+                StationFootprints.RotateLocal(module.Rotation, Math.Max(1, spec.W) - 1, Math.Max(1, (int)Math.Ceiling(spec.D)) - 1, out var dx, out var dy);
+                AddCount(cgxAcc, module.X + (int)Math.Round(dx), sign);
+                AddCount(cgyAcc, module.Y + (int)Math.Round(dy), sign);
             }
             if (module.From.HasValue) {
                 AddCount(cgxAcc, (int)Math.Round(module.From.Value.X), sign);
@@ -1047,6 +1053,11 @@ namespace Metro.Build {
                         } else if (string.Equals(module.Type, "track", StringComparison.Ordinal) &&
                                    module.Width > 0 && module.Depth > 0) {
                             StationFootprints.RotateLocal(module.Rotation, module.Width - 1, module.Depth - 1, out var dx, out var dy);
+                            EatContent(module.X + (int)Math.Round(dx), module.Y + (int)Math.Round(dy));
+                        } else if (string.Equals(module.Type, "building", StringComparison.Ordinal) ||
+                                   string.Equals(module.Type, "court", StringComparison.Ordinal)) {
+                            var spec = StationFootprints.FloorDecorSpec(module);
+                            StationFootprints.RotateLocal(module.Rotation, Math.Max(1, spec.W) - 1, Math.Max(1, (int)Math.Ceiling(spec.D)) - 1, out var dx, out var dy);
                             EatContent(module.X + (int)Math.Round(dx), module.Y + (int)Math.Round(dy));
                         }
                         if (module.From.HasValue) {

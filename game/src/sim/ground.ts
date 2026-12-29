@@ -23,7 +23,8 @@ import { exitOpeningCells, isExitHeadHouse } from './exits.ts'
 // escalator landings): both sides only call across at runtime, never at module
 // evaluation, so the bindings are settled by the first call.
 import { rampOpeningAt, rampOpeningsInWindow } from './openings.ts'
-import type { TrackModule } from './track.ts'
+import { floorDecorSpec } from './floorDecor.ts'
+import { rotateLocal, type TrackModule } from './track.ts'
 import { hasRoundTunnel, tunnelCellAt, tunnelCells, tunnelLining, TUNNEL_BOTTOM, TUNNEL_TOP } from './tunnel.ts'
 import type { Cell, Module } from './types.ts'
 import { registerDocumentCache } from './documentCaches.ts'
@@ -71,6 +72,11 @@ function eatPoint(b: GroundBounds, x: number, y: number): void {
 function eatModuleBounds(b: GroundBounds, m: Module): void {
   eatPoint(b, m.x, m.y)
   if (m.type === 'road') eatPoint(b, m.x + m.w - 1, m.y + m.d - 1)
+  if (m.type === 'building' || m.type === 'court') {
+    const { w, d } = floorDecorSpec(m)
+    const [dx, dy] = rotateLocal(m.rot ?? 0, w - 1, d - 1)
+    eatPoint(b, m.x + dx, m.y + dy)
+  }
   if (m.type === 'track') for (const [x, y] of tunnelCells(m)) eatPoint(b, x, y)
   const run = m as { from?: { x: number; y: number }; to?: { x: number; y: number } }
   if (run.from) eatPoint(b, run.from.x, run.from.y)

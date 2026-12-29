@@ -1,6 +1,8 @@
-import { curtainStackCell, curtainStackHostTopZ, flatRoofFloorZ, isCeilingHung, isCurtainStackHost, isFloorCurtain, isOutdoorSurface } from '../../sim/placement.ts'
+import { exitFloorAt } from '../../sim/exits.ts'
+import { curtainStackCell, curtainStackHostTopZ, flatRoofFloorZ, isCeilingHung, isCurtainStackHost, isFloorCurtain, isOutdoorSurface, isWallMounted } from '../../sim/placement.ts'
 import type { Module, StationData } from '../../sim/types.ts'
 import type { PickResult } from '../../render/scene.ts'
+import { canPlaceWithoutFloorHit } from './placementInput.ts'
 
 /** Preserve the visible surface's column instead of the terrain behind it.
  * A hanger's attachment anchor is its base, not the air cell inside its beam,
@@ -14,7 +16,18 @@ export function placementSurface(
   piece: Module | string,
   hit: PickResult | null,
 ): PickResult | null {
-  if (!hit?.moduleId) return hit
+  if (!hit) return null
+  if (!hit.moduleId) {
+    if (!hit.solid && hit.groundPlane) {
+      const airMount = typeof piece === 'string'
+        ? canPlaceWithoutFloorHit(piece)
+        : isWallMounted(piece) || isCeilingHung(piece)
+      if (!airMount && !exitFloorAt(station.modules, hit.cell[0], hit.cell[1], hit.cell[2])) {
+        return hit.groundPlane
+      }
+    }
+    return hit
+  }
   const host = station.modules.find(m => m.id === hit.moduleId)
   if (!host) return hit
   // Only the top face steps a cell above the tile; a side hit keeps the usual

@@ -2446,6 +2446,8 @@ namespace Metro.App {
             } else if (hit != null && hit.HasWorkPlane &&
                        CanPlaceOnWorkPlane(world?.Index, hit.WorkPlane, carried, toolType, pieceVariant)) {
                 placementHit = hit.WorkPlane;
+            } else if (hit != null && hit.HasGroundPlane) {
+                placementHit = hit.GroundPlane;
             }
 
             // `EquipmentTool.ts:pickSnapRamp`: head-house exits forgive tread gaps on straight

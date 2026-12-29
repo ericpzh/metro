@@ -1037,15 +1037,39 @@ export class CameraSystem extends SceneSystem {
     // land on top of the street (z = 1) anywhere on the grid and grow the slab.
     const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -(workPlaneZ + 1))
     const p = new THREE.Vector3()
+    const data = this.ctx.stationData
+    let groundPlane: PickResult | undefined
+    if (workPlaneZ > GROUND_Z && !this.ctx.hideGround && data !== null) {
+      const gPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -(GROUND_Z + 1))
+      const gp = new THREE.Vector3()
+      if (ray.intersectPlane(gPlane, gp)) {
+        const gCell: [number, number, number] = [Math.floor(gp.x), Math.floor(gp.y), GROUND_Z]
+        if (virtualSolidAt(data.cells, data.modules, gCell[0], gCell[1], GROUND_Z)) {
+          groundPlane = {
+            cell: gCell,
+            solid: true,
+            normal: [0, 0, 1],
+            place: [gCell[0], gCell[1], GROUND_Z + 1],
+            point: [gp.x, gp.y, gp.z],
+          }
+        }
+      }
+    }
     if (ray.intersectPlane(plane, p)) {
       const cell: [number, number, number] = [Math.floor(p.x), Math.floor(p.y), workPlaneZ]
-      const data = this.ctx.stationData
       const onVirtualGround = workPlaneZ === GROUND_Z && !this.ctx.hideGround &&
         data !== null && virtualSolidAt(data.cells, data.modules, cell[0], cell[1], GROUND_Z)
       const place: [number, number, number] = onVirtualGround ? [cell[0], cell[1], workPlaneZ + 1] : cell
-      return { cell, solid: onVirtualGround, normal: [0, 0, 1], place, point: [p.x, p.y, p.z] }
+      return {
+        cell,
+        solid: onVirtualGround,
+        normal: [0, 0, 1],
+        place,
+        point: [p.x, p.y, p.z],
+        ...(groundPlane ? { groundPlane } : {}),
+      }
     }
-    return null
+    return groundPlane ?? null
   }
 
   /**

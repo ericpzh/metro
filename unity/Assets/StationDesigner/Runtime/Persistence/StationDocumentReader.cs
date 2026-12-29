@@ -91,7 +91,7 @@ namespace Metro.Persistence {
         public const string FixedSavedAt = "1970-01-01T00:00:00.000Z";
 
         static readonly HashSet<string> KnownModuleTypes = new HashSet<string>(StringComparer.Ordinal) {
-            "ac-unit", "bench", "billboard", "bin", "booth", "busstop", "calligraphy", "cctv", "checkout", "clock",
+            "ac-unit", "bench", "billboard", "bin", "booth", "building", "busstop", "calligraphy", "cctv", "checkout", "clock",
             "court", "cubicle", "desk", "door", "electrical-cabinet", "escalator", "exit", "exit-light", "extinguisher", "fence",
             "metal-detector", "xray-scanner",
             "floor-mark", "gate", "glass", "guidepost", "hanger", "lawn", "lift", "light", "linemap", "mirror", "monitor",

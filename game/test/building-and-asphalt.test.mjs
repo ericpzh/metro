@@ -4,7 +4,9 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { FINISH_LIST, finishDef, finishPaletteGroups } from '../src/sim/finishes.ts'
 import { floorDecorSpec } from '../src/sim/floorDecor.ts'
+import { GROUND_MARGIN, groundWindow } from '../src/sim/ground.ts'
 import { equipmentReason } from '../src/sim/placement.ts'
+import { placementSurface } from '../src/app/tools/placementSurface.ts'
 import { createModule } from '../src/build/model/Equipment.ts'
 import { familyFor, folderForModule, folderTiles, familyAnchor } from '../src/app/store/catalog.ts'
 import { finishMaterialProperties } from '../src/render/materials.ts'
@@ -68,4 +70,24 @@ test('backdrop buildings (short & tall) are placeable in the landscape folder ac
 
   assert.ok(existsSync(resolve('game/public/module-thumbnails/building-short.png')), 'short building thumbnail exists')
   assert.ok(existsSync(resolve('game/public/module-thumbnails/building-tall.png')), 'tall building thumbnail exists')
+})
+
+test('buildings placed at the station edge expand groundWindow and resolve off-window virtual ground', () => {
+  // A tall building (27x25) placed near the edge of the default 16 m ground margin must
+  // grow groundWindow to cover its entire rotated footprint plus GROUND_MARGIN.
+  const tall = createModule('building-tall', -15, 0, 0, 'b-edge', 2)
+  assert.equal(tall?.type, 'building')
+  if (tall?.type !== 'building') return
+  assert.equal(equipmentReason([], [], tall), '')
+  const w = groundWindow([], [tall])
+  // rot=2 extends from x=-15 to x=-15-26=-41 and y=0 to y=-24
+  assert.ok(w.x0 <= -41 - GROUND_MARGIN, `groundWindow.x0 (${w.x0}) covers building far edge -41 - margin`)
+  assert.ok(w.y0 <= -24 - GROUND_MARGIN, `groundWindow.y0 (${w.y0}) covers building far edge -24 - margin`)
+
+  // Above-ground active level (e.g. Tanwei 1F=1) aiming outside the materialized ground
+  // window falls back to the virtual ground plane at z=0 for buildings.
+  const gp = { cell: [-22, 0, 0], solid: true, normal: [0, 0, 1], place: [-22, 0, 1], point: [-21.5, 0.5, 1] }
+  const airHit = { cell: [-22, 0, 1], solid: false, normal: [0, 0, 1], place: [-22, 0, 1], point: [-21.5, 0.5, 2], groundPlane: gp }
+  const resolved = placementSurface({ modules: [] }, 'building-short', airHit)
+  assert.deepEqual(resolved, gp)
 })

@@ -49,6 +49,8 @@ export interface PickResult {
   point: [number, number, number]
   /** Thin roof tile hit, so a new plate can match its exact half-cell height. */
   roofSnap?: 'lower' | 'upper'
+  /** Virtual street fallback at z = 0 when aiming outside the materialized ground window from another active level. */
+  groundPlane?: PickResult
 }
 
 export interface SceneStats {

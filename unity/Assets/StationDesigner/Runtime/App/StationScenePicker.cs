@@ -102,6 +102,14 @@ namespace Metro.App {
         public StationPlacementHit ActiveWorkPlane = StationPlacementHit.None;
         public float ActiveWorkPlaneDistance = float.PositiveInfinity;
 
+        /// <summary>
+        /// Virtual street fallback at <c>z = 0</c> populated when no materialized geometry answered
+        /// and <c>level != 0</c> while street ground is visible, so floor-standing equipment like
+        /// backdrop buildings can be placed past the materialized ground window from any storey.
+        /// </summary>
+        public StationPlacementHit GroundPlane = StationPlacementHit.None;
+        public bool HasGroundPlane => GroundPlane.HasCell;
+
         /// <summary>True when <see cref="Cell"/> belongs to a non-active storey or off-level street ground.</summary>
         public bool CellNonActiveStorey;
         /// <summary>True when <see cref="Module"/> belongs to a non-active storey or off-level grade ground.</summary>
@@ -424,6 +432,30 @@ namespace Metro.App {
                             if (!hit.HasCell && !hit.HasModule) {
                                 hit.WorkPlane = activePlaneHit;
                                 hit.WorkPlaneDistance = distance;
+                            }
+                        }
+                    }
+                    if (!hit.HasCell && !hit.HasModule && level > (int)StationFootprints.GroundZ &&
+                        (context.Visibility == null || !context.Visibility.State.HideGround)) {
+                        int groundZ = (int)StationFootprints.GroundZ;
+                        var groundY = StationCoordinates.Floor(groundZ);
+                        var groundPlane = new Plane(Vector3.up, new Vector3(0f, groundY, 0f));
+                        if (groundPlane.Raycast(unitRay, out var groundDist) &&
+                            groundDist >= context.MinDistance && groundDist <= context.MaxDistance && groundDist < 5000f) {
+                            var groundWorld = unitRay.origin + unitRay.direction * groundDist;
+                            if (context.Visibility == null ||
+                                context.Visibility.IsPointKept(StationCameraSpace.ToDocument(groundWorld))) {
+                                var groundDoc = StationCoordinates.WorldToDocument(groundWorld);
+                                int gx = Mathf.FloorToInt(groundDoc.x), gy = Mathf.FloorToInt(groundDoc.y);
+                                if (IsVisibleVirtualGround(world, context.Visibility, gx, gy, groundZ)) {
+                                    hit.GroundPlane = new StationPlacementHit(
+                                        gx, gy, groundZ,
+                                        gx, gy, groundZ + 1,
+                                        true,
+                                        new StationPoint(groundDoc.x, groundDoc.y, groundZ + 1),
+                                        groundZ + 1,
+                                        new StationPoint(0, 0, 1));
+                                }
                             }
                         }
                     }

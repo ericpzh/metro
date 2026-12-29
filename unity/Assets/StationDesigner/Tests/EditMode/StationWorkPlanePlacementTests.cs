@@ -682,14 +682,63 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(StationEditSession.Plan.Ok, "visible street ground is valid: " + StationEditSession.Plan.Reason);
             Assert.AreEqual(0, StationEditSession.Plan.Candidate.Z);
 
-            Handle("pointer.down", Pointer(outsideX, outsideY, 1f));
-            Handle("pointer.up", Pointer(outsideX, outsideY, 1f));
-            Assert.AreEqual(rev + 1, host.CurrentRevision);
+            var down = Handle("pointer.down", Pointer(outsideX, outsideY, 1f));
+            var up = Handle("pointer.up", Pointer(outsideX, outsideY, 1f));
+            Assert.AreEqual(rev + 1, host.CurrentRevision, "down=" + down + " up=" + up);
             var placed = host.Index.ModulesOfType("rail-signal");
             Assert.AreEqual(1, placed.Count);
             Assert.AreEqual(-20, placed[0].X);
             Assert.AreEqual(0, placed[0].Y);
             Assert.AreEqual(0, placed[0].Z);
+        }
+
+        [Test]
+        public void BuildingPlacesOnVirtualStreetOutsideMeshWindowFromAboveGroundLevelAndExpandsGroundWindow() {
+            // On above-ground levels (e.g. Tanwei 1F = 1 m) with street ground visible, a backdrop
+            // building aimed past the materialized ground edge still lands on virtual ground at z = 0
+            // and expands the padded ground window to cover its entire rotated footprint.
+            var opened = host.OpenDocument(Envelope(new JArray(), 1), "file");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            rig = StationViewFeature.Attach(host);
+            StationEditFeature.Attach(host);
+            Assert.IsTrue(rig.Execute(new JObject {
+                ["type"] = "camera.snap",
+                ["payload"] = new JObject { ["face"] = "top", ["ortho"] = true },
+            }.ToString(Newtonsoft.Json.Formatting.None), out var snapCode), snapCode);
+            Assert.IsTrue(rig.Execute(new JObject {
+                ["type"] = "camera.zoom",
+                ["payload"] = new JObject { ["factor"] = 3 },
+            }.ToString(Newtonsoft.Json.Formatting.None), out var zoomCode), zoomCode);
+            rig.Tick(0f);
+            SetLevel(1);
+            Assert.IsFalse(rig.Visibility.State.HideGround, "ground is visible at 1F = 1 m");
+            Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var toolCode), toolCode);
+            StationToolSelection.ApplySettings(new JObject {
+                ["moduleType"] = "building-tall",
+                ["rotation"] = 2,
+            });
+
+            const double outsideX = -19.5, outsideY = 0.5;
+            int rev = host.CurrentRevision;
+            Handle("pointer.move", Pointer(outsideX, outsideY, 1f, button: 0, buttons: 0));
+            Assert.IsNotNull(StationEditSession.Plan?.Candidate, "virtual street fallback produces a building candidate");
+            Assert.IsTrue(StationEditSession.Plan.Ok, "building on virtual street is valid: " + StationEditSession.Plan.Reason);
+            Assert.AreEqual(0, StationEditSession.Plan.Candidate.Z);
+
+            var down = Handle("pointer.down", Pointer(outsideX, outsideY, 1f));
+            var up = Handle("pointer.up", Pointer(outsideX, outsideY, 1f));
+            Assert.AreEqual(rev + 1, host.CurrentRevision, "down=" + down + " up=" + up);
+            var placed = host.Index.ModulesOfType("building");
+            Assert.AreEqual(1, placed.Count);
+            Assert.AreEqual(-20, placed[0].X);
+            Assert.AreEqual(0, placed[0].Y);
+            Assert.AreEqual(0, placed[0].Z);
+
+            host.Index.GetPaddedGroundWindow(StationIndex.DefaultGroundMargin, out int gx0, out int gy0, out int gx1, out int gy1);
+            Assert.LessOrEqual(gx0, -20 - 26 - StationIndex.DefaultGroundMargin,
+                "ground window expands to cover the full 27 m rotated building footprint");
+            Assert.LessOrEqual(gy0, 0 - 24 - StationIndex.DefaultGroundMargin,
+                "ground window expands to cover the full 25 m rotated building footprint");
         }
     }
 }
