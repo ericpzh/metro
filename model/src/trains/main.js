@@ -213,6 +213,8 @@ function applyTrainsLocale() {
   setCheckText('chk-door-sound', 'trains_chk_door_sound');
   setMsg('#status', 'trains_status_hint');
   setMsg('#controls-hint', 'trains_controls_hint');
+  setMsg('#loading-title', 'trains_status_loading_glb');
+  setMsg('#loading-sub', 'trains_loading_preparing');
   setMsg('#stats-pill', 'trains_status_loading_pill');
   setMsg('#wb-refresh', 'trains_wb_refresh');
   setMsg('[data-wb-stock="ALL"]', 'trains_wb_all');
@@ -475,6 +477,68 @@ function setStatus(text) {
   document.getElementById('status').textContent = text;
 }
 
+function syncStagePaneTheme() {
+  const stagePanes = document.getElementById('stage-panes');
+  if (stagePanes) {
+    stagePanes.classList.toggle('is-dark', Boolean(state.dark || state.lighting === 'night'));
+  }
+}
+
+function showLoadingOverlay(label) {
+  syncStagePaneTheme();
+  const overlay = document.getElementById('train-loading-overlay');
+  const titleEl = document.getElementById('loading-title');
+  const subEl = document.getElementById('loading-sub');
+  const barEl = document.getElementById('loading-progress-bar');
+  if (titleEl) titleEl.textContent = msg('trains_status_loading_label', { label });
+  if (subEl) subEl.textContent = msg('trains_loading_preparing');
+  if (barEl) {
+    barEl.classList.add('is-indeterminate');
+    barEl.style.width = '';
+  }
+  if (overlay) {
+    overlay.setAttribute('aria-busy', 'true');
+    overlay.classList.remove('is-hidden');
+  }
+}
+
+function updateLoadingProgress(progress) {
+  if (!progress) return;
+  const subEl = document.getElementById('loading-sub');
+  const barEl = document.getElementById('loading-progress-bar');
+  const total = Math.max(0, Number(progress.total) || 0);
+  const done = Math.max(0, Math.min(total, Number(progress.done) || 0));
+  if (progress.phase === 'assemble') {
+    if (subEl) subEl.textContent = msg('trains_loading_assembling');
+    if (barEl) {
+      barEl.classList.remove('is-indeterminate');
+      barEl.style.width = '100%';
+    }
+    return;
+  }
+  if (total > 0 && done > 0) {
+    if (subEl) subEl.textContent = msg('trains_loading_parts', { done, total });
+    if (barEl) {
+      barEl.classList.remove('is-indeterminate');
+      const pct = Math.min(92, Math.round((done / total) * 92));
+      barEl.style.width = `${pct}%`;
+    }
+  } else {
+    if (subEl) subEl.textContent = msg('trains_loading_preparing');
+    if (barEl) {
+      barEl.classList.add('is-indeterminate');
+      barEl.style.width = '';
+    }
+  }
+}
+
+function hideLoadingOverlay() {
+  const overlay = document.getElementById('train-loading-overlay');
+  if (!overlay) return;
+  overlay.setAttribute('aria-busy', 'false');
+  overlay.classList.add('is-hidden');
+}
+
 function getPartsForStock(stock) {
   const all = state.catalog?.parts || [];
   return stock === 'SHARED' ? all.filter(p => !p.stock) : all.filter(p => p.stock === stock);
@@ -564,6 +628,7 @@ async function reloadScene(resetCam = false) {
   specTag.textContent = label;
   statsPill.textContent = msg('trains_status_loading_glb');
   setStatus(msg('trains_status_loading_label', { label }));
+  showLoadingOverlay(label);
 
   const opts = {
     stockSpec,
@@ -574,11 +639,14 @@ async function reloadScene(resetCam = false) {
     cutaway: state.cutaway,
     doorPhase: state.doorPhase,
     doorBank: state.doorBank,
+    onProgress: progress => {
+      if (seq === loadSeq) updateLoadingProgress(progress);
+    },
   };
 
   try {
     const pMeta = await primaryVp.loadAssembly(buildItems(), opts);
-    if (seq !== loadSeq) return;
+    if (!pMeta || seq !== loadSeq) return;
 
     const viewedTrainId = isConsistAssembly() && state.stock !== 'SHARED'
       ? `${state.stock}-${state.assembly}`
@@ -593,6 +661,7 @@ async function reloadScene(resetCam = false) {
     primaryVp.setSunAzimuth(state.sunAzimuth);
     primaryVp.setDarkTheme(state.dark);
     primaryVp.setFov(state.fov);
+    syncStagePaneTheme();
     refreshPsd();
 
     statsPill.textContent = msg('trains_stats_pill', {
@@ -611,7 +680,10 @@ async function reloadScene(resetCam = false) {
       const preset = isConsistAssembly() ? 'overview' : (kind === 'cab' ? state.camPreset : 'overview');
       primaryVp.flyToPreset(preset, kind, lamp, true);
     }
+    hideLoadingOverlay();
   } catch (err) {
+    if (seq !== loadSeq) return;
+    hideLoadingOverlay();
     statsPill.textContent = msg('trains_status_load_failed');
     setStatus(msg('trains_status_error', { error: err.message }));
   }
@@ -773,6 +845,7 @@ async function fetchCatalog() {
       applyHostedReadOnlyMode();
       workbench.setCatalog(state.catalog);
     } catch {
+      hideLoadingOverlay();
       setStatus(msg('trains_status_error', { error: err.message }));
     }
   }
@@ -934,11 +1007,13 @@ document.getElementById('chk-wireframe').addEventListener('change', e => {
 document.getElementById('chk-dark').addEventListener('change', e => {
   state.dark = e.target.checked;
   primaryVp.setDarkTheme(state.dark);
+  syncStagePaneTheme();
 });
 document.getElementById('lighting-seg')?.addEventListener('click', e => {
   const b = e.target.closest('button[data-lighting]');
   if (!b) return;
   state.lighting = primaryVp.setLightingPreset(b.dataset.lighting);
+  syncStagePaneTheme();
   syncControls();
 });
 document.getElementById('chk-shadows')?.addEventListener('change', e => {
@@ -1236,6 +1311,7 @@ window.__trainStudio = {
     const parsed = Number(params.get('sun'));
     if (Number.isFinite(parsed)) state.sunAzimuth = ((Math.round(parsed) % 360) + 360) % 360;
   }
+  syncStagePaneTheme();
   await fetchCatalog();
   syncControls();
   await reloadScene(true);

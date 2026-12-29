@@ -741,23 +741,51 @@ export class TrainViewport {
    * are fetched over the network only once.
    * items = [{ url, x, rotY }]
    */
-  async loadAssembly(items, { stockSpec, liveryHex, city = 'guangzhou', lineId = '1', wireframe, cutaway, doorPhase, doorBank } = {}) {
-    this.clearModel();
-    this.currentStock = stockSpec || null;
-
+  async loadAssembly(items, { stockSpec, liveryHex, city = 'guangzhou', lineId = '1', wireframe, cutaway, doorPhase, doorBank, onProgress } = {}) {
+    const seq = (this._loadSeq = (this._loadSeq || 0) + 1);
     const uniqueUrls = [...new Set(items.map(it => it.url))];
+    const total = uniqueUrls.length;
+    let done = 0;
+    const reportFetch = () => {
+      if (seq !== this._loadSeq) return;
+      onProgress?.({ phase: 'fetch', done, total });
+    };
+    reportFetch();
+
     let loaded;
-    if (uniqueUrls.length < items.length && typeof this.loader.parseAsync === 'function' && typeof fetch === 'function') {
+    if (total < items.length && typeof this.loader.parseAsync === 'function' && typeof fetch === 'function') {
       const bufferMap = new Map(await Promise.all(
-        uniqueUrls.map(async u => [u, await this._fetchGlbBuffer(u)]),
+        uniqueUrls.map(async u => {
+          const buf = await this._fetchGlbBuffer(u);
+          done++;
+          reportFetch();
+          return [u, buf];
+        }),
       ));
+      if (seq !== this._loadSeq) return null;
+      onProgress?.({ phase: 'assemble', done: total, total });
       loaded = await Promise.all(items.map(async item => ({
         item,
         gltf: await this.loader.parseAsync(bufferMap.get(item.url).slice(0), ''),
       })));
     } else {
-      loaded = await Promise.all(items.map(async item => ({ item, gltf: await this.loadGlb(item.url) })));
+      const seenDone = new Set();
+      loaded = await Promise.all(items.map(async item => {
+        const gltf = await this.loadGlb(item.url);
+        if (!seenDone.has(item.url)) {
+          seenDone.add(item.url);
+          done++;
+          reportFetch();
+        }
+        return { item, gltf };
+      }));
+      if (seq !== this._loadSeq) return null;
+      onProgress?.({ phase: 'assemble', done: total, total });
     }
+
+    if (seq !== this._loadSeq) return null;
+    this.clearModel();
+    this.currentStock = stockSpec || null;
 
     let triangles = 0;
     let meshes = 0;

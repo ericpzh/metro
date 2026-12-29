@@ -42,3 +42,23 @@ test('vite.config.js mounts Unity model-tiers fallback alongside Blender staging
   assert.match(viteCfg, /hasUnityBalanced/);
   assert.match(viteCfg, /hasUnityLow/);
 });
+
+test('trains.html provides a blurred viewport loading overlay with bilingual progress strings', () => {
+  const html = readFileSync(resolve(MODEL_ROOT, 'trains.html'), 'utf8');
+  const css = readFileSync(resolve(MODEL_ROOT, 'src/trains/style.css'), 'utf8');
+  const mainJs = readFileSync(resolve(MODEL_ROOT, 'src/trains/main.js'), 'utf8');
+  const viewerJs = readFileSync(resolve(MODEL_ROOT, 'src/trains/viewer.js'), 'utf8');
+
+  assert.match(html, /id="stage-panes"[\s\S]*id="train-loading-overlay"/);
+  assert.match(html, /id="loading-title"/);
+  assert.match(html, /id="loading-sub"/);
+  assert.match(html, /id="loading-progress-bar"/);
+  assert.match(css, /\.viewport-loading\{[^}]*backdrop-filter:blur\(/);
+  assert.match(mainJs, /showLoadingOverlay/);
+  assert.match(mainJs, /hideLoadingOverlay/);
+  assert.match(viewerJs, /onProgress/);
+
+  for (const key of ['trains_loading_preparing', 'trains_loading_parts', 'trains_loading_assembling']) {
+    assert.ok(messages[key]?.zh && messages[key]?.en, `Missing bilingual i18n entry for ${key}`);
+  }
+});

@@ -81,7 +81,7 @@
             <span class="ctrl-meta">车顶配置</span>
           </div>
           <div class="seg seg-grow" id="power-seg" role="group" aria-label="供电方式">
-            <button type="button" data-power="catenary" class="active">受电弓</button>
+            <button type="button" data-power="catenary" class="active">接触网</button>
             <button type="button" data-power="third-rail">第三轨</button>
           </div>
         </div>
@@ -218,6 +218,19 @@
           <div class="viewport-pane" id="view-primary">
             <p id="status" class="status-tag">WASD / QE 移动 · 拖拽旋转 · 右键平移 · 滚轮缩放</p>
             <p id="controls-hint" class="controls-hint">WASD / QE 移动 · 空格 暂停/继续</p>
+          </div>
+
+          <div id="train-loading-overlay" class="viewport-loading" role="status" aria-live="polite" aria-busy="true">
+            <div class="loading-card">
+              <div class="loading-spinner" aria-hidden="true"></div>
+              <div class="loading-copy">
+                <div id="loading-title" class="loading-title">正在加载模型…</div>
+                <div id="loading-sub" class="loading-sub">正在准备列车模型…</div>
+              </div>
+              <div class="loading-progress" aria-hidden="true">
+                <div id="loading-progress-bar" class="loading-progress-bar is-indeterminate"></div>
+              </div>
+            </div>
           </div>
 
           <!-- Class 700/0 inspired floating camera preset bar -->
