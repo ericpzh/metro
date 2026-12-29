@@ -15,6 +15,7 @@ import { bridgePillarCandidates, syncBridgePillars } from './model/BridgePillars
 import { floorSpeed } from '../sim/finishes.ts'
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { boxesOverlap, blockerLabels, equipmentReason, isCeilingHung, isOutdoorSurface, moduleEnvelope, trackAt, type ModuleBox } from '../sim/placement.ts'
+import { hangerConflictBoxes } from '../sim/hangers.ts'
 import { rampBodyBoxes } from '../sim/openings.ts'
 import { STOCK, passengerDoorCentres, trainLength, trainScaleForStorey } from '../sim/stock.ts'
 import { bridgeStopperForEnd, connectedTrackExtensionIds, platformDoorSide, psdEndTrim, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
@@ -403,6 +404,10 @@ export function trackColliders(state: StationState, track: TrackModule): Module[
     // may pass under the upper half of a flight.
     if (m.type === 'stair' && !m.cfg.block) {
       if (rampBodyBoxes(m).some((b) => boxesOverlap(box, b))) out.push(m)
+      continue
+    }
+    if (m.type === 'hanger') {
+      if (hangerConflictBoxes(m).some((b) => boxesOverlap(box, b))) out.push(m)
       continue
     }
     const e = m.type === 'track' && hasRoundTunnel(m) ? moduleEnvelope(m, paired ??= [...state.modules, track]) : moduleEnvelope(m)

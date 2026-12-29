@@ -53,7 +53,7 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: FOREST_BRUSH_ID, label: msg('tree_forest'), type: 'tree', w: 1, h: 1 },
   { id: 'road', label: msg('road'), type: 'road', w: 6, h: 12 },
   { id: 'hanger-roof', label: msg('roof_hanger'), type: 'hanger', w: 4, h: 1 },
-  { id: 'hanger-post', label: msg('post_hanger'), type: 'hanger', w: 4, h: 1 },
+  { id: 'hanger-post', label: msg('post_hanger'), type: 'hanger', w: 3, h: 1 },
   { id: 'ac-unit', label: msg('ac_unit_large'), type: 'ac-unit', w: 3, h: 2 },
   { id: 'ac-unit-compact', label: msg('ac_unit_compact'), type: 'ac-unit', w: 1, h: 1 },
   ...ELECTRICAL_CABINET_VARIANTS.map(variant => ({

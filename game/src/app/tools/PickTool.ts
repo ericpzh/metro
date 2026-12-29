@@ -329,7 +329,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
     })
   }
   if (mod.type === 'checkout') st.setCounterLength(mod.w ?? 1)
-  if (mod.type === 'hanger') useStore.setState({ hangerLength: mod.w === 6 || mod.w === 8 ? mod.w : 4 })
+  if (mod.type === 'hanger') useStore.setState({ hangerLength: mod.w === 5 || mod.w === 6 ? 6 : mod.w === 7 || mod.w === 8 ? 8 : 4 })
   if (mod.type === 'glass' && optionId === 'curtain-wall') {
     const fallbackWidth = glassSpec(mod.cfg.variant).w
     const rawWidth = typeof mod.w === 'number' && Number.isFinite(mod.w) ? mod.w : fallbackWidth

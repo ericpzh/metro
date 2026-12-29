@@ -14,6 +14,7 @@ import { msg } from '../../sim/i18n.ts'
 import { extinguisherVariant } from '../../sim/extinguishers.ts';
 import { exitLightVariantFor, parseExitLightMount, parseExitLightPaletteId, type ExitLightArrow } from '../../sim/exitLights.ts';
 import { counterVariant, counterLength, counterCells } from '../../sim/counters.ts';
+import { hangerPostLength } from '../../sim/hangers.ts';
 import { shelfVariant, shelfCells } from '../../sim/shelves.ts';
 import { treeVariant } from '../../sim/trees.ts';
 import { trafficLightVariantFromPaletteId } from '../../sim/trafficLights.ts';
@@ -334,11 +335,15 @@ function createModuleRaw(
     }
     case 'guidepost':
       return { id, type: 'guidepost', x, y, z, rot, cfg: {} };
-    case 'hanger-roof':
-    case 'hanger-post': {
+    case 'hanger-roof': {
       const w = (width === 6 || width === 8 ? width : 4) as 4 | 6 | 8;
       const [ox, oy] = trackOriginForCentre(rot, x, y, w, 1);
-      return { id, type: 'hanger', x: ox, y: oy, z, rot, w, cfg: { mount: type === 'hanger-post' ? 'post' : 'roof' } };
+      return { id, type: 'hanger', x: ox, y: oy, z, rot, w, cfg: { mount: 'roof' } };
+    }
+    case 'hanger-post': {
+      const w = hangerPostLength(width);
+      const [ox, oy] = trackOriginForCentre(rot, x, y, w, 1);
+      return { id, type: 'hanger', x: ox, y: oy, z, rot, w, cfg: { mount: 'post' } };
     }
     case 'road': return { id, type: 'road', x, y, z, rot, w: 6, d: 12, cfg: { direction: 'two-way' } };
     case 'busstop-short':

@@ -865,11 +865,15 @@ namespace Metro.Build {
 
         public static bool ModuleFloorOk(StationModuleRecord module, StationIndex index) {
             if (module == null || index == null) return false;
-            var footprint = module.Type == "roof" || module.Type == "hanger"
-                ? new[] { module.Point }
-                : module.Type == "stair" && !module.Config.Bool("block")
+            var footprint = module.Type == "hanger"
+                ? (string.Equals(module.Config.Text("mount"), "post", StringComparison.Ordinal)
+                    ? new[] { StationHangerRules.PostCell(module) }
+                    : Array.Empty<StationPoint>())
+                : module.Type == "roof"
                     ? new[] { module.Point }
-                    : Footprint(module);
+                    : module.Type == "stair" && !module.Config.Bool("block")
+                        ? new[] { module.Point }
+                        : Footprint(module);
             bool floorCurtain = IsFloorCurtain(module);
             string curtainAlign = floorCurtain ? CurtainStackAlignOf(module) : null;
             bool FloorAt(StationPoint cell) {
@@ -2014,7 +2018,7 @@ namespace Metro.Build {
                     var canopy = StationRoofRules.CanopyBodyBoxes(m);
                     if (canopy.Count > 0) return canopy;
                 } else if (m.Type == "hanger") {
-                    var hanger = StationHangerRules.Boxes(m);
+                    var hanger = StationHangerRules.ConflictBoxes(m);
                     if (hanger.Count > 0) {
                         double minZ0 = hanger[0].Z0;
                         for (int i = 1; i < hanger.Count; i++) if (hanger[i].Z0 < minZ0) minZ0 = hanger[i].Z0;

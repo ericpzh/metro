@@ -509,9 +509,9 @@ namespace Metro.Tests {
                 ["id"] = "thick-0", ["type"] = "pillar", ["x"] = 20, ["y"] = 2, ["z"] = 0, ["rot"] = 0,
                 ["cfg"] = new JObject { ["size"] = "thick", ["height"] = 5 },
             });
-            // Post-mounted hanger (wide 6 m overhead bar, compact 0.36 m base).
+            // Post-mounted hanger (wide 5 m overhead bar, compact 0.36 m base centered on middle block).
             modules.Add(new JObject {
-                ["id"] = "hanger-post", ["type"] = "hanger", ["x"] = 2, ["y"] = 6, ["z"] = 0, ["w"] = 6, ["rot"] = 0,
+                ["id"] = "hanger-post", ["type"] = "hanger", ["x"] = 2, ["y"] = 6, ["z"] = 0, ["w"] = 5, ["rot"] = 0,
                 ["cfg"] = new JObject { ["mount"] = "post" },
             });
             // Compacted fare gates across rotations.
@@ -568,11 +568,11 @@ namespace Metro.Tests {
             Assert.AreEqual(1.12f, (float)(thickBox.X1 - thickBox.X0), .01f, "thick width");
             Assert.AreEqual(1.12f, (float)(thickBox.Y1 - thickBox.Y0), .01f, "thick depth");
 
-            // Post-mounted hanger (6 m bar) uses compact 0.36 + 0.35 = 0.71 m post base, never 6 m bar.
+            // Post-mounted hanger (5 m bar) uses compact 0.36 + 0.35 = 0.71 m post base on middle block (x=4), never 5 m bar.
             var hangerBox = FindShadowBox(world, "hanger-post");
             Assert.AreEqual(.71f, (float)(hangerBox.X1 - hangerBox.X0), .02f, "hanger-post base width");
             Assert.AreEqual(.71f, (float)(hangerBox.Y1 - hangerBox.Y0), .02f, "hanger-post base depth");
-            Assert.AreEqual(2.5f + 2.5f, (float)(hangerBox.X0 + hangerBox.X1) * .5f, .02f, "hanger-post base cx");
+            Assert.AreEqual(2.5f + 2f, (float)(hangerBox.X0 + hangerBox.X1) * .5f, .02f, "hanger-post base cx");
             Assert.AreEqual(6.5f + StationStructureGeometry.HangerPostOffset, (float)(hangerBox.Y0 + hangerBox.Y1) * .5f, .02f, "hanger-post base cy");
 
             // Compacted gates retain their offset plinth projection across rotations.

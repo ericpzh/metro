@@ -933,6 +933,17 @@ namespace Metro.Build {
                         if (!owners.TryGetValue(k, out var list)) owners[k] = list = new List<string>(1);
                         if (!list.Contains(module.Id)) list.Add(module.Id);
                     }
+                    if (string.Equals(module.Type, "hanger", StringComparison.Ordinal)) {
+                        foreach (var body in StationHangerRules.ConflictBoxes(module)) {
+                            if (body.Z1 <= z || body.Z0 >= z + 1) continue;
+                            int x0 = (int)Math.Floor(body.X0), x1 = (int)Math.Ceiling(body.X1);
+                            int y0 = (int)Math.Floor(body.Y0), y1 = (int)Math.Ceiling(body.Y1);
+                            for (int x = x0; x < x1; x++)
+                                for (int y = y0; y < y1; y++)
+                                    AddOwner(new StationCellKey(x, y, z));
+                        }
+                        continue;
+                    }
                     bool hasBox = StationFootprints.TryClearance(module, Index, out var box, out _);
                     if (!ReservesBodyOnly(module, hasBox, box) && module.Z == z) {
                         AddOwner(new StationCellKey(module.X, module.Y, module.Z));

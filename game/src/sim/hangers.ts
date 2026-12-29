@@ -10,6 +10,7 @@ import type { Cell, Module } from './types.ts'
 
 export type HangerModule = Extract<Module, { type: 'hanger' }>
 export const HANGER_LENGTHS = [4, 6, 8] as const
+export const HANGER_POST_LENGTHS = [3, 5, 7] as const
 export const HANGER_BAR_TOP = 4
 export const HANGER_POST_BAR_TOP = 3
 export const HANGER_BAR_DEPTH = 0.2
@@ -20,6 +21,16 @@ export const DIGITAL_CLOCK_MOUNT_WIDTH = 0.09
 export const HANGER_POST_OFFSET = 0.17
 export const HANGER_LENGTH_LABELS = [msg('short'), msg('medium'), msg('long')] as const
 
+/** Map a hanger size setting (3/5/7 or shared short/medium/long 4/6/8) to an odd post-hanger span. */
+export function hangerPostLength(width?: number): 3 | 5 | 7 {
+  return width === 5 || width === 6 ? 5 : width === 7 || width === 8 ? 7 : 3
+}
+
+/** Local X cell index along the bar where a post hanger's single column stands. */
+export function hangerPostLocalX(m: Pick<HangerModule, 'w'>): number {
+  return Math.max(0, Math.floor((m.w - 1) / 2))
+}
+
 export function hangerCells(m: HangerModule): Array<[number, number]> {
   return Array.from({ length: m.w }, (_, i) => {
     const [dx, dy] = rotateLocal(m.rot, i, 0)
@@ -28,7 +39,21 @@ export function hangerCells(m: HangerModule): Array<[number, number]> {
 }
 
 export function hangerPostCells(m: HangerModule): Array<[number, number]> {
-  return m.cfg.mount === 'post' ? hangerCells(m).slice(m.w / 2 - 1, m.w / 2 + 1) : []
+  if (m.cfg.mount !== 'post') return []
+  const cell = hangerCells(m)[hangerPostLocalX(m)]
+  return cell ? [cell] : []
+}
+
+function hangerPostOnlyBoxes(m: HangerModule) {
+  const [postDx, postDy] = rotateLocal(m.rot, hangerPostLocalX(m), HANGER_POST_OFFSET)
+  const px = m.x + 0.5 + postDx
+  const py = m.y + 0.5 + postDy
+  const half = HANGER_POST_WIDTH / 2
+  const top = m.z + 1 + HANGER_POST_BAR_TOP
+  return [
+    { x0: px - half, x1: px + half, y0: py - half, y1: py + half, z0: m.z + 1, z1: top },
+    { x0: px - 0.18, x1: px + 0.18, y0: py - 0.18, y1: py + 0.18, z0: m.z + 1, z1: m.z + 1.05 },
+  ]
 }
 
 export function hangerBoxes(m: HangerModule) {
@@ -41,13 +66,17 @@ export function hangerBoxes(m: HangerModule) {
   const halfY = (sideways ? m.w : HANGER_BAR_DEPTH) / 2
   const top = m.z + 1 + barTop
   const boxes = [{ x0: cx - halfX, x1: cx + halfX, y0: cy - halfY, y1: cy + halfY, z0: top - HANGER_BAR_DEPTH, z1: top }]
-  if (m.cfg.mount === 'post') {
-    const half = HANGER_POST_WIDTH / 2
-    const [px, py] = rotateLocal(m.rot, 0, HANGER_POST_OFFSET)
-    boxes.push({ x0: cx + px - half, x1: cx + px + half, y0: cy + py - half, y1: cy + py + half, z0: m.z + 1, z1: top })
-    boxes.push({ x0: cx + px - 0.18, x1: cx + px + 0.18, y0: cy + py - 0.18, y1: cy + py + 0.18, z0: m.z + 1, z1: m.z + 1.05 })
-  }
+  if (m.cfg.mount === 'post') boxes.push(...hangerPostOnlyBoxes(m))
   return boxes
+}
+
+/**
+ * Conflict/collision boxes for a hanger: a roof hanger reserves its overhead bar;
+ * a post hanger only measures conflicts on its single post block (post + base),
+ * never along the overhanging crossbar.
+ */
+export function hangerConflictBoxes(m: HangerModule) {
+  return m.cfg.mount === 'post' ? hangerPostOnlyBoxes(m) : hangerBoxes(m)
 }
 
 /** Nearest actual backing at or above the beam, evaluated independently at each suspension point. */

@@ -107,7 +107,7 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 | `structures.ts` | Pillars (`PILLAR_LENGTHS` 2–6 m, 9-spot slim offsets, `extendedPillar`), roofs (`ROOF_WIDTHS` 4/8/12 m, truss/canopy heights & `canopyPostCells`), and bridge deck/barrier/pier rules (`BRIDGE_DECK_DEPTH`, `pillarSupportsBridge`). |
 | `inCellPositions.ts` | Shared 9-spot in-cell offset cycle (centre then 3×3 reading order) for slim pillars and rectangular ceiling lights. |
 | `courses.ts` | Half-open `wallCourses(bottom, height)` mapping wall panel vertical spans to crossed 1 m wall courses. |
-| `hangers.ts` | Roof-suspended and floor-post steel hanging bars (`HANGER_LENGTHS` 4/6/8 m, `hangerCells`, `hangerPostCells`, `hangerBoxes`, `hangerRoofZ`/`hangerRoofMissing`, `hangerSupports`, `hangerLiftFor`). |
+| `hangers.ts` | Roof-suspended (`HANGER_LENGTHS` 4/6/8 m) and floor-post (`HANGER_POST_LENGTHS` 3/5/7 m, `hangerPostLength`, `hangerPostLocalX`) steel hanging bars (`hangerCells`, single-block `hangerPostCells`, `hangerBoxes`, `hangerConflictBoxes`, `hangerRoofZ`/`hangerRoofMissing`, `hangerSupports`, `hangerLiftFor`). |
 | `floorDecor.ts` | Floor equipment & stickers (`court`, `ac-unit`, `electrical-cabinet`, `tactile`, `floor-mark`): specs, bounds, `tactileArms`, screen-aligned `snapBoardingMark` / `realignSavedFloorMarks`. |
 | `benches.ts` | `BENCH_SPECS` (1 m / 2 m plain and backed variants) shared by builder, collision, activity stops, and renderer. |
 | `counters.ts` | `COUNTER_SPECS` (`checkout`/`generic`/`cafe`/`cafe-pastry`), 1–4 m lengths (`COUNTER_LENGTHS`), and `counterCells`. |

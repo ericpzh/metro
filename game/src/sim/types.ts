@@ -718,7 +718,7 @@ type ModuleRaw =
   | (ModuleBase & { type: 'sidewalk'; cfg: { variant?: SidewalkVariant; flat?: boolean } })
   | (ModuleBase & { type: 'lawn'; cfg: { variant?: LawnVariant; flat?: boolean } })
   | (ModuleBase & { type: 'tree'; cfg: { variant?: TreeVariant } })
-    | (ModuleBase & { type: 'hanger'; w: 4 | 6 | 8; cfg: { mount: 'roof' | 'post' } })
+    | (ModuleBase & { type: 'hanger'; w: 3 | 4 | 5 | 6 | 7 | 8; cfg: { mount: 'roof' | 'post' } })
   | (ModuleBase & { type: 'pillar'; cfg: { size: 'slim' | 'thick'; height: number; finish?: FinishId; bridgeId?: string } })
   | (ModuleBase & { type: 'roof'; w: number; d: number; cfg: { variant?: 'shell' | 'truss' | 'tapered-truss' | 'canopy'; finish?: FinishId; plateSnap?: 'lower' | 'upper' } })
   | (ModuleBase & { type: 'exit'; cfg: ExitCfg })

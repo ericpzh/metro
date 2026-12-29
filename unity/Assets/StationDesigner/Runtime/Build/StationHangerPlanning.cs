@@ -21,9 +21,35 @@ namespace Metro.Build {
         /// <summary>True for the piece's own type id.</summary>
         public static bool IsHanger(string type) => string.Equals(type, "hanger", StringComparison.Ordinal);
 
+        /// <summary>Map a hanger size setting (3/5/7 or shared short/medium/long 4/6/8) to an odd post-hanger span.</summary>
+        public static int PostLength(int width) =>
+            width == 5 || width == 6 ? 5 : width == 7 || width == 8 ? 7 : 3;
+
+        /// <summary>Local X cell index along the bar where a post hanger's single column stands.</summary>
+        public static int PostLocalX(int width) => Math.Max(0, (Math.Max(1, width) - 1) / 2);
+
+        /// <summary>The single floor block where a post hanger's column stands (<c>hangerPostCells</c>).</summary>
+        public static StationPoint PostCell(StationModuleRecord m) {
+            if (m == null) return default;
+            StationFootprints.RotateLocal(m.Rotation, PostLocalX(m.Width), 0, out var dx, out var dy);
+            return new StationPoint(m.X + (int)Math.Round(dx), m.Y + (int)Math.Round(dy), m.Z);
+        }
+
+        static void AddPostOnlyBoxes(StationModuleRecord m, List<StationBox> boxes) {
+            int w = Math.Max(1, m.Width);
+            double half = PostWidth / 2;
+            StationFootprints.RotateLocal(m.Rotation, PostLocalX(w), PostOffset, out var postDx, out var postDy);
+            double px = m.X + 0.5 + postDx;
+            double py = m.Y + 0.5 + postDy;
+            double top = m.Z + 1 + BarTopPost;
+            boxes.Add(new StationBox(px - half, py - half, m.Z + 1, px + half, py + half, top));
+            boxes.Add(new StationBox(px - 0.18, py - 0.18, m.Z + 1, px + 0.18, py + 0.18, m.Z + 1.05));
+        }
+
         /// <summary>
         /// `hangerBoxes`: the bar, then — for a post mount — the post and its foot. The bar is
-        /// centred on the run (`local (w − 1) / 2`), its long axis following the turn.
+        /// centred on the run (`local (w − 1) / 2`), its long axis following the turn, while a
+        /// post stands on the single cell <see cref="PostLocalX"/>.
         /// </summary>
         public static List<StationBox> Boxes(StationModuleRecord m) {
             var boxes = new List<StationBox>(3);
@@ -39,13 +65,23 @@ namespace Metro.Build {
             double halfY = (sideways ? w : BarDepth) / 2;
             double top = m.Z + 1 + barTop;
             boxes.Add(new StationBox(cx - halfX, cy - halfY, top - BarDepth, cx + halfX, cy + halfY, top));
-            if (post) {
-                double half = PostWidth / 2;
-                StationFootprints.RotateLocal(m.Rotation, 0, PostOffset, out var px, out var py);
-                boxes.Add(new StationBox(cx + px - half, cy + py - half, m.Z + 1, cx + px + half, cy + py + half, top));
-                boxes.Add(new StationBox(cx + px - 0.18, cy + py - 0.18, m.Z + 1, cx + px + 0.18, cy + py + 0.18, m.Z + 1.05));
-            }
+            if (post) AddPostOnlyBoxes(m, boxes);
             return boxes;
+        }
+
+        /// <summary>
+        /// Conflict/collision boxes (<c>sim/hangers.ts:hangerConflictBoxes</c>): a roof hanger
+        /// reserves its overhead bar; a post hanger only measures conflicts on its single post
+        /// block (post shaft + base), never along the overhanging crossbar.
+        /// </summary>
+        public static List<StationBox> ConflictBoxes(StationModuleRecord m) {
+            var boxes = new List<StationBox>(2);
+            if (m == null || !IsHanger(m.Type)) return boxes;
+            if (string.Equals(m.Config.Text("mount"), "post", StringComparison.Ordinal)) {
+                AddPostOnlyBoxes(m, boxes);
+                return boxes;
+            }
+            return Boxes(m);
         }
 
         /// <summary>The union of the hanger's boxes — the single volume `rawModuleEnvelope` reports.</summary>

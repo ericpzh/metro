@@ -72,20 +72,47 @@ namespace Metro.EditModeTests {
         public void TheHangerClaimsItsLevelInsteadOfBeingReportedUnverified() {
             var world = StationCellEditWorld.Build(host.Index);
             Assert.IsFalse(world.Unverified.Contains("hanger-roof"), "the hanger's own boxes are known now");
-            // The post hanger hangs from level 0 through level 3, so its cells are reserved there.
-            var blocked = world.EquipmentBlockedAt(1);
-            bool named = false;
-            foreach (var cell in blocked) if (cell.X == 4 && cell.Y == 3) named = true;
-            Assert.IsTrue(named, "the post's column is reserved on its own level");
+            // Post hanger (w=5 at x=2,y=3) stands on single block (4,3) and only reserves that block,
+            // never the overhanging crossbar cells (2,3), (3,3), (5,3), (6,3).
+            var blocked1 = world.EquipmentBlockedAt(1);
+            var blocked3 = world.EquipmentBlockedAt(3);
+            Assert.IsTrue(blocked1.Contains(new StationCellKey(4, 3, 1)), "the post block is reserved at level 1");
+            Assert.IsTrue(blocked3.Contains(new StationCellKey(4, 3, 3)), "the post block is reserved at level 3");
+            Assert.IsFalse(blocked1.Contains(new StationCellKey(2, 3, 1)), "bar end is clear at level 1");
+            Assert.IsFalse(blocked3.Contains(new StationCellKey(2, 3, 3)), "overhanging post-hanger bar does not block level 3");
+            Assert.IsFalse(blocked3.Contains(new StationCellKey(6, 3, 3)), "overhanging post-hanger bar does not block far end");
+        }
+
+        [Test]
+        public void APostHangerUsesOddLengthsAndOnlyChecksConflictsOnItsPostBlock() {
+            Assert.AreEqual(3, StationHangerRules.PostLength(4));
+            Assert.AreEqual(5, StationHangerRules.PostLength(6));
+            Assert.AreEqual(7, StationHangerRules.PostLength(8));
+            Assert.AreEqual(3, StationHangerRules.PostLength(3));
+            Assert.AreEqual(5, StationHangerRules.PostLength(5));
+            Assert.AreEqual(7, StationHangerRules.PostLength(7));
+
+            var post = Hanger("hanger-post");
+            var conflictBoxes = StationHangerRules.ConflictBoxes(post);
+            Assert.AreEqual(2, conflictBoxes.Count, "post hanger conflicts only measure post + base, not the bar");
+            var postCell = StationHangerRules.PostCell(post);
+            Assert.AreEqual(4, postCell.X);
+            Assert.AreEqual(3, postCell.Y);
+            foreach (var b in conflictBoxes) {
+                Assert.GreaterOrEqual(b.X0, postCell.X, "conflict box stays inside post block X0");
+                Assert.LessOrEqual(b.X1, postCell.X + 1, "conflict box stays inside post block X1");
+                Assert.GreaterOrEqual(b.Y0, postCell.Y, "conflict box stays inside post block Y0");
+                Assert.LessOrEqual(b.Y1, postCell.Y + 1, "conflict box stays inside post block Y1");
+            }
         }
 
         /// <summary>
-        /// A 6 × 6 pavement with one roof-mounted hanger over it and one post-mounted hanger
+        /// A 7 × 6 pavement with one roof-mounted hanger over it and one post-mounted hanger
         /// beside it; nothing else competes for the space.
         /// </summary>
         static string Save() {
             var cells = new JArray();
-            for (int x = 0; x < 6; x++) {
+            for (int x = 0; x < 7; x++) {
                 for (int y = 0; y < 6; y++) {
                     cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 0, ["fill"] = "solid" });
                 }
@@ -97,7 +124,7 @@ namespace Metro.EditModeTests {
                 },
                 new JObject {
                     ["id"] = "hanger-post", ["type"] = "hanger", ["x"] = 2, ["y"] = 3, ["z"] = 0,
-                    ["rot"] = 0, ["w"] = 4, ["cfg"] = new JObject { ["mount"] = "post" },
+                    ["rot"] = 0, ["w"] = 5, ["cfg"] = new JObject { ["mount"] = "post" },
                 },
             };
             return new JObject {

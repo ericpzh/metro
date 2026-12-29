@@ -1172,44 +1172,45 @@ namespace Metro.App.Views {
             }
 
             if (isPost) {
+                float postX = (width - 1) / 2;
                 float postW = StationStructureGeometry.HangerPostWidth;
                 float py = StationStructureGeometry.HangerPostOffset;
                 parts.Box(steel,
-                    new Vector3(centre, py, StationStructureGeometry.HangerPostBarTop * .5f),
+                    new Vector3(postX, py, StationStructureGeometry.HangerPostBarTop * .5f),
                     new Vector3(postW, postW, StationStructureGeometry.HangerPostBarTop));
                 parts.Box(steel,
-                    new Vector3(centre, py, .025f),
+                    new Vector3(postX, py, .025f),
                     new Vector3(.36f, .36f, .05f));
                 if (detailed) {
-                    parts.Box(darkSteel, new Vector3(centre, py, .055f), new Vector3(.28f, .28f, .012f));
-                    parts.Box(darkSteel, new Vector3(centre, py, .088f), new Vector3(postW + .036f, postW + .036f, .054f));
+                    parts.Box(darkSteel, new Vector3(postX, py, .055f), new Vector3(.28f, .28f, .012f));
+                    parts.Box(darkSteel, new Vector3(postX, py, .088f), new Vector3(postW + .036f, postW + .036f, .054f));
                     for (int sxi = -1; sxi <= 1; sxi += 2) {
                         for (int syi = -1; syi <= 1; syi += 2) {
-                            parts.CylinderAxis(steel, centre + sxi * .138f, py + syi * .138f, .053f, .014f, .006f, 2, 8);
-                            parts.CylinderAxis(steel, centre + sxi * .138f, py + syi * .138f, .062f, .0095f, .012f, 2, 6);
+                            parts.CylinderAxis(steel, postX + sxi * .138f, py + syi * .138f, .053f, .014f, .006f, 2, 8);
+                            parts.CylinderAxis(steel, postX + sxi * .138f, py + syi * .138f, .062f, .0095f, .012f, 2, 6);
                         }
                     }
                     for (int s = -1; s <= 1; s += 2) {
-                        parts.Box(darkSteel, new Vector3(centre + s * .125f, py, .11f), new Vector3(.07f, .018f, .12f));
-                        parts.Box(darkSteel, new Vector3(centre, py + s * .125f, .11f), new Vector3(.018f, .07f, .12f));
+                        parts.Box(darkSteel, new Vector3(postX + s * .125f, py, .11f), new Vector3(.07f, .018f, .12f));
+                        parts.Box(darkSteel, new Vector3(postX, py + s * .125f, .11f), new Vector3(.018f, .07f, .12f));
                     }
                     float postHalf = postW * .5f;
-                    parts.Seam(black, StructureParts.FaceNegX, centre - postHalf, py, 1.50f, .016f, StationStructureGeometry.HangerPostBarTop - .34f, .0028f);
-                    parts.Seam(black, StructureParts.FacePosX, centre + postHalf, py, 1.50f, .016f, StationStructureGeometry.HangerPostBarTop - .34f, .0028f);
-                    parts.AccessHatch(darkSteel, steel, black, StructureParts.FacePosY, centre, py + postHalf, .72f, .11f, .26f, .0045f);
-                    parts.Nameplate(darkSteel, steel, black, StructureParts.FacePosY, centre, py + postHalf, 1.02f, .072f, .044f, .0026f);
+                    parts.Seam(black, StructureParts.FaceNegX, postX - postHalf, py, 1.50f, .016f, StationStructureGeometry.HangerPostBarTop - .34f, .0028f);
+                    parts.Seam(black, StructureParts.FacePosX, postX + postHalf, py, 1.50f, .016f, StationStructureGeometry.HangerPostBarTop - .34f, .0028f);
+                    parts.AccessHatch(darkSteel, steel, black, StructureParts.FacePosY, postX, py + postHalf, .72f, .11f, .26f, .0045f);
+                    parts.Nameplate(darkSteel, steel, black, StructureParts.FacePosY, postX, py + postHalf, 1.02f, .072f, .044f, .0026f);
                     for (int s = -1; s <= 1; s += 2) {
                         float sx = s * .102f;
                         int face = s < 0 ? StructureParts.FaceNegX : StructureParts.FacePosX;
-                        parts.Box(darkSteel, new Vector3(centre + sx, .085f, barMidZ - .055f), new Vector3(.016f, .19f, .14f));
-                        parts.Screw(steel, black, face, centre + sx + s * .008f, .14f, barMidZ - .06f, .0052f, .0030f);
-                        parts.Screw(steel, black, face, centre + sx + s * .008f, .02f, barMidZ - .02f, .0052f, .0030f);
+                        parts.Box(darkSteel, new Vector3(postX + sx, .085f, barMidZ - .055f), new Vector3(.016f, .19f, .14f));
+                        parts.Screw(steel, black, face, postX + sx + s * .008f, .14f, barMidZ - .06f, .0052f, .0030f);
+                        parts.Screw(steel, black, face, postX + sx + s * .008f, .02f, barMidZ - .02f, .0052f, .0030f);
                     }
-                    parts.Box(darkSteel, new Vector3(centre, py, barBottom - .085f), new Vector3(postW + .032f, postW + .032f, .036f));
-                    parts.Box(darkSteel, new Vector3(centre, py, barTop - .003f), new Vector3(postW + .040f, postW + .040f, .014f));
+                    parts.Box(darkSteel, new Vector3(postX, py, barBottom - .085f), new Vector3(postW + .032f, postW + .032f, .036f));
+                    parts.Box(darkSteel, new Vector3(postX, py, barTop - .003f), new Vector3(postW + .040f, postW + .040f, .014f));
                     for (int sxi = -1; sxi <= 1; sxi += 2) {
                         for (int syi = -1; syi <= 1; syi += 2) {
-                            parts.Screw(steel, black, StructureParts.FacePosZ, centre + sxi * .072f, py + syi * .072f, barTop + .004f, .0045f, .0020f);
+                            parts.Screw(steel, black, StructureParts.FacePosZ, postX + sxi * .072f, py + syi * .072f, barTop + .004f, .0045f, .0020f);
                         }
                     }
                 }
@@ -1837,9 +1838,9 @@ namespace Metro.App.Views {
         static void AttachHangerPostShadowFoot(GameObject root, ModuleFacts module) {
             if (root == null || module == null || !string.Equals(module.Type, "hanger", StringComparison.Ordinal)) return;
             if (!string.Equals(module.Config.Text("mount"), "post", StringComparison.Ordinal)) return;
-            float centre = (Math.Max(1, module.Width) - 1) * .5f;
+            float postX = (Math.Max(1, module.Width) - 1) / 2;
             var baseBounds = new Bounds(
-                new Vector3(centre, .025f, StationStructureGeometry.HangerPostOffset),
+                new Vector3(postX, .025f, StationStructureGeometry.HangerPostOffset),
                 new Vector3(.36f, .05f, .36f));
             StationContactShadowManager.AttachLocalFootprint(root, baseBounds, fromFoot: true);
         }

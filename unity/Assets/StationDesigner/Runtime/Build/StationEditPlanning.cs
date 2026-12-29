@@ -682,11 +682,14 @@ namespace Metro.Build {
                 // the palette id names its gauge. Its height is the tool's armed section.
                 parsed.Type = "pillar";
                 parsed.Variant = id == "pillar-thick" ? "thick" : "slim";
-            } else if (id == "hanger-roof" || id == "hanger-post") {                // A hanger: the palette id names its mount, and its run is four cells unless the
-                // tool asks for the six/eight-cell span (`createModule`'s hanger branch).
+            } else if (id == "hanger-roof" || id == "hanger-post") {
+                // A hanger: the palette id names its mount; roof hangers span 4/6/8 m and
+                // post hangers span odd 3/5/7 m so the post stands centered on a single block.
                 parsed.Type = "hanger";
                 parsed.Variant = id == "hanger-post" ? "post" : "roof";
-                parsed.Width = width == 6 || width == 8 ? width : 4;
+                parsed.Width = id == "hanger-post"
+                    ? StationHangerRules.PostLength(width)
+                    : (width == 6 || width == 8 ? width : 4);
                 parsed.Centred = true;
             } else if (id == "tv-double") {
                 // A double-sided placement adds two ordinary TV records on the same tile.
@@ -1854,7 +1857,7 @@ namespace Metro.Build {
                 }
             }
             if (draft.Type == "hanger") {
-                foreach (var body in StationHangerRules.Boxes(record)) {
+                foreach (var body in StationHangerRules.ConflictBoxes(record)) {
                     for (int x = (int)Math.Floor(body.X0); x < body.X1; x++)
                         for (int y = (int)Math.Floor(body.Y0); y < body.Y1; y++)
                             for (int z = (int)Math.Floor(body.Z0); z < body.Z1; z++)
@@ -1993,13 +1996,16 @@ namespace Metro.Build {
                 case "checkout":
                 case "bench":
                 case "extinguisher":
-                case "hanger":
                 case "door":
                 case "court":
                 case "building":
                 case "track":
                 case "lift":
                     return StationFootprints.Footprint(record);
+                case "hanger":
+                    return string.Equals(record.Config.Text("mount"), "post", StringComparison.Ordinal)
+                        ? new[] { StationHangerRules.PostCell(record) }
+                        : StationFootprints.Footprint(record);
                 default:
                     return new[] { record.Point };
             }

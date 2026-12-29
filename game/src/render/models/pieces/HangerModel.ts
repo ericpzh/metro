@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { atLeastBalanced, isHighDetail, tierPanelGeometry, tierRodGeometry } from '../tierGeometry.ts'
 import { CEILING_MOUNT_CLEARANCE, PieceBuilder } from '../PieceBuilder.ts'
-import { HANGER_BAR_TOP, HANGER_BAR_DEPTH, HANGER_POST_BAR_TOP, HANGER_POST_WIDTH, HANGER_POST_OFFSET, hangerCells, hangerRoofZ } from '../../../sim/hangers.ts'
+import { HANGER_BAR_TOP, HANGER_BAR_DEPTH, HANGER_POST_BAR_TOP, HANGER_POST_WIDTH, HANGER_POST_OFFSET, hangerCells, hangerPostLocalX, hangerRoofZ } from '../../../sim/hangers.ts'
 import type { HangerModule } from '../../../sim/hangers.ts'
 import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
 
@@ -97,63 +97,64 @@ export class HangerModel extends PieceBuilder {
     }
 
     if (mod.cfg.mount === 'post') {
+      const postX = hangerPostLocalX(mod)
       const post = new THREE.Mesh(tierRodGeometry(HANGER_POST_WIDTH, HANGER_POST_WIDTH, HANGER_POST_BAR_TOP, 'z'), steel)
-      post.position.set(centre, HANGER_POST_OFFSET, HANGER_POST_BAR_TOP / 2)
+      post.position.set(postX, HANGER_POST_OFFSET, HANGER_POST_BAR_TOP / 2)
       post.name = 'hanger-post'
       group.add(post)
       const base = new THREE.Mesh(tierPanelGeometry(0.36, 0.36, 0.05, 'z', undefined, 1), steel)
-      base.position.set(centre, HANGER_POST_OFFSET, 0.025)
+      base.position.set(postX, HANGER_POST_OFFSET, 0.025)
       base.name = 'hanger-base'
       group.add(base)
 
       if (atLeastBalanced()) {
         // Post baseplate stepped collar, 4 anchor bolts + washers, and 4 triangular/stepped gussets.
         const py = HANGER_POST_OFFSET
-        hw.box('darkSteel', centre, py, 0.055, 0.28, 0.28, 0.012)
-        hw.box('darkSteel', centre, py, 0.088, HANGER_POST_WIDTH + 0.036, HANGER_POST_WIDTH + 0.036, 0.054)
+        hw.box('darkSteel', postX, py, 0.055, 0.28, 0.28, 0.012)
+        hw.box('darkSteel', postX, py, 0.088, HANGER_POST_WIDTH + 0.036, HANGER_POST_WIDTH + 0.036, 0.054)
         if (isHighDetail()) {
           for (const sx of [-0.138, 0.138]) {
             for (const sy of [-0.138, 0.138]) {
-              hw.cyl('steel', centre + sx, py + sy, 0.053, 0.014, 0.006, 'z', 8)
-              hw.cyl('steel', centre + sx, py + sy, 0.062, 0.0095, 0.012, 'z', 6)
+              hw.cyl('steel', postX + sx, py + sy, 0.053, 0.014, 0.006, 'z', 8)
+              hw.cyl('steel', postX + sx, py + sy, 0.062, 0.0095, 0.012, 'z', 6)
             }
           }
         }
         // 4 stepped gusset stiffener ribs bridging post onto baseplate.
         for (const s of [-1, 1]) {
-          hw.box('darkSteel', centre + s * 0.125, py, 0.11, 0.07, 0.018, 0.12)
-          hw.box('darkSteel', centre, py + s * 0.125, 0.11, 0.018, 0.07, 0.12)
+          hw.box('darkSteel', postX + s * 0.125, py, 0.11, 0.07, 0.018, 0.12)
+          hw.box('darkSteel', postX, py + s * 0.125, 0.11, 0.018, 0.07, 0.12)
         }
         if (isHighDetail()) {
           // Post vertical shadow reveals + lower rear electrical handhole access hatch + nameplate.
           const postHalf = HANGER_POST_WIDTH / 2
           for (const face of ['-x', '+x'] as const) {
-            const fx = centre + (face === '-x' ? -postHalf : postHalf)
+            const fx = postX + (face === '-x' ? -postHalf : postHalf)
             hw.seam(face, fx, py, 1.50, 0.016, HANGER_POST_BAR_TOP - 0.34, 0.0028)
           }
-          hw.accessHatch('+y', centre, py + postHalf, 0.72, 0.11, 0.26, {
+          hw.accessHatch('+y', postX, py + postHalf, 0.72, 0.11, 0.26, {
             hingeSide: 'left',
             hinges: 2,
             locks: 1,
             proud: 0.0045,
           })
-          hw.nameplate('+y', centre, py + postHalf, 1.02, 0.072, 0.044, 0.0026)
+          hw.nameplate('+y', postX, py + postHalf, 1.02, 0.072, 0.044, 0.0026)
         }
 
         // Upper post-to-beam cantilever gusset brackets, wrap collar, and top cap plate.
         for (const sx of [-0.102, 0.102]) {
-          hw.box('darkSteel', centre + sx, 0.085, barMidZ - 0.055, 0.016, 0.19, 0.14)
+          hw.box('darkSteel', postX + sx, 0.085, barMidZ - 0.055, 0.016, 0.19, 0.14)
           if (isHighDetail()) {
-            hw.screw(sx < 0 ? '-x' : '+x', centre + sx + (sx < 0 ? -0.008 : 0.008), 0.14, barMidZ - 0.06, 0.0052, 0.0030)
-            hw.screw(sx < 0 ? '-x' : '+x', centre + sx + (sx < 0 ? -0.008 : 0.008), 0.02, barMidZ - 0.02, 0.0052, 0.0030)
+            hw.screw(sx < 0 ? '-x' : '+x', postX + sx + (sx < 0 ? -0.008 : 0.008), 0.14, barMidZ - 0.06, 0.0052, 0.0030)
+            hw.screw(sx < 0 ? '-x' : '+x', postX + sx + (sx < 0 ? -0.008 : 0.008), 0.02, barMidZ - 0.02, 0.0052, 0.0030)
           }
         }
-        hw.box('darkSteel', centre, py, barBottom - 0.085, HANGER_POST_WIDTH + 0.032, HANGER_POST_WIDTH + 0.032, 0.036)
-        hw.box('darkSteel', centre, py, barTop - 0.003, HANGER_POST_WIDTH + 0.040, HANGER_POST_WIDTH + 0.040, 0.014)
+        hw.box('darkSteel', postX, py, barBottom - 0.085, HANGER_POST_WIDTH + 0.032, HANGER_POST_WIDTH + 0.032, 0.036)
+        hw.box('darkSteel', postX, py, barTop - 0.003, HANGER_POST_WIDTH + 0.040, HANGER_POST_WIDTH + 0.040, 0.014)
         if (isHighDetail()) {
           for (const sx of [-0.072, 0.072]) {
             for (const sy of [-0.072, 0.072]) {
-              hw.screw('+z', centre + sx, py + sy, barTop + 0.004, 0.0045, 0.0020)
+              hw.screw('+z', postX + sx, py + sy, barTop + 0.004, 0.0045, 0.0020)
             }
           }
         }

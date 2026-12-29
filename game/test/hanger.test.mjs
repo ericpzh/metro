@@ -102,23 +102,43 @@ test('sign, clock and TV hang from the bar with no ceiling, in either build orde
   }
 })
 
-test('post needs floor only under its central footing; beam leaves walking and furniture clear', () => {
+test('post stands on a single centre block (3/5/7m) and only conflicts on that block', () => {
+  assert.deepEqual([4, 6, 8].map((w) => createModule('hanger-post', 0, 0, 0, `p-${w}`, 0, w).w), [3, 5, 7])
+  assert.deepEqual([3, 5, 7].map((w) => createModule('hanger-post', 0, 0, 0, `o-${w}`, 0, w).w), [3, 5, 7])
   for (const rot of [0, 1, 2, 3]) {
-    const h = createModule('hanger-post', 0, 0, 5, 'h', rot, 8)
-    const floor = hangerPostCells(h).map(([x, y]) => ({ x, y, z: 5, fill: 'solid' }))
+    const h = createModule('hanger-post', 0, 0, 5, 'h', rot, 7)
+    assert.equal(h.w, 7)
+    const postCells = hangerPostCells(h)
+    assert.equal(postCells.length, 1, 'post occupies exactly one block')
+    const [px, py] = postCells[0]
+    assert.deepEqual([px, py], [0, 0], 'centred odd post hanger puts its post on the aimed block')
+    const floor = [{ x: px, y: py, z: 5, fill: 'solid' }]
     assert.equal(equipmentReason(floor, [], h), '')
-    assert.equal(equipmentReason(floor.slice(1), [], h), 'floor')
+    assert.equal(equipmentReason([], [], h), 'floor')
+    // Solid wall along the overhanging bar does not conflict; solid block on the post block does.
+    const [endX, endY] = hangerCells(h)[0]
+    const barWall = [1, 2, 3].map((dz) => ({ x: endX, y: endY, z: 5 + dz, fill: 'solid' }))
+    assert.equal(equipmentReason([...floor, ...barWall], [], h), '')
+    assert.equal(equipmentReason([...floor, { x: px, y: py, z: 6, fill: 'solid' }], [], h), 'occupied')
+    // Overhanging bar may cross a track as long as the post block is clear of the track.
+    const trackUnderBar = { id: 'trk', type: 'track', x: endX, y: endY, z: 5, rot: 0, w: 1, d: 1, cfg: {} }
+    assert.equal(equipmentReason(floor, [trackUnderBar], h), '')
+    const trackUnderPost = { id: 'trk-post', type: 'track', x: px, y: py, z: 5, rot: 0, w: 1, d: 1, cfg: {} }
+    assert.equal(equipmentReason(floor, [trackUnderPost], h), 'track')
+
     const ground = { ...h, z: 0 }
-    const [x, y] = hangerCells(ground)[0]
-    const bench = createModule('bench-steel-1', x, y, 0, 'bench')
+    const bench = createModule('bench-steel-1', endX, endY, 0, 'bench')
     assert.equal(placementBlocked([ground], bench), false)
-    const [px, py] = hangerPostCells(ground)[0]
     assert.equal(placementBlocked([ground], createModule('tvm', px, py, 0, 'tvm')), true)
-    assert.equal(blockReason([], [ground], x, y, 1).ok, true)
-    assert.equal(blockReason([], [ground], x, y, 3).ok, false)
+    assert.equal(blockReason([], [ground], endX, endY, 1).ok, true)
+    assert.equal(blockReason([], [ground], endX, endY, 3).ok, true, 'overhanging bar does not block cells')
+    assert.equal(blockReason([], [ground], px, py, 1).ok, false, 'post block is reserved')
+    assert.equal(blockReason([], [ground], px, py, 3).ok, false, 'post block is reserved up to bar')
     const graph = buildGraph({ ...data, modules: [ground] })
-    assert.ok(graph.nodeIndex.has(cellKey(x, y, 0)))
-    for (const [a, b] of hangerPostCells(ground)) assert.equal(graph.nodeIndex.has(cellKey(a, b, 0)), false)
+    for (const [cx, cy] of hangerCells(ground)) {
+      const isPost = cx === px && cy === py
+      assert.equal(graph.nodeIndex.has(cellKey(cx, cy, 0)), !isPost)
+    }
   }
 })
 

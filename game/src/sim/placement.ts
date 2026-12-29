@@ -38,7 +38,7 @@ import { shelfSpec, shelfCells } from './shelves.ts'
 import { vendingCells, vendingSpec } from './vendingMachines.ts'
 import { treeSpec } from './trees.ts'
 import { extinguisherCells, extinguisherSpec } from './extinguishers.ts'
-import { hangerBoxes, hangerCells, hangerPostCells, hangerRoofMissing, hangerSupports, HANGER_BAR_DEPTH, HANGER_BAR_TOP, HANGER_POST_BAR_TOP } from './hangers.ts'
+import { hangerBoxes, hangerCells, hangerConflictBoxes, hangerPostCells, hangerRoofMissing, hangerSupports, HANGER_BAR_DEPTH, HANGER_BAR_TOP, HANGER_POST_BAR_TOP } from './hangers.ts'
 import { fenceArms, fenceConnectionIndex, type FenceNeighbours } from './fences.ts'
 import { isPsdCornerPair, isPsdEndCoverSupport, isPsdEndJoin, psdEndOffset, psdEndSpan, snapPsdEnd, snapPsdEndCover } from './psdEnds.ts'
 import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snapBoardingMark } from './floorDecor.ts'
@@ -1216,11 +1216,12 @@ function baseCells(m: Module): Array<[number, number]> {
     case 'checkout':
     case 'bench':
     case 'extinguisher':
-    case 'hanger':
     case 'door':
     case 'track':
     case 'lift':
       return moduleFootprint(m)
+    case 'hanger':
+      return m.cfg.mount === 'post' ? hangerPostCells(m) : moduleFootprint(m)
     default:
       return [[m.x, m.y]]
   }
@@ -2510,7 +2511,7 @@ export function moduleBlockedCells(modules: readonly Module[], z: number, cells?
   for (const m of modules) {
     if (RUN_OR_RAIL.has(m.type) && !(m.type === 'stair' && m.cfg.block)) continue
     if (m.type === 'hanger' || (m.type === 'roof' && m.cfg.variant === 'canopy')) {
-      for (const box of m.type === 'hanger' ? hangerBoxes(m) : canopyBodyBoxes(m)) {
+      for (const box of m.type === 'hanger' ? hangerConflictBoxes(m) : canopyBodyBoxes(m)) {
         if (box.z1 <= z || box.z0 >= z + 1) continue
         for (let x = Math.floor(box.x0); x < Math.ceil(box.x1); x++) {
           for (let y = Math.floor(box.y0); y < Math.ceil(box.y1); y++) out.add(`${x},${y},${z}`)
@@ -2711,7 +2712,7 @@ function blockBodiesAt(modules: readonly Module[], x: number, y: number, z: numb
     const bodies: BlockBody[] = []
     for (const module of modules) {
       let boxes: ModuleBox[]
-      if (module.type === 'hanger') boxes = hangerBoxes(module)
+      if (module.type === 'hanger') boxes = hangerConflictBoxes(module)
       else if (module.type === 'roof' && module.cfg.variant === 'canopy') boxes = canopyBodyBoxes(module)
       else if (module.type === 'stair' && !module.cfg.block) boxes = rampBodyBoxes(module)
       else {
@@ -3090,7 +3091,7 @@ function isHangingShare(a: Module, b: Module): boolean {
 function collisionBoxes(m: Module, envelope: ModuleBox): ModuleBox[] {
   if (m.type === 'roof' && m.cfg.variant === 'canopy') return canopyBodyBoxes(m)
   if (m.type === 'hanger') {
-    const boxes = hangerBoxes(m)
+    const boxes = hangerConflictBoxes(m)
     const lift = envelope.z0 - Math.min(...boxes.map(b => b.z0))
     return lift ? boxes.map(b => ({ ...b, z0: b.z0 + lift, z1: b.z1 + lift })) : boxes
   }
@@ -3536,7 +3537,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
   if (candidate.type === 'hanger') {
     if (hangerRoofMissing(cells, modules, candidate)) return 'ceiling'
     if (!moduleFloorOk(cells, modules, candidate)) return 'floor'
-    const boxes = hangerBoxes(candidate)
+    const boxes = hangerConflictBoxes(candidate)
     if (cells.some((c) => c.fill === 'solid' && boxes.some((box) => boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 })))) return 'occupied'
     if (placementOnTrack(cells, candidate, modules)) return 'track'
     return placementColliders(modules, candidate, cells).length > 0 ? 'occupied' : ''

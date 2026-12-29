@@ -208,6 +208,23 @@ Verify Wall placement, thin-wall merging, and pillar painting with
 `paint-mode.test.mjs`, and Unity `StationCellPlannerTests` /
 `StationStructureBuilderTests` / `StationStructureGeometryTests`.
 
+For **post hangers (`hanger-post`, 立柱挂架)**, keep Web (`sim/hangers.ts`
+`HANGER_POST_LENGTHS = [3, 5, 7]` / `hangerPostLength` / `hangerPostLocalX` /
+single-cell `hangerPostCells` / `hangerConflictBoxes`, `sim/placement.ts`
+`baseCells`/`blockedLevelCells`/`blockBodiesAt`/`collisionBoxes`/`equipmentReason`,
+`build/model/Equipment.ts`, `build/rail.ts`, `app/store/catalog.ts`, `app/tools/PickTool.ts`,
+and `HangerModel.ts`) and Unity (`StationHangerPlanning.cs` `PostLength`/`PostLocalX`/
+`PostCell`/`ConflictBoxes`, `StationFootprints.cs` `ModuleFloorOk`/`CollisionBoxes`,
+`StationEditPlanning.cs`, `StationCellEditPlanning.cs` `EnsureEquipmentOwnersAt`, and
+`StationStructureModuleViews.cs` `BuildHangerParts`/`AttachHangerPostShadowFoot`) in
+lockstep: `hanger-post` uses odd `3 / 5 / 7 m` spans (mapping short/medium/long `4/6/8`
+or `3/5/7`) so the column stands centered on a single block (`Math.floor((w - 1) / 2)`),
+while roof hangers (`hanger-roof`) keep `4 / 6 / 8 m`; floor support, track checks,
+walking-graph blocking, and solid-block/module/rail conflicts for `hanger-post` measure
+only that single post block (post shaft + baseplate), never the overhanging crossbar.
+Verify with `game/test/hanger.test.mjs` and Unity `StationHangerTests` /
+`StationTrainAndPlatformVisualsTests.PillarAndEquipmentShadowsUseExactBuildTimeTopDownProjection`.
+
 For roads across Web and Unity, use the simulation, renderer, and Unity skills together.
 Keep `sim/roadPlacement.ts` (`roadSurfaceReason`) and `StationRoadLayout.SurfaceReason`
 aligned so roads can be placed at any height (underground, grade `0 m`, or elevated)
