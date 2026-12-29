@@ -3,6 +3,7 @@ import { buildNanjingTrainMarks } from './NanjingTrainMark.ts'
 
 import * as THREE from 'three'
 import { trainDoorMotion } from '../../trainDoorMotion.ts'
+import { bindSections, trainSection } from '../../trainSection.ts'
 import { bindTrainCityPaint } from '../../trainCityLivery.ts'
 import { PieceBuilder, slab, registerDoorLeaf, canvasTexture } from '../PieceBuilder.ts'
 import { refreshChongqingTrainMark } from '../../chongqingTrainMark.ts'
@@ -384,6 +385,9 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
   if (pose.cityStyle) {
     g.userData.repaintCityPaint = bindTrainCityPaint(g, pose.stock, mats)
     g.userData.repaintCityPaint(pose.cityStyle, pose.colour)
+  } else if (pose.stock === 'L') {
+    g.updateMatrixWorld(true)
+    bindSections(g, new THREE.Matrix4(), false)(trainSection('guangzhou','L'))
   }
   // The train keeps its own pose; the caller moves the group.
   g.scale.setScalar(pose.modelScale ?? 1)

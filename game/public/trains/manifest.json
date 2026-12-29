@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-28T17:10:57.319Z",
+  "updatedAt": "2026-12-29T06:05:56.891Z",
   "blenderVersion": "5.3.1",
   "draco": true,
   "zUp": true,
@@ -15,21 +15,21 @@
       "roofWellX": -8.875,
       "tiers": {
         "high": {
-          "bytes": 2257684,
-          "meshes": 74,
-          "triangles": 629557,
+          "bytes": 2194168,
+          "meshes": 70,
+          "triangles": 546811,
           "doors": 20
         },
         "balanced": {
-          "bytes": 1617876,
-          "meshes": 68,
-          "triangles": 311175,
+          "bytes": 1539436,
+          "meshes": 66,
+          "triangles": 137659,
           "doors": 20
         },
         "low": {
-          "bytes": 1210956,
-          "meshes": 66,
-          "triangles": 148010,
+          "bytes": 1330264,
+          "meshes": 60,
+          "triangles": 99337,
           "doors": 20
         }
       }
@@ -44,21 +44,21 @@
       "roofWellX": 8.875,
       "tiers": {
         "high": {
-          "bytes": 2237504,
-          "meshes": 72,
-          "triangles": 629557,
+          "bytes": 2174340,
+          "meshes": 68,
+          "triangles": 547155,
           "doors": 20
         },
         "balanced": {
-          "bytes": 1597588,
-          "meshes": 66,
-          "triangles": 311193,
+          "bytes": 1518956,
+          "meshes": 64,
+          "triangles": 137667,
           "doors": 20
         },
         "low": {
-          "bytes": 1191384,
-          "meshes": 64,
-          "triangles": 148021,
+          "bytes": 1309708,
+          "meshes": 58,
+          "triangles": 99335,
           "doors": 20
         }
       }
@@ -73,21 +73,21 @@
       "roofWellX": -8.875,
       "tiers": {
         "high": {
-          "bytes": 1684936,
+          "bytes": 1628048,
           "meshes": 45,
-          "triangles": 555762,
+          "triangles": 482751,
           "doors": 20
         },
         "balanced": {
-          "bytes": 1241944,
-          "meshes": 44,
-          "triangles": 264212,
+          "bytes": 1026368,
+          "meshes": 42,
+          "triangles": 98951,
           "doors": 20
         },
         "low": {
-          "bytes": 859476,
-          "meshes": 42,
-          "triangles": 105055,
+          "bytes": 823168,
+          "meshes": 35,
+          "triangles": 63292,
           "doors": 20
         }
       }
@@ -166,15 +166,15 @@
           "doors": 0
         },
         "balanced": {
-          "bytes": 27912,
+          "bytes": 24584,
           "meshes": 6,
-          "triangles": 7788,
+          "triangles": 7488,
           "doors": 0
         },
         "low": {
-          "bytes": 24220,
+          "bytes": 23840,
           "meshes": 6,
-          "triangles": 7428,
+          "triangles": 7416,
           "doors": 0
         }
       }
@@ -189,21 +189,21 @@
       "roofWellX": -7.625,
       "tiers": {
         "high": {
-          "bytes": 2035484,
-          "meshes": 70,
-          "triangles": 555389,
+          "bytes": 1977512,
+          "meshes": 65,
+          "triangles": 480550,
           "doors": 16
         },
         "balanced": {
-          "bytes": 1451392,
-          "meshes": 64,
-          "triangles": 274325,
+          "bytes": 1373048,
+          "meshes": 61,
+          "triangles": 114148,
           "doors": 16
         },
         "low": {
-          "bytes": 1094040,
-          "meshes": 62,
-          "triangles": 130750,
+          "bytes": 1183924,
+          "meshes": 55,
+          "triangles": 80517,
           "doors": 16
         }
       }
@@ -218,21 +218,21 @@
       "roofWellX": 7.625,
       "tiers": {
         "high": {
-          "bytes": 2015468,
-          "meshes": 68,
-          "triangles": 555389,
+          "bytes": 1956688,
+          "meshes": 63,
+          "triangles": 480497,
           "doors": 16
         },
         "balanced": {
-          "bytes": 1431076,
-          "meshes": 62,
-          "triangles": 274325,
+          "bytes": 1352392,
+          "meshes": 59,
+          "triangles": 114158,
           "doors": 16
         },
         "low": {
-          "bytes": 1073900,
-          "meshes": 60,
-          "triangles": 130749,
+          "bytes": 1163260,
+          "meshes": 53,
+          "triangles": 80523,
           "doors": 16
         }
       }
@@ -247,21 +247,21 @@
       "roofWellX": -7.625,
       "tiers": {
         "high": {
-          "bytes": 1503168,
+          "bytes": 1447212,
           "meshes": 41,
-          "triangles": 481682,
+          "triangles": 416548,
           "doors": 16
         },
         "balanced": {
-          "bytes": 1108848,
-          "meshes": 40,
-          "triangles": 228620,
+          "bytes": 908292,
+          "meshes": 38,
+          "triangles": 83639,
           "doors": 16
         },
         "low": {
-          "bytes": 773396,
-          "meshes": 38,
-          "triangles": 90240,
+          "bytes": 725444,
+          "meshes": 31,
+          "triangles": 52559,
           "doors": 16
         }
       }
@@ -340,15 +340,15 @@
           "doors": 0
         },
         "balanced": {
-          "bytes": 27888,
+          "bytes": 24564,
           "meshes": 6,
-          "triangles": 7788,
+          "triangles": 7488,
           "doors": 0
         },
         "low": {
-          "bytes": 24200,
+          "bytes": 23820,
           "meshes": 6,
-          "triangles": 7428,
+          "triangles": 7416,
           "doors": 0
         }
       }
@@ -363,21 +363,21 @@
       "roofWellX": -7.375,
       "tiers": {
         "high": {
-          "bytes": 2077792,
-          "meshes": 71,
-          "triangles": 552701,
+          "bytes": 1998680,
+          "meshes": 66,
+          "triangles": 469399,
           "doors": 16
         },
         "balanced": {
-          "bytes": 1507148,
-          "meshes": 65,
-          "triangles": 280581,
+          "bytes": 1417092,
+          "meshes": 62,
+          "triangles": 117268,
           "doors": 16
         },
         "low": {
-          "bytes": 1128520,
-          "meshes": 63,
-          "triangles": 136241,
+          "bytes": 1224836,
+          "meshes": 56,
+          "triangles": 83386,
           "doors": 16
         }
       }
@@ -392,21 +392,21 @@
       "roofWellX": 7.375,
       "tiers": {
         "high": {
-          "bytes": 2032056,
-          "meshes": 68,
-          "triangles": 540528,
+          "bytes": 1952296,
+          "meshes": 63,
+          "triangles": 457120,
           "doors": 16
         },
         "balanced": {
-          "bytes": 1459776,
-          "meshes": 62,
-          "triangles": 267966,
+          "bytes": 1361232,
+          "meshes": 59,
+          "triangles": 108054,
           "doors": 16
         },
         "low": {
-          "bytes": 1080296,
-          "meshes": 60,
-          "triangles": 123402,
+          "bytes": 1169052,
+          "meshes": 53,
+          "triangles": 75050,
           "doors": 16
         }
       }
@@ -421,21 +421,21 @@
       "roofWellX": -7.375,
       "tiers": {
         "high": {
-          "bytes": 1507416,
+          "bytes": 1451124,
           "meshes": 41,
-          "triangles": 475130,
+          "triangles": 410854,
           "doors": 16
         },
         "balanced": {
-          "bytes": 1128780,
-          "meshes": 40,
-          "triangles": 230168,
+          "bytes": 928616,
+          "meshes": 38,
+          "triangles": 85386,
           "doors": 16
         },
         "low": {
-          "bytes": 791564,
-          "meshes": 38,
-          "triangles": 91679,
+          "bytes": 744096,
+          "meshes": 31,
+          "triangles": 54137,
           "doors": 16
         }
       }
@@ -514,15 +514,15 @@
           "doors": 0
         },
         "balanced": {
-          "bytes": 27948,
+          "bytes": 24624,
           "meshes": 6,
-          "triangles": 7788,
+          "triangles": 7488,
           "doors": 0
         },
         "low": {
-          "bytes": 24260,
+          "bytes": 23880,
           "meshes": 6,
-          "triangles": 7428,
+          "triangles": 7416,
           "doors": 0
         }
       }
@@ -537,21 +537,21 @@
       "roofWellX": -7.925,
       "tiers": {
         "high": {
-          "bytes": 1925940,
-          "meshes": 63,
-          "triangles": 474849,
+          "bytes": 1880012,
+          "meshes": 58,
+          "triangles": 420303,
           "doors": 14
         },
         "balanced": {
-          "bytes": 1412076,
-          "meshes": 57,
-          "triangles": 269574,
+          "bytes": 1362852,
+          "meshes": 55,
+          "triangles": 139823,
           "doors": 14
         },
         "low": {
-          "bytes": 1098868,
-          "meshes": 56,
-          "triangles": 155875,
+          "bytes": 1198228,
+          "meshes": 50,
+          "triangles": 113351,
           "doors": 14
         }
       }
@@ -566,21 +566,21 @@
       "roofWellX": 7.925,
       "tiers": {
         "high": {
-          "bytes": 1977832,
-          "meshes": 62,
-          "triangles": 491369,
+          "bytes": 1930524,
+          "meshes": 57,
+          "triangles": 436964,
           "doors": 14
         },
         "balanced": {
-          "bytes": 1433272,
-          "meshes": 56,
-          "triangles": 277884,
+          "bytes": 1367700,
+          "meshes": 54,
+          "triangles": 143794,
           "doors": 14
         },
         "low": {
-          "bytes": 1103920,
-          "meshes": 55,
-          "triangles": 160239,
+          "bytes": 1202780,
+          "meshes": 49,
+          "triangles": 116637,
           "doors": 14
         }
       }
@@ -595,21 +595,21 @@
       "roofWellX": -7.925,
       "tiers": {
         "high": {
-          "bytes": 1621960,
+          "bytes": 1555276,
           "meshes": 43,
-          "triangles": 476760,
+          "triangles": 422851,
           "doors": 16
         },
         "balanced": {
-          "bytes": 1173940,
-          "meshes": 43,
-          "triangles": 249395,
+          "bytes": 934884,
+          "meshes": 42,
+          "triangles": 105481,
           "doors": 16
         },
         "low": {
-          "bytes": 803500,
-          "meshes": 42,
-          "triangles": 113039,
+          "bytes": 772204,
+          "meshes": 35,
+          "triangles": 76504,
           "doors": 16
         }
       }
@@ -688,15 +688,15 @@
           "doors": 0
         },
         "balanced": {
-          "bytes": 36080,
+          "bytes": 32756,
           "meshes": 6,
-          "triangles": 12396,
+          "triangles": 12096,
           "doors": 0
         },
         "low": {
-          "bytes": 32392,
+          "bytes": 32012,
           "meshes": 6,
-          "triangles": 12036,
+          "triangles": 12024,
           "doors": 0
         }
       }
@@ -711,21 +711,21 @@
       "roofWellX": -6.275,
       "tiers": {
         "high": {
-          "bytes": 1827612,
-          "meshes": 64,
-          "triangles": 466253,
+          "bytes": 1774004,
+          "meshes": 59,
+          "triangles": 402211,
           "doors": 12
         },
         "balanced": {
-          "bytes": 1315876,
-          "meshes": 58,
-          "triangles": 234778,
+          "bytes": 1249712,
+          "meshes": 55,
+          "triangles": 95013,
           "doors": 12
         },
         "low": {
-          "bytes": 1005096,
-          "meshes": 56,
-          "triangles": 112750,
+          "bytes": 1085808,
+          "meshes": 49,
+          "triangles": 66795,
           "doors": 12
         }
       }
@@ -740,21 +740,21 @@
       "roofWellX": 6.275,
       "tiers": {
         "high": {
-          "bytes": 1807796,
-          "meshes": 62,
-          "triangles": 466253,
+          "bytes": 1754292,
+          "meshes": 57,
+          "triangles": 402227,
           "doors": 12
         },
         "balanced": {
-          "bytes": 1296336,
-          "meshes": 56,
-          "triangles": 234778,
+          "bytes": 1229452,
+          "meshes": 53,
+          "triangles": 95017,
           "doors": 12
         },
         "low": {
-          "bytes": 985384,
-          "meshes": 54,
-          "triangles": 112751,
+          "bytes": 1066656,
+          "meshes": 47,
+          "triangles": 66794,
           "doors": 12
         }
       }
@@ -769,21 +769,21 @@
       "roofWellX": -6.275,
       "tiers": {
         "high": {
-          "bytes": 1315556,
+          "bytes": 1263092,
           "meshes": 37,
-          "triangles": 397338,
+          "triangles": 342962,
           "doors": 12
         },
         "balanced": {
-          "bytes": 987684,
-          "meshes": 36,
-          "triangles": 192591,
+          "bytes": 805304,
+          "meshes": 34,
+          "triangles": 69100,
           "doors": 12
         },
         "low": {
-          "bytes": 697720,
-          "meshes": 34,
-          "triangles": 75120,
+          "bytes": 646456,
+          "meshes": 27,
+          "triangles": 43295,
           "doors": 12
         }
       }
@@ -862,15 +862,15 @@
           "doors": 0
         },
         "balanced": {
-          "bytes": 27888,
+          "bytes": 24564,
           "meshes": 6,
-          "triangles": 7788,
+          "triangles": 7488,
           "doors": 0
         },
         "low": {
-          "bytes": 24200,
+          "bytes": 23820,
           "meshes": 6,
-          "triangles": 7428,
+          "triangles": 7416,
           "doors": 0
         }
       }
@@ -891,23 +891,23 @@
           "doors": 0
         },
         "balanced": {
-          "bytes": 57032,
+          "bytes": 69984,
           "meshes": 4,
-          "triangles": 7888,
+          "triangles": 6820,
           "doors": 0
         },
         "low": {
-          "bytes": 34580,
+          "bytes": 44492,
           "meshes": 4,
-          "triangles": 3217,
+          "triangles": 2823,
           "doors": 0
         }
       }
     }
   },
   "totalsBytes": {
-    "high": 28058304,
-    "balanced": 20389804,
-    "low": 15083316
+    "high": 27167368,
+    "balanced": 18597856,
+    "low": 15839192
   }
 }

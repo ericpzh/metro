@@ -22,6 +22,7 @@ import {
   TRAIN_TV_SCREEN_W,
 } from '../../../game/src/render/trainScreenArt.ts';
 import { cityLineMapSlug } from '../../../game/src/render/lineMapCity.ts';
+import { pantographElbowDirection } from '../../../game/src/render/models/pieces/TrainPantograph.ts';
 import { createTrackAndPlatformGuides } from './track.js';
 import { buildStudioPsd } from './psd.js';
 import { evaluateDoorWarningLights } from './sound-events.js';
@@ -109,7 +110,7 @@ export class TrainViewport {
     this.controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE;
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.maxDistance = 180;
+    this.controls.maxDistance = 320;
     this.controls.minDistance = 0.25;
     this.controls.target.set(2, 1.65, 0);
     this.controls.update();
@@ -243,8 +244,10 @@ export class TrainViewport {
     this.scene.background = new THREE.Color(bgHex);
     if (this.scene.fog) {
       this.scene.fog.color.setHex(bgHex);
-      this.scene.fog.near = preset.fogNear;
-      this.scene.fog.far = preset.fogFar;
+      const span = Math.max(0, this.currentBounds.max.x - this.currentBounds.min.x);
+      const fogScale = span > 90 ? span / 84 : 1;
+      this.scene.fog.near = preset.fogNear * fogScale;
+      this.scene.fog.far = preset.fogFar * fogScale;
     }
 
     this.renderer.toneMappingExposure = preset.exposure;
@@ -284,10 +287,13 @@ export class TrainViewport {
       strip.visible = !this._cutaway && preset.interior.stripIntensity > 0.01;
     }
     for (const rec of this._interiorFillSpots) {
+      const isSaloon = rec.role === 'saloon';
       rec.light.color.setHex(preset.interior.color);
       rec.light.decay = preset.interior.decay;
-      rec.light.distance = 7.5;
-      rec.light.intensity = this._cutaway ? 0 : preset.interior.cabSpotIntensity;
+      rec.light.distance = isSaloon ? preset.interior.distance : 7.5;
+      rec.light.angle = isSaloon ? preset.interior.angle : Math.PI * 0.42;
+      rec.light.penumbra = isSaloon ? preset.interior.penumbra : 0.62;
+      rec.light.intensity = this._cutaway ? 0 : (isSaloon ? preset.interior.spotIntensity : preset.interior.cabSpotIntensity);
       rec.light.visible = !this._cutaway && rec.light.intensity > 0.01;
     }
     for (const spot of this._headSpotLights) {
@@ -594,9 +600,10 @@ export class TrainViewport {
     this._applyLighting();
   }
 
-  setGuidesVisible(visible, stockWidth = 3.0) {
+  setGuidesVisible(visible, stockWidth = 3.0, cars = 3) {
     this.guides.visible = visible;
     this.psdWrap.visible = visible;
+    this.guides.userData.setPlatformCars?.(cars);
     const pg = this.guides.userData.platformGroup;
     if (pg) {
       // Position platform edge just outside half-width on glTF -Z (+Y Blender bank)
@@ -698,15 +705,35 @@ export class TrainViewport {
     });
   }
 
+  async _fetchGlbBuffer(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status} (${url})`);
+    return res.arrayBuffer();
+  }
+
   /**
-   * Load either a single part GLB or assemble a full 3-car consist from modular parts.
+   * Load either a single part GLB or assemble a multi-car consist (3-car or 6-car) from modular parts.
+   * Deduplicates identical GLB URLs so repeated middle cars, gangways, roofs, and pantographs
+   * are fetched over the network only once.
    * items = [{ url, x, rotY }]
    */
   async loadAssembly(items, { stockSpec, liveryHex, city = 'guangzhou', lineId = '1', wireframe, cutaway, doorPhase, doorBank } = {}) {
     this.clearModel();
     this.currentStock = stockSpec || null;
 
-    const loaded = await Promise.all(items.map(async item => ({ item, gltf: await this.loadGlb(item.url) })));
+    const uniqueUrls = [...new Set(items.map(it => it.url))];
+    let loaded;
+    if (uniqueUrls.length < items.length && typeof this.loader.parseAsync === 'function' && typeof fetch === 'function') {
+      const bufferMap = new Map(await Promise.all(
+        uniqueUrls.map(async u => [u, await this._fetchGlbBuffer(u)]),
+      ));
+      loaded = await Promise.all(items.map(async item => ({
+        item,
+        gltf: await this.loader.parseAsync(bufferMap.get(item.url).slice(0), ''),
+      })));
+    } else {
+      loaded = await Promise.all(items.map(async item => ({ item, gltf: await this.loadGlb(item.url) })));
+    }
 
     let triangles = 0;
     let meshes = 0;
@@ -792,9 +819,11 @@ export class TrainViewport {
 
     this.modelRoot.updateMatrixWorld(true);
     applyUnderSeatOcclusion(this.modelRoot, this._underSeatAoStrength);
-    if (stockSpec?.cls) this.repaintCityPaint = bindTrainCityPaint(this.modelRoot, stockSpec.cls);
     this.currentBounds = new THREE.Box3().setFromObject(this.modelRoot);
     this.driverCab = bindDriverCab(this.modelRoot, stockSpec?.width ?? 3);
+    // Include the generated hinge tracks in the closed car section before
+    // applying the city profile. Leave the moving human rig independent.
+    if (stockSpec?.cls) this.repaintCityPaint = bindTrainCityPaint(this.modelRoot, stockSpec.cls);
     if (this.driverCab) {
       for (const panel of this.driverCab.panels || []) {
         panel.hardware?.frame?.traverse?.(o => {
@@ -1233,12 +1262,18 @@ export class TrainViewport {
           target: new THREE.Vector3(dx, 1.62, -1.2),
         };
       }
-      case 'interior':
-        // Inside passenger saloon looking cleanly down the aisle, clear of center stanchions
+      case 'interior': {
+        // Inside passenger saloon looking cleanly down the aisle, clear of center stanchions.
+        // For even-car consists (e.g. 6-car), c.x sits inside the middle gangway bellows, so
+        // offset by +0.5 car length to center inside the forward-middle saloon car.
+        const carLen = this.currentStock?.length || 0;
+        const approxCars = carLen > 0 ? Math.max(1, Math.round(s.x / carLen)) : 1;
+        const ix = c.x + (approxCars >= 2 && approxCars % 2 === 0 ? carLen * 0.5 : 0);
         return {
-          eye: new THREE.Vector3(c.x - 3.35, 1.88, -0.34),
-          target: new THREE.Vector3(c.x + 4.8, 1.40, 0.16),
+          eye: new THREE.Vector3(ix - 3.35, 1.88, -0.34),
+          target: new THREE.Vector3(ix + 4.8, 1.40, 0.16),
         };
+      }
       case 'bogie': {
         const bx = kind === 'cab' ? noseX - noseSign * 4.5 : -4.2;
         return {
@@ -1247,17 +1282,41 @@ export class TrainViewport {
         };
       }
       case 'pantograph': {
-        const px = kind === 'cab' ? noseX - noseSign * (s.x * 0.65) : c.x;
+        let pantoCenter = null;
+        this.modelRoot.traverse(node => {
+          if (!node.isMesh) return;
+          const nm = (node.name || '').toLowerCase();
+          if (!nm.includes('pantograph') && !nm.includes('panto')) return;
+          const ctr = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
+          if (!pantoCenter || noseSign * (ctr.x - pantoCenter.x) > 0) pantoCenter = ctr;
+        });
+        const px = pantoCenter ? pantoCenter.x : (kind === 'cab' ? noseX - noseSign * (s.x * 0.65) : c.x);
         return {
           eye: new THREE.Vector3(px + 3.2, 4.4, -3.4),
           target: new THREE.Vector3(px, 3.15, 0),
         };
       }
-      case 'gangway':
+      case 'gangway': {
+        let gangwayCenter = null;
+        this.modelRoot.traverse(node => {
+          if (!node.isMesh) return;
+          if (!/intercar-gangway/i.test(node.name || '')) return;
+          const ctr = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
+          if (!gangwayCenter || Math.abs(ctr.x - c.x) < Math.abs(gangwayCenter.x - c.x)) {
+            gangwayCenter = ctr;
+          }
+        });
+        if (gangwayCenter) {
+          return {
+            eye: new THREE.Vector3(gangwayCenter.x + 2.0, 2.0, -3.8),
+            target: new THREE.Vector3(gangwayCenter.x, 1.6, 0),
+          };
+        }
         return {
           eye: new THREE.Vector3(b.min.x + 2.0, 2.0, -3.8),
           target: new THREE.Vector3(b.min.x + 0.1, 1.6, 0),
         };
+      }
       case 'coupler':
         return {
           eye: new THREE.Vector3(noseX + noseSign * 2.4, 0.65, -2.1),
@@ -1348,33 +1407,41 @@ export class TrainViewport {
   }
 }
 
-export function buildThreeCarAssemblyItems(stock, power, baseUrlForFile, stockSpec) {
+export function buildConsistAssemblyItems(stock, cars, power, baseUrlForFile, stockSpec) {
   const s = stock.toLowerCase();
   const L = stockSpec.length;
   const halfLen = (L - CAR_GAP) / 2;
   const mountOffset = halfLen - 2.0;
-  // 3-car consist: car 0 (trail at -L), car 1 (mid at 0), car 2 (lead at +L)
-  // Roof well gap in cab-lead is at -mountOffset, cab-trail at +mountOffset, mid at -mountOffset.
-  const roofFile = power === 'catenary' ? `train-${s}-roof-well.glb` : `train-${s}-roof-plain.glb`;
+  const count = Math.max(2, Number(cars) || 3);
+  const carX = c => (c - (count - 1) / 2) * L;
+  const wellFile = `train-${s}-roof-well.glb`;
   const plainFile = `train-${s}-roof-plain.glb`;
-  const items = [
-    { url: baseUrlForFile(`train-${s}-cab-trail.glb`), x: -L, rotY: 0 },
-    { url: baseUrlForFile(`train-${s}-mid.glb`), x: 0, rotY: 0 },
-    { url: baseUrlForFile(`train-${s}-cab-lead.glb`), x: L, rotY: 0 },
-    { url: baseUrlForFile(`train-${s}-gangway.glb`), x: -L / 2, rotY: 0 },
-    { url: baseUrlForFile(`train-${s}-gangway.glb`), x: L / 2, rotY: 0 },
-    // Car 0 (trail): well at -L + mountOffset
-    { url: baseUrlForFile(roofFile), x: -L + mountOffset, rotY: 0 },
-    // Car 1 (mid): plain roof in 3-car consist (pantographs sit on cab cars)
-    { url: baseUrlForFile(plainFile), x: -mountOffset, rotY: 0 },
-    // Car 2 (lead): well at +L - mountOffset
-    { url: baseUrlForFile(roofFile), x: L - mountOffset, rotY: 0 },
-  ];
-  if (power === 'catenary') {
-    items.push(
-      { url: baseUrlForFile('pantograph.glb'), x: -L + mountOffset, rotY: 0 },
-      { url: baseUrlForFile('pantograph.glb'), x: L - mountOffset, rotY: Math.PI },
-    );
+  const items = [];
+
+  for (let c = 0; c < count; c++) {
+    const x = carX(c);
+    const carFile = c === 0
+      ? `train-${s}-cab-trail.glb`
+      : c === count - 1
+        ? `train-${s}-cab-lead.glb`
+        : `train-${s}-mid.glb`;
+    items.push({ url: baseUrlForFile(carFile), x, rotY: 0 });
+
+    const wellLocalX = c === 0 ? mountOffset : -mountOffset;
+    const elbowDir = power === 'catenary' ? pantographElbowDirection(stock, count, c) : 0;
+    if (elbowDir !== 0) {
+      items.push({ url: baseUrlForFile(wellFile), x: x + wellLocalX, rotY: 0 });
+      items.push({ url: baseUrlForFile('pantograph.glb'), x: x + wellLocalX, rotY: elbowDir < 0 ? Math.PI : 0 });
+    } else {
+      items.push({ url: baseUrlForFile(plainFile), x: x + wellLocalX, rotY: 0 });
+    }
+  }
+  for (let c = 0; c < count - 1; c++) {
+    items.push({ url: baseUrlForFile(`train-${s}-gangway.glb`), x: (carX(c) + carX(c + 1)) / 2, rotY: 0 });
   }
   return items;
+}
+
+export function buildThreeCarAssemblyItems(stock, power, baseUrlForFile, stockSpec) {
+  return buildConsistAssemblyItems(stock, 3, power, baseUrlForFile, stockSpec);
 }

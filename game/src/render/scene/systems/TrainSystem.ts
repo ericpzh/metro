@@ -7,6 +7,7 @@
 // live train per tick, so each consist is drawn between its last two poses.
 
 import * as THREE from 'three'
+import { trainSection } from '../../trainSection.ts'
 import { batchStaticParts } from '../../batchStaticModule.ts'
 import { batchTrainDoors, batchTrainStatic, batchTrainTransparent } from '../../trainBatches.ts'
 import { buildTrain, deriveCabAccentColour, disposeObject, setDoors, setDoorsSides } from '../../models.ts'
@@ -370,7 +371,16 @@ export class TrainSystem extends SceneSystem {
   repaintPresentation(data:StationData):void {
     this.presentationData=data
     this.setDriverCity(data.cityStyle ?? data.city)
-    for(const entry of this.trainSlots.values())this.repaintBadge(entry.group,data)
+    const city = data.cityStyle ?? data.city ?? DEFAULT_CITY_STYLE
+    for(const entry of this.trainSlots.values()){
+      const pose = entry.group.userData.trainPose as TrainPose | undefined
+      // Door instances and merged fallback geometry bake the car section.
+      // Rebuild only when a city change crosses a section boundary.
+      if (pose && trainSection(pose.cityStyle ?? DEFAULT_CITY_STYLE,pose.stock) !== trainSection(city,pose.stock)) {
+        const next=this.buildConsistGroup(entry.group.userData.shapeKey,{...pose,cityStyle:city})
+        this.replaceConsist(entry,next,data)
+      } else this.repaintBadge(entry.group,data)
+    }
   }
 
   private repaintBadge(group:THREE.Group,data:StationData):void {
@@ -524,7 +534,7 @@ export class TrainSystem extends SceneSystem {
         yaw: entry.group.rotation.z,
         colour: livery ? `#${livery.color.getHexString()}` : savedPose.colour,
         lineId: entry.group.userData.lineId as string | undefined ?? savedPose.lineId,
-        cityStyle: data?.cityStyle ?? savedPose.cityStyle,
+        cityStyle: data?.cityStyle ?? data?.city ?? savedPose.cityStyle,
         detail: this.ctx.graphicsQuality ?? 'high',
       }
       const next = tryBuildBlenderTrain(this.ctx.modelMats, freshPose, id => this.ctx.mats.finish(id))
@@ -542,36 +552,39 @@ export class TrainSystem extends SceneSystem {
       } else {
         batchStaticParts(next, new Set([...next.userData.doors, ...(next.userData.crewPanels ?? [])]), false)
       }
-      const oldGroup = entry.group
-      next.userData.levelZs = oldGroup.userData.levelZs
-      next.userData.parked = oldGroup.userData.parked
-      next.userData.doorOpen = oldGroup.userData.doorOpen
-      next.userData.doorSides = oldGroup.userData.doorSides
-      next.userData.lineId = oldGroup.userData.lineId
-      const doorT = (oldGroup.userData.doorT as number[] | undefined) ?? [0, 0]
-      next.userData.doorT = [...doorT]
-      if (doorT[0] !== 0 || doorT[1] !== 0) {
-        setDoorsSides(next, doorT[0], doorT[1])
-        next.userData.lastDoorLeft = doorT[0]
-        next.userData.lastDoorRight = doorT[1]
-      }
-      next.position.copy(oldGroup.position)
-      next.rotation.z = oldGroup.rotation.z
-      if (data) this.repaintBadge(next, data)
-
-      this.dropConsist(oldGroup)
-      entry.driver = undefined
-      entry.driverSeat = undefined
-      entry.group = next
-      this.trainGroup.add(next)
-      if (!next.userData.parked) this.staffLeadingCab(entry)
-      this.level?.applyGroupLevel(next, 'train')
+      this.replaceConsist(entry,next,data)
       upgraded = true
     }
     if (upgraded) this.onTrainsUpgraded?.()
     if (morePending && !this.ctx.disposed && typeof requestAnimationFrame === 'function') {
       this.pendingUpgradeRaf = requestAnimationFrame(() => this.upgradePendingConsists())
     }
+  }
+
+  private replaceConsist(entry:TrainEntry, next:THREE.Group, data?:StationData|null):void {
+    const oldGroup = entry.group
+    next.userData.levelZs = oldGroup.userData.levelZs
+    next.userData.parked = oldGroup.userData.parked
+    next.userData.doorOpen = oldGroup.userData.doorOpen
+    next.userData.doorSides = oldGroup.userData.doorSides
+    next.userData.lineId = oldGroup.userData.lineId
+    const doorT = (oldGroup.userData.doorT as number[] | undefined) ?? [0, 0]
+    next.userData.doorT = [...doorT]
+    if (doorT[0] !== 0 || doorT[1] !== 0) {
+      setDoorsSides(next, doorT[0], doorT[1])
+      next.userData.lastDoorLeft = doorT[0]
+      next.userData.lastDoorRight = doorT[1]
+    }
+    next.position.copy(oldGroup.position)
+    next.rotation.z = oldGroup.rotation.z
+    if (data) this.repaintBadge(next, data)
+    this.dropConsist(oldGroup)
+    entry.driver = undefined
+    entry.driverSeat = undefined
+    entry.group = next
+    this.trainGroup.add(next)
+    if (!next.userData.parked) this.staffLeadingCab(entry)
+    this.level?.applyGroupLevel(next, 'train')
   }
 
   /** Unload all active and parked consists + driver material before switching LOD tiers. */

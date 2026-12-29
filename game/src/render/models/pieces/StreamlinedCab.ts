@@ -194,8 +194,8 @@ export function buildStreamlinedCab(root: THREE.Group, mats: ModelMaterials, sto
   }
   shield('d-windscreen-seal', mats.rubber, 0.032, 0.014, 6, 10)
   shield('d-cab-windscreen', mats.glass, 0, 0.023)
-  buildTrainWiper(cab, mats, (y, z, lift) => frontPoint(y, z, 0.051 + lift),
-    0.08, 1.948, 0.37, 2.375, 0.43, 2.712)
+  buildTrainWiper(cab, mats, (y, z, lift) => frontPoint(y, z, 0.025 + lift),
+    0.08, 1.948, 0.37, 2.430, 0.43, 2.775, 2.195)
   const quarterWindows = buildDTrainCabFace(cab, mats, planPoint, frontPoint, head, mats.glass)
   trainMarkAtlasUV(surface('d-metro-mark', mats.trainMark, (u, v) =>
     frontPoint((v - .5) * .20, 1.756 + u * .142, .020), 8, 12, false, 4, 6))

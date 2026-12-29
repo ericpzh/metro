@@ -110,7 +110,10 @@ test('the entire cabin ceiling is raised continuously with clear door headers at
         const roof=root.children.filter(m=>m.name==='car-roof'||m.name==='d-car-roof'||m.name==='d-car-shoulder'||m.name==='cabin-roof-lining')
         const obstruction=new THREE.Raycaster(eye,sight.clone().normalize()).intersectObjects([...ceilings,...roof])[0]
         assert.ok(!obstruction||obstruction.distance>sight.length(),'raised board is visible from the aisle below the ceiling')
-        const ceiling=ceilings.find(m=>x>=m.position.x-m.geometry.parameters.width/2&&x<=m.position.x+m.geometry.parameters.width/2)
+        const ceiling=ceilings.find(m=>{
+          const bounds=new THREE.Box3().setFromObject(m)
+          return x>=bounds.min.x && x<=bounds.max.x
+        })
         assert.ok(ceiling)
         const ceilingBounds=new THREE.Box3().setFromObject(ceiling)
         const roofHalf=stock==='D'?dHalfWidth(ceilingBounds.max.z):carShellAt(STOCK[stock].width,ceilingBounds.max.z,low).y
@@ -297,7 +300,8 @@ test('Unity metro cabins keep the shell envelope and have readable screens and a
                 const localBox = new THREE.Box3()
                 for (let i = 0; i < pos.count; i++) {
                   v.fromBufferAttribute(pos, i).applyMatrix4(child.matrixWorld)
-                  minShellClear = Math.min(minShellClear, side * v.y - carShellAt(w, v.z).y)
+                  const inset = stock === 'L' ? Math.max((1.55-v.z)*.135,(v.z-1.55)*.020) : 0
+                  minShellClear = Math.min(minShellClear, side * v.y - carShellAt(w, v.z).y + inset)
                   localBox.expandByPoint(v.clone().applyMatrix4(inv))
                 }
                 assert.ok(minShellClear >= .003, `${stock} ${child.name}: clears exterior car skin when door is open (${(minShellClear * 1000).toFixed(2)} mm)`)

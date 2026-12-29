@@ -217,3 +217,33 @@ test('paint follows the cab contours around the lenses, doors and badge', () => 
   }
   material.dispose()
 })
+
+test('Type L always tapers, and only the four referenced Type A fleets change section',()=>{
+  const root=new THREE.Group()
+  const geom=new THREE.PlaneGeometry(1.4,2).rotateX(Math.PI/2)
+  const panel=new THREE.Mesh(geom,new THREE.MeshStandardMaterial())
+  panel.position.set(0,1.4,1.72)
+  panel.userData.sharedGeometry=true
+  root.add(panel)
+  const paint=bindTrainCityPaint(root,'L',{})
+  let first
+  for(const city of CITY_STYLE_IDS){
+    paint(city,'#cccccc')
+    first??=panel.geometry
+    assert.equal(panel.geometry,first)
+    const p=panel.geometry.attributes.position
+    const ys=Array.from({length:p.count},(_,i)=>p.getY(i))
+    assert.ok(Math.abs(Math.max(...ys))<1e-6)
+    assert.ok(ys[0]<-.02 && Math.min(...ys)<-.10)
+    assert.ok(p.count>4,'add waist vertices even on an unsplit plane')
+  }
+  panel.geometry=geom
+  const paintA=bindTrainCityPaint(root,'A',{})
+  for(const city of CITY_STYLE_IDS){
+    paintA(city,'#cccccc')
+    assert.equal(panel.geometry!==geom,['guangzhou','shenzhen','chengdu','zhengzhou'].includes(city),city)
+  }
+  assert.equal(geom.attributes.position.count,4)
+  geom.dispose()
+  panel.material.dispose()
+})

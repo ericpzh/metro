@@ -455,7 +455,8 @@ test('A cab retains its centre evacuation door, three separate openings and a re
           const cast = (y, z, objects = cab.children) =>
             new THREE.Raycaster(new THREE.Vector3(outward * 4, y, z), new THREE.Vector3(-outward, 0, 0))
               .intersectObjects(objects, true)[0]
-          for (const y of [-.8, 0, .8]) {
+          // Probe clear of the parked blade, which crosses |y| = .80 at this height.
+          for (const y of [-.91, 0, .91]) {
             const glass = cast(y, 2.35)?.object
             assert.ok(y === 0 ? glass === centrePane : quarterPanes.includes(glass))
             assert.equal(cast(y, 2.35, body), undefined, 'the cab skin is open behind the glass')
@@ -800,12 +801,15 @@ test('every stock has two surface-fitted articulated wipers with authored Low ge
    const geometry=part.geometry
    counts.set(geometry,0);geometry.addEventListener('dispose',()=>counts.set(geometry,counts.get(geometry)+1))
    geometry.computeBoundingBox()
-   assert.ok(geometry.boundingBox.max.z-geometry.boundingBox.min.z<1)
+   const span=geometry.boundingBox.max.z-geometry.boundingBox.min.z
+   assert.ok(span<1)
+   if(part.name==='cab-wiper-blade') assert.ok(span>(stock==='D'?.56:.70),stock+' blade span')
   }
   if(stock==='D')for(const cab of root.children.filter(p=>p.name==='streamlined-cab')) {
    const blade=cab.getObjectByName('cab-wiper-blade')
-   for(const t of [0,.25,.5,.75,1]) {
-    const p=blade.geometry.parameters.path.getPoint(t)
+   // Sample the actual wiping lip along its full length, including both tips.
+   for(const i of [0,72,180,288,325]) {
+    const p=new THREE.Vector3().fromBufferAttribute(blade.geometry.attributes.position,i)
     cab.updateMatrixWorld(true)
     const origin=cab.localToWorld(p.clone()), direction=new THREE.Vector3(-1,0,0).transformDirection(cab.matrixWorld)
     const hit=new THREE.Raycaster(origin,direction).intersectObject(cab.getObjectByName('d-cab-windscreen'))[0]
@@ -903,7 +907,8 @@ test('A/B/C/L moving door leaves and thin perimeter seals follow the body skirt 
       const hit=new THREE.Raycaster(origin,direction).intersectObject(leaf,false)[0]
       assert.ok(hit,'curved leaf stays closed across its lower panel')
       const point=root.worldToLocal(hit.point)
-      assert.ok(Math.abs(Math.abs(point.y)-carShellAt(STOCK[stock].width,z,low).y-open*.06)<1e-4,'door is flush with the skin when closed and clears it after plugging out')
+      const inset=stock==='L'?(1.55-z)*.135:0
+      assert.ok(Math.abs(Math.abs(point.y)-carShellAt(STOCK[stock].width,z,low).y+inset-open*.06)<1e-4,'door is flush with the skin when closed and clears it after plugging out')
      }
      const kick=leaf.children.find(p=>p.name==='train-door-perimeter-seal')
      assert.ok(kick,'each leaf has a thin perimeter rubber seal')

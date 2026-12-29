@@ -648,12 +648,17 @@ export function tryBuildBlenderTrain(
     })
     panel.userData.closed = panel.position.clone()
     panel.userData.hinge = bounds.getCenter(new THREE.Vector3())
-    panel.userData.hinge.x = bounds.min.x + crewHingeOffset(express)
+    panel.userData.hinge.x = bounds.min.x + crewHingeOffset()
     panel.userData.hinge.y -= (name === 'crew-plus' ? 1 : -1) * crewHingeInset(express)
     panel.userData.hinge.z = 0
     const hardware = crewHinges(express, name === 'crew-plus' ? 1 : -1, mats.darkSteel)
     hardware.frame.position.copy(panel.userData.hinge).add(panel.position)
     hardware.frame.position.z = 0
+    hardware.bindPivot(delta=>{
+      const shift = (name === 'crew-plus' ? 1 : -1) * delta
+      hardware.frame.position.y -= shift
+      panel.userData.hinge.y -= shift
+    })
     driverCabAnchor.add(hardware.frame)
     panel.userData.poseHinges = hardware.pose
     panel.userData.doorX = panel.position.x + bounds.getCenter(new THREE.Vector3()).x

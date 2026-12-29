@@ -42,12 +42,19 @@ export function bindDriverCab(root, width) {
     panel.hinge = new THREE.Group();
     panel.hinge.name = 'CrewHinge';
     panel.closedZ = center.z + panel.side * crewHingeInset(panel.express);
-    panel.hinge.position.set(box.min.x + crewHingeOffset(panel.express), center.y, panel.closedZ);
+    panel.hinge.position.set(box.min.x + crewHingeOffset(), center.y, panel.closedZ);
     root.add(panel.hinge);
     panel.hinge.attach(node);
     panel.hardware = crewHinges(panel.express, panel.side, steel, cover);
     panel.hardware.frame.position.set(panel.hinge.position.x, 0, panel.closedZ);
     panel.hardware.frame.rotation.x = -Math.PI / 2;
+    panel.hardware.bindPivot(delta => {
+      const shift = panel.side * delta;
+      panel.closedZ += shift;
+      panel.hinge.position.z += shift;
+      panel.hardware.frame.position.z += shift;
+      node.position.z -= shift;
+    });
     root.add(panel.hardware.frame);
   }
   return { seat, panels, halfWidth: width / 2 };

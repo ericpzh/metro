@@ -26,9 +26,14 @@ test('trains.html exposes all 3 LOD tier buttons and stays in sync with main.js 
   assert.equal(jsLabelKeys.length, htmlLabelCount, 'aside .ctrl-head label count must match labelKeys');
   assert.ok(jsLabelKeys.includes('trains_label_tier'));
 
-  for (const key of ['trains_label_tier', 'trains_tier_aria', 'trains_tier_high', 'trains_tier_balanced', 'trains_tier_low', 'trains_tier_meta']) {
+  for (const key of [
+    'trains_label_tier', 'trains_tier_aria', 'trains_tier_high', 'trains_tier_balanced', 'trains_tier_low', 'trains_tier_meta',
+    'trains_assembly_consist6', 'trains_assembly_consist6_live', 'trains_consist6_label',
+  ]) {
     assert.ok(messages[key]?.zh && messages[key]?.en, `Missing bilingual i18n entry for ${key}`);
   }
+  assert.match(html, /data-assembly="consist6"/, 'Missing 6-car consist button in trains.html');
+  assert.match(mainJs, /consist6/, 'Missing consist6 handling in main.js');
 });
 
 test('vite.config.js mounts Unity model-tiers fallback alongside Blender staging for 3-LOD selection', () => {

@@ -118,6 +118,28 @@ test('in-car ceiling fixtures are fixed per car (camera-independent) and stay cl
   assert.equal(singleFixtures.length, 3);
   assert.ok(singleFixtures.every(f => f.castShadow));
 
+  // 6-car consist: 6 saloon spots centered in every car (3 shadow-casting + 3 saloon fills) + 2 cab spots = 8
+  const consist6Box = new THREE.Box3(new THREE.Vector3(-66, -0.7, -1.5), new THREE.Vector3(66, 3.6, 1.5));
+  const fixtures6 = computeInteriorLightPositions(consist6Box, STOCK.A);
+  assert.equal(fixtures6.length, 8);
+  const saloons6 = fixtures6.filter(f => f.role === 'saloon');
+  assert.equal(saloons6.length, 6);
+  assert.deepEqual(saloons6.map(f => f.carIndex), [0, 1, 2, 3, 4, 5]);
+  assert.equal(saloons6.filter(f => f.castShadow).length, 3);
+  assert.ok(saloons6.every(f => Math.abs(f.z) >= 0.25));
+  const expectedCenters6 = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map(k => k * STOCK.A.length);
+  saloons6.forEach((f, i) => {
+    assert.ok(Math.abs(f.x - expectedCenters6[i]) < 2.0, `car ${i} light ${f.x} near center ${expectedCenters6[i]}`);
+  });
+  assert.equal(fixtures6.filter(f => f.role === 'cab').length, 2);
+
+  // 6-car shadow frustum covers full 132 m consist and tracks Station Run X offset cleanly
+  const dir6 = computeKeyLightDirection(42, 46);
+  const f6 = computeShadowFrustum(consist6Box, dir6, { trainOffsetX: 0, mapSize: 4096 });
+  const f6Moved = computeShadowFrustum(consist6Box, dir6, { trainOffsetX: -200, mapSize: 4096 });
+  assert.ok(f6.right - f6.left > 95 && f6.right - f6.left < 165);
+  assert.ok(Math.abs((f6Moved.target.x - f6.target.x) - (-200)) < f6.texelSize * 2);
+
   // Small shared parts get no interior lights
   const panto = new THREE.Box3(new THREE.Vector3(-1.2, 2.8, -0.9), new THREE.Vector3(1.2, 3.6, 0.9));
   assert.equal(computeInteriorLightPositions(panto, null).length, 0);

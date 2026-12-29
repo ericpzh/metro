@@ -30,6 +30,8 @@ namespace Metro.App.Views {
         public readonly List<Slot> Doors = new List<Slot>();
         public readonly List<Slot> Mask = new List<Slot>();
         public readonly Dictionary<string, List<Slot>> Details = new Dictionary<string, List<Slot>>();
+        internal TrainSection Section;
+        internal Action<Vector3> FitCrewHinges;
         internal readonly Dictionary<Transform, TrainCityFront> Fronts = new();
         public string LineColour = "";
         public string City = StationCityStyles.DefaultCity;
@@ -556,6 +558,7 @@ namespace Metro.App.Views {
         public static TrainLiveryBinding Capture(GameObject consistRoot, string stock = "") {
             var binding = new TrainLiveryBinding { Stock = stock };
             if (consistRoot == null) return binding;
+            if (stock == "A" || stock == "L") binding.Section = TrainSection.Capture(consistRoot);
             var renderers = consistRoot.GetComponentsInChildren<MeshRenderer>(includeInactive: true);
             for (int r = 0; r < renderers.Length; r++) {
                 var mr = renderers[r];
@@ -676,6 +679,11 @@ namespace Metro.App.Views {
             if (string.IsNullOrEmpty(binding.Stock)) return;
             profiles ??= JObject.Parse(Resources.Load<TextAsset>("TrainCityLiveries").text);
             var profile = profiles[city]?[binding.Stock];
+            var sectionSource = binding.Stock == "L" ? profiles["guangzhou"]["L"] : profile;
+            var section = sectionSource?["section"] as JArray;
+            binding.Section?.Apply(section);
+            binding.FitCrewHinges?.Invoke(section == null ? Vector3.zero :
+                new Vector3((float)section[0], (float)section[1], (float)section[2]));
             void Paint(List<TrainLiveryBinding.Slot> slots, string role, JArray bands = null) {
                 if (slots.Count == 0) return;
                 bool active = ColorUtility.TryParseHtmlString((string)profile?[role == "aisle" ? "floor" : role], out var colour);
@@ -905,7 +913,9 @@ namespace Metro.App.Views {
                     if (finishes == null || !finishes.IsKnown(item.FinishId)) continue;
                     string poolKey = "stationFinish|" + item.FinishId;
                     if (!materialPool.TryGetValue(poolKey, out var mat) || mat == null) {
-                        mat = new Material(finishes.For(item.FinishId)) {
+                        var sourceMat = finishes.For(item.FinishId);
+                        if (sourceMat == null) continue;
+                        mat = new Material(sourceMat) {
                             name = "trainFinish:" + item.FinishId,
                             hideFlags = HideFlags.HideAndDontSave,
                         };

@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-536796509369675881
+--- !u!43 &-564419798560629451
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,10 +194,10 @@ MonoBehaviour:
   sourceModel: train-a-roof-well.glb
   tier: 1
   meshes:
-  - {fileID: 7171730097993293118}
-  - {fileID: 3398149796122405837}
-  - {fileID: -536796509369675881}
---- !u!43 &3398149796122405837
+  - {fileID: 6072629256369800509}
+  - {fileID: 4041745937051859121}
+  - {fileID: -564419798560629451}
+--- !u!43 &4041745937051859121
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -376,7 +376,7 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!43 &7171730097993293118
+--- !u!43 &6072629256369800509
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

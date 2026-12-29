@@ -56,8 +56,8 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   for `balanced`/`low` and promoted `train-unity-models/` for `high`, with a 3-LOD tier selector `#tier-block`/`#tier-seg`
   for `High`/`Balanced`/`Low` plus `?tier=`/`?lod=` URL overrides in both local dev and hosted `/studio/` via R2 `train-unity-tiers/{balanced,low}/*`, verified by
   `model/test/train-lod-ui.test.mjs` and `model/test/studio-worker.test.mjs`, and no source switcher, side-by-side comparison viewport, or floating `正式版`/`STAGING` badge);
-  defaults to live 3-Car Consist (`consist`, `overview` camera) on a `520 m` open track (`±260 m`, `84 m` platform,
-  fog `210–440 m`, `far = 900`) with Single Module toggle (`Catenary` / `Third Rail`),
+  defaults to live 3-Car Consist (`consist`, `overview` camera) alongside Single Module (`single`) and 6-Car Consist (`consist6`, `?cars=6`/`?assembly=consist6`, deduplicating repeated GLB fetches in `loadAssembly()` via `parseAsync`, centering `interior` camera in a saloon car on even consists, and anchoring `pantograph`/`gangway` presets to actual meshes) on a `560 m` open track (`±280 m`, dynamic `84 m` / `148 m` platform switching via `STUDIO_PLATFORM_LENGTH` / `STUDIO_PLATFORM_LENGTH_6` + `setPlatformCars`,
+  span-scaled fog `210–440 m`, `far = 900`, `maxDistance = 320`) with `Catenary` / `Third Rail` power toggle,
   static `zh-CN` markup synced to `model/src/i18n/messages.js` and `min-height` reserved on `.swatches` to prevent
   initial refresh flash/layout shift, shared `studio-audio.js` floating dock + `src/trains/sound-events.js`
   (`createDoorCycleController`, `createStationRunController`, `STATION_RUN_PHASES`, `resolveRunCuesAt`), 12-city style toggle

@@ -21,9 +21,10 @@ if (typeof globalThis.document === 'undefined') {
   globalThis.document = { createElement: () => stubCanvas() };
 }
 
-test('stockSupportsPsd enables PSD for 3-car consists and car-body single modules only', () => {
+test('stockSupportsPsd enables PSD for 3-car, 6-car consists and car-body single modules only', () => {
   for (const s of STOCK_CLASSES) {
     assert.equal(stockSupportsPsd(s, 'consist', `train-${s.toLowerCase()}-cab-lead`), true);
+    assert.equal(stockSupportsPsd(s, 'consist6', `train-${s.toLowerCase()}-cab-lead`), true);
     assert.equal(stockSupportsPsd(s, 'single', `train-${s.toLowerCase()}-cab-lead`), true);
     assert.equal(stockSupportsPsd(s, 'single', `train-${s.toLowerCase()}-cab-trail`), true);
     assert.equal(stockSupportsPsd(s, 'single', `train-${s.toLowerCase()}-mid`), true);
@@ -99,6 +100,51 @@ test('Studio PSD aligns every passenger doorway, clears plugged-open train doors
         assert.ok(built.indicatorMat.emissiveIntensity > 1, `${stock} ${mode} PSD indicator flashes during closing-warn`);
         built.setWarning('off', 0);
         assert.equal(built.indicatorMat.emissiveIntensity, 0, `${stock} ${mode} PSD indicator resets when off`);
+      } finally {
+        built.dispose();
+      }
+    }
+  }
+});
+
+test('6-car Studio PSD aligns every passenger doorway across all 5 stocks in full and half modes', () => {
+  for (const stock of STOCK_CLASSES) {
+    const spec = STOCK[stock];
+    const plugTravel = stock === 'D' ? 0.09 : 0.06;
+    const trainDoorPluggedZ = -(spec.width * 0.5 + plugTravel);
+    const expectedCentres = passengerDoorCentres({ stock, cars: 6, modelScale: 1 });
+
+    for (const mode of ['full', 'half']) {
+      const built = buildStudioPsd({
+        mode,
+        stock,
+        assembly: 'consist6',
+        city: 'guangzhou',
+        lineId: '1',
+        liveryHex: '#edcf3b',
+        batch: false,
+      });
+      assert.ok(built, `${stock} 6-car ${mode} should build`);
+      try {
+        built.root.updateMatrixWorld(true);
+        const panes = [];
+        built.psdGroup.traverse(o => {
+          if (o.isMesh && o.name === 'psd-door-glass') panes.push(o);
+        });
+        assert.equal(panes.length, expectedCentres.length * 2, `${stock} 6-car ${mode} leaf count matches 6-car passenger doors`);
+
+        const paneXs = panes
+          .map(p => p.getWorldPosition(new THREE.Vector3()).x)
+          .sort((a, b) => a - b);
+        for (let i = 0; i < expectedCentres.length; i++) {
+          const midX = (paneXs[2 * i] + paneXs[2 * i + 1]) * 0.5;
+          assert.ok(Math.abs(midX - expectedCentres[i]) < 0.002,
+            `${stock} 6-car ${mode} doorway #${i}: PSD ${midX.toFixed(4)} vs train ${expectedCentres[i].toFixed(4)}`);
+        }
+
+        const bounds = new THREE.Box3().setFromObject(built.root);
+        assert.ok(bounds.max.z < trainDoorPluggedZ - 0.015,
+          `${stock} 6-car ${mode}: PSD maxZ=${bounds.max.z.toFixed(4)} must clear plugged train door z=${trainDoorPluggedZ.toFixed(4)}`);
       } finally {
         built.dispose();
       }

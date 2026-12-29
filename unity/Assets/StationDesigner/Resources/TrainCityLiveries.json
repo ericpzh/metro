@@ -1,12 +1,12 @@
 {
   "guangzhou": {
-    "A": { "body": "#f7f6ef", "door": "#e4e7e6", "mask": "#30353e", "bands": [[1.29,1.33,"line"],[1.60,2.63,"#3a4249"]], "frame": "#161e24", "lamp": "#727a81", "grip": "#812537", "strap": "#812537", "floor": "#65656a" },
+    "A": { "section": [1.60,0.105,0.090], "body": "#f7f6ef", "door": "#e4e7e6", "mask": "#30353e", "bands": [[1.29,1.33,"line"],[1.60,2.63,"#3a4249"]], "frame": "#161e24", "lamp": "#727a81", "grip": "#812537", "strap": "#812537", "floor": "#65656a" },
     "B": { "body": "#eeeef0", "door": "#e0e2e5", "mask": "#262932", "bands": [[0.75,0.88,"line"],[1.60,2.63,"#393943"]], "frame": "#393844", "lamp": "#692f36", "grip": "#b42d4d", "strap": "#b42d4d", "floor": "#778483" },
     "D": { "body": "#f6f7fb", "door": "#f6f7fb", "bands": [], "frame": "#233340", "lamp": "#36313a", "grip": "#a3212c", "floor": "#888280", "expressSeat": "#756b62" },
-    "L": { "body": "#fffaf1", "door": "#f6f3ea", "bands": [[1.27,1.31,"#8c283d"],[2.65,2.69,"#b6a697"]], "frame": "#252536", "lamp": "#bcbfc6", "grip": "#cf1235", "strap": "#c11335", "floor": "#767980" }
+    "L": { "section": [1.55,0.020,0.135], "body": "#fffaf1", "door": "#f6f3ea", "bands": [[1.27,1.31,"#8c283d"],[2.65,2.69,"#b6a697"]], "frame": "#252536", "lamp": "#bcbfc6", "grip": "#cf1235", "strap": "#c11335", "floor": "#767980" }
   },
   "shenzhen": {
-    "A": { "body": "#c0c6c9", "door": "#9ea8af", "mask": "#202731", "frontAccent": "#f7f7ee", "bands": [[1.60,2.64,"#313c46"],[2.67,2.73,"line"]], "frame": "#202c33", "lamp": "#c4c8c6", "grip": "#bdc6ca", "strap": "#bdc6ca", "floor": "#58789a" },
+    "A": { "section": [1.63,0.095,0.125], "body": "#c0c6c9", "door": "#9ea8af", "mask": "#202731", "frontAccent": "#f7f7ee", "bands": [[1.60,2.64,"#313c46"],[2.67,2.73,"line"]], "frame": "#202c33", "lamp": "#c4c8c6", "grip": "#bdc6ca", "strap": "#bdc6ca", "floor": "#58789a" },
     "B": { "body": "#acb7bf", "door": "#8595a3", "mask": "#202c38", "frontAccent": "#26aee0", "frontPanel": "#eef1ef", "bands": [[1.60,2.63,"#2b3a46"],[2.63,2.68,"#dce4e6"]], "frame": "#31373e", "lamp": "#949ca2", "floor": "#415e7b" }
   },
   "shanghai": {
@@ -20,7 +20,7 @@
     "L": { "body": "#a2d6f2", "door": "#57a5d9", "frontAccent": "#1585ea", "bands": [[0.61,0.88,"#1978bd"],[1.60,2.63,"#1a3044"],[2.63,2.94,"#187bbb"]], "frame": "#122637", "lamp": "#205885", "seat": "#896d58", "grip": "#eee2cb", "floor": "#666564" }
   },
   "chengdu": {
-    "A": { "body": "#f3f1ee", "door": "#e1dfdd", "mask": "#33333c", "frontAccent": "#1788ef", "frontPanel": "#91cbef", "bands": [[1.25,1.32,"#dea443"],[1.60,2.63,"#49424a"],[2.63,2.70,"line"]], "frame": "#212631", "lamp": "#c0c6ce", "strap": "#f5a52a" },
+    "A": { "section": [1.57,0.080,0.035], "body": "#f3f1ee", "door": "#e1dfdd", "mask": "#33333c", "frontAccent": "#1788ef", "frontPanel": "#91cbef", "bands": [[1.25,1.32,"#dea443"],[1.60,2.63,"#49424a"],[2.63,2.70,"line"]], "frame": "#212631", "lamp": "#c0c6ce", "strap": "#f5a52a" },
     "B": { "body": "#dbdfe3", "door": "#c0c8d0", "mask": "#212731", "frontAccent": "#bcf2d8", "bands": [[0.76,0.82,"line"],[2.63,2.68,"#818994"]], "frame": "#090f19", "lamp": "#141620" }
   },
   "chongqing": {
@@ -46,7 +46,7 @@
     "B": { "body": "#b5bdc4", "door": "#a2acb3", "mask": "#283744", "frontAccent": "#13c9ec", "bands": [[1.27,1.32,"#354d63"],[2.61,2.69,"line"],[2.72,2.75,"#526576"]], "frame": "#232833", "lamp": "#59869b", "divider": 0.28 }
   },
   "zhengzhou": {
-    "A": { "body": "#e6e9ed", "door": "#c9d1db", "mask": "#1c3046", "bands": [[0.68,0.74,"#475f7a"],[2.62,2.79,"line"]], "frame": "#1b2430", "lamp": "#33383d", "grip": "#32a565", "strap": "#b7bebc", "floor": "#888d8f" },
+    "A": { "section": [1.62,0.115,0.195], "body": "#e6e9ed", "door": "#c9d1db", "mask": "#1c3046", "bands": [[0.68,0.74,"#475f7a"],[2.62,2.79,"line"]], "frame": "#1b2430", "lamp": "#33383d", "grip": "#32a565", "strap": "#b7bebc", "floor": "#888d8f" },
     "B": { "body": "#faf8f0", "door": "#eeede8", "mask": "#303443", "frontAccent": "#b0a69c", "bands": [[0.77,0.82,"#ca9d56"],[1.60,2.63,"#363c4a"]], "frame": "#272732", "lamp": "#e2ded8", "grip": "#eb8a22", "strap": "#bec0c0", "floor": "#808184" }
   }
 }

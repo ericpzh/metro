@@ -556,10 +556,18 @@ namespace Metro.Tests {
                     var original = TrainLampRig.Measure(train, null);
                     compact.Invoke(null, new object[] { train, key, cache, meshes, null });
                     var binding = TrainLiveryBinder.Capture(train, stock);
+                    var originalMeshes = train.GetComponentsInChildren<MeshFilter>(true)
+                        .Where(f => f.sharedMesh != null).ToDictionary(f => f, f => f.sharedMesh);
                     var profiles = JObject.Parse(Resources.Load<TextAsset>("TrainCityLiveries").text);
                     foreach (var city in profiles.Properties().Select(p => p.Name).Where(c => c != "guangzhou")
                         .Concat(new[] { "guangzhou" })) {
                         TrainLiveryBinder.Apply(binding, "1", "#208cd5", city, pool, materials, false);
+                        var shaped = originalMeshes.Where(pair => pair.Key.sharedMesh != pair.Value).ToArray();
+                        if (stock == "L" || profiles[city][stock]?["section"] != null) {
+                            Assert.IsTrue(shaped.Any(pair => pair.Key.name.StartsWith("StaticBody ")), city);
+                            Assert.IsTrue(shaped.Any(pair => pair.Key.GetComponentsInParent<Transform>(true)
+                                .Any(t => t.name.Contains("Door"))), city + " moving leaves");
+                        } else Assert.IsEmpty(shaped, key + city);
                         var layout = (TrainLampLayout)layoutMethod.Invoke(null, new object[] { binding, train.transform, original });
                         var active = train.GetComponentsInChildren<MeshFilter>(true)
                             .Where(m => m.name == "City cab glass" && m.transform.parent.gameObject.activeSelf).ToArray();
@@ -666,7 +674,13 @@ namespace Metro.Tests {
                         Assert.AreEqual(512, stripes.width);
                         Assert.AreEqual(16, stripes.height);
                     }
-                    Assert.AreSame(mesh, body.Renderer.GetComponent<MeshFilter>().sharedMesh);
+                    if (binding.Stock == "L") {
+                        var sectionedMesh = body.Renderer.GetComponent<MeshFilter>().sharedMesh;
+                        Assert.AreNotSame(mesh, sectionedMesh, c.key + " Type L applies tapered section");
+                        Assert.IsTrue(sectionedMesh.name.EndsWith(" city section", StringComparison.Ordinal), c.key);
+                    } else {
+                        Assert.AreSame(mesh, body.Renderer.GetComponent<MeshFilter>().sharedMesh);
+                    }
                     TrainLiveryBinder.Apply(binding, c.lineId, c.hex, binding.Stock == "B" ? "shanghai" : "chongqing",
                         pool, createdMats, false);
                     foreach (var slot in binding.Body.Concat(binding.Doors).Concat(binding.Mask))

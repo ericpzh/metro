@@ -6,6 +6,14 @@ Each row pairs a city and stock with local photo evidence from `.preview/wiki-tr
 
 [CityCabFace.ts](../../game/src/render/models/pieces/CityCabFace.ts) defines the 20 photographed A, B, C and L fronts outside Guangzhou. It cuts the windows and paint fields into the cab skin and fits closed escape doors where visible. [CityCabLights.ts](../../game/src/render/models/pieces/CityCabLights.ts) builds the seals, housings and lenses. These parts are shared by the Web game and Train Studio. Guangzhou and unreferenced combinations keep their stock fronts. After changing a shape or divider, run `node tools/blender-trains/bake-city-fronts.mjs` to update Unity’s `TrainCabFaces.bytes`. Unity uses the new lenses to position beams and flares.
 
+## Body sections and wipers
+
+The optional `section` in `TrainCityLiveries.json` gives waist height in metres, then upper and lower inset per vertical metre. These are visual estimates from the supplied front and side photos. Guangzhou, Chengdu, Shenzhen and Zhengzhou A have individual profiles. All L trains use the Guangzhou L section, independent of paint. Other combinations retain the stock section. The Blender car remains the neutral source. `trainSection.ts` and Unity's `TrainSection.cs` split and fold the complete body in the closed pose, including doors, glazing, lining and roof. The replacement city cab receives the same section once in `makeCabFace`. Rebake city fronts when changing a section.
+
+`TrainWiper.ts` supplies the parallel arms and framed blade for stock and city cabs. To regenerate the ten Blender cab sources after changing stock wipers, run `node tools/blender-trains/bake-wipers.mjs` then Blender with `-b --factory-startup --python-exit-code 1 -P tools/blender-trains/py/wipers.py` from the repo root. The Python script writes the ten cab files. Export all car tiers and run `node tools/blender-trains/check-walkthrough.mjs` and `node tools/blender-trains/check-crew-doors.mjs`. The latter checks both banks against the fixed tracks through the pull and swing. The hinge pins share a straight axis, with variable-length straps and mounting blocks connecting them to the tapered skin.
+
+## Photo references
+
 | City and type | Cab | Cabin |
 | --- | --- | --- |
 | Guangzhou A | Gunmetal lamp trim<br>`A10 Train (12A093-B093) at Canton Fair Complex Area C, Guangzhou Metro 20251120-A.jpg` | Burgundy grips and grey flooring<br>`GZMTR A11 Train Interior 1.jpg` |

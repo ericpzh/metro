@@ -109,5 +109,5 @@ export function buildACabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
   }
 
   buildTrainWiper(g, mats, (y, z, lift) => new THREE.Vector3(nose + outward * (.24 + lift), y, z),
-    -outward * width * .219, 1.660, -outward * width * .264, 2.178, -outward * width * .282, 2.495)
+    -outward * width * .219, 1.660, -outward * width * .264, 2.265, -outward * width * .278, 2.695, 1.925)
 }

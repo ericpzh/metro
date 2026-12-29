@@ -9,7 +9,7 @@ import { CITY_SCREEN_PROFILES } from '../../../game/src/render/trainScreenShared
 import { PSD_WALL_OFFSET } from '../../../game/src/sim/constants.ts';
 import { STOCK } from '../../../game/src/sim/stock.ts';
 import { psdEndTrim } from '../../../game/src/sim/track.ts';
-import { STUDIO_PLATFORM_LENGTH } from './track.js';
+import { STUDIO_PLATFORM_LENGTH, STUDIO_PLATFORM_LENGTH_6 } from './track.js';
 
 const CABIN_FLOOR_Y = 0.62;
 // Lift the PSD sill 6 mm above the studio platform's 0.62 m granite coping and trim
@@ -25,7 +25,7 @@ function getPsdMaterials() {
 
 export function stockSupportsPsd(stock, assembly, partSlug) {
   if (!stock || stock === 'SHARED' || !STOCK[stock]) return false;
-  if (assembly === 'consist') return true;
+  if (assembly === 'consist' || assembly === 'consist6') return true;
   const slug = String(partSlug || '');
   return slug.endsWith('-cab-lead') || slug.endsWith('-cab-trail') || slug.endsWith('-mid');
 }
@@ -50,8 +50,9 @@ function resolveCityRouteInfo(city, lineId) {
  */
 export function computeStudioPsdPlacement({ stock, assembly = 'consist', partSlug = '' }) {
   const spec = STOCK[stock] || STOCK.A;
-  const line = { stock: spec.cls, cars: 3, modelScale: 1 };
-  const trackW = STUDIO_PLATFORM_LENGTH;
+  const cars = assembly === 'consist6' ? 6 : 3;
+  const line = { stock: spec.cls, cars, modelScale: 1 };
+  const trackW = cars === 6 ? STUDIO_PLATFORM_LENGTH_6 : STUDIO_PLATFORM_LENGTH;
   // Trim the PSD ends behind the outer passenger doors (same rule as in-game
   // `psdEndTrim`) so cab crew doors remain unobstructed for the driver sequence.
   const trim = psdEndTrim(line, trackW);
@@ -75,6 +76,7 @@ export function computeStudioPsdPlacement({ stock, assembly = 'consist', partSlu
 
   return {
     stock: spec.cls,
+    cars,
     trackW,
     trim,
     psdW,
@@ -139,7 +141,7 @@ export function buildStudioPsd({
     name: `${lineId}号线`,
     colour: liveryHex || '#edcf3b',
     stock: placement.stock,
-    cars: 3,
+    cars: placement.cars || 3,
     modelScale: 1,
     psd: mode,
     dir: 'up',

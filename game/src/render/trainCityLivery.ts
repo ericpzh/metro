@@ -1,3 +1,4 @@
+import { bindSections, trainSection } from './trainSection.ts'
 import * as THREE from 'three'
 import type { CityStyle } from '../sim/cityStyles.ts'
 import { STOCK, type StockClass } from '../sim/stock.ts'
@@ -121,6 +122,7 @@ export function bindTrainCityPaint(root: THREE.Group, stock: StockClass, kit?: M
     for (const child of node.children) visit(child, leaf)
   }
   visit(root, false)
+  const reshape = stock==='A' || stock==='L' ? bindSections(root,inverse,!kit) : undefined
   const front = bindCityFront(root,stock,originals,inverse,kit)
 
   let lastCity: CityStyle | undefined, lastLine: string | undefined
@@ -129,6 +131,7 @@ export function bindTrainCityPaint(root: THREE.Group, stock: StockClass, kit?: M
     lastCity = city
     lastLine = line
     const profile = trainCityLivery(city, stock)
+    reshape?.(trainSection(city,stock))
     for (const [slot, { mat, original }] of materials) {
       if (slot !== 'body') {
         const paint = profile?.[slot === 'aisle' ? 'floor' : slot]

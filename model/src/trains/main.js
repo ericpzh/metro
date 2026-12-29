@@ -1,4 +1,4 @@
-import { TrainViewport, buildThreeCarAssemblyItems } from './viewer.js';
+import { TrainViewport, buildConsistAssemblyItems } from './viewer.js';
 import { STUDIO_TRACK_LENGTH } from './track.js';
 import { stockSupportsPsd } from './psd.js';
 import { DEFAULT_LIGHTING_PRESET, DEFAULT_SUN_AZIMUTH_DEG, LIGHTING_PRESET_IDS } from './lighting.js';
@@ -156,6 +156,7 @@ function applyTrainsLocale() {
   setMsg('[data-stock="SHARED"]', 'trains_stock_shared');
   setMsg('[data-assembly="single"]', 'trains_assembly_single');
   setMsg('[data-assembly="consist"]', 'trains_assembly_consist');
+  setMsg('[data-assembly="consist6"]', 'trains_assembly_consist6');
   setMsg('[data-power="catenary"]', 'trains_power_catenary');
   setMsg('[data-power="third-rail"]', 'trains_power_third_rail');
   setMsg('#btn-refresh', 'trains_btn_refresh');
@@ -273,6 +274,7 @@ function openModal(title, html) {
 
 const viewPrimaryEl = document.getElementById('view-primary');
 const primaryVp = new TrainViewport(viewPrimaryEl);
+
 const studioAudio = createStudioAudio();
 const doorCycle = createDoorCycleController();
 const stationRun = createStationRunController();
@@ -510,10 +512,18 @@ function buildGlbUrl(tier, file) {
   return `./train-unity-models/${file}?v=${state.bust}`;
 }
 
+function isConsistAssembly(assembly = state.assembly) {
+  return assembly === 'consist' || assembly === 'consist6';
+}
+
+function consistCarCount(assembly = state.assembly) {
+  return assembly === 'consist6' ? 6 : assembly === 'consist' ? 3 : 1;
+}
+
 function buildItems() {
-  if (state.assembly === 'consist' && state.stock !== 'SHARED') {
+  if (isConsistAssembly() && state.stock !== 'SHARED') {
     const spec = state.catalog?.stocks?.[state.stock];
-    return buildThreeCarAssemblyItems(state.stock, state.power, f => buildGlbUrl(state.tier, f), spec);
+    return buildConsistAssemblyItems(state.stock, consistCarCount(), state.power, f => buildGlbUrl(state.tier, f), spec);
   }
   const part = getActivePart();
   if (!part) return [];
@@ -541,10 +551,8 @@ async function reloadScene(resetCam = false) {
   const statsPill = document.getElementById('stats-pill');
   const specTag = document.getElementById('spec-tag');
 
-  primaryVp.resize();
-
-  const label = state.assembly === 'consist' && state.stock !== 'SHARED'
-    ? msg('trains_consist_label', {
+  const label = isConsistAssembly() && state.stock !== 'SHARED'
+    ? msg(state.assembly === 'consist6' ? 'trains_consist6_label' : 'trains_consist_label', {
       stock: state.stock,
       power: msg(state.power === 'catenary' ? 'trains_consist_power_catenary' : 'trains_consist_power_third_rail'),
     })
@@ -565,16 +573,16 @@ async function reloadScene(resetCam = false) {
   };
 
   try {
-    const pItems = buildItems();
-    const pMeta = await primaryVp.loadAssembly(pItems, opts);
+    const pMeta = await primaryVp.loadAssembly(buildItems(), opts);
     if (seq !== loadSeq) return;
 
-    primaryVp.setGuidesVisible(state.guides, stockSpec?.width || 3.0);
-    refreshPsd();
+    primaryVp.setGuidesVisible(state.guides, stockSpec?.width || 3.0, consistCarCount());
     primaryVp.setShadowsEnabled(state.shadows);
     primaryVp.setLightingPreset(state.lighting);
     primaryVp.setSunAzimuth(state.sunAzimuth);
     primaryVp.setDarkTheme(state.dark);
+    primaryVp.setFov(state.fov);
+    refreshPsd();
 
     statsPill.textContent = msg('trains_stats_pill', {
       tris: pMeta.triangles.toLocaleString(),
@@ -587,9 +595,9 @@ async function reloadScene(resetCam = false) {
     setStatus(msg('trains_status_ready', { clips: clipsText }));
 
     if (resetCam) {
-      const kind = state.assembly === 'consist' ? 'cab' : (part?.kind || 'cab');
-      const lamp = state.assembly === 'consist' ? 'head' : (part?.lamp || 'head');
-      const preset = state.assembly === 'consist' ? 'overview' : (kind === 'cab' ? state.camPreset : 'overview');
+      const kind = isConsistAssembly() ? 'cab' : (part?.kind || 'cab');
+      const lamp = isConsistAssembly() ? 'head' : (part?.lamp || 'head');
+      const preset = isConsistAssembly() ? 'overview' : (kind === 'cab' ? state.camPreset : 'overview');
       primaryVp.flyToPreset(preset, kind, lamp, true);
     }
   } catch (err) {
@@ -632,10 +640,14 @@ function syncControls() {
   const isShared = state.stock === 'SHARED';
   if (isShared) state.assembly = 'single';
   document.getElementById('assembly-block').hidden = isShared;
-  document.getElementById('module-block').hidden = state.assembly === 'consist';
-  document.getElementById('power-block').hidden = state.assembly !== 'consist';
+  document.getElementById('module-block').hidden = isConsistAssembly();
+  document.getElementById('power-block').hidden = !isConsistAssembly();
   document.getElementById('assembly-meta').textContent = msg(
-    state.assembly === 'consist' ? 'trains_assembly_consist_live' : 'trains_assembly_single'
+    state.assembly === 'consist6'
+      ? 'trains_assembly_consist6_live'
+      : state.assembly === 'consist'
+        ? 'trains_assembly_consist_live'
+        : 'trains_assembly_single'
   );
 
   for (const b of document.querySelectorAll('#assembly-seg button')) {
@@ -886,7 +898,7 @@ document.getElementById('psd-seg')?.addEventListener('click', e => {
     const chk = document.getElementById('chk-guides');
     if (chk) chk.checked = true;
     const w = state.catalog?.stocks?.[state.stock]?.width || 3.0;
-    primaryVp.setGuidesVisible(true, w);
+    primaryVp.setGuidesVisible(true, w, consistCarCount());
   }
   syncControls();
   refreshPsd();
@@ -895,7 +907,7 @@ document.getElementById('psd-seg')?.addEventListener('click', e => {
 document.getElementById('chk-guides').addEventListener('change', e => {
   state.guides = e.target.checked;
   const w = state.catalog?.stocks?.[state.stock]?.width || 3.0;
-  primaryVp.setGuidesVisible(state.guides, w);
+  primaryVp.setGuidesVisible(state.guides, w, consistCarCount());
 });
 document.getElementById('chk-cutaway').addEventListener('change', e => {
   state.cutaway = e.target.checked;
@@ -945,15 +957,15 @@ document.getElementById('cam-presets').addEventListener('click', e => {
   state.camPreset = b.dataset.cam;
   for (const btn of document.querySelectorAll('#cam-presets button')) btn.classList.toggle('active', btn === b);
   const part = getActivePart();
-  const kind = state.assembly === 'consist' ? 'cab' : (part?.kind || 'cab');
-  const lamp = state.assembly === 'consist' ? 'head' : (part?.lamp || 'head');
+  const kind = isConsistAssembly() ? 'cab' : (part?.kind || 'cab');
+  const lamp = isConsistAssembly() ? 'head' : (part?.lamp || 'head');
   primaryVp.flyToPreset(state.camPreset, kind, lamp, false);
 });
 
 document.getElementById('btn-reset-cam').onclick = () => {
   const part = getActivePart();
-  const kind = state.assembly === 'consist' ? 'cab' : (part?.kind || 'cab');
-  const lamp = state.assembly === 'consist' ? 'head' : (part?.lamp || 'head');
+  const kind = isConsistAssembly() ? 'cab' : (part?.kind || 'cab');
+  const lamp = isConsistAssembly() ? 'head' : (part?.lamp || 'head');
   primaryVp.flyToPreset(state.camPreset, kind, lamp, false);
 };
 document.getElementById('btn-refresh').onclick = async () => {
@@ -964,7 +976,7 @@ document.getElementById('btn-refresh').onclick = async () => {
 document.getElementById('btn-snapshot').onclick = () => {
   const a = document.createElement('a');
   a.href = primaryVp.snapshotDataUrl();
-  a.download = `${state.assembly === 'consist' ? `consist-${state.stock}` : state.partSlug}-${state.camPreset}.png`;
+  a.download = `${isConsistAssembly() ? `consist${consistCarCount()}-${state.stock}` : state.partSlug}-${state.camPreset}.png`;
   a.click();
 };
 
@@ -1175,6 +1187,10 @@ window.__trainStudio = {
   const params = new URLSearchParams(location.search);
   if (params.get('stock')) state.stock = params.get('stock').toUpperCase();
   if (params.get('part')) state.partSlug = params.get('part');
+  const asmParam = (params.get('assembly') || params.get('cars') || '').toLowerCase();
+  if (asmParam === '6' || asmParam === 'consist6') state.assembly = 'consist6';
+  else if (asmParam === '3' || asmParam === 'consist') state.assembly = 'consist';
+  else if (asmParam === '1' || asmParam === 'single') state.assembly = 'single';
   const tierParam = (params.get('tier') || params.get('lod') || '').toLowerCase();
   if (['high', 'balanced', 'low'].includes(tierParam)) state.tier = tierParam;
   if (['none', 'full', 'half'].includes((params.get('psd') || '').toLowerCase())) {

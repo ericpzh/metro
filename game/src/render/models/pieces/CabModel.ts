@@ -138,7 +138,7 @@ export function buildCab(g: THREE.Group, mats: ModelMaterials, s: Stock, nose: n
     frontParts.push({mesh:badge,reference:.2,lift:.010,scale:1})
   }
   for (const part of g.children.slice(firstPart) as THREE.Mesh[]) {
-    if (part.name.startsWith('cab-wiper-')) frontParts.push({mesh: part, reference: .24, lift: .022, scale: 1})
+    if (part.name.startsWith('cab-wiper-')) frontParts.push({mesh: part, reference: .24, lift: s.cls === "A" ? .027 : .025, scale: 1})
   }
   for (const {mesh, reference, lift, scale} of frontParts) seatCabFront(mesh, referenceShell, nose, d, reference, lift, scale)
   referenceShell.geometry.dispose()

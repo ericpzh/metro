@@ -419,15 +419,19 @@ export function computeInteriorLightPositions(bounds, stockSpec) {
   const lights = [];
 
   if (size.x > 35 && stockSpec?.length) {
-    // 3-car consist: 1 fixed shadow-casting ceiling SpotLight per car + 2 cab lights
+    // Multi-car consist (3-car, 6-car, etc.): 1 fixed ceiling SpotLight centered in every car
+    // (up to 3 shadow-casting spots distributed across the consist) + 2 cab spots.
     const L = stockSpec.length;
-    const carCenters = [-L, 0, L];
-    for (let carIndex = 0; carIndex < carCenters.length; carIndex++) {
-      const cx = carCenters[carIndex];
+    const carCount = Math.max(2, Math.round(size.x / L));
+    const shadowSet = carCount <= 3
+      ? new Set(Array.from({ length: carCount }, (_, i) => i))
+      : new Set([0, Math.floor((carCount - 1) / 2), carCount - 1]);
+    for (let carIndex = 0; carIndex < carCount; carIndex++) {
+      const cx = (carIndex - (carCount - 1) / 2) * L;
       const sign = carIndex % 2 === 0 ? 1 : -1;
       lights.push({
         role: 'saloon',
-        castShadow: true,
+        castShadow: shadowSet.has(carIndex),
         carIndex,
         x: cx + sign * 1.65,
         y: ySaloon,
@@ -435,7 +439,7 @@ export function computeInteriorLightPositions(bounds, stockSpec) {
       });
     }
     lights.push(
-      { role: 'cab', castShadow: false, carIndex: 2, x: bounds.max.x - 1.55, y: yCab, z: center.z },
+      { role: 'cab', castShadow: false, carIndex: carCount - 1, x: bounds.max.x - 1.55, y: yCab, z: center.z },
       { role: 'cab', castShadow: false, carIndex: 0, x: bounds.min.x + 1.55, y: yCab, z: center.z },
     );
   } else {

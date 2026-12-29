@@ -22,10 +22,11 @@ export const RAIL_CENTER_Z = TRACK_GAUGE / 2 + RAIL_HEAD_WIDTH / 2; // 0.7535 m
 export const RAIL_TOP_Y = -0.6700;
 export const RAIL_HEIGHT = 0.172;
 export const RAIL_BASE_Y = RAIL_TOP_Y - RAIL_HEIGHT; // -0.842 m
-/** Long open-track bed so 15 s fast-entry (~83 km/h) braking & VVVF launch (~77 km/h) fit even a 3-car Type A consist cleanly. */
-export const STUDIO_TRACK_LENGTH = 520;
-/** Station platform deck stays centered at x = 0 (frames a 3-car Type A consist cleanly). */
+/** Long open-track bed so 15 s fast-entry (~83 km/h) braking & VVVF launch (~77 km/h) fit both 3-car and 6-car Type A consists cleanly. */
+export const STUDIO_TRACK_LENGTH = 560;
+/** Station platform deck stays centered at x = 0 (84 m frames 3-car consists; 148 m frames 6-car consists). */
 export const STUDIO_PLATFORM_LENGTH = 84;
+export const STUDIO_PLATFORM_LENGTH_6 = 148;
 const PAD_THICKNESS = 0.010;
 const SLEEPER_TOP_Y = RAIL_BASE_Y - PAD_THICKNESS; // -0.852 m
 const SLEEPER_DEPTH = 0.190;
@@ -409,13 +410,77 @@ function getGameBuildCtx() {
   return sharedGameCtx;
 }
 
+function buildPlatformGroup(platLen, tactileProto, copingMat, wallMat) {
+  const platGroup = new THREE.Group();
+  platGroup.name = `PlatformEdgeGuide_${platLen}`;
+
+  const copingDepth = 0.50;
+  const deckDepth = 3.10;
+  const edgeGap = 0.05;
+  const slabThick = 0.08;
+  const slabBotY = CABIN_FLOOR_Y - slabThick; // 0.54 m
+  const copingFrontZ = -edgeGap;
+  const copingBackZ = -(edgeGap + copingDepth); // -0.55 m
+  const deckBackZ = copingBackZ - deckDepth;    // -3.65 m
+
+  const tileTex = createPlatformTileTexture();
+  tileTex.repeat.set(platLen / 2, deckDepth / 2);
+  const deckMat = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.78, metalness: 0.02 });
+
+  // Cantilevered granite coping slab (0.08 m thick, strictly z = -0.05 .. -0.55)
+  const coping = new THREE.Mesh(new THREE.BoxGeometry(platLen, slabThick, copingDepth), copingMat);
+  coping.position.set(0, slabBotY + slabThick / 2, (copingFrontZ + copingBackZ) / 2);
+  coping.castShadow = true;
+  coping.receiveShadow = true;
+  platGroup.add(coping);
+
+  // Main tiled platform deck (same 0.08 m thick, strictly behind coping z = -0.55 .. -3.65 — zero overlap!)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(platLen, slabThick, deckDepth), deckMat);
+  deck.position.set(0, slabBotY + slabThick / 2, (copingBackZ + deckBackZ) / 2);
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  platGroup.add(deck);
+
+  // Recessed under-platform concrete wall (strictly below slabBotY down to FORMATION_TOP_Y — zero Z-fighting!)
+  const wallFrontZ = -(edgeGap + 0.24);
+  const wallDepth = Math.abs(deckBackZ - wallFrontZ);
+  const wallH = slabBotY - FORMATION_TOP_Y;
+  const underWall = new THREE.Mesh(new THREE.BoxGeometry(platLen - 0.006, wallH, wallDepth), wallMat);
+  underWall.position.set(0, FORMATION_TOP_Y + wallH / 2, (wallFrontZ + deckBackZ) / 2);
+  underWall.castShadow = true;
+  underWall.receiveShadow = true;
+  platGroup.add(underWall);
+
+  // Real in-game yellow tactile paving strip (TactileModel, instanced across full platform length)
+  const tileCount = Math.floor(platLen);
+  const tactileStartX = -((tileCount - 1) / 2);
+  const tactileZ = copingBackZ - 0.14; // cleanly on the safety edge behind coping
+  const rotToYUp = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
+  const instMat = new THREE.Matrix4();
+  const tileXform = new THREE.Matrix4();
+  tactileProto.traverse(child => {
+    if (!child.isMesh) return;
+    const im = new THREE.InstancedMesh(child.geometry, child.material, tileCount);
+    const localM = new THREE.Matrix4().multiplyMatrices(rotToYUp, child.matrixWorld);
+    for (let i = 0; i < tileCount; i++) {
+      tileXform.makeTranslation(tactileStartX + i, CABIN_FLOOR_Y + 0.001, tactileZ);
+      instMat.multiplyMatrices(tileXform, localM);
+      im.setMatrixAt(i, instMat);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    im.receiveShadow = true;
+    platGroup.add(im);
+  });
+
+  return platGroup;
+}
+
 /** Build the complete high-detail studio track, ballast, formation, subgrade, and clean platform guide. */
 export function createTrackAndPlatformGuides() {
   const group = new THREE.Group();
   group.name = 'StudioTrackPlatformGuides';
 
   const trackLen = STUDIO_TRACK_LENGTH;
-  const platLen = STUDIO_PLATFORM_LENGTH;
   const sleeperPitch = 0.60;
   const sleeperCount = Math.floor(trackLen / sleeperPitch);
   const startX = -((sleeperCount - 1) * sleeperPitch) / 2;
@@ -610,52 +675,9 @@ export function createTrackAndPlatformGuides() {
     group.add(crown);
   }
 
-  // --- 7. Platform Edge Guide (along glTF -Z = Blender +Y platform door bank) ---
-  // Uses zero-overlap slab/wall seams + real in-game TactileModel, BenchModel, BinModel & RailSignalModel!
-  const platGroup = new THREE.Group();
-  platGroup.name = 'PlatformEdgeGuide';
-
-  const copingDepth = 0.50;
-  const deckDepth = 3.10;
-  const edgeGap = 0.05;
-  const slabThick = 0.08;
-  const slabBotY = CABIN_FLOOR_Y - slabThick; // 0.54 m
-  const copingFrontZ = -edgeGap;
-  const copingBackZ = -(edgeGap + copingDepth); // -0.55 m
-  const deckBackZ = copingBackZ - deckDepth;    // -3.65 m
-
-  const tileTex = createPlatformTileTexture();
-  tileTex.repeat.set(platLen / 2, deckDepth / 2);
-
+  // --- 7. Platform Edge Guides (84 m for 1/3-car, 148 m for 6-car; swapped cleanly by assembly) ---
   const copingMat = new THREE.MeshStandardMaterial({ color: 0xe3e6e1, roughness: 0.72, metalness: 0.02 });
-  const deckMat = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.78, metalness: 0.02 });
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x9aa29f, roughness: 0.90, metalness: 0.0 });
-
-  // Cantilevered granite coping slab (0.08 m thick, strictly z = -0.05 .. -0.55)
-  const coping = new THREE.Mesh(new THREE.BoxGeometry(platLen, slabThick, copingDepth), copingMat);
-  coping.position.set(0, slabBotY + slabThick / 2, (copingFrontZ + copingBackZ) / 2);
-  coping.castShadow = true;
-  coping.receiveShadow = true;
-  platGroup.add(coping);
-
-  // Main tiled platform deck (same 0.08 m thick, strictly behind coping z = -0.55 .. -3.65 — zero overlap!)
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(platLen, slabThick, deckDepth), deckMat);
-  deck.position.set(0, slabBotY + slabThick / 2, (copingBackZ + deckBackZ) / 2);
-  deck.castShadow = true;
-  deck.receiveShadow = true;
-  platGroup.add(deck);
-
-  // Recessed under-platform concrete wall (strictly below slabBotY down to FORMATION_TOP_Y — zero Z-fighting!)
-  const wallFrontZ = -(edgeGap + 0.24);
-  const wallDepth = Math.abs(deckBackZ - wallFrontZ);
-  const wallH = slabBotY - FORMATION_TOP_Y;
-  const underWall = new THREE.Mesh(new THREE.BoxGeometry(platLen - 0.006, wallH, wallDepth), wallMat);
-  underWall.position.set(0, FORMATION_TOP_Y + wallH / 2, (wallFrontZ + deckBackZ) / 2);
-  underWall.castShadow = true;
-  underWall.receiveShadow = true;
-  platGroup.add(underWall);
-
-  // Real in-game yellow tactile paving strip (TactileModel, instanced across full platform length)
   const gameCtx = getGameBuildCtx();
   const tactileProto = new TactileModel(gameCtx).build({
     id: 'studio-tactile',
@@ -671,27 +693,20 @@ export function createTrackAndPlatformGuides() {
   tactileProto.position.set(0, 0, 0);
   tactileProto.rotation.set(0, 0, 0);
   tactileProto.updateMatrixWorld(true);
-  const tileCount = Math.floor(platLen);
-  const tactileStartX = -((tileCount - 1) / 2);
-  const tactileZ = copingBackZ - 0.14; // cleanly on the safety edge behind coping
-  const rotToYUp = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
-  const instMat = new THREE.Matrix4();
-  const tileXform = new THREE.Matrix4();
-  tactileProto.traverse(child => {
-    if (!child.isMesh) return;
-    const im = new THREE.InstancedMesh(child.geometry, child.material, tileCount);
-    const localM = new THREE.Matrix4().multiplyMatrices(rotToYUp, child.matrixWorld);
-    for (let i = 0; i < tileCount; i++) {
-      tileXform.makeTranslation(tactileStartX + i, CABIN_FLOOR_Y + 0.001, tactileZ);
-      instMat.multiplyMatrices(tileXform, localM);
-      im.setMatrixAt(i, instMat);
-    }
-    im.instanceMatrix.needsUpdate = true;
-    im.receiveShadow = true;
-    platGroup.add(im);
-  });
 
-  group.add(platGroup);
-  group.userData.platformGroup = platGroup;
+  const platWrap = new THREE.Group();
+  platWrap.name = 'PlatformEdgeGuide';
+  const platShort = buildPlatformGroup(STUDIO_PLATFORM_LENGTH, tactileProto, copingMat, wallMat);
+  const platLong = buildPlatformGroup(STUDIO_PLATFORM_LENGTH_6, tactileProto, copingMat, wallMat);
+  platLong.visible = false;
+  platWrap.add(platShort, platLong);
+
+  group.add(platWrap);
+  group.userData.platformGroup = platWrap;
+  group.userData.setPlatformCars = (cars = 3) => {
+    const useLong = Number(cars) >= 6;
+    platShort.visible = !useLong;
+    platLong.visible = useLong;
+  };
   return group;
 }

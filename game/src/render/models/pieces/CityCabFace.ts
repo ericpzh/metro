@@ -1,3 +1,5 @@
+import { formSection, trainSection } from '../../trainSection.ts'
+import { wiperParts } from './TrainWiper.ts'
 import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { STOCK, type StockClass } from '../../../sim/stock.ts'
@@ -36,7 +38,7 @@ export const cabFaces: Record<string, Face> = {
   wuhanA:     { mask:[1.30,1.24,.40,3.16,.31], pane:[1.138,1.84,2.62], glazing:'escape', door:[.43,.96,2.93], brow:[1.09,2.78], display:-.74 },
   nanjingA:   { mask:[1.155,1.76,.025,3.01,.07], pane:[1.044,1.88,2.68], glazing:'offset', door:[1.21,.97,3.01], display:-.40 },
   hangzhouA:  { mask:[1.235,1.69,.19,3.2,.36], pane:[1.08,1.90,2.72], glazing:'panorama', display:0 },
-  zhengzhouA: { mask:[1.41,1.22,.29,3.09,.29], pane:[1.14,1.81,2.67], glazing:'chamfer', brow:[.87,2.85], display:0 },
+  zhengzhouA: { mask:[1.41,1.22,.29,3.09,.29], pane:[1.18,1.81,2.67], glazing:'chamfer', brow:[.87,2.85], display:0 },
 
   shenzhenB:  { mask:[1.205,1.06,.51,3.13,.39], pane:[.89,1.72,2.60], glazing:'wrap', display:0 },
   beijingB:   { mask:[1.063,1.29,.08,2.96,.055], pane:[.955,1.76,2.63], glazing:'offset', door:[1.049,1.041,2.95], display:-.377 },
@@ -249,22 +251,21 @@ export function makeCabFace(key: string, stock: StockClass): Map<CabFinish,THREE
   escapeDoor(face,divider,panel)
   cabLights(key,panel,face.brow)
   const [w,b,t] = face.pane
-  const stroke = (from: Point,to: Point,r:number,lift:number) => {
-    const angle = Math.atan2(to[1]-from[1],to[0]-from[0])
-    const y=-Math.sin(angle)*r,z=Math.cos(angle)*r
-    panel('rubber',poly([[from[0]+y,from[1]+z],[to[0]+y,to[1]+z],
-      [to[0]-y,to[1]-z],[from[0]-y,from[1]-z]]),lift)
-  }
   const single = face.glazing === 'offset' && key !== 'nanjingA' && key !== 'nanjingB'
-  const wipers = single || !face.door ? [key === 'hangzhouB' ? -1 : 1] : [-1,1]
+  const wipers = key === 'shenzhenA' ? [-1] : single || !face.door ? [key === 'hangzhouB' ? -1 : 1] : [-1,1]
   for (const side of wipers) {
-    const end: Point = [single ? divider-.16 : side*w*.72,b+.37]
-    stroke([single ? -.387 : side*(wipers.length === 1 ? .10 : w*.52),b-.08],end,.012,.031)
-    if (single) {
-      stroke([-.318,b-.08],[end[0]+.061,end[1]],.009,.034)
-      stroke([-.173,b+.13],[end[0]+.123,b+.525],.016,.042)
-    } else {
-      stroke([end[0]-side*.04,b+.18],[end[0]+side*.05,t-.13],.019,.036)
+    const split = !!face.door && !single
+    const pivot: Point = [key === 'chengduA' ? -.10 : single ? -.387 : split ? side*w*.57 : 0,b-.085]
+    const y = single ? divider-.24 : side*w*(split ? .797 : .56)
+    const lean = key === 'zhengzhouA' ? .205 : key === 'chengduA' ? .009 : single ? .085 : side*.056
+    const joint: Point = [y,(b+t)/2]
+    const assembly = wiperParts((y,z,h)=>new THREE.Vector3(h,y,z),pivot,joint,
+      [y+lean,t-.052],[y-lean,b+(split ? .088 : .056)])
+    for (const [name,geometry] of Object.entries(assembly)) {
+      const mesh = new THREE.Mesh(geometry,shell.material)
+      seatCabFront(mesh,shell,0,1,0,.009,1)
+      mesh.geometry.computeVertexNormals()
+      add(mesh,name==='pivot'?'housing':'rubber')
     }
   }
   shell.geometry.dispose()
@@ -281,7 +282,11 @@ export function makeCabFace(key: string, stock: StockClass): Map<CabFinish,THREE
   const result = new Map<CabFinish,THREE.BufferGeometry>()
   for (const [role,pieces] of groups) {
     const merged = mergeGeometries(pieces)
-    result.set(role,mergeVertices(merged,.00001))
+    const original=mergeVertices(merged,.00001)
+    const section=trainSection(key.slice(0,-1),stock)
+    const shaped=section ? formSection(original,new THREE.Matrix4(),false,section) : original
+    if(shaped!==original) original.dispose()
+    result.set(role,shaped)
     merged.dispose()
     pieces.forEach(p=>p.dispose())
   }

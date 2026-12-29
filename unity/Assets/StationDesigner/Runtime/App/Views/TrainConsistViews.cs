@@ -162,10 +162,29 @@ namespace Metro.App.Views {
 
         // Match crewHinges.ts. Mirror the assembly, including its rotation,
         // for the opposite side. Meshes share the lifetime of the primitive library.
-        static readonly Mesh[,] hingeMeshes = new Mesh[2, 4];
+        static readonly Dictionary<(int, int, Vector3), Mesh> hingeMeshes = new();
+        Vector3 hingeSection;
+        float hingeSetback;
+        float HingeInset(float y) => Mathf.Max((hingeSection.x-y)*hingeSection.z, (y-hingeSection.x)*hingeSection.y);
+
+        // Straight shared pin axis. Only the mounting blocks and rotating
+        // straps vary in depth along the tapered wall.
+        internal void FitCrewHinges(Vector3 section) {
+            if (!hingeCarrier || section == hingeSection) return;
+            hingeSection = section;
+            float next = Mathf.Max(HingeInset(.90f), HingeInset(2.49f));
+            crewHinge.z -= crewSide * Scale * (next - hingeSetback);
+            hingeSetback = next;
+            var frame = hingeCarrier.parent;
+            frame.localPosition = new Vector3(crewHinge.x,0,crewHinge.z);
+            frame.GetComponent<MeshFilter>().sharedMesh = HingeMesh(0);
+            hingeStraps.GetComponent<MeshFilter>().sharedMesh = HingeMesh(2);
+        }
+
         Mesh HingeMesh(int part) {
             int stock = DriverExpress ? 1 : 0;
-            if (hingeMeshes[stock, part]) return hingeMeshes[stock, part];
+            var key = (stock, part, hingeSection);
+            if (hingeMeshes.TryGetValue(key, out var cached) && cached) return cached;
             var shapes = new List<CombineInstance>();
             void Add(float x, float y, float z, float w, float h, float d, bool pin = false) {
                 shapes.Add(new CombineInstance {
@@ -182,12 +201,14 @@ namespace Metro.App.Views {
             }
             foreach (float y in new[] { 1.025f, 1.515f, TopHinge }) {
                 bool drive = y == TopHinge;
-                float reach = DriverExpress ? (y < 1.1f ? .07f : drive ? .095f : .086f) : .022f;
+                float extension = hingeSetback - HingeInset(y);
+                float reach = DriverExpress ? (y < 1.1f ? .07f : drive ? .095f : .086f) : .022f + extension;
                 if (part == 0) {
                     // Leave a 40 mm slot between the housing lips for the sliding shoe.
-                    float back = drive ? -.103f : -.056f, front = -.024f;
+                    float back = drive ? -.103f : -.056f, front = -.022f;
                     float w = front - back, x = (front + back) / 2, z = -HingeTravel / 2;
                     float h = drive ? .227f : .096f, centre = y + h / 2 - .048f;
+                    if (extension > 0) Add(back+.009f, centre, .028f+extension/2, .018f, h-.012f, extension+.008f);
                     Add(back + .004f, centre, z, .008f, h - .016f, HingeTravel + .04f);
                     Add(x, y - .044f, z, w, .008f, HingeTravel + .04f);
                     Add(x, y + h - .052f, z, w, .008f, HingeTravel + .04f);
@@ -231,7 +252,7 @@ namespace Metro.App.Views {
             }
             var mesh = new Mesh { name = "Crew hinge " + part };
             mesh.CombineMeshes(shapes.ToArray());
-            return hingeMeshes[stock, part] = mesh;
+            return hingeMeshes[key] = mesh;
         }
 
         void MountHinges() {
@@ -298,7 +319,7 @@ namespace Metro.App.Views {
                 panelClosed = root.InverseTransformPoint(panel.position);
                 panelRotation = Quaternion.Inverse(root.rotation) * panel.rotation;
                 crewHinge = new Vector3(bounds.min.x, centre.y, centre.z);
-                crewHinge.x += (DriverExpress ? .035f : .028f) * Scale;
+                crewHinge.x += .010f * Scale;
                 crewHinge.z -= crewSide * (DriverExpress ? .06f : .03f) * Scale;
                 threshold = centre;
                 MountHinges();
@@ -1572,6 +1593,7 @@ namespace Metro.App.Views {
             MeasureDriverSeat(instance, view);
             CompactConsistStaticBodies(formationKey, view.CarViews, gangways);
             view.LiveryBinding = TrainLiveryBinder.Capture(instance, line.Stock);
+            view.LiveryBinding.FitCrewHinges = view.FitCrewHinges;
             TrainLiveryBinder.Apply(
                 view.LiveryBinding,
                 line.Id,
@@ -2092,6 +2114,7 @@ namespace Metro.App.Views {
             MeasureDriverSeat(instance, view);
             CompactConsistStaticBodies(formationKey, view.CarViews, gangways, workingCache, newMeshes);
             view.LiveryBinding = TrainLiveryBinder.Capture(instance, line.Stock);
+            view.LiveryBinding.FitCrewHinges = view.FitCrewHinges;
             TrainLiveryBinder.Apply(
                 view.LiveryBinding,
                 line.Id,

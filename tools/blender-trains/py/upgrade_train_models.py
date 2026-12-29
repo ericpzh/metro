@@ -747,7 +747,9 @@ def operator_tracks(bm, cx, dw, profile, drum, side, leaves):
         # edges, with side walls only where a cut exposes the channel.
         inner = axis-.040
         aft, fore = cx-dw/2, cx+dw/2
-        xs = sorted({aft,fore,*(x+d for x,_ in stops for d in (-.010,.010))})
+        aft_in, fore_in = (aft+.0005, fore-.0005) if upper else (aft, fore)
+        left_in, right_in = (left+.0005, right-.0005) if upper else (left, right)
+        xs = sorted({aft_in,fore_in,*(x+d for x,_ in stops for d in (-.010,.010))})
         verts = {}
         def corner(x,y,h):
             key = (x,y,h)
@@ -763,23 +765,34 @@ def operator_tracks(bm, cx, dw, profile, drum, side, leaves):
                 k = (i+1)%4
                 bm.faces.new((rings[0][i],rings[0][k],rings[1][k],rings[1][i])).material_index = 3
         for i,(a,b) in enumerate(zip(xs,xs[1:])):
-            ends = ([3] if i==0 else []) + ([1] if b==fore else [])
+            ends = ([3] if i==0 else []) + ([1] if b==fore_in else [])
             cell(a,b,inner,axis-.011,[0,*ends]+([2] if i%2 else []))
             if not i%2:
                 cell(a,b,axis-.011,run-.009,[1,2,3])
 
-        # Stop the black bed short of the painted cover. Keep it behind
-        # the stainless tread nose so it cannot show through at floor level.
-        bed = 2.625 if upper else .622
-        strip(aft,fore,inner+.004,run-.012,bed,.006,2)
-        strip(left,right,run-.012,run+.020,bed,.006,2)
-        strip(left,right,run+.009,run+.020,z,.010,3)
-        if left < aft:
-            strip(left,aft,run-.014,run-.009,z,.010,1)
-        if right > fore:
-            strip(fore,right,run-.014,run-.009,z,.010,1)
-        for x in (left+.006,right-.006):
-            strip(x-.006,x+.006,run-.009,run+.009,z,.010,2)
+        # Stop the black bed short of the painted cover and offset clear of
+        # double-sided doorSatin (2.622 m) and the trainBody rain lip (2.628 m).
+        if upper:
+            strip(aft_in,fore_in,inner+.004,run-.0125,2.625,.004,2)
+            strip(left_in,right_in,run-.0115,run+.0185,2.625,.004,2)
+            strip(left_in,right_in,run+.009,run+.019,z,.010,3)
+            if left < aft:
+                strip(left_in,aft-.0005,run-.014,run-.0095,z,.010,1)
+            if right > fore:
+                strip(fore+.0005,right_in,run-.014,run-.0095,z,.010,1)
+            for x in (left+.006,right-.006):
+                strip(x-.0055,x+.0055,run-.0085,run+.0085,z,.009,2)
+        else:
+            bed = .622
+            strip(aft,fore,inner+.004,run-.0125,bed,.006,2)
+            strip(left,right,run-.0115,run+.020,bed,.006,2)
+            strip(left,right,run+.009,run+.020,z,.010,3)
+            if left < aft:
+                strip(left+.0005,aft-.0005,run-.014,run-.0095,z,.010,1)
+            if right > fore:
+                strip(fore+.0005,right-.0005,run-.014,run-.0095,z,.010,1)
+            for x in (left+.006,right-.006):
+                strip(x-.0055,x+.0055,run-.0085,run+.0085,z,.009,2)
         if upper:
             # One folded rain lip with a solid end return beyond each stop.
             section = [(profile(2.63)-.006,2.628),(run+.020,2.628),
@@ -791,7 +804,7 @@ def operator_tracks(bm, cx, dw, profile, drum, side, leaves):
                 bm.faces.new(ring).material_index = 0
             for x in (left-.003,right+.003):
                 strip(x-.003,x+.003,profile(2.63)-.006,run+.024,2.630,.036,0)
-            strip(aft,fore,inner,axis-.022,2.601,.022,2)
+            strip(aft_in,fore_in,inner,axis-.022,2.6005,.021,2)
         else:
             # Bevel the transition from the approach plate to the guide.
             nose = [(inner-.009,.621),(inner-.009,.624),(inner,.633),
@@ -1204,7 +1217,7 @@ def upgrade_passenger_doors(stock_cls, mats):
             edge = cx + direction * dw / 2
             prev = None
             for z in (.632, .65, .69, .72, .75, .81, .86, .91, 1.05, 1.35, 1.6,
-                      1.85, 2.3, 2.4, 2.49, 2.54, 2.58, 2.598):
+                      1.85, 2.3, 2.4, 2.49, 2.54, 2.58, 2.6115):
                 yp = profile_fn(z)
                 # Carry the dark lip past the very end of the window panel.
                 # Otherwise its square corner cuts through the angled return.
@@ -2793,20 +2806,34 @@ def _add_cabin_architectural_details(stock, kind, lamp, objects, ends, mats, col
             create_mesh_object("metro-network-map-frame", bm_frame, [mats["cabinBrushedMetal"]], col)
             create_mesh_object("metro-network-map-screen", bm_poster, [map_mat], col, recalc_normals=False)
 
-    # 3. Pillar architectural details: stainless floor kick plinths, lower ventilation louver grilles,
-    #    and continuous upper cant-rail shadow reveal groove at Z=2.625 m.
+    _build_pillar_fittings(stock, kind, lamp, objects, ends, mats, col)
+
+    if stock == "D":
+        _add_d_sidewall_finishes(kind, lamp, objects, doorways, ends, mats, col)
+
+
+def _build_pillar_fittings(stock, kind, lamp, objects, ends, mats, col):
+    """Pillar architectural details: stainless floor kick plinths, lower
+    ventilation louver grilles, and window-bay upper cant-rail shadow reveal
+    grooves seated strictly inboard of the wall lining and clear of doorway
+    portals/guides."""
+    half_w_stock = STOCK_SPECS[stock]["width"] * 0.5
+    doorways = _doorway_centres(stock, kind, lamp)
     pillar_bm = bmesh.new()
     # Materials: 0=cabinBrushedMetal, 1=darkSteel, 2=trainDark
     for dx, dw in doorways:
         for side in (-1, 1):
-            for sign in (-1,1):
-                px = dx + sign*(dw/2+.108)
+            for sign in (-1, 1):
+                px = dx + sign * (dw / 2 + .108)
                 wall = jamb_face(stock)
-                add_box_to_bm(pillar_bm,(px,side*(wall-.004),.863),(.142,.007,.164),0,bevel=.003)
+                add_box_to_bm(pillar_bm, (px, side * (wall - .004), .863), (.142, .007, .164), 0, bevel=.003)
                 for i in range(6):
-                    add_box_to_bm(pillar_bm,(px,side*(wall-.008),.806+i*.023),(.116,.005,.009),1)
+                    add_box_to_bm(pillar_bm, (px, side * (wall - .008), .806 + i * .023), (.116, .005, .009), 1)
 
-    # Continuous horizontal cant-rail dark shadow-gap reveal at Z = 2.625 m along passenger cabin
+    # Window-bay horizontal cant-rail dark shadow-gap reveal at Z = 2.624 m.
+    # Split around every doorway portal [dx - dw/2 - 0.215, dx + dw/2 + 0.215]
+    # and keep strictly inboard of the window-wall inner face so it never
+    # coplanar-fights metro-door-portal (half_w - 0.054) or cuts metro-door-guides.
     cabin_lo_x = min(ends) + 0.12 if ends else -8.0
     cabin_hi_x = max(ends) - 0.12 if len(ends) >= 2 else (
         max((dx + dw * 0.5 + 0.65 for dx, dw in doorways), default=8.0)
@@ -2814,23 +2841,33 @@ def _add_cabin_architectural_details(stock, kind, lamp, objects, ends, mats, col
         else -min((dx - dw * 0.5 - 0.65 for dx, dw in doorways), default=-8.0)
     )
     if len(ends) == 1:
-        # Cab car: span from gangway end to driver cab partition
         part_objs = [o for o in objects if "driver-cab-partition" in o.name]
         if part_objs:
             plo, phi = world_bounds(part_objs)
-            part_x = plo[0] if ends[0] < 0 else phi[0]
-            cabin_lo_x = min(ends[0] + 0.10, part_x - 0.06)
-            cabin_hi_x = max(ends[0] - 0.10, part_x + 0.06)
             if ends[0] < 0:
                 cabin_lo_x, cabin_hi_x = ends[0] + 0.10, plo[0] - 0.02
             else:
                 cabin_lo_x, cabin_hi_x = phi[0] + 0.02, ends[0] - 0.10
-    span_len = cabin_hi_x - cabin_lo_x
-    if span_len > 2.0:
-        cx_span = (cabin_lo_x + cabin_hi_x) * 0.5
-        wall_y_top = 1.520 if stock == "D" else (half_w_stock - 0.060)
+    spans = [(cabin_lo_x, cabin_hi_x)]
+    for dx, dw in sorted(doorways):
+        cut_a, cut_b = dx - dw * 0.5 - 0.218, dx + dw * 0.5 + 0.218
+        next_spans = []
+        for s0, s1 in spans:
+            if cut_b <= s0 or cut_a >= s1:
+                next_spans.append((s0, s1))
+            else:
+                if s0 < cut_a:
+                    next_spans.append((s0, cut_a))
+                if cut_b < s1:
+                    next_spans.append((cut_b, s1))
+        spans = next_spans
+    wall_y_in = 1.518 if stock == "D" else (half_w_stock - 0.064)
+    for s0, s1 in spans:
+        if s1 - s0 < 0.08:
+            continue
+        cx_span = (s0 + s1) * 0.5
         for side in (-1, 1):
-            add_box_to_bm(pillar_bm, (cx_span, side * wall_y_top, 2.625), (span_len, 0.012, 0.016), 2)
+            add_box_to_bm(pillar_bm, (cx_span, side * wall_y_in, 2.624), (s1 - s0, 0.006, 0.014), 2)
 
     if pillar_bm.verts:
         create_mesh_object(
@@ -2842,9 +2879,6 @@ def _add_cabin_architectural_details(stock, kind, lamp, objects, ends, mats, col
         )
     else:
         pillar_bm.free()
-
-    if stock == "D":
-        _add_d_sidewall_finishes(kind, lamp, objects, doorways, ends, mats, col)
 
 
 def _rounded_rect_ring(cx, cz, hw, hh, radius, segs=4):
@@ -4658,6 +4692,7 @@ def cleanup_previous_upgrades():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cab-only", action="store_true")
+    parser.add_argument("--door-header-only", action="store_true")
     parser.add_argument("--save", action="store_true")
     args = parser.parse_args(parse_script_args())
 
@@ -4666,6 +4701,58 @@ def main():
     kind = str(scene.get("metro_train_kind", ""))
     stock_cls = str(scene.get("metro_train_stock", ""))
     lamp = str(scene.get("metro_train_lamp", "")) or None
+
+    if args.door_header_only:
+        if kind not in ("cab", "mid"):
+            emit_json({"ok": True, "slug": slug, "skipped": True, "reason": f"kind={kind}"})
+            return
+        mats = ensure_upgrade_materials()
+        profile_fn = sample_bodyside_profile(stock_cls)
+        door_objs = [o for o in bpy.data.objects if o.type == "MESH" and DOOR_NAME_RE.search(o.name)]
+        bays = list(door_bays(door_objs, stock_cls))
+
+        # 1. Rebuild metro-door-guides with coplanar-free offsets
+        for o in list(bpy.data.objects):
+            if o.type == "MESH" and o.name == "metro-door-guides":
+                bpy.data.objects.remove(o, do_unlink=True)
+        body_col = ensure_collection("TrainBody")
+        pocket_mats = [mats[k] for k in ("trainBody", "darkSteel", "rubber", "doorSatin", "cabinLining", "cabinLight")]
+        tracks = bmesh.new()
+        for cx, dw, single, side, leaves in bays:
+            operator_tracks(tracks, cx, dw, profile_fn, stock_cls == "D", side, leaves)
+        create_mesh_object("metro-door-guides", tracks, pocket_mats, body_col)
+
+        # 2. Lift top ring of metro-doorway-pockets-grooved (2.598 -> 2.6115 m) in-place
+        pocket = bpy.data.objects.get("metro-doorway-pockets-grooved")
+        lifted = 0
+        if pocket and pocket.type == "MESH":
+            dy_top = profile_fn(2.6115) - profile_fn(2.598)
+            for v in pocket.data.vertices:
+                if abs(v.co.z - 2.598) < 2e-4:
+                    v.co.z = 2.6115
+                    if abs(dy_top) > 1e-6:
+                        v.co.y += math.copysign(dy_top, v.co.y)
+                    lifted += 1
+            pocket.data.update()
+
+        # 3. Rebuild metro-pillar-fittings (window-bay cant-rail reveal, strictly inboard)
+        for o in list(bpy.data.objects):
+            if o.type == "MESH" and o.name == "metro-pillar-fittings":
+                bpy.data.objects.remove(o, do_unlink=True)
+        objects = [o for o in bpy.data.objects if o.type == "MESH"]
+        ends = []
+        for wall in objects:
+            if wall.name.startswith("car-end-bulkhead"):
+                lo, hi = world_bounds([wall])
+                ends.append(lo[0] if lo[0] < 0 else hi[0])
+        col = ensure_collection("PassengerInterior")
+        _build_pillar_fittings(stock_cls, kind, lamp, objects, ends, mats, col)
+
+        if args.save:
+            bpy.context.preferences.filepaths.save_version = 0
+            bpy.ops.wm.save_mainfile(compress=True)
+        emit_json({"ok": True, "slug": slug, "lifted_pocket_verts": lifted})
+        return
 
     if args.cab_only:
         if kind != "cab" or "metro_cab_anchor_x" not in scene:

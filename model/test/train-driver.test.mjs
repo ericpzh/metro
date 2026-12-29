@@ -73,7 +73,7 @@ for (const bank of ['plus', 'minus']) {
     for (const phase of ['opening', 'boarding', 'closing-warn', 'closing']) {
       const open = pose(phase, .5);
       assert.ok(Math.abs(open.x - pivot.x - .06) < 1e-6);
-      assert.ok(Math.abs(open.z - pivot.z - side * .365) < 1e-6);
+      assert.ok(Math.abs(open.z - pivot.z - side * .390) < 1e-6);
       assert.ok(leaf.hinge.position.equals(pivot));
     }
     assert.ok(pose('depart-hold', .39 * .75).distanceTo(partial) < 1e-6);

@@ -1,10 +1,15 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { Section } from './trainSection.ts'
 import { crewDoorTravel } from './driverMotion.ts'
 
 // X towards the nose, side * Y out of the cab, Z up. The top hinge's
 // slotted carriage drives the door. The lower guides carry the same stroke.
-export function crewHinges(express: boolean, side: number, material: THREE.Material, cover = material) {
+export function crewHinges(express: boolean, side: number, material: THREE.Material, cover = material, section?:Section) {
+  // A rigid door needs a straight pivot line. Set it inboard of the
+  // innermost edge and bridge the gap with different length brackets.
+  const inset=(z:number)=>section ? Math.max((section[0]-z)*section[2],(z-section[0])*section[1]) : 0
+  const setback=Math.max(inset(.90),inset(2.49))
   const frame = new THREE.Group()
   frame.name = 'CrewDoorGuides'
   const stroke = crewDoorTravel(express), radius = .098, top = 2.29
@@ -19,10 +24,13 @@ export function crewHinges(express: boolean, side: number, material: THREE.Mater
   for (const height of [1.025, 1.515, top]) {
     const drive = height === top
     // Housing against the jamb. The two lips leave a 40 mm slot for the shoe.
-    const reach = express ? (height < 1.1 ? .07 : drive ? .095 : .086) : .022
-    const back = drive ? -.103 : -.056, front = -.024
+    const reach = express ? (height < 1.1 ? .07 : drive ? .095 : .086) : .022 + setback - inset(height)
+    // Stand 2 mm proud of the jamb seal so the cover cannot share its plane.
+    const back = drive ? -.103 : -.056, front = -.022
     const w = front - back, x = (front + back) / 2, y = -stroke / 2
     const h = drive ? .227 : .096, z = height + h / 2 - .048
+    const extension = setback - inset(height)
+    if(extension>0) box(guides,back+.009,.028+extension/2,z,.018,extension+.008,h-.012)
     box(guides, back + .004, y, z, .008, stroke + .04, h - .016)
     box(guides, x, y, height - .044, w, stroke + .04, .008)
     box(guides, x, y, height + h - .052, w, stroke + .04, .008)
@@ -83,5 +91,21 @@ export function crewHinges(express: boolean, side: number, material: THREE.Mater
     leaves.rotation.z = -side * swing
   }
   pose(0, 0)
-  return { frame, pose }
+  function bindPivot(move:(delta:number)=>void) {
+    let previous=0
+    frame.userData.fitSection=(profile?:Section)=>{
+      const next=crewHinges(express,side,material,cover,profile)
+      for(const part of [leaves,frame.getObjectByName('CrewHingeHousing') as THREE.Mesh]){
+        const replacement=next.frame.getObjectByName(part.name) as THREE.Mesh
+        part.geometry.dispose()
+        part.geometry=replacement.geometry
+      }
+      next.frame.traverse(node=>{
+        if(node instanceof THREE.Mesh && node.name!==leaves.name && node.name!=='CrewHingeHousing') node.geometry.dispose()
+      })
+      move(next.setback-previous)
+      previous=next.setback
+    }
+  }
+  return { frame, pose, bindPivot, setback }
 }
