@@ -298,8 +298,10 @@ def apply_tier_decimation(obj, tier):
                             "d-cab-livery", "d-cab-gold-trim", "metro-d-flank", "metro-d-quarter-seals",
                             "car-intercar-gangway", "d-intercar-gangway", "cabin-ceiling",
                             "car-side-skin", "car-end-bulkhead", "car-roof", "cabin-roof-lining",
+                            "train-roof-ac-housing",
                             "metro-d-sidewall-finishes", "d-driver-cab-partition",
-                            "metro-operator-fascia", "metro-underfloor", "driver-cab-seat", "metro-cab-instruments")):
+                            "metro-operator-fascia", "metro-underfloor", "driver-cab-seat", "metro-cab-instruments",
+                            "metro-cab-anti-climbers", "metro-coupler-head", "collector-shoe-body")):
         return
     # Allow metro-seat-windscreen (interior clamp collars) while still protecting exterior windows/seals/lights/wipers
     lo_name = obj.name.lower()
@@ -348,7 +350,7 @@ def apply_tier_decimation(obj, tier):
 
     # 4. Recessed exterior crew doors: keep flat outer walls, glass, and X clearance crisp; collapse smooth fillets only.
     if obj.name.startswith("metro-crew-door"):
-        locked = _collect_locked_material_verts(mesh, {"glass", "trainGlass"})
+        locked = _collect_locked_material_verts(mesh, {"glass", "trainGlass", "lineLivery"})
         xs = [(obj.matrix_world @ v.co).x for v in mesh.vertices]
         min_x, max_x = min(xs), max(xs)
         for v in mesh.vertices:

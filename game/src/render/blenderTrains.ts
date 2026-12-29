@@ -159,6 +159,7 @@ class BlenderTrainAssetStore {
       slugs.add(`train-${s}-mid`)
       slugs.add(`train-${s}-roof-plain`)
       slugs.add(`train-${s}-gangway`)
+      slugs.add('collector-shoe')
       if (includeCatenary) {
         slugs.add(`train-${s}-roof-well`)
         slugs.add('pantograph')
@@ -193,15 +194,19 @@ function requiredSlugsForConsist(stock: StockClass, cars: number, power: 'third-
   if (cars > 2) slugs.push(`train-${s}-mid`)
   let needsPlain = false
   let needsWell = false
+  let needsShoe = false
   for (let c = 0; c < cars; c++) {
-    const dir = power === 'catenary' ? pantographElbowDirection(stock, cars, c) : 0
+    const panDir = pantographElbowDirection(stock, cars, c)
+    const dir = power === 'catenary' ? panDir : 0
     if (dir !== 0) needsWell = true
     else needsPlain = true
+    if (power === 'third-rail' && panDir !== 0) needsShoe = true
   }
   if (needsPlain) slugs.push(`train-${s}-roof-plain`)
   if (needsWell) {
     slugs.push(`train-${s}-roof-well`, 'pantograph')
   }
+  if (needsShoe) slugs.push('collector-shoe')
   return slugs
 }
 
@@ -581,7 +586,8 @@ export function tryBuildBlenderTrain(
     const centre = carCentre(c)
     const isFirst = c === 0
     const isLast = c === pose.cars - 1
-    const elbowDir = power === 'catenary' ? pantographElbowDirection(pose.stock, pose.cars, c) : 0
+    const panDir = pantographElbowDirection(pose.stock, pose.cars, c)
+    const elbowDir = power === 'catenary' ? panDir : 0
 
     let carTpl: BlenderPartTemplate
     let rotZ = 0
@@ -610,6 +616,13 @@ export function tryBuildBlenderTrain(
     if (elbowDir !== 0) {
       // Pantograph GLB is authored with elbow = +1; flip 180° when elbowDir = -1.
       instantiatePart(tpl('pantograph'), g, gapX, elbowDir < 0 ? Math.PI : 0, doors, resolveMat)
+    } else if (power === 'third-rail' && panDir !== 0) {
+      // Third-rail collector shoe mounts on both sides in the middle of the bogie matching the pantograph location.
+      const panDelta = (!isFirst && !isLast)
+        ? (panDir === -1 ? mountOffset : -mountOffset)
+        : (gapX - centre)
+      const shoeX = centre + Math.sign(panDelta) * (Math.abs(panDelta) - 0.925)
+      instantiatePart(tpl('collector-shoe'), g, shoeX, 0, doors, resolveMat)
     }
 
     if (c > 0) {

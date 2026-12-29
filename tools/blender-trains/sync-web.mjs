@@ -69,7 +69,7 @@ async function main() {
     const wanted = new Set(opts.slugs.map(s => s.toLowerCase()));
     parts = parts.filter(p => wanted.has(p.slug) || wanted.has(p.id.toLowerCase()));
   } else if (opts.stock) {
-    parts = parts.filter(p => p.stock === opts.stock || p.kind === 'pantograph');
+    parts = parts.filter(p => p.stock === opts.stock || p.kind === 'pantograph' || p.kind === 'collector-shoe');
   }
 
   copyDracoDecoder();

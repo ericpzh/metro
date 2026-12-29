@@ -1196,7 +1196,7 @@ export class TrainViewport {
     const noseX = noseSign > 0 ? b.max.x : b.min.x;
 
     // For shared small parts (pantograph, marks, roof-plain/well, gangway)
-    if (kind === 'pantograph' || kind === 'mark' || kind === 'roof-plain' || kind === 'roof-well' || kind === 'gangway') {
+    if (kind === 'pantograph' || kind === 'collector-shoe' || kind === 'mark' || kind === 'roof-plain' || kind === 'roof-well' || kind === 'gangway') {
       if (presetName === 'side') {
         return { eye: new THREE.Vector3(c.x, c.y + 0.15, -Math.max(span * 1.9, 3.0)), target: c.clone() };
       }
@@ -1428,12 +1428,18 @@ export function buildConsistAssemblyItems(stock, cars, power, baseUrlForFile, st
     items.push({ url: baseUrlForFile(carFile), x, rotY: 0 });
 
     const wellLocalX = c === 0 ? mountOffset : -mountOffset;
-    const elbowDir = power === 'catenary' ? pantographElbowDirection(stock, count, c) : 0;
+    const panDir = pantographElbowDirection(stock, count, c);
+    const elbowDir = power === 'catenary' ? panDir : 0;
     if (elbowDir !== 0) {
       items.push({ url: baseUrlForFile(wellFile), x: x + wellLocalX, rotY: 0 });
       items.push({ url: baseUrlForFile('pantograph.glb'), x: x + wellLocalX, rotY: elbowDir < 0 ? Math.PI : 0 });
     } else {
       items.push({ url: baseUrlForFile(plainFile), x: x + wellLocalX, rotY: 0 });
+      if (power === 'third-rail' && panDir !== 0) {
+        const panLocalX = (c > 0 && c < count - 1) ? (panDir < 0 ? mountOffset : -mountOffset) : wellLocalX;
+        const shoeLocalX = Math.sign(panLocalX) * (Math.abs(panLocalX) - 0.925);
+        items.push({ url: baseUrlForFile('collector-shoe.glb'), x: x + shoeLocalX, rotY: 0 });
+      }
     }
   }
   for (let c = 0; c < count - 1; c++) {

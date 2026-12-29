@@ -414,6 +414,7 @@ export const messages = {
   'trains_part_kind_roof-well': { zh: '下沉式车顶', en: 'Recessed roof' },
   trains_part_kind_gangway: { zh: '车厢连接处', en: 'Gangway' },
   trains_part_kind_pantograph: { zh: '受电弓', en: 'Pantograph' },
+  trains_part_kind_collector_shoe: { zh: '集电靴', en: 'Collector shoe' },
   trains_part_kind_mark: { zh: '城市标识', en: 'City badge' },
   trains_livery_tooltip: { zh: '{city} {line} 号线 ({hex})', en: '{city} Line {line} ({hex})' },
   trains_btn_audit: { zh: '检查', en: 'Check' },

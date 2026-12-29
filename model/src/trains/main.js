@@ -73,6 +73,7 @@ function localizeClipName(name) {
 function localizeTrainPart(part) {
   if (!part) return '—';
   if (part.slug === 'pantograph') return msg('trains_part_kind_pantograph');
+  if (part.slug === 'collector-shoe') return msg('trains_part_kind_collector_shoe');
   if (part.kind === 'mark') {
     const cityKey = part.slug.replace(/^train-mark-/, '');
     return msg('trains_part_city_mark', { city: localizeCity(cityKey) });
@@ -90,6 +91,7 @@ function localizeTrainPart(part) {
 function localizePartOption(part) {
   if (!part) return '';
   if (part.slug === 'pantograph') return msg('trains_part_kind_pantograph');
+  if (part.slug === 'collector-shoe') return msg('trains_part_kind_collector_shoe');
   if (part.kind === 'mark') {
     const cityKey = part.slug.replace(/^train-mark-/, '');
     return msg('trains_part_city_mark', { city: localizeCity(cityKey) });

@@ -38,7 +38,7 @@ export const STOCK_SPECS = {
   },
   L: {
     cls: 'L', width: 2.8, length: 16.8, height: 3.6, doorsPerSide: 3,
-    cabExtension: 1.8, doorWidth: 1.4, roofShoulder: 2.73, roofCrown: 3.15,
+    cabDoorInset: 2.0, cabExtension: 1.8, doorWidth: 1.4, roofShoulder: 2.73, roofCrown: 3.15,
   },
 };
 
@@ -122,6 +122,16 @@ export function getAllTrainParts() {
     file: 'pantograph.glb',
     folder: 'shared',
     blendRel: 'shared/pantograph.blend',
+  });
+  parts.push({
+    slug: 'collector-shoe',
+    id: 'TrainCollectorShoe',
+    stock: null,
+    kind: 'collector-shoe',
+    lamp: null,
+    file: 'collector-shoe.glb',
+    folder: 'shared',
+    blendRel: 'shared/collector-shoe.blend',
   });
   for (const city of ['beijing', 'chongqing', 'guangzhou', 'nanjing']) {
     const cap = city[0].toUpperCase() + city.slice(1);

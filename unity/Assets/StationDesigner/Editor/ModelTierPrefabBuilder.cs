@@ -50,6 +50,114 @@ namespace Metro.Editor {
             BuildAllFromExport(exportRoot, onlyFilter);
         }
 
+        [CliGroupCommand("metro", "Install collector-shoe.glb onto every third-rail Formation prefab at each pantograph bogie.",
+            Effect = CommandEffect.Destructive, Tags = new[] { "assets" })]
+        internal static ExitCode InstallCollectorShoesCli(CommandContext cmd) {
+            int updated = InstallCollectorShoesOnThirdRailFormations();
+            cmd.Log.Info($"Installed collector-shoe.glb onto {updated} third-rail formation prefabs.");
+            return ExitCode.Success;
+        }
+
+        public static int InstallCollectorShoesOnThirdRailFormations() {
+            const float bogieInsetFromPantograph = 0.925f;
+            string shoeModelPath = SourceModelsRoot + "collector-shoe.glb";
+            AssetDatabase.ImportAsset(shoeModelPath, ImportAssetOptions.ForceSynchronousImport);
+            var shoeModel = AssetDatabase.LoadAssetAtPath<GameObject>(shoeModelPath);
+            if (shoeModel == null) {
+                throw new InvalidOperationException("Missing promoted collector-shoe model at " + shoeModelPath);
+            }
+
+            var thirdRailRegex = new Regex(@"^Formation(?<stock>[A-Z])(?<cars>\d)ThirdRail(?<suffix>[A-Za-z0-9]*)$", RegexOptions.CultureInvariant);
+            var panRegex = new Regex(@"^Pan(?<car>\d+)$", RegexOptions.CultureInvariant);
+            var carRegex = new Regex(@"^Car(?<car>\d+)-", RegexOptions.CultureInvariant);
+
+            var prefabs = AssetDatabase.FindAssets("t:Prefab", new[] { SourcePrefabsRoot.TrimEnd('/') })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            int updated = 0;
+            foreach (string path in prefabs) {
+                string stem = Path.GetFileNameWithoutExtension(path);
+                var match = thirdRailRegex.Match(stem);
+                if (!match.Success) continue;
+
+                string stock = match.Groups["stock"].Value;
+                string cars = match.Groups["cars"].Value;
+                string overheadPath = $"{SourcePrefabsRoot}Formation{stock}{cars}Overhead.prefab";
+                var overheadPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(overheadPath);
+                if (overheadPrefab == null) {
+                    throw new InvalidOperationException("Missing matching overhead formation prefab: " + overheadPath);
+                }
+
+                var overheadConsist = overheadPrefab.GetComponentsInChildren<Transform>(true)
+                    .FirstOrDefault(t => t.name == "Consist");
+                if (overheadConsist == null) {
+                    throw new InvalidOperationException("Overhead formation has no Consist node: " + overheadPath);
+                }
+
+                var carXByIndex = new Dictionary<int, float>();
+                var panXByIndex = new SortedDictionary<int, float>();
+                for (int i = 0; i < overheadConsist.childCount; i++) {
+                    var child = overheadConsist.GetChild(i);
+                    var cm = carRegex.Match(child.name);
+                    if (cm.Success) {
+                        carXByIndex[int.Parse(cm.Groups["car"].Value)] = child.localPosition.x;
+                        continue;
+                    }
+                    var pm = panRegex.Match(child.name);
+                    if (pm.Success) {
+                        panXByIndex[int.Parse(pm.Groups["car"].Value)] = child.localPosition.x;
+                    }
+                }
+                if (panXByIndex.Count == 0) {
+                    throw new InvalidOperationException("Overhead formation has zero Pan nodes: " + overheadPath);
+                }
+
+                var root = PrefabUtility.LoadPrefabContents(path);
+                try {
+                    var consist = root.GetComponentsInChildren<Transform>(true)
+                        .FirstOrDefault(t => t.name == "Consist");
+                    if (consist == null) {
+                        throw new InvalidOperationException("Third-rail formation has no Consist node: " + path);
+                    }
+
+                    // Idempotent: remove any previous Shoe* children before installing fresh instances.
+                    for (int i = consist.childCount - 1; i >= 0; i--) {
+                        var child = consist.GetChild(i);
+                        if (child.name.StartsWith("Shoe", StringComparison.Ordinal)) {
+                            Object.DestroyImmediate(child.gameObject);
+                        }
+                    }
+
+                    foreach (var kv in panXByIndex) {
+                        int carIdx = kv.Key;
+                        float panX = kv.Value;
+                        if (!carXByIndex.TryGetValue(carIdx, out float carX)) {
+                            throw new InvalidOperationException($"Missing Car{carIdx} in {overheadPath}");
+                        }
+                        float shoeX = panX + (carX >= panX ? 1f : -1f) * bogieInsetFromPantograph;
+                        var shoeRoot = new GameObject("Shoe" + carIdx);
+                        shoeRoot.transform.SetParent(consist, false);
+                        shoeRoot.transform.localPosition = new Vector3(shoeX, 0f, 0f);
+                        shoeRoot.transform.localRotation = Quaternion.identity;
+                        shoeRoot.transform.localScale = Vector3.one;
+                        PrefabUtility.InstantiatePrefab(shoeModel, shoeRoot.transform);
+                    }
+
+                    PrefabUtility.SaveAsPrefabAsset(root, path);
+                    updated++;
+                } finally {
+                    PrefabUtility.UnloadPrefabContents(root);
+                }
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            Debug.Log($"COLLECTOR_SHOES_INSTALLED {updated} third-rail formations");
+            return updated;
+        }
+
         [CliGroupCommand("metro", "Build independent High/Balanced/Low tier prefabs from exported tier GLBs.",
             Effect = CommandEffect.Destructive, Tags = new[] { "assets" })]
         internal static ExitCode BuildModelTiersCli(

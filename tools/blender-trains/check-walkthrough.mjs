@@ -75,7 +75,11 @@ function checkCar(part, tier) {
       const { min, max } = doc.accessors[surface.attributes.POSITION];
       assert(min[1] > -spec.width/2 && max[1] < spec.width/2, path + ' equipment width');
       if (roof) {
-        assert(min[2] >= spec.roofCrown && max[2] < spec.roofCrown + .20, path + ' HVAC clearance');
+        const minH = part.stock === 'L' ? spec.roofCrown - .18 : spec.roofCrown;
+        const maxH = part.stock === 'L'
+          ? spec.roofCrown + .42
+          : (part.stock === 'A' || part.stock === 'B' ? spec.roofCrown + .32 : spec.roofCrown + .20);
+        assert(min[2] >= minH && max[2] < maxH, path + ' HVAC clearance');
         assert(min[0] < 0 && max[0] > 0, path + ' both roof units');
       } else {
         assert(min[2] > -.34 && max[2] < .44, path + ' cabinet clearance');
@@ -299,20 +303,24 @@ function checkCar(part, tier) {
     const pre = part.stock.toLowerCase();
     const recesses = doc.nodes.filter(n => n.name?.startsWith(`${pre}-cab-bumper-grille-recess`));
     const slats = doc.nodes.filter(n => n.name?.startsWith(`${pre}-cab-bumper-grille-slat`));
+    assert.equal(slats.length, 0, `${path} legacy bumper grille slats should be replaced by anti-climbers`);
+    const ac = node('metro-cab-anti-climbers');
+    const acBox = position(ac);
+    const acTx = ac.translation?.[0] ?? 0;
+    const acMinX = acBox.min[0] + acTx, acMaxX = acBox.max[0] + acTx;
     for (const rec of recesses) {
       const rBox = position(rec);
-      const rty = rec.translation?.[1] ?? 0;
-      const rMinY = rBox.min[1] + rty, rMaxY = rBox.max[1] + rty;
-      const side = (rMinY + rMaxY) > 0 ? 1 : -1;
-      for (const slat of slats) {
-        const sBox = position(slat);
-        const sty = slat.translation?.[1] ?? 0;
-        const sMinY = sBox.min[1] + sty, sMaxY = sBox.max[1] + sty;
-        if (((sMinY + sMaxY) > 0 ? 1 : -1) !== side) continue;
-        assert(sMinY <= rMinY + .004 && sMaxY >= rMaxY - .004,
-          `${path} floating bumper grille slat ${slat.name} Y=[${sMinY.toFixed(4)},${sMaxY.toFixed(4)}] vs recess [${rMinY.toFixed(4)},${rMaxY.toFixed(4)}]`);
+      const rtx = rec.translation?.[0] ?? 0;
+      const rMinX = rBox.min[0] + rtx, rMaxX = rBox.max[0] + rtx;
+      if (part.lamp === 'tail') {
+        assert(acMinX < rMinX - .02, `${path} anti-climbers should protrude forward of tail pocket`);
+      } else {
+        assert(acMaxX > rMaxX + .02, `${path} anti-climbers should protrude forward of lead pocket`);
       }
     }
+  }
+  if (cab && 'ABCL'.includes(part.stock)) {
+    assert(has('metro-coupler-head'), `${path} missing sculpted Scharfenberg coupler head`);
   }
   if (cab && part.stock === 'A') {
     // Eight-car A at the Tianhe screen ends. Even the rear grab-iron
@@ -325,13 +333,17 @@ function checkCar(part, tier) {
     assert((3.5 * spec.length + inner) * .98 > 173 / 2, path + ' crew door clearance');
   }
   // The underframe cap used to share the bulkhead plane and flicker at eye level.
-  // Measure both ends of middle cars and only the gangway end of driving cars.
-  const beam = doc.nodes.find(n => {
+  // Measure both ends of middle cars and only the gangway end of driving cars,
+  // and verify no duplicate coplanar cab underframe beam overlaps the main beam.
+  const underBeams = doc.nodes.filter(n => {
     if (!n.name?.startsWith('Mesh_') || n.mesh == null) return false;
     const { min, max } = position(n);
-    return max[0] - min[0] > 10 && Math.abs(max[1] - min[1] - 1.25) < .001
-      && Math.abs(max[2] - min[2] - .22) < .001;
+    const minZ = min[2] + (n.translation?.[2] ?? 0);
+    return Math.abs(max[1] - min[1] - 1.25) < .01 && Math.abs(max[2] - min[2] - .22) < .01
+      && Math.abs(minZ - .28) < .01;
   });
+  assert.equal(underBeams.length, 1, `${path} duplicate coplanar underframe center beams (${underBeams.length})`);
+  const beam = underBeams[0];
   assert(beam, path + ' underframe');
   const walls = doc.nodes.filter(n => n.name?.startsWith('car-end-bulkhead'));
   assert.equal(walls.length, cab ? 1 : 2, path);

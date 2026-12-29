@@ -59,7 +59,7 @@ export function promoteParts(partSlugs = null, options = {}) {
       throw new Error(`Missing staged high GLB for ${part.slug}: ${highSrc}`);
     }
     const unityMeta = `${part.unityGlbPath}.meta`;
-    if (!existsSync(unityMeta)) {
+    if (!existsSync(unityMeta) && part.kind !== 'collector-shoe') {
       throw new Error(`Refusing to promote ${part.file}: existing Unity .meta not found at ${unityMeta}`);
     }
 

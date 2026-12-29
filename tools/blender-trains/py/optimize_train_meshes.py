@@ -39,6 +39,7 @@ PROTECTED_PREFIXES = (
     "cabin-aisle-floor", "cabin-floor", "metro-gangway-threshold",
     "bogie-upper-cheek-frame", "bogie-side-frame",
     "cabin-centre-pole", "bogie-wheel-tyre", "bogie-wheel-web", "bogie-axle",
+    "train-roof-ac-housing",
 )
 
 PROTECTED_SUBSTRS = (
