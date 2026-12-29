@@ -14,7 +14,7 @@ import { rotateLocal } from '../../../sim/track.ts'
 import { psdStyleFor, type CityPsdStyle, type CityStyle } from '../../../sim/cityStyles.ts'
 import { signInkForBg } from '../../../sim/sign.ts'
 import type { Module } from '../../../sim/types.ts'
-import { finishPsdHousing } from './PsdHousing.ts'
+import { finishPsdHousing, trimLampOverlap } from './PsdHousing.ts'
 import { addHalfPsdWarningLights } from './HalfPsdWarningLight.ts'
 import { addPsdMechanics } from './PsdMechanics.ts'
 import { drawPsdHeader, psdHeaderInfo, PSD_HEADER_HEIGHT, PSD_HEADER_PIXELS } from './PsdHeader.ts'
@@ -490,8 +490,10 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
         g.add(mesh)
         return mesh
       }
-      oval(mats.steel, 0.19, 0.036, 0.09, 0.137, lampZ).name = 'psd-station-light-bezel'
+      const bezel = oval(mats.steel, 0.19, 0.036, 0.09, 0.137, lampZ)
+      bezel.name = 'psd-station-light-bezel'
       const stationLight = oval(psdIndicator, 0.15, 0.05, 0.064, 0.155, lampZ)
+      trimLampOverlap(bezel, stationLight)
       stationLight.name = 'psd-station-light'
       if (psdIndicatorMat) stationLight.userData.psdIndicator = true
       // City-specific full-height PSD door number / car badge at the upper fixed-glass corner.

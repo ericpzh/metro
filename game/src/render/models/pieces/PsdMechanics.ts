@@ -33,7 +33,13 @@ export function addPsdMechanics(group: THREE.Group, mats: ModelMaterials, leaves
     capMode: ChamferCapMode = 'both',
   ) => {
     if (low) return box(name, mat, x, d, z, w, depth, height)
-    const mesh = new THREE.Mesh(buildChamferedBoxGeometry(w, depth, height, bevel, bevel, capMode), mat)
+    // Each release frame is backed by its own moving housing. Never use
+    // a fixed pocket to hide any part of a sliding leaf (or vice versa).
+    const backed = name === 'transom-door' || name === 'inspection-cover' ||
+      name === 'release-rim' || name === 'release-end'
+    const seated = name === 'sill-guide' || (name === 'pocket-lid' && capMode === 'top')
+    const mount = seated ? 'floor' : backed ? toward : 0
+    const mesh = new THREE.Mesh(buildChamferedBoxGeometry(w, depth, height, bevel, bevel, capMode, mount), mat)
     mesh.position.set(x, wall + toward * d, floor + z)
     mesh.name = 'psd-' + name
     group.add(mesh)

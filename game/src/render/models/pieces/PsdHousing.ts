@@ -70,3 +70,24 @@ export function finishPsdHousing(group: THREE.Group): void {
     if (!positions.length) { group.remove(mesh); mesh.geometry.dispose() }
   }
 }
+
+// Both ellipsoids are fixed, opaque and flash by emission only. A sphere of
+// radius cos(pi/20)*cos(pi/24) fits inside the 20x12 tessellation. Use .97
+// so all three vertices must lie safely inside the other faceted shell.
+export function trimLampOverlap(bezel: THREE.Mesh, lens: THREE.Mesh): void {
+  for (const part of [bezel, lens]) {
+    const other = part === bezel ? lens : bezel
+    const { index, attributes } = part.geometry
+    if (!index) continue
+    const p = new THREE.Vector3()
+    const buried = Array.from({ length: attributes.position.count }, (_, i) =>
+      p.fromBufferAttribute(attributes.position, i).multiply(part.scale)
+        .add(part.position).sub(other.position).divide(other.scale).lengthSq() < .97 ** 2)
+    const kept: number[] = []
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2)
+      if (!buried[a] || !buried[b] || !buried[c]) kept.push(a, b, c)
+    }
+    part.geometry.setIndex(kept)
+  }
+}

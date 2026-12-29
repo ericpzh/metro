@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-28T04:26:08.310Z",
+  "updatedAt": "2026-12-28T23:33:52.957Z",
   "blenderVersion": "5.3.1",
   "draco": true,
   "zUp": true,
@@ -19,9 +19,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 40320,
+          "bytes": 39992,
           "meshes": 13,
-          "triangles": 3786,
+          "triangles": 3717,
           "bounds": {
             "min": [
               -1.5,
@@ -41,9 +41,9 @@
           }
         },
         "balanced": {
-          "bytes": 35552,
+          "bytes": 35396,
           "meshes": 13,
-          "triangles": 2490,
+          "triangles": 2437,
           "bounds": {
             "min": [
               -1.5,
@@ -63,9 +63,9 @@
           }
         },
         "low": {
-          "bytes": 23976,
+          "bytes": 23884,
           "meshes": 12,
-          "triangles": 1058,
+          "triangles": 1034,
           "bounds": {
             "min": [
               -1.5,
@@ -100,9 +100,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 115112,
+          "bytes": 114924,
           "meshes": 13,
-          "triangles": 11138,
+          "triangles": 11096,
           "bounds": {
             "min": [
               -1.497,
@@ -122,9 +122,9 @@
           }
         },
         "balanced": {
-          "bytes": 74028,
+          "bytes": 73864,
           "meshes": 13,
-          "triangles": 6114,
+          "triangles": 6082,
           "bounds": {
             "min": [
               -1.497,
@@ -181,9 +181,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 51468,
+          "bytes": 51348,
           "meshes": 12,
-          "triangles": 4990,
+          "triangles": 4964,
           "bounds": {
             "min": [
               -1.5,
@@ -203,9 +203,9 @@
           }
         },
         "balanced": {
-          "bytes": 38952,
+          "bytes": 38864,
           "meshes": 12,
-          "triangles": 2554,
+          "triangles": 2538,
           "bounds": {
             "min": [
               -1.5,
@@ -262,9 +262,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 28864,
+          "bytes": 28672,
           "meshes": 12,
-          "triangles": 3484,
+          "triangles": 3436,
           "bounds": {
             "min": [
               -1.55,
@@ -284,9 +284,9 @@
           }
         },
         "balanced": {
-          "bytes": 27284,
+          "bytes": 27132,
           "meshes": 12,
-          "triangles": 1884,
+          "triangles": 1848,
           "bounds": {
             "min": [
               -1.55,
@@ -306,9 +306,9 @@
           }
         },
         "low": {
-          "bytes": 18984,
+          "bytes": 18996,
           "meshes": 11,
-          "triangles": 880,
+          "triangles": 876,
           "bounds": {
             "min": [
               -1.55,
@@ -343,9 +343,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 24692,
+          "bytes": 24560,
           "meshes": 12,
-          "triangles": 2242,
+          "triangles": 2206,
           "bounds": {
             "min": [
               -1.502,
@@ -365,9 +365,9 @@
           }
         },
         "balanced": {
-          "bytes": 24820,
+          "bytes": 24752,
           "meshes": 12,
-          "triangles": 1448,
+          "triangles": 1420,
           "bounds": {
             "min": [
               -1.5,
@@ -387,9 +387,9 @@
           }
         },
         "low": {
-          "bytes": 18592,
+          "bytes": 18560,
           "meshes": 11,
-          "triangles": 730,
+          "triangles": 718,
           "bounds": {
             "min": [
               -1.5,
@@ -424,9 +424,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 24952,
+          "bytes": 24812,
           "meshes": 12,
-          "triangles": 2350,
+          "triangles": 2314,
           "bounds": {
             "min": [
               -1.502,
@@ -446,9 +446,9 @@
           }
         },
         "balanced": {
-          "bytes": 25128,
+          "bytes": 25048,
           "meshes": 12,
-          "triangles": 1504,
+          "triangles": 1476,
           "bounds": {
             "min": [
               -1.5,
@@ -468,9 +468,9 @@
           }
         },
         "low": {
-          "bytes": 18420,
+          "bytes": 18380,
           "meshes": 11,
-          "triangles": 730,
+          "triangles": 718,
           "bounds": {
             "min": [
               -1.5,
@@ -505,9 +505,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 25036,
+          "bytes": 24900,
           "meshes": 12,
-          "triangles": 2458,
+          "triangles": 2422,
           "bounds": {
             "min": [
               -1.502,
@@ -527,9 +527,9 @@
           }
         },
         "balanced": {
-          "bytes": 25132,
+          "bytes": 25064,
           "meshes": 12,
-          "triangles": 1560,
+          "triangles": 1532,
           "bounds": {
             "min": [
               -1.5,
@@ -549,9 +549,9 @@
           }
         },
         "low": {
-          "bytes": 18204,
+          "bytes": 18172,
           "meshes": 11,
-          "triangles": 730,
+          "triangles": 718,
           "bounds": {
             "min": [
               -1.5,
@@ -586,9 +586,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 25232,
+          "bytes": 25096,
           "meshes": 12,
-          "triangles": 2566,
+          "triangles": 2530,
           "bounds": {
             "min": [
               -1.502,
@@ -608,9 +608,9 @@
           }
         },
         "balanced": {
-          "bytes": 25144,
+          "bytes": 25260,
           "meshes": 12,
-          "triangles": 1616,
+          "triangles": 1588,
           "bounds": {
             "min": [
               -1.5,
@@ -630,9 +630,9 @@
           }
         },
         "low": {
-          "bytes": 18140,
+          "bytes": 18104,
           "meshes": 11,
-          "triangles": 730,
+          "triangles": 718,
           "bounds": {
             "min": [
               -1.5,
@@ -667,9 +667,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 166732,
+          "bytes": 166596,
           "meshes": 20,
-          "triangles": 6410,
+          "triangles": 6380,
           "bounds": {
             "min": [
               -1.502,
@@ -689,9 +689,9 @@
           }
         },
         "balanced": {
-          "bytes": 147240,
+          "bytes": 147140,
           "meshes": 20,
-          "triangles": 3316,
+          "triangles": 3296,
           "bounds": {
             "min": [
               -1.502,
@@ -748,9 +748,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 70708,
+          "bytes": 70492,
           "meshes": 15,
-          "triangles": 4014,
+          "triangles": 3968,
           "bounds": {
             "min": [
               -1.5,
@@ -770,9 +770,9 @@
           }
         },
         "balanced": {
-          "bytes": 66368,
+          "bytes": 66256,
           "meshes": 15,
-          "triangles": 2642,
+          "triangles": 2610,
           "bounds": {
             "min": [
               -1.5,
@@ -792,9 +792,9 @@
           }
         },
         "low": {
-          "bytes": 52720,
+          "bytes": 52680,
           "meshes": 14,
-          "triangles": 938,
+          "triangles": 926,
           "bounds": {
             "min": [
               -1.5,
@@ -829,9 +829,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 48660,
+          "bytes": 48336,
           "meshes": 13,
-          "triangles": 4488,
+          "triangles": 4414,
           "bounds": {
             "min": [
               -2.06,
@@ -851,9 +851,9 @@
           }
         },
         "balanced": {
-          "bytes": 43928,
+          "bytes": 43688,
           "meshes": 13,
-          "triangles": 2840,
+          "triangles": 2788,
           "bounds": {
             "min": [
               -2.06,
@@ -873,9 +873,9 @@
           }
         },
         "low": {
-          "bytes": 34088,
+          "bytes": 33956,
           "meshes": 12,
-          "triangles": 1540,
+          "triangles": 1508,
           "bounds": {
             "min": [
               -2.06,
@@ -910,9 +910,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 50964,
+          "bytes": 50828,
           "meshes": 22,
-          "triangles": 2526,
+          "triangles": 2478,
           "bounds": {
             "min": [
               -2,
@@ -932,9 +932,9 @@
           }
         },
         "balanced": {
-          "bytes": 51080,
+          "bytes": 50976,
           "meshes": 22,
-          "triangles": 1584,
+          "triangles": 1550,
           "bounds": {
             "min": [
               -2,
@@ -954,9 +954,9 @@
           }
         },
         "low": {
-          "bytes": 42784,
+          "bytes": 42772,
           "meshes": 20,
-          "triangles": 750,
+          "triangles": 732,
           "bounds": {
             "min": [
               -2,
@@ -991,9 +991,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 51380,
+          "bytes": 51232,
           "meshes": 22,
-          "triangles": 2646,
+          "triangles": 2598,
           "bounds": {
             "min": [
               -2,
@@ -1013,9 +1013,9 @@
           }
         },
         "balanced": {
-          "bytes": 51348,
+          "bytes": 51236,
           "meshes": 22,
-          "triangles": 1640,
+          "triangles": 1606,
           "bounds": {
             "min": [
               -2,
@@ -1035,9 +1035,9 @@
           }
         },
         "low": {
-          "bytes": 42564,
+          "bytes": 42544,
           "meshes": 20,
-          "triangles": 750,
+          "triangles": 732,
           "bounds": {
             "min": [
               -2,
@@ -1072,9 +1072,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 51580,
+          "bytes": 51432,
           "meshes": 22,
-          "triangles": 2760,
+          "triangles": 2712,
           "bounds": {
             "min": [
               -2,
@@ -1094,9 +1094,9 @@
           }
         },
         "balanced": {
-          "bytes": 51392,
+          "bytes": 51292,
           "meshes": 22,
-          "triangles": 1696,
+          "triangles": 1662,
           "bounds": {
             "min": [
               -2,
@@ -1116,9 +1116,9 @@
           }
         },
         "low": {
-          "bytes": 42428,
+          "bytes": 42412,
           "meshes": 20,
-          "triangles": 750,
+          "triangles": 732,
           "bounds": {
             "min": [
               -2,
@@ -1153,9 +1153,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 51688,
+          "bytes": 51544,
           "meshes": 22,
-          "triangles": 2874,
+          "triangles": 2826,
           "bounds": {
             "min": [
               -2,
@@ -1175,9 +1175,9 @@
           }
         },
         "balanced": {
-          "bytes": 51368,
+          "bytes": 51444,
           "meshes": 22,
-          "triangles": 1752,
+          "triangles": 1718,
           "bounds": {
             "min": [
               -2,
@@ -1197,9 +1197,9 @@
           }
         },
         "low": {
-          "bytes": 42368,
+          "bytes": 42348,
           "meshes": 20,
-          "triangles": 750,
+          "triangles": 732,
           "bounds": {
             "min": [
               -2,
@@ -1234,9 +1234,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 65180,
+          "bytes": 64892,
           "meshes": 12,
-          "triangles": 6842,
+          "triangles": 6788,
           "bounds": {
             "min": [
               -1.515,
@@ -1256,9 +1256,9 @@
           }
         },
         "balanced": {
-          "bytes": 43992,
+          "bytes": 43784,
           "meshes": 12,
-          "triangles": 3983,
+          "triangles": 3941,
           "bounds": {
             "min": [
               -1.515,
@@ -1278,9 +1278,9 @@
           }
         },
         "low": {
-          "bytes": 31500,
+          "bytes": 31472,
           "meshes": 10,
-          "triangles": 2057,
+          "triangles": 2051,
           "bounds": {
             "min": [
               -1.515,
@@ -1315,9 +1315,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 33088,
+          "bytes": 32864,
           "meshes": 13,
-          "triangles": 2882,
+          "triangles": 2836,
           "bounds": {
             "min": [
               -1.502,
@@ -1337,9 +1337,9 @@
           }
         },
         "balanced": {
-          "bytes": 33172,
+          "bytes": 32976,
           "meshes": 13,
-          "triangles": 1934,
+          "triangles": 1898,
           "bounds": {
             "min": [
               -1.5,
@@ -1359,9 +1359,9 @@
           }
         },
         "low": {
-          "bytes": 21364,
+          "bytes": 21308,
           "meshes": 11,
-          "triangles": 834,
+          "triangles": 818,
           "bounds": {
             "min": [
               -1.5,
@@ -1396,9 +1396,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 33364,
+          "bytes": 33136,
           "meshes": 13,
-          "triangles": 3002,
+          "triangles": 2956,
           "bounds": {
             "min": [
               -1.502,
@@ -1418,9 +1418,9 @@
           }
         },
         "balanced": {
-          "bytes": 33356,
+          "bytes": 33144,
           "meshes": 13,
-          "triangles": 1990,
+          "triangles": 1954,
           "bounds": {
             "min": [
               -1.5,
@@ -1440,9 +1440,9 @@
           }
         },
         "low": {
-          "bytes": 21084,
+          "bytes": 21024,
           "meshes": 11,
-          "triangles": 834,
+          "triangles": 818,
           "bounds": {
             "min": [
               -1.5,
@@ -1477,9 +1477,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 33688,
+          "bytes": 33456,
           "meshes": 13,
-          "triangles": 3116,
+          "triangles": 3070,
           "bounds": {
             "min": [
               -1.502,
@@ -1499,9 +1499,9 @@
           }
         },
         "balanced": {
-          "bytes": 33532,
+          "bytes": 33328,
           "meshes": 13,
-          "triangles": 2046,
+          "triangles": 2010,
           "bounds": {
             "min": [
               -1.5,
@@ -1521,9 +1521,9 @@
           }
         },
         "low": {
-          "bytes": 21028,
+          "bytes": 20968,
           "meshes": 11,
-          "triangles": 834,
+          "triangles": 818,
           "bounds": {
             "min": [
               -1.5,
@@ -1558,9 +1558,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 33768,
+          "bytes": 33536,
           "meshes": 13,
-          "triangles": 3230,
+          "triangles": 3184,
           "bounds": {
             "min": [
               -1.502,
@@ -1580,9 +1580,9 @@
           }
         },
         "balanced": {
-          "bytes": 33400,
+          "bytes": 33384,
           "meshes": 13,
-          "triangles": 2102,
+          "triangles": 2066,
           "bounds": {
             "min": [
               -1.5,
@@ -1602,9 +1602,9 @@
           }
         },
         "low": {
-          "bytes": 20896,
+          "bytes": 20836,
           "meshes": 11,
-          "triangles": 834,
+          "triangles": 818,
           "bounds": {
             "min": [
               -1.5,
@@ -1639,9 +1639,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 27420,
+          "bytes": 27276,
           "meshes": 14,
-          "triangles": 2486,
+          "triangles": 2438,
           "bounds": {
             "min": [
               -1.502,
@@ -1661,9 +1661,9 @@
           }
         },
         "balanced": {
-          "bytes": 27444,
+          "bytes": 27388,
           "meshes": 14,
-          "triangles": 1538,
+          "triangles": 1504,
           "bounds": {
             "min": [
               -1.5,
@@ -1683,9 +1683,9 @@
           }
         },
         "low": {
-          "bytes": 20084,
+          "bytes": 20064,
           "meshes": 13,
-          "triangles": 698,
+          "triangles": 680,
           "bounds": {
             "min": [
               -1.5,
@@ -1720,9 +1720,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 27752,
+          "bytes": 27608,
           "meshes": 14,
-          "triangles": 2606,
+          "triangles": 2558,
           "bounds": {
             "min": [
               -1.502,
@@ -1742,9 +1742,9 @@
           }
         },
         "balanced": {
-          "bytes": 27660,
+          "bytes": 27604,
           "meshes": 14,
-          "triangles": 1594,
+          "triangles": 1560,
           "bounds": {
             "min": [
               -1.5,
@@ -1764,9 +1764,9 @@
           }
         },
         "low": {
-          "bytes": 19824,
+          "bytes": 19804,
           "meshes": 13,
-          "triangles": 698,
+          "triangles": 680,
           "bounds": {
             "min": [
               -1.5,
@@ -1801,9 +1801,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 27928,
+          "bytes": 27776,
           "meshes": 14,
-          "triangles": 2720,
+          "triangles": 2672,
           "bounds": {
             "min": [
               -1.502,
@@ -1823,9 +1823,9 @@
           }
         },
         "balanced": {
-          "bytes": 27760,
+          "bytes": 27700,
           "meshes": 14,
-          "triangles": 1650,
+          "triangles": 1616,
           "bounds": {
             "min": [
               -1.5,
@@ -1845,9 +1845,9 @@
           }
         },
         "low": {
-          "bytes": 19696,
+          "bytes": 19672,
           "meshes": 13,
-          "triangles": 698,
+          "triangles": 680,
           "bounds": {
             "min": [
               -1.5,
@@ -1882,9 +1882,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 28028,
+          "bytes": 27876,
           "meshes": 14,
-          "triangles": 2834,
+          "triangles": 2786,
           "bounds": {
             "min": [
               -1.502,
@@ -1904,9 +1904,9 @@
           }
         },
         "balanced": {
-          "bytes": 27660,
+          "bytes": 27784,
           "meshes": 14,
-          "triangles": 1706,
+          "triangles": 1672,
           "bounds": {
             "min": [
               -1.5,
@@ -1926,9 +1926,9 @@
           }
         },
         "low": {
-          "bytes": 19604,
+          "bytes": 19584,
           "meshes": 13,
-          "triangles": 698,
+          "triangles": 680,
           "bounds": {
             "min": [
               -1.5,
@@ -1963,9 +1963,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 28860,
+          "bytes": 28668,
           "meshes": 12,
-          "triangles": 3484,
+          "triangles": 3436,
           "bounds": {
             "min": [
               -1.55,
@@ -1985,9 +1985,9 @@
           }
         },
         "balanced": {
-          "bytes": 27280,
+          "bytes": 27128,
           "meshes": 12,
-          "triangles": 1884,
+          "triangles": 1848,
           "bounds": {
             "min": [
               -1.55,
@@ -2007,9 +2007,9 @@
           }
         },
         "low": {
-          "bytes": 18984,
+          "bytes": 18996,
           "meshes": 11,
-          "triangles": 880,
+          "triangles": 876,
           "bounds": {
             "min": [
               -1.55,
@@ -2044,9 +2044,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 27776,
+          "bytes": 27588,
           "meshes": 12,
-          "triangles": 3076,
+          "triangles": 3028,
           "bounds": {
             "min": [
               -1.55,
@@ -2066,9 +2066,9 @@
           }
         },
         "balanced": {
-          "bytes": 26916,
+          "bytes": 26768,
           "meshes": 12,
-          "triangles": 1828,
+          "triangles": 1792,
           "bounds": {
             "min": [
               -1.55,
@@ -2088,9 +2088,9 @@
           }
         },
         "low": {
-          "bytes": 19212,
+          "bytes": 19224,
           "meshes": 11,
-          "triangles": 880,
+          "triangles": 876,
           "bounds": {
             "min": [
               -1.55,
@@ -2125,9 +2125,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 29396,
+          "bytes": 29196,
           "meshes": 12,
-          "triangles": 3748,
+          "triangles": 3700,
           "bounds": {
             "min": [
               -1.55,
@@ -2147,9 +2147,9 @@
           }
         },
         "balanced": {
-          "bytes": 27448,
+          "bytes": 27296,
           "meshes": 12,
-          "triangles": 1940,
+          "triangles": 1904,
           "bounds": {
             "min": [
               -1.55,
@@ -2169,9 +2169,9 @@
           }
         },
         "low": {
-          "bytes": 18896,
+          "bytes": 18912,
           "meshes": 11,
-          "triangles": 880,
+          "triangles": 876,
           "bounds": {
             "min": [
               -1.55,
@@ -2206,9 +2206,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 21308,
+          "bytes": 20744,
           "meshes": 9,
-          "triangles": 2570,
+          "triangles": 2428,
           "bounds": {
             "min": [
               -1.5,
@@ -2228,9 +2228,9 @@
           }
         },
         "balanced": {
-          "bytes": 20004,
+          "bytes": 19932,
           "meshes": 9,
-          "triangles": 1210,
+          "triangles": 1198,
           "bounds": {
             "min": [
               -1.5,
@@ -2287,9 +2287,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 21792,
+          "bytes": 21116,
           "meshes": 9,
-          "triangles": 2726,
+          "triangles": 2554,
           "bounds": {
             "min": [
               -1.5,
@@ -2309,9 +2309,9 @@
           }
         },
         "balanced": {
-          "bytes": 20392,
+          "bytes": 20316,
           "meshes": 9,
-          "triangles": 1272,
+          "triangles": 1260,
           "bounds": {
             "min": [
               -1.5,
@@ -2368,9 +2368,9 @@
       ],
       "tiers": {
         "high": {
-          "bytes": 22104,
+          "bytes": 21308,
           "meshes": 9,
-          "triangles": 2882,
+          "triangles": 2680,
           "bounds": {
             "min": [
               -1.5,
@@ -2390,9 +2390,9 @@
           }
         },
         "balanced": {
-          "bytes": 20412,
+          "bytes": 20340,
           "meshes": 9,
-          "triangles": 1334,
+          "triangles": 1322,
           "bounds": {
             "min": [
               -1.5,
@@ -2437,8 +2437,8 @@
     }
   },
   "totalsBytes": {
-    "high": 1288840,
-    "balanced": 1169192,
-    "low": 862260
+    "high": 1281804,
+    "balanced": 1166284,
+    "low": 861492
   }
 }

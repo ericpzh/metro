@@ -17,6 +17,7 @@ export function buildChamferedBoxGeometry(
   cornerBevel: number,
   zBevel: number,
   capMode: ChamferCapMode = 'top',
+  mount: 'floor' | number = 0,
 ): THREE.BufferGeometry {
   const hx = w / 2
   const hy = d / 2
@@ -94,6 +95,9 @@ export function buildChamferedBoxGeometry(
     const lo = rings[li]
     const hi = rings[li + 1]
     for (let i = 0; i < n; i++) {
+      // Only the straight back touches the backing. Both bevel bands stay exposed.
+      if (mount && mount !== 'floor' && !layers[li].inset && !layers[li + 1].inset &&
+          i === (mount > 0 ? 11 : 5)) continue
       const j = (i + 1) % n
       const [x0, y0] = lo.pts[i]
       const [x1, y1] = lo.pts[j]
@@ -104,18 +108,11 @@ export function buildChamferedBoxGeometry(
     }
   }
 
-  // Top flat cap (+Z)
-  const top = rings[rings.length - 1]
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n
-    pushTri(0, 0, top.z, top.pts[i][0], top.pts[i][1], top.z, top.pts[j][0], top.pts[j][1], top.z)
-  }
-
-  // Bottom flat cap (-Z)
-  const bot = rings[0]
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n
-    pushTri(0, 0, bot.z, bot.pts[j][0], bot.pts[j][1], bot.z, bot.pts[i][0], bot.pts[i][1], bot.z)
+  // Convex planar caps have affine UVs. Fan from a boundary vertex.
+  const top = rings[rings.length - 1], bot = rings[0]
+  for (let i = 1; i < n - 1; i++) {
+    pushTri(...top.pts[0], top.z, ...top.pts[i], top.z, ...top.pts[i + 1], top.z)
+    if (mount !== 'floor') pushTri(...bot.pts[0], bot.z, ...bot.pts[i + 1], bot.z, ...bot.pts[i], bot.z)
   }
 
   const geo = new THREE.BufferGeometry()

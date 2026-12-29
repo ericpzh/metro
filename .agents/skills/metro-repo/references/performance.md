@@ -11,6 +11,41 @@ Active performance contracts, measurement rules, and per-model geometry inventor
 - **No fabricated numbers**: Preserve failures, refusals, and unsupported cases separately; update this reference only when a task addresses performance or changes a budget or benchmark procedure.
 - **Active benchmark targets**: Performance analysis and regression matrices track **Web (Three.js)** and **Unity Desktop (`.exe`)** (plus headless Node / Unity EditMode suites). **Unity WebGL is deprecated from performance analysis** — do not build, run, or report Unity WebGL in perf sweeps.
 
+## PSD and ground exit geometry
+
+Compare the labeled screenshots for [full-height doors](psd-exits/full.png),
+[half-height doors](psd-exits/half.png) and [ground exits](psd-exits/exits.png).
+
+For Train Studio, build an unbatched Guangzhou Type A three-car consist with
+`buildStudioPsd` at High and sum `(geometry.index ?? geometry.attributes.position).count / 3`
+over the PSD meshes. Full height uses 57,118 triangles and half height uses
+58,594, down from 62,156 and 60,934 at `6da7f133`. Check both directions with
+`node --test game/test/door-warning-lights.test.mjs model/test/train-psd.test.mjs`.
+
+Summing `parts[*].tiers[tier].triangles` in `game/public/exits/manifest.json`
+over the 30 Blender exits gives 105,175 High, 61,696 Balanced and 27,185 Low
+(previously 106,936 / 62,651 / 27,531). Unity High GLBs include concrete pads
+and total 106,615 triangles, down from 108,376. Web bounds are unchanged.
+Test the export pass with Blender 5.3 using
+`-b --factory-startup --python-exit-code 1 -P tools/blender-exits/py/test_hidden_faces.py`.
+
+Run `node tools/capture-psd-exits.mjs` with local Chrome and the Git history for
+`6da7f133`. It loads that revision's four PSD geometry modules and three High
+Draco shells for the baseline, keeping the current Train Studio fixture, materials,
+lighting, camera and viewport identical in each pair. No checkout is needed.
+Open `.preview/perf/psd-exits/index.html` and select a pair for the comparison
+slider. The same folder contains `full.png`, `half.png`, `exits.png`, the 18
+raw frames and `counts.json`. These are Web/Studio captures. PSD counts include
+the complete run even when only one opening is framed.
+
+At 1440 × 900 with software WebGL, the covered Guangzhou (3,484 → 3,436) and
+Shenzhen (4,488 → 4,414) pairs were pixel-identical. The uncovered Guangzhou
+three-bay exit (2,882 → 2,680) differed at five pixels. Across six PSD pairs
+(0%, 50%, 100% travel for each height), up to 2,199 pixels differed and at
+most 28 pixels per frame changed by more than 10 levels in any 8-bit RGB channel.
+These comparisons sample specific views. Check travel continuously through
+the geometry constraints and rerun the animation and exit tests after edits.
+
 ## Sub-references
 
 - [perf-web.md](perf-web.md) — Three.js interactive budgets, picking, batching, derived-index release, paving, level slicing, sparse routing, traffic scaling, and exploded-view handoff.

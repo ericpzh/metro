@@ -1649,15 +1649,17 @@ namespace Metro.App {
                     LocalSize(.16f, layout.FixedFrameDepth, layout.GlassHeight));
             if (!half && layout.Openings.Count > 0) {
                 float lampZ = z0 + layout.DoorHeight + .085f;
+                var bezel = LocalSize(.19f, .036f, .09f);
+                var lens = LocalSize(.15f, .05f, .064f);
                 cavity.Part("psd-station-light-bezel", OpeningPartRole.Fascia);
                 foreach (var opening in layout.Openings) {
-                    cavity.Oval(OpeningColour.Steel, Local(opening.Centre, wall - toward * .137f, lampZ),
-                        LocalSize(.19f, .036f, .09f));
+                    cavity.LampOval(OpeningColour.Steel, Local(opening.Centre, wall - toward * .137f, lampZ),
+                        bezel, lens, toward * .018f);
                 }
                 cavity.Part("psd-station-light", OpeningPartRole.Fascia);
                 foreach (var opening in layout.Openings) {
-                    cavity.Oval(OpeningColour.Indicator, Local(opening.Centre, wall - toward * .155f, lampZ),
-                        LocalSize(.15f, .05f, .064f));
+                    cavity.LampOval(OpeningColour.Indicator, Local(opening.Centre, wall - toward * .155f, lampZ),
+                        lens, bezel, -toward * .018f);
                 }
             } else if (half && layout.Openings.Count > 0) {
                 // Separate half-height warning light model: slim chamfered dark mounting collar
@@ -3808,13 +3810,14 @@ namespace Metro.App {
         static Mesh unitChamferedBox;
         static Mesh unitChamferedBottomBox;
         static Mesh unitBeveledBox;
+        static Mesh seatedBox, backedPositive, backedNegative;
 
         static Mesh UnitChamferedBox => unitChamferedBox ? unitChamferedBox : (unitChamferedBox = BuildUnitChamferedBox(1, "opening unit chamfered box"));
         static Mesh UnitChamferedBottomBox => unitChamferedBottomBox ? unitChamferedBottomBox : (unitChamferedBottomBox = BuildUnitChamferedBox(-1, "opening unit chamfered bottom box"));
         static Mesh UnitBeveledBox => unitBeveledBox ? unitBeveledBox : (unitBeveledBox = BuildUnitChamferedBox(0, "opening unit beveled box"));
 
         // capMode: +1 = flat bottom / chamfered top, -1 = flat top / chamfered bottom, 0 = chamfered both.
-        static Mesh BuildUnitChamferedBox(int capMode, string meshName) {
+        static Mesh BuildUnitChamferedBox(int capMode, string meshName, int back = 0, bool seated = false) {
             const float cb = 0.11f;
             const float tb = 0.16f;
             static Vector2[] Ring(float inset) {
@@ -3861,6 +3864,8 @@ namespace Metro.App {
                 float y0 = layers[li].Item1, y1 = layers[li + 1].Item1;
                 for (int i = 0; i < n; i++) {
                     int j = (i + 1) % n;
+                    if (back != 0 && layers[li].Item2 == 0 && layers[li + 1].Item2 == 0 &&
+                        i == (back > 0 ? 11 : 5)) continue;
                     var p0 = new Vector3(rings[li][i].x, y0, rings[li][i].y);
                     var p1 = new Vector3(rings[li][j].x, y0, rings[li][j].y);
                     var p2 = new Vector3(rings[li + 1][j].x, y1, rings[li + 1][j].y);
@@ -3869,22 +3874,13 @@ namespace Metro.App {
                     PushTri(p0, p3, p2);
                 }
             }
-            // Top cap (+Y)
+            // Convex planar caps with affine UVs need no centre vertex.
             int last = layers.Length - 1;
-            float yTop = layers[last].Item1;
-            for (int i = 0; i < n; i++) {
-                int j = (i + 1) % n;
-                PushTri(new Vector3(0f, yTop, 0f),
-                    new Vector3(rings[last][j].x, yTop, rings[last][j].y),
-                    new Vector3(rings[last][i].x, yTop, rings[last][i].y));
-            }
-            // Bottom cap (-Y)
-            float yBot = layers[0].Item1;
-            for (int i = 0; i < n; i++) {
-                int j = (i + 1) % n;
-                PushTri(new Vector3(0f, yBot, 0f),
-                    new Vector3(rings[0][i].x, yBot, rings[0][i].y),
-                    new Vector3(rings[0][j].x, yBot, rings[0][j].y));
+            Vector3 Cap(int layer, int i) =>
+                new Vector3(rings[layer][i].x, layers[layer].Item1, rings[layer][i].y);
+            for (int i = 1; i < n - 1; i++) {
+                PushTri(Cap(last, 0), Cap(last, i + 1), Cap(last, i));
+                if (!seated) PushTri(Cap(0, 0), Cap(0, i), Cap(0, i + 1));
             }
             var mesh = new Mesh { name = meshName };
             mesh.SetVertices(verts);
@@ -3972,11 +3968,12 @@ namespace Metro.App {
         }
 
         /// <summary>Accumulate one flat-bottom chamfered rectangular housing scaled to <paramref name="size"/>.</summary>
-        public void ChamferedBox(int colour, Vector3 centre, Vector3 size) {
+        public void ChamferedBox(int colour, Vector3 centre, Vector3 size, bool seated = false) {
+            if (seated && !seatedBox) seatedBox = BuildUnitChamferedBox(1, "seated PSD box", seated: true);
             var batch = Current();
             if (!batch.Boxes.TryGetValue(colour, out var parts)) batch.Boxes.Add(colour, parts = new List<CombineInstance>());
             parts.Add(new CombineInstance {
-                mesh = UnitChamferedBox,
+                mesh = seated ? seatedBox : UnitChamferedBox,
                 transform = Matrix4x4.TRS(centre, Quaternion.identity, size),
             });
         }
@@ -3992,21 +3989,45 @@ namespace Metro.App {
         }
 
         /// <summary>Accumulate one all-edge beveled rectangular hardware block scaled to <paramref name="size"/>.</summary>
-        public void BeveledBox(int colour, Vector3 centre, Vector3 size) {
+        public void BeveledBox(int colour, Vector3 centre, Vector3 size, float back = 0) {
+            if (back > 0 && !backedPositive) backedPositive = BuildUnitChamferedBox(0, "backed PSD box +", 1);
+            if (back < 0 && !backedNegative) backedNegative = BuildUnitChamferedBox(0, "backed PSD box -", -1);
             var batch = Current();
             if (!batch.Boxes.TryGetValue(colour, out var parts)) batch.Boxes.Add(colour, parts = new List<CombineInstance>());
             parts.Add(new CombineInstance {
-                mesh = UnitBeveledBox,
+                mesh = back > 0 ? backedPositive : back < 0 ? backedNegative : UnitBeveledBox,
                 transform = Matrix4x4.TRS(centre, Quaternion.identity, size),
             });
         }
 
-        /// <summary>Accumulate one ellipsoid (unit sphere scaled to <paramref name="size"/>) into its part's batch.</summary>
-        public void Oval(int colour, Vector3 centre, Vector3 size) {
+        static readonly Mesh[] lampOvals = new Mesh[4];
+
+        public void LampOval(int colour, Vector3 centre, Vector3 size, Vector3 other, float depthOffset) {
+            int slot = (colour == OpeningColour.Indicator ? 2 : 0) + (depthOffset > 0 ? 1 : 0);
+            if (!lampOvals[slot]) {
+                // Both parts are fixed and opaque. .97 < cos(pi/16)*cos(pi/24)
+                // bounds an inner sphere of the faceted 16x12 ellipsoid.
+                var mesh = UnityEngine.Object.Instantiate(UnitSphere);
+                var vertices = mesh.vertices;
+                bool Buried(int i) {
+                    var p = Vector3.Scale(vertices[i], size);
+                    p.z += depthOffset;
+                    var q = new Vector3(p.x / other.x, p.y / other.y, p.z / other.z);
+                    return q.sqrMagnitude < .485f * .485f;
+                }
+                var indices = mesh.triangles;
+                var kept = new List<int>(indices.Length);
+                for (int i = 0; i < indices.Length; i += 3) {
+                    if (Buried(indices[i]) && Buried(indices[i+1]) && Buried(indices[i+2])) continue;
+                    kept.Add(indices[i]); kept.Add(indices[i+1]); kept.Add(indices[i+2]);
+                }
+                mesh.SetTriangles(kept, 0);
+                lampOvals[slot] = mesh;
+            }
             var batch = Current();
             if (!batch.Boxes.TryGetValue(colour, out var parts)) batch.Boxes.Add(colour, parts = new List<CombineInstance>());
             parts.Add(new CombineInstance {
-                mesh = UnitSphere,
+                mesh = lampOvals[slot],
                 transform = Matrix4x4.TRS(centre, Quaternion.identity, size),
             });
         }

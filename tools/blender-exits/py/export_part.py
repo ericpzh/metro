@@ -8,6 +8,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hidden_faces import cull_hidden_faces
 from common import (
     EXPORT_COLLECTIONS,
     emit_json,
@@ -136,6 +137,8 @@ def build_export_tier(blend_path, out_dir, tier, do_render=False, render_dir=Non
     if not has_override:
         for o in kept_meshes:
             apply_tier_decimation(o, tier)
+
+    cull_hidden_faces(kept_meshes)
 
     # Evaluate modifiers for exact stats
     dg = bpy.context.evaluated_depsgraph_get()

@@ -83,6 +83,9 @@ test('full-height PSD runs own independent flashing indicator materials and star
     assert.ok(lightsA.length > 0)
     assert.ok(lightsA.every(l => l.userData.psdIndicator === true && l.material === matA))
 
+    for (const lamp of a.children.filter(o => o.name.startsWith('psd-station-light'))) {
+      assert.ok(lamp.geometry.index.count / 3 < 440, 'lamp and bezel trim their buried overlap')
+    }
     applyPsdIndicatorFlash(matA, 'closing-warn', 0.05)
     assert.ok(matA.emissiveIntensity > 2.0, 'active platform flashes bright amber during closing-warn')
     assert.equal(matB.emissiveIntensity, 0, 'unrelated platform stays dark')
@@ -211,5 +214,49 @@ test('trains mount exterior doorway warning beacons and flash only the active op
     disposeModelMaterials(mats)
   } finally {
     globalThis.document = previous
+  }
+})
+
+test('PSD fittings keep exposed faces throughout travel on either track side', async () => {
+  const { addPsdMechanics } = await import('../src/render/models/pieces/PsdMechanics.ts')
+  const { withModelDetail } = await import('../src/render/models/tierGeometry.ts')
+  const material = new THREE.MeshStandardMaterial()
+  const mats = { black: material, darkSteel: material, steel: material, glass: material, exitRed: material }
+  try {
+    for (const toward of [-1, 1]) for (const half of [true, false]) {
+      const group = new THREE.Group(), leaves = []
+      withModelDetail('high', () => addPsdMechanics(group, mats, leaves, 0, toward, 0,
+        half, half ? 1.33 : 2.3, -3, 3, [0], () => 1.8))
+      const frames = leaves.filter(o => ['psd-release-rim', 'psd-release-end'].includes(o.name))
+      assert.equal(frames.length, 8)
+      for (const fraction of [0, .25, .5, .75, 1]) {
+        for (const o of leaves) o.position.x = o.userData.closedX + fraction * o.userData.openSign * o.userData.travel
+        for (const frame of frames) {
+          const housing = leaves.find(o => o.name === 'psd-release-housing' && o.userData.openSign === frame.userData.openSign)
+          const box = new THREE.Box3().setFromObject(housing).expandByScalar(1e-6)
+          const { position, normal } = frame.geometry.attributes
+          assert.equal(position.count / 3, 138)
+          let front = 0, contact = 0
+          for (let i = 0; i < position.count; i++) {
+            const n = normal.getY(i) * toward
+            if (n > .99999) front++
+            assert.ok(n > -.99999, 'flush back is omitted')
+            const point = new THREE.Vector3().fromBufferAttribute(position, i).add(frame.position)
+            if (Math.abs(point.y * toward - (half ? .0825 : .1025)) < 1e-6) {
+              assert.ok(box.containsPoint(point), 'entire mounting rim stays on its moving housing')
+              contact++
+            }
+          }
+          assert.ok(front && contact)
+        }
+      }
+      const guide = group.getObjectByName(half ? 'psd-pocket-lid' : 'psd-sill-guide')
+      assert.equal(guide.geometry.attributes.position.count / 3, 82)
+      const exposed = group.getObjectByName(half ? 'psd-nose-trim' : 'psd-guide-shoe')
+      assert.equal(exposed.geometry.attributes.position.count / 3, half ? 140 : 92)
+      disposeObject(group)
+    }
+  } finally {
+    material.dispose()
   }
 })

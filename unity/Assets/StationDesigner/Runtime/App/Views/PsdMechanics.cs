@@ -36,9 +36,14 @@ namespace Metro.App {
             var c = Centre(x, d, z);
             var sz = new Vector3(w, height, depth);
             if (ModelDetailTiers.IsLow()) builder.Box(colour, c, sz);
-            else if (capMode > 0) builder.ChamferedBox(colour, c, sz);
+            else if (capMode > 0) builder.ChamferedBox(colour, c, sz, name == "sill-guide" || name == "pocket-lid");
             else if (capMode < 0) builder.ChamferedBottomBox(colour, c, sz);
-            else builder.BeveledBox(colour, c, sz);
+            else {
+                // Only the release housing on this same leaf can cover its moving frame.
+                bool backed = name == "transom-door" || name == "inspection-cover" ||
+                    name == "release-rim" || name == "release-end";
+                builder.BeveledBox(colour, c, sz, backed ? toward : 0);
+            }
         }
 
         void Disc(string name, int colour, float x, float d, float z, float r, float depth) {

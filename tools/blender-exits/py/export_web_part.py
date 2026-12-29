@@ -19,6 +19,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hidden_faces import cull_hidden_faces
 from common import (
     emit_json,
     is_sign_object,
@@ -162,6 +163,7 @@ def export_web_tier(blend_path, out_root, tier):
             apply_tier_decimation(o, tier)
 
     bounds = world_bounds(kept_meshes)
+    cull_hidden_faces(kept_meshes)
 
     root = bpy.data.objects.new(part_id, None)
     scene.collection.objects.link(root)
