@@ -246,7 +246,7 @@ test('studio deploy helpers enumerate static train catalog and R2 assets', () =>
   });
   assert.equal(catalog.hosted, true);
   assert.equal(Object.keys(catalog.stocks).length, 5);
-  assert.equal(catalog.parts.length, 35);
+  assert.equal(catalog.parts.length, 36);
   const lead = catalog.parts.find(p => p.slug === 'train-a-cab-lead');
   assert.equal(lead.version, 'b277ec0d05db');
   assert.equal(lead.hasUnityBalanced, true);
