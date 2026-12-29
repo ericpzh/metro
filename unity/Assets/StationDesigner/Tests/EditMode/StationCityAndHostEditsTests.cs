@@ -683,8 +683,16 @@ namespace Metro.Tests {
                     }
                     TrainLiveryBinder.Apply(binding, c.lineId, c.hex, binding.Stock == "B" ? "shanghai" : "chongqing",
                         pool, createdMats, false);
-                    foreach (var slot in binding.Body.Concat(binding.Doors).Concat(binding.Mask))
-                        Assert.AreSame(slot.Template, slot.Renderer.sharedMaterials[slot.MaterialIndex], c.key + " no exterior photo");
+                    foreach (var slot in binding.Mask)
+                        Assert.AreSame(slot.Template, slot.Renderer.sharedMaterials[slot.MaterialIndex], c.key + " restore stock mask");
+                    if (binding.Stock == "D" || binding.Stock == "L") {
+                        foreach (var slot in binding.Body.Concat(binding.Doors))
+                            Assert.AreSame(slot.Template, slot.Renderer.sharedMaterials[slot.MaterialIndex], c.key + " no exterior photo");
+                    } else {
+                        foreach (var slot in binding.Body.Concat(binding.Doors))
+                            Assert.IsNotNull(slot.Renderer.sharedMaterials[slot.MaterialIndex].GetTexture("baseColorTexture"),
+                                c.key + " continuous stock line strip covers body and doors");
+                    }
                     foreach (var slot in binding.Details.Values.SelectMany(parts => parts))
                         Assert.AreSame(slot.Template, slot.Renderer.sharedMaterials[slot.MaterialIndex], c.key + " restore stock fittings");
                     Assert.IsFalse(instance.GetComponentsInChildren<Transform>(true)

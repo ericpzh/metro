@@ -410,7 +410,14 @@ decimation floor in `export_part.py` and diagonal-cap guard in `check-walkthroug
 returning both ends into `d-seat-pair-base`, subdivided `d-seatback-grab-handle`, slotted top-hinge
 crew-door carriage drive [`crewHinges.ts` / `driverMotion.ts` `crewHingeInset` / `TrainConsistViews.cs` /
 `model/src/trains/driver.js`], and per-city train livery binding [`trainCityLivery.ts` /
-`TrainCityLiveries.json` with empty `"bands": []` on Type D / `TrainLiveryBinder.cs` /
+`TrainCityLiveries.json` (empty `"bands": []` on Type D; continuous door-covering side strips across
+all `A`/`B`/`C` trains — both city-profiled and unprofiled stock fallback — by hiding door-broken
+physical side `lineLivery` meshes while keeping `front` cab nose livery and leaving dark window bands
+body-only, plus projecting `end <= 1.60` / `"doors"` bands across doors; Guangzhou Type B waist strip
+with `noseCurve` clipped above the underbelly + top cantrail strip; Guangzhou Type A narrower dual
+parallel strips with C1 cab bend, `cabStyle: "gzA"` flush front-strip wrap across the crew door, dark
+upper cab fill, and seam-split roof-crown arch wrap) / `TrainLiveryBinder.cs` (`EnsureDoorsProjected`
+in `Capture` before `TrainSection.Capture`) / `TrainConsistViews.cs` (`noseX` + `isCabFront`) /
 `TrainDetailSlots.json`]). Verify with `node tools/blender-trains/check-walkthrough.mjs` (`232` animated
 passenger leaves across 15 car bodies), `game/test/stock.test.mjs`, `game/test/trains.test.mjs`,
 `game/test/train-interior.test.mjs`, `game/test/train-city-livery.test.mjs`, `game/test/train-lod.test.mjs`,

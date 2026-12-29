@@ -29,6 +29,9 @@ namespace Metro.App.Views {
         public readonly List<Slot> Body = new List<Slot>();
         public readonly List<Slot> Doors = new List<Slot>();
         public readonly List<Slot> Mask = new List<Slot>();
+        public readonly List<MeshRenderer> SideLivery = new List<MeshRenderer>();
+        internal readonly Dictionary<Transform, float> CarNoses = new Dictionary<Transform, float>();
+        internal bool DoorsProjected;
         public readonly Dictionary<string, List<Slot>> Details = new Dictionary<string, List<Slot>>();
         internal TrainSection Section;
         internal Action<Vector3> FitCrewHinges;
@@ -558,7 +561,6 @@ namespace Metro.App.Views {
         public static TrainLiveryBinding Capture(GameObject consistRoot, string stock = "") {
             var binding = new TrainLiveryBinding { Stock = stock };
             if (consistRoot == null) return binding;
-            if (stock == "A" || stock == "L") binding.Section = TrainSection.Capture(consistRoot);
             var renderers = consistRoot.GetComponentsInChildren<MeshRenderer>(includeInactive: true);
             for (int r = 0; r < renderers.Length; r++) {
                 var mr = renderers[r];
@@ -585,8 +587,21 @@ namespace Metro.App.Views {
                         var slots = name == "bCabGraphite" ? binding.Mask :
                             mr.name == "StaticBody trainBody" || detail == "front" ? binding.Body : binding.Doors;
                         slots.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                        if (name == "trainBody" && (detail == "front" || mr.name == "cab-shell" || mr.name.StartsWith("cab-shell.", StringComparison.Ordinal))) {
+                            var car = mr.transform.parent;
+                            var mf = mr.GetComponent<MeshFilter>();
+                            if (car != null && mf != null && mf.sharedMesh != null && !binding.CarNoses.ContainsKey(car)) {
+                                var b = mf.sharedMesh.bounds;
+                                float sign = Mathf.Sign(b.center.x);
+                                float depth = mr.name == "StaticBody city_front" ? 2.008f : 2.0f;
+                                binding.CarNoses[car] = b.center.x + sign * (depth - b.extents.x);
+                            }
+                        }
                     } else if (string.Equals(name, "lineLivery", StringComparison.Ordinal)) {
                         binding.Livery.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                        if (detail != "front" && !binding.SideLivery.Contains(mr)) {
+                            binding.SideLivery.Add(mr);
+                        }
                     } else if (string.Equals(name, "bCabAccent", StringComparison.Ordinal)) {
                         binding.CabAccent.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
                     } else if (string.Equals(name, "trainMark", StringComparison.Ordinal)) {
@@ -618,43 +633,457 @@ namespace Metro.App.Views {
                     }
                 }
             }
+            if (!string.IsNullOrEmpty(stock) && stock != "D") EnsureDoorsProjected(binding);
+            if (stock == "A" || stock == "L") binding.Section = TrainSection.Capture(consistRoot);
             return binding;
         }
 
-        // Same height and lateral projection as game/src/render/trainCityLivery.ts.
-        // Only the newly combined car mesh receives UVs. Imported assets and
-        // moving leaves stay untouched, and all cities share the same mesh.
-        internal static void ProjectBody(Mesh mesh, float halfWidth) {
-            var vertices = mesh.vertices;
-            var uv = new Vector2[vertices.Length];
-            for (int i = 0; i < vertices.Length; i++) {
-                var p = vertices[i];
-                float outer = Mathf.Clamp((Mathf.Abs(p.z) - halfWidth + .15f) * 4, 0, .5f);
-                uv[i] = new Vector2(p.y / 4, .5f + Mathf.Sign(p.z) * outer);
+        const float CabSpan = 2.0f, OuterBase = 0.125f, OuterSpan = 0.355f;
+
+        // Same height, lateral and nose-distance projection as game/src/render/trainCityLivery.ts.
+        // Separates flat roof-crown triangles (all 3 vertices at y >= 3.149) from adjacent
+        // curved shoulder triangles so roof-wrap UVs never interpolate across shoulder quads.
+        internal static void ProjectBody(Mesh mesh, float halfWidth, float? noseX = null, bool isCabFront = false) {
+            var vertices = new List<Vector3>();
+            mesh.GetVertices(vertices);
+            int baseCount = vertices.Count;
+            bool hasRoofCrown = false;
+            for (int i = 0; i < baseCount; i++) {
+                if (vertices[i].y >= 3.149f) { hasRoofCrown = true; break; }
+            }
+
+            var roofVert = new bool[baseCount];
+            var dupMap = new Dictionary<int, int>();
+            if (hasRoofCrown && noseX.HasValue && mesh.subMeshCount == 1) {
+                var tris = mesh.GetTriangles(0);
+                int triCount = tris.Length / 3;
+                var usedByRoof = new bool[baseCount];
+                var usedBySide = new bool[baseCount];
+                var isRoofTri = new bool[triCount];
+                bool anyRoofTri = false;
+                for (int t = 0; t < triCount; t++) {
+                    int a = tris[t * 3], b = tris[t * 3 + 1], c = tris[t * 3 + 2];
+                    if (vertices[a].y >= 3.149f && vertices[b].y >= 3.149f && vertices[c].y >= 3.149f) {
+                        isRoofTri[t] = true;
+                        usedByRoof[a] = usedByRoof[b] = usedByRoof[c] = true;
+                        anyRoofTri = true;
+                    } else {
+                        usedBySide[a] = usedBySide[b] = usedBySide[c] = true;
+                    }
+                }
+                if (anyRoofTri) {
+                    int finalCount = baseCount;
+                    for (int i = 0; i < baseCount; i++) {
+                        if (usedByRoof[i] && usedBySide[i]) dupMap[i] = finalCount++;
+                        else if (usedByRoof[i]) roofVert[i] = true;
+                    }
+                    if (dupMap.Count > 0) {
+                        var normals = new List<Vector3>();
+                        var tangents = new List<Vector4>();
+                        var colors = new List<Color>();
+                        mesh.GetNormals(normals);
+                        mesh.GetTangents(tangents);
+                        mesh.GetColors(colors);
+                        var dupOrder = new int[dupMap.Count];
+                        foreach (var kv in dupMap) dupOrder[kv.Value - baseCount] = kv.Key;
+                        for (int k = 0; k < dupOrder.Length; k++) {
+                            int src = dupOrder[k];
+                            vertices.Add(vertices[src]);
+                            if (normals.Count == baseCount + k) normals.Add(normals[src]);
+                            if (tangents.Count == baseCount + k) tangents.Add(tangents[src]);
+                            if (colors.Count == baseCount + k) colors.Add(colors[src]);
+                        }
+                        for (int t = 0; t < triCount; t++) {
+                            if (!isRoofTri[t]) continue;
+                            for (int k = 0; k < 3; k++) {
+                                if (dupMap.TryGetValue(tris[t * 3 + k], out int mapped)) tris[t * 3 + k] = mapped;
+                            }
+                        }
+                        if (vertices.Count >= 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                        mesh.SetVertices(vertices);
+                        if (normals.Count == vertices.Count) mesh.SetNormals(normals);
+                        if (tangents.Count == vertices.Count) mesh.SetTangents(tangents);
+                        if (colors.Count == vertices.Count) mesh.SetColors(colors);
+                        mesh.SetTriangles(tris, 0, false);
+                    }
+                }
+            }
+
+            var uv = new Vector2[vertices.Count];
+            for (int i = 0; i < baseCount; i++) {
+                uv[i] = ProjectVertex(vertices[i], halfWidth, noseX, isCabFront, roofVert[i]);
+            }
+            foreach (var kv in dupMap) {
+                uv[kv.Value] = ProjectVertex(vertices[kv.Key], halfWidth, noseX, isCabFront, true);
             }
             mesh.uv = uv;
+        }
+
+        static Vector2 ProjectVertex(Vector3 p, float halfWidth, float? noseX, bool isCabFront = false, bool isRoof = false) {
+            float t = noseX.HasValue ? Mathf.Clamp01(1f - Mathf.Abs(p.x - noseX.Value) / CabSpan) : 0f;
+            if (isRoof) {
+                if (isCabFront) {
+                    float roofHalf = Mathf.Max(0.4f, halfWidth - 0.42f);
+                    float vRoof = 0.5f + Mathf.Clamp(p.z / roofHalf, -1f, 1f) * 0.43f;
+                    return new Vector2(0.986f - 0.18f * t, vRoof);
+                }
+                return new Vector2(0.995f, 0.5f);
+            }
+            float sillT = p.y < 0.91f ? (0.91f - Mathf.Max(p.y, 0.49f)) / 0.42f : 0f;
+            float roofT = p.y > 2.73f ? Mathf.Min((p.y - 2.73f) / 0.415f, 1f) : 0f;
+            float effHalf = halfWidth - 0.34f * sillT * sillT - 0.34f * roofT * roofT;
+            float outer = Mathf.Clamp01((Mathf.Abs(p.z) - effHalf + 0.14f) / 0.04f);
+            float v = 0.5f + Mathf.Sign(p.z) * outer * (OuterBase + OuterSpan * (1f - t));
+            return new Vector2(p.y / 4f, v);
+        }
+
+        static readonly Dictionary<(EntityId meshId, int subMesh, Vector4 r0, Vector4 r1, Vector4 r2, float halfWidth, float noseKey), Mesh>
+            ProjectedDoorMeshes = new();
+
+        static void EnsureDoorsProjected(TrainLiveryBinding binding) {
+            if (binding.DoorsProjected || binding.Doors.Count == 0) return;
+            binding.DoorsProjected = true;
+            if (!TrainConsist.TryStock(binding.Stock, out var stock)) return;
+            float halfWidth = stock.Width * 0.5f;
+            for (int i = 0; i < binding.Doors.Count; i++) {
+                var slot = binding.Doors[i];
+                if (slot.Renderer == null) continue;
+                var mf = slot.Renderer.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                var source = mf.sharedMesh;
+                if (slot.MaterialIndex < 0 || slot.MaterialIndex >= source.subMeshCount) continue;
+
+                // Resolve enclosing car root so door vertices map to the same car-local
+                // frame as StaticBody trainBody / StaticBody city_front.
+                Transform car = null;
+                float? noseX = null;
+                for (var t = slot.Renderer.transform.parent; t != null; t = t.parent) {
+                    if (binding.CarNoses.TryGetValue(t, out var nx)) {
+                        car = t;
+                        noseX = nx;
+                        break;
+                    }
+                    if (t.name.StartsWith("Train", StringComparison.Ordinal) &&
+                        !t.name.EndsWith("Part", StringComparison.Ordinal) &&
+                        t.Find("StaticBody trainBody") != null) {
+                        car = t;
+                        break;
+                    }
+                }
+                Matrix4x4 carLocal = car != null
+                    ? car.worldToLocalMatrix * slot.Renderer.transform.localToWorldMatrix
+                    : Matrix4x4.identity;
+                float noseKey = noseX ?? float.PositiveInfinity;
+                var key = (source.GetEntityId(), slot.MaterialIndex, carLocal.GetRow(0), carLocal.GetRow(1), carLocal.GetRow(2), halfWidth, noseKey);
+                if (!ProjectedDoorMeshes.TryGetValue(key, out var projected) || projected == null) {
+                    projected = UnityEngine.Object.Instantiate(source);
+                    projected.name = source.name + " (DoorLiveryUV)";
+                    projected.hideFlags = HideFlags.HideAndDontSave;
+                    var vertices = projected.vertices;
+                    var uv = projected.uv;
+                    if (uv == null || uv.Length != vertices.Length) uv = new Vector2[vertices.Length];
+                    var tris = projected.GetTriangles(slot.MaterialIndex);
+                    var visited = new bool[vertices.Length];
+                    for (int t = 0; t < tris.Length; t++) {
+                        int vi = tris[t];
+                        if (vi < 0 || vi >= vertices.Length || visited[vi]) continue;
+                        visited[vi] = true;
+                        var p = carLocal.MultiplyPoint3x4(vertices[vi]);
+                        uv[vi] = ProjectVertex(p, halfWidth, noseX);
+                    }
+                    projected.uv = uv;
+                    ProjectedDoorMeshes[key] = projected;
+                }
+                mf.sharedMesh = projected;
+            }
         }
 
         static JObject profiles;
         const string BodyPaintPrefix = "trainBody:bands:";
 
-        static Texture2D PaintBands(JArray bands, Color body, string line) {
-            const int width = 512, rows = 16;
+        static void NoseDropAndSlope(float dist, float startDist, float endDist, float maxDrop, out float drop, out float slope) {
+            if (dist >= startDist) {
+                drop = 0f;
+                slope = 0f;
+                return;
+            }
+            float span = Mathf.Max(1e-4f, startDist - endDist);
+            float s = (startDist - dist) / span;
+            if (s <= 1f) {
+                drop = maxDrop * Mathf.Pow(s, 1.6f);
+                slope = (1.6f * maxDrop / span) * Mathf.Pow(s, 0.6f);
+            } else {
+                slope = 1.6f * maxDrop / span;
+                drop = maxDrop * (1f + 1.6f * (s - 1f));
+            }
+        }
+
+        static readonly Vector2[] GzaWrapPoints = BuildGzaWrapPoints();
+        static Vector2[] BuildGzaWrapPoints() {
+            const int n = 28;
+            var pts = new Vector2[n + 1];
+            Vector2 p0 = new(0.46f, 1.71f), p1 = new(0.96f, 1.84f), p2 = new(1.34f, 2.38f), p3 = new(1.72f, 3.16f);
+            for (int i = 0; i <= n; i++) {
+                float t = i / (float)n, u = 1f - t;
+                pts[i] = u * u * u * p0 + 3f * u * u * t * p1 + 3f * u * t * t * p2 + t * t * t * p3;
+            }
+            return pts;
+        }
+
+        static float GzaWrapDistAtZ(float z) {
+            var pts = GzaWrapPoints;
+            if (z <= pts[0].y) return pts[0].x;
+            if (z >= pts[pts.Length - 1].y) return pts[pts.Length - 1].x;
+            for (int i = 0; i < pts.Length - 1; i++) {
+                if (z >= pts[i].y && z <= pts[i + 1].y) {
+                    float f = (z - pts[i].y) / Mathf.Max(1e-5f, pts[i + 1].y - pts[i].y);
+                    return Mathf.Lerp(pts[i].x, pts[i + 1].x, f);
+                }
+            }
+            return pts[pts.Length - 1].x;
+        }
+
+        static float GzaWrapZAtDist(float d) {
+            var pts = GzaWrapPoints;
+            if (d <= pts[0].x) return pts[0].y;
+            if (d >= pts[pts.Length - 1].x) return pts[pts.Length - 1].y;
+            for (int i = 0; i < pts.Length - 1; i++) {
+                if (d >= pts[i].x && d <= pts[i + 1].x) {
+                    float f = (d - pts[i].x) / Mathf.Max(1e-5f, pts[i + 1].x - pts[i].x);
+                    return Mathf.Lerp(pts[i].y, pts[i + 1].y, f);
+                }
+            }
+            return pts[pts.Length - 1].y;
+        }
+
+        static float DistToPolyline(float d, float z, Vector2[] pts) {
+            float bestSq = float.PositiveInfinity;
+            for (int i = 0; i < pts.Length - 1; i++) {
+                float x0 = pts[i].x, y0 = pts[i].y;
+                float dx = pts[i + 1].x - x0, dy = pts[i + 1].y - y0;
+                float lenSq = dx * dx + dy * dy;
+                float proj = lenSq > 0f ? Mathf.Clamp01(((d - x0) * dx + (z - y0) * dy) / lenSq) : 0f;
+                float px = x0 + proj * dx - d, py = y0 + proj * dy - z;
+                float sq = px * px + py * py;
+                if (sq < bestSq) bestSq = sq;
+            }
+            return Mathf.Sqrt(bestSq);
+        }
+
+        static Color ReadMaterialColor(Material mat) {
+            if (mat != null) {
+                if (mat.HasProperty(GltfBaseColorId)) return mat.GetColor(GltfBaseColorId);
+                if (mat.HasProperty(BaseColorId)) return mat.GetColor(BaseColorId);
+                if (mat.HasProperty(ColorId)) return mat.GetColor(ColorId);
+            }
+            return new Color(0.969f, 0.976f, 0.988f, 1f);
+        }
+
+        static List<(float start, float end, string paint)> EffectiveBands(JToken profile, string stock, bool forDoors) {
+            var list = new List<(float start, float end, string paint)>();
+            bool hideSide = (bool?)profile?["hideSideLivery"] == true;
+            if (!hideSide && stock != "D" && stock != "L") {
+                list.Add((0.88f, 1.22f, "line"));
+            }
+            if (profile?["bands"] is JArray bands) {
+                for (int i = 0; i < bands.Count; i++) {
+                    if (bands[i] is not JArray b || b.Count < 3) continue;
+                    float start = (float)b[0], end = (float)b[1];
+                    string paint = (string)b[2];
+                    bool explicitDoors = b.Count >= 4 && string.Equals((string)b[3], "doors", StringComparison.Ordinal);
+                    if (!forDoors || explicitDoors || end <= 1.60f) list.Add((start, end, paint));
+                }
+            }
+            return list.Count > 0 ? list : null;
+        }
+
+        static void BlendPixel(Color32[] pixels, int idx, Color32 c, float cov) {
+            if (cov <= 0f) return;
+            if (cov >= 0.999f) {
+                pixels[idx] = c;
+            } else {
+                var dst = pixels[idx];
+                pixels[idx] = new Color32(
+                    (byte)Mathf.RoundToInt(dst.r * (1f - cov) + c.r * cov),
+                    (byte)Mathf.RoundToInt(dst.g * (1f - cov) + c.g * cov),
+                    (byte)Mathf.RoundToInt(dst.b * (1f - cov) + c.b * cov),
+                    255);
+            }
+        }
+
+        static Texture2D PaintBands(
+            List<(float start, float end, string paint)> bands,
+            Color body,
+            string line,
+            JArray noseCurve = null,
+            string cabStyle = null,
+            string maskHex = null,
+            bool forDoors = false) {
+            bool hasCurve = noseCurve != null && noseCurve.Count >= 3;
+            bool isGzA = string.Equals(cabStyle, "gzA", StringComparison.Ordinal);
+            bool hiRes = hasCurve || isGzA;
+            int width = hiRes ? 1024 : 512;
+            int rows = hiRes ? 1024 : 16;
+            float startDist = hasCurve ? (float)noseCurve[0] : 0f;
+            float endDist = hasCurve ? (float)noseCurve[1] : 0f;
+            float maxDrop = hasCurve ? (float)noseCurve[2] : 0f;
+
             var pixels = new Color32[width * rows];
             Array.Fill(pixels, (Color32)body);
-            foreach (var band in bands) {
-                int start = Mathf.RoundToInt((float)band[0] * width / 4);
-                int end = Mathf.RoundToInt((float)band[1] * width / 4);
-                string paint = (string)band[2];
+
+            int bandCount = bands?.Count ?? 0;
+            var parsed = new (float start, float end, Color32 colour)[bandCount];
+            for (int i = 0; i < bandCount; i++) {
+                var (s, e, paint) = bands[i];
                 ColorUtility.TryParseHtmlString(paint == "line" ? line : paint, out var colour);
+                colour.a = 1f;
+                parsed[i] = (s, e, (Color32)colour);
+            }
+            ColorUtility.TryParseHtmlString(line, out var lineCol); lineCol.a = 1f;
+            var line32 = (Color32)lineCol;
+            ColorUtility.TryParseHtmlString(string.IsNullOrEmpty(maskHex) ? "#30353e" : maskHex, out var maskCol); maskCol.a = 1f;
+            var mask32 = (Color32)maskCol;
+
+            float dzPerPx = 4f / width;
+            float dxPerRow = CabSpan / (OuterSpan * rows);
+            float pxDiag = 0.5f * Mathf.Sqrt(dzPerPx * dzPerPx + dxPerRow * dxPerRow);
+            for (int y = 0; y < rows; y++) {
+                float v = (y + 0.5f) / rows;
+                float dv = Mathf.Abs(v - 0.5f);
+                if (hiRes ? dv < 0.09f : y >= 6 && y < rows - 6) continue;
+                float t = hiRes ? Mathf.Clamp01(1f - (dv - OuterBase) / OuterSpan) : 0f;
+                float dist = CabSpan * (1f - t);
+                float drop = 0f, slope = 0f;
+                if (hasCurve) NoseDropAndSlope(dist, startDist, endDist, maxDrop, out drop, out slope);
+                int rowOff = y * width;
+
+                if (isGzA) {
+                    float wrapMinZ = dist < 1.15f ? GzaWrapZAtDist(dist) : 0f;
+                    for (int b = 0; b < parsed.Length; b++) {
+                        var (start, end, c) = parsed[b];
+                        if (end < 1.55f) continue;
+                        float effStart = Mathf.Max(start, wrapMinZ);
+                        int x0 = Mathf.Max(0, Mathf.FloorToInt((effStart - dzPerPx) * width / 4f));
+                        int x1 = Mathf.Min(width - 1, Mathf.CeilToInt((end + dzPerPx) * width / 4f));
+                        for (int x = x0; x <= x1; x++) {
+                            float z = (x + 0.5f) * dzPerPx;
+                            float cov = Mathf.Min(
+                                Mathf.Clamp01((z - effStart) / dzPerPx + 0.5f),
+                                Mathf.Clamp01((end - z) / dzPerPx + 0.5f));
+                            BlendPixel(pixels, rowOff + x, c, cov);
+                        }
+                    }
+
+                    const float bendDist = 1.90f, bendSlope = 1.50f, cornerLen = 0.14f;
+                    float u = bendDist - dist;
+                    float gzaDrop = 0f, gzaSl = 0f;
+                    if (u > 0f) {
+                        if (u < cornerLen) {
+                            gzaDrop = 0.5f * bendSlope * u * u / cornerLen;
+                            gzaSl = bendSlope * u / cornerLen;
+                        } else {
+                            gzaDrop = bendSlope * (u - 0.5f * cornerLen);
+                            gzaSl = bendSlope;
+                        }
+                    }
+                    float sec = Mathf.Sqrt(1f + gzaSl * gzaSl);
+                    float zMid = 1.23f - gzaDrop;
+                    float aaPerp = 0.5f * Mathf.Sqrt(dzPerPx * dzPerPx + gzaSl * dxPerRow * gzaSl * dxPerRow) / sec;
+                    for (int b = 0; b < parsed.Length; b++) {
+                        var (start, end, c) = parsed[b];
+                        if (end >= 1.55f) continue;
+                        float pLo = start - 1.23f, pHi = end - 1.23f;
+                        float zLo = zMid + pLo * sec, zHi = zMid + pHi * sec;
+                        if (zHi + dzPerPx <= 0.505f) continue;
+                        int x0 = Mathf.Max(0, Mathf.FloorToInt((Mathf.Max(zLo, 0.505f) - 2f * dzPerPx) * width / 4f));
+                        int x1 = Mathf.Min(width - 1, Mathf.CeilToInt((zHi + 2f * dzPerPx) * width / 4f));
+                        for (int x = x0; x <= x1; x++) {
+                            float z = (x + 0.5f) * dzPerPx;
+                            float perp = (z - zMid) / sec;
+                            float c0 = Mathf.Clamp01((perp - pLo) / (2f * aaPerp) + 0.5f);
+                            float c1 = Mathf.Clamp01((pHi - perp) / (2f * aaPerp) + 0.5f);
+                            float cMin = Mathf.Clamp01((z - 0.505f) / dzPerPx + 0.5f);
+                            BlendPixel(pixels, rowOff + x, c, Mathf.Min(Mathf.Min(c0, c1), cMin));
+                        }
+                    }
+
+                    if (!forDoors && dist >= 0.48f && dist <= 1.78f) {
+                        int x0 = Mathf.Max(0, Mathf.FloorToInt(2.61f * width / 4f));
+                        int x1 = Mathf.Min(width - 1, Mathf.FloorToInt(3.152f * width / 4f));
+                        for (int x = x0; x <= x1; x++) {
+                            float z = (x + 0.5f) * dzPerPx;
+                            float dEdge = GzaWrapDistAtZ(z);
+                            float cBack = Mathf.Clamp01((dEdge - dist) / (2f * pxDiag) + 0.5f);
+                            float cBot = Mathf.Clamp01((z - 2.625f) / dzPerPx + 0.5f);
+                            BlendPixel(pixels, rowOff + x, mask32, Mathf.Min(cBack, cBot));
+                        }
+                    }
+
+                    if (dist >= 0.42f && dist <= 1.86f) {
+                        int x0 = Mathf.Max(0, Mathf.FloorToInt(1.56f * width / 4f));
+                        int x1 = Mathf.Min(width - 1, Mathf.FloorToInt(3.152f * width / 4f));
+                        for (int x = x0; x <= x1; x++) {
+                            float z = (x + 0.5f) * dzPerPx;
+                            float halfW = Mathf.Lerp(0.067f, 0.058f, Mathf.Clamp01((z - 1.74f) / 1.40f));
+                            float dCurve = DistToPolyline(dist, z, GzaWrapPoints);
+                            float cLine = Mathf.Clamp01((halfW - dCurve) / (2f * pxDiag) + 0.5f);
+                            BlendPixel(pixels, rowOff + x, line32, cLine);
+                        }
+                    }
+                    continue;
+                }
+
+                for (int b = 0; b < parsed.Length; b++) {
+                    var (start, end, c) = parsed[b];
+                    bool curved = hasCurve && end < 1.55f;
+                    float shift = curved ? drop : 0f;
+                    if (hasCurve) {
+                        float edgeHalf = 0.5f * Mathf.Sqrt(dzPerPx * dzPerPx + (curved ? slope * dxPerRow * slope * dxPerRow : 0f));
+                        float lo = start - shift;
+                        float hi = end - shift;
+                        float minZ = curved ? 0.505f : 0f;
+                        if (hi + edgeHalf <= minZ) continue;
+                        int x0 = Mathf.Max(0, Mathf.FloorToInt((Mathf.Max(lo, minZ) - edgeHalf) * width / 4f));
+                        int x1 = Mathf.Min(width - 1, Mathf.CeilToInt((hi + edgeHalf) * width / 4f));
+                        float inv = 0.5f / edgeHalf;
+                        for (int x = x0; x <= x1; x++) {
+                            float z = (x + 0.5f) * dzPerPx;
+                            float c0 = Mathf.Clamp01((z - lo) * inv + 0.5f);
+                            float c1 = Mathf.Clamp01((hi - z) * inv + 0.5f);
+                            float cMin = curved ? Mathf.Clamp01((z - minZ) / dzPerPx + 0.5f) : 1f;
+                            BlendPixel(pixels, rowOff + x, c, Mathf.Min(Mathf.Min(c0, c1), cMin));
+                        }
+                    } else {
+                        int x0 = Mathf.Max(0, Mathf.RoundToInt(start * width / 4f));
+                        int x1 = Mathf.Min(width, Mathf.RoundToInt(end * width / 4f));
+                        if (x1 > x0) Array.Fill(pixels, c, rowOff + x0, x1 - x0);
+                    }
+                }
+            }
+            if (isGzA && !forDoors) {
+                const float uRear = 0.986f, uSpan = 0.18f, archHalfW = 0.058f;
+                int xStart = Mathf.CeilToInt(0.800f * width);
+                int xEnd = Mathf.Min(width - 1, Mathf.CeilToInt(0.990f * width));
+                float dxRoofPx = CabSpan / (uSpan * width);
                 for (int y = 0; y < rows; y++) {
-                    if (y >= 6 && y < rows - 6) continue;
-                    Array.Fill(pixels, (Color32)colour, y * width + start, end - start);
+                    float v = (y + 0.5f) / rows;
+                    float ny = Mathf.Clamp((v - 0.5f) / 0.43f, -1f, 1f);
+                    float dArch = 1.72f + 0.18f * (1f - ny * ny);
+                    int rowOff = y * width;
+                    for (int x = xStart; x <= xEnd; x++) {
+                        float u = (x + 0.5f) / width;
+                        float dRoof = CabSpan * (1f - (uRear - u) / uSpan);
+                        float cFill = Mathf.Clamp01((dArch - dRoof) / (2f * dxRoofPx) + 0.5f);
+                        BlendPixel(pixels, rowOff + x, mask32, cFill);
+                        float cArch = Mathf.Clamp01((archHalfW - Mathf.Abs(dRoof - dArch)) / (2f * dxRoofPx) + 0.5f);
+                        BlendPixel(pixels, rowOff + x, line32, cArch);
+                    }
                 }
             }
             var map = new Texture2D(width, rows, TextureFormat.RGBA32, true) {
                 name = "Train body bands", hideFlags = HideFlags.HideAndDontSave,
                 filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp,
+                anisoLevel = hiRes ? 8 : 1,
             };
             map.SetPixels32(pixels);
             map.Apply(true, true);
@@ -684,18 +1113,40 @@ namespace Metro.App.Views {
             binding.Section?.Apply(section);
             binding.FitCrewHinges?.Invoke(section == null ? Vector3.zero :
                 new Vector3((float)section[0], (float)section[1], (float)section[2]));
-            void Paint(List<TrainLiveryBinding.Slot> slots, string role, JArray bands = null) {
+            bool hideSideLivery = (bool?)profile?["hideSideLivery"] == true ||
+                (binding.Stock != "D" && binding.Stock != "L");
+            for (int i = 0; i < binding.SideLivery.Count; i++) {
+                var mr = binding.SideLivery[i];
+                if (mr == null) continue;
+                if (mr.sharedMaterials != null && mr.sharedMaterials.Length == 1)
+                    mr.gameObject.SetActive(!hideSideLivery);
+                else
+                    mr.enabled = !hideSideLivery;
+            }
+            var noseCurve = profile?["noseCurve"] as JArray;
+            string cabStyle = (string)profile?["cabStyle"];
+            string maskHex = (string)profile?["mask"];
+            void Paint(
+                List<TrainLiveryBinding.Slot> slots,
+                string role,
+                List<(float start, float end, string paint)> bands = null,
+                JArray curve = null,
+                string style = null,
+                bool forDoors = false) {
                 if (slots.Count == 0) return;
-                bool active = ColorUtility.TryParseHtmlString((string)profile?[role == "aisle" ? "floor" : role], out var colour);
-                if (role == "aisle") colour = (colour.linear * .84f).gamma;
-                colour.a = 1;
-                string label = (bands != null ? BodyPaintPrefix + line : "trainBody:" + role) + "|" + city + "|" + binding.Stock;
+                bool hasProfileColour = ColorUtility.TryParseHtmlString((string)profile?[role == "aisle" ? "floor" : role], out var colour);
+                if (hasProfileColour && role == "aisle") colour = (colour.linear * .84f).gamma;
+                bool textured = bands != null || !string.IsNullOrEmpty(style);
+                bool active = hasProfileColour || (textured && (role == "body" || role == "door"));
+                string label = (textured ? BodyPaintPrefix + role + ":" + line : "trainBody:" + role) + "|" + city + "|" + binding.Stock;
                 foreach (var slot in slots) {
                     if (slot.Renderer == null || slot.Template == null) continue;
                     if (!active) {
                         AssignSlot(slot, slot.Template, recapture);
                         continue;
                     }
+                    var baseColour = hasProfileColour ? colour : ReadMaterialColor(slot.Template);
+                    baseColour.a = 1;
                     string key = label + "|" + slot.Template.GetEntityId();
                     if (!pool.TryGetValue(key, out var mat) || mat == null) {
                         // Painted passenger fittings must not inherit a brushed
@@ -708,10 +1159,10 @@ namespace Metro.App.Views {
                         } else mat = new Material(slot.Template);
                         mat.name = label;
                         mat.hideFlags = HideFlags.HideAndDontSave;
-                        SetMaterialColor(mat, bands == null ? colour : Color.white);
-                        if (bands != null) {
+                        SetMaterialColor(mat, textured ? Color.white : baseColour);
+                        if (textured) {
                             int id = mat.HasProperty(GltfBaseTextureId) ? GltfBaseTextureId : BaseMapId;
-                            mat.SetTexture(id, PaintBands(bands, colour, line));
+                            mat.SetTexture(id, PaintBands(bands, baseColour, line, curve, style, maskHex, forDoors));
                         }
                         pool[key] = mat;
                         owned?.Add(mat);
@@ -719,9 +1170,10 @@ namespace Metro.App.Views {
                     AssignSlot(slot, mat, recapture);
                 }
             }
-            var bands = profile?["bands"] as JArray;
-            Paint(binding.Body, "body", bands != null && bands.Count > 0 ? bands : null);
-            Paint(binding.Doors, "door");
+            var bodyBands = EffectiveBands(profile, binding.Stock, forDoors: false);
+            var doorBands = EffectiveBands(profile, binding.Stock, forDoors: true);
+            Paint(binding.Body, "body", bodyBands, noseCurve, cabStyle, forDoors: false);
+            Paint(binding.Doors, "door", doorBands, doorBands != null ? noseCurve : null, cabStyle, forDoors: true);
             Paint(binding.Mask, "mask");
             foreach (var pair in binding.Details) Paint(pair.Value, pair.Key);
             foreach (var front in binding.Fronts.Values)

@@ -1287,9 +1287,20 @@ namespace Metro.App.Views {
                 var rootInv = subtreeRoot.worldToLocalMatrix;
                 var buckets = new Dictionary<StaticMatKey, StaticCombineBucket>();
                 var order = new List<StaticCombineBucket>();
+                float? noseX = null;
                 for (int i = 0; i < eligible.Count; i++) {
                     var item = eligible[i];
                     var localMat = rootInv * item.Filter.transform.localToWorldMatrix;
+                    if (!noseX.HasValue &&
+                        (string.Equals(item.Filter.name, "cab-shell", StringComparison.Ordinal) ||
+                         item.Filter.name.StartsWith("cab-shell.", StringComparison.Ordinal))) {
+                        var b = item.Mesh.bounds;
+                        var c = localMat.MultiplyPoint3x4(b.center);
+                        var e = b.extents;
+                        float ex = Mathf.Abs(localMat.m00) * e.x + Mathf.Abs(localMat.m01) * e.y + Mathf.Abs(localMat.m02) * e.z;
+                        float minX = c.x - ex, maxX = c.x + ex;
+                        noseX = minX + maxX >= 0f ? minX + 2.0f : maxX - 2.0f;
+                    }
                     int subCount = Math.Max(1, item.Mesh.subMeshCount);
                     var shadow = forceShadowMode ?? item.Renderer.shadowCastingMode;
                     string detail = TrainLiveryBinder.DetailSlot(item.Filter.name);
@@ -1318,7 +1329,7 @@ namespace Metro.App.Views {
                     var matName = bucket.Material != null ? bucket.Material.name : "mat";
                     var combined = CombineSingleTier(cacheKey + " [" + matName + "]", bucket.Combines, bucket.VertexCount);
                     if (matName == "trainBody" && preserveDoors && TrainConsist.TryStock(baseKey.Substring(0, 1), out var stock))
-                        TrainLiveryBinder.ProjectBody(combined, stock.Width * .5f);
+                        TrainLiveryBinder.ProjectBody(combined, stock.Width * .5f, noseX, bucket.Detail == "front");
                     ownedMeshes.Add(combined);
                     string label = bucket.Detail == null ? matName : "city_" + bucket.Detail;
                     builtParts.Add(new StaticCombinedPart(combined, bucket.Material, bucket.Shadow, label));

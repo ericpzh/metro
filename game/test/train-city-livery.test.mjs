@@ -124,7 +124,8 @@ test('retained cars can switch in and out of a city livery after batching withou
   const body = root.children.find(m => m !== door)
   assert.equal(root.children.length, 2)
   assert.ok(body.geometry.hasAttribute('uv'))
-  assert.equal(body.material.map, null)
+  assert.ok(body.material.map, 'unprofiled B stock paints continuous 0.88..1.22 strip on body')
+  assert.ok(door.material.map, 'unprofiled B stock paints continuous 0.88..1.22 strip on doors')
   const geometry = body.geometry
   repaint('chongqing', '#179fce')
   const map = body.material.map
@@ -135,7 +136,14 @@ test('retained cars can switch in and out of a city livery after batching withou
   assert.deepEqual(pixel(2.72, 0), [23, 159, 206])
   assert.deepEqual(pixel(2.72, 15), [23, 159, 206])
   assert.deepEqual(pixel(2.72, 8), [183, 190, 197])
-  assert.equal(door.material.color.getHexString(), '697680')
+  assert.ok(door.material.map, 'chongqing B door carries continuous line strip')
+  const doorPixel = (height, row) => {
+    const dm = door.material.map
+    const i = (row * dm.image.width + Math.floor(height * dm.image.width / 4)) * 4
+    return Array.from(dm.image.data.slice(i, i + 3))
+  }
+  assert.deepEqual(doorPixel(1.05, 0), [23, 159, 206], 'stock line strip covers doors on other cities')
+  assert.deepEqual(doorPixel(2.10, 0), [105, 118, 128], 'door keeps base colour #697680 outside waist strip')
   const version = map.version
   repaint('chongqing', '#179fce')
   assert.equal(map.version, version)
@@ -144,14 +152,12 @@ test('retained cars can switch in and out of a city livery after batching withou
   assert.deepEqual(pixel(2.72, 0), [200, 44, 51])
   assert.equal(trainBody.map, null)
   assert.equal(trainBody.color.getHexString(), 'f7f9fc')
-  let disposed = false
-  map.addEventListener('dispose', () => { disposed = true })
   repaint('shanghai', '#123456')
-  assert.ok(disposed)
-  assert.equal(body.material.map, null)
   assert.equal(body.geometry, geometry)
-  assert.ok(door.material.color.equals(trainBody.color))
-  assert.ok(body.material.color.equals(trainBody.color))
+  assert.deepEqual(pixel(1.05, 0), [18, 52, 86], 'unprofiled city retains continuous stock line strip on body')
+  assert.deepEqual(pixel(2.72, 0), [247, 249, 252], 'unprofiled city restores stock white body outside waist strip')
+  assert.deepEqual(doorPixel(1.05, 0), [18, 52, 86], 'unprofiled city retains continuous stock line strip on doors')
+  assert.deepEqual(doorPixel(2.10, 0), [247, 249, 252], 'unprofiled city restores stock white door outside waist strip')
   for (const m of root.userData.ownedMats) m.dispose()
   for (const m of root.children) m.geometry.dispose()
   trainBody.dispose()
@@ -246,4 +252,159 @@ test('Type L always tapers, and only the four referenced Type A fleets change se
   assert.equal(geom.attributes.position.count,4)
   geom.dispose()
   panel.material.dispose()
+})
+
+test('Guangzhou B hides side lineLivery, adds top stripe, and curves waist stripe through doors without underbelly bleed', () => {
+  const root = new THREE.Group()
+  root.userData.ownedMats = []
+  const trainBody = new THREE.MeshStandardMaterial({ color: 0xf7f9fc })
+  const livery = new THREE.MeshStandardMaterial({ color: 0x00629b })
+  root.userData.liveryMaterial = livery
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2, 0.02, 2.5), trainBody)
+  body.position.set(0, 1.4, 1.75)
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2, 2.8, 2.66), trainBody)
+  cab.name = 'cab-shell'
+  cab.position.set(10.55, 0, 1.82)
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.02, 2.0), trainBody)
+  door.name = 'TrainBCabLeadDoor00'
+  door.position.set(2, 1.39, 1.62)
+  const crew = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.02, 1.72), trainBody)
+  crew.name = 'metro-crew-door-plus'
+  crew.position.set(10.43, 1.36, 1.66)
+  const sideBand = new THREE.Mesh(new THREE.BoxGeometry(3, 0.02, 0.34), livery)
+  sideBand.name = 'static_lineLivery'
+  sideBand.position.set(0, 1.405, 1.05)
+  const frontBand = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.8, 1.7), livery)
+  frontBand.name = 'static_front_lineLivery'
+  frontBand.position.set(11.1, 0, 2.1)
+  root.add(body, cab, door, crew, sideBand, frontBand)
+  root.userData.doors = [door]
+
+  const repaint = bindTrainCityPaint(root, 'B', { trainBody })
+  repaint('guangzhou', '#00629b')
+
+  assert.equal(sideBand.visible, false, 'larger bottom side lineLivery band is hidden on Guangzhou B')
+  assert.equal(frontBand.visible, true, 'front cab livery remains visible on Guangzhou B')
+  assert.ok(body.material.map, 'body receives curved multi-band texture')
+  assert.ok(door.material.map, 'doors receive waist-band texture')
+  assert.equal(door.material, crew.material, 'passenger and crew doors share door livery material')
+
+  const sample = (map, height, distFromNose) => {
+    const t = THREE.MathUtils.clamp(1 - distFromNose / 2.0, 0, 1)
+    const v = 0.5 + (0.125 + 0.355 * (1 - t))
+    const x = Math.min(map.image.width - 1, Math.floor(height * map.image.width / 4))
+    const y = Math.min(map.image.height - 1, Math.floor(v * map.image.height))
+    const i = (y * map.image.width + x) * 4
+    return Array.from(map.image.data.slice(i, i + 3))
+  }
+
+  // Straight cabin section (distFromNose >= 2 m): waist stripe, dark window band, top stripe
+  assert.deepEqual(sample(body.material.map, 1.20, 4.0), [0, 98, 155], 'body waist stripe moved up')
+  assert.deepEqual(sample(body.material.map, 0.80, 4.0), [238, 238, 240], 'old lower band area is clean body colour')
+  assert.deepEqual(sample(body.material.map, 2.10, 4.0), [57, 57, 67], 'body dark window band preserved')
+  assert.deepEqual(sample(body.material.map, 2.85, 4.0), [0, 98, 155], 'top stripe added along upper shoulder')
+
+  // Doors: waist stripe goes through, dark window band does not
+  assert.deepEqual(sample(door.material.map, 1.20, 4.0), [0, 98, 155], 'waist stripe crosses passenger door')
+  assert.deepEqual(sample(door.material.map, 2.10, 4.0), [224, 226, 229], 'door window zone stays light door colour')
+
+  // Cab curve: drops downward across crew door (dist = 1.0 m) while flat underbelly (Z = 0.49) stays unpainted
+  assert.deepEqual(sample(body.material.map, 1.02, 1.0), [0, 98, 155], 'waist stripe curves down near cab door')
+  assert.deepEqual(sample(door.material.map, 1.02, 1.0), [0, 98, 155], 'crew door follows matching cab curve')
+  assert.deepEqual(sample(body.material.map, 0.49, 0.35), [238, 238, 240], 'underbelly Z=0.49 stays free of stripe bleed')
+  assert.deepEqual(sample(body.material.map, 2.85, 1.0), [0, 98, 155], 'top stripe stays level toward cab front')
+
+  // Switching to another city or unprofiled city keeps side lineLivery hidden (replaced by
+  // continuous door-covering 0.88..1.22 band) and switches cleanly to a 16-row texture.
+  let hiResDisposed = false
+  door.material.map.addEventListener('dispose', () => { hiResDisposed = true })
+  repaint('shenzhen', '#00629b')
+  assert.equal(sideBand.visible, false)
+  assert.ok(door.material.map)
+  assert.equal(door.material.map.image.height, 16)
+  assert.ok(hiResDisposed)
+  repaint('shanghai', '#00629b')
+  assert.equal(sideBand.visible, false)
+  assert.ok(door.material.map)
+  assert.equal(door.material.map.image.height, 16)
+
+  for (const m of root.userData.ownedMats) m.dispose()
+  for (const c of [body, cab, door, crew, sideBand, frontBand]) c.geometry.dispose()
+  trainBody.dispose()
+  livery.dispose()
+})
+
+test('Guangzhou A narrows lower strip, bends double strips down, connects front wrap and wraps cab head over roof', () => {
+  const root = new THREE.Group()
+  root.userData.ownedMats = []
+  const trainBody = new THREE.MeshStandardMaterial({ color: 0xf7f9fc })
+  const livery = new THREE.MeshStandardMaterial({ color: 0xedcf3b })
+  root.userData.liveryMaterial = livery
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(4, 0.02, 2.5), trainBody)
+  body.position.set(0, 1.5, 1.75)
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(6, 2.2), trainBody)
+  roof.position.set(0, 0, 3.15)
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2, 3.0, 2.66), trainBody)
+  cab.name = 'cab-shell'
+  cab.position.set(11.80, 0, 1.82)
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.02, 2.0), trainBody)
+  door.name = 'TrainACabLeadDoor00'
+  door.position.set(2, 1.49, 1.62)
+  const crew = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.02, 1.72), trainBody)
+  crew.name = 'metro-crew-door-plus'
+  crew.position.set(11.73, 1.47, 1.66)
+  const sideBand = new THREE.Mesh(new THREE.BoxGeometry(3, 0.02, 0.34), livery)
+  sideBand.name = 'static_lineLivery'
+  sideBand.position.set(0, 1.505, 1.05)
+  root.add(body, roof, cab, door, crew, sideBand)
+  root.userData.doors = [door]
+
+  const repaint = bindTrainCityPaint(root, 'A', { trainBody })
+  repaint('guangzhou', '#edcf3b')
+
+  assert.equal(sideBand.visible, false)
+  assert.ok(body.material.map)
+  assert.ok(door.material.map)
+
+  const sampleSide = (map, height, distFromNose) => {
+    const t = THREE.MathUtils.clamp(1 - distFromNose / 2.0, 0, 1)
+    const v = 0.5 + (0.125 + 0.355 * (1 - t))
+    const x = Math.min(map.image.width - 1, Math.floor(height * map.image.width / 4))
+    const y = Math.min(map.image.height - 1, Math.floor(v * map.image.height))
+    const i = (y * map.image.width + x) * 4
+    return Array.from(map.image.data.slice(i, i + 3))
+  }
+  const sampleRoof = (map, distFromNose, ny = 0) => {
+    const t = THREE.MathUtils.clamp(1 - distFromNose / 2.0, 0, 1)
+    const u = 0.986 - 0.18 * t
+    const v = 0.5 + ny * 0.43
+    const x = Math.min(map.image.width - 1, Math.floor(u * map.image.width))
+    const y = Math.min(map.image.height - 1, Math.floor(v * map.image.height))
+    const i = (y * map.image.width + x) * 4
+    return Array.from(map.image.data.slice(i, i + 3))
+  }
+
+  // Cabin & doors: both parallel narrowed strips cover doors, old 0.88..1.05 lower area is clean
+  assert.deepEqual(sampleSide(body.material.map, 1.16, 4.0), [237, 207, 59], 'narrowed lower strip on body')
+  assert.deepEqual(sampleSide(body.material.map, 1.33, 4.0), [237, 207, 59], 'upper thin strip on body')
+  assert.deepEqual(sampleSide(body.material.map, 0.95, 4.0), [247, 246, 239], 'old oversized lower strip removed')
+  assert.deepEqual(sampleSide(door.material.map, 1.16, 4.0), [237, 207, 59], 'lower strip covers passenger doors')
+  assert.deepEqual(sampleSide(door.material.map, 1.33, 4.0), [237, 207, 59], 'upper strip covers passenger doors')
+  assert.deepEqual(sampleSide(door.material.map, 2.10, 4.0), [228, 231, 230], 'door window zone stays light')
+
+  // Front strip connects flush at cab-livery-paint aft edge (dist=0.58, Z=1.74), dark head fills upper gap & wraps roof
+  assert.deepEqual(sampleSide(body.material.map, 1.74, 0.58), [237, 207, 59], 'front strip connects flush with cab-livery-paint')
+  assert.deepEqual(sampleSide(body.material.map, 2.85, 1.00), [48, 53, 62], 'dark cab head fills upper side gap')
+  assert.deepEqual(sampleRoof(body.material.map, 1.10, 0), [48, 53, 62], 'dark cab head wraps over cab roof centre')
+  assert.deepEqual(sampleRoof(body.material.map, 1.90, 0), [237, 207, 59], 'yellow arch wraps over cab roof centre')
+  // Main car roof UVs map to unpainted corner (0.995, 0.5)
+  const roofUv = roof.geometry.getAttribute('uv')
+  assert.ok(roofUv.getX(0) > 0.99 && Math.abs(roofUv.getY(0) - 0.5) < 1e-4, 'main car roof stays unpainted')
+
+  for (const m of root.userData.ownedMats) m.dispose()
+  for (const c of [body, roof, cab, door, crew, sideBand]) c.geometry.dispose()
+  trainBody.dispose()
+  livery.dispose()
 })
