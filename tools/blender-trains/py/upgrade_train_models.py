@@ -3748,9 +3748,40 @@ def refine_d_cab(lamp,mats):
     create_mesh_object("metro-d-flank",bm,[bpy.data.materials["lineLivery"],bpy.data.materials["trainTrim"],
                        mats["trainDark"],mats["trainBody"]],ensure_collection("TrainBody"),recalc_normals=False)
 
-    # Seal the perimeter return walls of both the cab quarter-window gasket and headlight/taillight
-    # housing down into d-cab-livery and d-cab-shell. Kept in a dedicated mesh (NOT metro-d-flank)
-    # so polish_surfaces.fit_d_inserts() never pulls its vertices out to the barrel width.
+    # Upgrade Type D headlight/taillight clusters, gold brow swoosh, aligned triangular quarter windows & livery.
+    upgrade_d_headlights(lamp, mats)
+    _rebuild_d_quarter_seals(lamp, mats)
+
+
+def _ensure_unlit_mat(name, linear_rgba):
+    """Create or update a glTF KHR_materials_unlit compatible emissive material."""
+    mat = bpy.data.materials.get(name)
+    if mat is None:
+        mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    trans = nt.nodes.new("ShaderNodeBsdfTransparent")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    emit.inputs["Color"].default_value = linear_rgba
+    emit.inputs["Strength"].default_value = 1.0
+    nt.links.new(lp.outputs["Is Camera Ray"], mix.inputs["Fac"])
+    nt.links.new(trans.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(emit.outputs["Emission"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def _rebuild_d_quarter_seals(lamp, mats):
+    """Seal the perimeter return walls of both Type D cab quarter-window gaskets into d-cab-livery & d-cab-shell."""
+    sign = -1 if lamp == "tail" else 1
+    for o in list(bpy.data.objects):
+        if o.type == "MESH" and o.name == "metro-d-quarter-seals":
+            bpy.data.objects.remove(o, do_unlink=True)
+
     bm_seal = bmesh.new()
     rubber_mat = bpy.data.materials.get("rubber") or mats["trainDark"]
 
@@ -3797,7 +3828,6 @@ def refine_d_cab(lamp,mats):
                 q = q[::-1]
             bm_seal.faces.new(q).material_index = mat_idx
         if close_back:
-            # Dark opaque inner cap behind the recessed pocket so no interior/sky can ever peek through.
             c_bot = bm_seal.verts.new(ctr + n_out * (top_offset - depth))
             for i in range(n_pts):
                 j = (i + 1) % n_pts
@@ -3815,17 +3845,11 @@ def refine_d_cab(lamp,mats):
         seal_obj = next((o for o in bpy.data.objects if o.type == "MESH"
                          and o.name.startswith("d-cab-quarter-window-seal")
                          and any((o.matrix_world @ v.co).y * side > 0.5 for v in o.data.vertices)), None)
-        lamp_obj = next((o for o in bpy.data.objects if o.type == "MESH"
-                         and o.name.startswith("d-cab-lamp-housing")
-                         and any((o.matrix_world @ v.co).y * side > 0.3 for v in o.data.vertices)), None)
 
         if glass_obj is not None and seal_obj is not None:
             g_loop = _ordered_boundary_loop(glass_obj)
             if len(g_loop) >= 8:
-                # 1) Rubber glazing return from glass edge down onto the seal (-9 mm)
                 _extrude_inward_skirt(g_loop, n_approx, top_offset=0.0002, depth=0.010, mat_idx=0)
-                # 2) Outer rubber gasket wall tracing the exact outer rim of d-cab-quarter-window-seal
-                #    plunging 32 mm inward straight through d-cab-livery (-10 mm) and d-cab-shell (-18 mm)
                 s_ws = [seal_obj.matrix_world @ v.co for v in seal_obj.data.vertices]
                 ctr = sum(g_loop, Vector((0, 0, 0))) / len(g_loop)
                 n_g = len(g_loop)
@@ -3837,7 +3861,6 @@ def refine_d_cab(lamp,mats):
                     out_t = tang.cross(n_approx).normalized()
                     if out_t.dot(p - ctr) < 0:
                         out_t = -out_t
-                    # Compute local miter factor at sharp corners so the rubber wall meets sharp seal tips
                     n_prev = t_prev.cross(n_approx).normalized()
                     if n_prev.dot(out_t) < 0:
                         n_prev = -n_prev
@@ -3848,18 +3871,638 @@ def refine_d_cab(lamp,mats):
                     outer_loop.append(p + out_t * ov)
                 _extrude_inward_skirt(outer_loop, n_approx, top_offset=-0.0036, depth=0.034, mat_idx=0, close_back=True)
 
-        if lamp_obj is not None:
-            l_loop = _ordered_boundary_loop(lamp_obj)
-            if len(l_loop) >= 8:
-                # Molded rubber return skirt beneath headlight/taillight housing into d-cab-livery & d-cab-shell
-                _extrude_inward_skirt(l_loop, n_approx, top_offset=-0.0005, depth=0.024, mat_idx=0)
-
     if len(bm_seal.verts) > 0:
         bmesh.ops.remove_doubles(bm_seal, verts=list(bm_seal.verts), dist=0.0001)
         create_mesh_object("metro-d-quarter-seals", bm_seal, [rubber_mat, mats["trainDark"]],
                            ensure_collection("TrainBody"), recalc_normals=False)
     else:
         bm_seal.free()
+
+
+def upgrade_d_headlights(lamp, mats):
+    """Rebuild Type D headlight/taillight clusters, gold brow swoosh, aligned triangular quarter windows & livery.
+
+    Matches Guangzhou Metro Line 18/22 photos:
+      - Single continuous inner contour (`INS_IN = 0.288`) with a uniform slim blue strip (`gap` -> `cont`)
+        separating the black windscreen mask (`0.330`) from the gold brow, headlight, and quarter window
+      - Sleek tapered gold brow swoosh (`d-cab-accent-band`)
+      - Sharp swept-wedge dark bezel with dead-horizontal top brow and acute outer wingtip (`d-cab-lamp-housing`)
+      - Single continuous lower white LED headlight (`d-headlight` on lead / unlit dark optic on trail)
+        inside a continuous faceted chrome reflector surround — zero black strips dividing the lower light
+      - Three bold nested 3D chevron LED light blades bending around the INNER-TOP corner (open toward
+        bottom-outer), switching cleanly with train direction: WHITE (`headlight`) on front lead cab,
+        RED (`taillight`) on rear trail cab
+      - Compact sharp triangular quarter window (`d-cab-quarter-window-seal` + `d-cab-quarter-window-glass`)
+        sitting horizontally right above the headlight brow along the exact same continuous inner line (`cont`),
+        with `d-cab-livery` smoothly re-lofted around the new triangular openings (Euler characteristic = -2)
+    """
+    from mathutils.bvhtree import BVHTree
+
+    head = (lamp != "tail")
+    sign = 1 if head else -1
+    shell = bpy.data.objects["d-cab-shell"]
+    M_shell = shell.matrix_world
+    shell_tree = BVHTree.FromPolygons(
+        [M_shell @ v.co for v in shell.data.vertices],
+        [p.vertices[:] for p in shell.data.polygons],
+    )
+
+    # Remove legacy / previous Type D headlight, accent band, and quarter-window meshes before rebuilding cleanly.
+    remove_prefixes = (
+        "d-cab-lamp-housing",
+        "d-cab-lamp-insert",
+        "d-cab-lamp-chevron",
+        "d-cab-lamp-reflectors",
+        "d-taillight-chevron",
+        "d-headlight",
+        "d-cab-lower-projector-unlit",
+        "d-cab-accent-band",
+        "d-cab-quarter-window-seal",
+        "d-cab-quarter-window-glass",
+    )
+    for o in list(bpy.data.objects):
+        if o.type == "MESH" and o.name.startswith(remove_prefixes):
+            bpy.data.objects.remove(o, do_unlink=True)
+
+    col = ensure_collection("TrainBody")
+    rubber_mat = bpy.data.materials.get("rubber") or mats["trainDark"]
+    dark_mat = bpy.data.materials.get("trainDark") or mats["trainDark"]
+    steel_mat = bpy.data.materials.get("steel") or mats["cabinBrushedMetal"]
+    trim_mat = bpy.data.materials.get("trainTrim") or mats["cabinBrushedMetal"]
+    tint_mat = bpy.data.materials.get("quarterLightTint") or ensure_pbr_mat(
+        "quarterLightTint", (0.013, 0.043, 0.063, 1.0), 0.19, 0.27
+    )
+    head_mat = bpy.data.materials.get("headlight")
+    tail_mat = bpy.data.materials.get("taillight")
+
+    # Nose ellipse parameterization matching DTrainCabFace / polish_surfaces.py.
+    length, width = 2.205, 1.175
+
+    def _plan_xy(angle, inset):
+        c, s = math.cos(angle), math.sin(angle)
+        nx, ny = c / length, s / width
+        sc = inset / math.hypot(nx, ny)
+        return (-2.35 + length * c - nx * sc, width * s - ny * sc)
+
+    arc_n = 512
+    arc = [0.0]
+    p0 = Vector(_plan_xy(0.0, 0.0))
+    for k in range(1, arc_n + 1):
+        p1 = Vector(_plan_xy(k * math.pi / arc_n, 0.0))
+        arc.append(arc[-1] + (p1 - p0).length)
+        p0 = p1
+
+    def _angle_at(dist):
+        d_clamped = max(0.0, min(arc[-1] - 1e-6, dist))
+        lo, hi = 0, arc_n
+        while lo + 1 < hi:
+            mid = (lo + hi) >> 1
+            if arc[mid] <= d_clamped:
+                lo = mid
+            else:
+                hi = mid
+        frac = (d_clamped - arc[lo]) / max(1e-9, arc[lo + 1] - arc[lo])
+        return (lo + frac) * math.pi / arc_n
+
+    def _ray_shell_z(wx, wy):
+        hit = shell_tree.ray_cast(Vector((wx, wy, 4.0)), Vector((0.0, 0.0, -1.0)))[0]
+        if hit is not None and hit.z > 0.65:
+            return hit.z
+        return None
+
+    def _raw_shell_pt(dist, inset, side):
+        ang = _angle_at(dist)
+        ex, ey = _plan_xy(ang, inset)
+        wx = sign * (10.05 + ex)
+        wy = side * ey
+        z = _ray_shell_z(wx, wy)
+        if z is None:
+            # Smoothly bridge across the legacy quarter-window cutout in d-cab-shell along constant `dist`.
+            ins_lo, z_lo = inset - 0.015, None
+            while ins_lo >= -0.05 and z_lo is None:
+                ex0, ey0 = _plan_xy(ang, ins_lo)
+                z_lo = _ray_shell_z(sign * (10.05 + ex0), side * ey0)
+                if z_lo is None:
+                    ins_lo -= 0.015
+            ins_hi, z_hi = inset + 0.015, None
+            while ins_hi <= 0.45 and z_hi is None:
+                ex1, ey1 = _plan_xy(ang, ins_hi)
+                z_hi = _ray_shell_z(sign * (10.05 + ex1), side * ey1)
+                if z_hi is None:
+                    ins_hi += 0.015
+            if z_lo is None or z_hi is None:
+                raise ValueError(f"D shell ray miss at d={dist:.3f}, ins={inset:.3f}, side={side}")
+            t = (inset - ins_lo) / max(1e-6, ins_hi - ins_lo)
+            # Subtle convex drum arch matching the nose curvature across the ~10 cm span.
+            z = z_lo + (z_hi - z_lo) * t + 0.0025 * 4.0 * t * (1.0 - t)
+        # d-cab-livery and d-cab-mask sit at shell.z + 0.010 m.
+        return Vector((wx, wy, z + 0.010))
+
+    def _surface_pt_and_normal(dist, inset, side):
+        p = _raw_shell_pt(dist, inset, side)
+        eps_d, eps_i = 0.018, 0.012
+        pd = _raw_shell_pt(dist + eps_d, inset, side) - _raw_shell_pt(max(0.02, dist - eps_d), inset, side)
+        pi = _raw_shell_pt(dist, inset + eps_i, side) - _raw_shell_pt(dist, max(-0.02, inset - eps_i), side)
+        n = pd.cross(pi)
+        if n.z < 0.0:
+            n = -n
+        return p, n.normalized()
+
+    # Shared continuous inner line (`INS_IN = 0.288`) leaving a uniform ~4.2 cm blue strip (`gap` -> `cont`)
+    # between d-cab-mask (0.330) and the gold brow -> headlight -> triangular quarter window.
+    INS_IN = 0.288
+    D_START = 0.82
+    D_INNER_TOP = 1.92
+    D_OUTER_TOP = 2.30
+    INS_TIP_OUT = 0.230
+    INS_WING_OUT = 0.088
+
+    def _lamp_di(u, v):
+        d_out = D_START + (D_OUTER_TOP - D_START) * u
+        d_in = D_START + (D_INNER_TOP - D_START) * u
+        i_out = INS_TIP_OUT + (INS_WING_OUT - INS_TIP_OUT) * (max(0.0, u) ** 0.88)
+        d = d_out + (d_in - d_out) * v
+        ins = i_out + (INS_IN - i_out) * v
+        return d, ins
+
+    def _lamp_pt(u, v, side, h):
+        d, ins = _lamp_di(u, v)
+        p, n = _surface_pt_and_normal(d, ins, side)
+        return p + n * h, n
+
+    # Compact 4-sided swept-trapezoid quarter window aligned on the exact same continuous inner line (`INS_IN = 0.288`)
+    # with a dead-horizontal bottom edge (~5.5 cm above the headlight brow), an outer-rear edge running cleanly along
+    # the outer blue shoulder, and a raked top edge from the upper-outer corner up to the upper-inner corner.
+    QW_D_IN_BOT = 2.04
+    QW_D_OUT_BOT = 2.42
+    QW_D_TOP_OUT = 2.86
+    QW_D_TOP_IN = 3.06
+    QW_INS_OUT_BOT = 0.088
+    QW_INS_OUT_TOP = 0.094
+
+    def _qw_di(s, t):
+        # s in [0, 1]: bottom horizontal edge -> top raked edge
+        # t in [0, 1]: outer-rear edge (parallel to outer gold border) -> continuous inner line (`INS_IN`)
+        d_out = QW_D_OUT_BOT + (QW_D_TOP_OUT - QW_D_OUT_BOT) * s
+        d_in = QW_D_IN_BOT + (QW_D_TOP_IN - QW_D_IN_BOT) * s
+        i_out = QW_INS_OUT_BOT + (QW_INS_OUT_TOP - QW_INS_OUT_BOT) * s
+        d = d_out + (d_in - d_out) * t
+        ins = i_out + (INS_IN - i_out) * t
+        return d, ins
+
+    def _qw_pt(s, t, side, h):
+        d, ins = _qw_di(s, t)
+        p, n = _surface_pt_and_normal(d, ins, side)
+        return p + n * h, n
+
+    def _add_quad(bm, v0, v1, v2, v3, hint_n, mat_idx=0):
+        fn = (v1.co - v0.co).cross(v3.co - v0.co)
+        q = (v0, v1, v2, v3) if fn.dot(hint_n) >= 0.0 else (v0, v3, v2, v1)
+        try:
+            f = bm.faces.new(q)
+            f.material_index = mat_idx
+            return f
+        except ValueError:
+            return None
+
+    def _add_prism_patch(bm, uv_grid, side, h_bot, h_top, top_mat=0, side_mat=0, close_walls=True, bevel_inset=0.0):
+        """Build a 3D surface-conforming patch from a 2D grid of (u, v) pairs with optional top bevel."""
+        rows = len(uv_grid)
+        cols = len(uv_grid[0])
+        bot_v = [[None] * cols for _ in range(rows)]
+        top_v = [[None] * cols for _ in range(rows)]
+        nrm_g = [[None] * cols for _ in range(rows)]
+        for r in range(rows):
+            for c in range(cols):
+                u, v = uv_grid[r][c]
+                pb, n = _lamp_pt(u, v, side, h_bot)
+                pt, _ = _lamp_pt(u, v, side, h_top)
+                bot_v[r][c] = bm.verts.new(pb)
+                top_v[r][c] = bm.verts.new(pt)
+                nrm_g[r][c] = n
+
+        if bevel_inset > 0.0 and rows >= 2 and cols >= 2:
+            ctr_u = sum(uv_grid[r][c][0] for r in range(rows) for c in range(cols)) / (rows * cols)
+            ctr_v = sum(uv_grid[r][c][1] for r in range(rows) for c in range(cols)) / (rows * cols)
+            for r in range(rows):
+                for c in range(cols):
+                    if r in (0, rows - 1) or c in (0, cols - 1):
+                        u, v = uv_grid[r][c]
+                        u2 = u + (ctr_u - u) * bevel_inset
+                        v2 = v + (ctr_v - v) * bevel_inset
+                        pt2, _ = _lamp_pt(u2, v2, side, h_top)
+                        top_v[r][c].co = pt2
+
+        for r in range(rows - 1):
+            for c in range(cols - 1):
+                n_avg = (nrm_g[r][c] + nrm_g[r + 1][c] + nrm_g[r + 1][c + 1] + nrm_g[r][c + 1]).normalized()
+                _add_quad(bm, top_v[r][c], top_v[r + 1][c], top_v[r + 1][c + 1], top_v[r][c + 1], n_avg, top_mat)
+
+        if close_walls:
+            ring_b, ring_t, ring_n = [], [], []
+            for c in range(cols):
+                ring_b.append(bot_v[0][c]); ring_t.append(top_v[0][c]); ring_n.append(nrm_g[0][c])
+            for r in range(1, rows):
+                ring_b.append(bot_v[r][cols - 1]); ring_t.append(top_v[r][cols - 1]); ring_n.append(nrm_g[r][cols - 1])
+            for c in range(cols - 2, -1, -1):
+                ring_b.append(bot_v[rows - 1][c]); ring_t.append(top_v[rows - 1][c]); ring_n.append(nrm_g[rows - 1][c])
+            for r in range(rows - 2, 0, -1):
+                ring_b.append(bot_v[r][0]); ring_t.append(top_v[r][0]); ring_n.append(nrm_g[r][0])
+            ctr = sum((v.co for v in ring_t), Vector((0, 0, 0))) / len(ring_t)
+            m = len(ring_t)
+            for k in range(m):
+                k2 = (k + 1) % m
+                mid = (ring_t[k].co + ring_t[k2].co) * 0.5
+                out_hint = (mid - ctr)
+                out_hint -= ring_n[k] * out_hint.dot(ring_n[k])
+                if out_hint.length < 1e-6:
+                    out_hint = ring_n[k]
+                _add_quad(bm, ring_t[k], ring_t[k2], ring_b[k2], ring_b[k], out_hint.normalized(), side_mat)
+
+    def _uv_rect_grid(u0, u1, v0, v1, nu, nv):
+        return [
+            [(u0 + (u1 - u0) * r / nu, v0 + (v1 - v0) * c / nv) for c in range(nv + 1)]
+            for r in range(nu + 1)
+        ]
+
+    def _add_chevron_bar(bm, u_ctr, v_ctr, hu, hv, v_outer_end, u_lower_end, side, h_bot, h_top, top_mat, side_mat):
+        """Build one crisp 3D nested L/chevron light blade bending around the INNER-TOP corner (u=1, v=1)."""
+        u_hi = u_ctr + hu
+        u_lo = u_ctr - hu
+        v_lo = v_ctr - hv
+        v_hi = v_ctr + hv
+
+        n_top = 10
+        n_low = 8
+        outer_uv = []
+        inner_uv = []
+        for k in range(n_top):
+            t = k / n_top
+            outer_uv.append((u_hi, v_outer_end + (v_hi - v_outer_end) * t))
+            inner_uv.append((u_lo, v_outer_end + (v_lo - v_outer_end) * t))
+        outer_uv.append((u_hi, v_hi))
+        inner_uv.append((u_lo, v_lo))
+        for k in range(1, n_low + 1):
+            t = k / n_low
+            outer_uv.append((u_hi + (u_lower_end - u_hi) * t, v_hi))
+            inner_uv.append((u_lo + (u_lower_end - u_lo) * t, v_lo))
+
+        n_pts = len(outer_uv)
+        b_out, b_in, t_out, t_in, nrms = [], [], [], [], []
+        for k in range(n_pts):
+            ou, ov = outer_uv[k]
+            iu, iv = inner_uv[k]
+            cu, cv = 0.5 * (ou + iu), 0.5 * (ov + iv)
+            pou, n = _lamp_pt(ou, ov, side, h_bot)
+            piu, _ = _lamp_pt(iu, iv, side, h_bot)
+            tou, _ = _lamp_pt(ou + (cu - ou) * 0.14, ov + (cv - ov) * 0.14, side, h_top)
+            tiu, _ = _lamp_pt(iu + (cu - iu) * 0.14, iv + (cv - iv) * 0.14, side, h_top)
+            b_out.append(bm.verts.new(pou))
+            b_in.append(bm.verts.new(piu))
+            t_out.append(bm.verts.new(tou))
+            t_in.append(bm.verts.new(tiu))
+            nrms.append(n)
+
+        for k in range(n_pts - 1):
+            n_avg = (nrms[k] + nrms[k + 1]).normalized()
+            _add_quad(bm, t_out[k], t_out[k + 1], t_in[k + 1], t_in[k], n_avg, top_mat)
+            out_dir = ((b_out[k].co + b_out[k + 1].co) - (b_in[k].co + b_in[k + 1].co)).normalized()
+            _add_quad(bm, t_out[k], t_out[k + 1], b_out[k + 1], b_out[k], (out_dir + n_avg * 0.35).normalized(), side_mat)
+            _add_quad(bm, t_in[k], t_in[k + 1], b_in[k + 1], b_in[k], (-out_dir + n_avg * 0.35).normalized(), side_mat)
+
+        start_dir = (t_out[0].co - t_out[1].co).normalized()
+        _add_quad(bm, t_out[0], t_in[0], b_in[0], b_out[0], start_dir, side_mat)
+        end_dir = (t_out[-1].co - t_out[-2].co).normalized()
+        _add_quad(bm, t_out[-1], t_in[-1], b_in[-1], b_out[-1], end_dir, side_mat)
+
+    def _build_bezel_frame(bm, side):
+        """Build the hollow 3D perimeter bezel with airtight hull skirt (-8 mm -> +11.5 mm) and recessed inner lip."""
+        mu_lo, mu_hi = 0.022, 0.020
+        mv_lo, mv_hi = 0.058, 0.058
+        n_long, n_short = 22, 10
+
+        def _perimeter(u0, u1, v0, v1):
+            pts = []
+            for k in range(n_short):
+                pts.append((u0, v0 + (v1 - v0) * k / n_short))
+            for k in range(n_long):
+                pts.append((u0 + (u1 - u0) * k / n_long, v1))
+            for k in range(n_short):
+                pts.append((u1, v1 + (v0 - v1) * k / n_short))
+            for k in range(n_long):
+                pts.append((u1 + (u0 - u1) * k / n_long, v0))
+            return pts
+
+        outer_uv = _perimeter(0.0, 1.0, 0.0, 1.0)
+        mid_uv = _perimeter(mu_lo * 0.45, 1.0 - mu_hi * 0.45, mv_lo * 0.45, 1.0 - mv_hi * 0.45)
+        inner_uv = _perimeter(mu_lo, 1.0 - mu_hi, mv_lo, 1.0 - mv_hi)
+
+        m = len(outer_uv)
+        v_skirt, v_outer, v_lip, v_in_top, v_in_bot, nrms = [], [], [], [], [], []
+        for k in range(m):
+            ou, ov = outer_uv[k]
+            mu_, mv_ = mid_uv[k]
+            iu, iv = inner_uv[k]
+            p_sk, n = _lamp_pt(ou, ov, side, -0.008)
+            p_ou, _ = _lamp_pt(ou, ov, side, 0.0065)
+            p_lp, _ = _lamp_pt(mu_, mv_, side, 0.0115)
+            p_it, _ = _lamp_pt(iu, iv, side, 0.0110)
+            p_ib, _ = _lamp_pt(iu, iv, side, 0.0035)
+            v_skirt.append(bm.verts.new(p_sk))
+            v_outer.append(bm.verts.new(p_ou))
+            v_lip.append(bm.verts.new(p_lp))
+            v_in_top.append(bm.verts.new(p_it))
+            v_in_bot.append(bm.verts.new(p_ib))
+            nrms.append(n)
+
+        ctr = sum((v.co for v in v_lip), Vector((0, 0, 0))) / m
+        for k in range(m):
+            k2 = (k + 1) % m
+            n_avg = (nrms[k] + nrms[k2]).normalized()
+            mid_p = (v_lip[k].co + v_lip[k2].co) * 0.5
+            out_dir = mid_p - ctr
+            out_dir -= n_avg * out_dir.dot(n_avg)
+            out_dir = out_dir.normalized() if out_dir.length > 1e-6 else n_avg
+            _add_quad(bm, v_outer[k], v_outer[k2], v_skirt[k2], v_skirt[k], out_dir, 0)
+            _add_quad(bm, v_lip[k], v_lip[k2], v_outer[k2], v_outer[k], (out_dir + n_avg).normalized(), 0)
+            _add_quad(bm, v_lip[k], v_lip[k2], v_in_top[k2], v_in_top[k], n_avg, 0)
+            _add_quad(bm, v_in_top[k], v_in_top[k2], v_in_bot[k2], v_in_bot[k], -out_dir, 0)
+
+    def _build_gold_accent(bm, side):
+        """Build the sleek tapered gold/trim brow swoosh aligned on the shared continuous inner line (`INS_IN`)."""
+        n_u, n_v = 20, 4
+        d0, d1 = 0.145, D_START + 0.006
+        rows_b, rows_t, rows_n = [], [], []
+        for r in range(n_u + 1):
+            t = r / n_u
+            d = d0 + (d1 - d0) * t
+            w_t = t ** 0.78
+            i_out = INS_IN - (0.010 + (INS_IN - INS_TIP_OUT - 0.010) * w_t)
+            rb, rt, rn = [], [], []
+            for c in range(n_v + 1):
+                fv = c / n_v
+                ins = i_out + (INS_IN - i_out) * fv
+                p, n = _surface_pt_and_normal(d, ins, side)
+                rb.append(bm.verts.new(p - n * 0.004))
+                rt.append(bm.verts.new(p + n * 0.0035))
+                rn.append(n)
+            rows_b.append(rb); rows_t.append(rt); rows_n.append(rn)
+        for r in range(n_u):
+            for c in range(n_v):
+                n_avg = (rows_n[r][c] + rows_n[r + 1][c] + rows_n[r + 1][c + 1] + rows_n[r][c + 1]).normalized()
+                _add_quad(bm, rows_t[r][c], rows_t[r + 1][c], rows_t[r + 1][c + 1], rows_t[r][c + 1], n_avg, 0)
+        for r in range(n_u):
+            out_h = (rows_t[r][0].co - rows_t[r][n_v].co).normalized()
+            _add_quad(bm, rows_t[r][0], rows_t[r + 1][0], rows_b[r + 1][0], rows_b[r][0], out_h, 0)
+            _add_quad(bm, rows_t[r][n_v], rows_t[r + 1][n_v], rows_b[r + 1][n_v], rows_b[r][n_v], -out_h, 0)
+
+    def _build_quarter_window(side, sfx):
+        """Build the compact 4-sided swept-trapezoid quarter window aligned cleanly along `INS_IN` (`cont`)."""
+        ms_lo, ms_hi = 0.032, 0.034
+        mt_lo, mt_hi = 0.062, 0.062
+        n_side, n_end = 14, 10
+
+        def _qw_perim(s0, s1, t0, t1):
+            pts = []
+            # Bottom horizontal edge (s=s0, t: t0 -> t1)
+            for k in range(n_end):
+                pts.append((s0, t0 + (t1 - t0) * k / n_end))
+            # Inner continuous line edge (t=t1, s: s0 -> s1)
+            for k in range(n_side):
+                pts.append((s0 + (s1 - s0) * k / n_side, t1))
+            # Top raked edge (s=s1, t: t1 -> t0)
+            for k in range(n_end):
+                pts.append((s1, t1 + (t0 - t1) * k / n_end))
+            # Outer-rear edge parallel to gold shoulder (t=t0, s: s1 -> s0)
+            for k in range(n_side):
+                pts.append((s1 + (s0 - s1) * k / n_side, t0))
+            return pts
+
+        outer_st = _qw_perim(0.0, 1.0, 0.0, 1.0)
+        inner_st = _qw_perim(ms_lo, 1.0 - ms_hi, mt_lo, 1.0 - mt_hi)
+
+        # 1) Rubber perimeter seal with watertight skirt down into hull + dark backing
+        bm_s = bmesh.new()
+        m = len(outer_st)
+        v_sk, v_ou, v_in, v_ib, nrms = [], [], [], [], []
+        for k in range(m):
+            os_, ot = outer_st[k]
+            is_, it = inner_st[k]
+            psk, n = _qw_pt(os_, ot, side, -0.012)
+            pou, _ = _qw_pt(os_, ot, side, 0.0105)
+            pin, _ = _qw_pt(is_, it, side, 0.0100)
+            pib, _ = _qw_pt(is_, it, side, 0.0035)
+            v_sk.append(bm_s.verts.new(psk))
+            v_ou.append(bm_s.verts.new(pou))
+            v_in.append(bm_s.verts.new(pin))
+            v_ib.append(bm_s.verts.new(pib))
+            nrms.append(n)
+        ctr = sum((v.co for v in v_ou), Vector((0, 0, 0))) / m
+        for k in range(m):
+            k2 = (k + 1) % m
+            n_avg = (nrms[k] + nrms[k2]).normalized()
+            mid_p = (v_ou[k].co + v_ou[k2].co) * 0.5
+            out_dir = mid_p - ctr
+            out_dir -= n_avg * out_dir.dot(n_avg)
+            out_dir = out_dir.normalized() if out_dir.length > 1e-6 else n_avg
+            _add_quad(bm_s, v_ou[k], v_ou[k2], v_sk[k2], v_sk[k], out_dir, 0)
+            _add_quad(bm_s, v_ou[k], v_ou[k2], v_in[k2], v_in[k], n_avg, 0)
+            _add_quad(bm_s, v_in[k], v_in[k2], v_ib[k2], v_ib[k], -out_dir, 0)
+        bmesh.ops.remove_doubles(bm_s, verts=list(bm_s.verts), dist=1e-5)
+        obj_s = create_mesh_object("d-cab-quarter-window-seal" + sfx, bm_s, [rubber_mat], col, recalc_normals=False)
+        set_smooth_by_angle(obj_s.data, 35.0)
+
+        # 2) Dark glossy triangular quarter glass (`quarterLightTint`)
+        bm_g = bmesh.new()
+        ns_g, nt_g = 12, 8
+        g_verts = [[None] * (nt_g + 1) for _ in range(ns_g + 1)]
+        g_nrms = [[None] * (nt_g + 1) for _ in range(ns_g + 1)]
+        for r in range(ns_g + 1):
+            s_val = ms_lo * 0.85 + (1.0 - ms_hi * 0.85 - ms_lo * 0.85) * r / ns_g
+            for c in range(nt_g + 1):
+                t_val = mt_lo * 0.85 + (1.0 - mt_hi * 0.85 - mt_lo * 0.85) * c / nt_g
+                pg, n = _qw_pt(s_val, t_val, side, 0.0068)
+                g_verts[r][c] = bm_g.verts.new(pg)
+                g_nrms[r][c] = n
+        for r in range(ns_g):
+            for c in range(nt_g):
+                n_avg = (g_nrms[r][c] + g_nrms[r + 1][c] + g_nrms[r + 1][c + 1] + g_nrms[r][c + 1]).normalized()
+                _add_quad(bm_g, g_verts[r][c], g_verts[r + 1][c], g_verts[r + 1][c + 1], g_verts[r][c + 1], n_avg, 0)
+        bmesh.ops.remove_doubles(bm_g, verts=list(bm_g.verts), dist=1e-5)
+        obj_g = create_mesh_object("d-cab-quarter-window-glass" + sfx, bm_g, [tint_mat], col, recalc_normals=False)
+        set_smooth_by_angle(obj_g.data, 45.0)
+
+    def _rebuild_d_livery_for_quarter_windows():
+        """Re-loft `d-cab-livery` cleanly so its two quarter-window openings sit strictly inside the new triangles.
+
+        Preserves the exact continuous annulus + 2 pierced holes topology (Euler characteristic V - E + F = -2)
+        required by check-walkthrough.mjs while seamlessly covering any unused portion of the legacy shell cutout.
+        """
+        liv_obj = bpy.data.objects.get("d-cab-livery")
+        if liv_obj is None:
+            return
+        inv_liv = liv_obj.matrix_world.inverted()
+        # Courses spanning inset 0.0 -> 0.33, with interior hole strictly in (0.176, 0.246) x d in [2.30, 2.66].
+        courses = [0.0, 0.035, 0.070, 0.105, 0.140, 0.176, 0.211, 0.246, 0.274, 0.302, 0.330]
+        start_a = _angle_at(2.30)
+        end_a = _angle_at(2.66)
+
+        def _ring_pts(inset):
+            row = []
+            for j in range(128):
+                k = min(j, 128 - j)
+                if k <= 28:
+                    a = start_a * k / 28
+                elif k <= 40:
+                    a = start_a + (end_a - start_a) * (k - 28) / 12
+                else:
+                    a = end_a + (math.pi - end_a) * (k - 40) / 24
+                if 0.176 < inset < 0.246 and 28 < k < 40:
+                    row.append(None)
+                    continue
+                side_j = 1 if j <= 64 else -1
+                # Map angle back to arc distance for _raw_shell_pt
+                frac_a = a / math.pi * arc_n
+                idx_a = min(arc_n - 1, max(0, int(frac_a)))
+                d_val = arc[idx_a] + (arc[idx_a + 1] - arc[idx_a]) * (frac_a - idx_a)
+                p = _raw_shell_pt(d_val, inset, side_j)
+                row.append(inv_liv @ p)
+            return row
+
+        bm_l = bmesh.new()
+        prev = None
+        for inset in courses:
+            pts = _ring_pts(inset)
+            row = [bm_l.verts.new(p) if p is not None else None for p in pts]
+            if prev is not None:
+                for j in range(128):
+                    j2 = (j + 1) % 128
+                    quad = (prev[j], prev[j2], row[j2], row[j])
+                    if all(quad):
+                        v0, v1, v2, v3 = quad
+                        fn = (v1.co - v0.co).cross(v3.co - v0.co)
+                        if fn.z < 0.0:
+                            quad = (v0, v3, v2, v1)
+                        try:
+                            bm_l.faces.new(quad)
+                        except ValueError:
+                            pass
+            prev = row
+        bmesh.ops.remove_doubles(bm_l, verts=list(bm_l.verts), dist=1e-5)
+        bm_l.to_mesh(liv_obj.data)
+        bm_l.free()
+        set_smooth_by_angle(liv_obj.data, 45.0)
+
+    # Rebuild d-cab-livery first so its paint matches the new compact triangular quarter windows.
+    _rebuild_d_livery_for_quarter_windows()
+
+    for idx, side in enumerate((-1, 1)):
+        sfx = "" if idx == 0 else ".001"
+
+        # 0. Compact triangular quarter window aligned on `INS_IN` (`cont`)
+        _build_quarter_window(side, sfx)
+
+        # 1. Sleek tapered gold accent swoosh (`d-cab-accent-band`)
+        bm_acc = bmesh.new()
+        _build_gold_accent(bm_acc, side)
+        bmesh.ops.remove_doubles(bm_acc, verts=list(bm_acc.verts), dist=1e-5)
+        obj_acc = create_mesh_object("d-cab-accent-band" + sfx, bm_acc, [trim_mat], col, recalc_normals=False)
+        set_smooth_by_angle(obj_acc.data, 45.0)
+
+        # 2. Outer 3D bezel housing (`d-cab-lamp-housing`, city-tintable "lamp" slot)
+        bm_bez = bmesh.new()
+        _build_bezel_frame(bm_bez, side)
+        bmesh.ops.remove_doubles(bm_bez, verts=list(bm_bez.verts), dist=1e-5)
+        obj_bez = create_mesh_object("d-cab-lamp-housing" + sfx, bm_bez, [rubber_mat], col, recalc_normals=False)
+        set_smooth_by_angle(obj_bez.data, 35.0)
+
+        # 3. Recessed dark optical cavity + single angled compartment divider (`d-cab-lamp-insert`)
+        #    No black strips inside the lower headlight bay.
+        bm_ins = bmesh.new()
+        _add_prism_patch(bm_ins, _uv_rect_grid(0.018, 0.982, 0.048, 0.952, 20, 8), side,
+                         h_bot=0.0020, h_top=0.0042, top_mat=0, side_mat=0, close_walls=False)
+        _add_prism_patch(bm_ins, _uv_rect_grid(0.492, 0.522, 0.052, 0.948, 2, 8), side,
+                         h_bot=0.0040, h_top=0.0098, top_mat=0, side_mat=0, close_walls=True)
+        bmesh.ops.remove_doubles(bm_ins, verts=list(bm_ins.verts), dist=1e-5)
+        obj_ins = create_mesh_object("d-cab-lamp-insert" + sfx, bm_ins, [dark_mat], col, recalc_normals=False)
+        set_smooth_by_angle(obj_ins.data, 35.0)
+
+        # 4. Continuous faceted chrome reflector surround around the lower headlight + chrome divider rib
+        bm_ref = bmesh.new()
+        # Sleek chrome highlight bar crowning the compartment divider
+        _add_prism_patch(bm_ref, _uv_rect_grid(0.500, 0.514, 0.075, 0.925, 1, 8), side,
+                         h_bot=0.0095, h_top=0.0110, top_mat=0, side_mat=0, close_walls=True)
+        # Continuous angled chrome reflector bowl framing the entire lower white light bay (no cross-strips)
+        u0, u1, v0, v1 = 0.032, 0.484, 0.072, 0.922
+        du_m, dv_m = 0.022, 0.078
+        outer_ring = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+        inner_ring = [(u0 + du_m, v0 + dv_m), (u1 - du_m, v0 + dv_m), (u1 - du_m, v1 - dv_m), (u0 + du_m, v1 - dv_m)]
+        o_verts, i_verts, ns = [], [], []
+        for edge_i in range(4):
+            a_o, b_o = outer_ring[edge_i], outer_ring[(edge_i + 1) % 4]
+            a_i, b_i = inner_ring[edge_i], inner_ring[(edge_i + 1) % 4]
+            segs = 12 if edge_i in (0, 2) else 4
+            for s_i in range(segs):
+                t = s_i / segs
+                uo = a_o[0] + (b_o[0] - a_o[0]) * t
+                vo = a_o[1] + (b_o[1] - a_o[1]) * t
+                ui = a_i[0] + (b_i[0] - a_i[0]) * t
+                vi = a_i[1] + (b_i[1] - a_i[1]) * t
+                po, n = _lamp_pt(uo, vo, side, 0.0098)
+                pi_, _ = _lamp_pt(ui, vi, side, 0.0052)
+                o_verts.append(bm_ref.verts.new(po))
+                i_verts.append(bm_ref.verts.new(pi_))
+                ns.append(n)
+        m_r = len(o_verts)
+        for k in range(m_r):
+            k2 = (k + 1) % m_r
+            n_avg = (ns[k] + ns[k2]).normalized()
+            _add_quad(bm_ref, o_verts[k], o_verts[k2], i_verts[k2], i_verts[k], n_avg, 0)
+        bmesh.ops.remove_doubles(bm_ref, verts=list(bm_ref.verts), dist=1e-5)
+        obj_ref = create_mesh_object("d-cab-lamp-reflectors" + sfx, bm_ref, [steel_mat], col, recalc_normals=False)
+        set_smooth_by_angle(obj_ref.data, 30.0)
+
+        # 5. Single continuous lower LED headlight lens (`d-headlight` white on lead / unlit dark optic on trail)
+        bm_led = bmesh.new()
+        _add_prism_patch(
+            bm_led,
+            _uv_rect_grid(u0 + du_m * 0.85, u1 - du_m * 0.85, v0 + dv_m * 0.85, v1 - dv_m * 0.85, 14, 6),
+            side,
+            h_bot=0.0054, h_top=0.0104, top_mat=0, side_mat=0, close_walls=True, bevel_inset=0.06,
+        )
+        bmesh.ops.remove_doubles(bm_led, verts=list(bm_led.verts), dist=1e-5)
+        led_name = ("d-headlight" if head else "d-cab-lower-projector-unlit") + sfx
+        led_mat = head_mat if (head and head_mat is not None) else tint_mat
+        obj_led = create_mesh_object(led_name, bm_led, [led_mat], col, recalc_normals=False)
+        set_smooth_by_angle(obj_led.data, 35.0)
+
+        # 6. Upper-outer 2 nested 3D chevron LED light blades + 1 solid filled inner luminous block
+        #    (bending around the INNER-TOP corner, direction-aware: WHITE `headlight` on lead, RED `taillight` on trail).
+        bm_chv = bmesh.new()
+        chevron_specs = (
+            # (u_ctr, v_ctr, hu, hv, v_outer_end, u_lower_end)
+            (0.922, 0.870, 0.027, 0.054, 0.088, 0.542),
+            (0.808, 0.665, 0.027, 0.054, 0.088, 0.542),
+        )
+        for u_c, v_c, hu, hv, v_out_e, u_lo_e in chevron_specs:
+            _add_chevron_bar(
+                bm_chv, u_c, v_c, hu, hv, v_out_e, u_lo_e, side,
+                h_bot=0.0044, h_top=0.0112,
+                top_mat=0, side_mat=0,
+            )
+        # Solid filled inner luminous block occupying the entire pocket inside the 2nd chevron
+        # with the exact same uniform dark groove spacing (du=0.060, dv=0.097) as between bars 1 & 2.
+        _add_prism_patch(
+            bm_chv,
+            _uv_rect_grid(0.542, 0.721, 0.088, 0.514, 6, 6),
+            side,
+            h_bot=0.0044, h_top=0.0112, top_mat=0, side_mat=0, close_walls=True, bevel_inset=0.06,
+        )
+        bmesh.ops.remove_doubles(bm_chv, verts=list(bm_chv.verts), dist=1e-5)
+        chv_name = ("d-cab-lamp-chevron" if head else "d-taillight-chevron") + sfx
+        chv_mat = head_mat if (head and head_mat is not None) else tail_mat
+        obj_chv = create_mesh_object(chv_name, bm_chv, [chv_mat], col, recalc_normals=False)
+        set_smooth_by_angle(obj_chv.data, 30.0)
 
 def soften_underframe(obj, radius):
     """Imported plates have split triangle corners. Weld before cutting the perimeter."""
@@ -4693,6 +5336,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cab-only", action="store_true")
     parser.add_argument("--door-header-only", action="store_true")
+    parser.add_argument("--d-headlights-only", action="store_true")
     parser.add_argument("--save", action="store_true")
     args = parser.parse_args(parse_script_args())
 
@@ -4701,6 +5345,20 @@ def main():
     kind = str(scene.get("metro_train_kind", ""))
     stock_cls = str(scene.get("metro_train_stock", ""))
     lamp = str(scene.get("metro_train_lamp", "")) or None
+
+    if args.d_headlights_only:
+        if stock_cls != "D" or kind != "cab":
+            emit_json({"ok": True, "slug": slug, "skipped": True})
+            return
+        mats = ensure_upgrade_materials()
+        upgrade_d_headlights(lamp, mats)
+        _rebuild_d_quarter_seals(lamp, mats)
+        if args.save:
+            bpy.context.preferences.filepaths.save_version = 0
+            bpy.ops.wm.save_mainfile(compress=True)
+        all_meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+        emit_json({"ok": True, "slug": slug, "lamp": lamp, "meshes": len(all_meshes), "triangles": triangle_count(all_meshes)})
+        return
 
     if args.door_header_only:
         if kind not in ("cab", "mid"):

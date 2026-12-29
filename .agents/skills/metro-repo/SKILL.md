@@ -389,7 +389,13 @@ and decoupling them from `OpenPlus`/`OpenMinus` in `export_part.py`, building fl
 reveals/watertight black rubber gaskets + `cabinBrushedMetal` separation bar + `dLowerWallGrey`
 dado + `metro-d-sidewall-vents` + plumb spandrel TVs, lowering the Type D nose face/windscreen/cab
 platform via `drop_d_nose` (`metro_d_nose_drop_v2`) onto a slim hull-conforming `metro-d-undertray`
-chin spoiler to `9.82 m` and sealing both the quarter-window gasket and headlight/taillight housing
+chin spoiler to `9.82 m`, rebuilding Type D headlight/taillight clusters & 4-sided trapezoid quarter
+windows via `upgrade_d_headlights` (`--d-headlights-only`: shared continuous inner contour `INS_IN = 0.288`
+with slim uniform blue gap along `d-cab-mask`, tapered gold brow `d-cab-accent-band`, swept-wedge
+horizontal-brow `d-cab-lamp-housing`, continuous lower light inside a continuous chrome reflector with
+no cross-strips, upper 2 nested inner-top L-chevrons + 1 solid filled inner block switching directionally
+white `headlight` on lead / red `taillight` on trail, compact 4-sided trapezoid quarter window, and
+re-lofted Euler-`-2` `d-cab-livery`), and sealing the quarter-window gasket
 into `d-cab-livery`/`d-cab-shell` via dedicated molded rubber return skirts (`metro-d-quarter-seals`,
 protected in `export_part.py` and kept separate from `metro-d-flank` so `fit_d_inserts` never moves it),
 widening lower tumblehome via `widen_base`, authoring `metro-door-guides` [protected in `export_part.py`
