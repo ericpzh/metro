@@ -670,7 +670,7 @@ namespace Metro.App {
                             DoorWarningMode warnMode = DoorWarningMode.Off;
                             string trainKey = (sample.LineId ?? "") + "|" + (sample.TrackId ?? "");
                             if (trains.TryGetValue(trainKey, out var berthTrain)) {
-                                warnMode = DoorWarningLights.ResolveMode(berthTrain.Phase, berthTrain.PhaseSeconds, (float)sample.DoorFraction);
+                                warnMode = DoorWarningLights.ResolveMode(berthTrain.Phase, berthTrain.PhaseSeconds + alpha, (float)sample.DoorFraction);
                             } else {
                                 warnMode = DoorWarningLights.ResolveMode(sample.TrainPhase, 0, (float)sample.DoorFraction);
                             }

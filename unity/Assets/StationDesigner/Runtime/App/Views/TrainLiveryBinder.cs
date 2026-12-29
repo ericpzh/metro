@@ -102,6 +102,9 @@ namespace Metro.App.Views {
         static readonly Color RedEmissive = new Color(1f, 0x1e / 255f, 0x0e / 255f, 1f);
 
         public static DoorWarningMode ResolveMode(TrainPhase phase, double phaseSeconds, float doorFraction) {
+            if (phase == TrainPhase.Berth && phaseSeconds >= StationSimConstants.TrainBerthHold * TrainConsistView.CrewOpenWarnProgress) {
+                return DoorWarningMode.Opening;
+            }
             if (phase == TrainPhase.Opening && doorFraction < 0.995f) return DoorWarningMode.Opening;
             if (phase == TrainPhase.Dwell && phaseSeconds >= StationSimConstants.TrainDwell - PreCloseWarningSeconds) {
                 return DoorWarningMode.ClosingWarn;

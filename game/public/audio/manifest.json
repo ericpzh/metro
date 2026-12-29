@@ -302,5 +302,45 @@
       "source": "https://www.bilibili.com/video/BV1zz2FBUE8i",
       "reference": "Reference BV1zz2FBUE8i (00:01–00:02)"
     }
+  },
+  {
+    "id": "swing-door-open",
+    "file": "station/swing-door-open.mp3",
+    "category": "swing_door_open",
+    "role": "additive",
+    "bus": "effects",
+    "tuning": {
+      "gain": 0.8,
+      "pitchSt": 0,
+      "hpHz": 80,
+      "lpHz": 14000,
+      "softDb": -4
+    },
+    "sha256": "d2304215e03719a8ba29324cf52a416368321b4ac139195e791872216582464d",
+    "source": {
+      "license": "CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+      "source": "https://freesound.org/people/N-RAZM/sounds/400329/",
+      "reference": "CC0 field recording · Freesound #400329 (N-RAZM)"
+    }
+  },
+  {
+    "id": "swing-door-close",
+    "file": "station/swing-door-close.mp3",
+    "category": "swing_door_close",
+    "role": "additive",
+    "bus": "effects",
+    "tuning": {
+      "gain": 0.88,
+      "pitchSt": 0,
+      "hpHz": 45,
+      "lpHz": 14000,
+      "softDb": -8
+    },
+    "sha256": "a1ca26515b95eaa4ef234bb411c1b8756de36b3919f6cbb8e5cc5c5c11ab6da3",
+    "source": {
+      "license": "CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+      "source": "https://freesound.org/people/wjtaylor/sounds/266682/",
+      "reference": "CC0 field recording · Freesound #266682 (wjtaylor)"
+    }
   }
 ]

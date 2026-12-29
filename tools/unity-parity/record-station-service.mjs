@@ -176,11 +176,11 @@ const round6 = v => Math.round(v * 1e6) / 1e6
 /**
  * Run one stop and record it tick by tick.
  *
- * `ticks` covers the whole choreography (approach 6 + berth 2 + opening 2 + dwell
- * 30 + closing 2 + hold 5 + depart 6 = 53 s) plus a settle window for the crowd the
+ * `ticks` covers the whole choreography (approach 15 + berth 5 + opening 3 + dwell
+ * 19 + closing 3 + hold 6 + depart 15 = 66 s) plus a settle window for the crowd the
  * stop put on the platform.
  */
-function runCase(name, spec, { ridersPerDoor = 0, ticks = 60 } = {}) {
+function runCase(name, spec, { ridersPerDoor = 0, ticks = 74 } = {}) {
   const station = stationData(spec)
   const world = new World(station, SEED, { zoneBarriers: false })
   const key = LINE_ID + '|' + spec.modules.find(m => m.type === 'track').id
@@ -383,15 +383,15 @@ const UP = { trackId: 'track-1', edgeId: 'edge-track-1-left', side: 'left', dir:
 const DOWN = { trackId: 'track-5', edgeId: 'edge-track-5-left', side: 'right', dir: 'down' }
 
 const cases = []
-const zoo = runCase('zoo-line-5-up', stationSpec({ ...UP, alightPerTrain: 200 }), { ridersPerDoor: 3, ticks: 65 })
+const zoo = runCase('zoo-line-5-up', stationSpec({ ...UP, alightPerTrain: 200 }), { ridersPerDoor: 3, ticks: 74 })
 cases.push(zoo)
-const zero = runCase('zero-alighters', stationSpec({ ...UP, alightPerTrain: 0 }), { ridersPerDoor: 3, ticks: 65 })
+const zero = runCase('zero-alighters', stationSpec({ ...UP, alightPerTrain: 0 }), { ridersPerDoor: 3, ticks: 74 })
 cases.push(zero)
-const opposite = runCase('opposite-bank', stationSpec({ ...DOWN, alightPerTrain: 200 }), { ridersPerDoor: 3, ticks: 65 })
+const opposite = runCase('opposite-bank', stationSpec({ ...DOWN, alightPerTrain: 200 }), { ridersPerDoor: 3, ticks: 74 })
 cases.push(opposite)
-const saturated = runCase('saturated-cabin', stationSpec({ ...UP, alightPerTrain: 600 }), { ridersPerDoor: 1, ticks: 65 })
+const saturated = runCase('saturated-cabin', stationSpec({ ...UP, alightPerTrain: 600 }), { ridersPerDoor: 1, ticks: 74 })
 cases.push(saturated)
-const idle = runCase('no-riders', stationSpec({ ...UP, alightPerTrain: 200 }), { ridersPerDoor: 0, ticks: 65 })
+const idle = runCase('no-riders', stationSpec({ ...UP, alightPerTrain: 200 }), { ridersPerDoor: 0, ticks: 74 })
 cases.push(idle)
 
 for (const c of cases) delete c.prevAlighted

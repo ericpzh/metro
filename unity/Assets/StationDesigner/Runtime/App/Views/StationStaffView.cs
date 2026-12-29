@@ -103,6 +103,7 @@ namespace Metro.App.Views {
             public Vector3[] SeatedPositions;
             public Quaternion[] SeatedRotations;
             public float LastRise = -1f;
+            public float LastDoorTime = -1f;
             public string TrainId;
             public TrainConsistView Consist;
             public GameObject Root;
@@ -895,34 +896,42 @@ namespace Metro.App.Views {
                     }
 
                     double t = simTimeSeconds + driver.Phase;
-                    if (!driver.Sampled || driver.LastRise != consist.DriverRise || consist.DriverGait > 0 ||
-                        double.IsNaN(driver.LastAnimTime) || Math.Abs(t - driver.LastAnimTime) >= 0.05) {
+                    float doorTime = consist.DriverDoorTime;
+                    if (!driver.Sampled || driver.LastRise != consist.DriverRise || driver.LastDoorTime != doorTime ||
+                        consist.DriverGait > 0 || double.IsNaN(driver.LastAnimTime) || Math.Abs(t - driver.LastAnimTime) >= 0.05) {
                         var task = driver.Express ? StaffTask.ExpressDriver : StaffTask.Driver;
                         float rise = consist.DriverRise;
                         var bones = driver.RigTransforms;
-                        if (rise < 1f) {
+                        if (doorTime >= 0f) {
                             SampleStaffRigClips(driver.Rig, driver.Bones, driver.IdleClip, driver.WaitClip, driver.SitClip,
-                                driver.WalkClip, false, 0.0, 0f, task, (float)t);
-                            driver.ContactRig.Staff(task, (float)t, false);
-                        }
-                        if (rise > 0f) {
+                                driver.WalkClip, false, 0.0, 0f, StaffTask.Door, doorTime);
+                            driver.ContactRig.Staff(StaffTask.Door, doorTime, false);
+                        } else {
                             if (rise < 1f) {
-                                for (int j = 0; j < bones.Length; j++) {
-                                    driver.SeatedPositions[j] = bones[j].localPosition;
-                                    driver.SeatedRotations[j] = bones[j].localRotation;
-                                }
+                                SampleStaffRigClips(driver.Rig, driver.Bones, driver.IdleClip, driver.WaitClip, driver.SitClip,
+                                    driver.WalkClip, false, 0.0, 0f, task, (float)t);
+                                driver.ContactRig.Staff(task, (float)t, false);
                             }
-                            SampleStaffRigClips(driver.Rig, driver.Bones, driver.IdleClip, driver.WaitClip, driver.SitClip,
-                                driver.WalkClip, true, consist.DriverDistance, consist.DriverGait, StaffTask.None, (float)t);
-                            driver.ContactRig.Staff(StaffTask.None, (float)t, consist.DriverGait > 0);
-                            if (rise < 1f) {
-                                for (int j = 0; j < bones.Length; j++) {
-                                    bones[j].localPosition = Vector3.Lerp(driver.SeatedPositions[j], bones[j].localPosition, rise);
-                                    bones[j].localRotation = Quaternion.Slerp(driver.SeatedRotations[j], bones[j].localRotation, rise);
+                            if (rise > 0f) {
+                                if (rise < 1f) {
+                                    for (int j = 0; j < bones.Length; j++) {
+                                        driver.SeatedPositions[j] = bones[j].localPosition;
+                                        driver.SeatedRotations[j] = bones[j].localRotation;
+                                    }
+                                }
+                                SampleStaffRigClips(driver.Rig, driver.Bones, driver.IdleClip, driver.WaitClip, driver.SitClip,
+                                    driver.WalkClip, true, consist.DriverDistance, consist.DriverGait, StaffTask.None, (float)t);
+                                driver.ContactRig.Staff(StaffTask.None, (float)t, consist.DriverGait > 0);
+                                if (rise < 1f) {
+                                    for (int j = 0; j < bones.Length; j++) {
+                                        bones[j].localPosition = Vector3.Lerp(driver.SeatedPositions[j], bones[j].localPosition, rise);
+                                        bones[j].localRotation = Quaternion.Slerp(driver.SeatedRotations[j], bones[j].localRotation, rise);
+                                    }
                                 }
                             }
                         }
                         driver.LastRise = rise;
+                        driver.LastDoorTime = doorTime;
                         driver.Sampled = true;
                         driver.LastAnimTime = t;
                     }
@@ -954,7 +963,7 @@ namespace Metro.App.Views {
 
             var root = new GameObject("staff:driver:" + consist.TrainId);
             root.transform.SetParent(consist.Root.transform, false);
-            root.transform.localPosition = consist.DriverSeatLocalPos;
+            root.transform.localPosition = consist.DriverPosition;
             root.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
             root.transform.localScale = Vector3.one;
 

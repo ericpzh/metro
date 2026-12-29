@@ -43,10 +43,21 @@ function resolveRunCuesAt(timeS) {
         });
       }
     }
-    if (p.delayedCue && local >= p.delayedCue.at && t < p.end) {
-      const dLocal = local - p.delayedCue.at;
-      if (dLocal < 1.2) {
-        out.push({ ...p.delayedCue.cue, offset: (p.delayedCue.cue.offset ?? 0) + dLocal });
+    const delayedList = p.delayedCues ?? (p.delayedCue ? [p.delayedCue] : []);
+    for (const d of delayedList) {
+      if (local < d.at) continue;
+      const dLocal = local - d.at;
+      const span = d.cue.maxDuration > 0 ? d.cue.maxDuration : 1.2;
+      if (dLocal < span - 0.04) {
+        let offset = (d.cue.offset ?? 0) + dLocal;
+        if (d.cue.loop && d.cue.loopEnd > d.cue.loopStart && offset >= d.cue.loopEnd) {
+          offset = d.cue.loopStart + ((offset - d.cue.loopStart) % (d.cue.loopEnd - d.cue.loopStart));
+        }
+        out.push({
+          ...d.cue,
+          offset,
+          maxDuration: d.cue.maxDuration > 0 ? Math.max(0.08, d.cue.maxDuration - dLocal) : 0,
+        });
       }
     }
   }
@@ -361,7 +372,7 @@ function updateRunTimelineUI() {
 }
 
 function doorWarnModeForPhase(phase) {
-  if (phase === 'opening' || phase === 'closing-warn' || phase === 'closing') return phase;
+  if (phase === 'opening-warn' || phase === 'opening' || phase === 'closing-warn' || phase === 'closing') return phase;
   return 'off';
 }
 

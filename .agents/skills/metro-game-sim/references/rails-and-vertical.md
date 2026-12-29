@@ -75,9 +75,13 @@ encoding (`World.trainRenderState`) and renderer decoding.
   `(line, track)` key, boarding only at PSD door servers derived from that track
   (`doorsByTrack` via `platform-edge.cfg.from`). `connectedRun` extends approach/departure
   travel end-to-end across collinear attached tunnels and bridges.
-- **Stop choreography (`sim/constants.ts`, `World.ts`)** — Fixed phase durations (`58 s` total):
-  `approach (15 s) → berth (1 s) → opening (3 s) → dwell (19 s) → closing (3 s) → hold (2 s) →
-  depart (15 s)`.
+- **Stop choreography (`sim/constants.ts`, `World.ts`)** — Fixed phase durations (`66 s` total):
+  `approach (15 s) → berth (5 s) → opening (3 s) → dwell (19 s) → closing (3 s) → hold (6 s) →
+  depart (15 s)`. The `5 s` berth hold gives the cab driver time to rise, walk to the closed crew
+  door, manually open it (`2.20 s`), step out onto the platform, and trigger the `0.90 s` pre-open
+  warning alarm + amber lamps (`4.10 s`); the `6 s` depart hold gives `4.5 s` (`CREW_RETURN_SHARE =
+  0.75`) to walk back in, turn to shut/slam the crew door (`2.34 s`), and sit down, followed by a
+  calm `1.5 s` seated pause before launch.
   - `trainApproachRemaining(q)` (`TRAIN_APPROACH_CLAMP_Q = 0.94`, `TRAIN_APPROACH_CREEP_RATIO = 5 / 35`)
     applies constant service deceleration down to `~14.3%` creep over `94%` of approach followed by
     a firm friction holding-brake stop in the final `6%`; departure accelerates at constant

@@ -109,6 +109,8 @@ namespace Metro.App.Views {
         internal StationWorldView World;
         public TrainPhase Phase = TrainPhase.None;
         public double PhaseSeconds;
+        public float PhaseAlpha;
+        public double LivePhaseSeconds => PhaseSeconds + PhaseAlpha;
         /// <summary>The leaf fraction the frame commanded (before the rig's staging).</summary>
         public float DoorFraction;
         /// <summary>Signed metres along the track facing from the berth (negative on approach).</summary>
@@ -143,7 +145,16 @@ namespace Metro.App.Views {
         public bool DriverExpress;
         public Transform CrewPanel;
         public Vector3 DriverPosition;
-        public float DriverYaw = 90f, DriverRise, DriverGait, DriverDistance;
+        public float DriverYaw = 90f, DriverRise, DriverGait, DriverDistance, DriverDoorTime = -1f;
+        public const float CrewDoorInteractStart = .38f;
+        public const float CrewDoorPullStart = .44f;
+        public const float CrewDoorPullEnd = .52f;
+        public const float CrewDoorSwingEnd = .70f;
+        public const float CrewReturnShare = .75f;
+        public const float CrewOpenWarnProgress = .82f;
+        public const float CrewDoorCloseCueProgress = .48f;
+        public const float CrewDoorClipDuration = .9f;
+        public const float CrewSeatForward = .22f;
         Vector3 panelClosed, threshold, crewHinge;
         Transform hingeCarrier, hingeStraps, hingeLever;
         const float LeverRadius = .098f, TopHinge = 2.29f;
@@ -251,7 +262,7 @@ namespace Metro.App.Views {
         int crewSide;
 
         public void BindCrewPanel() {
-            DriverPosition = DriverSeatLocalPos;
+            DriverPosition = DriverSeatLocalPos + new Vector3(CrewSeatForward * Scale, 0f, 0f);
             var nodes = Root.GetComponentsInChildren<Transform>(true);
             // Older D exports include passenger warning decals on both single cab leaves.
             if (DriverExpress) foreach (var node in nodes) {
@@ -295,38 +306,84 @@ namespace Metro.App.Views {
             }
         }
 
+        public Vector3 CrewDoorDocumentPosition() {
+            if (CrewPanel != null) return StationCoordinates.WorldToDocument(CrewPanel.position);
+            if (Root != null) return StationCoordinates.WorldToDocument(Root.transform.TransformPoint(DriverSeatLocalPos));
+            return DocumentPosition;
+        }
+
+        static float LerpAngleRad(float a, float b, float t) {
+            float d = (b - a) % (Mathf.PI * 2f);
+            if (d > Mathf.PI) d -= Mathf.PI * 2f;
+            else if (d < -Mathf.PI) d += Mathf.PI * 2f;
+            return a + d * t;
+        }
+
         // The passenger rig also writes D's single leaves. Apply crew travel last.
         public void PoseDriver(float alpha) {
             if (!CrewPanel) return;
             float seconds = (float)PhaseSeconds + Mathf.Clamp01(alpha);
             bool returning = Phase == TrainPhase.Hold;
-            float p = Phase == TrainPhase.Berth ? seconds / (float)StationSimConstants.TrainBerthHold :
-                returning ? 1f - seconds / (float)StationSimConstants.TrainDepartHold :
+            float p = Phase == TrainPhase.Berth ? Mathf.Clamp01(seconds / (float)StationSimConstants.TrainBerthHold) :
+                returning ? Mathf.Clamp01(1f - seconds / ((float)StationSimConstants.TrainDepartHold * CrewReturnShare)) :
                 Phase == TrainPhase.Opening || Phase == TrainPhase.Dwell || Phase == TrainPhase.Closing ? 1f : 0f;
-            float Ease(float a, float b) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a, b, p));
-            DriverRise = Ease(0f, .15f);
-            // Match driverMotion.ts. Pull clear of the jamb before turning, then reverse to reseat.
+            float Ease(float a, float b, float v) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a, b, v));
+            DriverRise = Ease(0f, .16f, p);
+            float width = TrainConsist.TryStock(Stock, out var facts) ? facts.Width : 3f;
+            float sitX = DriverSeatLocalPos.x + CrewSeatForward * Scale;
+            float standX = threshold.x + (DriverExpress ? .14f : .06f) * Scale;
+            float standZ = crewSide * (width * .5f - (DriverExpress ? .95f : .78f)) * Scale;
+            float walkDx = standX - sitX;
+            float walkDz = standZ - DriverSeatLocalPos.z;
+            float walkDist = Mathf.Sqrt(walkDx * walkDx + walkDz * walkDz);
+            float approach = Ease(.14f, .40f, p);
+            // Match driverMotion.ts: driver walks to the door first, reaches out to unseat and swing it, then walks out.
             var pivot = crewHinge;
-            float pull = HingeTravel * Ease(.06f, .16f);
-            float angle = 90f * Ease(.16f, .39f);
+            float pull = HingeTravel * Ease(CrewDoorPullStart, CrewDoorPullEnd, p);
+            float angle = 90f * Ease(CrewDoorPullEnd, CrewDoorSwingEnd, p);
             PoseHinges(pull, angle);
             pivot.z -= crewSide * Scale * pull;
             var swing = Quaternion.AngleAxis(crewSide * angle, Vector3.up);
             CrewPanel.SetPositionAndRotation(Root.transform.TransformPoint(pivot + swing * (panelClosed - crewHinge)),
                 Root.transform.rotation * swing * panelRotation);
-            float across = Ease(DriverExpress ? .48f : .32f, .90f);
-            float along = Ease(.14f, DriverExpress ? .52f : .42f);
-            float width = TrainConsist.TryStock(Stock, out var facts) ? facts.Width : 3f;
-            float dx = (threshold.x - DriverSeatLocalPos.x) * along;
-            float dz = (crewSide * (width * .5f + .52f) * Scale - DriverSeatLocalPos.z) * across;
-            float dy = (TrainConsistGeometry.CabinFloorZ * Scale - DriverSeatLocalPos.y) * along;
-            if (!DriverExpress) dy += Scale * .18f * Ease(.50f, .67f) * (1f - Ease(.67f, .86f));
-            DriverPosition = DriverSeatLocalPos + new Vector3(dx, dy, dz);
-            float heading = DriverExpress ? 180f - 90f * Ease(.38f, .60f) : 90f;
-            DriverYaw = 90f - crewSide * Mathf.Lerp((returning ? heading - 180f : heading) * Ease(.04f, .24f),
-                returning ? -180f : 180f, Ease(.80f, 1f));
-            DriverDistance = Mathf.Sqrt(dx * dx + dz * dz) * (returning ? -1f : 1f);
-            DriverGait = Ease(.14f, .33f) * (1f - Ease(.80f, .92f));
+            bool interacting = p > CrewDoorInteractStart && p < CrewDoorSwingEnd;
+            if (interacting) {
+                float doorU = (p - CrewDoorInteractStart) / (CrewDoorSwingEnd - CrewDoorInteractStart);
+                DriverDoorTime = (returning ? 1f - doorU : doorU) * CrewDoorClipDuration;
+            } else {
+                DriverDoorTime = -1f;
+            }
+            float exit = Ease(CrewDoorSwingEnd, .92f, p);
+            float exitDx = threshold.x - standX;
+            float exitDz = crewSide * (width * .5f + .52f) * Scale - standZ;
+            float dx = walkDx * approach + exitDx * exit;
+            float dz = walkDz * approach + exitDz * exit;
+            float dy = (TrainConsistGeometry.CabinFloorZ * Scale - DriverSeatLocalPos.y) * approach;
+            if (!DriverExpress) dy += Scale * .18f * Ease(.75f, .82f, p) * (1f - Ease(.82f, .90f, p));
+            DriverPosition = new Vector3(sitX + dx, DriverSeatLocalPos.y + dy, DriverSeatLocalPos.z + dz);
+            float doorYaw = crewSide * Mathf.PI * .5f;
+            float watchYaw = crewSide * Mathf.PI;
+            float toDoorYaw = walkDist > .25f * Scale ? Mathf.Atan2(walkDz, walkDx) : doorYaw;
+            float toSeatYaw = walkDist > .25f * Scale ? Mathf.Atan2(-walkDz, -walkDx) : 0f;
+            float yawRad;
+            if (!returning) {
+                yawRad = LerpAngleRad(0f, toDoorYaw, Ease(.04f, .20f, p));
+                yawRad = LerpAngleRad(yawRad, doorYaw, Ease(.32f, .43f, p));
+                yawRad = LerpAngleRad(yawRad, watchYaw, Ease(.86f, 1f, p));
+            } else {
+                float q = 1f - p;
+                float inwardYaw = -doorYaw;
+                yawRad = LerpAngleRad(watchYaw, inwardYaw, Ease(0f, .12f, q));
+                yawRad += crewSide * Mathf.PI * Ease(.26f, .36f, q);
+                yawRad = LerpAngleRad(yawRad, toSeatYaw, Ease(.58f, .68f, q));
+                yawRad = LerpAngleRad(yawRad, 0f, Ease(.82f, .96f, q));
+            }
+            DriverYaw = 90f - yawRad * Mathf.Rad2Deg;
+            float pathDist = walkDist * approach + Mathf.Sqrt(exitDx * exitDx + exitDz * exitDz) * exit;
+            DriverDistance = pathDist * (returning ? -1f : 1f);
+            float gait1 = walkDist > .08f * Scale ? Ease(.14f, .20f, p) * (1f - Ease(.34f, .40f, p)) : 0f;
+            float gait2 = Ease(.70f, .76f, p) * (1f - Ease(.87f, .93f, p));
+            DriverGait = Mathf.Max(gait1, gait2);
         }
 
         /// <summary>The service run this consist last showed; a new run never blends from the old.</summary>
@@ -370,6 +427,7 @@ namespace Metro.App.Views {
             DoorWarningLights.ApplyTrainDoorLamps(LiveryBinding, DoorWarningMode.Off, 0f);
             Phase = TrainPhase.None;
             PhaseSeconds = 0;
+            PhaseAlpha = 0f;
             PoseDriver(0f);
             ServiceSequence = 0;
             // Back on its mark: a parked consist has no pose of its own, and a restart that
@@ -442,6 +500,7 @@ namespace Metro.App.Views {
             float target = TrainConsistGeometry.OffsetMetres(phase, phaseSeconds, Berth);
             Phase = phase;
             PhaseSeconds = phaseSeconds;
+            PhaseAlpha = Mathf.Clamp01(alpha);
             ServiceSequence = serviceSequence;
             DoorFraction = Mathf.Clamp01((float)doorFraction);
             if (!hasSample) {
@@ -1635,7 +1694,7 @@ namespace Metro.App.Views {
                 view.ApplyPose(train.Phase, train.PhaseSeconds, train.ServiceSequence, train.DoorFraction, alpha);
                 var warnMode = view.DoorBankMask == 0
                     ? DoorWarningMode.Off
-                    : DoorWarningLights.ResolveMode(train.Phase, train.PhaseSeconds, view.DoorFraction);
+                    : DoorWarningLights.ResolveMode(train.Phase, view.LivePhaseSeconds, view.DoorFraction);
                 DoorWarningLights.ApplyTrainDoorLamps(view.LiveryBinding, warnMode, flashClock);
                 activeIds.Add(train.Id);
                 positioned++;

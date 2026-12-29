@@ -837,6 +837,8 @@ namespace Metro.App {
             if (playing && exploded == null) {
                 var gates = usePublished ? published.Motion.Gates : session.GateFrames();
                 audioEvents.CollectGateEvents(gates, Index, position, right, occluder, walkMode, audioFrameEvents);
+                var openings = StationOpeningRenderers.Current?.ViewsFor(Coordinator?.World);
+                audioEvents.CollectSwingDoorEvents(openings, position, right, occluder, walkMode, audioFrameEvents);
             }
 
             var vehicles = exploded == null ? StationRoadRenderer.Current?.Vehicles?.Poses : null;

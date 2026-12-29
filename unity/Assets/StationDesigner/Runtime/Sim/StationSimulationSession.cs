@@ -39,10 +39,10 @@ namespace Metro.Sim {
         public const double SimSecondsPerTick = 1.0;
         /// <summary>Train stop choreography, in simulated seconds (constants.ts).</summary>
         public const double TrainApproachSeconds = 15;
-        public const double TrainBerthHold = 3;
+        public const double TrainBerthHold = 5;
         public const double TrainDoorTravel = 3;
         public const double TrainDwell = 19;
-        public const double TrainDepartHold = 2;
+        public const double TrainDepartHold = 6;
         public const double TrainDepartSeconds = 15;
         /// <summary>Escalator running speed, m/s (constants.ts).</summary>
         public const double EscalatorSpeed = 0.5;

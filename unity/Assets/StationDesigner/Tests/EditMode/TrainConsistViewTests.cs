@@ -199,35 +199,67 @@ namespace Metro.EditModeTests {
                     Assert.AreEqual(mount, housing.localPosition);
                 }
                 CheckRoller();
-                view.PoseDriver(.11f * (float)StationSimConstants.TrainBerthHold);
+                // Stage 1-2: driver gets up and walks to the door while the leaf stays shut.
+                view.PhaseSeconds = .25 * StationSimConstants.TrainBerthHold;
+                view.PoseDriver(0f);
+                CheckRoller();
+                Assert.Greater(view.DriverGait, 0f, "driver walks toward cab door");
+                Assert.Less(Vector3.Distance(closed, view.CrewPanel.localPosition), .0001f, "door stays shut until driver arrives");
+                Assert.Less(view.DriverDoorTime, 0f);
+                // Stage 3: driver stops facing the door and reaches out to unseat and swing it open.
+                view.PhaseSeconds = .48 * StationSimConstants.TrainBerthHold;
+                view.PoseDriver(0f);
                 CheckRoller();
                 var travel = view.Root.transform.InverseTransformVector(view.CrewPanel.position - start);
                 float side = (view.DoorBankMask & 1) != 0 ? 1f : -1f;
                 Assert.AreEqual(-side * (view.DriverExpress ? .065f : .04f) * view.Scale, travel.z, .0001f);
                 Assert.AreEqual(0f, travel.x, .0001f);
                 Assert.Less(Quaternion.Angle(closedRotation, view.CrewPanel.localRotation), .01f);
-                view.PoseDriver(.8f);
+                Assert.GreaterOrEqual(view.DriverDoorTime, 0f, "driver manually reaches for door while unseating");
+                Assert.AreEqual(0f, view.DriverGait, 1e-4f);
+                // Stage 4: door is open and driver walks out onto the platform.
+                view.PhaseSeconds = .81 * StationSimConstants.TrainBerthHold;
+                view.PoseDriver(0f);
                 CheckRoller();
                 Assert.Greater(view.DriverGait, 0f);
                 Assert.Greater(Vector3.Distance(closed, view.CrewPanel.localPosition), .1f);
+                Assert.AreEqual(90f, Quaternion.Angle(closedRotation, view.CrewPanel.localRotation), .01f);
                 foreach (var phase in new[] { TrainPhase.Opening, TrainPhase.Dwell, TrainPhase.Closing }) {
                     view.Phase = phase;
+                    view.PhaseSeconds = 0;
                     view.PoseDriver(0);
                     Assert.AreEqual(90f, Quaternion.Angle(closedRotation, view.CrewPanel.localRotation), .01f);
                     Assert.Greater(view.DriverPosition.z * ((view.DoorBankMask & 1) != 0 ? 1 : -1), 1.5f);
                     Assert.AreEqual(0f, view.DriverGait);
                     Assert.Less(Mathf.Cos((90f - view.DriverYaw) * Mathf.Deg2Rad), -.99f);
                 }
+                // Reverse: walk back in -> interact to close door -> walk back to seat -> sit down -> ready pause before launch.
                 view.Phase = TrainPhase.Hold;
-                view.PoseDriver(.9f);
-                Assert.Greater(view.DriverGait, 0f);
+                double returnDur = StationSimConstants.TrainDepartHold * TrainConsistView.CrewReturnShare;
+                view.PhaseSeconds = .19 * returnDur;
+                view.PoseDriver(0f);
+                Assert.Greater(view.DriverGait, 0f, "driver walks back into cab");
+                Assert.AreEqual(90f, Quaternion.Angle(closedRotation, view.CrewPanel.localRotation), .01f);
+                view.PhaseSeconds = .48 * returnDur;
+                view.PoseDriver(0f);
+                Assert.GreaterOrEqual(view.DriverDoorTime, 0f, "driver manually interacts to close door");
+                view.PhaseSeconds = .75 * returnDur;
+                view.PoseDriver(0f);
+                Assert.Less(Vector3.Distance(closed, view.CrewPanel.localPosition), .0001f, "door closes before walking back to seat");
+                Assert.Greater(view.DriverGait, 0f, "driver walks back to seat");
+                view.PhaseSeconds = returnDur;
+                view.PoseDriver(0f);
+                Assert.AreEqual(0f, view.DriverRise, "driver seated before pre-departure pause");
                 view.PhaseSeconds = StationSimConstants.TrainDepartHold;
                 view.PoseDriver(0);
                 CheckRoller();
                 Assert.Less(Vector3.Distance(closed, view.CrewPanel.localPosition), .0001f);
                 Assert.Less(Quaternion.Angle(closedRotation, view.CrewPanel.localRotation), .01f);
-                Assert.AreEqual(view.DriverSeatLocalPos, view.DriverPosition);
+                Assert.AreEqual(
+                    view.DriverSeatLocalPos + new Vector3(TrainConsistView.CrewSeatForward * view.Scale, 0f, 0f),
+                    view.DriverPosition);
                 Assert.AreEqual(0f, view.DriverRise);
+                Assert.Less(view.DriverDoorTime, 0f);
             } finally {
                 view.Phase = original;
                 view.PhaseSeconds = seconds;

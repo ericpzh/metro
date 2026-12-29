@@ -77,12 +77,12 @@ export const PEOPLE_SOUND_MAP = Object.freeze({
 
   // Station door: unlatch/open -> walk through -> close slam (lands at 9.0s)
   Door: [
-    { at: 2.05, id: 'door-open-movement', gainScale: 0.72, maxDuration: 1.95, fadeOut: 0.25 },
+    { at: 2.05, id: 'swing-door-open', gainScale: 0.85, fadeOut: 0.12 },
     ...makeSteps([4.30, 4.86, 5.42, 5.98, 6.54], { gainScale: 0.85, baseRate: 1.0 }),
-    { at: 8.42, id: 'door-close-movement', gainScale: 0.78 },
+    { at: 8.82, id: 'swing-door-close', gainScale: 0.92, fadeOut: 0.12 },
   ],
   StaffDoor: [
-    { at: 0.12, id: 'door-open-movement', gainScale: 0.65, maxDuration: 0.76, fadeOut: 0.18 },
+    { at: 0.12, id: 'swing-door-open', gainScale: 0.78, fadeOut: 0.12 },
   ],
 
   // Platform PSD queue & concourse waiting -> station PA broadcast

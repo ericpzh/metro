@@ -1398,7 +1398,7 @@ namespace Metro.EditModeTests {
             var doc = new StationSessionDocument();
             doc.Lines.Add(new StationLineFact {
                 Id = "1", Stock = "B", Cars = 2, Direction = "up", AuthoredAlight = true,
-                HeadwayPeak = 60, HeadwayOffpeak = 60, HeadwayLate = 60,
+                HeadwayPeak = 70, HeadwayOffpeak = 70, HeadwayLate = 70,
             });
             for (int i = 0; i < 4; i++) {
                 doc.Modules.Add(new StationModuleFact {
@@ -1412,13 +1412,13 @@ namespace Metro.EditModeTests {
                 Services = new StationServiceOptions { Spawn = false },
             });
             var frames = session.Snapshot().Trains;
-            CollectionAssert.AreEqual(new double[] { 6, 186, 366 }, frames[0].ArrivalSeconds);
-            CollectionAssert.AreEqual(new double[] { 18, 78, 138 }, frames[1].ArrivalSeconds);
-            CollectionAssert.AreEqual(new double[] { 66, 246, 426 }, frames[2].ArrivalSeconds);
-            CollectionAssert.AreEqual(new double[] { 126, 306, 486 }, frames[3].ArrivalSeconds);
-            for (int i = 0; i < 181; i++) session.Advance(1);
+            CollectionAssert.AreEqual(new double[] { 15, 225, 435 }, frames[0].ArrivalSeconds);
+            CollectionAssert.AreEqual(new double[] { 27, 97, 167 }, frames[1].ArrivalSeconds);
+            CollectionAssert.AreEqual(new double[] { 85, 295, 505 }, frames[2].ArrivalSeconds);
+            CollectionAssert.AreEqual(new double[] { 155, 365, 575 }, frames[3].ArrivalSeconds);
+            for (int i = 0; i < 211; i++) session.Advance(1);
             var dispatches = session.TrainTransitions.Where(t => t.Dispatch).ToArray();
-            CollectionAssert.AreEqual(new long[] { 1, 13, 61, 73, 121, 133, 181 }, dispatches.Select(t => t.Tick));
+            CollectionAssert.AreEqual(new long[] { 1, 13, 71, 83, 141, 153, 211 }, dispatches.Select(t => t.Tick));
             CollectionAssert.AreEqual(new[] { "track-0", "track-1", "track-2", "track-1", "track-3", "track-1", "track-0" },
                 dispatches.Select(t => t.TrackId));
         }

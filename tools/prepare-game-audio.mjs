@@ -39,7 +39,7 @@ try{
    sha256:createHash('sha256').update(bytes).digest('hex'),
    source:{
     license:stem.license,
-    source:stem.online_refs?.[0]?.url ?? 'https://space.bilibili.com/9033373/upload/video',
+    source:stem.online_refs?.[0]?.url ?? stem.generator ?? 'https://space.bilibili.com/9033373/upload/video',
     reference:stem.field_ref_en,
    },
   });

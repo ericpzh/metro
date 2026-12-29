@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { AnimeCharacterRig, AnimePeopleAssetStore } from '../anime-people/loader.js';
 import { generateAnimePerson } from '../anime-people/generator.js';
-import { driverMotion, crewHingeInset, crewHingeOffset } from '../../../game/src/render/driverMotion.ts';
+import { driverMotion, crewHingeInset, crewHingeOffset, CREW_RETURN_SHARE } from '../../../game/src/render/driverMotion.ts';
 import { crewHinges } from '../../../game/src/render/crewHinges.ts';
 
 export function stationDriverProgress(phase, fraction) {
   switch (phase) {
     case 'berth-hold': return fraction;
     case 'opening': case 'boarding': case 'closing-warn': case 'closing': return 1;
-    case 'depart-hold': return 1 - fraction;
+    case 'depart-hold': return Math.max(0, 1 - fraction / CREW_RETURN_SHARE);
     default: return 0;
   }
 }
@@ -92,6 +92,10 @@ export class StudioDriver {
     if (!rig.root.visible) return;
     rig.root.position.set(p.x, p.z, -p.y);
     rig.root.rotation.y = Math.PI / 2 + p.yaw;
+    if (p.doorTime >= 0) {
+      rig.sampleClip('Wait', 0, { mode: 'staff-work', task: 'door', time: p.doorTime });
+      return;
+    }
     if (p.rise < 1) {
       rig.sampleClip('Sit', 5, { mode: 'staff-work', task: panel.express ? 'expressDriver' : 'driver', time });
       if (p.rise === 0) return;

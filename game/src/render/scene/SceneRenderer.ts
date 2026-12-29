@@ -1894,18 +1894,22 @@ export class SceneRenderer {
             events.push({ kind: ev.kind, position: mix.nearest, resolved: { gain: mix.gain, pan: mix.pan }, trainId: ev.trainId })
           }
         }
-        const gateEvents = this.crowd.drainAudioEvents()
-        if (gateEvents.length > 0) {
-          const mix = combineEmitters(
-            position,
-            right,
-            gateEvents.map(g => ({ position: g.position, level: 1 })),
-            evProfiles.turnstile,
-            occluder,
-            1.0,
-          )
-          if (mix.nearest && mix.gain > 0.015) {
-            events.push({ kind: 'turnstile', position: mix.nearest, resolved: { gain: mix.gain, pan: mix.pan } })
+        const crowdEvents = this.crowd.drainAudioEvents()
+        if (crowdEvents.length > 0) {
+          const byKind = new Map<AudioSceneEvent['kind'], Array<{ position: AudioPoint; level: number }>>()
+          for (const ev of crowdEvents) {
+            let list = byKind.get(ev.kind)
+            if (!list) {
+              list = []
+              byKind.set(ev.kind, list)
+            }
+            list.push({ position: ev.position, level: 1 })
+          }
+          for (const [kind, emitters] of byKind) {
+            const mix = combineEmitters(position, right, emitters, evProfiles[kind], occluder, 1.0)
+            if (mix.nearest && mix.gain > 0.015) {
+              events.push({ kind, position: mix.nearest, resolved: { gain: mix.gain, pan: mix.pan } })
+            }
           }
         }
 

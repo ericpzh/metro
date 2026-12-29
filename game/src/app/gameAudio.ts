@@ -44,6 +44,23 @@ export const STATION_EVENT_SPECS: Record<
   StationAudioEventKind,
   { readonly file: string; readonly tuning: StemTuning; readonly cooldownMs: number }
 > = {
+  'door-open-warning': {
+    file: 'station/door-closing-warning.mp3',
+    // Starts 0.9 s before doors begin opening and stays ON continuously across the full 3.0 s open (3.9 s total).
+    tuning: {
+      gain: 0.58,
+      hpHz: 350,
+      lpHz: 10000,
+      softDb: -18,
+      loop: true,
+      loopStart: 0.60,
+      loopEnd: 2.60,
+      startOffset: 0.45,
+      maxDuration: 3.90,
+      minWallDuration: 0.12,
+    },
+    cooldownMs: 1200,
+  },
   'door-open': {
     file: 'station/door-open-movement.mp3',
     tuning: { gain: 0.85, hpHz: 150, lpHz: 8000, softDb: 0, minWallDuration: 0.11 },
@@ -80,6 +97,25 @@ export const STATION_EVENT_SPECS: Record<
     },
     cooldownMs: 350,
   },
+  'swing-door-open': {
+    file: 'station/swing-door-open.mp3',
+    tuning: { gain: 0.80, hpHz: 80, lpHz: 14000, softDb: -4, minWallDuration: 0.12 },
+    cooldownMs: 240,
+  },
+  'swing-door-close': {
+    file: 'station/swing-door-close.mp3',
+    // Heavy door jamb slam lands at 0.18 s, fired ~0.18 s sim-time before full closure.
+    tuning: {
+      gain: 0.88,
+      hpHz: 45,
+      lpHz: 14000,
+      softDb: -8,
+      anchorPeakS: 0.18,
+      anchorLeadSimS: 0.18,
+      minWallDuration: 0.16,
+    },
+    cooldownMs: 240,
+  },
   broadcast: {
     file: 'station/station-broadcast.mp3',
     tuning: { gain: 0.82, hpHz: 260, lpHz: 12000, softDb: -3, minWallDuration: 0.12 },
@@ -97,7 +133,9 @@ const AMBIENT_KINDS: readonly AmbientKind[] = ['crowd', 'train', 'train-brake', 
 function eventCooldownMs(kind: StationAudioEventKind, baseMs: number, speed: number): number {
   const s = Math.max(1, Number.isFinite(speed) ? speed : 1)
   if (s <= 1.05) return baseMs
-  if (kind === 'turnstile') return Math.max(110, Math.round(baseMs / Math.sqrt(s)))
+  if (kind === 'turnstile' || kind === 'swing-door-open' || kind === 'swing-door-close') {
+    return Math.max(110, Math.round(baseMs / Math.sqrt(s)))
+  }
   if (kind === 'broadcast') return Math.max(600, Math.round(baseMs / s))
   return Math.max(120, Math.round(baseMs / s))
 }
@@ -368,8 +406,10 @@ export class GameAudio {
       if (v.kind !== 'station' || v.trainId !== event.trainId) continue
       if (event.kind === 'door-open' && (v.eventKind === 'door-warning' || v.eventKind === 'door-close' || v.eventKind === 'broadcast')) {
         v.stop(0.05)
-      } else if (event.kind === 'door-warning' && v.eventKind === 'broadcast') {
+      } else if (event.kind === 'door-warning' && (v.eventKind === 'broadcast' || v.eventKind === 'door-open-warning')) {
         v.stop(0.06)
+      } else if (event.kind === 'door-close' && v.eventKind === 'door-open-warning') {
+        v.stop(0.04)
       }
     }
   }
@@ -393,16 +433,19 @@ export class GameAudio {
       if (epoch !== this.epoch || !this.simPlaying || document.hidden || !getAudioVolumes().master || !getAudioVolumes().ambient) return
       let stationCount = 0
       let turnstileCount = 0
+      let swingDoorCount = 0
       let oldestStation: Voice | null = null
       for (const v of this.voices) {
         if (v.kind !== 'station') continue
         stationCount++
         if (v.eventKind === 'turnstile') turnstileCount++
+        if (v.eventKind === 'swing-door-open' || v.eventKind === 'swing-door-close') swingDoorCount++
         if (!oldestStation) oldestStation = v
       }
       if (event.kind === 'turnstile' && turnstileCount >= 2) return
+      if ((event.kind === 'swing-door-open' || event.kind === 'swing-door-close') && swingDoorCount >= 2) return
       if (stationCount >= 8) {
-        if (event.kind === 'turnstile') return
+        if (event.kind === 'turnstile' || event.kind === 'swing-door-open' || event.kind === 'swing-door-close') return
         oldestStation?.stop(0.03)
       }
       const tuning = event.kind === 'broadcast' && !cityUsesCantoneseBroadcast(frame.city)

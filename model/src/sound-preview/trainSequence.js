@@ -10,21 +10,23 @@ const CLOSING_WARN_DURATION_S = STATION_RUN_PHASES.find(p => p.id === 'closing-w
 
 const PHASE_ALLOWED_CUES = Object.freeze({
   arriving: new Set(['train-slow-down']),
-  'berth-hold': new Set(),
-  opening: new Set(['door-open-movement']),
+  'berth-hold': new Set(['swing-door-open', 'door-closing-warning']),
+  opening: new Set(['door-open-movement', 'door-closing-warning']),
   boarding: new Set(['station-broadcast']),
   'closing-warn': new Set(['door-closing-warning']),
   closing: new Set(['door-closing-warning', 'door-close-movement']),
-  'depart-hold': new Set(['door-close-movement']),
+  'depart-hold': new Set(['door-close-movement', 'swing-door-close']),
   departing: new Set(['train-speed-up']),
 });
 
 export const TRAIN_CUE_FILES = Object.freeze({
   'train-slow-down': 'station/train-slow-down.mp3',
+  'swing-door-open': 'station/swing-door-open.mp3',
   'door-open-movement': 'station/door-open-movement.mp3',
   'station-broadcast': 'station/station-broadcast.mp3',
   'door-closing-warning': 'station/door-closing-warning.mp3',
   'door-close-movement': 'station/door-close-movement.mp3',
+  'swing-door-close': 'station/swing-door-close.mp3',
   'train-speed-up': 'station/train-speed-up.mp3',
 });
 
@@ -222,6 +224,7 @@ export function createTrainSequenceAudio(engine, { getTuning, getPolicy, travelM
     const rawOffset = Math.max(0, (Number(cue.offset) || 0) + Math.max(0, extraOffset));
     const remainingMax = cue.maxDuration > 0 ? Math.max(0.05, cue.maxDuration - Math.max(0, extraOffset)) : 0;
     const isDoorClose = cue.id === 'door-close-movement';
+    const isSwingDoorClose = cue.id === 'swing-door-close';
 
     let entry = null;
     const voice = new CuePlaybackVoice(
@@ -230,7 +233,7 @@ export function createTrainSequenceAudio(engine, { getTuning, getPolicy, travelM
       destination,
       policy,
       {
-        startOffset: isDoorClose ? 0 : rawOffset,
+        startOffset: isDoorClose || isSwingDoorClose ? 0 : rawOffset,
         maxDuration: remainingMax,
         loop: Boolean(cue.loop),
         loopStart: cue.loopStart,
@@ -238,9 +241,9 @@ export function createTrainSequenceAudio(engine, { getTuning, getPolicy, travelM
         pitchFactor: pitchFactorOf(tuning),
         fadeIn: cue.fadeIn ?? 0,
         fadeOut: cue.fadeOut ?? 0.16,
-        anchorPeakS: isDoorClose ? 0.58 : undefined,
-        anchorLeadSimS: isDoorClose ? 0.58 : undefined,
-        minWallDuration: isDoorClose ? 0.18 : cue.loop ? 0.12 : 0.10,
+        anchorPeakS: isDoorClose ? 0.58 : isSwingDoorClose ? 0.18 : undefined,
+        anchorLeadSimS: isDoorClose ? 0.58 : isSwingDoorClose ? 0.18 : undefined,
+        minWallDuration: isDoorClose ? 0.18 : isSwingDoorClose ? 0.16 : cue.loop ? 0.12 : 0.10,
         onEnded: () => {
           if (entry && cueVoices.get(cue.id) === entry) cueVoices.delete(cue.id);
           if (entry) engine.voices?.delete(entry);
@@ -295,6 +298,13 @@ export function createTrainSequenceAudio(engine, { getTuning, getPolicy, travelM
         const activePhase = STATION_RUN_PHASES.find(p => p.id === res.phase);
         if (activePhase?.cue) {
           triggerCue(activePhase.cue, res.phaseProgress * activePhase.duration);
+        }
+        if (res.phase === 'opening') {
+          const berthPhase = STATION_RUN_PHASES.find(p => p.id === 'berth-hold');
+          const openWarn = berthPhase?.delayedCues?.find(d => d.cue?.id === 'door-closing-warning');
+          if (openWarn) {
+            triggerCue(openWarn.cue, (berthPhase.duration - openWarn.at) + res.phaseProgress * activePhase.duration);
+          }
         } else if (res.phase === 'closing') {
           const warnPhase = STATION_RUN_PHASES.find(p => p.id === 'closing-warn');
           if (warnPhase?.cue) triggerCue(warnPhase.cue, CLOSING_WARN_DURATION_S + res.phaseProgress * activePhase.duration);
@@ -355,6 +365,11 @@ export function createTrainSequenceAudio(engine, { getTuning, getPolicy, travelM
         triggered.add(ev.id);
         if (activePhaseDef?.cue && ev.id === activePhaseDef.cue.id) {
           triggerCue(ev, res.phaseProgress * activePhaseDef.duration);
+        } else if (ev.id === 'door-closing-warning' && res.phase === 'opening' && activePhaseDef) {
+          const berthPhase = STATION_RUN_PHASES.find(p => p.id === 'berth-hold');
+          const openWarn = berthPhase?.delayedCues?.find(d => d.cue?.id === 'door-closing-warning');
+          const lead = openWarn ? berthPhase.duration - openWarn.at : 0.9;
+          triggerCue(ev, lead + res.phaseProgress * activePhaseDef.duration);
         } else if (ev.id === 'door-closing-warning' && res.phase === 'closing' && activePhaseDef) {
           triggerCue(ev, CLOSING_WARN_DURATION_S + res.phaseProgress * activePhaseDef.duration);
         } else {

@@ -58,7 +58,7 @@ test('terminal trains back out through their approach end without turning the co
 })
 
 test('terminal berths take turns at the line headway and forecast their own arrivals', () => {
-  const headway = 60
+  const headway = 70
   const line = { ...defaultLine('1', 'up', 'third-rail'), alightPerTrain: 0,
     headwayProfile: { peak: headway, offpeak: headway, late: headway } }
   const modules = ['terminal', 'up', 'terminal', 'terminal'].map((dir, i) =>
@@ -66,7 +66,7 @@ test('terminal berths take turns at the line headway and forecast their own arri
   const world = new World({ ...station([]), lines: [line], modules })
   assert.equal(serviceTrackCount(modules, line.id), 2, 'three terminal berths share one service alongside the through track')
   const forecasts = world.trainServices().map(service => service.arrivals.map(arrival => arrival.seconds))
-  for (const [index, start, interval] of [[0, 1, 180], [1, 13, 60], [2, 61, 180], [3, 121, 180]]) {
+  for (const [index, start, interval] of [[0, 1, 210], [1, 13, 70], [2, 71, 210], [3, 141, 210]]) {
     assert.deepEqual(forecasts[index], [0, 1, 2].map(n => start + n * interval + TRAIN_APPROACH_S - 1))
   }
   const dispatches = []
@@ -77,8 +77,8 @@ test('terminal berths take turns at the line headway and forecast their own arri
     }
   }
   assert.deepEqual(dispatches, [
-    [1, 'track-0'], [13, 'track-1'], [61, 'track-2'], [73, 'track-1'],
-    [121, 'track-3'], [133, 'track-1'], [181, 'track-0'],
+    [1, 'track-0'], [13, 'track-1'], [71, 'track-2'], [83, 'track-1'],
+    [141, 'track-3'], [153, 'track-1'], [211, 'track-0'],
   ])
 })
 

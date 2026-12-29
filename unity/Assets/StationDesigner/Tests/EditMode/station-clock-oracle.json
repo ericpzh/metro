@@ -1,6 +1,6 @@
 {
   "generatedBy": "tools/unity-parity/record-station-clock.mjs",
-  "sourceSha": "7ed29999de1be5b7fc7dbad42169dd6d6357bcc518ea6c86c83dc2dc1d016583",
+  "sourceSha": "dc9f99a768de448072fb88ab16cbf5ce0cf5600bee188801f205ea3a62c9c9dc",
   "sourceDocument": "game/src/data/tanwei-station.json",
   "dayOverridden": true,
   "referenceBootSeconds": 23400,

@@ -1441,14 +1441,14 @@ public class StationSimParityTests {
         Assert.AreEqual(SimDayType.Offday, session.Clock.DayType);
         Assert.AreEqual(SimPeriod.Offpeak, session.Clock.Period);
         // Drain any active consist from before the seek, then confirm fresh dispatch occurs at new date.
-        for (int t = 0; t < 60 && session.Snapshot().Trains[0].Phase != TrainPhase.None; t++) session.Advance(1.0);
+        for (int t = 0; t < 75 && session.Snapshot().Trains[0].Phase != TrainPhase.None; t++) session.Advance(1.0);
         session.Advance(1.0);
         Assert.AreNotEqual(TrainPhase.None, session.Snapshot().Trains[0].Phase, "forward seek dispatches on new date");
 
         // Backward seek to day 0 07:00 must re-base dispatch instead of stalling until 2027-01-09.
         int alightedBefore = session.Services.Alighted;
         int spawnedBefore = session.Services.Spawned;
-        for (int t = 0; t < 60 && session.Snapshot().Trains[0].Phase != TrainPhase.None; t++) session.Advance(1.0);
+        for (int t = 0; t < 75 && session.Snapshot().Trains[0].Phase != TrainPhase.None; t++) session.Advance(1.0);
         session.SeekToSimTime(7 * 3600);
         Assert.AreEqual("2027-01-01", session.Clock.Stamp().DateKey);
         Assert.GreaterOrEqual(session.Services.Alighted, alightedBefore, "seek must not erase cumulative counters");
@@ -1963,10 +1963,10 @@ public class StationSimParityTests {
             WalkOptions = new StationWalkGraphOptions { IncludeGround = false },
             Services = new StationServiceOptions { Spawn = false, RoutingMode = StationRoutingMode.Legacy },
         });
-        while (lateSession.Tick < 39) lateSession.Advance(1.0); // tick 39 = final dwell tick; tick 40 = Closing
+        while (lateSession.Tick < 41) lateSession.Advance(1.0); // tick 41 = final dwell tick; tick 42 = Closing
         Assert.AreEqual(TrainPhase.Dwell, lateSession.Snapshot().Trains[0].Phase);
         lateSession.Services.SeedDoorRiders("1", "track-1", 1);
-        lateSession.Advance(1.0); // tick 40: CloseDoors flushes ready boarders before shutting
+        lateSession.Advance(1.0); // tick 42: CloseDoors flushes ready boarders before shutting
         Assert.AreEqual(TrainPhase.Closing, lateSession.Snapshot().Trains[0].Phase);
         Assert.AreEqual(0, lateSession.Services.LeftBehind, "rider arriving on final dwell tick must board during CloseDoors flush");
         Assert.Greater(lateSession.Services.Boarded, 0, "final-tick rider boarded");

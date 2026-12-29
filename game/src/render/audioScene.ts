@@ -20,7 +20,15 @@ import type { CityStyle } from '../sim/cityStyles.ts'
 
 export type AudioPoint = readonly [number, number, number]
 export type AmbientKind = 'crowd' | 'train' | 'train-brake' | 'traffic'
-export type StationAudioEventKind = 'door-open' | 'door-warning' | 'door-close' | 'broadcast' | 'turnstile'
+export type StationAudioEventKind =
+  | 'door-open-warning'
+  | 'door-open'
+  | 'door-warning'
+  | 'door-close'
+  | 'swing-door-open'
+  | 'swing-door-close'
+  | 'broadcast'
+  | 'turnstile'
 
 export interface ResolvedAudioMix {
   readonly gain: number
@@ -86,6 +94,9 @@ export const EDITOR_AMBIENT_PROFILES: Record<AmbientKind, AudioDistanceProfile> 
 
 export const WALK_EVENT_PROFILES: Record<StationAudioEventKind, AudioDistanceProfile> = {
   turnstile: { reference: 3.5, radius: 22 },
+  'swing-door-open': { reference: 3.5, radius: 22 },
+  'swing-door-close': { reference: 4.5, radius: 28 },
+  'door-open-warning': { reference: 6, radius: 36 },
   'door-open': { reference: 6, radius: 36 },
   'door-warning': { reference: 6, radius: 36 },
   'door-close': { reference: 6, radius: 36 },
@@ -94,6 +105,9 @@ export const WALK_EVENT_PROFILES: Record<StationAudioEventKind, AudioDistancePro
 
 export const EDITOR_EVENT_PROFILES: Record<StationAudioEventKind, AudioDistanceProfile> = {
   turnstile: { reference: 8, radius: 48 },
+  'swing-door-open': { reference: 8, radius: 52 },
+  'swing-door-close': { reference: 10, radius: 64 },
+  'door-open-warning': { reference: 14, radius: 90 },
   'door-open': { reference: 14, radius: 90 },
   'door-warning': { reference: 14, radius: 90 },
   'door-close': { reference: 14, radius: 90 },

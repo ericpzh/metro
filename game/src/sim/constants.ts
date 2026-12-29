@@ -418,10 +418,10 @@ export const PSD_FULL_DOOR_WIDTH_SCALE = 1.5
  * `TRAIN_DOOR_TRAVEL` matches the real plug-and-slide door mechanics.
  */
 export const TRAIN_APPROACH_S = 15
-export const TRAIN_BERTH_HOLD = 3
+export const TRAIN_BERTH_HOLD = 5
 export const TRAIN_DOOR_TRAVEL = 3
 export const TRAIN_DWELL = 19
-export const TRAIN_DEPART_HOLD = 2
+export const TRAIN_DEPART_HOLD = 6
 export const TRAIN_DEPART_S = 15
 
 /**

@@ -31,6 +31,7 @@ import type { SceneContext } from './SceneSystem.ts'
 import type { LevelSystem } from './LevelSystem.ts'
 import { refreshChongqingTrainMark } from '../../chongqingTrainMark.ts'
 import { driverStopProgress, poseTrainDriver, trainDriver, updateTrainDriverCity } from '../../stationStaffView.ts'
+import { CREW_DOOR_CLOSE_CUE_PROGRESS, CREW_DOOR_PULL_START, CREW_OPEN_WARN_PROGRESS } from '../../driverMotion.ts'
 import type { VisitStaffTarget } from '../../stationStaffView.ts'
 import type { TrainDriverRun } from '../../../sim/trainSchedule.ts'
 import { setStaffUniformCity } from '../../staffUniforms.ts'
@@ -73,8 +74,12 @@ interface TrainEntry {
   prevDoorOpen?: boolean
   doorOpenSimS?: number
   warningEmitted?: boolean
+  openWarningEmitted?: boolean
+  openWarningActive?: boolean
   broadcastEmitted?: boolean
   closeSlamEmitted?: boolean
+  crewDoorOpenEmitted?: boolean
+  crewDoorCloseEmitted?: boolean
   doorsClosing?: boolean
   doorWarnMode?: DoorWarningMode
   motion?: 'braking' | 'accelerating' | 'stopped'
@@ -186,6 +191,15 @@ export class TrainSystem extends SceneSystem {
     if (positions.length === 0) positions = [[p.x, p.y, p.z + 1.15]]
     if (this.pendingAudioEvents.length >= 24) this.pendingAudioEvents.shift()
     this.pendingAudioEvents.push({ kind, positions, trainId: entry.sig })
+  }
+  private pushCrewDoorEvent(kind: 'swing-door-open' | 'swing-door-close', entry: TrainEntry, panel: THREE.Object3D): void {
+    const pos = this.driverPosition
+    panel.getWorldPosition(pos)
+    const pt: AudioPoint = Number.isFinite(pos.x + pos.y + pos.z)
+      ? [pos.x, pos.y, pos.z]
+      : [entry.group.position.x, entry.group.position.y, entry.group.position.z + 1.15]
+    if (this.pendingAudioEvents.length >= 24) this.pendingAudioEvents.shift()
+    this.pendingAudioEvents.push({ kind, positions: [pt], trainId: entry.sig })
   }
   drainAudioEvents(): Array<{ kind: StationAudioEventKind; positions: AudioPoint[]; trainId: string }> {
     if (this.pendingAudioEvents.length === 0) return []
@@ -304,6 +318,7 @@ export class TrainSystem extends SceneSystem {
     const panel = panels.find(p => p.name === (side > 0 ? 'crew-plus' : 'crew-minus'))
     if (!panel) return
     const progress = sides ? driverStopProgress(driverRun, alpha) : 0
+    const prevProgress = entry.driverProgress
     if (panel !== entry.driverPanel) {
       if (entry.driverPanel) {
         entry.driverPanel.position.copy(entry.driverPanel.userData.closed)
@@ -311,9 +326,44 @@ export class TrainSystem extends SceneSystem {
         entry.driverPanel.userData.poseHinges(0, 0)
       }
       entry.driverPanel = panel
-    } else if (progress === entry.driverProgress) return
+    } else if (progress === prevProgress) return
     entry.driverProgress = progress
     poseTrainDriver(driver, panel, driverSeat, side, progress, driverRun?.phase === 'hold')
+    entry.openWarningActive = Boolean(sides && driverRun?.phase === 'berth' && progress >= CREW_OPEN_WARN_PROGRESS)
+    if (this.playing && sides && driverRun && prevProgress !== undefined) {
+      const phase = driverRun.phase
+      if (phase === 'approach' || (phase === 'berth' && progress < CREW_DOOR_PULL_START)) {
+        entry.crewDoorOpenEmitted = false
+        entry.crewDoorCloseEmitted = false
+        entry.openWarningEmitted = false
+      } else {
+        if (
+          !entry.crewDoorOpenEmitted &&
+          ((phase === 'berth' && progress >= CREW_DOOR_PULL_START) ||
+            phase === 'opening' ||
+            phase === 'dwell' ||
+            phase === 'closing')
+        ) {
+          entry.crewDoorOpenEmitted = true
+          this.pushCrewDoorEvent('swing-door-open', entry, panel)
+        }
+        if (
+          !entry.openWarningEmitted &&
+          ((phase === 'berth' && progress >= CREW_OPEN_WARN_PROGRESS) || phase === 'opening')
+        ) {
+          entry.openWarningEmitted = true
+          this.pushTrainEvent('door-open-warning', entry)
+        }
+        if (
+          entry.crewDoorOpenEmitted &&
+          !entry.crewDoorCloseEmitted &&
+          ((phase === 'hold' && progress <= CREW_DOOR_CLOSE_CUE_PROGRESS) || phase === 'depart')
+        ) {
+          entry.crewDoorCloseEmitted = true
+          this.pushCrewDoorEvent('swing-door-close', entry, panel)
+        }
+      }
+    }
   }
 
   /** Repaint retained body panels, badges and screens, including parked trains. */
@@ -695,8 +745,11 @@ export class TrainSystem extends SceneSystem {
         entry.prevDoorOpen = doorsOpen
         entry.doorOpenSimS = 0
         entry.warningEmitted = false
+        entry.openWarningEmitted = false
         entry.broadcastEmitted = false
         entry.closeSlamEmitted = false
+        entry.crewDoorOpenEmitted = false
+        entry.crewDoorCloseEmitted = false
         entry.doorsClosing = false
         entry.motion = doorsOpen ? 'stopped' : 'braking'
         entry.motionElapsedS = 0
@@ -707,6 +760,10 @@ export class TrainSystem extends SceneSystem {
           entry.hasOpenedDoors = true
           entry.doorsClosing = false
           if (!entry.prevDoorOpen && doorSides !== 0) {
+            if (!entry.openWarningEmitted) {
+              entry.openWarningEmitted = true
+              this.pushTrainEvent('door-open-warning', entry)
+            }
             this.pushTrainEvent('door-open', entry)
             entry.doorOpenSimS = 0
             entry.warningEmitted = false
@@ -875,7 +932,7 @@ export class TrainSystem extends SceneSystem {
       }
       let warnMode: DoorWarningMode = 'off'
       if (entry.active && hasOpenableSides) {
-        if (doorIsOpenCmd && curMaxDoor < 0.995) warnMode = 'opening'
+        if ((doorIsOpenCmd && curMaxDoor < 0.995) || (!doorIsOpenCmd && entry.openWarningActive)) warnMode = 'opening'
         else if (doorIsOpenCmd && entry.warningEmitted) warnMode = 'closing-warn'
         else if (!doorIsOpenCmd && curMaxDoor > 0.005) warnMode = 'closing'
       }

@@ -2,6 +2,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { blenderTrainStore, tryBuildBlenderTrain } from '../src/render/blenderTrains.ts'
 import { driverStopProgress, poseTrainDriver, trainDriver } from '../src/render/stationStaffView.ts'
+import { CREW_RETURN_SHARE, CREW_SEAT_FORWARD } from '../src/render/driverMotion.ts'
 import { TRAIN_BERTH_HOLD, TRAIN_DEPART_HOLD } from '../src/sim/constants.ts'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
@@ -103,11 +104,23 @@ test('crew panels and driver follow the stop clock independently of the passenge
       const sample = (phase, seconds) => poseTrainDriver(driver, panel, spot, dirSign,
         driverStopProgress({ phase, seconds }, 0), phase === 'hold')
       const pull = express ? .13 : .08
-      sample('berth', TRAIN_BERTH_HOLD * .11)
+      // Stage 1-2: driver rises and walks toward the door while the door remains completely closed.
+      sample('berth', TRAIN_BERTH_HOLD * .25)
+      assert.equal(Math.abs(panel.rotation.z), 0)
+      assert.ok(panel.position.equals(panel.userData.closed), `${stock} crew door stays shut until driver reaches it`)
+      assert.ok(driver.geometry.getAttribute('passengerPose').getW(0) > 0, `${stock} driver walks toward door`)
+      // Stage 3: driver stops in front of the door, reaches out (`door` clip, localTime=1), and unseats then swings the leaf.
+      sample('berth', TRAIN_BERTH_HOLD * .48)
       assert.equal(Math.abs(panel.rotation.z), 0)
       assert.ok(Math.abs(panel.position.y - panel.userData.closed.y + dirSign * pull / 2) < 1e-6)
+      assert.ok(driver.geometry.getAttribute('passengerActivity').getX(0) < 0, `${stock} driver uses door interaction clip`)
+      assert.equal(driver.geometry.getAttribute('passengerActivity').getZ(0), 1)
       const unseating = panel.position.clone()
-      sample('berth', TRAIN_BERTH_HOLD * .4)
+      sample('berth', TRAIN_BERTH_HOLD * .61)
+      assert.ok(driver.geometry.getAttribute('passengerActivity').getX(0) < 0)
+      assert.ok(Math.abs(panel.rotation.z) > .5)
+      // Stage 4: door is fully open (90°) and driver walks out through the doorway.
+      sample('berth', TRAIN_BERTH_HOLD * .81)
       assert.ok(driver.geometry.getAttribute('passengerPose').getW(0) > 0)
       const hinge = panel.userData.hinge
       const fixed = hinge.clone().add(panel.userData.closed)
@@ -123,14 +136,26 @@ test('crew panels and driver follow the stop clock independently of the passenge
         assert.equal(driver.geometry.getAttribute('passengerPose').getW(0), 0)
         assert.ok(opposite.position.equals(opposite.userData.closed))
       }
-      sample('hold', TRAIN_DEPART_HOLD * .89)
+      // Reverse: driver walks back in, interacts with door to swing and reseat it, walks back to seat, then pauses seated before launch.
+      const returnDur = TRAIN_DEPART_HOLD * CREW_RETURN_SHARE
+      sample('hold', returnDur * .19)
+      assert.ok(driver.geometry.getAttribute('passengerPose').getW(0) > 0)
+      assert.ok(Math.abs(panel.rotation.z) > 1.5, `${stock} door stays open while driver walks back in`)
+      sample('hold', returnDur * .52)
       assert.ok(panel.position.distanceTo(unseating) < 1e-6)
       assert.equal(Math.abs(panel.rotation.z), 0)
-      sample('hold', TRAIN_DEPART_HOLD)
-      assert.ok(spot.equals(position))
+      assert.ok(driver.geometry.getAttribute('passengerActivity').getX(0) < 0, `${stock} driver interacts with door while closing`)
+      sample('hold', returnDur * .75)
+      assert.ok(panel.position.equals(panel.userData.closed), `${stock} door is shut before driver walks back to seat`)
+      assert.ok(driver.geometry.getAttribute('passengerPose').getW(0) > 0)
+      sample('hold', returnDur)
+      assert.ok(spot.distanceTo(new THREE.Vector3(position.x + CREW_SEAT_FORWARD, position.y, position.z)) < 1e-6)
       assert.ok(panel.position.equals(panel.userData.closed))
       assert.equal(Math.abs(panel.rotation.z), 0)
       assert.ok(driver.geometry.getAttribute('passengerActivity').getX(0) < 0)
+      sample('hold', TRAIN_DEPART_HOLD)
+      assert.ok(spot.distanceTo(new THREE.Vector3(position.x + CREW_SEAT_FORWARD, position.y, position.z)) < 1e-6)
+      assert.ok(panel.position.equals(panel.userData.closed))
       disposeObject(group)
     }
   })

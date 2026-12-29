@@ -12,6 +12,7 @@
  */
 
 export const DOOR_CYCLE_DURATIONS = Object.freeze({
+  openingWarn: 0.9,
   opening: 3.0,
   dwellOpen: 1.4,
   closingWarn: 1.8,
@@ -21,6 +22,19 @@ export const DOOR_CYCLE_DURATIONS = Object.freeze({
 
 /** Trigger `door-close-movement.mp3` 0.58 s before `doorPhase === 0` so the heavy slam hits at closure. */
 const DOOR_CLOSE_CUE_AT_S = DOOR_CYCLE_DURATIONS.closing - 0.58;
+/** Total opening alarm span: pre-open warning (0.9 s) + entire door-opening stroke (3.0 s) = 3.9 s. */
+const DOOR_OPEN_ALARM_SPAN_S = DOOR_CYCLE_DURATIONS.openingWarn + DOOR_CYCLE_DURATIONS.opening;
+const DOOR_OPEN_ALARM_CUE = Object.freeze({
+  id: 'door-closing-warning',
+  offset: 0.45,
+  loop: true,
+  loopStart: 0.60,
+  loopEnd: 2.60,
+  maxDuration: DOOR_OPEN_ALARM_SPAN_S,
+  fadeIn: 0.04,
+  fadeOut: 0.14,
+  gainScale: 1.0,
+});
 /** Total closing alarm span: pre-close warning (1.8 s) + entire door-closing stroke (3.0 s) = 4.8 s. */
 const DOOR_ALARM_SPAN_S = DOOR_CYCLE_DURATIONS.closingWarn + DOOR_CYCLE_DURATIONS.closing;
 const DOOR_ALARM_CUE = Object.freeze({
@@ -44,9 +58,13 @@ export const STATION_RUN_PHASES = Object.freeze([
   },
   {
     id: 'berth-hold',
-    duration: 3.0,
+    duration: 5.0,
     bedScale: 1.45,
     cue: null,
+    delayedCues: [
+      { at: 2.20, cue: { id: 'swing-door-open', offset: 0, maxDuration: 0, fadeIn: 0.01, fadeOut: 0.12, gainScale: 1.0 } },
+      { at: 4.10, cue: DOOR_OPEN_ALARM_CUE },
+    ],
   },
   {
     id: 'opening',
@@ -75,9 +93,10 @@ export const STATION_RUN_PHASES = Object.freeze([
   },
   {
     id: 'depart-hold',
-    duration: 2.0,
+    duration: 6.0,
     bedScale: 1.45,
     cue: null,
+    delayedCue: { at: 2.34, cue: { id: 'swing-door-close', offset: 0, maxDuration: 0, fadeIn: 0.01, fadeOut: 0.12, gainScale: 1.0 } },
   },
   {
     id: 'departing',
@@ -96,7 +115,7 @@ export const STATION_RUN_PHASES = Object.freeze([
  */
 export function evaluateDoorWarningLights(mode, timeS = 0) {
   const t = Number.isFinite(timeS) && timeS > 0 ? timeS : 0;
-  if (mode === 'opening') {
+  if (mode === 'opening' || mode === 'opening-warn') {
     const on = (t % 0.40) < 0.208;
     return { active: true, urgent: false, on, amber: on ? 1 : 0, red: 0, psd: on ? 1 : 0 };
   }
@@ -121,9 +140,18 @@ export function createDoorCycleController() {
       state = 'closing-warn';
       elapsed = 0;
       events.push({ ...DOOR_ALARM_CUE });
+    } else if (doorPhase <= 0.05) {
+      state = 'opening-warn';
+      elapsed = 0;
+      doorPhase = 0;
+      events.push({ ...DOOR_OPEN_ALARM_CUE });
     } else {
       state = 'opening';
       elapsed = doorPhase * DOOR_CYCLE_DURATIONS.opening;
+      events.push({
+        ...DOOR_OPEN_ALARM_CUE,
+        maxDuration: Math.max(0.1, (1 - doorPhase) * DOOR_CYCLE_DURATIONS.opening),
+      });
       events.push({
         id: 'door-open-movement',
         offset: doorPhase * 2.4,
@@ -144,7 +172,14 @@ export function createDoorCycleController() {
     elapsed += dt;
     const events = [];
 
-    if (state === 'opening') {
+    if (state === 'opening-warn') {
+      doorPhase = 0;
+      if (elapsed >= DOOR_CYCLE_DURATIONS.openingWarn) {
+        state = 'opening';
+        elapsed = 0;
+        events.push({ id: 'door-open-movement', gainScale: 1.0 });
+      }
+    } else if (state === 'opening') {
       const p = Math.min(1, elapsed / DOOR_CYCLE_DURATIONS.opening);
       doorPhase = p;
       if (p >= 1) {
@@ -180,9 +215,9 @@ export function createDoorCycleController() {
     } else if (state === 'dwell-closed') {
       doorPhase = 0;
       if (elapsed >= DOOR_CYCLE_DURATIONS.dwellClosed) {
-        state = 'opening';
+        state = 'opening-warn';
         elapsed = 0;
-        events.push({ id: 'door-open-movement', gainScale: 1.0 });
+        events.push({ ...DOOR_OPEN_ALARM_CUE });
       }
     }
 
@@ -293,7 +328,7 @@ export function createStationRunController() {
   let doorPhase = 0;
   let trainX = 0;
   let speedKmh = 0;
-  let delayedEmitted = false;
+  const emittedDelayed = new Set();
 
   function start(travel = 200) {
     if (travel && typeof travel === 'object') {
@@ -309,7 +344,7 @@ export function createStationRunController() {
     elapsed = 0;
     doorPhase = 0;
     trainX = -approachM;
-    delayedEmitted = false;
+    emittedDelayed.clear();
     const first = STATION_RUN_PHASES[0];
     speedKmh = (approachM / first.duration) * trainApproachSpeedNorm(0) * 3.6;
     return {
@@ -330,7 +365,7 @@ export function createStationRunController() {
     elapsed = 0;
     trainX = 0;
     speedKmh = 0;
-    delayedEmitted = false;
+    emittedDelayed.clear();
   }
 
   function step(dt) {
@@ -343,14 +378,17 @@ export function createStationRunController() {
 
     while (active) {
       const curPhase = STATION_RUN_PHASES[phaseIndex];
-      if (!delayedEmitted && curPhase.delayedCue && elapsed >= curPhase.delayedCue.at) {
-        delayedEmitted = true;
-        events.push({ ...curPhase.delayedCue.cue });
+      const delayedList = curPhase.delayedCues ?? (curPhase.delayedCue ? [curPhase.delayedCue] : []);
+      for (let i = 0; i < delayedList.length; i++) {
+        if (!emittedDelayed.has(i) && elapsed >= delayedList[i].at) {
+          emittedDelayed.add(i);
+          events.push({ ...delayedList[i].cue });
+        }
       }
       if (elapsed < curPhase.duration) break;
       elapsed -= curPhase.duration;
       phaseIndex++;
-      delayedEmitted = false;
+      emittedDelayed.clear();
       if (phaseIndex >= STATION_RUN_PHASES.length) {
         active = false;
         phaseIndex = 0;
@@ -366,7 +404,7 @@ export function createStationRunController() {
 
     const cur = STATION_RUN_PHASES[phaseIndex];
     const p = Math.max(0, Math.min(1, elapsed / cur.duration));
-    const bedScale = delayedEmitted && cur.postCueBedScale !== undefined ? cur.postCueBedScale : cur.bedScale;
+    const bedScale = emittedDelayed.size > 0 && cur.postCueBedScale !== undefined ? cur.postCueBedScale : cur.bedScale;
 
     if (cur.id === 'arriving') {
       // Constant service deceleration (~35 km/h -> ~5 km/h over 94%), then firm holding brake stop to 0 km/h

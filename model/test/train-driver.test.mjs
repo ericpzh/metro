@@ -57,14 +57,18 @@ for (const bank of ['plus', 'minus']) {
         assert.ok(straps.localToWorld(bracket.clone()).distanceTo(door) < 1e-6, 'bracket stays fastened');
       }
     }
-    const halfway = pose('berth-hold', .11);
+    // Driver walks from seat to door while leaf remains completely shut.
+    const walkingToDoor = pose('berth-hold', .25);
+    assert.ok(walkingToDoor.equals(closed), 'door stays closed while driver gets up and walks to it');
+    // Driver unseats leaf halfway at progress 0.48, clears jamb at 0.52, and swings open through 0.70.
+    const halfway = pose('berth-hold', .48);
     assert.equal(halfway.x, closed.x);
     assert.ok(Math.abs(halfway.z - closed.z - side * .065) < 1e-6);
-    const clear = pose('berth-hold', .16);
+    const clear = pose('berth-hold', .52);
     assert.equal(clear.x, closed.x);
     assert.ok(Math.abs(clear.z - closed.z - side * .13) < 1e-6);
     const pivot = leaf.hinge.position.clone();
-    const partial = pose('berth-hold', .23);
+    const partial = pose('berth-hold', .61);
     assert.ok(Math.abs(partial.z) < Math.abs(clear.z));
     for (const phase of ['opening', 'boarding', 'closing-warn', 'closing']) {
       const open = pose(phase, .5);
@@ -72,10 +76,12 @@ for (const bank of ['plus', 'minus']) {
       assert.ok(Math.abs(open.z - pivot.z - side * .365) < 1e-6);
       assert.ok(leaf.hinge.position.equals(pivot));
     }
-    assert.ok(pose('depart-hold', .77).distanceTo(partial) < 1e-6);
-    assert.ok(pose('depart-hold', .89).distanceTo(halfway) < 1e-6);
+    assert.ok(pose('depart-hold', .39 * .75).distanceTo(partial) < 1e-6);
+    assert.ok(pose('depart-hold', .52 * .75).distanceTo(halfway) < 1e-6);
+    assert.ok(pose('depart-hold', .75 * .75).equals(closed), 'door closes before driver walks back to seat');
+    assert.ok(pose('depart-hold', .75).equals(closed), 'driver finishes returning before launch pause');
     assert.ok(pose('depart-hold', 1).equals(closed));
-    assert.ok(pose('berth-hold', .23).equals(partial));
+    assert.ok(pose('berth-hold', .61).equals(partial));
     assert.ok(pose('idle', 0).equals(closed));
   });
 }

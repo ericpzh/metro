@@ -178,7 +178,7 @@ export class CrowdSystem extends SceneSystem {
   /** Turnstile leaves, slid open as the crowd passes through their lanes. */
   gateWings: GateWing[] = []
   swingDoors: Array<{ moduleId?: string; pivot: THREE.Group; sign: number; x: number; y: number; z: number; open: number; target: number;
-    occupied: boolean; nx: number; ny: number; width: number; staffKey?: string; cubicleX?: number; cubicleY?: number }> = []
+    occupied: boolean; nx: number; ny: number; width: number; staffKey?: string; cubicleX?: number; cubicleY?: number; closePending?: boolean }> = []
   private walkDoorOverrides: ReadonlyMap<string, number> | null = null
   activitySinks: Array<{stream: THREE.Object3D; x: number; y: number; z: number}> = []
   private readonly panels = new PassengerPanels()
@@ -1504,9 +1504,11 @@ export class CrowdSystem extends SceneSystem {
       if (!door.moduleId) continue
       const frac = overrides.get(door.moduleId)
       if (frac === undefined) continue
+      const prev = door.open
       door.open = frac
       door.target = frac
       door.pivot.rotation.z = door.sign * frac * Math.PI * 0.45
+      this.emitSwingDoorSound(door, prev, frac)
     }
   }
 
@@ -1516,9 +1518,30 @@ export class CrowdSystem extends SceneSystem {
     for (const door of this.swingDoors) {
       if (door.moduleId && this.walkDoorOverrides?.has(door.moduleId)) continue
       if (door.staffKey !== undefined) door.target = this.staff.openDoors.has(door.staffKey) ? 1 : 0
+      const prev = door.open
       door.open += Math.sign(door.target-door.open)*Math.min(Math.abs(door.target-door.open),simDt*1.5)
       door.pivot.rotation.z=door.sign*door.open*Math.PI*.45
+      this.emitSwingDoorSound(door, prev, door.open)
     }
+  }
+
+  private emitSwingDoorSound(
+    door: CrowdSystem['swingDoors'][number],
+    prev: number,
+    next: number,
+  ): void {
+    if (prev <= 0.02 && next > 0.02) {
+      door.closePending = true
+      this.pushCrowdAudioEvent({ kind: 'swing-door-open', position: [door.x, door.y, door.z + 1.1] })
+    } else if (door.closePending && next < prev && ((prev > 0.25 && next <= 0.25) || (prev > 0.02 && next <= 0.02))) {
+      door.closePending = false
+      this.pushCrowdAudioEvent({ kind: 'swing-door-close', position: [door.x, door.y, door.z + 1.1] })
+    }
+  }
+
+  private pushCrowdAudioEvent(ev: AudioSceneEvent): void {
+    if (this.pendingGateEvents.length >= 16) this.pendingGateEvents.shift()
+    this.pendingGateEvents.push(ev)
   }
 
   private pendingGateEvents: AudioSceneEvent[] = []

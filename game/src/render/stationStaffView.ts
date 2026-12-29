@@ -1,6 +1,6 @@
 import { updatePassengerDraws } from './passengerDraws.ts'
 import * as THREE from 'three'
-import { driverMotion } from './driverMotion.ts'
+import { CREW_RETURN_SHARE, CREW_SEAT_FORWARD, driverMotion } from './driverMotion.ts'
 import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
 import { floorBandOrGround, floorsKey } from '../sim/floors.ts'
 import { hashString } from '../sim/rng.ts'
@@ -165,7 +165,7 @@ export function trainDriver(
   const { mesh, hair } = createAnimeStaffPair(1, detail, 'driver', normalizedCity)
   const clip = express ? 'expressDriver' : 'driver'
   const spec = generateAnimeStaff(normalizedCity, 'driver', `driver:${identity}`)
-  writeStaff(mesh, hair, 0, spec, { x: spot.x, y: spot.y, z: spot.z, yaw: 0 }, 1, staffWorkAction(clip), staffWorkPhase(identity, clip))
+  writeStaff(mesh, hair, 0, spec, { x: spot.x + CREW_SEAT_FORWARD, y: spot.y, z: spot.z, yaw: 0 }, 1, staffWorkAction(clip), staffWorkPhase(identity, clip))
   uploadPair({ mesh, hair, slots: 1 })
   mesh.userData.driverIdentity = identity
   mesh.userData.spec = spec
@@ -183,7 +183,7 @@ export function driverStopProgress(run: TrainDriverRun | undefined, alpha: numbe
   switch (run.phase) {
     case 'berth': return Math.min(1, t / TRAIN_BERTH_HOLD)
     case 'opening': case 'dwell': case 'closing': return 1
-    case 'hold': return Math.max(0, 1 - t / TRAIN_DEPART_HOLD)
+    case 'hold': return Math.max(0, 1 - t / (TRAIN_DEPART_HOLD * CREW_RETURN_SHARE))
     default: return 0
   }
 }
@@ -194,7 +194,7 @@ export function poseTrainDriver(mesh: StaffMesh, panel: THREE.Object3D, spot: TH
   const { position: seat, express } = cab.userData.driverSeat
   const { spec, clip, phase } = mesh.userData
   const { closed, hinge, doorX } = panel.userData
-  const { x, y, z, yaw, rise, pull, swing, distance, gait } = driverMotion(progress, returning,
+  const { x, y, z, yaw, rise, pull, swing, distance, gait, doorTime } = driverMotion(progress, returning,
     express, side, seat.x, seat.y, seat.z, doorX, cab.userData.halfWidth)
   panel.rotation.z = -side * swing
   panel.position.copy(hinge).applyQuaternion(panel.quaternion).negate().add(hinge).add(closed)
@@ -202,8 +202,11 @@ export function poseTrainDriver(mesh: StaffMesh, panel: THREE.Object3D, spot: TH
   panel.userData.poseHinges(pull, swing)
   spot.set(x, y, z)
   const hair = mesh.userData.hairMesh as StaffMesh
+  const interacting = doorTime >= 0
+  const activity = rise < 1 ? staffWorkAction(clip) : interacting ? DOOR_ACTION : 0
+  const time = interacting ? doorTime : phase
   writeStaff(mesh, hair, 0, spec, { x: spot.x, y: spot.y, z: spot.z, yaw }, 1,
-    rise < 1 ? staffWorkAction(clip) : 0, phase, distance, gait)
+    activity, time, distance, gait, interacting)
   for (const part of [mesh, hair]) {
     part.geometry.getAttribute('passengerActivity').setW(0, rise < 1 ? -rise : 0)
   }

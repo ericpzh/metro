@@ -182,22 +182,28 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
     boarders and any remaining cabin riders stay visible through `Closing`, `Hold`, and `Depart`
     with smooth same-train `PassengerCrowdView.Adjacent` interpolation and despawn in `EmptyTrain`
     when the consist exits), synchronized train stop choreography
-    (`StationSimulationSession.cs` `15 / 1 / 3 / 19 / 3 / 2 / 15 = 58 s`, `StationServiceDoors.cs`
+    (`StationSimulationSession.cs` `15 / 5 / 3 / 19 / 3 / 6 / 15 = 66 s`, `StationServiceDoors.cs`
     `DoorTravelSeconds = 3`, `StationTrainPose.ApproachRemaining` constant-deceleration braking +
     constant-acceleration departure mirrored in `TrainConsistViews.cs` with `dirSign`-aware
     `ApproachRun`/`DepartRun` (`dirSign >= 0 ? back : forward` / `terminal ? approachRun : (dirSign >= 0 ? forward : back)`)
     in both `StationTrainPose.TryBerth` and `TrainConsistGeometry.TryBerth`, `TrainConsistFrameSink.Tick`
     matching `PassengerCrowdView`'s multi-tick `tickSpan` scaling `1 - (1 - clock.Fraction) / tickSpan`
     during fast-forward, `[MethodImpl(MethodImplOptions.NoInlining)]` scalar `TrainConsistView.ApplyPose`
-    used by `TrainConsistView.Apply`, `TrainConsistViews.Apply`, and `StationExplodedTrayBuilder.ApplyTrainFrames`
+    storing `PhaseAlpha` / `LivePhaseSeconds = PhaseSeconds + PhaseAlpha`
+    used by `TrainConsistView.Apply`, `TrainConsistViews.Apply`, `StationAudioAcoustics.cs`, and `StationExplodedTrayBuilder.ApplyTrainFrames`
     to avoid an MSVC `14.51.36231` IL2CPP Win64 Release codegen bug that miscompiled by-value
     `StationTrainFrame.Phase` forwarding (`mov ecx, ebx` passing `&frame` instead of `[rbx+20h]` to
     `TrainConsistGeometry.OffsetMetres`, pinning standalone trains at `offset = 0` while Mono Editor passed),
-    and flashing door warning
+    sequenced cab driver animation (`TrainConsistView.PoseDriver` + `StationStaffView`: `CrewSeatForward = 0.22f`
+    backrest clearance, `0.00–0.16` rise, `0.14–0.40` walk to closed door, `0.38–0.70` `StaffTask.Door` manual
+    unseat/swing, `0.70–0.92` walk out, and reverse across `CrewReturnShare = 0.75f` = `4.5 s` of the `6 s` hold
+    leaving a `1.5 s` seated pre-departure pause), generic Freesound CC0 `swing-door-open`/`swing-door-close`
+    audio for both cab crew doors and station `OpeningKind.SwingDoor` leaves plus `door-open-warning` (`0.90 s`
+    pre-open + `3.00 s` open) via `StationAudioAcoustics.cs`, and flashing door warning
     lights via `DoorWarningLights` in `TrainLiveryBinder.cs`, `OpeningView.ApplyIndicatorFlash` in
     `OpeningModuleViews.cs`, `ModuleMotion.cs`, and `TrainConsistViews.cs` driving `psd-station-light`
-    and `cabButtonAmber`/`cabEmergencyRed` via `MaterialPropertyBlock` at `2.5 Hz` opening and `3.33 Hz`
-    across the `1.8 s` pre-close warning + `3.0 s` closing stroke), multi-leg errand queuing/dwell,
+    and `cabButtonAmber`/`cabEmergencyRed` via `MaterialPropertyBlock` at `2.5 Hz` across the `0.90 s` pre-open
+    warning + `3.0 s` opening stroke and `3.33 Hz` across the `1.8 s` pre-close warning + `3.0 s` closing stroke), multi-leg errand queuing/dwell,
     and deterministic walking profiles (`StationPassengerWalking`, mirrored in
     `PassengerCrowdView`). Verified by `StationSimParityTests`,
     `StationErrandsAndWalkingTests`, `StationTrainAndRailParityTests`, `TrainConsistViewTests`, and

@@ -72,6 +72,8 @@ namespace Metro.App {
         public static readonly DistanceProfile WalkTrain = new DistanceProfile(9f, 65f);
         public static readonly DistanceProfile WalkTraffic = new DistanceProfile(12f, 75f);
         public static readonly DistanceProfile WalkTurnstile = new DistanceProfile(3.5f, 22f);
+        public static readonly DistanceProfile WalkSwingDoorOpen = new DistanceProfile(3.5f, 22f);
+        public static readonly DistanceProfile WalkSwingDoorClose = new DistanceProfile(4.5f, 28f);
         public static readonly DistanceProfile WalkDoor = new DistanceProfile(6f, 36f);
         public static readonly DistanceProfile WalkBroadcast = new DistanceProfile(10f, 55f);
 
@@ -79,6 +81,8 @@ namespace Metro.App {
         public static readonly DistanceProfile EditorTrain = new DistanceProfile(24f, 180f);
         public static readonly DistanceProfile EditorTraffic = new DistanceProfile(28f, 220f);
         public static readonly DistanceProfile EditorTurnstile = new DistanceProfile(8f, 48f);
+        public static readonly DistanceProfile EditorSwingDoorOpen = new DistanceProfile(8f, 52f);
+        public static readonly DistanceProfile EditorSwingDoorClose = new DistanceProfile(10f, 64f);
         public static readonly DistanceProfile EditorDoor = new DistanceProfile(14f, 90f);
         public static readonly DistanceProfile EditorBroadcast = new DistanceProfile(20f, 130f);
 
@@ -101,12 +105,16 @@ namespace Metro.App {
             if (walkMode) {
                 switch (kind) {
                     case "turnstile": return WalkTurnstile;
+                    case "swing-door-open": return WalkSwingDoorOpen;
+                    case "swing-door-close": return WalkSwingDoorClose;
                     case "broadcast": return WalkBroadcast;
                     default: return WalkDoor;
                 }
             }
             switch (kind) {
                 case "turnstile": return EditorTurnstile;
+                case "swing-door-open": return EditorSwingDoorOpen;
+                case "swing-door-close": return EditorSwingDoorClose;
                 case "broadcast": return EditorBroadcast;
                 default: return EditorDoor;
             }
@@ -613,23 +621,36 @@ namespace Metro.App {
         sealed class TrainEventState {
             public int ServiceSequence = -1;
             public TrainPhase LastPhase = TrainPhase.None;
+            public bool OpenWarningEmitted;
             public bool OpenedEmitted;
             public bool BroadcastEmitted;
             public bool WarningEmitted;
             public bool CloseEmitted;
+            public bool CrewOpenEmitted;
+            public bool CrewCloseEmitted;
         }
 
-        /// <summary>Tracks per-consist door/PA transitions and per-gate crossings without dropping cues at 4×/16×/64×.</summary>
+        struct SwingDoorAudioState {
+            public float LastFraction;
+            public bool ClosePending;
+        }
+
+        /// <summary>Tracks per-consist door/PA transitions, crew doors, regular swing doors, and per-gate crossings without dropping cues at 4×/16×/64×.</summary>
         public sealed class EventTracker {
             readonly Dictionary<string, TrainEventState> trains = new Dictionary<string, TrainEventState>(StringComparer.Ordinal);
             readonly Dictionary<string, int> gateServed = new Dictionary<string, int>(StringComparer.Ordinal);
+            readonly Dictionary<string, SwingDoorAudioState> swingDoors = new Dictionary<string, SwingDoorAudioState>(StringComparer.Ordinal);
             readonly List<AudioEmitter> scratchEmitters = new List<AudioEmitter>(64);
+            readonly List<AudioEmitter> scratchCloseEmitters = new List<AudioEmitter>(16);
             bool gatesSeeded;
+            bool swingDoorsSeeded;
 
             public void Reset() {
                 trains.Clear();
                 gateServed.Clear();
+                swingDoors.Clear();
                 gatesSeeded = false;
+                swingDoorsSeeded = false;
             }
 
             public void CollectTrainEvents(
@@ -656,30 +677,63 @@ namespace Metro.App {
                         (train.Phase == TrainPhase.Approach && st.LastPhase != TrainPhase.Approach);
                     if (resetSeq) {
                         st.ServiceSequence = train.ServiceSequence;
+                        st.OpenWarningEmitted = false;
                         st.OpenedEmitted = false;
                         st.BroadcastEmitted = false;
                         st.WarningEmitted = false;
                         st.CloseEmitted = false;
+                        st.CrewOpenEmitted = false;
+                        st.CrewCloseEmitted = false;
                     }
                     st.LastPhase = train.Phase;
 
-                    if (train.DoorBankMask == 0 || train.Phase == TrainPhase.None ||
-                        train.Phase == TrainPhase.Approach || train.Phase == TrainPhase.Berth) {
+                    if (train.DoorBankMask == 0 || train.Phase == TrainPhase.None || train.Phase == TrainPhase.Approach) {
                         continue;
                     }
 
-                    // Order guarantees door-open -> broadcast -> door-warning -> door-close even when
-                    // 16× / 64× jumps past intermediate phases between audio ticks.
+                    double phaseSeconds = train.LivePhaseSeconds;
+                    if (train.Phase == TrainPhase.Berth) {
+                        if (!st.CrewOpenEmitted &&
+                            phaseSeconds >= StationSimConstants.TrainBerthHold * TrainConsistView.CrewDoorPullStart) {
+                            st.CrewOpenEmitted = true;
+                            EmitCrewDoorEvent("swing-door-open", train, listener, right, occluder, walkMode, dest);
+                        }
+                        if (!st.OpenWarningEmitted &&
+                            phaseSeconds >= StationSimConstants.TrainBerthHold * TrainConsistView.CrewOpenWarnProgress) {
+                            st.OpenWarningEmitted = true;
+                            EmitTrainEvent("door-open-warning", train, listener, right, occluder, walkMode, dest);
+                        }
+                        continue;
+                    }
+
+                    // Order guarantees swing-door-open -> door-open-warning -> door-open -> broadcast -> door-warning -> door-close -> swing-door-close
+                    // even when 16× / 64× jumps past intermediate phases between audio ticks.
                     if (train.Phase == TrainPhase.Opening) {
+                        if (!st.CrewOpenEmitted) {
+                            st.CrewOpenEmitted = true;
+                            EmitCrewDoorEvent("swing-door-open", train, listener, right, occluder, walkMode, dest);
+                        }
+                        if (!st.OpenWarningEmitted) {
+                            st.OpenWarningEmitted = true;
+                            EmitTrainEvent("door-open-warning", train, listener, right, occluder, walkMode, dest);
+                        }
                         if (!st.OpenedEmitted) {
                             st.OpenedEmitted = true;
                             EmitTrainEvent("door-open", train, listener, right, occluder, walkMode, dest);
                         }
-                        if (!st.BroadcastEmitted && train.PhaseSeconds >= 2.2) {
+                        if (!st.BroadcastEmitted && phaseSeconds >= 2.2) {
                             st.BroadcastEmitted = true;
                             EmitTrainEvent("broadcast", train, listener, right, occluder, walkMode, dest);
                         }
                     } else if (train.Phase == TrainPhase.Dwell) {
+                        if (!st.CrewOpenEmitted) {
+                            st.CrewOpenEmitted = true;
+                            EmitCrewDoorEvent("swing-door-open", train, listener, right, occluder, walkMode, dest);
+                        }
+                        if (!st.OpenWarningEmitted) {
+                            st.OpenWarningEmitted = true;
+                            EmitTrainEvent("door-open-warning", train, listener, right, occluder, walkMode, dest);
+                        }
                         if (!st.OpenedEmitted) {
                             st.OpenedEmitted = true;
                             EmitTrainEvent("door-open", train, listener, right, occluder, walkMode, dest);
@@ -688,7 +742,7 @@ namespace Metro.App {
                             st.BroadcastEmitted = true;
                             EmitTrainEvent("broadcast", train, listener, right, occluder, walkMode, dest);
                         }
-                        if (!st.WarningEmitted && train.PhaseSeconds >= StationSimConstants.TrainDwell - DoorWarningLights.PreCloseWarningSeconds) {
+                        if (!st.WarningEmitted && phaseSeconds >= StationSimConstants.TrainDwell - DoorWarningLights.PreCloseWarningSeconds) {
                             st.WarningEmitted = true;
                             EmitTrainEvent("door-warning", train, listener, right, occluder, walkMode, dest);
                         }
@@ -698,7 +752,7 @@ namespace Metro.App {
                             EmitTrainEvent("door-warning", train, listener, right, occluder, walkMode, dest);
                         }
                         if (!st.CloseEmitted &&
-                            (train.PhaseSeconds >= StationSimConstants.TrainDoorTravel - DoorCloseSlamLeadSeconds ||
+                            (phaseSeconds >= StationSimConstants.TrainDoorTravel - DoorCloseSlamLeadSeconds ||
                              train.DoorFraction <= 0.20f)) {
                             st.CloseEmitted = true;
                             EmitTrainEvent("door-close", train, listener, right, occluder, walkMode, dest);
@@ -712,6 +766,87 @@ namespace Metro.App {
                             st.CloseEmitted = true;
                             EmitTrainEvent("door-close", train, listener, right, occluder, walkMode, dest);
                         }
+                        if (st.CrewOpenEmitted && !st.CrewCloseEmitted &&
+                            (train.Phase == TrainPhase.Depart ||
+                             phaseSeconds >= StationSimConstants.TrainDepartHold * TrainConsistView.CrewReturnShare * (1f - TrainConsistView.CrewDoorCloseCueProgress))) {
+                            st.CrewCloseEmitted = true;
+                            EmitCrewDoorEvent("swing-door-close", train, listener, right, occluder, walkMode, dest);
+                        }
+                    }
+                }
+            }
+
+            void EmitCrewDoorEvent(
+                string kind,
+                TrainConsistView train,
+                Vector3 listener,
+                Vector3 right,
+                Occluder occluder,
+                bool walkMode,
+                List<AudioEventRecord> dest) {
+                scratchEmitters.Clear();
+                scratchEmitters.Add(new AudioEmitter(train.CrewDoorDocumentPosition(), 1f));
+                var mix = CombineEmitters(listener, right, scratchEmitters, EventProfile(kind, walkMode), occluder, 1f);
+                if (mix.HasNearest && mix.Gain > 0.015f) {
+                    dest.Add(new AudioEventRecord(kind, mix.Nearest, mix.Gain, mix.Pan, train.TrainId));
+                }
+            }
+
+            public void CollectSwingDoorEvents(
+                OpeningModuleSet openings,
+                Vector3 listener,
+                Vector3 right,
+                Occluder occluder,
+                bool walkMode,
+                List<AudioEventRecord> dest) {
+                if (openings == null || openings.Views == null) return;
+
+                if (!swingDoorsSeeded) {
+                    foreach (var view in openings.Views) {
+                        if (view == null || string.IsNullOrEmpty(view.ModuleId) ||
+                            (view.Kind != OpeningKind.SwingDoor && view.Kind != OpeningKind.Cubicle)) continue;
+                        float frac = view.Leaves != null && view.Leaves.Count > 0 ? view.Leaves[0].Fraction : 0f;
+                        swingDoors[view.ModuleId] = new SwingDoorAudioState { LastFraction = frac, ClosePending = frac > 0.02f };
+                    }
+                    swingDoorsSeeded = true;
+                    return;
+                }
+
+                scratchEmitters.Clear();
+                scratchCloseEmitters.Clear();
+                foreach (var view in openings.Views) {
+                    if (view == null || string.IsNullOrEmpty(view.ModuleId) || view.Holder == null ||
+                        (view.Kind != OpeningKind.SwingDoor && view.Kind != OpeningKind.Cubicle)) continue;
+                    if (view.Leaves == null || view.Leaves.Count == 0) continue;
+                    float cur = view.Leaves[0].Fraction;
+                    if (!swingDoors.TryGetValue(view.ModuleId, out var state)) {
+                        swingDoors[view.ModuleId] = new SwingDoorAudioState { LastFraction = cur, ClosePending = cur > 0.02f };
+                        continue;
+                    }
+                    float prev = state.LastFraction;
+                    if (prev <= 0.02f && cur > 0.02f) {
+                        state.ClosePending = true;
+                        var doc = StationCoordinates.WorldToDocument(view.Holder.position);
+                        scratchEmitters.Add(new AudioEmitter(new Vector3(doc.x, doc.y, doc.z + 1.1f), 1f));
+                    } else if (state.ClosePending && cur < prev && ((prev > 0.25f && cur <= 0.25f) || (prev > 0.02f && cur <= 0.02f))) {
+                        state.ClosePending = false;
+                        var doc = StationCoordinates.WorldToDocument(view.Holder.position);
+                        scratchCloseEmitters.Add(new AudioEmitter(new Vector3(doc.x, doc.y, doc.z + 1.1f), 1f));
+                    }
+                    state.LastFraction = cur;
+                    swingDoors[view.ModuleId] = state;
+                }
+
+                if (scratchEmitters.Count > 0) {
+                    var openMix = CombineEmitters(listener, right, scratchEmitters, EventProfile("swing-door-open", walkMode), occluder, 1f);
+                    if (openMix.HasNearest && openMix.Gain > 0.015f) {
+                        dest.Add(new AudioEventRecord("swing-door-open", openMix.Nearest, openMix.Gain, openMix.Pan, null));
+                    }
+                }
+                if (scratchCloseEmitters.Count > 0) {
+                    var closeMix = CombineEmitters(listener, right, scratchCloseEmitters, EventProfile("swing-door-close", walkMode), occluder, 1f);
+                    if (closeMix.HasNearest && closeMix.Gain > 0.015f) {
+                        dest.Add(new AudioEventRecord("swing-door-close", closeMix.Nearest, closeMix.Gain, closeMix.Pan, null));
                     }
                 }
             }

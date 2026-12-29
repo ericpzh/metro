@@ -73,12 +73,14 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   train doors and `Station run` flashing warning lights across both full-height and half-height screens, seated `6 mm`
   flush on top of the `0.620 m` studio coping strictly behind the coping front edge, verified by `model/test/train-psd.test.mjs`,
   disabled while `Station run` is active or paused), bottom
-  **Station run** (`进出站演示`) timeline bar (`#run-playback-bar`: play/pause/resume, reset, `46.8 s` scrubber,
-  live `km/h` speed readout, and 8 clickable proportional phase segments with constant-floor `station-base-noise`
+  **Station run** (`进出站演示`) timeline bar (`#run-playback-bar`: play/pause/resume, reset, `54.8 s` scrubber,
+  live `km/h` speed readout, and 8 clickable proportional phase segments including `5.0 s` `berth-hold` with sequenced
+  driver exit, crew-door latch click (`2.20 s`), and `0.90 s` pre-open door warning alarm (`4.10 s`), plus `6.0 s`
+  `depart-hold` with `4.5 s` driver return/door slam (`2.34 s`) + `1.5 s` seated pre-departure pause, constant-floor `station-base-noise`
   bed crossfade, 3-stage `200 m` / `82.5 km/h` fast-entry + `-1.96 m/s²` mid-phase `trainApproachRemaining` braking
   & 2-stage `200 m` / `76.8 km/h` VVVF `trainDepartProgress` launch, `4.8 s` continuous looped closing alarm starting `1.8 s` before close and
   ending on the `door-close-movement` slam, and flashing doorway warning beacons via `evaluateDoorWarningLights` + `TrainViewport.setDoorWarningState`
-  on both cloned interior `metro-door-indicators` lenses (`cabButtonAmber`/`cabEmergencyRed`) and exterior doorway beacons at `2.5 Hz` opening / `3.33 Hz` urgent closing-warn+closing), `logarithmicDepthBuffer: true` + `RoomEnvironment` IBL + real-time **Lighting & shadows** (`model/src/trains/lighting.js`, `#lighting-block`: 4 presets `studio`/`daylight`/`station`/`night`, **Shadows** toggle `#chk-shadows`, `0°–360°` key azimuth `#sun-angle-slider`, URL overrides `?light=`/`?shadows=`/`?sun=`, `PCFSoftShadowMap` tight texel-snapped directional shadow frustum tracking `Station run` travel, camera-independent full-length `RectAreaLight` ceiling light bars extracted from `cabin-light-strip` meshes tilted `~14°` outward onto the upper cant-rail walls, 3 fixed shadow-casting per-car ceiling `SpotLight`s, outward-only headlamp/taillamp spotlights, and `applyUnderSeatOcclusion` cavity shading under cantilevered seat pans, verified by `model/test/train-lighting.test.mjs`),
+  on both cloned interior `metro-door-indicators` lenses (`cabButtonAmber`/`cabEmergencyRed`) and exterior doorway beacons at `2.5 Hz` across pre-open + opening / `3.33 Hz` urgent closing-warn+closing), `logarithmicDepthBuffer: true` + `RoomEnvironment` IBL + real-time **Lighting & shadows** (`model/src/trains/lighting.js`, `#lighting-block`: 4 presets `studio`/`daylight`/`station`/`night`, **Shadows** toggle `#chk-shadows`, `0°–360°` key azimuth `#sun-angle-slider`, URL overrides `?light=`/`?shadows=`/`?sun=`, `PCFSoftShadowMap` tight texel-snapped directional shadow frustum tracking `Station run` travel, camera-independent full-length `RectAreaLight` ceiling light bars extracted from `cabin-light-strip` meshes tilted `~14°` outward onto the upper cant-rail walls, 3 fixed shadow-casting per-car ceiling `SpotLight`s (or 6 centered saloon spots with 3 distributed shadow casters + 3 full-intensity saloon fills on 6-car consists), outward-only headlamp/taillamp spotlights, and `applyUnderSeatOcclusion` cavity shading under cantilevered seat pans, verified by `model/test/train-lighting.test.mjs`),
   single-row (`width: max-content`) 11-button inspection camera dock
   (`Cab`, `Overview`, `Side`, `Crew Door`, `Driver Cab`, `Doorway`, `Interior`,
   `Bogie`, `Pantograph`, `Gangway`, `Coupler`), `WASD`/`QE` (+ `Shift` boost) camera movement,
@@ -92,7 +94,7 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   and the **Model Library (35)** board (`model/src/trains/workbench.js`) with R2/staging Eevee `three-quarter` & `side`
   previews for all 35 parts + one-click `3D Preview` (no export/audit/promote buttons in the studio UI).
 - `model/sounds.html` — ordered `01` Interactions (six selected cues) → `02` Station & Train
-  Sound Mixer (`stationSounds.js`, 9 live-tunable cards including `street-traffic` / `traffic.mp3`
+  Sound Mixer (`stationSounds.js`, 11 live-tunable cards including `swing-door-open`, `swing-door-close`, and `street-traffic` / `traffic.mp3`
   with per-card draggable seek scrubbers) → `03` Ambience (camera-aware spatial map, simulation-speed
   lab, live tuning applied from section 02, and shared `trains.html` `进出站演示` sequence) → `04` Sound
   Sources → `05` Background Music (eight excerpts), with a floating scroll-following Mixer panel.

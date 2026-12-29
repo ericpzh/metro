@@ -52,18 +52,24 @@ commits a document edit or triggers extra scene raycasts.
   - Four ambient beds (`AMBIENT_FILES` in `gameAudio.ts`): `crowd` (`station/station-base-noise.mp3`),
     `train` (`station/train-speed-up.mp3`), `train-brake` (`station/train-slow-down.mp3`, `startOffset: 0.5`),
     and `traffic` (`traffic.mp3`). Legacy Freesound `crowd.mp3` and `train.mp3` were removed.
-  - Five spatial station events (`STATION_EVENT_SPECS`): `door-open` (`door-open-movement.mp3`),
-    `door-warning` (`door-closing-warning.mp3`), `door-close` (`door-close-movement.mp3`),
-    `broadcast` (`station-broadcast.mp3`), and `turnstile` (`turnstile-tap-open.mp3`), each routed
+  - Eight spatial station events (`STATION_EVENT_SPECS`, backed by 10 `station/*.mp3` stems — 17 manifest items total):
+    `door-open-warning` (`door-closing-warning.mp3`, `0.90 s` pre-open + `3.00 s` open), `door-open` (`door-open-movement.mp3`),
+    `door-warning` (`door-closing-warning.mp3`, `1.8 s` pre-close + `3.0 s` close), `door-close` (`door-close-movement.mp3`),
+    `broadcast` (`station-broadcast.mp3`), `turnstile` (`turnstile-tap-open.mp3`),
+    `swing-door-open` (`swing-door-open.mp3`, Freesound #400329 CC0 metal latch click), and
+    `swing-door-close` (`swing-door-close.mp3`, Freesound #266682 CC0 door close/slam — emitted for both
+    train cab crew doors in `TrainSystem.ts` and regular station/restroom/office/Walk-Mode swing doors in `CrowdSystem.ts`), each routed
     through the live Web Audio biquad tuning chain (`highpass → lowpass → highshelf@2800Hz → gain`).
     City-aware broadcast language trim: `AudioSceneFrame.city` (`SceneRenderer` + `unityAudio.ts`)
     checks `cityUsesCantoneseBroadcast(city)` in `sim/cityStyles.ts`; Guangzhou and Shenzhen play
     the full `11.25 s` Mandarin + Cantonese announcement, while all other cities stop cleanly at
     `BROADCAST_MANDARIN_DURATION_S = 5.72 s` inside the `-120 dB` silence gap before Cantonese.
-  - Timed looping on station events: `door-warning` loops its `0.60–2.60 s` pulse window from
-    `startOffset: 0.45`, triggered `1.8 s` before doors begin closing (`DOOR_WARN_PRE_CLOSE_S` in
-    `TrainSystem.ts`) and staying ON across the full `3.0 s` closing stroke (`maxDuration: 4.80 s`)
-    until the `door-close` slam lands `0.60 s` before closure.
+  - Timed looping on station events: `door-open-warning` loops its `0.60–2.60 s` pulse window from
+    `startOffset: 0.45` (`maxDuration: 3.90 s`), triggered `0.90 s` before passenger doors open
+    (`CREW_OPEN_WARN_PROGRESS = 0.82` at `4.10 s` of the `5 s` berth hold) and staying ON while
+    `door-open` plays; `door-warning` loops the same window (`maxDuration: 4.80 s`), triggered
+    `1.8 s` before doors begin closing (`DOOR_WARN_PRE_CLOSE_S` in `TrainSystem.ts`) and staying ON
+    across the full `3.0 s` closing stroke until the `door-close` slam lands `0.60 s` before closure.
   - Directional train motion playback (`AmbientVoice` `oneShotLoop`, `runId` / `elapsedS`):
     `train` (`train-speed-up.mp3`) and `train-brake` (`train-slow-down.mp3`) play one-shot at `1×`
     without wrapping back to `0.0 s`, carry per-consist dominant `runId` and `elapsedS` from
@@ -102,7 +108,7 @@ commits a document edit or triggers extra scene raycasts.
     - `train` / `train-brake`: `natural` one-shot at `1×`; non-wrapping one-shot `skip` above `1×`, preserving current source offset across live speed changes (`1× ↔ 4× ↔ 16× ↔ 64×`) and anchoring to dominant `runId` / `elapsedS` at all speeds.
     - `traffic`: `rate` (playback rate = sim speed) at `1×` and `4×`; `skip` at `>= 16×`.
     - Sample-skipping (`AmbientVoice` and `CuePlaybackVoice`) schedules natural-pitch `120 ms` grains with `15 ms` linear crossfades (`105 ms` hop), advancing source offset by simulation speed with at most `3` live grains and discarding missed slices after slow frames.
-    - **Station events at all speeds (`CuePlaybackVoice`):** `door-open`, `door-warning`, `door-close`, `broadcast`, and `turnstile` play at `1×`, `4×`, `16×`, and `64×` (never suppressed on fast-forward) with speed-scaled cooldowns and live `setSpeed()` rescaling so active cues never lag behind:
+    - **Station events at all speeds (`CuePlaybackVoice`):** `door-open-warning`, `door-open`, `door-warning`, `door-close`, `broadcast`, `turnstile`, `swing-door-open`, and `swing-door-close` play at `1×`, `4×`, `16×`, and `64×` (never suppressed on fast-forward) with speed-scaled cooldowns and live `setSpeed()` rescaling so active cues never lag behind:
       - Long clips (`door-open`, `broadcast`, plus `train-slow-down`/`train-speed-up` in Studio `sounds.html`) run natural-pitch granular sample-skipping capped to `remainingSim / speed`.
       - Looped `door-warning` plays continuous natural-pitch pulses capped to `4.80 / speed` s (starting on the beep onset at `>= 8×`).
       - Slam-anchored `door-close` aligns onset right before the `0.58 s` heavy slam (`max(0, 0.58 - 0.60 / speed)`) so the slam lands on closure at natural pitch and decays crisply.

@@ -639,5 +639,78 @@ namespace Metro.Tests {
             Assert.IsTrue(((JArray)livePayload["sources"]).Cast<JObject>().Any(s => (string)s["kind"] == "traffic"),
                 "closing exploded restores live traffic ambience");
         }
+
+        [Test]
+        public void TrainCrewDoorAndSwingDoorsEmitGenericDoorOpenAndCloseEvents() {
+            if (StationOpeningRenderers.Current == null) StationOpeningRenderers.Install();
+            using var fx = new AudioHostFixture();
+            var consists = TrainConsistRenderer.Current?.Consists;
+            Assert.IsNotNull(consists);
+            Assert.GreaterOrEqual(consists.Count, 1);
+
+            var train = consists[0];
+            train.Root.SetActive(true);
+            train.DoorBankMask = 1;
+            var crewDoc = train.CrewDoorDocumentPosition();
+            var listener = crewDoc + new Vector3(0f, 2f, 0.5f);
+            var right = new Vector3(1f, 0f, 0f);
+
+            var tracker = new StationAudioAcoustics.EventTracker();
+            var events = new List<StationAudioAcoustics.AudioEventRecord>();
+
+            // Early berth (driver still walking to cab door): no crew door sound or warning light yet.
+            train.ApplyPose(TrainPhase.Berth, 1.0, 1, 0.0, 0.25f);
+            Assert.AreEqual(DoorWarningMode.Off, DoorWarningLights.ResolveMode(train.Phase, train.LivePhaseSeconds, 0f));
+            tracker.CollectTrainEvents(consists, listener, right, null, walkMode: true, events);
+            Assert.AreEqual(0, events.Count, "no crew door audio before driver reaches the door");
+
+            // Sub-tick berth at 2.25 s (integer tick 2 + alpha 0.25): driver unseats crew door -> swing-door-open.
+            train.ApplyPose(TrainPhase.Berth, 2.0, 1, 0.0, 0.25f);
+            tracker.CollectTrainEvents(consists, listener, right, null, walkMode: true, events);
+            Assert.IsTrue(events.Any(e => e.Kind == "swing-door-open"), "crew door emits swing-door-open at sub-tick 2.25 s");
+
+            // Sub-tick berth at 4.15 s (integer tick 4 + alpha 0.15): opening alarm & amber warning lights start 0.85 s before doors open.
+            events.Clear();
+            train.ApplyPose(TrainPhase.Berth, 4.0, 1, 0.0, 0.15f);
+            Assert.AreEqual(DoorWarningMode.Opening, DoorWarningLights.ResolveMode(train.Phase, train.LivePhaseSeconds, 0f),
+                "pre-open warning lights flash amber with the opening door alarm");
+            tracker.CollectTrainEvents(consists, listener, right, null, walkMode: true, events);
+            Assert.IsTrue(events.Any(e => e.Kind == "door-open-warning"), "opening sequence emits door-open-warning before doors open");
+
+            // Reverse during depart hold at sub-tick 2.40 s (integer tick 2 + alpha 0.40) -> swing-door-close slam.
+            events.Clear();
+            train.ApplyPose(TrainPhase.Hold, 2.0, 1, 0.0, 0.40f);
+            tracker.CollectTrainEvents(consists, listener, right, null, walkMode: true, events);
+            Assert.IsTrue(events.Any(e => e.Kind == "swing-door-close"), "crew door emits swing-door-close slam at sub-tick 2.40 s");
+
+            // Regular swing door opening and closing emits swing-door-open then swing-door-close.
+            var openings = StationOpeningRenderers.Current?.Views;
+            Assert.IsNotNull(openings);
+            OpeningView swingDoor = null;
+            string swingId = null;
+            foreach (var view in openings.Views) {
+                if (view != null && view.Kind == OpeningKind.SwingDoor && view.Leaves.Count > 0) {
+                    swingId = view.ModuleId;
+                    swingDoor = view;
+                    break;
+                }
+            }
+            Assert.IsNotNull(swingDoor, "Zoo demo includes at least one regular SwingDoor");
+            var doorDoc = StationCoordinates.WorldToDocument(swingDoor.Holder.position);
+            var doorListener = doorDoc + new Vector3(0f, 1.5f, 1.2f);
+            openings.Apply(swingId, OpeningState.Shut);
+            events.Clear();
+            tracker.CollectSwingDoorEvents(openings, doorListener, right, null, walkMode: true, events);
+            Assert.AreEqual(0, events.Count, "initial seeding emits no spurious door sounds");
+
+            openings.Apply(swingId, OpeningState.Uniform(0.5f));
+            tracker.CollectSwingDoorEvents(openings, doorListener, right, null, walkMode: true, events);
+            Assert.IsTrue(events.Any(e => e.Kind == "swing-door-open"), "opening regular swing door emits swing-door-open");
+
+            events.Clear();
+            openings.Apply(swingId, OpeningState.Uniform(0.2f));
+            tracker.CollectSwingDoorEvents(openings, doorListener, right, null, walkMode: true, events);
+            Assert.IsTrue(events.Any(e => e.Kind == "swing-door-close"), "closing regular swing door emits swing-door-close slam");
+        }
     }
 }

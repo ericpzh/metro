@@ -326,5 +326,87 @@
       "spectral_centroid_hz": 3146.0,
       "above_4000hz_db": -15.8
     }
+  },
+  {
+    "id": "swing-door-open",
+    "file": "station/swing-door-open.mp3",
+    "category": "swing_door_open",
+    "role": "additive",
+    "bus": "effects",
+    "reference_city": "generic",
+    "loop": false,
+    "default_tuning": {
+      "gain": 0.8,
+      "pitchSt": 0,
+      "hpHz": 80,
+      "lpHz": 14000,
+      "softDb": -4
+    },
+    "title_zh": "通用平开门 · 金属门锁开门声",
+    "title_en": "Manual door opening (metal latch click)",
+    "desc_zh": "取自 Freesound CC0 实录（N-RAZM #400329）的真实金属门锁咔哒解锁与平开门打开原声，供车站平开门与列车驾驶室侧门共用。",
+    "desc_en": "Real CC0 metallic door latch click & opening recording (N-RAZM / Freesound #400329), shared by station swing doors and train cab crew doors.",
+    "field_ref_zh": "CC0 现场录音 · Freesound #400329 (N-RAZM)",
+    "field_ref_en": "CC0 field recording · Freesound #400329 (N-RAZM)",
+    "online_refs": [
+      {
+        "label": "N-RAZM / Freesound (#400329)",
+        "url": "https://freesound.org/people/N-RAZM/sounds/400329/"
+      }
+    ],
+    "bytes": 15090,
+    "sha256": "d2304215e03719a8ba29324cf52a416368321b4ac139195e791872216582464d",
+    "license": "CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+    "generator": "model/scripts/make-door-sounds.py",
+    "metrics": {
+      "duration_s": 0.56,
+      "peak_s": 0.213,
+      "rms": 0.0984,
+      "peak": 0.82,
+      "crest_db": 18.4,
+      "spectral_centroid_hz": 249.0,
+      "above_4000hz_db": -20.8
+    }
+  },
+  {
+    "id": "swing-door-close",
+    "file": "station/swing-door-close.mp3",
+    "category": "swing_door_close",
+    "role": "additive",
+    "bus": "effects",
+    "reference_city": "generic",
+    "loop": false,
+    "default_tuning": {
+      "gain": 0.88,
+      "pitchSt": 0,
+      "hpHz": 45,
+      "lpHz": 14000,
+      "softDb": -8
+    },
+    "title_zh": "通用平开门 · 关门撞击落锁声",
+    "title_en": "Manual door closing & slam",
+    "desc_zh": "取自 Freesound CC0 实录（wjtaylor #266682）的真实门扇闭合撞击与金属落锁原声（撞击峰值对齐 0.18 s），供车站平开门与列车驾驶室侧门共用。",
+    "desc_en": "Real CC0 door closing slam & latch snap recording (wjtaylor / Freesound #266682, slam peak aligned at 0.18 s), shared by station doors and cab crew doors.",
+    "field_ref_zh": "CC0 现场录音 · Freesound #266682 (wjtaylor)",
+    "field_ref_en": "CC0 field recording · Freesound #266682 (wjtaylor)",
+    "online_refs": [
+      {
+        "label": "wjtaylor / Freesound (#266682)",
+        "url": "https://freesound.org/people/wjtaylor/sounds/266682/"
+      }
+    ],
+    "bytes": 11329,
+    "sha256": "a1ca26515b95eaa4ef234bb411c1b8756de36b3919f6cbb8e5cc5c5c11ab6da3",
+    "license": "CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+    "generator": "model/scripts/make-door-sounds.py",
+    "metrics": {
+      "duration_s": 0.41,
+      "peak_s": 0.184,
+      "rms": 0.2364,
+      "peak": 0.86,
+      "crest_db": 11.2,
+      "spectral_centroid_hz": 156.0,
+      "above_4000hz_db": -23.9
+    }
   }
 ]

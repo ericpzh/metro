@@ -182,7 +182,7 @@ test('Zoo stacked platforms: -20 m train is silent from -15 m train car and plat
  }
  assert.ok(Math.max(...passGains)-Math.min(...passGains)<0.12,`expected smooth departure pass without waves, got ${passGains.map(g=>g.toFixed(2)).join(',')}`)
 })
-test('approved assets have six effect files, traffic.mp3, and eight station/train stems; settings expose master, effects, ambience and music',()=>{
+test('approved assets have six effect files, traffic.mp3, and ten station/train stems; settings expose master, effects, ambience and music',()=>{
  const manifest=JSON.parse(readFileSync(new URL('../public/audio/manifest.json',import.meta.url)))
  assert.deepEqual(manifest.filter(s=>s.file.endsWith('.wav')).map(s=>s.file).sort(),['delete.wav','move.wav','pick.wav','place.wav','refused.wav','select.wav'])
  const mp3Files=manifest.filter(s=>s.file.endsWith('.mp3')).map(s=>s.file).sort()
@@ -192,12 +192,14 @@ test('approved assets have six effect files, traffic.mp3, and eight station/trai
   'station/door-open-movement.mp3',
   'station/station-base-noise.mp3',
   'station/station-broadcast.mp3',
+  'station/swing-door-close.mp3',
+  'station/swing-door-open.mp3',
   'station/train-slow-down.mp3',
   'station/train-speed-up.mp3',
   'station/turnstile-tap-open.mp3',
   'traffic.mp3',
  ])
- assert.equal(manifest.length,15)
+ assert.equal(manifest.length,17)
  for(const asset of manifest){assert.ok(asset.source.license);assert.ok(asset.source.source)}
  const menu=readFileSync(new URL('../src/app/windows/topbar/SettingsMenu.tsx',import.meta.url),'utf8')
  assert.equal((menu.match(/<Slider /g)??[]).length,3)
@@ -278,13 +280,20 @@ test('audio service bounds voices, releases muted beds, cancels late decodes and
   clock+=30000
   audio.updateScene({position:[0,0,2],right:[1,0,0],speed:1,city:'guangzhou',sources:[],events:[
    {kind:'turnstile',position:[4,0,2]},
-   {kind:'door-open',position:[8,0,2]},
+   {kind:'swing-door-open',position:[5,0,2]},
+   {kind:'swing-door-close',position:[5,0,2]},
+   {kind:'door-open-warning',position:[8,0,2],trainId:'t0'},
+   {kind:'door-open',position:[8,0,2],trainId:'t0'},
    {kind:'broadcast',position:[8,0,2]},
   ]})
   await settle()
   assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS.turnstile.file)))
+  assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS['swing-door-open'].file)))
+  assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS['swing-door-close'].file)))
+  assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS['door-open-warning'].file)))
   assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS['door-open'].file)))
   assert.ok(requests.some(u=>u.endsWith('/'+STATION_EVENT_SPECS.broadcast.file)))
+  assert.ok([...audio.voices].some(v=>v.eventKind==='door-open-warning'),'door-open does not cut off door-open-warning on the same train')
   const gzBroadcast=nodes[nodes.length-1]
   assert.equal(gzBroadcast.stopTime,undefined,'Guangzhou broadcast keeps full Mandarin + Cantonese audio')
   // Only Guangzhou and Shenzhen include Cantonese; all other cities trim cleanly at the Mandarin end gap

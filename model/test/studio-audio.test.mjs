@@ -65,30 +65,34 @@ test('People Queue at PSD triggers station-broadcast once per 12s cycle', () => 
   assert.deepEqual(hit.map(e => e.id), ['station-broadcast']);
 });
 
-test('Train door cycle transitions cleanly through open -> dwell -> warning -> close -> dwell', () => {
+test('Train door cycle transitions cleanly through open-warn -> open -> dwell -> close-warn -> close -> dwell', () => {
   const ctrl = createDoorCycleController();
   const seen = [];
   const collect = res => {
     for (const ev of res.events) seen.push(ev.id);
   };
   collect(ctrl.start(0));
-  assert.equal(ctrl.state, 'opening');
+  assert.equal(ctrl.state, 'opening-warn');
 
   const totalCycle =
+    DOOR_CYCLE_DURATIONS.openingWarn +
     DOOR_CYCLE_DURATIONS.opening +
     DOOR_CYCLE_DURATIONS.dwellOpen +
     DOOR_CYCLE_DURATIONS.closingWarn +
     DOOR_CYCLE_DURATIONS.closing +
     DOOR_CYCLE_DURATIONS.dwellClosed +
+    DOOR_CYCLE_DURATIONS.openingWarn +
     0.2;
 
   for (let t = 0; t < totalCycle; t += 0.1) {
     collect(ctrl.step(0.1));
   }
   assert.deepEqual(seen, [
+    'door-closing-warning',
     'door-open-movement',
     'door-closing-warning',
     'door-close-movement',
+    'door-closing-warning',
     'door-open-movement',
   ]);
   ctrl.stop();
@@ -136,7 +140,7 @@ test('Train station stop runs all 8 synced phases (alarm starts before close and
 
   assert.ok(departMaxSpeed >= 74 && departMaxSpeed <= 78, `expected ~76.8 km/h VVVF exit speed, got ${departMaxSpeed}`);
   assert.ok(minDryBed >= 1.4, `dry/gap phases must keep a steady boosted base bed without dipping (saw ${minDryBed})`);
-  assert.ok(departHoldSteps >= 19, `Expected ~2s depart-hold wait, saw ${departHoldSteps} x 0.1s steps`);
+  assert.ok(departHoldSteps >= 59, `Expected ~6s depart-hold wait, saw ${departHoldSteps} x 0.1s steps`);
   assert.equal(last.active, false);
   assert.equal(last.phase, 'done');
   assert.equal(last.trainX, 0);
@@ -144,10 +148,13 @@ test('Train station stop runs all 8 synced phases (alarm starts before close and
   assert.deepEqual(seenPhases, [...STATION_RUN_PHASES.map(p => p.id), 'done']);
   assert.deepEqual(seenCues, [
     'train-slow-down',
+    'swing-door-open',
+    'door-closing-warning',
     'door-open-movement',
     'station-broadcast',
     'door-closing-warning',
     'door-close-movement',
+    'swing-door-close',
     'train-speed-up',
   ]);
   for (const id of seenCues) assert.ok(MANIFEST_IDS.has(id), `Missing manifest id: ${id}`);
