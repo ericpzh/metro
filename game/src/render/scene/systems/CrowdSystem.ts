@@ -979,7 +979,7 @@ export class CrowdSystem extends SceneSystem {
     if (!force && !this.playing && key === this.renderedKey) return
     this.renderedKey = auxCapture ? '' : key
     if (camera) this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    const alpha = Math.min(1, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs)
+    const alpha = Math.max(0, Math.min(1, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs))
     const group = this.draw
     group.count = 0; group.bagCount = 0; group.appearance = false; group.bagAppearance = false
     const farGroup = this.farDraw

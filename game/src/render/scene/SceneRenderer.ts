@@ -1220,10 +1220,11 @@ export class SceneRenderer {
 
   setPlaying(on: boolean): void {
     this.requestRender()
+    const now = performance.now()
     this.playing = on
-    this.crowd.setPlaying(on)
+    this.crowd.setPlaying(on, now)
     this.lifts.setPlaying(on)
-    this.trains.setPlaying(on)
+    this.trains.setPlaying(on, now)
     if (!on) {
       this.trains.drainAudioEvents()
       this.crowd.drainAudioEvents()
@@ -1705,6 +1706,10 @@ export class SceneRenderer {
       this.cameraSys.isWalkExitSwooping() ||
       now < this.ctx.lastStateTime + this.ctx.stateIntervalMs
     if (this.demand.needsFrame(cam.matrixWorld.elements, cam.projectionMatrix.elements, animating)) {
+      if (!trainsUpdated) {
+        this.trains.updateTrains(now, dt)
+        trainsUpdated = true
+      }
       if (this.cctvMonitors.update(this.renderer, cam, now, this.standalonePresentation) ||
         this.cctvMonitors.hasPendingBursts()) {
         this.requestRender()
@@ -1716,7 +1721,6 @@ export class SceneRenderer {
       this.crowd.staff.render(staffSeconds, this.playing,
         this.sectionSys.on ? this.sectionSys.plane : null, activeCam)
       if (this.playing) this.trains.setDriverWorkTime(staffSeconds)
-      if (!trainsUpdated) this.trains.updateTrains(now, dt)
       this.crowd.renderStaffSelection((id, route) => this.trains.inspectDriver(id, route))
       this.lifts.updateLifts(now)
       this.crowd.updateGates(dt * (1000 / this.ctx.stateIntervalMs))

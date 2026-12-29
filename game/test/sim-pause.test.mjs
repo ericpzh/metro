@@ -138,7 +138,29 @@ test('the orchestrator forwards pause to the crowd, the lifts and the trains', (
   // source contract: every sim-driven animator must hear about the pause.
   const text = fs.readFileSync(new URL('../src/render/scene/SceneRenderer.ts', import.meta.url), 'utf8')
   const body = text.slice(text.indexOf('setPlaying(on: boolean)'))
-  assert.ok(body.includes('this.crowd.setPlaying(on)'), 'the crowd keeps its freeze')
+  assert.ok(body.includes('this.crowd.setPlaying(on, now)'), 'the crowd keeps its freeze')
   assert.ok(body.includes('this.lifts.setPlaying(on)'), 'the escalator bands hear it too')
-  assert.ok(body.includes('this.trains.setPlaying(on)'), 'and the door leaves with them')
+  assert.ok(body.includes('this.trains.setPlaying(on, now)'), 'and the door leaves with them')
+})
+
+test('pausing at 4x snaps the consist to the same timestamp as the crowd and updates hidden active consists', () => {
+  const ctx = { scene: new THREE.Scene(), lastStateTime: 1000, stateIntervalMs: 250 }
+  const system = new TrainSystem(ctx)
+  const group = new THREE.Group()
+  group.visible = false
+  group.position.x = 0
+  system.trainSlots.set('fast-consist', {
+    group,
+    sig: 'fast-consist',
+    from: new THREE.Vector3(0, 0, 0),
+    to: new THREE.Vector3(10, 0, 0),
+    active: true,
+    missed: 0,
+  })
+  // Even while hidden by storey slicing, an active consist stays synced to alpha.
+  system.updateTrains(1100, 0.016)
+  assert.ok(Math.abs(group.position.x - 4) < 1e-6, `hidden active consist tracked alpha (got ${group.position.x})`)
+  // Pausing at now=1150 (alpha=0.6) snaps the consist to 6.0 m rather than leaving it at 4.0 m.
+  system.setPlaying(false, 1150)
+  assert.ok(Math.abs(group.position.x - 6) < 1e-6, `paused consist snapped to exact pause alpha (got ${group.position.x})`)
 })

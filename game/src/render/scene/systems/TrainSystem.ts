@@ -491,7 +491,7 @@ export class TrainSystem extends SceneSystem {
       batchTrainDoors(group)
       batchTrainTransparent(group)
     } else {
-      batchStaticParts(group, new Set([...group.userData.doors, ...(group.userData.crewPanels ?? [])]), false)
+      batchStaticParts(group, new Set([...(group.userData.doorParts ?? group.userData.doors), ...(group.userData.crewPanels ?? [])]), false)
     }
     group.userData.doorT = [0, 0]
     const data = this.ctx.stationData ?? this.presentationData
@@ -550,7 +550,7 @@ export class TrainSystem extends SceneSystem {
         batchTrainDoors(next)
         batchTrainTransparent(next)
       } else {
-        batchStaticParts(next, new Set([...next.userData.doors, ...(next.userData.crewPanels ?? [])]), false)
+        batchStaticParts(next, new Set([...(next.userData.doorParts ?? next.userData.doors), ...(next.userData.crewPanels ?? [])]), false)
       }
       this.replaceConsist(entry,next,data)
       upgraded = true
@@ -896,11 +896,11 @@ export class TrainSystem extends SceneSystem {
     const simDt = doorDt > 0 ? doorDt * (1000 / this.ctx.stateIntervalMs) : 0
     if (doorDt > 0) this.doorFlashTime += doorDt
     for (const entry of this.trainSlots.values()) {
+      if (this.playing && entry.active) entry.group.position.lerpVectors(entry.from, entry.to, alpha)
       if (!entry.group.visible) {
         entry.doorWarnMode = 'off'
         continue
       }
-      if (this.playing) entry.group.position.lerpVectors(entry.from, entry.to, alpha)
       if (simDt > 0 && entry.active && entry.motion && entry.motion !== 'stopped') {
         entry.motionElapsedS = (entry.motionElapsedS ?? 0) + simDt
       }
@@ -980,9 +980,13 @@ export class TrainSystem extends SceneSystem {
   }
 
   /** Freeze train poses and doors while paused; resume interpolation from the held pose. */
-  setPlaying(on: boolean): void {
+  setPlaying(on: boolean, now?: number): void {
     if (on === this.playing) return
-    if (on) {
+    if (!on) {
+      // Snap to the exact pause instant matching `CrowdSystem.setPlaying(false, now)`
+      // so fast-forward pauses/resumes never leave cabin riders ahead of the consist.
+      if (now !== undefined) this.updateTrains(now, 0)
+    } else {
       for (const entry of this.trainSlots.values()) entry.from.copy(entry.group.position)
       this.resumeSnapshotPending = true
     }

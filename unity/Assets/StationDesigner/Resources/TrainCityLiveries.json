@@ -3,7 +3,7 @@
     "A": { "section": [1.60,0.105,0.090], "body": "#f7f6ef", "door": "#e4e7e6", "mask": "#30353e", "hideSideLivery": true, "bands": [[1.10,1.22,"line"],[1.30,1.36,"line"],[1.60,2.63,"#3a4249"]], "cabStyle": "gzA", "frame": "#161e24", "lamp": "#727a81", "grip": "#812537", "strap": "#812537", "floor": "#65656a" },
     "B": { "body": "#eeeef0", "door": "#e0e2e5", "mask": "#262932", "hideSideLivery": true, "bands": [[1.14,1.27,"line","doors"],[1.60,2.63,"#393943"],[2.81,2.89,"line"]], "noseCurve": [1.55,0.42,0.65], "frame": "#393844", "lamp": "#692f36", "grip": "#b42d4d", "strap": "#b42d4d", "floor": "#778483" },
     "D": { "body": "#f6f7fb", "door": "#f6f7fb", "bands": [], "frame": "#233340", "lamp": "#36313a", "grip": "#a3212c", "floor": "#888280", "expressSeat": "#756b62" },
-    "L": { "section": [1.55,0.020,0.135], "body": "#fffaf1", "door": "#f6f3ea", "bands": [[2.65,2.69,"#b6a697"]], "frame": "#252536", "lamp": "#bcbfc6", "grip": "#cf1235", "strap": "#c11335", "floor": "#767980" }
+    "L": { "section": [1.55,0.020,0.135], "body": "#f6f7fb", "door": "#eef0f4", "bands": [[2.65,2.69,"#b6a697"]], "frame": "#252536", "lamp": "#bcbfc6", "grip": "#cf1235", "strap": "#c11335", "floor": "#767980" }
   },
   "shenzhen": {
     "A": { "section": [1.63,0.095,0.125], "body": "#c0c6c9", "door": "#9ea8af", "mask": "#202731", "frontAccent": "#f7f7ee", "bands": [[1.60,2.64,"#313c46"],[2.67,2.73,"line"]], "frame": "#202c33", "lamp": "#c4c8c6", "grip": "#bdc6ca", "strap": "#bdc6ca", "floor": "#58789a" },
