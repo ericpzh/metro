@@ -1,4 +1,3 @@
-import './style.css';
 import { SoundEngine } from './audio.js';
 import { EFFECTS as effects } from './effects.js';
 import { sanitizeMix, spatialMix } from './spatial.js';

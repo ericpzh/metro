@@ -35,6 +35,16 @@ public read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   immediately with zero English flash; a synchronous `<head>` script sets
   `data-i18n-pending="1"` (hiding `body`) only on `/en/` or `?lang=en` until
   `apply*Locale()` + `markStudioLocaleReady()` run before any `await`.
+- All three tabs link their stylesheet directly in `<head>` (including
+  `sounds.html` → `/src/sound-preview/style.css`; never import CSS only from JS)
+  to prevent Vite dev-mode FOUC on the default Chinese route.
+- Layout spans the full viewport width across all three tabs (no `max-width` cap
+  on `main`/`footer`; `aside#settings` pinned to `right: 16px`; `.station-tracks`
+  at `repeat(auto-fit, minmax(min(100%, 480px), 1fr))`). Mobile breakpoints keep
+  zero horizontal overflow with `grid-template-columns: minmax(0, 1fr)`,
+  `min-width: 0` scrollable strips (`.cam-dock`, single-row `nowrap` `.views`),
+  and `78px` bottom padding on Trains/People to clear the fixed
+  `.studio-audio-dock`.
 - All three tabs share `favicon.png` (64 px) and `apple-touch-icon.png` (180 px)
   under `model/src/assets/brand/`, with strict single-language ZH/EN separation
   across all UI controls, dropdowns, tooltips, `aria-label`s, status readouts,

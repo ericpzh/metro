@@ -49,7 +49,7 @@ nav a.active{font-weight:600;color:#23574b;border-bottom:2px solid #376d60;paddi
 .meta-btn{font-size:12px;padding:6px 10px;background:#f8fbf9;border:1px solid #c3d0c9;border-radius:6px;color:#2c4240}
 
 /* Main container aligned with People & Trains, reserving right lane for floating mixer */
-main{max-width:1760px;margin:auto;padding:12px 334px 24px 16px;transition:padding-right .18s ease}
+main{padding:12px 334px 24px 16px;transition:padding-right .18s ease}
 body.settings-hidden main{padding-right:16px}
 section[id]{scroll-margin-top:66px}
 
@@ -150,7 +150,7 @@ meter::-webkit-meter-optimum-value{background:var(--accent);border-radius:3px}
 .footnote a{color:#23574b;text-decoration:underline;text-underline-offset:3px}
 
 /* Floating mixer window following scroll across all sections */
-aside#settings{position:fixed;top:64px;right:max(16px,calc((100vw - 1760px) / 2 + 16px));width:304px;max-height:calc(100vh - 80px);overflow-y:auto;z-index:40;box-shadow:0 12px 32px rgba(24,48,42,.12),0 2px 6px rgba(24,48,42,.06);border-color:#c4d0ca}
+aside#settings{position:fixed;top:64px;right:16px;width:304px;max-height:calc(100vh - 80px);overflow-y:auto;z-index:40;box-shadow:0 12px 32px rgba(24,48,42,.12),0 2px 6px rgba(24,48,42,.06);border-color:#c4d0ca}
 aside h2{font-size:15.5px}
 .mixer-row{display:grid;grid-template-columns:1fr auto;margin:14px 0}
 .mixer-row:nth-child(3){padding-top:14px;border-top:1px solid #e3e7e0}
@@ -180,7 +180,7 @@ aside #reset{width:100%;font-size:12px;background:#f8fbf9}
 
 .station-transport{margin-bottom:4px}
 .station-transport button[aria-pressed=true],.station-actions button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent-soft-border);color:#1b4d3e;font-weight:600}
-.station-tracks{margin-top:12px;grid-template-columns:repeat(2,1fr)}
+.station-tracks{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr))}
 .station-card p:not(.eyebrow){min-height:0}
 .station-card .station-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
 .station-card .station-pill{font-size:11px;padding:4px 8px;background:#fff}
@@ -204,7 +204,7 @@ summary{cursor:pointer;font-weight:600;color:var(--heading)}
 details p{line-height:1.65}
 details a{color:#23574b;text-decoration:underline;text-underline-offset:3px}
 
-footer{max-width:1760px;margin:auto;padding:18px 16px 28px;display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.6px;color:var(--muted);border-top:1px solid #e3e7e0}
+footer{padding:18px 16px 28px;display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.6px;color:var(--muted);border-top:1px solid #e3e7e0}
 footer span{letter-spacing:0}
 
 @media(max-width:1000px){
