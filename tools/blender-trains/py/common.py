@@ -48,7 +48,7 @@ STOCK_SPECS = {
     },
     "L": {
         "width": 2.8, "length": 16.8, "height": 3.6, "doors_per_side": 3,
-        "cab_extension": CAB_END_EXTENSION, "door_width": 1.4,
+        "cab_door_inset": 2.0, "cab_extension": CAB_END_EXTENSION, "door_width": 1.4,
         "roof_shoulder": 2.73, "roof_crown": 3.15,
     },
 }
@@ -135,7 +135,7 @@ def canonical_doorways(stock_cls, kind):
             out.append((round(off, 4), single_w if is_single else s["door_width"], is_single))
     else:
         first = DOOR_END_INSET
-        last = L - DOOR_END_INSET
+        last = L - s.get("cab_door_inset", DOOR_END_INSET)
         pitch = (last - first) / (count - 1) if count > 1 else 0.0
         for d in range(count):
             pos = first + d * pitch if count > 1 else L * 0.5

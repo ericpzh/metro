@@ -31,6 +31,9 @@ test('the door cadence follows the class: L has three doors per car', () => {
   assert.equal(doors.length, 6)
   assert.deepEqual([...doors], [...doors].sort((a, b) => a - b), 'door centres run front to back')
   assert.equal(doors[0], -doors[doors.length - 1], 'doors are symmetric about the consist centre')
+  const threeCar = doorCentres({ stock: 'L', cars: 3 })
+  // Trail cab [-6.4, -0.4, 5.6] shifted -16.8, middle [-5.6, 0, 5.6], lead cab [-5.6, 0.4, 6.4] shifted +16.8
+  assert.deepEqual(threeCar, [-23.2, -17.2, -11.2, -5.6, 0, 5.6, 11.2, 17.2, 23.2])
 })
 
 test('the cadence spreads the doors to the car ends, on one uniform pitch', () => {
@@ -38,7 +41,7 @@ test('the cadence spreads the doors to the car ends, on one uniform pitch', () =
   // between them: they must not bunch up in the middle of the car (§1.13).
   for (const cls of STOCK_CLASSES) {
     const s = STOCK[cls]
-    if (s.cabDoorsPerSide) continue // Mixed end/middle-car cadence is pinned below.
+    if (s.cabDoorsPerSide || s.cabDoorInset) continue // Mixed end/middle-car cadence is pinned below.
     const fromEnd = doorCentres({ stock: cls, cars: 1 }).map((v) => v + s.length / 2)
     assert.equal(fromEnd.length, s.doorsPerSide, `${cls} door count`)
     assert.ok(Math.abs(fromEnd[0] + fromEnd[fromEnd.length - 1] - s.length) < 1e-9, `${cls} doors are centred on the car`)

@@ -27,6 +27,7 @@ export interface Stock {
   doorsPerSide: number
   cabDoorsPerSide?: number
   cabLength?: number
+  cabDoorInset?: number
   passengerCabInset?: number
   /** Extra length on each cab car past `length / 2` (unscaled metres). */
   cabExtension?: number
@@ -86,6 +87,7 @@ export const STOCK: Record<StockClass, Stock> = {
     length: 16.8,
     height: 3.6,
     doorsPerSide: 3,
+    cabDoorInset: 2.0,
     cabExtension: CAB_END_EXTENSION,
     doorWidth: 1.4,
     crushPerCar: 215,
@@ -150,7 +152,7 @@ export function doorCentres(line: { stock: StockClass; cars: number; modelScale?
     const cabLeft = c === 0
     const cabRight = c === line.cars - 1
     const count = (cabLeft || cabRight) ? s.cabDoorsPerSide ?? s.doorsPerSide : s.doorsPerSide
-    const cabInset = s.cabLength ? s.cabLength + (s.singleEndDoorWidth ?? s.doorWidth) / 2 + 0.3 : DOOR_END_INSET
+    const cabInset = s.cabLength ? s.cabLength + (s.singleEndDoorWidth ?? s.doorWidth) / 2 + 0.3 : (s.cabDoorInset ?? DOOR_END_INSET)
     const first = cabLeft ? cabInset : DOOR_END_INSET
     const last = s.length - (cabRight ? cabInset : DOOR_END_INSET)
     const pitch = count > 1 ? (last - first) / (count - 1) : 0
@@ -161,7 +163,8 @@ export function doorCentres(line: { stock: StockClass; cars: number; modelScale?
   // The epsilon also keeps 20.1 m floating-point sums on the same rounding tie.
   return out.map((v) => {
     const off = v - total / 2
-    return Math.sign(off) * (Math.round(Math.abs(off) * 10 + 1e-9) / 10) * (line.modelScale ?? 1)
+    const rounded = Math.sign(off) * (Math.round(Math.abs(off) * 10 + 1e-9) / 10) * (line.modelScale ?? 1)
+    return rounded === 0 ? 0 : rounded
   })
 }
 

@@ -8,8 +8,8 @@ using NUnit.Framework;
 /// </summary>
 public class TrainConsistTests {
     static readonly float[] ZooLineFive = {
-        -46.648f, -41.16f, -35.672f, -30.184f, -24.696f, -19.208f, -13.72f, -8.232f, -2.744f,
-        2.744f, 8.232f, 13.72f, 19.208f, 24.696f, 30.184f, 35.672f, 41.16f, 46.648f,
+        -47.432f, -41.552f, -35.672f, -30.184f, -24.696f, -19.208f, -13.72f, -8.232f, -2.744f,
+        2.744f, 8.232f, 13.72f, 19.208f, 24.696f, 30.184f, 35.672f, 41.552f, 47.432f,
     };
 
     [Test] public void LineFiveHasEighteenDoorsOnTheRecordedCadence() {
@@ -17,18 +17,20 @@ public class TrainConsistTests {
         Assert.AreEqual(18, centres.Length, "six L cars carry three doors per side");
         for (int i = 0; i < ZooLineFive.Length; i++)
             Assert.AreEqual(ZooLineFive[i], centres[i], 1e-3f, $"door {i}");
-        // The cadence is uniform: consecutive openings are 5.488 m apart.
-        for (int i = 1; i < centres.Length; i++)
-            Assert.AreEqual(5.488f, centres[i] - centres[i - 1], 1e-3f, $"pitch {i}");
+        // End cars carry a 6.0 m (5.88 m scaled) pitch while middle cars keep 5.6 m (5.488 m scaled).
+        for (int i = 1; i < centres.Length; i++) {
+            float expected = (i <= 2 || i >= 16) ? 5.88f : 5.488f;
+            Assert.AreEqual(expected, centres[i] - centres[i - 1], 1e-3f, $"pitch {i}");
+        }
     }
 
     [Test] public void RunOffsetsMeasureFromTheRailsFirstCell() {
         var offsets = TrainConsist.DoorRunOffsets("L", 6, .98f, 101).OrderBy(value => value).ToArray();
-        Assert.AreEqual(3.852f, offsets[0], 1e-3f);
-        Assert.AreEqual(97.148f, offsets[offsets.Length - 1], 1e-3f);
-        // Re-bed on a 101-cell run at x 17: the openings span world x 20.852 … 114.148.
-        Assert.AreEqual(20.852f, 17f + offsets[0], 1e-3f);
-        Assert.AreEqual(114.148f, 17f + offsets[offsets.Length - 1], 1e-3f);
+        Assert.AreEqual(3.068f, offsets[0], 1e-3f);
+        Assert.AreEqual(97.932f, offsets[offsets.Length - 1], 1e-3f);
+        // Re-bed on a 101-cell run at x 17: the openings span world x 20.068 … 114.932.
+        Assert.AreEqual(20.068f, 17f + offsets[0], 1e-3f);
+        Assert.AreEqual(114.932f, 17f + offsets[offsets.Length - 1], 1e-3f);
     }
 
     [Test] public void FullScreenOpeningsWidenByThePlatformFactor() {

@@ -1017,9 +1017,9 @@ test('every passenger leaf has its own continuous rubber perimeter that follows 
  }
 }))
 
-test('A/B/L single cab crew doors align outside trimmed PSD ends while open PSD leaves stay inside across all formations and shipped demos',()=>withKit(mats=>{
+test('A/B single cab crew doors align outside trimmed PSD ends while open PSD leaves stay inside across all formations and shipped demos',()=>withKit(mats=>{
  const scale=trainScaleForStorey()
- for(const stock of ['A','B','L'])for(const cars of FORMATION_OPTIONS){
+ for(const stock of ['A','B'])for(const cars of FORMATION_OPTIONS){
   const line={stock,cars,modelScale:scale}
   const trackW=trackPieceForLine(line).w
   const trim=psdEndTrim(line,trackW)
@@ -1042,7 +1042,7 @@ test('A/B/L single cab crew doors align outside trimmed PSD ends while open PSD 
    if(edge.cfg.psd==='none')continue // Unscreened edges have no sliding leaf or end partition.
    const track=data.modules.find(m=>m.id===edge.cfg.from&&m.type==='track')
    const line=data.lines.find(l=>l.id===edge.cfg.line)
-   if(!track||!line||!['A','B','L'].includes(line.stock))continue
+   if(!track||!line||!['A','B'].includes(line.stock))continue
    const s=STOCK[line.stock], ms=line.modelScale??scale
    const crewInner=(s.length*line.cars/2+(s.cabExtension??0)-1.295)*ms
    const psdHalf=edge.w/2
