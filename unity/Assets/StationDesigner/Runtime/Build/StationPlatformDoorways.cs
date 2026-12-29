@@ -204,9 +204,20 @@ namespace Metro.Build {
         }
 
         /// <summary>
+        /// Local Y distance from a snapped <c>waiting</c> mark's origin cell centre to its
+        /// target anchor: <c>1.09 m</c> directly on a PSD doorway (tucking the front edge
+        /// 1 cm into <c>platform-yellow-line</c> so the lane lines and centre arrow butt
+        /// seamlessly into it), or <c>1.4 m</c> behind an existing 0.25 m <c>boarding</c>
+        /// strip with a 2.5 cm gap so both co-exist.
+        /// </summary>
+        const double WaitingPsdSnapBack = 1.09;
+        const double WaitingBoardingSnapBack = 1.4;
+
+        /// <summary>
         /// Snap a dragged boarding or waiting floor-mark line to the actual PSD doorways
-        /// (or existing boarding strips for queues) along the drag span. Returns false when
-        /// no parallel doorway lies within snap reach so callers fall back to grid spacing.
+        /// (or behind existing boarding strips for queues so both co-exist) along the
+        /// drag span. Returns false when no parallel doorway lies within snap reach so
+        /// callers fall back to grid spacing.
         /// </summary>
         public static bool BuildRunMarks(StationIndex index, string variant, StationCellKey anchor,
             StationCellKey target, out List<StationEditDraft> drafts) {
@@ -223,7 +234,7 @@ namespace Metro.Build {
             double hi = Math.Max(start, end) + 1;
             int dir = end >= start ? 1 : -1;
             double maxPerp = variant == "waiting" ? 2.5 : SnapRadius;
-            var targets = new List<(double X, double Y, int Rotation, string EdgeId)>();
+            var targets = new List<(double X, double Y, int Rotation, string EdgeId, double Back)>();
             bool NearExisting(double x, double y, double radius) {
                 double r2 = radius * radius;
                 for (int i = 0; i < targets.Count; i++) {
@@ -241,7 +252,7 @@ namespace Metro.Build {
                     double perp = axis == 0 ? centre.Y : centre.X;
                     if (along < lo || along > hi || Math.Abs(perp - fixedCoord) > maxPerp) continue;
                     if (NearExisting(centre.X, centre.Y, 0.1)) continue;
-                    targets.Add((centre.X, centre.Y, rot, mark.Config.Text("edgeId")));
+                    targets.Add((centre.X, centre.Y, rot, mark.Config.Text("edgeId"), WaitingBoardingSnapBack));
                 }
             }
             double doorFallbackRadius = variant == "waiting" ? SnapRadius : 0.1;
@@ -253,18 +264,18 @@ namespace Metro.Build {
                 double perp = axis == 0 ? door.MarkY : door.MarkX;
                 if (along < lo || along > hi || Math.Abs(perp - fixedCoord) > maxPerp) continue;
                 if (NearExisting(door.MarkX, door.MarkY, doorFallbackRadius)) continue;
-                targets.Add((door.MarkX, door.MarkY, door.MarkRotation, door.EdgeId));
+                targets.Add((door.MarkX, door.MarkY, door.MarkRotation, door.EdgeId,
+                    variant == "waiting" ? WaitingPsdSnapBack : 0));
             }
             if (targets.Count == 0) return false;
             targets.Sort((a, b) => {
                 double da = axis == 0 ? a.X - b.X : a.Y - b.Y;
                 return (dir * da).CompareTo(0);
             });
-            double back = variant == "waiting" ? 1.65 : 0;
             drafts = new List<StationEditDraft>(targets.Count);
             for (int i = 0; i < targets.Count; i++) {
                 var t = targets[i];
-                StationFootprints.RotateLocal(t.Rotation, 1, back, out var dx, out var dy);
+                StationFootprints.RotateLocal(t.Rotation, 1, t.Back, out var dx, out var dy);
                 int mx = (int)Math.Floor(t.X - dx);
                 int my = (int)Math.Floor(t.Y - dy);
                 var draft = new StationEditDraft {
@@ -304,12 +315,13 @@ namespace Metro.Build {
                 }
                 if (nearest != null) {
                     var centre = MarkCentre(nearest);
-                    SetFloorMarkSnap(draft, nearest.Config.Text("edgeId"), nearest.Rotation, centre.X, centre.Y, 1.65);
+                    SetFloorMarkSnap(draft, nearest.Config.Text("edgeId"), nearest.Rotation,
+                        centre.X, centre.Y, WaitingBoardingSnapBack);
                     return;
                 }
             }
-
-            best = SnapRadius * SnapRadius;
+            double radius = variant == "waiting" ? 2.5 : SnapRadius;
+            best = radius * radius;
             StationDoorway? match = null;
             var doorways = CollectDoorways(index, draft.Z);
             for (int i = 0; i < doorways.Count; i++) {
@@ -322,7 +334,7 @@ namespace Metro.Build {
             if (match.HasValue) {
                 var door = match.Value;
                 SetFloorMarkSnap(draft, door.EdgeId, door.MarkRotation, door.MarkX, door.MarkY,
-                    variant == "waiting" ? 1.65 : 0);
+                    variant == "waiting" ? WaitingPsdSnapBack : 0);
             }
         }
 

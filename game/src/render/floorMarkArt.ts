@@ -1,4 +1,3 @@
-import { drawModelText } from './modelLabels.ts'
 import { t } from '../sim/i18n.ts'
 import type { FloorMarkVariant } from '../sim/floorDecor.ts'
 
@@ -14,6 +13,38 @@ function arrow(g: CanvasRenderingContext2D, x: number, y: number, size: number, 
   g.lineTo(-size / 5, size / 2)
   g.lineTo(-size / 5, 0)
   g.lineTo(-size / 2, 0)
+  g.closePath()
+  g.fill()
+  g.restore()
+}
+
+function blockArrow(
+  g: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  shaftW: number,
+  headW: number,
+  headL: number,
+): void {
+  const dx = x1 - x0
+  const dy = y1 - y0
+  const len = Math.hypot(dx, dy)
+  if (len < 1e-4) return
+  const ang = Math.atan2(dy, dx)
+  const neckX = Math.max(0, len - headL)
+  g.save()
+  g.translate(x0, y0)
+  g.rotate(ang)
+  g.beginPath()
+  g.moveTo(0, -shaftW / 2)
+  g.lineTo(neckX, -shaftW / 2)
+  g.lineTo(neckX, -headW / 2)
+  g.lineTo(len, 0)
+  g.lineTo(neckX, headW / 2)
+  g.lineTo(neckX, shaftW / 2)
+  g.lineTo(0, shaftW / 2)
   g.closePath()
   g.fill()
   g.restore()
@@ -36,26 +67,25 @@ export function drawFloorMark(g: CanvasRenderingContext2D, variant: FloorMarkVar
     g.fillStyle = '#21b58b'
     g.save(); g.translate(384, 256); g.scale(0.125, 1); arrow(g, 0, 0, 400, true); g.restore()
   } else if (variant === 'waiting') {
-    g.fillStyle = '#f3cf19'
-    g.fillRect(0, 25, 768, 14)
-    for (const x of [240, 510]) {
-      g.fillRect(x, 39, 18, 455)
-      for (const y of [190, 375]) for (const dx of [-46, 46]) {
-        g.beginPath()
-        g.ellipse(x < 300 ? 115 + dx : 655 + dx, y, 17, 38, dx < 0 ? -0.12 : 0.12, 0, Math.PI * 2)
-        g.fill()
-      }
+    // Draw in metre coordinates on the 3.0 m × 1.5 m vinyl so strokes and angled
+    // arrows stay distortion-free, matching `platform-yellow-line` (#ffc52e) with
+    // no top bar so the lane lines and centre arrow butt directly into the PSD
+    // safety line (or sit cleanly behind an existing boarding strip).
+    g.save()
+    g.scale(768 / 3, 512 / 1.5)
+    g.fillStyle = '#ffc52e'
+    const lineW = 0.085
+    for (const cx of [0.90, 2.10]) {
+      g.fillRect(cx - lineW / 2, 0, lineW, 1.48)
     }
-    g.fillStyle = '#38bd77'
-    arrow(g, 384, 210, 190, true)
-    g.fillStyle = '#172522'
-    g.font = 'bold 32px "Microsoft YaHei", sans-serif'
-    drawModelText(g, t('alighting_area'), 384, 170, 240)
-    g.fillStyle = '#f3cf19'
-    g.font = 'bold 28px "Microsoft YaHei", sans-serif'
-    drawModelText(g, t('let_passengers_off_first'), 384, 390, 240)
-    g.font = '22px sans-serif'
-    g.fillText(t('printed_queue'), 384, 445)
+    // Centre alighting arrow starting flush at the top edge and pointing away from the PSD.
+    blockArrow(g, 1.50, 0, 1.50, 0.62, 0.085, 0.24, 0.22)
+    // Twin nearly-parallel straight boarding arrows on each side pointing toward the doorway.
+    blockArrow(g, 0.58, 0.56, 0.74, 0.08, 0.068, 0.185, 0.175)
+    blockArrow(g, 0.26, 0.52, 0.42, 0.08, 0.068, 0.185, 0.175)
+    blockArrow(g, 2.42, 0.56, 2.26, 0.08, 0.068, 0.185, 0.175)
+    blockArrow(g, 2.74, 0.52, 2.58, 0.08, 0.068, 0.185, 0.175)
+    g.restore()
   } else {
     const directionArrow = (inset: number): void => {
       g.beginPath()

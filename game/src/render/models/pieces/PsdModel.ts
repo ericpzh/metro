@@ -181,7 +181,7 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
   // §5.9: the safety line belongs to the platform even when its screen is absent.
   if (!fixedSpan) {
     const yellow = ownedMaterial(ctx, new THREE.MeshStandardMaterial({ color: 0xffc52e, roughness: 0.85 }));
-    slab(g, yellow, cx, yWall - toward * 0.16, z0 + 0.003, len, 0.10, 0.006).name = 'platform-yellow-line'
+    slab(g, yellow, cx, yWall - toward * 0.16, z0 + 0.0025, len, 0.10, 0.005).name = 'platform-yellow-line'
   }
   if ((mod.cfg.psd ?? line?.psd) === 'none') {
     g.position.set(mod.x + 0.5, mod.y + 0.5, mod.z)

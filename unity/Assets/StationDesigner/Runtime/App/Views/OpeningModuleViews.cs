@@ -1503,8 +1503,8 @@ namespace Metro.App {
                 float bareWall = bareToward * StationRailGeometry.PsdWallOffset;
                 var bareCavity = new OpeningBuilder(bare, paint);
                 bareCavity.Part("platform-yellow-line", OpeningPartRole.Warning);
-                bareCavity.Box(OpeningColour.YellowLine, Local(bareCx, bareWall - bareToward * .16f, 1f + .003f),
-                    LocalSize(bareLen, .10f, .006f));
+                bareCavity.Box(OpeningColour.YellowLine, Local(bareCx, bareWall - bareToward * .16f, 1f + .0025f),
+                    LocalSize(bareLen, .10f, .005f));
                 bareCavity.Finish(request.ModuleId, view);
                 view.Holder = bare;
                 view.Instance = bare.gameObject;
@@ -1545,8 +1545,8 @@ namespace Metro.App {
             // Sill, foundation, yellow safety line, fascia and the fascia's line-colour band. Each is its own
             // named part so its bounds can be compared with `PsdModel.ts` (RCA 15 §5).
             cavity.Part("platform-yellow-line", OpeningPartRole.Warning);
-            cavity.Box(OpeningColour.YellowLine, Local(cx, wall - toward * .16f, z0 + .003f),
-                LocalSize(len, .10f, .006f));
+            cavity.Box(OpeningColour.YellowLine, Local(cx, wall - toward * .16f, z0 + .0025f),
+                LocalSize(len, .10f, .005f));
             cavity.Part("psd-threshold", OpeningPartRole.Threshold);
             cavity.Box(OpeningColour.Black, Local(cx, layout.SillY, z0 - .01f), LocalSize(len, layout.SillDepth, .02f));
             cavity.Part("psd-concrete-foundation", OpeningPartRole.Foundation);
@@ -3481,6 +3481,11 @@ namespace Metro.App {
                     _ => new Material(shader) { name = name, color = tint },
                 };
             }
+            // Match Web `PsdModel.ts` (`roughness: 0.85`) and `FloorMarkWaiting` vinyl so the
+            // snapped wait line's top bar blends seamlessly into the PSD safety line.
+            var yellowLine = materials[OpeningColour.YellowLine];
+            if (yellowLine != null && yellowLine.HasProperty("_Smoothness"))
+                yellowLine.SetFloat("_Smoothness", .15f);
             // Full-height PSD oval indicator (`PieceBuilder.ts:mats.psdIndicator`): rests dim dark-amber
             // when closed and flashes bright warm amber via MaterialPropertyBlock during door animation.
             var indicator = materials[OpeningColour.Indicator];

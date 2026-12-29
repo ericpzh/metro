@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: floor-mark-direction.glb
   tier: 2
   meshes:
-  - {fileID: 155653413958450278}
---- !u!43 &155653413958450278
+  - {fileID: 2064688285525811812}
+--- !u!43 &2064688285525811812
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

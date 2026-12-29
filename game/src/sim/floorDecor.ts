@@ -50,7 +50,7 @@ export function floorDecorSpec(m: FloorDecorModule): { w: number; d: number; h: 
     case 'tactile': return { w: 1, d: 1, h: 0.012 }
     case 'floor-mark': return m.cfg.variant === 'direction'
       ? { w: 1, d: 2, h: 0.006 }
-      : { w: 3, d: m.cfg.variant === 'waiting' ? 2 : 0.25, h: 0.006 }
+      : { w: 3, d: m.cfg.variant === 'waiting' ? 1.5 : 0.25, h: 0.006 }
   }
 }
 
@@ -209,13 +209,26 @@ function platformEdgeDoorways(modules: readonly Module[], lines: readonly LineDe
   return out
 }
 
+/**
+ * Local Y distance from a snapped `waiting` mark's origin cell centre to its
+ * target anchor:
+ * - `WAITING_PSD_SNAP_BACK` (1.09 m): directly on a PSD doorway, tucking the
+ *   front edge 1 cm into `platform-yellow-line` (`door + 0.15..0.25 m`) so the
+ *   lane lines and centre arrow butt seamlessly into the safety line.
+ * - `WAITING_BOARDING_SNAP_BACK` (1.4 m): behind an existing 0.25 m `boarding`
+ *   strip with a 2.5 cm gap (`front = strip - 0.15 m`) so both markings co-exist.
+ */
+const WAITING_PSD_SNAP_BACK = 1.09
+const WAITING_BOARDING_SNAP_BACK = 1.4
+
 function anchoredFloorMark(
   id: string,
   variant: 'boarding' | 'waiting',
   z: number,
-  target: { x: number; y: number; rot: number; edgeId?: string },
+  target: { x: number; y: number; rot: number; edgeId?: string; back?: number },
 ): Extract<Module, { type: 'floor-mark' }> {
-  const [dx, dy] = rotateLocal(target.rot, 1, variant === 'waiting' ? 0.5 + 1.15 : 0)
+  const back = target.back ?? (variant === 'waiting' ? WAITING_PSD_SNAP_BACK : 0)
+  const [dx, dy] = rotateLocal(target.rot, 1, back)
   const x = Math.floor(target.x - dx)
   const y = Math.floor(target.y - dy)
   return {
@@ -235,9 +248,9 @@ function anchoredFloorMark(
 
 /**
  * Snap a dragged boarding or waiting floor-mark line to the actual PSD doorways
- * (or existing boarding strips for queues) along the drag span. Returns `null`
- * when no parallel doorway lies within snap reach so callers fall back to grid
- * spacing.
+ * (or behind existing boarding strips for queues so both co-exist) along the
+ * drag span. Returns `null` when no parallel doorway lies within snap reach so
+ * callers fall back to grid spacing.
  */
 export function snapFloorMarkRun(
   variant: FloorMarkVariant,
@@ -257,7 +270,7 @@ export function snapFloorMarkRun(
   const hi = Math.max(start, end) + 1
   const dir = end >= start ? 1 : -1
   const maxPerp = variant === 'waiting' ? 2.5 : 1.5
-  const targets: Array<{ x: number; y: number; rot: number; edgeId?: string }> = []
+  const targets: Array<{ x: number; y: number; rot: number; edgeId?: string; back: number }> = []
   const nearExisting = (x: number, y: number, radius: number): boolean =>
     targets.some((t) => Math.hypot(t.x - x, t.y - y) < radius)
   if (variant === 'waiting') {
@@ -272,7 +285,7 @@ export function snapFloorMarkRun(
       const perp = axis === 0 ? cy : cx
       if (along < lo || along > hi || Math.abs(perp - fixed) > maxPerp) continue
       if (nearExisting(cx, cy, 0.1)) continue
-      targets.push({ x: cx, y: cy, rot, edgeId: mark.cfg.edgeId })
+      targets.push({ x: cx, y: cy, rot, edgeId: mark.cfg.edgeId, back: WAITING_BOARDING_SNAP_BACK })
     }
   }
   const doorFallbackRadius = variant === 'waiting' ? 1.5 : 0.1
@@ -282,17 +295,18 @@ export function snapFloorMarkRun(
     const perp = axis === 0 ? door.y : door.x
     if (along < lo || along > hi || Math.abs(perp - fixed) > maxPerp) continue
     if (nearExisting(door.x, door.y, doorFallbackRadius)) continue
-    targets.push(door)
+    targets.push({ ...door, back: variant === 'waiting' ? WAITING_PSD_SNAP_BACK : 0 })
   }
   if (targets.length === 0) return null
   targets.sort((a, b) => dir * ((axis === 0 ? a.x - b.x : a.y - b.y)))
   return targets.map((t, i) => anchoredFloorMark(`floor-mark-run-${i}`, variant, z, t))
 }
 
-/** Same opening cadence and clipping as PsdModel; snap only within 1.5 m on the same floor. */
+/** Same opening cadence and clipping as PsdModel; snap within 1.5 m (2.5 m for waiting) on the same floor. */
 export function snapBoardingMark(m: Extract<Module, { type: 'floor-mark' }>, modules: readonly Module[], lines: readonly LineDef[]): Extract<Module, { type: 'floor-mark' }> {
   if (m.cfg.variant === 'waiting') {
-    // Existing boarding ink takes priority, including manually placed strips.
+    // Existing boarding ink takes priority so the waiting line sits cleanly behind it
+    // without overlapping; without a boarding strip, snap directly to the PSD yellow line.
     let target: Extract<Module, { type: 'floor-mark' }> | undefined
     let distance = 2.5
     for (const mark of modules) {
@@ -301,26 +315,29 @@ export function snapBoardingMark(m: Extract<Module, { type: 'floor-mark' }>, mod
       const d = Math.hypot((b.x0 + b.x1) / 2 - m.x - 0.5, (b.y0 + b.y1) / 2 - m.y - 0.5)
       if (d < distance) { distance = d; target = mark }
     }
-    if (!target) {
-      const door = snapBoardingMark({ ...m, cfg: { ...m.cfg, variant: 'boarding' } }, modules, lines)
-      if (!door.cfg.edgeId) return m
-      target = door
+    if (target) {
+      const b = floorDecorBounds(target)
+      const [dx, dy] = rotateLocal(target.rot, 1, WAITING_BOARDING_SNAP_BACK)
+      return {
+        ...m,
+        rot: target.rot,
+        cfg: {
+          ...m.cfg,
+          ...(target.cfg.edgeId ? { edgeId: target.cfg.edgeId } : {}),
+          offset: { x: (b.x0 + b.x1) / 2 - m.x - 0.5 - dx, y: (b.y0 + b.y1) / 2 - m.y - 0.5 - dy },
+        },
+      }
     }
-    const b = floorDecorBounds(target)
-    // Queue's front edge sits 2.5 cm behind the 25 cm boarding strip.
-    const [dx, dy] = rotateLocal(target.rot, 1, 0.5 + 1.15)
-    return { ...m, rot: target.rot, cfg: { ...m.cfg, edgeId: target.cfg.edgeId,
-      offset: { x: (b.x0 + b.x1) / 2 - m.x - 0.5 - dx, y: (b.y0 + b.y1) / 2 - m.y - 0.5 - dy } } }
   }
-  if (m.cfg.variant !== 'boarding') return m
+  if (m.cfg.variant !== 'boarding' && m.cfg.variant !== 'waiting') return m
   let best: PlatformDoorTarget | undefined
-  let distance = 1.5
+  let distance = m.cfg.variant === 'waiting' ? 2.5 : 1.5
   for (const door of platformEdgeDoorways(modules, lines, m.z)) {
     const d = Math.hypot(door.x - (m.x + 0.5), door.y - (m.y + 0.5))
     if (d < distance) { distance = d; best = door }
   }
   if (!best) return m
-  const [dx, dy] = rotateLocal(best.rot, 1, 0)
+  const [dx, dy] = rotateLocal(best.rot, 1, m.cfg.variant === 'waiting' ? WAITING_PSD_SNAP_BACK : 0)
   return { ...m, rot: best.rot, cfg: { ...m.cfg, edgeId: best.edgeId, offset: { x: best.x - (m.x + 0.5) - dx, y: best.y - (m.y + 0.5) - dy } } }
 }
 

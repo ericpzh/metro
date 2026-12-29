@@ -103,7 +103,7 @@ const MODELS = [
   { paletteId: 'court-pickleball', prefab: 'CourtPickleball', id: 'station.court.pickleball', kind: 'court', variant: 'pickleball', width: 14, depth: 7, height: 0.95, textures: 0, lines: 1, pitch: 8 },
   { paletteId: 'floor-mark-boarding', prefab: 'FloorMarkBoarding', id: 'station.floor-mark.boarding', kind: 'floor-mark', variant: 'boarding', width: 3, depth: 0.25, height: 0, textures: 1, lines: 0, pitch: 3 },
   { paletteId: 'floor-mark-direction', prefab: 'FloorMarkDirection', id: 'station.floor-mark.direction', kind: 'floor-mark', variant: 'direction', width: 1, depth: 2, height: 0, textures: 1, lines: 0, pitch: 3 },
-  { paletteId: 'floor-mark-waiting', prefab: 'FloorMarkWaiting', id: 'station.floor-mark.waiting', kind: 'floor-mark', variant: 'waiting', width: 3, depth: 2, height: 0, textures: 1, lines: 0, pitch: 3 },
+  { paletteId: 'floor-mark-waiting', prefab: 'FloorMarkWaiting', id: 'station.floor-mark.waiting', kind: 'floor-mark', variant: 'waiting', width: 3, depth: 1.5, height: 0, textures: 1, lines: 0, pitch: 3 },
   { paletteId: 'sign-ceiling', prefab: 'SignCeiling', id: 'station.sign.ceiling', kind: 'sign', variant: 'ceiling', width: 1.9, depth: 0.16, height: 0.85, textures: 1, lines: 0, pitch: 3 },
   { paletteId: 'sign-wall', prefab: 'SignWall', id: 'station.sign.wall', kind: 'sign', variant: 'wall', width: 1.9, depth: 0, height: 0.4, textures: 1, lines: 0, pitch: 3 },
   { paletteId: 'linemap-stand', prefab: 'LinemapStand', id: 'station.linemap.stand', kind: 'linemap', variant: 'stand', width: 1.9, depth: 0.62, height: 2.3, textures: 1, lines: 0, pitch: 3 },

@@ -251,12 +251,17 @@ test('a floor marking right-click removes only the ink beside a screen door', ()
   assert.deepEqual(useStore.getState().station.cells, [])
 })
 
-test('floor marking ink distinguishes boarding arrows, queue footprints and direction labels', () => {
+test('floor marking ink distinguishes boarding arrows, yellow waiting arrows and direction labels', () => {
   for (const variant of ['boarding', 'waiting', 'direction']) {
     const { g, ops } = stubCanvas(768, 512)
     drawFloorMark(g, variant)
     assert.ok(ops.fills >= 2, `${variant} prints visible ink`)
-    if (variant === 'waiting') { assert.equal(ops.ellipses.length, 8); assert.ok(ops.texts.includes('下车区')) }
+    if (variant === 'waiting') {
+      assert.equal(ops.fills, 7, 'waiting draws 2 lane lines, 1 alighting arrow, and 4 boarding arrows without a top bar')
+      assert.ok(ops.filled.includes('#ffc52e'), 'waiting matches platform-yellow-line colour')
+      assert.equal(ops.ellipses.length, 0)
+      assert.equal(ops.texts.length, 0)
+    }
     if (variant === 'direction') assert.ok(ops.texts.includes('5号线'))
   }
 })
@@ -396,7 +401,7 @@ test('a demo bake re-aligns legacy vinyl onto the drawn doorways and leaves auth
   const boarding = floorDecorBounds(realigned.modules[1])
   const queue = floorDecorBounds(realigned.modules[4])
   const displacement = rotateLocal(-2, (queue.x0 + queue.x1 - boarding.x0 - boarding.x1) / 2, (queue.y0 + queue.y1 - boarding.y0 - boarding.y1) / 2)
-  assert.ok(Math.abs(displacement[1] + 1.15) < 1e-8, 'the queue sits 1.15 m behind the corrected strip')
+  assert.ok(Math.abs(displacement[1] + 0.9) < 1e-8, 'the queue sits 0.9 m behind the corrected boarding strip so both co-exist')
   const second = realignSavedFloorMarks(realigned.modules, [line])
   assert.equal(second.boarding + second.waiting, 0, 'the pass is idempotent')
   assert.equal(second.modules, realigned.modules)
@@ -415,7 +420,7 @@ test('direction stickers resolve the saved line live, including renamed and reco
   assert.equal(loaded.state.modules[0].cfg.line, '8')
 })
 
-test('waiting lines prefer boarding ink and align behind it without overlapping in all rotations', () => {
+test('waiting lines co-exist behind existing boarding strips without overlapping in all rotations', () => {
   for (const rot of [0, 1, 2, 3]) {
     const boarding = createModule('floor-mark-boarding', 0, 0, 0, 'boarding', rot)
     const waiting = createModule('floor-mark-waiting', 0, 0, 0, 'waiting')
@@ -426,13 +431,13 @@ test('waiting lines prefer boarding ink and align behind it without overlapping 
     const a = floorDecorBounds(boarding), b = floorDecorBounds(snapped)
     const displacement = rotateLocal(-rot, (b.x0 + b.x1 - a.x0 - a.x1) / 2, (b.y0 + b.y1 - a.y0 - a.y1) / 2)
     assert.ok(Math.abs(displacement[0]) < 1e-8)
-    assert.ok(Math.abs(displacement[1] + 1.15) < 1e-8)
-    assert.equal(equipmentReason([], [boarding], snapped), '', 'both stickers can be placed together')
+    assert.ok(Math.abs(displacement[1] + 0.9) < 1e-8, 'waiting centre sits 0.9 m behind boarding strip (2.5 cm gap)')
+    assert.equal(equipmentReason([], [boarding], snapped), '', 'both stickers co-exist cleanly')
     assert.equal(snapBoardingMark({ ...waiting, z: -4 }, [boarding, edge], []).cfg.offset, undefined)
   }
 })
 
-test('waiting lines fall back to the screen door opening without boarding ink', () => {
+test('waiting lines snap directly to the PSD doorway so their top bar aligns with the PSD yellow line when no boarding strip exists', () => {
   const line = { id: '5', stock: 'B', cars: 1, modelScale: 0.98 }
   for (const psd of ['full', 'half', 'none']) for (const rot of [0, 1, 2, 3]) for (const side of ['left', 'right']) {
     const edge = { id: 'edge', type: 'platform-edge', x: 0, y: 0, z: 0, rot, w: 20, cfg: { line: '5', side, psd } }
@@ -443,7 +448,9 @@ test('waiting lines fall back to the screen door opening without boarding ink', 
     const b = floorDecorBounds(snapped)
     const displacement = rotateLocal(-snapped.rot, (b.x0 + b.x1) / 2 - dx - 0.5, (b.y0 + b.y1) / 2 - dy - 0.5)
     assert.ok(Math.abs(displacement[0]) < 1e-8)
-    assert.ok(Math.abs(displacement[1] + 1.15) < 1e-8)
+    assert.ok(Math.abs(displacement[1] + 0.59) < 1e-8, 'waiting centre sits 0.59 m behind doorway so front edge tucks 1 cm into PSD yellow line')
+    assert.ok(Math.abs(Math.min(b.x1 - b.x0, b.y1 - b.y0) - 1.5) < 1e-8, 'waiting depth is 1.5 m')
+    assert.equal(snapBoardingMark({ ...waiting, z: -4 }, [edge], [line]).cfg.offset, undefined, 'does not snap across storeys')
   }
 })
 
@@ -725,7 +732,7 @@ test('dragging boarding and waiting floor marks along a PSD snaps preview and co
     assert.equal(h2.ghost().length, doors.length - 1, 'all unoccupied doors preview cleanly')
     assert.ok(h2.blocked().length > 0, 'occupied door is flagged blocked')
 
-    // 3. Drag waiting along the same edge snaps behind existing boarding mark and remaining doorways.
+    // 3. Drag waiting along the same edge snaps behind an existing boarding strip and directly to PSD yellow line on bare doorways.
     const shifted = { ...placed[1], x: placed[1].x, cfg: { ...placed[1].cfg, offset: { x: (placed[1].cfg.offset?.x ?? 0) + 0.15, y: placed[1].cfg.offset?.y ?? 0 } } }
     const h3 = makeHarness('floor-mark-waiting', [edge, shifted])
     h3.tool.onDown(h3.ev(2, 1))
@@ -735,9 +742,12 @@ test('dragging boarding and waiting floor marks along a PSD snaps preview and co
     assert.equal(h3.blocked().length, 0)
     assert.equal(h3.ghost().length, doors.length)
     const sb = floorDecorBounds(shifted)
-    const wb = floorDecorBounds(h3.ghost()[1])
-    assert.ok(Math.abs((wb.x0 + wb.x1) / 2 - (sb.x0 + sb.x1) / 2) < 1e-8, 'waiting prefers existing boarding ink')
-    assert.ok(Math.abs((wb.y0 + wb.y1) / 2 - ((sb.y0 + sb.y1) / 2 + 1.15)) < 1e-8)
+    const wb1 = floorDecorBounds(h3.ghost()[1])
+    assert.ok(Math.abs((wb1.x0 + wb1.x1) / 2 - (sb.x0 + sb.x1) / 2) < 1e-8, 'waiting co-exists behind existing boarding ink')
+    assert.ok(Math.abs((wb1.y0 + wb1.y1) / 2 - ((sb.y0 + sb.y1) / 2 + 0.9)) < 1e-8)
+    const wb0 = floorDecorBounds(h3.ghost()[0])
+    assert.ok(Math.abs((wb0.x0 + wb0.x1) / 2 - doors[0]) < 1e-8, 'bare door snaps directly to PSD doorway')
+    assert.ok(Math.abs((wb0.y0 + wb0.y1) / 2 - (0.52 + 0.59)) < 1e-8, 'bare door waiting centre sits 0.59 m from doorway')
 
     // 4. Drag away from any PSD keeps normal grid spacing.
     const h4 = makeHarness('floor-mark-boarding', [edge])

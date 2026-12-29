@@ -24,7 +24,7 @@ function floorMarkInk(mats: ModelMaterials, mod: FloorMark, lines: readonly Line
   let entry = cache.get(key)
   if (!entry) {
     const texture = canvasTexture(768, 512, () => {})
-    const material = new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+    const material = new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
     let current = ''
     let readers = 0
     entry = {

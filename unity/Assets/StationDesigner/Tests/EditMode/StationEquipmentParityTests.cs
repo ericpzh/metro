@@ -484,20 +484,35 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
-        public void QueueInkUsesTheExistingBoardingStripAndDirectionUsesAValidLine() {
-            var cells = FloorPad(0, 9, 0, 9, 0);
+        public void QueueInkSnapsToPsdDoorwayAndCoexistsBehindBoardingStrip() {
+            var cells = FloorPad(0, 20, 0, 9, 0);
+            var edge = Module("edge", "platform-edge", 0, 4, 0, w: 20,
+                cfg: new JObject { ["line"] = "5", ["side"] = "right", ["psd"] = "full" });
+            var lines = new[] {
+                Line("2", "2", "#008000", "A", "B"), Line("5", "5", "#700000", "A", "B")
+            };
+            var bareIndex = new StationIndex(ReadStation(cells, new[] { edge }, lines).Document);
+            var doors = StationPlatformDoorways.CollectDoorways(bareIndex, 0);
+            Assert.IsTrue(doors.Count > 0);
+            var door = doors[0];
+            var bareWaiting = StationModulePlacement.Resolve(bareIndex, FloorHit("floor-mark-waiting", (int)Math.Floor(door.MarkX), (int)Math.Floor(door.MarkY), 0));
+            Assert.IsTrue(bareWaiting.Ok, bareWaiting.Reason);
+            Assert.AreEqual("edge", bareWaiting.Candidate.Text("edgeId"));
+            var bareBounds = StationFootprints.FloorDecorBounds(StationModulePlacement.ToRecord(bareWaiting.Candidate));
+            Assert.AreEqual(door.MarkY - 0.59, (bareBounds.Y0 + bareBounds.Y1) * 0.5, 0.0001);
+            Assert.AreEqual(1.5, bareBounds.Y1 - bareBounds.Y0, 0.0001);
+
             var ink = Module("boarding", "floor-mark", 4, 4, 0,
                 cfg: new JObject { ["variant"] = "boarding" });
-            var index = new StationIndex(ReadStation(cells, new[] { ink }, new[] {
-                Line("2", "2", "#008000", "A", "B"), Line("5", "5", "#700000", "A", "B")
-            }).Document);
-            var waiting = StationModulePlacement.Resolve(index, FloorHit("floor-mark-waiting", 5, 4, 0));
-            Assert.IsTrue(waiting.Ok, waiting.Reason);
-            Assert.AreEqual(-1.65, waiting.Candidate.OffsetY, 0.0001);
-            Assert.IsFalse(waiting.Candidate.Config.ContainsKey("line"));
+            var stripIndex = new StationIndex(ReadStation(cells, new[] { ink }, lines).Document);
+            var stripWaiting = StationModulePlacement.Resolve(stripIndex, FloorHit("floor-mark-waiting", 5, 4, 0));
+            Assert.IsTrue(stripWaiting.Ok, stripWaiting.Reason);
+            Assert.AreEqual(-1.4, stripWaiting.Candidate.OffsetY, 0.0001);
+            Assert.IsFalse(stripWaiting.Candidate.Config.ContainsKey("line"));
+
             var request = FloorHit("floor-mark-direction", 1, 1, 0);
             request.LineId = "deleted";
-            Assert.AreEqual("5", StationModulePlacement.Resolve(index, request).Candidate.Text("line"));
+            Assert.AreEqual("5", StationModulePlacement.Resolve(stripIndex, request).Candidate.Text("line"));
         }
 
         [Test]

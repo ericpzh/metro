@@ -965,7 +965,7 @@ namespace Metro.Build {
                 case "xray-scanner": return (3, 1, 1.62);
                 case "metal-detector": return (1, 1, 2.32);
                 case "tactile": return (1, 1, 0.012);
-                case "floor-mark": return variant == "direction" ? (1, 2, 0.006) : (3, variant == "waiting" ? 2 : 0.25, 0.006);
+                case "floor-mark": return variant == "direction" ? (1, 2, 0.006) : (3, variant == "waiting" ? 1.5 : 0.25, 0.006);
                 default: return (1, 1, 0.012);
             }
         }

@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-1436645483528068202
+--- !u!43 &-6904646873508155526
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,4 +194,4 @@ MonoBehaviour:
   sourceModel: floor-mark-boarding.glb
   tier: 2
   meshes:
-  - {fileID: -1436645483528068202}
+  - {fileID: -6904646873508155526}

@@ -926,22 +926,31 @@ For elevator (`lift`) signage, stickers, and round push buttons, keep Web (`game
   (`half-door-bottom-rail`), and `platform-edge` emits `psd-warning-strip` only
   across clear train doorways (`doorW - 0.08`). Verify with `psd-end.test.mjs`,
   `module-build.test.mjs`, and Unity `OpeningModuleViewTests`.
-- For dragged ground markings (`floor-mark-boarding` and `floor-mark-waiting`)
-  along parallel PSD edges, keep Web (`sim/floorDecor.ts` `platformEdgeDoorways`
-  + `snapFloorMarkRun`, wired through `EquipmentTool.ts` `floorMarkRunCandidates`
-  for `moveLine`, `drawLineAdd`, and `finishLine`, plus `floorMarkAnchor` in
-  `MoveSlice.ts` `aimMove`) and Unity (`StationPlatformDoorways.CollectDoorways`
-  + `BuildRunMarks`, wired through `StationModuleRuns.RunSlots` / `PlanRun` /
-  `PlanSnappedFloorMarks` converting between air-above-floor `moduleZ + 1` and
-  `moduleZ`, validated via `StationModulePlacement.ValidateExtension`) in sync:
-  snap directly to the actual PSD doorways (preferring existing `boarding` marks
-  within `1.5 m` for `waiting` runs) and fall back to normal grid spacing when
-  no parallel doorway lies within snap reach (`1.5 m` boarding, `2.5 m` waiting).
-  In Unity `StationPlacementPreview.TryBuildPrefabGhost`, always apply
-  `draft.OffsetX` / `draft.OffsetY` directly for `floor-mark` ghosts (since
-  `SetFloorMarkSnap` writes the draft fields rather than `cfg["offset"]`).
-  Verify with `game/test/floor-decor.test.mjs`, `game/test/move.test.mjs`, and
-  Unity `StationFenceAndDragPlacementTests.FloorMarkDragSnapsPreviewAndCommitToPsdDoorways`.
+- For ground markings (`floor-mark-boarding` and `floor-mark-waiting`) along
+  PSD edges, keep Web (`sim/floorDecor.ts` `platformEdgeDoorways` +
+  `snapBoardingMark` + `snapFloorMarkRun`, `render/floorMarkArt.ts`,
+  `render/models/pieces/FloorMarkModel.ts`, `render/models/pieces/PsdModel.ts`,
+  `EquipmentTool.ts` `floorMarkRunCandidates`, `MoveSlice.ts` `floorMarkAnchor`)
+  and Unity (`StationFootprints.cs`, `StationPlatformDoorways.CollectDoorways` +
+  `SnapFloorMark` + `BuildRunMarks`, `OpeningModuleViews.cs`,
+  `StationModuleRuns.RunSlots`/`PlanRun`/`PlanSnappedFloorMarks`,
+  `tools/unity-assets/{export-printed.mjs,ReviewPrinted.cs}`) in sync:
+  `floor-mark-waiting` is `3 × 1.5 m` with `#ffc52e` (`roughness: 0.85`, Unity
+  `OpeningColour.YellowLine` `_Smoothness = 0.15f`), no top bar, two `0.085 m`
+  lane lines, one flush centre alighting block arrow, and twin nearly-parallel
+  side boarding block arrows; `platform-yellow-line` sits `1 mm` lower
+  (`0.005 m` vs `0.006 m` floor-mark height) to prevent z-fighting. Single-click
+  and dragged `waiting` placements snap behind an existing `boarding` strip
+  (`1.4 m` back, `2.5 cm` gap) so both co-exist, or directly onto bare PSD
+  doorways (`1.09 m` back, tucking `1 cm` into `platform-yellow-line`), falling
+  back to normal grid spacing when no parallel doorway lies within snap reach
+  (`1.5 m` boarding, `2.5 m` waiting). In Unity
+  `StationPlacementPreview.TryBuildPrefabGhost`, always apply `draft.OffsetX` /
+  `draft.OffsetY` directly for `floor-mark` ghosts (since `SetFloorMarkSnap`
+  writes the draft fields rather than `cfg["offset"]`). Verify with
+  `game/test/floor-decor.test.mjs`, `game/test/move.test.mjs`, and Unity
+  `StationEquipmentParityTests.QueueInkSnapsToPsdDoorwayAndCoexistsBehindBoardingStrip`
+  / `StationFenceAndDragPlacementTests.FloorMarkDragSnapsPreviewAndCommitToPsdDoorways`.
 
 ### Chunk & Suspended-Ceiling Depth Priority
 
