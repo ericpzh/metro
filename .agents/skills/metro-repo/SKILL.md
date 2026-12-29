@@ -413,7 +413,10 @@ crew-door carriage drive [`crewHinges.ts` / `driverMotion.ts` `crewHingeInset` /
 `TrainCityLiveries.json` (empty `"bands": []` on Type D; continuous door-covering side strips across
 all `A`/`B`/`C` trains — both city-profiled and unprofiled stock fallback — by hiding door-broken
 physical side `lineLivery` meshes while keeping `front` cab nose livery and leaving dark window bands
-body-only, plus projecting `end <= 1.60` / `"doors"` bands across doors; Guangzhou Type B waist strip
+body-only, plus projecting `end <= 1.60` / `"doors"` bands across doors; Type C cab corner bridge
+[`tools/blender-trains/py/bridge_c_cab_livery.py` + `CCabFace.ts`] connecting `cab-face-paint` to
+`c-cab-cheek-paint` and `cab-livery-paint` to `c-cab-cheek-livery` across the rounded A-pillar on both
+ends; Guangzhou Type B waist strip
 with `noseCurve` clipped above the underbelly + top cantrail strip; Guangzhou Type A narrower dual
 parallel strips with C1 cab bend, `cabStyle: "gzA"` flush front-strip wrap across the crew door, dark
 upper cab fill, and seam-split roof-crown arch wrap) / `TrainLiveryBinder.cs` (`EnsureDoorsProjected`

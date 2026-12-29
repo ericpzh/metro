@@ -20,19 +20,26 @@ export function cCabPaintRegions(width: number, low?: boolean | ModelDetail): Ca
     ...symmetric(sill.map(([y, z]) => [y, z - drop])),
     ...symmetric(crown).reverse(),
   ]
-  // Follow the shoulder in side elevation. Both paints share the leading edge,
-  // with the inset leaving a thin line-colour rim on the trailing curve.
+  // Wrap continuously from the front mask around the rounded corner into the
+  // side cheek, with the inset leaving a uniform line-colour rim along the
+  // lower corner and trailing curve.
   const cheek = (rim: boolean): THREE.Vector2[] => {
     const outline = new THREE.Shape()
-    outline.moveTo(1.306, rim ? 1.255 : 1.322)
-    outline.quadraticCurveTo(1.291, 2.19, 1.181, 2.942)
-    outline.quadraticCurveTo(1.132, 3.022, 1.102, 2.893)
-    outline.bezierCurveTo(rim ? 1.02 : 1.056, 2.47, rim ? 1.051 : 1.08, 1.585, 1.306, rim ? 1.255 : 1.322)
+    const bot = rim ? 1.255 : 1.322
+    const front = rim ? 1.1647 : 1.2297
+    outline.moveTo(1.306, bot)
+    outline.quadraticCurveTo(1.352, rim ? 1.200 : 1.268, 1.400, front)
+    outline.lineTo(1.420, front - 0.015)
+    outline.lineTo(1.420, 2.980)
+    outline.lineTo(1.325, 2.980)
+    outline.lineTo(1.1435, 2.9724)
+    outline.quadraticCurveTo(1.119, 2.955, 1.102, 2.893)
+    outline.bezierCurveTo(rim ? 1.02 : 1.056, 2.47, rim ? 1.051 : 1.08, 1.585, 1.306, bot)
     const steps = typeof low === 'boolean' ? (low ? 3 : 12) : tierSegments(12, 6, 3, low)
     return outline.getPoints(steps).slice(0, -1)
   }
   const cheeks = (outline: THREE.Vector2[]): CabPaintRegion[] =>
-    ([-1, 1] as const).map(side => ({ outline, side, minHalfWidth: width * .426 }))
+    ([-1, 1] as const).map(side => ({ outline, side, minHalfWidth: width * .3385 }))
   // The second mask uses the same crown. Only its deeper sill survives,
   // leaving the ribbon adjacent to the dark fascia without overlapping faces.
   const skirt = points([[-.51, .22], [.51, .22], [.51, .846], [-.51, .846]])
