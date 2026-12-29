@@ -641,8 +641,10 @@ namespace Metro.App.Views {
         const float CabSpan = 2.0f, OuterBase = 0.125f, OuterSpan = 0.355f;
 
         // Same height, lateral and nose-distance projection as game/src/render/trainCityLivery.ts.
-        // Separates flat roof-crown triangles (all 3 vertices at y >= 3.149) from adjacent
-        // curved shoulder triangles so roof-wrap UVs never interpolate across shoulder quads.
+        // Separates flat roof-crown triangles (all 3 vertices at y >= 3.149) and roof-mounted
+        // equipment triangles rising above the crown (max y > 3.152 on non-cab-front meshes,
+        // e.g. train-roof-ac-housing whose skirt is buried to y = 3.13) from adjacent curved
+        // shoulder triangles so roof-wrap UVs never interpolate across shoulders or leak onto AC shells.
         internal static void ProjectBody(Mesh mesh, float halfWidth, float? noseX = null, bool isCabFront = false) {
             var vertices = new List<Vector3>();
             mesh.GetVertices(vertices);
@@ -663,7 +665,9 @@ namespace Metro.App.Views {
                 bool anyRoofTri = false;
                 for (int t = 0; t < triCount; t++) {
                     int a = tris[t * 3], b = tris[t * 3 + 1], c = tris[t * 3 + 2];
-                    if (vertices[a].y >= 3.149f && vertices[b].y >= 3.149f && vertices[c].y >= 3.149f) {
+                    bool isCrown = vertices[a].y >= 3.149f && vertices[b].y >= 3.149f && vertices[c].y >= 3.149f;
+                    bool aboveCrown = !isCabFront && (vertices[a].y > 3.152f || vertices[b].y > 3.152f || vertices[c].y > 3.152f);
+                    if (isCrown || aboveCrown) {
                         isRoofTri[t] = true;
                         usedByRoof[a] = usedByRoof[b] = usedByRoof[c] = true;
                         anyRoofTri = true;
@@ -734,7 +738,7 @@ namespace Metro.App.Views {
             float effHalf = halfWidth - 0.34f * sillT * sillT - 0.34f * roofT * roofT;
             float outer = Mathf.Clamp01((Mathf.Abs(p.z) - effHalf + 0.14f) / 0.04f);
             float v = 0.5f + Mathf.Sign(p.z) * outer * (OuterBase + OuterSpan * (1f - t));
-            return new Vector2(p.y / 4f, v);
+            return new Vector2(Mathf.Min(p.y, 3.152f) / 4f, v);
         }
 
         static readonly Dictionary<(EntityId meshId, int subMesh, Vector4 r0, Vector4 r1, Vector4 r2, float halfWidth, float noseKey), Mesh>

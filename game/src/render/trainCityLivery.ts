@@ -67,8 +67,10 @@ function projectBody(mesh: THREE.Mesh, inverse: THREE.Matrix4, halfWidth: number
     if (heights[i] >= 3.149) hasRoofCrown = true
   }
 
-  // Separate flat roof-crown triangles (all 3 vertices at Z >= 3.149) from adjacent
-  // curved shoulder triangles so roof-wrap UVs never interpolate across shoulder quads
+  // Separate flat roof-crown triangles (all 3 vertices at Z >= 3.149) and roof-mounted
+  // equipment triangles rising above the crown (max Z > 3.152 on non-cab-front meshes,
+  // e.g. train-roof-ac-housing whose skirt is buried to Z = 3.13) from adjacent curved
+  // shoulder triangles so roof-wrap UVs never interpolate across shoulders or leak onto AC shells
   // (including single roof/mid modules with no cab noses).
   const roofVert = new Uint8Array(baseCount)
   let finalCount = baseCount
@@ -84,7 +86,9 @@ function projectBody(mesh: THREE.Mesh, inverse: THREE.Matrix4, halfWidth: number
       const a = idx ? idx.getX(t * 3) : t * 3
       const b = idx ? idx.getX(t * 3 + 1) : t * 3 + 1
       const c = idx ? idx.getX(t * 3 + 2) : t * 3 + 2
-      if (heights[a] >= 3.149 && heights[b] >= 3.149 && heights[c] >= 3.149) {
+      const isCrown = heights[a] >= 3.149 && heights[b] >= 3.149 && heights[c] >= 3.149
+      const aboveCrown = !isCabFront && (heights[a] > 3.152 || heights[b] > 3.152 || heights[c] > 3.152)
+      if (isCrown || aboveCrown) {
         isRoofTri[t] = 1
         usedByRoof[a] = usedByRoof[b] = usedByRoof[c] = 1
         anyRoofTri = true
@@ -152,7 +156,7 @@ function projectBody(mesh: THREE.Mesh, inverse: THREE.Matrix4, halfWidth: number
     const effHalf = halfWidth - 0.34 * sillT * sillT - 0.34 * roofT * roofT
     const outer = THREE.MathUtils.clamp((Math.abs(side) - effHalf + 0.14) / 0.04, 0, 1)
     const v = 0.5 + Math.sign(side) * outer * (OUTER_BASE + OUTER_SPAN * (1 - t))
-    uv.setXY(dst, height / 4, v)
+    uv.setXY(dst, Math.min(height, 3.152) / 4, v)
   }
   for (let i = 0; i < baseCount; i++) writeUv(i, i, roofVert[i] === 1)
   if (dupMap) for (const [src, dst] of dupMap) writeUv(dst, src, true)

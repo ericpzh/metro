@@ -473,3 +473,57 @@ test('standalone Type A roof modules (no cab noses) keep flat roof crown unpaint
   roof.geometry.dispose()
   trainBody.dispose()
 })
+
+test('Type A roof AC housing shells (skirt buried below Z=3.149) stay unpainted without gzA cab roof-wrap bleed', () => {
+  const root = new THREE.Group()
+  root.userData.ownedMats = []
+  const trainBody = new THREE.MeshStandardMaterial({ color: 0xf7f9fc })
+
+  // Mimic train-roof-ac-housing end cowl + side wall: bottom skirt buried at Z=3.13 (< 3.149),
+  // rising to Z=3.19/3.23/3.29/3.41 (where height/4 = 0.80..0.85 would otherwise hit gzA's dark roof wrap).
+  const geo = new THREE.BufferGeometry()
+  const verts = new Float32Array([
+    // End cowl hexagon at x=7.05: z_base=3.13, z_bevel_k0=3.19, z_bevel_t0=3.23
+    7.05, -0.88, 3.13, // 0
+    7.05, -0.88, 3.19, // 1
+    7.05, -0.68, 3.23, // 2
+    7.05,  0.68, 3.23, // 3
+    7.05,  0.88, 3.19, // 4
+    7.05,  0.88, 3.13, // 5
+    // Side wall quad at x=6.83..3.17, y=+0.98, z=3.13..3.29
+    6.83,  0.98, 3.13, // 6
+    3.17,  0.98, 3.13, // 7
+    3.17,  0.98, 3.29, // 8
+    6.83,  0.98, 3.29, // 9
+  ])
+  geo.setAttribute('position', new THREE.BufferAttribute(verts, 3))
+  geo.setIndex([
+    0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, // end cowl cap (touches z=3.13 and z=3.23)
+    6, 7, 8, 6, 8, 9,                   // vertical side wall (touches z=3.13 and z=3.29)
+  ])
+  const ac = new THREE.Mesh(geo, trainBody)
+  ac.name = 'train-roof-ac-housing'
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2, 3.0, 2.66), trainBody)
+  cab.name = 'cab-shell'
+  cab.position.set(11.80, 0, 1.82)
+  root.add(ac, cab)
+
+  const repaint = bindTrainCityPaint(root, 'A', { trainBody })
+  repaint('guangzhou', '#edcf3b')
+
+  const uv = ac.geometry.getAttribute('uv')
+  const map = ac.material.map
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i), v = uv.getY(i)
+    assert.ok(u > 0.99 && Math.abs(v - 0.5) < 1e-4, `AC vertex ${i} maps to unpainted body (${u.toFixed(4)}, ${v.toFixed(4)})`)
+    const px = Math.min(map.image.width - 1, Math.floor(u * map.image.width))
+    const py = Math.min(map.image.height - 1, Math.floor(v * map.image.height))
+    const off = (py * map.image.width + px) * 4
+    assert.deepEqual(Array.from(map.image.data.slice(off, off + 3)), [247, 246, 239], `AC vertex ${i} samples clean Guangzhou A body white`)
+  }
+
+  for (const m of root.userData.ownedMats) m.dispose()
+  ac.geometry.dispose()
+  cab.geometry.dispose()
+  trainBody.dispose()
+})
