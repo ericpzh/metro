@@ -76,8 +76,20 @@ async function camera(position, target, { size, frame = 'standard', fov = 48, ui
 async function still(name, frame = 'standard', compositeUi = false) {
   const [width, height] = widths[frame]
   const path = resolve(media, name + '.png')
+  if (compositeUi) {
+    // Wait for WebView2 CSS transitions/animations and layout to settle after UI toggles or resize.
+    await call('ui.eval', { code: `new Promise(done => {
+      const wait = () => {
+        const active = (document.getAnimations?.({ subtree: true }) ?? [])
+          .filter(a => a.playState === 'running');
+        if (!active.length) return requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => done(true), 250)));
+        setTimeout(wait, 60);
+      };
+      setTimeout(wait, 180);
+    })` })
+  }
   const image = await call('capture.still', {
-    path, width, height, compositeUi, ...(compositeUi ? { syncUi: true, rafs: 2 } : {}),
+    path, width, height, compositeUi, ...(compositeUi ? { syncUi: true, rafs: 4 } : {}),
   })
   if (image.bytes < 10000) throw new Error('Empty frame: ' + name)
   console.log('Captured ' + name)
