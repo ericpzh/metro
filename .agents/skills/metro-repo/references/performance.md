@@ -453,6 +453,32 @@ Across the 31 formation parts, animation-safe hidden-face culling (`cull_hidden_
 
 **Chinese cab refresh (staging, 2026-12-28).** After the cab-only Blender refresh and three-tier export, High A lead changed from 550,525 to 545,571 triangles and D lead from 423,706 to 418,904. Count indexed triangles by summing primitive index accessor counts divided by three in each staged High lead GLB. The earlier sweep below used the previous desks. Rebaseline the driver views and protect the UV faces on `metro-cab-instruments` before retuning.
 
+**High car export preset (2026-12-28, staged).** Run `npm ci --prefix tools/unity-assets` and `npm run blender:trains:export -- --cars --tiers high --jobs 5`, then `node tools/blender-trains/check-walkthrough.mjs`. Compare `tiers.high.highPreset.originalTriangles` and `originalBytes` against `tiers.high.triangles` and `bytes` in the staging manifest. Each stock below includes one lead, one middle and one trail. Totals exclude separate roof, gangway and accessory modules.
+
+| Stock | Lossless triangles | High triangles | Reduction | Worst changed pixels |
+| --- | ---: | ---: | ---: | ---: |
+| A | 1,572,949 | 1,018,465 | 35.25% | 0.96567% |
+| B | 1,373,371 | 878,799 | 36.01% | 0.89083% |
+| C | 1,333,145 | 849,895 | 36.25% | 0.85575% |
+| D | 1,276,104 | 736,750 | 42.27% | 0.98534% |
+| L | 1,143,488 | 727,042 | 36.42% | 0.72430% |
+| Total | 6,699,057 | 4,210,951 | 37.14% | 0.98534% |
+
+All 15 qualified at scale 1 with meshoptimizer 1.1.1, base tolerances 1.92 mm for A/B/C/L and 3.45 mm for D. The [camera check](../../metro-blender-trains/SKILL.md#high-car-triangle-budget) covered 255 views. D middle bogie was worst. All ten desk close-ups recorded zero threshold crossings. Staged High GLBs fell from 194,448,640 to 142,665,176 bytes (26.63%). All validated with zero errors and warnings. The walkthrough checked 232 animated leaves per tier. No runtime FPS measurement or promotion was performed.
+
+**Revised cab geometry study (04756c4a, preview only).** The 1% preset on staged High produced the following results. The limit applies to the worst sampled camera using the pixel tests below. Cab cars have 18 views including a desk close-up. The middle car has 15. Instruments and micro-controls are excluded from simplification.
+
+| Body | High | Trial | Worst changed pixels | Camera |
+| --- | ---: | ---: | ---: | --- |
+| D lead | 418,904 | 262,076 | 0.84825% | underside |
+| D middle | 421,635 | 209,347 | 0.98534% | bogie |
+| D trail | 435,565 | 265,327 | 0.81887% | underside |
+| A lead | 545,571 | 359,747 | 0.55792% | open sidewall |
+
+For Type D, meshoptimizer 1.1.1 uses a 3.45 mm base tolerance with the component weights in the local study. Both driver and desk views measured zero threshold crossings on both ends. Bidirectional sampled P99 was 4.0 mm across each D module, with a peak of 8.91 mm on middle-car bogie hardware. Packed D GLBs total 25,564,868 bytes versus 36,267,108. No runtime timings were measured.
+
+For local reproduction use the gitignored directory `.preview/perf/train-cab-sweep/`. Run its `final.mjs` with Node, then `distance.py` with Python and the earlier libigl environment. From repo root run Blender 5.3 headless with `-P .preview/perf/train-cab-sweep/final.py -- d` and repeat for `m`, `t`, `a`. From the study directory run `python pack.py`, `node walk.mjs` and `python report.py`. All 20 packed variants passed glTF validation, walkthrough checks and indexed corner byte comparisons against their unpacked trials.
+
 **Experimental High lead cars, separate from staging.** The local
 `.preview/perf/train-sweep/index.html` compares five settings per stock.
 Run `node .preview/perf/train-sweep/final.mjs` on the packed High exports,

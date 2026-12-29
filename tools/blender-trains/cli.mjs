@@ -14,7 +14,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, relative, resolve } from 'node:path';
 import {
@@ -200,6 +200,36 @@ async function validateGlb(glbPath, uri) {
   };
 }
 
+async function applyHighPreset(part, info) {
+  const { simplifyHigh } = await import('./high.mjs');
+  const source = readFileSync(info.glb);
+  const candidate = info.glb + '.' + process.pid + '.tmp';
+  try {
+    for (const scale of [1, .8, .6]) {
+      const result = await simplifyHigh(source, part.stock, scale);
+      const changed = [...new Set(Object.keys(result.parts).map(n => n.split('.')[0]))];
+      if (!changed.length) break;
+      writeFileSync(candidate, result.bytes);
+      const check = await runBlenderPythonAsync(join(PY_DIR, 'high_check.py'), [
+        info.glb, candidate, part.kind, part.stock, part.lamp || 'none', changed.join('|'),
+      ]);
+      if (check.triangles !== result.after) throw Error(part.slug + ': incorrect High triangle count');
+      const worst = Math.max(...Object.values(check.views));
+      console.error('  ' + part.slug + ' High scale=' + scale + ' worst=' + worst.toFixed(4) + '%');
+      if (!(worst <= 1)) continue;
+      renameSync(candidate, info.glb);
+      info.triangles = result.after;
+      info.bytes = result.bytes.length;
+      info.highPreset = { targetPercent: 1, originalTriangles: result.before, originalBytes: source.length,
+        scale, views: check.views };
+      return;
+    }
+    console.warn(part.slug + ': keeping lossless High, no reduction qualified');
+  } finally {
+    rmSync(candidate, { force: true });
+  }
+}
+
 async function main() {
   const [cmd = 'status', ...rest] = process.argv.slice(2);
   const { pos, flags } = parseFlags(rest);
@@ -278,6 +308,9 @@ async function main() {
         if (flags['render-width']) pyArgs.push('--render-width', flags['render-width']);
         if (flags['render-height']) pyArgs.push('--render-height', flags['render-height']);
         const res = await runBlenderPythonAsync(join(PY_DIR, 'export_part.py'), pyArgs);
+        if (res.tiers.high && ['cab', 'mid'].includes(part.kind) && !flags['lossless-high']) {
+          await applyHighPreset(part, res.tiers.high);
+        }
 
         const validation = {};
         for (const [tier, info] of Object.entries(res.tiers)) {
