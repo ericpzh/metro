@@ -272,29 +272,40 @@ namespace Metro.App {
             if (sinks.Count == 0) return;
             bool explodedOnly = StationExplodedView.IsStandaloneActive;
             var simulation = Simulation;
-            double simTime = simulation?.SimTimeSeconds ?? 0;
-            // The scheduler's fractional tick is a **presentation** input only: the
-            // clock, service counts and train dispatch stay on whole ticks. A sink that
-            // drives a family samples its last two tick frames at this fraction, so a
-            // 1 Hz simulation renders as continuous motion instead of one-second steps
-            // (RCA 14 §5.1).
-            double fraction = simulation?.PresentationFraction ?? 0;
-            if (double.IsNaN(fraction) || double.IsInfinity(fraction)) fraction = 0;
-            var clock = new StationFrameClock(
-                simulation?.SimulationTick ?? 0,
-                simulation?.PresentationEpoch ?? 0,
-                simTime,
-                simTime - (1 - fraction) * StationSimConstants.SimSecondsPerTick,
-                fraction,
-                simulation?.Playing ?? false);
-            for (int i = 0; i < sinks.Count; i++) {
-                var sink = sinks[i];
-                if (explodedOnly && !(sink is IStationActiveDuringExplodedView)) continue;
-                try {
-                    sink.Tick(Document, Index, clock);
-                } catch (Exception error) {
-                    Debug.LogException(error);
+            var simHost = simulation as StationSimulationHost;
+            StationPublishedSimFrame previousPresentation = null;
+            StationFrameClock clock;
+            if (simHost != null) {
+                previousPresentation = simHost.BeginPresentationFrame(out clock);
+            } else {
+                double simTime = simulation?.SimTimeSeconds ?? 0;
+                // The scheduler's fractional tick is a **presentation** input only: the
+                // clock, service counts and train dispatch stay on whole ticks. A sink that
+                // drives a family samples its last two tick frames at this fraction, so a
+                // 1 Hz simulation renders as continuous motion instead of one-second steps
+                // (RCA 14 §5.1).
+                double fraction = simulation?.PresentationFraction ?? 0;
+                if (double.IsNaN(fraction) || double.IsInfinity(fraction)) fraction = 0;
+                clock = new StationFrameClock(
+                    simulation?.SimulationTick ?? 0,
+                    simulation?.PresentationEpoch ?? 0,
+                    simTime,
+                    simTime - (1 - fraction) * StationSimConstants.SimSecondsPerTick,
+                    fraction,
+                    simulation?.Playing ?? false);
+            }
+            try {
+                for (int i = 0; i < sinks.Count; i++) {
+                    var sink = sinks[i];
+                    if (explodedOnly && !(sink is IStationActiveDuringExplodedView)) continue;
+                    try {
+                        sink.Tick(Document, Index, clock);
+                    } catch (Exception error) {
+                        Debug.LogException(error);
+                    }
                 }
+            } finally {
+                simHost?.EndPresentationFrame(previousPresentation);
             }
         }
 

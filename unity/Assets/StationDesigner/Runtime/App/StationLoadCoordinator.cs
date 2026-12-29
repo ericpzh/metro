@@ -1120,8 +1120,9 @@ namespace Metro.App {
         long lastPublishedStatsSessionRevision = long.MinValue;
         StationPublishedStatistics lastPublishedStats;
         double pendingDeltaSeconds;
-        double subTickElapsedSeconds;
+        double subTickProgress;
         long lastSubTickSeen = long.MinValue;
+        StationPublishedSimFrame presentationFrame;
         volatile bool stagingHold;
         volatile bool workerStop;
         System.Threading.Thread workerThread;
@@ -1147,6 +1148,69 @@ namespace Metro.App {
                     return PublishFrameLocked();
                 }
             }
+        }
+
+        /// <summary>
+        /// The <see cref="StationPublishedSimFrame"/> latched for the active main-thread
+        /// presentation pass, or <see cref="PublishedFrame"/> when read outside one.
+        /// Frame sinks read this property so every sink observes the exact tick that
+        /// <see cref="StationFrameClock.Fraction"/> was computed against, even if the
+        /// background simulation worker publishes a newer tick mid-frame.
+        /// </summary>
+        public StationPublishedSimFrame PresentationFrame => presentationFrame ?? PublishedFrame;
+
+        /// <summary>
+        /// The <see cref="StationPublishedSimFrame"/> most recently presented to frame sinks
+        /// on the main thread (null before the first presentation pass or after release).
+        /// </summary>
+        public StationPublishedSimFrame LastPresentedFrame { get; private set; }
+
+        /// <summary>
+        /// Snapshot one coherent <see cref="StationPublishedSimFrame"/> and its matching
+        /// <see cref="StationFrameClock"/> for one main-thread presentation pass. Pair with
+        /// <see cref="EndPresentationFrame"/> in a <c>finally</c> block.
+        /// </summary>
+        public StationPublishedSimFrame BeginPresentationFrame(out StationFrameClock clock) {
+            var previous = presentationFrame;
+            var frame = PublishedFrame;
+            presentationFrame = frame;
+            LastPresentedFrame = frame;
+            double fraction;
+            if (frame == null) {
+                fraction = session?.PresentationFraction ?? 0;
+            } else if (!IsWorkerActive) {
+                fraction = session?.PresentationFraction ?? frame.PresentationFraction;
+            } else if (!frame.Playing) {
+                fraction = frame.PresentationFraction;
+            } else if (frame.Tick != lastSubTickSeen) {
+                // Worker published a new tick after Tick() ran: advance the sub-tick watermark
+                // now so this frame renders at the worker's remainder and the next frame
+                // advances smoothly without resetting a second time.
+                lastSubTickSeen = frame.Tick;
+                double rem = frame.PresentationFraction;
+                subTickProgress = double.IsNaN(rem) || double.IsInfinity(rem) ? 0 : (rem < 0 ? 0 : rem > 1 ? 1 : rem);
+                fraction = subTickProgress;
+            } else {
+                fraction = subTickProgress < 0 ? 0 : subTickProgress > 1 ? 1 : subTickProgress;
+            }
+            if (double.IsNaN(fraction) || double.IsInfinity(fraction)) fraction = 0;
+            double simTime = frame?.SimTimeSeconds ?? (session?.Clock?.SimTime ?? 0);
+            long tick = frame?.Tick ?? (session?.Tick ?? 0);
+            long epoch = frame?.Epoch ?? (session?.PresentationEpoch ?? 0);
+            bool playing = frame?.Playing ?? (session != null && session.Playing);
+            clock = new StationFrameClock(
+                tick,
+                epoch,
+                simTime,
+                simTime - (1.0 - fraction) * StationSimConstants.SimSecondsPerTick,
+                fraction,
+                playing);
+            return previous;
+        }
+
+        /// <summary>Restore the previous presentation-frame latch after a presentation pass.</summary>
+        public void EndPresentationFrame(StationPublishedSimFrame previous) {
+            presentationFrame = previous;
         }
 
         public T WithSessionLock<T>(Func<StationSimulationSession, T> reader, T fallback = default) {
@@ -1248,6 +1312,10 @@ namespace Metro.App {
                 lastPublishedStatsSession = null;
                 lastPublishedStatsSessionRevision = long.MinValue;
                 lastPublishedStats = null;
+                subTickProgress = 0;
+                lastSubTickSeen = long.MinValue;
+                presentationFrame = null;
+                LastPresentedFrame = null;
                 System.Threading.Volatile.Write(ref publishedFrame, null);
                 return null;
             }
@@ -1422,8 +1490,10 @@ namespace Metro.App {
                 pendingDocument = null;
                 pendingIsEdit = false;
                 generation++;
-                subTickElapsedSeconds = 0;
+                subTickProgress = 0;
                 lastSubTickSeen = long.MinValue;
+                presentationFrame = null;
+                LastPresentedFrame = null;
                 PublishFrameLocked();
                 stagingHold = false;
                 EnsureWorkerStarted();
@@ -1463,9 +1533,10 @@ namespace Metro.App {
                 if (current == null || !current.Playing) return;
                 if (current.Tick != lastSubTickSeen) {
                     lastSubTickSeen = current.Tick;
-                    subTickElapsedSeconds = 0;
+                    double rem = current.PresentationFraction;
+                    subTickProgress = double.IsNaN(rem) || double.IsInfinity(rem) ? 0 : (rem < 0 ? 0 : rem > 1 ? 1 : rem);
                 } else {
-                    subTickElapsedSeconds += realSeconds;
+                    subTickProgress += realSeconds * Math.Max(1, current.Speed);
                 }
                 lock (pendingLock) {
                     pendingDeltaSeconds = Math.Min(1.0, pendingDeltaSeconds + realSeconds);
@@ -1507,6 +1578,10 @@ namespace Metro.App {
                 lastPublishedStatsSession = null;
                 lastPublishedStatsSessionRevision = long.MinValue;
                 lastPublishedStats = null;
+                subTickProgress = 0;
+                lastSubTickSeen = long.MinValue;
+                presentationFrame = null;
+                LastPresentedFrame = null;
                 System.Threading.Volatile.Write(ref publishedFrame, null);
             }
             PassengerPoseFeeds.Clear();
@@ -1518,13 +1593,12 @@ namespace Metro.App {
         public long SimulationTick => PublishedFrame?.Tick ?? (session?.Tick ?? 0);
         public double PresentationFraction {
             get {
-                var frame = PublishedFrame;
+                var frame = PresentationFrame;
                 if (frame == null) return session?.PresentationFraction ?? 0;
                 if (!IsWorkerActive) return session?.PresentationFraction ?? frame.PresentationFraction;
                 if (!frame.Playing) return frame.PresentationFraction;
                 if (frame.Tick != lastSubTickSeen) return 0;
-                double frac = subTickElapsedSeconds * Math.Max(1, frame.Speed);
-                return frac < 0 ? 0 : frac > 1 ? 1 : frac;
+                return subTickProgress < 0 ? 0 : subTickProgress > 1 ? 1 : subTickProgress;
             }
         }
         public long PresentationEpoch => PublishedFrame?.Epoch ?? (session?.PresentationEpoch ?? 0);
@@ -1541,7 +1615,8 @@ namespace Metro.App {
                     try {
                         session.SeekToDate((int)payload["year"], (int)payload["month"], (int)payload["day"]);
                         lock (pendingLock) { pendingDeltaSeconds = 0; }
-                        subTickElapsedSeconds = 0;
+                        subTickProgress = 0;
+                        lastSubTickSeen = session.Tick;
                         PublishFrameLocked();
                         return true;
                     } catch (Exception) {
@@ -1560,9 +1635,10 @@ namespace Metro.App {
                     rejectCode = string.IsNullOrEmpty(reason) ? "rejected" : reason;
                     return false;
                 }
-                if (kind == SimCommandKind.Seek || kind == SimCommandKind.Restart || !playing) {
+                if (kind == SimCommandKind.Seek || kind == SimCommandKind.Restart || !session.Playing) {
                     lock (pendingLock) { pendingDeltaSeconds = 0; }
-                    subTickElapsedSeconds = 0;
+                    subTickProgress = 0;
+                    lastSubTickSeen = session.Tick;
                 }
                 PublishFrameLocked();
                 if (session.Playing) {

@@ -392,23 +392,32 @@ namespace Metro.App {
             if (builder == null || host == null) return;
             var sim = host.Simulation;
             var simHost = sim as StationSimulationHost;
+            if (simHost != null) {
+                var prev = simHost.BeginPresentationFrame(out var clock);
+                try {
+                    builder.TickPublishedPoses(simHost.PresentationFrame, clock, forceSnap);
+                } finally {
+                    simHost.EndPresentationFrame(prev);
+                }
+                return;
+            }
             double simTime = sim?.SimTimeSeconds ?? 0.0;
             double fraction = sim?.PresentationFraction ?? 0.0;
             if (double.IsNaN(fraction) || double.IsInfinity(fraction)) fraction = 0.0;
-            var clock = new StationFrameClock(
+            var fallbackClock = new StationFrameClock(
                 sim?.SimulationTick ?? 0,
                 sim?.PresentationEpoch ?? 0,
                 simTime,
                 simTime - (1.0 - fraction) * StationSimConstants.SimSecondsPerTick,
                 fraction,
                 sim?.Playing ?? false);
-            builder.TickPublishedPoses(simHost?.PublishedFrame, clock, forceSnap);
+            builder.TickPublishedPoses(null, fallbackClock, forceSnap);
         }
 
         public void Tick(StationDocument document, StationIndex index, StationFrameClock clock) {
             if (!IsReady || builder == null) return;
             var simHost = host?.Simulation as StationSimulationHost;
-            builder.TickPublishedPoses(simHost?.PublishedFrame, clock, forceSnap: false);
+            builder.TickPublishedPoses(simHost?.PresentationFrame, clock, forceSnap: false);
         }
 
         void Update() {

@@ -363,7 +363,17 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
 - **Lock-free state publish, TV repaint budget & Unity audio:**
   `StationSimulationHost` snapshots immutable crowd counters and
   `StationPublishedStatistics` into `StationPublishedSimFrame` so 10 Hz
-  `PublishStateNow()` stays lock-free on the main thread, streaming crowd state
+  `PublishStateNow()` stays lock-free on the main thread, while
+  `StationGameHost.TickFrameSinks()` (and `StationExplodedView.TickCurrentSimulation`)
+  latches one coherent snapshot per rendered frame via
+  `BeginPresentationFrame` / `EndPresentationFrame` (exposing `PresentationFrame`
+  to `TrainConsistFrameSink`, `ModuleMotionFrameSink`, `SessionPassengerFeed`,
+  and `StationExplodedView`, plus `LastPresentedFrame`, with sim-seconds
+  `subTickProgress` seeded from `frame.PresentationFraction` and preserved across
+  `sim.speed` changes) so mid-frame background worker ticks cannot cause torn
+  `Tick`/`Fraction` reads or forward-then-back train teleports
+  (`TrainConsistViewTests.PresentationFrameLatchPreventsMidFrameWorkerTickFromTeleportingApproachingTrain`,
+  `TrainApproachPlayTests`); streaming crowd state
   (`StationCrowdStateContributor.BuildJson`) and camera poses
   (`FastCameraPosePublished`) without intermediate `JObject` trees and caching
   raw JSON for `crowd`, `statistics`, `displays`, `render`, `psd`, `exit`,

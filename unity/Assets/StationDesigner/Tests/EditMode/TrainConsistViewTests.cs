@@ -1314,6 +1314,93 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(20.0, simBerth.DepartRun, 1e-3, "sim departRun uses back (-x) connected run for dirSign < 0");
         }
 
+        /// <summary>
+        /// Regression guard for the background-worker torn-read bug where a train approaching
+        /// a platform could teleport forward ~1 tick and then snap backward on the next frame
+        /// if the simulation worker published tick k+1 mid-frame while frame sinks were running.
+        /// Latching <see cref="StationSimulationHost.BeginPresentationFrame"/> must keep
+        /// <see cref="StationSimulationHost.PresentationFrame"/> pinned to <see cref="StationFrameClock.Tick"/>
+        /// for the whole presentation pass so the train's approach offset stays monotonic.
+        /// </summary>
+        [Test]
+        public void PresentationFrameLatchPreventsMidFrameWorkerTickFromTeleportingApproachingTrain() {
+            var simHost = new StationSimulationHost();
+            try {
+                simHost.StageInstall(zooDocument, zooRead.Index);
+                simHost.CommitInstall();
+                Assert.IsTrue(simHost.ApplySimCommand("sim.play", new JObject { ["playing"] = true }, out var playErr), playErr);
+
+                // Advance deterministically until a Zoo consist is mid-approach.
+                string approachId = null;
+                for (int step = 0; step < 30; step++) {
+                    simHost.AdvanceOffline(1.0);
+                    var trains = simHost.PublishedFrame?.Motion.Trains;
+                    if (trains == null) continue;
+                    for (int i = 0; i < trains.Length; i++) {
+                        if (trains[i].Phase == TrainPhase.Approach && trains[i].PhaseSeconds >= 2.0 && trains[i].PhaseSeconds <= 6.0) {
+                            approachId = trains[i].Id;
+                            break;
+                        }
+                    }
+                    if (approachId != null) break;
+                }
+                Assert.IsNotNull(approachId, "expected a Zoo train mid-approach");
+                var consist = Consist(approachId);
+
+                // Prime history with the current tick (k) at alpha = 1.
+                var prev0 = simHost.BeginPresentationFrame(out var clock0);
+                try {
+                    zooRenderer.Apply(simHost.PresentationFrame.Motion, 1f, resetHistory: true);
+                } finally {
+                    simHost.EndPresentationFrame(prev0);
+                }
+                float offsetAtK = consist.OffsetMetres;
+                long tickK = clock0.Tick;
+
+                // Simulate a render frame near the end of tick k: BeginPresentationFrame latches
+                // tick k, then BEFORE TrainConsistFrameSink runs, the worker publishes tick k+1.
+                var prev1 = simHost.BeginPresentationFrame(out var clock1);
+                try {
+                    Assert.AreEqual(tickK, clock1.Tick);
+                    // Worker publishes tick k+1 mid-frame.
+                    Assert.AreEqual(1, simHost.AdvanceOffline(1.0));
+                    Assert.AreEqual(tickK + 1, simHost.PublishedFrame.Tick, "PublishedFrame advanced mid-frame");
+                    Assert.AreEqual(tickK, simHost.PresentationFrame.Tick,
+                        "PresentationFrame must stay latched to clock1.Tick for the whole presentation pass");
+                    zooRenderer.Apply(simHost.PresentationFrame.Motion, 0.95f, resetHistory: false);
+                } finally {
+                    simHost.EndPresentationFrame(prev1);
+                }
+                float offsetLateK = consist.OffsetMetres;
+                Assert.AreEqual(offsetAtK, offsetLateK, 1e-4f,
+                    "latched tick k must not jump forward into tick k+1 mid-frame");
+
+                // Next render frame latches tick k+1 at alpha = 0 -> 0.5 -> 1.0 and must move
+                // monotonically toward the berth (offset approaching 0 from the approach side).
+                var prev2 = simHost.BeginPresentationFrame(out var clock2);
+                try {
+                    Assert.AreEqual(tickK + 1, clock2.Tick);
+                    Assert.AreEqual(tickK + 1, simHost.PresentationFrame.Tick);
+                    zooRenderer.Apply(simHost.PresentationFrame.Motion, 0f, resetHistory: false);
+                    float offsetStartK1 = consist.OffsetMetres;
+                    Assert.AreEqual(offsetAtK, offsetStartK1, 1e-4f,
+                        "tick k+1 at alpha=0 starts cleanly at tick k's endpoint (no backward snap)");
+                    zooRenderer.Apply(simHost.PresentationFrame.Motion, 0.5f, resetHistory: false);
+                    float offsetMidK1 = consist.OffsetMetres;
+                    zooRenderer.Apply(simHost.PresentationFrame.Motion, 1f, resetHistory: false);
+                    float offsetEndK1 = consist.OffsetMetres;
+                    Assert.Less(Mathf.Abs(offsetMidK1), Mathf.Abs(offsetStartK1),
+                        "mid-tick interpolation moves closer to the berth");
+                    Assert.Less(Mathf.Abs(offsetEndK1), Mathf.Abs(offsetMidK1),
+                        "end-of-tick interpolation continues monotonically toward the berth");
+                } finally {
+                    simHost.EndPresentationFrame(prev2);
+                }
+            } finally {
+                simHost.Release();
+            }
+        }
+
         static string Describe(List<TrainDoorEvent> events) {
             var builder = new System.Text.StringBuilder();
             for (int i = 0; i < events.Count; i++) {

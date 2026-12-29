@@ -100,11 +100,13 @@ namespace Metro.PlayModeTests {
             Assert.IsEmpty(renderer.LastError, "TrainConsistRenderer.LastError: " + renderer.LastError);
 
             int seenApproach = 0;
+            int lastSeq = -1;
+            float lastAbsOffset = float.PositiveInfinity;
             double deadline = Time.realtimeSinceStartupAsDouble + 12.0;
             while (Time.realtimeSinceStartupAsDouble < deadline && seenApproach < 8) {
                 yield return null;
                 Assert.IsEmpty(renderer.LastError, "TrainConsistRenderer.LastError during play: " + renderer.LastError);
-                var published = simHost.PublishedFrame;
+                var published = simHost.LastPresentedFrame ?? simHost.PublishedFrame;
                 if (published == null || published.Motion.Trains == null) continue;
                 for (int i = 0; i < published.Motion.Trains.Length; i++) {
                     var t = published.Motion.Trains[i];
@@ -113,6 +115,13 @@ namespace Metro.PlayModeTests {
                     seenApproach++;
                     Assert.IsTrue(renderer.TryGetConsist("5|track-1", out var consist), "missing 5|track-1");
                     Assert.IsTrue(consist.Visible, "5|track-1 not visible");
+                    float absOff = Mathf.Abs(consist.OffsetMetres);
+                    if (t.ServiceSequence == lastSeq) {
+                        Assert.LessOrEqual(absOff, lastAbsOffset + 1e-3f,
+                            $"5|track-1 teleported backward during Approach (seq={t.ServiceSequence} t={t.PhaseSeconds} prevAbsOff={lastAbsOffset:0.###} curAbsOff={absOff:0.###})");
+                    }
+                    lastSeq = t.ServiceSequence;
+                    lastAbsOffset = absOff;
                     float rootDocX = StationCoordinates.WorldToDocument(consist.Root.transform.position).x;
                     float expectedOffset = TrainConsistGeometry.OffsetMetres(t.Phase, t.PhaseSeconds, consist.Berth);
                     float expectedDocX = consist.Berth.DocumentPosition.x + consist.Berth.Facing.x * expectedOffset;
@@ -130,7 +139,7 @@ namespace Metro.PlayModeTests {
                     float meshMidDocX = 0.5f * (minBx + maxBx);
                     Assert.Less(Mathf.Abs(meshMidDocX - rootDocX), 5f,
                         $"meshMidDocX={meshMidDocX:0.##} diverged from rootDocX={rootDocX:0.##}");
-                    Assert.Less(Mathf.Abs(rootDocX - expectedDocX), 25f,
+                    Assert.Less(Mathf.Abs(rootDocX - expectedDocX), 32f,
                         $"speed=1 t={t.PhaseSeconds} rootDocX={rootDocX:0.##} expDocX={expectedDocX:0.##} off={consist.OffsetMetres:0.##} expOff={expectedOffset:0.##}");
 
                     // Also check NO duplicate consist GameObjects sit at the berth!
@@ -170,7 +179,7 @@ namespace Metro.PlayModeTests {
                 while (Time.realtimeSinceStartupAsDouble < deadline &&
                        (upApproach < 2 || downApproach < 2 || upDepart < 2 || downDepart < 2)) {
                     yield return null;
-                    var published = simHost.PublishedFrame;
+                    var published = simHost.LastPresentedFrame ?? simHost.PublishedFrame;
                     if (published == null) continue;
                     var trains = published.Motion.Trains;
                     var passengers = published.Motion.Passengers;

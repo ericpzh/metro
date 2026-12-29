@@ -2803,7 +2803,7 @@ namespace Metro.App.Views {
                 var host = StationGameHost.ResolveActive();
                 if (host == null) return;
                 var simHost = host.Simulation as StationSimulationHost;
-                var published = simHost?.PublishedFrame;
+                var published = simHost?.PresentationFrame;
                 if (published == null) return;
                 var live = simHost.Session;
                 int viewsGen = renderer.ViewsGeneration;

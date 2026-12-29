@@ -57,7 +57,7 @@ namespace Metro.App.Views {
             if (poses == null) return false;
             StationPassengerFrame[] frames;
             if (simHost != null) {
-                var published = simHost.PublishedFrame;
+                var published = simHost.PresentationFrame;
                 if (published == null) return false;
                 frames = published.Motion.Passengers;
             } else {

@@ -1327,7 +1327,7 @@ namespace Metro.App {
                 document = stationDocument;
 
                 var simHost = host.Simulation as StationSimulationHost;
-                var published = simHost?.PublishedFrame;
+                var published = simHost?.PresentationFrame;
                 if (published == null) return;
                 var live = simHost.Session;
                 // A new session (station switch) or an invalidated history (seek,
