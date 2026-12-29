@@ -1,4 +1,4 @@
-"""Upgrade Blender 5.3 train .blend models to match real metro & Class 700/0 reference quality:
+"""Upgrade Blender 5.3 train .blend models to match real metro & Chinese cab references:
   1. Non-flat deeply recessed driver crew doors (real cut opening in cab-shell & lining,
      stepped rounded pocket, recessed drop-window, recessed aft grab-handle cavity,
      recessed latch cup, and twin recessed under-door boarding stirrup steps).
@@ -8,13 +8,7 @@
      meeting-edge rubber nosing, interior finger-pull pocket, grooved double kick-plate,
      service lock plate, exterior top rain-gutter drip rails, grooved threshold sills, and
      interior door-post brushed-metal grab handles — while cleaning up orphaned sub-meshes).
-  3. High-detail Class 700/0-inspired wrap-around driver cab interior (sculpted horseshoe
-     console desk, dark anti-glare brow, six angled instrument pods with packed high-res
-     procedural MFD display atlas, analog air-brake gauge, red mushroom emergency stop
-     with yellow safety collar, master power/brake controller, illuminated pushbuttons &
-     rotary switches in DetailHighOnly, treadplate footwell + deadman pedals, contoured
-     bolstered driver seat with armrests, green recessed grab handle, yellow HV placard,
-     blue crew rail, and louvered HVAC vents).
+  3. Chinese metro driving desks, instruments, service cabinet and driver seat.
 
 Idempotent: safe to re-run on already upgraded .blend files.
 """
@@ -48,7 +42,7 @@ from common import (
 
 
 # ---------------------------------------------------------------------------
-# Procedural Packed Cockpit Textures (zero external dependencies)
+# Passenger screen fallback drawing
 # ---------------------------------------------------------------------------
 
 def _new_canvas(w, h, rgba=(0.04, 0.08, 0.14, 1.0)):
@@ -60,15 +54,6 @@ def _new_canvas(w, h, rgba=(0.04, 0.08, 0.14, 1.0)):
         buf[i + 2] = b
         buf[i + 3] = a
     return buf
-
-
-def _set_px(buf, w, h, x, y, rgba):
-    if 0 <= x < w and 0 <= y < h:
-        idx = (y * w + x) * 4
-        buf[idx] = rgba[0]
-        buf[idx + 1] = rgba[1]
-        buf[idx + 2] = rgba[2]
-        buf[idx + 3] = rgba[3]
 
 
 def _fill_rect(buf, w, h, x0, y0, x1, y1, rgba):
@@ -85,56 +70,6 @@ def _fill_rect(buf, w, h, x0, y0, x1, y1, rgba):
             buf[idx + 1] = g
             buf[idx + 2] = b
             buf[idx + 3] = a
-
-
-def _stroke_rect(buf, w, h, x0, y0, x1, y1, rgba, t=2):
-    _fill_rect(buf, w, h, x0, y0, x1, y0 + t, rgba)
-    _fill_rect(buf, w, h, x0, y1 - t, x1, y1, rgba)
-    _fill_rect(buf, w, h, x0, y0, x0 + t, y1, rgba)
-    _fill_rect(buf, w, h, x1 - t, y0, x1, y1, rgba)
-
-
-def _draw_line(buf, w, h, x0, y0, x1, y1, rgba, thickness=2):
-    dx = x1 - x0
-    dy = y1 - y0
-    steps = max(1, int(max(abs(dx), abs(dy)) * 1.5))
-    r = max(0, thickness // 2)
-    for i in range(steps + 1):
-        t = i / steps
-        cx = int(round(x0 + dx * t))
-        cy = int(round(y0 + dy * t))
-        for oy in range(-r, r + 1):
-            for ox in range(-r, r + 1):
-                _set_px(buf, w, h, cx + ox, cy + oy, rgba)
-
-
-def _draw_circle(buf, w, h, cx, cy, rad, rgba, fill=True, thickness=2):
-    r_out = rad + thickness * 0.5
-    r_in = max(0.0, rad - thickness * 0.5)
-    for y in range(max(0, int(cy - r_out - 1)), min(h, int(cy + r_out + 2))):
-        dy = y - cy
-        for x in range(max(0, int(cx - r_out - 1)), min(w, int(cx + r_out + 2))):
-            dx = x - cx
-            d = math.hypot(dx, dy)
-            if fill:
-                if d <= rad:
-                    _set_px(buf, w, h, x, y, rgba)
-            else:
-                if r_in <= d <= r_out:
-                    _set_px(buf, w, h, x, y, rgba)
-
-
-def _draw_arc(buf, w, h, cx, cy, rad, a0_deg, a1_deg, rgba, thickness=4):
-    steps = max(32, int(abs(a1_deg - a0_deg) * 1.5))
-    r_half = max(1, thickness // 2)
-    for i in range(steps + 1):
-        ang = math.radians(a0_deg + (a1_deg - a0_deg) * (i / steps))
-        px = int(round(cx + math.cos(ang) * rad))
-        py = int(round(cy + math.sin(ang) * rad))
-        for oy in range(-r_half, r_half + 1):
-            for ox in range(-r_half, r_half + 1):
-                if ox * ox + oy * oy <= r_half * r_half + 1:
-                    _set_px(buf, w, h, px + ox, py + oy, rgba)
 
 
 def _lettering(pixels, w, h, labels, scale=1, font=0):
@@ -164,234 +99,6 @@ def _create_packed_image(name, w, h, pixels):
     img.update()
     img.pack()
     return img
-
-
-def build_cockpit_textures():
-    """Synthesize and pack crisp Class 700/0-inspired MFD atlas, air-brake gauge, HV placard, and checklist."""
-    # 1. MFD 4-Screen Atlas (1024 x 384, UV.x in [0..0.25], [0.25..0.5], [0.5..0.75], [0.75..1.0])
-    W, H = 1024, 384
-    bg = (0.025, 0.055, 0.11, 1.0)
-    hdr = (0.06, 0.16, 0.30, 1.0)
-    panel = (0.04, 0.095, 0.18, 1.0)
-    cyan = (0.18, 0.78, 0.96, 1.0)
-    blue = (0.12, 0.45, 0.85, 1.0)
-    green = (0.15, 0.82, 0.42, 1.0)
-    amber = (0.95, 0.72, 0.10, 1.0)
-    red = (0.92, 0.20, 0.18, 1.0)
-    white = (0.92, 0.95, 0.99, 1.0)
-    dim = (0.18, 0.28, 0.42, 1.0)
-
-    buf = _new_canvas(W, H, bg)
-
-    # Panel dividers + common headers & bottom F-key bars
-    for q in range(4):
-        qx = q * 256
-        _fill_rect(buf, W, H, qx + 6, H - 36, qx + 250, H - 8, hdr)
-        _stroke_rect(buf, W, H, qx + 4, 6, qx + 252, H - 6, dim, 2)
-        # Softkey legend cells at bottom (y in [12..38])
-        for k in range(6):
-            kx = qx + 10 + k * 39
-            _fill_rect(buf, W, H, kx, 12, kx + 34, 34, (0.08, 0.15, 0.25, 1.0))
-            _stroke_rect(buf, W, H, kx, 12, kx + 34, 34, blue, 1)
-            _fill_rect(buf, W, H, kx + 7, 21, kx + 27, 25, cyan)
-        # Header title bar graphics
-        _fill_rect(buf, W, H, qx + 14, H - 25, qx + 95, H - 17, white)
-        _fill_rect(buf, W, H, qx + 195, H - 25, qx + 240, H - 17, cyan)
-
-    # --- Quadrant 0: TCMS Train Consist Status ---
-    qx = 0
-    _fill_rect(buf, W, H, qx + 12, 222, qx + 244, 336, panel)
-    _stroke_rect(buf, W, H, qx + 12, 222, qx + 244, 336, blue, 2)
-    # 6-car train consist diagram
-    for c in range(6):
-        cx0 = qx + 20 + c * 36
-        _fill_rect(buf, W, H, cx0, 268, cx0 + 31, 304, (0.09, 0.24, 0.44, 1.0))
-        _stroke_rect(buf, W, H, cx0, 268, cx0 + 31, 304, cyan, 2)
-        # Windows
-        for wi in range(3):
-            _fill_rect(buf, W, H, cx0 + 4 + wi * 8, 286, cx0 + 10 + wi * 8, 297, white)
-        # Green door closed status dots
-        _fill_rect(buf, W, H, cx0 + 6, 256, cx0 + 14, 263, green)
-        _fill_rect(buf, W, H, cx0 + 18, 256, cx0 + 26, 263, green)
-    # System health telemetry rows below consist
-    for row in range(5):
-        ry = 196 - row * 28
-        _fill_rect(buf, W, H, qx + 16, ry, qx + 240, ry + 18, panel)
-        _fill_rect(buf, W, H, qx + 22, ry + 6, qx + 90, ry + 12, white)
-        bar_w = 55 + ((row * 29) % 75)
-        col = green if row < 3 else (cyan if row == 3 else amber)
-        _fill_rect(buf, W, H, qx + 110, ry + 5, qx + 110 + bar_w, ry + 13, col)
-
-    # --- Quadrant 1: Traction / Brake / HVAC Telemetry ---
-    qx = 256
-    _fill_rect(buf, W, H, qx + 14, 240, qx + 242, 334, panel)
-    for c in range(6):
-        bx = qx + 26 + c * 34
-        # Vertical power bar
-        bar_h = 34 + ((c * 19 + 25) % 48)
-        _fill_rect(buf, W, H, bx, 252, bx + 18, 322, (0.03, 0.07, 0.13, 1.0))
-        _fill_rect(buf, W, H, bx + 2, 254, bx + 16, 254 + bar_h, cyan if c % 2 == 0 else green)
-    # Diagnostic table
-    for r in range(6):
-        ry = 208 - r * 26
-        _fill_rect(buf, W, H, qx + 14, ry, qx + 122, ry + 18, panel)
-        _fill_rect(buf, W, H, qx + 130, ry, qx + 242, ry + 18, panel)
-        _fill_rect(buf, W, H, qx + 20, ry + 6, qx + 76, ry + 12, white)
-        _fill_rect(buf, W, H, qx + 86, ry + 6, qx + 114, ry + 12, green if r != 4 else amber)
-        _fill_rect(buf, W, H, qx + 136, ry + 6, qx + 196, ry + 12, white)
-        _fill_rect(buf, W, H, qx + 206, ry + 6, qx + 234, ry + 12, cyan)
-
-    # --- Quadrant 2: ETCS Speedometer Dial (Hero Center Screen!) ---
-    qx = 512
-    cx, cy = qx + 136, 200
-    # Target distance vertical bar on left
-    _fill_rect(buf, W, H, qx + 16, 68, qx + 36, 326, panel)
-    _stroke_rect(buf, W, H, qx + 16, 68, qx + 36, 326, dim, 2)
-    _fill_rect(buf, W, H, qx + 19, 72, qx + 33, 254, green)
-    # Speedometer dial background
-    _draw_circle(buf, W, H, cx, cy, 102, (0.03, 0.07, 0.14, 1.0), fill=True)
-    _draw_arc(buf, W, H, cx, cy, 92, -45, 225, dim, thickness=10)
-    # Active cyan speed arc & yellow ceiling arc
-    _draw_arc(buf, W, H, cx, cy, 92, 55, 225, cyan, thickness=9)
-    _draw_arc(buf, W, H, cx, cy, 92, 15, 55, amber, thickness=9)
-    _draw_arc(buf, W, H, cx, cy, 92, -45, 15, red, thickness=7)
-    # Radial tick marks around 270° sweep
-    for t in range(13):
-        ang = math.radians(225 - t * 22.5)
-        r0 = 74 if t % 2 == 0 else 80
-        r1 = 96
-        _draw_line(
-            buf, W, H,
-            cx + math.cos(ang) * r0, cy + math.sin(ang) * r0,
-            cx + math.cos(ang) * r1, cy + math.sin(ang) * r1,
-            white, 3 if t % 2 == 0 else 2,
-        )
-    # Needle follows the digital speed indication.
-    n_ang = math.radians(225 - 76*2.25)
-    _draw_line(buf, W, H, cx, cy, cx + math.cos(n_ang) * 76, cy + math.sin(n_ang) * 76, white, 4)
-    _draw_circle(buf, W, H, cx, cy, 18, (0.09, 0.18, 0.30, 1.0), fill=True)
-    _draw_circle(buf, W, H, cx, cy, 18, cyan, fill=False, thickness=2)
-    # Digital speed readout box at bottom of dial
-    _fill_rect(buf, W, H, cx - 34, 62, cx + 34, 96, (0.05, 0.14, 0.26, 1.0))
-    _stroke_rect(buf, W, H, cx - 34, 62, cx + 34, 96, cyan, 2)
-    _fill_rect(buf, W, H, cx - 20, 74, cx + 20, 84, white)
-
-    # --- Quadrant 3: DAS Route & Station Timetable ---
-    qx = 768
-    _fill_rect(buf, W, H, qx + 14, 290, qx + 242, 336, blue)
-    _fill_rect(buf, W, H, qx + 24, 308, qx + 145, 320, white)
-    _fill_rect(buf, W, H, qx + 185, 308, qx + 232, 320, amber)
-    # Vertical route line + 6 station rows
-    _fill_rect(buf, W, H, qx + 30, 62, qx + 34, 276, cyan)
-    for st in range(6):
-        sy = 262 - st * 38
-        if st == 1:
-            _fill_rect(buf, W, H, qx + 14, sy - 12, qx + 242, sy + 14, (0.08, 0.24, 0.44, 1.0))
-        _draw_circle(buf, W, H, qx + 32, sy, 6, green if st == 0 else (cyan if st == 1 else white), fill=True)
-        _fill_rect(buf, W, H, qx + 48, sy - 3, qx + 150 + (st * 11) % 30, sy + 4, white if st <= 2 else dim)
-        _fill_rect(buf, W, H, qx + 200, sy - 3, qx + 234, sy + 4, amber if st == 1 else cyan)
-
-    labels = []
-    for i, title in enumerate(("TCMS   /   STATUS", "TRACTION", "ATP    /    SPEED", "SERVICE")):
-        x = i * 256
-        _fill_rect(buf,W,H,x+8,350,x+248,375,hdr)
-        labels.extend([(x+14,355,17,title,white), (x+192,355,16,"AUTO",cyan)])
-        for k in range(6):
-            _fill_rect(buf,W,H,x+13+k*39,15,x+41+k*39,31,panel)
-            labels.append((x+18+k*39,17,14,f"F{k+1}",white))
-    for i, title in enumerate(("BRAKE", "AIR", "POWER", "HVAC", "LOAD")):
-        y = 196 - i*28
-        _fill_rect(buf,W,H,18,y,100,y+18,panel)
-        labels.append((22,y+2,15,title,white))
-    for i, title in enumerate(("LINE", "MOTOR", "TEMP", "AIR", "BATT", "AUX")):
-        y = 208 - i*26
-        _fill_rect(buf,W,H,270,y,498,y+18,panel)
-        labels.extend([(276,y+2,15,title,white), (376,y+2,15,("1500 V","123 A","38 C","7.5 BAR","110 V","24 V")[i],cyan),
-                       (460,y+2,14,"OK",green)])
-    for t in range(0,13,2):
-        a = math.radians(225-t*22.5)
-        labels.append((cx+math.cos(a)*61-9,cy+math.sin(a)*61-5,13,str(t*10),white))
-    _fill_rect(buf,W,H,cx-28,67,cx+28,91,panel)
-    labels.extend([(cx-13,70,23,"76",white),(cx+42,71,15,"km/h",cyan)])
-    _fill_rect(buf,W,H,785,295,1006,330,blue)
-    labels.append((795,304,20,"NEXT   /   650 m",white))
-    for i, title in enumerate(STATIONS):
-        y = 262-i*38
-        _fill_rect(buf,W,H,812,y-10,1008,y+11,panel)
-        labels.extend([(816,y-6,17,title,white),(960,y-6,15,f"10:{24+i*2}",amber if i==1 else cyan)])
-    artwork = _lettering(buf,W,H,labels,scale=2).reshape(2*H,2*W,4)
-    # Compensate for the nearly square centre LCD when applying the tall atlas.
-    dial = artwork[194:610,1096:1504].copy()
-    rows = np.clip(np.rint((np.arange(480)-208)/1.33+206).astype(int),0,len(dial)-1)
-    artwork[192:672,1096:1504] = dial[rows]
-    mfd_img = _create_packed_image("MetroCabMFDAtlas",2*W,2*H,artwork.ravel())
-
-    # 2. Analog Duplex Air-Brake Pressure Gauge (256 x 256)
-    GW = 256
-    gbuf = _new_canvas(GW, GW, (0.05, 0.06, 0.08, 1.0))
-    gc = GW // 2
-    _draw_circle(gbuf, GW, GW, gc, gc, 118, (0.08, 0.09, 0.11, 1.0), fill=True)
-    _draw_circle(gbuf, GW, GW, gc, gc, 114, (0.85, 0.87, 0.90, 1.0), fill=False, thickness=3)
-    _draw_arc(gbuf, GW, GW, gc, gc, 96, -40, 20, red, thickness=8)
-    _draw_arc(gbuf, GW, GW, gc, gc, 96, 20, 220, (0.85, 0.88, 0.92, 1.0), thickness=4)
-    for t in range(15):
-        ang = math.radians(220 - t * (260.0 / 14.0))
-        r0 = 76 if t % 2 == 0 else 84
-        _draw_line(
-            gbuf, GW, GW,
-            gc + math.cos(ang) * r0, gc + math.sin(ang) * r0,
-            gc + math.cos(ang) * 102, gc + math.sin(ang) * 102,
-            white, 3 if t % 2 == 0 else 2,
-        )
-    # Red main reservoir needle + yellow brake cylinder needle
-    a_red = math.radians(35)
-    a_yel = math.radians(118)
-    _draw_line(gbuf, GW, GW, gc - math.cos(a_red) * 18, gc - math.sin(a_red) * 18,
-               gc + math.cos(a_red) * 84, gc + math.sin(a_red) * 84, red, 4)
-    _draw_line(gbuf, GW, GW, gc - math.cos(a_yel) * 16, gc - math.sin(a_yel) * 16,
-               gc + math.cos(a_yel) * 76, gc + math.sin(a_yel) * 76, amber, 4)
-    _draw_circle(gbuf, GW, GW, gc, gc, 12, (0.72, 0.74, 0.78, 1.0), fill=True)
-    labels = [(101,68,20,"BAR",white)]
-    for i in range(8):
-        a = math.radians(220-i*260/7)
-        labels.append((gc+62*math.cos(a)-8,gc+62*math.sin(a)-7,16,str(i*2),white))
-    gauge_img = _create_packed_image("MetroCabGaugeFace", GW, GW, _lettering(gbuf,GW,GW,labels))
-
-    # 3. High-Voltage Yellow Hazard Placard (256 x 256)
-    HW = 256
-    y_col = (0.95, 0.76, 0.04, 1.0)
-    blk = (0.04, 0.04, 0.05, 1.0)
-    hbuf = _new_canvas(HW, HW, y_col)
-    _stroke_rect(hbuf, HW, HW, 8, 8, HW - 8, HW - 8, blk, 5)
-    # Equilateral triangle (top vertex at 128, 224; base at y=104)
-    _draw_line(hbuf, HW, HW, 128, 224, 52, 104, blk, 8)
-    _draw_line(hbuf, HW, HW, 52, 104, 204, 104, blk, 8)
-    _draw_line(hbuf, HW, HW, 204, 104, 128, 224, blk, 8)
-    # Lightning bolt inside triangle
-    _draw_line(hbuf, HW, HW, 134, 196, 114, 156, blk, 6)
-    _draw_line(hbuf, HW, HW, 114, 156, 140, 156, blk, 6)
-    _draw_line(hbuf, HW, HW, 140, 156, 120, 118, blk, 6)
-    hazard_img = _create_packed_image("MetroCabHazardPlacard", HW, HW, _lettering(hbuf,HW,HW,
-        [(58,61,35,"DANGER",blk),(42,29,24,"HIGH VOLTAGE",blk)]))
-
-    # 4. Cab Laminated Operating Checklist Sheet (256 x 320)
-    CW, CH = 256, 320
-    cbuf = _new_canvas(CW, CH, (0.93, 0.94, 0.96, 1.0))
-    _stroke_rect(cbuf, CW, CH, 4, 4, CW - 4, CH - 4, (0.65, 0.70, 0.78, 1.0), 3)
-    _fill_rect(cbuf, CW, CH, 14, CH - 52, CW - 14, CH - 18, (0.08, 0.24, 0.46, 1.0))
-    labels = [(23,278,22,"CAB   /   CHECKS",white)]
-    # Mini train header graphic
-    _fill_rect(cbuf, CW, CH, 18, CH - 108, CW - 18, CH - 64, (0.86, 0.89, 0.93, 1.0))
-    for i in range(4):
-        _fill_rect(cbuf, CW, CH, 26 + i * 50, CH - 96, 70 + i * 50, CH - 74, (0.14, 0.36, 0.62, 1.0))
-    for r, title in enumerate(("Master key", "Train radio", "Air supply", "Brake test", "Door interlock",
-                               "Cab lighting", "Wipers", "Headlights", "Service code")):
-        ry = CH - 134 - r * 20
-        _fill_rect(cbuf, CW, CH, 22, ry, 34, ry + 10, (0.15, 0.45, 0.78, 1.0))
-        labels.append((44,ry,15,title,blk))
-    check_img = _create_packed_image("MetroCabChecklist", CW, CH, _lettering(cbuf,CW,CH,labels))
-
-    return mfd_img, gauge_img, hazard_img, check_img
 
 
 def ensure_pbr_mat(name, base_color, roughness=0.45, metallic=0.0, emission=None, emission_strength=0.0, image=None):
@@ -517,31 +224,21 @@ def build_floor_finishes():
         ensure_pbr_mat(name,(*tint,1),.72,image=image)
 
 
-def build_switch_legends():
-    # 128 px per strip. UV patches are placed between the physical switches.
-    labels = []
-    strips = (("LEFT","CLOSE","RIGHT"),("DOOR","SELECT"),("TEST","ACK","TRIP"),
-              ("AWS  RESET",),("HORN",),("CAB","LIGHT","FAN","HEAT","DIM"),
-              ("SET","TEST","PUMP","TRIP","RESET"),("WIPER","WASH","AWS","MODE"),
-              ("A U X I L I A R I E S",),("EMERGENCY STOP",),("POWER    /    BRAKE",))
-    w,h = 1024,len(strips)*128
-    white = (.93,.96,1,1)
-    for i,row in enumerate(strips):
-        size = 52 if len(row)>3 else 72
-        blf.size(0,size)
-        for j,title in enumerate(row):
-            x = w*(j+.5)/len(row)-blf.dimensions(0,title)[0]/2
-            labels.append((x,128*i+64-size*.36,size,title,white))
-    image = _create_packed_image("MetroPanelLegends",w,h,
-            _lettering(_new_canvas(w,h,(.135,.178,.23,1)),w,h,labels))
-    return ensure_pbr_mat("cabSwitchLegends",white,.55,image=image),len(strips)
-
-
 def ensure_upgrade_materials():
     """Ensure all cockpit/door PBR materials exist without clobbering runtime-bound material names."""
-    mfd_img, gauge_img, hazard_img, check_img = build_cockpit_textures()
+    from cab_art import ROOT
 
-    # Upgrade driverCabDisplay in-place with our crisp packed 4-screen MFD atlas!
+    def artwork(name, file):
+        old = bpy.data.images.get(name)
+        if old:
+            bpy.data.images.remove(old)
+        image = bpy.data.images.load(str(ROOT/file), check_existing=False)
+        image.name = name
+        image.pack()
+        return image
+
+    mfd_img = artwork("MetroCabMFDAtlas", "cab-displays.png")
+    print_img = artwork("MetroCabPrint", "cab-print.png")
     ensure_pbr_mat(
         "driverCabDisplay",
         (0.05, 0.12, 0.22, 1.0),
@@ -566,7 +263,7 @@ def ensure_upgrade_materials():
         "glass": bpy.data.materials.get("glass") or ensure_pbr_mat("glass", (0.39, 0.68, 0.79, 1.0), 0.06, 0.0),
         "driverCabDisplay": bpy.data.materials["driverCabDisplay"],
         "dLowerWallGrey": ensure_pbr_mat("dLowerWallGrey", (0.20, 0.22, 0.245, 1.0), 0.52, 0.06),
-        # Dedicated Class 700/0 cockpit materials
+        # Dedicated metro cockpit materials
         "cabConsoleWhite": ensure_pbr_mat("cabConsoleWhite", (0.86, 0.88, 0.90, 1.0), 0.34, 0.04),
         "cabConsoleSlate": ensure_pbr_mat("cabConsoleSlate", (0.11, 0.13, 0.16, 1.0), 0.42, 0.15),
         "cabSafetyYellow": ensure_pbr_mat("cabSafetyYellow", (0.94, 0.74, 0.04, 1.0), 0.32, 0.05),
@@ -577,9 +274,7 @@ def ensure_upgrade_materials():
         "cabGrabGreen": ensure_pbr_mat("cabGrabGreen", (0.04, 0.50, 0.22, 1.0), 0.38, 0.05),
         "cabGrabBlue": ensure_pbr_mat("cabGrabBlue", (0.08, 0.34, 0.72, 1.0), 0.30, 0.25),
         "cabSeatFabric": ensure_pbr_mat("cabSeatFabric", (0.16, 0.19, 0.26, 1.0), 0.84, 0.0),
-        "cabGaugeFace": ensure_pbr_mat("cabGaugeFace", (0.9, 0.9, 0.9, 1.0), 0.20, 0.05, emission_strength=0.45, image=gauge_img),
-        "cabHazardPlacard": ensure_pbr_mat("cabHazardPlacard", (0.95, 0.85, 0.2, 1.0), 0.42, 0.0, image=hazard_img),
-        "cabChecklist": ensure_pbr_mat("cabChecklist", (0.95, 0.95, 0.95, 1.0), 0.55, 0.0, image=check_img),
+        "cabPrint": ensure_pbr_mat("cabPrint", (1,1,1,1), .48, image=print_img),
     }
     return mats
 
@@ -1889,9 +1584,7 @@ def upgrade_crew_doors(stock_cls, lamp, mats, *, convert_drop_light=False):
 # ---------------------------------------------------------------------------
 
 def upgrade_driver_cab(stock_cls, lamp, mats):
-    """Replace primitive console & seat with a sculpted Class 700/0-grade wrap-around driver cab.
-    Hero micro-controls (pushbuttons, rotary knobs, louvers, hazard placard, checklist) go into
-    DetailHighOnly (metro_lod_min='high') so Balanced/Low stay lightweight."""
+    """Rebuild the driving position and stock-specific desk around the saved anchors."""
     scene = bpy.context.scene
     spec = STOCK_SPECS.get(stock_cls)
     if not spec:
@@ -1953,448 +1646,473 @@ def upgrade_driver_cab(stock_cls, lamp, mats):
     # Origin at (anchor_x, 0, floor_z); rotated 180 deg around Z for trail cab!
     # Align the chair, pedals and desk with the wiper-side windscreen.
     # A and C both have a front evacuation door.
-    lateral = {"A": -.745, "C": -.533}.get(stock_cls, 0)
-    cab_xf = Matrix.Translation(Vector((anchor_x, nose_sign*lateral, floor_z))) @ (
+    lateral = {"A": -0.745, "C": -0.533}.get(stock_cls, 0)
+    cab_xf = Matrix.Translation(Vector((anchor_x, nose_sign * lateral, floor_z))) @ (
         Matrix.Rotation(math.pi, 4, "Z") if nose_sign < 0 else Matrix.Identity(4)
     )
     desk_h = desk_z - floor_z  # ~0.71m above cab floor
     seat_lx = (seat_x - anchor_x) * nose_sign  # negative (behind console)
-    w_scale = {"A": .49, "C": .55}.get(stock_cls, min(1.0, half_y / 1.16))
+    w_scale = {"A": 0.49, "C": 0.55}.get(stock_cls, min(1.0, half_y / 1.16))
 
     # Core driver desk, anti-glare brow and instrument pods stay in all tiers.
     core_mats = [
-        mats["cabConsoleWhite"],    # 0
-        mats["trainDark"],          # 1
-        mats["cabinLining"],        # 2
-        mats["driverCabDisplay"],   # 3
-        mats["cabGaugeFace"],       # 4
+        mats["cabConsoleWhite"],  # 0
+        mats["trainDark"],  # 1
+        mats["cabinLining"],  # 2
+        mats["driverCabDisplay"],  # 3
+        mats["cabPrint"],  # 4
         mats["cabinBrushedMetal"],  # 5
-        mats["rubber"],             # 6
-        mats["steel"],              # 7
-        mats["cabEmergencyRed"],    # 8
-        mats["cabSafetyYellow"],    # 9
-        mats["cabSeatFabric"],      # 10
-        mats["darkSteel"],          # 11
+        mats["rubber"],  # 6
+        mats["steel"],  # 7
+        mats["cabEmergencyRed"],  # 8
+        mats["cabSafetyYellow"],  # 9
+        mats["cabSeatFabric"],  # 10
+        mats["darkSteel"],  # 11
     ]
     core_mats.extend((mats["cabConsoleSlate"], mats["doorSatin"]))
     bm_core = bmesh.new()
-    uv_core = bm_core.loops.layers.uv.new("UVMap")
 
-    # Continuous knee recess with rolled upper/lower edges and a narrow inset band.
-    def desk_edge(y):
-        return -.174 - .12*(1-math.cos(math.pi*y/1.08))
+    # The seat frame stays fixed. Only the C and A consoles are offset to clear the exit.
+    from cab_art import LABELS
 
-    last = None
-    for i in range(49):
-        t = i/24 - 1
-        y = 1.08*t
-        xb, xf = desk_edge(y), .34-.18*t*t
-        profile = [(xf,0), (xf+.016,-.105)]
-        for j in range(7):
-            a = math.pi*j/12
-            profile.append((xb+.018*(1-math.sin(a)), -.087-.018*math.cos(a)))
-        profile.extend(((xb,-.064), (xb+.003,-.061), (xb+.003,-.054), (xb,-.051)))
-        for j in range(7):
-            a = math.pi*j/12
-            profile.append((xb+.018*(1-math.cos(a)), -.018+.018*math.sin(a)))
-        ring = [bm_core.verts.new((x, y*w_scale, desk_h+z)) for x,z in profile]
-        if last:
-            for k in range(len(ring)):
-                face = bm_core.faces.new((last[k-1], last[k], ring[k], ring[k-1]))
-                face.material_index = 13 if 10 <= k <= 12 else 0
-        else:
-            bm_core.faces.new(ring)
-        last = ring
-    bm_core.faces.new(last)
+    compact = stock_cls in ("A", "C")
+    center = 0.045 if stock_cls == "A" else 0.095 if compact else 0
+    half = 0.47 if stock_cls == "A" else 0.41 if compact else 1.04
+    # Bring the D desk back to the same reach from the cushion as the urban cars.
+    reach = seat_lx + 0.633
+    hi = bmesh.new()
+    panel = bmesh.new()
+    core_mats.extend([mats["cabButtonGreen"], mats["cabGrabGreen"], mats["cabButtonAmber"]])
+    prints = {bm: [] for bm in (panel, hi)}
 
-    # Twin sculpted under-desk pedestals + curved lower fascia recess
-    for sy in (-0.76 * w_scale, 0.76 * w_scale):
-        add_box_to_bm(bm_core, (0.04, sy, desk_h * 0.46), (0.36, 0.26 * w_scale, desk_h * 0.92), 2, bevel=0.018)
-        # House the footwell ventilators in the pedestals.
-        add_box_to_bm(bm_core, (-.065, sy, desk_h*.48), (.27,.34*w_scale,desk_h*.86), 0, bevel=.016)
-    # Front under-desk knee bulkhead
-    add_box_to_bm(bm_core, (0.20, 0.0, desk_h * 0.44), (0.08, 1.32 * w_scale, desk_h * 0.88), 11, bevel=0.01)
-
-    # Swept anti-glare hood.
-    brow_rings = []
-    brow_pts = [(xb, xf, yy*w_scale, desk_h+z+.045) for xb,xf,yy,z in (
-        (-.138,.13,-1.04,.226), (.066,.26,-.55,.236), (.122,.325,-.35,.245),
-        (.122,.325,.35,.245), (.066,.26,.55,.236), (-.138,.13,1.04,.226))]
-    # Ease the corners while keeping the outer hood ends fixed.
-    for _ in range(3):
-        brow_pts = [brow_pts[0]] + [
-            tuple(a*t+b*(1-t) for a,b in zip(left,right))
-            for left,right in zip(brow_pts,brow_pts[1:]) for t in (.75,.25)
-        ] + [brow_pts[-1]]
-    # The instrument binnacle rises directly out of the desktop. Its upper
-    # flange overlaps the underside of the glare shield along the entire arc.
-    last = None
-    for xb, xf, yy, zb in brow_pts:
-        shell = [bm_core.verts.new((x,yy,z)) for x,z in (
-            (xb+.015,desk_h-.01), (xf-.015,desk_h-.01), (xf-.01,zb+.009), (xb+.05,zb+.002))]
-        if last:
-            add_bridged_rings(bm_core,last,shell,12)
-        else:
-            bm_core.faces.new(shell).material_index = 12
-        last = shell
-    bm_core.faces.new(last).material_index = 12
-    for xb, xf, yy, zb in brow_pts:
-        ring = [
-            bm_core.verts.new((xb, yy, zb)),
-            bm_core.verts.new((xf, yy, zb + 0.032)),
-            bm_core.verts.new((xf, yy, zb + 0.004)),
-            bm_core.verts.new((xb + 0.02, yy, zb - 0.024)),
-        ]
-        brow_rings.append(ring)
-    for i in range(len(brow_rings) - 1):
-        add_bridged_rings(bm_core, brow_rings[i], brow_rings[i + 1], 1, flip=True)
-    try:
-        bm_core.faces.new(brow_rings[0]).material_index = 1
-        bm_core.faces.new(list(reversed(brow_rings[-1]))).material_index = 1
-    except ValueError:
-        pass
-
-    # Helper to place an angled instrument pod facing back toward the driver (-X, tilted upward)
-    def add_pod(center, width, height, depth, yaw_deg, tilt_deg, face_mat_idx=12, screen_uv=None, gauge=False):
-        pod_m = (
-            Matrix.Translation(Vector(center))
-            @ Matrix.Rotation(math.radians(yaw_deg), 4, "Z")
-            @ Matrix.Rotation(math.radians(tilt_deg), 4, "Y")
+    def frame(x, right, height, tilt=0, yaw=0):
+        return (
+            Matrix.Translation((x + reach, -right, height))
+            @ Matrix.Rotation(yaw, 4, "Z")
+            @ Matrix.Rotation(tilt, 4, "Y")
         )
-        yaw = math.radians(yaw_deg)
-        foot = (center[0]-.037*math.cos(yaw),center[1]-.037*math.sin(yaw),desk_h+.018)
-        add_box_to_bm(bm_core,foot,(.084,width-.01,.044),12,(0,0,yaw),.006)
-        # Outer white composite shroud
-        ret = bmesh.ops.create_cube(bm_core, size=1.0, matrix=pod_m @ Matrix.Diagonal((depth, width, height, 1.0)))
-        vset = set(ret["verts"])
-        faces = [f for f in bm_core.faces if all(v in vset for v in f.verts)]
-        for f in faces:
-            f.material_index = 0
-        edges = list({e for f in faces for e in f.edges})
-        res = bmesh.ops.bevel(bm_core, geom=edges, offset=0.010, segments=4, profile=0.5, affect="EDGES", clamp_overlap=True)
-        for f in res.get("faces", []):
-            f.material_index = 0
 
-        # Recessed dark inner bezel facing driver (-X in pod local)
-        ret2 = bmesh.ops.create_cube(
-            bm_core, size=1.0,
-            matrix=pod_m @ Matrix.Translation(Vector((-depth * 0.5 - 0.004, 0.0, 0.0))) @ Matrix.Diagonal((0.012, width - 0.024, height - 0.024, 1.0)),
+    def point(m, u, v, n=0):
+        return m @ Vector((-n, -u, v))
+
+    def box(bm, m, u, v, n, w, h, t, material, r=0, angle=0):
+        rot = (m.to_3x3() @ Matrix.Rotation(angle, 3, "X")).to_euler()
+        add_box_to_bm(bm, point(m, u, v, n), (t, w, h), material, rot, r)
+
+    def stamp(bm, m, u, v, n, w, h, rect, mi=4):
+        prints[bm].append((m, u, v, n, w, h, rect, mi))
+
+    def strip(m, u, v, n, w, index):
+        x, y = index % 2 * 512, 240 + index // 2 * 64
+        stamp(hi, m, u, v, n, w, w / 8, (x, y, 512, 64))
+
+    def label(m, u, v, n, index, w=0.043):
+        x, y = LABELS.index(index) % 8 * 128, LABELS.index(index) // 8 * 40
+        stamp(hi, m, u, v, n, w, w * 0.3125, (x, y, 128, 40))
+
+    def round_part(bm, m, u, v, profile, mi, steps=16):
+        turned_part(bm, point(m, u, v), m.to_3x3() @ Vector((-1, 0, 0)), profile, mi, steps)
+
+    def button(m, u, v, name, mi=15, angle=None):
+        if angle is not None:
+            box(hi, m, u, v, 0.002, 0.044, 0.038, 0.005, 5, 0.001)
+            stamp(hi, m, u, v, 0.0049, 0.042, 0.036, (768, 864, 256, 160))
+            round_part(hi, m, u, v, [(0.005, 0.013), (0.014, 0.012)], 6)
+            box(hi, m, u, v, 0.021, 0.010, 0.033, 0.018, 1, 0.002, angle)
+            box(
+                hi,
+                m,
+                u + 0.011 * math.sin(angle),
+                v + 0.011 * math.cos(angle),
+                0.0303,
+                0.004,
+                0.005,
+                0.001,
+                2,
+                0,
+                angle,
+            )
+        else:
+            round_part(hi, m, u, v, [(0, 0.017), (0.004, 0.017), (0.006, 0.015)], 13, 20)
+            round_part(hi, m, u, v, [(0.006, 0.013), (0.009, 0.012)], mi, 20)
+            if mi == 14:
+                round_part(hi, m, u, v, [(0.009, 0.009), (0.010, 0.008)], 2)
+        label(m, u, v - 0.030, 0.00065, name, 0.049)
+
+    def gauge(m, u, v, r, white=False):
+        round_part(panel, m, u, v, [(0, r), (0.011, r), (0.015, r * 0.94)], 6, 32)
+        round_part(panel, m, u, v, [(0.015, r * 0.91), (0.016, r * 0.87)], 13, 32)
+        # Clip the square artwork to the inner circular lip.
+        prints[panel].append((m, u, v, 0.0165, r * 1.7, r * 1.7, (0 if white else 256, 368, 256, 256), 4, True))
+        label(m, u, v - r - 0.014, 0.0006, "电压表" if white else "压力表", 0.060)
+
+    def screen(m, u, v, w, kind):
+        h = w * 0.75
+        box(panel, m, u, v, 0.009, w + 0.049, h + 0.048, 0.020, 1, 0.007)
+        box(panel, m, u, v, 0.020, w + 0.014, h + 0.014, 0.006, 6, 0.002)
+        stamp(panel, m, u, v, 0.0235, w, h, (768 * kind, 0, 768, 576), 3)
+        for side in (-1, 1):
+            for end in (-1, 1):
+                round_part(
+                    hi,
+                    m,
+                    u + side * (w / 2 + 0.016),
+                    v + end * h * 0.46,
+                    [(0.019, 0.004), (0.020, 0.003)],
+                    11,
+                    8,
+                )
+            for j in range(10):
+                box(hi, m, u + side * (w / 2 + 0.016), v + 0.005 * (j - 4.5), 0.0194, 0.007, 0.002, 0.001, 6)
+
+    # Sculpted pedestal bases and continuous worktop with a rolled front edge.
+    base = frame(0, center, 0)
+    desk = frame(0, center, desk_h, math.pi / 2)
+    for side in (-1, 1):
+        width = half - 0.301
+        u = side * (half - width / 2 - 0.012)
+        box(bm_core, base, u, 0.335, 0.008, width, 0.622, 0.428, 12, 0.023)
+        box(bm_core, base, u, 0.044, 0.002, width - 0.020, 0.088, 0.396, 6, 0.009)
+        box(bm_core, base, u, 0.355, 0.223, width - 0.035, 0.50, 0.012, 11, 0.004)
+        for j in range(8):
+            box(hi, base, u, 0.195 + j * 0.012, 0.230, width - 0.063, 0.005, 0.003, 6)
+    box(bm_core, desk, 0, 0.018, -0.053, half * 2, 0.565, 0.104, 12, 0.020)
+    box(bm_core, desk, 0, -0.257, -0.048, half * 2 - 0.012, 0.030, 0.029, 6, 0.009)
+    box(panel, desk, 0, -0.052, -0.003, half * 2 - 0.046, 0.370, 0.007, 1 if compact else 11, 0.003)
+
+    # Panel-local coordinates run right, up and out of the inclined surface.
+    def fascia(m, w):
+        box(panel, m, 0, 0.155, -0.057, w, 0.324, 0.111, 12, 0.009)
+        box(panel, m, 0, 0.155, -0.004, w - 0.009, 0.309, 0.008, 11, 0.003)
+        box(panel, m, 0, 0.317, -0.036, w + 0.002, 0.018, 0.184, 1, 0.007)
+        for u in (-w / 2 + 0.016, w / 2 - 0.016):
+            for v in (0.019, 0.291):
+                round_part(hi, m, u, v, [(0, 0.004), (0.001, 0.003)], 6, 8)
+
+    tilt = 0.54 if compact else 0.38
+    main = frame(0.105, center, desk_h - 0.002, tilt)
+    fascia(main, half * 2 if compact else 0.92)
+    if compact:
+        w = 0.296 if stock_cls == "A" else 0.260
+        screen(main, -0.069 - (w + 0.060) / 2, 0.170, w, 1)
+        screen(main, -0.069 + (w + 0.060) / 2, 0.170, w, 0)
+        gauge(main, half - 0.075, 0.207, 0.048)
+        round_part(
+            panel,
+            main,
+            half - 0.075,
+            0.083,
+            [(0, 0.017), (0.022, 0.017), (0.025, 0.027), (0.040, 0.027), (0.043, 0.023)],
+            8,
+            24,
         )
-        vset2 = set(ret2["verts"])
-        for f in bm_core.faces:
-            if all(v in vset2 for v in f.verts):
-                f.material_index = face_mat_idx
-
-        # Optional glowing MFD screen quad (UV-mapped to specific quadrant of MetroCabMFDAtlas!)
-        # Record for post-recalc creation (or keep in separate list) so recalc_face_normals NEVER flips single-sided screen normals!
-        if screen_uv is not None:
-            u0, u1 = screen_uv
-            sw = (width - .034) * .5
-            sh = (height - .062) * .5
-            sx = -depth * 0.5 - 0.0135
-            # Facing -X: driver's left is +Y, driver's right is -Y! So U=u0 is at +sw (left), U=u1 is at -sw (right)!
-            p00 = pod_m @ Vector((sx,  sw, .009-sh))
-            p10 = pod_m @ Vector((sx, -sw, .009-sh))
-            p11 = pod_m @ Vector((sx, -sw, .009+sh))
-            p01 = pod_m @ Vector((sx,  sw, .009+sh))
-            screen_quads.append((p00, p10, p11, p01, u0, 0.02, u1, 0.98, 3))
-
-        # Optional 3D circular Analog Air-Brake Pressure Gauge (on right brake/safety pod)
-        if gauge:
-            gr = min(.056, .077*w_scale)
-            gx = -depth * 0.5 - 0.013
-            gy = 0.048 * w_scale
-            gz = .028
-            # Chrome bezel ring
-            g_ring_m = pod_m @ Matrix.Translation(Vector((gx, gy, gz))) @ Matrix.Rotation(math.pi * 0.5, 4, "Y")
-            ret_g = bmesh.ops.create_cone(bm_core, cap_ends=True, segments=48, radius1=gr + 0.008, radius2=gr + 0.006, depth=0.012, matrix=g_ring_m)
-            vs_g = set(ret_g["verts"])
-            for f in bm_core.faces:
-                if all(v in vs_g for v in f.verts):
-                    f.material_index = 5
-            # Record circular UV-mapped dial face for post-recalc addition so normal always faces driver (-X)
-            gauge_discs.append((pod_m, gx - 0.0075, gy, gz, gr))
-
-        return pod_m
-
-    screen_quads = []
-    gauge_discs = []
-
-    pod_z = desk_h + .118
-    def station(x, y, width, yaw, **kwargs):
-        return add_pod((x,y*w_scale,pod_z), width*w_scale,.244,.086,
-                       yaw_deg=yaw, tilt_deg=21, **kwargs)
-
-    pm_fl = station(-.008, .837, .358, 24, screen_uv=(.005,.245))
-    pm_il = station(.094, .506, .288, 12)
-    pm_cl = station(.155, .236, .228, 3, screen_uv=(.255,.495))
-    pm_cc = station(.164, 0, .235, 0, screen_uv=(.505,.745))
-    pm_cr = station(.155, -.236, .228, -3, screen_uv=(.755,.995))
-    pm_rt = station(.044, -.626, .512, -19, gauge=True)
-
-    # Prominent Red Mushroom EMERGENCY STOP Button + Yellow Safety Collar on Right Pod (kept in all tiers — iconic!)
-    estop_m = pm_rt @ Matrix.Translation(Vector((-0.052, -0.105 * w_scale, 0.015))) @ Matrix.Rotation(math.pi * 0.5, 4, "Y")
-    # Emergency mushroom, safety collar and captive stem on a common axis.
-    normal = estop_m.to_3x3() @ Vector((0,0,-1))
-    turned_part(bm_core, estop_m.translation, normal,
-                [(-.004,.042),(.003,.042),(.006,.041),(.007,.039)],9,48)
-    turned_part(bm_core, estop_m.translation, normal,
-                [(.006,.016),(.019,.016),(.022,.03),(.025,.033),(.037,.033),
-                 (.041,.031),(.044,.026),(.046,.018),(.047,.008)],8,48)
-
-    def controller(bm, x, y, rise, span, radius, black, metal):
-        pivot = Vector((x,y,desk_h))
-        head = pivot + Vector((-.029,0,rise))
-        turned_part(bm,pivot,(0,0,1),[(.004,.023),(.012,.023),(.015,.021),
-                    (.016,.017),(.02,.019),(.023,.017),(.026,.012)],black)
-        add_cylinder_to_bm(bm, pivot+Vector((0,0,.012)),head,.008,metal,24)
-        profile = []
-        for side in (-1,1):
-            for i in (range(1,7) if side < 0 else range(6,0,-1)):
-                a = math.pi*i/12
-                profile.append((side*(span+radius*math.cos(a)), radius*math.sin(a)))
+        label(main, half - 0.075, 0.046, 0.0007, "紧急停车", 0.062)
+        # Molded side cheeks follow the inclined binnacle down to the worktop.
+        for side in (-1, 1):
+            rings = []
+            for u in (side * (half - 0.013), side * (half + 0.008)):
+                rings.append(
+                    [
+                        panel.verts.new(point(desk, u, v, z))
+                        for v, z in [
+                            (-0.228, -0.009),
+                            (-0.228, 0.012),
+                            (-0.217, 0.035),
+                            (-0.190, 0.052),
+                            (0.041, 0.104),
+                            (0.214, 0.266),
+                            (0.235, 0.274),
+                            (0.288, 0.256),
+                            (0.288, -0.009),
+                        ]
+                    ]
+                )
+            for ring in rings:
+                panel.faces.new(ring).material_index = 12
+            add_bridged_rings(panel, *rings, 12)
+        strip(main, -0.07, 0.018, 0.0007, 0.176, 0)
+        stamp(hi, desk, -half + 0.132, 0.029, 0.001, 0.164, 0.099, (512, 864, 256, 160))
+        for j, name in enumerate(("客室照明", "门模式", "头灯", "雨刮器")):
+            button(desk, -half + 0.056 + j * 0.061, -0.083, name, angle=(0, 0.68, 0, -0.68)[j])
+        for j, name in enumerate(("左开门", "左关门", "广播", "鸣笛")):
+            button(desk, -half + 0.056 + j * 0.061, -0.169, name, [14, 8, 16, 15][j])
+        for i, name in enumerate(("受电弓升", "受电弓降", "高速合", "高速分", "停放制动", "制动缓解")):
+            button(desk, -0.095 + i * 0.056, 0.055, name, [14, 8, 14, 8, 8, 15][i])
+        for j, name in enumerate(("右开门", "右关门", "自动启动", "确认")):
+            button(desk, half - 0.117 + j % 2 * 0.061, 0.021 - j // 2 * 0.092, name, [14, 8, 14, 15][j])
+        button(desk, -0.062, -0.093, "方向选择", angle=0.63)
+        button(desk, 0.006, -0.093, "驾驶模式", angle=0)
+    else:
+        screen(main, -0.198, 0.170, 0.296, 0)
+        screen(main, 0.198, 0.170, 0.296, 1)
+        strip(main, -0.198, 0.017, 0.0007, 0.207, 0)
+        strip(main, 0.198, 0.017, 0.0007, 0.195, 2)
+        # Splayed side banks share their inner edge with the instrument binnacle.
+        for side in (-1, 1):
+            wing = frame(
+                0.105 - 0.29 * math.sin(0.29),
+                side * (0.424 + 0.29 * math.cos(0.29)),
+                desk_h - 0.002,
+                tilt,
+                -side * 0.29,
+            )
+            fascia(wing, 0.58)
             if side < 0:
-                profile.append((0,radius*1.07))
-        turned_part(bm,head,(0,1,0),profile,black)
+                left_wing = wing
+                gauge(wing, 0.211, 0.238, 0.055, True)
+                gauge(wing, 0.211, 0.097, 0.056)
+                stamp(hi, wing, -0.20, 0.177, 0.001, 0.144, 0.090, (512, 864, 256, 160))
+                strip(wing, -0.20, 0.088, 0.001, 0.13, 3)
+            else:
+                # Perforated radio speaker insert on the outboard end.
+                box(panel, wing, 0.159, 0.161, 0.002, 0.166, 0.224, 0.006, 1, 0.002)
+                for j in range(17):
+                    box(hi, wing, 0.159, 0.080 + 0.010 * j, 0.0055, 0.112, 0.004, 0.002, 6)
+                for u in (0.094, 0.224):
+                    for v in (0.067, 0.255):
+                        round_part(hi, wing, u, v, [(0.005, 0.004), (0.006, 0.003)], 13, 8)
+            for j, name in enumerate(LABELS[0:16] if side < 0 else LABELS[16:32]):
+                u = (-0.095 if side < 0 else -0.182) + (j % 4) * 0.069
+                v = 0.269 - 0.070 * (j // 4)
+                if name == "紧急停车":
+                    round_part(
+                        panel,
+                        wing,
+                        u,
+                        v,
+                        [(0, 0.017), (0.021, 0.017), (0.024, 0.027), (0.038, 0.027), (0.041, 0.024)],
+                        8,
+                        24,
+                    )
+                    label(wing, u, v - 0.034, 0.001, name, 0.058)
+                else:
+                    angle = {
+                        "客室照明": 0,
+                        "门模式": 0.7,
+                        "头灯": 0,
+                        "司机室通风": 1.5,
+                        "雨刮器": 0.7,
+                        "方向选择": 0,
+                        "驾驶模式": -0.7,
+                        "钥匙": 0,
+                    }.get(name)
+                    button(wing, u, v, name, [14, 8, 15, 8][j % 4] if j != 1 or side > 0 else 14, angle)
+        # Docked handset with raised keypad and antenna.
+        box(hi, main, 0, 0.086, 0.029, 0.061, 0.157, 0.055, 6, 0.008)
+        box(hi, main, 0.020, 0.180, 0.027, 0.011, 0.096, 0.011, 1, 0.003)
+        stamp(hi, main, 0, 0.117, 0.057, 0.050, 0.050, (512, 864, 256, 160))
+        for j in range(12):
+            box(hi, main, (j % 3 - 1) * 0.015, 0.075 - j // 3 * 0.015, 0.058, 0.012, 0.010, 0.005, 12, 0.001)
+        strip(desk, 0, 0.061, 0.001, 0.19, 1)
+        box(hi, desk, 0, -0.104, 0.004, 0.295, 0.23, 0.007, 6, 0.003)
+        stamp(hi, desk, 0, -0.104, 0.008, 0.238, 0.137, (512, 624, 512, 240))
+        for j, name in enumerate(LABELS[32:38]):
+            button(desk, -0.605 + j % 3 * 0.082, -0.065 - j // 3 * 0.094, name, 14 if j == 1 else 15)
+        box(hi, desk, -0.301, 0.015, 0.023, 0.122, 0.067, 0.046, 6, 0.014)
+        for j in range(7):
+            box(hi, desk, -0.336 + 0.012 * j, 0.015, 0.046, 0.005, 0.042, 0.003, 1)
+        cable = [
+            (-0.36, 0.015, 0.023),
+            (-0.425, 0.046, 0.010),
+            (-0.563, 0.022, 0.010),
+            (-0.697, -0.055, 0.012),
+            (-0.870, -0.055, 0.014),
+            (-0.919, -0.067, 0.025),
+            (-0.919, -0.061, 0.056),
+        ]
+        for i in range(22):
+            x = -0.695 - i * 0.007
+            add_cylinder_to_bm(
+                hi, point(desk, x, -0.055, 0.013), point(desk, x - 0.005, -0.055, 0.013), 0.011, 6, 10
+            )
+        round_part(hi, left_wing, -0.20, 0.053, [(0, 0.012), (0.015, 0.012)], 5)
+        add_cylinder_to_bm(hi, point(desk, *cable[-1]), point(left_wing, -0.20, 0.053, 0.012), 0.005, 6, 10)
+        for a, b in zip(cable, cable[1:]):
+            add_cylinder_to_bm(hi, point(desk, *a), point(desk, *b), 0.005, 6, 10)
 
-    add_box_to_bm(bm_core, (-.023,0,desk_h+.004), (.154,.22*w_scale,.011),12,bevel=.003)
-    add_box_to_bm(bm_core, (-.023,0,desk_h+.011), (.112,.034,.006),6,bevel=.002)
-    controller(bm_core,-.018,0,.108,.034,.019,1,7)
+    # Parallel slotted master controller and direction lever.
+    u = (0.166 if stock_cls == "C" else 0.186) if compact else 0.37
+    for offset, h in ((0, 0.123), (-0.095, 0.075)):
+        x = u + offset
+        box(panel, desk, x, -0.106, 0.006, 0.082, 0.190, 0.011, 11, 0.005)
+        box(panel, desk, x, -0.106, 0.012, 0.022, 0.133, 0.005, 6, 0.002)
+        for i in range(7):
+            box(hi, desk, x + 0.021, -0.162 + i * 0.019, 0.012, 0.012, 0.002, 0.001, 2)
+        round_part(panel, desk, x, -0.100, [(0.012, 0.011), (h, 0.009)], 5)
+        if offset:
+            round_part(
+                panel,
+                desk,
+                x,
+                -0.100,
+                [(h, 0.013), (h + 0.035, 0.021), (h + 0.043, 0.016), (h + 0.047, 0.008)],
+                6,
+            )
+        else:
+            box(panel, desk, x, -0.10, h, 0.12, 0.041, 0.040, 6, 0.016)
+            label(desk, x, -0.026, 0.0123, "牵引")
+            label(desk, x, -0.188, 0.0123, "制动")
+
+    if stock_cls == "A":
+        # Service side opposite the driver, set back from the central ladder and crew doors.
+        equipment = frame(-0.172, -0.812 + lateral, 0)
+        box(panel, equipment, 0, 0.485, -0.222, 0.923, 0.960, 0.444, 12, 0.025)
+        box(panel, equipment, 0, 0.964, -0.221, 0.936, 0.037, 0.460, 11, 0.012)
+        box(panel, equipment, 0, 0.037, -0.209, 0.891, 0.074, 0.397, 6, 0.009)
+        for side in (-1, 1):
+            u = side * 0.22
+            box(panel, equipment, u, 0.477, 0.003, 0.431, 0.828, 0.016, 1, 0.006)
+            box(panel, equipment, u, 0.477, 0.012, 0.421, 0.819, 0.013, 12, 0.006)
+            box(panel, equipment, u - side * 0.161, 0.690, 0.021, 0.041, 0.112, 0.009, 6, 0.004)
+            box(panel, equipment, u - side * 0.161, 0.690, 0.029, 0.013, 0.083, 0.014, 13, 0.004)
+            label(equipment, u, 0.780, 0.0193, "电气柜" if side < 0 else "应急用品", 0.122)
+            for j in range(12):
+                box(hi, equipment, u, 0.169 + j * 0.013, 0.020, 0.297, 0.006, 0.004, 1)
+            for v in (0.163, 0.745):
+                box(hi, equipment, u + side * 0.21, v, 0.021, 0.020, 0.067, 0.015, 13, 0.003)
+        strip(equipment, -0.22, 0.629, 0.0194, 0.258, 3)
+        # Auxiliary sloped cover, recessed pull and retaining rail.
+        lid = frame(-0.104, -0.812 + lateral, 0.979, 0.99)
+        box(panel, equipment, 0, 1.046, -0.327, 0.88, 0.169, 0.17, 12, 0.012)
+        box(panel, lid, 0, 0.124, -0.050, 0.91, 0.28, 0.101, 12, 0.011)
+        box(panel, equipment, 0, 1.046, -0.327, 0.88, 0.169, 0.17, 12, 0.012)
+        box(panel, lid, 0, 0.124, 0.002, 0.836, 0.215, 0.009, 11, 0.004)
+        box(panel, lid, 0, 0.133, 0.008, 0.177, 0.035, 0.006, 6, 0.002)
+        box(panel, lid, 0, 0.133, 0.016, 0.144, 0.016, 0.019, 13, 0.005)
+        label(lid, 0, 0.076, 0.007, "检修盖板", 0.129)
+        for u in (-0.347, 0.347):
+            box(panel, equipment, u, 0.932, 0.032, 0.026, 0.028, 0.080, 5, 0.005)
+        add_cylinder_to_bm(
+            panel, point(equipment, -0.35, 0.932, 0.063), point(equipment, 0.35, 0.932, 0.063), 0.013, 5, 20
+        )
+        # Inner emergency door reveal tracks the rake of the central glass.
+        reveal = frame(0.383, lateral, 1.028, -0.18)
+        for side in (-1, 1):
+            box(panel, reveal, side * 0.342, 0.584, 0, 0.098, 1.260, 0.084, 0, 0.012)
+            box(panel, reveal, side * 0.289, 0.620, 0.021, 0.027, 1.023, 0.039, 6, 0.006)
+            box(panel, reveal, side * 0.392, 0.587, 0.006, 0.006, 1.225, 0.023, 11)
+            for height in (0.36, 0.846):
+                box(hi, reveal, side * 0.343, height, 0.049, 0.040, 0.084, 0.019, 13, 0.005)
+                for off in (-0.024, 0.024):
+                    round_part(hi, reveal, side * 0.343, height + off, [(0.058, 0.005), (0.060, 0.004)], 6, 10)
+        box(panel, reveal, 0, 0.058, 0, 0.626, 0.160, 0.087, 0, 0.009)
+        for height in (0.127, 1.124):
+            box(panel, reveal, 0, height, 0.022, 0.578, 0.030, 0.042, 6, 0.006)
+        box(panel, reveal, 0, 1.167, 0, 0.612, 0.068, 0.074, 0, 0.009)
+        box(panel, reveal, 0, 0.010, 0.129, 0.587, 0.046, 0.250, 0, 0.009)
+        ladder = frame(0.067, lateral, 0.331)
+        box(panel, ladder, 0, 0.345, -0.119, 0.593, 0.706, 0.239, 0, 0.019)
+        box(panel, ladder, 0, 0.353, 0.005, 0.551, 0.637, 0.013, 6, 0.005)
+        box(panel, ladder, 0, 0.353, 0.014, 0.54, 0.627, 0.018, 2, 0.008)
+        box(panel, ladder, 0.163, 0.591, 0.024, 0.152, 0.052, 0.009, 5, 0.004)
+        box(panel, ladder, 0.163, 0.591, 0.029, 0.125, 0.031, 0.005, 6, 0.002)
+        stamp(panel, ladder, -0.073, 0.552, 0.024, 0.296, 0.148, (512, 368, 512, 256))
+        stamp(panel, ladder, 0, 0.255, 0.024, 0.444, 0.347, (0, 624, 512, 400))
+        for side in (-1, 1):
+            box(panel, ladder, 0.24 * side, 0.019, 0.018, 0.023, 0.112, 0.033, 9, 0.005)
+
+    for bm, name, col in [
+        (panel, "metro-cab-instruments", cab_col),
+        (hi, "metro-driver-cab-micro-controls", hi_col),
+    ]:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        uv = bm.loops.layers.uv.new("UVMap")
+        for m, u, v, n, w, h, (x, y, px, py), mi, *disc in prints[bm]:
+            iw, ih = core_mats[mi].node_tree.nodes.get("Image Texture").image.size
+            corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+            if disc:
+                corners = [(math.cos(i * math.tau / 32), math.sin(i * math.tau / 32)) for i in range(32)]
+            face = bm.faces.new([bm.verts.new(point(m, u + a * w / 2, v + b * h / 2, n)) for a, b in corners])
+            face.material_index = mi
+            for loop, (a, b) in zip(face.loops, corners):
+                loop[uv].uv = ((x + px / 2 + a * (px / 2 - 2)) / iw, 1 - (y + py / 2 - b * (py / 2 - 2)) / ih)
+        bmesh.ops.transform(bm, matrix=cab_xf, verts=bm.verts)
+        create_mesh_object(name, bm, core_mats, col, lod_min="high" if bm is hi else None, recalc_normals=False)
 
     # Ribbed Metallic Driver Footwell Plate + Twin Deadman Foot Pedals
     add_box_to_bm(bm_core, (-0.18, 0.0, 0.006), (0.64, 0.84 * w_scale, 0.014), 5, bevel=0.002)
     # Twin deadman foot pedals under console
     for py in (-0.14, 0.12):
-        add_box_to_bm(bm_core, (0.06, py, 0.062), (0.11, 0.13, 0.020), 6, rot_euler=(0.0, math.radians(-22.0), 0.0), bevel=0.004)
-        add_box_to_bm(bm_core, (0.01, py, 0.052), (0.022, 0.12, 0.014), 9, rot_euler=(0.0, math.radians(-22.0), 0.0))
+        add_box_to_bm(
+            bm_core,
+            (0.06, py, 0.062),
+            (0.11, 0.13, 0.020),
+            6,
+            rot_euler=(0.0, math.radians(-22.0), 0.0),
+            bevel=0.004,
+        )
+        add_box_to_bm(
+            bm_core, (0.01, py, 0.052), (0.022, 0.12, 0.014), 9, rot_euler=(0.0, math.radians(-22.0), 0.0)
+        )
 
-    # Pedal hinge blocks and boot connect the treadle to the floor.
-        add_box_to_bm(bm_core, (.056, py, .031), (.058,.09,.046), 11)
+        # Pedal hinge blocks and boot connect the treadle to the floor.
+        add_box_to_bm(bm_core, (0.056, py, 0.031), (0.058, 0.09, 0.046), 11)
     # Sculpted Ergonomic Driver Seat (Class 700/0 bolstered fabric seat + armrests + accordion boot)
     # Heavy base plate + corrugated rubber suspension accordion boot
     add_box_to_bm(bm_core, (seat_lx, 0.0, 0.018), (0.28, 0.28, 0.038), 11, bevel=0.005)
-    add_box_to_bm(bm_core, (seat_lx,0,.18), (.147,.15,.31),11)
+    add_box_to_bm(bm_core, (seat_lx, 0, 0.18), (0.147, 0.15, 0.31), 11)
     for bi in range(4):
         bz = 0.065 + bi * 0.062
-        add_box_to_bm(bm_core, (seat_lx, 0.0, bz), (0.19 - 0.02 * (bi % 2), 0.19 - 0.02 * (bi % 2), 0.052), 6, bevel=0.012)
+        add_box_to_bm(
+            bm_core, (seat_lx, 0.0, bz), (0.19 - 0.02 * (bi % 2), 0.19 - 0.02 * (bi % 2), 0.052), 6, bevel=0.012
+        )
     add_box_to_bm(bm_core, (seat_lx, 0.0, 0.345), (0.34, 0.36, 0.042), 11, bevel=0.008)
     # Contoured bolstered seat pan
     # Unity measures this cushion by name and subtracts .427 m to locate the driver.
     pan = bmesh.new()
-    add_box_to_bm(pan, (seat_lx, 0, .427), (.44,.44,.095), 0,
-                  rot_euler=(0,math.radians(-4),0), bevel=.032)
+    add_box_to_bm(
+        pan, (seat_lx, 0, 0.427), (0.44, 0.44, 0.095), 0, rot_euler=(0, math.radians(-4), 0), bevel=0.032
+    )
     bmesh.ops.transform(pan, matrix=cab_xf, verts=pan.verts)
-    create_mesh_object("driver-cab-seat",pan,[mats["cabSeatFabric"]],cab_col)
+    create_mesh_object("driver-cab-seat", pan, [mats["cabSeatFabric"]], cab_col)
     for by in (-0.215, 0.215):
         add_box_to_bm(bm_core, (seat_lx + 0.01, by, 0.442), (0.42, 0.095, 0.085), 10, bevel=0.028)
     # Ergonomic curved lumbar backrest + composite rear shell
-    add_box_to_bm(bm_core, (seat_lx - 0.20, 0.0, 0.74), (0.11, 0.43, 0.56), 10, rot_euler=(0.0, math.radians(-11.0), 0.0), bevel=0.035)
-    add_box_to_bm(bm_core, (seat_lx - 0.25, 0.0, 0.73), (0.04, 0.41, 0.52), 1, rot_euler=(0.0, math.radians(-11.0), 0.0), bevel=0.016)
+    add_box_to_bm(
+        bm_core,
+        (seat_lx - 0.20, 0.0, 0.74),
+        (0.11, 0.43, 0.56),
+        10,
+        rot_euler=(0.0, math.radians(-11.0), 0.0),
+        bevel=0.035,
+    )
+    add_box_to_bm(
+        bm_core,
+        (seat_lx - 0.25, 0.0, 0.73),
+        (0.04, 0.41, 0.52),
+        1,
+        rot_euler=(0.0, math.radians(-11.0), 0.0),
+        bevel=0.016,
+    )
     for by in (-0.205, 0.205):
-        add_box_to_bm(bm_core, (seat_lx - 0.165, by, 0.72), (0.10, 0.085, 0.48), 10, rot_euler=(0.0, math.radians(-11.0), 0.0), bevel=0.028)
+        add_box_to_bm(
+            bm_core,
+            (seat_lx - 0.165, by, 0.72),
+            (0.10, 0.085, 0.48),
+            10,
+            rot_euler=(0.0, math.radians(-11.0), 0.0),
+            bevel=0.028,
+        )
     # Contoured headrest on twin chrome stalks
     for hy in (-0.065, 0.065):
-        add_cylinder_to_bm(bm_core, (seat_lx - 0.24, hy, 0.99), (seat_lx - 0.255, hy, 1.07), 0.008, 7, segments=8)
-    add_box_to_bm(bm_core, (seat_lx - 0.245, 0.0, 1.13), (0.095, 0.27, 0.165), 10, rot_euler=(0.0, math.radians(-6.0), 0.0), bevel=0.032)
+        add_cylinder_to_bm(
+            bm_core, (seat_lx - 0.24, hy, 0.99), (seat_lx - 0.255, hy, 1.07), 0.008, 7, segments=8
+        )
+    add_box_to_bm(
+        bm_core,
+        (seat_lx - 0.245, 0.0, 1.13),
+        (0.095, 0.27, 0.165),
+        10,
+        rot_euler=(0.0, math.radians(-6.0), 0.0),
+        bevel=0.032,
+    )
     # Twin folding padded armrests
     for ay in (-0.265, 0.265):
         add_box_to_bm(bm_core, (seat_lx - 0.12, ay, 0.49), (0.045, 0.032, 0.17), 11, bevel=0.006)
         add_box_to_bm(bm_core, (seat_lx + 0.02, ay, 0.59), (0.31, 0.078, 0.056), 10, bevel=0.020)
 
-    # Recalculate normals on solid console & seat geometry FIRST, then append explicitly driver-facing MFD screens & gauge dial!
-    bmesh.ops.recalc_face_normals(bm_core, faces=bm_core.faces)
-    for (p00, p10, p11, p01, u0, v0, u1, v1, mi) in screen_quads:
-        f = add_uv_quad_to_bm(bm_core, uv_core, p00, p10, p11, p01, u0, v0, u1, v1, mi)
-        # Ensure normal faces driver (-X in cab local frame)
-        if f.normal.x > 0.0:
-            f.normal_flip()
-    for (pod_m, gx, gy, gz, gr) in gauge_discs:
-        segs = 20
-        dial_verts = []
-        for k in range(segs):
-            a = 2.0 * math.pi * k / segs
-            pt = pod_m @ Vector((gx, gy + math.cos(a) * gr, gz + math.sin(a) * gr))
-            dial_verts.append(bm_core.verts.new(pt))
-        df = bm_core.faces.new(list(reversed(dial_verts)))
-        df.material_index = 4
-        for k, loop in enumerate(df.loops):
-            a = 2.0 * math.pi * ((segs - 1 - k) / segs)
-            loop[uv_core].uv = (0.5 - 0.48 * math.cos(a), 0.5 + 0.48 * math.sin(a))
-        if df.normal.x > 0.0:
-            df.normal_flip()
-
     bmesh.ops.transform(bm_core, matrix=cab_xf, verts=bm_core.verts)
-    create_mesh_object("metro-driver-cab-console-hero", bm_core, core_mats, cab_col, smooth_angle=38.0, recalc_normals=False)
-
-    # --- 2. High-Tier Micro-Controls & Cab Wall Accents (DetailHighOnly -> metro_lod_min='high') ---
-    hi_mats = [
-        mats["trainDark"],          # 0
-        mats["cabButtonBlue"],      # 1
-        mats["cabButtonGreen"],     # 2
-        mats["cabButtonAmber"],     # 3
-        mats["cabEmergencyRed"],    # 4
-        mats["cabConsoleWhite"],    # 5
-        mats["steel"],              # 6
-        mats["cabinBrushedMetal"],  # 7
-        mats["cabGrabGreen"],       # 8
-        mats["cabGrabBlue"],        # 9
-        mats["cabHazardPlacard"],   # 10
-        mats["cabChecklist"],       # 11
-        mats["cabSafetyYellow"],    # 12
-    ]
-    legends, rows = build_switch_legends()
-    hi_mats.extend((mats["doorSatin"], mats["cabConsoleSlate"], legends))
-    bm_hi = bmesh.new()
-    uv_hi = bm_hi.loops.layers.uv.new("UVMap")
-
-    def add_pod_button(pod_m, depth, ly, lz, rad, mat_idx, h=0.012):
-        origin = pod_m @ Vector((-depth/2,ly,lz))
-        axis = pod_m.to_3x3() @ Vector((-1,0,0))
-        pushbutton(origin, axis, rad, mat_idx, h, .009)
-        if mat_idx == 0:
-            end = origin + axis*(.014+h)
-            add_cylinder_to_bm(bm_hi, end, end+pod_m.to_3x3() @ Vector((0,.003,rad*.74)),.0013,5,8)
-
-    def pushbutton(origin, axis, r, color, h, base):
-        turned_part(bm_hi,origin,axis,[(base,r+.004),(base+.004,r+.004),
-                    (base+.005,r+.003),(base+.0055,r+.001)],13,24)
-        top = base+.005+h
-        turned_part(bm_hi,origin,axis,[(base+.004,r),(top-.003,r),(top-.001,r*.94),
-                    (top,r*.82),(top+.0006,r*.48)],color,24)
-
-    # Physical F1-F6 softkeys under TCMS & Center MFDs
-    for pm, w_pod, n_keys in ((pm_fl,.318*w_scale,6),(pm_cl,.192*w_scale,6),
-                               (pm_cc,.199*w_scale,6),(pm_cr,.192*w_scale,6)):
-        for k in range(n_keys):
-            ky = w_pod * 0.42 - k * (w_pod * 0.84 / max(1, n_keys - 1))
-            m = pm @ Matrix.Translation(Vector((-.056,ky,-.09)))
-            add_box_to_bm(bm_hi, m.translation, (.009,.025*w_scale,.016), 0, m.to_euler(), .001)
-            add_box_to_bm(bm_hi, m @ Vector((-.005,0,0)), (.002,.011*w_scale,.002), 13, m.to_euler())
-
-    # Inner-Left Aux Switch Pod: 2 rows of 5 switches/indicators (white/amber/red/blue/rotary)
-    aux_colors_top = [0, 0, 0, 0, 0]
-    aux_colors_bot = [5, 3, 5, 4, 0]
-    for k in range(5):
-        ky = (0.092 - k * 0.046) * w_scale
-        add_pod_button(pm_il, 0.085, ky,  0.036, 0.009*w_scale, aux_colors_top[k], h=0.016)
-        add_pod_button(pm_il, 0.085, ky, -0.036, 0.009*w_scale, aux_colors_bot[k], h=0.012)
-
-    # Right Brake & Safety Pod: AWS yellow button, red/white indicator lamps, rotary wiper/horn knobs
-    for ky, kz, rad, mi, hh in [
-        ( 0.140 * w_scale,  0.032, 0.014, 4, 0.014),
-        ( 0.140 * w_scale, -0.020, 0.012, 5, 0.012),
-        ( 0.055 * w_scale, -0.052, 0.012, 0, 0.018),
-        (-0.015 * w_scale, -0.052, 0.012, 0, 0.018),
-        (-0.082 * w_scale, -0.055, 0.016, 3, 0.016),
-        (-0.155 * w_scale, -0.055, 0.012, 0, 0.018),
-    ]:
-        add_pod_button(pm_rt, .086, ky, kz, rad*w_scale, mi, h=hh)
-
-    for pod, width in ((pm_il,.288),(pm_rt,.512),(pm_cc,.235),(pm_cl,.228),(pm_cr,.228),(pm_fl,.358)):
-        for end in (-1,1):
-            for z in (-.099,.099):
-                y = end*(width*w_scale/2-.018)
-                add_cylinder_to_bm(bm_hi,pod @ Vector((-.052,y,z)),pod @ Vector((-.055,y,z)),.003,13,8)
-
-    # Locate every mounting foot on the flat land behind the rolled desk lip.
-    for x,y,w,d in ((-.098,.46,.228,.157),(-.164,-.55,.224,.134),(-.236,-.827,.136,.128)):
-        assert x-d/2 > desk_edge(abs(y)-w/2)+.018
-        add_box_to_bm(bm_hi,(x,y*w_scale,desk_h+.002),(d,w*w_scale,.006),14,bevel=.002)
-        for i in (-1,1):
-            for j in (-1,1):
-                px,py = x+i*(d/2-.009), (y+j*(w/2-.01))*w_scale
-                add_cylinder_to_bm(bm_hi,(px,py,desk_h+.004),(px,py,desk_h+.006),.003,13,12)
-    for k in range(9):
-        add_box_to_bm(bm_hi,(-.068+.011*k,.062*w_scale,desk_h+.01),
-                      (.002,(.024 if k%4==0 else .012)*w_scale,.002),5 if k!=4 else 3)
-    for y in (.4,.46,.52):
-        pushbutton((-.060,y*w_scale,desk_h),(0,0,1),.014*w_scale,1,.008,.004)
-    for y, color in ((-.46,1),(-.54,3),(-.62,4)):
-        pushbutton((-.13,y*w_scale,desk_h),(0,0,1),.014*w_scale,color,.008,.004)
-    pushbutton((-.124,.46*w_scale,desk_h),(0,0,1),.012,0,.014,.004)
-    pushbutton((-.195,-.54*w_scale,desk_h),(0,0,1),.02,12,.018,.004)
-    controller(bm_hi,-.22,-.827*w_scale,.074,.018,.014,0,6)
-
-    # Ribbed footwell tread strips (anti-slip raised ribs on top of brushed metal deck)
-    for ri in range(8):
-        rx = -0.42 + ri * 0.072
-        add_box_to_bm(bm_hi, (rx, 0.0, 0.015), (0.014, 0.74 * w_scale, 0.005), 0)
-
-    # Recess the louvres into the vertical pedestal fronts.
-    for sy in (-.76*w_scale, .76*w_scale):
-        add_box_to_bm(bm_hi,(-.202,sy,desk_h-.27),(.008,.254*w_scale,.169),13,bevel=.003)
-        add_box_to_bm(bm_hi,(-.207,sy,desk_h-.27),(.005,.229*w_scale,.144),0)
-        for k in range(7):
-            add_box_to_bm(bm_hi,(-.211,sy,desk_h-.33+k*.02),(.009,.224*w_scale,.009),14)
-
-    # Class 700/0 signature left cab cheek details: Recessed Green Emergency Grab Handle, Yellow HV Hazard Placard & Blue Crew Grab Rail
-    cheek_y = 1.08 * w_scale
-    add_box_to_bm(bm_hi, (-.11,cheek_y+.019,desk_h-.024),(.42,.038,1.082),5,bevel=.008)
-    add_box_to_bm(bm_hi, (-0.20, cheek_y, desk_h + 0.30), (0.12, 0.024, 0.20), 8, bevel=0.008)
-    add_box_to_bm(bm_hi, (-0.20, cheek_y - 0.013, desk_h + 0.30), (0.065, 0.012, 0.13), 0)
-    for z in (.25,.35):
-        add_cylinder_to_bm(bm_hi,(-.2,cheek_y-.018,desk_h+z),(-.2,cheek_y-.045,desk_h+z),.01,8)
-    add_cylinder_to_bm(bm_hi,(-.2,cheek_y-.045,desk_h+.24),(-.2,cheek_y-.045,desk_h+.36),.012,8)
-    # Keep both mounting feet on the cheek above the worktop.
-    for x in (-.284,-.127):
-        add_cylinder_to_bm(bm_hi,(x,cheek_y-.048,desk_h+.074),(x,cheek_y+.004,desk_h+.074),.012,13,20)
-    add_cylinder_to_bm(bm_hi,(-.296,cheek_y-.048,desk_h+.074),
-                       (-.115,cheek_y-.048,desk_h+.074),.013,9,24)
-
-    # Recalculate solid micro-control normals first, then append UV-mapped Checklist & HV Hazard Placard with guaranteed outward normals!
-    bmesh.ops.recalc_face_normals(bm_hi, faces=bm_hi.faces)
-
-    def legend(row, width, height, x, y, pod=None):
-        def point(u,v):
-            lateral = (y-u*width)*w_scale
-            if pod is not None:
-                return pod @ Vector((-.0536,lateral,x+v*height))
-            return (x+v*height,lateral,desk_h+.00535 if row!=10 else desk_h+.0099)
-        add_uv_quad_to_bm(bm_hi,uv_hi,point(-.5,-.5),point(.5,-.5),point(.5,.5),point(-.5,.5),
-                          0,(row+.015)/rows,1,(row+.985)/rows,15)
-
-    legend(0,.18,.021,-.09,.46)
-    legend(1,.095,.015,-.154,.46)
-    legend(2,.21,.021,-.161,-.54)
-    legend(3,.061,.015,-.193,-.477)
-    legend(4,.092,.021,-.275,-.827)
-    legend(5,.23,.027,.007,0,pm_il)
-    legend(6,.23,.027,-.068,0,pm_il)
-    legend(7,.28,.022,-.088,-.05,pm_rt)
-    legend(8,.182,.019,.079,0,pm_il)
-    legend(9,.155,.019,.083,-.104,pm_rt)
-    legend(10,.138,.013,-.091,0)
-
-    # Laminated checklist
-    ck_m = (Matrix.Translation(Vector((-.04,-.24*w_scale,desk_h+.002)))
-            @ Matrix.Rotation(math.radians(-3),4,"Z") @ Matrix.Diagonal((1,w_scale,1,1)))
-    f_ck = add_uv_quad_to_bm(
-        bm_hi, uv_hi,
-        ck_m @ Vector((-0.085,  0.072, 0.0)),
-        ck_m @ Vector((-0.085, -0.072, 0.0)),
-        ck_m @ Vector(( 0.085, -0.072, 0.0)),
-        ck_m @ Vector(( 0.085,  0.072, 0.0)),
-        0.0, 0.0, 1.0, 1.0, 11,
-    )
-    if f_ck.normal.z < 0.0:
-        f_ck.normal_flip()
-
-    # Yellow High-Voltage Hazard Placard right next to green handle (normal pointing -Y inward toward driver!)
-    hz_m = Matrix.Translation(Vector((-0.02, cheek_y - 0.002, desk_h + 0.31)))
-    f_hz = add_uv_quad_to_bm(
-        bm_hi, uv_hi,
-        hz_m @ Vector((-0.064, 0.0, -0.064)),
-        hz_m @ Vector(( 0.064, 0.0, -0.064)),
-        hz_m @ Vector(( 0.064, 0.0,  0.064)),
-        hz_m @ Vector((-0.064, 0.0,  0.064)),
-        0.0, 0.0, 1.0, 1.0, 10,
-    )
-    if f_hz.normal.y > 0.0:
-        f_hz.normal_flip()
-
-    bmesh.ops.transform(bm_hi, matrix=cab_xf, verts=bm_hi.verts)
-    create_mesh_object("metro-driver-cab-micro-controls", bm_hi, hi_mats, hi_col, lod_min="high", smooth_angle=35.0, recalc_normals=False)
-
+    create_mesh_object("metro-driver-cab-console-hero", bm_core, core_mats, cab_col, smooth_angle=38.0)
     return {"driver_cab": True, "removed_old": removed_cab}
 
 
@@ -4939,6 +4657,7 @@ def cleanup_previous_upgrades():
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--cab-only", action="store_true")
     parser.add_argument("--save", action="store_true")
     args = parser.parse_args(parse_script_args())
 
@@ -4947,6 +4666,24 @@ def main():
     kind = str(scene.get("metro_train_kind", ""))
     stock_cls = str(scene.get("metro_train_stock", ""))
     lamp = str(scene.get("metro_train_lamp", "")) or None
+
+    if args.cab_only:
+        if kind != "cab" or "metro_cab_anchor_x" not in scene:
+            raise ValueError("Cab-only refresh requires an upgraded cab")
+        for obj in list(bpy.data.objects):
+            if obj.get("metro_upgrade_v1") and obj.name in {
+                "driver-cab-seat", "metro-driver-cab-console-hero",
+                "metro-cab-instruments", "metro-driver-cab-micro-controls",
+            }:
+                bpy.data.objects.remove(obj, do_unlink=True)
+        result = upgrade_driver_cab(stock_cls, lamp, ensure_upgrade_materials())
+        if not result["driver_cab"]:
+            raise ValueError("Missing driver cab anchors")
+        if args.save:
+            bpy.context.preferences.filepaths.save_version = 0
+            bpy.ops.wm.save_mainfile(compress=True)
+        emit_json(result)
+        return
 
     if kind == "gangway":
         form_gangway(stock_cls)

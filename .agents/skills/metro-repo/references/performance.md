@@ -448,6 +448,55 @@ Default Guangzhou catalogue (**225** measured entries across `MODULE_OPTIONS` + 
 
 ### Train models (车辆)
 
+**Local Blender staging, source-side lossless High + exterior-preserving Balanced/Low (2026-12-28).**
+Across the 31 formation parts, animation-safe hidden-face culling (`cull_hidden_faces.py`, `−673,019` tris) plus strictly coplanar `0.1°` flat dissolve (`optimize_train_meshes.py --lossless-only`, `−292,573` tris) reduced `High` from `7,805,093` to `6,839,501` triangles (`−12.37%`), passing `blender:trains:shape:check --formations --profile strict` `31/31` (`IoU = 1.0000`, `mat = 100.0%`, `3Dmax <= 0.215 mm`). Exterior-preserving LOD export in `export_part.py` brought staged `Balanced` to `1,652,035` (`−78.83%` vs original High; 6-car Type A `705,007`) and `Low` to `1,163,110` (`−85.10%`; 6-car Type A `474,177`) with `check-walkthrough.mjs` passing all 3 tiers (`232` animated leaves/tier).
+
+**Chinese cab refresh (staging, 2026-12-28).** After the cab-only Blender refresh and three-tier export, High A lead changed from 550,525 to 545,571 triangles and D lead from 423,706 to 418,904. Count indexed triangles by summing primitive index accessor counts divided by three in each staged High lead GLB. The earlier sweep below used the previous desks. Rebaseline the driver views and protect the UV faces on `metro-cab-instruments` before retuning.
+
+**Experimental High lead cars, separate from staging.** The local
+`.preview/perf/train-sweep/index.html` compares five settings per stock.
+Run `node .preview/perf/train-sweep/final.mjs` on the packed High exports,
+then `distance.py` (NumPy and libigl 2.6.3), Blender 5.3 in background with
+`--python .preview/perf/train-sweep/final.py -- a` and again with `d`, then
+`node .preview/perf/train-sweep/walk.mjs`. Meshoptimizer 1.1.1 simplifies
+selected fittings per material with locked borders and normal weights.
+All ten GLBs passed validation and High walkthrough checks.
+
+| Target | A triangles (High 550,525) | A worst view | D triangles (High 423,706) | D worst view |
+|---|---:|---:|---:|---:|
+| 0.5% | 388,129 | 0.398% | 290,240 | 0.429% |
+| 1% | 350,557 | 0.721% | 254,058 | 0.848% |
+| 2% | 318,493 | 1.276% | 243,662 | 1.121% |
+| 3% | 304,207 | 1.622% | 238,296 | 1.311% |
+| 5% | 290,587 | 3.175% | 234,052 | 2.931% |
+
+Worst view is the maximum changed fraction of union foreground pixels over
+17 canonical raycasts at twice each camera dimension. Count silhouette or
+material changes, depth differences over 5 mm or normal differences over 15°
+once per pixel. Exclude material ties within 0.2 mm between unchanged objects.
+Bidirectional seed-1337 sampling within modified primitives at the 1% setting
+gave maximum directional P99 distances of 2.53 mm (A) and 4.00 mm (D), with
+sampled peaks of 8.02 and 8.08 mm. This measures geometry only. The files
+retain unused vertices and give no runtime or whole-fleet estimate.
+
+**Local Blender staging, 35 parts per tier including four marks (2026-12-28).**
+On the optimized car set, removing only triangles with coincident float32
+positions reduced High from 6,839,557 to 6,824,035 triangles, Balanced from
+1,650,394 to 1,650,016 and Low from 1,163,026 to 1,162,648. Sum each indexed
+primitive's accessor count divided by three across each tier in
+`.preview/blender-trains/`, counting shared index streams per primitive.
+All 105 GLBs passed glTF validation with zero errors or warnings. Comparing
+against the pre-pass exports showed identical non-index streams and preserved
+order for all surviving triangles. These are staging counts only. Recheck
+shared-index handling with `python tools/blender-trains/py/test_train_indices.py`.
+
+Exact vertex and buffer deduplication on the same 105 staged GLBs reduced
+392,975,376 bytes to 335,258,624 bytes (14.69%). Sum the GLB lengths under
+`.preview/blender-trains/{high,balanced,low}/` for each tier. High went from
+227,852,848 to 197,295,424 bytes, Balanced from 95,699,500 to 80,914,444 and
+Low from 69,423,028 to 57,048,756. All indexed corner attributes matched
+byte for byte after expanding indices, and all files passed glTF validation.
+
 All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2/3/4/6/8 cars × third-rail / catenary) ship from the promoted Blender 5.3 rolling-stock pipeline (`blender/trains/`, 31 modular formation parts, `3365afb3`) across both **Unity** (`Resources/ModelTiers/{High,Balanced,Low}/Formation*.prefab`) and **Web** (`game/public/trains/{high,balanced,low}/`, Z-up material-merged Draco GLBs totaling `23.97 MiB` High / `19.71 MiB` Balanced / `14.60 MiB` Low across all 31 parts, max `2.25 MiB`/file, with local Draco decoder in `game/public/draco/` and synchronous procedural fallback in headless Node tests pinned by `game/test/train-lod.test.mjs`). Every formation satisfies Unity's `2 × Low ≤ High` budget (`50 / 50 Pass`, saving **61.4%–73.0%** in Low). Values below are Web `manifest.json` formation totals (Unity `lod-inventory` matches High exactly and Low within `+36–108` tris; full Unity table in [unity-model-lod-inventory.md](unity-model-lod-inventory.md)):
 
 | Train model | Third-rail Low | Third-rail Balanced | Third-rail High | Catenary Low | Catenary Balanced | Catenary High |

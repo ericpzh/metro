@@ -79,6 +79,9 @@ function selectParts(pos, flags) {
   if (flags.formations) {
     return all.filter(p => p.kind !== 'mark');
   }
+  if (flags.cars) {
+    return all.filter(p => p.kind === 'cab' || p.kind === 'mid');
+  }
   const query = flags.part || pos[0];
   if (!query) return [];
   const p = findTrainPart(query);
@@ -336,6 +339,93 @@ async function main() {
         })),
       }, null, 2));
       if (failed.length > 0) process.exitCode = 1;
+      return;
+    }
+
+    case 'optimize': {
+      const targets = selectParts(pos, flags);
+      if (targets.length === 0) {
+        throw new Error('Usage: optimize (<slug> | --stock A | --cars | --formations) [--ratio-scale 1.0] [--dry-run] [--jobs 4]');
+      }
+      const dryRun = Boolean(flags['dry-run']);
+      const losslessOnly = Boolean(flags['lossless-only'] || flags.lossless);
+      const ratioScale = flags['ratio-scale'] ? String(flags['ratio-scale']) : '1.0';
+      const results = await runPool(targets, jobs, async part => {
+        if (!existsSync(part.blendPath)) {
+          throw new Error(`Missing .blend for ${part.slug}: ${part.blendPath}`);
+        }
+        const pyArgs = ['--blend', part.blendPath, '--ratio-scale', ratioScale];
+        if (losslessOnly) pyArgs.push('--lossless-only');
+        if (dryRun) pyArgs.push('--dry-run');
+        else pyArgs.push('--save');
+        const res = await runBlenderPythonAsync(join(PY_DIR, 'optimize_train_meshes.py'), pyArgs);
+        console.error(
+          `  optimized ${part.slug.padEnd(22)} ` +
+          `${String(res.before_tris).padStart(7)} -> ${String(res.after_tris).padStart(7)}t ` +
+          `(-${res.removed_tris}t, -${res.reduction_pct.toFixed(1)}%)  (${res.elapsed_s}s)`
+        );
+        return res;
+      });
+      const before = results.reduce((s, r) => s + r.before_tris, 0);
+      const after = results.reduce((s, r) => s + r.after_tris, 0);
+      console.log(JSON.stringify({
+        ok: true,
+        dryRun,
+        count: results.length,
+        beforeTriangles: before,
+        afterTriangles: after,
+        removedTriangles: before - after,
+        reductionPct: before > 0 ? Number((((before - after) / before) * 100).toFixed(2)) : 0,
+        parts: results.map(r => ({
+          slug: r.slug,
+          before: r.before_tris,
+          after: r.after_tris,
+          removed: r.removed_tris,
+          reductionPct: r.reduction_pct,
+        })),
+      }, null, 2));
+      return;
+    }
+
+    case 'cull-hidden': {
+      const targets = selectParts(pos, flags);
+      if (targets.length === 0) {
+        throw new Error('Usage: cull-hidden (<slug> | --stock A | --cars | --formations) [--dry-run] [--jobs 4]');
+      }
+      const dryRun = Boolean(flags['dry-run']);
+      const results = await runPool(targets, jobs, async part => {
+        if (!existsSync(part.blendPath)) {
+          throw new Error(`Missing .blend for ${part.slug}: ${part.blendPath}`);
+        }
+        const pyArgs = ['--blend', part.blendPath];
+        if (dryRun) pyArgs.push('--dry-run');
+        else pyArgs.push('--save');
+        const res = await runBlenderPythonAsync(join(PY_DIR, 'cull_hidden_faces.py'), pyArgs);
+        console.error(
+          `  culled ${part.slug.padEnd(22)} ` +
+          `${String(res.before_tris).padStart(7)} -> ${String(res.after_tris).padStart(7)}t ` +
+          `(-${res.removed_tris}t, -${res.reduction_pct.toFixed(1)}%)  (${res.elapsed_s}s)`
+        );
+        return res;
+      });
+      const before = results.reduce((s, r) => s + r.before_tris, 0);
+      const after = results.reduce((s, r) => s + r.after_tris, 0);
+      console.log(JSON.stringify({
+        ok: true,
+        dryRun,
+        count: results.length,
+        beforeTriangles: before,
+        afterTriangles: after,
+        removedTriangles: before - after,
+        reductionPct: before > 0 ? Number((((before - after) / before) * 100).toFixed(2)) : 0,
+        parts: results.map(r => ({
+          slug: r.slug,
+          before: r.before_tris,
+          after: r.after_tris,
+          removed: r.removed_tris,
+          reductionPct: r.reduction_pct,
+        })),
+      }, null, 2));
       return;
     }
 

@@ -6,6 +6,7 @@ import math
 import os
 import struct
 import sys
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -21,18 +22,73 @@ from common import (
     render_train_views,
     world_bounds,
 )
+from optimize_train_meshes import restore_sharp_and_smooth
+from train_indices import compact_train_buffers, prune_collapsed_triangles
 
 
-LOW_OMIT_PREFIXES = (
+# Exterior-preserving LOD policy:
+# Preserve outer body shells, nose, livery, glazing, roof, gangways, and working sliding doors
+# across High / Balanced / Low while progressively stripping small interior & below-floor clutter.
+BALANCED_OMIT_PREFIXES = (
+    # Small interior clutter (barely visible from outside)
     "hanging-strap",
     "metro-handle-pivots",
     "cabin-ring-light",
-    "bogie-wheel-face-bolt",
     "seat-end-grip",
     "seat-end-trim",
     "d-seat-armrest-trim",
     "d-seatback-grab-handle",
     "cabin-centre-grip",
+    "cabin-pole-foot",
+    "cabin-rail-hanger",
+    "metro-interior-mounts",
+    "metro-cab-partition-fittings",
+    "metro-pillar-fittings",
+    "metro-light-housings",
+    # Small underframe / bogie sub-hardware below floor
+    "bogie-wheel-face-bolt",
+    "underframe-vent",
+    "underframe-access-lid",
+    "underframe-tank-strap",
+    "bogie-brake-",
+    "bogie-bearing-",
+    "bogie-trailing-arm-",
+    "bogie-upper-frame-axle-bracket",
+    "bogie-axle-box",
+    "bogie-damper-",
+)
+
+LOW_OMIT_PREFIXES = BALANCED_OMIT_PREFIXES + (
+    # Additional below-floor details omitted in Low (keeps main dark bogie frames, wheels, undertray, main boxes)
+    "bogie-primary-coil-spring",
+    "bogie-secondary-air-cushion",
+    "bogie-spring-seat",
+    "bogie-air-spring",
+    "bogie-gearbox",
+    "bogie-motor",
+    "bogie-traction-rod",
+    "bogie-axle",
+    "bogie-bolster",
+    "underframe-air-reservoir",
+    "underframe-equipment-rail",
+    "underframe-conduit",
+    "underframe-pipe",
+    # Additional interior & hidden doorway mechanics omitted in Low (exterior shell & working doors stay intact)
+    "metro-door-guides",
+    "metro-door-indicators",
+    "seat-end-handrail",
+    "seat-end-panel",
+    "cabin-door-jamb-stripe",
+    "cabin-door-emergency-cover",
+    "cabin-door-emergency-label",
+    "metro-gangway-display-housing",
+    "metro-gangway-display-screen",
+    "metro-network-map-frame",
+    "metro-network-map-screen",
+    "cabin-tv-housing",
+    "cabin-tv-screen",
+    "cabin-light-cove",
+    "cabin-air-return",
 )
 
 
@@ -63,7 +119,7 @@ def collect_source_meshes(tier):
                     lod_min = "high"
                 elif "detailbalancedup" in col_names and lod_min == "low":
                     lod_min = "balanced"
-                if tier == "balanced" and lod_min == "high":
+                if tier == "balanced" and (lod_min == "high" or o.name.startswith(BALANCED_OMIT_PREFIXES)):
                     continue
                 if tier == "low" and (lod_min in ("high", "balanced") or o.name.startswith(LOW_OMIT_PREFIXES)):
                     continue
@@ -120,51 +176,244 @@ def create_door_action(obj, bank_name, closed_loc, side, open_sign, travel, plug
     return act
 
 
+def _select_active_verts_and_tris(mesh, keep_vert_pred):
+    """Return (active_vert_indices, total_tris, active_tris) for vertices matching keep_vert_pred."""
+    active_set = {v.index for v in mesh.vertices if keep_vert_pred(v)}
+    total_tris = 0
+    active_tris = 0
+    for p in mesh.polygons:
+        t = max(1, len(p.vertices) - 2)
+        total_tris += t
+        if all(vi in active_set for vi in p.vertices):
+            active_tris += t
+    return sorted(active_set), total_tris, active_tris
+
+
+def _collect_locked_material_verts(mesh, locked_mats):
+    """Return set of vertex indices touching any polygon whose material name is in locked_mats."""
+    mats = [m.name if m else "" for m in mesh.materials]
+    locked = set()
+    for p in mesh.polygons:
+        mn = mats[p.material_index] if 0 <= p.material_index < len(mats) else ""
+        if mn in locked_mats:
+            locked.update(p.vertices)
+    return locked
+
+
+def _collect_smooth_curved_verts(mesh, sharp_deg=35.0, min_curve_deg=2.0, locked_verts=None):
+    """Return vertex indices lying on genuinely smooth curved surfaces (excluding sharp boxes & locked_verts)."""
+    locked_verts = locked_verts or set()
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.verts.ensure_lookup_table()
+    bm.edges.ensure_lookup_table()
+    bm.normal_update()
+    sharp_rad = math.radians(sharp_deg)
+    min_rad = math.radians(min_curve_deg)
+    active = []
+    for v in bm.verts:
+        if v.index in locked_verts:
+            continue
+        for e in v.link_edges:
+            if len(e.link_faces) == 2:
+                f0, f1 = e.link_faces[0], e.link_faces[1]
+                if f0.material_index == f1.material_index:
+                    ang = f0.normal.angle(f1.normal, 0.0)
+                    if min_rad < ang < sharp_rad:
+                        active.append(v.index)
+                        break
+    bm.free()
+    return active
+
+
+def _bake_lod_decimate(obj, ratio, weld=False, active_verts=None, active_tris=None, total_tris=None):
+    """Apply WELD (optional) + COLLAPSE DECIMATE directly to obj.data and restore crisp 35-deg sharp edges."""
+    if obj.data.users > 1:
+        obj.data = obj.data.copy()
+
+    vg_name = None
+    vg = None
+    mesh_ratio = ratio
+    if active_verts is not None:
+        if len(active_verts) < 12 or not active_tris or not total_tris:
+            return
+        vg_name = "__MetroLODMask"
+        vg = obj.vertex_groups.get(vg_name)
+        if vg is not None:
+            obj.vertex_groups.remove(vg)
+        vg = obj.vertex_groups.new(name=vg_name)
+        vg.add(active_verts, 1.0, "REPLACE")
+        locked_tris = max(0, total_tris - active_tris)
+        target_total = locked_tris + int(round(active_tris * ratio))
+        mesh_ratio = max(0.06, min(0.96, target_total / float(max(total_tris, 1))))
+
+    weld_mod = None
+    if weld:
+        weld_mod = obj.modifiers.new(name="MetroLODWeld", type="WELD")
+        weld_mod.merge_threshold = 0.00001
+
+    mod = obj.modifiers.new(name="MetroLODDecimate", type="DECIMATE")
+    mod.decimate_type = "COLLAPSE"
+    mod.ratio = mesh_ratio
+    mod.use_collapse_triangulate = True
+    mod.delimit = {"MATERIAL", "UV", "SEAM", "SHARP"}
+    if vg_name:
+        mod.vertex_group = vg_name
+        mod.vertex_group_factor = 1.0
+
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    eo = obj.evaluated_get(dg)
+    em = eo.to_mesh()
+    if em and len(em.polygons) > 0:
+        bm = bmesh.new()
+        bm.from_mesh(em)
+        bm.to_mesh(obj.data)
+        bm.free()
+    eo.to_mesh_clear()
+
+    obj.modifiers.remove(mod)
+    if weld_mod is not None:
+        obj.modifiers.remove(weld_mod)
+    if vg is not None:
+        obj.vertex_groups.remove(vg)
+    restore_sharp_and_smooth(obj.data, sharp_deg=35.0)
+
+
 def apply_tier_decimation(obj, tier):
-    """Apply silhouette/UV/material-safe decimation for Balanced/Low when no explicit LOD collection exists."""
+    """Apply exterior-preserving LOD decimation for Balanced/Low when no explicit LOD collection exists.
+
+    Exterior skins, nose shells, livery bands, glazing, roofs, undertrays, and gangways stay
+    untouched to preserve the outer look, while interior, door-leaf internal/rubber detail,
+    driver cab, and below-floor assemblies simplify aggressively across Balanced and Low with
+    crisp 35-deg sharp-edge restoration.
+    """
     if tier == "high":
         return
-    # The imported skin, lining and glass meet along split edges. COLLAPSE on
-    # those surfaces independently opens cracks through the window and nose.
-    # Keep the mating profiles and simplify the solid fittings instead.
+    # Protect exterior skins, nose/livery/glazing profiles, roofs, gangways, and contract end-caps.
     if obj.name.startswith(("metro-d-undertray", "cab-shell", "cab-face-paint", "cab-livery-paint",
                             "a-cab-apron-paint", "b-cab-accent-paint", "c-cab-cheek-",
                             "c-cab-skirt-paint", "metro-doorway-pockets-grooved",
-                            "driver-cab-lining", "d-cab-shell", "d-cab-mask",
+                            "d-cab-shell", "d-cab-mask",
                             "d-cab-livery", "d-cab-gold-trim", "metro-d-flank", "metro-d-quarter-seals",
                             "car-intercar-gangway", "d-intercar-gangway", "cabin-ceiling",
                             "car-side-skin", "car-end-bulkhead", "car-roof", "cabin-roof-lining",
-                            "metro-door-guides", "metro-d-sidewall-finishes", "metro-driver-cab-console", "metro-crew-door")):
+                            "metro-d-sidewall-finishes", "d-driver-cab-partition",
+                            "metro-operator-fascia", "metro-underfloor", "driver-cab-seat", "metro-cab-instruments")):
         return
-    if "window" in obj.name or "windscreen" in obj.name:
+    # Allow metro-seat-windscreen (interior clamp collars) while still protecting exterior windows/seals/lights/wipers
+    lo_name = obj.name.lower()
+    if obj.name != "metro-seat-windscreen" and any(
+        k in lo_name for k in ("window", "windscreen", "seal", "headlight", "taillight", "lamp", "wiper", "bumper", "mark", "livery")
+    ):
         return
-    poly_count = len(obj.data.polygons)
+
+    mesh = obj.data
+    poly_count = len(mesh.polygons)
+    if poly_count == 0:
+        return
+
+    # 1. Animated passenger doors: lock outer trainBody, lineLivery, glass, decals, guide journals,
+    #    and sealed X boundary edges (8 mm); simplify ONLY dense rubber gaskets and inner trim/bevels.
     if DOOR_NAME_RE.search(obj.name):
         if poly_count <= 240:
             return
-        ratio = 0.72 if tier == "balanced" else 0.55
+        locked = _collect_locked_material_verts(mesh, {"trainBody", "lineLivery", "glass", "trainGlass", "cabinDoorDecals"})
+        wm = obj.matrix_world
+        xs = [v.co.x for v in mesh.vertices]
+        min_x, max_x = min(xs), max(xs)
+        for v in mesh.vertices:
+            wz = (wm @ v.co).z
+            if wz <= 0.635 or wz >= 2.610 or v.co.x <= min_x + 0.008 or v.co.x >= max_x - 0.008:
+                locked.add(v.index)
+        active_verts, total_tris, active_tris = _select_active_verts_and_tris(mesh, lambda v: v.index not in locked)
+        ratio = 0.36 if tier == "balanced" else 0.22
+        _bake_lod_decimate(obj, ratio, weld=False, active_verts=active_verts, active_tris=active_tris, total_tris=total_tris)
+        return
+
+    # 2. Interior glass seat windscreens (kept in Balanced, omitted in Low): keep glass exact, simplify clamps.
+    if obj.name == "metro-seat-windscreen":
+        locked = _collect_locked_material_verts(mesh, {"glass", "trainGlass"})
+        active_verts, total_tris, active_tris = _select_active_verts_and_tris(mesh, lambda v: v.index not in locked)
+        _bake_lod_decimate(obj, 0.24, weld=True, active_verts=active_verts, active_tris=active_tris, total_tris=total_tris)
+        return
+
+    # 3. Interior doorway portals: lock lower plinth (z < 0.76) so skirt clearance never drifts.
+    if obj.name.startswith("metro-door-portal"):
+        wm = obj.matrix_world
+        active_verts, total_tris, active_tris = _select_active_verts_and_tris(mesh, lambda v: (wm @ v.co).z >= 0.76)
+        ratio = 0.26 if tier == "balanced" else 0.16
+        _bake_lod_decimate(obj, ratio, weld=True, active_verts=active_verts, active_tris=active_tris, total_tris=total_tris)
+        return
+
+    # 4. Recessed exterior crew doors: keep flat outer walls, glass, and X clearance crisp; collapse smooth fillets only.
+    if obj.name.startswith("metro-crew-door"):
+        locked = _collect_locked_material_verts(mesh, {"glass", "trainGlass"})
+        xs = [(obj.matrix_world @ v.co).x for v in mesh.vertices]
+        min_x, max_x = min(xs), max(xs)
+        for v in mesh.vertices:
+            wx = (obj.matrix_world @ v.co).x
+            if wx <= min_x + 0.005 or wx >= max_x - 0.005:
+                locked.add(v.index)
+        smooth_verts = _collect_smooth_curved_verts(mesh, sharp_deg=35.0, min_curve_deg=2.0, locked_verts=locked)
+        smooth_set = set(smooth_verts)
+        active_verts, total_tris, active_tris = _select_active_verts_and_tris(mesh, lambda v: v.index in smooth_set)
+        ratio = 0.44 if tier == "balanced" else 0.28
+        _bake_lod_decimate(obj, ratio, weld=False, active_verts=active_verts, active_tris=active_tris, total_tris=total_tris)
+        return
+
+    # 5. Overhead handrails: lock end-cap vertices so Type D partition socket bounds (4.091 m) stay exact.
+    if obj.name.startswith("overhead-handrail"):
+        if poly_count <= 48:
+            return
+        xs = [v.co.x for v in mesh.vertices]
+        min_x, max_x = min(xs), max(xs)
+        active_verts, total_tris, active_tris = _select_active_verts_and_tris(
+            mesh, lambda v: (min_x + 0.15) < v.co.x < (max_x - 0.15)
+        )
+        ratio = 0.32 if tier == "balanced" else 0.20
+        _bake_lod_decimate(obj, ratio, weld=True, active_verts=active_verts, active_tris=active_tris, total_tris=total_tris)
+        return
+
+    # 6. General interior, driver cab, and below-floor assemblies
+    weld = obj.name.startswith((
+        "bogie-", "underframe-", "cabin-", "seat-end-", "metro-driver-cab-console",
+        "metro-door-indicators", "metro-door-guides", "d-cab-upper-projector",
+    ))
+
+    if obj.name.startswith("metro-driver-cab-console"):
+        ratio = 0.18 if tier == "balanced" else 0.08
+    elif obj.name.startswith("driver-cab-lining"):
+        ratio = 0.32 if tier == "balanced" else 0.18
+    elif obj.name.startswith("metro-door-guides"):
+        ratio = 0.30
     elif obj.name.startswith("d-transverse-seat"):
-        # At 25% the rolled front edge folds across the seat pan.
-        ratio = 0.50
+        # Keep rolled front edge from folding diagonally across seat pan.
+        ratio = 0.45 if tier == "balanced" else 0.38
+    elif obj.name.startswith(("bogie-side-frame", "bogie-upper-cheek-frame")):
+        # Preserve outer visible bogie silhouette cleanly.
+        ratio = 0.62 if tier == "balanced" else 0.45
+    elif obj.name.startswith(("bogie-wheel-tyre", "bogie-wheel-web")):
+        # Keep circular wheel silhouettes smooth while dropping 48-seg tessellation to ~18-24 segs.
+        ratio = 0.45 if tier == "balanced" else 0.30
+    elif obj.name.startswith(("cabin-bench", "cabin-centre-pole", "metro-door-indicators", "seat-end-")):
+        if poly_count <= 48:
+            return
+        ratio = 0.28 if tier == "balanced" else 0.16
+    elif obj.name.startswith(("bogie-", "underframe-")):
+        if poly_count <= 36:
+            return
+        ratio = 0.28 if tier == "balanced" else 0.18
     else:
-        min_polys = 120 if tier == "balanced" else 48
+        min_polys = 80 if tier == "balanced" else 36
         if poly_count <= min_polys:
             return
-        ratio = 0.50 if tier == "balanced" else 0.25
+        ratio = 0.38 if tier == "balanced" else 0.22
 
-    if obj.name.startswith(("bogie-", "underframe-", "cabin-", "seat-end-", "overhead-handrail")):
-        # Imported cylinders have independent vertices on each cap triangle.
-        # Join coincident positions before reducing so caps stay watertight.
-        weld = obj.modifiers.new(name="MetroLODWeld", type="WELD")
-        weld.merge_threshold = .00001
-    mod = obj.modifiers.new(name="MetroLODDecimate", type="DECIMATE")
-    mod.decimate_type = "COLLAPSE"
-    mod.ratio = ratio
-    mod.use_collapse_triangulate = True
-    mod.delimit = {"MATERIAL", "UV", "SEAM"}
+    _bake_lod_decimate(obj, ratio, weld=weld)
 
 
-def bind_formation_doors(path, doors, express):
+def finalize_train_glb(path, doors, express):
     """Expose the existing Unity child names without splitting the Blender leaf.
 
     Blender requires globally unique object names. TrainDoorRig instead resolves
@@ -192,13 +441,16 @@ def bind_formation_doors(path, doors, express):
                 child({"name": "cabin-door-leaf-warnings", "mesh": len(doc["meshes"])})
                 doc["meshes"].append({"primitives": [prim]})
 
+    binary, removed = prune_collapsed_triangles(doc, memoryview(data)[28+size:])
+    binary = compact_train_buffers(doc, binary)
     encoded = json.dumps(doc, separators=(",", ":")).encode()
     encoded += b" " * (-len(encoded) % 4)
-    binary = data[20+size:]
     with open(path, "wb") as out:
-        out.write(struct.pack("<4sIII4s", b"glTF", 2, 20+len(encoded)+len(binary), len(encoded), b"JSON"))
+        out.write(struct.pack("<4sIII4s", b"glTF", 2, 28+len(encoded)+len(binary), len(encoded), b"JSON"))
         out.write(encoded)
+        out.write(struct.pack("<I4s", len(binary), b"BIN\0"))
         out.write(binary)
+    return removed
 
 
 def prepare_driver_doors(stock, lamp):
@@ -343,8 +595,7 @@ def export_single_tier(blend_path, out_root, tier):
         export_cameras=False,
         export_lights=False,
     )
-    if door_infos:
-        bind_formation_doors(out_glb, door_infos, stock_cls == "D")
+    final_tris -= finalize_train_glb(out_glb, door_infos, stock_cls == "D")
 
     return {
         "meta": {

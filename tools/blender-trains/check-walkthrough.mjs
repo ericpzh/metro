@@ -36,12 +36,13 @@ function checkCar(part, tier) {
     return 0;
   }
   assert(has('metro-doorway-pockets-grooved'), path);
-  assert(has('metro-interior-mounts') && has('metro-gangway-threshold'), path);
-  assert(has('metro-gangway-display-housing') && has('metro-gangway-display-screen'), path);
-  assert(has('metro-network-map-frame') && has('metro-network-map-screen'), path);
+  assert(has('metro-gangway-threshold'), path);
+  assert.equal(has('metro-interior-mounts'), tier === 'high', path);
+  assert.equal(has('metro-gangway-display-housing') && has('metro-gangway-display-screen'), tier !== 'low', path);
+  assert.equal(has('metro-network-map-frame') && has('metro-network-map-screen'), tier !== 'low', path);
   assert.equal(has('metro-seat-windscreen'), tier !== 'low', path);
-  assert.equal(has('metro-pillar-fittings'), tier !== 'low', path);
-  assert.equal(has('metro-light-housings'), tier !== 'low', path);
+  assert.equal(has('metro-pillar-fittings'), tier === 'high', path);
+  assert.equal(has('metro-light-housings'), tier === 'high', path);
   assert.equal(has('metro-bogie-hardware'), tier === 'high', path);
   assert.equal(has('metro-d-undertray'), express, path);
   assert.equal(has('metro-d-undertray-fittings'), express && tier === 'high', path);
@@ -85,10 +86,14 @@ function checkCar(part, tier) {
   const metal = doc.materials.find(m => m.name === 'cabinBrushedMetal').pbrMetallicRoughness;
   assert(metal.metallicFactor >= .7 && metal.roughnessFactor < .4, path + ' cabin stainless');
   for (const [material, image] of [
-    ['cabinRouteArtwork', 'MetroPassengerRoute'], ['cabinTvArtwork', 'MetroPassengerSafety'],
-    ['cabinGangwayArtwork', 'MetroPassengerGangway'], ['cabinNetworkMap', 'MetroPassengerNetworkMap'],
+    ['cabinRouteArtwork', 'MetroPassengerRoute'],
+    ...(tier !== 'low' ? [
+      ['cabinTvArtwork', 'MetroPassengerSafety'],
+      ['cabinGangwayArtwork', 'MetroPassengerGangway'],
+      ['cabinNetworkMap', 'MetroPassengerNetworkMap'],
+    ] : []),
     ['cabinFloor', 'MetroVinyl_cabinFloor'], ['cabinAisle', 'MetroVinyl_cabinAisle'],
-    ...(cab && tier === 'high' ? [['cabSwitchLegends', 'MetroPanelLegends']] : []),
+    ...(cab ? [['driverCabDisplay', 'cab-displays'], ['cabPrint', 'cab-print']] : []),
   ]) {
     const pbr = doc.materials.find(m => m.name === material)?.pbrMetallicRoughness;
     const texture = doc.textures[pbr?.baseColorTexture?.index];
@@ -162,8 +167,9 @@ function checkCar(part, tier) {
     assert.equal(doc.accessors[p.attributes.POSITION].count - edges.size + count / 3, -2,
       path + ' torn nose paint or blocked quarter lights');
   }
-  assert(has('metro-door-guides') && has('metro-door-portal') && has('metro-operator-fascia'), path);
-  const guides = doc.meshes[node('metro-door-guides').mesh].primitives;
+  assert(has('metro-door-portal') && has('metro-operator-fascia'), path);
+  assert.equal(has('metro-door-guides'), tier !== 'low', path);
+  const guides = has('metro-door-guides') ? doc.meshes[node('metro-door-guides').mesh].primitives : [];
   function verticesAt(primitives, height) {
     const points = [];
     for (const p of primitives) {
@@ -264,9 +270,9 @@ function checkCar(part, tier) {
     }
     assert(upperCount >= 4 && lowerCount >= 4, `${path} emergency label must have flush upper + lower quads on ${n.name}`);
   }
-  assert(has('metro-door-indicators'), path);
+  assert.equal(has('metro-door-indicators'), tier !== 'low', path);
   assert.equal(has('metro-d-flank'), cab && express, path);
-  assert.equal(has('metro-handle-pivots'), tier !== 'low', path);
+  assert.equal(has('metro-handle-pivots'), tier === 'high', path);
   assert.equal(doc.nodes.some(n => n.name?.startsWith('hanging-strap')), has('metro-handle-pivots'), path);
   for (const grip of doc.nodes.filter(n => n.name?.startsWith('hanging-strap'))) {
     const z = grip.translation?.[2] ?? 0;
@@ -337,6 +343,27 @@ function checkCar(part, tier) {
   assert.equal(has('metro-driver-cab-console-hero'), cab, path);
   assert.equal(has('metro-driver-cab-micro-controls'), cab && tier === 'high', path);
   const lead = part.slug.endsWith('-cab-lead');
+  assert.equal(has('metro-cab-instruments'), cab, path);
+  if (cab) {
+    const sign = lead ? 1 : -1;
+    const instruments = doc.meshes[node('metro-cab-instruments').mesh].primitives;
+    const surface = name => instruments.find(p => doc.materials[p.material].name === name);
+    const screens = surface('driverCabDisplay');
+    assert.equal(doc.accessors[screens.indices].count, 12, path + ' twin displays');
+    assert(screens.attributes.TEXCOORD_0 != null && surface('cabPrint').attributes.TEXCOORD_0 != null, path);
+    for (let i = 0; i < doc.accessors[screens.attributes.NORMAL].count; ++i) {
+      assert(sign * sample(screens.attributes.NORMAL, i) < -.8, path + ' display faces driver');
+    }
+    if (part.stock === 'A') {
+      const bounds = name => doc.accessors[surface(name).attributes.POSITION];
+      const side = name => [bounds(name).min[1], bounds(name).max[1]].map(y => y * sign);
+      assert(Math.max(...side('driverCabDisplay')) < -.31, path + ' right-hand desk');
+      assert(Math.max(...side('cabConsoleSlate')) > 1.2, path + ' left equipment cabinet');
+      const ladder = side('cabinLining');
+      near(Math.min(...ladder), -.27, 'left edge of ladder cover');
+      near(Math.max(...ladder), .27, 'right edge of ladder cover');
+    }
+  }
   assert.equal(has('metro-crew-door-recessed-panel'), cab && !lead && 'ABL'.includes(part.stock), path);
   for (const side of ['plus', 'minus']) {
     const name = 'metro-crew-door-' + side;
