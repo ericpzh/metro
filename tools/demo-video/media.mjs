@@ -76,14 +76,8 @@ export async function editVideo(output, plan, takes, settings) {
   const audioRoot = resolve('game/public/audio')
   const manifest = JSON.parse(readFileSync(resolve(audioRoot, 'manifest.json'), 'utf8'))
   const layers = [{ file: resolve(audioRoot, 'music', music.file), at: 0, duration: seconds, gain: .7, music: true }]
-  // Editorial ambient beds remain at normal pitch even where the sim runs 4×.
+  // Keep only the soundtrack and placement/UI cues; in-game train/crowd beds stay muted.
   for (const shot of plan) {
-    if (shot.station!=='empty'&&!['blocks', 'equipment', 'city'].includes(shot.kind)) layers.push({ file: resolve(audioRoot, 'crowd.mp3'), at: shot.start, duration: shot.seconds, gain: .08 })
-    if (['train', 'stock'].includes(shot.kind)) {
-      const last=layers.at(-1),file=resolve(audioRoot,'train.mp3')
-      if(last?.file===file&&Math.abs(last.at+last.duration-shot.start)<.001)last.duration+=shot.seconds
-      else layers.push({file,at:shot.start,duration:shot.seconds,gain:.16})
-    }
     const trim = shot.trimStart ?? 0
     for (const e of takes.find(t => t.id === shot.id).events ?? []) if (e.file && e.at >= trim) layers.push({ file: resolve(audioRoot, e.file), at: shot.start + e.at - trim, duration: .8, gain:shot.playbackRate>=4?.35:.55, cue: true })
   }

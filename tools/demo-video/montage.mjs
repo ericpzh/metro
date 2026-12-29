@@ -1,7 +1,7 @@
 import {setTimeout as sleep} from 'node:timers/promises'
 import {waitFor} from '../browser-harness.mjs'
 
-export async function prepareMontage(page,shot,bridgeStartX=82){
+export async function prepareMontage(page,shot,bridgeStartX=140){
  if(shot.stage==='bridge'){
   await page.evaluate('__metro.getState().setHideUI(false);__metro.getState().setActiveZ(15);__metro.getState().setHideGround(false);__metro.getState().setHideRoof(false);__metro.getState().setSpeed(64);__metro.getState().setPlaying(true)')
   await waitFor(page.evaluate,'__scene.trains.lastBuffer.length>0&&__scene.trains.lastBuffer[5]>.5',{tries:360,every:30,what:'the real bridge service'})
@@ -74,7 +74,11 @@ export async function startMontage(page,shot){
   __videoMotionLog.push({progress:0,...__videoPose(__videoOrbit.from)});
   if(__videoOrbit.follow){
    const state=__metro.getState();
-   state.setSpeed(.18);
+   state.setSpeed(1);
+   state.setPlaying(true);
+  }else if(${shot.stage==='city'}){
+   const state=__metro.getState();
+   state.setSpeed(2);
    state.setPlaying(true);
   }
   requestAnimationFrame(animate);

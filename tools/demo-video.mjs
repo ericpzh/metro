@@ -152,7 +152,7 @@ try {
       const port = 19600 + process.pid % 1000
       page = await withPage({ url: `http://127.0.0.1:${server.address().port}/${language === 'en' ? 'en' : ''}`,
         profile: resolve(output, `browser-${process.pid}`), debugPort: port, windowSize: `${settings.width},${settings.height}`, softwareGpu: settings.gpu === 'software' })
-      await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('metro-game.tutorial.v1',JSON.stringify({step:0,hidden:true}));addEventListener('error',e=>(window.__videoErrors??=[]).push(e.message));addEventListener('unhandledrejection',e=>(window.__videoErrors??=[]).push(String(e.reason)));` })
+      await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('metro-game.tutorial.v1',JSON.stringify({step:0,hidden:true}));localStorage.setItem('metro-game.audio',JSON.stringify({master:0,effects:0,ambient:0,music:0}));addEventListener('error',e=>(window.__videoErrors??=[]).push(e.message));addEventListener('unhandledrejection',e=>(window.__videoErrors??=[]).push(String(e.reason)));` })
       await page.send('Emulation.setDeviceMetricsOverride', { width: settings.width, height: settings.height, deviceScaleFactor: 1, mobile: false })
       await page.send('Page.reload')
       await waitFor(page.evaluate, '!!window.__scene&&!!window.__metro', { what: 'production game shell' })

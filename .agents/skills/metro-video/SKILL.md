@@ -31,10 +31,13 @@ recorded editor UI keeps the default Blueprint theme at High / native quality.
   `1×`, retimes `4×`, slider drag is preview-only).
 - **Closing montages & outro:** One continuous build (`montage-placement`, `22.5 s` at
   `8×`, `180 s` raw capture, `trimStart: 1`), 12 city styles (`city-*`, `0.4 s` each,
-  continuous 180° sweep on a Zoo entrance head-house with two down escalators), 5 rolling
-  stock classes (`stock-A/B/C/D/L`, `0.8 s` each, continuous 50° front-3/4 nose-tracking
-  sweep on a 1200 m bridge at `0.18×` sim speed, Guangzhou line 1–5 colours, third rail
-  for A/B/C and catenary for D/L), and a `3.6 s` CTA outro (`10-play`) crediting music.
+  continuous `72°` front-3/4 sweep `-36° → +36°` loaded from `video/city-showcase.metro.json`
+  with `hideUi: true`, per-city `lineColourFor` line colours, and unpaused `2×` sim stepping
+  `+0.8 s` per cut so road traffic and escalators flow continuously while the elevated train
+  dwells with open doors), 5 rolling stock classes (`stock-A/B/C/D/L`, `0.8 s` each,
+  continuous `50°` front-3/4 nose-tracking sweep on a `1200 m` bridge starting at
+  `bridgeStartX = 140` at `1.0×` sim speed, Guangzhou line 1–5 colours, third rail for
+  A/B/C and catenary for D/L), and a `3.6 s` CTA outro (`10-play`) crediting music.
 
 ## Architecture & Source of Truth
 
@@ -78,6 +81,10 @@ recorded editor UI keeps the default Blueprint theme at High / native quality.
     `fullscreen4k: settings.width >= 3840` for native 4K60 (`--width 3840 --height 2160`) runs.
   - `05-rolling` (Tanwei elevated `3F`) uses `activeLevel: 11` and `hideWalls: false` so the
     `3F` platform and its wall-tagged `tri-lower` stairwell wedge floor blocks stay visible.
+  - `05-tianhe-flythrough` waits for `openDoorMinDwell: 16` (3 s before `TRAIN_DWELL = 19 s`
+    closes) so the fly-through catches doors closing and the train departing.
+  - Live in-game audio is muted during both Unity and Web capture (`metro-game.audio`
+    `master: 0`).
   - `08-section-tianhe` passes `azimuth: 180` + `offsetSign: -1` because Unity's
     `StationSectionPlane` keeps `dot(n, p - point) <= 0` (opposite Web's `>= 0`).
   - `montage-placement` builds bare concrete walls and carves openings first
@@ -93,8 +100,9 @@ recorded editor UI keeps the default Blueprint theme at High / native quality.
 - **`tools/demo-video/plan.mjs` & `plan.test.mjs`:** Bilingual timeline (`VIDEO_SECONDS =
   71.8`, 30 fps aligned), sweep angles, and contract tests for schedule, replay, fixtures,
   copy, and closing credits.
-- **`video/demo-station.metro.json` & `video/demo-camera.json`:** User-owned working save
-  and low-angle P1→P2 camera/timing config (`fov: 30`, `frameSeconds: 48`,
+- **`video/demo-station.metro.json`, `video/demo-camera.json` & `video/city-showcase.metro.json`:**
+  User-owned working saves (`montage-placement` and the 12-city `city-*` showcase) and
+  low-angle P1→P2 camera/timing config (`fov: 30`, `frameSeconds: 48`,
   `endingHoldSeconds: 16`). Recording writes its own snapshot and never overwrites an
   existing working save.
 - **`tools/demo-video/authored-layout.mjs` & `authored-shot.mjs`:** Drives
@@ -113,16 +121,18 @@ recorded editor UI keeps the default Blueprint theme at High / native quality.
   `web/src/assets/brand/station-designer-mark.png`, and game i18n labels; outputs
   `graphics/layout-audit.json`.
 - **`tools/demo-video/audio.mjs` & `media.mjs`:** Selects `sunset-plains` (**Sunset
-  Plains** by Yoiyami, CC0) from `game/public/audio/music/manifest.json`, mixes ambient
-  beds (`crowd.mp3`, `train.mp3`) and pitch-preserved cues (`place.wav`, `select.wav`),
-  encodes MP4, exports `CREDITS.md` and `audio-credits.json`, and validates output specs.
+  Plains** by Yoiyami, CC0) from `game/public/audio/music/manifest.json`, mixes only the
+  soundtrack and pitch-preserved placement/UI cues (`place.wav`, `select.wav` — in-game
+  train/crowd ambient beds stay muted), encodes MP4, exports `CREDITS.md` and
+  `audio-credits.json`, and validates output specs.
 - **`tools/demo-video/catalogue.mjs`:** Parses the `| Equipment / decor model name |`
   table in [performance.md](../metro-repo/references/performance.md) (`inventorySource`)
   and `game/src/app/store/catalog.ts` to sort showcase items by High-LOD triangle count.
   `tools/demo-video.mjs` also hashes `performance.md` into `sourceHash`, so preserve that
   table header and column format when updating performance docs.
 - **Outputs in `video/`:** Git tracks `demo-station.metro.json`, `demo-camera.json`,
-  `station-designer-thumbnail-zh.jpg`, and `station-designer-thumbnail-en.jpg`. Rendered
+  `city-showcase.metro.json`, `station-designer-thumbnail-zh.jpg`, and
+  `station-designer-thumbnail-en.jpg`. Rendered
   `*.mp4` deliverables and `.preview/` directories are gitignored.
 
 ## Commands

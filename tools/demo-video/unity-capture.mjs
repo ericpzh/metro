@@ -157,10 +157,13 @@ export async function connectUnityCapture({ exePath, language, width, height, ou
   }
   console.log(`[unity-video] Ready: ${readyInfo.gpu} (${readyInfo.gpuApi}), Unity ${readyInfo.unityVersion}`)
 
-  // Pre-install Blueprint theme & dismiss tutorial in the offscreen React UI once.
+  // Pre-install Blueprint theme, mute live in-game audio, and dismiss tutorial in the offscreen React UI once.
   await call('ui.eval', {
     code: `(() => {
-      try { localStorage.setItem('metro-game.tutorial.v1', JSON.stringify({ step: 0, hidden: true })); } catch {}
+      try {
+        localStorage.setItem('metro-game.tutorial.v1', JSON.stringify({ step: 0, hidden: true }));
+        localStorage.setItem('metro-game.audio', JSON.stringify({ master: 0, effects: 0, ambient: 0, music: 0 }));
+      } catch {}
       document.body.dataset.videoLocale = ${JSON.stringify(language)};
       let style = document.getElementById('video-presentation');
       if (!style) { style = document.createElement('style'); style.id = 'video-presentation'; document.head.append(style); }
@@ -794,7 +797,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     const ffParams = platform
       ? {
           openDoorZ: -10, openDoorXMin: -22, openDoorXMax: -15,
-          openDoorYCenter: -12, openDoorYTol: 10, openDoorMinDwell: 27,
+          openDoorYCenter: -12, openDoorYTol: 10, openDoorMinDwell: 16,
           boxMinPassengers: 8,
           passengerBox: { minX: path.minX, maxX: path.maxX, minY: path.fromY, maxY: path.toY + path.lookAhead, z: -9, zTol: 1.2 },
           stepSimSeconds: 1, maxSimSeconds: 1800, pauseAfter: false,
@@ -1045,11 +1048,21 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
       autoCeiling: false, showLevels: false, cutaway: false, gridVisible: false,
       voidColor: '#f4f3ed', hideUiCanvas: true,
     })
+    const citySimSpeed = 2.0
+    const cityIdx = Math.max(0, (shot.montageIndex ?? 1) - 1)
+    const citySimOffset = 1.0 + cityIdx * shot.seconds * citySimSpeed
     if (platformTrack) {
       const ff = await client.call('simFastForward', {
-        openDoorZ: platformTrack.z, openDoorMinDwell: 2, maxSimSeconds: 600, stepSimSeconds: 1, pauseAfter: true,
+        openDoorZ: platformTrack.z, openDoorMinDwell: 0, maxSimSeconds: 600, stepSimSeconds: 1, pauseAfter: false,
       })
       if (!ff.matched) throw new Error(`${shot.id}: city-showcase train did not open doors at z=${platformTrack.z}`)
+      await client.call('simFastForward', {
+        minSimSeconds: citySimOffset, maxSimSeconds: citySimOffset + 5, stepSimSeconds: 0.2, pauseAfter: false,
+      })
+    } else {
+      await client.call('simFastForward', {
+        minSimSeconds: 30 + citySimOffset, maxSimSeconds: 35 + citySimOffset, stepSimSeconds: 0.2, pauseAfter: false,
+      })
     }
     const center = [-1, -2.5, 2.5], radius = 25.5, heightOff = 9.8
     const a0 = shot.spin.from * Math.PI / 180
@@ -1062,7 +1075,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     await client.call('capture.still', { path: resolve(directory, 'before.png'), width, height, compositeUi: false })
     await client.call('capture.start', { outputMp4: resolve(directory, 'raw.mp4'), width, height, fps, crf: 16, compositeUi: false })
     const batch = await client.call('capture.batch', {
-      frames: totalFrames, simDeltaPerFrame: 0, mode: 'spin',
+      frames: totalFrames, simDeltaPerFrame: citySimSpeed / fps, mode: 'spin',
       center, radius, height: heightOff, fromDeg: shot.spin.from, toDeg: shot.spin.to,
     })
     recording = await client.call('capture.finish')
@@ -1079,7 +1092,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     if (!ff1.matched) throw new Error(`${shot.id}: bridge train did not open doors`)
     const ff2 = await client.call('simFastForward', { waitBridgeDoorsClosed: true, stepSimSeconds: 0.25, maxSimSeconds: 120, pauseAfter: false })
     if (!ff2.matched) throw new Error(`${shot.id}: bridge train did not close doors to depart`)
-    const targetNoseX = bridgeStartX ?? 82
+    const targetNoseX = bridgeStartX ?? 140
     const ff3 = await client.call('simFastForward', { bridgeNoseMinX: targetNoseX, stepSimSeconds: 0.05, maxSimSeconds: 120, pauseAfter: false })
     if (!ff3.matched) throw new Error(`${shot.id}: bridge train nose did not reach x=${targetNoseX}`)
 
@@ -1097,7 +1110,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     await client.call('capture.still', { path: resolve(directory, 'before.png'), width, height, compositeUi: false })
     await client.call('capture.start', { outputMp4: resolve(directory, 'raw.mp4'), width, height, fps, crf: 16, compositeUi: false })
     const batch = await client.call('capture.batch', {
-      frames: totalFrames, simDeltaPerFrame: 0.18 / fps, mode: 'bridgeFollow',
+      frames: totalFrames, simDeltaPerFrame: 1.0 / fps, mode: 'bridgeFollow',
       radius, height: heightOff, fromDeg: shot.spin.from, toDeg: shot.spin.to,
     })
     recording = await client.call('capture.finish')

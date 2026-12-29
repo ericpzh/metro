@@ -7188,11 +7188,9 @@
         "coverage": "transparent vinyl decal outside its ink",
         "canvasTop": "local +y",
         "lineBinding": "runtime binding: cfg.line (neutral fallback is line 5, #c8102e, when a mark is unbound)",
-        "dynamicContent": "runtime binding: dynamic-station-panels",
-        "paletteId": "floor-mark-boarding",
-        "rowPitchMetres": 3,
-        "basis": "source (x,y,z) Z-up; the glTF export rotates it to Y-up and the Unity wrapper applies the 180-degree Y correction so gameplay reads (x,z,y)"
-      }
+        "dynamicContent": "runtime binding: dynamic-station-panels"
+      },
+      "sha256": "ebdacf1c720f2ee6e9b9e406f231d975343ffffadaf40b674df68c78ea4a619b"
     },
     {
       "id": "station.floor-mark.direction",
@@ -7277,11 +7275,9 @@
         "coverage": "transparent vinyl decal outside its ink",
         "canvasTop": "local +y",
         "lineBinding": "runtime binding: cfg.line (neutral fallback is line 5, #c8102e, when a mark is unbound)",
-        "dynamicContent": "runtime binding: dynamic-station-panels",
-        "paletteId": "floor-mark-direction",
-        "rowPitchMetres": 3,
-        "basis": "source (x,y,z) Z-up; the glTF export rotates it to Y-up and the Unity wrapper applies the 180-degree Y correction so gameplay reads (x,z,y)"
-      }
+        "dynamicContent": "runtime binding: dynamic-station-panels"
+      },
+      "sha256": "420660d12e9f4cbf6f8289e87c74e21cf1b87fa221e87408389ceefd20f7cc32"
     },
     {
       "id": "station.floor-mark.waiting",
@@ -7360,17 +7356,15 @@
       "parameters": {
         "variant": "waiting",
         "widthMetres": 3,
-        "depthMetres": 2,
+        "depthMetres": 1.5,
         "thicknessMetres": 0.006,
         "texturePixels": "768 x 512",
         "coverage": "transparent vinyl decal outside its ink",
         "canvasTop": "local +y",
         "lineBinding": "runtime binding: cfg.line (neutral fallback is line 5, #c8102e, when a mark is unbound)",
-        "dynamicContent": "runtime binding: dynamic-station-panels",
-        "paletteId": "floor-mark-waiting",
-        "rowPitchMetres": 3,
-        "basis": "source (x,y,z) Z-up; the glTF export rotates it to Y-up and the Unity wrapper applies the 180-degree Y correction so gameplay reads (x,z,y)"
-      }
+        "dynamicContent": "runtime binding: dynamic-station-panels"
+      },
+      "sha256": "2fc60713b2430671022523ac43657af8e07a44b8cf441150b8782bf8a6f3e8d8"
     },
     {
       "id": "station.sign.ceiling",
