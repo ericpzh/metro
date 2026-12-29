@@ -67,6 +67,18 @@ Web, Windows i7-14700KF, headless Chromium with SwiftShader, 1400 × 900 browser
 
 The erase preview draws the placed casing bounds with a single box. It neither builds the interior and track mesh nor edits the document. The prior preview path rebuilt and batched the full tunnel model on hover and took 96.2 ms median inside `setModulePreview` (122.6 ms to the second animation frame). Release still performs a structural rail edit. Keep the Web timing separate from Unity, which also uses a bounds highlight for round tunnels. Raw trials and the CDP harness are under `.preview/perf/tunnel-delete/` (`before.json`, `after.json`, `measure.mjs`).
 
+## Train Studio real-time shadows toggle
+
+Web Train Studio (`http://127.0.0.1:5175/trains.html`, default Type A 3-car consist, High detail, `1,032,730` tris, `3,690` meshes), Windows i7-14700KF, RTX 4080 SUPER, Chrome ANGLE/D3D11, `1440 × 900`. Timing boundary: `#chk-shadows` click through first `requestAnimationFrame` callback.
+
+| Metric | Before | After |
+|---|---:|---:|
+| First toggle OFF (`#chk-shadows`) | **8,757.6 ms** (`30` shaders, `15` links, `8,710.1 ms` `getProgramInfoLog`) | **20.9 ms** (`0` shaders, `0` links, `0.0 ms` `getProgramInfoLog`) |
+| Subsequent toggle ON / OFF | 9.6–32.4 ms (`4` shaders / `2` links on first ON) | **20.1–20.4 ms** (`0` shaders, `0` links) |
+| Idle draw calls (`drawElements` / frame, shadows ON) | 11,582 (`4` shadow passes/frame) | **3,823** (`0` redundant shadow passes) |
+
+Root causes fixed in `model/src/trains/viewer.js` and `model/src/trains/main.js`: (1) `setShadowsEnabled` previously flipped `renderer.shadowMap.enabled` and `light.castShadow` (changing Three.js shader cache keys and synchronously compiling 15 uncached PBR + `RectAreaLight` programs on D3D11 FXC) and set `material.needsUpdate = true` across all 3,690 meshes — now keeps `shadowMap.enabled`/`castShadow` on and toggles `light.shadow.intensity` (`1.0`/`0.0`) with zero shader recompiles (and primes uninitialized depth maps once on cold `?shadows=0` loads); (2) `renderer.shadowMap.autoUpdate` is now `false`, re-rendering shadow maps only when `markShadowsDirty()` fires (frustum/sun/preset/cutaway/guide/offset changes, PSD changes, door pose changes, and active Station Run driver motion). Verified `0` changed pixels between `ON1` and `ON2` and clean shadow removal (`39,851 / 57,600` pixels changed in `interior`, `6,739 / 57,600` at `cab-nose`).
+
 ## Large-area thin roof drag (Web & Unity)
 
 Web (Node 24.15.0 headless benchmark on `tianhe-station.json`, 146,940 cells, 77,418 modules, dense region centred at `(69, -51, z = 0)`, High detail, warm caches). Comparing `checkBlockCells` vs `checkModulePlacements` and `instanceRoofPreview` for `30×30`, `60×60`, and `100×100` (`plateSnap: 'lower'`) thin roof drags:

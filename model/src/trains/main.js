@@ -627,6 +627,9 @@ function updateDoorPhaseUI() {
   primaryVp.setDoorPose(state.doorPhase, state.doorBank);
   primaryVp.driverBank = state.doorBank;
   primaryVp.driver?.pose(primaryVp.driverCab, state.runPhase, state.runPhaseProgress, state.doorBank, state.runTime);
+  if (state.runPhase !== 'idle' && state.runPhase !== 'done') {
+    primaryVp.markShadowsDirty();
+  }
 }
 
 function syncControls() {

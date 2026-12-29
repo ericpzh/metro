@@ -99,6 +99,7 @@ export class TrainViewport {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
@@ -135,6 +136,7 @@ export class TrainViewport {
     this.lightingPreset = DEFAULT_LIGHTING_PRESET;
     this.sunAzimuthDeg = DEFAULT_SUN_AZIMUTH_DEG;
     this.shadowsEnabled = true;
+    this._shadowsDirty = true;
     this.darkOverride = false;
     this.trainOffsetX = 0;
     this._cutaway = false;
@@ -261,7 +263,9 @@ export class TrainViewport {
     this.keyLight.intensity = preset.key.intensity;
     this.keyLight.shadow.bias = preset.shadowBias;
     this.keyLight.shadow.radius = preset.shadowRadius;
-    this.keyLight.castShadow = this.shadowsEnabled;
+    this.keyLight.castShadow = true;
+    const shadowIntensity = this.shadowsEnabled ? 1.0 : 0.0;
+    this.keyLight.shadow.intensity = shadowIntensity;
 
     this.fillLight.color.setHex(preset.fill.color);
     this.fillLight.intensity = preset.fill.intensity;
@@ -279,7 +283,8 @@ export class TrainViewport {
       slot.light.penumbra = preset.interior.penumbra;
       slot.light.intensity = (!this._cutaway && slot.active) ? preset.interior.spotIntensity : 0;
       slot.light.visible = !this._cutaway && slot.active && preset.interior.spotIntensity > 0.01;
-      slot.light.castShadow = this.shadowsEnabled;
+      slot.light.castShadow = true;
+      slot.light.shadow.intensity = shadowIntensity;
     }
     for (const strip of this._ceilingStripLights) {
       strip.color.setHex(preset.interior.color);
@@ -344,7 +349,32 @@ export class TrainViewport {
     cam.far = frustum.far;
     cam.updateProjectionMatrix();
     this.keyLight.shadow.normalBias = frustum.normalBias;
-    if (this.shadowsEnabled) this.renderer.shadowMap.needsUpdate = true;
+    this.markShadowsDirty();
+  }
+
+  markShadowsDirty() {
+    this._shadowsDirty = true;
+  }
+
+  _hasUnprimedShadowLight() {
+    if (!this.keyLight.shadow.map) return true;
+    for (const slot of this._interiorShadowSpots) {
+      if (slot.light.visible && !slot.light.shadow.map) return true;
+    }
+    return false;
+  }
+
+  _syncShadowUpdate() {
+    if (this.shadowsEnabled) {
+      if (this._shadowsDirty || this._hasUnprimedShadowLight()) {
+        this.renderer.shadowMap.needsUpdate = true;
+        this._shadowsDirty = false;
+      }
+    } else if (this._hasUnprimedShadowLight()) {
+      // Prime depth shadow maps once so sampler2DShadow always binds a valid
+      // depth texture and toggling shadows on later triggers zero recompiles.
+      this.renderer.shadowMap.needsUpdate = true;
+    }
   }
 
   _clearTrainLights() {
@@ -543,19 +573,11 @@ export class TrainViewport {
   setShadowsEnabled(enabled) {
     this.shadowsEnabled = Boolean(enabled);
     this._underSeatAoStrength.value = this.shadowsEnabled ? 1.0 : 0.0;
-    this.renderer.shadowMap.enabled = this.shadowsEnabled;
-    this.keyLight.castShadow = this.shadowsEnabled;
+    const shadowIntensity = this.shadowsEnabled ? 1.0 : 0.0;
+    this.keyLight.shadow.intensity = shadowIntensity;
     for (const slot of this._interiorShadowSpots) {
-      slot.light.castShadow = this.shadowsEnabled;
+      slot.light.shadow.intensity = shadowIntensity;
     }
-    this.renderer.shadowMap.needsUpdate = true;
-    // Recompile shadow chunks cleanly across scene materials when toggling shadowMap
-    this.scene.traverse(o => {
-      if (!o.isMesh) return;
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        if (m) m.needsUpdate = true;
-      }
-    });
   }
 
   setLightingPreset(presetId) {
@@ -618,12 +640,14 @@ export class TrainViewport {
       this.psdWrap.remove(this.studioPsd.root);
       this.studioPsd.dispose();
       this.studioPsd = null;
+      this.markShadowsDirty();
     }
     if (!config || config.mode === 'none') return;
     const built = buildStudioPsd(config);
     if (!built) return;
     this.studioPsd = built;
     this.psdWrap.add(built.root);
+    this.markShadowsDirty();
     if (this._wireframe) {
       built.root.traverse(o => {
         if (!o.isMesh) return;
@@ -1165,6 +1189,7 @@ export class TrainViewport {
 
   setDoorPose(phase, bank = 'plus') {
     const p = Math.max(0, Math.min(1, phase));
+    const changed = p !== this._lastDoorPhase || bank !== this._lastDoorBank;
     this._lastDoorPhase = p;
     this._lastDoorBank = bank;
     for (const rec of this.doorActions) {
@@ -1184,6 +1209,7 @@ export class TrainViewport {
       const plusT = (bank === 'plus' || bank === 'both') ? p : 0;
       this.studioPsd.setPose(plusT);
     }
+    if (changed) this.markShadowsDirty();
   }
 
   /** Compute camera eye & target in glTF Y-up space for each Class 700/0 inspection preset. */
@@ -1362,6 +1388,7 @@ export class TrainViewport {
   }
 
   snapshotDataUrl() {
+    this._syncShadowUpdate();
     this.renderer.render(this.scene, this.camera);
     return this.renderer.domElement.toDataURL('image/png');
   }
@@ -1403,6 +1430,7 @@ export class TrainViewport {
       if (this.camFlight.t >= 1) this.camFlight = null;
     }
     this.controls.update();
+    this._syncShadowUpdate();
     this.renderer.render(this.scene, this.camera);
   }
 }
