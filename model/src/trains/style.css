@@ -103,6 +103,7 @@ input[type=range]{width:100%;accent-color:#2d6155;cursor:pointer}
 .badge-unity{color:#1f3d66;border-color:#bdd0e6}
 #spec-tag,#spec-tag-secondary{font-size:11.5px;background:#f8fbf2e6;border:1px solid #cdd7d1;border-radius:4px;padding:3px 9px;color:#293b3d;white-space:nowrap}
 .status-tag{position:absolute;left:12px;bottom:56px;z-index:2;font-size:11px;color:#3d5653;margin:0;background:#f8fbf2cc;padding:4px 8px;border-radius:4px;border:1px solid #cdd7d166;pointer-events:none}
+.controls-hint{position:absolute;right:12px;bottom:56px;z-index:2;font-size:11px;color:#3d5653;margin:0;background:#f8fbf2cc;padding:4px 8px;border-radius:4px;border:1px solid #cdd7d166;pointer-events:none;white-space:nowrap}
 
 /* Class 700/0 inspired floating camera preset dock */
 .cam-dock{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:4;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;width:max-content;max-width:calc(100% - 24px);background:rgba(252,252,247,0.92);padding:5px 6px;border-radius:10px;border:1px solid #c2d2cc;box-shadow:0 4px 16px rgba(18,35,33,.12);backdrop-filter:blur(6px)}
@@ -209,6 +210,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #376
   .badge{font-size:10px;padding:2px 6px}
   #spec-tag,#spec-tag-secondary{font-size:10.5px;padding:2px 7px;max-width:54%;overflow:hidden;text-overflow:ellipsis}
   .status-tag{left:8px;right:8px;bottom:8px;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .controls-hint{display:none}
 
   /* Dock camera presets below the 3D canvas as a single swipeable strip on mobile */
   .cam-dock{position:static;transform:none;max-width:100%;width:100%;border-radius:0;border:0;border-top:1px solid #cdd7d1;box-shadow:none;backdrop-filter:none;background:#eef3f0;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:6px 8px;gap:5px}

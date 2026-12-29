@@ -6,10 +6,11 @@ description: Work on the Station Designer Studio web app (model/ Vite + Three.js
 # Station Designer Studio (`model/`)
 
 `model/` is a standalone Vite + Three.js web app hosting three aligned studio tabs
-(`model/vite.config.js`, dev `127.0.0.1:5175`, preview `127.0.0.1:4175`, with
-`/` routed to `anime-people.html` and `/en/` mirrored for English, started by
-`npm start` or standalone via `npm run dev:model`) and deployed as a public
-read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
+in order **Trains → People → Sound Studio** (`model/vite.config.js`, dev
+`127.0.0.1:5175`, preview `127.0.0.1:4175`, with `/` routed to `trains.html`,
+`/en/` mirrored for English, `/trains` → `/`, `/people` → `/anime-people.html`,
+started by `npm start` or standalone via `npm run dev:model`) and deployed as a
+public read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
 `https://stationdesigner.com/studio/en/` (English) via `model/wrangler.jsonc` +
 `model/worker/index.js` + `model/worker/r2-versions.json` + Cloudflare Edge Cache
 (`caches.default`) + R2 bucket `stationdesigner-studio-assets`.
@@ -19,9 +20,16 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
 - All Studio UI, catalogue, and display strings live in `model/src/i18n/messages.js`
   (mirroring `game/src/sim/i18n/messages.ts` with `{ zh, en }` entries).
 - `model/src/studio-i18n.js` provides route detection, the `中文 | EN` switcher
-  (`/studio/` ↔ `/studio/en/`, preserving language across tabs), `msg(key, vars)`,
-  `setMsg`, `setMsgAttr`, `markStudioLocaleReady()`, and `localeCompare` (guarding
-  `location` for Node tests).
+  (`/studio/` ↔ `/studio/en/`, preserving language across tabs, normalizing
+  `trains.html` to `/`), `msg(key, vars)`, `setMsg`, `setMsgAttr`,
+  `markStudioLocaleReady()`, and `localeCompare` (guarding `location` for Node
+  tests).
+- Both 3D tabs (`trains.html`, `anime-people.html`) show a persistent
+  bottom-right `#controls-hint` (`WASD / QE` movement + `Space` pause/resume,
+  hidden on mobile) independent of transient `#status` messages, and bind
+  `Space` (ignoring key repeat and text inputs; working with range scrubbers
+  focused) to pause/resume playback (`togglePlay()` in People; pausing an active
+  door cycle or toggling Station Run in Trains).
 - Static HTML in all three tabs (`anime-people.html`, `trains.html`, `sounds.html`)
   defaults to `zh-CN` Chinese markup so default `/studio/` routes paint Chinese
   immediately with zero English flash; a synchronous `<head>` script sets

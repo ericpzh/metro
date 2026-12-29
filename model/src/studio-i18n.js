@@ -1,13 +1,13 @@
 /**
  * Shared zh / en route detection, language switcher, and message lookup for the
- * Station Designer Studio (People, Trains, Sound studio).
+ * Station Designer Studio (Trains, People, Sound studio).
  * All display strings live in `./i18n/messages.js`.
  *
  * Canonical routes:
- *   Chinese (default): /studio/           /studio/trains.html      /studio/sounds.html
- *   English:           /studio/en/        /studio/en/trains.html   /studio/en/sounds.html
- *   Local dev:         /                  /trains.html             /sounds.html
- *                      /en/               /en/trains.html          /en/sounds.html
+ *   Chinese (default): /studio/           /studio/anime-people.html      /studio/sounds.html
+ *   English:           /studio/en/        /studio/en/anime-people.html   /studio/en/sounds.html
+ *   Local dev:         /                  /anime-people.html             /sounds.html
+ *                      /en/               /en/anime-people.html          /en/sounds.html
  */
 import { messages } from './i18n/messages.js';
 
@@ -40,7 +40,7 @@ export function studioLangHref(
   if (rest === '/en' || rest === '/en/') rest = '/';
   else if (rest.startsWith('/en/')) rest = rest.slice(3);
 
-  const file = rest === '/anime-people.html' ? '/' : rest;
+  const file = rest === '/trains.html' ? '/' : rest;
   const langSegment = targetLang === 'en' ? '/en' : '';
   return `${prefix}${langSegment}${file}${cleanSearch}${hash || ''}`;
 }
@@ -97,12 +97,12 @@ export function initStudioChrome(pageKey) {
   const navLinks = document.querySelectorAll('.topbar nav a');
   for (const a of navLinks) {
     const href = a.getAttribute('href') || '';
-    if (href.includes('anime-people') || href === './') {
-      a.textContent = msg('nav_people');
-      a.setAttribute('href', './');
-    } else if (href.includes('trains')) {
+    if (href.includes('trains') || href === './') {
       a.textContent = msg('nav_trains');
-      a.setAttribute('href', './trains.html');
+      a.setAttribute('href', './');
+    } else if (href.includes('anime-people')) {
+      a.textContent = msg('nav_people');
+      a.setAttribute('href', './anime-people.html');
     } else if (href.includes('sounds')) {
       a.textContent = msg('nav_sounds');
       a.setAttribute('href', './sounds.html');

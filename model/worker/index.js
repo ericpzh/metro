@@ -6,9 +6,9 @@
  * objects:
  *
  *   /studio              -> 308 /studio/
- *   /studio/             -> /anime-people.html (People is the default tab)
- *   /studio/people       -> 308 /studio/
- *   /studio/trains       -> 308 /studio/trains.html
+ *   /studio/             -> /trains.html (Trains is the default tab)
+ *   /studio/trains       -> 308 /studio/
+ *   /studio/people       -> 308 /studio/anime-people.html
  *   /studio/sounds       -> 308 /studio/sounds.html
  *   /studio/anime-people/*       -> R2 bucket `STUDIO_ASSETS` (key: `anime-people/*`)
  *   /studio/train-unity-models/* -> R2 bucket `STUDIO_ASSETS` (key: `train-unity-models/*`)
@@ -168,12 +168,12 @@ export default {
     const langBase = base + (english ? '/en' : '');
 
     // Friendly tab aliases (preserve /en when present)
-    if (rest === '/people' || rest === '/people/') {
+    if (rest === '/trains' || rest === '/trains/') {
       url.pathname = langBase + '/';
       return Response.redirect(url.toString(), 308);
     }
-    if (rest === '/trains' || rest === '/trains/') {
-      url.pathname = langBase + '/trains.html';
+    if (rest === '/people' || rest === '/people/') {
+      url.pathname = langBase + '/anime-people.html';
       return Response.redirect(url.toString(), 308);
     }
     if (rest === '/sounds' || rest === '/sounds/') {
@@ -181,9 +181,9 @@ export default {
       return Response.redirect(url.toString(), 308);
     }
 
-    // Default studio root serves People (anime-people.html)
+    // Default studio root serves Trains (trains.html)
     if (rest === '/') {
-      rest = '/anime-people.html';
+      rest = '/trains.html';
     }
 
     // Heavy 3D binaries & textures are served from Cloudflare R2 (with Edge Cache)

@@ -105,6 +105,7 @@ function applyPeopleLocale() {
   setMsgAttr('#turntable', 'title', 'people_turntable_title');
   setMsg('#play', 'people_pause');
   setMsgAttr('#play', 'title', 'people_play_title');
+  setMsg('#controls-hint', 'people_controls_hint');
   setMsg('#step-back', 'people_step_back');
   setMsg('#step-fwd', 'people_step_fwd');
   setMsgAttr('#step-back', 'title', 'people_step_back_title');
@@ -928,17 +929,24 @@ function moveCameraByInput(forward, right, up, dt, boost = false) {
 
 window.addEventListener('keydown', e => {
   if (pageView !== 'studio') return;
-  const tag = document.activeElement?.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  const activeEl = document.activeElement;
+  const tag = activeEl?.tagName;
+  const isRange = tag === 'INPUT' && activeEl?.type === 'range';
+  if ((tag === 'INPUT' && !isRange) || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Shift') { shiftHeld = true; return; }
-  if (MOVE_CODES.has(e.code)) {
+  if (!isRange && MOVE_CODES.has(e.code)) {
     heldKeys.add(e.code);
     e.preventDefault();
     return;
   }
-  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
-  else if (e.key === '[') { stepSelect(spec.type === 'staff' ? 'city' : 'outfit', -1); }
+  if (e.code === 'Space' || e.key === ' ') {
+    e.preventDefault();
+    if (!e.repeat) togglePlay();
+    return;
+  }
+  if (isRange) return;
+  if (e.key === '[') { stepSelect(spec.type === 'staff' ? 'city' : 'outfit', -1); }
   else if (e.key === ']') { stepSelect(spec.type === 'staff' ? 'city' : 'outfit', 1); }
   else if (e.key === ',') { stepFrame(-0.04); }
   else if (e.key === '.') { stepFrame(0.04); }

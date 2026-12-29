@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import worker from '../worker/index.js';
 import { messages } from '../src/i18n/messages.js';
+import { studioLangHref } from '../src/studio-i18n.js';
 import {
   buildStaticTrainCatalog,
   collectR2AssetEntries,
@@ -62,10 +65,10 @@ test('studio worker redirects bare /studio and friendly tab aliases', async () =
     ['https://stationdesigner.com/studio/index.html', 'https://stationdesigner.com/studio/'],
     ['https://stationdesigner.com/studio/en', 'https://stationdesigner.com/studio/en/'],
     ['https://stationdesigner.com/studio/en/index.html', 'https://stationdesigner.com/studio/en/'],
-    ['https://stationdesigner.com/studio/people', 'https://stationdesigner.com/studio/'],
-    ['https://stationdesigner.com/studio/en/people', 'https://stationdesigner.com/studio/en/'],
-    ['https://stationdesigner.com/studio/trains', 'https://stationdesigner.com/studio/trains.html'],
-    ['https://stationdesigner.com/studio/en/trains', 'https://stationdesigner.com/studio/en/trains.html'],
+    ['https://stationdesigner.com/studio/trains', 'https://stationdesigner.com/studio/'],
+    ['https://stationdesigner.com/studio/en/trains', 'https://stationdesigner.com/studio/en/'],
+    ['https://stationdesigner.com/studio/people', 'https://stationdesigner.com/studio/anime-people.html'],
+    ['https://stationdesigner.com/studio/en/people', 'https://stationdesigner.com/studio/en/anime-people.html'],
     ['https://stationdesigner.com/studio/sounds/', 'https://stationdesigner.com/studio/sounds.html'],
     ['https://stationdesigner.com/studio/en/sounds/', 'https://stationdesigner.com/studio/en/sounds.html'],
   ];
@@ -77,30 +80,75 @@ test('studio worker redirects bare /studio and friendly tab aliases', async () =
   }
 });
 
-test('studio worker serves People as default at /studio/, /studio/en/, and workers.dev root', async () => {
+test('studio worker serves Trains as default at /studio/, /studio/en/, and workers.dev root', async () => {
   const { env, seenAssets } = makeMockEnv();
 
   const r1 = await worker.fetch(new Request('https://stationdesigner.com/studio/'), env);
   assert.equal(r1.status, 200);
-  assert.equal(await r1.text(), 'ASSET:/anime-people.html');
+  assert.equal(await r1.text(), 'ASSET:/trains.html');
 
   const rEn = await worker.fetch(new Request('https://stationdesigner.com/studio/en/'), env);
   assert.equal(rEn.status, 200);
-  assert.equal(await rEn.text(), 'ASSET:/anime-people.html');
+  assert.equal(await rEn.text(), 'ASSET:/trains.html');
 
-  const rEnTrains = await worker.fetch(new Request('https://stationdesigner.com/studio/en/trains.html'), env);
-  assert.equal(rEnTrains.status, 200);
-  assert.equal(await rEnTrains.text(), 'ASSET:/trains.html');
+  const rEnPeople = await worker.fetch(new Request('https://stationdesigner.com/studio/en/anime-people.html'), env);
+  assert.equal(rEnPeople.status, 200);
+  assert.equal(await rEnPeople.text(), 'ASSET:/anime-people.html');
 
   const r2 = await worker.fetch(new Request('https://metro-studio.example.workers.dev/'), env);
   assert.equal(r2.status, 200);
-  assert.equal(await r2.text(), 'ASSET:/anime-people.html');
+  assert.equal(await r2.text(), 'ASSET:/trains.html');
 
-  const r3 = await worker.fetch(new Request('https://stationdesigner.com/studio/trains.html'), env);
+  const r3 = await worker.fetch(new Request('https://stationdesigner.com/studio/anime-people.html'), env);
   assert.equal(r3.status, 200);
-  assert.equal(await r3.text(), 'ASSET:/trains.html');
+  assert.equal(await r3.text(), 'ASSET:/anime-people.html');
 
-  assert.deepEqual(seenAssets, ['/anime-people.html', '/anime-people.html', '/trains.html', '/anime-people.html', '/trains.html']);
+  assert.deepEqual(seenAssets, ['/trains.html', '/trains.html', '/anime-people.html', '/trains.html', '/anime-people.html']);
+});
+
+test('studio topbar nav puts Trains first as default route and studioLangHref normalizes trains.html to root', () => {
+  const pages = [
+    ['trains.html', './'],
+    ['anime-people.html', './anime-people.html'],
+    ['sounds.html', './sounds.html'],
+  ];
+  for (const [file, activeHref] of pages) {
+    const html = readFileSync(resolve(import.meta.dirname, '..', file), 'utf8');
+    const navMatch = html.match(/<nav>([\s\S]*?)<\/nav>/);
+    assert.ok(navMatch, `Expected <nav> in ${file}`);
+    const links = [...navMatch[1].matchAll(/<a([^>]*)href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(m => ({
+      active: /\bclass="[^"]*\bactive\b/.test(m[1]),
+      href: m[2],
+      label: m[3].trim(),
+    }));
+    assert.deepEqual(
+      links.map(l => l.href),
+      ['./', './anime-people.html', './sounds.html'],
+      `Expected Trains, People, Sounds nav order in ${file}`,
+    );
+    assert.equal(links.find(l => l.active)?.href, activeHref, `Expected ${activeHref} active in ${file}`);
+  }
+
+  assert.equal(studioLangHref('en', '/studio/trains.html'), '/studio/en/');
+  assert.equal(studioLangHref('zh', '/studio/en/trains.html'), '/studio/');
+  assert.equal(studioLangHref('en', '/studio/anime-people.html'), '/studio/en/anime-people.html');
+  assert.equal(studioLangHref('zh', '/studio/en/anime-people.html'), '/studio/anime-people.html');
+});
+
+test('studio 3D tabs show persistent WASD/QE movement hint and bind Space pause/resume', () => {
+  const cases = [
+    ['trains.html', 'src/trains/main.js', 'trains_controls_hint'],
+    ['anime-people.html', 'src/anime-people/main.js', 'people_controls_hint'],
+  ];
+  for (const [htmlFile, jsFile, key] of cases) {
+    const html = readFileSync(resolve(import.meta.dirname, '..', htmlFile), 'utf8');
+    const js = readFileSync(resolve(import.meta.dirname, '..', jsFile), 'utf8');
+    assert.match(html, /id="controls-hint"/, `Expected #controls-hint in ${htmlFile}`);
+    assert.match(js, new RegExp(`setMsg\\('#controls-hint', '${key}'\\)`), `Expected ${key} wiring in ${jsFile}`);
+    assert.match(js, /e\.code === 'Space'/, `Expected Space shortcut in ${jsFile}`);
+    assert.match(messages[key]?.zh || '', /WASD.*QE/);
+    assert.match(messages[key]?.en || '', /WASD.*QE/);
+  }
 });
 
 test('studio worker serves R2 assets with proper headers, HEAD, 304, and rejects traversal', async () => {

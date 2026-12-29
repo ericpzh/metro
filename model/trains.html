@@ -15,8 +15,8 @@
     <div class="topbar-left">
       <a class="brand" href="./">▦ 车站设计师</a>
       <nav>
-        <a href="./">人物</a>
-        <a class="active" href="./trains.html">列车</a>
+        <a class="active" href="./">列车</a>
+        <a href="./anime-people.html">人物</a>
         <a href="./sounds.html">音效工坊</a>
       </nav>
     </div>
@@ -217,6 +217,7 @@
         <div class="stage-panes" id="stage-panes">
           <div class="viewport-pane" id="view-primary">
             <p id="status" class="status-tag">WASD / QE 移动 · 拖拽旋转 · 右键平移 · 滚轮缩放</p>
+            <p id="controls-hint" class="controls-hint">WASD / QE 移动 · 空格 暂停/继续</p>
           </div>
 
           <!-- Class 700/0 inspired floating camera preset bar -->
@@ -238,7 +239,7 @@
         <!-- Docked Station Run Sequence Timeline -->
         <div class="playback-bar" id="run-playback-bar">
           <div class="pb-transport">
-            <button id="train-run" type="button" class="btn-primary pb-btn pb-run" title="演示列车进站减速、开门、播报、关门提醒和驶离车站的完整过程">进出站演示</button>
+            <button id="train-run" type="button" class="btn-primary pb-btn pb-run" title="演示列车进站减速、开门、播报、关门提醒和驶离车站的完整过程 (空格)">进出站演示</button>
             <button id="run-reset" type="button" class="pb-icon pb-reset" title="回到起点并重置位置" aria-label="回到起点并重置位置">↺</button>
           </div>
           <div class="pb-timeline">

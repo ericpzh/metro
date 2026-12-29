@@ -272,7 +272,7 @@ function rewriteStudioRoute(req, res, next) {
   return;
  }
  if (pathname === '/' || pathname === '/en/') {
-  req.url = '/anime-people.html' + search;
+  req.url = '/trains.html' + search;
   next();
   return;
  }
@@ -284,8 +284,8 @@ function rewriteStudioRoute(req, res, next) {
  next();
 }
 
-const rootToPeople={
- name:'root-to-people',
+const rootToTrains={
+ name:'root-to-trains',
  configureServer(server){
   server.watcher.add(resolve(REPO_ROOT,'unity','Assets','StationDesigner','Resources','TrainCityLiveries.json'));
   server.watcher.add(resolve(REPO_ROOT,'game','src','render'));
@@ -299,7 +299,7 @@ const rootToPeople={
 };
 export default defineConfig({
  base:'./',
- plugins:[rootToPeople],
+ plugins:[rootToTrains],
  resolve:{dedupe:['three']},
  server:{host:'127.0.0.1',port:5175,strictPort:true,fs:{allow:[fileURLToPath(new URL('..',import.meta.url))]}},
  preview:{host:'127.0.0.1',port:4175,strictPort:true},
