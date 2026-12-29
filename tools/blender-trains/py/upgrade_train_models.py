@@ -3848,8 +3848,9 @@ def _rebuild_d_quarter_seals(lamp, mats):
 
         if glass_obj is not None and seal_obj is not None:
             g_loop = _ordered_boundary_loop(glass_obj)
-            if len(g_loop) >= 8:
-                _extrude_inward_skirt(g_loop, n_approx, top_offset=0.0002, depth=0.010, mat_idx=0)
+            if len(g_loop) >= 4:
+                # Match the exact interior backing depth (-37.6 mm) and perimeter return wall of the
+                # quarter-window recess using the lean glass boundary loop (~108 tris total vs 400 tris).
                 s_ws = [seal_obj.matrix_world @ v.co for v in seal_obj.data.vertices]
                 ctr = sum(g_loop, Vector((0, 0, 0))) / len(g_loop)
                 n_g = len(g_loop)
@@ -3865,7 +3866,7 @@ def _rebuild_d_quarter_seals(lamp, mats):
                     if n_prev.dot(out_t) < 0:
                         n_prev = -n_prev
                     miter = 1.0 / max(0.62, out_t.dot(n_prev))
-                    near = [v for v in s_ws if abs((v - p).dot(tang)) < 0.022 and (v - p).dot(out_t) > 0.002]
+                    near = [v for v in s_ws if abs((v - p).dot(tang)) < 0.028 and (v - p).dot(out_t) > 0.002]
                     ov = max((v - p).dot(out_t) for v in near) if near else 0.016
                     ov = max(0.014 * miter, min(0.026 * miter, ov))
                     outer_loop.append(p + out_t * ov)
@@ -4132,8 +4133,8 @@ def upgrade_d_headlights(lamp, mats):
         v_lo = v_ctr - hv
         v_hi = v_ctr + hv
 
-        n_top = 10
-        n_low = 8
+        n_top = 4
+        n_low = 4
         outer_uv = []
         inner_uv = []
         for k in range(n_top):
@@ -4179,7 +4180,7 @@ def upgrade_d_headlights(lamp, mats):
         """Build the hollow 3D perimeter bezel with airtight hull skirt (-8 mm -> +11.5 mm) and recessed inner lip."""
         mu_lo, mu_hi = 0.022, 0.020
         mv_lo, mv_hi = 0.058, 0.058
-        n_long, n_short = 22, 10
+        n_long, n_short = 10, 4
 
         def _perimeter(u0, u1, v0, v1):
             pts = []
@@ -4230,7 +4231,7 @@ def upgrade_d_headlights(lamp, mats):
 
     def _build_gold_accent(bm, side):
         """Build the sleek tapered gold/trim brow swoosh aligned on the shared continuous inner line (`INS_IN`)."""
-        n_u, n_v = 20, 4
+        n_u, n_v = 10, 1
         d0, d1 = 0.145, D_START + 0.006
         rows_b, rows_t, rows_n = [], [], []
         for r in range(n_u + 1):
@@ -4260,7 +4261,7 @@ def upgrade_d_headlights(lamp, mats):
         """Build the compact 4-sided swept-trapezoid quarter window aligned cleanly along `INS_IN` (`cont`)."""
         ms_lo, ms_hi = 0.032, 0.034
         mt_lo, mt_hi = 0.062, 0.062
-        n_side, n_end = 14, 10
+        n_side, n_end = 7, 4
 
         def _qw_perim(s0, s1, t0, t1):
             pts = []
@@ -4314,7 +4315,7 @@ def upgrade_d_headlights(lamp, mats):
 
         # 2) Dark glossy triangular quarter glass (`quarterLightTint`)
         bm_g = bmesh.new()
-        ns_g, nt_g = 12, 8
+        ns_g, nt_g = 5, 4
         g_verts = [[None] * (nt_g + 1) for _ in range(ns_g + 1)]
         g_nrms = [[None] * (nt_g + 1) for _ in range(ns_g + 1)]
         for r in range(ns_g + 1):
@@ -4416,12 +4417,12 @@ def upgrade_d_headlights(lamp, mats):
         obj_bez = create_mesh_object("d-cab-lamp-housing" + sfx, bm_bez, [rubber_mat], col, recalc_normals=False)
         set_smooth_by_angle(obj_bez.data, 35.0)
 
-        # 3. Recessed dark optical cavity + single angled compartment divider (`d-cab-lamp-insert`)
-        #    No black strips inside the lower headlight bay.
+        # 3. Recessed dark optical cavity + single angled compartment divider (`d-cab-lamp-insert`).
+        #    Lean 6x2 floor seals behind both bays without blue paint leaks; no black strips inside the lower light bay.
         bm_ins = bmesh.new()
-        _add_prism_patch(bm_ins, _uv_rect_grid(0.018, 0.982, 0.048, 0.952, 20, 8), side,
+        _add_prism_patch(bm_ins, _uv_rect_grid(0.018, 0.982, 0.048, 0.952, 6, 2), side,
                          h_bot=0.0020, h_top=0.0042, top_mat=0, side_mat=0, close_walls=False)
-        _add_prism_patch(bm_ins, _uv_rect_grid(0.492, 0.522, 0.052, 0.948, 2, 8), side,
+        _add_prism_patch(bm_ins, _uv_rect_grid(0.492, 0.522, 0.052, 0.948, 1, 4), side,
                          h_bot=0.0040, h_top=0.0098, top_mat=0, side_mat=0, close_walls=True)
         bmesh.ops.remove_doubles(bm_ins, verts=list(bm_ins.verts), dist=1e-5)
         obj_ins = create_mesh_object("d-cab-lamp-insert" + sfx, bm_ins, [dark_mat], col, recalc_normals=False)
@@ -4430,7 +4431,7 @@ def upgrade_d_headlights(lamp, mats):
         # 4. Continuous faceted chrome reflector surround around the lower headlight + chrome divider rib
         bm_ref = bmesh.new()
         # Sleek chrome highlight bar crowning the compartment divider
-        _add_prism_patch(bm_ref, _uv_rect_grid(0.500, 0.514, 0.075, 0.925, 1, 8), side,
+        _add_prism_patch(bm_ref, _uv_rect_grid(0.500, 0.514, 0.075, 0.925, 1, 4), side,
                          h_bot=0.0095, h_top=0.0110, top_mat=0, side_mat=0, close_walls=True)
         # Continuous angled chrome reflector bowl framing the entire lower white light bay (no cross-strips)
         u0, u1, v0, v1 = 0.032, 0.484, 0.072, 0.922
@@ -4441,7 +4442,7 @@ def upgrade_d_headlights(lamp, mats):
         for edge_i in range(4):
             a_o, b_o = outer_ring[edge_i], outer_ring[(edge_i + 1) % 4]
             a_i, b_i = inner_ring[edge_i], inner_ring[(edge_i + 1) % 4]
-            segs = 12 if edge_i in (0, 2) else 4
+            segs = 6 if edge_i in (0, 2) else 2
             for s_i in range(segs):
                 t = s_i / segs
                 uo = a_o[0] + (b_o[0] - a_o[0]) * t
@@ -4466,7 +4467,7 @@ def upgrade_d_headlights(lamp, mats):
         bm_led = bmesh.new()
         _add_prism_patch(
             bm_led,
-            _uv_rect_grid(u0 + du_m * 0.85, u1 - du_m * 0.85, v0 + dv_m * 0.85, v1 - dv_m * 0.85, 14, 6),
+            _uv_rect_grid(u0 + du_m * 0.85, u1 - du_m * 0.85, v0 + dv_m * 0.85, v1 - dv_m * 0.85, 7, 2),
             side,
             h_bot=0.0054, h_top=0.0104, top_mat=0, side_mat=0, close_walls=True, bevel_inset=0.06,
         )
@@ -4494,7 +4495,7 @@ def upgrade_d_headlights(lamp, mats):
         # with the exact same uniform dark groove spacing (du=0.060, dv=0.097) as between bars 1 & 2.
         _add_prism_patch(
             bm_chv,
-            _uv_rect_grid(0.542, 0.721, 0.088, 0.514, 6, 6),
+            _uv_rect_grid(0.542, 0.721, 0.088, 0.514, 3, 3),
             side,
             h_bot=0.0044, h_top=0.0112, top_mat=0, side_mat=0, close_walls=True, bevel_inset=0.06,
         )

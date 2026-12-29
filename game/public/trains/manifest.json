@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-29T06:53:39.611Z",
+  "updatedAt": "2026-12-29T07:13:16.988Z",
   "blenderVersion": "5.3.1",
   "draco": true,
   "zUp": true,
@@ -537,21 +537,21 @@
       "roofWellX": -7.925,
       "tiers": {
         "high": {
-          "bytes": 1870048,
+          "bytes": 1863076,
           "meshes": 57,
-          "triangles": 421567,
+          "triangles": 417975,
           "doors": 14
         },
         "balanced": {
-          "bytes": 1354932,
+          "bytes": 1346832,
           "meshes": 54,
-          "triangles": 140545,
+          "triangles": 137445,
           "doors": 14
         },
         "low": {
-          "bytes": 1191004,
+          "bytes": 1183860,
           "meshes": 49,
-          "triangles": 114055,
+          "triangles": 111033,
           "doors": 14
         }
       }
@@ -566,21 +566,21 @@
       "roofWellX": 7.925,
       "tiers": {
         "high": {
-          "bytes": 1921912,
+          "bytes": 1914876,
           "meshes": 57,
-          "triangles": 438228,
+          "triangles": 434636,
           "doors": 14
         },
         "balanced": {
-          "bytes": 1359632,
+          "bytes": 1351032,
           "meshes": 54,
-          "triangles": 144448,
+          "triangles": 141656,
           "doors": 14
         },
         "low": {
-          "bytes": 1195060,
+          "bytes": 1188280,
           "meshes": 49,
-          "triangles": 117255,
+          "triangles": 114621,
           "doors": 14
         }
       }
