@@ -5,7 +5,7 @@
 // `clearZoneLabels`, `zoneLabelMaterial`, `renderAgents`, `setAgentsVisible`,
 // `agentLevelVisible`, `detectGateCrossings`, `updateGates`, `stepGateWing`).
 //
-// Authored, animated anime silhouettes in one instanced draw. This
+// Authored, animated anime silhouettes in size-grouped instanced draws. This
 // intentionally replaces §11's limb-less Shapes style. Each gate
 // cycle is crowd-driven: every crossing queues one open/hold/close leaf cycle.
 //
@@ -15,6 +15,7 @@
 // `pickAgent` and `setRoute` never touch the sim.
 
 import * as THREE from 'three'
+import { updatePassengerDraws } from '../../passengerDraws.ts'
 import {
   passengerMesh, passengerFrames, passengerWalkDistance, passengerAppearance, passengerSpec,
   passengerDisplayedActivity, passengerActionChannel, passengerActivityClip,
@@ -1222,12 +1223,13 @@ export class CrowdSystem extends SceneSystem {
       }
 
     }
-    group.mesh.count = group.count
-    group.hairMesh.count = group.count
     group.bagMesh.count = group.bagCount
+    updatePassengerDraws(group.bagMesh)
     for (const target of farGroup ? [group, farGroup] : [group]) {
       target.mesh.count = target.count
       target.hairMesh.count = target.count
+      updatePassengerDraws(target.mesh)
+      updatePassengerDraws(target.hairMesh)
       if (!target.count) continue
       const attributes = [
         target.pose, target.activity, target.mesh.instanceMatrix, target.level,

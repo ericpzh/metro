@@ -1,3 +1,4 @@
+import { updatePassengerDraws } from './passengerDraws.ts'
 import * as THREE from 'three'
 import { driverMotion } from './driverMotion.ts'
 import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
@@ -123,6 +124,8 @@ function uploadPair(draw: StaffDraw): void {
   const { mesh, hair, slots } = draw
   mesh.count = slots
   hair.count = slots
+  updatePassengerDraws(mesh)
+  updatePassengerDraws(hair)
   if (!slots) return
   mesh.instanceMatrix.needsUpdate = true
   hair.instanceMatrix.needsUpdate = true
@@ -142,6 +145,8 @@ export function updateTrainDriverCity(driver: StaffMesh, city: unknown): void {
   const spec = generateAnimeStaff(city, 'driver', `driver:${identity}`)
   driver.userData.spec = spec
   writeStaffParts(driver, hair, 0, spec)
+  updatePassengerDraws(driver)
+  updatePassengerDraws(hair)
   driver.geometry.getAttribute('animePart').needsUpdate = true
   driver.geometry.getAttribute('animeTile').needsUpdate = true
   hair.geometry.getAttribute('animePart').needsUpdate = true

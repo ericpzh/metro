@@ -32,6 +32,7 @@ export interface GpuMeshPool {
   partCount: number
   totalVertices: number
   maxCorners: number
+  drawCorners: Uint32Array
   vertTex: THREE.DataTexture
   indexTex: THREE.DataTexture
   offsetTex: THREE.DataTexture
@@ -171,13 +172,35 @@ export function buildGpuMeshPool(pool: ParsedMeshPool): GpuMeshPool {
   const idxTexels = Math.ceil(paddedCorners / 4)
   const idxRows = Math.max(1, Math.ceil(idxTexels / ANIME_ATLAS_WIDTH))
   const idxBuf = new Uint16Array(ANIME_ATLAS_WIDTH * idxRows * 4)
+  // Web forward pass only. Keep the original texture stride and vertex IDs.
+  // Position depends on bind XYZ, all drape deltas, joints, weights and prop
+  // mode. Never use this for an outline pass that extrudes along normals.
+  const v = pool.vertices
+  function sameMotion(a: number, b: number): boolean {
+    return v[a] === v[b] && v[a+1] === v[b+1] && v[a+2] === v[b+2]
+      && v[a+3] === v[b+3] && v[a+7] === v[b+7] && v[a+10] === v[b+10]
+      && v[a+11] === v[b+11] && v[a+12] === v[b+12] && v[a+13] === v[b+13]
+      && v[a+14] === v[b+14] && v[a+15] === v[b+15]
+  }
+  const drawCorners = new Uint32Array(pool.partCount)
   let srcCursor = 0
   for (let p = 0; p < pool.partCount; p++) {
     const count = pool.partTriangleCounts[p] * 3
     const rowStart = p * pool.maxCorners
     const fillV = count > 0 ? pool.indices[srcCursor] : 0
     idxBuf.fill(fillV, rowStart, rowStart + pool.maxCorners)
-    for (let i = 0; i < count; i++) idxBuf[rowStart + i] = pool.indices[srcCursor++]
+    let dst = rowStart
+    const end = srcCursor + count
+    const base = pool.partVertexOffsets[p] * 16
+    while (srcCursor < end) {
+      const i = pool.indices[srcCursor++], j = pool.indices[srcCursor++], k = pool.indices[srcCursor++]
+      const a = base + i * 16, b = base + j * 16, c = base + k * 16
+      if (sameMotion(a, b) || sameMotion(b, c) || sameMotion(c, a)) continue
+      idxBuf[dst++] = i
+      idxBuf[dst++] = j
+      idxBuf[dst++] = k
+    }
+    drawCorners[p] = dst - rowStart
   }
   const indexTex = makeNearestUint16Tex(idxBuf, ANIME_ATLAS_WIDTH, idxRows)
 
@@ -190,6 +213,7 @@ export function buildGpuMeshPool(pool: ParsedMeshPool): GpuMeshPool {
     partCount: pool.partCount,
     totalVertices: pool.totalVertices,
     maxCorners: pool.maxCorners,
+    drawCorners,
     vertTex,
     indexTex,
     offsetTex,
@@ -243,6 +267,7 @@ function createPlaceholderPool(): GpuMeshPool {
     partCount: 1,
     totalVertices: 1,
     maxCorners: 3,
+    drawCorners: new Uint32Array(0),
     vertTex,
     indexTex,
     offsetTex,

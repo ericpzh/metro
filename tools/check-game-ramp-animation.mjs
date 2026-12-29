@@ -61,12 +61,24 @@ try {
   for(const quality of ['high','low']) {
     const draw=await page.evaluate(`(async()=>{
       const s=window.__scene,c=s.crowd;s.setGraphicsQuality('${quality}');s.setStaticDetail(${quality==='low'?'true':'false'});
+      await s.prepareStandaloneArtwork(s.ctx.stationData);
       c.setPlaying(true);c.setAgents(new Float32Array(${JSON.stringify(before)}),${riders.length},1000);c.setAgents(new Float32Array(${JSON.stringify(after)}),${riders.length},1000);
       const start=s.ctx.lastStateTime;for(let i=0;i<=20;i++)c.renderAgents(start+i*50,undefined,true);c.setPlaying(false,start+1000);s.requestRender();
       await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-      return {full:c.loadedDetail==='low'?0:c.agents.count,low:c.loadedDetail==='low'?c.agents.count:c.farAgents?.count??0,poses:Array.from(c.renderedPoses.slice(0,${riders.length*4})),activities:Array.from(c.renderedActivities.slice(0,${riders.length*4})),shaderErrors:s.renderer.info.programs.filter(p=>p.diagnostics&&!p.diagnostics.runnable).length};
+      let before=0,after=0,calls=0;
+      for(const mesh of [c.agents,c.agentHairs,c.agentBags]) {
+        before+=mesh.count*mesh.geometry.index.count/3;
+        const draws=mesh.layers.mask?[mesh]:mesh.children.filter(d=>d.visible);
+        if(draws.reduce((n,d)=>n+d.count,0)!==mesh.count) throw Error('Incomplete passenger draw');
+        for(const d of draws) if(d.count) {
+          after+=d.count*d.geometry.drawRange.count/3;
+          calls++;
+        }
+      }
+      return {before,after,calls,full:c.loadedDetail==='low'?0:c.agents.count,low:c.loadedDetail==='low'?c.agents.count:c.farAgents?.count??0,poses:Array.from(c.renderedPoses.slice(0,${riders.length*4})),activities:Array.from(c.renderedActivities.slice(0,${riders.length*4})),shaderErrors:s.renderer.info.programs.filter(p=>p.diagnostics&&!p.diagnostics.runnable).length};
     })()`);
     assert.equal(draw.shaderErrors,0);assert.equal(draw.full+draw.low,riders.length);
+    assert.ok(draw.after>0 && draw.after<draw.before);
     assert.equal(quality==='high'?draw.full:draw.low,riders.length);
     riders.forEach((a,i)=> {
       assert.ok(a.rideWalking?draw.poses[i*4+3]>.99:draw.poses[i*4+3]<.001,'stairs walk and escalators stand');
@@ -79,5 +91,5 @@ try {
   }
   assert.deepEqual(await page.evaluate('window.__rampErrors'),[]);
   writeFileSync(resolve(out,'report.json'),JSON.stringify(report,null,2));
-  console.log({riders:riders.length,stairs:stairIds.length,children:riders.filter(a=>passengerIsChild(a.id)).length,draws:report.draws.map(({quality,full,low,shaderErrors})=>({quality,full,low,shaderErrors}))});
+  console.log({riders:riders.length,stairs:stairIds.length,children:riders.filter(a=>passengerIsChild(a.id)).length,draws:report.draws.map(({quality,full,low,shaderErrors,before,after,calls})=>({quality,full,low,shaderErrors,before,after,calls}))});
 } finally {await page.close();server.close()}

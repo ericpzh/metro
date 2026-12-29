@@ -447,6 +447,22 @@ All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2/3/4/6/8 cars × third-rai
 
 Web passengers and staff use the baked Unity `anime-passengers` packs (`game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`) with 3 independent LOD mesh tiers (`High`, `Balanced` ~42% tris, `Low` ≤ 10% tris; pinned by `game/test/passenger-lod.test.mjs`, see `game/src/assets/PASSENGERS.md`). Only the active tier's GPU buffers are resident at runtime; switching Model Detail enters `#game-loading`, disposes the previous tier's geometries, and loads the new tier. Ambient road vehicles use direct 3-tier meshes in bounded instance pools.
 
+Run `node tools/audit-anime-triangles.mjs` for the static geometry audit. Across 330 ANPM parts (4,189,925 triangles), no triangle has coincident corners and no same-winding duplicate matches all attributes and drape frames. Two staff faces overlap other faces in bind space. Keep both.
+
+In the Web High forward pass, 5,513 of 4,195,301 packed triangles have a pair of corners with identical quantized position, drape, joints, weights and taper/prop mode. Another 19 have coincident positions but fail this check. This test excludes normal-driven outline extrusion and cannot authorize Unity or source deletion.
+
+Web GPU upload drops collapsed faces and keeps the original texture row stride. Each draw stops at its largest active part. Pools with at least 16 instances use up to four groups by part size. Unity's LOD loader reads individual counts and the shared files are unchanged.
+
+| Single pass, original full rows vs active draw ranges | Before | After | Reduction |
+| --- | ---: | ---: | ---: |
+| One instance per catalogue part, High | 5,101,320 | 4,372,893 | 14.3% |
+| Balanced | 2,145,372 | 1,837,705 | 14.3% |
+| Low | 465,378 | 393,355 | 15.5% |
+| Ramp, 16 riders and 8 bags, High | 550,496 | 439,246 | 20.2% |
+| Ramp, 16 riders and 8 bags, Low | 50,536 | 39,711 | 21.4% |
+
+Reproduce with `node --test game/test/passenger-draws.test.mjs` and, after building the game, `node tools/check-game-ramp-animation.mjs`. Before counts use the same instances at full pool index length. The ramp passes use 9 draws instead of 3. Counts measure submitted triangles only. Frame time and CPU copying costs remain unmeasured.
+
 ### Independent 3-tier model architecture (Web & Unity)
 
 Both Web (`game/`) and Unity (`unity/`) serve **3 independent model tiers** (`High`, `Balanced`, `Low`) directly from model builders/prefabs with **strict single-tier residency** (zero runtime simplification from High, zero `lowDetailGeometry` proxies, zero `forceMeshLod = 0` overrides). Switching Model Detail enters the loading screen (`#game-loading`), unloads the previous tier's assets (`dispose` on Web; `ReleaseLoadedPrefabs()` + `Resources.UnloadUnusedAssets()` on Unity), and loads only the selected tier while preserving committed document/revision, undo history, simulation, camera pose, and active floor.

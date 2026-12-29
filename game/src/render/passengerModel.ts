@@ -1,3 +1,4 @@
+import { PassengerDraws } from './passengerDraws.ts'
 import * as THREE from 'three'
 import { ANIME_META as meta } from './animeCrowdMeta.ts'
 import { AgentRenderState } from '../sim/types.ts'
@@ -274,6 +275,7 @@ export function passengerMesh(
   mesh.frustumCulled = false
   mesh.count = 0
   mesh.setColorAt(0, new THREE.Color(1, 1, 1))
+  new PassengerDraws(mesh, kind, tier)
   mesh.userData.disposePassenger = () => {}
   return mesh
 }

@@ -52,7 +52,7 @@ export function setAnimeMaterialStaffTime(material: THREE.Material, seconds: num
   bindings.get(material)?.setStaffTime(seconds)
 }
 
-function resolvePool(kind: AnimeDrawKind, detail: ModelDetail): GpuMeshPool {
+export function resolvePool(kind: AnimeDrawKind, detail: ModelDetail): GpuMeshPool {
   if (kind === 'staff') {
     return animeCrowdAssets.getStaffTier(detail)?.staff ?? animeCrowdAssets.getPlaceholderPool()
   }
