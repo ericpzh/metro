@@ -1,95 +1,97 @@
-/* Shared floating audio & volume dock for People and Trains studio tabs */
+/* Shared floating audio & volume dock for People and Trains studio tabs (L4 Frosted) */
 .studio-audio-dock{
   position:fixed;
-  top:122px;
-  right:28px;
-  z-index:60;
+  top:114px;
+  right:12px;
+  z-index:45;
   display:flex;
   flex-direction:column;
   gap:4px;
-  width:236px;
+  width:248px;
   padding:7px 10px 6px;
-  border:1px solid #c2d2cc;
+  border:1px solid var(--studio-border, rgba(44,74,73,0.12));
   border-radius:10px;
-  background:rgba(252,252,247,0.92);
-  box-shadow:0 6px 20px rgba(18,35,33,0.12);
-  backdrop-filter:blur(8px);
-  -webkit-backdrop-filter:blur(8px);
-  color:#293b3d;
-  transition:opacity .16s ease,border-color .16s ease;
+  background:var(--studio-glass, rgba(255,255,255,0.84));
+  box-shadow:var(--studio-shadow-sm, 0 4px 16px rgba(34,60,60,0.06));
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+  color:var(--studio-ink, #2d4547);
+  transition:opacity .16s ease,border-color .16s ease,background .18s ease;
 }
 .studio-audio-dock.is-muted{
-  border-color:#d4d8d1;
-  background:rgba(250,250,245,0.84);
+  opacity:.86;
 }
 .studio-audio-dock.is-locked{
-  border-color:#8cb7a8;
+  border-color:var(--studio-cta-border, #b2cec4);
 }
 .studio-audio-row{
   display:flex;
   align-items:center;
-  gap:6px;
+  gap:7px;
 }
 .studio-audio-mute{
-  width:28px;
-  height:26px;
+  width:26px;
+  height:24px;
   padding:0;
   flex:0 0 auto;
   display:inline-flex;
   align-items:center;
   justify-content:center;
-  font-size:13.5px;
+  font-size:13px;
   line-height:1;
   border-radius:6px;
-  border:1px solid #c7d5ce;
-  background:#fff;
-  color:#1f4b40;
+  border:1px solid var(--studio-border-strong, rgba(44,74,73,0.20));
+  background:var(--studio-glass-strong, #fff);
+  color:var(--studio-ink, #2d4547);
+  cursor:pointer;
 }
 .studio-audio-mute[aria-pressed=true]{
-  background:#eef2f0;
-  color:#6c7f7c;
-  border-color:#cdd7d1;
+  background:var(--studio-subtle, rgba(45,74,73,0.05));
+  color:var(--studio-muted, #7e9495);
+  border-color:var(--studio-border, rgba(44,74,73,0.12));
 }
 .studio-audio-slider{
   flex:1;
-  min-width:64px;
+  min-width:60px;
   width:auto !important;
   height:4px;
   margin:0;
-  accent-color:#2d6155;
+  accent-color:var(--studio-accent, #356b60);
   cursor:pointer;
 }
 .studio-audio-pct{
+  font-family:"Bahnschrift",ui-sans-serif,sans-serif;
   font-size:11px;
   font-weight:600;
-  color:#3c5854;
+  color:var(--studio-ink-soft, #546c6d);
   font-variant-numeric:tabular-nums;
-  min-width:30px;
+  min-width:28px;
   text-align:right;
   flex:0 0 auto;
 }
 .studio-audio-amb{
-  padding:3px 7px;
+  padding:3.5px 8px;
   font-size:11px;
   font-weight:500;
-  line-height:1.2;
-  border-radius:5px;
-  border:1px solid #c7d5ce;
-  background:#f5f8f6;
-  color:#35554e;
+  line-height:1.15;
+  border-radius:6px;
+  border:1px solid var(--studio-border-strong, rgba(44,74,73,0.20));
+  background:var(--studio-glass-strong, #fff);
+  color:var(--studio-ink-soft, #546c6d);
   white-space:nowrap;
   flex:0 0 auto;
+  cursor:pointer;
 }
 .studio-audio-amb[aria-pressed=true]{
-  background:#2d6155;
-  border-color:#255046;
-  color:#fff;
+  background:var(--studio-cta-bg, #e5f1ec);
+  border-color:var(--studio-cta-border, #b2cec4);
+  color:var(--studio-cta-ink, #235249);
   font-weight:600;
 }
 .studio-audio-cue{
   font-size:10.5px;
   line-height:1.25;
-  color:#5b716d;
+  color:var(--studio-muted, #7e9495);
   white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis;
@@ -97,7 +99,7 @@
   min-height:14px;
 }
 .studio-audio-cue.is-active{
-  color:#1e5c47;
+  color:var(--studio-cta-ink, #235249);
   font-weight:600;
 }
 
@@ -106,7 +108,7 @@
     top:auto;
     bottom:12px;
     right:12px;
-    width:min(240px, calc(100vw - 24px));
+    width:min(248px, calc(100vw - 24px));
     padding:6px 9px 5px;
   }
 }

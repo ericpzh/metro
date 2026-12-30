@@ -25,6 +25,7 @@ import {
 } from './actions.js';
 import {
   createBlenderCompareBoard,
+  hairCodeForSpec,
   resolveBlenderOverridesForSpec,
 } from './blender-compare.js';
 import {
@@ -627,6 +628,7 @@ function setPageView(nextView) {
   const isCompare = pageView === 'blender-compare';
   $('#studio-workspace').hidden = isCompare;
   $('#blender-compare-section').hidden = !isCompare;
+  document.body.classList.toggle('is-workbench-view', isCompare);
   for (const btn of document.querySelectorAll('[data-page-view]')) {
     btn.classList.toggle('active', btn.dataset.pageView === pageView);
   }

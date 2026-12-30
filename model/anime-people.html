@@ -13,7 +13,8 @@
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <a class="brand" href="./">▦ 车站设计师</a>
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">车站设计师</span></a>
+      <span class="topbar-sep" aria-hidden="true"></span>
       <nav>
         <a href="./">列车</a>
         <a class="active" href="./anime-people.html">人物</a>
@@ -62,9 +63,9 @@
               <span id="outfit-count" class="ctrl-meta">1 / 35</span>
             </div>
             <div class="stepper">
-              <button type="button" class="step-btn" data-step="outfit" data-dir="-1" title="上一套服装 ([)">◀</button>
+              <button type="button" class="step-btn" data-step="outfit" data-dir="-1" title="上一套服装 ([)"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
               <select id="outfit"></select>
-              <button type="button" class="step-btn" data-step="outfit" data-dir="1" title="下一套服装 (])">▶</button>
+              <button type="button" class="step-btn" data-step="outfit" data-dir="1" title="下一套服装 (])"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
             </div>
           </div>
 
@@ -74,9 +75,9 @@
               <span id="bag-count" class="ctrl-meta">1 / 11</span>
             </div>
             <div class="stepper">
-              <button type="button" class="step-btn" data-step="bag" data-dir="-1" title="上一个包袋">◀</button>
+              <button type="button" class="step-btn" data-step="bag" data-dir="-1" title="上一个包袋"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
               <select id="bag"></select>
-              <button type="button" class="step-btn" data-step="bag" data-dir="1" title="下一个包袋">▶</button>
+              <button type="button" class="step-btn" data-step="bag" data-dir="1" title="下一个包袋"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
             </div>
           </div>
         </div>
@@ -89,9 +90,9 @@
               <span id="city-count" class="ctrl-meta">1 / 12</span>
             </div>
             <div class="stepper">
-              <button type="button" class="step-btn" data-step="city" data-dir="-1" title="上一个城市">◀</button>
+              <button type="button" class="step-btn" data-step="city" data-dir="-1" title="上一个城市"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
               <select id="city"></select>
-              <button type="button" class="step-btn" data-step="city" data-dir="1" title="下一个城市">▶</button>
+              <button type="button" class="step-btn" data-step="city" data-dir="1" title="下一个城市"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
             </div>
           </div>
 
@@ -101,9 +102,9 @@
               <span id="role-count" class="ctrl-meta">1 / 7</span>
             </div>
             <div class="stepper">
-              <button type="button" class="step-btn" data-step="role" data-dir="-1" title="上一个岗位">◀</button>
+              <button type="button" class="step-btn" data-step="role" data-dir="-1" title="上一个岗位"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
               <select id="role"></select>
-              <button type="button" class="step-btn" data-step="role" data-dir="1" title="下一个岗位">▶</button>
+              <button type="button" class="step-btn" data-step="role" data-dir="1" title="下一个岗位"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
             </div>
           </div>
         </div>
@@ -115,9 +116,9 @@
             <span id="haircut-count" class="ctrl-meta">1 / 10</span>
           </div>
           <div class="stepper">
-            <button type="button" class="step-btn" data-step="haircut" data-dir="-1" title="上一个发型">◀</button>
+            <button type="button" class="step-btn" data-step="haircut" data-dir="-1" title="上一个发型"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
             <select id="haircut"></select>
-            <button type="button" class="step-btn" data-step="haircut" data-dir="1" title="下一个发型">▶</button>
+            <button type="button" class="step-btn" data-step="haircut" data-dir="1" title="下一个发型"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
           </div>
           <div class="swatch-row">
             <div id="hair-swatches" class="swatches" role="group" aria-label="发色"></div>
@@ -141,9 +142,9 @@
             <button type="button" data-quick-action="StairsUp">楼梯</button>
           </div>
           <div class="stepper">
-            <button type="button" class="step-btn" data-step="motion" data-dir="-1" title="上一个动作">◀</button>
+            <button type="button" class="step-btn" data-step="motion" data-dir="-1" title="上一个动作"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
             <select id="motion"></select>
-            <button type="button" class="step-btn" data-step="motion" data-dir="1" title="下一个动作">▶</button>
+            <button type="button" class="step-btn" data-step="motion" data-dir="1" title="下一个动作"><svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
           </div>
         </div>
 

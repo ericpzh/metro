@@ -38,18 +38,26 @@ public read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
 - All three tabs link their stylesheet directly in `<head>` (including
   `sounds.html` → `/src/sound-preview/style.css`; never import CSS only from JS)
   to prevent Vite dev-mode FOUC on the default Chinese route.
-- Layout spans the full viewport width across all three tabs (no `max-width` cap
-  on `main`/`footer`; `aside#settings` pinned to `right: 16px`; `.station-tracks`
-  at `repeat(auto-fit, minmax(min(100%, 480px), 1fr))`). Mobile breakpoints keep
-  zero horizontal overflow with `grid-template-columns: minmax(0, 1fr)`,
-  `min-width: 0` scrollable strips (`.cam-dock`, single-row `nowrap` `.views`),
-  and `78px` bottom padding on Trains/People to clear the fixed
-  `.studio-audio-dock`.
-- All three tabs share `favicon.png` (64 px) and `apple-touch-icon.png` (180 px)
-  under `model/src/assets/brand/`, with strict single-language ZH/EN separation
-  across all UI controls, dropdowns, tooltips, `aria-label`s, status readouts,
-  sound-studio prose, and SVG map labels (no bilingual `EN / 中文` slashes).
-- `model/src/studio-audio.js` provides the shared floating audio dock and syncs
+- Shared **L4 floating architectural wayfinding theme** lives in
+  `model/src/studio-theme.css` (imported by all three tab stylesheets alongside
+  `studio-audio.css`): soft slate-teal ink hierarchy (no harsh pure black),
+  frosted floating topbar (`.topbar`), full-viewport 3D stages with floating
+  frosted sidebars/HUDs on Trains & People, and matching frosted cards + right
+  mixer (`aside#settings` at `right: 12px`) on Sound Studio (UI chrome stays
+  consistent in light frosted style regardless of 3D lighting/backdrop options).
+  Mobile breakpoints keep zero horizontal overflow with
+  `grid-template-columns: minmax(0, 1fr)`, `min-width: 0` scrollable strips
+  (`.cam-dock`, single-row `nowrap` `.views`), and `78px` bottom padding on
+  Trains/People to clear the fixed `.studio-audio-dock`.
+- All three tabs share `favicon.png` (64 px), `apple-touch-icon.png` (180 px),
+  and the masked silhouette `station-designer-mark.png` (rendered inside
+  `.topbar .brand .brand-mark`, keeping `<nav><a>` plain text for
+  `studio-worker.test.mjs`) under `model/src/assets/brand/`, with strict
+  single-language ZH/EN separation across all UI controls, dropdowns, tooltips,
+  `aria-label`s, status readouts, sound-studio prose, and SVG map labels (no
+  bilingual `EN / 中文` slashes).
+- `model/src/studio-audio.js` provides the shared floating audio dock, cancels
+  in-flight async effect decodes on `stopEffects()` via `effectEpoch`, and syncs
   sound tuning changes from `sounds.html` to `trains.html` / `anime-people.html`
   via `storage` events on `metro-station-sound-tuning-v3`.
 - `model/src/studio-stats.js` reports anonymous 3D model views (`hair`, `outfit`,
@@ -111,11 +119,13 @@ Dedicated **Blender 5.3** rolling-stock train studio (`model/src/trains/`):
   `OpenPlus`/`OpenMinus` plug-and-slide scrubbing, default-off `#chk-door-sound`,
   **PSD** `None`/`Full`/`Half` via `model/src/trains/psd.js` sharing `buildPsd` +
   `batchStaticModule` + `batchPlatformDoors`, verified by
-  `model/test/train-psd.test.mjs`) and bottom **Station run** (`进出站演示`,
-  `#run-playback-bar`: `54.8 s` scrubber, live `km/h` readout, 8 clickable phases
-  including sequenced driver exit/return via `driver.js`, flashing interior and
-  exterior doorway beacons via `evaluateDoorWarningLights` +
-  `TrainViewport.setDoorWarningState`).
+  `model/test/train-psd.test.mjs`) and floating bottom **Station run** (`进出站演示`,
+  `#run-playback-bar`: unified single-rail line-colored DRM progress track with
+  transparent-track `#run-scrub` playhead over duration-aligned `54.8 s`
+  clickable phase nodes, live `km/h` readout, compact VI 2.0 `#line-badge` +
+  live `--studio-line` accent sync, sequenced driver exit/return via
+  `driver.js`, and flashing interior/exterior doorway beacons via
+  `evaluateDoorWarningLights` + `TrainViewport.setDoorWarningState`).
 - **Lighting & real-time shadows (`model/src/trains/lighting.js`, `viewer.js`):**
   - `logarithmicDepthBuffer: true` + `RoomEnvironment` IBL + 4 presets (`studio` /
     `daylight` / `station` / `night`), **Shadows** toggle `#chk-shadows`,

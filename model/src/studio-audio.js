@@ -98,6 +98,7 @@ export function createStudioAudio({ engine = new SoundEngine(), mount = true } =
   let runBedActive = false;
   let runBedScale = 0.85;
   const activeEffectVoices = new Set();
+  let effectEpoch = 0;
   let lastCueTimer = 0;
   let dockEl = null;
   let muteBtn = null;
@@ -304,6 +305,7 @@ export function createStudioAudio({ engine = new SoundEngine(), mount = true } =
   }
 
   function stopEffects() {
+    effectEpoch++;
     for (const voice of [...activeEffectVoices]) {
       activeEffectVoices.delete(voice);
       try { voice.source.stop(); } catch {}
@@ -327,7 +329,9 @@ export function createStudioAudio({ engine = new SoundEngine(), mount = true } =
       // Do not throw on blocked autoplay; wait for first user gesture.
       return null;
     }
+    const callEpoch = effectEpoch;
     await ensureManifest();
+    if (callEpoch !== effectEpoch) return null;
     const entry = resolveEntry(id);
     if (!entry) return null;
     if (!silentBadge) flashCue(cueLabel(entry));
@@ -346,6 +350,10 @@ export function createStudioAudio({ engine = new SoundEngine(), mount = true } =
         rateScale,
       });
       if (!voice) return null;
+      if (callEpoch !== effectEpoch) {
+        try { voice.source.stop(); } catch {}
+        return null;
+      }
       activeEffectVoices.add(voice);
       const prevEnded = voice.source.onended;
       voice.source.onended = () => {

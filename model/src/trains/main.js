@@ -24,6 +24,13 @@ function formatRunTime(sec) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+const DELAYED_CUE_SPANS = Object.freeze({
+  'swing-door-open': 0.56,
+  'swing-door-close': 0.41,
+  'door-close-movement': 1.45,
+  'door-open-movement': 3.60,
+});
+
 function resolveRunCuesAt(timeS) {
   const t = Math.max(0, Math.min(RUN_TOTAL_DURATION_S, timeS));
   const out = [];
@@ -31,7 +38,9 @@ function resolveRunCuesAt(timeS) {
     const local = t - p.start;
     if (local < 0) break;
     if (p.cue) {
-      const span = p.cue.maxDuration > 0 ? p.cue.maxDuration : p.duration;
+      const naturalSpan = p.cue.maxDuration > 0 ? p.cue.maxDuration : p.duration;
+      // Only loop warning alarms intentionally bridge into the next phase; other cues stop with their phase.
+      const span = p.cue.loop ? naturalSpan : Math.min(naturalSpan, p.duration);
       if (local < span - 0.04) {
         let offset = (p.cue.offset ?? 0) + local;
         if (p.cue.loop && p.cue.loopEnd > p.cue.loopStart && offset >= p.cue.loopEnd) {
@@ -48,7 +57,7 @@ function resolveRunCuesAt(timeS) {
     for (const d of delayedList) {
       if (local < d.at) continue;
       const dLocal = local - d.at;
-      const span = d.cue.maxDuration > 0 ? d.cue.maxDuration : 1.2;
+      const span = d.cue.maxDuration > 0 ? d.cue.maxDuration : (DELAYED_CUE_SPANS[d.cue.id] ?? 1.2);
       if (dLocal < span - 0.04) {
         let offset = (d.cue.offset ?? 0) + dLocal;
         if (d.cue.loop && d.cue.loopEnd > d.cue.loopStart && offset >= d.cue.loopEnd) {
@@ -367,10 +376,18 @@ function updateRunTimelineUI() {
     }
   }
   const segWrap = document.getElementById('run-segments');
+  const ratio = RUN_TOTAL_DURATION_S > 0
+    ? Math.max(0, Math.min(1, state.runTime / RUN_TOTAL_DURATION_S))
+    : 0;
+  const timelineWrap = segWrap?.closest('.pb-timeline');
+  if (timelineWrap) {
+    timelineWrap.style.setProperty('--run-progress', ratio.toFixed(4));
+  }
   if (segWrap) {
     const activeIdx = (state.runActive || state.runPaused)
       ? RUN_PHASE_STARTS.findIndex(p => p.id === state.runPhase)
       : -1;
+    segWrap.style.setProperty('--run-progress', ratio.toFixed(4));
     segWrap.querySelectorAll('.run-seg').forEach((btn, idx) => {
       btn.classList.toggle('active', idx === activeIdx);
       btn.classList.toggle('done', activeIdx >= 0 && idx < activeIdx);
@@ -482,6 +499,46 @@ function syncStagePaneTheme() {
   if (stagePanes) {
     stagePanes.classList.toggle('is-dark', Boolean(state.dark || state.lighting === 'night'));
   }
+}
+
+function hexLuminance(hex) {
+  const m = String(hex || '').trim().match(/^#?([0-9a-f]{6})$/i);
+  if (!m) return 0.25;
+  const n = parseInt(m[1], 16);
+  const toLin = v => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLin((n >> 16) & 255) + 0.7152 * toLin((n >> 8) & 255) + 0.0722 * toLin(n & 255);
+}
+
+function syncLineAccent() {
+  const hex = state.livery || '#356b60';
+  const lum = hexLuminance(hex);
+  const root = document.documentElement;
+  root.style.setProperty('--studio-line', hex);
+  root.style.setProperty('--studio-line-ink', lum > 0.46 ? '#233b3d' : '#ffffff');
+
+  const badge = document.getElementById('line-badge');
+  if (!badge) return;
+  const isShared = state.stock === 'SHARED';
+  badge.hidden = isShared;
+  if (isShared) return;
+  const rawId = String(state.lineId || '1').trim();
+  const numEl = document.getElementById('line-badge-num');
+  const zhEl = document.getElementById('line-badge-zh');
+  const enEl = document.getElementById('line-badge-en');
+  const isNumeric = /^\d+[a-z]?$/i.test(rawId);
+  if (numEl) numEl.textContent = rawId;
+  if (zhEl) {
+    zhEl.textContent = isNumeric ? '号线' : '';
+    zhEl.hidden = !isNumeric;
+  }
+  if (enEl) {
+    enEl.textContent = isNumeric ? `Line ${rawId}` : '';
+    enEl.hidden = !isNumeric;
+  }
+  badge.classList.toggle('is-compact', !isNumeric);
 }
 
 function showLoadingOverlay(label) {
@@ -800,6 +857,7 @@ function syncControls() {
   for (const b of document.querySelectorAll('#livery-swatches button')) {
     b.classList.toggle('active', b.dataset.hex.toLowerCase() === state.livery.toLowerCase());
   }
+  syncLineAccent();
   syncTransportButtons();
   updateRunTimelineUI();
 }
@@ -808,6 +866,7 @@ function switchPageView(view) {
   state.pageView = view;
   document.getElementById('studio-workspace').hidden = view !== 'studio';
   document.getElementById('workbench-panel').hidden = view !== 'workbench';
+  document.body.classList.toggle('is-workbench-view', view !== 'studio');
   for (const b of document.querySelectorAll('.page-switch button')) {
     b.classList.toggle('active', b.dataset.pageView === view);
   }

@@ -90,8 +90,19 @@ export function initStudioChrome(pageKey) {
 
   const brand = document.querySelector('.topbar .brand');
   if (brand) {
-    brand.textContent = `▦ ${msg('brand')}`;
     brand.setAttribute('href', './');
+    let mark = brand.querySelector('.brand-mark');
+    let nameEl = brand.querySelector('.brand-name');
+    if (!mark || !nameEl) {
+      brand.textContent = '';
+      mark = document.createElement('span');
+      mark.className = 'brand-mark';
+      mark.setAttribute('aria-hidden', 'true');
+      nameEl = document.createElement('span');
+      nameEl.className = 'brand-name';
+      brand.append(mark, nameEl);
+    }
+    nameEl.textContent = msg('brand');
   }
 
   const navLinks = document.querySelectorAll('.topbar nav a');
