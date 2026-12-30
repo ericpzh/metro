@@ -232,10 +232,24 @@ public class StationSignViewTests {
         request.Mount = StationSignMount.Bracket;
         var view = Build(request);
         Assert.AreEqual(2, view.BoardCount);
-        Assert.IsNotNull(view.transform.Find("wall bracket"));
+        var wallBracket = view.transform.Find("wall bracket");
+        Assert.IsNotNull(wallBracket);
         Assert.IsNull(view.transform.Find("rod"));
         Assert.That(view.LocalBounds.min.z, Is.EqualTo(-0.5f).Within(0.01f));
         Assert.That(view.LocalBounds.max.z, Is.GreaterThan(0f));
+        float bracketCenterY = wallBracket.localPosition.y;
+        float halfH = wallBracket.localScale.y * 0.5f;
+        Assert.That(view.LocalBounds.min.y, Is.GreaterThanOrEqualTo(bracketCenterY - halfH - 0.02f),
+            "bracket sign geometry must stay at wall-bracket height rather than dropping to the floor");
+        foreach (string hwName in new[] { "sign-wall-bracket-darkSteel", "sign-wall-bracket-steel", "sign-wall-bracket-black" }) {
+            var hw = view.transform.Find(hwName);
+            Assert.IsNotNull(hw, hwName + " must exist on bracket sign");
+            var bounds = hw.GetComponent<MeshFilter>().sharedMesh.bounds;
+            Assert.That(bounds.min.y, Is.GreaterThanOrEqualTo(bracketCenterY - halfH - 0.01f), hwName + " min.y");
+            Assert.That(bounds.max.y, Is.LessThanOrEqualTo(bracketCenterY + halfH + 0.01f), hwName + " max.y");
+            Assert.That(bounds.min.z, Is.GreaterThanOrEqualTo(-0.501f), hwName + " min.z");
+            Assert.That(bounds.max.z, Is.LessThanOrEqualTo(-0.37f), hwName + " max.z");
+        }
     }
 
     [Test] public void FrontAndBackAreDistinctBoards() {

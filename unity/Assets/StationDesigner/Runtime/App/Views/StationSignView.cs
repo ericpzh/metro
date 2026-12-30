@@ -1236,20 +1236,21 @@ namespace Metro.App {
         }
 
         void BuildWallBracket(StationSignMaterials materials, float height) {
-            float y = PanelCentreZ;
-            Box("wall bracket", materials.DarkSteel, new Vector3(0f, y, -0.487f), new Vector3(0.16f, height, 0.014f));
-            Box("bracket neck", materials.DarkSteel, new Vector3(0f, y, -0.436f), new Vector3(0.076f, height - 0.08f, 0.088f));
-            Box("sign end shoe", materials.DarkSteel, new Vector3(0f, y, -0.386f), new Vector3(0.102f, height - 0.044f, 0.012f));
+            float zc = PanelCentreZ;
+            Box("wall bracket", materials.DarkSteel, new Vector3(0f, zc, -0.487f), new Vector3(0.16f, height, 0.014f));
+            Box("bracket neck", materials.DarkSteel, new Vector3(0f, zc, -0.436f), new Vector3(0.076f, height - 0.08f, 0.088f));
+            Box("sign end shoe", materials.DarkSteel, new Vector3(0f, zc, -0.386f), new Vector3(0.102f, height - 0.044f, 0.012f));
+            // `SignFrameHardwareBuilder` takes Three.js Z-up (x, y, z) coordinates and swaps Y↔Z into Unity.
             var hw = new SignFrameHardwareBuilder();
-            hw.Box(HardwareBucket.Black, 0f, y, -0.497f, 0.158f, height - 0.002f, 0.006f);
-            hw.Box(HardwareBucket.Steel, 0f, y, -0.478f, 0.148f, height - 0.012f, 0.004f);
+            hw.Box(HardwareBucket.Black, 0f, -0.497f, zc, 0.158f, 0.006f, height - 0.002f);
+            hw.Box(HardwareBucket.Steel, 0f, -0.478f, zc, 0.148f, 0.004f, height - 0.012f);
             foreach (int side in new[] { -1, 1 }) {
                 foreach (int end in new[] { -1, 1 }) {
-                    hw.Screw(FaceDir.PosZ, side * 0.056f, y + end * (height / 2f - 0.025f), -0.476f, 0.006f);
-                    hw.Screw(side < 0 ? FaceDir.NegX : FaceDir.PosX, side * 0.051f, y + end * (height / 2f - 0.06f), -0.386f, 0.0032f);
-                    hw.Box(HardwareBucket.DarkSteel, side * 0.044f, y + end * (height / 2f - 0.055f), -0.44f, 0.014f, 0.018f, 0.076f);
+                    hw.Screw(FaceDir.PosY, side * 0.056f, -0.476f, zc + end * (height / 2f - 0.025f), 0.006f);
+                    hw.Screw(side < 0 ? FaceDir.NegX : FaceDir.PosX, side * 0.051f, -0.386f, zc + end * (height / 2f - 0.06f), 0.0032f);
+                    hw.Box(HardwareBucket.DarkSteel, side * 0.044f, -0.44f, zc + end * (height / 2f - 0.055f), 0.014f, 0.076f, 0.018f);
                 }
-                hw.Box(HardwareBucket.Black, side * 0.039f, y, -0.439f, 0.002f, height - 0.128f, 0.068f);
+                hw.Box(HardwareBucket.Black, side * 0.039f, -0.439f, zc, 0.002f, 0.068f, height - 0.128f);
             }
             EmitHardware(hw, materials, materials.Steel, "sign-wall-bracket", null);
         }

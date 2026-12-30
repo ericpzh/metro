@@ -290,7 +290,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   across floors and open space beneath the upper slope / above the lower run
   stays clear (`StationRampCorridorTests`). PSD cover placement
   resolves one preview and commit batch from the picked full-height support,
-  skips covered tiles, and commits a whole screen run in one undo frame; `StationPsdEndRules.ResolveCoverPlacement` pre-indexes existing covers and prefilters once via `StationModulePlacement.CollectCandidateCollidersForBounds` / `ResolveWithPrefilteredColliders` (`O(M + W)`), `Support`/`CeilingSupport`/`NextExitName`/`TrySnap`/`TrySnapCover` use `ModulesOfType(...)`, and `psd-end` covers (`variant == "cover"`) are sim-inert across `StationEditClassifier.IsSimInertDecorModule`, `StationWalkGraphBuilder`, and `StationWalkGraphWorkspace`.
+  skips covered tiles, and commits a whole screen run in one undo frame; `StationPsdEndRules.ResolveCoverPlacement` pre-indexes existing covers and prefilters once via `StationModulePlacement.CollectCandidateCollidersForBounds` / `ResolveWithPrefilteredColliders` (`O(M + W)`), `Support`/`CeilingSupport`/`NextExitName`/`TrySnap`/`TrySnapCover` use `ModulesOfType(...)`, `psd-end` covers (`variant == "cover"`) are sim-inert across `StationEditClassifier.IsSimInertDecorModule`, `StationWalkGraphBuilder`, and `StationWalkGraphWorkspace`, report `psd-end-cover` on selection (`StationEditSession.SelectionLabel`), check solid/half-wall collisions when snapping, and act as wall-face hosts for wall fixtures and bracket signs (`StationBracketFaces.SnapWallFaceOnCover`/`SnapBracketFaceOnCover`/`SupportedOnCover` using `ModulesOfType(...)`).
   `StationRoofTool` owns stair-block clicks and held drags. It converts the UI
   heading with `NormRot(1 - rotation)` and lays the drag across the treads.
   Verify with `StationDecorTests`, `StationWallAimTests`,
@@ -310,7 +310,9 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   mounts and booth-header sign attachments. `StationCeilingMounts` and `StationCeilingAim`
   resolve hanger-mounted fixtures strictly to the crossbar underside (`3.8 m` roof / `2.8 m`
   post, zero crossbar interpenetration); `StationSignView` (both promoted `SignCeiling.prefab`
-  and procedural `BuildParts`, with 12-city rod styling and matte `#1b1e24` `BlackMaterial`),
+  and procedural `BuildParts`, with 12-city rod styling, matte `#1b1e24` `BlackMaterial`, and
+  `BuildWallBracket` passing Three.js Z-up coordinates into `SignFrameHardwareBuilder` so
+  `sign-wall-bracket-*` hardware mounts on the wall bracket),
   `StationStructureModuleViews` (`StructureParts` helpers for hangers, pillars, and all 5 roof
   variants), `BoothModuleViews` (`AddCeilingMountHardware` at `lastTier: 0` for `info` booth
   canopies), and `StationRailMeshes` (`BuildBridgeNoiseBarrier` / `BuildBridgeRailing` with
