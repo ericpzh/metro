@@ -204,6 +204,9 @@ function mountStudioCamera() {
     let fov = 43,
       shift = 0
     const k = u * u * (3 - 2 * u)
+    // Relay timing: slow linger on front/rear cab faces (v=0), faster glide through mid-train (v=2.4, C1-matched across cuts)
+    const easeFromCab = (x) => 0.6 * x * x + 0.4 * x * x * x
+    const easeToCab = (x) => 1 - easeFromCab(1 - x)
     const lerp = (p, q, t) => p + (q - p) * t
 
     const setSunSmooth = (deg) => {
@@ -241,41 +244,44 @@ function mountStudioCamera() {
         break
       }
       case 'A': {
-        // Relay leg 1 (Front -> Middle): hero Type A front-3/4 -> tracks rearward to mid-train
-        const bow = Math.sin(Math.PI * u)
-        const ex = lerp(n + 5.6, 3.5, k)
-        const ey = lerp(1.12, 2.55, k)
-        const ez = lerp(-4.8, -11.6, k) - 1.5 * bow
-        const tx = lerp(n - 2.0, -3.5, k)
-        const ty = lerp(1.72, 2.08, k)
-        look(ex, ey, ez, tx, ty, 0, lerp(41, 44, k))
+        // Relay leg 1 (Front -> Middle): slow linger on Type A front cab -> speeds up into mid-train
+        const t = easeFromCab(u)
+        const bow = Math.sin(Math.PI * t)
+        const ex = lerp(n + 5.6, 3.5, t)
+        const ey = lerp(1.12, 2.55, t)
+        const ez = lerp(-4.8, -11.6, t) - 1.5 * bow
+        const tx = lerp(n - 2.0, -3.5, t)
+        const ty = lerp(1.72, 2.08, t)
+        look(ex, ey, ez, tx, ty, 0, lerp(41, 44, t))
         break
       }
       case 'B': {
-        // Relay leg 2 (Middle -> Rear): picks up seamlessly at mid-train -> tracks rearward to Type B rear tail cab!
-        const bow = Math.sin(Math.PI * u)
-        const ex = lerp(3.5, m - 5.8, k)
-        const ey = lerp(2.55, 1.32, k)
-        const ez = lerp(-11.6, -5.2, k) - 1.5 * bow
-        const tx = lerp(-3.5, m + 2.2, k)
-        const ty = lerp(2.08, 1.74, k)
-        look(ex, ey, ez, tx, ty, 0, lerp(44, 41, k))
+        // Relay leg 2 (Middle -> Rear): fast velocity-matched entry at mid-train -> slows down & lingers on Type B rear cab!
+        const t = easeToCab(u)
+        const bow = Math.sin(Math.PI * t)
+        const ex = lerp(3.5, m - 5.8, t)
+        const ey = lerp(2.55, 1.32, t)
+        const ez = lerp(-11.6, -5.2, t) - 1.5 * bow
+        const tx = lerp(-3.5, m + 2.2, t)
+        const ty = lerp(2.08, 1.74, t)
+        look(ex, ey, ez, tx, ty, 0, lerp(44, 41, t))
         break
       }
       case 'C': {
-        // Relay leg 3 (Rear -> Middle): picks up at Type C rear tail cab -> sweeps forward back to mid-train!
-        const bow = Math.sin(Math.PI * u)
-        const ex = lerp(m - 5.8, -3.5, k)
-        const ey = lerp(1.32, 2.55, k)
-        const ez = lerp(-5.2, -11.6, k) - 1.5 * bow
-        const tx = lerp(m + 2.2, 3.5, k)
-        const ty = lerp(1.74, 2.08, k)
-        look(ex, ey, ez, tx, ty, 0, lerp(41, 44, k))
+        // Relay leg 3 (Rear -> Middle): slow linger on Type C rear cab -> speeds up forward back to mid-train!
+        const t = easeFromCab(u)
+        const bow = Math.sin(Math.PI * t)
+        const ex = lerp(m - 5.8, -3.5, t)
+        const ey = lerp(1.32, 2.55, t)
+        const ez = lerp(-5.2, -11.6, t) - 1.5 * bow
+        const tx = lerp(m + 2.2, 3.5, t)
+        const ty = lerp(1.74, 2.08, t)
+        look(ex, ey, ez, tx, ty, 0, lerp(41, 44, t))
         break
       }
       case 'D': {
-        // Relay leg 4 (Middle -Z -> Front Nose): symmetric wide Bezier arc around Type D's streamlined bullet nose to dead-center handoff!
-        const t = k, mt = 1 - t
+        // Relay leg 4 (Middle -Z -> Front Nose): fast entry at mid-train -> slows down & lingers wrapping around Type D's bullet nose!
+        const t = easeToCab(u), mt = 1 - t
         const bez = (p0, p1, p2, p3) =>
           mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3
         const ex = bez(-3.5, n - 4.0, n + 7.2, n + 7.4)
@@ -283,13 +289,12 @@ function mountStudioCamera() {
         const ey = bez(2.55, 2.05, 1.25, 1.12)
         const tx = bez(3.5, n - 12.0, n - 2.2, n - 2.0)
         const ty = bez(2.08, 1.98, 1.72, 1.68)
-        look(ex, ey, ez, tx, ty, 0, lerp(44, 41, k))
+        look(ex, ey, ez, tx, ty, 0, lerp(44, 41, t))
         break
       }
       case 'L': {
-        // Relay leg 5 (Front Nose -> Right +Z Flank -> Middle +Z): wraps smoothly around Type L's crimson nose from left (-Z) to right (+Z) side!
-        // Cubic Bezier keeps generous clearance around the front coupler while gliding onto the +Z flank.
-        const t = k, mt = 1 - t
+        // Relay leg 5 (Front Nose -> Right +Z Flank -> Middle +Z): slow linger on Type L crimson nose & wrap -> speeds up down right (+Z) flank!
+        const t = easeFromCab(u), mt = 1 - t
         const bez = (p0, p1, p2, p3) =>
           mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3
         const ex = bez(n + 7.4, n + 7.0, n - 4.0, 3.2)
@@ -297,7 +302,7 @@ function mountStudioCamera() {
         const ey = bez(1.12, 1.25, 2.05, 2.65)
         const tx = bez(n - 2.0, n - 2.2, n - 12.0, -3.2)
         const ty = bez(1.68, 1.72, 1.98, 2.08)
-        look(ex, ey, ez, tx, ty, 0, lerp(41, 44, k))
+        look(ex, ey, ez, tx, ty, 0, lerp(41, 44, t))
         break
       }
       case 'six': {
