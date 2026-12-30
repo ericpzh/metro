@@ -94,7 +94,7 @@ try {
   if (loaded.cells !== records.cells.length || loaded.modules !== records.modules.length)
     throw new Error('Unity loaded an unexpected number of station records: ' + JSON.stringify(loaded))
   await client.call('setPresentation', {
-    quality: 'high', upscaling: 'native', theme: 'blueprint', hideUi: false, hideUiCanvas: true, gridVisible: false, voidColor: '#141c28',
+    quality: 'ultra', upscaling: 'native', theme: 'blueprint', hideUi: false, hideUiCanvas: true, gridVisible: false, voidColor: '#141c28',
     activeLevel: 6, hideRoof: false, hideGround: true, hideWalls: false, autoCeiling: false,
   })
   // Park the section plane beyond the model so both storeys render opaque.

@@ -482,7 +482,7 @@ async function captureAuthoredUnity(client, shot, directory, settings, output) {
     publishToUi: false,
   })
   await client.call('setPresentation', {
-    quality: 'high',
+    quality: 'ultra',
     upscaling: 'native',
     activeLevel: 1,
     hideGround: false,
@@ -687,7 +687,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
 
   if (shot.view === 'exterior') {
     await client.call('setPresentation', {
-      quality: 'high', upscaling: 'native', theme: 'blueprint',
+      quality: 'ultra', upscaling: 'native', theme: 'blueprint',
       activeLevel: 10, hideUi: true, hideGround: false, hideRoof: false, hideWalls: false,
       autoCeiling: false, showLevels: false, cutaway: false, gridVisible: false,
       voidColor: '#f4f3ed', hideUiCanvas: true,
@@ -707,7 +707,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
   } else if (shot.view === 'exploded') {
     const zoo = shot.station === 'zoo'
     await client.call('setPresentation', {
-      quality: 'high', upscaling: 'native', theme: 'blueprint',
+      quality: 'ultra', upscaling: 'native', theme: 'blueprint',
       hideUi: false, gridVisible: false, hideUiCanvas: true,
     })
     await client.call('simFastForward', { minSimSeconds: 315, maxSimSeconds: 325, stepSimSeconds: 2, pauseAfter: false })
@@ -755,7 +755,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     const track = srcStation.modules.find(m => m.type === 'track' && !m.cfg?.tunnel && !m.cfg?.bridge && m.z === trackZ)
     if (!track) throw new Error(`No platform track at z=${trackZ} in ${shot.station}`)
     await client.call('setPresentation', {
-      quality: 'high', upscaling: 'native', activeLevel: activeZ,
+      quality: 'ultra', upscaling: 'native', activeLevel: activeZ,
       hideUi: false, showLevels: false, hideRoof: true, hideGround: true,
       hideWalls: false, autoCeiling: true, cutaway: false, gridVisible: false,
       voidColor: '#f4f3ed', hideUiCanvas: true,
@@ -784,7 +784,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     const platform = shot.level === -10
     const path = platform ? platformFlyPath : concourseFlyPath
     await client.call('setPresentation', {
-      quality: 'high', upscaling: 'native', activeLevel: shot.level,
+      quality: 'ultra', upscaling: 'native', activeLevel: shot.level,
       hideWalls: false, hideRoof: false, hideGround: platform, hideUi: true,
       autoCeiling: false, showLevels: false, cutaway: false, gridVisible: false,
       voidColor: '#f4f3ed', hideUiCanvas: true,
@@ -830,7 +830,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     await client.call('capture.still', { path: resolve(directory, 'after.png'), width, height, compositeUi: false })
   } else if (shot.kind === 'section') {
     await client.call('setPresentation', {
-      quality: 'high', upscaling: 'native', hideUi: false,
+      quality: 'ultra', upscaling: 'native', hideUi: false,
       cutaway: true, hideGround: true, hideRoof: true, hideWalls: false,
       sectionSurface: false, showLevels: false, gridVisible: false,
       voidColor: '#f4f3ed', hideUiCanvas: true,
@@ -857,7 +857,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
   } else if (shot.kind === 'cube') {
     const uiScale = Math.max(1, width / 2560)
     await client.call('setPresentation', {
-      quality: 'high', upscaling: 'native', theme: 'blueprint',
+      quality: 'ultra', upscaling: 'native', theme: 'blueprint',
       activeLevel: -15, hideWalls: false, hideGround: true, hideRoof: true,
       autoCeiling: true, showLevels: false, hideUi: false, cutaway: false,
       gridVisible: false, voidColor: '#f4f3ed', hideUiCanvas: true,
@@ -942,7 +942,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
   } else if (shot.kind === 'demand') {
     const uiScale = Math.max(1, width / 2560)
     await client.call('setPresentation', {
-      quality: 'high', upscaling: 'native', theme: 'blueprint',
+      quality: 'ultra', upscaling: 'native', theme: 'blueprint',
       activeLevel: -5, hideWalls: false, hideGround: true, hideRoof: true,
       autoCeiling: true, showLevels: false, hideUi: false, cutaway: false,
       gridVisible: false, voidColor: '#a8aaa8', hideUiCanvas: true,
@@ -1043,7 +1043,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     const platformTrack = cityDoc.modules.find(m => m.type === 'track' && !m.cfg?.bridge && !m.cfg?.tunnel)
     const activeZ = platformTrack ? Math.max(0, platformTrack.z) : 0
     await client.call('setPresentation', {
-      quality: 'high', upscaling: 'native', activeLevel: activeZ,
+      quality: 'ultra', upscaling: 'native', activeLevel: activeZ,
       hideUi: true, hideGround: false, hideRoof: false, hideWalls: false,
       autoCeiling: false, showLevels: false, cutaway: false, gridVisible: false,
       voidColor: '#f4f3ed', hideUiCanvas: true,
@@ -1083,7 +1083,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     await client.call('capture.still', { path: resolve(directory, 'after.png'), width, height, compositeUi: false })
   } else if (shot.stage === 'bridge') {
     await client.call('setPresentation', {
-      quality: 'high', upscaling: 'native', activeLevel: 15,
+      quality: 'ultra', upscaling: 'native', activeLevel: 15,
       hideUi: false, hideGround: false, hideRoof: false, hideWalls: false,
       showLevels: false, cutaway: false, gridVisible: false,
       voidColor: '#f4f3ed', hideUiCanvas: true,

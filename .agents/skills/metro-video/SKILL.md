@@ -36,7 +36,7 @@ The deliverable is **71.8 s**, **2560 × 1440**, H.264 (`yuv420p`, BT.709) / AAC
 default; `--lang en` supported) at **60 fps** with `--engine unity` (deterministic offline
 Windows Unity 6 URP capture, recommended for final MP4 delivery) or **30 fps** with
 `--engine web` (Chrome CDP screencast). Editorial overlays use the light Studio theme while
-recorded editor UI keeps the default Blueprint theme at High / native quality.
+recorded editor UI keeps the default Blueprint theme at Ultra (lossless) / native quality.
 
 - **Main tour (`plan.mjs`):** Follows the website's four sections across Tanwei, Zoo, and
   Tianhe Park — exterior reveal, Zoo & Tanwei exploded views (walls kept; hides −5/0 m at

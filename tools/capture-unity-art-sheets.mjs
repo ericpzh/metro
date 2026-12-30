@@ -53,7 +53,7 @@ async function open(id, document = read(id), source = id) {
 
 async function view(options = {}) {
   await call('setPresentation', {
-    quality: 'high', upscaling: 'native', theme: 'blueprint', activeLevel: 1,
+    quality: 'ultra', upscaling: 'native', theme: 'blueprint', activeLevel: 1,
     hideUi: false, hideUiCanvas: true, hideGround: true, hideRoof: false, hideWalls: false,
     gridVisible: false, autoCeiling: false, cutaway: false, voidColor: background,
     uiScale: uhd ? (options.uiWidth === widths.portrait[0] ? 2.1 : 2.4) : 1,

@@ -332,7 +332,7 @@ def record():
                 current = key
             if current != key:
                 page.goto(
-                    f"http://127.0.0.1:5175/trains.html?stock={stock}&cars={cars}&light=daylight&psd={psd}&tier=high"
+                    f"http://127.0.0.1:5175/trains.html?stock={stock}&cars={cars}&light=daylight&psd={psd}&tier=ultra"
                 )
                 page.wait_for_function(ready)
                 if stock != "A":

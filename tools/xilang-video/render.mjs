@@ -40,7 +40,7 @@ async function capture() {
     report.station = await call('openDocument', { document, sourceId: 'xilang', waitArtwork: true, publishToUi: false })
     assert.equal(report.station.station, '西塱')
     await call('setPresentation', {
-      quality: 'high', upscaling: 'native', hideUi: true, hideUiCanvas: true, gridVisible: false,
+      quality: 'ultra', upscaling: 'native', hideUi: true, hideUiCanvas: true, gridVisible: false,
       hideGround: false, hideRoof: false, hideWalls: false, autoCeiling: false, showLevels: false, cutaway: false,
     })
     const warm = await call('simFastForward', {

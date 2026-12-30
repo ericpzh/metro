@@ -928,7 +928,8 @@ namespace Metro.Editor {
         }
 
         static GameObject LoadHighPrefab(string name, Transform parent, Vector3 pos, float yawDeg) {
-            var prefab = Resources.Load<GameObject>("ModelTiers/High/" + name);
+            var prefab = Resources.Load<GameObject>("ModelTiers/Ultra/" + name)
+                ?? Resources.Load<GameObject>("ModelTiers/High/" + name);
             if (prefab == null) return null;
             var go = Object.Instantiate(prefab, parent);
             go.name = "Prop_" + name;

@@ -41,7 +41,7 @@ async function open(document, id) {
 
 async function presentation(options = {}) {
   await call('setPresentation', {
-    quality: 'high', upscaling: 'native', theme: 'blueprint',
+    quality: 'ultra', upscaling: 'native', theme: 'blueprint',
     hideUi: false, hideUiCanvas: true, gridVisible: false, voidColor: background,
     hideRoof: false, hideGround: true, hideWalls: false, autoCeiling: false, cutaway: false,
     ...options,

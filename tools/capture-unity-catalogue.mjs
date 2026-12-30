@@ -94,7 +94,7 @@ try {
     })
     if (loaded.modules !== 1) throw new Error('Unity dropped the ' + type + ' record')
     await capture.call('setPresentation', {
-      quality: 'high', upscaling: 'native', theme: 'blueprint', hideUi: false, hideUiCanvas: true,
+      quality: 'ultra', upscaling: 'native', theme: 'blueprint', hideUi: false, hideUiCanvas: true,
       gridVisible: false, hideGround: true, hideRoof: false, hideWalls: false, voidColor: background,
     })
     await capture.call('setSection', {

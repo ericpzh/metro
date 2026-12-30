@@ -385,6 +385,8 @@ namespace Metro.App {
             ui.ViewportSizeOverride = new Vector2Int(uiW, uiH);
 
             ForceCaptureRenderQuality();
+            // Default video/art capture sessions to lossless Ultra before opening the first station.
+            SendHostCommand(host, "graphics.set", new JObject { ["profile"] = "ultra" }, publishToUi: false);
             UncapCrowdView();
             for (int i = 0; i < 6; i++) yield return null;
 
@@ -396,6 +398,7 @@ namespace Metro.App {
                 ["colorSpace"] = QualitySettings.activeColorSpace.ToString(),
                 ["renderScale"] = ReadPipelineFloat("renderScale", 1f),
                 ["msaa"] = ReadPipelineInt("msaaSampleCount", 1),
+                ["modelDetail"] = ModelDetailTiers.ProfileName(ModelDetailTiers.Active),
                 ["revision"] = host.CurrentRevision,
             });
         }
