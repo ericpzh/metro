@@ -22,6 +22,7 @@ import { t } from '../sim/i18n.ts'
 // white/yellow/line-coloured boards (Chongqing CRT) stay crisp and legible.
 
 import type { CityStyle } from '../sim/cityStyles.ts'
+import { guangzhouLineEnglish } from '../sim/pinyin.ts'
 import {
   PANEL_INSET,
   PX_PER_METRE,
@@ -1377,7 +1378,7 @@ function drawLineBadge(
   const name = line?.name ?? t('no_line_assigned')
   const numMatch = matchLineNumber(name)
 
-  g.fillStyle = '#ffffff'
+  g.fillStyle = isLightSignBg(shieldColour) ? SIGN_INK_DARK : '#ffffff'
   g.textBaseline = 'middle'
 
   if (numMatch) {
@@ -1414,20 +1415,20 @@ function drawLineBadge(
     return
   }
 
-  const en = latinLineSubLabel(name, comp.english)
+  const en = comp.english && line ? guangzhouLineEnglish(name) : ''
   g.textAlign = 'center'
   if (en === '') {
-    const size = fitFont(g, name, w * 0.88, h * 0.56, '500', CJK)
+    const size = fitFont(g, name, w * 0.86, h * 0.52, '500', CJK)
     g.font = `500 ${size}px ${CJK}`
     g.fillText(name, x + w / 2, y + h * 0.52)
     return
   }
-  const size = fitFont(g, name, w * 0.9, h * 0.46, '500', CJK)
+  const size = fitFont(g, name, w * 0.84, h * 0.44, '500', CJK)
   g.font = `500 ${size}px ${CJK}`
-  g.fillText(name, x + w / 2, y + h * 0.36)
-  const enSize = fitFont(g, en, w * 0.9, h * 0.24, '400', CRT_SANS)
+  g.fillText(name, x + w / 2, y + h * 0.38)
+  const enSize = fitFont(g, en, w * 0.88, h * 0.23, '400', CRT_SANS)
   g.font = `400 ${enSize}px ${CRT_SANS}`
-  g.fillText(en, x + w / 2, y + h * 0.73)
+  g.fillText(en, x + w / 2, y + h * 0.76)
 }
 
 /**

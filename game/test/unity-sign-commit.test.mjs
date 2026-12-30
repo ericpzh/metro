@@ -189,4 +189,36 @@ test('signCommitPayload carries per-face backgrounds and paintSignFace forwards 
     gzOps.texts.includes('5') && gzOps.texts.includes('号线') && gzOps.texts.includes('Line 5'),
     `Unity signFaceProvider paints two-column Guangzhou shield: ${JSON.stringify(gzOps.texts)}`,
   )
+
+  let gfOps = null
+  const gfResult = paintSignFace(
+    {
+      key: 'k-gz-guangfo',
+      moduleId: 'sign-gz-gf',
+      face: 'front',
+      panel: { w: 1.0, h: 0.4 },
+      locale: 'zh-CN',
+      cityStyle: 'guangzhou',
+      defaultLineId: 'gf',
+      lines: [{ id: 'gf', name: '广佛线', colour: '#bbd80a' }],
+      components: [{ id: 'l1', kind: 'line', lineId: 'gf', english: true, x: 0.5, y: 0.2, scale: 1, side: 'both' }],
+    },
+    {
+      createSurface: (width, height) => {
+        const stub = stubCanvas(width, height)
+        gfOps = stub.ops
+        return { width, height, context: stub.g, pngBase64: () => 'AAAA' }
+      },
+    },
+  )
+  assert.ok('pngBase64' in gfResult)
+  assert.deepEqual(
+    gfOps.texts,
+    ['广佛线', 'Guangfo Line'],
+    `Unity signFaceProvider paints Guangzhou non-number line with auto-Pinyin: ${JSON.stringify(gfOps.texts)}`,
+  )
+  assert.ok(
+    gfOps.words.every((w) => w.colour === '#1e2328'),
+    `Unity signFaceProvider uses dark ink on bright Guangfo shield: ${JSON.stringify(gfOps.words)}`,
+  )
 })

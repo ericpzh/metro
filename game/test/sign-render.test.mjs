@@ -17,6 +17,7 @@ import { trackingCanvas } from './support/tracking-canvas.mjs'
 import { pictogramArt, pictogramNames, readPictogram } from './support/pictograms.mjs'
 import { createModule, toState } from '../src/build/model.ts'
 import { CITY_STYLE_IDS } from '../src/sim/cityStyles.ts'
+import { chineseToPinyin, guangzhouLineEnglish } from '../src/sim/pinyin.ts'
 import { settleSignBins, settleSignBoards, defaultSignLayout, isLightSignBg, isUturnArrow, resolveSignBg, signIconIsDrawn, signInkForBg, signInkSize, signStyleFor, SIGN_BACK_MARK, signBoardsPanel, signPanelSize, signPieces, signPlate, PX_PER_METRE, SIGN_ICONS, SIGN_SIZE, SIGN_TEXT_EN_SCALE } from '../src/sim/sign.ts'
 
 // The marks a board prints are the shipped PNG assets, decoded off disk. A board
@@ -989,4 +990,67 @@ test('each city sign style renders its signature line, icon, exit, frame and arr
     assert.ok(poly, `${city}: draws arrow polygon in ${ink}`)
     assert.equal(poly.points.length, expectedVertices, `${city}: expected ${expectedVertices}-vertex arrow, got ${poly.points.length}`)
   }
+})
+
+test('Guangzhou non-number line badges stack Chinese name over auto-generated Pinyin with contrast-aware ink', () => {
+  // Pure auto-Pinyin helper covers Guangzhou named lines, polyphones, Latin acronyms, and prefixed numbered lines.
+  assert.equal(chineseToPinyin('广佛'), 'guangfo')
+  assert.equal(chineseToPinyin('番禺'), 'panyu')
+  assert.equal(chineseToPinyin('黄埔'), 'huangpu')
+  assert.equal(chineseToPinyin('花都'), 'huadu')
+  assert.equal(guangzhouLineEnglish('广佛线'), 'Guangfo Line')
+  assert.equal(guangzhouLineEnglish('知识城线'), 'Zhishicheng Line')
+  assert.equal(guangzhouLineEnglish('芳白线'), 'Fangbai Line')
+  assert.equal(guangzhouLineEnglish('广花线'), 'Guanghua Line')
+  assert.equal(guangzhouLineEnglish('佛穗莞线'), 'Fosuiguan Line')
+  assert.equal(guangzhouLineEnglish('番禺线'), 'Panyu Line')
+  assert.equal(guangzhouLineEnglish('APM线'), 'APM Line')
+  assert.equal(guangzhouLineEnglish('S1线'), 'S1 Line')
+  assert.equal(guangzhouLineEnglish('佛山2号线'), 'Foshan Line 2')
+  assert.equal(guangzhouLineEnglish('广佛'), 'Guangfo')
+  assert.equal(guangzhouLineEnglish('Guangfo Line'), '')
+
+  const renderBadge = (line, english = true) => {
+    const layout = settleSignBins([
+      { id: 'l1', kind: 'line', lineId: line.id, english, x: 0, y: 0.2, scale: 1, side: 'both' },
+    ]).layout
+    const panel = signPanelSize(layout)
+    const plate = signPlate(panel)
+    const stub = stubCanvas(plate.width, plate.height)
+    drawSignPanel(stub.g, layout, { lines: [line], panel, cityStyle: 'guangzhou' }, 'left')
+    return stub.ops
+  }
+
+  // Guangfo Line: bright lime-green (#bbd80a) badge with dark ink `广佛线` stacked over `Guangfo Line`.
+  const guangfo = { ...LINE, id: 'gf', name: '广佛线', colour: '#bbd80a' }
+  const gfOps = renderBadge(guangfo, true)
+  assert.ok(gfOps.filled.includes('#bbd80a'), 'Guangfo badge fills with line colour')
+  assert.deepEqual(gfOps.texts, ['广佛线', 'Guangfo Line'])
+  assert.ok(
+    gfOps.words.some((w) => w.text === '广佛线' && w.colour === '#1e2328'),
+    'light Guangfo badge uses dark ink for Chinese name',
+  )
+  assert.ok(
+    gfOps.words.some((w) => w.text === 'Guangfo Line' && w.colour === '#1e2328'),
+    'light Guangfo badge uses dark ink for auto-Pinyin English line',
+  )
+
+  // English toggle off: prints Chinese name only.
+  const gfNoEn = renderBadge(guangfo, false)
+  assert.deepEqual(gfNoEn.texts, ['广佛线'])
+
+  // Darker non-number line (APM sky-blue #00bde2): white ink `APM线` over `APM Line`.
+  const apm = { ...LINE, id: 'apm', name: 'APM线', colour: '#00bde2' }
+  const apmOps = renderBadge(apm, true)
+  assert.deepEqual(apmOps.texts, ['APM线', 'APM Line'])
+  assert.ok(
+    apmOps.words.some((w) => w.text === 'APM线' && w.colour === '#ffffff'),
+    'darker APM badge keeps white ink',
+  )
+
+  // Custom user-named non-number Chinese line gets automatic Pinyin generation.
+  const custom = { ...LINE, id: 'custom', name: '白云机场线', colour: '#00679e' }
+  const customOps = renderBadge(custom, true)
+  assert.deepEqual(customOps.texts, ['白云机场线', 'Baiyunjichang Line'])
+  assert.ok(customOps.words.every((w) => w.colour === '#ffffff'))
 })

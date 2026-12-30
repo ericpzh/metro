@@ -246,14 +246,18 @@ styling, keep the Guangzhou GLBs, prefabs and base thumbnails byte-identical.**
     Line 6 pink `#f67599` or Line 4 orange `#dc8633`) take light ink (`#f4f7fa`).
 - **2D Canvas & 3D Web rendering (`render/signFace.ts`, `SignModel.ts`, `PlateSystem.ts`):**
   - `drawSignPanel` reads `ctx.cityStyle` and `ctx.bg`. Guangzhou's `'shield'` badge
-    renders numbered lines (`N号线` / `Line N`) as a two-column rounded line-colour
+    uses contrast-aware ink (`isLightSignBg(shieldColour) ? SIGN_INK_DARK : '#ffffff'`),
+    rendering numbered lines (`N号线` / `Line N`) as a two-column rounded line-colour
     shield — tall regular-weight numeral on the left paired with left-aligned `号线`
     over `Line N` on the right (or vertically centred `号线` when `english` is off) —
-    and centres named non-numbered lines (e.g. `广佛线`, `APM线`) with a Latin
-    sub-label only when `signLineEnglish` yields genuine Latin text. When a custom
+    and stacking named non-numbered lines (e.g. `广佛线` over `Guangfo Line`,
+    `APM线` over `APM Line`, `佛山2号线` over `Foshan Line 2`, or any custom Chinese
+    line name) with auto-generated Mandarin Pinyin via `sim/pinyin.ts`
+    (`guangzhouLineEnglish`, using ICU `zh-CN-u-co-pinyin` + transit polyphone
+    overrides; omitted when `english` is off or unassigned). When a custom
     ground clashes with a line badge, exit plate, or red `stop` ring
     (`signColourDistance < 0.24`), draw a contrast plaque/outline/disc backing. For
-    named non-numbered Chinese lines (e.g. `江跳线`), only stack an English sub-label
+    non-Guangzhou named Chinese lines (e.g. `江跳线`), only stack an English sub-label
     when `signLineEnglish` yields Latin characters (`/[A-Za-z]/`). Unframed or
     outlined bitmap pictograms on custom grounds tint via cached offscreen
     `tintedIconArt`.
