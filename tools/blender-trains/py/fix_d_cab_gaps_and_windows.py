@@ -113,14 +113,232 @@ def extract_quarter_window_spec(glass_obj, side, end):
             out.append((p_co, n_in))
         return out
 
+    # Local 2D tangent frame for exact curved-polygon quarter-window closure
+    ref_u = (corners[0] - ctr)
+    ref_u -= n_avg * ref_u.dot(n_avg)
+    ref_u.normalize()
+    ref_v = n_avg.cross(ref_u).normalized()
+
+    def target_loop(normal_offset):
+        # Offset purely along n_avg so the inner boundary stays at exact sd = 0.0 in the
+        # window tangent plane (tucked ~3.2 mm behind the seal inner rim and 11-45 mm inside outer skirt).
+        return [p + n_avg * normal_offset for p in loop_pts]
+
     return {
         "corners": corners,
         "center": ctr,
         "normal": n_avg,
+        "ref_u": ref_u,
+        "ref_v": ref_v,
         "planes": planes_with_pad(0.006),
         "planes_livery": planes_with_pad(0.001),
         "loop": loop_pts,
+        "target_livery": target_loop(-0.0068),
+        "target_shell": target_loop(-0.0132),
+        "target_lining": target_loop(-0.0285),
     }
+
+
+def _to2d(p, ctr, ref_u, ref_v):
+    d = p - ctr
+    return (d.dot(ref_u), d.dot(ref_v))
+
+
+def _project_onto_closed_poly2d(q, poly2d, cum_len, total_len):
+    """Return (signed_dist, s_param, seg_idx, seg_t) of 2D point q relative to CCW closed polygon."""
+    import math
+    x, y = q
+    n = len(poly2d)
+    inside = False
+    for i in range(n):
+        x1, y1 = poly2d[i]
+        x2, y2 = poly2d[(i + 1) % n]
+        if ((y1 > y) != (y2 > y)) and (x < (x2 - x1) * (y - y1) / (y2 - y1 + 1e-12) + x1):
+            inside = not inside
+    best_d = 1e9
+    best_s = 0.0
+    best_i = 0
+    best_t = 0.0
+    for i in range(n):
+        x1, y1 = poly2d[i]
+        x2, y2 = poly2d[(i + 1) % n]
+        dx, dy = x2 - x1, y2 - y1
+        l2 = dx * dx + dy * dy
+        t = max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / l2)) if l2 > 0 else 0.0
+        d = math.hypot(x1 + t * dx - x, y1 + t * dy - y)
+        if d < best_d:
+            best_d = d
+            best_i = i
+            best_t = t
+            seg_len = math.sqrt(l2)
+            best_s = (cum_len[i] + t * seg_len) % total_len
+    return (best_d if inside else -best_d, best_s, best_i, best_t)
+
+
+def _ordered_loop_verts(comp_edges, ctr, n_avg):
+    """Order a simple closed boundary-edge loop into CCW vertices around n_avg."""
+    adj = {}
+    for e in comp_edges:
+        v0, v1 = e.verts[0], e.verts[1]
+        adj.setdefault(v0, []).append(v1)
+        adj.setdefault(v1, []).append(v0)
+    if not adj or not all(len(nb) == 2 for nb in adj.values()):
+        return None
+    start = next(iter(adj))
+    loop = [start]
+    prev_v, cur_v = None, start
+    while True:
+        nxts = [v for v in adj[cur_v] if v != prev_v]
+        if not nxts or nxts[0] == start or len(loop) > len(adj):
+            break
+        prev_v, cur_v = cur_v, nxts[0]
+        loop.append(cur_v)
+    if len(loop) != len(adj):
+        return None
+    area = Vector((0.0, 0.0, 0.0))
+    for i in range(len(loop)):
+        a = loop[i].co - ctr
+        b = loop[(i + 1) % len(loop)].co - ctr
+        area += a.cross(b)
+    if area.dot(n_avg) < 0:
+        loop.reverse()
+    return loop
+
+
+def close_curved_quarter_window_gap(bm, end, side, spec, target_key, flip_normal=False):
+    """Bridge any over-wide flat-chord cutout edges inward onto the exact curved glass perimeter.
+
+    Preserves mesh topology (1 hole stays 1 hole, so Euler V - E + F = -2 is invariant on d-cab-livery)
+    and eliminates the curved leading-edge gap outside d-cab-quarter-window-seal.
+    """
+    import math
+    ctr = spec["center"]
+    n_avg = spec["normal"]
+    ref_u = spec["ref_u"]
+    ref_v = spec["ref_v"]
+    target_pts = spec[target_key]
+    n_t = len(target_pts)
+    poly2d = [_to2d(p, ctr, ref_u, ref_v) for p in target_pts]
+    cum_len = [0.0]
+    for i in range(n_t):
+        x1, y1 = poly2d[i]
+        x2, y2 = poly2d[(i + 1) % n_t]
+        cum_len.append(cum_len[-1] + math.hypot(x2 - x1, y2 - y1))
+    total_len = cum_len[-1]
+
+    # Find the main quarter-window boundary loop on this side
+    target_comp = None
+    best_dist = 1e9
+    for comp in open_edge_components(bm):
+        if len(comp) < 20:
+            continue
+        pts = [v.co for e in comp for v in e.verts]
+        mx = sum(p.x for p in pts) / len(pts)
+        my = sum(p.y for p in pts) / len(pts)
+        mz = sum(p.z for p in pts) / len(pts)
+        if end * mx < 7.1 or end * mx > 8.5 or my * side < 0.55 or mz < 1.8:
+            continue
+        d_ctr = (Vector((mx, my, mz)) - ctr).length
+        if d_ctr < best_dist:
+            best_dist = d_ctr
+            target_comp = comp
+    if target_comp is None:
+        return 0
+
+    # Collect all unique boundary vertices and project each onto the exact curved target polyline.
+    # Operating directly on boundary edges handles pinch/degree-4 vertices cleanly without skipping.
+    adj_mats = Counter()
+    for e in target_comp:
+        for f in e.link_faces:
+            adj_mats[f.material_index] += 1
+    mat_idx = adj_mats.most_common(1)[0][0] if adj_mats else 0
+    ref_out = -n_avg if flip_normal else n_avg
+
+    verts_in_comp = list({v for e in target_comp for v in e.verts})
+    proj_map = {}
+    inner_map = {}
+    corner_cache = {}
+    for v in verts_in_comp:
+        sd, s_param, seg_i, seg_t = _project_onto_closed_poly2d(
+            _to2d(v.co, ctr, ref_u, ref_v), poly2d, cum_len, total_len
+        )
+        proj_map[v] = (sd, s_param, seg_i, seg_t)
+        if sd >= -0.0040:
+            inner_map[v] = v
+        else:
+            p0 = target_pts[seg_i]
+            p1 = target_pts[(seg_i + 1) % n_t]
+            q3 = p0.lerp(p1, seg_t)
+            if (v.co - q3).length < 0.0030:
+                inner_map[v] = v
+            else:
+                inner_map[v] = bm.verts.new(q3)
+
+    def get_target_vert(idx):
+        if idx not in corner_cache:
+            corner_cache[idx] = bm.verts.new(target_pts[idx])
+        return corner_cache[idx]
+
+    created = 0
+    for e in target_comp:
+        v0, v1 = e.verts[0], e.verts[1]
+        # Orient (v0 -> v1) counter-clockwise around n_avg to match target_pts ordering
+        if (v0.co - ctr).cross(v1.co - ctr).dot(n_avg) < 0:
+            v0, v1 = v1, v0
+        w0, w1 = inner_map[v0], inner_map[v1]
+        if w0 == v0 and w1 == v1:
+            continue
+        s0 = proj_map[v0][1]
+        s1 = proj_map[v1][1]
+        ds = (s1 - s0) % total_len
+        mids = []
+        if 0.002 < ds < total_len * 0.45 and w0 != v0 and w1 != v1:
+            for k in range(n_t):
+                sk = cum_len[k]
+                dk = (sk - s0) % total_len
+                if 0.0015 < dk < ds - 0.0015:
+                    mids.append((dk, get_target_vert(k)))
+            mids.sort(key=lambda item: item[0])
+
+        ring = [v0, v1]
+        if w1 != v1:
+            ring.append(w1)
+        for _, mv in reversed(mids):
+            if mv not in ring:
+                ring.append(mv)
+        if w0 != v0 and w0 not in ring:
+            ring.append(w0)
+        if len(ring) < 3:
+            continue
+        clean = []
+        for rv in ring:
+            if not clean or (rv.co - clean[-1].co).length > 1e-5:
+                clean.append(rv)
+        if len(clean) >= 2 and (clean[0].co - clean[-1].co).length <= 1e-5:
+            clean.pop()
+        if len(clean) < 3:
+            continue
+        try:
+            f = bm.faces.new(clean)
+        except ValueError:
+            continue
+        f.material_index = mat_idx
+        f.smooth = True
+        bm.normal_update()
+        if f.normal.dot(ref_out) < 0:
+            f.normal_flip()
+        if len(clean) > 3:
+            res = bmesh.ops.triangulate(bm, faces=[f])
+            for tf in res.get("faces", []):
+                if tf.is_valid:
+                    tf.material_index = mat_idx
+                    tf.smooth = True
+                    created += 1
+        else:
+            created += 1
+
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-4)
+    return created
 
 
 def apply_d_shell_normals(shell):
@@ -273,6 +491,31 @@ def cut_trapezoid_opening(bm, end, side, spec, u_pad=0.35, planes_key="planes"):
     return len(dead_faces)
 
 
+def _is_already_aligned_qw_loop(comp, end, qw_specs):
+    """True when an open loop already encloses one of the new quarter windows without intruding inside."""
+    if len(comp) < 20:
+        return False
+    pts = [v.co for e in comp for v in e.verts]
+    mx = sum(p.x for p in pts) / len(pts)
+    my = sum(p.y for p in pts) / len(pts)
+    mz = sum(p.z for p in pts) / len(pts)
+    side = 1.0 if my >= 0 else -1.0
+    spec = qw_specs.get(side)
+    if spec is None or end * mx < 7.1 or end * mx > 8.5 or abs(my) < 0.55 or mz < 1.8:
+        return False
+    ctr, ref_u, ref_v = spec["center"], spec["ref_u"], spec["ref_v"]
+    poly2d = [_to2d(p, ctr, ref_u, ref_v) for p in spec["loop"]]
+    import math
+    cum = [0.0]
+    for i in range(len(poly2d)):
+        x1, y1 = poly2d[i]
+        x2, y2 = poly2d[(i + 1) % len(poly2d)]
+        cum.append(cum[-1] + math.hypot(x2 - x1, y2 - y1))
+    tot = cum[-1]
+    sds = [_project_onto_closed_poly2d(_to2d(p, ctr, ref_u, ref_v), poly2d, cum, tot)[0] for p in pts]
+    return max(sds) <= 0.004
+
+
 def fix_shell(shell, end, qw_specs):
     me = shell.data
     wm = shell.matrix_world
@@ -282,17 +525,16 @@ def fix_shell(shell, end, qw_specs):
     bm.from_mesh(me)
     bm.transform(wm)
 
-    # 1. Seal ALL unintended crack loops AND the 2 old legacy quarter-window cutouts
+    # 1. Seal unintended crack loops AND any legacy misaligned quarter-window cutouts,
+    #    preserving already-aligned quarter-window loops so smooth nose curvature stays untouched.
     filled_cracks = 0
     filled_old_qw = 0
     for comp in open_edge_components(bm):
         pts = [v.co for e in comp for v in e.verts]
         us = [end * p.x for p in pts]
         ys = [p.y for p in pts]
-        zs = [p.z for p in pts]
         u_min, u_max = min(us), max(us)
         y_min, y_max = min(ys), max(ys)
-        z_min, z_max = min(zs), max(zs)
 
         # Keep rear seam (u ~ 5.45)
         if u_max <= 5.47:
@@ -303,9 +545,10 @@ def fix_shell(shell, end, qw_specs):
         # Keep front windscreen (straddles y=0, u > 7.7, large loop)
         if len(comp) >= 60 and y_min < -0.3 and y_max > 0.3 and u_min > 7.7:
             continue
+        # Keep already-aligned quarter-window loops (we seal their curved edges via collar below)
+        if _is_already_aligned_qw_loop(comp, end, qw_specs):
+            continue
 
-        # Everything else is either an unintended cheek/hull crack (len <= 20)
-        # or one of the 2 old misaligned quarter-window cutouts (u in [7.0, 8.2], |y| > 0.7)
         n_new = fill_component_with_adjacent_mat(bm, comp)
         if len(comp) >= 40:
             filled_old_qw += n_new
@@ -314,10 +557,13 @@ def fix_shell(shell, end, qw_specs):
 
     bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-4)
 
-    # 2. Cut the exact new 4-sided swept-trapezoid openings matching d-cab-quarter-window-glass
+    # 2. Cut any remaining faces inside the quarter window, then close curved edge gaps tightly
+    #    onto the exact curved glass perimeter (`target_shell`).
     cut_total = 0
+    collar_total = 0
     for side in (-1.0, 1.0):
         cut_total += cut_trapezoid_opening(bm, end, side, qw_specs[side], planes_key="planes_livery")
+        collar_total += close_curved_quarter_window_gap(bm, end, side, qw_specs[side], "target_shell")
 
     bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-4)
     bm.transform(wm_inv)
@@ -326,7 +572,7 @@ def fix_shell(shell, end, qw_specs):
     me.update()
 
     apply_d_shell_normals(shell)
-    return {"filledCracks": filled_cracks, "filledOldQw": filled_old_qw, "cutQwFaces": cut_total}
+    return {"filledCracks": filled_cracks, "filledOldQw": filled_old_qw, "cutQwFaces": cut_total, "collarFaces": collar_total}
 
 
 def fix_lining(lining, end, qw_specs):
@@ -338,7 +584,8 @@ def fix_lining(lining, end, qw_specs):
     bm.from_mesh(me)
     bm.transform(wm)
 
-    # 1. Close the 2 old misaligned quarter-window cutouts (and small lining cracks in the upper cab)
+    # 1. Close legacy misaligned quarter-window cutouts and small lining pinholes,
+    #    keeping already-aligned quarter-window loops to close smoothly via collar.
     filled = 0
     for comp in open_edge_components(bm):
         pts = [v.co for e in comp for v in e.verts]
@@ -347,34 +594,38 @@ def fix_lining(lining, end, qw_specs):
         zs = [p.z for p in pts]
         u_min, u_max = min(us), max(us)
         y_min, y_max = min(ys), max(ys)
-        z_min, z_max = min(zs), max(zs)
+        z_max = max(zs)
 
         # Keep outer boundary / floor seam, crew doors, and front windscreen
         if u_min <= 5.46 or (len(comp) >= 40 and u_max <= 6.40):
             continue
         if len(comp) >= 60 and y_min < -0.3 and y_max > 0.3 and u_min > 7.7:
             continue
-        # Only patch upper-cab openings (z_max > 1.8) in the quarter-window / upper-side zone
+        if _is_already_aligned_qw_loop(comp, end, qw_specs):
+            continue
+        # Patch upper-cab openings (z_max > 1.8) in the quarter-window / upper-side zone
         if z_max > 1.8 and u_min > 6.8 and (y_min > 0.25 or y_max < -0.25):
             filled += fill_component_with_adjacent_mat(bm, comp)
 
     bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-4)
 
-    # 2. Cut the exact matching 4-sided quarter-window openings
+    # 2. Cut any remaining faces inside the quarter window and close curved edge gaps tightly
     cut_total = 0
+    collar_total = 0
     for side in (-1.0, 1.0):
         cut_total += cut_trapezoid_opening(bm, end, side, qw_specs[side], planes_key="planes_livery")
+        collar_total += close_curved_quarter_window_gap(bm, end, side, qw_specs[side], "target_lining", flip_normal=True)
 
     bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-4)
     bm.transform(wm_inv)
     bm.to_mesh(me)
     bm.free()
     me.update()
-    return {"filledOldQw": filled, "cutQwFaces": cut_total}
+    return {"filledOldQw": filled, "cutQwFaces": cut_total, "collarFaces": collar_total}
 
 
 def fix_livery(liv, end, qw_specs):
-    """Widen the two pierced holes in d-cab-livery to match the exact 4-sided quarter windows,
+    """Align the two pierced holes in d-cab-livery to the exact curved quarter-window perimeter,
     preserving Euler characteristic V - E + F = -2."""
     me = liv.data
     wm = liv.matrix_world
@@ -385,15 +636,18 @@ def fix_livery(liv, end, qw_specs):
     bm.transform(wm)
 
     cut_total = 0
+    collar_total = 0
     for side in (-1.0, 1.0):
         cut_total += cut_trapezoid_opening(bm, end, side, qw_specs[side], planes_key="planes_livery")
+        collar_total += close_curved_quarter_window_gap(bm, end, side, qw_specs[side], "target_livery")
 
     bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-5)
+    bmesh.ops.triangulate(bm, faces=list(bm.faces))
     bm.normal_update()
     for f in bm.faces:
         f.smooth = True
     for e in bm.edges:
-        e.smooth = e.calc_face_angle(0.0) < 0.785
+        e.smooth = True
 
     euler = len(bm.verts) - len(bm.edges) + len(bm.faces)
     bm.transform(wm_inv)
@@ -405,7 +659,7 @@ def fix_livery(liv, end, qw_specs):
     me.update()
     if euler != -2:
         raise RuntimeError(f"d-cab-livery Euler characteristic expected -2, got {euler}")
-    return {"cutQwFaces": cut_total, "euler": euler}
+    return {"cutQwFaces": cut_total, "collarFaces": collar_total, "euler": euler}
 
 
 def rebuild_hollow_quarter_seals(lining, qw_specs):

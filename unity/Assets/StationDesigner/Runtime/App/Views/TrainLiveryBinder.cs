@@ -826,7 +826,7 @@ namespace Metro.App.Views {
         static Vector2[] BuildGzaWrapPoints() {
             const int n = 28;
             var pts = new Vector2[n + 1];
-            Vector2 p0 = new(0.46f, 1.71f), p1 = new(0.96f, 1.84f), p2 = new(1.34f, 2.38f), p3 = new(1.72f, 3.16f);
+            Vector2 p0 = new(0.48f, 1.724f), p1 = new(1.02f, 1.762f), p2 = new(1.38f, 2.36f), p3 = new(1.72f, 3.16f);
             for (int i = 0; i <= n; i++) {
                 float t = i / (float)n, u = 1f - t;
                 pts[i] = u * u * u * p0 + 3f * u * u * t * p1 + 3f * u * t * t * p2 + t * t * t * p3;
@@ -1023,12 +1023,14 @@ namespace Metro.App.Views {
                         }
                     }
 
-                    if (dist >= 0.42f && dist <= 1.86f) {
-                        int x0 = Mathf.Max(0, Mathf.FloorToInt(1.56f * width / 4f));
+                    if (dist >= 0.54f && dist <= 1.86f) {
+                        int x0 = Mathf.Max(0, Mathf.FloorToInt(1.66f * width / 4f));
                         int x1 = Mathf.Min(width - 1, Mathf.FloorToInt(3.152f * width / 4f));
                         for (int x = x0; x <= x1; x++) {
                             float z = (x + 0.5f) * dzPerPx;
-                            float halfW = Mathf.Lerp(0.067f, 0.058f, Mathf.Clamp01((z - 1.74f) / 1.40f));
+                            if (z < 1.6697f && dist < 0.5585f) continue;
+                            if (dist < 0.2580f + 0.1800f * z - 0.006f) continue;
+                            float halfW = Mathf.Lerp(0.0634f, 0.058f, Mathf.Clamp01((z - 1.74f) / 1.40f));
                             float dCurve = DistToPolyline(dist, z, GzaWrapPoints);
                             float cLine = Mathf.Clamp01((halfW - dCurve) / (2f * pxDiag) + 0.5f);
                             BlendPixel(pixels, rowOff + x, line32, cLine);

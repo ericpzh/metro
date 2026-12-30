@@ -398,8 +398,11 @@ test('Guangzhou A narrows lower strip, bends double strips down, connects front 
   assert.deepEqual(sampleSide(door.material.map, 1.33, 4.0), [237, 207, 59], 'upper strip covers passenger doors')
   assert.deepEqual(sampleSide(door.material.map, 2.10, 4.0), [228, 231, 230], 'door window zone stays light')
 
-  // Front strip connects flush at cab-livery-paint aft edge (dist=0.58, Z=1.74), dark head fills upper gap & wraps roof
+  // Front strip connects flush at cab-livery-paint aft edge (dist=0.5585..0.5826, Z=1.6697..1.8035),
+  // does not overshoot above Z=1.8035 at the seam, and never bleeds onto the white nose below cab-livery-paint.
   assert.deepEqual(sampleSide(body.material.map, 1.74, 0.58), [237, 207, 59], 'front strip connects flush with cab-livery-paint')
+  assert.deepEqual(sampleSide(body.material.map, 1.815, 0.5826), [58, 66, 73], 'front strip top edge aligns flush at Z=1.8035 without stepping into dark mask')
+  assert.deepEqual(sampleSide(body.material.map, 1.65, 0.50), [247, 246, 239], 'white cab nose below cab-livery-paint stays free of yellow wrap bleed')
   assert.deepEqual(sampleSide(body.material.map, 2.85, 1.00), [48, 53, 62], 'dark cab head fills upper side gap')
   assert.deepEqual(sampleRoof(body.material.map, 1.10, 0), [48, 53, 62], 'dark cab head wraps over cab roof centre')
   assert.deepEqual(sampleRoof(body.material.map, 1.90, 0), [237, 207, 59], 'yellow arch wraps over cab roof centre')

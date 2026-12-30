@@ -181,12 +181,12 @@ function noseDropAndSlope(dist: number, curve: readonly [number, number, number]
 const STOCK_SIDE_BAND: Band = [0.88, 1.22, 'line']
 
 // Smooth cubic Bezier sampling for Guangzhou Type A's sweeping front-strip wrap:
-// matches cab-livery-paint's exact aft edge (dist=0.58, Z=1.67..1.804, upward tangent),
+// matches cab-livery-paint's exact aft edge (dist=0.5585..0.5826, Z=1.6697..1.8035, gentle upward tangent),
 // sweeps across the driver cab door and up the rear slanted edge of the dark cab head
-// all the way to the roof shoulder (dist=1.72, Z=3.15).
+// all the way to the roof shoulder (dist=1.72, Z=3.16).
 const GZA_WRAP_POINTS: readonly [number, number][] = (() => {
   const pts: [number, number][] = []
-  const p0 = [0.46, 1.71], p1 = [0.96, 1.84], p2 = [1.34, 2.38], p3 = [1.72, 3.16]
+  const p0 = [0.48, 1.724], p1 = [1.02, 1.762], p2 = [1.38, 2.36], p3 = [1.72, 3.16]
   const n = 28
   for (let i = 0; i <= n; i++) {
     const t = i / n, u = 1 - t
@@ -376,14 +376,18 @@ function paintBands(
         }
       }
 
-      // 4. Front nose strip continuation sweeping flush out of cab-livery-paint (halfW=0.067 -> 0.058),
+      // 4. Front nose strip continuation sweeping flush out of cab-livery-paint (halfW=0.0634 -> 0.058),
       // across the driver cab door & up the rear slanted edge of the dark cab head to Z=3.152.
-      if (dist >= 0.42 && dist <= 1.86) {
-        const x0 = Math.max(0, Math.floor(1.56 * width / 4))
+      // Clip cleanly at cab-livery-paint's slanted aft seam (d_seam = 0.258 + 0.18 * z, Z >= 1.6697)
+      // so the painted texture never bleeds onto the white cab-shell nose underneath cab-livery-paint.
+      if (dist >= 0.54 && dist <= 1.86) {
+        const x0 = Math.max(0, Math.floor(1.66 * width / 4))
         const x1 = Math.min(width - 1, Math.floor(3.152 * width / 4))
         for (let x = x0; x <= x1; x++) {
           const z = (x + 0.5) * dzPerPx
-          const halfW = THREE.MathUtils.lerp(0.067, 0.058, THREE.MathUtils.clamp((z - 1.74) / 1.40, 0, 1))
+          if (z < 1.6697 && dist < 0.5585) continue
+          if (dist < 0.2580 + 0.1800 * z - 0.006) continue
+          const halfW = THREE.MathUtils.lerp(0.0634, 0.058, THREE.MathUtils.clamp((z - 1.74) / 1.40, 0, 1))
           const dCurve = distToPolyline(dist, z, GZA_WRAP_POINTS)
           const cLine = THREE.MathUtils.clamp((halfW - dCurve) / (2 * pxDiag) + 0.5, 0, 1)
           blend((rowOff + x) * 4, lr, lg, lb, cLine)

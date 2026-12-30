@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-29T18:59:36.116Z",
+  "updatedAt": "2026-12-30T00:38:15.683Z",
   "parts": {
     "train-a-cab-lead": {
       "slug": "train-a-cab-lead",
@@ -225,10 +225,10 @@
       "stock": "D",
       "kind": "cab",
       "blend": "blender/trains/type-d/train-d-cab-lead.blend",
-      "highSha256": "7ddddf43eda92ba4fcf68d17ad9f5af5467ab2414db386572e3329eeb262bcfc",
-      "balancedSha256": "b8a2c44926c8545e3b21ab1d92b2723e497884a07aaeb19240caa0b827ec4cc3",
-      "lowSha256": "5a91773347b67002faf7f9c15a68debc05cdc4d37f55900e5806fa652c0e9ecc",
-      "promotedAt": "2026-12-29T18:59:36.004Z"
+      "highSha256": "52f95559ef354fe0c79f54157fb36c0be4851fb88633296f7444f1e8e687a29a",
+      "balancedSha256": "90e365e4bd0d0d1d22df2ca0752bd1d4b49d2791cebc17918b04035158a69f96",
+      "lowSha256": "d1eedb8ad1413c793e3ed9e8691975b1525fc7f31f12ed3912fead46f3304c17",
+      "promotedAt": "2026-12-30T00:38:15.660Z"
     },
     "train-d-cab-trail": {
       "slug": "train-d-cab-trail",
@@ -237,10 +237,10 @@
       "stock": "D",
       "kind": "cab",
       "blend": "blender/trains/type-d/train-d-cab-trail.blend",
-      "highSha256": "f915ff489911cda1ec88d69e7aaae3dc9c80fb081e5ce1d1f25abef02e762ea5",
-      "balancedSha256": "7d058564bae08b139a9fbc31b084ca2a1335720fde85106eb8bba4295893ed22",
-      "lowSha256": "e831bd684f440a7a1e3a98017476ce64ae9af61024e68658a3e96d1f47c28c45",
-      "promotedAt": "2026-12-29T18:59:36.027Z"
+      "highSha256": "cca681422e6716c4d860a5a80513a769977cd4955e789dfd81d848e5e40da476",
+      "balancedSha256": "e51d1a8c96c17df715d12ff74383f6061e9b71a3a1f332a41cf97f288d848be1",
+      "lowSha256": "106660ef830c58c0d4d5c14d1ce5fabc9a91d0f971596c59598570e1890d51d1",
+      "promotedAt": "2026-12-30T00:38:15.683Z"
     },
     "train-d-mid": {
       "slug": "train-d-mid",
