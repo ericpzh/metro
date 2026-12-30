@@ -311,6 +311,10 @@ namespace Metro.Build {
         public int WallCourse;
         public int WallNormalX;
         public int WallNormalY;
+        public bool HasWallLocalPoint;
+        public double WallLocalX;
+        public double WallLocalY;
+        public double WallLocalZ;
     }
 
     /// <summary>One immutable answer: the candidate, its support, its collisions and a stable reason code.</summary>

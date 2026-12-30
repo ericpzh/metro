@@ -497,7 +497,8 @@ namespace Metro.App {
             }
 
             if (template == null || !template.Hit.HasCell) { reason = "no-cell"; return false; }
-            bool wall = StationModuleFamilies.IsWallPalette(paletteId);
+            bool wall = StationModuleFamilies.IsWallPalette(paletteId) ||
+                (StationModuleFamilies.IsDualSurfacePalette(paletteId) && template.Hit.Solid && StationWallAim.IsSide(template.Hit));
             bool ceiling = StationCeilingAim.IsCeilingPiece(paletteId);
             var aim = StationModulePlacement.AimCell(host.Index, template);
             int ax = (int)Math.Round(aim.X), ay = (int)Math.Round(aim.Y), az = (int)Math.Round(aim.Z);
@@ -525,12 +526,19 @@ namespace Metro.App {
                 stackPressCell = new StationCellKey(scx, scy, az);
                 hasStackPressCell = true;
             }
-            // Capture wall course and backing normal when pressing directly on a wall face.
+            // Capture wall course, backing normal, and local face point when pressing directly on a wall face.
             if (wall && (template.Hit.X != template.Hit.PlaceX || template.Hit.Y != template.Hit.PlaceY)) {
                 template.HasWallLine = true;
                 template.WallCourse = template.Hit.Z;
                 template.WallNormalX = template.Hit.X - template.Hit.PlaceX;
                 template.WallNormalY = template.Hit.Y - template.Hit.PlaceY;
+                template.HasWallLocalPoint = true;
+                template.WallLocalX = template.Hit.Point.X - template.Hit.X;
+                template.WallLocalY = template.Hit.Point.Y - template.Hit.Y;
+                template.WallLocalZ = template.Hit.Point.Z - template.Hit.Z;
+                if (singleClickPlan?.Candidate != null) {
+                    template.Rotation = StationFootprints.NormRot(singleClickPlan.Candidate.Rotation);
+                }
             }
             var addAnchor = new StationCellKey(ax, ay, az + 1);
             var rawPress = hasStackPressCell ? (StationPlacementHit?)null : CellOf(hit, !remove && WantsWorkPlane("module"));

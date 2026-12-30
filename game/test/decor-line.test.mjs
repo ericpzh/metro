@@ -419,6 +419,79 @@ test('a wall-face press keeps its course and face along the row', () => {
   assert.equal(useStore.getState().past.length, 1)
 })
 
+test('wall-mounted decor drags cleanly along centered thin walls and half-walls', () => {
+  const thinCells = [
+    ...Array.from({ length: 10 }, (_, x) => solid(x, 4, 0)),
+    ...Array.from({ length: 10 }, (_, x) => solid(x, 6, 0)),
+    ...Array.from({ length: 8 }, (_, x) => [1, 2, 3, 4].map((z) => ({ x, y: 5, z, fill: 'solid', tags: ['wall', 'half-wall:cx'] }))).flat(),
+  ]
+  for (const [side, placeY, pointY, expectedRot, expectedLocalY] of [
+    ['south', 4, 5.25, 2, 0.25],
+    ['north', 6, 5.75, 0, 0.75],
+  ]) {
+    // Arm a mismatched default rotation (0 for south, 2 for north) so the drag must derive the wall face from the hit.
+    const h = harness({ cells: thinCells, type: 'tunnel-cable-rack', rot: expectedRot === 2 ? 0 : 2 })
+    const wallHit = (x) => ({
+      clientX: x * 20,
+      clientY: 20,
+      button: 0,
+      buttons: 1,
+      shiftKey: false,
+      preventDefault() {},
+      hit: {
+        cell: [x, 5, 2],
+        place: [x, placeY, 2],
+        solid: true,
+        normal: [0, placeY - 5, 0],
+        point: [x + 0.5, pointY, 2.5],
+      },
+    })
+    h.tool.onDown(wallHit(1))
+    h.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+    h.tool.onMove(wallHit(5))
+    h.tool.multiPlace.flushPreview()
+    const preview = h.lastPreview()
+    assert.equal(preview.mods?.length, 5, `preview shows all 5 cable racks on centered thin wall ${side} face`)
+    h.tool.onUp(wallHit(5))
+    const placed = useStore.getState().station.modules
+    assert.deepEqual(placed.map((m) => [m.x, m.y, m.rot]), [
+      [1, 5, expectedRot], [2, 5, expectedRot], [3, 5, expectedRot], [4, 5, expectedRot], [5, 5, expectedRot],
+    ], `all 5 cable racks land on centered thin wall ${side} face`)
+    assert.ok(placed.every((m) => Math.abs(m.cfg.wallFace?.y - expectedLocalY) < 1e-6), `each rack keeps wallFace.y = ${expectedLocalY}`)
+    assert.equal(useStore.getState().past.length, 1)
+  }
+
+  // Multi-cell billboard and inner face of half-wall:n
+  const halfCells = [
+    ...Array.from({ length: 10 }, (_, x) => solid(x, 4, 0)),
+    ...Array.from({ length: 8 }, (_, x) => [1, 2, 3, 4].map((z) => ({ x, y: 5, z, fill: 'solid', tags: ['wall', 'half-wall:n'] }))).flat(),
+  ]
+  const hHalf = harness({ cells: halfCells, type: 'billboard-standard', rot: 0 })
+  const halfHit = (x) => ({
+    clientX: x * 20,
+    clientY: 20,
+    button: 0,
+    buttons: 1,
+    shiftKey: false,
+    preventDefault() {},
+    hit: {
+      cell: [x, 5, 2],
+      place: [x, 4, 2],
+      solid: true,
+      normal: [0, -1, 0],
+      point: [x + 0.5, 5.5, 2.5],
+    },
+  })
+  hHalf.tool.onDown(halfHit(2))
+  hHalf.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+  hHalf.tool.onMove(halfHit(6))
+  hHalf.tool.multiPlace.flushPreview()
+  hHalf.tool.onUp(halfHit(6))
+  const billboards = useStore.getState().station.modules
+  assert.equal(billboards.length, 3, 'three 2 m billboards land across x = 2..6 on half-wall:n inner face')
+  assert.ok(billboards.every((m) => m.y === 5 && m.rot === 2 && Math.abs(m.cfg.wallFace?.y - 0.5) < 1e-6))
+})
+
 test('a fence run takes the same 间隔 as a decor row', () => {
   const h = harness({ type: 'fence', spacing: 2 })
   h.dragTo([0, 0], [6, 0])

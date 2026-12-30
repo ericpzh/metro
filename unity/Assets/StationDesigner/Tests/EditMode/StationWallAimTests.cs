@@ -501,5 +501,100 @@ namespace Metro.EditModeTests {
             });
             Assert.IsFalse(plan.Ok, "a wall piece needs a wall behind it");
         }
+
+        [Test]
+        public void WallMountedDecorDragsCleanlyAlongCenteredThinWallsAndHalfWalls() {
+            var save = Save();
+            var cells = (JArray)save["static"]["cells"];
+            // Use y = 6 (clear of Save()'s existing full wall column at (5, 5, -1..2)).
+            for (int x = 1; x <= 6; x++) {
+                for (int z = 1; z <= 4; z++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = 6, ["z"] = z, ["fill"] = "solid", ["tags"] = new JArray("wall", "half-wall:cx"),
+                    });
+                }
+            }
+            var read = StationDocumentReader.Read(save.ToString(), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(read.Document, out var thinIndex, out _));
+
+            // Drag tunnel-cable-rack along both south (y=6.25) and north (y=6.75) faces of centered thin wall
+            foreach (var (side, placeY, pointY, normalY, expectedRot, expectedLocalY) in new[] {
+                ("south", 5, 6.25, 1, 2, 0.25),
+                ("north", 7, 6.75, -1, 0, 0.75),
+            }) {
+                var template = new StationPlacementRequest {
+                    ToolType = "tunnel-cable-rack",
+                    Rotation = expectedRot,
+                    HasWallLine = true,
+                    WallCourse = 2,
+                    WallNormalX = 0,
+                    WallNormalY = normalY,
+                    HasWallLocalPoint = true,
+                    WallLocalX = 0.5,
+                    WallLocalY = expectedLocalY,
+                    WallLocalZ = 0.5,
+                    Hit = new StationPlacementHit(1, 6, 2, 1, placeY, 2, true, new StationPoint(1.5, pointY, 2.5), 2.5),
+                };
+                var run = StationModuleRuns.PlanRun(
+                    thinIndex,
+                    template,
+                    new StationCellKey(1, placeY, 2),
+                    new StationCellKey(5, placeY, 2),
+                    dragging: true,
+                    remove: false);
+                Assert.AreEqual(5, run.Accepted.Count, side + " accepted count (reason=" + run.Reason + ")");
+                Assert.AreEqual(0, run.Blocked.Count, side + " blocked count");
+                for (int i = 0; i < 5; i++) {
+                    var draft = run.Accepted[i];
+                    Assert.AreEqual(1 + i, draft.X, side + " X[" + i + "]");
+                    Assert.AreEqual(6, draft.Y, side + " Y[" + i + "]");
+                    Assert.AreEqual(expectedRot, draft.Rotation, side + " rot[" + i + "]");
+                    var rec = StationModulePlacement.ToRecord(draft);
+                    Assert.IsTrue(StationBracketFaces.TryWallFace(rec.Config, out var face), side + " wallFace[" + i + "]");
+                    Assert.AreEqual(expectedLocalY, face.Y, 1e-6, side + " wallFace.Y[" + i + "]");
+                }
+            }
+
+            // Drag 2 m billboard along half-wall:n inner face (y=6.5)
+            var halfSave = Save();
+            var halfCells = (JArray)halfSave["static"]["cells"];
+            for (int x = 1; x <= 6; x++) {
+                for (int z = 1; z <= 4; z++) {
+                    halfCells.Add(new JObject {
+                        ["x"] = x, ["y"] = 6, ["z"] = z, ["fill"] = "solid", ["tags"] = new JArray("wall", "half-wall:n"),
+                    });
+                }
+            }
+            var halfRead = StationDocumentReader.Read(halfSave.ToString(), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(halfRead.Document, out var halfIndex, out _));
+            var bbTemplate = new StationPlacementRequest {
+                ToolType = "billboard-standard",
+                Rotation = 2,
+                HasWallLine = true,
+                WallCourse = 2,
+                WallNormalX = 0,
+                WallNormalY = 1,
+                HasWallLocalPoint = true,
+                WallLocalX = 0.5,
+                WallLocalY = 0.5,
+                WallLocalZ = 0.5,
+                Hit = new StationPlacementHit(2, 6, 2, 2, 5, 2, true, new StationPoint(2.5, 6.5, 2.5), 2.5),
+            };
+            var bbRun = StationModuleRuns.PlanRun(
+                halfIndex,
+                bbTemplate,
+                new StationCellKey(2, 5, 2),
+                new StationCellKey(6, 5, 2),
+                dragging: true,
+                remove: false);
+            Assert.AreEqual(3, bbRun.Accepted.Count, "3 billboards across x=2..6 (reason=" + bbRun.Reason + ")");
+            Assert.AreEqual(0, bbRun.Blocked.Count);
+            foreach (var draft in bbRun.Accepted) {
+                Assert.AreEqual(6, draft.Y);
+                Assert.AreEqual(2, draft.Rotation);
+                Assert.IsTrue(StationBracketFaces.TryWallFace(StationModulePlacement.ToRecord(draft).Config, out var face));
+                Assert.AreEqual(0.5, face.Y, 1e-6);
+            }
+        }
     }
 }

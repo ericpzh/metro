@@ -716,17 +716,25 @@ namespace Metro.Build {
                 WallCourse = template.WallCourse,
                 WallNormalX = template.WallNormalX,
                 WallNormalY = template.WallNormalY,
+                HasWallLocalPoint = template.HasWallLocalPoint,
+                WallLocalX = template.WallLocalX,
+                WallLocalY = template.WallLocalY,
+                WallLocalZ = template.WallLocalZ,
                 Hit = template.Hit,
             };
 
         static StationPlacementRequest CloneForCell(StationPlacementRequest template, StationCellKey cell, int rotation) {
             StationPlacementHit hit;
             StationPoint point;
-            if (template.HasWallLine && StationModuleFamilies.IsWallPalette(template.ToolType)) {
+            bool wallLine = template.HasWallLine && (StationModuleFamilies.IsWallPalette(template.ToolType) ||
+                StationModuleFamilies.IsDualSurfacePalette(template.ToolType));
+            if (wallLine) {
                 int wx = cell.X + template.WallNormalX;
                 int wy = cell.Y + template.WallNormalY;
                 int wz = template.WallCourse;
-                point = new StationPoint(cell.X + 0.5, cell.Y + 0.5, wz + 0.5);
+                point = template.HasWallLocalPoint
+                    ? new StationPoint(wx + template.WallLocalX, wy + template.WallLocalY, wz + template.WallLocalZ)
+                    : new StationPoint(cell.X + 0.5, cell.Y + 0.5, wz + 0.5);
                 hit = new StationPlacementHit(wx, wy, wz, cell.X, cell.Y, wz, true,
                     point, wz, new StationPoint(-template.WallNormalX, -template.WallNormalY, 0));
             } else {
@@ -751,7 +759,7 @@ namespace Metro.Build {
                 PillarLength = template.PillarLength,
                 LightPosition = template.LightPosition,
                 TargetModuleId = "",
-                ModulePoint = point,
+                ModulePoint = null,
                 SignFrontJson = template.SignFrontJson,
                 SignBackJson = template.SignBackJson,
                 SignFrontBg = template.SignFrontBg,
@@ -777,6 +785,10 @@ namespace Metro.Build {
                 WallCourse = template.WallCourse,
                 WallNormalX = template.WallNormalX,
                 WallNormalY = template.WallNormalY,
+                HasWallLocalPoint = template.HasWallLocalPoint,
+                WallLocalX = template.WallLocalX,
+                WallLocalY = template.WallLocalY,
+                WallLocalZ = template.WallLocalZ,
                 Hit = hit,
             };
         }

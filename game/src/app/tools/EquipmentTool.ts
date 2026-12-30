@@ -601,7 +601,7 @@ export class EquipmentTool extends ToolController {
     // exactly as the same click does.
     const wallFace = hit.cell[0] !== hit.place[0] || hit.cell[1] !== hit.place[1]
     const lineWall = (isWallMountedType(st.moduleType) || (isDualSurfaceType(st.moduleType) && hit.solid)) && wallFace
-      ? this.lineWallAim(st.moduleType, anchor, st.moduleRot, hit.cell[2], hit.cell)
+      ? this.lineWallAim(st.moduleType, anchor, st.moduleRot, hit.cell[2], hit.cell, hit.place, hit.point)
       : undefined
     info.preventDefault()
     this.ctx.drag.current = {
@@ -748,14 +748,31 @@ export class EquipmentTool extends ToolController {
     return isWallMountedType(type) || (isDualSurfaceType(type) && solid && (cell[0] !== place[0] || cell[1] !== place[1]))
   }
 
-  private lineWallAim(type: string, anchor: LineCell, baseRot: number, course: number, hitCell?: readonly number[]): AreaDrag['lineWall'] {
+  private lineWallAim(
+    type: string,
+    anchor: LineCell,
+    baseRot: number,
+    course: number,
+    hitCell?: readonly number[],
+    hitPlace?: readonly number[],
+    hitPoint?: readonly [number, number, number?],
+  ): AreaDrag['lineWall'] {
     const wallCell: LineCell = hitCell ? [hitCell[0], hitCell[1], course] : [anchor[0], anchor[1], course]
-    const probe = isDualSurfaceType(type) && hitCell
-      ? [this.wallMountPlacement(wallCell, [anchor[0], anchor[1], course], 'line-wall-probe', [anchor[0] + 0.5, anchor[1] + 0.5, course], undefined, type, baseRot)].filter((m): m is Module => !!m)
+    const standCell: LineCell = hitPlace ? [hitPlace[0], hitPlace[1], course] : [anchor[0], anchor[1], course]
+    const near: [number, number, number] = hitPoint && hitPoint[2] !== undefined
+      ? [hitPoint[0], hitPoint[1], hitPoint[2]]
+      : [standCell[0] + 0.5, standCell[1] + 0.5, course + 0.5]
+    const probe = hitCell
+      ? [this.wallMountPlacement(wallCell, standCell, 'line-wall-probe', near, undefined, type, baseRot)].filter((m): m is Module => !!m)
       : this.buildLineModules(type, anchor, 'line-wall-probe', baseRot)
     const rot = probe[0]?.rot ?? baseRot
-    const [nx, ny] = wallSide(rot)
-    return { rot, course, normal: [nx, ny] }
+    const [nx, ny]: [number, number] = hitCell && hitPlace && (hitCell[0] !== hitPlace[0] || hitCell[1] !== hitPlace[1])
+      ? [hitCell[0] - hitPlace[0], hitCell[1] - hitPlace[1]]
+      : wallSide(rot)
+    const localPoint: [number, number, number] | undefined = hitCell && hitPoint && hitPoint[2] !== undefined
+      ? [hitPoint[0] - hitCell[0], hitPoint[1] - hitCell[1], hitPoint[2] - hitCell[2]]
+      : undefined
+    return { rot, course, normal: [nx, ny], ...(localPoint ? { localPoint } : {}) }
   }
 
   /**
@@ -782,7 +799,9 @@ export class EquipmentTool extends ToolController {
         // captured face, and the pointed course is what keeps the row at height.
         const wallCell: LineCell = [cell[0] + wall.normal[0], cell[1] + wall.normal[1], wall.course]
         const standCell: LineCell = [cell[0], cell[1], wall.course]
-        const near: [number, number, number] = [cell[0] + 0.5, cell[1] + 0.5, wall.course]
+        const near: [number, number, number] = wall.localPoint
+          ? [wallCell[0] + wall.localPoint[0], wallCell[1] + wall.localPoint[1], wallCell[2] + wall.localPoint[2]]
+          : [cell[0] + 0.5, cell[1] + 0.5, wall.course + 0.5]
         const mod = this.wallMountPlacement(wallCell, standCell, id, near, undefined, type, wall.rot)
         return mod ? [mod] : []
       }

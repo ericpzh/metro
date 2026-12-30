@@ -81,7 +81,7 @@ export interface AreaDrag {
    * dragged line of posters or glass stays at the same height and side instead
    * of re-aiming each tile from scratch.
    */
-  lineWall?: { rot: number; course: number; normal: [number, number] }
+  lineWall?: { rot: number; course: number; normal: [number, number]; localPoint?: [number, number, number] }
   /** Locked facing rotation when dragging a stacked row of 玻璃幕墙 above lower curtains. */
   lineStackRot?: number
   /** Locked tile alignment (`edge` / `center` / `front`) matching the lower stack host during a stacked curtain drag. */

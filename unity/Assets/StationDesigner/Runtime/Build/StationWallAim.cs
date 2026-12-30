@@ -138,7 +138,7 @@ namespace Metro.Build {
                 draft.Config.Remove("pillarId");
             var wallRecord = StationModulePlacement.ToRecord(draft);
             if (!StationFootprints.IsWallMounted(wallRecord)) return;
-            if (request.ModulePoint.HasValue) {
+            if (request.ModulePoint.HasValue && !string.IsNullOrEmpty(request.TargetModuleId)) {
                 if (StationFootprints.AllowsNarrowWallFace(wallRecord) &&
                     index.TryGetModule(request.TargetModuleId, out var hostPillar) &&
                     hostPillar.Type == "pillar" && hostPillar.Config.Text("size") == "thick") {
