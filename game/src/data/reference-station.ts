@@ -2,11 +2,11 @@ import { msg } from '../sim/i18n.ts'
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 // The shipped demo station — 动物园 (Zoo), 广州地铁 5号线. Converted from the
 // author's `动物园.metro.json` save (metro-save v1, game 0.2.0, saved
-// 2026-12-29 02:40Z) by `tools/bake-demo-station.mjs`, which parses the envelope
+// 2026-12-30 02:14Z) by `tools/bake-demo-station.mjs`, which parses the envelope
 // with `persistence/save.ts` and writes the loader's own output, then re-aligns
 // the saved floor vinyl onto the screen doorways the current build draws, so the
 // demo is
-// already the document the game builds when a player opens the file: 15,836
+// already the document the game builds when a player opens the file: 15,837
 // cells and 4,751 modules. It is a
 // real five-level station: surface plaza, a concourse/mezzanine, and a stacked
 // two-level platform (up track at z = -20, down at z = -15) served by two lifts,
