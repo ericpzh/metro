@@ -41,7 +41,7 @@ shots = [
         "dark",
     ),
     (
-        8.0,
+        7.4,
         "A",
         "A 型车",
         "3.0 m 宽体 · 大运量干线主力",
@@ -57,7 +57,7 @@ shots = [
         "dark",
     ),
     (
-        12.5,
+        11.3,
         "B",
         "B 型车",
         "2.8 m 标准车体 · 线路适配广",
@@ -73,7 +73,7 @@ shots = [
         "dark",
     ),
     (
-        17.0,
+        15.2,
         "C",
         "C 型车",
         "2.6 m 紧凑车体 · 中运量线路",
@@ -89,7 +89,7 @@ shots = [
         "dark",
     ),
     (
-        21.5,
+        19.1,
         "D",
         "D 型车",
         "流线型车头 · 160 km/h 市域快线",
@@ -105,7 +105,7 @@ shots = [
         "dark",
     ),
     (
-        26.0,
+        23.0,
         "L",
         "L 型车",
         "直线电机驱动 · 擅长爬坡与小半径",
@@ -121,7 +121,7 @@ shots = [
         "dark",
     ),
     (
-        29.5,
+        27.5,
         "six",
         "六节编组",
         "低空掠过六节编组，一览整车长度与车尾",
@@ -137,7 +137,7 @@ shots = [
         "light",
     ),
     (
-        32.7,
+        30.5,
         "cabin-A",
         "A 型车客室",
         "纵向不锈钢座椅 · 宽敞站立空间",
@@ -153,7 +153,7 @@ shots = [
         "dark",
     ),
     (
-        35.9,
+        33.5,
         "cabin-D",
         "D 型车客室",
         "横纵混合软座 · 市域快线客室",
@@ -169,13 +169,13 @@ shots = [
         "dark",
     ),
     (
-        38.7,
+        36.1,
         "arrive",
         "进站对位",
         "完整演示减速进站与精准停车",
         "A",
         "half",
-        10.2,
+        11.2,
         15.0,
         2,
         "进站",
@@ -185,14 +185,14 @@ shots = [
         "dark",
     ),
     (
-        41.1,
+        38.3,
         "driver",
         "司机立岗",
         "回看司机开启侧门、下车立岗",
         "A",
         "half",
-        16.9,
-        20.0,
+        17.0,
+        19.6,
         2,
         "司机",
         "DRIVER",
@@ -201,14 +201,14 @@ shots = [
         "dark",
     ),
     (
-        43.5,
+        41.3,
         "half",
         "半高安全门",
         "沿站台平移 · 车门与安全门同步开启",
         "A",
         "half",
         20.0,
-        23.5,
+        23.0,
         2,
         "PSD",
         "HALF",
@@ -429,31 +429,34 @@ def mix():
         "-i",
         "video/station-studio-bgm.wav",
     ]
-    # Smooth duck under station arrival, crew door, and PSD open/close strokes (35.9s..46.1s).
+    # Smooth duck under station arrival, crew door, and 1.0x real-time PSD open/close (33.5s..46.1s).
     filters = [
-        "[0:a]volume='1.32-0.31*clip(min(t-35.9,46.1-t)*2,0,1)':eval=frame,afade=t=out:st=54.8:d=1.2[a0]"
+        "[0:a]volume='1.32-0.31*clip(min(t-33.5,46.1-t)*2,0,1)':eval=frame,afade=t=out:st=54.8:d=1.2[a0]"
     ]
 
-    def cue(name, time, gain, duration, offset=0, speed=1, attack=0.004):
+    def cue(name, time, gain, duration, offset=0, speed=1, attack=0.004, release=None):
         path = sounds / name if "." in name else sounds / "station" / (name + ".mp3")
         args.extend(["-ss", str(offset), "-i", str(path)])
         i = len(filters)
-        ramp = min(0.21, duration / 5)
+        ramp = min(0.21, duration / 5) if release is None else release
         filters.append(
             f"[{i}:a]aresample=48000,atempo={speed},atrim=duration={duration},asetpts=PTS-STARTPTS,"
-            f"volume={gain}dB,afade=t=in:d={attack},afade=t=out:st={duration - ramp}:d={ramp},adelay={round(time * 1000)}:all=1[a{i}]"
+            f"volume={gain}dB,afade=t=in:d={attack},afade=t=out:st={max(0, duration - ramp)}:d={ramp},adelay={round(time * 1000)}:all=1[a{i}]"
         )
 
-    for t in (8.0, 12.5, 17.0, 21.5, 26.0, 29.5, 32.7, 35.9):
+    for t in (7.4, 11.3, 15.2, 19.1, 23.0, 27.5, 30.5, 33.5):
         cue("soft-move.wav", t - 0.1, 0, 0.28)
-    cue("station-base-noise", 29.5, -13, 16.6, 0, 1, 0.6)
-    cue("train-slow-down", 35.8, -5, 2.9, 7.6, 1.8, 0.25)
-    cue("swing-door-open", 38.89, -2, 0.56)
-    # Half-height PSD: OPEN only (41.1s..43.5s)
-    cue("door-open-movement", 41.1, -4, 1.9, 0, 1.85)
-    # Full-height PSD: WARNING + CLOSE only (43.5s..46.1s)
-    cue("door-closing-warning", 43.5, -9, 1.65, 0.49)
-    cue("door-close-movement", 44.75, -3, 1.1, 0, 1.0)
+    cue("station-base-noise", 27.5, -13, 18.6, 0, 1, 0.6)
+    cue("train-slow-down", 33.4, -5, 2.75, 8.2, 1.45, 0.25)
+    cue("swing-door-open", 36.3, -2, 0.56)
+    # Half-height PSD: exact 1.0x real-time OPEN (38.3s..41.3s = clock 20.0..23.0, bump at +2.70s!)
+    cue("door-open-movement", 38.3, -3, 3.05, 0, 1.0, 0.04, 0.22)
+    # Full-height PSD: exact 1.0x real-time WARNING + CLOSE (41.3s..46.1s = clock 29.0..33.8, 4.8s!)
+    # Matches sound-events.js loop (0.45..2.60 then 0.60..2.60 + 0.60..1.25) and close slam at +4.22s (+0.58s = 46.10s!)
+    cue("door-closing-warning", 41.3, -8, 2.15, 0.45, 1.0, 0.04, 0.04)
+    cue("door-closing-warning", 43.45, -8, 2.00, 0.60, 1.0, 0.03, 0.04)
+    cue("door-closing-warning", 45.45, -8, 0.65, 0.60, 1.0, 0.03, 0.14)
+    cue("door-close-movement", 45.52, -2, 1.15, 0, 1.0, 0.02, 0.18)
     for t, _ in clicks:
         cue("click_001.ogg", 46.1 + t, 4, 0.1)
     cue("train-speed-up", 52.05, -4, 3.95, 0, 1.9, 0.08)

@@ -241,61 +241,74 @@ function mountStudioCamera() {
         break
       }
       case 'A': {
-        // 4.5s Type A exterior tracking pan: hero front-3/4 mask -> glides rearward past driver door, 5 doors, bogies & Car-1/2 gangway!
-        const ex = lerp(6.0, -18.5, k)
-        const ey = lerp(1.05, 2.35, k)
-        const ez = lerp(-4.4, -10.2, k) - 2.1 * Math.sin(Math.PI * u)
-        const tx = lerp(-1.8, -24.5, k)
-        const ty = lerp(1.75, 2.05, k)
-        nose(ex, ey, ez, tx, ty, lerp(41, 44, k))
+        // Relay leg 1 (Front -> Middle): hero Type A front-3/4 -> tracks rearward to mid-train
+        const bow = Math.sin(Math.PI * u)
+        const ex = lerp(n + 5.6, 3.5, k)
+        const ey = lerp(1.12, 2.55, k)
+        const ez = lerp(-4.8, -11.6, k) - 1.5 * bow
+        const tx = lerp(n - 2.0, -3.5, k)
+        const ty = lerp(1.72, 2.08, k)
+        look(ex, ey, ez, tx, ty, 0, lerp(41, 44, k))
         break
       }
       case 'B': {
-        // 4.5s Type B exterior tracking pan: low front-3/4 blue nose -> glides rearward & climbs gently along blue-striped flank & Car-2 roof!
-        const ex = lerp(5.8, -21.0, k)
-        const ey = lerp(1.15, 3.25, k)
-        const ez = lerp(-4.6, -10.6, k) - 1.8 * Math.sin(Math.PI * u)
-        const tx = lerp(-1.8, -27.5, k)
-        const ty = lerp(1.75, 2.08, k)
-        nose(ex, ey, ez, tx, ty, lerp(41, 44, k))
+        // Relay leg 2 (Middle -> Rear): picks up seamlessly at mid-train -> tracks rearward to Type B rear tail cab!
+        const bow = Math.sin(Math.PI * u)
+        const ex = lerp(3.5, m - 5.8, k)
+        const ey = lerp(2.55, 1.32, k)
+        const ez = lerp(-11.6, -5.2, k) - 1.5 * bow
+        const tx = lerp(-3.5, m + 2.2, k)
+        const ty = lerp(2.08, 1.74, k)
+        look(ex, ey, ez, tx, ty, 0, lerp(44, 41, k))
         break
       }
       case 'C': {
-        // 4.5s Type C exterior tracking pan: elevated front-3/4 green nose -> swoops lower while tracking rearward along compact 2.6m doors & pantograph!
-        const ex = lerp(6.2, -20.5, k)
-        const ey = lerp(3.45, 1.85, k)
-        const ez = lerp(-5.8, -10.0, k) - 2.0 * Math.sin(Math.PI * u)
-        const tx = lerp(-1.8, -26.5, k)
-        const ty = lerp(1.9, 1.95, k)
-        nose(ex, ey, ez, tx, ty, lerp(41, 44, k))
+        // Relay leg 3 (Rear -> Middle): picks up at Type C rear tail cab -> sweeps forward back to mid-train!
+        const bow = Math.sin(Math.PI * u)
+        const ex = lerp(m - 5.8, -3.5, k)
+        const ey = lerp(1.32, 2.55, k)
+        const ez = lerp(-5.2, -11.6, k) - 1.5 * bow
+        const tx = lerp(m + 2.2, 3.5, k)
+        const ty = lerp(1.74, 2.08, k)
+        look(ex, ey, ez, tx, ty, 0, lerp(41, 44, k))
         break
       }
       case 'D': {
-        // 4.5s Type D exterior tracking pan: ultra-low 160 km/h streamlined bullet nose -> fast rearward sweep along express flank & Car-2 pantograph!
-        const ex = lerp(6.2, -23.5, k)
-        const ey = lerp(0.95, 2.75, k)
-        const ez = lerp(-4.0, -10.8, k) - 2.2 * Math.sin(Math.PI * u)
-        const tx = lerp(-2.2, -30.5, k)
-        const ty = lerp(1.65, 2.05, k)
-        nose(ex, ey, ez, tx, ty, lerp(40, 44, k))
+        // Relay leg 4 (Middle -Z -> Front Nose): symmetric wide Bezier arc around Type D's streamlined bullet nose to dead-center handoff!
+        const t = k, mt = 1 - t
+        const bez = (p0, p1, p2, p3) =>
+          mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3
+        const ex = bez(-3.5, n - 4.0, n + 7.2, n + 7.4)
+        const ez = bez(-11.6, -14.2, -9.2, -0.6)
+        const ey = bez(2.55, 2.05, 1.25, 1.12)
+        const tx = bez(3.5, n - 12.0, n - 2.2, n - 2.0)
+        const ty = bez(2.08, 1.98, 1.72, 1.68)
+        look(ex, ey, ez, tx, ty, 0, lerp(44, 41, k))
         break
       }
       case 'L': {
-        // 4.5s Type L exterior tracking pan: low crimson front & linear-motor bogies -> rising rearward sweep past compact 16.8m cars & roofline!
-        const ex = lerp(5.6, -19.5, k)
-        const ey = lerp(1.02, 3.65, k)
-        const ez = lerp(-4.4, -10.5, k) - 2.0 * Math.sin(Math.PI * u)
-        const tx = lerp(-1.6, -25.0, k)
-        const ty = lerp(1.7, 2.02, k)
-        nose(ex, ey, ez, tx, ty, lerp(41, 44, k))
+        // Relay leg 5 (Front Nose -> Right +Z Flank -> Middle +Z): wraps smoothly around Type L's crimson nose from left (-Z) to right (+Z) side!
+        // Cubic Bezier keeps generous clearance around the front coupler while gliding onto the +Z flank.
+        const t = k, mt = 1 - t
+        const bez = (p0, p1, p2, p3) =>
+          mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3
+        const ex = bez(n + 7.4, n + 7.0, n - 4.0, 3.2)
+        const ez = bez(-0.6, 8.8, 14.2, 11.4)
+        const ey = bez(1.12, 1.25, 2.05, 2.65)
+        const tx = bez(n - 2.0, n - 2.2, n - 12.0, -3.2)
+        const ty = bez(1.68, 1.72, 1.98, 2.08)
+        look(ex, ey, ez, tx, ty, 0, lerp(41, 44, k))
         break
       }
       case 'six': {
-        // Dynamic low-altitude front-to-rear 6-car fly-along: conveys 130 m length via motion & reveals rear tail!
-        const ex = n + 6 + (m - 11 - (n + 6)) * k
-        const tx = n - 6 + (m + 3.5 - (n - 6)) * k
-        const ey = 4.6 + 2.4 * Math.sin(Math.PI * u)
-        const ez = -11.5 - 3.0 * Math.sin(Math.PI * u)
+        // 4.5s night 6-car fly-along with cinematic slow-start -> fast mid sweep -> slow settle at rear tail!
+        const q = u * u * u * (u * (6 * u - 15) + 10)
+        const s = 0.28 * q + 0.72 * (q * q * (3 - 2 * q))
+        const ex = lerp(n + 5.5, m - 9.5, s)
+        const tx = lerp(n - 5.5, m + 3.5, s)
+        const arc = Math.sin(Math.PI * s)
+        const ey = 3.8 + 3.2 * arc
+        const ez = -10.8 - 3.6 * arc
         look(ex, ey, ez, tx, 1.45, 0, 46)
         break
       }
@@ -353,17 +366,17 @@ function mountStudioCamera() {
         break
       }
       case 'ui':
-        front(405)
+        front(205, 0.94)
         break
       case 'end':
         nose(
-          6.1 + 8.7 * k,
-          2.35 + 10.5 * k,
-          -5.15 - 2.4 * k,
+          5.73 + 9.0 * k,
+          2.25 + 10.5 * k,
+          -4.84 - 2.6 * k,
           -1.85 - 5.25 * k,
           1.18 - 1.25 * k,
           39,
-          405 + 34 * k,
+          205 + 220 * k,
         )
         break
     }
