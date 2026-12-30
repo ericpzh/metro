@@ -13,7 +13,24 @@ Route game runtime/renderer changes to [metro-game](../metro-game/SKILL.md), web
 or brand asset changes to [metro-web](../metro-web/SKILL.md), and repo-wide conventions to
 [metro-repo](../metro-repo/SKILL.md).
 
-## Film Contract
+## Xilang station walkthrough (draft)
+
+Use [the camera script and runbook](../../../video/xilang.md) for the separate
+60 s Unity tour. Run `npm run video:xilang -- --plan` for the schedule,
+`--proof` for five stills per shot and `npm run video:xilang` for both exports.
+Defaults read `~/Downloads/西塱.metro.json` and `.preview/unity/StationDesigner.exe`.
+Override with `--save` and `--exe`. Keep the working save external and unchanged.
+
+- Edit `tools/xilang-video/plan.mjs` for the 13 shots. Pre-roll 264 s once,
+  then maintain one continuous 1× simulation through all cuts. Change camera
+  travel speed for glides. Check clock and passenger state in `capture.json`.
+- For changes confined to `plates.mjs` or `video/xilang-bgm.wav` (Through Xilang),
+  run `npm run video:xilang -- --edit`. Recapture after camera, player or save edits.
+- Inspect `video/xilang-tour.mp4` and `.preview/xilang-video/{xilang-no-titles.mp4,contact-sheet.jpg,delivery.json}`.
+  Keep MP4s ignored. Run `node --test tools/xilang-video/plan.test.mjs` for
+  30/60 fps timing and walking speed regressions.
+
+## Gameplay Demo Film Contract
 
 The deliverable is **71.8 s**, **2560 × 1440**, H.264 (`yuv420p`, BT.709) / AAC (`--lang zh`
 default; `--lang en` supported) at **60 fps** with `--engine unity` (deterministic offline

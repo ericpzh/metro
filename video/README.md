@@ -2,6 +2,8 @@
 
 ## 成片与缩略图
 
+- [西塱站漫游](xilang.md)：60 秒，2560 × 1440，60 fps。以一倍模拟速度走访四条线路的站台和站厅，首尾为站外航拍。运行 `npm run video:xilang` 可重新录制带中英双语标注的 `xilang-tour.mp4` 和无标注版，配乐为 `xilang-bgm.wav`。
+
 - `station-designer-demo-zh.mp4`：最终成片（71.8 秒，2560 × 1440，60 fps，H.264/AAC，由 Unity 离线渲染生成）。MP4 不入库，仓库统一忽略 `*.mp4`。
 - `station-designer-thumbnail-zh.jpg`：中文视频缩略图（3840 × 2160），随仓库提交。
 - `station-designer-demo-en.mp4`：英文版成片（71.8 秒，2560 × 1440，60 fps，H.264/AAC，由 Unity 离线渲染生成）。

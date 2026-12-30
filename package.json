@@ -9,6 +9,7 @@
     "video:demo": "node tools/demo-video.mjs",
     "video:plan": "node tools/demo-video.mjs --plan",
     "video:studio": "python tools/studio-video/render.py",
+    "video:xilang": "node tools/xilang-video/render.mjs",
     "setup": "npm --prefix web ci",
     "start": "node tools/dev-services.mjs",
     "build:unity:windows": "node tools/unity-desktop/build-windows.mjs",
