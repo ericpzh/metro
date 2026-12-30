@@ -227,7 +227,8 @@ styling, keep the Guangzhou GLBs, prefabs and base thumbnails byte-identical.**
 - **Pure registry & contrast rules (`sim/signStyles.ts`, re-exported by `sim/sign.ts`):**
   - `CITY_SIGN_STYLES` maps all 12 `CityStyle` IDs (`signStyleFor(city)`) to distinct
     `defaultBg`, `lineStyle` (`'shield' | 'bar' | 'pillar' | 'outlined-pill' | 'square-num' | 'tall-rect' | 'circle-num'`),
-    `arrowStyle` (`'filled' | 'chunky-filled' | 'chevron' | 'stout-chevron' | 'slender-chevron'`),
+    `arrowStyle` (`'filled' | 'chunky-filled' | 'chevron' | 'stout-chevron' | 'slender-chevron'`;
+    Guangzhou uses `'chevron'` open 45° chevron arrows and open-chevron U-turns),
     `iconStyle` (`'plain' | 'framed' | 'outlined-square' | 'sharp-outlined' | 'light-tile'`),
     `exitStyle` (`'green-plate' | 'green-outlined' | 'green-deep' | 'green-full' | 'doorway' | 'yellow-text' | 'yellow-doorway-tile' | 'yellow-doorway-outline'`),
     `exitAccent`, `rodFinish` (`'steel'` for `guangzhou`/`beijing`/`nanjing`; `'darkSteel'`

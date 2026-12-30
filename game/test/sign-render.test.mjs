@@ -625,13 +625,11 @@ test('the U-turn arrow is one line of one width, bending over the top', () => {
     { id: 'c2', kind: 'arrow', arrow: 'uturn-left', x: 0, y: 0.35, scale: 1.6, side: 'both' },
   ]
   const { ops, plate } = paint(settleSignBins(board).layout, [LINE], 'left')
-  // One line per mark — the run, the bend and the head run are **one path**, which is what makes
-  // the width uniform. The plate's own frame is a stroke too, so the count is checked **from the
-  // marks' own widths**: exactly two of them, and they are the drawing's, not the frame's (which
-  // is a hairline at `frame * 0.5`).
+  // Uniform stroke weight across the U-bend and open chevron head (two stroked paths per
+  // open-chevron U-turn mark, all at the same `lineWidth`, excluding the hairline panel frame).
   const markWidths = ops.strokeWidths.filter((strokeWidth) => strokeWidth > 2)
-  assert.equal(markWidths.length, 2, `one stroked path per mark: ${markWidths.length} of ${ops.strokeWidths.length} strokes are the marks`)
-  assert.equal(markWidths[0], markWidths[1], `both hands are the same weight: ${markWidths}`)
+  assert.equal(markWidths.length, 4, `two uniform-width stroked paths per chevron U-turn: ${markWidths.length} of ${ops.strokeWidths.length} strokes are the marks`)
+  assert.equal(new Set(markWidths).size, 1, `all strokes share one uniform weight: ${markWidths}`)
   // The bend: one arc per mark, a true semicircle (rx === ry), swept over the top.
   const arcs = ops.arcs
   assert.equal(arcs.length, 2, `one bend per mark: ${arcs.length}`)
@@ -725,7 +723,7 @@ test('Chongqing wayfinding defaults to illuminated white ground, chevron arrows,
   // Bitmap train pictogram is drawn inside its dark rounded-square badge.
   assert.deepEqual(ops.drawn.map((d) => d.icon), ['train'])
 
-  // Chongqing chevron arrow uses a 9-vertex open-chevron polygon (vs Guangzhou's 7-vertex solid head).
+  // Chongqing chevron arrow uses a 9-vertex open-chevron polygon.
   const arrowOnly = settleSignBins([{ id: 'a', kind: 'arrow', arrow: 'right', x: 0, y: 0.2, scale: 1, side: 'both' }]).layout
   const arrowPanel = signPanelSize(arrowOnly)
   const arrowPlate = signPlate(arrowPanel)
@@ -971,7 +969,7 @@ test('each city sign style renders its signature line, icon, exit, frame and arr
   const arrowPanel = signPanelSize(arrowOnly)
   const arrowPlate = signPlate(arrowPanel)
   for (const [city, expectedVertices] of [
-    ['guangzhou', 7],
+    ['guangzhou', 9],
     ['tianjin', 7],
     ['zhengzhou', 7],
     ['chongqing', 9],

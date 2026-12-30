@@ -196,7 +196,7 @@ const GUANGZHOU_SIGN_STYLE: SignStyleSpec = {
   defaultBg: SIGN_DEFAULT_BG_GUANGZHOU,
   exitBg: SIGN_EXIT_BG_CHONGQING,
   lineStyle: 'shield',
-  arrowStyle: 'filled',
+  arrowStyle: 'chevron',
   iconStyle: 'plain',
   exitStyle: 'green-plate',
   exitAccent: '#1f9c5e',
