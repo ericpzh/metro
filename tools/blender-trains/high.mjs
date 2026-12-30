@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { MeshoptSimplifier } from '../unity-assets/node_modules/meshoptimizer/index.js';
 
 const eligible = /^(bogie-|underframe-|metro-(cabinet-hardware|bogie-hardware|handle-pivots|interior-mounts|seat-windscreen|driver-cab-console|underframe-piping|hvac-screens|coupler-details|cab-partition-fittings|pillar-fittings|d-undertray-fittings)|seat-end-|hanging-strap|cabin-(bench|ring-light|centre-grip|pole-foot|rail-hanger)|d-(transverse-seat|seatback-grab-handle|seat-armrest))/;
-const protectedMaterial = /cabPrint|glass|livery|decal|artwork|screen|light|label|display|trainbody/i;
+const protectedMaterial = /cabPrint|cabBreakerRed|glass|livery|decal|artwork|screen|light|label|display|trainbody/i;
 
 function tolerance(name, base) {
   if (/driver-cab/.test(name)) return .69;

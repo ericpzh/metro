@@ -5979,13 +5979,13 @@ def smooth_underframe_circles(parts, stock):
                 obj["metro_circle_v2"] = True
 
 
-def frame_hardware(parts, metals, mats):
+def frame_hardware(parts, metals, mats, soften=True):
     bm = bmesh.new()
     steel, dark, black, silver, red = range(5)
     for obj in parts:
-        if obj.name.startswith(("bogie-axle-box", "bogie-upper-cheek-frame", "bogie-upper-frame-flange",
-                                "bogie-upper-frame-axle-bracket", "bogie-upper-frame-inspection-cover",
-                                "underframe-inverter", "underframe-battery-cabinet", "underframe-access-lid")):
+        if soften and obj.name.startswith(("bogie-axle-box", "bogie-upper-cheek-frame", "bogie-upper-frame-flange",
+                                           "bogie-upper-frame-axle-bracket", "bogie-upper-frame-inspection-cover",
+                                           "underframe-inverter", "underframe-battery-cabinet", "underframe-access-lid")):
             soften_underframe(obj, .004 if "cover" in obj.name or "lid" in obj.name else .012)
         if obj.name.startswith("bogie-brake-caliper"):
             # Machined 32-segment pneumatic brake cylinder actuator + pushrod boot on each caliper.
@@ -6025,13 +6025,18 @@ def frame_hardware(parts, metals, mats):
             for dx in (-.113,.113):
                 for z in (.075,.235):
                     stud(sign*.4+dx, 1.1025, z, .012)
-            # Outboard hydraulic damper with two clevis eyes and a painted collar.
+            # Outboard hydraulic damper with two clevis eyes and a non-overlapping painted band.
+            # Split the dark cylinder cleanly below/above the red band (z=0.181..0.203) so the red band
+            # can never interpenetrate the dark body under High-tier simplification or Draco quantization.
             u = sign*.207
             turned_part(bm, pt(u,1.146,-.119), (0,0,1),
                         [(0,.036),(.03,.046),(.052,.046),(.06,.023),(.196,.023)], steel, 32)
             turned_part(bm, pt(u,1.146,.055), (0,0,1),
-                        [(0,.037),(.014,.053),(.198,.053),(.213,.042),(.235,.042)], dark, 36)
-            turned_part(bm, pt(u,1.146,.181), (0,0,1), [(0,.054),(.022,.054)], red, 36)
+                        [(0,.037),(.014,.053),(.126,.053)], dark, 36)
+            turned_part(bm, pt(u,1.146,.181), (0,0,1),
+                        [(0,.0535),(.022,.0535)], red, 36)
+            turned_part(bm, pt(u,1.146,.203), (0,0,1),
+                        [(0,.053),(.050,.053),(.065,.042),(.087,.042)], dark, 36)
             for z in (-.112,.295):
                 turned_part(bm, pt(u,1.015,z), (0,s,0), [(0,.043),(.167,.043)], dark, 32)
                 stud(u,1.182,z,.024)
@@ -6049,7 +6054,7 @@ def frame_hardware(parts, metals, mats):
             for a,h in ((1.045,.039),(.75,.14)):
                 add_box_to_bm(bm,pt(sign*a,1.113,h),(.044,.08,.054),silver)
                 stud(sign*a,1.153,h,.011)
-    create_mesh_object("metro-bogie-hardware", bm, metals+[mats["cabEmergencyRed"]],
+    create_mesh_object("metro-bogie-hardware", bm, metals+[mats["cabBreakerRed"]],
                        ensure_collection("BogiesUnderframe"), lod_min="high")
 
 
@@ -7004,6 +7009,7 @@ def main():
     parser.add_argument("--cab-rear-and-lining-only", action="store_true")
     parser.add_argument("--front-bumper-coupler-only", action="store_true")
     parser.add_argument("--hvac-only", action="store_true")
+    parser.add_argument("--bogie-hardware-only", action="store_true")
     parser.add_argument("--save", action="store_true")
     args = parser.parse_args(parse_script_args())
 
@@ -7041,6 +7047,23 @@ def main():
             bpy.context.preferences.filepaths.save_version = 0
             bpy.ops.wm.save_mainfile(compress=True)
         emit_json({"ok": True, "slug": slug, **result})
+        return
+
+    if args.bogie_hardware_only:
+        if kind not in ("cab", "mid"):
+            emit_json({"ok": True, "slug": slug, "skipped": True, "reason": f"kind={kind}"})
+            return
+        mats = ensure_upgrade_materials()
+        for o in list(bpy.data.objects):
+            if o.type == "MESH" and o.name == "metro-bogie-hardware":
+                bpy.data.objects.remove(o, do_unlink=True)
+        metals = [mats[name] for name in ("steel", "darkSteel", "trainDark", "doorSatin")]
+        frame_hardware(list(bpy.context.scene.objects), metals, mats, soften=False)
+        if args.save:
+            bpy.context.preferences.filepaths.save_version = 0
+            bpy.ops.wm.save_mainfile(compress=True)
+        bh = bpy.data.objects.get("metro-bogie-hardware")
+        emit_json({"ok": True, "slug": slug, "bogie_hardware_tris": triangle_count([bh]) if bh else 0})
         return
 
     if args.hvac_only:
