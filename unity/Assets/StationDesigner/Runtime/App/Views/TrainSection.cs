@@ -6,7 +6,7 @@ namespace Metro.App.Views {
     // Same piecewise affine section as game/src/render/trainSection.ts.
     // The city nose is baked separately and is added after Capture.
     public sealed class TrainSection : MonoBehaviour {
-        const float Inner = .60f, Foot = .40f, Ramp = .30f, Return = 2.2f, Eps = .000001f;
+        const float Inner = .82f, Foot = .40f, Ramp = .55f, Return = 2.2f, Eps = .000001f;
         readonly List<(MeshFilter filter, Mesh source, Matrix4x4 local)> parts = new();
         readonly List<(Mesh, Vector4, Vector4, Vector3)> leases = new();
         static readonly Dictionary<(Mesh, Vector4, Vector4, Vector3), (Mesh mesh, int count)> cache = new();

@@ -234,7 +234,11 @@ test('Type L always tapers, and only the four referenced Type A fleets change se
   const panel=new THREE.Mesh(geom,new THREE.MeshStandardMaterial())
   panel.position.set(0,1.4,1.72)
   panel.userData.sharedGeometry=true
-  root.add(panel)
+  const gangwayGeom=new THREE.PlaneGeometry(.4,2.2).rotateX(Math.PI/2)
+  const gangway=new THREE.Mesh(gangwayGeom,panel.material)
+  gangway.position.set(0,.792,1.68)
+  gangway.userData.sharedGeometry=true
+  root.add(panel,gangway)
   const paint=bindTrainCityPaint(root,'L',{})
   let first
   for(const city of CITY_STYLE_IDS){
@@ -246,15 +250,18 @@ test('Type L always tapers, and only the four referenced Type A fleets change se
     assert.ok(Math.abs(Math.max(...ys))<1e-6)
     assert.ok(ys[0]<-.02 && Math.min(...ys)<-.10)
     assert.ok(p.count>4,'add waist vertices even on an unsplit plane')
+    assert.equal(gangway.geometry,gangwayGeom,'gangway jamb stays straight on tapered Type L')
   }
   panel.geometry=geom
   const paintA=bindTrainCityPaint(root,'A',{})
   for(const city of CITY_STYLE_IDS){
     paintA(city,'#cccccc')
     assert.equal(panel.geometry!==geom,['guangzhou','shenzhen','chengdu','zhengzhou'].includes(city),city)
+    assert.equal(gangway.geometry,gangwayGeom,'gangway jamb stays straight on tapered Type A ('+city+')')
   }
   assert.equal(geom.attributes.position.count,4)
   geom.dispose()
+  gangwayGeom.dispose()
   panel.material.dispose()
 })
 

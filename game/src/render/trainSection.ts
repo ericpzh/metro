@@ -11,7 +11,8 @@ export function trainSection(city:string, stock:StockClass):Section|undefined {
   return fleet?.[stock]?.section
 }
 
-const inner = .60
+const inner = .82
+const rampSlope = .55
 const foot = .40
 const returnSlope = 2.2 // close below the sill, clear of the bogies
 
@@ -55,7 +56,7 @@ export function formSection(source:THREE.BufferGeometry, local:THREE.Matrix4, yU
         if(i===2){y=1;k=-foot}
         if(i===3){y=1;k=-waist}
         if(i===4){y=lower+returnSlope;k=-waist*lower-foot*returnSlope}
-        if(i===5){x=sign*.30;y=returning?-returnSlope:-slope;k=-inner*.30-y*(returning?foot:waist)}
+        if(i===5){x=sign*rampSlope;y=returning?-returnSlope:-slope;k=-inner*rampSlope-y*(returning?foot:waist)}
         const u=x*side[a]+y*height[a]+k,v=x*side[b]+y*height[b]+k,w=x*side[c]+y*height[c]+k
         if(Math.min(u,v,w)>=-1e-7 || Math.max(u,v,w)<=1e-7) continue
         const left:number[]=[], right:number[]=[]
@@ -105,7 +106,7 @@ export function formSection(source:THREE.BufferGeometry, local:THREE.Matrix4, yU
   const positions=result.attributes.position, normals=result.attributes.normal
   for(let i=0;i<side.length;i++){
     const z=height[i], sign=Math.sign(side[i])
-    const ramp=.30*(Math.abs(side[i])-inner)
+    const ramp=rampSlope*(Math.abs(side[i])-inner)
     const drop=Math.min(Math.max((z-waist)*upper,(waist-z)*lower),(z-foot)*returnSlope)
     const inset=Math.min(ramp,drop)
     if(inset<=0) continue
@@ -115,7 +116,7 @@ export function formSection(source:THREE.BufferGeometry, local:THREE.Matrix4, yU
     positions.setXYZ(i,p.x,p.y,p.z)
     if(!normals) continue
     p.fromBufferAttribute(normals,i).applyMatrix3(normalMatrix)
-    if(ramp<drop) p[s]/=.70
+    if(ramp<drop) p[s]/=1-rampSlope
     else p[h]+=p[s]*sign*(z>waist?upper:drop===(z-foot)*returnSlope ? returnSlope : -lower)
     p.applyMatrix3(back).normalize()
     normals.setXYZ(i,p.x,p.y,p.z)
