@@ -484,6 +484,23 @@ All 15 qualified at scale 1 with meshoptimizer 1.1.1, base tolerances 1.92 mm fo
 
 **Type L cab/HVAC remodel, Type A/B/C/D twin HVAC upgrade & lossless buried-face pass (2026-12-29, staged & promoted).** After remodeling Type L end/middle cars (`remodel_l_cab.py`), extending the larger streamlined twin roof HVAC pods to Types A, B, C, and D (`remodel_ab_hvac.py`), omitting permanently buried inward/underside faces (`_box(..., skip=...)` with explicit outward winding), and running `cull-hidden` + `optimize --lossless-only` + `train_indices.py` packing (6/6 strict `shape_check.py --profile strict` PASS on A/B/L, `IoU = 1.0`, `mat ≥ 99.98%`, `test_train_indices.py` 4/4 PASS, all 15 cars qualifying at High `scale = 1` with `0e/0w`), staged car totals (lead + trail + mid) reached: **Type A** `1,534,138` lossless → **`993,088` High** (`−35.27%`) / `367,379` Balanced / `257,066` Low; **Type B** `1,337,278` lossless → **`856,234` High** (`−35.97%`) / `307,830` Balanced / `211,408` Low; **Type C** `1,297,383` lossless → **`828,645` High** (`−36.13%`) / `306,490` Balanced / `210,146` Low; **Type D** `1,241,640` lossless → **`716,058` High** (`−42.33%`) / `379,144` Balanced / `297,113` Low; **Type L** `1,082,590` lossless → **`693,836` High** (`−35.91%`) / `251,379` Balanced / `175,062` Low. All five stocks were promoted to Unity (`Formation{A,B,C,D,L}*` 3-tier prefabs rebuilt, EditMode `StationModelLodTests|TrainFormationTests|TrainConsistTests` PASS) and synced to Web Draco under `game/public/trains/`.
 
+**Five-stock High audit (d1fc98e36, preview only).** Fresh Blender 5.3.1 exports include the rear electrical cabinets from cb4ef0b29. Count one lead, middle and trail body per stock, excluding separate roof modules, gangways and runtime city geometry. Compare each trial directly with packed lossless using the 1% camera check.
+
+| Stock | Lossless | Current High | Trial High | Portal and indicator tolerance | Worst changed pixels |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 1,557,636 | 1,018,034 | 968,682 | 0.75 mm | 0.92844% |
+| B | 1,360,844 | 881,166 | 831,010 | 0.95 mm | 0.85090% |
+| C | 1,335,662 | 867,000 | 824,640 | 0.75 mm | 0.83593% |
+| D | 1,291,654 | 770,204 | 746,364 | 0.75 mm | 0.98146% |
+| L | 1,109,876 | 725,688 | 706,784 | 0.55 mm | 0.67572% |
+| Total | 6,655,672 | 4,262,092 | 4,077,480 | | 0.98146% |
+
+Use the locked portal method below with the tabulated tolerances. D has no separate indicator group. The 255 views passed, with the D middle bogie closest to the limit. Global tolerance increases of 25% and 50% failed 13 and 15 bodies respectively. The selected trial saves 145,740 portal and 38,872 indicator triangles. GLBs shrink from 146,918,472 to 142,946,016 bytes with zero validator errors or warnings. Expanded corner attributes outside those groups and on protected lower triangles matched current High. Lossless dry runs found zero coplanar savings and 3,968 unverified hidden-face candidates excluded from totals.
+
+The body walkthrough encountered pre-existing D issues. Each D body has eight unused wall vertices with vertical normals. Checking referenced vertices exposed a second failure on nose paint (Euler characteristic 0 lead and 2 trail, expected −2 even on lossless). A diagnostic run logging that mismatch checked 232 animated leaves. Resolve the topology discrepancy before promotion.
+
+Local reproduction from repo root uses Python scripts under `.preview/perf/abcdl/` in order — `fresh.py`, `dry.py`, `run.py 1 1.25 1.5`, `locked.py final`, then `d.py` and `l.py` each with `0.55 0.75 0.35`, then `select_trials.py`. Use `lining.py`, `nose.py` and Node `diagnostic.mjs selected` for the separate D checks. No asset promotion or runtime measurement.
+
 **A/B/C/L High face audit (6b340ddb8, preview only).** Includes the working-tree `prepare_driver_doors` change splitting both head and tail panels. Each row covers lead, middle and trail body GLBs. Separate roof modules, gangways and runtime city geometry are excluded.
 
 | Stock | Packed lossless | Current High | Trial High | Worst changed foreground |
