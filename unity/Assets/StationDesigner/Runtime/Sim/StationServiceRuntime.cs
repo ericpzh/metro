@@ -5025,6 +5025,8 @@ namespace Metro.Sim {
             passenger.StepToY = toY;
             passenger.StepToZ = toZ;
             passenger.DoorNode = node;
+            passenger.Activity = StationPassengerActivity.Walk;
+            passenger.WalkWeight = 1;
             passenger.Phase = Phase.Stepping;
         }
 

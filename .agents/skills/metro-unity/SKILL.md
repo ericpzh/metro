@@ -39,10 +39,14 @@ in presentation so they leave route timing and simulation positions intact.
   1×, 4×, 16× and 64×. Keep walking through card and QR reaches. In PlayMode,
   `PassengerCrowdView` aims on-foot actors along actual rendered floor velocity,
   integrates `PlayWalkPhase` incrementally from rendered travel + `0.24 m/rad`
-  turn pivot arcs, uses `WalkSlow` during slow shuffling/turns, prioritizes
+  turn pivot arcs (capturing `prevPos` before `sectionClip` syncs
+  `RootTransform.position`/`LastPosition` so cutaway views never zero
+  `frameDelta`/`posMoved`), uses `WalkSlow` during slow shuffling/turns, prioritizes
   walking samples (`MaxSteadyAnimationSamplesPerFrame = 320`, `40 m` priority,
   `0.016 s` `minDelta` within `35 m`), and layers `AnimeContactRig.ApplyTurn`
-  (head/chest turn anticipation + curve banking) after `Apply`.
+  (head/chest turn anticipation + curve banking) after `Apply`; `StationServiceRuntime.StepOut`
+  sets `Activity = Walk` and `WalkWeight = 1` on `Phase.Stepping` so alighting
+  passengers walk across the doorway threshold instead of sliding in `Wait`.
 - Check the approach face on both gate variants, vending keypad offsets and
   `VerticalModuleViews.FloorButton` for both elevator panels. Recheck measured
   anchors when replacing a prefab. Office, screening desk, ticket booth (8 s),

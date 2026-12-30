@@ -1509,11 +1509,13 @@ namespace Metro.App.Views {
             }
 
             var worldPos = StationCoordinates.Point(new Vector3((float)pose.X, (float)pose.Y, (float)pose.Z));
+            Vector3 prevPos = actor.LastPosition;
+            bool hadPrevPos = !float.IsNaN(prevPos.x);
 
             // Cutaway section clipping classifies live target WorldBounds inside ApplyRuntimeTarget,
             // so when sectionClip is active ensure transform position/scale are synced before Apply.
             if (sectionClip) {
-                if (float.IsNaN(actor.LastPosition.x) || (worldPos - actor.LastPosition).sqrMagnitude > 1e-8f) {
+                if (!hadPrevPos || (worldPos - prevPos).sqrMagnitude > 1e-8f) {
                     actor.RootTransform.position = worldPos;
                     actor.LastPosition = worldPos;
                 }
@@ -1608,11 +1610,11 @@ namespace Metro.App.Views {
 
             float distSq = hasCam ? (worldPos - camPos).sqrMagnitude : 0f;
             float posThresholdSq = (Application.isPlaying && hasCam && !isFollowed && distSq > 400f) ? 1e-4f : 1e-8f;
-            bool hadPrevPos = !float.IsNaN(actor.LastPosition.x);
-            Vector3 frameDelta = hadPrevPos ? (worldPos - actor.LastPosition) : Vector3.zero;
+            Vector3 frameDelta = hadPrevPos ? (worldPos - prevPos) : Vector3.zero;
             float planarStepSq = frameDelta.x * frameDelta.x + frameDelta.z * frameDelta.z;
             float planarStep = planarStepSq > 1e-10f && planarStepSq < 1.5f * 1.5f ? Mathf.Sqrt(planarStepSq) : 0f;
-            bool posDirty = !hadPrevPos || (worldPos - actor.LastPosition).sqrMagnitude > posThresholdSq;
+            bool posMoved = !hadPrevPos || (worldPos - prevPos).sqrMagnitude > posThresholdSq;
+            bool posDirty = float.IsNaN(actor.LastPosition.x) || (worldPos - actor.LastPosition).sqrMagnitude > posThresholdSq;
 
             bool contacting = contact.Mode != AnimeContact.Kind.None;
             bool onFootFree = Application.isPlaying && !isFollowed && !contacting && pose.RidePath == null &&
@@ -1771,7 +1773,7 @@ namespace Metro.App.Views {
                             actor.PlayWalkPhase = initGait.Frame / PassengerAppearance.WalkFrames;
                             actor.HasPlayWalkPhase = true;
                         } else {
-                            double moved = posDirty ? planarStep : 0.0;
+                            double moved = posMoved ? planarStep : 0.0;
                             double turnArc = turnStepping ? yawStepAbs * 0.24 : 0.0;
                             double stepMeters = moved > turnArc ? moved : turnArc;
                             if (stepMeters > 1e-6) {
@@ -1820,9 +1822,9 @@ namespace Metro.App.Views {
             double effectiveWalkDistance = Application.isPlaying && onFootFree ? actor.PlayWalkPhase : pose.WalkDistance;
             bool turnChanged = onFootFree && Mathf.Abs(turnLeadRad - actor.LastTurnLead) > 0.03f;
             bool contactChange = actor.LastContact != contact.Mode || contacting &&
-                (posDirty || rotDirty || actor.SampleActivity != pose.ActivitySeconds || actor.SampleDistance != effectiveWalkDistance);
+                (posMoved || rotDirty || actor.SampleActivity != pose.ActivitySeconds || actor.SampleDistance != effectiveWalkDistance);
             bool advanced = actor.IsAnime && walking && (Application.isPlaying && onFootFree
-                ? (posDirty && planarStep > 0.005f) || (turnStepping && yawStepAbs > 0.02f)
+                ? (posMoved && planarStep > 0.005f) || (turnStepping && yawStepAbs > 0.02f)
                 : System.Math.Abs(effectiveWalkDistance - actor.SampleDistance) > .04);
             bool wantsSample = !sameClip || contactChange || advanced || turnChanged || Mathf.Abs(actor.ClipTime - time) >= minDelta;
             bool nearOrClipChange = walking || !sameClip || !hasCam || distSq <= 35f * 35f;
