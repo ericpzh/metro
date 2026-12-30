@@ -26,10 +26,10 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 // reachability through door servers.
 //
 // 坦尾 (Tanwei) ships beside it as the second example, baked the same way from the
-// author's `坦尾.metro.json` (metro-save v1, game 0.2.0, saved 2026-12-28 07:17Z):
+// author's `坦尾.metro.json` (metro-save v1, game 0.2.0, saved 2026-12-30 05:15Z):
 // an elevated 5号线 / 6号线 interchange using a custom floor elevation mapping
 // (B2 at -11 m, B1 at -5 m, 1F at +1 m, 2F at +6 m, 3F at +11 m, 4F at +15 m,
-// `activeLevel: 1`) with 20,240 cells and 16,171 modules. `demo.test.mjs` pins
+// `activeLevel: 1`) with 20,368 cells and 16,383 modules. `demo.test.mjs` pins
 // its authored counts, custom floor mapping, and that opening it repairs nothing.
 //
 // Every demo document states its own `activeLevel` (the depth level open on load)
@@ -40,8 +40,8 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 // counts above.
 //
 // 天河公园 (Tianhe Park) is the third, baked from the author's `天河公园.metro.json`
-// (metro-save v1, game 0.2.0, saved 2026-12-27 01:33Z): a 333 × 287 m surface
-// interchange with 146,940 cells and 77,418 modules — three lines (11号线,
+// (metro-save v1, game 0.2.0, saved 2026-12-30 05:44Z): a 333 × 287 m surface
+// interchange with 147,682 cells and 78,679 modules — three lines (11号线,
 // 13号线, 21号线), eight 站台门 platform edges on six track runs, six street
 // head-houses (B口/C口/D口/F口/E1口/E2口), five lifts, forty 楼梯 and forty-seven
 // 扶梯, over the author's street pass of 55,946 草坪, 14,185 人行道, 282 球场,

@@ -31,8 +31,8 @@ function reachable(g, starts) {
 test('the authored demos load without dropping or moving cells and modules', () => {
   for (const [id, cells, modules, activeLevel, skyStyle] of [
     ['zoo', 15926, 5281, -15, 'cbd'],
-    ['tanwei', 20240, 16171, 1, 'apartments'],
-    ['tianhe', 146940, 77418, -5, 'trees'],
+    ['tanwei', 20368, 16383, 1, 'apartments'],
+    ['tianhe', 147682, 78679, -5, 'trees'],
   ]) {
     const data = referenceStation(id)
     const loaded = toStateRepairing(data)
