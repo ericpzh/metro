@@ -106,6 +106,245 @@ export function plannedAutoWalls(
 }
 
 /**
+ * Outer-edge `AUTO_FLOOR` `(x, y)` coordinates per requested level: cells that
+ * touch exterior void (flooded inward from the padded bounding box around solids
+ * and track footprints) and are not occupied by a platform screen door.
+ */
+function outerAutoFloorEdges(
+  cells: readonly Cell[],
+  modules: readonly Module[],
+  levels?: ReadonlySet<number>,
+): Map<number, Map<string, [number, number]>> {
+  const byLevel = new Map<number, Array<[number, number]>>();
+  for (const c of cells) {
+    if (c.fill !== 'solid' || !hasTag(c, AUTO_FLOOR)) continue;
+    if (levels && !levels.has(c.z)) continue;
+    const arr = byLevel.get(c.z);
+    if (arr) arr.push([c.x, c.y]);
+    else byLevel.set(c.z, [[c.x, c.y]]);
+  }
+  const result = new Map<number, Map<string, [number, number]>>();
+  if (byLevel.size === 0) return result;
+  type LevelBox = {
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+    key: (x: number, y: number) => number | string;
+    covered: Set<number | string>;
+    doors: Set<number | string>;
+  };
+  const boxes = new Map<number, LevelBox>();
+  let allMinX = Infinity, allMaxX = -Infinity, allMinY = Infinity, allMaxY = -Infinity;
+  for (const [z, levelCells] of byLevel) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [x, y] of levelCells) {
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+    minX--; minY--; maxX++; maxY++;
+    if (minX < allMinX) allMinX = minX;
+    if (maxX > allMaxX) allMaxX = maxX;
+    if (minY < allMinY) allMinY = minY;
+    if (maxY > allMaxY) allMaxY = maxY;
+    const canPack = Number.isInteger(minX) && Number.isInteger(maxX) && Number.isInteger(minY) && Number.isInteger(maxY) &&
+      minX >= -4095 && maxX <= 4094 && minY >= -4095 && maxY <= 4094;
+    boxes.set(z, {
+      minX,
+      maxX,
+      minY,
+      maxY,
+      key: canPack ? (x, y) => packKey(x, y, 0) : (x, y) => `${x},${y}`,
+      covered: new Set<number | string>(),
+      doors: new Set<number | string>(),
+    });
+  }
+  for (const c of cells) {
+    if (c.fill !== 'solid' || c.x < allMinX || c.x > allMaxX || c.y < allMinY || c.y > allMaxY) continue;
+    const box = boxes.get(c.z);
+    if (!box || c.x < box.minX || c.x > box.maxX || c.y < box.minY || c.y > box.maxY) continue;
+    box.covered.add(box.key(c.x, c.y));
+  }
+  // A dug bed reads as void in `cells`, but it is covered ground for the merge.
+  // Screen-door cells stay unwalled even when they sit on the patch's edge.
+  for (const m of modules) {
+    if (m.type === 'track') {
+      const box = boxes.get(m.z);
+      if (!box) continue;
+      for (const [x, y, z] of trackCells(m)) {
+        const tb = z === m.z ? box : boxes.get(z);
+        if (!tb || x < tb.minX || x > tb.maxX || y < tb.minY || y > tb.maxY) continue;
+        tb.covered.add(tb.key(x, y));
+      }
+    } else if (m.type === 'platform-edge') {
+      const box = boxes.get(m.z);
+      if (!box) continue;
+      for (const [x, y, z] of edgeCells(m)) {
+        const db = z === m.z ? box : boxes.get(z);
+        if (!db || x < db.minX || x > db.maxX || y < db.minY || y > db.maxY) continue;
+        db.doors.add(db.key(x, y));
+      }
+    }
+  }
+  for (const [z, levelCells] of byLevel) {
+    const box = boxes.get(z)!;
+    const { minX, maxX, minY, maxY, key, covered, doors } = box;
+    const patch = new Set<number | string>();
+    for (const [x, y] of levelCells) patch.add(key(x, y));
+    // Flood void inward from the padded border, stopping at patch, covered
+    // ground (solid or a track footprint). Reached void is outside the surface;
+    // an unreached pocket is an interior hole, and earns no wall.
+    const seen = new Set<number | string>();
+    const stack: Array<[number, number]> = [];
+    const pushVoid = (x: number, y: number): void => {
+      if (x < minX || x > maxX || y < minY || y > maxY) return;
+      const k = key(x, y);
+      if (seen.has(k) || patch.has(k) || covered.has(k)) return;
+      seen.add(k);
+      stack.push([x, y]);
+    };
+    for (let x = minX; x <= maxX; x++) {
+      pushVoid(x, minY);
+      pushVoid(x, maxY);
+    }
+    for (let y = minY; y <= maxY; y++) {
+      pushVoid(minX, y);
+      pushVoid(maxX, y);
+    }
+    while (stack.length > 0) {
+      const [x, y] = stack.pop() as [number, number];
+      pushVoid(x + 1, y);
+      pushVoid(x - 1, y);
+      pushVoid(x, y + 1);
+      pushVoid(x, y - 1);
+    }
+    const edges = new Map<string, [number, number]>();
+    for (const [x, y] of levelCells) {
+      if (doors.has(key(x, y))) continue;
+      let edge = false;
+      for (const [dx, dy] of NEIGH4) {
+        if (seen.has(key(x + dx, y + dy))) {
+          edge = true;
+          break;
+        }
+      }
+      if (edge) edges.set(`${x},${y}`, [x, y]);
+    }
+    if (edges.size > 0) result.set(z, edges);
+  }
+  return result;
+}
+
+/**
+ * Reconcile only the auto-wall columns whose outer-edge status actually changed
+ * between `before` and `after` on `editedFloors`:
+ *  - Columns that newly became outer edges (`after \ before`) raise auto-walls.
+ *  - Columns that stopped being outer edges (`before \ after`) drop their
+ *    auto-walls unless another overlapping floor level still owns that course.
+ * Unrelated auto-walls elsewhere on the same storey — including ones the player
+ * deliberately deleted, painted, or built equipment against — are never touched.
+ */
+function reconcileEditedAutoWalls(
+  before: StationState,
+  after: StationState,
+  editedFloors: ReadonlySet<number>,
+  baseIndex?: BlockIndex,
+): StationState {
+  if (editedFloors.size === 0) return after;
+  const floorH = (z: number) => floorHeightAt(z, after.floors, after.levelBase, after.storeyHeight);
+  const beforeEdges = outerAutoFloorEdges(before.cells, before.modules, editedFloors);
+  const afterEdges = outerAutoFloorEdges(after.cells, after.modules, editedFloors);
+
+  const gainedCols: Array<[number, number, number]> = [];
+  const lost = new Set<string>();
+  const lostZs = new Set<number>();
+
+  for (const z of editedFloors) {
+    const prev = beforeEdges.get(z);
+    const next = afterEdges.get(z);
+    const wallH = floorH(z);
+    if (next) {
+      for (const [xyKey, [x, y]] of next) {
+        if (prev?.has(xyKey)) continue;
+        for (let dz = 1; dz <= wallH; dz++) gainedCols.push([x, y, z + dz]);
+      }
+    }
+    if (prev) {
+      for (const [xyKey, [x, y]] of prev) {
+        if (next?.has(xyKey)) continue;
+        for (let dz = 1; dz <= wallH; dz++) {
+          const wz = z + dz;
+          lost.add(cellKey(x, y, wz));
+          lostZs.add(wz);
+        }
+      }
+    }
+  }
+
+  if (gainedCols.length === 0 && lost.size === 0) return after;
+
+  // Protect lost wall courses still owned by another overlapping floor level.
+  if (lost.size > 0) {
+    const otherLevels = new Set<number>();
+    for (const c of after.cells) {
+      if (c.fill !== 'solid' || !hasTag(c, AUTO_FLOOR) || editedFloors.has(c.z)) continue;
+      const h = floorH(c.z);
+      for (const wz of lostZs) {
+        if (wz > c.z && wz <= c.z + h) {
+          otherLevels.add(c.z);
+          break;
+        }
+      }
+    }
+    const checkOwner = (z: number, edges: Map<string, [number, number]>) => {
+      const h = floorH(z);
+      for (const [x, y] of edges.values()) {
+        for (let dz = 1; dz <= h; dz++) lost.delete(cellKey(x, y, z + dz));
+      }
+    };
+    for (const [z, edges] of afterEdges) checkOwner(z, edges);
+    if (otherLevels.size > 0 && lost.size > 0) {
+      const otherEdges = outerAutoFloorEdges(after.cells, after.modules, otherLevels);
+      for (const [z, edges] of otherEdges) checkOwner(z, edges);
+    }
+  }
+
+  const gained = new Map<string, [number, number, number]>();
+  if (gainedCols.length > 0) {
+    const occupiedAt = baseIndex ?? blockIndex(after.cells, after.modules);
+    for (const [x, y, wz] of gainedCols) {
+      if (!blockReason(after.cells, after.modules, x, y, wz, occupiedAt).ok) continue;
+      const k = cellKey(x, y, wz);
+      gained.set(k, [x, y, wz]);
+      lost.delete(k);
+    }
+  }
+
+  if (gained.size === 0 && lost.size === 0) return after;
+
+  const presentGained = new Set<string>();
+  let kept: Cell[] | undefined;
+  for (let i = 0; i < after.cells.length; i++) {
+    const c = after.cells[i];
+    const k = cellKey(c.x, c.y, c.z);
+    if (lost.size > 0 && hasTag(c, AUTO_WALL) && lost.has(k)) {
+      if (!kept) kept = after.cells.slice(0, i);
+      continue;
+    }
+    if (kept) kept.push(c);
+    if (gained.has(k)) presentGained.add(k);
+  }
+  for (const [k, p] of gained) {
+    if (presentGained.has(k)) continue;
+    if (!kept) kept = after.cells.slice();
+    kept.push({ x: p[0], y: p[1], z: p[2], fill: 'solid', tags: [AUTO_WALL] });
+  }
+  return kept ? { ...after, cells: kept } : after;
+}
+
+/**
  * Rebuild the automatic wall ring around every 方块 floor patch. A patch cell on
  * the outer edge of its surface earns a full-height wall column; an auto wall
  * whose cell became interior — covered by a later drag — or whose floor was dug
@@ -131,134 +370,21 @@ export function syncAutoWalls(state: StationState, editedFloors?: ReadonlySet<nu
   const floorH = (z: number) => floorHeightAt(z, state.floors, state.levelBase, state.storeyHeight);
   const editsWall = (z: number) => !edits || edits.some((floor) => z > floor && z <= floor + floorH(floor));
   const readsFloor = (z: number) => !edits || edits.some((floor) => z < floor + floorH(floor) && floor < z + floorH(z));
-  // Group the tracked floor by level: walls only answer a same-level edge.
-  const byLevel = new Map<number, Array<[number, number]>>();
+  const readLevels = edits ? new Set<number>() : undefined;
   let hasExistingAutoWall = false;
   for (const c of state.cells) {
     if (!hasExistingAutoWall && hasTag(c, AUTO_WALL) && editsWall(c.z)) hasExistingAutoWall = true;
-    if (c.fill !== 'solid' || !hasTag(c, AUTO_FLOOR) || !readsFloor(c.z)) continue;
-    const arr = byLevel.get(c.z);
-    if (arr) arr.push([c.x, c.y]);
-    else byLevel.set(c.z, [[c.x, c.y]]);
+    if (readLevels && c.fill === 'solid' && hasTag(c, AUTO_FLOOR) && readsFloor(c.z)) readLevels.add(c.z);
   }
-  if (byLevel.size === 0 && !hasExistingAutoWall) return state;
+  const edgesByLevel = outerAutoFloorEdges(state.cells, state.modules, readLevels);
+  if (edgesByLevel.size === 0 && !hasExistingAutoWall) return state;
   const wanted = new Map<string, [number, number, number]>();
-  if (byLevel.size > 0) {
-    type LevelBox = {
-      minX: number;
-      maxX: number;
-      minY: number;
-      maxY: number;
-      key: (x: number, y: number) => number | string;
-      covered: Set<number | string>;
-      doors: Set<number | string>;
-    };
-    const boxes = new Map<number, LevelBox>();
-    let allMinX = Infinity, allMaxX = -Infinity, allMinY = Infinity, allMaxY = -Infinity;
-    for (const [z, cells] of byLevel) {
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      for (const [x, y] of cells) {
-        if (x < minX) minX = x;
-        if (y < minY) minY = y;
-        if (x > maxX) maxX = x;
-        if (y > maxY) maxY = y;
-      }
-      minX--; minY--; maxX++; maxY++;
-      if (minX < allMinX) allMinX = minX;
-      if (maxX > allMaxX) allMaxX = maxX;
-      if (minY < allMinY) allMinY = minY;
-      if (maxY > allMaxY) allMaxY = maxY;
-      const canPack = Number.isInteger(minX) && Number.isInteger(maxX) && Number.isInteger(minY) && Number.isInteger(maxY) &&
-        minX >= -4095 && maxX <= 4094 && minY >= -4095 && maxY <= 4094;
-      boxes.set(z, {
-        minX,
-        maxX,
-        minY,
-        maxY,
-        key: canPack ? (x, y) => packKey(x, y, 0) : (x, y) => `${x},${y}`,
-        covered: new Set<number | string>(),
-        doors: new Set<number | string>(),
-      });
-    }
-    for (const c of state.cells) {
-      if (c.fill !== 'solid' || c.x < allMinX || c.x > allMaxX || c.y < allMinY || c.y > allMaxY) continue;
-      const box = boxes.get(c.z);
-      if (!box || c.x < box.minX || c.x > box.maxX || c.y < box.minY || c.y > box.maxY) continue;
-      box.covered.add(box.key(c.x, c.y));
-    }
-    // A dug bed reads as void in `cells`, but it is covered ground for the merge.
-    // Screen-door cells stay unwalled even when they sit on the patch's edge.
-    for (const m of state.modules) {
-      if (m.type === 'track') {
-        const box = boxes.get(m.z);
-        if (!box) continue;
-        for (const [x, y, z] of trackCells(m)) {
-          const tb = z === m.z ? box : boxes.get(z);
-          if (!tb || x < tb.minX || x > tb.maxX || y < tb.minY || y > tb.maxY) continue;
-          tb.covered.add(tb.key(x, y));
-        }
-      } else if (m.type === 'platform-edge') {
-        const box = boxes.get(m.z);
-        if (!box) continue;
-        for (const [x, y, z] of edgeCells(m)) {
-          const db = z === m.z ? box : boxes.get(z);
-          if (!db || x < db.minX || x > db.maxX || y < db.minY || y > db.maxY) continue;
-          db.doors.add(db.key(x, y));
-        }
-      }
-    }
-    // The cells a piece of equipment holds, by level: the ring may no more rise
-    // through a 指示牌 or a 售票机 than the live ghost's may (`plannedAutoWalls`).
+  if (edgesByLevel.size > 0) {
     const occupiedAt = baseIndex ?? blockIndex(state.cells, state.modules);
-    for (const [z, cells] of byLevel) {
-      const box = boxes.get(z)!;
-      const { minX, maxX, minY, maxY, key, covered, doors } = box;
-      const patch = new Set<number | string>();
-      for (const [x, y] of cells) patch.add(key(x, y));
-      // Flood void inward from the padded border, stopping at patch, covered
-      // ground (solid or a track footprint). Reached void is outside the surface;
-      // an unreached pocket is an interior hole, and earns no wall.
-      const seen = new Set<number | string>();
-      const stack: Array<[number, number]> = [];
-      const pushVoid = (x: number, y: number): void => {
-        if (x < minX || x > maxX || y < minY || y > maxY) return;
-        const k = key(x, y);
-        if (seen.has(k) || patch.has(k) || covered.has(k)) return;
-        seen.add(k);
-        stack.push([x, y]);
-      };
-      for (let x = minX; x <= maxX; x++) {
-        pushVoid(x, minY);
-        pushVoid(x, maxY);
-      }
-      for (let y = minY; y <= maxY; y++) {
-        pushVoid(minX, y);
-        pushVoid(maxX, y);
-      }
-      while (stack.length > 0) {
-        const [x, y] = stack.pop() as [number, number];
-        pushVoid(x + 1, y);
-        pushVoid(x - 1, y);
-        pushVoid(x, y + 1);
-        pushVoid(x, y - 1);
-      }
-      for (const [x, y] of cells) {
-        // A platform screen door stands on this cell: no auto wall may rise
-        // through it, even when the cell is also on the patch's outer edge.
-        if (doors.has(key(x, y))) continue;
-        let edge = false;
-        for (const [dx, dy] of NEIGH4) {
-          if (seen.has(key(x + dx, y + dy))) {
-            edge = true;
-            break;
-          }
-        }
-        if (!edge) continue;
-        const wallH = floorH(z);
+    for (const [z, edges] of edgesByLevel) {
+      const wallH = floorH(z);
+      for (const [x, y] of edges.values()) {
         for (let dz = 1; dz <= wallH; dz++) {
-          // Never board up a reserved opening, and never rise through a piece of
-          // equipment: the ghost (`plannedAutoWalls`) leaves the same cells
-          // unwalled, and both ask the one rule set.
           if (!blockReason(state.cells, state.modules, x, y, z + dz, occupiedAt).ok) continue;
           wanted.set(cellKey(x, y, z + dz), [x, y, z + dz]);
         }
@@ -351,7 +477,7 @@ export function addFloor(state: StationState, cells: Array<[number, number, numb
     if (hole === undefined) next.push(c);
     else next[hole] = c;
   }
-  return syncAutoWalls({ ...state, cells: next }, new Set(laid.map((c) => c.z)), level);
+  return reconcileEditedAutoWalls(state, { ...state, cells: next }, new Set(laid.map((c) => c.z)), level);
 }
 
 /**
@@ -364,5 +490,5 @@ export function removeFloor(state: StationState, remove: Array<[number, number, 
   const killed = new Set(remove.map(([x, y, z]) => cellKey(x, y, z)));
   const droppedFloors = new Set(state.cells.filter((c) => killed.has(cellKey(c.x, c.y, c.z)) && hasTag(c, AUTO_FLOOR)).map(c=>c.z));
   const next = removeCells(state, remove);
-  return droppedFloors.size ? syncAutoWalls(next,droppedFloors) : next;
+  return droppedFloors.size ? reconcileEditedAutoWalls(state, next, droppedFloors) : next;
 }

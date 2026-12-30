@@ -25,11 +25,11 @@ web lab and sound studio (`model/`), an anonymous stats/feedback Worker
 | [metro-unity](../metro-unity/SKILL.md) | Unity 6 URP C# runtime (`unity/Assets/StationDesigner/`), assemblies, finish/fixture/glass reflections & glazing, live Editor (`metro-editor.ps1`), isolated batches (`metro-unity.ps1`), EditMode/PlayMode tests, `tools/unity-parity/` |
 | [metro-unity-ui](../metro-unity-ui/SKILL.md) | Shared React/Unity desktop UI shell (`game/src/unity-ui/`), Bridge v2, WebView2 (`tools/unity-editor-ui/`), Windows IME, Windows `.exe`/MSIX packaging (`tools/unity-desktop/`, `tools/unity-windows-bundle/`), `unity/tests/` |
 | [metro-unity-steam](../metro-unity-steam/SKILL.md) | Steam Windows x64 release (`steam/`, `tools/unity-desktop/{pack-windows-steam,deploy-steam}.mjs`), Steamworks SDK 1.65 flat C ABI (`StationSteamHost`), Steam Overlay input pause, Steam Auto-Cloud & SteamCMD uploads |
-| [metro-unity-assets](../metro-unity-assets/SKILL.md) | Three.js/model → Unity URP asset pipeline (`tools/unity-assets/`, `unity/asset-recipes/`), finishes & glazing textures, glTFast proofs, independent 3-tier model prefab builds (`Resources/ModelTiers/{High,Balanced,Low}/`), procedural anime people library (`Resources/AnimePeople/`) |
-| [metro-studio](../metro-studio/SKILL.md) | `model/` standalone Studio web app (`trains.html` default — lighting/shadows/PSD/Station Run/3-LOD, `anime-people.html`, `sounds.html`), shared bilingual i18n/audio chrome, `Space` pause/resume & `#controls-hint`, `build:studio` / `sync:studio:r2` / `deploy:studio` Worker + R2 |
+| [metro-unity-assets](../metro-unity-assets/SKILL.md) | Three.js/model → Unity URP asset pipeline (`tools/unity-assets/`, `unity/asset-recipes/`), finishes & glazing textures, glTFast proofs, independent 4-tier model prefab builds (`Resources/ModelTiers/{Ultra,High,Balanced,Low}/`, lossless `Ultra` never auto-selected), procedural anime people library (`Resources/AnimePeople/`) |
+| [metro-studio](../metro-studio/SKILL.md) | `model/` standalone Studio web app (`trains.html` default — lighting/shadows/PSD/Station Run/4-LOD defaulting to `Ultra`, `anime-people.html`, `sounds.html`), shared bilingual i18n/audio chrome, `Space` pause/resume & `#controls-hint`, `build:studio` / `sync:studio:r2` / `deploy:studio` Worker + R2 |
 | [metro-model](../metro-model/SKILL.md) | `model/` anime-people runtime library & baking pipelines: `npm run sync:anime-people` (Unity → `model/` + `game/public/anime-crowd/` via `tools/bake-anime-game-pack.mjs`), CLI 4K Unity URP capture, `prepare-game-audio.mjs`, `npm run art:models` |
 | [metro-blender-human](../metro-blender-human/SKILL.md) | Blender 5.3 hybrid human model pipeline (`blender/anime-people/`, `tools/blender-anime/`): Phase 1 hairstyles (20) and [staged hair, clothing and hat clearance](../metro-blender-human/SKILL.md#reference-review-and-animated-hair-clearance), Phase 2 outfits (35), [garment seams, seated drape, stair clearance and bag poses](../metro-blender-human/SKILL.md#garment-detail-and-animated-hand-clearance) & 12-city × 7-role staff uniforms (168 variants), Phase 3 polish/upgrades, [studio animation and contact review](../metro-blender-human/SKILL.md#studio-animation-and-contact-review), [in-game contact checks](../metro-blender-human/SKILL.md#in-game-contact-checks), canonical 50-bone mannequin templates, headless `bpy` export/inspection, and live comparison in `:5175/anime-people.html` |
-| [metro-blender-trains](../metro-blender-trains/SKILL.md) | Blender 5.3 rolling-stock train modeling pipeline (`blender/trains/`, `tools/blender-trains/`): all 35 train modules (Types A/B/C/D/L × 6 parts + `pantograph` + 4 city marks), grooved passenger doors, recessed non-flat driver doors, [Chinese driver cabs and Type A equipment cabinet](../metro-blender-trains/SKILL.md#3-chinese-metro-driver-cabs), auto-generated `OpenPlus`/`OpenMinus` clips, 3-tier LOD export (`High`/`Balanced`/`Low`), [1% High car budget](../metro-blender-trains/SKILL.md#high-car-triangle-budget), [lossless triangle cleanup and GLB packing](../metro-blender-trains/SKILL.md#lossless-staged-glb-optimization), Eevee staging gallery (`.preview/blender-trains/index.html`), drop-in clearance checks (`node tools/blender-trains/check-walkthrough.mjs`), web Draco sync and driver seat anchors (`game/src/render/blenderTrains.ts`), and GUID-safe Unity promotion (`unity/asset-recipes/blender-trains-promoted.json`) |
+| [metro-blender-trains](../metro-blender-trains/SKILL.md) | Blender 5.3 rolling-stock train modeling pipeline (`blender/trains/`, `tools/blender-trains/`): all 36 train modules (Types A/B/C/D/L × 6 parts + `pantograph` + `collector-shoe` + 4 city marks), grooved passenger doors, recessed non-flat driver doors, [Chinese driver cabs and Type A equipment cabinet](../metro-blender-trains/SKILL.md#3-chinese-metro-driver-cabs), auto-generated `OpenPlus`/`OpenMinus` clips, 4-tier LOD export (`Ultra` lossless + `High`/`Balanced`/`Low`), [1% High car budget](../metro-blender-trains/SKILL.md#high-car-triangle-budget), [lossless triangle cleanup and GLB packing](../metro-blender-trains/SKILL.md#lossless-staged-glb-optimization), Eevee staging gallery (`.preview/blender-trains/index.html`), drop-in clearance checks (`node tools/blender-trains/check-walkthrough.mjs`), web Draco sync and driver seat anchors (`game/src/render/blenderTrains.ts`), and GUID-safe Unity promotion (`unity/asset-recipes/blender-trains-promoted.json`) |
 | [metro-blender-exits](../metro-blender-exits/SKILL.md) | Blender 5.3 station exit canopy & head-house pipeline (`blender/exits/`, `tools/blender-exits/`): all 30 exit models across 12 cities (`standard/`, `cities/`, `reference/`), idempotent geometry upgrade (`upgrade_exits.py`: roof-to-eave fit, uncovered rear-railing signage without front frame, drain-grate/guardrail/seam optimization), 3-tier LOD export, GUID-safe Unity promotion (`unity/asset-recipes/blender-exits-promoted.json`), and Web Z-up Draco sync (`game/public/exits/`, `game/src/render/blenderExits.ts`) |
 | [metro-web](../metro-web/SKILL.md) | `web/` art site, `worker/` + root `wrangler.jsonc`, bilingual Unity capture sheets (`art/*.svg` and `art/4k/`), original layouts and print exports |
 | [metro-stats](../metro-stats/SKILL.md) | `stats/` Cloudflare Worker + D1 anonymous global telemetry & public bug/feature/save-share board, `stats/test/`, `tools/check-stats-reports.mjs` |
@@ -1363,6 +1363,16 @@ For elevator (`lift`) signage, stickers, and round push buttons, keep Web (`game
   `StationDocumentStreamingReader` in Unity) strip legacy buried solid cells in
   `z`/`z - 1` before contact-finish clearing (guarded by `rail.test.mjs`,
   `demo.test.mjs`, and `StationRailToolTests`).
+- **Scoped auto-wall delta reconciliation**: `addFloor`/`removeFloor`
+  (`reconcileEditedAutoWalls` in `game/src/build/model/Floors.ts`) and Unity's
+  `PlanAutoFloor`/`PlanRemoveCells` (`AppendAutoWallSync` in
+  `StationCellEditPlanning.cs`) diff pre-edit vs post-edit outer-edge
+  `auto-floor` columns (`after \ before` gained, `before \ after` lost unless
+  still owned by an overlapping floor) instead of reconciling every `auto-wall`
+  across the entire storey. Unrelated painted/kept auto-walls elsewhere on the
+  storey are never silently deleted, and previously deleted auto-wall blocks are
+  never resurrected (guarded by `walls.test.mjs` and
+  `auto-wall-edits-oracle.json`).
 - **Fence & sound-barrier snapping and end-cap beams**: Centre-line fences
   (`glass`, `gate`, `iron`, `steel-blue`, `road-hoop`, `street-picket`) and doorless gates never snap to
   edge-offset (`±0.34 m`) ground sound barriers or bridge railings
@@ -1770,6 +1780,92 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   whenever `exit.locale` toggles language. Verify with `export-tvm-art.mjs --check`,
   `game/test/city-style.test.mjs`, `unity/tests/asset-meta.test.mjs`, and Unity
   `OpeningModuleViewTests.AllTwelveCityTvmScreensLoadCityLineMapAndSwitchBetweenChineseAndEnglish`.
+
+### Creating and checking lower LOD models
+
+Start with the source that owns the geometry. Build Balanced and Low independently
+from that source so errors do not accumulate. Keep a baseline for each tier and
+compare the same model, pose, variant and camera before and after a change.
+Use repo-root commands below. Stage outputs before promoting them.
+
+1. **Measure and choose the work.** Count indexed triangles per instance. Record
+   unique parts separately from repeated formations. For the library audit, select
+   each High, Balanced or Low entry over 1,000 triangles. This cutoff selects
+   review candidates only. First remove verified duplicates, degenerate faces
+   and permanently hidden surfaces. Check moving parts in every exposed position.
+   Packing buffers or compressing GLBs can save bytes without reducing faces.
+2. **Try a reduction.** For the [library screen](references/performance.md#cross-platform-triangle-reduction-screen-377bc118a-preview-only),
+   simplify each material primitive separately with meshoptimizer, locking borders
+   and weighting normals. Try absolute errors of 5, 2, 0.5, 0.15 and 0.05 mm,
+   accounting for instance scale. The 18% triangle target guides the search.
+   Accept a smaller trial only if **every** sampled view changes by at most 1%
+   of union foreground pixels. Compare coverage, submesh identity, depth and
+   normals at 224² in ten views. Recheck rigid non-trains at 448² and repeat
+   both resolutions after tightening. Keep the original if no trial passes.
+   The preview scripts are local experiments. Reproduce the selected change in
+   the owning builder and test its actual output. The 1% comparison is against
+   the previous version of the same tier. It does not define Low relative to High.
+3. **Build through the appropriate pipeline.**
+   - **Procedural fixtures, vehicles, track, vegetation and platform screens.**
+     Follow [metro-game-render](../metro-game-render/SKILL.md). For Three.js
+     catalogue pieces, use `withModelDetail`, `tierSegments`, `tierValue` and
+     geometry helpers in `game/src/render/models/tierGeometry.ts`. Reduce curve
+     segments and bevels, then omit small fittings with `isHighDetail` or
+     `atLeastBalanced`. Preserve dimensions, openings, picking and snap anchors.
+     Check separate Unity runtime builders and Studio variants where applicable.
+     Exercise variants such as counter widths and both PSD heights.
+   - **A/B/C/D/L trains.** Follow [metro-blender-trains](../metro-blender-trains/SKILL.md).
+     Edit the Blender source or exporter. Use `LOD_Balanced` / `LOD_Low` overrides
+     or `metro_lod_min` for optional parts. `export_part.py` filters objects and
+     selectively decimates eligible geometry. Stage with
+     `npm run blender:trains:export -- --formations --tiers high,balanced,low`.
+     Before applying the [High car pass](../metro-blender-trains/SKILL.md#high-car-triangle-budget)
+     (`high.mjs`, protecting `cabEmergencyRed`, locking `metro-door-portal` below
+     `z = 0.76 m`, `0.5 mm` bogie damper tolerance), the CLI saves the lossless
+     car GLB to `.preview/blender-trains/ultra/` for Unity's `Ultra` tier and
+     `/studio` Trains (which defaults to `Ultra`). Use `--lossless-high` for
+     strict controls. Check glTF validation, dedicated close-up cameras and
+     `node tools/blender-trains/check-walkthrough.mjs`. Inspect lead, middle and
+     trail cars, cab instruments, livery seams, gangways and both door clips
+     through their full travel. Verify hinges, blade clearance and tapered sides.
+   - **Exits.** Follow [metro-blender-exits](../metro-blender-exits/SKILL.md).
+     Set minimum detail on optional objects, then run
+     `npm run blender:exits:export -- --all --tiers high,balanced,low`.
+     Inspect per-tier hidden-face removal and decimation around glass, railings,
+     roof edges and signage. For both Blender families, use the owning skill's
+     GUID-preserving Unity promotion and separate Web Draco sync. Verify the
+     decoded Web result independently of the staged Unity GLB.
+   - **Passengers and staff.** Follow [metro-blender-human](../metro-blender-human/SKILL.md)
+     and [metro-unity-assets](../metro-unity-assets/SKILL.md). Refresh the source
+     library with `npm run sync:anime-people` when it changes. This includes the
+     game bake by default. To repeat only the bake, run `npm run bake:passengers`.
+     In `tools/bake-anime-game-pack.mjs`, `simplifyHighSafe` reduces eligible Web
+     High outfit/staff geometry (`0.5 mm`, `LockBorder` without `Permissive`,
+     locking face/head, 28-bone hands, soles, bone-transition/joint rings and
+     `SeatedDrape` morph boundaries), and Balanced (`0.38`, hair `0.34`) and Low
+     (`0.080`) are built independently from the lossless source. Check skin
+     weights, limb separation, seated drape, walking and carried-item contact
+     before `node tools/sync-anime-unity-lods.mjs` stages Unity packs.
+4. **Rebuild and verify Unity prefab tiers.** Follow the
+   [tier build and inventory](../metro-unity-assets/SKILL.md#independent-4-tier-model-prefab-build--inventory).
+   Unity serves 4 independent tiers (`Ultra` lossless, `High`, `Balanced`, `Low`)
+   with `Auto` strictly capped at `High` (`StationHardwareProfile`), while Web
+   (`game/`) stays 3-tier (`High`/`Balanced`/`Low`). After updating canonical
+   assets and promotion recipes, run
+   `node tools/unity-assets/export-model-tiers.mjs unity/Build/model-tiers --tiers high,balanced,low`
+   (keeping only strictly larger lossless overrides in `ultra/` and strictly
+   reduced procedural overrides in `high/` so unchanged models share canonical
+   prefabs with zero mesh-library duplication). In an isolated batch run
+   `./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest unity/Build/model-tiers`
+   followed by `node tools/unity-assets/ensure-meta.mjs`. Check the generated
+   inventory for missing models and High fallbacks. Apply the
+   [Low budget and exceptions](../metro-unity-assets/references/conversion-rules.md#lod-triangle-budget-policy-and-retention-exceptions)
+   (Low × 2 ≤ High). Run `StationModelLodTests` and
+   `StationModelTierSwitchPlayTests`. Check Web detail switching and actual
+   materials, UVs, transparency and motion in each affected viewer.
+5. **Record the result.** Keep previews separate. Report measured before/after
+   counts by tier, failed checks and retained exceptions in the performance
+   reference. Measure runtime interactions separately for any frame-time claim.
 
 ### Performance Reference Workflow
 

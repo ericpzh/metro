@@ -2287,9 +2287,11 @@ namespace Metro.Build {
         static readonly (int dx, int dy)[] Neighbours = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
         /// <summary>
-        /// `syncAutoWalls`: rebuild the ring of every `auto-floor` patch on the levels a
-        /// gesture touched, reusing per-level region-cluster exterior floods and reverse
-        /// wall-column ownership for unedited overlapping floor ranges (Plan 32 §3.G).
+        /// `reconcileEditedAutoWalls`: reconcile only the auto-wall columns whose outer-edge
+        /// status actually changed on the edited floor levels (`after \ before` gained,
+        /// `before \ after` lost unless still owned by an overlapping floor). Unrelated
+        /// auto-walls elsewhere on the same storey — including walls the player deliberately
+        /// deleted, painted, or placed equipment against — are never touched.
         /// </summary>
         static void AppendAutoWallSync(StationCellEditWorld world, StationCellPatch patch,
             HashSet<StationCellKey> addedSolid, HashSet<StationCellKey> removedSolid, HashSet<int> levels) {
@@ -2336,7 +2338,7 @@ namespace Metro.Build {
             var addedByFloor = new Dictionary<int, List<(int X, int Y)>>();
             if (addedSolid != null) {
                 foreach (var key in addedSolid) {
-                    if (!readsFloorZs.Contains(key.Z)) continue;
+                    if (!levels.Contains(key.Z)) continue;
                     if (!addedByFloor.TryGetValue(key.Z, out var list)) addedByFloor[key.Z] = list = new List<(int, int)>();
                     list.Add((key.X, key.Y));
                 }
@@ -2345,54 +2347,76 @@ namespace Metro.Build {
             var removedByFloor = new Dictionary<int, HashSet<(int X, int Y)>>();
             if (removedSolid != null) {
                 foreach (var key in removedSolid) {
-                    if (!readsFloorZs.Contains(key.Z)) continue;
+                    if (!levels.Contains(key.Z)) continue;
                     if (!removedByFloor.TryGetValue(key.Z, out var set)) removedByFloor[key.Z] = set = new HashSet<(int, int)>();
                     set.Add((key.X, key.Y));
                 }
             }
 
-            var wanted = new HashSet<StationCellKey>();
-            void EmitColumnFromFloor(int x, int y, int floor) {
-                if (world.IsPlatformDoor(x, y, floor)) return;
-                int fh = WallHeightFor(floor);
-                for (int dz = 1; dz <= fh; dz++) {
-                    var course = new StationCellKey(x, y, floor + dz);
-                    if (IsCourseAllowed(course)) wanted.Add(course);
-                }
-            }
+            var afterEdgesByFloor = new Dictionary<int, HashSet<(int X, int Y)>>();
+            var gained = new HashSet<StationCellKey>();
+            var lost = new HashSet<StationCellKey>();
 
-            foreach (int floor in readsFloorZs) {
+            foreach (int floor in levels) {
                 addedByFloor.TryGetValue(floor, out var addedAtFloor);
                 removedByFloor.TryGetValue(floor, out var removedAtFloor);
-                bool hasEditedFloorCells = (addedAtFloor != null && addedAtFloor.Count > 0) ||
-                                           (removedAtFloor != null && removedAtFloor.Count > 0);
+                var beforeCached = world.GetOrBuildFloorLevel(floor);
+                var beforeEdges = beforeCached?.AllOuterEdgeCells;
 
-                if (!hasEditedFloorCells) {
-                    // Unedited overlapping floor level: reuse cached exterior edges directly with zero flood!
-                    var cached = world.GetOrBuildFloorLevel(floor);
-                    if (cached == null) continue;
-                    foreach (var (x, y) in cached.AllOuterEdgeCells) {
-                        EmitColumnFromFloor(x, y, floor);
-                    }
-                    continue;
-                }
-
+                var afterEdges = new HashSet<(int X, int Y)>();
                 world.TryGetAutoFloorsAt(floor, out var baseAutoFloors);
-                if ((baseAutoFloors == null || baseAutoFloors.Count == 0) &&
-                    (addedAtFloor == null || addedAtFloor.Count == 0)) {
-                    continue;
+                if ((baseAutoFloors != null && baseAutoFloors.Count > 0) ||
+                    (addedAtFloor != null && addedAtFloor.Count > 0)) {
+                    EvaluateEditedFloorLevel(world, floor, baseAutoFloors, addedAtFloor, removedAtFloor, CoveredAt,
+                        (x, y, _) => {
+                            if (!world.IsPlatformDoor(x, y, floor)) afterEdges.Add((x, y));
+                        });
                 }
+                afterEdgesByFloor[floor] = afterEdges;
 
-                EvaluateEditedFloorLevel(world, floor, baseAutoFloors, addedAtFloor, removedAtFloor, CoveredAt, EmitColumnFromFloor);
+                int fh = WallHeightFor(floor);
+                foreach (var xy in afterEdges) {
+                    if (beforeEdges != null && beforeEdges.Contains(xy) && !world.IsPlatformDoor(xy.X, xy.Y, floor)) continue;
+                    for (int dz = 1; dz <= fh; dz++) {
+                        var course = new StationCellKey(xy.X, xy.Y, floor + dz);
+                        if (IsCourseAllowed(course)) gained.Add(course);
+                    }
+                }
+                if (beforeEdges != null) {
+                    foreach (var xy in beforeEdges) {
+                        if (world.IsPlatformDoor(xy.X, xy.Y, floor) || afterEdges.Contains(xy)) continue;
+                        for (int dz = 1; dz <= fh; dz++) {
+                            lost.Add(new StationCellKey(xy.X, xy.Y, floor + dz));
+                        }
+                    }
+                }
             }
 
-            foreach (int wallZ in editsWallZs) {
-                if (!world.TryGetAutoWallsAt(wallZ, out var wallsAtZ)) continue;
-                foreach (var (wx, wy) in wallsAtZ) {
-                    var key = new StationCellKey(wx, wy, wallZ);
-                    if (wanted.Contains(key) || (removedSolid != null && removedSolid.Contains(key))) continue;
-                    patch.Add(StationCellWrite.Drop(key));
+            if (gained.Count == 0 && lost.Count == 0) return;
+
+            if (lost.Count > 0) {
+                foreach (int floor in readsFloorZs) {
+                    int fh = WallHeightFor(floor);
+                    if (afterEdgesByFloor.TryGetValue(floor, out var editedAfter)) {
+                        foreach (var xy in editedAfter) {
+                            for (int dz = 1; dz <= fh; dz++) lost.Remove(new StationCellKey(xy.X, xy.Y, floor + dz));
+                        }
+                    } else {
+                        var cached = world.GetOrBuildFloorLevel(floor);
+                        if (cached == null) continue;
+                        foreach (var xy in cached.AllOuterEdgeCells) {
+                            if (world.IsPlatformDoor(xy.X, xy.Y, floor)) continue;
+                            for (int dz = 1; dz <= fh; dz++) lost.Remove(new StationCellKey(xy.X, xy.Y, floor + dz));
+                        }
+                    }
                 }
+                foreach (var key in gained) lost.Remove(key);
+            }
+
+            foreach (var key in lost) {
+                if (removedSolid != null && removedSolid.Contains(key)) continue;
+                if (!world.TryGetAutoWallsAt(key.Z, out var wallsAtZ) || !wallsAtZ.Contains((key.X, key.Y))) continue;
+                patch.Add(StationCellWrite.Drop(key));
             }
 
             HashSet<StationCellKey> gradeHoles = null;
@@ -2405,7 +2429,7 @@ namespace Metro.Build {
                     }
                 }
             }
-            foreach (var key in wanted) {
+            foreach (var key in gained) {
                 if (CoveredAt(key.X, key.Y, key.Z) || (gradeHoles != null && gradeHoles.Contains(key))) continue;
                 if ((removedSolid == null || !removedSolid.Contains(key)) && world.Index.GetCell(key.X, key.Y, key.Z) != null) continue;
                 patch.Add(StationCellWrite.Set(key, false, AutoWallTag));

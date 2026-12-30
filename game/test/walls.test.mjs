@@ -64,6 +64,26 @@ test('a floor gesture reconciles its wall courses without repairing unrelated im
   assert.equal(syncAutoWalls(before).cells.includes(stale),false,'an explicit whole-station sync still repairs orphan walls')
 })
 
+test('a floor gesture never deletes unrelated auto-walls or resurrects deleted ones on the same storey', () => {
+  // Patch A at (1..4, 1..4, 0) with a player-carved doorway at (1, 2, 1..2),
+  // plus an unrelated painted auto-wall at (25, 25, 1) on the exact same storey.
+  const patchA = addFloor(empty(), rect(1, 1, 4, 4, 0))
+  const carved = removeFloor(patchA, [[1, 2, 1], [1, 2, 2]])
+  const painted = { x: 25, y: 25, z: 1, fill: 'solid', tags: [AUTO_WALL], finish: { s: 'wall.enamel#a40606' } }
+  const before = { ...carved, cells: [...carved.cells, painted] }
+
+  // Adding an unrelated floor patch on the same storey must neither delete `painted`
+  // nor resurrect the deleted doorway blocks at (1, 2, 1..2).
+  const afterAdd = addFloor(before, rect(10, 10, 12, 12, 0))
+  assert.ok(afterAdd.cells.includes(painted), 'unrelated painted auto-wall on the same storey was deleted')
+  assert.ok(!has(afterAdd.cells, 1, 2, 1) && !has(afterAdd.cells, 1, 2, 2), 'deleted doorway auto-wall blocks were resurrected on addFloor')
+
+  // Digging an interior cell of the new patch on the same storey must also leave both intact.
+  const afterDig = removeFloor(afterAdd, [[11, 11, 0]])
+  assert.ok(afterDig.cells.includes(painted), 'unrelated painted auto-wall on the same storey was deleted on removeFloor')
+  assert.ok(!has(afterDig.cells, 1, 2, 1) && !has(afterDig.cells, 1, 2, 2), 'deleted doorway auto-wall blocks were resurrected on removeFloor')
+})
+
 test('scoped wall reconciliation preserves owners on overlapping floor height ranges',()=>{
   const before=addFloor(empty(),rect(0,0,2,2,2))
   const placed=addFloor(before,rect(8,8,10,10,1))
