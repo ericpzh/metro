@@ -6,6 +6,8 @@
 - `station-designer-thumbnail-zh.jpg`：中文视频缩略图（3840 × 2160），随仓库提交。
 - `station-designer-demo-en.mp4`：英文版成片（71.8 秒，2560 × 1440，60 fps，H.264/AAC，由 Unity 离线渲染生成）。
 - `station-designer-thumbnail-en.jpg`：英文视频缩略图（3840 × 2160）。
+- `station-studio-zh.mp4`：列车工坊 4K 展示成片（56.0 秒，3840 × 2160，30 fps，H.264/AAC，由 `tools/demo-video/astra.py` 录制生成；MP4 不入库）。
+- `station-studio-thumbnail-zh.png`：列车工坊中文视频缩略图，随仓库提交。
 
 ## 工作存档
 

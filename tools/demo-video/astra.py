@@ -1,0 +1,544 @@
+"""Run python tools/demo-video/astra.py from the repo root with npm run dev:model on port 5175.
+Requires playwright, Pillow, Chrome, FFmpeg/NVENC and Noto Sans SC / Microsoft YaHei / Bahnschrift.
+Keep astra-camera.js and astra.css alongside this script.
+--proof checks cuts at 1080p. --only A,B selects retakes. --mix encodes cached frames.
+--audio rebuilds the mix. Only combine takes made with the same timing and Studio build.
+"""
+
+import subprocess as sp
+import sys
+from pathlib import Path
+from io import BytesIO
+from PIL import Image
+from playwright.sync_api import sync_playwright
+
+work = Path(".preview/astra-final-v2")
+work.mkdir(parents=True, exist_ok=True)
+proof = "--proof" in sys.argv
+fps = 30
+title = "用 Astra 复刻地铁"
+cta = "立即开始探索"
+url = "stationdesigner.com/studio/"
+
+# End time, cam, title, subtitle, stock, psd, clock_begin, clock_end,
+# rail_idx (None=hidden; 0=车型, 1=客室, 2=进站, 3=城市), badge_code, badge_sub, badge_bg, zone, ink
+shots = [
+    (
+        3.5,
+        "title",
+        title,
+        "在浏览器里，换车型、逛车厢、看列车进站",
+        "A",
+        "none",
+        None,
+        None,
+        None,
+        "",
+        "",
+        "#59621d",
+        "mid-left",
+        "dark",
+    ),
+    (
+        8.0,
+        "A",
+        "A 型车",
+        "3.0 m 宽体 · 大运量干线主力",
+        "A",
+        "none",
+        None,
+        None,
+        0,
+        "A型",
+        "TYPE A",
+        "#59621d",
+        "top-left",
+        "dark",
+    ),
+    (
+        12.5,
+        "B",
+        "B 型车",
+        "2.8 m 标准车体 · 线路适配广",
+        "B",
+        "none",
+        None,
+        None,
+        0,
+        "B型",
+        "TYPE B",
+        "#00679e",
+        "top-left",
+        "dark",
+    ),
+    (
+        17.0,
+        "C",
+        "C 型车",
+        "2.6 m 紧凑车体 · 中运量线路",
+        "C",
+        "none",
+        None,
+        None,
+        0,
+        "C型",
+        "TYPE C",
+        "#01824a",
+        "top-left",
+        "dark",
+    ),
+    (
+        21.5,
+        "D",
+        "D 型车",
+        "流线型车头 · 160 km/h 市域快线",
+        "D",
+        "none",
+        None,
+        None,
+        0,
+        "D型",
+        "TYPE D",
+        "#364c9c",
+        "top-left",
+        "dark",
+    ),
+    (
+        26.0,
+        "L",
+        "L 型车",
+        "直线电机驱动 · 擅长爬坡与小半径",
+        "L",
+        "none",
+        None,
+        None,
+        0,
+        "L型",
+        "TYPE L",
+        "#c70541",
+        "top-left",
+        "dark",
+    ),
+    (
+        29.5,
+        "six",
+        "六节编组",
+        "低空掠过六节编组，一览整车长度与车尾",
+        "A",
+        "none",
+        None,
+        None,
+        0,
+        "6节",
+        "6 CARS",
+        "#59621d",
+        "top-left",
+        "light",
+    ),
+    (
+        32.7,
+        "cabin-A",
+        "A 型车客室",
+        "纵向不锈钢座椅 · 宽敞站立空间",
+        "A",
+        "none",
+        None,
+        None,
+        1,
+        "A客室",
+        "SALOON A",
+        "#59621d",
+        "bottom-left",
+        "dark",
+    ),
+    (
+        35.9,
+        "cabin-D",
+        "D 型车客室",
+        "横纵混合软座 · 市域快线客室",
+        "D",
+        "none",
+        None,
+        None,
+        1,
+        "D客室",
+        "SALOON D",
+        "#364c9c",
+        "bottom-left",
+        "dark",
+    ),
+    (
+        38.7,
+        "arrive",
+        "进站对位",
+        "完整演示减速进站与精准停车",
+        "A",
+        "half",
+        10.2,
+        15.0,
+        2,
+        "进站",
+        "ARRIVE",
+        "#59621d",
+        "top-left",
+        "dark",
+    ),
+    (
+        41.1,
+        "driver",
+        "司机立岗",
+        "回看司机开启侧门、下车立岗",
+        "A",
+        "half",
+        16.9,
+        20.0,
+        2,
+        "司机",
+        "DRIVER",
+        "#59621d",
+        "bottom-left",
+        "dark",
+    ),
+    (
+        43.5,
+        "half",
+        "半高安全门",
+        "沿站台平移 · 车门与安全门同步开启",
+        "A",
+        "half",
+        20.0,
+        23.5,
+        2,
+        "PSD",
+        "HALF",
+        "#59621d",
+        "bottom-right",
+        "dark",
+    ),
+    (
+        46.1,
+        "full",
+        "全高屏蔽门",
+        "切换全高屏蔽门 · 同步关闭准备发车",
+        "A",
+        "full",
+        29.0,
+        33.8,
+        2,
+        "PSD",
+        "FULL",
+        "#364c9c",
+        "bottom-right",
+        "dark",
+    ),
+    (
+        52.1,
+        "ui",
+        "12 座城市风格",
+        "点击切换 12 座城市的涂装与导向标识",
+        "A",
+        "none",
+        None,
+        None,
+        3,
+        "城市",
+        "12 CITIES",
+        "#59621d",
+        "top-left",
+        "dark",
+    ),
+    (
+        56.0,
+        "end",
+        cta,
+        url,
+        "A",
+        "none",
+        39.8,
+        50.2,
+        None,
+        "",
+        "",
+        "#59621d",
+        "mid-left",
+        "dark",
+    ),
+]
+
+# 12 clicks spaced evenly across the 6.0s `ui` shot (0.45s..5.40s)
+clicks = [(0.45 + i * 0.45, '[data-step="city"][data-dir="1"]') for i in range(12)]
+
+
+def record():
+    only = (
+        sys.argv[sys.argv.index("--only") + 1].split(",")
+        if "--only" in sys.argv
+        else None
+    )
+    js = Path(__file__).with_name("astra-camera.js").read_text(encoding="utf8")
+    css = Path(__file__).with_name("astra.css").read_text(encoding="utf8")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            channel="chrome",
+            headless=True,
+            args=["--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio"],
+        )
+        page = browser.new_page(
+            viewport={"width": 1920, "height": 1080},
+            device_scale_factor=1 if proof else 2,
+            locale="zh-CN",
+        )
+        page.set_default_timeout(120000)
+        # Prevent Vite HMR from ever reloading the page mid-capture
+        page.route(
+            "**/@vite/client*",
+            lambda r: r.fulfill(
+                body="export const createHotContext=()=>({accept(){},dispose(){},prune(){},invalidate(){},on(){},off(){},send(){}});export const updateStyle=()=>{};export const removeStyle=()=>{};",
+                content_type="application/javascript",
+            ),
+        )
+        ev = page.evaluate
+        ready = "document.querySelector('#stats-pill').innerText.includes('三角面')"
+        current = None
+        end = 0
+        for (
+            out,
+            cam,
+            label,
+            sub,
+            stock,
+            psd,
+            begin,
+            finish,
+            rail,
+            code,
+            sub_code,
+            badge_bg,
+            zone,
+            ink,
+        ) in shots:
+            start, end = end, round(out * fps)
+            if only and cam not in only:
+                continue
+            print(start, cam, flush=True)
+            cars = 6 if cam == "six" else 3
+            key = (stock, cars)
+            if current and current[1] == key[1] and current != key:
+                ev("s=>document.querySelector('[data-stock='+s+']').click()", stock)
+                page.wait_for_function(ready)
+                if stock == "A":
+                    ev("applyLine12Olive()")
+                current = key
+            if current != key:
+                page.goto(
+                    f"http://127.0.0.1:5175/trains.html?stock={stock}&cars={cars}&light=daylight&psd={psd}&tier=high"
+                )
+                page.wait_for_function(ready)
+                if stock != "A":
+                    ev("s=>document.querySelector('[data-stock='+s+']').click()", stock)
+                    page.wait_for_function(ready)
+                page.add_style_tag(content=css)
+                page.add_script_tag(content=js)
+                ev("mountAstraCamera()")
+                if stock == "A":
+                    ev("applyLine12Olive()")
+                current = key
+            elif stock == "A" and cam != "end":
+                ev("applyLine12Olive()")
+
+            ev(
+                "o=>setup(o)",
+                dict(
+                    cam=cam,
+                    label=label,
+                    sub=sub,
+                    psd=psd,
+                    rail=rail,
+                    code=code,
+                    subCode=sub_code,
+                    badgeBg=badge_bg,
+                    zone=zone,
+                    ink=ink,
+                ),
+            )
+            page.wait_for_timeout(300)
+            count = end - start
+            targets = []
+            if cam == "ui":
+                for t, sel in clicks:
+                    box = page.locator(sel).bounding_box()
+                    targets.append(
+                        (
+                            round(t * fps),
+                            box["x"] + box["width"] / 2,
+                            box["y"] + box["height"] / 2,
+                        )
+                    )
+            samples = {0, count // 2, count - 1}
+            if cam in ("title", "A", "B", "C", "D", "L", "six", "half", "full", "end"):
+                samples.update([count // 4, 3 * count // 4])
+            if cam == "ui":
+                samples.update([14, 28, 60, 105, 145, 170])
+            for j in range(count):
+                if targets:
+                    old, x, y = 0, 860, 720
+                    for when, tx, ty in targets:
+                        if j <= when:
+                            u_m = max(0, 1 - (when - j) / min(14, max(1, when - old)))
+                            k_m = u_m * u_m * (3 - 2 * u_m)
+                            x, y = x + (tx - x) * k_m, y + (ty - y) * k_m
+                            break
+                        old, x, y = when, tx, ty
+                    page.mouse.move(x, y)
+                    if j == when:
+                        assert ev(
+                            "([x,y])=>!!document.elementFromPoint(x,y).closest('button')",
+                            [x, y],
+                        )
+                        page.mouse.click(x, y)
+                        if when == targets[-1][0]:
+                            ev("applyLine12Olive()")
+                    pulse = min([j - t for t, _, _ in targets if t <= j] or [99])
+                    ev("a=>cursorAt(...a)", [x, y, pulse])
+                if proof and j not in samples:
+                    continue
+                u = j / (count - 1)
+                clock = None if begin is None else begin + (finish - begin) * u
+                ev("a=>direct(...a)", [u, clock])
+                if proof:
+                    page.wait_for_timeout(60)
+                data = page.screenshot(type="jpeg", quality=96)
+                assert Image.open(BytesIO(data)).size == (
+                    (1920, 1080) if proof else (3840, 2160)
+                )
+                (
+                    work / (f"p{start + j:04}.jpg" if proof else f"u{start + j:04}.jpg")
+                ).write_bytes(data)
+        browser.close()
+
+
+def mix():
+    sounds = Path("model/public/sounds")
+    args = [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        "video/music-56s-183f6c669bf7.wav",
+    ]
+    # Smooth duck under station arrival, crew door, and PSD open/close strokes (35.9s..46.1s).
+    filters = [
+        "[0:a]volume='1.32-0.31*clip(min(t-35.9,46.1-t)*2,0,1)':eval=frame,afade=t=out:st=54.8:d=1.2[a0]"
+    ]
+
+    def cue(name, time, gain, duration, offset=0, speed=1, attack=0.004):
+        path = sounds / name if "." in name else sounds / "station" / (name + ".mp3")
+        args.extend(["-ss", str(offset), "-i", str(path)])
+        i = len(filters)
+        ramp = min(0.21, duration / 5)
+        filters.append(
+            f"[{i}:a]aresample=48000,atempo={speed},atrim=duration={duration},asetpts=PTS-STARTPTS,"
+            f"volume={gain}dB,afade=t=in:d={attack},afade=t=out:st={duration - ramp}:d={ramp},adelay={round(time * 1000)}:all=1[a{i}]"
+        )
+
+    for t in (8.0, 12.5, 17.0, 21.5, 26.0, 29.5, 32.7, 35.9):
+        cue("soft-move.wav", t - 0.1, 0, 0.28)
+    cue("station-base-noise", 29.5, -13, 16.6, 0, 1, 0.6)
+    cue("train-slow-down", 35.8, -5, 2.9, 7.6, 1.8, 0.25)
+    cue("swing-door-open", 38.89, -2, 0.56)
+    # Half-height PSD: OPEN only (41.1s..43.5s)
+    cue("door-open-movement", 41.1, -4, 1.9, 0, 1.85)
+    # Full-height PSD: WARNING + CLOSE only (43.5s..46.1s)
+    cue("door-closing-warning", 43.5, -9, 1.65, 0.49)
+    cue("door-close-movement", 44.75, -3, 1.1, 0, 1.0)
+    for t, _ in clicks:
+        cue("click_001.ogg", 46.1 + t, 4, 0.1)
+    cue("train-speed-up", 52.05, -4, 3.95, 0, 1.9, 0.08)
+    filters.append(
+        "".join(f"[a{i}]" for i in range(len(filters)))
+        + f"amix=inputs={len(filters)}:duration=first:normalize=0,alimiter=limit=0.79:level=false:latency=1,afade=t=out:st=55.3:d=0.7[mix]"
+    )
+    sp.run(
+        args
+        + [
+            "-filter_complex",
+            ";".join(filters),
+            "-map",
+            "[mix]",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            work / "mix.wav",
+        ],
+        check=True,
+    )
+
+
+def encode():
+    assert all(
+        (work / f"u{i:04}.jpg").is_file() for i in range(round(shots[-1][0] * fps))
+    )
+    out_mp4 = Path("video") / "station-studio-zh.mp4"
+    sp.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-y",
+            "-framerate",
+            str(fps),
+            "-i",
+            work / "u%04d.jpg",
+            "-i",
+            work / "mix.wav",
+            "-vf",
+            "scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p,fade=t=out:st=55.6:d=0.4",
+            "-color_primaries",
+            "bt709",
+            "-colorspace",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-c:v",
+            "h264_nvenc",
+            "-preset",
+            "p6",
+            "-rc",
+            "vbr",
+            "-cq",
+            "18",
+            "-b:v",
+            "24M",
+            "-maxrate",
+            "80M",
+            "-bufsize",
+            "100M",
+            "-c:a",
+            "aac",
+            "-af",
+            "aresample=192000,alimiter=limit=0.75:level=false:latency=1,aresample=48000",
+            "-b:a",
+            "256k",
+            "-t",
+            "56",
+            "-metadata",
+            "title=" + title,
+            "-movflags",
+            "+faststart",
+            out_mp4,
+        ],
+        check=True,
+    )
+    print("Encoded ->", out_mp4, flush=True)
+
+
+if __name__ == "__main__":
+    if not {"--mix", "--audio"}.intersection(sys.argv):
+        record()
+    if not proof and "--only" not in sys.argv:
+        mix()
+        if "--audio" not in sys.argv:
+            encode()

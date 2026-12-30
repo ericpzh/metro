@@ -1,0 +1,473 @@
+.studio-audio-dock,
+#status,
+#controls-hint,
+.viewport-loading,
+#stats-pill,
+header,
+.stage-bar,
+.cam-dock,
+.playback-bar {
+  display: none !important;
+}
+* {
+  transition: none !important;
+}
+body:not(.controls) aside {
+  display: none !important;
+}
+#view-primary {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 900 !important;
+}
+
+#film {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  pointer-events: none;
+  font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ============================================================================
+   Top-Right Authentic Guangzhou Over-Door Dynamic Route Map (DRM) LCD Bar
+   ============================================================================ */
+#film .drm-lcd-wrap {
+  position: absolute;
+  top: 28px;
+  right: 34px;
+  z-index: 40;
+  padding: 5px;
+  background: linear-gradient(160deg, #3c434d 0%, #1d2229 55%, #303742 100%);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(8, 14, 22, 0.34), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+}
+#film .drm-lcd-wrap svg {
+  display: block;
+  border-radius: 7px;
+}
+
+/* ============================================================================
+   Option 1 Hero Opening (`title`) & Closing Outro (`end`) — Ref1 Layout
+   ============================================================================ */
+#film .hero-wrap {
+  position: absolute;
+  inset: 0;
+}
+#film .air-wash {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: linear-gradient(
+    92deg,
+    rgba(244, 247, 250, 0.92) 0%,
+    rgba(244, 247, 250, 0.74) 37%,
+    rgba(244, 247, 250, 0) 60%
+  );
+}
+#film .hero-content {
+  position: absolute;
+  top: 142px;
+  left: 84px;
+  width: 830px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+}
+#film .hero-content.is-end {
+  top: 215px;
+}
+#film .way-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+#film .logo-box {
+  width: 74px;
+  height: 74px;
+  border-radius: 11px;
+  background: #ffffff;
+  border: 2px solid rgba(16, 22, 32, 0.12);
+  box-shadow: 0 4px 12px rgba(16, 22, 32, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+#film .logo-box svg {
+  width: 44px;
+  height: 52px;
+  color: #d81e28;
+}
+#film .v-sep {
+  width: 2.5px;
+  height: 68px;
+  background: rgba(16, 22, 32, 0.2);
+  flex-shrink: 0;
+}
+#film .gz-pill {
+  height: 74px;
+  padding: 0 16px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #ffffff;
+  box-shadow: 0 5px 14px rgba(16, 22, 32, 0.16);
+  flex-shrink: 0;
+}
+#film .gz-pill.l12 {
+  background: #59621d;
+}
+#film .gz-pill.l18 {
+  background: #364c9c;
+}
+#film .gz-pill.l04 {
+  background: #00834c;
+}
+#film .gz-pill.open {
+  background: #1f9c5e;
+}
+#film .gz-pill .num {
+  font-family: "Bahnschrift", "Arial", sans-serif;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -1px;
+}
+#film .gz-pill.open .num {
+  font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 36px;
+  letter-spacing: 0;
+}
+#film .gz-pill .lbl {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+#film .gz-pill .lbl b {
+  font-size: 23px;
+  font-weight: 800;
+}
+#film .gz-pill .lbl i {
+  font-style: normal;
+  font-family: "Arial Narrow", "Bahnschrift", sans-serif;
+  font-size: 14.5px;
+  font-weight: 700;
+  opacity: 0.92;
+  margin-top: 2px;
+}
+#film .train-box {
+  width: 74px;
+  height: 74px;
+  border-radius: 12px;
+  border: 3px solid #18202c;
+  color: #18202c;
+  background: rgba(255, 255, 255, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+#film .train-box svg {
+  width: 48px;
+  height: 48px;
+}
+#film .arr-box {
+  margin-left: auto;
+  width: 64px;
+  height: 52px;
+  color: #141b24;
+  flex-shrink: 0;
+}
+#film .hairline {
+  width: 100%;
+  height: 2px;
+  background: rgba(16, 22, 32, 0.18);
+  margin-top: 30px;
+  margin-bottom: 58px;
+}
+#film .hero-t1 {
+  color: #101620;
+  font-size: 172px;
+  font-weight: 900;
+  line-height: 1.02;
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  letter-spacing: -2px;
+}
+#film .hero-t1 .en {
+  font-family: "Bahnschrift", "Arial", sans-serif;
+  font-weight: 700;
+  font-size: 184px;
+  letter-spacing: -1px;
+}
+#film .hero-content.is-end .hero-t1 {
+  font-size: 138px;
+  letter-spacing: 0;
+}
+#film .hero-t2 {
+  color: #4d5617;
+  font-size: 182px;
+  font-weight: 900;
+  line-height: 1.08;
+  margin-top: 12px;
+  letter-spacing: 6px;
+}
+#film .hero-bar {
+  margin-top: 44px;
+  width: 100%;
+  height: 12px;
+  display: flex;
+  border-radius: 2px;
+  overflow: hidden;
+}
+#film .hero-bar .b1 {
+  flex: 64;
+  background: #59621d;
+}
+#film .hero-bar .b2 {
+  flex: 36;
+  background: #364c9c;
+}
+#film .hero-sub {
+  margin-top: 34px;
+  color: #1f2834;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+}
+#film .hero-sub.url {
+  font-family: "Bahnschrift", "Arial", sans-serif;
+  font-size: 56px;
+  font-weight: 800;
+  color: #4d5617;
+  letter-spacing: 0.5px;
+}
+
+/* ============================================================================
+   Adaptive Empty-Space Open-Air Chapter Overlays
+   ============================================================================ */
+#film .soft-wash {
+  position: absolute;
+  width: 1120px;
+  height: 290px;
+  z-index: 10;
+}
+#film .zone-top-left .soft-wash {
+  top: 0;
+  left: 0;
+  background: radial-gradient(
+    ellipse 88% 92% at 14% 12%,
+    rgba(246, 249, 252, 0.58) 0%,
+    rgba(246, 249, 252, 0.24) 52%,
+    transparent 80%
+  );
+}
+#film .zone-bottom-left .soft-wash {
+  bottom: 0;
+  left: 0;
+  background: radial-gradient(
+    ellipse 88% 92% at 14% 88%,
+    rgba(246, 249, 252, 0.62) 0%,
+    rgba(246, 249, 252, 0.26) 52%,
+    transparent 80%
+  );
+}
+#film .zone-bottom-right .soft-wash {
+  bottom: 0;
+  right: 0;
+  background: radial-gradient(
+    ellipse 88% 92% at 86% 88%,
+    rgba(246, 249, 252, 0.58) 0%,
+    rgba(246, 249, 252, 0.24) 52%,
+    transparent 80%
+  );
+}
+#film .ink-light.zone-bottom-left .soft-wash {
+  background: radial-gradient(
+    ellipse 92% 96% at 14% 88%,
+    rgba(10, 16, 26, 0.84) 0%,
+    rgba(10, 16, 26, 0.54) 56%,
+    transparent 84%
+  );
+}
+#film .ink-light.zone-top-left .soft-wash {
+  background: radial-gradient(
+    ellipse 92% 96% at 14% 12%,
+    rgba(10, 16, 26, 0.84) 0%,
+    rgba(10, 16, 26, 0.54) 56%,
+    transparent 84%
+  );
+}
+
+#film .lt {
+  position: absolute;
+  z-index: 20;
+  max-width: 980px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#film .zone-top-left .lt {
+  top: 34px;
+  left: 58px;
+  align-items: flex-start;
+  text-align: left;
+}
+#film .zone-bottom-left .lt {
+  bottom: 44px;
+  left: 58px;
+  align-items: flex-start;
+  text-align: left;
+}
+#film .zone-bottom-right .lt {
+  bottom: 44px;
+  right: 58px;
+  align-items: flex-end;
+  text-align: right;
+}
+
+#film .lt-top {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+#film .zone-bottom-right .lt-top {
+  flex-direction: row-reverse;
+}
+#film .badge {
+  color: #ffffff;
+  padding: 10px 20px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  box-shadow: 0 6px 18px rgba(14, 22, 34, 0.22);
+  flex-shrink: 0;
+}
+#film .badge .c {
+  font-family: "Bahnschrift", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 36px;
+  font-weight: 800;
+}
+#film .badge .s {
+  font-family: "Arial Narrow", "Bahnschrift", sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  margin-top: 3px;
+  letter-spacing: 0.4px;
+}
+#film .lt-title {
+  color: #101620;
+  font-size: 72px;
+  font-weight: 900;
+  line-height: 1.04;
+  text-shadow: 0 2px 14px rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+}
+#film .lt-sub {
+  color: #202a36;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.22;
+  text-shadow: 0 2px 12px rgba(255, 255, 255, 0.9);
+  white-space: nowrap;
+}
+#film .ink-light .lt-title {
+  color: #f7fafd;
+  text-shadow: 0 3px 18px rgba(4, 10, 20, 0.85);
+}
+#film .ink-light .lt-sub {
+  color: rgba(244, 248, 252, 0.96);
+  text-shadow: 0 2px 14px rgba(4, 10, 20, 0.9);
+}
+
+/* ============================================================================
+   City Style Live Selector (`ui` shot) — Open-Air Daylight Card + Live Name
+   ============================================================================ */
+body.controls aside {
+  position: fixed !important;
+  left: 62px !important;
+  top: 410px !important;
+  bottom: auto !important;
+  width: 318px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  transform: scale(2.15);
+  transform-origin: top left;
+  z-index: 980 !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 1.5px solid rgba(16, 22, 32, 0.14) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 14px 36px rgba(10, 18, 28, 0.16) !important;
+  gap: 14px !important;
+  padding: 16px 16px 18px !important;
+  overflow: visible !important;
+}
+body.controls aside > :not(.ctrl-block:has(#city-style)):not(.ctrl-block:has(#livery-swatches)) {
+  display: none !important;
+}
+body.controls aside label {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: #2c3844 !important;
+}
+body.controls aside .ctrl-meta {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+body.controls aside #city-style {
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  color: #101620 !important;
+  padding: 8px 12px !important;
+}
+body.controls aside .step-btn {
+  font-size: 18px !important;
+  font-weight: 800 !important;
+  min-width: 36px !important;
+  padding: 6px 0 !important;
+}
+#film .place-dot {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 12px solid #59621d;
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(10, 18, 28, 0.18);
+  flex-shrink: 0;
+}
+
+/* ============================================================================
+   Simulated Pointer Cursor (`ui` shot)
+   ============================================================================ */
+#pointer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  pointer-events: none;
+}
+#pointer svg {
+  position: absolute;
+  top: -5px;
+  left: -6px;
+  filter: drop-shadow(0 3px 4px #0008);
+}
+#pointer i {
+  position: absolute;
+  left: -42px;
+  top: -42px;
+  width: 84px;
+  height: 84px;
+  border: 7px solid #59621d;
+  border-radius: 100%;
+  background: rgba(89, 98, 29, 0.2);
+}

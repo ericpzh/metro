@@ -131,9 +131,41 @@ recorded editor UI keeps the default Blueprint theme at High / native quality.
   `tools/demo-video.mjs` also hashes `performance.md` into `sourceHash`, so preserve that
   table header and column format when updating performance docs.
 - **Outputs in `video/`:** Git tracks `demo-station.metro.json`, `demo-camera.json`,
-  `city-showcase.metro.json`, `station-designer-thumbnail-zh.jpg`, and
-  `station-designer-thumbnail-en.jpg`. Rendered
-  `*.mp4` deliverables and `.preview/` directories are gitignored.
+  `city-showcase.metro.json`, `station-designer-thumbnail-zh.jpg`,
+  `station-designer-thumbnail-en.jpg`, `station-studio-thumbnail-zh.png`, and
+  `music-56s-183f6c669bf7.wav`. Rendered `*.mp4` deliverables and `.preview/` directories
+  are gitignored.
+
+## Train Studio 4K Showcase Video (`astra.py`)
+
+Alongside the 71.8 s gameplay tour, `tools/demo-video/astra.py` (+ `astra-camera.js`,
+`astra.css`) renders the **56.0 s**, **3840 × 2160**, **30 fps** H.264 (`yuv420p`,
+BT.709, NVENC) / AAC 48 kHz Train Studio showcase to `video/station-studio-zh.mp4`
+directly from a running Train Studio server (`npm run dev:model` on `127.0.0.1:5175`):
+
+- **15-shot structure (`56.0 s` exact):**
+  - `title` (`0.0–3.5 s`): Option 1 Open-Air Daylight hero (`[羊] | [5 款车型] [12 座城市] [Train] →`, `用 Astra / 复刻地铁`) matching `video/station-studio-thumbnail-zh.png`.
+  - `A`, `B`, `C`, `D`, `L` (`3.5–26.0 s`, `4.5 s` each): Smooth rearward tracking pans from each front-3/4 cab face back across Car 1, gangway, and Car 2 (outward `ez` midpoint bow keeps top-left blue sky clear below text).
+  - `six` (`26.0–29.5 s`, `3.5 s`): **Night** lighting (`data-lighting="night"`) front-to-rear 6-car fly-along showcasing headlamps, lit saloon windows, and crimson taillights, with white ink (`ink="light"`).
+  - `cabin-A` & `cabin-D` (`29.5–35.9 s`, `3.2 s` each): Type A longitudinal benches and Type D transverse 2+2 express seats with a continuous sub-degree sun-angle sweep (`0° → 45°` then `45° → 90°` via `v.sunAzimuthDeg` + `v._updateKeyShadowFrustum()`).
+  - `arrive` (`2.8 s`) → `driver` (`2.4 s`) → single-stroke moving middle-car PSD (`half` **OPEN** `20.0 → 23.5` for `2.4 s` → `full` **CLOSE** `29.0 → 33.8` for `2.6 s`, right-aligned bottom-right text).
+  - `ui` (`46.1–52.1 s`, `6.0 s`): 12 real clicks on the compact native Train Studio `城市风格` + `线路配色` card (`bottom: auto !important;`, enlarged city selector text), restoring Line 12 olive (`#59621d`) on the 12th click for seamless handoff.
+  - `end` (`52.1–56.0 s`, `3.9 s`): Departure + matching Option 1 CTA (`立即开始探索`, `stationdesigner.com/studio/`).
+- **UI & capture invariants:** Adaptive empty-space text zones (`top-left`, `bottom-left`, `bottom-right`) with dark/light ink polarity, top-right 4-stop Guangzhou Over-Door Dynamic Route Map LCD (`01 车型`, `02 客室`, `03 进站`, `04 城市`, no line number, hidden on `title`/`end`), and a Playwright route stub on `**/@vite/client*` so Vite HMR never reloads the page mid-capture.
+- **Audio (`mix()`):** Mixes `video/music-56s-183f6c669bf7.wav` (custom 56 s AI-generated track) with Train Studio SFX (`model/public/sounds/`) synced to cuts, arrival brake, driver door, single-stroke PSD open/warning/close, 12 city clicks, and departure.
+- **Commands:**
+  ```powershell
+  # 1080p keyframe proof (all shots or selected cams)
+  python tools/demo-video/astra.py --proof
+  python tools/demo-video/astra.py --proof --only A,D,six,ui
+
+  # Full 4K30 render + audio mix + NVENC MP4 encode (writes video/station-studio-zh.mp4)
+  python tools/demo-video/astra.py
+
+  # Retake selected 4K shots and re-encode from cached frames
+  python tools/demo-video/astra.py --only full,ui,end
+  python tools/demo-video/astra.py --mix
+  ```
 
 ## Commands
 
