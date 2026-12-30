@@ -33,7 +33,7 @@ web lab and sound studio (`model/`), an anonymous stats/feedback Worker
 | [metro-blender-exits](../metro-blender-exits/SKILL.md) | Blender 5.3 station exit canopy & head-house pipeline (`blender/exits/`, `tools/blender-exits/`): all 30 exit models across 12 cities (`standard/`, `cities/`, `reference/`), idempotent geometry upgrade (`upgrade_exits.py`: roof-to-eave fit, uncovered rear-railing signage without front frame, drain-grate/guardrail/seam optimization), 3-tier LOD export, GUID-safe Unity promotion (`unity/asset-recipes/blender-exits-promoted.json`), and Web Z-up Draco sync (`game/public/exits/`, `game/src/render/blenderExits.ts`) |
 | [metro-web](../metro-web/SKILL.md) | `web/` art site, `worker/` + root `wrangler.jsonc`, bilingual Unity capture sheets (`art/*.svg` and `art/4k/`), original layouts and print exports |
 | [metro-stats](../metro-stats/SKILL.md) | `stats/` Cloudflare Worker + D1 anonymous global telemetry & public bug/feature/save-share board, `stats/test/`, `tools/check-stats-reports.mjs` |
-| [metro-video](../metro-video/SKILL.md) | `video/` deliverables and `tools/demo-video*` automated browser recording, Studio graphics, audio mix, and retake pipeline |
+| [metro-video](../metro-video/SKILL.md) | `video/` deliverables, `tools/demo-video*` gameplay demo pipeline, and `tools/studio-video/` 4K Train Studio showcase pipeline |
 | [metro-wasm-experiment](../metro-wasm-experiment/SKILL.md) | `game/wasm/` opt-in Rust/WASM A* routing prototype and release-isolation checks |
 
 ## What Lives Where

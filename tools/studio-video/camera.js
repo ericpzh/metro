@@ -1,4 +1,4 @@
-function mountAstraCamera() {
+function mountStudioCamera() {
   const GZ_LOGO_SVG =
     '<svg viewBox="0 0 84.9 100" xmlns="http://www.w3.org/2000/svg"><path d="M 38.63 100 L 38.63 50 Q 38.63 16.7 18.68 0 L 0 0 Q 23.86 20 23.86 50 L 23.86 100 Z" fill="currentColor"/><path d="M 46.27 100 L 46.27 50 Q 46.27 16.7 66.22 0 L 84.9 0 Q 61.04 20 61.04 50 L 61.04 100 Z" fill="currentColor"/></svg>'
   const GZ_ARROW_SVG =
@@ -128,6 +128,10 @@ function mountAstraCamera() {
       // Match end badges: 5 款车型 + 12 座城市 (no line numbers!)
       const pills =
         splitPill('5', '款车型', 'STOCKS', 'l12') + splitPill('12', '座城市', 'CITIES', 'l18')
+      const split = o.label.lastIndexOf(' ')
+      const line1Raw = split > 0 ? o.label.slice(0, split) : o.label
+      const line2 = split > 0 ? o.label.slice(split + 1) : ''
+      const line1Html = line1Raw.replace(/([A-Za-z0-9.-]+)/g, '<span class="en">$1</span>')
       film.innerHTML =
         '<div class="hero-wrap">' +
         '<div class="air-wash"></div>' +
@@ -139,8 +143,8 @@ function mountAstraCamera() {
         `<div class="arr-box">${GZ_ARROW_SVG}</div>` +
         '</div>' +
         '<div class="hairline"></div>' +
-        '<div class="hero-t1"><span>用</span><span class="en">Astra</span></div>' +
-        '<div class="hero-t2">复刻地铁</div>' +
+        `<div class="hero-t1">${line1Html}</div>` +
+        (line2 ? `<div class="hero-t2">${line2}</div>` : '') +
         '<div class="hero-bar"><span class="b1"></span><span class="b2"></span></div>' +
         `<div class="hero-sub">${o.sub}</div>` +
         '</div></div>'

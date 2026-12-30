@@ -1,6 +1,7 @@
-"""Run python tools/demo-video/astra.py from the repo root with npm run dev:model on port 5175.
+"""Run python tools/studio-video/render.py (or npm run video:studio) from the repo root
+with npm run dev:model on port 5175.
 Requires playwright, Pillow, Chrome, FFmpeg/NVENC and Noto Sans SC / Microsoft YaHei / Bahnschrift.
-Keep astra-camera.js and astra.css alongside this script.
+Keep camera.js and overlay.css alongside this script.
 --proof checks cuts at 1080p. --only A,B selects retakes. --mix encodes cached frames.
 --audio rebuilds the mix. Only combine takes made with the same timing and Studio build.
 """
@@ -12,11 +13,11 @@ from io import BytesIO
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-work = Path(".preview/astra-final-v2")
+work = Path(".preview/studio-video")
 work.mkdir(parents=True, exist_ok=True)
 proof = "--proof" in sys.argv
 fps = 30
-title = "用 Astra 复刻地铁"
+title = "用 GPT-6.3 Astra 复刻羊角列车"
 cta = "立即开始探索"
 url = "stationdesigner.com/studio/"
 
@@ -275,8 +276,8 @@ def record():
         if "--only" in sys.argv
         else None
     )
-    js = Path(__file__).with_name("astra-camera.js").read_text(encoding="utf8")
-    css = Path(__file__).with_name("astra.css").read_text(encoding="utf8")
+    js = Path(__file__).with_name("camera.js").read_text(encoding="utf8")
+    css = Path(__file__).with_name("overlay.css").read_text(encoding="utf8")
     with sync_playwright() as p:
         browser = p.chromium.launch(
             channel="chrome",
@@ -339,7 +340,7 @@ def record():
                     page.wait_for_function(ready)
                 page.add_style_tag(content=css)
                 page.add_script_tag(content=js)
-                ev("mountAstraCamera()")
+                ev("mountStudioCamera()")
                 if stock == "A":
                     ev("applyLine12Olive()")
                 current = key
@@ -426,7 +427,7 @@ def mix():
         "error",
         "-y",
         "-i",
-        "video/music-56s-183f6c669bf7.wav",
+        "video/station-studio-bgm.wav",
     ]
     # Smooth duck under station arrival, crew door, and PSD open/close strokes (35.9s..46.1s).
     filters = [

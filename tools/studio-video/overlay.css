@@ -70,9 +70,9 @@ body:not(.controls) aside {
 }
 #film .hero-content {
   position: absolute;
-  top: 142px;
+  top: 158px;
   left: 84px;
-  width: 830px;
+  width: 850px;
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -193,18 +193,16 @@ body:not(.controls) aside {
 }
 #film .hero-t1 {
   color: #101620;
-  font-size: 172px;
+  font-size: 102px;
   font-weight: 900;
-  line-height: 1.02;
-  display: flex;
-  align-items: baseline;
-  gap: 18px;
-  letter-spacing: -2px;
+  line-height: 1.08;
+  letter-spacing: -1px;
+  white-space: nowrap;
 }
 #film .hero-t1 .en {
   font-family: "Bahnschrift", "Arial", sans-serif;
   font-weight: 700;
-  font-size: 184px;
+  font-size: 112px;
   letter-spacing: -1px;
 }
 #film .hero-content.is-end .hero-t1 {
@@ -213,11 +211,12 @@ body:not(.controls) aside {
 }
 #film .hero-t2 {
   color: #4d5617;
-  font-size: 182px;
+  font-size: 138px;
   font-weight: 900;
-  line-height: 1.08;
-  margin-top: 12px;
-  letter-spacing: 6px;
+  line-height: 1.1;
+  margin-top: 14px;
+  letter-spacing: 2px;
+  white-space: nowrap;
 }
 #film .hero-bar {
   margin-top: 44px;
