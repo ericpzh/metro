@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: sidewalk-basketweave.glb
   tier: 2
   meshes:
-  - {fileID: 5491403344601523106}
---- !u!43 &5491403344601523106
+  - {fileID: 892559476664656141}
+--- !u!43 &892559476664656141
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

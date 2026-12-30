@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-3313425062800041312
+--- !u!43 &-6829412854469519153
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,4 +194,4 @@ MonoBehaviour:
   sourceModel: lawn-striped.glb
   tier: 1
   meshes:
-  - {fileID: -3313425062800041312}
+  - {fileID: -6829412854469519153}

@@ -88,7 +88,7 @@ namespace Metro.App.Views {
             var variant = StationSurfaceRules.NormalizeLawnVariant(rawVariant);
             var key = variant.Length > 0 ? variant : "standard";
             if (MeshCache.TryGetValue(key, out var cached) && cached != null) return cached;
-            var built = BuildTileMesh(key, highDetail: resolved == ModelDetailTier.High);
+            var built = BuildTileMesh(key, highDetail: ModelDetailTiers.IsHigh(resolved));
             MeshCache[key] = built;
             return built;
         }

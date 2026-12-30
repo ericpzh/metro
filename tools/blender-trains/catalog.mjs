@@ -284,6 +284,7 @@ export function getStatus() {
   const blender = detectBlender();
   const parts = getAllTrainParts();
   const existingBlends = parts.filter(p => existsSync(p.blendPath));
+  const stagedUltra = parts.filter(p => existsSync(join(STAGING_ROOT, 'ultra', p.file)));
   const stagedHigh = parts.filter(p => existsSync(join(STAGING_ROOT, 'high', p.file)));
   const stagedBalanced = parts.filter(p => existsSync(join(STAGING_ROOT, 'balanced', p.file)));
   const stagedLow = parts.filter(p => existsSync(join(STAGING_ROOT, 'low', p.file)));
@@ -316,6 +317,7 @@ export function getStatus() {
     migratedBlends: existingBlends.length,
     missingBlends: parts.filter(p => !existsSync(p.blendPath)).map(p => p.slug),
     staged: {
+      ultra: stagedUltra.length,
       high: stagedHigh.length,
       balanced: stagedBalanced.length,
       low: stagedLow.length,

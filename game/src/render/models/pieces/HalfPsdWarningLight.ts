@@ -25,24 +25,20 @@ export function buildChamferedBoxGeometry(
   const cb = Math.min(cornerBevel, hx * 0.45, hy * 0.45)
   const tb = Math.min(zBevel, h * (capMode === 'both' ? 0.35 : 0.45), hx * 0.45, hy * 0.45)
 
-  // 12-point 2-step chamfered rectangle loop (CCW in XY) for a given inset `t`.
+  // 8-point 1-step chamfered rectangle loop (CCW in XY) for a given inset `t`.
+  // Keeps crisp beveled silhouettes while cutting triangle count ~57% vs 2-step rings.
   const ring = (inset: number): Array<[number, number]> => {
     const rx = Math.max(0.0005, hx - inset)
     const ry = Math.max(0.0005, hy - inset)
     const c = Math.min(Math.max(0.0005, cb - inset * 0.45), rx * 0.45, ry * 0.45)
-    const c1 = c * 0.38
     return [
       [rx - c, -ry],
-      [rx - c1, -ry + c1],
       [rx, -ry + c],
       [rx, ry - c],
-      [rx - c1, ry - c1],
       [rx - c, ry],
       [-rx + c, ry],
-      [-rx + c1, ry - c1],
       [-rx, ry - c],
       [-rx, -ry + c],
-      [-rx + c1, -ry + c1],
       [-rx + c, -ry],
     ]
   }
@@ -52,23 +48,19 @@ export function buildChamferedBoxGeometry(
     layers = [
       { z: -hz, inset: 0 },
       { z: hz - tb, inset: 0 },
-      { z: hz - tb * 0.32, inset: tb * 0.42 },
       { z: hz, inset: tb },
     ]
   } else if (capMode === 'bottom') {
     layers = [
       { z: -hz, inset: tb },
-      { z: -hz + tb * 0.32, inset: tb * 0.42 },
       { z: -hz + tb, inset: 0 },
       { z: hz, inset: 0 },
     ]
   } else {
     layers = [
       { z: -hz, inset: tb },
-      { z: -hz + tb * 0.32, inset: tb * 0.42 },
       { z: -hz + tb, inset: 0 },
       { z: hz - tb, inset: 0 },
-      { z: hz - tb * 0.32, inset: tb * 0.42 },
       { z: hz, inset: tb },
     ]
   }
@@ -97,7 +89,7 @@ export function buildChamferedBoxGeometry(
     for (let i = 0; i < n; i++) {
       // Only the straight back touches the backing. Both bevel bands stay exposed.
       if (mount && mount !== 'floor' && !layers[li].inset && !layers[li + 1].inset &&
-          i === (mount > 0 ? 11 : 5)) continue
+          i === (mount > 0 ? 7 : 3)) continue
       const j = (i + 1) % n
       const [x0, y0] = lo.pts[i]
       const [x1, y1] = lo.pts[j]

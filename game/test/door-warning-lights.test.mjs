@@ -242,7 +242,7 @@ test('PSD fittings keep exposed faces throughout travel on either track side', a
           const housing = leaves.find(o => o.name === 'psd-release-housing' && o.userData.openSign === frame.userData.openSign)
           const box = new THREE.Box3().setFromObject(housing).expandByScalar(1e-6)
           const { position, normal } = frame.geometry.attributes
-          assert.equal(position.count / 3, 138)
+          assert.equal(position.count / 3, 58)
           let front = 0, contact = 0
           for (let i = 0; i < position.count; i++) {
             const n = normal.getY(i) * toward
@@ -258,9 +258,9 @@ test('PSD fittings keep exposed faces throughout travel on either track side', a
         }
       }
       const guide = group.getObjectByName(half ? 'psd-pocket-lid' : 'psd-sill-guide')
-      assert.equal(guide.geometry.attributes.position.count / 3, 82)
+      assert.equal(guide.geometry.attributes.position.count / 3, 38)
       const exposed = group.getObjectByName(half ? 'psd-nose-trim' : 'psd-guide-shoe')
-      assert.equal(exposed.geometry.attributes.position.count / 3, half ? 140 : 92)
+      assert.equal(exposed.geometry.attributes.position.count / 3, half ? 60 : 44)
       disposeObject(group)
     }
   } finally {

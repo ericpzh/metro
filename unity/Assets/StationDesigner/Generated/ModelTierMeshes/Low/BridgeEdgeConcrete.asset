@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-2722553515578256962
+--- !u!43 &-3601855520757627439
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,9 +194,9 @@ MonoBehaviour:
   sourceModel: BridgeEdgeConcrete.glb
   tier: 2
   meshes:
-  - {fileID: 4869150285924616741}
-  - {fileID: -2722553515578256962}
---- !u!43 &4869150285924616741
+  - {fileID: 4043648930584491642}
+  - {fileID: -3601855520757627439}
+--- !u!43 &4043648930584491642
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

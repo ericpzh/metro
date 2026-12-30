@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-312312494283045288
+--- !u!43 &-3586786397041485450
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,4 +194,4 @@ MonoBehaviour:
   sourceModel: calligraphy-wei-v.glb
   tier: 1
   meshes:
-  - {fileID: -312312494283045288}
+  - {fileID: -3586786397041485450}

@@ -29,7 +29,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 5994128167447684782}
+  - {fileID: 3102210987931235425}
   m_Father: {fileID: 9062255425651484048}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &6631066904463891484
@@ -72,57 +72,57 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1925992331353400752}
     m_Modifications:
-    - target: {fileID: -6142829619621319793, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
+    - target: {fileID: 5731975313362547138, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
+      propertyPath: m_Name
+      value: shelf-fruit-island
+      objectReference: {fileID: 0}
+    - target: {fileID: 5972449011367196992, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
       propertyPath: m_LocalPosition.x
       value: -0
       objectReference: {fileID: 0}
-    - target: {fileID: -6142829619621319793, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
+    - target: {fileID: 5972449011367196992, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
       propertyPath: m_LocalPosition.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -6142829619621319793, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
+    - target: {fileID: 5972449011367196992, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
       propertyPath: m_LocalPosition.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -6142829619621319793, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
+    - target: {fileID: 5972449011367196992, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
       propertyPath: m_LocalRotation.w
       value: 0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: -6142829619621319793, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
+    - target: {fileID: 5972449011367196992, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
       propertyPath: m_LocalRotation.x
       value: -0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: -6142829619621319793, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
+    - target: {fileID: 5972449011367196992, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
       propertyPath: m_LocalRotation.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -6142829619621319793, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
+    - target: {fileID: 5972449011367196992, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
       propertyPath: m_LocalRotation.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -6142829619621319793, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
+    - target: {fileID: 5972449011367196992, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -6142829619621319793, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
+    - target: {fileID: 5972449011367196992, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -6142829619621319793, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
+    - target: {fileID: 5972449011367196992, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3559376516525399203, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
-      propertyPath: m_Name
-      value: shelf-fruit-island
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
-  m_SourcePrefab: {fileID: -8037938140082288066, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
---- !u!4 &5994128167447684782 stripped
+  m_SourcePrefab: {fileID: 100100000, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
+--- !u!4 &3102210987931235425 stripped
 Transform:
-  m_CorrespondingSourceObject: {fileID: -6142829619621319793, guid: b4b84193d5f7ba040af1258da9cb66a8, type: 3}
+  m_CorrespondingSourceObject: {fileID: 5972449011367196992, guid: 61d7cede06bdc7c47be407de8fb37e83, type: 3}
   m_PrefabInstance: {fileID: 8786279668603473185}
   m_PrefabAsset: {fileID: 0}

@@ -244,6 +244,7 @@ export const messages = {
   share_stats_note: { zh: '只发送车站和客流的汇总数据，不含车站布局和个人信息', en: 'Sends station and passenger totals only — no layouts or identity' },
   model_detail: { zh: '模型细节', en: 'Model detail' },
   model_detail_auto: { zh: '自动', en: 'Auto' },
+  model_detail_ultra: { zh: '超高', en: 'Ultra' },
   model_detail_high: { zh: '高', en: 'High' },
   model_detail_balanced: { zh: '均衡', en: 'Balanced' },
   model_detail_low: { zh: '低', en: 'Low' },

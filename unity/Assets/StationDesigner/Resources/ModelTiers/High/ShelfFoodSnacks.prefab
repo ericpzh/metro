@@ -61,7 +61,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 6000096815731380256}
+  - {fileID: 2260072985463130618}
   m_Father: {fileID: 135262953424019905}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &365967215212084987
@@ -72,57 +72,57 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 3079572773223546465}
     m_Modifications:
-    - target: {fileID: -5028247312432287433, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
-      propertyPath: m_Name
-      value: shelf-food-snacks
-      objectReference: {fileID: 0}
-    - target: {fileID: 6219626656927624923, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
+    - target: {fileID: 1894125767820523265, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
       propertyPath: m_LocalPosition.x
       value: -0
       objectReference: {fileID: 0}
-    - target: {fileID: 6219626656927624923, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
+    - target: {fileID: 1894125767820523265, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
       propertyPath: m_LocalPosition.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6219626656927624923, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
+    - target: {fileID: 1894125767820523265, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
       propertyPath: m_LocalPosition.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6219626656927624923, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
+    - target: {fileID: 1894125767820523265, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
       propertyPath: m_LocalRotation.w
       value: 0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: 6219626656927624923, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
+    - target: {fileID: 1894125767820523265, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
       propertyPath: m_LocalRotation.x
       value: -0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: 6219626656927624923, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
+    - target: {fileID: 1894125767820523265, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
       propertyPath: m_LocalRotation.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6219626656927624923, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
+    - target: {fileID: 1894125767820523265, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
       propertyPath: m_LocalRotation.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6219626656927624923, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
+    - target: {fileID: 1894125767820523265, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6219626656927624923, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
+    - target: {fileID: 1894125767820523265, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6219626656927624923, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
+    - target: {fileID: 1894125767820523265, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7846093381845263217, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
+      propertyPath: m_Name
+      value: shelf-food-snacks
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
-  m_SourcePrefab: {fileID: -8037938140082288066, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
---- !u!4 &6000096815731380256 stripped
+  m_SourcePrefab: {fileID: 100100000, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
+--- !u!4 &2260072985463130618 stripped
 Transform:
-  m_CorrespondingSourceObject: {fileID: 6219626656927624923, guid: baab7561e66c1d5478ff0b5baaa22a2a, type: 3}
+  m_CorrespondingSourceObject: {fileID: 1894125767820523265, guid: fb07e9b94b1d19e42b593367cb25d8ec, type: 3}
   m_PrefabInstance: {fileID: 365967215212084987}
   m_PrefabAsset: {fileID: 0}

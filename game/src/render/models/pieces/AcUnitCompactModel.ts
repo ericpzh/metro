@@ -51,9 +51,9 @@ function boxGeo(
 function cylGeo(
   x: number, y: number, z: number,
   rTop: number, rBot: number, height: number,
-  axis: 'x' | 'y' | 'z', segs = 20, openEnded = false,
+  axis: 'x' | 'y' | 'z', segs = 12, openEnded = false,
 ): THREE.BufferGeometry {
-  const effective = isHighDetail() && segs > 6 && segs < 20 ? 20 : segs
+  const effective = Math.max(4, segs)
   const geo = new THREE.CylinderGeometry(rTop, rBot, height, effective, 1, openEnded)
   if (axis === 'z') geo.rotateX(Math.PI / 2)
   else if (axis === 'x') geo.rotateZ(Math.PI / 2)
@@ -65,9 +65,9 @@ function tubeGeo(
   points: readonly (readonly [number, number, number])[],
   radius: number,
   tubularSegs: number,
-  radialSegs = 12,
+  radialSegs = 8,
 ): THREE.BufferGeometry {
-  const rSeg = isHighDetail() ? Math.max(12, radialSegs) : radialSegs
+  const rSeg = Math.max(3, radialSegs)
   const curve = new THREE.CatmullRomCurve3(
     points.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)),
     false,
@@ -472,7 +472,7 @@ export function buildCompactAcUnit(
   // 3. Formed sheet-metal cabinet shell with TRUE circular front fan aperture
   // ---------------------------------------------------------------------------
   const frontThick = 0.014
-  const curveSegs = high ? 40 : 18
+  const curveSegs = high ? 24 : 14
 
   // Dark internal structural core behind the right compressor bay & cabinet edges
   // (carefully kept clear of the circular fan throat on the left so the opening is truly hollow!)
@@ -578,12 +578,12 @@ export function buildCompactAcUnit(
   // ---------------------------------------------------------------------------
   // 5. Circular Venturi fan throat, 3D swept axial fan blades & circular wire grille
   // ---------------------------------------------------------------------------
-  const fanSegs = high ? 36 : 16
+  const fanSegs = high ? 24 : 14
   // Rolled metallic/enamel Venturi circular bezel rim around the front aperture
   b.add('ac-plates-1x1', kit.panel1x1, frontBellmouthGeometry(fanCx, cabY1, fanCz, fanR, fanSegs))
   if (high) {
     // Crisp stainless inner trim lip catching directional highlights (Photo 1)
-    b.add('ac-hardware', kit.chrome, torusFacingPlusY(fanCx, cabY1 + 0.015, fanCz, fanR + 0.004, 0.0038, 10, 40))
+    b.add('ac-hardware', kit.chrome, torusFacingPlusY(fanCx, cabY1 + 0.015, fanCz, fanR + 0.004, 0.0038, 6, 24))
     // 6 small perimeter bezel screws around the circular opening (Photo 1)
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + Math.PI / 6
@@ -599,12 +599,12 @@ export function buildCompactAcUnit(
   // Deep recessed circular dark fan throat barrel & rear coil cavity backing
   const throatBackY = cabY0 + 0.042
   b.add('ac-fan-plenum', mats.black, frontInnerThroatGeometry(fanCx, throatBackY, cabY1 - 0.004, fanCz, fanR - 0.006, fanSegs))
-  b.add('ac-coil-fins', kit.coilFins, circleFacingPlusY(fanCx, throatBackY + 0.002, fanCz, fanR - 0.005, high ? 32 : 14))
+  b.add('ac-coil-fins', kit.coilFins, circleFacingPlusY(fanCx, throatBackY + 0.002, fanCz, fanR - 0.005, high ? 22 : 12))
 
   // Motor hub housing, chrome nose cone nut & 3 radial spider support struts
   const hubY = cabY1 - 0.088
-  b.add('ac-core', mats.darkSteel, cylGeo(fanCx, hubY - 0.028, fanCz, 0.058, 0.062, 0.095, 'y', high ? 24 : 10))
-  b.add('ac-hardware', kit.chrome, cylGeo(fanCx, hubY + 0.024, fanCz, 0.016, 0.024, 0.016, 'y', high ? 16 : 8))
+  b.add('ac-core', mats.darkSteel, cylGeo(fanCx, hubY - 0.028, fanCz, 0.058, 0.062, 0.095, 'y', high ? 14 : 8))
+  b.add('ac-hardware', kit.chrome, cylGeo(fanCx, hubY + 0.024, fanCz, 0.016, 0.024, 0.016, 'y', high ? 12 : 8))
   for (let i = 0; i < 3; i++) {
     const a = (i * Math.PI * 2) / 3 + 0.4
     b.add('ac-skid-frame', kit.galvanized, boxGeo(
@@ -625,8 +625,8 @@ export function buildCompactAcUnit(
     ? [0.072, 0.092, 0.112, 0.132, 0.152, 0.172, 0.192, 0.212, 0.232]
     : [0.092, 0.140, 0.188, 0.232]
   const ringTubeR = high ? 0.0022 : 0.0028
-  const ringRadSegs = high ? 6 : 4
-  const ringTubSegs = high ? 36 : 16
+  const ringRadSegs = high ? 5 : 4
+  const ringTubSegs = high ? 22 : 12
   for (const r of guardRadii) {
     b.add('ac-fan-guard', kit.galvanized, torusFacingPlusY(fanCx, domeY(r), fanCz, r, ringTubeR, ringRadSegs, ringTubSegs))
   }
@@ -644,14 +644,14 @@ export function buildCompactAcUnit(
       [fanCx + ca * 0.234, domeY(0.234), fanCz + sa * 0.234],
       [fanCx + ca * 0.244, cabY1 + 0.008, fanCz + sa * 0.244],
     ]
-    b.add('ac-fan-guard', kit.galvanized, tubeGeo(pts, 0.0028, high ? 8 : 5, high ? 5 : 3))
+    b.add('ac-fan-guard', kit.galvanized, tubeGeo(pts, 0.0028, high ? 6 : 4, high ? 4 : 3))
   }
 
   // Smooth circular center hub medallion cap (Photo 1) + 4 chrome rim clips
   const capY = domeY(0) + 0.002
-  b.add('ac-plates-1x1', kit.panel1x1, cylGeo(fanCx, capY - 0.003, fanCz, 0.058, 0.062, 0.008, 'y', high ? 32 : 14))
+  b.add('ac-plates-1x1', kit.panel1x1, cylGeo(fanCx, capY - 0.003, fanCz, 0.058, 0.062, 0.008, 'y', high ? 18 : 12))
   if (high) {
-    b.add('ac-hardware', kit.chrome, torusFacingPlusY(fanCx, capY, fanCz, 0.060, 0.003, 8, 32))
+    b.add('ac-hardware', kit.chrome, torusFacingPlusY(fanCx, capY, fanCz, 0.060, 0.003, 5, 18))
     for (let i = 0; i < 4; i++) {
       const a = i * (Math.PI / 2) + Math.PI / 4
       b.add('ac-hardware', kit.chrome, boxGeo(

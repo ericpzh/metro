@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-28T23:32:23.471Z",
+  "updatedAt": "2026-12-30T04:02:23.507Z",
   "parts": {
     "exit": {
       "slug": "exit",
@@ -12,9 +12,9 @@
       "kind": "standard",
       "blend": "blender/exits/standard/exit.blend",
       "highSha256": "d6a36713610a0bd0a0f92cbd10a889c0557365dda6f87087c891b9dc85481638",
-      "balancedSha256": "a70ad66761269cd491b0f8746742c51ad659abd40cd9ea3ca42f8687c8de053d",
-      "lowSha256": "99e12bd8db76f72f4dd3f9c546c2f81c08985a2b7844a8b35046b39cd041db14",
-      "promotedAt": "2026-12-28T23:32:23.347Z"
+      "balancedSha256": "3f600e072547eb3e75d65f1241a3eb2b30b4dd7909a56ada37afd4794ad8bf60",
+      "lowSha256": "9fbe7dee2fdb2529d206d578f287cd84b288d89187bd5fa7db8fb6583c0a4382",
+      "promotedAt": "2026-12-30T04:02:23.428Z"
     },
     "exit-covered-1": {
       "slug": "exit-covered-1",
@@ -26,9 +26,9 @@
       "kind": "standard",
       "blend": "blender/exits/standard/exit-covered-1.blend",
       "highSha256": "3a6360dc08e6bfacf06583eebd54f9d8d9469033700ddb4d36ee832714d4fa62",
-      "balancedSha256": "cfbcacaacf1e9cc724fc5e9ecdedf15c7e555de91f0d67054d67a5abed3cb533",
-      "lowSha256": "4cd314770be43c40eb9a9b08310865babe17e8d428f55e586e82a50b5e5061fa",
-      "promotedAt": "2026-12-28T23:32:23.353Z"
+      "balancedSha256": "12733fff0bee31196add6e7801ed092225efdbf8ef335f62fb9b8ab1ec56be97",
+      "lowSha256": "e0b097ac958a87e97975a891ae70bc9eeb95b5dc589cd73f5364dce52467924f",
+      "promotedAt": "2026-12-30T04:02:23.431Z"
     },
     "exit-covered-3": {
       "slug": "exit-covered-3",
@@ -40,9 +40,9 @@
       "kind": "standard",
       "blend": "blender/exits/standard/exit-covered-3.blend",
       "highSha256": "bd2b6acfeec89c57ad7fd6031e205e19194b531a36a646a3e3c95695a0b87d0d",
-      "balancedSha256": "d90f18d68f7762eea827b87f32e197b6f37b2210d8d67d75d94a7a857d323423",
-      "lowSha256": "888d987cadd50ffe03476049f856d304a84d70c2c940169ab55c6d6e75803f1b",
-      "promotedAt": "2026-12-28T23:32:23.357Z"
+      "balancedSha256": "b9c794659f2e5996cf9a1ac150e86b1c1bf9b8d801a4eee5db5bfb754f5b0cc7",
+      "lowSha256": "62c68ab6f6ae3713414a1aa0e8fa0bef7bf393639708b3f7346bbb0af5af2cfa",
+      "promotedAt": "2026-12-30T04:02:23.434Z"
     },
     "exit-uncovered-1": {
       "slug": "exit-uncovered-1",
@@ -54,9 +54,9 @@
       "kind": "uncovered",
       "blend": "blender/exits/standard/exit-uncovered-1.blend",
       "highSha256": "8d310603ffe2a4dc7135927959d9a9467403cd02b00e2e3591b01d4da7c8bb67",
-      "balancedSha256": "aa9d94987fef01f9928bbc4a670f6b1112013c111e22b93ca7c8100d1279cac8",
-      "lowSha256": "f0c5bda811f4f6d67c0a5a412e9c9f06f7788b76d5d74a6400310fc45d427a03",
-      "promotedAt": "2026-12-28T23:32:23.360Z"
+      "balancedSha256": "16d0cf370ec77810b0950263db216aebeb8cd64ad7bb9aae452dc415d1a0bd5d",
+      "lowSha256": "9f6c5365e5ba3ee0178027fcece922fb56179f4edd17044ded3441796259cb26",
+      "promotedAt": "2026-12-30T04:02:23.437Z"
     },
     "exit-uncovered-2": {
       "slug": "exit-uncovered-2",
@@ -68,9 +68,9 @@
       "kind": "uncovered",
       "blend": "blender/exits/standard/exit-uncovered-2.blend",
       "highSha256": "051e227c3dd1823510f70357c9ba7dc89e243bc0f9a42fcb0637b4e5cdbf2f3f",
-      "balancedSha256": "d503e37ee6439f055f8b5818fab9665a9c1b9691ce979a94d0c777ecc9d18bb2",
-      "lowSha256": "db6e34148d3ca16e2b0dc39096cf90b314a6fe66ab3c5c48f16d3b2ff7392b16",
-      "promotedAt": "2026-12-28T23:32:23.363Z"
+      "balancedSha256": "5e55793437422a24da06a64cde0a4446853d152b60ee4317621649dbdaccb044",
+      "lowSha256": "1a73de222ceb8f13f99d30e086b2eab2801aa45d121edf723984275c25020ff5",
+      "promotedAt": "2026-12-30T04:02:23.439Z"
     },
     "exit-uncovered-3": {
       "slug": "exit-uncovered-3",
@@ -82,9 +82,9 @@
       "kind": "uncovered",
       "blend": "blender/exits/standard/exit-uncovered-3.blend",
       "highSha256": "7fcddf4a755c9eaadf1398cecb11afafe34c8cc7072d8b141f1329f98fa0b91b",
-      "balancedSha256": "35893ae0a31fed4b2131a55a0eb26f00dadefc8b2d95874640bdde60d7e08280",
-      "lowSha256": "68f9f1d2970e6ba4f26eeda2fdcc9536e44cc3365b2590bdae57c30e3904dd8a",
-      "promotedAt": "2026-12-28T23:32:23.366Z"
+      "balancedSha256": "b8c70e58daa47a12467302ac751bc2b740648ceb59d5268ad11ebbe92f5d7c7e",
+      "lowSha256": "0b17d498f650128a28da6f9918ee01369d95ec8c302b30a0dd71f407f1d14c70",
+      "promotedAt": "2026-12-30T04:02:23.441Z"
     },
     "city-exit-guangzhou": {
       "slug": "city-exit-guangzhou",
@@ -96,9 +96,9 @@
       "kind": "city",
       "blend": "blender/exits/cities/city-exit-guangzhou.blend",
       "highSha256": "0e7b155276d7517ec5f728f012ffa307ffb8c11d6d34e6b725185a3a4a8e0510",
-      "balancedSha256": "886e5955b7b2f316582633f70fcf42de84d191d01af7ef195861b67cb7b719bb",
-      "lowSha256": "c320debcd611ef3d14e5911c985ebfcb8db1a9b990a65d759ddafa7d982803ab",
-      "promotedAt": "2026-12-28T23:32:23.370Z"
+      "balancedSha256": "7c81de3f6c495071370d5a4439c46120fb928aab506dfda36d057a024696f567",
+      "lowSha256": "1c4dd174b1bb49afff7faa59eddd963df3f4472f37ac8aef71bf080213e3cd93",
+      "promotedAt": "2026-12-30T04:02:23.444Z"
     },
     "city-exit-shenzhen": {
       "slug": "city-exit-shenzhen",
@@ -110,9 +110,9 @@
       "kind": "city",
       "blend": "blender/exits/cities/city-exit-shenzhen.blend",
       "highSha256": "1e6848e5ab40b734734cffaab7702023250ffbd32db7d2e398a7e0ddbf68b258",
-      "balancedSha256": "8d33df707f90a99adc5d049a83df9c38eeb11b43573a24821ec6326d95fb825c",
-      "lowSha256": "c746a325fdbf3d1cd01dd6b196712f35225c6f5a1ef3d7e83d2313cd7545629b",
-      "promotedAt": "2026-12-28T23:32:23.375Z"
+      "balancedSha256": "85040e755f77f90ae2edaf8f773235cc071453d6f49f778ff971e0e0c3e80954",
+      "lowSha256": "5f7d72a7d307952dc7eb9dc535c3dbac26311886bf87bdf22bdfec4b4f6c3e8f",
+      "promotedAt": "2026-12-30T04:02:23.447Z"
     },
     "city-exit-shanghai": {
       "slug": "city-exit-shanghai",
@@ -124,9 +124,9 @@
       "kind": "city",
       "blend": "blender/exits/cities/city-exit-shanghai.blend",
       "highSha256": "95ae54961386934f8fee7586b883a95f657b285d35708da0c7c897749c4f8479",
-      "balancedSha256": "a944f495c2dced73fd79cfcf776184c7b1f11ac2d158744ed0ff6657e21abe88",
-      "lowSha256": "ceb804fa58f0e80c4f9621be6c39a33313134b27f6e7385ba5bf15e1fbda8fcc",
-      "promotedAt": "2026-12-28T23:32:23.379Z"
+      "balancedSha256": "bfdef835b17eb8ee012e2f06349e91a360c35d31efd547ea914f050dfd7814d6",
+      "lowSha256": "f84139141d84cbfa1579f470fee34f450af951b2d2f0c2f5834482ead2efcd2d",
+      "promotedAt": "2026-12-30T04:02:23.449Z"
     },
     "city-exit-beijing": {
       "slug": "city-exit-beijing",
@@ -138,9 +138,9 @@
       "kind": "city",
       "blend": "blender/exits/cities/city-exit-beijing.blend",
       "highSha256": "1dedbc5192c3532efe67eeff4e5f77533e7ab7adb5435b647f8a7bf68b4a4ec1",
-      "balancedSha256": "ae50598d7f5e5bb111ce4d8ac577de1c194c8d2650be228bb5fc3ea87056086a",
-      "lowSha256": "5ec30eea77800dd1ec93d5221593ca4e11fd4bdd4673f06e465a9f607055424d",
-      "promotedAt": "2026-12-28T23:32:23.383Z"
+      "balancedSha256": "c699eaeeccdf00555aae746d07d01be48030391e7d7f699a1db51971f499fc26",
+      "lowSha256": "5c0656af58133bf3fbdef2e984174ebf72e43e42dfc356609a14dcd2c60dd24b",
+      "promotedAt": "2026-12-30T04:02:23.452Z"
     },
     "city-exit-chengdu": {
       "slug": "city-exit-chengdu",
@@ -152,9 +152,9 @@
       "kind": "city",
       "blend": "blender/exits/cities/city-exit-chengdu.blend",
       "highSha256": "107c488af8a2f54cbb24dc51d9ff1d6c951213b5fa925cc3f949dd23ced20f0f",
-      "balancedSha256": "a957aefc85d34e18acc47b97e5bd7c3a2e7b17c3a752cf7c295c165a490e3a80",
-      "lowSha256": "cd97e04432ee07cadcc6e21a382775913ff429d60bb7024befce4e5bc51f52a5",
-      "promotedAt": "2026-12-28T23:32:23.390Z"
+      "balancedSha256": "848d5bb1c70ff6b653ad17690c1997a335e4015a07c149d5be82bb965bf0bc32",
+      "lowSha256": "69aa2530b8720e52f5feb64de01c99527891d3267557069ebb9ce128dcb4e969",
+      "promotedAt": "2026-12-30T04:02:23.456Z"
     },
     "city-exit-chongqing": {
       "slug": "city-exit-chongqing",
@@ -166,9 +166,9 @@
       "kind": "city",
       "blend": "blender/exits/cities/city-exit-chongqing.blend",
       "highSha256": "f594dfa3f9065262e27b65237e26e5eb4138d7e290dbc25e59dc3c4850c9894f",
-      "balancedSha256": "aaf8320238959c8f4031761764dfe61b2d174e4af47659149f99b7558c156c59",
-      "lowSha256": "92e534199a460658170e9eb5e8fc5a159fedb7ac5e2e83ea7cbd14268cb8eb9f",
-      "promotedAt": "2026-12-28T23:32:23.395Z"
+      "balancedSha256": "fe32be2239864452f35f77127da4f5462334c248d6385740ec90a82d7e11db55",
+      "lowSha256": "60e77762c0069bf1dc2dfc17499d10ea47b19fa7db9c8d55484a53c043b680eb",
+      "promotedAt": "2026-12-30T04:02:23.459Z"
     },
     "city-exit-wuhan": {
       "slug": "city-exit-wuhan",
@@ -180,9 +180,9 @@
       "kind": "city",
       "blend": "blender/exits/cities/city-exit-wuhan.blend",
       "highSha256": "2be0ef07d98d727aa127bb7b21c5baf192709403acc023421919d41013d80bbe",
-      "balancedSha256": "569f08d3380032bd3bd1ecd9b3cdba1c52faff276e1562a4a64c500c730b837a",
-      "lowSha256": "7b6c1e9e52fe81dbd54ff39b806208f81f1013792ec392a2f8e6ee84eda0e0b6",
-      "promotedAt": "2026-12-28T23:32:23.400Z"
+      "balancedSha256": "53ee3e033cbf2612029407b36ac96853086d6c710c55150fd1c070b93f8cda52",
+      "lowSha256": "cc23c2b0380834cfb012f06a68f9c42c5fccebad5b88ba3ef2d2ffb6fffb3dea",
+      "promotedAt": "2026-12-30T04:02:23.462Z"
     },
     "city-exit-nanjing": {
       "slug": "city-exit-nanjing",
@@ -194,9 +194,9 @@
       "kind": "city",
       "blend": "blender/exits/cities/city-exit-nanjing.blend",
       "highSha256": "088e916baf5aaa4aa6887c73b9a77290a3a854a5bac106b9cbd077f9141b2d04",
-      "balancedSha256": "864df1f9a8c772230877691ba1cbf4329cdea90ad5a4ff068d7512f3946f99fd",
-      "lowSha256": "df174a155d77a9fd521e054b493d689f27f59e2dcbcb08b8fce41b9817e69760",
-      "promotedAt": "2026-12-28T23:32:23.406Z"
+      "balancedSha256": "bdb65f5336f2f4fbcaf192b3d16b360f9b4f1ad632a37e5213142d55d7be4479",
+      "lowSha256": "9223002687d2097ee355eaf17c3671211f372c4a87744b6ed1f2ccd9668438c4",
+      "promotedAt": "2026-12-30T04:02:23.466Z"
     },
     "city-exit-tianjin-1": {
       "slug": "city-exit-tianjin-1",
@@ -208,9 +208,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-tianjin-1.blend",
       "highSha256": "b0894026d91461e135e7eadef6049990179d855bea21d783dba8c921163a5de3",
-      "balancedSha256": "e601f27061caca231872e5fa5ccfe703e201f0a39dae99aeed4989755ee45f13",
-      "lowSha256": "5a7625b3b1d7ff958dce0528d5c4fd2c00ef6f2fabc6f1144ce473b3bf82901f",
-      "promotedAt": "2026-12-28T23:32:23.410Z"
+      "balancedSha256": "15c80fe427bce34e5046aabadbbd4a3c4b793ddeea84ea21df3e3d0260cb24a6",
+      "lowSha256": "9136ffefc27ba916ff4fefe2ee370a2a66fbb965648b54aabb8c41fd5b77b021",
+      "promotedAt": "2026-12-30T04:02:23.468Z"
     },
     "city-exit-tianjin-2": {
       "slug": "city-exit-tianjin-2",
@@ -222,9 +222,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-tianjin-2.blend",
       "highSha256": "1ed7763c9fe8003ff21f57fac7d2108903f18f2f27a8ba7316ba1baa21bda008",
-      "balancedSha256": "b1a94fd841daee37f82ac0f0d2087d6d20ddfcac8d97290baeb34d2cf4eb42d9",
-      "lowSha256": "3ad591b3a6e3c18292d4943f3551eec388d27c59cf693b56ff9bbd0080e822a2",
-      "promotedAt": "2026-12-28T23:32:23.414Z"
+      "balancedSha256": "7951822d0734623ed2956144bf4ed50aa3dd3f9d5a9b5ca32a4c8b95170dc633",
+      "lowSha256": "e38cb60ef4e176d51142b9970d1fa078fee6b32e3555913190298a01cc9611c2",
+      "promotedAt": "2026-12-30T04:02:23.471Z"
     },
     "city-exit-tianjin-3": {
       "slug": "city-exit-tianjin-3",
@@ -236,9 +236,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-tianjin-3.blend",
       "highSha256": "8ac8d457d01f3bbe9041bd2f26b4430bdf84f1c404737216687a1ad48d415840",
-      "balancedSha256": "96421428914f54c8122f4c41145b212e7032f2756754252d1a287ef0c4f36b91",
-      "lowSha256": "66e4aa5bfde796d2c1723d71461a0223fb36f13e2340b1f9d4ef8614d982f88d",
-      "promotedAt": "2026-12-28T23:32:23.418Z"
+      "balancedSha256": "d929229fdbcd34469598640165f4093261451da23785cdddc3d3cea7ceb4c3e5",
+      "lowSha256": "5650d19b18f5e7f6efcf41a7fc19aa719c55c6c32dcd1d93c0135b2d319e43c8",
+      "promotedAt": "2026-12-30T04:02:23.473Z"
     },
     "city-exit-tianjin-4": {
       "slug": "city-exit-tianjin-4",
@@ -250,9 +250,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-tianjin-4.blend",
       "highSha256": "525396ed4e3ee6fe51b1c5f027961f5eb7445cfe4e93d4780ab7d8a12ed5fa58",
-      "balancedSha256": "ed16a1fce5ccc870d9a07f06990e4810c263d3e52ea6521b351ce4f293d610d8",
-      "lowSha256": "ec073a8530b0861d248ca5c8759d8d4c82e052cb1d78260f7ebf87175e09f49e",
-      "promotedAt": "2026-12-28T23:32:23.422Z"
+      "balancedSha256": "d309787343db2264600a489548fa0a37929e20423b7c68c1615cd197b4167ea6",
+      "lowSha256": "1111a6b764eab8665dfc86195c6acefbe043813ec96f1881b720762bade79087",
+      "promotedAt": "2026-12-30T04:02:23.476Z"
     },
     "city-exit-hangzhou-1": {
       "slug": "city-exit-hangzhou-1",
@@ -264,9 +264,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-hangzhou-1.blend",
       "highSha256": "c74be47f0897d375df88f0646a0e9bb26d5ff2677fbc50d8b3e5f2d03097f6fd",
-      "balancedSha256": "a3dec6b12c4d29d4fffd3fdc879abacc35068f27b024d5c853309fecbb0d78fc",
-      "lowSha256": "67487c236d4f9a6431b4c7681a2e7886ec8585e835bccbd363818604f89e9a8e",
-      "promotedAt": "2026-12-28T23:32:23.426Z"
+      "balancedSha256": "c03ef7cd3d6317f380e06ee064e961d675894f178bbd42bc005df5a33b77901a",
+      "lowSha256": "b022eaf620e0a08664cec0ea7323b41a736cb5f0d55b4fcbe11d35f2365c40de",
+      "promotedAt": "2026-12-30T04:02:23.478Z"
     },
     "city-exit-hangzhou-2": {
       "slug": "city-exit-hangzhou-2",
@@ -278,9 +278,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-hangzhou-2.blend",
       "highSha256": "5cc7eb062653e38508bede7ffdfdf089ddc127467b7fa74b0a399e100b3878d8",
-      "balancedSha256": "c462e1098f2651ef16ea5fe5675e2646ee0df9d3f1666db19ca7c083e474766f",
-      "lowSha256": "faa04fb88c2111c617091aedf8be51bf2c8076cd5b07ca15d5a51f61d9c2bed8",
-      "promotedAt": "2026-12-28T23:32:23.430Z"
+      "balancedSha256": "d25ff72d91ca465bcf6bd5f186fc7b83c2a66a656ec098203ee6298894477af1",
+      "lowSha256": "c3e34b42824c921080006c4ed065dcf4535fa1b2dbc0ea4630a1a727a3525a49",
+      "promotedAt": "2026-12-30T04:02:23.481Z"
     },
     "city-exit-hangzhou-3": {
       "slug": "city-exit-hangzhou-3",
@@ -292,9 +292,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-hangzhou-3.blend",
       "highSha256": "0969f6693f2ff4a235d64b283ad19985ff8e815cd5b4f58816074cf83ca5e885",
-      "balancedSha256": "35a421c497fd7b9094c4907e80b0f72d1917610c15bfc7d80c3a4136836309e1",
-      "lowSha256": "a2fb40242321d3f6a436df47aef57793071ed455a7a6720e0575f0e96d936993",
-      "promotedAt": "2026-12-28T23:32:23.434Z"
+      "balancedSha256": "52c4827ffb8fa1eaf29680259753c2c37e67d40f29954ef626bbe5c11a556ac8",
+      "lowSha256": "4e7c02f0ad990776162cc1587a065e6b2e387126975c456f771d731f0a7f1693",
+      "promotedAt": "2026-12-30T04:02:23.483Z"
     },
     "city-exit-hangzhou-4": {
       "slug": "city-exit-hangzhou-4",
@@ -306,9 +306,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-hangzhou-4.blend",
       "highSha256": "ba9f329941f06911c2f0f5adf8843010729de9fff1e065aee6850283254a642d",
-      "balancedSha256": "9baa4d1772b2f5404fa97d88ced5e8cf47543a68f661d46d0a3bed39caab254d",
-      "lowSha256": "b001c98173209cc6168a02ae80904fd27484e1bb369920b22f0adc173c2bf1b3",
-      "promotedAt": "2026-12-28T23:32:23.438Z"
+      "balancedSha256": "3942052bf2d065bd7195a2a825b9f0381be38bfe9ee40f16412d1ef5414eb4a8",
+      "lowSha256": "2f1fe7d143dea9ef6d72da9796d075e53ffb762637d5fcb588ca72a8594683da",
+      "promotedAt": "2026-12-30T04:02:23.486Z"
     },
     "city-exit-xian-1": {
       "slug": "city-exit-xian-1",
@@ -320,9 +320,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-xian-1.blend",
       "highSha256": "d3c01d37c0647712edd0f6ac047ec9f852d5e63ebcbd9094d7d8fd151dab1b1d",
-      "balancedSha256": "0b5a9dcd9063e226803498cd1eb0c9f4fd31849743cbd885f7e1d27fd2338117",
-      "lowSha256": "db72bb2af26a4f64e22edc8c092ebd31ccbe3ac9e94d783bf12e6bf99e18de76",
-      "promotedAt": "2026-12-28T23:32:23.443Z"
+      "balancedSha256": "c291c4a34d6f4cb726cd7d21e3fe38c87603a82214aa0ffa66a149a152807843",
+      "lowSha256": "142eae76432fca756f0a38786a63714b38ab99c94ea49e9ad57a2b8286c87bac",
+      "promotedAt": "2026-12-30T04:02:23.489Z"
     },
     "city-exit-xian-2": {
       "slug": "city-exit-xian-2",
@@ -334,9 +334,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-xian-2.blend",
       "highSha256": "326335101cb20bcf91fc1104a7d62ca83b4bc007833de30a07bd8f7741465c6a",
-      "balancedSha256": "ee067a7a69240da21afc050d27e7bcab65fd83f4da9eb1616c2882a351f76c2e",
-      "lowSha256": "a441889255f536be9786bfd3cec02101ae5bbb5a00344672c96d9e187ae5bf03",
-      "promotedAt": "2026-12-28T23:32:23.447Z"
+      "balancedSha256": "a7beff37d2630a34c8c2f97c827a95ad902e418b5d0cef181404101a40eb3122",
+      "lowSha256": "9f91dcf1253bfde8e757fbc00f64efb7eab82b29451686716f997f74277ab9dd",
+      "promotedAt": "2026-12-30T04:02:23.491Z"
     },
     "city-exit-xian-3": {
       "slug": "city-exit-xian-3",
@@ -348,9 +348,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-xian-3.blend",
       "highSha256": "7a0a3041096a1650f0f2bae5e3d1ba8065b59e63f8c2e87e0339ddeab35e6433",
-      "balancedSha256": "ecb79625f58733406c98b1e66c9066941db68185c1df08e7c7878cf21a832543",
-      "lowSha256": "f37ab43683a537bccd86e4f48e120fab563267c209f66c40af19cd08fba0e3cf",
-      "promotedAt": "2026-12-28T23:32:23.451Z"
+      "balancedSha256": "e3f1b74a83b2983df18e00c32cec6ca12b559d29ee5b799157044145e6cdcf93",
+      "lowSha256": "9c13166434fd9dc7312f48cf9aa7fc451de9324d4ed7686bf9dc43f25206bd1f",
+      "promotedAt": "2026-12-30T04:02:23.494Z"
     },
     "city-exit-xian-4": {
       "slug": "city-exit-xian-4",
@@ -362,9 +362,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-xian-4.blend",
       "highSha256": "fcdeb5e12d756fea6c54dc39efa9b876f6944bf868453875e11ad59b9307dcba",
-      "balancedSha256": "a9667c49a381462cd43c93f993b6dbf886e5a4e9bb3cc906b5d3beaf93d47a09",
-      "lowSha256": "c9c0b0e39e83a2ce71dc23b8c36689c7f84dcfbc807afdb938a37e03abca590e",
-      "promotedAt": "2026-12-28T23:32:23.455Z"
+      "balancedSha256": "60440c33007833eefd4238e3b418da024f9919a34bcd0a1fed97dee8a140c5c5",
+      "lowSha256": "2331c0b14b3f1db0d34812c9a76278257fa2914cecf073473a1eed4010e89a72",
+      "promotedAt": "2026-12-30T04:02:23.496Z"
     },
     "city-exit-zhengzhou-1": {
       "slug": "city-exit-zhengzhou-1",
@@ -376,9 +376,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-zhengzhou-1.blend",
       "highSha256": "2e746fae3010994eb04c3429df7320412669e7f119b7a27a220ce6943024eec3",
-      "balancedSha256": "4e0122ddf124b553675d137e04f432763ec36e71a20a2a75d736ae133e6c0eab",
-      "lowSha256": "4118f73cd7d269058ee0f9ed48d29a23593a9e68ea1408abd4845f01052336b7",
-      "promotedAt": "2026-12-28T23:32:23.459Z"
+      "balancedSha256": "79a917dff143539dd6fc216a8be50a2fb8e56649f7762013bc734819983eee06",
+      "lowSha256": "e523f292c33afde1c2439325f2da580d2d343e1b14aec98f9d2cfd25717e2ee1",
+      "promotedAt": "2026-12-30T04:02:23.499Z"
     },
     "city-exit-zhengzhou-2": {
       "slug": "city-exit-zhengzhou-2",
@@ -390,9 +390,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-zhengzhou-2.blend",
       "highSha256": "6151c33548f55661728096e91284613b8c1aba1a12a5311583e87715fc0401b1",
-      "balancedSha256": "c045f3b8cb257d7d511e401efeaf67b1b169fb5f3cd68208de6437e39af38802",
-      "lowSha256": "ceeab538e4221bac797066f2df57ce0b70cdcbda65d477146453b171340caf5e",
-      "promotedAt": "2026-12-28T23:32:23.464Z"
+      "balancedSha256": "d04f1e4150efc2f048b8a28ba2c8a290d59ee902f880484e2b279dda37e9b954",
+      "lowSha256": "b01fe8bdb71129a40ede7a2bdb295cd7c41b2c2e153bb910973c210cd40b9880",
+      "promotedAt": "2026-12-30T04:02:23.501Z"
     },
     "city-exit-zhengzhou-3": {
       "slug": "city-exit-zhengzhou-3",
@@ -404,9 +404,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-zhengzhou-3.blend",
       "highSha256": "87c13405e9f3945a8adacaf51cb782a780e4004de5752db9facca992afc310a1",
-      "balancedSha256": "ad2dff6027b46d168a41d370288c2161386c8fd38921b09771d86cbe4ecd2a52",
-      "lowSha256": "2792d7eafff8c2684d0ad0e805624c8821fe9f8bb5626cc9a0b8b2cde105417c",
-      "promotedAt": "2026-12-28T23:32:23.468Z"
+      "balancedSha256": "80946f34a24d521e2d3a590b239ddafbb9cbe3a60072a646c1c1dbf06ce5050c",
+      "lowSha256": "ba32c3d1bd5752639899ae8d18c6c64457fe7d22f52e1f57917f615644f8cd80",
+      "promotedAt": "2026-12-30T04:02:23.504Z"
     },
     "city-exit-zhengzhou-4": {
       "slug": "city-exit-zhengzhou-4",
@@ -418,9 +418,9 @@
       "kind": "reference",
       "blend": "blender/exits/reference/city-exit-zhengzhou-4.blend",
       "highSha256": "29372bec3ec4684435595b8d6526075123d56490559a4471df548409ca4b4696",
-      "balancedSha256": "1375ba920d50f3d656d8dc9381c379b2c01819a9a9e03db705780bc448a144d0",
-      "lowSha256": "d2fd1186ff4f80521d3e21816cb2fc660a718e4b7932f9c6b7a15d06fc18d6aa",
-      "promotedAt": "2026-12-28T23:32:23.471Z"
+      "balancedSha256": "c725f0acf5bc000fe61e2f54a17f2c2bfb69c592581164e2b2e76a20fee8deac",
+      "lowSha256": "9465a60c6266852b3b10e5471bc51ae4234a94a7800abe856ef85c80b4981c4f",
+      "promotedAt": "2026-12-30T04:02:23.507Z"
     }
   }
 }

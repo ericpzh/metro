@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { ModelMaterials } from '../PieceBuilder.ts'
+import { tierSegments } from '../tierGeometry.ts'
 import { stockBatch, type StockPart } from './ShopStock.ts'
 
 export type ShoeStyle = 'sneakers' | 'loafers' | 'boots'
@@ -41,7 +42,8 @@ function loft(rings: Ring[], segments: number, shades?: number[]): THREE.BufferG
 }
 
 function tubing(points: Point[], radius: number, steps = 10): THREE.BufferGeometry {
-  const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point))), steps, radius, 5, false)
+  const segs = tierSegments(Math.max(5, Math.round(steps * 0.65)), Math.max(4, Math.round(steps * 0.45)), 3)
+  const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point))), segs, radius, tierSegments(4, 3, 3), false)
   const colors = new Float32Array(geometry.getAttribute('position').count * 3).fill(1)
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   return geometry
@@ -79,7 +81,7 @@ function soleGeometry(style: ShoeStyle, bottom: number, top: number): THREE.Buff
   return loft(points.map(([scale, height]) => a => {
     const [x, y, rise] = rocker(a)
     return [x * scale, y * scale, height + rise]
-  }), 20)
+  }), tierSegments(12, 8, 6))
 }
 
 function shoeUpperGeometry(style: ShoeStyle, soleHeight: number): THREE.BufferGeometry {
@@ -108,7 +110,7 @@ function shoeUpperGeometry(style: ShoeStyle, soleHeight: number): THREE.BufferGe
     outer, blend(.045, .65, 0), blend(.23, .95, boot ? .01 : .22),
     ...(boot ? [blend(.65, .95, .18), blend(.92, 1, .63)] : [blend(.58, 1, .73)]),
     opening, lining(.82, .002), lining(.75, boot ? .063 : .028), lining(.015, boot ? .092 : .036),
-  ], 20, [.85, .98, 1, 1, ...(boot ? [1] : []), .8, .49, .18, .13])
+  ], tierSegments(12, 8, 6), [.85, .98, 1, 1, ...(boot ? [1] : []), .8, .49, .18, .13])
 }
 
 function shoeTrim(style: ShoeStyle): THREE.BufferGeometry {
@@ -166,7 +168,7 @@ function bagBodyGeometry(style: BagStyle): THREE.BufferGeometry {
         [.425, .397, .98], [.392, .35, 1], [.334, .292, .94], [.307, .266, .78], [.025, .02, .72]]
       : [[.03, .02, 0], [.354, .31, 0], [.444, .409, .058], [.474, .452, .2], [.482, .45, .62],
         [.461, .393, .87], [.418, .281, .973], [.372, .118, 1], [.32, .047, .988], [.015, .01, .982]]
-  return loft(sections.map(([w, d, z]) => shaped(w, d, z)), 20, [.94, .9, .92, 1, 1, .91, .87, .56, .34, .23])
+  return loft(sections.map(([w, d, z]) => shaped(w, d, z)), tierSegments(14, 8, 6), [.94, .9, .92, 1, 1, .91, .87, .56, .34, .23])
 }
 
 function bagHandleGeometry(style: BagStyle): THREE.BufferGeometry {
@@ -184,7 +186,7 @@ function bagHandleGeometry(style: BagStyle): THREE.BufferGeometry {
 
 function bagFlapGeometry(style: BagStyle): THREE.BufferGeometry {
   const lower = style === 'pouch' ? .34 : style === 'saddle' ? .35 : .48
-  const geometry = new THREE.PlaneGeometry(1, 1, 12, 8).rotateX(Math.PI / 2)
+  const geometry = new THREE.PlaneGeometry(1, 1, tierSegments(8, 5, 3), tierSegments(5, 3, 2)).rotateX(Math.PI / 2)
   const vertices = geometry.getAttribute('position')
   const shades: number[] = []
   for (let i = 0; i < vertices.count; i++) {
@@ -216,7 +218,7 @@ export function stockHandbags(g: THREE.Group, mats: ModelMaterials, name: string
     ], .019))
   } else {
     stockBatch(g, mats.shelfGoodsLeather, `${name}-front-panels`, recolor(stock, darker(.88)), bagFlapGeometry(style))
-    const latch = new THREE.CapsuleGeometry(.047, .071, 3, 8).rotateZ(Math.PI / 2)
+    const latch = new THREE.CapsuleGeometry(.047, .071, tierSegments(2, 1, 1), tierSegments(6, 4, 4)).rotateZ(Math.PI / 2)
       .scale(1, .43, .77).translate(0, -.478, style === 'pouch' ? .44 : style === 'saddle' ? .46 : .52)
     stockBatch(g, mats.shelfGoods, `${name}-clasps`, recolor(stock, 0xc6a264), latch)
   }

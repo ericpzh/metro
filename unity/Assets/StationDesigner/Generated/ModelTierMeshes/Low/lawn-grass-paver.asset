@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: lawn-grass-paver.glb
   tier: 2
   meshes:
-  - {fileID: 955051559459224526}
---- !u!43 &955051559459224526
+  - {fileID: 4344601309420739077}
+--- !u!43 &4344601309420739077
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

@@ -140,18 +140,21 @@ export function buildStaticTrainCatalog(r2Versions = loadR2Versions()) {
       if (v) renderVersions[view] = v;
     }
     const glbVersion = r2Versions[`train-unity-models/${p.file}`];
+    const ultraPath = resolve(UNITY_TIERS_EXPORT_DIR, 'ultra', p.file);
     const balancedPath = resolve(UNITY_TIERS_EXPORT_DIR, 'balanced', p.file);
     const lowPath = resolve(UNITY_TIERS_EXPORT_DIR, 'low', p.file);
+    const stagedUltraPath = resolve(STAGING_ROOT, 'ultra', p.file);
     const stagedBalancedPath = resolve(STAGING_ROOT, 'balanced', p.file);
     const stagedLowPath = resolve(STAGING_ROOT, 'low', p.file);
     const tierVersions = {};
-    for (const tier of ['balanced', 'low']) {
+    for (const tier of ['ultra', 'balanced', 'low']) {
       const v = r2Versions[`train-unity-tiers/${tier}/${p.file}`];
       if (v) tierVersions[tier] = v;
     }
     // Cloudflare Workers Builds runs on a fresh checkout where gitignored
     // unity/Build/model-tiers and .preview/blender-trains do not exist; derive
     // hosted tier availability from tracked model/worker/r2-versions.json too.
+    const hasUnityUltra = Boolean(tierVersions.ultra) || existsSync(ultraPath) || existsSync(stagedUltraPath);
     const hasUnityBalanced = Boolean(tierVersions.balanced) || existsSync(balancedPath) || existsSync(stagedBalancedPath);
     const hasUnityLow = Boolean(tierVersions.low) || existsSync(lowPath) || existsSync(stagedLowPath);
     return {
@@ -164,6 +167,7 @@ export function buildStaticTrainCatalog(r2Versions = loadR2Versions()) {
       folder: p.folder,
       blendRel: p.blendRel,
       hasUnityGlb: existsSync(p.unityGlbPath),
+      hasUnityUltra,
       hasUnityBalanced,
       hasUnityLow,
       ...(glbVersion ? { version: glbVersion } : {}),
@@ -204,7 +208,7 @@ export function collectR2AssetEntries() {
         contentType: 'model/gltf-binary',
       });
     }
-    for (const tier of ['balanced', 'low']) {
+    for (const tier of ['ultra', 'balanced', 'low']) {
       const unityTier = resolve(UNITY_TIERS_EXPORT_DIR, tier, part.file);
       const stagedTier = resolve(STAGING_ROOT, tier, part.file);
       const tierFile = existsSync(unityTier) ? unityTier : (existsSync(stagedTier) ? stagedTier : null);

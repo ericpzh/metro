@@ -41,9 +41,9 @@ function boxGeo(
 function cylGeo(
   x: number, y: number, z: number,
   rTop: number, rBot: number, height: number,
-  axis: 'x' | 'y' | 'z', segs = 20, openEnded = false,
+  axis: 'x' | 'y' | 'z', segs = 12, openEnded = false,
 ): THREE.BufferGeometry {
-  const effective = isHighDetail() && segs > 6 && segs < 20 ? 20 : segs
+  const effective = Math.max(4, segs)
   const geo = new THREE.CylinderGeometry(rTop, rBot, height, effective, 1, openEnded)
   if (axis === 'z') geo.rotateX(Math.PI / 2)
   else if (axis === 'x') geo.rotateZ(Math.PI / 2)
@@ -55,9 +55,9 @@ function tubeGeo(
   points: readonly (readonly [number, number, number])[],
   radius: number,
   tubularSegs: number,
-  radialSegs = 16,
+  radialSegs = 8,
 ): THREE.BufferGeometry {
-  const rSeg = isHighDetail() ? Math.max(16, radialSegs) : radialSegs
+  const rSeg = Math.max(3, radialSegs)
   const curve = new THREE.CatmullRomCurve3(
     points.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)),
     false,
@@ -274,7 +274,7 @@ export class AcUnitModel extends PieceBuilder {
       }
 
       // Raised cabinet mounting plinth pedestals + bolted flange plates + chrome anchor bolts.
-      const pedSegs = tierSegments(20, 6, 4)
+      const pedSegs = tierSegments(12, 6, 4)
       for (const x of legXs) {
         for (const y of railYs) {
           b.add('ac-skid-frame', kit.galvanized, cylGeo(x, y, 0.2075, 0.044, 0.048, 0.065, 'z', pedSegs))
@@ -506,7 +506,7 @@ export class AcUnitModel extends PieceBuilder {
       }
 
       // Galvanized circular base mounting flange & 8 chrome anchor bolts.
-      b.add('ac-skid-frame', kit.galvanized, cylGeo(fx, fy, 2.398, 0.562, 0.572, 0.026, 'z', high ? 24 : 12))
+      b.add('ac-skid-frame', kit.galvanized, cylGeo(fx, fy, 2.398, 0.562, 0.572, 0.026, 'z', high ? 18 : 10))
       if (high) {
         for (let i = 0; i < 8; i++) {
           const a = (i / 8) * Math.PI * 2 + Math.PI / 8
@@ -515,25 +515,25 @@ export class AcUnitModel extends PieceBuilder {
       }
 
       // Flared Venturi bellmouth outer shroud.
-      b.add('ac-fan-housing', kit.panel1x1, fanBellmouthGeometry(fx, fy, high ? 36 : 14))
+      b.add('ac-fan-housing', kit.panel1x1, fanBellmouthGeometry(fx, fy, high ? 24 : 12))
 
       // Rolled stainless upper lip rim catching sky reflection around Venturi mouth.
       if (high) {
-        const rim = new THREE.TorusGeometry(0.512, 0.011, 12, 36)
+        const rim = new THREE.TorusGeometry(0.512, 0.011, 8, 24)
         rim.translate(fx, fy, 2.616)
         b.add('ac-hardware', kit.chrome, rim)
       }
 
       // Dark recessed plenum barrel (inward-facing) & floor disk (deep visual cavity behind blades).
-      const plenumSegs = high ? 32 : 12
+      const plenumSegs = high ? 22 : 10
       const highDisk = new THREE.CircleGeometry(0.476, plenumSegs)
       highDisk.translate(fx, fy, 2.418)
       b.add('ac-fan-plenum', m.black, highDisk)
       b.add('ac-fan-plenum', m.black, fanInnerThroatGeometry(fx, fy, plenumSegs))
 
       // Motor hub, chrome spinner cap & 4 radial motor spider arms.
-      b.add('ac-core', m.darkSteel, cylGeo(fx, fy, 2.495, 0.132, 0.140, 0.115, 'z', high ? 28 : 10))
-      b.add('ac-hardware', kit.chrome, cylGeo(fx, fy, 2.562, 0.072, 0.118, 0.024, 'z', high ? 24 : 8))
+      b.add('ac-core', m.darkSteel, cylGeo(fx, fy, 2.495, 0.132, 0.140, 0.115, 'z', high ? 16 : 8))
+      b.add('ac-hardware', kit.chrome, cylGeo(fx, fy, 2.562, 0.072, 0.118, 0.024, 'z', high ? 14 : 8))
       for (let i = 0; i < 4; i++) {
         const a = i * (Math.PI / 2) + Math.PI / 4
         b.add('ac-skid-frame', kit.galvanized, boxGeo(
@@ -550,7 +550,7 @@ export class AcUnitModel extends PieceBuilder {
       // Domed concentric safety wire fan guard (max.z = 2.700 exact).
       const guardRadii = high ? [0.10, 0.18, 0.26, 0.34, 0.42, 0.495] : [0.18, 0.34, 0.495]
       for (const r of guardRadii) {
-        const ring = new THREE.TorusGeometry(r, 0.0048, high ? 8 : 4, high ? 32 : 12)
+        const ring = new THREE.TorusGeometry(r, 0.0048, high ? 5 : 4, high ? 22 : 10)
         ring.translate(fx, fy, fanDomeZ(r))
         b.add('ac-fan-guard', kit.galvanized, ring)
       }

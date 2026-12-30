@@ -15,9 +15,9 @@ MonoBehaviour:
   sourceModel: tree-bush.glb
   tier: 2
   meshes:
-  - {fileID: 5562423755398303455}
-  - {fileID: 4839375264782413108}
---- !u!43 &4839375264782413108
+  - {fileID: 2399093681903606021}
+  - {fileID: 654827716894939315}
+--- !u!43 &654827716894939315
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -196,7 +196,7 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!43 &5562423755398303455
+--- !u!43 &2399093681903606021
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

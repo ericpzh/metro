@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: sign-wall.glb
   tier: 1
   meshes:
-  - {fileID: 5595428414320769485}
---- !u!43 &5595428414320769485
+  - {fileID: 6039321664547554320}
+--- !u!43 &6039321664547554320
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

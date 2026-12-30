@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-5359475863735434931
+--- !u!43 &-181603787990677965
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,9 +194,9 @@ MonoBehaviour:
   sourceModel: billboard-square.glb
   tier: 2
   meshes:
-  - {fileID: -5359475863735434931}
-  - {fileID: 4048364636018244914}
---- !u!43 &4048364636018244914
+  - {fileID: -181603787990677965}
+  - {fileID: 1242525099974265779}
+--- !u!43 &1242525099974265779
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

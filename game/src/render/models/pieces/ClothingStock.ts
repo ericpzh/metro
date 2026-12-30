@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { tierSegments } from '../tierGeometry.ts'
 
 export type Textile = 'cotton' | 'knit' | 'denim'
 const textiles: readonly Textile[] = ['cotton', 'knit', 'denim']
@@ -92,7 +93,8 @@ function clothSurface(
 /** A compressed underside, rolled front fold, and oblique creases on the exposed top. */
 export function foldedClothingGeometry(fabric: Textile): THREE.BufferGeometry {
   const phase = textiles.indexOf(fabric) * 1.9
-  return clothSurface(fabric, [8, 7, 6], [.14, .16, .29], (x, y, z) => {
+  const segs: [number, number, number] = [tierSegments(6, 4, 2), tierSegments(5, 3, 2), tierSegments(4, 2, 1)]
+  return clothSurface(fabric, segs, [.14, .16, .29], (x, y, z) => {
     const top = z + .5
     const front = 1 - THREE.MathUtils.smoothstep(y, -.48, -.29)
     const roll = crease(z - .07 - .08 * Math.sin(8 * x + phase), .19)
@@ -111,7 +113,8 @@ export function foldedClothingGeometry(fabric: Textile): THREE.BufferGeometry {
 /** Draped torso and sleeves, with a knit neckband or a tailored neckline. Local +z is up. */
 export function hangingClothingGeometry(fabric: Textile): THREE.BufferGeometry {
   const knit = fabric === 'knit', jacket = fabric === 'denim'
-  const torso = clothSurface(fabric, [10, 3, 12], [.12, .19, .11], (x, y, z) => {
+  const torsoSegs: [number, number, number] = [tierSegments(7, 5, 3), tierSegments(2, 1, 1), tierSegments(8, 5, 3)]
+  const torso = clothSurface(fabric, torsoSegs, [.12, .19, .11], (x, y, z) => {
     const t = z + .5, front = .5 - y
     const neck = crease(x, jacket ? .36 : .27)
     const hem = (jacket ? -.06 : .012) + .004 * Math.sin(13 * x + 1)
@@ -145,7 +148,7 @@ function sleeveGeometry(fabric: Textile, side: number): THREE.BufferGeometry {
     [.068, .72, .43], [.008, .73, .57], [0, .94, .85], [.022, 1, .91],
     [.095, 1, knit ? .9 : .95], [.17, 1, 1], [.36, 1, 1], [.6, 1, 1], [.81, 1, 1], [.935, .82, .98], [1, .48, .94], [1.01, .04, .94],
   ] as const
-  const sides = 12, positions: number[] = [], colors: number[] = [], uvs: number[] = [], indices: number[] = []
+  const sides = tierSegments(8, 6, 4), positions: number[] = [], colors: number[] = [], uvs: number[] = [], indices: number[] = []
   for (const [ring, [t, rim, shade]] of rings.entries()) for (let i = 0; i <= sides; i++) {
     const a = (i % sides) * tau / sides
     const s = Math.sin(a), c = Math.cos(a)
@@ -186,5 +189,6 @@ export function garmentHangerGeometry(hook: boolean): THREE.BufferGeometry {
     ? [[0, 0, -.059], [0, 0, -.021], [.009, 0, -.006], [.008, 0, .009], [-.005, 0, .013], [-.019, 0, .009], [-.02, 0, 0]]
     : [[-.136, 0, -.112], [-.115, 0, -.095], [-.057, 0, -.069], [0, 0, -.052], [.057, 0, -.069], [.115, 0, -.095], [.136, 0, -.112]]
   const path = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)))
-  return new THREE.TubeGeometry(path, hook ? 12 : 14, hook ? .0025 : .006, 5, false)
+  const tubular = hook ? tierSegments(8, 5, 4) : tierSegments(10, 6, 4)
+  return new THREE.TubeGeometry(path, tubular, hook ? .0025 : .006, tierSegments(4, 3, 3), false)
 }

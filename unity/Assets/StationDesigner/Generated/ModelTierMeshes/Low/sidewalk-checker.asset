@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: sidewalk-checker.glb
   tier: 2
   meshes:
-  - {fileID: 4029371310746917437}
---- !u!43 &4029371310746917437
+  - {fileID: 5862636907452027266}
+--- !u!43 &5862636907452027266
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

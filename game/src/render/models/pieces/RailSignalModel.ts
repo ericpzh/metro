@@ -28,9 +28,9 @@ function boxGeo(
 function cylGeo(
   x: number, y: number, z: number,
   rTop: number, rBot: number, height: number,
-  axis: 'x' | 'y' | 'z', segs = 16, openEnded = false,
+  axis: 'x' | 'y' | 'z', segs = 10, openEnded = false,
 ): THREE.BufferGeometry {
-  const effective = isHighDetail() && segs > 6 && segs < 20 ? Math.max(16, segs) : segs
+  const effective = Math.max(4, segs)
   const geo = new THREE.CylinderGeometry(rTop, rBot, height, effective, 1, openEnded)
   if (axis === 'z') geo.rotateX(Math.PI / 2)
   else if (axis === 'x') geo.rotateZ(Math.PI / 2)
@@ -41,11 +41,11 @@ function cylGeo(
 function torusGeo(
   x: number, y: number, z: number,
   radius: number, tube: number,
-  radialSegs = 10, tubularSegs = 28,
+  radialSegs = 6, tubularSegs = 18,
   plane: 'xz' | 'xy' | 'yz' = 'xz',
 ): THREE.BufferGeometry {
-  const rSeg = isHighDetail() ? Math.max(10, radialSegs) : radialSegs
-  const tSeg = isHighDetail() ? Math.max(28, tubularSegs) : tubularSegs
+  const rSeg = Math.max(4, Math.min(8, radialSegs))
+  const tSeg = Math.max(10, Math.min(20, tubularSegs))
   const geo = new THREE.TorusGeometry(radius, tube, rSeg, tSeg)
   if (plane === 'xz') geo.rotateX(Math.PI / 2)
   else if (plane === 'yz') geo.rotateY(Math.PI / 2)
@@ -57,9 +57,9 @@ function tubeGeo(
   points: readonly (readonly [number, number, number])[],
   radius: number,
   tubularSegs: number,
-  radialSegs = 14,
+  radialSegs = 8,
 ): THREE.BufferGeometry {
-  const rSeg = isHighDetail() ? Math.max(14, radialSegs) : radialSegs
+  const rSeg = Math.max(4, Math.min(8, radialSegs))
   const curve = new THREE.CatmullRomCurve3(
     points.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)),
     false,
@@ -76,9 +76,9 @@ function addCorrugatedConduit(
   radius: number,
   tubularSegs: number,
   ringCount: number,
-  radialSegs = 14,
+  radialSegs = 8,
 ): void {
-  const rSeg = isHighDetail() ? Math.max(14, radialSegs) : radialSegs
+  const rSeg = Math.max(4, Math.min(8, radialSegs))
   const curve = new THREE.CatmullRomCurve3(
     points.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)),
     false,

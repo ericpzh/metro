@@ -76,9 +76,9 @@ def apply_tier_decimation(obj, tier):
 
     poly_count = len(obj.data.polygons)
     if base.startswith("exit-step-handrail"):
-        ratio = 0.55 if tier == "balanced" else 0.24
-    elif poly_count > (120 if tier == "balanced" else 48):
-        ratio = 0.52 if tier == "balanced" else 0.25
+        ratio = 0.45 if tier == "balanced" else 0.20
+    elif poly_count > (96 if tier == "balanced" else 36):
+        ratio = 0.42 if tier == "balanced" else 0.20
     else:
         return
 

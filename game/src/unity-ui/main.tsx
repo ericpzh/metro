@@ -773,7 +773,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
         const applied = result.profile
         const resolved = result.resolvedProfile
         const autoProfile = result.autoProfile
-        const isProfile = (v: unknown): v is ModelDetailProfile => v === 'high' || v === 'balanced' || v === 'low'
+        const isProfile = (v: unknown): v is ModelDetailProfile => v === 'ultra' || v === 'high' || v === 'balanced' || v === 'low'
         if (applied === 'auto' && isProfile(resolved)) {
           cached = { setting: 'auto', resolved, autoResolved: isProfile(autoProfile) ? autoProfile : resolved }
           return cached

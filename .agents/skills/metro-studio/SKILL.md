@@ -95,13 +95,13 @@ Dedicated **Blender 5.3** anime human showcase for Station Designer's promoted
 
 Dedicated **Blender 5.3** rolling-stock train studio (`model/src/trains/`):
 
-- **Models & 3-LOD selector:** Renders all 36 train modules (`Types A/B/C/D/L` × 6
+- **Models & 4-LOD selector (defaults to `Ultra`):** Renders all 36 train modules (`Types A/B/C/D/L` × 6
   parts + `pantograph` + `collector-shoe` + 4 city marks) from local staging
   `/train-blender-staging/{tier}/` when available in dev, falling back to
-  `/train-unity-tiers/{tier}/` for `balanced`/`low` and promoted
-  `train-unity-models/` for `high`, with `#tier-block`/`#tier-seg` (`High` /
-  `Balanced` / `Low`) plus `?tier=`/`?lod=` URL overrides in both local dev and
-  hosted `/studio/` via R2 `train-unity-tiers/{balanced,low}/*` (verified by
+  `/train-unity-tiers/{tier}/` for `ultra`/`balanced`/`low` and promoted
+  `train-unity-models/` for `high`, with `#tier-block`/`#tier-seg` (`Ultra` / `High` /
+  `Balanced` / `Low`, defaulting to `Ultra` / `超高`) plus `?tier=`/`?lod=` URL overrides in both local dev and
+  hosted `/studio/` via R2 `train-unity-tiers/{ultra,balanced,low}/*` (verified by
   `model/test/train-lod-ui.test.mjs` and `model/test/studio-worker.test.mjs`).
 - **Assemblies & track:** Defaults to live 3-Car Consist (`consist`, `overview`
   camera) alongside Single Module (`single`) and 6-Car Consist (`consist6`,

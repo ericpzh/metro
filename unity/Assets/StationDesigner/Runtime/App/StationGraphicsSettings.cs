@@ -136,7 +136,7 @@ namespace Metro.App {
                 bool hasAntiAliasing = payload["antialiasing"] != null;
                 if (!hasProfile && !hasUpscaling && !hasAntiAliasing) {
                     rejectCode = "invalid-graphics-profile";
-                    rejectReason = "Specify profile (auto, high, balanced, or low), upscaling (native, ultra, quality, balanced, or performance), or antialiasing (auto, off, fxaa, smaa, msaa2, or msaa4).";
+                    rejectReason = "Specify profile (auto, ultra, high, balanced, or low), upscaling (native, ultra, quality, balanced, or performance), or antialiasing (auto, off, fxaa, smaa, msaa2, or msaa4).";
                     return false;
                 }
                 string requestedProfile = profile;
@@ -144,7 +144,7 @@ namespace Metro.App {
                     var value = payload["profile"].Type == JTokenType.String ? (string)payload["profile"] : null;
                     if (!Valid(value)) {
                         rejectCode = "invalid-graphics-profile";
-                        rejectReason = "Choose auto, high, balanced, or low.";
+                        rejectReason = "Choose auto, ultra, high, balanced, or low.";
                         return false;
                     }
                     requestedProfile = value;
@@ -194,7 +194,7 @@ namespace Metro.App {
             return true;
         }
 
-        static bool Valid(string value) => value == AutoProfile || value == "high" || value == "balanced" || value == "low";
+        static bool Valid(string value) => value == AutoProfile || value == "ultra" || value == "high" || value == "balanced" || value == "low";
 
         void Apply() {
             ModelDetailTiers.Active = ActiveTier;
@@ -205,6 +205,7 @@ namespace Metro.App {
 
         static void ApplyAnimeTextureMipmapLimit(ModelDetailTier tier) {
             int bias = tier switch {
+                ModelDetailTier.Ultra => 0,    // 2048x2048
                 ModelDetailTier.High => 0,     // 2048x2048
                 ModelDetailTier.Balanced => 1, // 1024x1024
                 _ => 2,                        // 512x512

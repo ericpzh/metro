@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-6513350501006931667
+--- !u!43 &-3099263074219988011
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,9 +194,9 @@ MonoBehaviour:
   sourceModel: tree-camphor.glb
   tier: 1
   meshes:
-  - {fileID: -6513350501006931667}
-  - {fileID: 1117356967795313334}
---- !u!43 &1117356967795313334
+  - {fileID: -3099263074219988011}
+  - {fileID: 6298552744142237100}
+--- !u!43 &6298552744142237100
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

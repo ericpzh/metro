@@ -388,9 +388,7 @@ class FabricationDetails {
 
   hexBolt(x: number, y: number, z: number, axis: 'x' | 'y' | 'z', radius = 0.011, height = 0.015): void {
     if (!isHighDetail()) return
-    const wH = Math.min(0.004, height * 0.3)
-    this.cyl('bolts', x, y, z, radius * 1.4, wH, axis, 8)
-    const offset = (height - wH) * 0.5
+    const offset = height * 0.4
     if (axis === 'z') this.cyl('bolts', x, y, z + offset, radius, height, 'z', 6)
     else if (axis === 'y') this.cyl('bolts', x, y + offset, z, radius, height, 'y', 6)
     else this.cyl('bolts', x + offset, y, z, radius, height, 'x', 6)

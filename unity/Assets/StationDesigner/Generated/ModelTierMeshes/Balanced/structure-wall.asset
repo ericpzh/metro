@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: structure-wall.glb
   tier: 1
   meshes:
-  - {fileID: 7754285095390363897}
---- !u!43 &7754285095390363897
+  - {fileID: 1146845588107268881}
+--- !u!43 &1146845588107268881
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

@@ -190,6 +190,12 @@ namespace Metro.Tests {
             Assert.That(StationHardwareProfile.RecommendModelDetail(in futureDiscrete), Is.EqualTo(ModelDetailTier.High));
             Assert.That(StationHardwareProfile.RecommendAntiAliasing(in futureDiscrete), Is.EqualTo("msaa4"));
 
+            // Auto caps at High and never auto-selects the lossless Ultra tier, even on flagship hardware.
+            var flagship = new StationHardwareSignals("NVIDIA GeForce RTX 5090", "NVIDIA", GraphicsDeviceType.Direct3D12, 32768, 131072, 32, 3840, 2160);
+            Assert.That(StationHardwareProfile.RecommendModelDetail(in flagship), Is.EqualTo(ModelDetailTier.High));
+            Assert.That(StationHardwareProfile.RecommendModelDetail(in flagship), Is.Not.EqualTo(ModelDetailTier.Ultra));
+            Assert.That(StationHardwareProfile.RecommendAntiAliasing(in flagship), Is.EqualTo("msaa4"));
+
             var warp = new StationHardwareSignals("Microsoft Basic Render Driver", "Microsoft", GraphicsDeviceType.Direct3D11, 0, 16384, 8, 1920, 1080);
             Assert.That(StationHardwareProfile.RecommendModelDetail(in warp), Is.EqualTo(ModelDetailTier.Low));
             Assert.That(StationHardwareProfile.RecommendAntiAliasing(in warp), Is.EqualTo("off"));

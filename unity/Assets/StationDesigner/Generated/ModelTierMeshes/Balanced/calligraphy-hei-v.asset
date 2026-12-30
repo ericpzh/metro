@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: calligraphy-hei-v.glb
   tier: 1
   meshes:
-  - {fileID: 5974780289987356518}
---- !u!43 &5974780289987356518
+  - {fileID: 7202837880846285651}
+--- !u!43 &7202837880846285651
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

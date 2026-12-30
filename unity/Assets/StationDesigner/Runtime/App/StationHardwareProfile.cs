@@ -43,7 +43,8 @@ namespace Metro.App {
     /// Capability-first hardware classifier for Unity desktop.
     /// Unknown or future discrete GPUs default to <see cref="ModelDetailTier.High"/>
     /// and <c>msaa4</c> unless software, weak, integrated, low-VRAM, or low-RAM
-    /// signals are detected.
+    /// signals are detected. <c>Auto</c> caps at <see cref="ModelDetailTier.High"/>
+    /// and never selects the lossless <see cref="ModelDetailTier.Ultra"/> tier.
     /// </summary>
     public static class StationHardwareProfile {
         static readonly Regex SoftwareGpuPattern = new Regex(

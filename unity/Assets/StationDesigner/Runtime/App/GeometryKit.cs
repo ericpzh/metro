@@ -49,7 +49,7 @@ namespace Metro.App {
 
         void AddMesh(Mesh mesh, Matrix4x4 transform, int colour, int lastTier) {
             if (!mesh) throw new ArgumentNullException(nameof(mesh));
-            if ((int)ModelDetailTiers.Active > lastTier) return;
+            if (ModelDetailTiers.Rank() > lastTier) return;
             if (!batches.TryGetValue(colour, out var parts)) batches.Add(colour, parts = new List<CombineInstance>());
             parts.Add(new CombineInstance {
                 mesh = mesh,

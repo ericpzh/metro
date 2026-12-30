@@ -301,24 +301,33 @@ def apply_tier_decimation(obj, tier):
     """
     if tier == "high":
         return
-    # Protect exterior skins, nose/livery/glazing profiles, roofs, gangways, and contract end-caps.
+    # Protect exterior skins, nose/livery/glazing profiles, curved shell linings, roofs, gangways, and contract end-caps.
     if obj.name.startswith(("metro-d-undertray", "cab-shell", "cab-face-paint", "cab-livery-paint",
                             "a-cab-apron-paint", "b-cab-accent-paint", "c-cab-cheek-",
                             "c-cab-skirt-paint", "metro-doorway-pockets-grooved",
                             "d-cab-shell", "d-cab-mask",
                             "d-cab-livery", "d-cab-gold-trim", "metro-d-flank", "metro-d-quarter-seals",
-                            "car-intercar-gangway", "d-intercar-gangway", "cabin-ceiling",
+                            "d-car-lower-skin", "d-car-shoulder",
+                            "car-intercar-gangway", "d-intercar-gangway", "cabin-gangway-",
+                            "cabin-ceiling", "driver-cab-lining", "cabin-wall-lining",
+                            "driver-cab-floor", "driver-cab-nose-deck",
+                            "a-driver-cab-partition", "b-driver-cab-partition",
+                            "c-driver-cab-partition", "l-driver-cab-partition",
                             "car-side-skin", "car-end-bulkhead", "car-roof", "cabin-roof-lining",
                             "train-roof-ac-housing",
                             "metro-d-sidewall-finishes", "metro-d-door-led", "d-driver-cab-partition",
                             "metro-operator-fascia", "metro-underfloor", "driver-cab-seat", "metro-cab-instruments",
-                            "metro-cab-rear-panels", "metro-cab-rear-panel-details",
-                            "metro-cab-anti-climbers", "metro-coupler-head", "collector-shoe-body")):
+                            "metro-cab-rear-panel-details",
+                            "metro-cab-anti-climbers", "metro-coupler-head", "collector-shoe-body",
+                            "Mesh_")):
         return
-    # Allow metro-seat-windscreen (interior clamp collars) while still protecting exterior windows/seals/lights/wipers
+    # Allow metro-seat-windscreen (interior clamp collars) while still protecting exterior windows/seals/lights/seams/wipers
     lo_name = obj.name.lower()
     if obj.name != "metro-seat-windscreen" and any(
-        k in lo_name for k in ("window", "windscreen", "seal", "headlight", "taillight", "lamp", "wiper", "bumper", "mark", "livery")
+        k in lo_name for k in (
+            "window", "windscreen", "seal", "seam", "headlight", "head-light",
+            "taillight", "tail-light", "lamp", "wiper", "bumper", "mark", "livery"
+        )
     ):
         return
 
@@ -367,7 +376,7 @@ def apply_tier_decimation(obj, tier):
         recessed = bpy.context.scene.get("metro_train_stock") in ("D", "L")
         active_verts, total_tris, active_tris = _select_active_verts_and_tris(
             mesh, lambda v: recessed or (wm @ v.co).z >= .76)
-        ratio = 0.26 if tier == "balanced" else 0.16
+        ratio = 0.20 if tier == "balanced" else 0.12
         _bake_lod_decimate(obj, ratio, weld=True, active_verts=active_verts, active_tris=active_tris, total_tris=total_tris)
         return
 
@@ -396,7 +405,7 @@ def apply_tier_decimation(obj, tier):
         active_verts, total_tris, active_tris = _select_active_verts_and_tris(
             mesh, lambda v: (min_x + 0.15) < v.co.x < (max_x - 0.15)
         )
-        ratio = 0.32 if tier == "balanced" else 0.20
+        ratio = 0.24 if tier == "balanced" else 0.15
         _bake_lod_decimate(obj, ratio, weld=True, active_verts=active_verts, active_tris=active_tris, total_tris=total_tris)
         return
 
@@ -406,34 +415,40 @@ def apply_tier_decimation(obj, tier):
         "metro-door-indicators", "metro-door-guides", "d-cab-upper-projector",
     ))
 
-    if obj.name.startswith("metro-driver-cab-console"):
-        ratio = 0.18 if tier == "balanced" else 0.08
-    elif obj.name.startswith("driver-cab-lining"):
-        ratio = 0.32 if tier == "balanced" else 0.18
+    if obj.name.startswith("metro-cab-rear-panels"):
+        if tier != "low":
+            return
+        ratio = 0.35
+    elif obj.name.startswith("d-cab-upper-projector"):
+        if tier != "low" or "bezel" in lo_name:
+            return
+        ratio = 0.50
+    elif obj.name.startswith("metro-driver-cab-console"):
+        ratio = 0.14 if tier == "balanced" else 0.06
     elif obj.name.startswith("metro-door-guides"):
-        ratio = 0.30
+        ratio = 0.25 if tier == "balanced" else 0.18
     elif obj.name.startswith("d-transverse-seat"):
         # Keep rolled front edge from folding diagonally across seat pan.
         ratio = 0.45 if tier == "balanced" else 0.38
     elif obj.name.startswith(("bogie-side-frame", "bogie-upper-cheek-frame")):
         # Preserve outer visible bogie silhouette cleanly.
-        ratio = 0.62 if tier == "balanced" else 0.45
+        ratio = 0.55 if tier == "balanced" else 0.38
     elif obj.name.startswith(("bogie-wheel-tyre", "bogie-wheel-web")):
-        # Keep circular wheel silhouettes smooth while dropping 48-seg tessellation to ~18-24 segs.
-        ratio = 0.45 if tier == "balanced" else 0.30
+        # Keep circular wheel silhouettes smooth while dropping 48-seg tessellation to ~16-22 segs.
+        ratio = 0.40 if tier == "balanced" else 0.25
     elif obj.name.startswith(("cabin-bench", "cabin-centre-pole", "metro-door-indicators", "seat-end-")):
         if poly_count <= 48:
             return
-        ratio = 0.28 if tier == "balanced" else 0.16
+        ratio = 0.22 if tier == "balanced" else 0.12
     elif obj.name.startswith(("bogie-", "underframe-")):
         if poly_count <= 36:
             return
-        ratio = 0.28 if tier == "balanced" else 0.18
+        ratio = 0.20 if tier == "balanced" else 0.12
     else:
         min_polys = 80 if tier == "balanced" else 36
         if poly_count <= min_polys:
             return
-        ratio = 0.38 if tier == "balanced" else 0.22
+        ratio = 0.30 if tier == "balanced" else 0.16
 
     _bake_lod_decimate(obj, ratio, weld=weld)
 

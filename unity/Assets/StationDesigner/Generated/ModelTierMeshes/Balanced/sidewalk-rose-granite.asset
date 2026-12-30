@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: sidewalk-rose-granite.glb
   tier: 1
   meshes:
-  - {fileID: 3898672305818613977}
---- !u!43 &3898672305818613977
+  - {fileID: 4682268511083180930}
+--- !u!43 &4682268511083180930
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

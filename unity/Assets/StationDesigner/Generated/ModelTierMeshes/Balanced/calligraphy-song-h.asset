@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: calligraphy-song-h.glb
   tier: 1
   meshes:
-  - {fileID: 4704074003716034241}
---- !u!43 &4704074003716034241
+  - {fileID: 5544130880828051796}
+--- !u!43 &5544130880828051796
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

@@ -243,7 +243,7 @@ namespace Metro.View {
         public bool TryGetOutfitMesh(AnimePersonBody body, string outfitId, ModelDetailTier tier, out Mesh mesh) {
             mesh = null;
             if (!TryGetOutfit(body, outfitId, out var asset)) return false;
-            if (tier != ModelDetailTier.High && EnsureLodLoader().TryGetOutfitMesh(body, outfitId, tier, asset.mesh, out var lodMesh)) {
+            if (!ModelDetailTiers.IsHigh(tier) && EnsureLodLoader().TryGetOutfitMesh(body, outfitId, tier, asset.mesh, out var lodMesh)) {
                 mesh = lodMesh;
                 return true;
             }
@@ -254,7 +254,7 @@ namespace Metro.View {
         public bool TryGetHairMesh(AnimePersonBody body, int cutIndex, bool hatCompressed, ModelDetailTier tier, out Mesh mesh) {
             mesh = null;
             if (!TryGetHair(body, cutIndex, hatCompressed, out var highMesh)) return false;
-            if (tier != ModelDetailTier.High && EnsureLodLoader().TryGetHairMesh(body, cutIndex, hatCompressed, tier, highMesh, out var lodMesh)) {
+            if (!ModelDetailTiers.IsHigh(tier) && EnsureLodLoader().TryGetHairMesh(body, cutIndex, hatCompressed, tier, highMesh, out var lodMesh)) {
                 mesh = lodMesh;
                 return true;
             }
@@ -265,7 +265,7 @@ namespace Metro.View {
         public bool TryGetBagMesh(AnimePersonBody body, string bagId, ModelDetailTier tier, out Mesh mesh) {
             mesh = null;
             if (!TryGetBag(body, bagId, out var highMesh)) return false;
-            if (tier != ModelDetailTier.High && EnsureLodLoader().TryGetBagMesh(body, bagId, tier, highMesh, out var lodMesh)) {
+            if (!ModelDetailTiers.IsHigh(tier) && EnsureLodLoader().TryGetBagMesh(body, bagId, tier, highMesh, out var lodMesh)) {
                 mesh = lodMesh;
                 return true;
             }
@@ -276,7 +276,7 @@ namespace Metro.View {
         public bool TryGetStaffMesh(string city, AnimePersonBody body, StaffRole role, ModelDetailTier tier, out Mesh mesh) {
             mesh = null;
             if (!TryGetStaffUniform(city, body, role, out var asset)) return false;
-            if (tier != ModelDetailTier.High && EnsureLodLoader().TryGetStaffMesh(city, body, role, tier, asset.mesh, out var lodMesh)) {
+            if (!ModelDetailTiers.IsHigh(tier) && EnsureLodLoader().TryGetStaffMesh(city, body, role, tier, asset.mesh, out var lodMesh)) {
                 mesh = lodMesh;
                 return true;
             }

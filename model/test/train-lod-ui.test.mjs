@@ -7,15 +7,17 @@ import { messages } from '../src/i18n/messages.js';
 
 const MODEL_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
-test('trains.html exposes all 3 LOD tier buttons and stays in sync with main.js labelKeys', () => {
+test('trains.html exposes all 4 LOD tier buttons and stays in sync with main.js labelKeys', () => {
   const html = readFileSync(resolve(MODEL_ROOT, 'trains.html'), 'utf8');
   const mainJs = readFileSync(resolve(MODEL_ROOT, 'src/trains/main.js'), 'utf8');
 
   assert.match(html, /id="tier-block"/);
   assert.match(html, /id="tier-seg"/);
-  for (const tier of ['high', 'balanced', 'low']) {
+  for (const tier of ['ultra', 'high', 'balanced', 'low']) {
     assert.match(html, new RegExp(`data-tier="${tier}"`), `Missing data-tier="${tier}" button`);
   }
+  assert.match(html, /data-tier="ultra"\s+class="active"/, 'Train Studio should default to ultra tier in HTML');
+  assert.match(mainJs, /tier:\s*'ultra'/, 'Train Studio state should default to ultra tier');
 
   const asideMatch = html.match(/<aside>([\s\S]*?)<\/aside>/);
   assert.ok(asideMatch, 'Expected <aside> in trains.html');
@@ -27,7 +29,7 @@ test('trains.html exposes all 3 LOD tier buttons and stays in sync with main.js 
   assert.ok(jsLabelKeys.includes('trains_label_tier'));
 
   for (const key of [
-    'trains_label_tier', 'trains_tier_aria', 'trains_tier_high', 'trains_tier_balanced', 'trains_tier_low', 'trains_tier_meta',
+    'trains_label_tier', 'trains_tier_aria', 'trains_tier_ultra', 'trains_tier_high', 'trains_tier_balanced', 'trains_tier_low', 'trains_tier_meta',
     'trains_assembly_consist6', 'trains_assembly_consist6_live', 'trains_consist6_label',
   ]) {
     assert.ok(messages[key]?.zh && messages[key]?.en, `Missing bilingual i18n entry for ${key}`);
@@ -36,9 +38,10 @@ test('trains.html exposes all 3 LOD tier buttons and stays in sync with main.js 
   assert.match(mainJs, /consist6/, 'Missing consist6 handling in main.js');
 });
 
-test('vite.config.js mounts Unity model-tiers fallback alongside Blender staging for 3-LOD selection', () => {
+test('vite.config.js mounts Unity model-tiers fallback alongside Blender staging for 4-LOD selection', () => {
   const viteCfg = readFileSync(resolve(MODEL_ROOT, 'vite.config.js'), 'utf8');
   assert.match(viteCfg, /\/train-unity-tiers\//);
+  assert.match(viteCfg, /hasUnityUltra/);
   assert.match(viteCfg, /hasUnityBalanced/);
   assert.match(viteCfg, /hasUnityLow/);
 });

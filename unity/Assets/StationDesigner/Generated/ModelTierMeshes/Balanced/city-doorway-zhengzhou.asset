@@ -1,24 +1,24 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-4900579014376892252
+--- !u!43 &-694335618376918310
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: city-doorway-zhengzhou_mesh_0
+  m_Name: city-doorway-zhengzhou_mesh_2
   serializedVersion: 12
   m_SubMeshes:
   - serializedVersion: 2
     firstByte: 0
-    indexCount: 36
+    indexCount: 6
     topology: 0
     baseVertex: 0
     firstVertex: 0
-    vertexCount: 24
+    vertexCount: 4
     localAABB:
       m_Center: {x: 0, y: 0, z: 0}
-      m_Extent: {x: 1.5, y: 0.025, z: 0.39}
+      m_Extent: {x: 1.44, y: 0.24, z: 0}
   m_Shapes:
     vertices: []
     shapes: []
@@ -35,10 +35,10 @@ Mesh:
   m_KeepVertices: 0
   m_KeepIndices: 0
   m_IndexFormat: 0
-  m_IndexBuffer: 000001000200020001000300040005000600060005000700080009000a000a0009000b000c000d000e000e000d000f00100011001200120011001300140015001600160015001700y
+  m_IndexBuffer: 000001000200020001000300y
   m_VertexData:
     serializedVersion: 3
-    m_VertexCount: 24
+    m_VertexCount: 4
     m_Channels:
     - stream: 0
       offset: 0
@@ -96,8 +96,8 @@ Mesh:
       offset: 0
       format: 0
       dimension: 0
-    m_DataSize: 768
-    _typelessdata: 0000c0bfcdcccc3c14aec73e000080bf00000000000000000000c0bfcdcccc3c14aec7be000080bf00000000000000000000c0bfcdccccbc14aec73e000080bf00000000000000000000c0bfcdccccbc14aec7be000080bf00000000000000000000c03fcdcccc3c14aec7be0000803f00000000000000000000c03fcdcccc3c14aec73e0000803f00000000000000000000c03fcdccccbc14aec7be0000803f00000000000000000000c03fcdccccbc14aec73e0000803f00000000000000000000c03fcdcccc3c14aec7be000000800000803f000000000000c0bfcdcccc3c14aec7be000000800000803f000000000000c03fcdcccc3c14aec73e000000800000803f000000000000c0bfcdcccc3c14aec73e000000800000803f000000000000c03fcdccccbc14aec73e00000080000080bf000000000000c0bfcdccccbc14aec73e00000080000080bf000000000000c03fcdccccbc14aec7be00000080000080bf000000000000c0bfcdccccbc14aec7be00000080000080bf000000000000c03fcdcccc3c14aec73e00000080000000000000803f0000c0bfcdcccc3c14aec73e00000080000000000000803f0000c03fcdccccbc14aec73e00000080000000000000803f0000c0bfcdccccbc14aec73e00000080000000000000803f0000c0bfcdcccc3c14aec7be0000008000000000000080bf0000c03fcdcccc3c14aec7be0000008000000000000080bf0000c0bfcdccccbc14aec7be0000008000000000000080bf0000c03fcdccccbc14aec7be0000008000000000000080bf00000000000000000000803f00000000000000000000803f0000803f0000803f00000000000000000000803f00000000000000000000803f0000803f0000803f00000000000000000000803f00000000000000000000803f0000803f0000803f00000000000000000000803f00000000000000000000803f0000803f0000803f00000000000000000000803f00000000000000000000803f0000803f0000803f00000000000000000000803f00000000000000000000803f0000803f0000803f
+    m_DataSize: 128
+    _typelessdata: ec51b83f8fc2753e0000000000000080000000000000803fec51b8bf8fc2753e0000000000000080000000000000803fec51b83f8fc275be0000000000000080000000000000803fec51b8bf8fc275be0000000000000080000000000000803f00000000000000000000803f00000000000000000000803f0000803f0000803f
   m_CompressedMesh:
     m_Vertices:
       m_NumItems: 0
@@ -152,7 +152,7 @@ Mesh:
     m_UVInfo: 0
   m_LocalAABB:
     m_Center: {x: 0, y: 0, z: 0}
-    m_Extent: {x: 1.5, y: 0.025, z: 0.39}
+    m_Extent: {x: 1.44, y: 0.24, z: 0}
   m_CookingOptions: 30
   m_PreBakeConvexCollisionMesh: 0
   m_PreBakeTriangleCollisionMesh: 0
@@ -179,7 +179,25 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!43 &-2509114170604654705
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 205859edbf70027b986fe00283d6210e, type: 3}
+  m_Name: city-doorway-zhengzhou
+  m_EditorClassIdentifier: Metro.View::Metro.View.ModelTierMeshLibrary
+  sourceModel: city-doorway-zhengzhou.glb
+  tier: 1
+  meshes:
+  - {fileID: 3087198570263762785}
+  - {fileID: 2522975734135034162}
+  - {fileID: -694335618376918310}
+--- !u!43 &2522975734135034162
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -358,43 +376,25 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!114 &11400000
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 205859edbf70027b986fe00283d6210e, type: 3}
-  m_Name: city-doorway-zhengzhou
-  m_EditorClassIdentifier: Metro.View::Metro.View.ModelTierMeshLibrary
-  sourceModel: city-doorway-zhengzhou.glb
-  tier: 1
-  meshes:
-  - {fileID: -4900579014376892252}
-  - {fileID: -2509114170604654705}
-  - {fileID: 4060699007843272940}
---- !u!43 &4060699007843272940
+--- !u!43 &3087198570263762785
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: city-doorway-zhengzhou_mesh_2
+  m_Name: city-doorway-zhengzhou_mesh_0
   serializedVersion: 12
   m_SubMeshes:
   - serializedVersion: 2
     firstByte: 0
-    indexCount: 6
+    indexCount: 36
     topology: 0
     baseVertex: 0
     firstVertex: 0
-    vertexCount: 4
+    vertexCount: 24
     localAABB:
       m_Center: {x: 0, y: 0, z: 0}
-      m_Extent: {x: 1.44, y: 0.24, z: 0}
+      m_Extent: {x: 1.5, y: 0.025, z: 0.39}
   m_Shapes:
     vertices: []
     shapes: []
@@ -411,10 +411,10 @@ Mesh:
   m_KeepVertices: 0
   m_KeepIndices: 0
   m_IndexFormat: 0
-  m_IndexBuffer: 000001000200020001000300y
+  m_IndexBuffer: 000001000200020001000300040005000600060005000700080009000a000a0009000b000c000d000e000e000d000f00100011001200120011001300140015001600160015001700y
   m_VertexData:
     serializedVersion: 3
-    m_VertexCount: 4
+    m_VertexCount: 24
     m_Channels:
     - stream: 0
       offset: 0
@@ -472,8 +472,8 @@ Mesh:
       offset: 0
       format: 0
       dimension: 0
-    m_DataSize: 128
-    _typelessdata: ec51b83f8fc2753e0000000000000080000000000000803fec51b8bf8fc2753e0000000000000080000000000000803fec51b83f8fc275be0000000000000080000000000000803fec51b8bf8fc275be0000000000000080000000000000803f00000000000000000000803f00000000000000000000803f0000803f0000803f
+    m_DataSize: 768
+    _typelessdata: 0000c0bfcdcccc3c14aec73e000080bf00000000000000000000c0bfcdcccc3c14aec7be000080bf00000000000000000000c0bfcdccccbc14aec73e000080bf00000000000000000000c0bfcdccccbc14aec7be000080bf00000000000000000000c03fcdcccc3c14aec7be0000803f00000000000000000000c03fcdcccc3c14aec73e0000803f00000000000000000000c03fcdccccbc14aec7be0000803f00000000000000000000c03fcdccccbc14aec73e0000803f00000000000000000000c03fcdcccc3c14aec7be000000800000803f000000000000c0bfcdcccc3c14aec7be000000800000803f000000000000c03fcdcccc3c14aec73e000000800000803f000000000000c0bfcdcccc3c14aec73e000000800000803f000000000000c03fcdccccbc14aec73e00000080000080bf000000000000c0bfcdccccbc14aec73e00000080000080bf000000000000c03fcdccccbc14aec7be00000080000080bf000000000000c0bfcdccccbc14aec7be00000080000080bf000000000000c03fcdcccc3c14aec73e00000080000000000000803f0000c0bfcdcccc3c14aec73e00000080000000000000803f0000c03fcdccccbc14aec73e00000080000000000000803f0000c0bfcdccccbc14aec73e00000080000000000000803f0000c0bfcdcccc3c14aec7be0000008000000000000080bf0000c03fcdcccc3c14aec7be0000008000000000000080bf0000c0bfcdccccbc14aec7be0000008000000000000080bf0000c03fcdccccbc14aec7be0000008000000000000080bf00000000000000000000803f00000000000000000000803f0000803f0000803f00000000000000000000803f00000000000000000000803f0000803f0000803f00000000000000000000803f00000000000000000000803f0000803f0000803f00000000000000000000803f00000000000000000000803f0000803f0000803f00000000000000000000803f00000000000000000000803f0000803f0000803f00000000000000000000803f00000000000000000000803f0000803f0000803f
   m_CompressedMesh:
     m_Vertices:
       m_NumItems: 0
@@ -528,7 +528,7 @@ Mesh:
     m_UVInfo: 0
   m_LocalAABB:
     m_Center: {x: 0, y: 0, z: 0}
-    m_Extent: {x: 1.44, y: 0.24, z: 0}
+    m_Extent: {x: 1.5, y: 0.025, z: 0.39}
   m_CookingOptions: 30
   m_PreBakeConvexCollisionMesh: 0
   m_PreBakeTriangleCollisionMesh: 0

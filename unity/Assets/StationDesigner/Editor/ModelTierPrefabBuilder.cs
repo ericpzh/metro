@@ -16,12 +16,14 @@ using Object = UnityEngine.Object;
 namespace Metro.Editor {
     /// <summary>
     /// Packages independent single-tier prefabs into
-    /// <c>Assets/StationDesigner/Resources/ModelTiers/{High,Balanced,Low}/&lt;PrefabName&gt;.prefab</c>.
+    /// <c>Assets/StationDesigner/Resources/ModelTiers/{Ultra,High,Balanced,Low}/&lt;PrefabName&gt;.prefab</c>.
     ///
-    /// - High prefabs mirror the canonical authored prefabs under <c>Generated/Prefabs/</c>.
+    /// - Ultra prefabs preserve lossless geometry (canonical authored prefabs under <c>Generated/Prefabs/</c>
+    ///   plus optional lossless GLB overrides from <c>ultra/</c>, e.g. unsimplified Blender trains).
+    /// - High prefabs mirror canonical prefabs or apply optional simplified GLB overrides from <c>high/</c>.
     /// - Balanced and Low prefabs are built from direct tier GLB exports (matching Web's
     ///   direct 3-tier builders), extracting only the tier's meshes into
-    ///   <c>Generated/ModelTierMeshes/{Balanced,Low}/</c> and binding every renderer to the
+    ///   <c>Generated/ModelTierMeshes/{Ultra,High,Balanced,Low}/</c> and binding every renderer to the
     ///   canonical shared High URP materials so textures are never duplicated across tiers.
     /// </summary>
     public static class ModelTierPrefabBuilder {
@@ -158,11 +160,11 @@ namespace Metro.Editor {
             return updated;
         }
 
-        [CliGroupCommand("metro", "Build independent High/Balanced/Low tier prefabs from exported tier GLBs.",
+        [CliGroupCommand("metro", "Build independent Ultra/High/Balanced/Low tier prefabs from exported tier GLBs.",
             Effect = CommandEffect.Destructive, Tags = new[] { "assets" })]
         internal static ExitCode BuildModelTiersCli(
             CommandContext cmd,
-            [CliArg("export-path", "Directory containing balanced/ and low/ exported GLBs.")] string exportPath = null,
+            [CliArg("export-path", "Directory containing optional ultra/high and balanced/low exported GLBs.")] string exportPath = null,
             [CliArg("only", "Optional comma-separated prefab stems to rebuild without touching other prefabs.")] string only = null) {
             string root = string.IsNullOrWhiteSpace(exportPath)
                 ? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Build", "model-tiers"))
@@ -171,17 +173,20 @@ namespace Metro.Editor {
                 ? null
                 : only.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
             BuildAllFromExport(root, filter);
-            cmd.Log.Info("Built independent High/Balanced/Low model tier prefabs from " + root);
+            cmd.Log.Info("Built independent Ultra/High/Balanced/Low model tier prefabs from " + root);
             return ExitCode.Success;
         }
 
         public static void BuildAllFromExport(string exportRoot, IEnumerable<string> onlyPrefabs = null) {
             EnsureFolder("Assets/StationDesigner/Resources");
             EnsureFolder("Assets/StationDesigner/Resources/ModelTiers");
+            EnsureFolder(ResourcesTiersRoot + "Ultra");
             EnsureFolder(ResourcesTiersRoot + "High");
             EnsureFolder(ResourcesTiersRoot + "Balanced");
             EnsureFolder(ResourcesTiersRoot + "Low");
             EnsureFolder("Assets/StationDesigner/Generated/ModelTierMeshes");
+            EnsureFolder(TierMeshesRoot + "Ultra");
+            EnsureFolder(TierMeshesRoot + "High");
             EnsureFolder(TierMeshesRoot + "Balanced");
             EnsureFolder(TierMeshesRoot + "Low");
 
@@ -203,17 +208,30 @@ namespace Metro.Editor {
             }
             Debug.Log($"MODEL_TIERS_START prefabs={prefabs.Count} exportRoot={exportRoot}");
 
-            // 1. Canonical High tier prefabs: lightweight wrappers referencing Generated/Models/*.glb directly.
-            BuildHighTierPrefabs(prefabs);
-
-            // 2. Canonical material map across all Generated/Models/*.glb so Balanced/Low reuse shared materials/textures.
+            // 1. Canonical material map across all Generated/Models/*.glb so all tiers reuse shared materials/textures.
             var globalMaterialsByName = CollectGlobalCanonicalMaterials();
 
-            // 3. Balanced & Low tier prefabs from exported GLBs.
-            BuildReducedTierPrefabs(prefabs, ModelDetailTier.Balanced, Path.Combine(exportRoot, "balanced"), globalMaterialsByName);
-            BuildReducedTierPrefabs(prefabs, ModelDetailTier.Low, Path.Combine(exportRoot, "low"), globalMaterialsByName);
+            // 2. Lossless Ultra tier prefabs (canonical prefabs + optional ultra/ lossless overrides, unclamped).
+            string ultraDir = Path.Combine(exportRoot, "ultra");
+            if (Directory.Exists(ultraDir)) {
+                BuildTierPrefabsFromExport(prefabs, ModelDetailTier.Ultra, ultraDir, globalMaterialsByName, clampToCanonical: false);
+            } else {
+                BuildCanonicalTierPrefabs(prefabs, ModelDetailTier.Ultra);
+            }
 
-            // 4. Regenerate RuntimeCatalogue & TrainCatalogue using resourceName (zero serialized GameObject prefab references).
+            // 3. High tier prefabs (canonical prefabs, or reduced high/ overrides when present).
+            string highDir = Path.Combine(exportRoot, "high");
+            if (Directory.Exists(highDir)) {
+                BuildTierPrefabsFromExport(prefabs, ModelDetailTier.High, highDir, globalMaterialsByName, clampToCanonical: true);
+            } else {
+                BuildCanonicalTierPrefabs(prefabs, ModelDetailTier.High);
+            }
+
+            // 4. Balanced & Low tier prefabs from exported GLBs.
+            BuildTierPrefabsFromExport(prefabs, ModelDetailTier.Balanced, Path.Combine(exportRoot, "balanced"), globalMaterialsByName, clampToCanonical: true);
+            BuildTierPrefabsFromExport(prefabs, ModelDetailTier.Low, Path.Combine(exportRoot, "low"), globalMaterialsByName, clampToCanonical: true);
+
+            // 5. Regenerate RuntimeCatalogue & TrainCatalogue using resourceName (zero serialized GameObject prefab references).
             RuntimeCatalogue.Generate();
             TrainCatalogueBuilder.Generate();
 
@@ -223,20 +241,21 @@ namespace Metro.Editor {
             // 6. Write fresh inventory and coverage CSVs.
             WriteDefaultModelLodInventory();
             AuditRigidCoverage();
-            Debug.Log("MODEL_TIERS_OK built High/Balanced/Low prefabs for " + prefabs.Count + " prefabs.");
+            Debug.Log("MODEL_TIERS_OK built Ultra/High/Balanced/Low prefabs for " + prefabs.Count + " prefabs.");
         }
 
-        static void BuildHighTierPrefabs(List<string> prefabs) {
+        static void BuildCanonicalTierPrefabs(List<string> prefabs, ModelDetailTier tier) {
+            string folder = ModelDetailTiers.FolderName(tier);
             int copied = 0;
             foreach (var srcPath in prefabs) {
                 string fileName = Path.GetFileName(srcPath);
-                string dstPath = ResourcesTiersRoot + "High/" + fileName;
+                string dstPath = ResourcesTiersRoot + folder + "/" + fileName;
                 if (File.Exists(dstPath)) AssetDatabase.DeleteAsset(dstPath);
                 if (!AssetDatabase.CopyAsset(srcPath, dstPath))
-                    throw new IOException("Could not copy High tier prefab: " + srcPath + " -> " + dstPath);
+                    throw new IOException($"Could not copy {folder} tier prefab: {srcPath} -> {dstPath}");
                 copied++;
             }
-            Debug.Log($"MODEL_TIERS_HIGH copied={copied}");
+            Debug.Log($"MODEL_TIERS_{folder.ToUpperInvariant()} copied={copied}");
         }
 
         static Dictionary<string, Material> CollectGlobalCanonicalMaterials() {
@@ -264,11 +283,12 @@ namespace Metro.Editor {
             return map;
         }
 
-        static void BuildReducedTierPrefabs(
+        static void BuildTierPrefabsFromExport(
             List<string> prefabs,
             ModelDetailTier tier,
             string tierExportDir,
-            Dictionary<string, Material> globalMaterialsByName) {
+            Dictionary<string, Material> globalMaterialsByName,
+            bool clampToCanonical) {
             string folder = ModelDetailTiers.FolderName(tier);
             string stageRoot = "Assets/__TierStage_" + folder + "_" + Guid.NewGuid().ToString("N");
             var exportedTemplates = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
@@ -321,9 +341,9 @@ namespace Metro.Editor {
                     var instance = (GameObject)PrefabUtility.InstantiatePrefab(srcPrefab);
                     try {
                         bool replacedAny = ReplaceModelInstancesWithTierTemplates(instance.transform, exportedTemplates);
-                        int highTris = MeasurePrefab(srcPrefab).tris;
-                        int reducedTris = replacedAny ? MeasurePrefab(instance).tris : highTris;
-                        if (replacedAny && reducedTris <= highTris) {
+                        int canonicalTris = MeasurePrefab(srcPrefab).tris;
+                        int candidateTris = replacedAny ? MeasurePrefab(instance).tris : canonicalTris;
+                        if (replacedAny && (!clampToCanonical || candidateTris <= canonicalTris)) {
                             PrefabUtility.SaveAsPrefabAsset(instance, dstPrefabPath);
                             rebuilt++;
                         } else {

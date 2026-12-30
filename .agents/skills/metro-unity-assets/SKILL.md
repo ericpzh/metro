@@ -208,32 +208,32 @@ Production runtime characters (`ORIGINAL_PROCEDURAL`, zero external FBX dependen
   - For high-resolution on-demand or batch Unity URP stills (up to `4096×4096` 4×-MSAA PNG or 12-angle `orbit360-still`) and MP4 animations (`2160×2160` / `3840×2160`, 30/60 fps, CRF 14, single-angle or `orbit360`) across all models and all 36 actions (including Stairs Up/Down IK, Escalator Up/Down, and all 14 `StationStaffWorkPoser` occupations), use `metro capture_anime_studio --request <json>` or `npm run capture:anime-orbit` / `npm run capture:anime-showcase` / `npm run capture:anime-unity` (`tools/unity-anime-capture.mjs`, caching under `.preview/anime-people-unity/`). Keep `LoadFullResolutionLinearAtlas` (`2048×2048` uncompressed linear PNGs), `RenderSurfacePool` RT reuse, per-frame skin matrix refresh, 2D `64×64` pixel validation, 64 KB chunked `ffmpeg` stdin writes (`-threads 4 -x264-params rc-lookahead=20`), `Resources.UnloadUnusedAssets()` between `orbit360` jobs, and `-force-d3d11` batchmode fallback intact.
 - **Verification:** run `AnimePeopleGeneratorTests` and `AnimeContactTests` in EditMode, `metro-editor.ps1 smoke -Demo zoo` in PlayMode, `node --test model/test/anime-people.test.mjs`, and `npm run test:unity` (`passenger-profile.test.mjs`, `asset-meta.test.mjs`, `runtime-layering.test.mjs`).
 
-## Independent 3-tier model prefab build & inventory
+## Independent 4-tier model prefab build & inventory
 
-Model detail (`High` / `Balanced` / `Low`, configured under **Project Settings → Station Designer →
-Graphics** via `StationGraphicsProjectSettings`) serves **independent single-tier prefabs** under
-`unity/Assets/StationDesigner/Resources/ModelTiers/{High,Balanced,Low}/<PrefabName>.prefab`
-referencing mesh-only libraries under `Generated/ModelTierMeshes/{Balanced,Low}/` and sharing
+Model detail (`Ultra` / `High` / `Balanced` / `Low`, configured under **Project Settings → Station Designer →
+Graphics** via `StationGraphicsProjectSettings`; `Ultra` = `ModelDetailTier.Ultra = 3`, `"Ultra"` / `"超高"`,
+lossless and **never** auto-selected by `Auto`, which caps at `High` in `StationHardwareProfile`) serves
+**independent single-tier prefabs** under
+`unity/Assets/StationDesigner/Resources/ModelTiers/{Ultra,High,Balanced,Low}/<PrefabName>.prefab`
+referencing mesh-only libraries under `Generated/ModelTierMeshes/{Ultra,High,Balanced,Low}/` and sharing
 canonical High URP materials/textures (zero texture duplication). `RuntimeCatalogue` and
 `TrainCatalogue` serialize only `resourceName` and unload/reload on tier switches. Low targets
 `Low × 2 ≤ High` before rounding; see
 [references/conversion-rules.md](references/conversion-rules.md#lod-triangle-budget-policy-and-retention-exceptions).
 
-- **Export & build all 3 tiers (`export-model-tiers.mjs` + `ModelTierPrefabBuilder.cs`):**
+- **Export & build all 4 tiers (`export-model-tiers.mjs` + `ModelTierPrefabBuilder.cs`):**
   ```powershell
-  node tools/unity-assets/export-model-tiers.mjs
+  node tools/unity-assets/export-model-tiers.mjs unity/Build/model-tiers --tiers high,balanced,low
   ./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest unity/Build/model-tiers
   node tools/unity-assets/ensure-meta.mjs
   ```
-  `export-model-tiers.mjs` runs all 37 exporter configurations with `METRO_MODEL_DETAIL=balanced`
-  and `low` (`365` GLBs per tier covering all active rigid & train models, including all 9
+  `export-model-tiers.mjs` runs all exporter configurations with `METRO_MODEL_DETAIL=high|balanced|low`
+  (up to `368/368` canonical GLBs per tier covering all active rigid & train models, including all 9
   `Tree*` variants with embedded `512×512` alpha-cutout leaf PNGs and all 50 `Formation*`
-  trains), then overlays any Blender-promoted train and exit LODs registered in
+  trains), then overlays any Blender-promoted train (`ultra`/`high`/`balanced`/`low`) and exit LODs registered in
   `unity/asset-recipes/blender-trains-promoted.json` (see [`metro-blender-trains`](../metro-blender-trains/SKILL.md)) and
-  `unity/asset-recipes/blender-exits-promoted.json` (see [`metro-blender-exits`](../metro-blender-exits/SKILL.md)) so full tier rebuilds never clobber Blender-authored train or exit models. `build-model-tiers` extracts mesh-only `ModelTierMeshLibrary` + nested `<stem>.prefab`
-  assets into `Generated/ModelTierMeshes/{Balanced,Low}/`, writes compact nested tier prefabs
-  into `Resources/ModelTiers/{High,Balanced,Low}/` (clamping to High if a reduced build ever
-  exceeds a promoted High prefab), regenerates `RuntimeCatalogue` & `TrainCatalogue`, and writes `.preview/unity/model-lod-inventory.json`
+  `unity/asset-recipes/blender-exits-promoted.json` (see [`metro-blender-exits`](../metro-blender-exits/SKILL.md)) so full tier rebuilds never clobber Blender-authored train or exit models. `build-model-tiers` imports `ultra/` unclamped (preserving lossless Blender train cars in `Generated/ModelTierMeshes/Ultra/` while letting unchanged rigid prefabs share canonical lossless `Generated/Prefabs/`), imports `high/`/`balanced/`/`low/` clamped to canonical (putting reduced procedural High overrides in `Generated/ModelTierMeshes/High/` and `Balanced`/`Low` meshes in `Generated/ModelTierMeshes/{Balanced,Low}/`), writes compact nested tier prefabs
+  into `Resources/ModelTiers/{Ultra,High,Balanced,Low}/`, regenerates `RuntimeCatalogue` & `TrainCatalogue`, and writes `.preview/unity/model-lod-inventory.json`
   and `.preview/unity/model-lod-rigid-coverage.csv`.
 - **Regenerate `unity-model-lod-inventory.md`:**
   ```powershell

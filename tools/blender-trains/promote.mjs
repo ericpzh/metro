@@ -52,6 +52,7 @@ export function promoteParts(partSlugs = null, options = {}) {
 
   const promoted = [];
   for (const part of targets) {
+    const ultraSrc = join(STAGING_ROOT, 'ultra', part.file);
     const highSrc = join(STAGING_ROOT, 'high', part.file);
     const balSrc = join(STAGING_ROOT, 'balanced', part.file);
     const lowSrc = join(STAGING_ROOT, 'low', part.file);
@@ -74,6 +75,10 @@ export function promoteParts(partSlugs = null, options = {}) {
 
     if (!dryRun) {
       copyFileSync(highSrc, part.unityGlbPath);
+      if (existsSync(ultraSrc)) {
+        mkdirSync(join(UNITY_TIERS_EXPORT_DIR, 'ultra'), { recursive: true });
+        copyFileSync(ultraSrc, join(UNITY_TIERS_EXPORT_DIR, 'ultra', part.file));
+      }
       if (existsSync(balSrc)) {
         mkdirSync(join(UNITY_TIERS_EXPORT_DIR, 'balanced'), { recursive: true });
         copyFileSync(balSrc, join(UNITY_TIERS_EXPORT_DIR, 'balanced', part.file));
@@ -91,6 +96,7 @@ export function promoteParts(partSlugs = null, options = {}) {
       stock: part.stock,
       kind: part.kind,
       blend: `blender/trains/${part.blendRel}`,
+      ultraSha256: existsSync(ultraSrc) ? sha256File(ultraSrc) : null,
       highSha256: sha256File(highSrc),
       balancedSha256: existsSync(balSrc) ? sha256File(balSrc) : null,
       lowSha256: existsSync(lowSrc) ? sha256File(lowSrc) : null,

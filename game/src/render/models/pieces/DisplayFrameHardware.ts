@@ -226,11 +226,7 @@ export class DisplayFrameHardware {
     bucket: HardwareBucket = 'steel',
   ): void {
     if (!isHighDetail(this.detail)) return
-    const ringH = Math.min(0.0020, proud * 0.52)
-    this.faceCyl('black', face, x, y, z, 0, 0, ringH * 0.5, radius * 1.42, ringH, 8)
     this.faceCyl(bucket, face, x, y, z, 0, 0, proud * 0.5, radius, proud, 6)
-    const socketH = 0.0012
-    this.faceCyl('black', face, x, y, z, 0, 0, proud + socketH * 0.35, radius * 0.44, socketH, 6)
   }
 
   /** Dark shadow parting seam / expansion gap proud of a flat panel to prevent z-fighting. */
@@ -403,8 +399,7 @@ export class DisplayFrameHardware {
 
   /** Quarter-turn tubular cam lock (bezel flange + lock core + dark keyway slot). */
   camLock(face: FaceDir, x: number, y: number, z: number, radius = 0.008, proud = 0.0032): void {
-    this.faceCyl('black', face, x, y, z, 0, 0, proud * 0.35, radius * 1.24, proud * 0.7, 8)
-    this.faceCyl('steel', face, x, y, z, 0, 0, proud * 0.55, radius, proud * 1.1, 10)
+    this.faceCyl('steel', face, x, y, z, 0, 0, proud * 0.55, radius, proud * 1.1, 6)
     this.faceBox('black', face, x, y, z, 0, 0, proud + 0.0005, radius * 1.05, Math.max(0.0018, radius * 0.26), 0.0012)
   }
 
@@ -413,9 +408,9 @@ export class DisplayFrameHardware {
     const flH = length * 0.24
     const nutH = length * 0.42
     const bootH = length * 0.34
-    this.faceCyl('black', face, x, y, z, 0, 0, flH * 0.5, radius * 1.38, flH, 10)
+    this.faceCyl('black', face, x, y, z, 0, 0, flH * 0.5, radius * 1.38, flH, 6)
     this.faceCyl('steel', face, x, y, z, 0, 0, flH + nutH * 0.5, radius * 1.08, nutH, 6)
-    this.faceCyl('darkSteel', face, x, y, z, 0, 0, flH + nutH + bootH * 0.5, radius * 0.72, bootH, 8)
+    this.faceCyl('darkSteel', face, x, y, z, 0, 0, flH + nutH + bootH * 0.5, radius * 0.72, bootH, 6)
   }
 
   /** Brushed stainless rating/serial nameplate with 4 tiny corner rivets. */

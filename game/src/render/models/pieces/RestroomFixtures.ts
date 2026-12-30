@@ -1,8 +1,8 @@
 // Curved ceramic and polished stone surfaces shared by restroom fixtures (Z is up).
 import * as THREE from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { onDisposeModelMaterials, ownedMaterial } from '../PieceBuilder.ts'
 import type { ModelMaterials, ModuleContext } from '../PieceBuilder.ts'
+import { tierRoundedBoxGeometry, tierSegments } from '../tierGeometry.ts'
 
 const blackMarbleCache = new WeakMap<ModelMaterials, THREE.MeshStandardMaterial>()
 
@@ -132,7 +132,7 @@ export function ceramicMaterial(ctx: ModuleContext): THREE.MeshStandardMaterial 
 }
 
 export function roundedFixture(g: THREE.Group, mat: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number, radius: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, d, h, 3, radius), mat)
+  const mesh = new THREE.Mesh(tierRoundedBoxGeometry(w, d, h, 2, radius), mat)
   mesh.position.set(x, y, z)
   g.add(mesh)
   return mesh
@@ -140,7 +140,7 @@ export function roundedFixture(g: THREE.Group, mat: THREE.Material, x: number, y
 
 /** A profile folding inward makes a real hollow rather than a dark cap. */
 export function turnedFixture(g: THREE.Group, mat: THREE.Material, profile: number[][], x: number, y: number, sx = 1, sy = 1): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), 40), mat)
+  const mesh = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), tierSegments(22, 12, 8)), mat)
   mesh.geometry.rotateX(Math.PI / 2)
   mesh.scale.set(sx, sy, 1)
   mesh.position.set(x, y, 0)
@@ -149,7 +149,7 @@ export function turnedFixture(g: THREE.Group, mat: THREE.Material, profile: numb
 }
 
 export function fixtureRing(g: THREE.Group, mat: THREE.Material, x: number, y: number, z: number, radius: number, tube: number, sx = 1, sy = 1): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, 48), mat)
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, tierSegments(6, 5, 4), tierSegments(24, 12, 8)), mat)
   mesh.scale.set(sx, sy, 0.65)
   mesh.position.set(x, y, z)
   g.add(mesh)

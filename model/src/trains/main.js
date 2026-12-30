@@ -142,6 +142,7 @@ function applyTrainsLocale() {
   setMsgAttr('#assembly-seg', 'aria-label', 'trains_assembly_aria');
   setMsgAttr('#power-seg', 'aria-label', 'trains_power_aria');
   setMsgAttr('#tier-seg', 'aria-label', 'trains_tier_aria');
+  setMsg('[data-tier="ultra"]', 'trains_tier_ultra');
   setMsg('[data-tier="high"]', 'trains_tier_high');
   setMsg('[data-tier="balanced"]', 'trains_tier_balanced');
   setMsg('[data-tier="low"]', 'trains_tier_low');
@@ -246,7 +247,7 @@ const state = {
   assembly: 'consist', // 'single' | 'consist'
   partSlug: 'train-a-cab-lead',
   power: 'catenary',  // 'catenary' | 'third-rail'
-  tier: 'high',       // 'high' | 'balanced' | 'low'
+  tier: 'ultra',      // 'ultra' | 'high' | 'balanced' | 'low'
   city: 'guangzhou',
   lineId: '1',
   livery: '#edcf3b',
@@ -608,6 +609,7 @@ function getActivePart() {
 function hasStagedGlb(file, tier) {
   const part = (state.catalog?.parts || []).find(p => p.file === file);
   if (!part) return false;
+  if (tier === 'ultra') return Boolean(part.hasStagedUltra);
   if (tier === 'high') return Boolean(part.hasStagedHigh);
   if (tier === 'balanced') return Boolean(part.hasStagedBalanced);
   if (tier === 'low') return Boolean(part.hasStagedLow);
@@ -617,6 +619,7 @@ function hasStagedGlb(file, tier) {
 function hasUnityTierGlb(file, tier) {
   const part = (state.catalog?.parts || []).find(p => p.file === file);
   if (!part) return false;
+  if (tier === 'ultra') return Boolean(part.hasUnityUltra || part.tierVersions?.ultra);
   if (tier === 'balanced') return Boolean(part.hasUnityBalanced || part.tierVersions?.balanced);
   if (tier === 'low') return Boolean(part.hasUnityLow || part.tierVersions?.low);
   return Boolean(part.hasUnityGlb);
@@ -1352,7 +1355,7 @@ window.__trainStudio = {
   else if (asmParam === '3' || asmParam === 'consist') state.assembly = 'consist';
   else if (asmParam === '1' || asmParam === 'single') state.assembly = 'single';
   const tierParam = (params.get('tier') || params.get('lod') || '').toLowerCase();
-  if (['high', 'balanced', 'low'].includes(tierParam)) state.tier = tierParam;
+  if (['ultra', 'high', 'balanced', 'low'].includes(tierParam)) state.tier = tierParam;
   if (['none', 'full', 'half'].includes((params.get('psd') || '').toLowerCase())) {
     state.psd = params.get('psd').toLowerCase();
   }

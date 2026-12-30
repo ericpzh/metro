@@ -209,13 +209,15 @@ namespace Metro.Tests {
         }
 
         [Test]
-        public void GraphicsSettingsSwitchesModelDetailTiersCleanlyAcrossHighBalancedLow() {
+        public void GraphicsSettingsSwitchesModelDetailTiersCleanlyAcrossUltraHighBalancedLowAndAutoNeverSelectsUltra() {
             var settings = CreateGraphicsSettings(out var origProfile, out var origUpscaling);
             try {
                 foreach (var (profile, expected) in new[] {
+                    ("ultra", ModelDetailTier.Ultra),
                     ("high", ModelDetailTier.High),
                     ("balanced", ModelDetailTier.Balanced),
                     ("low", ModelDetailTier.Low),
+                    ("ultra", ModelDetailTier.Ultra),
                     ("high", ModelDetailTier.High),
                 }) {
                     var payload = new JObject { ["profile"] = profile };
@@ -223,11 +225,50 @@ namespace Metro.Tests {
                         new StationCommand { Type = "graphics.set", Payload = payload },
                         payload, out var code, out _), Is.True, code);
                     Assert.That((string)payload["profile"], Is.EqualTo(profile));
+                    Assert.That((string)payload["resolvedProfile"], Is.EqualTo(profile));
+                    Assert.That((string)payload["autoProfile"], Is.Not.EqualTo("ultra"));
                     Assert.That(ModelDetailTiers.Active, Is.EqualTo(expected));
                 }
+
+                var autoPayload = new JObject { ["profile"] = StationGraphicsSettings.AutoProfile };
+                Assert.That(settings.TryHandle(
+                    new StationCommand { Type = "graphics.set", Payload = autoPayload },
+                    autoPayload, out var autoCode, out _), Is.True, autoCode);
+                Assert.That((string)autoPayload["profile"], Is.EqualTo("auto"));
+                Assert.That((string)autoPayload["resolvedProfile"], Is.Not.EqualTo("ultra"));
+                Assert.That(ModelDetailTiers.Active, Is.Not.EqualTo(ModelDetailTier.Ultra));
             } finally {
                 var restore = new JObject { ["profile"] = origProfile, ["upscaling"] = origUpscaling };
                 settings.TryHandle(new StationCommand { Type = "graphics.set", Payload = restore }, restore, out _, out _);
+            }
+        }
+
+        [Test]
+        public void UltraTierPreservesFullProceduralDetailHumanLosslessPolicyAndLoadsPrefabs() {
+            Assert.That(ModelDetailTiers.TryParse("ultra", out var parsed), Is.True);
+            Assert.That(parsed, Is.EqualTo(ModelDetailTier.Ultra));
+            Assert.That(ModelDetailTiers.ProfileName(ModelDetailTier.Ultra), Is.EqualTo("ultra"));
+            Assert.That(ModelDetailTiers.FolderName(ModelDetailTier.Ultra), Is.EqualTo("Ultra"));
+            Assert.That(ModelDetailTiers.Rank(ModelDetailTier.Ultra), Is.EqualTo(0));
+            Assert.That(ModelDetailTiers.IsUltra(ModelDetailTier.Ultra), Is.True);
+            Assert.That(ModelDetailTiers.IsHigh(ModelDetailTier.Ultra), Is.True);
+            Assert.That(ModelDetailTiers.LoadPrefab("Tree", ModelDetailTier.Ultra), Is.Not.Null);
+
+            var camPos = Vector3.zero;
+            float fovScale = 2f * Mathf.Tan(45f * Mathf.Deg2Rad * 0.5f);
+            Assert.That(HumanLodPolicy.UseFarLod(ModelDetailTier.Ultra, true, in camPos, false, fovScale, new Vector3(0f, 0f, 120f), false, true), Is.False);
+            Assert.That(HumanLodPolicy.SkinQualityFor(ModelDetailTier.Ultra), Is.EqualTo(SkinQuality.Bone4));
+
+            var prev = ModelDetailTiers.Active;
+            try {
+                ModelDetailTiers.Active = ModelDetailTier.High;
+                var highRun = RailRunGeometry.Build(24, 3, 1f, 0, catenary: true);
+                ModelDetailTiers.Active = ModelDetailTier.Ultra;
+                var ultraRun = RailRunGeometry.Build(24, 3, 1f, 0, catenary: true);
+                Assert.That(ultraRun.Dark.TriangleCount, Is.GreaterThanOrEqualTo(highRun.Dark.TriangleCount));
+                Assert.That(StationLawnGrass.GetMesh("meadow", ModelDetailTier.Ultra), Is.Not.Null);
+            } finally {
+                ModelDetailTiers.Active = prev;
             }
         }
     }

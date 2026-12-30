@@ -133,10 +133,10 @@ namespace Metro.PlayModeTests {
             long highTris = CountWorldTriangles(highWorld);
             Assert.Greater(highTris, 0, "High world rendered station + equipment triangles");
 
-            // Switch High -> Balanced -> Low -> High via browser command protocol.
+            // Switch High -> Ultra -> Balanced -> Low -> High via browser command protocol.
             var results = new Dictionary<string, long>();
             results["high-initial"] = highTris;
-            foreach (var target in new[] { "balanced", "low", "high" }) {
+            foreach (var target in new[] { "ultra", "balanced", "low", "high" }) {
                 string cmdId = "switch-" + target;
                 replies.Clear();
                 SendCommand(cmdId, "graphics.set", new JObject { ["profile"] = target });

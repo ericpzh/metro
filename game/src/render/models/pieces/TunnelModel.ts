@@ -11,10 +11,10 @@ export function buildTunnelFixture(g: THREE.Group, mats: ModelMaterials, variant
   const box = (name: string, mat: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number) => {
     slab(g, mat, x, y, z, w, d, h).name = name
   }
-  const pipe = (name: string, mat: THREE.Material, x0: number, x1: number, y: number, z: number, r: number, highSeg = 16, balSeg = 8, openEnded = false) => {
+  const pipe = (name: string, mat: THREE.Material, x0: number, x1: number, y: number, z: number, r: number, highSeg = 10, balSeg = 6, openEnded = false) => {
     const span = Math.abs(x1 - x0)
     if (span < 1e-5) return
-    const mesh = new THREE.Mesh(tierCylinderGeometry(r, r, span, highSeg, balSeg, 6, openEnded), mat)
+    const mesh = new THREE.Mesh(tierCylinderGeometry(r, r, span, Math.min(12, highSeg), Math.min(8, balSeg), 5, openEnded), mat)
     mesh.name = name
     mesh.rotateZ(Math.PI / 2)
     mesh.position.set((x0 + x1) / 2, y, z)

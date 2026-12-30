@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: tactile-warning-strip.glb
   tier: 2
   meshes:
-  - {fileID: 2964459365382737269}
---- !u!43 &2964459365382737269
+  - {fileID: 7873459418252013435}
+--- !u!43 &7873459418252013435
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

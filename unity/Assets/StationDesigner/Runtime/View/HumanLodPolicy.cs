@@ -30,6 +30,7 @@ namespace Metro.View {
             bool otherLevel,
             bool wasFar,
             bool isFollowed = false) {
+            if (activeTier == ModelDetailTier.Ultra) return false;
             if (activeTier == ModelDetailTier.Low) return true;
             if (isFollowed) return false;
             if (otherLevel) return true;
@@ -52,6 +53,7 @@ namespace Metro.View {
         /// <summary>Resolve GPU skinning weight quality for a human actor's active LOD tier.</summary>
         public static SkinQuality SkinQualityFor(ModelDetailTier tier) {
             return tier switch {
+                ModelDetailTier.Ultra => SkinQuality.Bone4,
                 ModelDetailTier.High => SkinQuality.Bone4,
                 ModelDetailTier.Balanced => SkinQuality.Bone2,
                 _ => SkinQuality.Bone1,

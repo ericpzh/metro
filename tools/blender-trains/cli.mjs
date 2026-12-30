@@ -14,7 +14,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, relative, resolve } from 'node:path';
 import {
@@ -170,7 +170,7 @@ function render() {
       ? '<div class="imgs">' + renders.map(([k, rel]) => '<img src="' + encodeURI(rel) + '?v=' + encodeURIComponent(MANIFEST.updatedAt) + '" title="' + k + '" onclick="openImg(this.src)" />').join('') + '</div>'
       : '';
     const vOk = Object.values(it.validation || {}).every(v => (v.errors||0) === 0 && (v.warnings||0) === 0);
-    const tris = ['high','balanced','low'].filter(t => it.tiers?.[t]).map(t => t + ': ' + it.tiers[t].triangles + 't').join(' · ');
+    const tris = ['ultra','high','balanced','low'].filter(t => it.tiers?.[t]).map(t => t + ': ' + it.tiers[t].triangles + 't').join(' · ');
     card.innerHTML = imgsHtml + '<div class="meta">' +
       '<div class="title"><span>' + it.slug + '</span><span class="badge ' + (vOk ? 'ok' : '') + '">' + (vOk ? 'glTF OK' : 'CHECK') + '</span></div>' +
       '<div class="rows">' + tris + '</div>' +
@@ -308,8 +308,16 @@ async function main() {
         if (flags['render-width']) pyArgs.push('--render-width', flags['render-width']);
         if (flags['render-height']) pyArgs.push('--render-height', flags['render-height']);
         const res = await runBlenderPythonAsync(join(PY_DIR, 'export_part.py'), pyArgs);
-        if (res.tiers.high && ['cab', 'mid'].includes(part.kind) && !flags['lossless-high']) {
-          await applyHighPreset(part, res.tiers.high);
+        if (res.tiers.high && ['cab', 'mid'].includes(part.kind)) {
+          // Preserve the losslessly packed Blender export as the Ultra tier before applying High optimization.
+          const ultraDir = join(STAGING_ROOT, 'ultra');
+          mkdirSync(ultraDir, { recursive: true });
+          const ultraGlb = join(ultraDir, part.file);
+          copyFileSync(res.tiers.high.glb, ultraGlb);
+          res.tiers.ultra = { ...res.tiers.high, glb: ultraGlb };
+          if (!flags['lossless-high']) {
+            await applyHighPreset(part, res.tiers.high);
+          }
         }
 
         const validation = {};
@@ -326,6 +334,7 @@ async function main() {
         const warns = Object.values(validation).reduce((s, v) => s + v.warnings, 0);
         console.error(
           `  exported ${part.slug.padEnd(22)} ` +
+          `${res.tiers.ultra ? `U=${res.tiers.ultra.triangles}t ` : ''}` +
           `H=${res.tiers.high?.triangles ?? '-'}t B=${res.tiers.balanced?.triangles ?? '-'}t L=${res.tiers.low?.triangles ?? '-'}t ` +
           `gltf=${errs}e/${warns}w`
         );

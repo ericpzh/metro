@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: sidewalk-red-brick.glb
   tier: 1
   meshes:
-  - {fileID: 2528778387164781083}
---- !u!43 &2528778387164781083
+  - {fileID: 5429482801912208541}
+--- !u!43 &5429482801912208541
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

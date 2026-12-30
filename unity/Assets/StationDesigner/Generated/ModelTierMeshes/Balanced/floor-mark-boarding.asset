@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: floor-mark-boarding.glb
   tier: 1
   meshes:
-  - {fileID: 6843997718018031215}
---- !u!43 &6843997718018031215
+  - {fileID: 1538260503982411581}
+--- !u!43 &1538260503982411581
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

@@ -32,10 +32,12 @@ import { detectWebGraphicsQuality } from '../../hardwareProfile.ts'
 import { resolveGraphicsQuality, type GraphicsQualitySetting } from '../../graphicsQuality.ts'
 
 const upscalingModes = ['native', 'ultra', 'quality', 'balanced', 'performance'] as const
-const modelDetailProfiles: readonly ModelDetailProfile[] = ['low', 'balanced', 'high']
+const unityModelDetailProfiles: readonly ModelDetailProfile[] = ['low', 'balanced', 'high', 'ultra']
+const webModelDetailProfiles: readonly ModelDetailProfile[] = ['low', 'balanced', 'high']
 
 function modelDetailProfileLabel(profile: ModelDetailSetting | undefined): string {
   return profile === 'auto' ? t('model_detail_auto')
+    : profile === 'ultra' ? t('model_detail_ultra')
     : profile === 'high' ? t('model_detail_high')
     : profile === 'balanced' ? t('model_detail_balanced')
     : profile === 'low' ? t('model_detail_low')
@@ -49,6 +51,7 @@ function upscalingModeLabel(mode: UpscalingMode | undefined): string {
 }
 
 function ModelDetailSlider({
+  profiles = webModelDetailProfiles,
   current,
   resolved,
   failed = false,
@@ -56,6 +59,7 @@ function ModelDetailSlider({
   busy = false,
   onCommit,
 }: {
+  profiles?: readonly ModelDetailProfile[]
   current: ModelDetailSetting | undefined
   resolved?: ModelDetailProfile | undefined
   failed?: boolean
@@ -72,7 +76,7 @@ function ModelDetailSlider({
   const effectiveResolved: ModelDetailProfile | undefined = dragPreview
     ?? (current === 'auto' ? resolved : current)
   const displayed: ModelDetailSetting | undefined = dragPreview ?? current
-  const index = effectiveResolved ? Math.max(0, modelDetailProfiles.indexOf(effectiveResolved)) : 0
+  const index = effectiveResolved ? Math.max(0, profiles.indexOf(effectiveResolved)) : 0
   const label = t('model_detail')
   const profileLabel = isAuto && effectiveResolved
     ? `${t('model_detail_auto')} · ${modelDetailProfileLabel(effectiveResolved)}`
@@ -96,10 +100,10 @@ function ModelDetailSlider({
         </span>
       </div>
       <div className="settingsScaleRow">
-        <span className="settingsScaleBound" aria-hidden="true">{t('model_detail_low')}</span>
+        <span className="settingsScaleBound" aria-hidden="true">{modelDetailProfileLabel(profiles[0])}</span>
         <Slider
           min={0}
-          max={modelDetailProfiles.length - 1}
+          max={profiles.length - 1}
           step={1}
           value={index}
           disabled={disabled}
@@ -114,8 +118,8 @@ function ModelDetailSlider({
             setDragPreview(effectiveResolved)
           }}
           onChange={(event) => {
-            const nextIndex = Math.max(0, Math.min(modelDetailProfiles.length - 1, Math.round(Number(event.target.value))))
-            const next = modelDetailProfiles[nextIndex]
+            const nextIndex = Math.max(0, Math.min(profiles.length - 1, Math.round(Number(event.target.value))))
+            const next = profiles[nextIndex]
             if (!next) return
             if (draggingRef.current) {
               dragValueRef.current = next
@@ -132,7 +136,7 @@ function ModelDetailSlider({
             if (completed && next && next !== current) onCommit(next)
           }}
         />
-        <span className="settingsScaleBound" aria-hidden="true">{t('model_detail_high')}</span>
+        <span className="settingsScaleBound" aria-hidden="true">{modelDetailProfileLabel(profiles[profiles.length - 1])}</span>
         <button
           type="button"
           className={`ghost settingsAutoToggle${isAuto ? ' on' : ''}`}
@@ -203,6 +207,7 @@ function ModelDetailSetting({ readOrSet, onBeginSwitch }: { readOrSet: NonNullab
     ? state?.resolved
     : (requested === 'auto' ? (state?.autoResolved ?? state?.resolved) : requested)
   return <ModelDetailSlider
+    profiles={unityModelDetailProfiles}
     current={current}
     resolved={resolved}
     failed={failed}
@@ -230,9 +235,12 @@ function WebModelDetailSetting({
   onChange: (next: GraphicsQualitySetting) => void
 }): React.ReactElement {
   return <ModelDetailSlider
+    profiles={webModelDetailProfiles}
     current={qualitySetting}
     resolved={qualitySetting === 'auto' ? quality : detectWebGraphicsQuality()}
-    onCommit={onChange}
+    onCommit={next => {
+      if (next === 'auto' || next === 'high' || next === 'balanced' || next === 'low') onChange(next)
+    }}
   />
 }
 

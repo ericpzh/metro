@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-1498214562490911581
+--- !u!43 &-8464821729754143986
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,4 +194,4 @@ MonoBehaviour:
   sourceModel: sidewalk-warm-stone.glb
   tier: 2
   meshes:
-  - {fileID: -1498214562490911581}
+  - {fileID: -8464821729754143986}

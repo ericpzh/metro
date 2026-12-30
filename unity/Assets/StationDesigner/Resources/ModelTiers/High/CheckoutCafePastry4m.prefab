@@ -61,7 +61,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 9034159464092326501}
+  - {fileID: 5977121391955870665}
   m_Father: {fileID: 655876073730681095}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1079893855258040614
@@ -72,57 +72,57 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 2215065367781196278}
     m_Modifications:
-    - target: {fileID: -890791784287009981, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
+    - target: {fileID: 5625921763799687484, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
+      propertyPath: m_Name
+      value: checkout-cafe-pastry-4m
+      objectReference: {fileID: 0}
+    - target: {fileID: 6633676363597568751, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
       propertyPath: m_LocalPosition.x
       value: -0
       objectReference: {fileID: 0}
-    - target: {fileID: -890791784287009981, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
+    - target: {fileID: 6633676363597568751, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
       propertyPath: m_LocalPosition.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -890791784287009981, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
+    - target: {fileID: 6633676363597568751, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
       propertyPath: m_LocalPosition.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -890791784287009981, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
+    - target: {fileID: 6633676363597568751, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
       propertyPath: m_LocalRotation.w
       value: 0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: -890791784287009981, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
+    - target: {fileID: 6633676363597568751, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
       propertyPath: m_LocalRotation.x
       value: -0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: -890791784287009981, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
+    - target: {fileID: 6633676363597568751, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
       propertyPath: m_LocalRotation.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -890791784287009981, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
+    - target: {fileID: 6633676363597568751, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
       propertyPath: m_LocalRotation.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -890791784287009981, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
+    - target: {fileID: 6633676363597568751, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -890791784287009981, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
+    - target: {fileID: 6633676363597568751, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -890791784287009981, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
+    - target: {fileID: 6633676363597568751, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8650861500154328730, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
-      propertyPath: m_Name
-      value: checkout-cafe-pastry-4m
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
-  m_SourcePrefab: {fileID: -8037938140082288066, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
---- !u!4 &9034159464092326501 stripped
+  m_SourcePrefab: {fileID: 100100000, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
+--- !u!4 &5977121391955870665 stripped
 Transform:
-  m_CorrespondingSourceObject: {fileID: -890791784287009981, guid: db878c6f5bacd0f4c96fe75bce9e2e19, type: 3}
+  m_CorrespondingSourceObject: {fileID: 6633676363597568751, guid: ad7d44ef70e6c9d4ab75577355920936, type: 3}
   m_PrefabInstance: {fileID: 1079893855258040614}
   m_PrefabAsset: {fileID: 0}

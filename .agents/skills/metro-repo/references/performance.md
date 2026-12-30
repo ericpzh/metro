@@ -224,6 +224,40 @@ in `HideUiPanoramaSwitchesDetailWithoutMovingTheCity`.
 
 ## Per-model geometry detail inventory (Web Three.js)
 
+### Cross-platform triangle reduction screen (377bc118a, preview only)
+
+Of 3,087 model-tier entries, 1,853 exceeded 1,000 triangles (820 High, 692 Balanced, 341 Low). Compare each with its own tier. Of these, 1,722 had a candidate within the sampled 1% limit, 82 had no qualifying trial and 49 yielded no smaller mesh. Counts below include unchanged entries. Tiers, shared modules, formations and implementations overlap. Do not sum these as a scene budget or infer frame times.
+
+| Library | Eligible | Candidates | Original triangles | Trial triangles | Reduction |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Unity rigid prefabs and procedural probes | 378 | 354 | 1,986,987 | 1,572,611 | 20.85% |
+| Web catalogue including counter widths | 242 | 195 | 1,509,050 | 1,235,226 | 18.15% |
+| Web road vehicles, grass, rail, platform and Studio PSD probes | 41 | 34 | 673,667 | 536,105 | 20.42% |
+| Web exit GLBs | 66 | 65 | 176,496 | 162,412 | 7.98% |
+| Passenger and staff pack parts in bind pose | 910 | 858 | 6,290,159 | 5,558,946 | 11.62% |
+| Web train GLBs | 66 | 66 | 9,930,521 | 8,404,694 | 15.37% |
+| Unity train formations (repeated cars) | 150 | 150 | 110,913,238 | 91,857,234 | 17.18% |
+
+All 386 × 3 Unity prefab counts matched the independent tier inventory. The other Unity probes cover two track beds and meadow grass. Web probes include 6 vehicle variants, 7 grass variants at High and Balanced, 4 rail runs, 2 platform screens, and High three-car Studio screens for all 5 stocks at both heights. The scope excludes arbitrary runtime compositions, animation frames, city permutations of procedural builders and authoring-only sources.
+
+Test each submesh independently with meshoptimizer 1.1.1, locked borders, permissive simplification, normal weights 0.002 and an 18% target floor. Try 5, 2, 0.5, 0.15 and 0.05 mm in descending order, stopping at the first pass. Compare two-sided geometry in six axial and four diagonal orthographic views at 224². Count changed foreground coverage or submesh, depth differences above 5 mm and normal changes above 15° against union coverage. Recheck non-train rigid candidates at 448² and retest adjusted tolerances at 224² (36 adjustments). All 648 such candidates passed both sizes. Static results omit texture, transparency, deformation, motion, interior close-ups, collision and picking checks. Use the dedicated train camera checks and passenger motion tests before production decisions. No asset changes or runtime measurements.
+
+Local evidence and scripts are under `.preview/perf/library/`. For a fresh capture temporarily copy `LibraryGeometryAudit.cs` into the EditMode tests, run `unity/scripts/metro-unity.ps1 test -TestFilter LibraryGeometryAudit`, then remove the temporary test and its generated meta. From repo root run Node on that preview directory's `web.mjs`, `more.mjs` and `extra.mjs` (once each for `assets` and `people`). The local Draco decoder is the Three.js JS decoder copied as `draco.cjs`. Run `audit.mjs LIB START STEP` for each partition (zero-based START below STEP, STEP 5 for unity, 3 for assets and people, 1 for web and more). Run `check.mjs` on unity (2 partitions), web, assets and more (1 each), then `repeat.mjs` for those four with 1 partition. Run `python .preview/perf/library/report.py` for `index.html` and `audit.csv`.
+
+### Shipped 4-tier model reduction (`Ultra` lossless + `High` / `Balanced` / `Low`)
+
+Unity adds a lossless **`Ultra`** (`ModelDetailTier.Ultra = 3`, `"Ultra"` / `"超高"`) tier that `Auto` never selects (capped at `High` in `StationHardwareProfile`), backed by independent prefabs under `Resources/ModelTiers/{Ultra,High,Balanced,Low}/` (`15` lossless Blender train car libraries in `Generated/ModelTierMeshes/Ultra/`, `119` reduced procedural rigid libraries in `Generated/ModelTierMeshes/High/`, plus full `Balanced`/`Low` libraries). `/studio` (`model/trains.html`) defaults to `Ultra` (`超高`). Web (`game/`) stays 3-tier (`High` / `Balanced` / `Low`). Counts below are per-model geometry totals, not scene budgets or frame-rate estimates.
+
+| Asset family | Scope | Ultra (lossless) | High (before → after) | Balanced (before → after) | Low (before → after) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Blender train parts | 32 parts (`A/B/C/D/L`) | 6,783,387 | 6,783,387 → **4,169,809** (−38.5%) | — → **1,781,295** (26.3% of Ultra) | — → **1,282,763** (18.9% of Ultra) |
+| Unity train formations | 50 consists (2–8 cars, 3rd/cat) | 85,017,136 | 85,017,136 → **62,168,370** (−26.9%) | 51,051,358 → **26,012,798** (−49.0%) | 24,263,572 → **18,712,774** (−22.9%) |
+| Unity non-exit rigid prefabs | 299 prefabs (`119` reduced at High) | 1,444,776 | 1,444,776 → **1,083,134** (−25.0%) | 407,461 → **389,119** (−4.5%) | 40,851 → **39,969** (−2.2%) |
+| Blender station exits | 30 canopies & uncovered | 106,615 | **106,615** (unchanged) | **54,040** (50.7% of High) | **26,267** (24.6% of High) |
+| Anime people packs (`crowd`+`hairs`+`staff`) | 400 meshes (Web & Unity `Lods/`) | canonical Unity | 51.12 → **49.09 MiB** (Web `simplifyHighSafe`) | 23.47 → **21.02 MiB** (−10.4%) | 5.47 → **4.79 MiB** (−12.4%) |
+
+Verification: all 15 train cars passed `high_check.py` at `scale=1` (`0.50%–0.97%` worst view, bogie damper `cabEmergencyRed` protected and `0.5 mm` tolerance); `32/32` train GLBs and `30/30` exit GLBs validated with `0` errors/`0` warnings; `simplifyHighSafe` locked face/head, 28-bone hands, soles, bone-transition/joint rings, and `SeatedDrape` morph boundaries (`<0.17%` diff across all 4 poses); Unity EditMode `StationModelLodTests|StationFsrSettingsTests`, `27/27` Node Unity contract tests, `54/54` targeted game/model tests, `game` typecheck + Vite build, and `npm run build:studio` passed.
+
 Per-model generated triangle counts (not station totals, draw calls, or FPS). Equipment Low budgets live in `tools/equipment-low-budgets.mjs` (`< 10%` of High unless an explicit minimum-shape exception applies; never raise a limit to hide a regression). Verify WebGL rendering with `npm run check:equipment-lod`.
 
 ### Equipment and decor

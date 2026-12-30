@@ -41,7 +41,7 @@ import {
 import { detectWebGraphicsQuality } from './hardwareProfile.ts'
 import type { StartSettingsSnapshot } from './startScreenState.ts'
 
-const MODEL_DETAIL_PROFILES: readonly ModelDetailSetting[] = ['auto', 'high', 'balanced', 'low']
+const MODEL_DETAIL_PROFILES: readonly ModelDetailSetting[] = ['auto', 'ultra', 'high', 'balanced', 'low']
 const GRAPHICS_QUALITIES: readonly GraphicsQualitySetting[] = ['auto', 'high', 'balanced', 'low']
 const UPSCALING_MODES: readonly UpscalingMode[] = ['native', 'ultra', 'quality', 'balanced', 'performance']
 const MIN_SCALE_PCT = Math.round(UI_SCALE_MIN * 100)
@@ -288,6 +288,7 @@ export function StartScreenSettings({
   const scalePct = Math.round((draftScaleCustom ? draftScale : liveScaleState.defaultScale) * 100)
   const modelDetailLabel = (profile: ModelDetailSetting): string =>
     profile === 'auto' ? t('model_detail_auto')
+      : profile === 'ultra' ? t('model_detail_ultra')
       : profile === 'high' ? t('model_detail_high')
       : profile === 'balanced' ? t('model_detail_balanced')
       : t('model_detail_low')

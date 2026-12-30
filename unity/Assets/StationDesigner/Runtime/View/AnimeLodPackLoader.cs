@@ -147,7 +147,7 @@ namespace Metro.View {
 
         public bool TryGetOutfitMesh(AnimePersonBody body, string outfitId, ModelDetailTier tier, Mesh highReference, out Mesh mesh) {
             mesh = null;
-            if (tier == ModelDetailTier.High || highReference == null) return false;
+            if (ModelDetailTiers.IsHigh(tier) || highReference == null) return false;
             EnsureIndex();
             if (!outfitIndex.TryGetValue((body, outfitId), out int partIdx)) return false;
             var pools = EnsureCrowdPools(tier);
@@ -158,7 +158,7 @@ namespace Metro.View {
 
         public bool TryGetHairMesh(AnimePersonBody body, int cutIndex, bool hatCompressed, ModelDetailTier tier, Mesh highReference, out Mesh mesh) {
             mesh = null;
-            if (tier == ModelDetailTier.High || highReference == null) return false;
+            if (ModelDetailTiers.IsHigh(tier) || highReference == null) return false;
             EnsureIndex();
             if (!hairIndex.TryGetValue((body, cutIndex, hatCompressed), out int partIdx) &&
                 (!hatCompressed || !hairIndex.TryGetValue((body, cutIndex, false), out partIdx))) {
@@ -177,7 +177,7 @@ namespace Metro.View {
 
         public bool TryGetBagMesh(AnimePersonBody body, string bagId, ModelDetailTier tier, Mesh highReference, out Mesh mesh) {
             mesh = null;
-            if (tier == ModelDetailTier.High || highReference == null) return false;
+            if (ModelDetailTiers.IsHigh(tier) || highReference == null) return false;
             EnsureIndex();
             if (!bagIndex.TryGetValue((body, bagId), out int partIdx)) return false;
             var hairPools = EnsureHairsPools(tier);
@@ -193,7 +193,7 @@ namespace Metro.View {
 
         public bool TryGetStaffMesh(string city, AnimePersonBody body, StaffRole role, ModelDetailTier tier, Mesh highReference, out Mesh mesh) {
             mesh = null;
-            if (tier == ModelDetailTier.High || highReference == null) return false;
+            if (ModelDetailTiers.IsHigh(tier) || highReference == null) return false;
             EnsureIndex();
             string normCity = StationStaffUniforms.NormalizeCity(city);
             if (!staffIndex.TryGetValue((normCity, body, role), out int partIdx)) return false;

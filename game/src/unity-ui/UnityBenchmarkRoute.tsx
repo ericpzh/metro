@@ -86,12 +86,12 @@ interface Result {
 }
 
 const UNITY_STATIONS: readonly ExampleStationId[] = ['zoo', 'tanwei', 'tianhe']
-const MODEL_DETAIL_PROFILES: readonly ModelDetailProfile[] = ['low', 'balanced', 'high']
+const MODEL_DETAIL_PROFILES: readonly ModelDetailProfile[] = ['low', 'balanced', 'high', 'ultra']
 const FSR_MODES: readonly UpscalingMode[] = ['ultra', 'quality', 'balanced', 'performance', 'native']
 const DURATION_MS = 30_000
 const SPEED = 16
 const isModelDetailProfile = (value: unknown): value is ModelDetailProfile =>
-  value === 'low' || value === 'balanced' || value === 'high'
+  value === 'low' || value === 'balanced' || value === 'high' || value === 'ultra'
 const isModelDetailSetting = (value: unknown): value is ModelDetailSetting =>
   value === 'auto' || isModelDetailProfile(value)
 const isUpscalingMode = (value: unknown): value is UpscalingMode =>
@@ -267,6 +267,7 @@ export function UnityBenchmarkRoute({
     low: copy.detailLow,
     balanced: copy.detailBalanced,
     high: copy.detailHigh,
+    ultra: copy.detailUltra,
   }
   const fsrLabels: Record<UpscalingMode, string> = {
     native: copy.fsrOff,

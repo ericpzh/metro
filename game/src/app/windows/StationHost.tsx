@@ -2,9 +2,9 @@ import { createContext, useContext } from 'react'
 import type { ExampleStationId } from '../../data/exampleStationIds.ts'
 import type { UpscalingMode } from '../../render/upscaling.ts'
 
-export type ModelDetailProfile = 'high' | 'balanced' | 'low'
+export type ModelDetailProfile = 'ultra' | 'high' | 'balanced' | 'low'
 export type ModelDetailSetting = ModelDetailProfile | 'auto'
-export const MODEL_DETAIL_SETTINGS: readonly ModelDetailSetting[] = ['auto', 'low', 'balanced', 'high']
+export const MODEL_DETAIL_SETTINGS: readonly ModelDetailSetting[] = ['auto', 'low', 'balanced', 'high', 'ultra']
 
 export type AntiAliasingMode = 'off' | 'fxaa' | 'smaa' | 'msaa2' | 'msaa4'
 export type AntiAliasingSetting = AntiAliasingMode | 'auto'

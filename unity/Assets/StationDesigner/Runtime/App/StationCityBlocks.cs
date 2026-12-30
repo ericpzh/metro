@@ -574,7 +574,7 @@ namespace Metro.App {
                 Face(new(b,z,y+d),new(a,z,y+d),new(a,z+h,y+d),new(b,z+h,y+d));
                 Face(new(a,z,y+d),new(a,z,y),new(a,z+h,y),new(a,z+h,y+d));
                 Face(new(a,z+h,y),new(b,z+h,y),new(b,z+h,y+d),new(a,z+h,y+d));
-                if (tier==ModelDetailTier.High || parts[i+7]!=5) Face(new(a,z,y+d),new(b,z,y+d),new(b,z,y),new(a,z,y));
+                if (ModelDetailTiers.IsHigh(tier) || parts[i+7]!=5) Face(new(a,z,y+d),new(b,z,y+d),new(b,z,y),new(a,z,y));
             }
             offsets?.Add(triangles.Count);
             var mesh = new Mesh { name="Panorama building", hideFlags=HideFlags.HideAndDontSave };

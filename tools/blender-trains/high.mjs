@@ -4,12 +4,14 @@
 import { createHash } from 'node:crypto';
 import { MeshoptSimplifier } from '../unity-assets/node_modules/meshoptimizer/index.js';
 
-const eligible = /^(bogie-|underframe-|metro-(cabinet-hardware|bogie-hardware|handle-pivots|interior-mounts|seat-windscreen|driver-cab-console|underframe-piping|hvac-screens|coupler-details|cab-partition-fittings|pillar-fittings|d-undertray-fittings)|seat-end-|hanging-strap|cabin-(bench|ring-light|centre-grip|pole-foot|rail-hanger)|d-(transverse-seat|seatback-grab-handle|seat-armrest))/;
-const protectedMaterial = /cabPrint|cabBreakerRed|glass|livery|decal|artwork|screen|light|label|display|trainbody/i;
+const eligible = /^(bogie-|underframe-|metro-(door-portal|door-indicators|cabinet-hardware|bogie-hardware|handle-pivots|interior-mounts|seat-windscreen|driver-cab-console|underframe-piping|hvac-screens|coupler-details|cab-partition-fittings|pillar-fittings|d-undertray-fittings)|seat-end-|hanging-strap|cabin-(bench|ring-light|centre-grip|pole-foot|rail-hanger)|d-(transverse-seat|seatback-grab-handle|seat-armrest))/;
+const protectedMaterial = /cabPrint|cabBreakerRed|cabEmergencyRed|glass|livery|decal|artwork|screen|light|label|display|trainbody/i;
+const portalTolerance = { A: .75, B: .95, C: .75, D: .75, L: .55 };
 
 function tolerance(name, base) {
   if (/driver-cab/.test(name)) return .69;
   if (/cab-partition/.test(name)) return .7;
+  if (/bogie-damper-body/.test(name)) return .5;
   if (/underframe-access-lid|underframe-air-reservoir|bogie-bearing-cap|bogie-traction-motor/.test(name)) return 1.05;
   if (/^bogie-wheel-(tyre|web)|^d-transverse|^cabin-bench/.test(name)) return base * .45;
   if (/cabinet-hardware/.test(name)) return Math.min(base * 1.4, 3.15);
@@ -105,10 +107,26 @@ export async function simplifyHigh(src, stock, scale = 1) {
             owners[a.bufferView] !== 1 || bufferViews[a.bufferView].byteStride)) continue;
 
       const name = instances[0].name.replace(/\.\d+$/, '');
+      const portal = name === 'metro-door-portal';
+      const locks = portal
+        ? Uint8Array.from({ length: pos.count }, (_, i) => Number(array(pos, Float32Array)[3 * i + 2] < 0.76))
+        : null;
+      if (portal) {
+        const triIds = array(idx, Type);
+        const orig = locks.slice();
+        for (let i = 0; i < triIds.length; i += 3) {
+          if (orig[triIds[i]] || orig[triIds[i + 1]] || orig[triIds[i + 2]]) {
+            locks[triIds[i]] = locks[triIds[i + 1]] = locks[triIds[i + 2]] = 1;
+          }
+        }
+      }
+      const errMm = (portal || name === 'metro-door-indicators')
+        ? (portalTolerance[stock] ?? 0.75) * scale
+        : tolerance(name, base) * scale;
       const [out] = MeshoptSimplifier.simplifyWithAttributes(
         new Uint32Array(array(idx, Type)), array(pos, Float32Array), 3, array(normal, Float32Array), 3,
-        [.002, .002, .002], null, Math.ceil(idx.count / 3 * .18) * 3,
-        tolerance(name, base) * scale * .001, ['ErrorAbsolute', 'Permissive', 'LockBorder']);
+        [.002, .002, .002], locks, Math.ceil(idx.count / 3 * .18) * 3,
+        errMm * .001, ['ErrorAbsolute', 'Permissive', 'LockBorder']);
       if (!out.length || out.length >= idx.count) continue;
       const saved = (idx.count - out.length) / 3;
       after -= saved;

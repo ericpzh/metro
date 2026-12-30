@@ -288,6 +288,7 @@ test('studio deploy helpers enumerate static train catalog and R2 assets', () =>
   assert.equal(versionForSha256('b277ec0d05db89e614ed92c00fa251529c0702a4c8b0575d7e6beac5b05783b6'), 'b277ec0d05db');
   const catalog = buildStaticTrainCatalog({
     'train-unity-models/train-a-cab-lead.glb': 'b277ec0d05db',
+    'train-unity-tiers/ultra/train-a-cab-lead.glb': 'aaa000bbb111',
     'train-unity-tiers/balanced/train-a-cab-lead.glb': 'ccc222ddd333',
     'train-unity-tiers/low/train-a-cab-lead.glb': 'eee444fff555',
     'train-previews/train-a-cab-lead/three-quarter.png': 'aaa111bbb222',
@@ -297,8 +298,10 @@ test('studio deploy helpers enumerate static train catalog and R2 assets', () =>
   assert.equal(catalog.parts.length, 36);
   const lead = catalog.parts.find(p => p.slug === 'train-a-cab-lead');
   assert.equal(lead.version, 'b277ec0d05db');
+  assert.equal(lead.hasUnityUltra, true);
   assert.equal(lead.hasUnityBalanced, true);
   assert.equal(lead.hasUnityLow, true);
+  assert.equal(lead.tierVersions?.ultra, 'aaa000bbb111');
   assert.equal(lead.tierVersions?.balanced, 'ccc222ddd333');
   assert.equal(lead.tierVersions?.low, 'eee444fff555');
   assert.equal(lead.renderVersions['three-quarter'], 'aaa111bbb222');

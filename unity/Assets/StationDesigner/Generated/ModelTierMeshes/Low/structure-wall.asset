@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-2823638021308829824
+--- !u!43 &-718945720129183186
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,4 +194,4 @@ MonoBehaviour:
   sourceModel: structure-wall.glb
   tier: 2
   meshes:
-  - {fileID: -2823638021308829824}
+  - {fileID: -718945720129183186}

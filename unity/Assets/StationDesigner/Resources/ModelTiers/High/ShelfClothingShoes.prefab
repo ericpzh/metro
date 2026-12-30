@@ -29,7 +29,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 957468095939874611}
+  - {fileID: 2407492967393838573}
   m_Father: {fileID: 2221944921187126224}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &5863676759383328074
@@ -72,57 +72,57 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 2952442305076115814}
     m_Modifications:
-    - target: {fileID: -3958372881370784083, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
+    - target: {fileID: 7056074203611075278, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
+      propertyPath: m_Name
+      value: shelf-clothing-shoes
+      objectReference: {fileID: 0}
+    - target: {fileID: 7291810370847249523, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
       propertyPath: m_LocalPosition.x
       value: -0
       objectReference: {fileID: 0}
-    - target: {fileID: -3958372881370784083, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
+    - target: {fileID: 7291810370847249523, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
       propertyPath: m_LocalPosition.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -3958372881370784083, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
+    - target: {fileID: 7291810370847249523, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
       propertyPath: m_LocalPosition.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -3958372881370784083, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
+    - target: {fileID: 7291810370847249523, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
       propertyPath: m_LocalRotation.w
       value: 0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: -3958372881370784083, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
+    - target: {fileID: 7291810370847249523, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
       propertyPath: m_LocalRotation.x
       value: -0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: -3958372881370784083, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
+    - target: {fileID: 7291810370847249523, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
       propertyPath: m_LocalRotation.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -3958372881370784083, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
+    - target: {fileID: 7291810370847249523, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
       propertyPath: m_LocalRotation.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -3958372881370784083, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
+    - target: {fileID: 7291810370847249523, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -3958372881370784083, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
+    - target: {fileID: 7291810370847249523, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -3958372881370784083, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
+    - target: {fileID: 7291810370847249523, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6120548045556536606, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
-      propertyPath: m_Name
-      value: shelf-clothing-shoes
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
-  m_SourcePrefab: {fileID: -8037938140082288066, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
---- !u!4 &957468095939874611 stripped
+  m_SourcePrefab: {fileID: 100100000, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
+--- !u!4 &2407492967393838573 stripped
 Transform:
-  m_CorrespondingSourceObject: {fileID: -3958372881370784083, guid: ad8c8994498236f4da155bcd8a5d1b37, type: 3}
+  m_CorrespondingSourceObject: {fileID: 7291810370847249523, guid: ad04a7b67d0d7e242b0a33122daa72a9, type: 3}
   m_PrefabInstance: {fileID: 4924850016459084190}
   m_PrefabAsset: {fileID: 0}

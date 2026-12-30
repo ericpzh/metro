@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-7469754792774208272
+--- !u!43 &-988316367834993360
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,4 +194,4 @@ MonoBehaviour:
   sourceModel: psd-end-cover.glb
   tier: 1
   meshes:
-  - {fileID: -7469754792774208272}
+  - {fileID: -988316367834993360}

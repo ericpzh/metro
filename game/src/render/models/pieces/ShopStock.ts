@@ -23,15 +23,15 @@ export function stockBatch(g: THREE.Group, material: THREE.Material, name: strin
 }
 
 function lathe(profile: readonly (readonly [number, number])[], segments = 10): THREE.BufferGeometry {
-  const segs = tierSegments(Math.max(18, Math.round(segments * 1.8)), Math.max(4, Math.round(segments * 0.5)), 4)
+  const segs = tierSegments(Math.max(10, Math.round(segments)), Math.max(5, Math.round(segments * 0.5)), 4)
   return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), segs).rotateX(Math.PI / 2)
 }
 
-export const stockSphere = () => new THREE.SphereGeometry(0.5, tierSegments(18, 6, 4), tierSegments(10, 4, 3))
-export const stockCylinder = () => new THREE.CylinderGeometry(0.5, 0.5, 1, tierSegments(20, 6, 4)).rotateX(Math.PI / 2)
+export const stockSphere = () => new THREE.SphereGeometry(0.5, tierSegments(10, 6, 4), tierSegments(6, 4, 3))
+export const stockCylinder = () => new THREE.CylinderGeometry(0.5, 0.5, 1, tierSegments(10, 6, 4)).rotateX(Math.PI / 2)
 export const stockBanana = () => new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
   new THREE.Vector3(-.5, 0, .15), new THREE.Vector3(0, .2, -.25), new THREE.Vector3(.5, 0, .15),
-), tierSegments(16, 5, 3), .12, tierSegments(12, 4, 3), false)
+), tierSegments(8, 5, 3), .12, tierSegments(6, 4, 3), false)
 
 /** Flat pinched ice-cream bar / novelty wrapper pouch. */
 export function pillowBarGeometry(): THREE.BufferGeometry {
@@ -42,7 +42,7 @@ export function pillowBarGeometry(): THREE.BufferGeometry {
   s.quadraticCurveTo(-.39, 0, -.44, -.44)
   if (isHighDetail()) {
     return new THREE.ExtrudeGeometry(s, {
-      depth: .54, bevelThickness: .23, bevelSize: .04, bevelSegments: 2, curveSegments: 4, steps: 1,
+      depth: .54, bevelThickness: .23, bevelSize: .04, bevelSegments: 1, curveSegments: 2, steps: 1,
     }).translate(0, 0, -.27)
   }
   return new THREE.ExtrudeGeometry(s, {
@@ -104,7 +104,7 @@ export function croissantGeometry(): THREE.BufferGeometry {
   s.quadraticCurveTo(-.2, .05, -.47, -.28)
   if (isHighDetail()) {
     return new THREE.ExtrudeGeometry(s, {
-      depth: .48, bevelThickness: .26, bevelSize: .04, bevelSegments: 2, curveSegments: 6, steps: 1,
+      depth: .48, bevelThickness: .26, bevelSize: .04, bevelSegments: 1, curveSegments: 3, steps: 1,
     }).translate(0, 0, -.24)
   }
   return new THREE.ExtrudeGeometry(s, {

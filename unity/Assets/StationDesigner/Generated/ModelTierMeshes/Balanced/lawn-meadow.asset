@@ -15,8 +15,8 @@ MonoBehaviour:
   sourceModel: lawn-meadow.glb
   tier: 1
   meshes:
-  - {fileID: 6059847480075876040}
---- !u!43 &6059847480075876040
+  - {fileID: 1096621435560608260}
+--- !u!43 &1096621435560608260
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

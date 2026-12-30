@@ -29,7 +29,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 5891397469996141195}
+  - {fileID: 717819809928120510}
   m_Father: {fileID: 8489494071467216590}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &9050203858002658578
@@ -72,47 +72,47 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4037576185069720340}
     m_Modifications:
-    - target: {fileID: 630554639121045993, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+    - target: {fileID: 932179645954483246, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
       propertyPath: m_Name
       value: bench
       objectReference: {fileID: 0}
-    - target: {fileID: 7147735417043706460, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+    - target: {fileID: 4252977932548317289, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
       propertyPath: m_LocalPosition.x
       value: -0
       objectReference: {fileID: 0}
-    - target: {fileID: 7147735417043706460, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+    - target: {fileID: 4252977932548317289, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
       propertyPath: m_LocalPosition.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 7147735417043706460, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+    - target: {fileID: 4252977932548317289, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
       propertyPath: m_LocalPosition.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 7147735417043706460, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+    - target: {fileID: 4252977932548317289, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
       propertyPath: m_LocalRotation.w
       value: 0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: 7147735417043706460, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+    - target: {fileID: 4252977932548317289, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
       propertyPath: m_LocalRotation.x
       value: -0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: 7147735417043706460, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+    - target: {fileID: 4252977932548317289, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
       propertyPath: m_LocalRotation.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 7147735417043706460, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+    - target: {fileID: 4252977932548317289, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
       propertyPath: m_LocalRotation.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 7147735417043706460, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+    - target: {fileID: 4252977932548317289, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 7147735417043706460, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+    - target: {fileID: 4252977932548317289, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 7147735417043706460, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+    - target: {fileID: 4252977932548317289, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
@@ -120,9 +120,9 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
-  m_SourcePrefab: {fileID: -8037938140082288066, guid: 4fc88172765652142ae144b8684ea941, type: 3}
---- !u!4 &5891397469996141195 stripped
+  m_SourcePrefab: {fileID: 100100000, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
+--- !u!4 &717819809928120510 stripped
 Transform:
-  m_CorrespondingSourceObject: {fileID: 7147735417043706460, guid: 4fc88172765652142ae144b8684ea941, type: 3}
+  m_CorrespondingSourceObject: {fileID: 4252977932548317289, guid: a5eb5e2cdd0ab9a4b8c7b02f808fe5a1, type: 3}
   m_PrefabInstance: {fileID: 3671464716705671383}
   m_PrefabAsset: {fileID: 0}

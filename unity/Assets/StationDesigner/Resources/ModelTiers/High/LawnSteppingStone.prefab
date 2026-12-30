@@ -29,7 +29,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 6307576770627807353}
+  - {fileID: 7957941065129041111}
   m_Father: {fileID: 8098088416914013166}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &7643864573211680639
@@ -72,57 +72,57 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 607472299976565822}
     m_Modifications:
-    - target: {fileID: -8530630286958558458, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
+    - target: {fileID: 857482652509690688, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
+      propertyPath: m_Name
+      value: lawn-stepping-stone
+      objectReference: {fileID: 0}
+    - target: {fileID: 3487007019387434920, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
       propertyPath: m_LocalPosition.x
       value: -0
       objectReference: {fileID: 0}
-    - target: {fileID: -8530630286958558458, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
+    - target: {fileID: 3487007019387434920, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
       propertyPath: m_LocalPosition.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -8530630286958558458, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
+    - target: {fileID: 3487007019387434920, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
       propertyPath: m_LocalPosition.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -8530630286958558458, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
+    - target: {fileID: 3487007019387434920, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
       propertyPath: m_LocalRotation.w
       value: 0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: -8530630286958558458, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
+    - target: {fileID: 3487007019387434920, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
       propertyPath: m_LocalRotation.x
       value: -0.7071068
       objectReference: {fileID: 0}
-    - target: {fileID: -8530630286958558458, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
+    - target: {fileID: 3487007019387434920, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
       propertyPath: m_LocalRotation.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -8530630286958558458, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
+    - target: {fileID: 3487007019387434920, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
       propertyPath: m_LocalRotation.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -8530630286958558458, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
+    - target: {fileID: 3487007019387434920, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -8530630286958558458, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
+    - target: {fileID: 3487007019387434920, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -8530630286958558458, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
+    - target: {fileID: 3487007019387434920, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -1219941237601882865, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
-      propertyPath: m_Name
-      value: lawn-stepping-stone
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
-  m_SourcePrefab: {fileID: -8037938140082288066, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
---- !u!4 &6307576770627807353 stripped
+  m_SourcePrefab: {fileID: 100100000, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
+--- !u!4 &7957941065129041111 stripped
 Transform:
-  m_CorrespondingSourceObject: {fileID: -8530630286958558458, guid: 45717d9fbf7e0294babd3980a0ff9aa6, type: 3}
+  m_CorrespondingSourceObject: {fileID: 3487007019387434920, guid: 71837577b28697c42b821bccfbf8db87, type: 3}
   m_PrefabInstance: {fileID: 6779077788585634687}
   m_PrefabAsset: {fileID: 0}

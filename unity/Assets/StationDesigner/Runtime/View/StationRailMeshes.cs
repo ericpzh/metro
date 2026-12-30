@@ -87,7 +87,7 @@ namespace Metro.View {
 
         /// <summary>Flat-shaded outward-wound untextured quad (matches Box/Extrude bins without UVs).</summary>
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outwardHint, int lastTier = 2) {
-            if ((int)ModelDetailTiers.Active > lastTier) return;
+            if (ModelDetailTiers.Rank() > lastTier) return;
             int start = Vertices.Count;
             Vertices.Add(a); Vertices.Add(b); Vertices.Add(c); Vertices.Add(d);
             bool flipped = Vector3.Dot(Vector3.Cross(b - a, c - a), outwardHint) < 0f;
@@ -103,7 +103,7 @@ namespace Metro.View {
         /// <summary>Flat-shaded outward-wound textured quad.</summary>
         public void TexturedQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outwardHint,
             Vector2 uva, Vector2 uvb, Vector2 uvc, Vector2 uvd, int lastTier = 2) {
-            if ((int)ModelDetailTiers.Active > lastTier) return;
+            if (ModelDetailTiers.Rank() > lastTier) return;
             int start = Vertices.Count;
             Vertices.Add(a); Vertices.Add(b); Vertices.Add(c); Vertices.Add(d);
             UVs.Add(uva); UVs.Add(uvb); UVs.Add(uvc); UVs.Add(uvd);
@@ -120,7 +120,7 @@ namespace Metro.View {
         /// <summary>Flat-shaded outward-wound textured triangle.</summary>
         public void TexturedTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 outwardHint,
             Vector2 uva, Vector2 uvb, Vector2 uvc, int lastTier = 2) {
-            if ((int)ModelDetailTiers.Active > lastTier) return;
+            if (ModelDetailTiers.Rank() > lastTier) return;
             int start = Vertices.Count;
             Vertices.Add(a); Vertices.Add(b); Vertices.Add(c);
             UVs.Add(uva); UVs.Add(uvb); UVs.Add(uvc);
@@ -134,7 +134,7 @@ namespace Metro.View {
 
         /// <summary>Low-poly 8-face angular crushed stone rock (flat shaded, High detail).</summary>
         public void Octahedron(Vector3 centre, Quaternion rot, Vector3 scale, float uvSeed, int lastTier = 0) {
-            if ((int)ModelDetailTiers.Active > lastTier) return;
+            if (ModelDetailTiers.Rank() > lastTier) return;
             Vector3 P(float x, float y, float z) => centre + rot * new Vector3(x * scale.x, y * scale.y, z * scale.z);
             Vector3 px = P(1f, 0f, 0f), nx = P(-1f, 0f, 0f);
             Vector3 py = P(0f, 1f, 0f), ny = P(0f, -1f, 0f);
@@ -166,7 +166,7 @@ namespace Metro.View {
 
         /// <summary>A cylinder between two arbitrary Unity-local points.</summary>
         public void Tube(Vector3 a, Vector3 b, float radius, int radialSegments = 8, int lastTier = 2) {
-            if ((int)ModelDetailTiers.Active > lastTier) return;
+            if (ModelDetailTiers.Rank() > lastTier) return;
             Vector3 axis = b - a;
             float length = axis.magnitude;
             if (length < 1e-5f || radius <= 0f) return;
@@ -201,7 +201,7 @@ namespace Metro.View {
 
         /// <summary>A five-rib porcelain/composite insulator along <paramref name="a"/> → <paramref name="b"/>.</summary>
         public void RibbedInsulator(Vector3 a, Vector3 b, float radius, int radialSegments = 8, int lastTier = 2) {
-            if ((int)ModelDetailTiers.Active > lastTier) return;
+            if (ModelDetailTiers.Rank() > lastTier) return;
             Vector3 axis = b - a;
             float length = axis.magnitude;
             if (length < 1e-5f || radius <= 0f) return;
@@ -261,7 +261,7 @@ namespace Metro.View {
         /// regardless of basis handedness or track end sign.
         /// </summary>
         public void OrientedBox(Vector3 centre, Vector3 edgeX, Vector3 edgeY, Vector3 edgeZ, int lastTier = 2) {
-            if ((int)ModelDetailTiers.Active > lastTier) return;
+            if (ModelDetailTiers.Rank() > lastTier) return;
             AppendFace(centre, edgeX, edgeY, edgeZ);
             AppendFace(centre, -edgeX, edgeY, edgeZ);
             AppendFace(centre, edgeY, edgeZ, edgeX);
@@ -296,7 +296,7 @@ namespace Metro.View {
         /// helical coil springs) with outward winding and capped ends.
         /// </summary>
         public void SweepTube(IReadOnlyList<Vector3> points, float radius, int radialSegments = 6, int lastTier = 2) {
-            if ((int)ModelDetailTiers.Active > lastTier) return;
+            if (ModelDetailTiers.Rank() > lastTier) return;
             if (points == null || points.Count < 2 || radius <= 0f) return;
             int segs = Mathf.Max(3, ModelDetailTiers.Select(radialSegments, Mathf.Max(4, radialSegments / 2), 3));
             int start = Vertices.Count;

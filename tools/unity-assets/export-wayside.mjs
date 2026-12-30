@@ -261,6 +261,9 @@ function inspect(root, prefix) {
     parts.set(object.name, part)
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       assert.ok(material?.name, `${prefix}: ${object.name} has an unnamed material`)
+      if (material.emissive && material.emissive.getHex() === 0 && material.emissiveIntensity !== 1) {
+        material.emissiveIntensity = 1
+      }
       materials.set(material.name, material)
       if (material.transparent) alpha.add(material.name)
       if (/glass/i.test(material.name)) glass.add(material.name)
@@ -322,7 +325,8 @@ function runtimeCases() {
     const leaves = built.userData.doors ?? []
     const glasses = leaves.filter(mesh => mesh.name === 'psd-door-glass')
     assert.ok(glasses.length > 0, 'the screen produced no sliding glass leaves')
-    const openingOf = (mesh) => mesh.position.x - mesh.userData.openSign * mesh.geometry.parameters.width / 2
+    // Glazing starts 3 cm past the opening centre to clear the meeting stile.
+    const openingOf = (mesh) => mesh.position.x - mesh.userData.openSign * (mesh.geometry.parameters.width / 2 + 0.03)
     const nearOpenings = [...new Set(glasses.map(openingOf).map(round))].sort((a, b) => a - b)
     const offsets = doorRunOffsets(LINE, run).map(at => round(at - 0.5))
     const inRun = nearOpenings.filter(at => at > -0.4 && at < run - 0.4)
@@ -534,7 +538,7 @@ const PLATFORM_ANCHORS = {
     glass: mesh.name === 'psd-door-glass',
   }))
   const glasses = leaves.filter(leaf => leaf.glass)
-  const openings = [...new Set(glasses.map(leaf => round(leaf.x - leaf.openSign * leaf.leafWidth / 2)))].sort((a, b) => a - b)
+  const openings = [...new Set(glasses.map(leaf => round(leaf.x - leaf.openSign * (leaf.leafWidth / 2 + 0.03))))].sort((a, b) => a - b)
   const entry = emit({
     spec: { id: 'platform-edge', prefab: 'PlatformEdge', file: 'PlatformEdge.glb', source: 'game/src/render/models/pieces/PsdModel.ts', placementOffset },
     holder: root,

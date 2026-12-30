@@ -15,9 +15,9 @@ MonoBehaviour:
   sourceModel: roof-shell.glb
   tier: 2
   meshes:
-  - {fileID: 8915228577846899478}
-  - {fileID: 8652359520178012657}
---- !u!43 &8652359520178012657
+  - {fileID: 6930311546629411282}
+  - {fileID: 6012821726319122163}
+--- !u!43 &6012821726319122163
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -196,7 +196,7 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!43 &8915228577846899478
+--- !u!43 &6930311546629411282
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

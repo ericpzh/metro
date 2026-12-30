@@ -15,7 +15,7 @@ function pillowBag(): THREE.BufferGeometry {
   outline.quadraticCurveTo(-.37, 0, -.44, -.46)
   if (isHighDetail()) {
     return new THREE.ExtrudeGeometry(outline, {
-      depth: .58, bevelThickness: .21, bevelSize: .04, bevelSegments: 2, curveSegments: 4, steps: 1,
+      depth: .58, bevelThickness: .21, bevelSize: .04, bevelSegments: 1, curveSegments: 2, steps: 1,
     }).rotateX(Math.PI / 2).translate(0, .29, 0)
   }
   return new THREE.ExtrudeGeometry(outline, {
@@ -25,7 +25,7 @@ function pillowBag(): THREE.BufferGeometry {
 
 function bottle(): THREE.BufferGeometry {
   const profile = [[0, -.5], [.38, -.5], [.5, -.43], [.5, .17], [.45, .26], [.23, .41], [.22, .5], [0, .5]]
-  return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), tierSegments(20, 6, 4)).rotateX(Math.PI / 2)
+  return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), tierSegments(12, 6, 4)).rotateX(Math.PI / 2)
 }
 
 function sandwich(): THREE.BufferGeometry {

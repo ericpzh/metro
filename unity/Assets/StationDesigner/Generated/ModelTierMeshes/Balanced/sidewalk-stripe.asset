@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-138746697858219116
+--- !u!43 &-4931798450733324902
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,4 +194,4 @@ MonoBehaviour:
   sourceModel: sidewalk-stripe.glb
   tier: 1
   meshes:
-  - {fileID: -138746697858219116}
+  - {fileID: -4931798450733324902}

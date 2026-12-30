@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-3985370435522884644
+--- !u!43 &-3799846975005253378
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,9 +194,9 @@ MonoBehaviour:
   sourceModel: tree-ash-tall.glb
   tier: 2
   meshes:
-  - {fileID: -3985370435522884644}
-  - {fileID: 1787696582364906981}
---- !u!43 &1787696582364906981
+  - {fileID: -3799846975005253378}
+  - {fileID: 5139389240245149759}
+--- !u!43 &5139389240245149759
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

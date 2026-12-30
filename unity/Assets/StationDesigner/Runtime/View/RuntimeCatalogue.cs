@@ -91,7 +91,7 @@ namespace Metro.View {
         static void ResolveEntryPrefab(Entry entry, ModelDetailTier tier) {
             if (entry == null || string.IsNullOrEmpty(entry.resourceName)) return;
             if (entry.prefab != null && (!entry.loadedFromResources || entry.loadedTier == tier)) return;
-            entry.prefab = Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(entry.resourceName, tier));
+            entry.prefab = ModelDetailTiers.LoadPrefab(entry.resourceName, tier);
             entry.loadedTier = tier;
             entry.loadedFromResources = entry.prefab != null;
         }

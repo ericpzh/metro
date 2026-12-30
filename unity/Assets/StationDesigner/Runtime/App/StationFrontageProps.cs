@@ -22,7 +22,7 @@ namespace Metro.App {
             int[] indices = null;
             foreach (var p in props) {
                 if (!prefabs.TryGetValue(p.Name,out var prefab)) {
-                    prefab = p.Name=="Grass" ? GrassPatch() : Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(p.Name,tier));
+                    prefab = p.Name=="Grass" ? GrassPatch() : ModelDetailTiers.LoadPrefab(p.Name,tier);
                     prefabs.Add(p.Name,prefab);
                 }
                 if (!prefab) continue;

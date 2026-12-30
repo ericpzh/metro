@@ -40,7 +40,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 198707407308802667}
-  m_Mesh: {fileID: -1632157060569164617, guid: ab0ab8b4c06c3fa4b8f74921ad23fcd9, type: 2}
+  m_Mesh: {fileID: -4971464455880863064, guid: ab0ab8b4c06c3fa4b8f74921ad23fcd9, type: 2}
 --- !u!23 &3920801088726754299
 MeshRenderer:
   m_ObjectHideFlags: 0

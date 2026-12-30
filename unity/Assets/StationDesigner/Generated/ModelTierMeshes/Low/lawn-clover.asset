@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-8409114095569329635
+--- !u!43 &-3925296605501382215
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,4 +194,4 @@ MonoBehaviour:
   sourceModel: lawn-clover.glb
   tier: 2
   meshes:
-  - {fileID: -8409114095569329635}
+  - {fileID: -3925296605501382215}

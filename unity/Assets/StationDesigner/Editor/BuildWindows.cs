@@ -66,7 +66,7 @@ namespace Metro.Editor {
 
         internal static BuildReport BuildWithDeferredTrains(BuildPlayerOptions options, string scenePath, string resourceFolder, bool applyWindowsIcons) {
             // RuntimeCatalogue and TrainCatalogue load only the active tier's prefabs on demand
-            // from Resources/ModelTiers/{High,Balanced,Low}/ without eager scene references.
+            // from Resources/ModelTiers/{Ultra,High,Balanced,Low}/ without eager scene references.
             var previousIcons = applyWindowsIcons ? PlayerSettings.GetIcons(NamedBuildTarget.Standalone, IconKind.Any) : null;
             try {
                 if (applyWindowsIcons) {
