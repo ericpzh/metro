@@ -19,6 +19,7 @@ import { ChartsPanel } from './charts/ChartsPanel.tsx'
 import { Tutorial } from './tutorial/Tutorial.tsx'
 import { ExplodedView } from './ExplodedView.tsx'
 import { StationHostProvider, type StationHost } from './StationHost.tsx'
+import { toggleHideUiWithLoading } from '../gameLoading.ts'
 import { hostOwnsVerb } from '../stationHostBridge.ts'
 import { attachScrollbarDragFallback, attachTextboxBlurOnOutsidePointerDown } from '../pointerDrag.ts'
 import { resolveEditorEscapeAction } from '../startScreenState.ts'
@@ -236,9 +237,12 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
           break
         // 隐藏界面: the editing lattice and the storey slice, off the picture
         // (`render/scene/systems/GridSystem.ts`, `render/levelSlicing.ts`).
-        case 'u':
-          st.setHideUI(!st.hideUI)
+        case 'u': {
+          const next = !st.hideUI
+          if (host) st.setHideUI(next)
+          else toggleHideUiWithLoading(next, st.station.modules.length, () => st.setHideUI(next))
           break
+        }
         case 'y':
           // Ctrl/⌘+**Y** is redo, beside Ctrl+Shift+Z (the guard above passes `y`
           // through with its modifier for exactly this); a plain **Y** is 隐藏剖切面

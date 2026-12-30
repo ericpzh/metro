@@ -6,7 +6,7 @@ namespace Metro.View {
     /// Independent model detail tier. Only the active tier's models and procedural
     /// geometry are loaded at any time; switching tiers unloads the previous tier
     /// before loading the next tier.
-    /// <see cref="Ultra"/> is a Unity-only lossless tier that is never selected by <c>auto</c>.
+    /// <see cref="Ultra"/> is a Unity-only lossless tier selected by <c>auto</c> on high-end desktop systems.
     /// </summary>
     public enum ModelDetailTier {
         High = 0,

@@ -41,10 +41,10 @@ namespace Metro.App {
 
     /// <summary>
     /// Capability-first hardware classifier for Unity desktop.
-    /// Unknown or future discrete GPUs default to <see cref="ModelDetailTier.High"/>
-    /// and <c>msaa4</c> unless software, weak, integrated, low-VRAM, or low-RAM
-    /// signals are detected. <c>Auto</c> caps at <see cref="ModelDetailTier.High"/>
-    /// and never selects the lossless <see cref="ModelDetailTier.Ultra"/> tier.
+    /// High-end discrete GPUs (≥ 12 GB VRAM, ≥ 24 GB RAM, ≥ 8 CPU cores) default to
+    /// <see cref="ModelDetailTier.Ultra"/>; other discrete or unknown future GPUs default
+    /// to <see cref="ModelDetailTier.High"/> and <c>msaa4</c> unless software, weak,
+    /// integrated, low-VRAM, or low-RAM signals are detected.
     /// </summary>
     public static class StationHardwareProfile {
         static readonly Regex SoftwareGpuPattern = new Regex(
@@ -95,6 +95,9 @@ namespace Metro.App {
 
             if (s.VramMb > 0 && s.VramMb <= 2048) return ModelDetailTier.Low;
             if (s.VramMb > 2048 && s.VramMb <= 4096) return ModelDetailTier.Balanced;
+            if (s.VramMb >= 12288 && s.RamMb >= 24576 && (s.CpuCores <= 0 || s.CpuCores >= 8)) {
+                return ModelDetailTier.Ultra;
+            }
             return ModelDetailTier.High;
         }
 

@@ -11,13 +11,14 @@ inventories, and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   separately. Run `npm run bench:editor-actions` (see
   [perf-benchmarks.md](perf-benchmarks.md)) for per-action captures under
   `.preview/perf/editor-actions/`. For real-click full-catalog placement,
-  movement (`+1 m` Move drop), and pick latencies on Tianhe Park (`b822999c`,
-  `high` / `native` FSR, `0×` & `1×`: `108/108` objects OK, `99` local / `9`
-  fallback; click→render P50 **`142.0 / 140.8 ms`**, P90 **`479.1 / 448.0 ms`**,
-  Max **`923.8 / 810.9 ms`** — all `< 1,000 ms`, with `curtain-wall` at
-  `137.5 ms`, `room:store/toilet/office` at `61.7–89.7 ms`, and `zone:*` at
-  `40.5–90.1 ms`; Move pickup P50 **`116.2 / 113.9 ms`**, `+1 m` Move drop P50
-  **`139.8 / 142.3 ms`**, and Eyedropper/Select pick P50 **`53.4 / 53.9 ms`**),
+  movement (`+1 m` Move drop), and pick latencies on Tianhe Park (`43f817fd5`+,
+  `high` / `native` FSR, `0×` & `1×`: `108/108` objects OK, `107` local / `1`
+  fallback; `0×` **PASS** SLA with click→render P50 **`97.8 / 108.3 ms`**, P90
+  **`243.8 / 242.1 ms`**, Max **`936.0 / 949.0 ms`** on `platform` — all
+  `< 1,000 ms`, with `block/auto-walls` at `377.2 / 401.7 ms`, `wall` at
+  `211.0 ms`, `room:store/toilet/office` at `55.3–66.8 ms`, and `zone:*` at
+  `37.3–62.5 ms`; Move pickup P50 **`84.7 / 88.8 ms`**, `+1 m` Move drop P50
+  **`102.0 / 111.2 ms`**, and Eyedropper/Select pick P50 **`38.1 / 43.6 ms`**),
   see [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md).
 - **Single scene pick**: Resolve at most one scene raycast per pointer event and
   share it across tools, surface aims, selection, and audio

@@ -397,6 +397,24 @@ export class TrainSystem extends SceneSystem {
     refreshBlenderTrainScreens(group,city,lineId,colour,mapImage,route)
   }
 
+  /** Await async Blender train GLBs for this station and build parked consists
+   * before benchmark playback starts, so consist construction and shader
+   * compilation do not land inside the timed measurement window. */
+  async ensureFleetPrepared(data: StationData): Promise<boolean> {
+    const stocks = new Set<StockClass>()
+    let hasCatenary = false
+    for (const line of data.lines) {
+      stocks.add(line.stock)
+      if (line.power === 'catenary') hasCatenary = true
+    }
+    const detail = this.ctx.graphicsQuality ?? 'high'
+    if (stocks.size > 0 && blenderTrainStore.canFetchInBrowser()) {
+      await preloadBlenderTrainsForStocks(detail, stocks, hasCatenary)
+    }
+    if (this.ctx.disposed) return false
+    return this.prepareForStation(data)
+  }
+
   /** Prepare the bounded service fleet during station opening, before playback.
    * Parked models carry no live service or pose until the worker reports one.
    * Returns false when the fleet is already prepared for this document, so an

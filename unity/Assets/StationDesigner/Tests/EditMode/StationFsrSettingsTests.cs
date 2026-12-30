@@ -150,7 +150,7 @@ namespace Metro.Tests {
                 Is.EqualTo(StationModelDetailConfiguration.Profile.Auto));
 
             var rtx4070 = new StationHardwareSignals("NVIDIA GeForce RTX 4070", "NVIDIA", GraphicsDeviceType.Direct3D12, 12288, 32768, 16, 2560, 1440);
-            Assert.That(StationHardwareProfile.RecommendModelDetail(in rtx4070), Is.EqualTo(ModelDetailTier.High));
+            Assert.That(StationHardwareProfile.RecommendModelDetail(in rtx4070), Is.EqualTo(ModelDetailTier.Ultra));
             Assert.That(StationHardwareProfile.RecommendAntiAliasing(in rtx4070), Is.EqualTo("msaa4"));
 
             var rtx3070_4k = new StationHardwareSignals("NVIDIA GeForce RTX 3070", "NVIDIA", GraphicsDeviceType.Direct3D12, 8192, 16384, 12, 3840, 2160);
@@ -175,7 +175,7 @@ namespace Metro.Tests {
             Assert.That(StationHardwareProfile.RecommendAntiAliasing(in arcIgpu), Is.EqualTo("smaa"));
 
             var arcB580 = new StationHardwareSignals("Intel(R) Arc(TM) B580 Graphics", "Intel", GraphicsDeviceType.Direct3D12, 12288, 32768, 16, 2560, 1440);
-            Assert.That(StationHardwareProfile.RecommendModelDetail(in arcB580), Is.EqualTo(ModelDetailTier.High));
+            Assert.That(StationHardwareProfile.RecommendModelDetail(in arcB580), Is.EqualTo(ModelDetailTier.Ultra));
             Assert.That(StationHardwareProfile.RecommendAntiAliasing(in arcB580), Is.EqualTo("msaa4"));
 
             var lowRamIgpu = new StationHardwareSignals("Intel(R) UHD Graphics", "Intel", GraphicsDeviceType.Direct3D11, 128, 8192, 8, 1920, 1080);
@@ -190,10 +190,9 @@ namespace Metro.Tests {
             Assert.That(StationHardwareProfile.RecommendModelDetail(in futureDiscrete), Is.EqualTo(ModelDetailTier.High));
             Assert.That(StationHardwareProfile.RecommendAntiAliasing(in futureDiscrete), Is.EqualTo("msaa4"));
 
-            // Auto caps at High and never auto-selects the lossless Ultra tier, even on flagship hardware.
+            // Auto selects the lossless Ultra tier on high-end desktop systems (>= 12 GB VRAM, >= 24 GB RAM, >= 8 cores).
             var flagship = new StationHardwareSignals("NVIDIA GeForce RTX 5090", "NVIDIA", GraphicsDeviceType.Direct3D12, 32768, 131072, 32, 3840, 2160);
-            Assert.That(StationHardwareProfile.RecommendModelDetail(in flagship), Is.EqualTo(ModelDetailTier.High));
-            Assert.That(StationHardwareProfile.RecommendModelDetail(in flagship), Is.Not.EqualTo(ModelDetailTier.Ultra));
+            Assert.That(StationHardwareProfile.RecommendModelDetail(in flagship), Is.EqualTo(ModelDetailTier.Ultra));
             Assert.That(StationHardwareProfile.RecommendAntiAliasing(in flagship), Is.EqualTo("msaa4"));
 
             var warp = new StationHardwareSignals("Microsoft Basic Render Driver", "Microsoft", GraphicsDeviceType.Direct3D11, 0, 16384, 8, 1920, 1080);

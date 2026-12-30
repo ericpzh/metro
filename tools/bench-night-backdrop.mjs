@@ -390,6 +390,7 @@ try {
     debugPort: 9800 + (process.pid % 150),
     windowSize: '1600,900',
     softwareGpu,
+    commandTimeoutMs: 120_000,
   })
   await waitFor(page.evaluate, '!!window.__scene && !!window.__metro', { what: 'game shell' })
   const startupWaitMs = Number((performance.now() - bootT0).toFixed(1))
@@ -401,6 +402,7 @@ try {
   })()`)
   const openT0 = performance.now()
   await loadExampleStation(page, demo)
+  await page.evaluate(`window.__scene?.waitForBenchmarkReady?.()`)
   const initialOpenDemoMs = Number((performance.now() - openT0).toFixed(1))
 
   const report = {

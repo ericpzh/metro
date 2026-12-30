@@ -23,7 +23,7 @@ import { clearContactFinishes } from '../src/sim/contactFinishes.ts'
 import { groundWindow, withGround } from '../src/sim/ground.ts'
 import { applyStationEdit, stationEdit } from '../src/sim/stationEdit.ts'
 import { localCellEdit } from '../src/render/localCellEdit.ts'
-import { isEquipmentModelEdit, changedModules } from '../src/render/moduleDependencies.ts'
+import { isEquipmentModelEdit, changedModules, retainedModuleIds } from '../src/render/moduleDependencies.ts'
 import { isZoneMetadataOnlyEdit, canRetainPaintedModules } from '../src/render/retainPaintedModules.ts'
 import { StationGeometry } from '../src/app/stationGeometry.ts'
 import { ChunkSystem } from '../src/render/scene/systems/ChunkSystem.ts'
@@ -493,4 +493,22 @@ test('zone and room metadata edits bypass chunk remesh and module rebuild while 
     chunks.disposeChunks()
     mat.dispose()
   }
+})
+
+test('tunnel-fixture and exit-light modules are retained across structural cell edits', () => {
+  const before = {
+    ...emptyStation(),
+    cells: [{ x: 0, y: 0, z: -5, fill: 'solid' }],
+    modules: [
+      { id: 'tf-1', type: 'tunnel-fixture', x: 4, y: 4, z: -10, rot: 0, cfg: { variant: 'wall-light' } },
+      { id: 'el-1', type: 'exit-light', x: 2, y: 2, z: -5, rot: 0, cfg: { variant: 'wall-left' } },
+    ],
+  }
+  const after = {
+    ...before,
+    cells: [...before.cells, { x: 10, y: 10, z: -5, fill: 'solid' }],
+  }
+  const kept = retainedModuleIds(before, after)
+  assert.equal(kept.has('tf-1'), true, 'tunnel-fixture retained across cell edit')
+  assert.equal(kept.has('el-1'), true, 'exit-light retained across cell edit')
 })

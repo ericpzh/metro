@@ -35,7 +35,7 @@ import { moduleThumbnail, VIEW_THUMBNAILS } from '../../moduleThumbnailAssets.ts
 // pointer cannot say, which way the cut looks.
 
 import { useStore } from '../../store.ts'
-import { openExplodedWithLoading } from '../../gameLoading.ts'
+import { openExplodedWithLoading, toggleHideUiWithLoading } from '../../gameLoading.ts'
 import { useStationHost } from '../../windows/StationHost.tsx'
 import { nextAzimuth } from '../../../render/section.ts'
 import { Block } from '../shared/Block.tsx'
@@ -70,7 +70,17 @@ export function ViewFolder(): React.ReactElement {
         onClick={() => st().setGhostOther(!ghost)}
       />
       <Block label={t('section')} thumb={moduleThumbnail(VIEW_THUMBNAILS.cutaway)} shortcut="C" active={cutaway} onClick={() => st().setCutaway(!cutaway)} />
-      <Block label={t('hide_ui')} thumb={moduleThumbnail(VIEW_THUMBNAILS.hideUI)} shortcut="U" active={hideUI} onClick={() => st().setHideUI(!hideUI)} />
+      <Block
+        label={t('hide_ui')}
+        thumb={moduleThumbnail(VIEW_THUMBNAILS.hideUI)}
+        shortcut="U"
+        active={hideUI}
+        onClick={() => {
+          const next = !hideUI
+          if (host) st().setHideUI(next)
+          else toggleHideUiWithLoading(next, st().station.modules.length, () => st().setHideUI(next))
+        }}
+      />
       {/* 剖切's own row, **after the whole row that holds it**: a full-width row can only
           be inserted between grid rows (`InlineExpand` spans `grid-column: 1 / -1`), so
           placed any earlier it would break the row after two tiles and leave the third

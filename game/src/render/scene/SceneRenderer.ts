@@ -94,6 +94,44 @@ export class SceneRenderer {
     return this.pendingModuleStages === null
   }
 
+  /** Wait until deferred train GLBs, parked consists, dense module staging,
+   * and parallel WebGL shader compilation have all completed so benchmarks
+   * measure steady-state playback rather than cold load/compile stalls. */
+  async waitForBenchmarkReady(timeoutMs = 30_000): Promise<void> {
+    const deadline = performance.now() + timeoutMs
+    if (!this.standalonePresentation && this.ctx.stationData) {
+      try {
+        if (await this.trains.ensureFleetPrepared(this.ctx.stationData)) {
+          this.requestRender()
+        }
+      } catch { /* keep going with procedural fallback */ }
+    }
+    const waitFrame = (): Promise<void> => new Promise((resolve) => {
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve())
+      else window.setTimeout(resolve, 16)
+    })
+    const trainsCompiled = (): boolean => {
+      if (this.standalonePresentation || !this.renderer.extensions.has('KHR_parallel_shader_compile')) return true
+      for (const train of this.trains.trainGroup.children) {
+        if (train.visible && this.trainPrograms.get(train) !== true) return false
+      }
+      return true
+    }
+    while (!this.ctx.disposed && performance.now() < deadline) {
+      this.requestRender()
+      await waitFrame()
+      if (
+        this.pendingModuleStages === null &&
+        !this.needsShaderPrecompile &&
+        this.pendingShaderCompile === null &&
+        trainsCompiled()
+      ) {
+        await waitFrame()
+        return
+      }
+    }
+  }
+
   /** Add one batch at its packed coordinates. The existing tray supplies any drag offset. */
   appendExplodedEquipment(): boolean {
     const layout = this.explodedLayout

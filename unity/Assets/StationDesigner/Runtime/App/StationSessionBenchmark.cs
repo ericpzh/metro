@@ -1639,7 +1639,7 @@ namespace Metro.App {
         }
 
         // =====================================================================
-        // Scenario 11: lod-switch (live High -> Balanced -> Low -> High round-trip + leak check)
+        // Scenario 11: lod-switch (live Ultra -> High -> Balanced -> Low -> High round-trip + leak check)
         // =====================================================================
         IEnumerator RunLodSwitchScenario(StationGameHost host, JObject sOut) {
             HostCmd(host, "sim.play", new JObject { ["playing"] = false });
@@ -1663,7 +1663,7 @@ namespace Metro.App {
             yield return MeasureIdleFramesCoroutine(0.8f, baseIdle);
             checkpoints.Add(StationSessionProfiler.TakeCheckpoint("baseline", host, 0, baseIdle[0], baseIdle[1]));
 
-            string[] sequence = { "high", "balanced", "low", "high" };
+            string[] sequence = { "ultra", "high", "balanced", "low", "high" };
             for (int i = 0; i < sequence.Length; i++) {
                 string tier = sequence[i];
                 StationSessionProfiler.SetContext("lod-switch", i + 1, "tier-" + tier);

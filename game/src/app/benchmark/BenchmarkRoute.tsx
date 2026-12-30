@@ -308,8 +308,6 @@ export function BenchmarkRoute(): React.ReactElement {
         currentStore.setSkyStyle(parseNightSky())
         currentStore.seekToTimeOfDay(NIGHT_BENCHMARK_TIME_OF_DAY_SEC)
       }
-      // Let the opening scene and asset uploads settle before measuring playback.
-      await new Promise((resolve) => window.setTimeout(resolve, 900))
       const scene = sceneFor(view)
       if (!scene) throw new Error(copy.rendererError)
       if (view === 'regular') {
@@ -329,6 +327,12 @@ export function BenchmarkRoute(): React.ReactElement {
         scene.zoomBy(tourPlan.initialZoom)
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
       }
+      // Wait for deferred Blender train GLBs, parked consist creation, Hide UI
+      // batch sync, and KHR_parallel_shader_compile programs to finish before
+      // starting the timed playback window.
+      await (scene as unknown as { waitForBenchmarkReady?: () => Promise<void> }).waitForBenchmarkReady?.()
+      await new Promise((resolve) => window.setTimeout(resolve, 400))
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
       setLoadingProgress(100)
       setPhase('running')
       const frames: FrameSample[] = []

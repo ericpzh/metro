@@ -1,3 +1,5 @@
+import { isDenseStation } from '../render/detailPolicy.ts'
+
 /** The shell is in index.html so it can paint before the game bundle downloads. */
 export function showGameLoading(show: boolean): void {
   const screen = document.getElementById('game-loading')
@@ -199,4 +201,75 @@ export async function switchLanguageWithLoading(
       })
     }
   }
+}
+
+let hideUiLoadingToken = 0
+
+/**
+ * On dense Web stations (`>= DENSE_STATION_MODULES`), toggling Hide UI rebuilds
+ * all-storeys-opaque equipment batches and 3D city backdrops synchronously.
+ * Paint `#game-loading` for two animation frames first so the browser does not
+ * appear frozen, then dismiss once the toggled view has painted. Small stations
+ * toggle immediately without showing the overlay.
+ */
+export function toggleHideUiWithLoading(
+  nextHideUi: boolean,
+  moduleCount: number,
+  runToggle: () => void,
+): void {
+  if (!isDenseStation(moduleCount)) {
+    runToggle()
+    return
+  }
+  const token = ++hideUiLoadingToken
+  const english = typeof document !== 'undefined' && document.documentElement.lang === 'en'
+  const titleText = nextHideUi
+    ? (english ? 'Preparing showcase view' : '正在准备展示视图')
+    : (english ? 'Restoring editor view' : '正在恢复编辑视图')
+  const detailText = nextHideUi
+    ? (english ? 'Building full-station view and city backdrop. Please wait.' : '正在构建全站视图与城市背景，请稍候。')
+    : (english ? 'Returning to storey editing view. Please wait.' : '正在返回楼层编辑视图，请稍候。')
+  showGameLoadingCopy(titleText, detailText)
+  void (async () => {
+    await new Promise<void>((resolve) => {
+      let settled = false
+      const done = (): void => {
+        if (settled) return
+        settled = true
+        resolve()
+      }
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => requestAnimationFrame(done))
+      }
+      if (typeof window !== 'undefined') {
+        window.setTimeout(done, 80)
+      } else if (typeof requestAnimationFrame !== 'function') {
+        done()
+      }
+    })
+    if (token !== hideUiLoadingToken) return
+    try {
+      runToggle()
+    } finally {
+      if (token === hideUiLoadingToken) {
+        await new Promise<void>((resolve) => {
+          let settled = false
+          const done = (): void => {
+            if (settled) return
+            settled = true
+            if (token === hideUiLoadingToken) showGameLoading(false)
+            resolve()
+          }
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => requestAnimationFrame(done))
+          }
+          if (typeof window !== 'undefined') {
+            window.setTimeout(done, 120)
+          } else if (typeof requestAnimationFrame !== 'function') {
+            done()
+          }
+        })
+      }
+    }
+  })()
 }

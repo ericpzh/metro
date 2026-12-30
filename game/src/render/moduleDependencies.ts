@@ -146,6 +146,7 @@ const CELL_INDEPENDENT = new Set<Module['type']>([
   'cubicle', 'sink', 'urinal', 'mirror', 'checkout', 'gate', 'platform-edge', 'billboard', 'tvm', 'vending',
   'door', 'glass', 'calligraphy', 'linemap', 'tactile', 'floor-mark',
   'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'roof', 'exit', 'guidepost', 'busstop', 'psd-end', 'street-lamp', 'rail-signal',
+  'tunnel-fixture', 'exit-light',
 ])
 
 const changedColumns = new WeakMap<readonly Cell[], Map<string, Cell[]>>()
