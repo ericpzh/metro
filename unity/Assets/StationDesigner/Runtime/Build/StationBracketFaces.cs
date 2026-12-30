@@ -155,6 +155,88 @@ namespace Metro.Build {
             return !double.IsPositiveInfinity(score);
         }
 
+        public static bool IsPsdEndCover(StationModuleRecord m) =>
+            m != null && m.Type == "psd-end" && m.Config.Text("variant") == "cover";
+
+        public static StationModuleRecord FindPsdEndCoverAt(StationIndex index, int x, int y, int z) {
+            if (index == null) return null;
+            var list = index.ModulesOfType("psd-end");
+            for (int i = 0; i < list.Count; i++) {
+                var m = list[i];
+                if (IsPsdEndCover(m) && m.X == x && m.Y == y && m.Z == z) return m;
+            }
+            return null;
+        }
+
+        public static void PsdEndCoverRect(StationModuleRecord m, out double x0, out double y0, out double x1, out double y1) {
+            int side = m.Config.Text("side") == "right" ? 1 : -1;
+            double width = m.Config.Number("width", 1);
+            double depth = m.Config.Number("depth", 0.24);
+            StationFootprints.RotateLocal(m.Rotation, m.OffsetX, side * 0.34 + m.OffsetY, out var cx, out var cy);
+            StationFootprints.RotateLocal(m.Rotation, 1, 0, out var axX, out var axY);
+            StationFootprints.RotateLocal(m.Rotation, 0, 1, out var ayX, out var ayY);
+            double rx = Math.Abs(axX) * width * 0.5 + Math.Abs(ayX) * depth * 0.5;
+            double ry = Math.Abs(axY) * width * 0.5 + Math.Abs(ayY) * depth * 0.5;
+            x0 = 0.5 + cx - rx;
+            y0 = 0.5 + cy - ry;
+            x1 = 0.5 + cx + rx;
+            y1 = 0.5 + cy + ry;
+        }
+
+        static bool FitRectEdge((Point A, Point B) edge, double x, double y,
+                out Pose pose, out double distance, out double nx, out double ny, bool snap = false) {
+            pose = default;
+            var (a, b) = edge;
+            double dx = b.Item1 - a.Item1, dy = b.Item2 - a.Item2;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < Eps) { distance = double.PositiveInfinity; nx = ny = 0; return false; }
+            double tx = dx / len, ty = dy / len;
+            nx = ty; ny = -tx;
+            double target = (x - a.Item1) * tx + (y - a.Item2) * ty;
+            double nearest = Math.Clamp(target, 0, len);
+            double ex = x - a.Item1 - tx * nearest, ey = y - a.Item2 - ty * nearest;
+            distance = Math.Sqrt(ex * ex + ey * ey);
+            double lo = HalfPlate, hi = len - HalfPlate;
+            if (lo > hi + Eps) return false;
+            double at = snap ? (lo + hi) / 2 : Math.Clamp(target, lo, hi);
+            pose = new Pose(a.Item1 + tx * at, a.Item2 + ty * at, Math.Atan2(-nx, ny) / (Math.PI / 2), 0);
+            return true;
+        }
+
+        public static bool SnapOnCover(StationModuleRecord cover, StationPlacementHit hit, out Pose pose) {
+            pose = default;
+            if (!IsPsdEndCover(cover)) return false;
+            int dx = hit.PlaceX - hit.X, dy = hit.PlaceY - hit.Y;
+            if (dx == 0 && dy == 0) return false;
+            PsdEndCoverRect(cover, out var x0, out var y0, out var x1, out var y1);
+            double score = double.PositiveInfinity;
+            foreach (var edge in Edges(Rect(x0, y0, x1, y1))) {
+                if (!FitRectEdge(edge, hit.Point.X - cover.X, hit.Point.Y - cover.Y, out var fit, out var distance, out var nx, out var ny, snap: true)) continue;
+                double rank = distance - Eps * (nx * dx + ny * dy);
+                if (rank >= score) continue;
+                pose = fit;
+                score = rank;
+            }
+            return !double.IsPositiveInfinity(score);
+        }
+
+        public static bool SupportedOnCover(StationIndex index, int x, int y, int z, Pose pose) {
+            if (index == null) return false;
+            var list = index.ModulesOfType("psd-end");
+            for (int i = 0; i < list.Count; i++) {
+                var m = list[i];
+                if (!IsPsdEndCover(m) || m.X != x || m.Y != y || m.Z != z) continue;
+                PsdEndCoverRect(m, out var x0, out var y0, out var x1, out var y1);
+                foreach (var edge in Edges(Rect(x0, y0, x1, y1))) {
+                    if (FitRectEdge(edge, pose.X, pose.Y, out var fit, out _, out _, out _) &&
+                        Math.Abs(fit.X - pose.X) < Eps && Math.Abs(fit.Y - pose.Y) < Eps &&
+                        Math.Abs(Math.Sin((fit.Turn - pose.Turn) * Math.PI / 4)) < Eps && fit.Lift == pose.Lift)
+                        return true;
+                }
+            }
+            return false;
+        }
+
         public static bool Supported(StationCellRecord cell, Pose pose) {
             if (cell?.IsSolid != true) return false;
             var shape = StationCellRules.ShapeOf(cell.Tags);
@@ -206,25 +288,35 @@ namespace Metro.Build {
             double pad = reach + 1.05;
             int minX = (int)Math.Floor(cx - pad), maxX = (int)Math.Floor(cx + pad);
             int minY = (int)Math.Floor(cy - pad), maxY = (int)Math.Floor(cy + pad);
+            void CollectPoly(int ox, int oy, Point[] poly) {
+                foreach (var (a, b) in Edges(poly)) {
+                    double edx = b.Item1 - a.Item1, edy = b.Item2 - a.Item2;
+                    double elen = Math.Sqrt(edx * edx + edy * edy);
+                    if (elen < Eps) continue;
+                    double enx = edy / elen, eny = -edx / elen;
+                    if (enx * nx + eny * ny < 1 - 1e-5) continue;
+                    double ax = ox + a.Item1, ay = oy + a.Item2;
+                    if (Math.Abs((ax - cx) * nx + (ay - cy) * ny) > 1e-4) continue;
+                    double s0 = (ax - cx) * tx + (ay - cy) * ty;
+                    double s1 = (ox + b.Item1 - cx) * tx + (oy + b.Item2 - cy) * ty;
+                    raw.Add((Math.Min(s0, s1), Math.Max(s0, s1)));
+                }
+            }
             for (int bx = minX; bx <= maxX; bx++) {
                 for (int by = minY; by <= maxY; by++) {
                     var c = index.GetCell(bx, by, cz);
                     if (c == null || !c.IsSolid) continue;
                     foreach (var poly in SolidSupportSections(StationCellRules.ShapeOf(c.Tags), low, high)) {
-                        foreach (var (a, b) in Edges(poly)) {
-                            double edx = b.Item1 - a.Item1, edy = b.Item2 - a.Item2;
-                            double elen = Math.Sqrt(edx * edx + edy * edy);
-                            if (elen < Eps) continue;
-                            double enx = edy / elen, eny = -edx / elen;
-                            if (enx * nx + eny * ny < 1 - 1e-5) continue;
-                            double ax = c.X + a.Item1, ay = c.Y + a.Item2;
-                            if (Math.Abs((ax - cx) * nx + (ay - cy) * ny) > 1e-4) continue;
-                            double s0 = (ax - cx) * tx + (ay - cy) * ty;
-                            double s1 = (c.X + b.Item1 - cx) * tx + (c.Y + b.Item2 - cy) * ty;
-                            raw.Add((Math.Min(s0, s1), Math.Max(s0, s1)));
-                        }
+                        CollectPoly(c.X, c.Y, poly);
                     }
                 }
+            }
+            var psdEnds = index.ModulesOfType("psd-end");
+            for (int i = 0; i < psdEnds.Count; i++) {
+                var m = psdEnds[i];
+                if (!IsPsdEndCover(m) || m.Z != cz || m.X < minX || m.X > maxX || m.Y < minY || m.Y > maxY) continue;
+                PsdEndCoverRect(m, out var x0, out var y0, out var x1, out var y1);
+                CollectPoly(m.X, m.Y, Rect(x0, y0, x1, y1));
             }
             if (raw.Count == 0) return raw;
             raw.Sort((u, v) => u.Lo.CompareTo(v.Lo));
@@ -236,6 +328,63 @@ namespace Metro.Build {
                 else merged.Add(cur);
             }
             return merged;
+        }
+
+        public static bool SnapWallFaceOnCover(
+                StationIndex index, StationModuleRecord cover, StationPlacementHit hit,
+                WallFaceSpec spec, out Pose pose) {
+            pose = default;
+            if (!IsPsdEndCover(cover)) return false;
+            int dx = hit.PlaceX - hit.X, dy = hit.PlaceY - hit.Y;
+            if (dx == 0 && dy == 0) return false;
+            PsdEndCoverRect(cover, out var x0, out var y0, out var x1, out var y1);
+            double lx = hit.Point.X - cover.X, ly = hit.Point.Y - cover.Y;
+            bool hasBest = false;
+            (Point A, Point B) bestEdge = default;
+            double bestScore = double.PositiveInfinity;
+            foreach (var edge in Edges(Rect(x0, y0, x1, y1))) {
+                var (a, b) = edge;
+                double edx = b.Item1 - a.Item1, edy = b.Item2 - a.Item2;
+                double elen = Math.Sqrt(edx * edx + edy * edy);
+                if (elen < Eps) continue;
+                double etx = edx / elen, ety = edy / elen;
+                double enx = ety, eny = -etx;
+                double nearest = Math.Clamp((lx - a.Item1) * etx + (ly - a.Item2) * ety, 0, elen);
+                double ex = lx - a.Item1 - etx * nearest, ey = ly - a.Item2 - ety * nearest;
+                double rank = Math.Sqrt(ex * ex + ey * ey) - Eps * (enx * dx + eny * dy);
+                if (rank < bestScore) { bestEdge = edge; bestScore = rank; hasBest = true; }
+            }
+            if (!hasBest) return false;
+            var (ba, bb) = bestEdge;
+            double len = Math.Sqrt((bb.Item1 - ba.Item1) * (bb.Item1 - ba.Item1) + (bb.Item2 - ba.Item2) * (bb.Item2 - ba.Item2));
+            double tx = (bb.Item1 - ba.Item1) / len, ty = (bb.Item2 - ba.Item2) / len;
+            double nx = ty, ny = -tx;
+            double turn = Math.Atan2(-nx, ny) / (Math.PI / 2);
+            double lo = spec.HalfW, hi = len - spec.HalfW;
+            double at;
+            if (lo <= hi + Eps) {
+                at = (lo + hi) / 2;
+            } else {
+                double mid = len / 2;
+                double midX = cover.X + ba.Item1 + tx * mid, midY = cover.Y + ba.Item2 + ty * mid;
+                double low = Math.Max(0, spec.Z0 - cover.Z), high = Math.Min(1, spec.Z1 - cover.Z);
+                (double Lo, double Hi)? span = null;
+                if (high - low > Eps) {
+                    foreach (var iv in CoplanarIntervals(index, midX, midY, tx, ty, nx, ny, cover.Z, low, high, spec.HalfW + 1)) {
+                        if (iv.Lo <= 1e-4 && iv.Hi >= -1e-4) { span = iv; break; }
+                    }
+                }
+                if (span.HasValue && span.Value.Hi - span.Value.Lo >= 2 * spec.HalfW - 1e-4) {
+                    bool axisAligned = Math.Abs(tx) < Eps || Math.Abs(ty) < Eps;
+                    double pref = axisAligned && spec.WidthCells > 0 && spec.WidthCells % 2 == 0 ? 0.5 : 0;
+                    double clamped = Math.Clamp(pref, span.Value.Lo + spec.HalfW, span.Value.Hi - spec.HalfW);
+                    at = mid + clamped;
+                } else {
+                    at = mid;
+                }
+            }
+            pose = new Pose(ba.Item1 + tx * at, ba.Item2 + ty * at, turn, 0);
+            return true;
         }
 
         public static bool SnapWallFace(

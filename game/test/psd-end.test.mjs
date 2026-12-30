@@ -5,9 +5,10 @@ import { createModule, toState } from '../src/build/model.ts'
 import { emptyStation } from '../src/data/reference-station.ts'
 import { isPsdEndCoverSupport, psdEndSpan, snapPsdEnd, snapPsdEndCover } from '../src/sim/psdEnds.ts'
 import { edgeCells, rotateLocal } from '../src/sim/track.ts'
-import { moduleEnvelope, equipmentReason, moduleFootprint, placementBlocked, placementColliders, moveCandidate, movedModule, blockReason } from '../src/sim/placement.ts'
+import { aimBracketSign, aimWallMountedFace, moduleEnvelope, equipmentReason, moduleFootprint, placementBlocked, placementColliders, moveCandidate, movedModule, blockReason, wallDecorAnchorZ } from '../src/sim/placement.ts'
+import { msg } from '../src/sim/i18n.ts'
 import { buildGraph } from '../src/sim/station.ts'
-import { useStore, placementPreviewKey, folderTiles } from '../src/app/store.ts'
+import { useStore, moduleLabel, placementPreviewKey, folderTiles } from '../src/app/store.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { buildModule } from '../src/render/models.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
@@ -678,4 +679,100 @@ test('hover and click extend the snapped return, and undo removes only the exten
     useStore.getState().undo()
     assert.deepEqual(useStore.getState().station.modules, [s, first])
   } finally { useStore.setState(before) }
+})
+
+test('moduleLabel distinguishes 屏蔽门盖板 from 屏蔽端门 on selection', () => {
+  const endDoor = panel(0, 'full')
+  const cover = snapPsdEndCover(createModule('psd-end-cover', 0, 0, 0, 'cover-1'), [screen(0, 'left', 'full')])
+  assert.ok(cover)
+  assert.equal(moduleLabel(endDoor), msg('screen_end_door'))
+  assert.equal(moduleLabel(cover), msg('screen_door_cover'))
+  assert.equal(moduleLabel('psd-end-cover'), msg('screen_door_cover'))
+})
+
+test('屏蔽门盖板 accepts wall attachments on both faces, across runs, and across stacked courses', () => {
+  const s = screen(0, 'left', 'full')
+  const row = [0, 1, 2, 3, 4, 5].map((x) => snapPsdEndCover(createModule('psd-end-cover', x, 0, 0, `cover-${x}`), [s]))
+  const upperRow = row.map((base, i) => snapPsdEndCover(createModule('psd-end-cover', base.x, base.y, base.z, `cover-up-${i}`), [s, ...row], [], base.id, base))
+  const modules = [s, ...row]
+  const stackedModules = [s, ...row, ...upperRow]
+  const c0 = row[2]
+
+  // Front (platform side, y = 0.28, normal +y) and back (track side, y = 0.04, normal -y)
+  for (const [placeY, hitY, expectedRot] of [[1, 0.28, 0], [-1, 0.04, 2]]) {
+    for (const toolType of ['light-wall', 'exit-light-wall', 'ac-unit-compact', 'sign-wall']) {
+      const base = createModule(toolType, c0.x, placeY, c0.z - 1, `w-${toolType}-${placeY}`, expectedRot)
+      const draft = toolType === 'ac-unit-compact'
+        ? { ...base, cfg: { variant: 'compact', mount: 'wall' } }
+        : base
+      const aligned = { ...draft, z: wallDecorAnchorZ(draft, c0.z) }
+      const snapped = aimWallMountedFace([], aligned, [c0.x, c0.y, c0.z], [c0.x, placeY, c0.z], [c0.x + 0.5, hitY, c0.z + 0.5], undefined, c0, modules)
+      assert.ok(snapped?.cfg.wallFace, `${toolType} snaps onto cover face y=${hitY}`)
+      assert.equal(snapped.rot, expectedRot)
+      assert.equal(equipmentReason([], modules, snapped), '', `${toolType} is legal on cover face y=${hitY}`)
+      assert.deepEqual(placementColliders(modules, snapped, []), [], `${toolType} does not collide with backing cover`)
+    }
+
+    // Bracket sign on cover face
+    const bracketBase = createModule('sign-bracket', c0.x, placeY, c0.z - 1, `b-${placeY}`, expectedRot)
+    const bracket = aimBracketSign(bracketBase, [c0.x, c0.y, c0.z], [c0.x, placeY, c0.z], [c0.x + 0.5, hitY, c0.z + 0.5], c0, undefined, modules)
+    assert.ok(bracket?.cfg.bracketFace, `sign-bracket snaps onto cover face y=${hitY}`)
+    assert.equal(bracket.rot, expectedRot)
+    assert.equal(equipmentReason([], modules, bracket), '', `sign-bracket is legal on cover face y=${hitY}`)
+  }
+
+  // Wide 2 m × 1 m mirror spans across adjacent cover panels in a single course
+  const mirror = createModule('mirror', c0.x, 1, c0.z - 1, 'mirror-1', 0, 2, 'up', 'lane', [], undefined, { mirrorHeight: 1 })
+  const mirrorAligned = { ...mirror, z: wallDecorAnchorZ(mirror, c0.z) }
+  const mirrorSnapped = aimWallMountedFace([], mirrorAligned, [c0.x, c0.y, c0.z], [c0.x, 1, c0.z], [c0.x + 0.5, 0.28, c0.z + 0.5], undefined, c0, modules)
+  assert.ok(mirrorSnapped?.cfg.wallFace)
+  assert.equal(equipmentReason([], modules, mirrorSnapped), '', '2 m wide mirror spans multiple coplanar cover panels')
+
+  // Wide horizontal calligraphy spans multiple coplanar cover panels across stacked courses (z=4..5)
+  const ink = createModule('calligraphy', c0.x, 1, 2, 'ink-1', 0, undefined, 'up', 'lane', [], undefined, { calligraphyAxis: 'h' })
+  const inkSnapped = aimWallMountedFace([], ink, [c0.x, c0.y, c0.z], [c0.x, 1, c0.z], [c0.x + 0.5, 0.28, c0.z + 0.5], undefined, c0, stackedModules)
+  assert.ok(inkSnapped?.cfg.wallFace)
+  assert.equal(equipmentReason([], stackedModules, inkSnapped), '', 'wide calligraphy spans multiple coplanar cover panels')
+
+  // 2 m tall mirror needs two stacked cover courses: refused on 1 course, accepted on 2 courses
+  const tallMirror = createModule('mirror', c0.x, 1, c0.z - 1, 'mirror-tall', 0, 2, 'up', 'lane', [], undefined, { mirrorHeight: 2 })
+  const tallAligned = { ...tallMirror, z: wallDecorAnchorZ(tallMirror, c0.z) }
+  const tallSingle = aimWallMountedFace([], tallAligned, [c0.x, c0.y, c0.z], [c0.x, 1, c0.z], [c0.x + 0.5, 0.28, c0.z + 0.5], undefined, c0, modules)
+  assert.ok(tallSingle?.cfg.wallFace)
+  assert.equal(equipmentReason([], modules, tallSingle), 'wall', '2 m tall mirror requires 2 courses of cover')
+  const tallStacked = aimWallMountedFace([], tallAligned, [c0.x, c0.y, c0.z], [c0.x, 1, c0.z], [c0.x + 0.5, 0.28, c0.z + 0.5], undefined, c0, stackedModules)
+  assert.ok(tallStacked?.cfg.wallFace)
+  assert.equal(equipmentReason([], stackedModules, tallStacked), '', '2 m tall mirror mounts cleanly across 2 stacked cover courses')
+
+  // Top face hit (dx=0, dy=0) does not snap as a wall face
+  const topHit = aimWallMountedFace([], createModule('light-wall', c0.x, c0.y, c0.z - 1, 'w-top', 0), [c0.x, c0.y, c0.z], [c0.x, c0.y, c0.z + 1], [c0.x + 0.5, 0.16, c0.z + 1], undefined, c0, modules)
+  assert.equal(topHit, null)
+})
+
+test('snapped 屏蔽门盖板 checks collisions against solid blocks, overlapping half-walls, and unexcavated street', () => {
+  const s = screen(0, 'left', 'full')
+  const cover = snapPsdEndCover(createModule('psd-end-cover', 1, 0, 0, 'cover-col'), [s])
+  assert.ok(cover)
+  assert.equal(cover.z, 4)
+
+  // Full solid block in the cover cell blocks placement
+  const solidBlock = [{ x: 1, y: 0, z: 4, fill: 'solid' }]
+  assert.equal(equipmentReason(solidBlock, [s], cover), 'occupied')
+
+  // Half-wall on the overlapping south half (y in [0, 0.5]) blocks a side='left' cover (y in [0.04, 0.28])
+  const overlappingHalf = [{ x: 1, y: 0, z: 4, fill: 'solid', tags: ['wall', 'half-wall:s'] }]
+  assert.equal(equipmentReason(overlappingHalf, [s], cover), 'occupied')
+
+  // Half-wall on the opposite north half (y in [0.5, 1]) clears the cover
+  const oppositeHalf = [{ x: 1, y: 0, z: 4, fill: 'solid', tags: ['wall', 'half-wall:n'] }]
+  assert.equal(equipmentReason(oppositeHalf, [s], cover), '')
+
+  // Stacking a B1 cover into unexcavated virtual street (z = 0) is blocked; excavating z = 0 allows it
+  const b1Screen = { ...screen(0, 'left', 'full'), z: -5 }
+  const b1Cover = snapPsdEndCover(createModule('psd-end-cover', 1, 0, -5, 'b1-cover'), [b1Screen])
+  assert.equal(b1Cover.z, -1)
+  const intoStreet = snapPsdEndCover(createModule('psd-end-cover', 1, 0, -1, 'b1-cover-2'), [b1Screen, b1Cover], [], b1Cover.id, b1Cover)
+  assert.equal(intoStreet.z, 0)
+  assert.equal(equipmentReason([], [b1Screen, b1Cover], intoStreet), 'occupied')
+  assert.equal(equipmentReason([{ x: 1, y: 0, z: 0, fill: 'air' }], [b1Screen, b1Cover], intoStreet), '')
 })

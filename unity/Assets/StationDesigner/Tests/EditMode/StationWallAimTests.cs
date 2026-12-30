@@ -596,5 +596,115 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(0.5, face.Y, 1e-6);
             }
         }
+
+        [Test]
+        public void PsdEndCoverSelectsWithCoverLabelAndAcceptsWallAttachments() {
+            var save = Save();
+            var modules = (JArray)save["static"]["modules"];
+            modules.Add(new JObject {
+                ["id"] = "pe-1", ["type"] = "platform-edge", ["x"] = 0, ["y"] = 0, ["z"] = 0, ["rot"] = 0, ["w"] = 6,
+                ["cfg"] = new JObject { ["line"] = "1", ["name"] = "", ["dir"] = "up", ["side"] = "left", ["psd"] = "full" },
+            });
+            for (int x = 0; x < 4; x++) {
+                modules.Add(new JObject {
+                    ["id"] = "cover-" + x, ["type"] = "psd-end", ["x"] = x, ["y"] = 0, ["z"] = 4, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["psd"] = "full", ["variant"] = "cover", ["support"] = "pe-1", ["side"] = "left" },
+                });
+            }
+            var read = StationDocumentReader.Read(save.ToString(), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(read.Document, out var index, out _));
+
+            // 1. Selecting a cover reports "psd-end-cover" instead of "psd-end"
+            var cover = index.GetModule("cover-1");
+            Assert.IsNotNull(cover);
+            Metro.App.StationEditSession.SelectModule(cover);
+            Assert.AreEqual("psd-end-cover", Metro.App.StationEditSession.SelectionLabel);
+
+            // 2. Wall-mounted fixtures and bracket signs snap and validate on both cover faces
+            foreach (var (placeY, hitY, expectedRot) in new[] { (1, 0.28, 0), (-1, 0.04, 2) }) {
+                foreach (var tool in new[] { "light-wall", "exit-light-wall", "ac-unit-compact", "sign-wall" }) {
+                    var plan = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                        ToolType = tool,
+                        Rotation = expectedRot,
+                        TargetModuleId = cover.Id,
+                        ModulePoint = new StationPoint(1.5, hitY, 4.5),
+                        Hit = new StationPlacementHit(1, 0, 4, 1, placeY, 4, true, new StationPoint(1.5, hitY, 4.5), 4.5),
+                    });
+                    Assert.IsTrue(plan.Ok, tool + " on cover face y=" + hitY + " failed: " + plan.Reason);
+                    var rec = StationModulePlacement.ToRecord(plan.Candidate);
+                    Assert.IsTrue(StationBracketFaces.TryWallFace(rec.Config, out var face), tool + " stores wallFace");
+                    Assert.AreEqual(hitY, face.Y, 1e-6, tool + " wallFace.Y");
+                    Assert.AreEqual(expectedRot, plan.Candidate.Rotation, tool + " rotation");
+                }
+
+                var bracketPlan = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                    ToolType = "sign-bracket",
+                    Rotation = expectedRot,
+                    TargetModuleId = cover.Id,
+                    ModulePoint = new StationPoint(1.5, hitY, 4.5),
+                    Hit = new StationPlacementHit(1, 0, 4, 1, placeY, 4, true, new StationPoint(1.5, hitY, 4.5), 4.5),
+                });
+                Assert.IsTrue(bracketPlan.Ok, "sign-bracket on cover face y=" + hitY + " failed: " + bracketPlan.Reason);
+                Assert.IsTrue(StationBracketFaces.TryPose(StationModulePlacement.ToRecord(bracketPlan.Candidate).Config, out _));
+            }
+
+            // 3. 2 m tall mirror needs two stacked cover courses
+            var tallSingle = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                ToolType = "mirror",
+                Width = 2,
+                MirrorHeight = 2,
+                Rotation = 0,
+                TargetModuleId = cover.Id,
+                ModulePoint = new StationPoint(1.5, 0.28, 4.5),
+                Hit = new StationPlacementHit(1, 0, 4, 1, 1, 4, true, new StationPoint(1.5, 0.28, 4.5), 4.5),
+            });
+            Assert.IsFalse(tallSingle.Ok);
+            Assert.AreEqual("wall", tallSingle.Reason);
+
+            for (int x = 0; x < 4; x++) {
+                modules.Add(new JObject {
+                    ["id"] = "cover-up-" + x, ["type"] = "psd-end", ["x"] = x, ["y"] = 0, ["z"] = 5, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["psd"] = "full", ["variant"] = "cover", ["support"] = "cover-" + x, ["side"] = "left" },
+                });
+            }
+            var stackedRead = StationDocumentReader.Read(save.ToString(), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(stackedRead.Document, out var stackedIndex, out _));
+            var tallStacked = StationModulePlacement.Resolve(stackedIndex, new StationPlacementRequest {
+                ToolType = "mirror",
+                Width = 2,
+                MirrorHeight = 2,
+                Rotation = 0,
+                TargetModuleId = "cover-1",
+                ModulePoint = new StationPoint(1.5, 0.28, 4.5),
+                Hit = new StationPlacementHit(1, 0, 4, 1, 1, 4, true, new StationPoint(1.5, 0.28, 4.5), 4.5),
+            });
+            Assert.IsTrue(tallStacked.Ok, "2 m tall mirror on stacked covers failed: " + tallStacked.Reason);
+
+            // 4. Snapping a cover into a solid block or overlapping half-wall is refused as occupied
+            var blockedSave = Save();
+            var blockedCells = (JArray)blockedSave["static"]["cells"];
+            var blockedMods = (JArray)blockedSave["static"]["modules"];
+            blockedMods.Add(new JObject {
+                ["id"] = "pe-b", ["type"] = "platform-edge", ["x"] = 0, ["y"] = 0, ["z"] = 0, ["rot"] = 0, ["w"] = 3,
+                ["cfg"] = new JObject { ["line"] = "1", ["name"] = "", ["dir"] = "up", ["side"] = "left", ["psd"] = "full" },
+            });
+            blockedCells.Add(new JObject { ["x"] = 1, ["y"] = 0, ["z"] = 4, ["fill"] = "solid" });
+            blockedCells.Add(new JObject { ["x"] = 2, ["y"] = 0, ["z"] = 4, ["fill"] = "solid", ["tags"] = new JArray("wall", "half-wall:n") });
+            var blockedRead = StationDocumentReader.Read(blockedSave.ToString(), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(blockedRead.Document, out var blockedIndex, out _));
+            var blockedPlan = StationModulePlacement.Resolve(blockedIndex, new StationPlacementRequest {
+                ToolType = "psd-end-cover",
+                Rotation = 0,
+                Hit = new StationPlacementHit(1, 0, 0, 1, 0, 0, true, new StationPoint(1.5, 0.5, 1), 1),
+            });
+            Assert.IsFalse(blockedPlan.Ok);
+            Assert.AreEqual("occupied", blockedPlan.Reason);
+            var clearHalfPlan = StationModulePlacement.Resolve(blockedIndex, new StationPlacementRequest {
+                ToolType = "psd-end-cover",
+                Rotation = 0,
+                Hit = new StationPlacementHit(2, 0, 0, 2, 0, 0, true, new StationPoint(2.5, 0.5, 1), 1),
+            });
+            Assert.IsTrue(clearHalfPlan.Ok, "opposite half-wall must not block cover: " + clearHalfPlan.Reason);
+        }
     }
 }

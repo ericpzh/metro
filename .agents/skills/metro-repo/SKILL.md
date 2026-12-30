@@ -209,6 +209,8 @@ Verify Wall placement, thin-wall merging, and pillar painting with
 `paint-mode.test.mjs`, and Unity `StationCellPlannerTests` /
 `StationStructureBuilderTests` / `StationStructureGeometryTests`.
 
+For **PSD cover panels (`psd-end-cover`, `屏蔽门盖板`, stored as `type: 'psd-end'` with `cfg.variant: 'cover'`)**, keep Web (`app/store/catalog.ts` `moduleLabel`, `sim/psdEnds.ts` `isPsdEndCover`/`isPsdEndCoverAt`/`psdEndCoverRect`, `sim/bracketFaces.ts` `coplanarIntervals`/`snapWallFaceOnRect`/`snapBracketFaceOnRect`/`bracketFaceSupportedOnRect`, `sim/placement.ts` `aimWallMountedFace`/`aimBracketSign`/`wallMountMissing`/`placementColliders` `1e-7` flush tolerance/`equipmentReason` solid-cell & unexcavated `GROUND_Z` collision check, `EquipmentTool.ts`, `MoveController.ts`) and Unity (`StationEditSession.cs` `SelectModule` emitting `"psd-end-cover"`, `unity-ui/main.tsx`, `StationBracketFaces.cs` `IsPsdEndCover`/`FindPsdEndCoverAt`/`PsdEndCoverRect`/`CoplanarIntervals`/`SnapWallFaceOnCover`/`SnapOnCover`/`SupportedOnCover`, `StationWallAim.cs`, `StationEditPlanning.cs` `Validate` solid-cell & `z = 0` street collision check + `CollectColliders` `1e-7` flush tolerance) in lockstep so selected covers display `屏蔽门盖板`, both faces/runs/stacked courses accept wall-mounted attachments and bracket signs via `wallFace`/`bracketFace`, and snapped covers refuse solid blocks, overlapping shaped walls, and unexcavated `z = 0` street; verify with `game/test/psd-end.test.mjs`, `game/test/wall-face-mount.test.mjs`, and Unity `StationWallAimTests`.
+
 For **post hangers (`hanger-post`, 立柱挂架)**, keep Web (`sim/hangers.ts`
 `HANGER_POST_LENGTHS = [3, 5, 7]` / `hangerPostLength` / `hangerPostLocalX` /
 single-cell `hangerPostCells` / `hangerConflictBoxes`, `sim/placement.ts`

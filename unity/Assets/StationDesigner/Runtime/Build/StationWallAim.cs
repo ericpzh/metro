@@ -89,6 +89,26 @@ namespace Metro.Build {
                     draft.SetJson("bracketFace", face.Json());
                     return;
                 }
+                StationModuleRecord bracketCover = null;
+                if (request.ModulePoint.HasValue && index.TryGetModule(request.TargetModuleId, out var targetMod) &&
+                    StationBracketFaces.IsPsdEndCover(targetMod)) {
+                    bracketCover = targetMod;
+                } else if (!request.ModulePoint.HasValue) {
+                    bracketCover = StationBracketFaces.FindPsdEndCoverAt(index, faceHit.X, faceHit.Y, faceHit.Z);
+                }
+                if (bracketCover != null) {
+                    if (!StationBracketFaces.SnapOnCover(bracketCover, faceHit, out var face)) {
+                        draft.ExactZ = null;
+                        return;
+                    }
+                    draft.X = bracketCover.X;
+                    draft.Y = bracketCover.Y;
+                    draft.Z = bracketCover.Z - 1;
+                    draft.ExactZ = draft.Z;
+                    draft.Rotation = StationFootprints.NormRot((int)Math.Round(face.Turn));
+                    draft.SetJson("bracketFace", face.Json());
+                    return;
+                }
                 if (!request.ModulePoint.HasValue || !IsSide(request.Hit) ||
                     !index.TryGetModule(request.TargetModuleId, out var pillar) || pillar.Type != "pillar") return;
                 var point = request.ModulePoint.Value;
@@ -139,6 +159,16 @@ namespace Metro.Build {
             var wallRecord = StationModulePlacement.ToRecord(draft);
             if (!StationFootprints.IsWallMounted(wallRecord)) return;
             if (request.ModulePoint.HasValue && !string.IsNullOrEmpty(request.TargetModuleId)) {
+                if (index.TryGetModule(request.TargetModuleId, out var hostCover) &&
+                    StationBracketFaces.IsPsdEndCover(hostCover)) {
+                    if (!StationFootprints.TryWallFaceSpec(wallRecord, out var coverSpec)) return;
+                    if (!StationBracketFaces.SnapWallFaceOnCover(index, hostCover, request.Hit, coverSpec, out var coverFace)) return;
+                    draft.X = hostCover.X;
+                    draft.Y = hostCover.Y;
+                    draft.Rotation = StationFootprints.NormRot((int)Math.Round(coverFace.Turn));
+                    draft.SetJson("wallFace", coverFace.Json());
+                    return;
+                }
                 if (StationFootprints.AllowsNarrowWallFace(wallRecord) &&
                     index.TryGetModule(request.TargetModuleId, out var hostPillar) &&
                     hostPillar.Type == "pillar" && hostPillar.Config.Text("size") == "thick") {
@@ -169,8 +199,16 @@ namespace Metro.Build {
             }
             var wallHit = request.Hit;
             var backingCell = index.GetCell(wallHit.X, wallHit.Y, wallHit.Z);
-            if (backingCell?.IsSolid != true || StationCellRules.ShapeOf(backingCell.Tags).IsFull) return;
             if (!StationFootprints.TryWallFaceSpec(wallRecord, out var wallSpec)) return;
+            if (backingCell?.IsSolid != true || StationCellRules.ShapeOf(backingCell.Tags).IsFull) {
+                var coverAt = StationBracketFaces.FindPsdEndCoverAt(index, wallHit.X, wallHit.Y, wallHit.Z);
+                if (coverAt == null || !StationBracketFaces.SnapWallFaceOnCover(index, coverAt, wallHit, wallSpec, out var coverFace)) return;
+                draft.X = coverAt.X;
+                draft.Y = coverAt.Y;
+                draft.Rotation = StationFootprints.NormRot((int)Math.Round(coverFace.Turn));
+                draft.SetJson("wallFace", coverFace.Json());
+                return;
+            }
             if (!StationBracketFaces.SnapWallFace(index, backingCell, wallHit, wallSpec, out var wallFace)) return;
             draft.X = wallHit.X;
             draft.Y = wallHit.Y;

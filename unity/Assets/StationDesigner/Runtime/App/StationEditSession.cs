@@ -303,7 +303,7 @@ namespace Metro.App {
         public static void SelectModule(StationModuleRecord module) {
             SelectionKind = "module";
             SelectionKey = module?.Id ?? "";
-            SelectionLabel = module == null ? "" : module.Type;
+            SelectionLabel = module == null ? "" : module.Type == "psd-end" && module.Config.Text("variant") == "cover" ? "psd-end-cover" : module.Type;
             SelectionRole = "";
             SelectionMoving = false;
         }

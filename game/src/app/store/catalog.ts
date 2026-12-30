@@ -1108,6 +1108,7 @@ const ROOM_KIND_LABELS: Record<string, string> = {
 
 export function moduleLabel(type: string | Module, roomKind?: string): string {
   if (typeof type !== 'string') {
+    if (type.type === 'psd-end' && type.cfg.variant === 'cover') return msg('screen_door_cover')
     if (type.type === 'tvm') return moduleLabel(ticketMachinePaletteId(type.cfg.variant))
     if (type.type === 'vending') return vendingSpec(type.cfg.variant).label
     if (type.type === 'tunnel-fixture') return moduleLabel(`tunnel-${type.cfg.variant}`)

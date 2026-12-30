@@ -1,4 +1,5 @@
-import { planTriangleCorner, shapeOf, shapeRectangles, wallShapeBounds, type Cell, type CellShape } from './types.ts'
+import { planTriangleCorner, shapeOf, shapeRectangles, wallShapeBounds, type Cell, type CellShape, type Module } from './types.ts'
+import { isPsdEndCover, psdEndCoverRect } from './psdEnds.ts'
 
 export interface BracketFace {
   x: number
@@ -113,6 +114,47 @@ export function snapBracketFace(cell: Cell, point: readonly [number, number, num
   return best?.pose ?? null
 }
 
+function fitRectEdge(edge: Edge, x: number, y: number, snap = false) {
+  const [a, b] = edge
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+  if (len < EPS) return null
+  const tx = (b[0] - a[0]) / len, ty = (b[1] - a[1]) / len
+  const normalX = ty, normalY = -tx
+  const target = (x - a[0]) * tx + (y - a[1]) * ty
+  const nearest = Math.max(0, Math.min(len, target))
+  const lo = HALF_PLATE, hi = len - HALF_PLATE
+  if (lo > hi + EPS) return null
+  const at = snap ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, target))
+  const pose = { x: a[0] + tx * at, y: a[1] + ty * at, turn: Math.atan2(-normalX, normalY) / (Math.PI / 2), lift: 0 }
+  return { pose, distance: Math.hypot(x - a[0] - tx * nearest, y - a[1] - ty * nearest), normalX, normalY }
+}
+
+export function snapBracketFaceOnRect(
+  bx: number, by: number, r: { x0: number; y0: number; x1: number; y1: number },
+  point: readonly [number, number, number], dx: number, dy: number,
+): BracketFace | null {
+  if (!dx && !dy) return null
+  let best: ReturnType<typeof fitRectEdge> = null
+  let score = Infinity
+  for (const edge of edges(rect(r.x0, r.y0, r.x1, r.y1))) {
+    const candidate = fitRectEdge(edge, point[0] - bx, point[1] - by, true)
+    if (!candidate) continue
+    const rank = candidate.distance - EPS * (candidate.normalX * dx + candidate.normalY * dy)
+    if (rank < score) { best = candidate; score = rank }
+  }
+  return best?.pose ?? null
+}
+
+export function bracketFaceSupportedOnRect(
+  r: { x0: number; y0: number; x1: number; y1: number }, pose: BracketFace,
+): boolean {
+  return edges(rect(r.x0, r.y0, r.x1, r.y1)).some(edge => {
+    const fitted = fitRectEdge(edge, pose.x, pose.y)?.pose
+    return fitted !== undefined && Math.hypot(fitted.x - pose.x, fitted.y - pose.y) < EPS &&
+      Math.abs(Math.sin((fitted.turn - pose.turn) * Math.PI / 4)) < EPS && fitted.lift === pose.lift
+  })
+}
+
 export function bracketFaceSupported(cell: Cell, pose: BracketFace): boolean {
   const shape = shapeOf(cell)
   return !!shape && faces(shape).some(edge => {
@@ -163,27 +205,36 @@ function coplanarIntervals(
   cells: readonly Cell[], cx: number, cy: number,
   tx: number, ty: number, nx: number, ny: number,
   cz: number, low: number, high: number, reach: number,
+  modules: readonly Module[] = [],
 ): Array<[number, number]> {
   const pad = reach + 1.05
   const minX = Math.floor(cx - pad), maxX = Math.floor(cx + pad)
   const minY = Math.floor(cy - pad), maxY = Math.floor(cy + pad)
   const raw: Array<[number, number]> = []
+  const collectPoly = (ox: number, oy: number, poly: Point[]) => {
+    for (const [a, b] of edges(poly)) {
+      const edx = b[0] - a[0], edy = b[1] - a[1]
+      const elen = Math.hypot(edx, edy)
+      if (elen < EPS) continue
+      const enx = edy / elen, eny = -edx / elen
+      if (enx * nx + eny * ny < 1 - 1e-5) continue
+      const ax = ox + a[0], ay = oy + a[1]
+      if (Math.abs((ax - cx) * nx + (ay - cy) * ny) > 1e-4) continue
+      const s0 = (ax - cx) * tx + (ay - cy) * ty
+      const s1 = (ox + b[0] - cx) * tx + (oy + b[1] - cy) * ty
+      raw.push([Math.min(s0, s1), Math.max(s0, s1)])
+    }
+  }
   for (const c of cells) {
     if (c.fill !== 'solid' || c.z !== cz || c.x < minX || c.x > maxX || c.y < minY || c.y > maxY) continue
     for (const poly of solidSupportSections(shapeOf(c), low, high)) {
-      for (const [a, b] of edges(poly)) {
-        const edx = b[0] - a[0], edy = b[1] - a[1]
-        const elen = Math.hypot(edx, edy)
-        if (elen < EPS) continue
-        const enx = edy / elen, eny = -edx / elen
-        if (enx * nx + eny * ny < 1 - 1e-5) continue
-        const ax = c.x + a[0], ay = c.y + a[1]
-        if (Math.abs((ax - cx) * nx + (ay - cy) * ny) > 1e-4) continue
-        const s0 = (ax - cx) * tx + (ay - cy) * ty
-        const s1 = (c.x + b[0] - cx) * tx + (c.y + b[1] - cy) * ty
-        raw.push([Math.min(s0, s1), Math.max(s0, s1)])
-      }
+      collectPoly(c.x, c.y, poly)
     }
+  }
+  for (const m of modules) {
+    if (!isPsdEndCover(m) || m.z !== cz || m.x < minX || m.x > maxX || m.y < minY || m.y > maxY) continue
+    const r = psdEndCoverRect(m)
+    collectPoly(m.x, m.y, rect(r.x0, r.y0, r.x1, r.y1))
   }
   if (!raw.length) return []
   raw.sort((u, v) => u[0] - v[0])
@@ -197,10 +248,63 @@ function coplanarIntervals(
   return merged
 }
 
+export function snapWallFaceOnRect(
+  cells: readonly Cell[], modules: readonly Module[],
+  bx: number, by: number, bz: number,
+  r: { x0: number; y0: number; x1: number; y1: number },
+  point: readonly [number, number, number], dx: number, dy: number,
+  spec: WallFaceSpec,
+): BracketFace | null {
+  if (!dx && !dy) return null
+  const lx = point[0] - bx, ly = point[1] - by
+  let bestEdge: Edge | null = null
+  let bestScore = Infinity
+  for (const edge of edges(rect(r.x0, r.y0, r.x1, r.y1))) {
+    const [a, b] = edge
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (len < EPS) continue
+    const tx = (b[0] - a[0]) / len, ty = (b[1] - a[1]) / len
+    const nx = ty, ny = -tx
+    const nearest = Math.max(0, Math.min(len, (lx - a[0]) * tx + (ly - a[1]) * ty))
+    const dist = Math.hypot(lx - a[0] - tx * nearest, ly - a[1] - ty * nearest)
+    const rank = dist - EPS * (nx * dx + ny * dy)
+    if (rank < bestScore) { bestEdge = edge; bestScore = rank }
+  }
+  if (!bestEdge) return null
+  const [a, b] = bestEdge
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const tx = (b[0] - a[0]) / len, ty = (b[1] - a[1]) / len
+  const nx = ty, ny = -tx
+  const turn = Math.atan2(-nx, ny) / (Math.PI / 2)
+  const lo = spec.halfW, hi = len - spec.halfW
+  let at: number
+  if (lo <= hi + EPS) {
+    at = (lo + hi) / 2
+  } else {
+    const mid = len / 2
+    const midX = bx + a[0] + tx * mid, midY = by + a[1] + ty * mid
+    const low = Math.max(0, spec.z0 - bz), high = Math.min(1, spec.z1 - bz)
+    const span = high - low > EPS
+      ? coplanarIntervals(cells, midX, midY, tx, ty, nx, ny, bz, low, high, spec.halfW + 1, modules)
+          .find(([s0, s1]) => s0 <= 1e-4 && s1 >= -1e-4)
+      : undefined
+    if (span && span[1] - span[0] >= 2 * spec.halfW - 1e-4) {
+      const axisAligned = Math.abs(tx) < EPS || Math.abs(ty) < EPS
+      const pref = axisAligned && spec.widthCells && spec.widthCells % 2 === 0 ? 0.5 : 0
+      const clamped = Math.max(span[0] + spec.halfW, Math.min(span[1] - spec.halfW, pref))
+      at = mid + clamped
+    } else {
+      at = mid
+    }
+  }
+  return { x: a[0] + tx * at, y: a[1] + ty * at, turn, lift: 0 }
+}
+
 export function snapWallFace(
   cells: readonly Cell[], cell: Cell,
   point: readonly [number, number, number], dx: number, dy: number,
   spec: WallFaceSpec,
+  modules: readonly Module[] = [],
 ): BracketFace | null {
   const shape = shapeOf(cell)
   if (!shape) return null
@@ -250,7 +354,7 @@ export function snapWallFace(
     const midX = cell.x + a[0] + tx * mid, midY = cell.y + a[1] + ty * mid
     const low = Math.max(0, spec.z0 + lift - cell.z), high = Math.min(1, spec.z1 + lift - cell.z)
     const span = high - low > EPS
-      ? coplanarIntervals(cells, midX, midY, tx, ty, nx, ny, cell.z, low, high, spec.halfW + 1)
+      ? coplanarIntervals(cells, midX, midY, tx, ty, nx, ny, cell.z, low, high, spec.halfW + 1, modules)
           .find(([s0, s1]) => s0 <= 1e-4 && s1 >= -1e-4)
       : undefined
     if (span && span[1] - span[0] >= 2 * spec.halfW - 1e-4) {
@@ -267,6 +371,7 @@ export function snapWallFace(
 
 export function wallFaceSupported(
   cells: readonly Cell[], x: number, y: number, face: BracketFace, spec: WallFaceSpec,
+  modules: readonly Module[] = [],
 ): boolean {
   const angle = face.turn * Math.PI / 2
   const tx = Math.cos(angle), ty = Math.sin(angle)
@@ -279,7 +384,7 @@ export function wallFaceSupported(
   for (let cz = firstCourse; cz <= lastCourse; cz++) {
     const low = Math.max(0, z0 - cz), high = Math.min(1, z1 - cz)
     if (high - low < EPS) continue
-    const intervals = coplanarIntervals(cells, cx, cy, tx, ty, nx, ny, cz, low, high, spec.halfW)
+    const intervals = coplanarIntervals(cells, cx, cy, tx, ty, nx, ny, cz, low, high, spec.halfW, modules)
     const covering = intervals.find(([s0, s1]) => s0 <= -spec.halfW + 1e-4 && s1 >= spec.halfW - 1e-4)
     if (!covering) return false
     if (covering[1] - covering[0] < 1 - 1e-4 && !spec.narrowAllowed) return false

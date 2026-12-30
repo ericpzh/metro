@@ -3,6 +3,26 @@ import type { Module, LineDef } from './types.ts'
 import { edgeCells, rotateLocal } from './track.ts'
 import { psdFullHeight, STOREY_HEIGHT } from './constants.ts'
 
+/** True when `m` is a `psd-end` cover panel (`屏蔽门盖板`). */
+export function isPsdEndCover(m: Module | undefined): m is Extract<Module, { type: 'psd-end' }> {
+  return m?.type === 'psd-end' && m.cfg.variant === 'cover'
+}
+
+/** True when `m` is a `psd-end` cover panel occupying cell `(x, y, z)`. */
+export function isPsdEndCoverAt(m: Module | undefined, x: number, y: number, z: number): m is Extract<Module, { type: 'psd-end' }> {
+  return isPsdEndCover(m) && m.x === x && m.y === y && m.z === z
+}
+
+/** Cell-local XY footprint `[x0, x1] × [y0, y1]` of a `psd-end` cover panel. */
+export function psdEndCoverRect(m: Extract<Module, { type: 'psd-end' }>): { x0: number; y0: number; x1: number; y1: number } {
+  const side = m.cfg.side === 'right' ? 1 : -1
+  const [cx, cy] = rotateLocal(m.rot, m.cfg.offset?.[0] ?? 0, side * 0.34 + (m.cfg.offset?.[1] ?? 0))
+  const [axX, axY] = rotateLocal(m.rot, 1, 0), [ayX, ayY] = rotateLocal(m.rot, 0, 1)
+  const rx = Math.abs(axX) * (m.cfg.width ?? 1) * 0.5 + Math.abs(ayX) * (m.cfg.depth ?? 0.24) * 0.5
+  const ry = Math.abs(axY) * (m.cfg.width ?? 1) * 0.5 + Math.abs(ayY) * (m.cfg.depth ?? 0.24) * 0.5
+  return { x0: 0.5 + cx - rx, y0: 0.5 + cy - ry, x1: 0.5 + cx + rx, y1: 0.5 + cy + ry }
+}
+
 /** Only the corner carries a length offset; continuations stay on the metre grid. */
 export function psdEndOffset(mod: Extract<Module, { type: 'psd-end' }>): [number, number] {
   return [mod.cfg.corner ? mod.cfg.offset?.[0] ?? 0 : 0, mod.cfg.offset?.[1] ?? 0]

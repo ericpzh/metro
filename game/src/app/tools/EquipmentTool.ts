@@ -22,7 +22,7 @@ import {
 import { railModuleAtPlatform, makeBridge, freeTunnelEnd, trackBlockNotice, trackBlockReason, trackColliders, commitTrack } from '../../build/rail.ts'
 import { bridgePillarCandidates } from '../../build/model/BridgePillars.ts'
 import { edgeCells, normRot, rotateLocal } from '../../sim/track.ts'
-import { snapPsdEnd, snapPsdEndCover } from '../../sim/psdEnds.ts'
+import { isPsdEndCoverAt, snapPsdEnd, snapPsdEndCover } from '../../sim/psdEnds.ts'
 import { extendedPillar } from '../../sim/structures.ts'
 import { escalatorLengthSpec, escalatorModule } from '../../sim/escalators.ts'
 import { walkwayModule } from '../../sim/walkways.ts'
@@ -1580,6 +1580,7 @@ export class EquipmentTool extends ToolController {
     const at = moduleAim(st.station, type, { cell, place, solid: true, point: near ? [...near] : undefined }, { calligraphyAxis: st.calligraphyAxis, mirrorHeight: st.mirrorHeight })
     const hitBlock = st.station.cells.some((block) => block.fill === 'solid'
       && block.x === cell[0] && block.y === cell[1] && block.z === cell[2])
+      || st.station.modules.some((m) => isPsdEndCoverAt(m, cell[0], cell[1], cell[2]))
     // A side hit on a solid wall block names the exact face the player aimed at for
     // ground exits, tunnel fixtures, and wall-hung compact AC units, so a 90° corner
     // never flips onto the perpendicular wall under shallow camera angles.
@@ -1622,7 +1623,7 @@ export class EquipmentTool extends ToolController {
     const printed = signModuleWithPreview(draft, st.signPreview)
     if (printed.type === 'sign' && printed.cfg.mount === 'bracket') {
       return aimBracketSign(printed, cell, place, near, st.station.modules.find(m => m.id === targetId),
-        firstAuthoredCell(st.station.cells, ...cell))
+        firstAuthoredCell(st.station.cells, ...cell), st.station.modules)
     }
     let snapped = printed.type === 'sign' && near
       ? snapSignToBooth(st.station.modules, printed, [near[0], near[1]], cell[2], this.signBoothId ?? undefined)
@@ -1641,6 +1642,7 @@ export class EquipmentTool extends ToolController {
       near,
       firstAuthoredCell(st.station.cells, ...cell),
       st.station.modules.find(m => m.id === targetId),
+      st.station.modules,
     )
     if (faceSnapped) return faceSnapped
     // The wall the panel hangs on is the one the camera is looking at

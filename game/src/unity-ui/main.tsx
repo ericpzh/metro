@@ -1199,7 +1199,8 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     } else if ((kind === 'module' || kind === 'cell' || kind === 'agent') && key) {
       if (`${kind}|${key}` !== lastSelection) {
         lastSelection = `${kind}|${key}`
-        useStore.getState().select({ kind, key, label: kind === 'agent' ? msg('passenger_value', Number(key)) : kind === 'module' ? moduleLabel(label) : label })
+        const selectedMod = kind === 'module' ? useStore.getState().station.modules.find((m) => m.id === key) : undefined
+        useStore.getState().select({ kind, key, label: kind === 'agent' ? msg('passenger_value', Number(key)) : kind === 'module' ? moduleLabel(selectedMod ?? label) : label })
       }
     } else if (lastSelection) {
       lastSelection = ''

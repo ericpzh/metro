@@ -4,8 +4,8 @@ import { MAX_DRAG_CELLS, ROAD_LANE_WIDTH, STOREY_HEIGHT } from './constants.ts'
 import { trafficLightSpec } from './trafficLights.ts'
 import { msg } from './i18n.ts'
 import {
-  bracketFaceSupported, bracketIntersectsCell, bracketPlan, snapBracketFace,
-  snapWallFace, wallFaceEnvelope, wallFacePlan, wallFaceSupported,
+  bracketFaceSupported, bracketFaceSupportedOnRect, bracketIntersectsCell, bracketPlan, snapBracketFace,
+  snapBracketFaceOnRect, snapWallFace, snapWallFaceOnRect, wallFaceEnvelope, wallFacePlan, wallFaceSupported,
   type BracketFace, type WallFaceSpec,
 } from './bracketFaces.ts'
 import { firstAuthoredCell, hasAuthoredSolid, solidCellKeySet, solidCellsInBounds } from './solidCellIndex.ts'
@@ -40,7 +40,7 @@ import { treeSpec } from './trees.ts'
 import { extinguisherCells, extinguisherSpec } from './extinguishers.ts'
 import { hangerBoxes, hangerCells, hangerConflictBoxes, hangerPostCells, hangerRoofMissing, hangerSupports, HANGER_BAR_DEPTH, HANGER_BAR_TOP, HANGER_POST_BAR_TOP } from './hangers.ts'
 import { fenceArms, fenceConnectionIndex, type FenceNeighbours } from './fences.ts'
-import { isPsdCornerPair, isPsdEndCoverSupport, isPsdEndJoin, psdEndOffset, psdEndSpan, snapPsdEnd, snapPsdEndCover } from './psdEnds.ts'
+import { isPsdCornerPair, isPsdEndCover, isPsdEndCoverAt, isPsdEndCoverSupport, isPsdEndJoin, psdEndCoverRect, psdEndOffset, psdEndSpan, snapPsdEnd, snapPsdEndCover } from './psdEnds.ts'
 import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snapBoardingMark } from './floorDecor.ts'
 import { VENT_WIDTH, VENT_DEPTH, ventCeilingZ } from './vents.ts'
 import { isWallLight, LIGHT_DEPTH, lightCeilingZ, lightOffset, lightSpec } from './lights.ts'
@@ -1882,7 +1882,7 @@ function pillarSupportsCalligraphy(pillar: Module, ink: Module): boolean {
 export function aimBracketSign(
   mod: Extract<Module, { type: 'sign' }>,
   cell: readonly number[], place: readonly number[], point: readonly [number, number, number?] | undefined,
-  host?: Module, backing?: Cell,
+  host?: Module, backing?: Cell, modules: readonly Module[] = [],
 ): typeof mod | null {
   const height = point?.[2]
   if (height === undefined) return null
@@ -1894,6 +1894,13 @@ export function aimBracketSign(
   if (!host && backing?.fill === 'solid' && shapeOf(backing) !== null) {
     const face = snapBracketFace(backing, [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!)
     return face ? { ...mod, x: backing.x, y: backing.y, z: backing.z - 1, rot: rot ?? 0, cfg: { ...cfg, bracketFace: face } } : null
+  }
+  const cover = isPsdEndCover(host)
+    ? host
+    : !host ? modules.find(m => isPsdEndCoverAt(m, cell[0]!, cell[1]!, cell[2]!)) : undefined
+  if (cover) {
+    const face = snapBracketFaceOnRect(cover.x, cover.y, psdEndCoverRect(cover), [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!)
+    return face ? { ...mod, x: cover.x, y: cover.y, z: cover.z - 1, rot: normRot(Math.round(face.turn)), cfg: { ...cfg, bracketFace: face } } : null
   }
   if (rot === undefined) return null
   const z = (host?.type === 'pillar' ? Math.floor(height) : cell[2]!) - 1
@@ -2053,7 +2060,7 @@ function pillarSupportsWallFixture(pillar: Module, fixture: Module): boolean {
   return !!box && box.z0 >= pillar.z + 1 - 1e-8 && box.z1 <= top + 1e-8
 }
 
-/** Snap any non-bracket wall-mounted piece onto an exposed face of a shaped block or a thick pillar. */
+/** Snap any non-bracket wall-mounted piece onto an exposed face of a shaped block, a thick pillar, or a PSD cover panel. */
 export function aimWallMountedFace(
   cells: readonly Cell[],
   mod: Module,
@@ -2062,6 +2069,7 @@ export function aimWallMountedFace(
   point: readonly [number, number, number?] | undefined,
   backing?: Cell,
   host?: Module,
+  modules: readonly Module[] = [],
 ): Module | null {
   if (!isWallMounted(mod)) return null
   if (mod.type === 'sign' && (mod.cfg.mount === 'bracket' || mod.cfg.boothId)) return null
@@ -2093,10 +2101,26 @@ export function aimWallMountedFace(
       cfg: { ...bare.cfg, pillarId: host.id, wallFace: face },
     } as Module
   }
-  if (backing?.fill !== 'solid' || shapeOf(backing) === null) return null
   const spec = wallFaceSpec(bare)
   if (!spec) return null
-  const face = snapWallFace(cells, backing, [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!, spec)
+  const cover = isPsdEndCover(host)
+    ? host
+    : (backing?.fill !== 'solid' || shapeOf(backing) === null)
+      ? modules.find(m => isPsdEndCoverAt(m, cell[0]!, cell[1]!, cell[2]!))
+      : undefined
+  if (cover) {
+    const face = snapWallFaceOnRect(cells, modules, cover.x, cover.y, cover.z, psdEndCoverRect(cover), [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!, spec)
+    if (!face) return null
+    return {
+      ...bare,
+      x: cover.x,
+      y: cover.y,
+      rot: normRot(Math.round(face.turn)),
+      cfg: { ...bare.cfg, wallFace: face },
+    } as Module
+  }
+  if (backing?.fill !== 'solid' || shapeOf(backing) === null) return null
+  const face = snapWallFace(cells, backing, [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!, spec, modules)
   if (!face) return null
   return {
     ...bare,
@@ -2112,14 +2136,15 @@ export function wallMountMissing(cells: readonly Cell[], candidate: Module, modu
   if (candidate.type === 'calligraphy' && candidate.cfg.pillarId) return !modules.some(m => pillarSupportsCalligraphy(m, candidate))
   if (candidate.type === 'sign' && candidate.cfg.mount === 'bracket' && candidate.cfg.bracketFace) {
     const backing = firstAuthoredCell(cells, candidate.x, candidate.y, candidate.z + 1)
-    return backing?.fill !== 'solid' || !bracketFaceSupported(backing, candidate.cfg.bracketFace)
+    if (backing?.fill === 'solid' && bracketFaceSupported(backing, candidate.cfg.bracketFace)) return false
+    return !modules.some(m => isPsdEndCoverAt(m, candidate.x, candidate.y, candidate.z + 1) && bracketFaceSupportedOnRect(psdEndCoverRect(m), candidate.cfg.bracketFace!))
   }
   const face = wallFaceOf(candidate)
   if (face && !(candidate.type === 'sign' && candidate.cfg.mount === 'bracket')) {
     const pillarId = (candidate.cfg as { pillarId?: string } | undefined)?.pillarId
     if (pillarId) return !modules.some(m => pillarSupportsWallFixture(m, candidate))
     const spec = wallFaceSpec(candidate)
-    return !spec || !wallFaceSupported(cells, candidate.x, candidate.y, face, spec)
+    return !spec || !wallFaceSupported(cells, candidate.x, candidate.y, face, spec, modules)
   }
   if (candidate.type === 'sign' && candidate.cfg.mount === 'bracket' && candidate.cfg.pillarId) {
     return !modules.some(m => pillarSupportsBracket(m, candidate))
@@ -3018,7 +3043,8 @@ export function placementColliders(modules: readonly Module[], candidate: Module
         // Ramp heights are calculated from slopes and can differ by a few ulps
         // from a fixture's dimension at exact contact. Contact is not overlap.
         const rampPair = isRampRun(m) || isRampRun(candidate)
-        const epsilon = rampPair ? 1e-9 : 0
+        const coverWallPair = (isPsdEndCover(m) && isWallMounted(candidate)) || (isPsdEndCover(candidate) && isWallMounted(m))
+        const epsilon = coverWallPair ? 1e-7 : rampPair ? 1e-9 : 0
         if (a.x0 < b.x1 - epsilon && a.x1 > b.x0 + epsilon &&
             a.y0 < b.y1 - epsilon && a.y1 > b.y0 + epsilon &&
             a.z0 < b.z1 - epsilon && a.z1 > b.z0 + epsilon) {
@@ -3501,7 +3527,27 @@ function hasPsdEndCoverSupport(candidate: Module, modules: readonly Module[]): b
 export function equipmentReason(cells: readonly Cell[], modules: readonly Module[], candidate: Module, layer = false): EquipmentRefusal {
   const isPsdCover = candidate.type === 'psd-end' && candidate.cfg.variant === 'cover'
   const coverSupported = isPsdCover ? hasPsdEndCoverSupport(candidate, modules) : false
-  if (isPsdCover && !coverSupported) return 'floor'
+  if (isPsdCover) {
+    if (!coverSupported) return 'floor'
+    const box = moduleEnvelope(candidate, modules, cells)
+    if (box) {
+      const plan: Array<[number, number]> = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]]
+      for (const c of solidCellsInBounds(cells, box)) {
+        if (bracketIntersectsCell(plan, box.z0, box.z1, c)) return 'occupied'
+      }
+      if (box.z0 < GROUND_Z + 1 - 1e-8 && box.z1 > GROUND_Z + 1e-8) {
+        const minX = Math.floor(box.x0 + 1e-8), maxX = Math.ceil(box.x1 - 1e-8) - 1
+        const minY = Math.floor(box.y0 + 1e-8), maxY = Math.ceil(box.y1 - 1e-8) - 1
+        for (let gx = minX; gx <= maxX; gx++) {
+          for (let gy = minY; gy <= maxY; gy++) {
+            if (!cells.some(c => c.x === gx && c.y === gy && c.z === GROUND_Z) && !groundHoleAt(cells, modules, gx, gy)) {
+              return 'occupied'
+            }
+          }
+        }
+      }
+    }
+  }
   if (isOutdoorSurface(candidate)) {
     if (candidate.z < 0) return 'outdoor-below-ground'
     const { x, y, z } = candidate, occupied = blockIndex(cells, modules)

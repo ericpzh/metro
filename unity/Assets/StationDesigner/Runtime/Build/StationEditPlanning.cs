@@ -1881,7 +1881,8 @@ namespace Metro.Build {
                     var plan = StationBracketFaces.TryPose(record.Config, out var face)
                         ? StationBracketFaces.Plan(record.X, record.Y, face, StationFootprints.SignBoardWidth(record.Config) + 0.12)
                         : null;
-                    if (plan != null && !StationBracketFaces.Supported(index.GetCell(record.X, record.Y, record.Z + 1), face))
+                    if (plan != null && !StationBracketFaces.Supported(index.GetCell(record.X, record.Y, record.Z + 1), face) &&
+                        !StationBracketFaces.SupportedOnCover(index, record.X, record.Y, record.Z + 1, face))
                         return "wall";
                     for (int x = (int)Math.Floor(box.X0 + 1e-8); x < box.X1 - 1e-8; x++)
                         for (int y = (int)Math.Floor(box.Y0 + 1e-8); y < box.Y1 - 1e-8; y++)
@@ -1911,7 +1912,26 @@ namespace Metro.Build {
                 return colliders.Count > 0 ? "occupied" : "";
             }
             bool cover = draft.Type == "psd-end" && draft.Text("variant") == "cover";
-            if (cover && !StationPsdEndRules.HasCoverSupport(index, record)) return "floor";
+            if (cover) {
+                if (!StationPsdEndRules.HasCoverSupport(index, record)) return "floor";
+                const double eps = 1e-8;
+                int minX = (int)Math.Floor(box.X0 + eps), maxX = (int)Math.Ceiling(box.X1 - eps) - 1;
+                int minY = (int)Math.Floor(box.Y0 + eps), maxY = (int)Math.Ceiling(box.Y1 - eps) - 1;
+                int minZ = (int)Math.Floor(box.Z0 + eps), maxZ = (int)Math.Ceiling(box.Z1 - eps) - 1;
+                var plan = new (double, double)[] { (box.X0, box.Y0), (box.X1, box.Y0), (box.X1, box.Y1), (box.X0, box.Y1) };
+                for (int cx = minX; cx <= maxX; cx++) {
+                    for (int cy = minY; cy <= maxY; cy++) {
+                        for (int cz = minZ; cz <= maxZ; cz++) {
+                            var cell = index.GetCell(cx, cy, cz);
+                            if (cell != null) {
+                                if (cell.IsSolid && StationBracketFaces.IntersectsCell(plan, box, cell)) return "occupied";
+                            } else if (cz == 0 && StationFootprints.IsSolidAt(index, cx, cy, 0)) {
+                                return "occupied";
+                            }
+                        }
+                    }
+                }
+            }
             if (!cover && !hung && draft.Type != "escalator" && draft.Type != "roof") {
                 bool floorOk;
                 try { floorOk = StationFootprints.ModuleFloorOk(record, index); }
@@ -2293,8 +2313,11 @@ namespace Metro.Build {
                 }
                 if (CourtDividerClearsNet(candidate, box, placed, other)) return;
                 bool placedMulti = StationFootprints.HasMultiBoxCollision(placed);
+                bool coverWallPair = (candidateCover && StationFootprints.IsWallMounted(placed)) ||
+                    (placed.Type == "psd-end" && placed.Config.Text("variant") == "cover" && StationFootprints.IsWallMounted(candidate));
+                double touchEps = coverWallPair ? 1e-7 : 0.0;
                 if (!candidateMulti && !placedMulti) {
-                    if (!candidateBounds.Overlaps(other)) return;
+                    if (!candidateBounds.Overlaps(other, touchEps)) return;
                 } else if (candidateMulti && !placedMulti) {
                     if (!candidateBounds.Overlaps(other)) return;
                     double eps = StationRampRules.IsRun(candidate) ? 1e-9 : 0.0;

@@ -190,7 +190,7 @@ export class MoveController extends ToolController {
     const bracket = current.type === 'sign' && current.cfg.mount === 'bracket' ? current : null
     const wallBacking = h ? firstAuthoredCell(st.station.cells, ...h.cell) : undefined
     const pillarCandidate = h && bracket
-      ? aimBracketSign(bracket, h.cell, h.place, h.point, host, wallBacking)
+      ? aimBracketSign(bracket, h.cell, h.place, h.point, host, wallBacking, st.station.modules)
       : h ? calligraphyOnPillar(current, host, h.point) : null
     const wallFaceCandidate = (() => {
       if (!h || bracket || pillarCandidate || !isWallMounted(current)) return null
@@ -201,7 +201,7 @@ export class MoveController extends ToolController {
         && current.type !== 'urinal' && current.type !== 'tvm' && !(current.type === 'sign' && current.cfg.boothId)) {
         aligned = { ...aligned, z: wallDecorAnchorZ(aligned, h.cell[2]) }
       }
-      return aimWallMountedFace(st.station.cells, aligned, h.cell, h.place, h.point, wallBacking, host)
+      return aimWallMountedFace(st.station.cells, aligned, h.cell, h.place, h.point, wallBacking, host, st.station.modules)
     })()
     const stackHost = h && isFloorCurtain(current)
       ? st.station.modules.find(m => m.id === h.moduleId && m.id !== current.id && isCurtainStackHost(m)
