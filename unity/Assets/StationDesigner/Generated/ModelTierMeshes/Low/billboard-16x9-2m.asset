@@ -15,9 +15,9 @@ MonoBehaviour:
   sourceModel: billboard-16x9-2m.glb
   tier: 2
   meshes:
-  - {fileID: 4819159797548611656}
-  - {fileID: 8941913496339282905}
---- !u!43 &4819159797548611656
+  - {fileID: 4208400240374820458}
+  - {fileID: 6811501020955676402}
+--- !u!43 &4208400240374820458
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -196,7 +196,7 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!43 &8941913496339282905
+--- !u!43 &6811501020955676402
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-4010448427951148295
+--- !u!43 &-8392295085604749502
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,9 +194,9 @@ MonoBehaviour:
   sourceModel: linemap-wall.glb
   tier: 2
   meshes:
-  - {fileID: -4010448427951148295}
-  - {fileID: 2787014002499476254}
---- !u!43 &2787014002499476254
+  - {fileID: -8392295085604749502}
+  - {fileID: 5325520090850788728}
+--- !u!43 &5325520090850788728
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
