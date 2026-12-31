@@ -6,7 +6,7 @@ import type { Module, StationData } from '../sim/types.ts'
 // Unknown future kinds retain the conservative merged-document contract.
 const STATION_PREVIEWS = new Set<Module['type']>([
   'bench', 'tvm', 'vending', 'shelf', 'desk', 'xray-scanner', 'metal-detector', 'checkout', 'cubicle', 'sink', 'urinal', 'mirror', 'bin',
-  'extinguisher', 'court', 'ac-unit', 'electrical-cabinet', 'booth', 'roof', 'pillar', 'hanger',
+  'extinguisher', 'court', 'building', 'ac-unit', 'electrical-cabinet', 'booth', 'roof', 'pillar', 'hanger',
   'gate', 'fence', 'light', 'vent', 'clock', 'cctv', 'monitor', 'sign', 'billboard',
   'door', 'calligraphy', 'linemap', 'floor-mark', 'guidepost', 'busstop', 'traffic-light', 'street-lamp',
   'rail-signal', 'sidewalk', 'lawn', 'tree', 'shop',

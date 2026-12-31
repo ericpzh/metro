@@ -12,7 +12,7 @@ namespace Metro.AssetExample
 {
     /// <summary>
     /// Import the urban backdrop building GLBs exported by export-buildings.mjs,
-    /// wrap them in BuildingShort.prefab and BuildingTall.prefab under the Unity gameplay
+    /// wrap each variant in a separate prefab under the Unity gameplay
     /// basis, verify digest, bounds, triangles, materials and anchors, and save Buildings.unity.
     /// </summary>
     public static class ReviewBuildings
@@ -47,7 +47,7 @@ namespace Metro.AssetExample
             var manifest = JsonUtility.FromJson<Manifest>(
                 File.ReadAllText(Path.Combine(evidence, "export", "manifest.json")));
             Require(manifest?.assets != null, "The buildings manifest has no asset list");
-            Require(manifest.assets.Length == 2, $"Expected 2 building models, got {manifest.assets.Length}");
+            Require(manifest.assets.Length == 8, $"Expected 8 building models, got {manifest.assets.Length}");
 
             Directory.CreateDirectory(Folder);
             var summary = new List<string>();
@@ -130,12 +130,12 @@ namespace Metro.AssetExample
                 instance.name = Path.GetFileNameWithoutExtension(asset.prefab);
                 instance.transform.position = new Vector3(offsetX, 0f, 0f);
                 instance.transform.rotation = Quaternion.identity;
-                offsetX += 32f;
+                offsetX += asset.max[0] - asset.min[0] + 6f;
             }
 
             var camera = new GameObject("Review camera").AddComponent<Camera>();
-            camera.transform.position = new Vector3(28f, 38f, -55f);
-            camera.transform.LookAt(new Vector3(22f, 16f, 8f));
+            camera.transform.position = new Vector3(offsetX * .54f, 90f, -205f);
+            camera.transform.LookAt(new Vector3(offsetX * .5f, 37f, 8f));
             camera.fieldOfView = 42f;
             camera.nearClipPlane = 0.2f;
             camera.farClipPlane = 500f;

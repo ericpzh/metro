@@ -241,17 +241,16 @@ function buildSideTrackParts(
 
 // Shared with StationCityBlocks.cs. Decode each model once, including the
 // recessed window frames. Only the opaque architectural parts need six faces.
-function model(parts: number[], quality: GraphicsQuality, offsets?: number[], frontage = false): THREE.BufferGeometry {
+function model(parts: number[], quality: GraphicsQuality, offsets?: number[], frontage = false, variant = ''): THREE.BufferGeometry {
   const sides = quality === 'low' ? (frontage ? 5 : 4) : quality === 'balanced' ? 5 : 6
   const positions: number[] = [], colors: number[] = [], indices: number[] = []
   const color = new THREE.Color()
-  for (let i = 0; i < parts.length; i += 8) {
+  // Named lots store millimetre quads. Legacy lots and street props use centimetre boxes.
+  const stride = variant ? 14 : 8
+  for (let i = 0; i < parts.length; i += stride) {
     offsets?.push(indices.length)
-    const x = parts[i]/100, y = parts[i+1]/100, z = parts[i+2]/100
-    const w = parts[i+3]/100, d = parts[i+4]/100, h = parts[i+5]/100
-    color.setHex(parts[i+6])
-    const lamp = parts[i+7]
-    const a = x - w/2, b = x + w/2
+    color.setHex(parts[i+stride-2])
+    const lamp = parts[i+stride-1]
     function face(...coords: number[]) {
       const base = positions.length/3
       positions.push(...coords)
@@ -259,6 +258,13 @@ function model(parts: number[], quality: GraphicsQuality, offsets?: number[], fr
       indices.push(base,base+1,base+2)
       if (coords.length===12) indices.push(base,base+2,base+3)
     }
+    if (variant) {
+      face(...parts.slice(i,i+12).map(mm=>mm/1000))
+      continue
+    }
+    const x = parts[i]/100, y = parts[i+1]/100, z = parts[i+2]/100
+    const w = parts[i+3]/100, d = parts[i+4]/100, h = parts[i+5]/100
+    const a = x - w/2, b = x + w/2
     if (h < 0) {
       // A low-poly crown with a narrow base and a broad middle ring.
       const point = (j: number, level: number) => {
@@ -302,6 +308,7 @@ function model(parts: number[], quality: GraphicsQuality, offsets?: number[], fr
   }
   offsets?.push(indices.length)
   const geo = new THREE.BufferGeometry()
+  if (variant) geo.name = 'building-' + variant
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions,3))
   geo.setAttribute('paint', new THREE.Float32BufferAttribute(colors,4))
   geo.setIndex(indices)
@@ -542,7 +549,11 @@ export class CityBlocks extends THREE.Group {
     const allCorridors = mergeSpans(sideTracks.map(t => [t.cLo, t.cHi] as [number, number]))
     const groundCorridors = mergeSpans(sideTracks.filter(t => t.z <= GROUND_TRACK_MAX_Z).map(t => [t.cLo, t.cHi] as [number, number]), 4)
     const place = (id: number, parts: number[] | THREE.BufferGeometry, cx: number, cy: number, scale: number, parent=group) => {
-      if (!this.models.has(id)) this.models.set(id,Array.isArray(parts) ? model(parts,this.quality) : parts)
+      if (!this.models.has(id)) {
+        const block = blocks[id]
+        const variant = block && 'variant' in block ? block.variant : ''
+        this.models.set(id,Array.isArray(parts) ? model(parts,this.quality,undefined,false,variant) : parts)
+      }
       const mesh = new THREE.Mesh(this.models.get(id),this.facade)
       if (id < -1) mesh.name = style==='trees' ? 'Forest tile' : 'City verge'
       mesh.position.set(cx,cy,0)
@@ -614,7 +625,7 @@ export class CityBlocks extends THREE.Group {
           const lotCx = cx + lots[i+1]*scale
           const lotScale = scale * lots[i+3]
           if (allCorridors.length > 0) {
-            const halfW = ((blocks[id].parts[3] ?? 2400) / 100 + 1.4) * 0.5 * lotScale
+            const halfW = (blocks[id].width + 1.4) * 0.5 * lotScale
             if (overlapsSpans(lotCx - halfW, lotCx + halfW, allCorridors, 1.5)) continue
           }
           const shop = place(id,blocks[id][detail],lotCx,cy+lots[i+2],lotScale,i<8 ? shops : group)

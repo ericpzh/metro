@@ -1,6 +1,7 @@
 import { supportsModuleAlign, supportsModuleSpanAlign } from '../../sim/moduleAlign.ts'
 import { rechargeVariant, ticketMachinePaletteId } from '../../sim/ticketMachines.ts'
 import { msg } from '../../sim/i18n.ts'
+import { BUILDINGS, BUILDING_VARIANTS } from '../../sim/buildings.ts'
 import { ELECTRICAL_CABINET_VARIANTS, electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
 import { isDualSurfaceAcPalette } from '../../sim/acUnits.ts'
 import { TRAFFIC_LIGHT_VARIANTS, isTrafficLightType, trafficLightPaletteId, type TrafficLightVariant } from '../../sim/trafficLights.ts'
@@ -45,8 +46,10 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'court-pickleball', label: msg('pickleball_court'), type: 'court', w: 14, h: 7 },
   { id: 'court-badminton', label: msg('badminton_court'), type: 'court', w: 14, h: 7 },
   { id: 'court-divider', label: msg('court_divider'), type: 'court', w: 2, h: 1 },
-  { id: 'building-short', label: msg('building_short'), type: 'building', w: 24, h: 18 },
-  { id: 'building-tall', label: msg('building_tall'), type: 'building', w: 27, h: 25 },
+  ...BUILDING_VARIANTS.map(variant => ({
+    id: `building-${variant}`, label: msg(`building_${variant}`), type: 'building',
+    w: BUILDINGS[variant].w, h: BUILDINGS[variant].d,
+  })),
   ...SIDEWALK_VARIANTS.map(variant => ({ id: sidewalkPaletteId(variant), label: sidewalkSpec(variant).label, type: 'sidewalk', w: 1, h: 1 })),
   ...LAWN_VARIANTS.map(variant => ({ id: lawnPaletteId(variant), label: lawnSpec(variant).label, type: 'lawn', w: 1, h: 1 })),
   ...TREE_VARIANTS.map(variant => ({ id: treePaletteId(variant), label: treeSpec(variant).label, type: 'tree', w: 1, h: 1 })),

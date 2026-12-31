@@ -1,5 +1,4 @@
-// Urban backdrop buildings export: placeable short (4-storey shopfront apartment)
-// and tall (10-storey CBD tower) models decoded from CityBlocks.json.
+// Placeable CityBlocks and Guangzhou landscape buildings.
 //
 //   node tools/unity-assets/export-buildings.mjs <out-dir>
 import assert from 'node:assert/strict'
@@ -10,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
+import { BUILDINGS, BUILDING_VARIANTS } from '../../game/src/sim/buildings.ts'
 
 globalThis.HTMLCanvasElement = Canvas
 globalThis.ImageData = ImageData
@@ -42,24 +42,28 @@ const { buildModule } = await import('../../game/src/render/models.ts')
 const mats = createModelMaterials()
 const data = { cells: [], modules: [], lines: [], name: 'Station', nameEn: 'Station' }
 
-const MODELS = [
-  {
-    paletteId: 'building-short',
-    prefab: 'BuildingShort.prefab',
-    id: 'station.building.short',
-    variant: 'short',
-    file: 'building-short.glb',
-    facade: '4-storey shopfront apartment building (24 x 18 m bay); shopfronts face local -y',
-  },
-  {
-    paletteId: 'building-tall',
-    prefab: 'BuildingTall.prefab',
-    id: 'station.building.tall',
-    variant: 'tall',
-    file: 'building-tall.glb',
-    facade: '10-storey CBD tower (27 x 25 m bay); shopfronts face local -y',
-  },
-]
+const descriptions = {
+  short: '4-storey shopfront apartment building',
+  tall: '10-storey CBD tower',
+  village: 'Urban village house',
+  apartments: 'Walk-up apartment block',
+  residence: 'Residential tower',
+  qilou: 'Xiguan arcade shops',
+  mall: 'Terraced shopping mall',
+  office: 'Chamfered office tower',
+}
+const MODELS = BUILDING_VARIANTS.map(variant => {
+  const { w, d } = BUILDINGS[variant]
+  const cityBlock = variant === 'short' || variant === 'tall'
+  return {
+    variant, cityBlock,
+    paletteId: `building-${variant}`,
+    prefab: `Building${variant[0].toUpperCase()}${variant.slice(1)}.prefab`,
+    id: `station.building.${variant}`,
+    file: `building-${variant}.glb`,
+    facade: `${descriptions[variant]} (${w} x ${d} m bay); ${cityBlock ? 'shopfronts face' : 'entrance faces'} local -y`,
+  }
+})
 
 const out = resolve(process.argv[2] ?? '.preview/unity/buildings-proof/export')
 await mkdir(out, { recursive: true })
@@ -148,8 +152,8 @@ for (const spec of MODELS) {
     prefab: spec.prefab,
     file: spec.file,
     sha256: createHash('sha256').update(bytes).digest('hex'),
-    source: 'game/src/render/models/pieces/BuildingModel.ts, tools/city-blocks.mjs',
-    provenance: 'Repository procedural urban backdrop buildings from CityBlocks.json',
+    source: 'game/src/render/models/pieces/BuildingModel.ts, ' + (spec.cityBlock ? 'tools/city-blocks.mjs' : 'game/src/render/models/pieces/GuangzhouBuildings.ts'),
+    provenance: spec.cityBlock ? 'Repository procedural urban backdrop buildings from CityBlocks.json' : 'Original procedural Guangzhou landscape architecture',
     licenseRecord: 'Repository-authored procedural geometry; no third-party assets',
     units: 'metres',
     placementOffset,

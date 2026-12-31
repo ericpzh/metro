@@ -1,16 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { Box3 } from 'three'
 import { FINISH_LIST, finishDef, finishPaletteGroups } from '../src/sim/finishes.ts'
 import { floorDecorSpec } from '../src/sim/floorDecor.ts'
 import { GROUND_MARGIN, groundWindow } from '../src/sim/ground.ts'
-import { equipmentReason } from '../src/sim/placement.ts'
+import { equipmentReason, moduleTypeLabel } from '../src/sim/placement.ts'
+import { supportsModuleAlign } from '../src/sim/moduleAlign.ts'
 import { placementSurface } from '../src/app/tools/placementSurface.ts'
 import { createModule } from '../src/build/model/Equipment.ts'
-import { familyFor, folderForModule, folderTiles, familyAnchor } from '../src/app/store/catalog.ts'
+import { familyFor, familyOptions, folderForModule, folderTiles, familyAnchor } from '../src/app/store/catalog.ts'
 import { finishMaterialProperties } from '../src/render/materials.ts'
 import { buildModule } from '../src/render/models.ts'
+import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
+import { ModulePreviewDocument } from '../src/render/modulePreviewDocument.ts'
+
+const thumbnailExists = id => existsSync(new URL(`../public/module-thumbnails/${id}.png`, import.meta.url))
 
 test('road asphalt material is placeable in the stone palette subfolder', () => {
   assert.ok(FINISH_LIST.some((f) => f.id === 'floor.asphalt'), 'floor.asphalt is in FINISH_LIST')
@@ -23,7 +28,7 @@ test('road asphalt material is placeable in the stone palette subfolder', () => 
   const stone = finishPaletteGroups().find((g) => g.fam === 'stone')
   assert.ok(stone, 'stone palette group exists')
   assert.ok(stone.items.some((f) => f.id === 'floor.asphalt'), 'floor.asphalt is listed in stone group')
-  assert.ok(existsSync(resolve('game/public/module-thumbnails/finish-floor-asphalt.png')), 'asphalt menu thumbnail exists')
+  assert.ok(thumbnailExists('finish-floor-asphalt'), 'asphalt menu thumbnail exists')
 })
 
 test('backdrop buildings (short & tall) are placeable in the landscape folder across all 3 detail tiers', () => {
@@ -68,8 +73,62 @@ test('backdrop buildings (short & tall) are placeable in the landscape folder ac
     assert.ok(lo > 0 && lo * 2 <= hi, `${mod.id}: low detail meets <= 50% budget (${lo} vs ${hi})`)
   }
 
-  assert.ok(existsSync(resolve('game/public/module-thumbnails/building-short.png')), 'short building thumbnail exists')
-  assert.ok(existsSync(resolve('game/public/module-thumbnails/building-tall.png')), 'tall building thumbnail exists')
+  assert.ok(thumbnailExists('building-short'), 'short building thumbnail exists')
+  assert.ok(thumbnailExists('building-tall'), 'tall building thumbnail exists')
+})
+
+test('switching building type at a fixed pointer refreshes the ghost and reuses the original document', () => {
+  const station = { cells: [], modules: [], lines: [] }
+  const resolver = new ModulePreviewDocument()
+  const options = familyOptions(familyFor('building-short'))
+  const keys = options.map(({ id }) => {
+    const mod = createModule(id, 0, 0, 0, 'candidate', 0)
+    assert.equal(resolver.resolve(station, [mod], null), station)
+    return moduleGhostKey(mod)
+  })
+  assert.equal(new Set(keys).size, options.length)
+})
+
+test('Guangzhou landscape buildings fit their lots at every detail level and rotation', () => {
+  const lots = {
+    village: [8, 11, 14], apartments: [36, 14, 25], residence: [24, 21, 68],
+    qilou: [12, 16, 14], mall: [44, 32, 23], office: [30, 28, 96],
+  }
+  const data = { cells: [], modules: [], lines: [] }
+  for (const [variant, [w, d, h]] of Object.entries(lots)) {
+    const id = 'building-' + variant
+    assert.ok(thumbnailExists(id), id)
+    const option = familyOptions(familyFor(id)).find(o => o.id === id)
+    assert.deepEqual([option.w, option.h], [w, d])
+    assert.equal(folderForModule(id), 'landscape')
+    assert.equal(supportsModuleAlign(id), false)
+    const mod = createModule(id, 0, 0, 0, id, 0)
+    assert.equal(mod.cfg.variant, variant)
+    assert.equal(moduleTypeLabel(mod), option.label)
+    assert.deepEqual(floorDecorSpec(mod), { w, d, h })
+    assert.equal(equipmentReason([], [], mod), '')
+    assert.equal(equipmentReason([], [], { ...mod, z: -5 }), 'outdoor-below-ground')
+    const counts = []
+    for (const detail of ['high', 'balanced', 'low']) {
+      for (const rot of [0, 1, 2, 3]) {
+        const obj = buildModule({ ...mod, rot }, { mats: {}, data, trackCells: new Set(), detail })
+        const bounds = new Box3().setFromObject(obj)
+        const [x, y] = rot % 2 ? [d, w] : [w, d]
+        const x0 = rot === 1 || rot === 2 ? 1 - x : 0
+        const y0 = rot === 2 || rot === 3 ? 1 - y : 0
+        for (const [axis, start, size] of [['x', x0, x], ['y', y0, y], ['z', 1, h]]) {
+          const min = bounds.min[axis], max = bounds.max[axis]
+          assert.ok(min >= start - .001 && max <= start + size + .001 && max - min > size - 1,
+            `${id} ${detail} rot=${rot} ${axis}: ${min}..${max} outside ${start}..${start + size}`)
+        }
+        assert.deepEqual(obj.children.map(mesh => mesh.material.name), ['buildingShell', 'buildingGlass'])
+        if (!rot) counts.push(obj.children.reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0))
+      }
+    }
+    const [high, balanced, low] = counts
+    assert.ok(high > balanced && balanced > low && low * 10 < high, id + ' tiers: ' + counts)
+  }
+  assert.equal(createModule('building-unknown', 0, 0, 0, 'unknown', 0), null)
 })
 
 test('buildings placed at the station edge expand groundWindow and resolve off-window virtual ground', () => {

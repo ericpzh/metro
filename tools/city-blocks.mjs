@@ -1,6 +1,8 @@
 // Regenerate with node tools/city-blocks.mjs. Local X runs along the pavement,
 // +Y points away from the station. Dimensions in metres, Z starts at grade.
 import { writeFileSync } from 'node:fs'
+import { BUILDINGS } from '../game/src/sim/buildings.ts'
+import { guangzhouBuilding } from '../game/src/render/models/pieces/GuangzhouBuildings.ts'
 
 // Every tier shares the same lots. Consume the district RNG in the same
 // order even when omitting geometry so towers and trees stay put.
@@ -135,6 +137,37 @@ const blocks = [
   [11,8,0xbfc2bd,0x4e676d,2],
 ].map((args,i)=>tiers(detail=>building(i,...args,detail)))
 
+// Preserve the original block indices (including placeable short/tall at 0/6).
+// These facades include arches, sloping roofs and angled glass. Store four
+// XYZ corners in millimetres per face, then the same RGB and night paint as boxes.
+const guangzhou = {}
+for (const variant of Object.keys(BUILDINGS)) {
+  if (variant==='short' || variant==='tall') continue
+  const {w,d} = BUILDINGS[variant]
+  const depthScale = Math.min(1,21/d)
+  guangzhou[variant] = blocks.length
+  blocks.push(tiers(detail=>{
+    const parts = []
+    guangzhouBuilding(variant,['high','balanced','low'][detail],(rgb,glass,a,b,c,e)=>{
+      // Low keeps roofs and silhouettes but skips undersides, as for street boxes.
+      if (detail===2 && a[2]===b[2] && b[2]===c[2] && c[2]===e[2] &&
+          (b[0]-a[0])*(c[1]-a[1]) < (b[1]-a[1])*(c[0]-a[0])) return
+      for (const [x,y,z] of [a,b,c,e])
+        parts.push(Math.round((x-w/2)*1000),Math.round(y*depthScale*1000),Math.round(z*1000)+180)
+      // Stable pane lighting independent of which trim the tier emits.
+      const seed = Math.floor(a[0]*7)+Math.floor(a[1]*11)+Math.floor(a[2]*13)
+      parts.push(rgb,glass && a[2]===b[2] && c[2]>b[2] ? [1,0,2,0,3,0,0][seed%7] : 0)
+    })
+    return {width:w,variant,parts,plants:[]}
+  }))
+}
+
+// Alternate new and original lots without consuming the district RNG.
+const residentialFront = ['village','qilou','apartments','village','apartments','qilou']
+const residentialRear = ['apartments','village','village','apartments','qilou','apartments']
+const commercialFront = ['mall','qilou','apartments','village','mall','qilou']
+const commercialRear = ['residence','office','office','residence','office','residence']
+
 // Each 72 m block contributes half of the surrounding streets. Adjacent
 // tiles meet at lane centres, including the four rotated corner blocks.
 const size = 72
@@ -224,7 +257,9 @@ function district(id, cbd, layer, detail) {
     const y = (rear ? 39 : 14)+rand()*3
     const tower = cbd && (rear || (!near && rand()>.58))
     if (near) {
-      const model = tower ? 6+(id+lot*3)%5 : (id+lot*2+Number(rear))%6
+      const mix = cbd ? (rear ? commercialRear : commercialFront) : (rear ? residentialRear : residentialFront)
+      const original = tower ? 6+(id+lot*3)%5 : (id+lot*2+Number(rear))%6
+      const model = (id+lot+Number(rear))%2 ? original : guangzhou[mix[id]]
       lots.push(model,x,y,Math.min(1,24/blocks[model].width))
       continue
     }

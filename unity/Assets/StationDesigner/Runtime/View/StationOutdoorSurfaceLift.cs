@@ -398,10 +398,8 @@ namespace Metro.View {
                     return true;
                 }
                 case "building": {
-                    var v = m.Config.Text("variant");
-                    int w = v == "tall" ? 27 : 24;
-                    int d = v == "tall" ? 25 : 18;
-                    RunBounds(m.X, m.Y, m.Rotation, w, d, out x0, out y0, out x1, out y1);
+                    var spec = StationFootprints.BuildingSpec(m.Config.Text("variant"));
+                    RunBounds(m.X, m.Y, m.Rotation, spec.W, spec.D, out x0, out y0, out x1, out y1);
                     return true;
                 }
                 case "floor-mark": {

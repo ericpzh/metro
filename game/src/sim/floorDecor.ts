@@ -1,4 +1,5 @@
 import { msg } from './i18n.ts'
+import { BUILDINGS } from './buildings.ts'
 import type { Module, LineDef, TactileColour } from './types.ts'
 import { normRot, rotateLocal } from './track.ts'
 import { effectiveModuleAlign } from './moduleAlign.ts'
@@ -41,7 +42,7 @@ export type FloorDecorModule = Extract<Module, { type: 'court' | 'building' | 'a
 export function floorDecorSpec(m: FloorDecorModule): { w: number; d: number; h: number } {
   switch (m.type) {
     case 'court': return m.cfg.variant === 'divider' ? { w: 2, d: 1, h: 1 } : { w: 14, d: 7, h: m.cfg.variant === 'badminton' ? 1.6 : 0.97 }
-    case 'building': return m.cfg.variant === 'tall' ? { w: 27, d: 25, h: 45 } : { w: 24, d: 18, h: 20 }
+    case 'building': return BUILDINGS[m.cfg.variant] ?? BUILDINGS.short
     case 'ac-unit': return isCompactAcUnit(m.cfg) ? { w: 1, d: 1, h: COMPACT_AC_GROUND.height } : { w: 3, d: 2, h: 2.7 }
     case 'electrical-cabinet': return { w: 3, d: 1, h: 2.2 }
     case 'desk': return m.cfg.variant === 'screening' ? { w: 3, d: 1, h: 1.2 } : { w: 1, d: 1, h: DESK_HEIGHT }

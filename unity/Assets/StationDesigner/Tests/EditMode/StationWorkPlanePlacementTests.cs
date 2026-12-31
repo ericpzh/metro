@@ -692,8 +692,15 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(0, placed[0].Z);
         }
 
-        [Test]
-        public void BuildingPlacesOnVirtualStreetOutsideMeshWindowFromAboveGroundLevelAndExpandsGroundWindow() {
+        [TestCase("tall", 27, 25, 45)]
+        [TestCase("village", 8, 11, 14)]
+        [TestCase("apartments", 36, 14, 25)]
+        [TestCase("residence", 24, 21, 68)]
+        [TestCase("qilou", 12, 16, 14)]
+        [TestCase("mall", 44, 32, 23)]
+        [TestCase("office", 30, 28, 96)]
+        public void BuildingPlacesOnVirtualStreetOutsideMeshWindowFromAboveGroundLevelAndExpandsGroundWindow(
+            string variant, int width, int depth, int height) {
             // On above-ground levels (e.g. Tanwei 1F = 1 m) with street ground visible, a backdrop
             // building aimed past the materialized ground edge still lands on virtual ground at z = 0
             // and expands the padded ground window to cover its entire rotated footprint.
@@ -714,7 +721,7 @@ namespace Metro.EditModeTests {
             Assert.IsFalse(rig.Visibility.State.HideGround, "ground is visible at 1F = 1 m");
             Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var toolCode), toolCode);
             StationToolSelection.ApplySettings(new JObject {
-                ["moduleType"] = "building-tall",
+                ["moduleType"] = "building-" + variant,
                 ["rotation"] = 2,
             });
 
@@ -735,10 +742,10 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(0, placed[0].Z);
 
             host.Index.GetPaddedGroundWindow(StationIndex.DefaultGroundMargin, out int gx0, out int gy0, out int gx1, out int gy1);
-            Assert.LessOrEqual(gx0, -20 - 26 - StationIndex.DefaultGroundMargin,
-                "ground window expands to cover the full 27 m rotated building footprint");
-            Assert.LessOrEqual(gy0, 0 - 24 - StationIndex.DefaultGroundMargin,
-                "ground window expands to cover the full 25 m rotated building footprint");
+            Assert.AreEqual(variant, placed[0].Config.Text("variant"));
+            Assert.AreEqual((width, (double)depth, (double)height), StationFootprints.FloorDecorSpec(placed[0]));
+            Assert.LessOrEqual(gx0, -20 - (width - 1) - StationIndex.DefaultGroundMargin);
+            Assert.LessOrEqual(gy0, -(depth - 1) - StationIndex.DefaultGroundMargin);
         }
     }
 }

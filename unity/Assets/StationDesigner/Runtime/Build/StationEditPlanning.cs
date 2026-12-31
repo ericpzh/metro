@@ -584,9 +584,10 @@ namespace Metro.Build {
             } else if (id == "court" || id == "court-pickleball" || id == "court-badminton" || id == "court-divider") {
                 parsed.Type = "court";
                 parsed.Variant = id == "court-divider" ? "divider" : id == "court-badminton" ? "badminton" : "pickleball";
-            } else if (id == "building" || id == "building-short" || id == "building-tall") {
+            } else if (id == "building" || (id.StartsWith("building-", StringComparison.Ordinal) &&
+                       StationFootprints.IsBuildingVariant(id.Substring("building-".Length)))) {
                 parsed.Type = "building";
-                parsed.Variant = id == "building-tall" ? "tall" : "short";
+                parsed.Variant = id == "building" ? "short" : id.Substring("building-".Length);
             } else if (TryParseExit(id, out _, out _) || id == "exit-virtual" ||
                        (id.StartsWith("exit-doorway-", StringComparison.Ordinal) &&
                         id.Length == 14 && id[13] >= '1' && id[13] <= '4')) {

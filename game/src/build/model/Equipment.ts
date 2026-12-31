@@ -8,6 +8,7 @@ import {
 } from '../../sim/moduleAlign.ts';
 import { rechargeVariant } from '../../sim/ticketMachines.ts';
 import { msg } from '../../sim/i18n.ts'
+import { isBuildingVariant } from '../../sim/buildings.ts'
 // Build model: equipment modules — placement payloads, posters, add/remove (§5).
 // Sign-board repair lives here too: a 指示牌 is equipment with a document.
 
@@ -223,6 +224,10 @@ function createModuleRaw(
     const flat = settings.sidewalkFlat === true;
     return { id, type: 'lawn', x, y, z, rot, cfg: { ...(variant === 'standard' ? {} : { variant }), ...(flat ? { flat: true } : {}) } };
   }
+  if (type.startsWith('building-')) {
+    const variant = type.slice('building-'.length)
+    return isBuildingVariant(variant) ? { id, type: 'building', x, y, z, rot, cfg: { variant } } : null
+  }
   if (type.startsWith('tree-')) {
     const variant = treeVariant(type.slice(5));
     return { id, type: 'tree', x, y, z, rot, cfg: variant === 'ash' ? {} : { variant } };
@@ -363,9 +368,6 @@ function createModuleRaw(
     case 'court-divider':
     case 'court-badminton':
       return { id, type: 'court', x, y, z, rot, cfg: { variant: type === 'court-divider' ? 'divider' : type === 'court-badminton' ? 'badminton' : 'pickleball' } };
-    case 'building-short':
-    case 'building-tall':
-      return { id, type: 'building', x, y, z, rot, cfg: { variant: type === 'building-tall' ? 'tall' : 'short' } };
     case 'ac-unit':
       return { id, type: 'ac-unit', x, y, z, rot, cfg: {} };
     case 'ac-unit-compact':

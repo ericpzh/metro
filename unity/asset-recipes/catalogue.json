@@ -21757,6 +21757,558 @@
         ],
         "mountFace": "10-storey CBD tower (27 x 25 m bay); shopfronts face local -y"
       }
+    },
+    {
+      "id": "station.building.village",
+      "catalogueId": "building-village",
+      "family": "landscape buildings",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BuildingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/floorDecor.ts",
+        "game/src/sim/buildings.ts",
+        "game/src/render/models/pieces/GuangzhouBuildings.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Original procedural Guangzhou landscape architecture",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "Urban village house (8 x 11 m bay); entrance faces local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.3400000035762787,
+          -0.36000001430511475,
+          0
+        ],
+        "max": [
+          7.340000152587891,
+          10.319999694824219,
+          14
+        ],
+        "size": [
+          7.680000156164169,
+          10.679999709129333,
+          14
+        ]
+      },
+      "triangles": 1600,
+      "meshes": 2,
+      "materials": [
+        "buildingGlass",
+        "buildingShell"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": {
+        "policy": "rigid-native-mesh-lod"
+      },
+      "validationScene": "Assets/StationDesigner/Generated/Review/Buildings.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/building-village.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingVillage.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Buildings.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-buildings.mjs .preview/unity/buildings-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family buildings",
+      "parameters": {
+        "widthMetres": 7.68,
+        "depthMetres": 10.68,
+        "heightMetres": 14,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "Urban village house (8 x 11 m bay); entrance faces local -y"
+      }
+    },
+    {
+      "id": "station.building.apartments",
+      "catalogueId": "building-apartments",
+      "family": "landscape buildings",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BuildingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/floorDecor.ts",
+        "game/src/sim/buildings.ts",
+        "game/src/render/models/pieces/GuangzhouBuildings.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Original procedural Guangzhou landscape architecture",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "Walk-up apartment block (36 x 14 m bay); entrance faces local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.28999999165534973,
+          -0.4000000059604645,
+          0
+        ],
+        "max": [
+          35.290000915527344,
+          12.880000114440918,
+          24.68000030517578
+        ],
+        "size": [
+          35.58000090718269,
+          13.280000120401382,
+          24.68000030517578
+        ]
+      },
+      "triangles": 11056,
+      "meshes": 2,
+      "materials": [
+        "buildingGlass",
+        "buildingShell"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": {
+        "policy": "rigid-native-mesh-lod"
+      },
+      "validationScene": "Assets/StationDesigner/Generated/Review/Buildings.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/building-apartments.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingApartments.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Buildings.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-buildings.mjs .preview/unity/buildings-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family buildings",
+      "parameters": {
+        "widthMetres": 35.58,
+        "depthMetres": 13.28,
+        "heightMetres": 24.68,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "Walk-up apartment block (36 x 14 m bay); entrance faces local -y"
+      }
+    },
+    {
+      "id": "station.building.residence",
+      "catalogueId": "building-residence",
+      "family": "landscape buildings",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BuildingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/floorDecor.ts",
+        "game/src/sim/buildings.ts",
+        "game/src/render/models/pieces/GuangzhouBuildings.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Original procedural Guangzhou landscape architecture",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "Residential tower (24 x 21 m bay); entrance faces local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.28999999165534973,
+          -0.4000000059604645,
+          0
+        ],
+        "max": [
+          23.290000915527344,
+          19.8799991607666,
+          67.77999877929688
+        ],
+        "size": [
+          23.580000907182693,
+          20.279999166727066,
+          67.77999877929688
+        ]
+      },
+      "triangles": 15580,
+      "meshes": 2,
+      "materials": [
+        "buildingGlass",
+        "buildingShell"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": {
+        "policy": "rigid-native-mesh-lod"
+      },
+      "validationScene": "Assets/StationDesigner/Generated/Review/Buildings.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/building-residence.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingResidence.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Buildings.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-buildings.mjs .preview/unity/buildings-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family buildings",
+      "parameters": {
+        "widthMetres": 23.58,
+        "depthMetres": 20.28,
+        "heightMetres": 67.78,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "Residential tower (24 x 21 m bay); entrance faces local -y"
+      }
+    },
+    {
+      "id": "station.building.qilou",
+      "catalogueId": "building-qilou",
+      "family": "landscape buildings",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BuildingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/floorDecor.ts",
+        "game/src/sim/buildings.ts",
+        "game/src/render/models/pieces/GuangzhouBuildings.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Original procedural Guangzhou landscape architecture",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "Xiguan arcade shops (12 x 16 m bay); entrance faces local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.46000000834465027,
+          -0.4399999976158142,
+          0
+        ],
+        "max": [
+          11.460000038146973,
+          15.34000015258789,
+          13.920000076293945
+        ],
+        "size": [
+          11.920000046491623,
+          15.780000150203705,
+          13.920000076293945
+        ]
+      },
+      "triangles": 2392,
+      "meshes": 2,
+      "materials": [
+        "buildingGlass",
+        "buildingShell"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": {
+        "policy": "rigid-native-mesh-lod"
+      },
+      "validationScene": "Assets/StationDesigner/Generated/Review/Buildings.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/building-qilou.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingQilou.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Buildings.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-buildings.mjs .preview/unity/buildings-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family buildings",
+      "parameters": {
+        "widthMetres": 11.92,
+        "depthMetres": 15.78,
+        "heightMetres": 13.92,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "Xiguan arcade shops (12 x 16 m bay); entrance faces local -y"
+      }
+    },
+    {
+      "id": "station.building.mall",
+      "catalogueId": "building-mall",
+      "family": "landscape buildings",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BuildingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/floorDecor.ts",
+        "game/src/sim/buildings.ts",
+        "game/src/render/models/pieces/GuangzhouBuildings.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Original procedural Guangzhou landscape architecture",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "Terraced shopping mall (44 x 32 m bay); entrance faces local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.30000001192092896,
+          -0.3799999952316284,
+          0
+        ],
+        "max": [
+          43.29999923706055,
+          31.170000076293945,
+          22.860000610351562
+        ],
+        "size": [
+          43.599999248981476,
+          31.550000071525574,
+          22.860000610351562
+        ]
+      },
+      "triangles": 4064,
+      "meshes": 2,
+      "materials": [
+        "buildingGlass",
+        "buildingShell"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": {
+        "policy": "rigid-native-mesh-lod"
+      },
+      "validationScene": "Assets/StationDesigner/Generated/Review/Buildings.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/building-mall.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingMall.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Buildings.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-buildings.mjs .preview/unity/buildings-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family buildings",
+      "parameters": {
+        "widthMetres": 43.6,
+        "depthMetres": 31.55,
+        "heightMetres": 22.86,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "Terraced shopping mall (44 x 32 m bay); entrance faces local -y"
+      }
+    },
+    {
+      "id": "station.building.office",
+      "catalogueId": "building-office",
+      "family": "landscape buildings",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BuildingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/floorDecor.ts",
+        "game/src/sim/buildings.ts",
+        "game/src/render/models/pieces/GuangzhouBuildings.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Original procedural Guangzhou landscape architecture",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "Chamfered office tower (30 x 28 m bay); entrance faces local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.2800000011920929,
+          -0.3199999928474426,
+          0
+        ],
+        "max": [
+          29.280000686645508,
+          27.239999771118164,
+          96
+        ],
+        "size": [
+          29.5600006878376,
+          27.559999763965607,
+          96
+        ]
+      },
+      "triangles": 4072,
+      "meshes": 2,
+      "materials": [
+        "buildingGlass",
+        "buildingShell"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": {
+        "policy": "rigid-native-mesh-lod"
+      },
+      "validationScene": "Assets/StationDesigner/Generated/Review/Buildings.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/building-office.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingOffice.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Buildings.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-buildings.mjs .preview/unity/buildings-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family buildings",
+      "parameters": {
+        "widthMetres": 29.56,
+        "depthMetres": 27.56,
+        "heightMetres": 96,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "Chamfered office tower (30 x 28 m bay); entrance faces local -y"
+      }
     }
   ]
 }

@@ -556,8 +556,8 @@ public class StationRenderTests {
     }
 
     // Same single-cell fixture and triangle totals as game/test/sky.test.mjs.
-    [TestCase("cbd",285382,142232,23600)]
-    [TestCase("apartments",243224,140240,23488)]
+    [TestCase("cbd",352326,166480,31934)]
+    [TestCase("apartments",296090,152838,28822)]
     [TestCase("trees",312536,214760,90344)]
     public void HideUiPanoramaSwitchesDetailWithoutMovingTheCity(string style,int highCount,int balancedCount,int lowCount) {
         var go = new GameObject("city tier test", typeof(Camera));
@@ -576,6 +576,11 @@ public class StationRenderTests {
                 sky.Update(camera,true);
                 var all = Resources.FindObjectsOfTypeAll<MeshFilter>();
                 var blocks = all.Where(f => f.name == "Backdrop block").ToArray();
+                var buildings = blocks.Select(f => f.sharedMesh.name).Where(n=>n.StartsWith("building-")).Distinct();
+                var expected = style=="trees" ? new string[0] : style=="cbd"
+                    ? new[] {"apartments","qilou","village","mall","office","residence"}
+                    : new[] {"apartments","qilou","village"};
+                CollectionAssert.AreEquivalent(expected.Select(v=>"building-"+v),buildings,style);
                 return (blocks.Sum(f => (long)f.sharedMesh.GetIndexCount(0)), blocks.Length,
                     all.Single(f => f.name == "Station frontage").sharedMesh.vertexCount);
             }
@@ -730,7 +735,8 @@ public class StationRenderTests {
                 Assert.IsNull(tf.GetComponent<Collider>(), style + ": backdrop tracks are non-pickable");
                 Assert.Greater(tf.sharedMesh.bounds.max.z, 400f, style + ": extended track reaches the horizon");
             }
-            Assert.IsTrue(tracks.Any(tf => tf.sharedMesh.bounds.max.y > 11f), style + ": elevated bridge keeps viaduct height");
+            Assert.IsTrue(tracks.Any(tf => tf.sharedMesh.bounds.max.y > 11f && tf.transform.forward.x > .99f),
+                style + ": elevated bridge extends east at viaduct height");
 
             if (style != "trees") {
                 foreach (var shopGroup in Resources.FindObjectsOfTypeAll<Transform>().Where(t => t.name == "Panorama shops" && t.gameObject.activeInHierarchy)) {
@@ -746,14 +752,16 @@ public class StationRenderTests {
                 }
             }
 
-            // Capping the bridge track removes its backdrop extension inside the same window.
+            // Track meshes run along local +Z. Switching the cap moves the clearance corridor west.
             var cappedBridge = Track("bt", 12, 6, 11, 0, 16, 3, "third-rail", "gantry", "concrete", "sound-barrier-half", "end");
             sky.SetGroundWindow(MakeIndex(groundTrack, cappedBridge, underRoad));
             sky.Update(camera, true);
             var afterCap = Resources.FindObjectsOfTypeAll<MeshFilter>()
                 .Where(f => f.name == "Backdrop tracks" && f.gameObject.activeInHierarchy).ToArray();
-            Assert.IsFalse(afterCap.Any(tf => tf.sharedMesh.bounds.max.y > 11f && tf.transform.parent.rotation.eulerAngles.y > 180f),
+            Assert.IsFalse(afterCap.Any(tf => tf.transform.forward.x > .99f),
                 style + ": capping east bridge end stops east extension");
+            Assert.IsTrue(afterCap.Any(tf => tf.sharedMesh.bounds.max.y > 11f && tf.transform.forward.x < -.99f),
+                style + ": uncapped west bridge end opens a west extension");
         } finally {
             ModelDetailTiers.Active = original;
             Restore(saved);

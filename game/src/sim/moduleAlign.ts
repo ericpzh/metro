@@ -50,6 +50,7 @@ const EXCLUDED_TYPES: ReadonlySet<string> = new Set([
 ])
 
 const EXCLUDED_PALETTE_PREFIXES = [
+  'building-',
   'sidewalk',
   'lawn',
   'floor-mark',
@@ -77,8 +78,6 @@ const EXCLUDED_PALETTE_IDS: ReadonlySet<string> = new Set([
   'tree-forest',
   'court-pickleball',
   'court-badminton',
-  'building-short',
-  'building-tall',
   'mirror',
   'urinal',
   'tvm-recharge-wall',

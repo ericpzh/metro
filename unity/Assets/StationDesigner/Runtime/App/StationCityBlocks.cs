@@ -28,6 +28,8 @@ namespace Metro.App {
             }
         }
         [Serializable] sealed class Block {
+            public float width = 0;
+            public string variant = null;
             public Plant[] plants = null, balancedPlants = null, lowPlants = null;
             public Plant[] Plants(ModelDetailTier tier) => ModelDetailTiers.Select(plants,balancedPlants,lowPlants,tier);
             public float[] lots = null;
@@ -411,7 +413,7 @@ namespace Metro.App {
             var allCorridors = StationFrontage.MergeSpans(allInput);
             var groundCorridors = StationFrontage.MergeSpans(groundInput, 4.0);
             void Place(int id, Block block, float cx, float cy, float scale, GameObject parent) {
-                if (!models.TryGetValue(id, out var mesh)) models[id] = mesh = Model(block.Parts(tier));
+                if (!models.TryGetValue(id, out var mesh)) models[id] = mesh = Model(block.Parts(tier),variant:block.variant);
                 var root = Attach(mesh,cx,cy,scale,parent);
                 if (parent==shop) AddPlants(block,root,mesh,null);
             }
@@ -492,8 +494,7 @@ namespace Metro.App {
                         float lotCx = cx + lots[i+1]*scale;
                         float lotScale = scale * lots[i+3];
                         if (allCorridors.Count > 0) {
-                            var bp = kit.blocks[id].parts;
-                            double rawW = (bp != null && bp.Length > 3 ? bp[3] : 2400) / 100.0;
+                            double rawW = kit.blocks[id].width;
                             double halfW = (rawW + 1.4) * 0.5 * lotScale;
                             if (OverlapsSpans(lotCx - halfW, lotCx + halfW, allCorridors, 1.5)) continue;
                         }
@@ -513,7 +514,7 @@ namespace Metro.App {
             }
         }
 
-        Mesh Model(int[] parts, List<int> offsets = null, bool frontage = false) {
+        Mesh Model(int[] parts, List<int> offsets = null, bool frontage = false, string variant = null) {
             int sides = tier == ModelDetailTier.Low ? (frontage ? 5 : 4) : tier == ModelDetailTier.Balanced ? 5 : 6;
             var positions = new List<Vector3>();
             var colors = new List<Color>();
@@ -530,12 +531,20 @@ namespace Metro.App {
                 colors.Add(paint);
                 triangles.Add(start); triangles.Add(start+3); triangles.Add(start+2);
             }
-            for (int i=0; i<parts.Length; i+=8) {
+            // Named lots store millimetre quads. Legacy lots and street props use centimetre boxes.
+            bool quads = !string.IsNullOrEmpty(variant);
+            int stride = quads ? 14 : 8;
+            Vector3 Corner(int j) => new(parts[j]/1000f,parts[j+2]/1000f,parts[j+1]/1000f);
+            for (int i=0; i<parts.Length; i+=stride) {
                 offsets?.Add(triangles.Count);
+                int rgb = parts[i+stride-2];
+                paint = new Color((rgb>>16)/255f, ((rgb>>8)&255)/255f, (rgb&255)/255f, parts[i+stride-1]).linear;
+                if (quads) {
+                    Face(Corner(i),Corner(i+3),Corner(i+6),Corner(i+9));
+                    continue;
+                }
                 float x=parts[i]/100f, y=parts[i+1]/100f, z=parts[i+2]/100f;
                 float w=parts[i+3]/100f, d=parts[i+4]/100f, h=parts[i+5]/100f;
-                int rgb = parts[i+6];
-                paint = new Color((rgb>>16)/255f, ((rgb>>8)&255)/255f, (rgb&255)/255f, parts[i+7]).linear;
                 float a=x-w/2, b=x+w/2;
                 if (h<0) {
                     Vector3 Point(int j, int level) {
@@ -577,7 +586,7 @@ namespace Metro.App {
                 if (ModelDetailTiers.IsHigh(tier) || parts[i+7]!=5) Face(new(a,z,y+d),new(b,z,y+d),new(b,z,y),new(a,z,y));
             }
             offsets?.Add(triangles.Count);
-            var mesh = new Mesh { name="Panorama building", hideFlags=HideFlags.HideAndDontSave };
+            var mesh = new Mesh { name=quads ? "building-"+variant : "Panorama building", hideFlags=HideFlags.HideAndDontSave };
             if (positions.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(positions);
             mesh.SetColors(colors);

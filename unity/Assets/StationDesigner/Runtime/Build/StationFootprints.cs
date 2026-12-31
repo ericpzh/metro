@@ -953,12 +953,24 @@ namespace Metro.Build {
         public static string AcUnitPaletteId(ModuleConfig config) =>
             IsCompactAcUnit(config) ? "ac-unit-compact" : "ac-unit";
 
+        // Mirror game/src/sim/buildings.ts for placement, collision and surface lift.
+        static readonly Dictionary<string, (int W, int D, int H)> Buildings = new(StringComparer.Ordinal) {
+            ["short"] = (24, 18, 20), ["tall"] = (27, 25, 45),
+            ["village"] = (8, 11, 14), ["apartments"] = (36, 14, 25),
+            ["residence"] = (24, 21, 68), ["qilou"] = (12, 16, 14),
+            ["mall"] = (44, 32, 23), ["office"] = (30, 28, 96),
+        };
+
+        public static bool IsBuildingVariant(string variant) => variant != null && Buildings.ContainsKey(variant);
+        public static (int W, int D, int H) BuildingSpec(string variant) =>
+            Buildings.TryGetValue(variant ?? "", out var spec) ? spec : Buildings["short"];
+
         /// <summary>Port of <c>floorDecorSpec</c>.</summary>
         public static (int W, double D, double H) FloorDecorSpec(StationModuleRecord m) {
             var variant = m.Config.Text("variant");
             switch (m.Type) {
                 case "court": return variant == "divider" ? (2, 1, 1) : (14, 7, variant == "badminton" ? 1.6 : 0.97);
-                case "building": return variant == "tall" ? (27, 25, 45) : (24, 18, 20);
+                case "building": return BuildingSpec(variant);
                 case "ac-unit": return IsCompactAcUnit(m.Config) ? (1, 1, CompactAcGroundHeight) : (3, 2, 2.7);
                 case "electrical-cabinet": return (3, 1, 2.2);
                 case "desk": return variant == "screening" ? (3, 1, 1.2) : (1, 1, DeskHeight);

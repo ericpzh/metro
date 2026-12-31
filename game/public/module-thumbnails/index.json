@@ -1472,6 +1472,36 @@
       "id": "building-tall",
       "file": "building-tall.png",
       "bytes": 10889
+    },
+    {
+      "id": "building-village",
+      "file": "building-village.png",
+      "bytes": 10134
+    },
+    {
+      "id": "building-apartments",
+      "file": "building-apartments.png",
+      "bytes": 13798
+    },
+    {
+      "id": "building-residence",
+      "file": "building-residence.png",
+      "bytes": 12536
+    },
+    {
+      "id": "building-qilou",
+      "file": "building-qilou.png",
+      "bytes": 11055
+    },
+    {
+      "id": "building-mall",
+      "file": "building-mall.png",
+      "bytes": 11010
+    },
+    {
+      "id": "building-office",
+      "file": "building-office.png",
+      "bytes": 7367
     }
   ]
 }

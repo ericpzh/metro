@@ -205,14 +205,14 @@ With Hide UI on Web Tanwei, place the perspective camera at `(-48,-15,16)`
 aimed at `(-62,-44,2)` in a 1400 × 820 browser window. Switch the model
 detail from High to Balanced to Low. Sum each background InstancedMesh's
 triangle count times its active instance count after the close-range and
-view checks. The extra vegetation and benches contribute 638,175 / 206,645 /
+view checks. Before the Guangzhou lot mix, the extra vegetation and benches contributed 638,175 / 206,645 /
 19,960 triangles for forest and 667,621 / 239,320 / 14,584 for each of CBD
 and apartments with the opposite street trees, lawns and storefront planting.
 
 | Style | High | Balanced | Low |
 | --- | ---: | ---: | ---: |
-| CBD | 459,778 | 229,496 | 38,760 |
-| Apartments | 395,022 | 226,362 | 38,564 |
+| CBD | 562,606 | 268,418 | 52,462 |
+| Apartments | 482,524 | 247,526 | 47,468 |
 | Forest | 461,432 | 319,920 | 129,786 |
 
 Both renderers use `tools/city-blocks.mjs` to define the urban tiers in

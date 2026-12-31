@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import kit from '../../../../../unity/Assets/StationDesigner/Resources/SkyPanoramas/CityBlocks.json' with { type: 'json' }
 import type { Module } from '../../../sim/types.ts'
+import { isBuildingVariant } from '../../../sim/buildings.ts'
+import { guangzhouBuilding } from './GuangzhouBuildings.ts'
 import { currentModelDetail } from '../tierGeometry.ts'
 import { PieceBuilder, onDisposeModelMaterials, type ModelMaterials } from '../PieceBuilder.ts'
 
@@ -93,23 +95,14 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t)
 }
 
-/**
- * Placeable urban backdrop building (short 4-storey shopfront apartment or tall
- * 10-storey CBD tower) decoded directly from `CityBlocks.json` across High,
- * Balanced, and Low model detail tiers.
- */
+/** Both the original CityBlocks and the Guangzhou models use two batched, vertex-coloured meshes. */
 export class BuildingModel extends PieceBuilder {
   readonly kind = 'building'
 
   build(mod: Extract<Module, { type: 'building' }>): THREE.Group {
     const g = new THREE.Group()
-    const variant = mod.cfg.variant === 'tall' ? 'tall' : 'short'
-    const spec = BUILDING_SPECS[variant]
-    const block = kit.blocks[spec.blockIndex]
-    if (!block) return this.placeLocal(g, mod)
-
+    const variant = isBuildingVariant(mod.cfg.variant) ? mod.cfg.variant : 'short'
     const detail = currentModelDetail()
-    const parts = detail === 'low' ? block.low : detail === 'balanced' ? block.balanced : block.parts
     const matKit = getBuildingMaterialKit(this.ctx.mats, (m) => this.ownedMaterial(m))
 
     const shellBucket = makeBucket()
@@ -151,7 +144,21 @@ export class BuildingModel extends PieceBuilder {
       bucket.idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
     }
 
-    for (let i = 0; i < parts.length; i += 8) {
+    // Authored in metres from the lot corner. placeLocal already offsets to the first cell centre.
+    const legacy = variant === 'short' || variant === 'tall'
+    if (!legacy) {
+      guangzhouBuilding(variant, detail, (rgb, glass, a, b, c, d) => {
+        color.setHex(rgb)
+        pushQuad(glass ? glassBucket : shellBucket,
+          a[0] - .5, a[1] - .5, a[2], b[0] - .5, b[1] - .5, b[2],
+          c[0] - .5, c[1] - .5, c[2], d[0] - .5, d[1] - .5, d[2], 1, 1)
+      })
+    }
+
+    const spec = legacy ? BUILDING_SPECS[variant] : null
+    const block = spec && kit.blocks[spec.blockIndex]
+    const parts = block && (detail === 'low' ? block.low : detail === 'balanced' ? block.balanced : block.parts)
+    for (let i = 0; spec && parts && i < parts.length; i += 8) {
       const x = parts[i]! / 100 + spec.ox
       const y = parts[i + 1]! / 100 + spec.oy
       const z = parts[i + 2]! / 100

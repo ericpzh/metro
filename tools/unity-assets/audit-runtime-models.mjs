@@ -407,7 +407,7 @@ const FINGERPRINTS = {
   billboard: (mod) => ({ variant: billboardSpec(mod.cfg?.variant).variant }),
   bin: () => ({}),
   booth: (mod) => ({ kind: mod.cfg?.kind === 'info' ? 'info' : 'ticket' }),
-  building: (mod) => ({ variant: mod.cfg?.variant === 'tall' ? 'tall' : 'short' }),
+  building: (mod) => ({ variant: mod.cfg?.variant ?? 'short' }),
   busstop: (mod) => ({ variant: mod.cfg?.variant === 'long' ? 'long' : 'short' }),
   calligraphy: (mod) => ({ style: mod.cfg?.style ?? 'kai', axis: mod.cfg?.axis ?? 'h' }),
   cctv: (mod) => ({ variant: mod.cfg?.variant ?? (mod.cfg?.mount === 'post' ? 'post' : 'bullet') }),

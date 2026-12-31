@@ -278,6 +278,39 @@ test('urban scenery stays outside the station, reuses models and clears near-sid
   city.dispose()
 })
 
+test('automatic city lots reuse Guangzhou buildings with stable footprints and night lighting', () => {
+  const city = new CityBlocks(new Vector4(),new Color())
+  const camera = new PerspectiveCamera()
+  const {bounds} = stationFrontage({cells:[{x:14,y:7,z:0,fill:'void'}],modules:[]})
+  for (const style of ['apartments','cbd']) {
+    const expected = ['apartments','qilou','village']
+    if (style==='cbd') expected.push('mall','office','residence')
+    let first
+    for (const quality of ['high','balanced','low']) {
+      city.update(style,bounds,camera,null,quality)
+      const models = new Map(), lots = []
+      city.traverse(mesh=>{
+        const geo = mesh.geometry
+        if (!geo?.name.startsWith('building-')) return
+        const variant = geo.name.slice('building-'.length)
+        if (models.has(variant)) assert.equal(models.get(variant),geo)
+        models.set(variant,geo)
+        geo.computeBoundingBox()
+        const {min,max} = geo.boundingBox
+        assert.ok(min.z>=.17 && min.y>=0 && max.y<=21)
+        assert.ok(Math.max(-min.x,max.x)*mesh.scale.x<=12.001)
+        if (max.z>32) assert.ok(mesh.position.y>=39)
+        assert.ok(geo.attributes.paint.array.some((v,i)=>i%4===3 && v>=1 && v<=3))
+        lots.push([variant,mesh.position.x,mesh.position.y,mesh.scale.x])
+      })
+      assert.deepEqual([...models.keys()].sort(),expected.sort())
+      first ??= lots
+      assert.deepEqual(lots,first)
+    }
+  }
+  city.dispose()
+})
+
 test('all three backdrops match Unity tier budgets and release forest tiles on resize', () => {
   const city = new CityBlocks(new Vector4(),new Color())
   const camera = new PerspectiveCamera()
@@ -285,8 +318,8 @@ test('all three backdrops match Unity tier budgets and release forest tiles on r
   const {bounds} = stationFrontage(data)
   // Match StationRenderTests.HideUiPanoramaSwitchesDetailWithoutMovingTheCity.
   const expected = {
-    cbd: [285382,142232,23600],
-    apartments: [243224,140240,23488],
+    cbd: [352326,166480,31934],
+    apartments: [296090,152838,28822],
     trees: [312536,214760,90344],
   }
   for (const [style,totals] of Object.entries(expected)) {

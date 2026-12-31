@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 213,
+    "prefab": 219,
     "live": 107,
     "generated": 26
   },
@@ -408,6 +408,71 @@
       ]
     },
     {
+      "key": "building-apartments",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingApartments.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.building.apartments",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "building-mall",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingMall.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.building.mall",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "building-office",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingOffice.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.building.office",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "building-qilou",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingQilou.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.building.qilou",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "building-residence",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingResidence.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.building.residence",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
       "key": "building-short",
       "kind": "prefab",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingShort.prefab",
@@ -427,6 +492,19 @@
       "palette": true,
       "status": "DONE",
       "recipeId": "station.building.tall",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "building-village",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingVillage.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.building.village",
       "offset": [
         0.5,
         0.5,

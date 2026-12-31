@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "source": "game/src/render/models.ts buildModule + game/src/app/store/catalog.ts MODULE_OPTIONS",
-  "count": 1294,
+  "count": 1318,
   "cases": [
     {
       "caseId": "court-pickleball@r0",
@@ -960,6 +960,1158 @@
           24.5,
           27,
           45.080002
+        ]
+      }
+    },
+    {
+      "caseId": "building-village@r0",
+      "group": "catalogue",
+      "targetId": "m-building-village-r0",
+      "modules": [
+        {
+          "id": "m-building-village-r0",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "village"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.16,
+          24.14,
+          1
+        ],
+        "max": [
+          19.84,
+          34.82,
+          15
+        ],
+        "center": [
+          16,
+          29.48,
+          8
+        ],
+        "size": [
+          7.68,
+          10.68,
+          14
+        ]
+      }
+    },
+    {
+      "caseId": "building-village@r1",
+      "group": "catalogue",
+      "targetId": "m-building-village-r1",
+      "modules": [
+        {
+          "id": "m-building-village-r1",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "village"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          2.18,
+          24.16,
+          1
+        ],
+        "max": [
+          12.86,
+          31.84,
+          15
+        ],
+        "center": [
+          7.52,
+          28,
+          8
+        ],
+        "size": [
+          10.68,
+          7.68,
+          14
+        ]
+      }
+    },
+    {
+      "caseId": "building-village@r2",
+      "group": "catalogue",
+      "targetId": "m-building-village-r2",
+      "modules": [
+        {
+          "id": "m-building-village-r2",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "village"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          5.16,
+          14.18,
+          1
+        ],
+        "max": [
+          12.84,
+          24.86,
+          15
+        ],
+        "center": [
+          9,
+          19.52,
+          8
+        ],
+        "size": [
+          7.68,
+          10.68,
+          14
+        ]
+      }
+    },
+    {
+      "caseId": "building-village@r3",
+      "group": "catalogue",
+      "targetId": "m-building-village-r3",
+      "modules": [
+        {
+          "id": "m-building-village-r3",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "village"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.14,
+          17.16,
+          1
+        ],
+        "max": [
+          22.82,
+          24.84,
+          15
+        ],
+        "center": [
+          17.48,
+          21,
+          8
+        ],
+        "size": [
+          10.68,
+          7.68,
+          14
+        ]
+      }
+    },
+    {
+      "caseId": "building-apartments@r0",
+      "group": "catalogue",
+      "targetId": "m-building-apartments-r0",
+      "modules": [
+        {
+          "id": "m-building-apartments-r0",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "apartments"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.21,
+          24.1,
+          1
+        ],
+        "max": [
+          47.790001,
+          37.38,
+          25.68
+        ],
+        "center": [
+          30,
+          30.74,
+          13.34
+        ],
+        "size": [
+          35.580001,
+          13.28,
+          24.68
+        ]
+      }
+    },
+    {
+      "caseId": "building-apartments@r1",
+      "group": "catalogue",
+      "targetId": "m-building-apartments-r1",
+      "modules": [
+        {
+          "id": "m-building-apartments-r1",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "apartments"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          -0.38,
+          24.21,
+          1
+        ],
+        "max": [
+          12.9,
+          59.790001,
+          25.68
+        ],
+        "center": [
+          6.26,
+          42,
+          13.34
+        ],
+        "size": [
+          13.28,
+          35.580001,
+          24.68
+        ]
+      }
+    },
+    {
+      "caseId": "building-apartments@r2",
+      "group": "catalogue",
+      "targetId": "m-building-apartments-r2",
+      "modules": [
+        {
+          "id": "m-building-apartments-r2",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "apartments"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          -22.790001,
+          11.62,
+          1
+        ],
+        "max": [
+          12.79,
+          24.9,
+          25.68
+        ],
+        "center": [
+          -5,
+          18.26,
+          13.34
+        ],
+        "size": [
+          35.580001,
+          13.28,
+          24.68
+        ]
+      }
+    },
+    {
+      "caseId": "building-apartments@r3",
+      "group": "catalogue",
+      "targetId": "m-building-apartments-r3",
+      "modules": [
+        {
+          "id": "m-building-apartments-r3",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "apartments"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.1,
+          -10.790001,
+          1
+        ],
+        "max": [
+          25.38,
+          24.79,
+          25.68
+        ],
+        "center": [
+          18.74,
+          7,
+          13.34
+        ],
+        "size": [
+          13.28,
+          35.580001,
+          24.68
+        ]
+      }
+    },
+    {
+      "caseId": "building-residence@r0",
+      "group": "catalogue",
+      "targetId": "m-building-residence-r0",
+      "modules": [
+        {
+          "id": "m-building-residence-r0",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "residence"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.21,
+          24.1,
+          1
+        ],
+        "max": [
+          35.790001,
+          44.379999,
+          68.779999
+        ],
+        "center": [
+          24,
+          34.24,
+          34.889999
+        ],
+        "size": [
+          23.580001,
+          20.279999,
+          67.779999
+        ]
+      }
+    },
+    {
+      "caseId": "building-residence@r1",
+      "group": "catalogue",
+      "targetId": "m-building-residence-r1",
+      "modules": [
+        {
+          "id": "m-building-residence-r1",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "residence"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          -7.379999,
+          24.21,
+          1
+        ],
+        "max": [
+          12.9,
+          47.790001,
+          68.779999
+        ],
+        "center": [
+          2.76,
+          36,
+          34.889999
+        ],
+        "size": [
+          20.279999,
+          23.580001,
+          67.779999
+        ]
+      }
+    },
+    {
+      "caseId": "building-residence@r2",
+      "group": "catalogue",
+      "targetId": "m-building-residence-r2",
+      "modules": [
+        {
+          "id": "m-building-residence-r2",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "residence"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          -10.790001,
+          4.620001,
+          1
+        ],
+        "max": [
+          12.79,
+          24.9,
+          68.779999
+        ],
+        "center": [
+          1,
+          14.76,
+          34.889999
+        ],
+        "size": [
+          23.580001,
+          20.279999,
+          67.779999
+        ]
+      }
+    },
+    {
+      "caseId": "building-residence@r3",
+      "group": "catalogue",
+      "targetId": "m-building-residence-r3",
+      "modules": [
+        {
+          "id": "m-building-residence-r3",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "residence"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.1,
+          1.209999,
+          1
+        ],
+        "max": [
+          32.379999,
+          24.79,
+          68.779999
+        ],
+        "center": [
+          22.24,
+          13,
+          34.889999
+        ],
+        "size": [
+          20.279999,
+          23.580001,
+          67.779999
+        ]
+      }
+    },
+    {
+      "caseId": "building-qilou@r0",
+      "group": "catalogue",
+      "targetId": "m-building-qilou-r0",
+      "modules": [
+        {
+          "id": "m-building-qilou-r0",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "qilou"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.04,
+          24.06,
+          1
+        ],
+        "max": [
+          23.96,
+          39.84,
+          14.92
+        ],
+        "center": [
+          18,
+          31.95,
+          7.96
+        ],
+        "size": [
+          11.92,
+          15.78,
+          13.92
+        ]
+      }
+    },
+    {
+      "caseId": "building-qilou@r1",
+      "group": "catalogue",
+      "targetId": "m-building-qilou-r1",
+      "modules": [
+        {
+          "id": "m-building-qilou-r1",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "qilou"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          -2.84,
+          24.04,
+          1
+        ],
+        "max": [
+          12.94,
+          35.96,
+          14.92
+        ],
+        "center": [
+          5.05,
+          30,
+          7.96
+        ],
+        "size": [
+          15.78,
+          11.92,
+          13.92
+        ]
+      }
+    },
+    {
+      "caseId": "building-qilou@r2",
+      "group": "catalogue",
+      "targetId": "m-building-qilou-r2",
+      "modules": [
+        {
+          "id": "m-building-qilou-r2",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "qilou"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          1.04,
+          9.16,
+          1
+        ],
+        "max": [
+          12.96,
+          24.94,
+          14.92
+        ],
+        "center": [
+          7,
+          17.05,
+          7.96
+        ],
+        "size": [
+          11.92,
+          15.78,
+          13.92
+        ]
+      }
+    },
+    {
+      "caseId": "building-qilou@r3",
+      "group": "catalogue",
+      "targetId": "m-building-qilou-r3",
+      "modules": [
+        {
+          "id": "m-building-qilou-r3",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "qilou"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.06,
+          13.04,
+          1
+        ],
+        "max": [
+          27.84,
+          24.96,
+          14.92
+        ],
+        "center": [
+          19.95,
+          19,
+          7.96
+        ],
+        "size": [
+          15.78,
+          11.92,
+          13.92
+        ]
+      }
+    },
+    {
+      "caseId": "building-mall@r0",
+      "group": "catalogue",
+      "targetId": "m-building-mall-r0",
+      "modules": [
+        {
+          "id": "m-building-mall-r0",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "mall"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.2,
+          24.12,
+          1
+        ],
+        "max": [
+          55.799999,
+          55.67,
+          23.860001
+        ],
+        "center": [
+          34,
+          39.895,
+          12.43
+        ],
+        "size": [
+          43.599999,
+          31.55,
+          22.860001
+        ]
+      }
+    },
+    {
+      "caseId": "building-mall@r1",
+      "group": "catalogue",
+      "targetId": "m-building-mall-r1",
+      "modules": [
+        {
+          "id": "m-building-mall-r1",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "mall"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          -18.67,
+          24.2,
+          1
+        ],
+        "max": [
+          12.88,
+          67.799999,
+          23.860001
+        ],
+        "center": [
+          -2.895,
+          46,
+          12.43
+        ],
+        "size": [
+          31.55,
+          43.599999,
+          22.860001
+        ]
+      }
+    },
+    {
+      "caseId": "building-mall@r2",
+      "group": "catalogue",
+      "targetId": "m-building-mall-r2",
+      "modules": [
+        {
+          "id": "m-building-mall-r2",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "mall"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          -30.799999,
+          -6.67,
+          1
+        ],
+        "max": [
+          12.8,
+          24.88,
+          23.860001
+        ],
+        "center": [
+          -9,
+          9.105,
+          12.43
+        ],
+        "size": [
+          43.599999,
+          31.55,
+          22.860001
+        ]
+      }
+    },
+    {
+      "caseId": "building-mall@r3",
+      "group": "catalogue",
+      "targetId": "m-building-mall-r3",
+      "modules": [
+        {
+          "id": "m-building-mall-r3",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "mall"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.12,
+          -18.799999,
+          1
+        ],
+        "max": [
+          43.67,
+          24.8,
+          23.860001
+        ],
+        "center": [
+          27.895,
+          3,
+          12.43
+        ],
+        "size": [
+          31.55,
+          43.599999,
+          22.860001
+        ]
+      }
+    },
+    {
+      "caseId": "building-office@r0",
+      "group": "catalogue",
+      "targetId": "m-building-office-r0",
+      "modules": [
+        {
+          "id": "m-building-office-r0",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "office"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.22,
+          24.18,
+          1
+        ],
+        "max": [
+          41.780001,
+          51.74,
+          97
+        ],
+        "center": [
+          27,
+          37.96,
+          49
+        ],
+        "size": [
+          29.560001,
+          27.56,
+          96
+        ]
+      }
+    },
+    {
+      "caseId": "building-office@r1",
+      "group": "catalogue",
+      "targetId": "m-building-office-r1",
+      "modules": [
+        {
+          "id": "m-building-office-r1",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "office"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          -14.74,
+          24.22,
+          1
+        ],
+        "max": [
+          12.82,
+          53.780001,
+          97
+        ],
+        "center": [
+          -0.96,
+          39,
+          49
+        ],
+        "size": [
+          27.56,
+          29.560001,
+          96
+        ]
+      }
+    },
+    {
+      "caseId": "building-office@r2",
+      "group": "catalogue",
+      "targetId": "m-building-office-r2",
+      "modules": [
+        {
+          "id": "m-building-office-r2",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "office"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          -16.780001,
+          -2.74,
+          1
+        ],
+        "max": [
+          12.78,
+          24.82,
+          97
+        ],
+        "center": [
+          -2,
+          11.04,
+          49
+        ],
+        "size": [
+          29.560001,
+          27.56,
+          96
+        ]
+      }
+    },
+    {
+      "caseId": "building-office@r3",
+      "group": "catalogue",
+      "targetId": "m-building-office-r3",
+      "modules": [
+        {
+          "id": "m-building-office-r3",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "office"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.18,
+          -4.780001,
+          1
+        ],
+        "max": [
+          39.74,
+          24.78,
+          97
+        ],
+        "center": [
+          25.96,
+          10,
+          49
+        ],
+        "size": [
+          27.56,
+          29.560001,
+          96
         ]
       }
     },
