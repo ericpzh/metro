@@ -103,17 +103,24 @@ function stopWorkspaceUnityProcesses() {
 function clearStaleWorkspaceLock() {
   const lockFile = join(projectDir, 'Temp/UnityLockfile')
   if (!existsSync(lockFile)) return
+  let held = false
   try {
     const fd = openSync(lockFile, 'r+')
     closeSync(fd)
   } catch (err) {
-    if (err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES')) {
-      throw new Error(`Isolated workspace lockfile is held by a running process: ${lockFile}`)
-    }
-    if (err && err.code === 'ENOENT') return
+    if (err && (err.code === 'ENOENT')) return
+    held = true
   }
-  console.log(`[unity-win] Removing stale unheld workspace lockfile: ${lockFile}`)
-  rmSync(lockFile, { force: true })
+  if (held) {
+    console.log(`[unity-win] Stopping lingering isolated workspace Unity process(es) and removing lockfile: ${lockFile}`)
+    stopWorkspaceUnityProcesses()
+  } else {
+    console.log(`[unity-win] Removing stale unheld workspace lockfile: ${lockFile}`)
+    rmSync(lockFile, { force: true })
+  }
+  if (existsSync(lockFile)) {
+    throw new Error(`Could not remove isolated workspace lockfile: ${lockFile}`)
+  }
 }
 
 const progress = createBuildProgress({ totalSteps: 5 })
