@@ -211,8 +211,8 @@ and apartments with the opposite street trees, lawns and storefront planting.
 
 | Style | High | Balanced | Low |
 | --- | ---: | ---: | ---: |
-| CBD | 562,606 | 268,418 | 52,462 |
-| Apartments | 482,524 | 247,526 | 47,468 |
+| CBD | 515,478 | 250,922 | 48,116 |
+| Apartments | 472,468 | 242,914 | 46,352 |
 | Forest | 461,432 | 319,920 | 129,786 |
 
 Both renderers use `tools/city-blocks.mjs` to define the urban tiers in

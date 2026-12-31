@@ -696,6 +696,8 @@ namespace Metro.EditModeTests {
         [TestCase("village", 8, 11, 14)]
         [TestCase("apartments", 36, 14, 25)]
         [TestCase("residence", 24, 21, 68)]
+        [TestCase("store", 9, 10, 5)]
+        [TestCase("shopfront", 14, 12, 9)]
         [TestCase("qilou", 12, 16, 14)]
         [TestCase("mall", 44, 32, 23)]
         [TestCase("office", 30, 28, 96)]

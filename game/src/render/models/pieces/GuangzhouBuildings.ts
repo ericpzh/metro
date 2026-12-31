@@ -37,7 +37,7 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
       strip(u, v, z, h, .035, tint, true)
       if (!high) continue
       strip(u, v, z + h * .74, h * .26, .05, 0x94adb2, true)
-      strip((u + v) / 2 - .04, (u + v) / 2 + .04, z, h, .07, stone, false)
+      strip((u + v) / 2 - .04, (u + v) / 2 + .04, z, h, .085, stone, false)
       strip(u, v, Math.max(0, z - .07), .09, .07, charcoal, false)
     }
   }
@@ -69,7 +69,7 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
     box(x, y, z + .19, w, .12, .83, rail)
     for (const edge of [x, x + w - .12]) box(edge, y + .12, z + .19, .12, 1.26, .83, rail)
     box(x - .03, y - .04, z + 1.02, w + .06, .2, .09, ivory)
-    if (high) for (let i = .24; i < w; i += .5) box(x + i, y - .035, z + .19, .045, .08, .83, charcoal)
+    if (high) for (let i = .24; i < w; i += .5) box(x + i, y - .035, z + .215, .045, .08, .78, charcoal)
   }
 
   function shops(x: number, y: number, w: number, n: number, h: number) {
@@ -77,9 +77,9 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
       const left = x + w * i / n, span = w / n
       const sign = [jade, clay, 0x335773, bronze][i % 4]!
       windows(left, y, span, 0, .15, h - 1.17, 3, i, .15)
-      box(left + .08, y - .28, h - .97, span - .16, .32, .8, sign)
+      box(left + .08, y - .28, h - .94, span - .16, .32, .77, sign)
       if (low) continue
-      box(left + .05, y - .18, 0, .22, .23, h - .97, stone)
+      box(left + .05, y - .18, 0, .22, .23, h - .94, stone)
       box(left + .03, y - .86, h - 1.12, span - .06, .88, .14, sign)
       if (high) {
         for (let j = 0; j < 4; j++) box(left + span / 2 - .92 + j * .5, y - .31, h - .76, .32, .04, .35, ivory)
@@ -102,16 +102,16 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
       windows(7.75, 2, 0, 8, z + .8, 1.5, 3, f + 1, 1.05)
       windows(.25, 10, 0, -8, z + .8, 1.5, 3, f + 1, 1.05)
       windows(7.3, 10.7, -6.6, 0, z + .75, 1.65, 3, f)
-      balcony(.36, .21, z, 4.8, jade)
+      balcony(.36, .21, z - .04, 4.8, jade)
       if (!low) {
-        box(.16, 1.48, z, 7.68, 9.32, .14, 0x639d97)
+        box(.16, 1.48, z + .035, 7.68, 9.32, .105, 0x639d97)
         condenser(5.8, 1.14, z + .05)
-        if (f !== 1) plant(.7 + f, .42, z + .19, 1.8)
+        if (f !== 1) plant(.7 + f, .42, z + .15, 1.8)
       }
     }
     box(.16, .14, 12.1, 7.68, 10.68, .2, jade)
     parapet(.28, .25, 12.3, 7.44, 10.4, .55, stone)
-    box(.6, 6.5, 12.3, 3, 3.4, 1.58, 0xcbdad3)
+    box(.6, 6.5, 12.3 + (low ? .55 : 0), 3, 3.4, low ? 1.03 : 1.58, 0xcbdad3)
     box(.48, 6.38, 13.88, 3.24, 3.64, .12, jade)
     if (low) return
     box(4.95, 7, 12.3, 1.7, 1.7, .26, charcoal)
@@ -122,7 +122,7 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
       if (i % 2 === 0) quad(zinc, false, [5.8,7.85,13.92], rim(i,13.92), rim(i+1,13.92), rim(i+2,13.92))
     }
     if (high) {
-      for (let i = 0; i < 2; i++) box(7.74, 7.18 + .17*i, .1, .1, .1, 11.95, zinc)
+      for (let i = 0; i < 2; i++) box(7.71, 7.18 + .17*i, .1, .1, .1, 11.95, zinc)
       plant(1, .6, 12.3, 4.5)
     }
   }
@@ -147,9 +147,10 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
       }
       box(x, y, 4.4, 5.8, 15.1, roof - 4.4, rgb)
       for (const edge of [x, x + 5.34]) {
-        box(edge, .46, 0, .46, .71, 4.4, stone)
+        const foot = low ? 0 : .65
+        box(edge, .46, foot, .46, .71, 4.4 - foot, stone)
         if (!low) box(edge, .42, 0, .46, .8, .65, charcoal)
-        if (!low) box(edge, .48, 4.4, .46, .22, roof - 4.4, ivory)
+        if (!low) box(edge + .025, .48, 4.54, .41, .22, roof - 4.58, ivory)
       }
       const steps = high ? 16 : low ? 4 : 8
       const arch = (i: number, back: boolean): Point => [x + 2.9 - 2.44 * Math.cos(Math.PI*i/steps), back ? 1.15 : .48, 3 + 1.13 * Math.sin(Math.PI*i/steps)]
@@ -164,7 +165,7 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
         windows(x + .55, y, 4.7, 0, z + .69, 2.32, 3, bay, .32)
         windows(x + 5.45, 15.75, -5.1, 0, z + .87, 1.86, 3, f)
         windows(right ? 11.8 : .2, right ? 1.2 : 15.2, 0, right ? 14 : -14, z + .77, 2.1, 5, f, 1.3)
-        if (!low) box(x, .32, z, 5.8, .52, .22, ivory)
+        if (!low) box(x - .03, .32, z - .04, 5.86, .52, .26, ivory)
         if (!low) for (let j = 0; j < 3; j++) {
           const u = x + .6 + j * 4.7 / 3
           box(u, .44, z + .49, 1.45, .29, .19, stone)
@@ -182,7 +183,7 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
       if (!low) {
         box(x + 1, 5, roof + .24, 3.8, 7, .26, charcoal)
         for (let j = 0; j < 5; j++) box(x + 1.1 + j * .74, 5, roof + .5, .56, 7, .1, zinc)
-        if (high) for (let j = 0; j < 9; j++) box(x + .38 + .6*j, .24, roof - .22, .26, .43, .22, ivory)
+        if (high) for (let j = 0; j < 9; j++) box(x + .38 + .6*j, .24, roof - .22, .26, .43, .19, ivory)
       }
     }
   }
@@ -205,7 +206,7 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
       const left = cx - core / 2
       box(left, 1, 0, core, 1.6, top + 1.68, accent)
       box(left - .12, .87, top + 1.68, core + .24, 5.3, .3, stone)
-      box(left, 2.6, top, core, 3.4, 1.68, accent)
+      box(left, 2.6, top + .04, core, 3.4, 1.64, accent)
       windows(left + .22, 1, core - .44, 0, .06, 2.56, 2, j, .1)
       box(left - .44, .1, 2.81, core + .88, 1.1, .2, stone)
       if (!low) {
@@ -237,7 +238,7 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
     }
     for (const right of [false, true]) {
       const x = right ? width - .45 : .45, len = depth - 4.5
-      box(right ? x - .02 : x - .23, depth * .52, 0, .25, 1.65, top, accent)
+      box(right ? x - .02 : x - .23, depth * .52, 0, .25, 1.65, top - .05, accent)
       for (let f = 0; f < floors; f++) {
         const z = base + f * pitch
         windows(x, right ? 3 : depth - 1.5, 0, right ? len : -len, z + .88, 1.54, tower ? 6 : 4, f, 1.05)
@@ -245,13 +246,13 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
       }
       if (tower) {
         const u = right ? width - 4.45 : .48
-        box(u, .87, base, .32, 1.7, top - base, accent)
-        box(u + 3.17, .87, base, .32, 1.7, top - base, accent)
-        box(u - .14, .72, top, 3.77, 5, .44, stone)
+        box(u, .87, base + .04, .32, 1.7, top - base - .08, accent)
+        box(u + 3.17, .87, base + .04, .32, 1.7, top - base - .08, accent)
+        box(u - .14, .72, top - .04, 3.77, 5, .48, stone)
       }
     }
     box(.24, 2.31, top, width - .48, depth - 2.93, .29, ivory)
-    parapet(.44, 2.6, top + .29, width - .88, depth - 3.45, .65, render)
+    parapet(.44, 2.67, top + .29, width - .88, depth - 3.52, .65, render)
     if (!low) for (let i = 0; i < spans * 2; i++) {
       const x = 2.2 + i * span / 2
       box(x, depth - 5, top + .29, 2.5, 2, .97, zinc)
@@ -259,13 +260,65 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
     }
   }
 
+  // Single corner convenience store or paired street shops with an upstairs dining terrace.
+  function retail(upstairs: boolean) {
+    const w = upstairs ? 14 : 9, d = upstairs ? 12 : 10
+    const roof = upstairs ? 7.82 : 4.12, bays = upstairs ? 2 : 1
+    const span = (w - .6) / bays, accent = upstairs ? clay : jade
+    box(.3, 1.95, 0, w - .6, d - 2.25, 3.92, charcoal)
+    shops(.3, 1.95, w - .6, bays, 3.92)
+    windows(w - .3, 2.2, 0, d - 3, .28, 2.46, 4, 2, .2)
+    windows(.3, d - .8, 0, 3 - d, .28, 2.46, 4, 3, .2)
+    windows(w - .6, d - .3, 1.8 - w, 0, 1.3, 1.22, 4, 1)
+    box(.1, .24, 3.92, w - .2, d - .34, .2, ivory)
+    if (upstairs) {
+      box(.3, 1.72, 4.12, w - .6, d - 2.02, 3.45, 0xe1b481)
+      windows(.55, 1.72, w - 1.1, 0, 4.36, 2.72, 8, 3, .14)
+      windows(w - .3, 2, 0, d - 2.8, 4.84, 2.12, 5, 3)
+      windows(.3, d - .8, 0, 2.8 - d, 4.84, 2.12, 5, 3)
+      windows(w - .6, d - .3, 1.2 - w, 0, 4.84, 2.12, 6, 1)
+      box(.12, .16, 7.57, w - .24, d - .28, .25, clay)
+      box(.32, .39, 4.12, w - .64, .14, .94, jade)
+      if (!low) {
+        box(.26, .35, 5.06, w - .52, .22, .1, bronze)
+        for (const x of [.32, 6.82, 13.32]) box(x, .61, 4.12, .36, 1.08, 3.45, ivory)
+        for (const x of [1, 9]) plant(x, .74, 4.12, 4)
+        if (high) for (let i = 0; i < 33; i++) box(.5 + .4*i, .33, 4.14, .045, .08, .9, ivory)
+      }
+    }
+    parapet(.26, .46, roof, w - .52, d - .72, .63, accent)
+    if (low) return
+    for (let i = 0; i < bays; i++) {
+      const x = .3 + span*i, color = upstairs ? (i ? jade : clay) : 0xdb7948
+      // Striped canvas over the footpath, with a matching valance.
+      const n = high ? 15 : 7
+      for (let j = 0; j < n; j++) {
+        const a = x + .1 + (span - .2)*j/n, b = x + .1 + (span - .2)*(j+1)/n
+        const tint = j % 2 ? ivory : color
+        quad(tint, false, [a,.12,2.51],[b,.12,2.51],[b,1.14,2.8],[a,1.14,2.8])
+        box(a, .12, 2.3, b-a, .08, .21, tint)
+      }
+      for (const edge of [x+.12, x+span-.24]) box(edge, .25, 0, .12, .12, 2.56, bronze)
+      box(x + 1, 4, roof, 2.32, 1.55, .72, zinc)
+      if (high) {
+        for (let k = 0; k < 9; k++) box(x + 1.1 + .24*k, 4.1, roof + .72, .13, 1.35, .06, charcoal)
+        if (i === 0) for (const side of [.18, w - .38]) {
+          for (let k = 0; k < 6; k++) box(side, 2.18 + k*1.39, .03, .2, .13, 2.88, stone)
+          box(side - .03, 1.91, 2.91, .26, d - 2.15, .77, accent)
+        }
+        plant(x + .62, .34, 0, 1.65)
+        condenser(x + 3.6, 5, roof)
+      }
+    }
+  }
+
   function mall() {
-    box(.65, 2.48, 0, 42.7, 28.8, 5, charcoal)
+    box(.65, 2.48, 0, 42.7, 28.8, 4.03, charcoal)
     shops(.9, 2.48, 15.4, 3, 5)
     shops(27.7, 2.48, 15.4, 3, 5)
     for (const f of [0, 1, 2, 3]) {
       const inset = f === 3 ? 3.5 : .65, y = f === 3 ? 5.2 : 2.48, z = f * 5
-      if (f) box(inset, y, z, 44 - 2*inset, 31.28 - y, 5, f === 2 ? 0xd3b086 : stone)
+      if (f) box(inset, y, z, 44 - 2*inset, 31.28 - y, 4.03, f === 2 ? 0xd3b086 : stone)
       windows(44 - inset, y + .2, 0, 30.78 - y, z + .25, 3.7, 11, f, .15)
       windows(inset, 30.98, 0, y - 30.78, z + .25, 3.7, 11, f + 1, .15)
       windows(43 - inset, 31.28, -(42 - 2*inset), 0, z + .25, 3.7, 14, f + 2, .15)
@@ -274,24 +327,24 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
       if (!low) box(inset - .45, y - .67, z + 4.08, 44.9 - 2*inset, 32.34 - y, .14, bronze)
     }
     box(16.42, .68, 0, 11.16, 4.6, 16, 0x528694, true)
-    for (const x of [15.9, 27.55]) box(x, .47, 0, .55, 5.12, 16, stone)
+    for (const x of [15.9, 27.55]) box(x, .47, 0, .55, 5.12, 15.96, stone)
     box(15.9, .47, 16, 12.2, 5.12, .54, ivory)
     box(15, .12, 4.12, 14, 2.46, .42, bronze)
     windows(16.8, .68, 10.4, 0, .05, 3.9, 5, 0, .12)
     for (const x of [3.8, 29.6]) {
       box(x, 1.78, 5.4, 10.6, .76, 8.2, x < 10 ? 0xa44738 : jade)
-      if (!low) for (let i = 0; i < 15; i++) box(x + .22 + i*.72, 1.58, 5.4, .16, .24, 8.2, bronze)
+      if (!low) for (let i = 0; i < 15; i++) box(x + .22 + i*.72, 1.58, 5.45, .16, .24, 8.1, bronze)
       plant(x, 2.4, 15, 10)
     }
     if (!low) {
-      for (let j = 1; j <= 6; j++) box(16.4 + j * 1.58, .51, 4.54, .11, .19, 11.46, ivory)
+      for (let j = 1; j <= 6; j++) box(16.4 + j * 1.58, .51, 4.54, .11, .19, 11.42, ivory)
       for (let j = 1; j <= 4; j++) box(16.45, .54, 4.54 + j * 2.24, 11.1, .16, .12, ivory)
-      for (const x of [.55, 42.7]) for (let i = 0; i < 12; i++) box(x, 3 + 2.44*i, 0, .72, .32, 14.5, stone)
+      for (const x of [.55, 42.74]) for (let i = 0; i < 12; i++) box(x, 3 + 2.44*i, 0, .72, .32, 14.5, stone)
       for (const x of [4.8, 31]) plant(x, 7, 20, 7)
     }
-    parapet(3.4, 5, 20, 37.2, 26.28, .82, ivory)
+    parapet(3.4, 5, 20, 37.2, 26.28, low ? .5 : .82, ivory)
     // Ridge skylight with exposed transverse ribs.
-    box(12, 10, 20, 20, 12, .5, charcoal)
+    if (!low) box(12, 10, 20, 20, 12, .5, charcoal)
     for (const side of [-1, 1]) {
       const a = side < 0 ? 10 : 16.2, b = a + 5.8
       const za = side < 0 ? 20.5 : 22.8, zb = side < 0 ? 22.8 : 20.5
@@ -301,7 +354,7 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
         quad(ivory, false, [x,a,za+.06], [x+.12,a,za+.06], [x+.12,b,zb+.06], [x,b,zb+.06])
       }
     }
-    box(12, 15.8, 22.7, 20, .4, .1, ivory)
+    box(12.04, 15.8, 22.7, 19.92, .4, .1, ivory)
     for (const x of [12,32]) {
       const a = x === 12 ? 22 : 10
       quad(zinc, false, [x,a,20.5], [x,32-a,20.5], [x,x === 12 ? 15.8 : 16.2,22.8], [x,x === 12 ? 16.2 : 15.8,22.8])
@@ -310,14 +363,14 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
 
   // A glazed octagonal shaft, silver fins and a recessed mechanical crown.
   function office() {
-    box(.55, 2.15, 0, 28.9, 25.3, 8, charcoal)
+    box(.55, 2.15, 0, 28.9, 25.3, 7.62, charcoal)
     windows(.8, 2.15, 28.4, 0, .24, 7.3, 10, 1, .15)
     windows(29.45, 2.4, 0, 24.7, .24, 7.3, 9, 2, .15)
     windows(.55, 27.1, 0, -24.7, .24, 7.3, 9, 2, .15)
     windows(29.2, 27.45, -28.4, 0, .24, 7.3, 10, 1, .15)
     box(.22, 1.86, 7.62, 29.56, 25.88, .38, stone)
     box(8, .18, 4.55, 14, 2.62, .36, bronze)
-    for (const x of [1.05, 7.7, 21.65, 28.3]) box(x, 1.44, 0, .65, .78, 7.62, stone)
+    for (const x of [1.05, 7.7, 21.65, 28.3]) box(x, 1.44, 0, .65, .78, 7.67, stone)
     if (!low) for (const x of [1.2, 22.2]) plant(x, 2.55, 8, 6.6)
 
     const corners = [[6,4],[24,4],[27,7],[27,22],[24,25],[6,25],[3,22],[3,7]] as const
@@ -380,6 +433,8 @@ export function guangzhouBuilding(variant: GuangzhouVariant, detail: ModelDetail
     case 'qilou': return qilou()
     case 'apartments': return housing(false)
     case 'residence': return housing(true)
+    case 'store': return retail(false)
+    case 'shopfront': return retail(true)
     case 'mall': return mall()
     case 'office': return office()
   }

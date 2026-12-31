@@ -556,8 +556,8 @@ public class StationRenderTests {
     }
 
     // Same single-cell fixture and triangle totals as game/test/sky.test.mjs.
-    [TestCase("cbd",352326,166480,31934)]
-    [TestCase("apartments",296090,152838,28822)]
+    [TestCase("cbd",334522,159868,30274)]
+    [TestCase("apartments",295404,152008,28634)]
     [TestCase("trees",312536,214760,90344)]
     public void HideUiPanoramaSwitchesDetailWithoutMovingTheCity(string style,int highCount,int balancedCount,int lowCount) {
         var go = new GameObject("city tier test", typeof(Camera));
@@ -578,8 +578,8 @@ public class StationRenderTests {
                 var blocks = all.Where(f => f.name == "Backdrop block").ToArray();
                 var buildings = blocks.Select(f => f.sharedMesh.name).Where(n=>n.StartsWith("building-")).Distinct();
                 var expected = style=="trees" ? new string[0] : style=="cbd"
-                    ? new[] {"apartments","qilou","village","mall","office","residence"}
-                    : new[] {"apartments","qilou","village"};
+                    ? new[] {"apartments","qilou","village","store","shopfront","mall","office","residence"}
+                    : new[] {"apartments","qilou","village","store","shopfront"};
                 CollectionAssert.AreEquivalent(expected.Select(v=>"building-"+v),buildings,style);
                 return (blocks.Sum(f => (long)f.sharedMesh.GetIndexCount(0)), blocks.Length,
                     all.Single(f => f.name == "Station frontage").sharedMesh.vertexCount);

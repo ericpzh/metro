@@ -22127,6 +22127,190 @@
       }
     },
     {
+      "id": "station.building.store",
+      "catalogueId": "building-store",
+      "family": "landscape buildings",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BuildingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/floorDecor.ts",
+        "game/src/sim/buildings.ts",
+        "game/src/render/models/pieces/GuangzhouBuildings.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Original procedural Guangzhou landscape architecture",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "One-storey convenience store (9 x 10 m bay); entrance faces local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.4000000059604645,
+          -0.3799999952316284,
+          0
+        ],
+        "max": [
+          8.399999618530273,
+          9.399999618530273,
+          4.900000095367432
+        ],
+        "size": [
+          8.799999624490738,
+          9.779999613761902,
+          4.900000095367432
+        ]
+      },
+      "triangles": 934,
+      "meshes": 2,
+      "materials": [
+        "buildingGlass",
+        "buildingShell"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": {
+        "policy": "rigid-native-mesh-lod"
+      },
+      "validationScene": "Assets/StationDesigner/Generated/Review/Buildings.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/building-store.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingStore.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Buildings.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-buildings.mjs .preview/unity/buildings-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family buildings",
+      "parameters": {
+        "widthMetres": 8.8,
+        "depthMetres": 9.78,
+        "heightMetres": 4.9,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "One-storey convenience store (9 x 10 m bay); entrance faces local -y"
+      }
+    },
+    {
+      "id": "station.building.shopfront",
+      "catalogueId": "building-shopfront",
+      "family": "landscape buildings",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BuildingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/floorDecor.ts",
+        "game/src/sim/buildings.ts",
+        "game/src/render/models/pieces/GuangzhouBuildings.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Original procedural Guangzhou landscape architecture",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "Two-storey shops (14 x 12 m bay); entrance faces local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.4000000059604645,
+          -0.3799999952316284,
+          0
+        ],
+        "max": [
+          13.399999618530273,
+          11.399999618530273,
+          8.600000381469727
+        ],
+        "size": [
+          13.799999624490738,
+          11.779999613761902,
+          8.600000381469727
+        ]
+      },
+      "triangles": 2372,
+      "meshes": 2,
+      "materials": [
+        "buildingGlass",
+        "buildingShell"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": {
+        "policy": "rigid-native-mesh-lod"
+      },
+      "validationScene": "Assets/StationDesigner/Generated/Review/Buildings.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/building-shopfront.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingShopfront.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Buildings.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-buildings.mjs .preview/unity/buildings-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family buildings",
+      "parameters": {
+        "widthMetres": 13.8,
+        "depthMetres": 11.78,
+        "heightMetres": 8.6,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "Two-storey shops (14 x 12 m bay); entrance faces local -y"
+      }
+    },
+    {
       "id": "station.building.mall",
       "catalogueId": "building-mall",
       "family": "landscape buildings",

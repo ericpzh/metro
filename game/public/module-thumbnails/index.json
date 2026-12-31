@@ -1491,32 +1491,42 @@
     {
       "id": "building-village",
       "file": "building-village.png",
-      "bytes": 10134
+      "bytes": 10044
     },
     {
       "id": "building-apartments",
       "file": "building-apartments.png",
-      "bytes": 13798
+      "bytes": 13848
     },
     {
       "id": "building-residence",
       "file": "building-residence.png",
-      "bytes": 12536
+      "bytes": 12535
     },
     {
       "id": "building-qilou",
       "file": "building-qilou.png",
-      "bytes": 11055
+      "bytes": 11064
     },
     {
       "id": "building-mall",
       "file": "building-mall.png",
-      "bytes": 11010
+      "bytes": 10729
     },
     {
       "id": "building-office",
       "file": "building-office.png",
-      "bytes": 7367
+      "bytes": 7317
+    },
+    {
+      "id": "building-store",
+      "file": "building-store.png",
+      "bytes": 6646
+    },
+    {
+      "id": "building-shopfront",
+      "file": "building-shopfront.png",
+      "bytes": 9330
     }
   ]
 }

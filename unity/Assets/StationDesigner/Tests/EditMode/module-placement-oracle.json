@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "source": "game/src/render/models.ts buildModule + game/src/app/store/catalog.ts MODULE_OPTIONS",
-  "count": 1318,
+  "count": 1326,
   "cases": [
     {
       "caseId": "court-pickleball@r0",
@@ -1728,6 +1728,390 @@
           15.78,
           11.92,
           13.92
+        ]
+      }
+    },
+    {
+      "caseId": "building-store@r0",
+      "group": "catalogue",
+      "targetId": "m-building-store-r0",
+      "modules": [
+        {
+          "id": "m-building-store-r0",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "store"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.1,
+          24.12,
+          1
+        ],
+        "max": [
+          20.9,
+          33.9,
+          5.9
+        ],
+        "center": [
+          16.5,
+          29.01,
+          3.45
+        ],
+        "size": [
+          8.8,
+          9.78,
+          4.9
+        ]
+      }
+    },
+    {
+      "caseId": "building-store@r1",
+      "group": "catalogue",
+      "targetId": "m-building-store-r1",
+      "modules": [
+        {
+          "id": "m-building-store-r1",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "store"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          3.1,
+          24.1,
+          1
+        ],
+        "max": [
+          12.88,
+          32.9,
+          5.9
+        ],
+        "center": [
+          7.99,
+          28.5,
+          3.45
+        ],
+        "size": [
+          9.78,
+          8.8,
+          4.9
+        ]
+      }
+    },
+    {
+      "caseId": "building-store@r2",
+      "group": "catalogue",
+      "targetId": "m-building-store-r2",
+      "modules": [
+        {
+          "id": "m-building-store-r2",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "store"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          4.1,
+          15.1,
+          1
+        ],
+        "max": [
+          12.9,
+          24.88,
+          5.9
+        ],
+        "center": [
+          8.5,
+          19.99,
+          3.45
+        ],
+        "size": [
+          8.8,
+          9.78,
+          4.9
+        ]
+      }
+    },
+    {
+      "caseId": "building-store@r3",
+      "group": "catalogue",
+      "targetId": "m-building-store-r3",
+      "modules": [
+        {
+          "id": "m-building-store-r3",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "store"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.12,
+          16.1,
+          1
+        ],
+        "max": [
+          21.9,
+          24.9,
+          5.9
+        ],
+        "center": [
+          17.01,
+          20.5,
+          3.45
+        ],
+        "size": [
+          9.78,
+          8.8,
+          4.9
+        ]
+      }
+    },
+    {
+      "caseId": "building-shopfront@r0",
+      "group": "catalogue",
+      "targetId": "m-building-shopfront-r0",
+      "modules": [
+        {
+          "id": "m-building-shopfront-r0",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "shopfront"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.1,
+          24.12,
+          1
+        ],
+        "max": [
+          25.9,
+          35.9,
+          9.6
+        ],
+        "center": [
+          19,
+          30.01,
+          5.3
+        ],
+        "size": [
+          13.8,
+          11.78,
+          8.6
+        ]
+      }
+    },
+    {
+      "caseId": "building-shopfront@r1",
+      "group": "catalogue",
+      "targetId": "m-building-shopfront-r1",
+      "modules": [
+        {
+          "id": "m-building-shopfront-r1",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "shopfront"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          1.1,
+          24.1,
+          1
+        ],
+        "max": [
+          12.88,
+          37.9,
+          9.6
+        ],
+        "center": [
+          6.99,
+          31,
+          5.3
+        ],
+        "size": [
+          11.78,
+          13.8,
+          8.6
+        ]
+      }
+    },
+    {
+      "caseId": "building-shopfront@r2",
+      "group": "catalogue",
+      "targetId": "m-building-shopfront-r2",
+      "modules": [
+        {
+          "id": "m-building-shopfront-r2",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "shopfront"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          -0.9,
+          13.1,
+          1
+        ],
+        "max": [
+          12.9,
+          24.88,
+          9.6
+        ],
+        "center": [
+          6,
+          18.99,
+          5.3
+        ],
+        "size": [
+          13.8,
+          11.78,
+          8.6
+        ]
+      }
+    },
+    {
+      "caseId": "building-shopfront@r3",
+      "group": "catalogue",
+      "targetId": "m-building-shopfront-r3",
+      "modules": [
+        {
+          "id": "m-building-shopfront-r3",
+          "type": "building",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "shopfront"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.12,
+          11.1,
+          1
+        ],
+        "max": [
+          23.9,
+          24.9,
+          9.6
+        ],
+        "center": [
+          18.01,
+          18,
+          5.3
+        ],
+        "size": [
+          11.78,
+          13.8,
+          8.6
         ]
       }
     },

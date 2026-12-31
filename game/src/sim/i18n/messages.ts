@@ -158,6 +158,8 @@ export const messages = {
   building_apartments: { zh: '板式住宅', en: 'Apartment block' },
   building_residence: { zh: '高层住宅', en: 'Residential tower' },
   building_qilou: { zh: '西关骑楼', en: 'Qilou shops' },
+  building_store: { zh: '单层便利店', en: 'One-story convenience store' },
+  building_shopfront: { zh: '双层商铺', en: 'Two-story shops' },
   building_mall: { zh: '购物中心', en: 'Shopping mall' },
   building_office: { zh: '写字楼', en: 'Office tower' },
   "city_tianjin": {"zh": "天津", "en": "Tianjin"},

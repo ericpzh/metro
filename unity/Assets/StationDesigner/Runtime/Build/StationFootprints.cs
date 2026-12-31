@@ -958,6 +958,7 @@ namespace Metro.Build {
             ["short"] = (24, 18, 20), ["tall"] = (27, 25, 45),
             ["village"] = (8, 11, 14), ["apartments"] = (36, 14, 25),
             ["residence"] = (24, 21, 68), ["qilou"] = (12, 16, 14),
+            ["store"] = (9, 10, 5), ["shopfront"] = (14, 12, 9),
             ["mall"] = (44, 32, 23), ["office"] = (30, 28, 96),
         };
 

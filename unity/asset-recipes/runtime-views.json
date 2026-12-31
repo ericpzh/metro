@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 219,
+    "prefab": 221,
     "live": 107,
     "generated": 29
   },
@@ -473,12 +473,38 @@
       ]
     },
     {
+      "key": "building-shopfront",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingShopfront.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.building.shopfront",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
       "key": "building-short",
       "kind": "prefab",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingShort.prefab",
       "palette": true,
       "status": "DONE",
       "recipeId": "station.building.short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "building-store",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingStore.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.building.store",
       "offset": [
         0.5,
         0.5,

@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { Box3 } from 'three'
+import { BUILDING_VARIANTS } from '../src/sim/buildings.ts'
+import { guangzhouBuilding } from '../src/render/models/pieces/GuangzhouBuildings.ts'
 import { FINISH_LIST, finishDef, finishPaletteGroups } from '../src/sim/finishes.ts'
 import { floorDecorSpec } from '../src/sim/floorDecor.ts'
 import { GROUND_MARGIN, groundWindow } from '../src/sim/ground.ts'
@@ -89,9 +91,39 @@ test('switching building type at a fixed pointer refreshes the ghost and reuses 
   assert.equal(new Set(keys).size, options.length)
 })
 
+test('Guangzhou trim and slabs never share a visible plane with a contrasting face', () => {
+  for (const variant of BUILDING_VARIANTS) {
+    if (variant === 'short' || variant === 'tall') continue
+    for (const detail of ['high', 'balanced', 'low']) {
+      const planes = new Map()
+      guangzhouBuilding(variant, detail, (rgb, glass, ...points) => {
+        const [a, b, c] = points
+        const axis = [0, 1, 2].find(i => points.every(p => p[i] === a[i]))
+        // Exclude sloping panels and the buried underside of the foundation.
+        if (axis == null || (axis === 2 && a[2] === 0)) return
+        const u = (axis + 1) % 3, v = (axis + 2) % 3
+        const normal = (b[u]-a[u])*(c[v]-a[v]) - (b[v]-a[v])*(c[u]-a[u])
+        const key = [axis, Math.sign(normal), Math.round(a[axis]*1000)].join('/')
+        const group = planes.get(key) ?? []
+        const xs = points.map(p => p[u]), ys = points.map(p => p[v])
+        const x = Math.min(...xs), y = Math.min(...ys), right = Math.max(...xs), top = Math.max(...ys)
+        for (const face of group) {
+          if (face.rgb === rgb && face.glass === glass) continue
+          const w = Math.min(right, face.right) - Math.max(x, face.x)
+          const h = Math.min(top, face.top) - Math.max(y, face.y)
+          assert.ok(w < .00001 || h < .00001, `${variant} ${detail} overlap on plane ${key} at ${x},${y}`)
+        }
+        group.push({ rgb, glass, x, y, right, top })
+        planes.set(key, group)
+      })
+    }
+  }
+})
+
 test('Guangzhou landscape buildings fit their lots at every detail level and rotation', () => {
   const lots = {
     village: [8, 11, 14], apartments: [36, 14, 25], residence: [24, 21, 68],
+    store: [9, 10, 5], shopfront: [14, 12, 9],
     qilou: [12, 16, 14], mall: [44, 32, 23], office: [30, 28, 96],
   }
   const data = { cells: [], modules: [], lines: [] }

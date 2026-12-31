@@ -283,7 +283,7 @@ test('automatic city lots reuse Guangzhou buildings with stable footprints and n
   const camera = new PerspectiveCamera()
   const {bounds} = stationFrontage({cells:[{x:14,y:7,z:0,fill:'void'}],modules:[]})
   for (const style of ['apartments','cbd']) {
-    const expected = ['apartments','qilou','village']
+    const expected = ['apartments','qilou','village','store','shopfront']
     if (style==='cbd') expected.push('mall','office','residence')
     let first
     for (const quality of ['high','balanced','low']) {
@@ -318,8 +318,8 @@ test('all three backdrops match Unity tier budgets and release forest tiles on r
   const {bounds} = stationFrontage(data)
   // Match StationRenderTests.HideUiPanoramaSwitchesDetailWithoutMovingTheCity.
   const expected = {
-    cbd: [352326,166480,31934],
-    apartments: [296090,152838,28822],
+    cbd: [334522,159868,30274],
+    apartments: [295404,152008,28634],
     trees: [312536,214760,90344],
   }
   for (const [style,totals] of Object.entries(expected)) {

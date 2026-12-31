@@ -49,6 +49,8 @@ const descriptions = {
   apartments: 'Walk-up apartment block',
   residence: 'Residential tower',
   qilou: 'Xiguan arcade shops',
+  store: 'One-storey convenience store',
+  shopfront: 'Two-storey shops',
   mall: 'Terraced shopping mall',
   office: 'Chamfered office tower',
 }

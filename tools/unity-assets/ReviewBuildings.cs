@@ -47,7 +47,7 @@ namespace Metro.AssetExample
             var manifest = JsonUtility.FromJson<Manifest>(
                 File.ReadAllText(Path.Combine(evidence, "export", "manifest.json")));
             Require(manifest?.assets != null, "The buildings manifest has no asset list");
-            Require(manifest.assets.Length == 8, $"Expected 8 building models, got {manifest.assets.Length}");
+            Require(manifest.assets.Length == 10, $"Expected 10 building models, got {manifest.assets.Length}");
 
             Directory.CreateDirectory(Folder);
             var summary = new List<string>();

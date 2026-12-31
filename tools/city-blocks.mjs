@@ -155,7 +155,7 @@ for (const variant of Object.keys(BUILDINGS)) {
       for (const [x,y,z] of [a,b,c,e])
         parts.push(Math.round((x-w/2)*1000),Math.round(y*depthScale*1000),Math.round(z*1000)+180)
       // Stable pane lighting independent of which trim the tier emits.
-      const seed = Math.floor(a[0]*7)+Math.floor(a[1]*11)+Math.floor(a[2]*13)
+      const seed = Number(variant==='store')+Math.floor(a[0]*7)+Math.floor(a[1]*11)+Math.floor(a[2]*13)
       parts.push(rgb,glass && a[2]===b[2] && c[2]>b[2] ? [1,0,2,0,3,0,0][seed%7] : 0)
     })
     return {width:w,variant,parts,plants:[]}
@@ -163,10 +163,10 @@ for (const variant of Object.keys(BUILDINGS)) {
 }
 
 // Alternate new and original lots without consuming the district RNG.
-const residentialFront = ['village','qilou','apartments','village','apartments','qilou']
+const residentialFront = ['village','qilou','apartments','store','qilou','shopfront']
 const residentialRear = ['apartments','village','village','apartments','qilou','apartments']
-const commercialFront = ['mall','qilou','apartments','village','mall','qilou']
-const commercialRear = ['residence','office','office','residence','office','residence']
+const commercialFront = ['mall','qilou','apartments','village','store','shopfront']
+const commercialRear = ['residence','store','office','residence','office','office']
 
 // Each 72 m block contributes half of the surrounding streets. Adjacent
 // tiles meet at lane centres, including the four rotated corner blocks.
