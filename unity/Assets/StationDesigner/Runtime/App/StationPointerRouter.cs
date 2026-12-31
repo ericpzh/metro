@@ -4048,11 +4048,7 @@ namespace Metro.App {
                 }
                 case "roof": {
                     var variant = module.Config.Text("variant");
-                    return variant == "canopy" ? "roof-canopy"
-                        : variant == "tapered-truss" ? "roof-tapered"
-                        : variant == "shell" ? "roof-shell"
-                        : variant == "truss" ? "roof-truss"
-                        : "roof";
+                    return StationRoofRules.TileId(variant);
                 }
                 case "shelf": return "shelf-" + Fallback(module.Config.Text("variant"), "dark-tall");
                 case "bench": return "bench-" + ModuleViews.BenchVariant(module.Config);

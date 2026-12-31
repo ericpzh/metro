@@ -208,6 +208,8 @@ namespace Metro.View {
                     // promoted catalogue row for the tapered truss is `roof-tapered`: the saved
                     // `tapered-truss` used to build the key `roof-tapered-truss`, miss, and fall
                     // back to the flat `roof` tile, which is a 1 m ceiling plate (plan 22 §1).
+                    if (StationRoofRules.Section(variant) != null)
+                        return new ModuleVisual(StationRoofRules.TileId(variant), ModuleViewKind.Generated, "");
                     if (variant == "tapered-truss") return Key("roof-tapered", "tapered-truss-alias");
                     return First(variant.Length > 0 ? "roof-" + variant : "", "roof");
                 }

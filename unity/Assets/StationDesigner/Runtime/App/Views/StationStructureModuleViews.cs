@@ -205,18 +205,13 @@ namespace Metro.App.Views {
             if (!ContainsCell(roof, x, y)) return false;
             StationCeilingMounts.RotateLocal(-roof.Rotation, x - roof.X, y - roof.Y, out _, out double localY);
             double depth = Math.Max(1, roof.Depth);
-            const double ridge = 5d + 5d - 0.12d; // TRUSS_ROOF_BASE + TRUSS_ROOF_HEIGHT - TRUSS_ROOF_SKIN
-            const double eave = 9d;               // TRUSS_ROOF_EAVE
-            const double baseHeight = 5d;         // TRUSS_ROOF_BASE
-            const double canopyDrop = 5d;         // CANOPY_ROOF_DROP
-            double height = ridge - (ridge - eave) * Math.Abs(localY - (depth - 1d) * 0.5d) / (depth * 0.5d);
             string variant = roof.Config.Text("variant");
             string snap = roof.Config.Text("plateSnap");
             z = variant.Length == 0
                 ? (string.Equals(snap, "lower", StringComparison.Ordinal) ? roof.Z
                     : string.Equals(snap, "upper", StringComparison.Ordinal) ? roof.Z + 0.75d
-                    : roof.Z + 1d + baseHeight)
-                : roof.Z + 1d + height - (string.Equals(variant, "canopy", StringComparison.Ordinal) ? canopyDrop : 0d);
+                    : roof.Z + 1d + StationRoofRules.Base)
+                : roof.Z + 1d + StationRoofRules.BayUnderside(variant, depth, localY);
             return true;
         }
     }
@@ -1042,7 +1037,7 @@ namespace Metro.App.Views {
                 turn = thick;
             } else if (string.Equals(module.Type, "roof", StringComparison.Ordinal)) {
                 kind = "roof";
-                parts = BuildRoofPartsCore(module, ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, false, out _, out _, out _);
+                parts = BuildRoofPartsCore(module, ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, false, out _, out _, out _);
             } else if (string.Equals(module.Type, "hanger", StringComparison.Ordinal)) {
                 kind = "hanger";
                 var backing = new HangerBackingIndex(index, index?.Document?.Cells, null);
@@ -1314,12 +1309,13 @@ namespace Metro.App.Views {
             if (!steel) steel = sheet;
             var darkSteel = palette != null ? palette[StationMaterials.Dark] : steel;
             if (!darkSteel) darkSteel = steel;
-            var black = HardwareBlackMaterial(shader, state, darkSteel);
-            return BuildRoofPartsCore(module, sheet, steel, darkSteel, black, true, out variant, out length, out width);
+            var black = module.Config.Text("variant") == "solar"
+                ? SolarCellMaterial(shader, state, darkSteel) : HardwareBlackMaterial(shader, state, darkSteel);
+            return BuildRoofPartsCore(module, sheet, steel, darkSteel, black, palette?[StationMaterials.Glass], true, out variant, out length, out width);
         }
 
         static StructureParts BuildRoofPartsCore(ModuleFacts module, Material sheet, Material steel,
-            Material darkSteel, Material black, bool detailed,
+            Material darkSteel, Material black, Material glass, bool detailed,
             out string variant, out float length, out float width) {
             bool isRoofTiles = string.Equals(StationFinishIds.BaseId(module.Config.Text("finish")), "roof.tile", StringComparison.Ordinal);
             var parts = new StructureParts();
@@ -1329,6 +1325,13 @@ namespace Metro.App.Views {
             if (!steel) steel = sheet;
             if (!darkSteel) darkSteel = steel;
             if (!black) black = darkSteel;
+
+            var section = StationRoofRules.Section(variant);
+            if (section != null) {
+                BuildStationRoof(parts, section, variant, length, width, sheet, steel, darkSteel,
+                    glass ? glass : darkSteel, black, detailed);
+                return parts;
+            }
 
             // The source's local frame: `x` along the run, `y` across, `z` up. `centreX` and
             // `crestY` are the run's centre line; the eave is just inside the footprint.
@@ -1583,6 +1586,103 @@ namespace Metro.App.Views {
                 }
             }
             return parts;
+        }
+
+        static Material SolarCellMaterial(Shader shader, WorldState state, Material fallback) {
+            if (!shader) return fallback;
+            foreach (var existing in state.Materials)
+                if (existing && existing.name == "structure-solar-cells") return existing;
+            var cells = new Material(shader) { name = "structure-solar-cells", color = new Color32(40, 53, 106, 255) };
+            if (cells.HasProperty("_Smoothness")) cells.SetFloat("_Smoothness", .58f);
+            if (cells.HasProperty("_Metallic")) cells.SetFloat("_Metallic", .3f);
+            state.Materials.Add(cells);
+            return cells;
+        }
+
+        // Source axes are along, across, up. Shearing a panel by its rise joins
+        // adjacent edges exactly, even on the near-vertical shoulders of a vault.
+        static void BuildStationRoof(StructureParts parts, IReadOnlyList<(double T, double Z, bool Glass)> section,
+            string variant, float length, float width, Material sheet, Material steel, Material dark,
+            Material glass, Material cells, bool detailed) {
+            float cx = (length - 1f) / 2f;
+            bool low = ModelDetailTiers.IsLow();
+            bool high = detailed && ModelDetailTiers.IsHigh();
+            void Panel(Material mat, float x, float y, float z, float dx, float dy, float dz, float rise = 0f) {
+                parts.Edged(mat, new Vector3(x, z, y), new Vector3(dx, 0, 0),
+                    new Vector3(0, dz, 0), new Vector3(0, rise, dy));
+            }
+
+            for (int i = 1; i < section.Count; i++) {
+                var a = section[i - 1];
+                var b = section[i];
+                float y = (float)(a.T + b.T) * width / 2 - .5f;
+                float z = (float)(a.Z + b.Z) / 2;
+                float dy = (float)(b.T - a.T) * width;
+                float rise = (float)(b.Z - a.Z);
+                Panel(a.Glass ? glass : sheet, cx, y, z + .06f, length, dy, StationStructureGeometry.TrussRoofSkin, rise);
+                if (low) continue;
+                for (int end = 0; end < 2; end++) {
+                    float x = end == 0 ? -.425f : length - .575f;
+                    Panel(steel, x, y, z - .105f, .15f, dy, .21f, rise);
+                    Panel(dark, x, y, z + .14f, .065f, dy, .04f, rise);
+                }
+                if (a.Glass || (i >= 2 && section[i - 2].Glass))
+                    Panel(dark, cx, (float)a.T * width - .5f, (float)a.Z + .06f, length - .08f, .055f, .18f);
+                if (a.Glass) {
+                    for (float x = .5f; x < length - .5f; x++) Panel(steel, x, y, z + .135f, .055f, dy, .03f, rise);
+                } else if (high) {
+                    for (float x = -.25f; x < length - .5f; x += .5f) Panel(steel, x, y, z + .134f, .026f, dy, .028f, rise);
+                }
+            }
+
+            for (int side = -1; side <= 1; side += 2) {
+                float edge = side < 0 ? -.5f : width - .5f;
+                float eave = (float)section[side < 0 ? 0 : section.Count - 1].Z;
+                if (!low) {
+                    Panel(dark, cx, edge - side * .095f, eave - .16f, length - .04f, .12f, .18f);
+                    Panel(steel, cx, edge - side * .025f, eave - .035f, length - .30f, .05f, .07f);
+                    Panel(steel, cx, edge - side * .055f, eave - .28f, length - .04f, .11f, .06f);
+                }
+                float seat = edge - side * .5f;
+                Panel(dark, cx, seat, 5.15f, length, .36f, .3f);
+                if (low) {
+                    float height = (float)StationRoofRules.BayUnderside(variant, width, seat) - 5.3f;
+                    Panel(steel, cx, seat, 5.3f + height / 2, .2f, .2f, height);
+                } else if (variant != "vault") {
+                    foreach (float inset in new[] { .14f, width * .31f }) {
+                        float end = edge - side * inset;
+                        float top = (float)StationRoofRules.BayUnderside(variant, width, end) - .07f;
+                        float dy = end - seat, dz = top - 5.21f;
+                        parts.RotatedXBox(steel, cx, (seat + end) / 2, 5.21f + dz / 2,
+                            inset == .14f ? .22f : .18f, Mathf.Sqrt(dy * dy + dz * dz), .18f, Mathf.Atan2(dz, dy));
+                        Panel(steel, cx, end, top - .055f, length - .3f, .16f, .20f);
+                    }
+                    Panel(steel, cx, seat, 5.26f, .38f, .42f, .14f);
+                }
+                if (variant == "vault") {
+                    int count = low ? 3 : high ? 11 : 6;
+                    for (int j = 0; j < count; j++)
+                        Panel(steel, cx, edge - side * .12f, 5.21f + j * 1.69f / (count - 1), length, .22f, .052f, -.09f * side);
+                    if (!low) {
+                        foreach (float x in new[] { -.425f, length - .575f })
+                            Panel(dark, x, edge - side * .18f, 6.17f, .13f, .12f, 2.14f);
+                        Panel(steel, cx, edge - side * .205f, 5.075f, length - .08f, .39f, .09f);
+                    }
+                } else if (variant == "solar") {
+                    float depth = width * .25f;
+                    float y = edge - side * width * .175f;
+                    Panel(cells, cx, y, 8.76f, length - .18f, depth, .08f);
+                    if (low) continue;
+                    for (int s = -1; s <= 1; s += 2) {
+                        Panel(steel, cx, y + s * depth / 2, 8.73f, length - .14f, .036f, .20f);
+                        Panel(dark, cx, y + s * width * .14f, 8.28f, length - .36f, .13f, .5f);
+                    }
+                    for (int j = 0; j <= length; j++)
+                        Panel(steel, -.4f + j * (length - .2f) / length, y, 8.809f, .024f, depth - .04f, .018f);
+                    for (int j = 1; j < depth * 2; j++)
+                        Panel(steel, cx, y - depth / 2 + j * .5f, 8.803f, length - .20f, .012f, .010f);
+                }
+            }
         }
 
         void BuildRoof(StationViewBuildContext context, ModuleFacts module, WorldState state,

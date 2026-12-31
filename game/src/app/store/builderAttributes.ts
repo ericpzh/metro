@@ -13,7 +13,7 @@ import { rampLengthLabel } from '../../sim/rampLengths.ts'
 import { walkwayLengthLabel } from '../../sim/walkways.ts'
 import { liftIntervalLabel, liftSizeLabel } from '../../sim/lifts.ts'
 import { stairWidthLabel } from '../../sim/stairs.ts'
-import { pillarLengthLabel, roofWidthLabel } from '../../sim/structures.ts'
+import { pillarLengthLabel, roofBayVariant, roofWidthLabel } from '../../sim/structures.ts'
 import { tactileColourCss, tactileColourLabel } from '../../sim/floorDecor.ts'
 import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
 import { forestDensityLabel, isForestBrushPalette } from '../../sim/forestBrush.ts'
@@ -231,7 +231,7 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
     attrs.push(variant('width', sizeScaleLabel('width', s.doorWide ? 1 : 0, 2), s.toggleDoorWidth))
     attrs.push(variant('length', doorHeightLabel(s.doorHeight), s.cycleDoorHeight))
   }
-  if (type === 'roof-shell' || type === 'roof-truss' || type === 'roof-tapered' || type === 'roof-canopy') attrs.push(variant('width', roofWidthLabel(s.roofWidth), s.cycleRoofWidth))
+  if (roofBayVariant(type)) attrs.push(variant('width', roofWidthLabel(s.roofWidth), s.cycleRoofWidth))
   if (type === 'roof') attrs.push({ ...variant('position', msg(s.roofPlateSnap === 'lower' ? 'roof_snap_lower' : 'roof_snap_upper'), s.cycleRoofPlateSnap), visual: 'roof-snap' })
   if (type === 'lift') {
     // 大 / 小 is the plan footprint, not the rise: the 小 lift is the 2 × 2 shaft

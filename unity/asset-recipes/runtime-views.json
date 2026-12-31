@@ -4,7 +4,7 @@
   "counts": {
     "prefab": 219,
     "live": 107,
-    "generated": 26
+    "generated": 29
   },
   "problems": [],
   "views": [
@@ -3742,6 +3742,19 @@
       "cells": 4
     },
     {
+      "key": "roof-solar",
+      "kind": "generated",
+      "generator": "station-roof",
+      "palette": true,
+      "status": "DONE",
+      "cells": 4,
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
       "key": "roof-tapered",
       "kind": "prefab",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/RoofTapered.prefab",
@@ -3768,6 +3781,32 @@
         1
       ],
       "cells": 4
+    },
+    {
+      "key": "roof-vault",
+      "kind": "generated",
+      "generator": "station-roof",
+      "palette": true,
+      "status": "DONE",
+      "cells": 4,
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "roof-wave",
+      "kind": "generated",
+      "generator": "station-roof",
+      "palette": true,
+      "status": "DONE",
+      "cells": 4,
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
     },
     {
       "key": "shelf-bags",

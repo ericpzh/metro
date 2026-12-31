@@ -6,9 +6,7 @@ using UnityEngine;
 
 namespace Metro.App {
     /// <summary>
-    /// The 屋顶 gesture owner (plan 28 §3): a port of `TileEquipmentTool` for the five Structure
-    /// roof tiles — 板 (`roof`), 无桁架 (`roof-shell`), 桁架 (`roof-truss`), 锥形桁架
-    /// (`roof-tapered`) and 雨棚 (`roof-canopy`).
+    /// The 屋顶 gesture owner (plan 28 §3): a port of `TileEquipmentTool` for the Structure roof tiles.
     ///
     /// Unlike the one-piece equipment palette, a roof tile is an **area or bay gesture**: a thin
     /// plate fills a rectangle the drag draws, a truss bay runs a line of four-metre bays along
@@ -29,8 +27,6 @@ namespace Metro.App {
         public const float DragPixels = 4f;
         /// <summary>`LONG_PRESS_MS`: hold before a press becomes a rectangle, for the bay tiles.</summary>
         public const double LongPressMs = 160;
-
-        static readonly string[] Tiles = { "roof", "roof-shell", "roof-truss", "roof-tapered", "roof-canopy" };
 
         /// <summary>The gesture's press record: the anchor, the armed tile and the press itself.</summary>
         sealed class Gesture {
@@ -126,13 +122,9 @@ namespace Metro.App {
 
         static bool IsTile(string paletteId) => paletteId == "stair-block" || IsRoofTile(paletteId);
 
-        static bool IsRoofTile(string paletteId) {
-            var id = paletteId ?? "";
-            for (int i = 0; i < Tiles.Length; i++) if (string.Equals(Tiles[i], id, StringComparison.Ordinal)) return true;
-            return false;
-        }
+        static bool IsRoofTile(string paletteId) => paletteId == "roof" || StationRoofRules.BayVariant(paletteId) != null;
 
-        /// <summary>True for the four truss/canopy bays, which run lines instead of filling areas.</summary>
+        /// <summary>True for roof bays, which run lines instead of filling areas.</summary>
         static bool IsTrussRun(string tileType) => !string.Equals(tileType, "roof", StringComparison.Ordinal) &&
                                                     IsRoofTile(tileType);
 
@@ -605,9 +597,7 @@ namespace Metro.App {
         static string TileOf(StationModuleRecord module) {
             if (module == null) return "";
             if (IsStairBlock(module)) return "stair-block";
-            var variant = module.Config.Text("variant");
-            if (variant.Length == 0) return "roof";
-            return variant == "tapered-truss" ? "roof-tapered" : "roof-" + variant;
+            return StationRoofRules.TileId(module.Config.Text("variant"));
         }
 
         /// <summary>Every plan cell a candidate's own footprint covers.</summary>

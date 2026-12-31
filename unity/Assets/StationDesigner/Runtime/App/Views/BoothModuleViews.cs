@@ -349,12 +349,7 @@ namespace Metro.App.Views {
                 return true;
             }
             StationCeilingMounts.RotateLocal(-roof.Rotation, wx - (roof.X + 0.5), wy - (roof.Y + 0.5), out _, out double localY);
-            double drop = string.Equals(variant, "canopy", StringComparison.Ordinal) ? StationRoofRules.Drop : 0.0;
-            double ridgeZ = StationRoofRules.Ridge - drop;
-            double eaveZ = StationRoofRules.Eave - drop;
-            double crestY = (rd - 1) * 0.5;
-            double span = Math.Min(1.0, Math.Abs(localY - crestY) / (rd * 0.5));
-            z = roof.Z + 1.0 + ridgeZ - (ridgeZ - eaveZ) * span;
+            z = roof.Z + 1.0 + StationRoofRules.BayUnderside(variant, rd, localY);
             return true;
         }
 

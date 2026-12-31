@@ -86,8 +86,8 @@ namespace Metro.Tests {
             Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
 
         /// <summary>Build the probe station with the structure and street renderers.</summary>
-        static StationWorldView BuildProbe(out GameObject root) {
-            var read = StationDocumentReader.Read(ProbeSave().ToString(Formatting.None),
+        static StationWorldView BuildProbe(out GameObject root, JObject probe = null) {
+            var read = StationDocumentReader.Read((probe ?? ProbeSave()).ToString(Formatting.None),
                 new StationSource("structure probe", ""));
             root = new GameObject("structure view probe");
             var structure = new StationStructureModuleRenderer();
@@ -138,6 +138,32 @@ namespace Metro.Tests {
         }
 
         /* ------------------------------------------------------------- the roofs */
+
+        [TestCase("vault", 9.82)]
+        [TestCase("wave", 9.307142857)]
+        [TestCase("solar", 9.82)]
+        public void StationRoofUsesItsRotatedSectionAndFullBay(string variant, double centreHeight) {
+            var save = ProbeSave();
+            var module = Module("bay", "roof", 90, 0, 0, 4, 12, 1, new JObject { ["variant"] = variant });
+            ((JArray)save["static"]["modules"]).Add(module);
+            var facts = ModuleFactsReader.Read(module);
+            Assert.AreEqual("roof-" + variant, StationRoofRules.TileId(facts.Config.Text("variant")));
+            var visual = ModuleViews.Resolve(facts, new List<ModuleFacts> { facts }, Catalogue());
+            Assert.AreEqual(ModuleViewKind.Generated, visual.Kind);
+            Assert.AreEqual("roof-" + variant, visual.Key);
+            Assert.AreEqual(centreHeight, StationRoofRules.BayUnderside(variant, 12, 5.5), .0001);
+            var world = BuildProbe(out var root, save);
+            try {
+                var bounds = ModuleOf(world, "bay").Bounds;
+                Assert.AreEqual(12, bounds.X1 - bounds.X0, .001);
+                Assert.AreEqual(4, bounds.Y1 - bounds.Y0, .001);
+                Assert.AreEqual(6, bounds.Z0, .001);
+                Assert.AreEqual(11, bounds.Z1, .07);
+            } finally {
+                world.Dispose();
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
 
         [Test]
         public void TheTaperedRoofUsesItsSavedBayInsteadOfTheFourMetreReference() {

@@ -14,7 +14,7 @@ import { addEquipment, createModule, nextModuleId, removeModule } from '../../bu
 import { checkModulePlacements } from '../../build/validation.ts'
 import { equipmentRefusalNotice } from '../../sim/placement.ts'
 import { rotateLocal, trackCells, trackFacing } from '../../sim/track.ts'
-import { TRUSS_ROOF_BAY } from '../../sim/structures.ts'
+import { TRUSS_ROOF_BAY, roofBayVariant, roofTileId } from '../../sim/structures.ts'
 import type { Module } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
 import { rectCells, stairBlockLineCellCount, stairBlockLineCells } from './geometry/cells.ts'
@@ -59,9 +59,9 @@ function bayStep(type: string, rot: number, width: number): [number, number] {
   return rot % 2 === 0 ? [w, d] : [d, w]
 }
 
-/** True for the two truss bays, which run lines rather than filling rectangles. */
+/** True for roof bays, which run lines rather than filling rectangles. */
 function isTrussRun(type: string): boolean {
-  return type === 'roof-shell' || type === 'roof-truss' || type === 'roof-tapered' || type === 'roof-canopy'
+  return roofBayVariant(type) !== undefined
 }
 
 /** Roof models keep their corner anchor in saves; the pointer carries their centre (§9.5). */
@@ -113,10 +113,7 @@ export class TileEquipmentTool extends ToolController {
           : [hit.cell[0], hit.cell[1], st.activeZ]
     const tileType = info.button === 2
       ? pickedStair ? 'stair-block'
-        : pickedRoof?.cfg.variant === 'canopy' ? 'roof-canopy'
-        : pickedRoof?.cfg.variant === 'shell' ? 'roof-shell'
-          : pickedRoof?.cfg.variant === 'truss' ? 'roof-truss'
-            : pickedRoof?.cfg.variant === 'tapered-truss' ? 'roof-tapered' : st.moduleType
+        : pickedRoof?.cfg.variant ? roofTileId(pickedRoof.cfg.variant) : st.moduleType
       : undefined
     const tileRot = info.button === 2 ? pickedRoof?.rot ?? pickedStair?.rot ?? (st.moduleType === 'stair-block' ? (1 - st.moduleRot + 4) % 4 : st.moduleRot) : undefined
     const tileWidth = info.button === 2 && pickedRoof

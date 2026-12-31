@@ -55,7 +55,7 @@ test('roof preview instances preserve every variant and rotation with one geomet
   const material = new THREE.MeshStandardMaterial()
   const builder = new RoofModel({ mats: { steel: material }, finish: () => material })
   try {
-    for (const type of ['roof', 'roof-shell', 'roof-truss', 'roof-tapered', 'roof-canopy']) {
+    for (const type of ['roof', 'roof-shell', 'roof-truss', 'roof-tapered', 'roof-canopy', 'roof-vault', 'roof-wave', 'roof-solar']) {
       for (const rot of [0, 1, 2, 3]) {
         const first = createModule(type, -4, 3, 5, 'first', rot, 8)
         const second = { ...first, id: 'second', x: 12, y: -7, z: 10 }

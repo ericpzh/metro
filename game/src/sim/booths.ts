@@ -3,10 +3,8 @@
 import { GROUND_Z, virtualSolidAt } from './ground.ts'
 import {
   BRIDGE_DECK_DEPTH,
-  CANOPY_ROOF_DROP,
+  bayUnderside,
   TRUSS_ROOF_BASE,
-  TRUSS_ROOF_EAVE,
-  trussRoofRidge,
 } from './structures.ts'
 import { rotateLocal, trackCellAt } from './track.ts'
 import type { Cell, Module } from './types.ts'
@@ -155,12 +153,7 @@ function roofUndersideAt(roof: Extract<Module, { type: 'roof' }>, wx: number, wy
     return roof.z + 1 + TRUSS_ROOF_BASE
   }
   const [, localY] = rotateLocal(-(roof.rot ?? 0), wx - (roof.x + 0.5), wy - (roof.y + 0.5))
-  const drop = roof.cfg.variant === 'canopy' ? CANOPY_ROOF_DROP : 0
-  const ridgeZ = trussRoofRidge(roof.d) - drop
-  const eaveZ = TRUSS_ROOF_EAVE - drop
-  const crestY = (roof.d - 1) / 2
-  const span = Math.min(1, Math.abs(localY - crestY) / (roof.d / 2))
-  return roof.z + 1 + ridgeZ - (ridgeZ - eaveZ) * span
+  return roof.z + 1 + bayUnderside(roof.cfg.variant, roof.d, localY)
 }
 
 /**

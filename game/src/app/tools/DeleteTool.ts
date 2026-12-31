@@ -1,3 +1,4 @@
+import { roofTileId } from '../../sim/structures.ts'
 import { msg } from '../../sim/i18n.ts'
 // The 删除 tool: button-agnostic teardown — tap a block, drag an area of blocks
 // (a line with Shift, exactly like the 方块 tool's right-drag), or sweep same-type 设备/装饰 in one
@@ -157,10 +158,7 @@ export class DeleteTool extends ToolController {
         const stairBlock = picked.type === 'stair'
         const tileType = stairBlock
           ? 'stair-block'
-          : picked.cfg.variant === 'canopy' ? 'roof-canopy'
-        : picked.cfg.variant === 'shell' ? 'roof-shell'
-            : picked.cfg.variant === 'truss' ? 'roof-truss'
-            : picked.cfg.variant === 'tapered-truss' ? 'roof-tapered' : 'roof'
+          : roofTileId(picked.cfg.variant)
         const width = picked.type === 'roof' ? (picked.d ?? 1) : 1
         const anchor: [number, number, number] = [picked.x, picked.y, picked.z]
         this.ctx.drag.current = {

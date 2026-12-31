@@ -613,14 +613,11 @@ namespace Metro.Build {
                 // The 屋顶 tile: a 1 × 1 slab hung one storey above the cell it is dropped on
                 // (`createModule`'s roof branch). The truss/canopy ids are separate families.
                 parsed.Type = "roof";
-            } else if (id == "roof-shell" || id == "roof-truss" || id == "roof-tapered" || id == "roof-canopy") {
+            } else if (StationRoofRules.BayVariant(id) is string roofVariant) {
                 // A truss bay: four cells along the run, its depth the tool's 4/8/12 breadth
                 // (`supportedRoofWidth`), centred on the aim.
                 parsed.Type = "roof";
-                parsed.Variant = id == "roof-shell" ? "shell"
-                    : id == "roof-truss" ? "truss"
-                    : id == "roof-tapered" ? "tapered-truss"
-                    : "canopy";
+                parsed.Variant = roofVariant;
                 parsed.Width = StationRoofRules.Bay;
             } else if (id == "linemap" || id == "linemap-wall" || id == "linemap-stand") {
                 // The 线网图 board: the palette id names the mount (`lineMapSpec`), and both

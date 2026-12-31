@@ -134,15 +134,13 @@ namespace Metro.Build {
                 if (!covers) continue;
                 StationFootprints.RotateLocal(-roof.Rotation, x - roof.X, y - roof.Y, out _, out double localY);
                 int depth = Math.Max(1, roof.Depth);
-                double ridge = StationRoofRules.Ridge;
-                double height = ridge - (ridge - StationRoofRules.Eave) * Math.Abs(localY - (depth - 1) / 2.0) / (depth / 2.0);
                 string variant = roof.Config.Text("variant");
                 string snap = roof.Config.Text("plateSnap");
                 double z = string.IsNullOrEmpty(variant)
                     ? (string.Equals(snap, "lower", StringComparison.Ordinal) ? roof.Z
                         : string.Equals(snap, "upper", StringComparison.Ordinal) ? roof.Z + 0.75
                         : roof.Z + 1 + StationRoofRules.Base)
-                    : roof.Z + 1 + height - (string.Equals(variant, "canopy", StringComparison.Ordinal) ? StationRoofRules.Drop : 0);
+                    : roof.Z + 1 + StationRoofRules.BayUnderside(variant, depth, localY);
                 if (z >= barTop && (!found || z < backing)) {
                     backing = z;
                     found = true;

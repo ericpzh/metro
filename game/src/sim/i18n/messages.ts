@@ -1432,6 +1432,18 @@ export const messages = {
     "zh": "桁架",
     "en": "Truss"
   },
+  "roof_vault": {
+    "zh": "百叶拱顶",
+    "en": "Louvred vault"
+  },
+  "roof_wave": {
+    "zh": "波浪天窗",
+    "en": "Wave skylight"
+  },
+  "roof_solar": {
+    "zh": "光伏天窗",
+    "en": "Solar lantern"
+  },
   "column_canopy": {
     "zh": "有柱雨棚",
     "en": "Column canopy"

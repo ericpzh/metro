@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { PieceBuilder, finishSlab } from '../PieceBuilder.ts'
-import { DEFAULT_ROOF_FINISH, ROOF_THICKNESS, TRUSS_ROOF_BASE, TRUSS_ROOF_EAVE, TRUSS_ROOF_SKIN, TRUSS_ROOF_CHORD, trussRoofRidge, CANOPY_ROOF_DROP, CANOPY_POST_RADIUS, canopyPosts } from '../../../sim/structures.ts'
+import { buildStationRoof } from './StationRoof.ts'
+import { roofSection, DEFAULT_ROOF_FINISH, ROOF_THICKNESS, TRUSS_ROOF_BASE, TRUSS_ROOF_EAVE, TRUSS_ROOF_SKIN, TRUSS_ROOF_CHORD, trussRoofRidge, CANOPY_ROOF_DROP, CANOPY_POST_RADIUS, canopyPosts } from '../../../sim/structures.ts'
 import { finishBaseId } from '../../../sim/finishes.ts'
 import type { Module } from '../../../sim/types.ts'
 import { atLeastBalanced, isHighDetail, isLowDetail, tierCylinderGeometry } from '../tierGeometry.ts'
@@ -92,6 +93,12 @@ export class RoofModel extends PieceBuilder {
         }
         hw.flush(group, { darkSteel, steel: metal, black }, { prefix: 'roof-flat-hardware' })
       }
+      return this.placeLocal(group, mod)
+    }
+
+    const section = roofSection(mod.cfg.variant)
+    if (section) {
+      buildStationRoof(group, section, mod.cfg.variant, mod.w, mod.d, mat, this.ctx.mats, this.detail)
       return this.placeLocal(group, mod)
     }
 

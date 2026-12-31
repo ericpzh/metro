@@ -720,7 +720,7 @@ type ModuleRaw =
   | (ModuleBase & { type: 'tree'; cfg: { variant?: TreeVariant } })
     | (ModuleBase & { type: 'hanger'; w: 3 | 4 | 5 | 6 | 7 | 8; cfg: { mount: 'roof' | 'post' } })
   | (ModuleBase & { type: 'pillar'; cfg: { size: 'slim' | 'thick'; height: number; finish?: FinishId; bridgeId?: string } })
-  | (ModuleBase & { type: 'roof'; w: number; d: number; cfg: { variant?: 'shell' | 'truss' | 'tapered-truss' | 'canopy'; finish?: FinishId; plateSnap?: 'lower' | 'upper' } })
+  | (ModuleBase & { type: 'roof'; w: number; d: number; cfg: { variant?: 'shell' | 'truss' | 'tapered-truss' | 'canopy' | 'vault' | 'wave' | 'solar'; finish?: FinishId; plateSnap?: 'lower' | 'upper' } })
   | (ModuleBase & { type: 'exit'; cfg: ExitCfg })
   | (ModuleBase & { type: 'gate'; cfg: { dir: GateMode; door?: GateDoor; variant?: 'old' | 'new' } })
   | (ModuleBase & { type: 'psd-end'; cfg: { psd: 'half' | 'full'; variant?: 'cover'; width?: number; depth?: number; offset?: [number, number]; corner?: string; support?: string; side?: 'left' | 'right' } })

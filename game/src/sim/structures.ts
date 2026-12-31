@@ -30,6 +30,56 @@ export function pillarSectionOf(height: number | undefined): PillarLength {
 }
 export const ROOF_THICKNESS = 0.25
 export const TRUSS_ROOF_BAY = 4
+export type RoofVariant = NonNullable<Extract<Module, { type: 'roof' }>['cfg']['variant']>
+const roofBays = new Map<string, RoofVariant>([
+  ['roof-shell', 'shell'], ['roof-truss', 'truss'], ['roof-tapered', 'tapered-truss'], ['roof-canopy', 'canopy'],
+  ['roof-vault', 'vault'], ['roof-wave', 'wave'], ['roof-solar', 'solar'],
+])
+export function roofBayVariant(id: string): RoofVariant | undefined { return roofBays.get(id) }
+export function roofTileId(variant?: RoofVariant): string {
+  return !variant ? 'roof' : variant === 'tapered-truss' ? 'roof-tapered' : 'roof-' + variant
+}
+// Fraction across the bay, underside above the slab, and glazing on the following span.
+// Keep the renderer and ceiling fixings on the same piecewise-linear section (StationRoofRules).
+export type RoofSection = readonly (readonly [number, number, boolean?])[]
+const sections: Partial<Record<RoofVariant, RoofSection>> = {
+  vault: [
+    [0, 7.24], [0.008, 7.69], [0.025, 8.14], [0.055, 8.55],
+    [0.1, 8.9], [0.16, 9.21], [0.23, 9.44], [0.31, 9.6],
+    [0.4, 9.7], [0.415, 9.79, true], [0.5, 9.82, true], [0.585, 9.79],
+    [0.6, 9.7], [0.69, 9.6], [0.77, 9.44], [0.84, 9.21],
+    [0.9, 8.9], [0.945, 8.55], [0.975, 8.14], [0.992, 7.69],
+    [1, 7.24],
+  ],
+  wave: [
+    [0, 7.56], [0.03, 8.17], [0.07, 8.7], [0.12, 9.16],
+    [0.18, 9.51], [0.24, 9.74], [0.31, 9.82], [0.38, 9.75],
+    [0.45, 9.55], [0.52, 9.21], [0.59, 8.8, true], [0.66, 8.42, true],
+    [0.73, 8.16, true], [0.8, 8.05], [0.87, 8.08], [0.94, 8.26],
+    [1, 8.54],
+  ],
+  solar: [
+    [0, 8.53], [0.35, 8.53], [0.37, 8.98, true], [0.435, 9.62, true],
+    [0.5, 9.82, true], [0.565, 9.62, true], [0.63, 8.98], [0.65, 8.53],
+    [1, 8.53],
+  ],
+}
+export function roofSection(variant?: RoofVariant): RoofSection | undefined { return variant && sections[variant] }
+export function bayUnderside(variant: RoofVariant, width: number, localY: number): number {
+  const t = Math.max(0, Math.min(1, (localY + .5) / width))
+  const section = roofSection(variant)
+  if (section) {
+    for (let i = 1; i < section.length; i++) {
+      const [end, z1] = section[i]
+      if (end < t) continue
+      const [start, z0] = section[i - 1]
+      return z0 + (z1 - z0) * (t - start) / (end - start)
+    }
+  }
+  const ridge = trussRoofRidge(width)
+  return ridge - (ridge - TRUSS_ROOF_EAVE) * Math.abs(2 * t - 1) - (variant === 'canopy' ? CANOPY_ROOF_DROP : 0)
+}
+
 export const ROOF_WIDTHS = [4, 8, 12] as const
 export function nextRoofWidth(width: number): number {
   const index = ROOF_WIDTHS.indexOf(width as (typeof ROOF_WIDTHS)[number])

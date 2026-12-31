@@ -271,9 +271,12 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(1, roofs);
         }
 
-        [Test]
-        public void ATaperedBayDragStepsWholeBaysAlongItsCrestAxis() {
-            ArmModule("roof-tapered");
+        [TestCase("roof-tapered", "tapered-truss")]
+        [TestCase("roof-vault", "vault")]
+        [TestCase("roof-wave", "wave")]
+        [TestCase("roof-solar", "solar")]
+        public void RoofDragStepsWholeBaysAlongItsCrestAxis(string tile, string variant) {
+            ArmModule(tile);
             int level = 0;
             var hit = StationCellFixture.Hit(6, 6, level, true);
             Assert.IsTrue(StationRoofTool.Begin(host, hit, Pointer(400, 300, 0), default, 0, out var reason), reason);
@@ -283,7 +286,7 @@ namespace Metro.EditModeTests {
             var cells = StationRoofTool.Accepted.Count + StationRoofTool.Refused.Count;
             Assert.AreEqual(3, cells, "two bay steps make three whole bays");
             foreach (var plan in StationRoofTool.Accepted) {
-                Assert.AreEqual("tapered-truss", plan.Candidate.Text("variant"));
+                Assert.AreEqual(variant, plan.Candidate.Text("variant"));
                 Assert.AreEqual(StationRoofRules.Bay, plan.Candidate.Width);
                 Assert.AreEqual(4, plan.Candidate.Depth);
             }

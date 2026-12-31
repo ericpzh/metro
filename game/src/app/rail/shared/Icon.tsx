@@ -55,6 +55,12 @@ export function Icon({ name }: { name: string }): React.ReactElement {
           <path {...s} d="M10 5L17 9l-7 4-7-4zM3 9v2.5l7 4 7-4V9M10 13v2.5" />
         </>,
       )
+    case 'roof-vault':
+      return svg(<path {...s} d="M2 16v-4a8 8 0 0 1 16 0v4M2 12h3m-3 3h3m10-3h3m-3 3h3M8 5v3h4V5" />)
+    case 'roof-wave':
+      return svg(<path {...s} d="M2 13C4-5 11 18 18 7M2 16C4-2 11 21 18 10" />)
+    case 'roof-solar':
+      return svg(<path {...s} d="M2 15l4-9h12l-4 9zM4 10.5h12M10 6l-4 9m8-9-4 9" />)
     case 'roof-shell':
       return svg(<path {...s} d="M2 8l8-4 8 4M3 8v2l7 4 7-4V8M4 11h12" />)
     case 'roof-canopy':

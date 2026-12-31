@@ -53,7 +53,7 @@ import {
   wallSide,
 } from '../../sim/placement.ts';
 import { trackCells, trackOriginForCentre, edgeCells } from '../../sim/track.ts';
-import { TRUSS_ROOF_BAY, supportedRoofWidth } from '../../sim/structures.ts';
+import { TRUSS_ROOF_BAY, roofBayVariant, supportedRoofWidth } from '../../sim/structures.ts';
 import { STAIR_WIDTH_NARROW, stairBuildWidth, stairFlightsFor, stairLandings, stairTurnCells } from '../../sim/stairs.ts';
 import { STOREY_HEIGHT } from '../../sim/constants.ts';
 import { makeSignBoards, normalizeSignBg, normalizeSignLayout, signBoardsOf, signMountSpec, DEFAULT_SIGN_MOUNT, type SignBoardsDraft, type SignLineSource, type SignMount } from '../../sim/sign.ts';
@@ -202,6 +202,8 @@ function createModuleRaw(
   sign?: SignBoardsDraft,
   settings: ModuleBuildSettings = {},
 ): Module | null {
+  const roofVariant = roofBayVariant(type)
+  if (roofVariant) return { id, type: 'roof', x, y, z, rot, w: TRUSS_ROOF_BAY, d: supportedRoofWidth(width), cfg: { variant: roofVariant } }
   const tunnelFixture = tunnelFixtureVariant(type)
   if (tunnelFixture) return { id, type: 'tunnel-fixture', x, y, z, rot, cfg: { variant: tunnelFixture } }
   const exitLightVariant = parseExitLightPaletteId(type)
@@ -256,14 +258,6 @@ function createModuleRaw(
       return { id, type: 'pillar', x, y, z, rot, cfg: { size: type === 'pillar-thick' ? 'thick' : 'slim', height: storeyHeight } };
     case 'roof':
       return { id, type: 'roof', x, y, z, rot, w: 1, d: 1, cfg: {} };
-    case 'roof-shell':
-      return { id, type: 'roof', x, y, z, rot, w: TRUSS_ROOF_BAY, d: supportedRoofWidth(width), cfg: { variant: 'shell' } };
-    case 'roof-canopy':
-      return { id, type: 'roof', x, y, z, rot, w: TRUSS_ROOF_BAY, d: supportedRoofWidth(width), cfg: { variant: 'canopy' } };
-    case 'roof-truss':
-      return { id, type: 'roof', x, y, z, rot, w: TRUSS_ROOF_BAY, d: supportedRoofWidth(width), cfg: { variant: 'truss' } };
-    case 'roof-tapered':
-      return { id, type: 'roof', x, y, z, rot, w: TRUSS_ROOF_BAY, d: supportedRoofWidth(width), cfg: { variant: 'tapered-truss' } };
     case 'bridge':
       return { id, type: 'track', x, y, z, rot, w: 12, d: 3, cfg: { line: '1', power: 'third-rail', bridge: true } };
     case 'gate':

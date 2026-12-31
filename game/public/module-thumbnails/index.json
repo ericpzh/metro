@@ -1474,6 +1474,21 @@
       "bytes": 10889
     },
     {
+      "id": "roof-vault",
+      "file": "roof-vault.png",
+      "bytes": 21978
+    },
+    {
+      "id": "roof-wave",
+      "file": "roof-wave.png",
+      "bytes": 13646
+    },
+    {
+      "id": "roof-solar",
+      "file": "roof-solar.png",
+      "bytes": 11882
+    },
+    {
       "id": "building-village",
       "file": "building-village.png",
       "bytes": 10134

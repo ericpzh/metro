@@ -121,10 +121,7 @@ namespace Metro.App {
                    string.Equals(id, "walkway", StringComparison.Ordinal) ||
                    string.Equals(id, "lift", StringComparison.Ordinal) ||
                    string.Equals(id, "roof", StringComparison.Ordinal) ||
-                   string.Equals(id, "roof-shell", StringComparison.Ordinal) ||
-                   string.Equals(id, "roof-truss", StringComparison.Ordinal) ||
-                   string.Equals(id, "roof-tapered", StringComparison.Ordinal) ||
-                   string.Equals(id, "roof-canopy", StringComparison.Ordinal) ||
+                   Metro.Build.StationRoofRules.BayVariant(id) != null ||
                    string.Equals(id, "stair-block", StringComparison.Ordinal) ||
                    Metro.Build.StationSurfaceRules.IsSurfacePalette(id) ||
                    Metro.Build.StationForestBrush.IsForestPalette(id) ||

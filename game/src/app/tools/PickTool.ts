@@ -51,7 +51,7 @@ import { glassSpec } from '../../sim/glassPanels.ts'
 import { tunnelLining } from '../../sim/tunnel.ts'
 import { finishLabel } from '../../sim/finishes.ts'
 import { facesCellTop, moduleTarget } from './moduleTarget.ts'
-import { pillarSectionOf } from '../../sim/structures.ts'
+import { pillarSectionOf, roofTileId } from '../../sim/structures.ts'
 import { signBoardsOf, signMountSpec } from '../../sim/sign.ts'
 import { tactileColourOf } from '../../sim/floorDecor.ts'
 import type { FinishId, Module } from '../../sim/types.ts'
@@ -91,13 +91,7 @@ export function paletteIdForModule(mod: Module): string | null {
       id = `pillar-${mod.cfg.size}`
       break
     case 'roof':
-      id = mod.cfg.variant === 'canopy' ? 'roof-canopy' : mod.cfg.variant === 'tapered-truss'
-        ? 'roof-tapered'
-        : mod.cfg.variant === 'shell'
-          ? 'roof-shell'
-          : mod.cfg.variant === 'truss'
-            ? 'roof-truss'
-            : 'roof'
+      id = roofTileId(mod.cfg.variant)
       break
     case 'shelf':
       id = `shelf-${mod.cfg.variant ?? 'dark-tall'}`

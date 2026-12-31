@@ -2,7 +2,7 @@ import { signMountSpec } from './sign.ts'
 import { msg } from './i18n.ts'
 // Steel hanging supports, GAME-SPEC §5.7–5.8. Shared placement/model dimensions.
 import { rotateLocal, trackCells } from './track.ts'
-import { CANOPY_ROOF_DROP, TRUSS_ROOF_BASE, TRUSS_ROOF_EAVE, trussRoofRidge } from './structures.ts'
+import { TRUSS_ROOF_BASE, bayUnderside } from './structures.ts'
 import { signBoardsOf, signBoardsPanel } from './sign.ts'
 import { isWallLight, lightOffset } from './lights.ts'
 import { VENT_WIDTH } from './vents.ts'
@@ -88,11 +88,9 @@ export function hangerRoofZ(cells: readonly Cell[], modules: readonly Module[], 
   for (const roof of modules) {
     if (roof.type !== 'roof' || !trackCells(roof).some(([rx, ry]) => rx === x && ry === y)) continue
     const [, localY] = rotateLocal(-(roof.rot ?? 0), x - roof.x, y - roof.y)
-    const ridge = trussRoofRidge(roof.d)
-    const height = ridge - (ridge - TRUSS_ROOF_EAVE) * Math.abs(localY - (roof.d - 1) / 2) / (roof.d / 2)
     const z = !roof.cfg.variant
       ? (roof.cfg.plateSnap === 'lower' ? roof.z : roof.cfg.plateSnap === 'upper' ? roof.z + 0.75 : roof.z + 1 + TRUSS_ROOF_BASE)
-      : roof.z + 1 + height - (roof.cfg.variant === 'canopy' ? CANOPY_ROOF_DROP : 0)
+      : roof.z + 1 + bayUnderside(roof.cfg.variant, roof.d, localY)
     if (z >= barTop && (backing === undefined || z < backing)) backing = z
   }
   return backing

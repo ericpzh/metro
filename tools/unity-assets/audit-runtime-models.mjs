@@ -91,6 +91,7 @@ import { fileURLToPath } from 'node:url'
 
 import { MODULE_OPTIONS } from '../../game/src/app/store/catalog.ts'
 import { createModule, footprintCellsOf } from '../../game/src/build/model/Equipment.ts'
+import { roofSection } from '../../game/src/sim/structures.ts'
 import { benchSpec } from '../../game/src/sim/benches.ts'
 import { billboardSpec } from '../../game/src/sim/billboards.ts'
 import { counterLength, counterPaletteId, counterVariant } from '../../game/src/sim/counters.ts'
@@ -828,10 +829,14 @@ function resolveVisual(mod, context = {}) {
     }
     case 'traffic-light':
       return prefabResult(trafficLightPaletteId(fingerprint.variant))
+    case 'roof': {
+      const key = palette()
+      if (!key) return unresolvedResult('unknown roof variant')
+      return roofSection(mod.cfg?.variant) ? generatedResult(key) : prefabResult(key)
+    }
     case 'court':
     case 'building':
     case 'hanger':
-    case 'roof':
     case 'busstop':
     case 'walkway':
     case 'urinal': {

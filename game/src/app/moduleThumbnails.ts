@@ -1,3 +1,4 @@
+import { roofBayVariant } from '../sim/structures.ts'
 import { lineColourFor, type CityStyle } from '../sim/cityStyles.ts'
 import { msg } from '../sim/i18n.ts'
 import { captureRamp } from './captureRamp.ts'
@@ -326,6 +327,8 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
     const geo = calligraphyGeometry(station.name, axis)
     return { id, type: 'calligraphy', x: 0, y: 0, z: 0, rot: 0, w: geo.cells, panelH: geo.panelH, cfg: { style: parsed.style, axis } }
   }
+  const bay = roofBayVariant(id)
+  if (bay) return { id, type: 'roof', x: 0, y: 0, z: 0, w: 4, d: 4, cfg: { variant: bay } }
   switch (id) {
     case 'ticket':
     case 'info':
@@ -336,14 +339,6 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
       return { id, type: 'pillar', x: 0, y: 0, z: 0, cfg: { size: id === 'pillar-thick' ? 'thick' : 'slim', height: thumbnail ? 3 : STOREY_HEIGHT } }
     case 'roof':
       return { id, type: 'roof', x: 0, y: 0, z: 0, w: 1, d: 1, cfg: {} }
-    case 'roof-shell':
-      return { id, type: 'roof', x: 0, y: 0, z: 0, w: 4, d: 4, cfg: { variant: 'shell' } }
-    case 'roof-canopy':
-      return { id, type: 'roof', x: 0, y: 0, z: 0, w: 4, d: 4, cfg: { variant: 'canopy' } }
-    case 'roof-truss':
-      return { id, type: 'roof', x: 0, y: 0, z: 0, w: 4, d: 4, cfg: { variant: 'truss' } }
-    case 'roof-tapered':
-      return { id, type: 'roof', x: 0, y: 0, z: 0, w: 4, d: 4, cfg: { variant: 'tapered-truss' } }
     case 'bridge':
       return { id, type: 'track', x: 0, y: 0, z: 0, w: 12, d: 3, cfg: { line: '1', power: 'third-rail', bridge: true } }
     case 'gate':

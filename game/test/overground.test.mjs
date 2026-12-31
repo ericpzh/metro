@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createModule, toState, paintRoofSurface, paintStairSurface, addEquipment, syncBridgePillars, removeModule, paintBridgeSurface } from '../src/build/model.ts'
 import { emptyStation } from '../src/data/reference-station.ts'
+import { hangerRoofZ } from '../src/sim/hangers.ts'
 import { extendedPillar } from '../src/sim/structures.ts'
 import { groundHoleAt, groundHoleReader, withGround } from '../src/sim/ground.ts'
 import { blockIndex } from '../src/sim/blockIndex.ts'
@@ -143,6 +144,83 @@ test('thin roof upper and lower snaps meet the corresponding block boundaries', 
     assert.ok(Math.abs(bounds.max.z - expected[1]) < 1e-6, `${plateSnap} rendered slab ends at the matching bound`)
     assert.deepEqual(moduleLevels(roof), [0], `${plateSnap} remains assigned to the same five-metre storey band`)
   }
+})
+
+// Compare outward-facing triangles on the same plane. Shared edges and abutting
+// faces are fine, but overlapping areas compete for the same depth samples.
+function assertRoofFaces(model, label) {
+  const planes = new Map()
+  const eps = 1e-5
+  for (const { geometry } of model.children) {
+    for (let i = 0; i < geometry.index.count; i += 3) {
+      const tri = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(
+        geometry.attributes.position, geometry.index.getX(i + k)))
+      const normal = THREE.Triangle.getNormal(...tri, new THREE.Vector3())
+      const key = [...normal, normal.dot(tri[0])].map(v => Math.round(v / eps)).join(',')
+      const faces = planes.get(key) ?? []
+      const axes = tri.map((p, j) => p.clone().sub(tri[(j + 1) % 3]).cross(normal).normalize())
+      for (const face of faces) {
+        const separate = [...axes, ...face.axes].some(axis => {
+          const a = tri.map(p => p.dot(axis)), b = face.tri.map(p => p.dot(axis))
+          return Math.max(...a) <= Math.min(...b) + eps || Math.max(...b) <= Math.min(...a) + eps
+        })
+        assert.ok(separate, label + ' overlapping roof faces ' + key)
+      }
+      faces.push({ tri, axes })
+      planes.set(key, faces)
+    }
+  }
+}
+
+test('station roof trim has no coplanar overlaps at bay ends or eaves', () => {
+  for (const variant of ['vault', 'wave', 'solar']) {
+    for (const width of [4, 8, 12]) {
+      const roof = createModule('roof-' + variant, 0, 0, 0, 'bay', 0, width)
+      for (const detail of ['high', 'balanced', 'low']) {
+        const builder = new RoofModel({ ...ctx, detail })
+        assertRoofFaces(builder.build(roof), [variant, width, detail].join('/'))
+      }
+    }
+  }
+})
+
+test('station roofs meet the pillars and adjacent bays, and hangers reach the real underside', () => {
+  const glass = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })
+  const steel = new THREE.MeshStandardMaterial()
+  const gateNavy = new THREE.MeshStandardMaterial()
+  const builder = new RoofModel({ ...ctx, mats: { steel, glass, gateNavy, darkSteel: steel } })
+  for (const variant of ['vault', 'wave', 'solar']) {
+    for (const d of [4, 8, 12]) {
+      const roof = createModule('roof-' + variant, 0, 0, 0, 'bay', 0, d)
+      const model = builder.build(roof)
+      const bounds = new THREE.Box3().setFromObject(model)
+      assert.deepEqual([roof.w, roof.d, roof.cfg.variant], [4, d, variant])
+      assert.ok(bounds.min.distanceTo(new THREE.Vector3(0, 0, 6)) < .001)
+      assert.ok(Math.abs(bounds.max.x - 4) < .001 && Math.abs(bounds.max.y - d) < .001)
+      assert.ok(Math.abs(bounds.max.z - 11) < .07)
+      assert.equal(equipmentReason([], [roof], { ...roof, id: 'next', x: 4 }, true), '')
+      assert.equal(equipmentReason([], [roof], { ...roof, id: 'overlap', x: 3 }, true), 'occupied')
+      assert.equal(model.children.some(m => m.material === gateNavy), variant === 'solar')
+      const skins = model.children.filter(m => m.material === mat || m.material === glass)
+      assert.equal(skins.length, 2)
+      for (let y = 0; y < d; y++) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(.5, y + .5, 1), new THREE.Vector3(0, 0, 1))
+        const ceiling = ray.intersectObjects(skins)[0].point.z
+        const backing = hangerRoofZ([], [roof], { z: 0 }, 0, y)
+        assert.ok(Math.abs(ceiling - backing) < 1e-5, variant + '/' + d + '/' + y)
+      }
+    }
+  }
+})
+
+test('a painted station roof run retains its sections and glazing through save and load', () => {
+  const modules = ['vault', 'wave', 'solar'].map((variant, i) =>
+    createModule('roof-' + variant, i * 4, 0, 0, variant, 0, 12))
+  const painted = paintRoofSurface({ ...toState(emptyStation()), modules }, 'wave', 'roof.aluzinc', true)
+  const loaded = parse(serialize(painted))
+  assert.equal(loaded.ok, true)
+  assert.deepEqual(loaded.state.modules.map(m => [m.cfg.variant, m.cfg.finish, m.d]),
+    ['vault', 'wave', 'solar'].map(variant => [variant, 'roof.aluzinc', 12]))
 })
 
 test('both truss styles paint only their roof sheets and retain metal supports at every width', () => {

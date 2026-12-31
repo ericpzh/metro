@@ -1,3 +1,4 @@
+import { roofBayVariant } from '../../sim/structures.ts'
 import { supportsModuleAlign, supportsModuleSpanAlign } from '../../sim/moduleAlign.ts'
 import { rechargeVariant, ticketMachinePaletteId } from '../../sim/ticketMachines.ts'
 import { msg } from '../../sim/i18n.ts'
@@ -75,6 +76,9 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'roof-truss', label: msg('truss'), type: 'roof', w: 4, h: 4 },
   { id: 'roof-tapered', label: msg('tapered_truss'), type: 'roof', w: 4, h: 4 },
   { id: 'roof-canopy', label: msg('column_canopy'), type: 'roof', w: 4, h: 4 },
+  { id: 'roof-vault', label: msg('roof_vault'), type: 'roof', w: 4, h: 4 },
+  { id: 'roof-wave', label: msg('roof_wave'), type: 'roof', w: 4, h: 4 },
+  { id: 'roof-solar', label: msg('roof_solar'), type: 'roof', w: 4, h: 4 },
   { id: 'bridge', label: msg('track'), type: 'track', w: 12, h: 3 },
   { id: 'gate', label: msg('old'), type: 'gate', w: 1, h: 1 },
   { id: 'gate-new', label: msg('new'), type: 'gate', w: 1, h: 1 },
@@ -670,7 +674,7 @@ const SHOP_COUNTER_IDS: ReadonlySet<string> = new Set([
 
 /** The family a palette id belongs to, or null for a piece that is its own tile. */
 const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) => boolean }> = [
-  { key: 'roof', owns: (id) => id === 'roof' || id === 'roof-shell' || id === 'roof-truss' || id === 'roof-tapered' || id === 'roof-canopy' },
+  { key: 'roof', owns: (id) => id === 'roof' || roofBayVariant(id) !== undefined },
   { key: 'pillar', owns: (id) => id === 'pillar' || id.startsWith('pillar-') },
   { key: 'noise-barrier', owns: isNoiseBarrierType },
   { key: 'stair', owns: isStairFamilyType },
@@ -719,7 +723,7 @@ const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) =>
  * Where each family's parent tile sits inside its folder grid is `RAIL_ORDER` below.
  */
 export const MODULE_FAMILIES: readonly ModuleFamily[] = [
-  { key: 'roof', label: msg('roof'), folder: 'structure', owns: (id) => id === 'roof' || id === 'roof-shell' || id === 'roof-truss' || id === 'roof-tapered' || id === 'roof-canopy' },
+  { key: 'roof', label: msg('roof'), folder: 'structure', owns: (id) => id === 'roof' || roofBayVariant(id) !== undefined },
   { key: 'pillar', label: msg('pillar'), folder: 'structure', owns: (id) => id === 'pillar' || id.startsWith('pillar-') },
   { key: 'noise-barrier', label: msg('noise_barrier'), folder: 'rail', owns: isNoiseBarrierType },
   { key: 'stair', label: msg('stairs'), folder: 'access', owns: isStairFamilyType },

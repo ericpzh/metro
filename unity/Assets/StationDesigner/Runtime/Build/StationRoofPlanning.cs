@@ -34,7 +34,55 @@ namespace Metro.Build {
             string.Equals(variant, "shell", StringComparison.Ordinal) ||
             string.Equals(variant, "truss", StringComparison.Ordinal) ||
             string.Equals(variant, "tapered-truss", StringComparison.Ordinal) ||
-            string.Equals(variant, "canopy", StringComparison.Ordinal);
+            string.Equals(variant, "canopy", StringComparison.Ordinal) || Section(variant) != null;
+
+        public static string BayVariant(string id) => id switch {
+            "roof-shell" => "shell", "roof-truss" => "truss", "roof-tapered" => "tapered-truss",
+            "roof-canopy" => "canopy", "roof-vault" => "vault", "roof-wave" => "wave",
+            "roof-solar" => "solar", _ => null,
+        };
+
+        public static string TileId(string variant) => !IsVariant(variant) ? "roof"
+            : variant == "tapered-truss" ? "roof-tapered" : "roof-" + variant;
+
+        // Normalised transverse sections shared by the skin, hangers and booth supports.
+        static readonly (double T, double Z, bool Glass)[] Vault = {
+            (0d, 7.24d, false), (0.008d, 7.69d, false), (0.025d, 8.14d, false), (0.055d, 8.55d, false),
+            (0.1d, 8.9d, false), (0.16d, 9.21d, false), (0.23d, 9.44d, false), (0.31d, 9.6d, false),
+            (0.4d, 9.7d, false), (0.415d, 9.79d, true), (0.5d, 9.82d, true), (0.585d, 9.79d, false),
+            (0.6d, 9.7d, false), (0.69d, 9.6d, false), (0.77d, 9.44d, false), (0.84d, 9.21d, false),
+            (0.9d, 8.9d, false), (0.945d, 8.55d, false), (0.975d, 8.14d, false), (0.992d, 7.69d, false),
+            (1d, 7.24d, false),
+        };
+        static readonly (double T, double Z, bool Glass)[] Wave = {
+            (0d, 7.56d, false), (0.03d, 8.17d, false), (0.07d, 8.7d, false), (0.12d, 9.16d, false),
+            (0.18d, 9.51d, false), (0.24d, 9.74d, false), (0.31d, 9.82d, false), (0.38d, 9.75d, false),
+            (0.45d, 9.55d, false), (0.52d, 9.21d, false), (0.59d, 8.8d, true), (0.66d, 8.42d, true),
+            (0.73d, 8.16d, true), (0.8d, 8.05d, false), (0.87d, 8.08d, false), (0.94d, 8.26d, false),
+            (1d, 8.54d, false),
+        };
+        static readonly (double T, double Z, bool Glass)[] Solar = {
+            (0d, 8.53d, false), (0.35d, 8.53d, false), (0.37d, 8.98d, true), (0.435d, 9.62d, true),
+            (0.5d, 9.82d, true), (0.565d, 9.62d, true), (0.63d, 8.98d, false), (0.65d, 8.53d, false),
+            (1d, 8.53d, false),
+        };
+
+        public static IReadOnlyList<(double T, double Z, bool Glass)> Section(string variant) =>
+            variant == "vault" ? Vault : variant == "wave" ? Wave : variant == "solar" ? Solar : null;
+
+        public static double BayUnderside(string variant, double width, double localY) {
+            double t = Math.Max(0, Math.Min(1, (localY + .5) / width));
+            var section = Section(variant);
+            if (section != null) {
+                for (int i = 1; i < section.Count; i++) {
+                    var b = section[i];
+                    if (b.T < t) continue;
+                    var a = section[i - 1];
+                    return a.Z + (b.Z - a.Z) * (t - a.T) / (b.T - a.T);
+                }
+            }
+            return Ridge - (Ridge - Eave) * Math.Abs(2 * t - 1) - (variant == "canopy" ? Drop : 0);
+        }
 
         /// <summary>`canopyPostRows`: the two post rows, inset a quarter of the depth.</summary>
         public static (int Low, int High) PostRows(int depth) {

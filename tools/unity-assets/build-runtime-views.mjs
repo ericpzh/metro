@@ -17,6 +17,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { roofBayVariant, roofSection } from '../../game/src/sim/structures.ts'
 import { COUNTER_LENGTHS, COUNTER_VARIANTS, counterPaletteId } from '../../game/src/sim/counters.ts'
 import { CITY_STYLE_IDS, isReferenceCityStyle } from '../../game/src/sim/cityStyles.ts'
 
@@ -185,6 +186,10 @@ export async function build() {
   }
 
   for (const option of MODULE_OPTIONS) {
+    if (option.type === 'roof' && roofSection(roofBayVariant(option.id))) {
+      add({ key: option.id, kind: 'generated', generator: 'station-roof', palette: true, status: 'DONE', cells: option.w })
+      continue
+    }
     if (option.type === 'tunnel-fixture') {
       add({ key: option.id, kind: 'generated', generator: 'tunnel-fixture', palette: true, status: 'DONE' })
       continue
