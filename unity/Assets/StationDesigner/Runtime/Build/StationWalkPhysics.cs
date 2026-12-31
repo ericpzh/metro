@@ -1456,7 +1456,7 @@ namespace Metro.Build {
                         if (holeZ0 != null && holeZ0[idx] != 0) return;
                         double lift = !double.IsNaN(knownLift)
                             ? knownLift
-                            : (hasLifts && liftZs.Contains(0) && surfaceLifts.TryGetValue(new StationCellKey(x, y, 0), out var l) ? l : 0.0);
+                            : (hasLifts && liftZs.Contains(0) && surfaceLifts.TryGetValue(new StationCellKey(x, y, 0), out var groundLift) ? groundLift : 0.0);
                         PushPlanePoint(planes, x, y, 1.03 + lift);
                         return;
                     }
@@ -1466,7 +1466,7 @@ namespace Metro.Build {
                     if (IsWalkableHighlightHeadroomBlocked(x, y, 0)) return;
                     double fallbackLift = !double.IsNaN(knownLift)
                         ? knownLift
-                        : (hasLifts && surfaceLifts.TryGetValue(key, out var l) ? l : 0.0);
+                        : (hasLifts && surfaceLifts.TryGetValue(key, out var fallbackLiftVal) ? fallbackLiftVal : 0.0);
                     PushPlanePoint(planes, x, y, 1.03 + fallbackLift);
                 }
                 for (int i = 0; i < doc.Modules.Count; i++) {
