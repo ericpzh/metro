@@ -79,10 +79,9 @@ node tools/unity-desktop/build-windows.mjs --no-bundle --out .preview/unity/vide
 
 # 4. Microsoft Store MSIX package (.preview/unity/StationDesigner-<version>-x64.msix; public scene, unsigned for Store signing)
 npm run build:unity:msix -- [--version 1.0.0.0] [--dev-sign]
-
-# 5. Steam unpacked Windows x64 depot (steam/depot/; public scene + optional SteamPipe VDFs in steam/pipe/)
-npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [--set-live <branch>]
 ```
+
+For Steam unpacked depot builds and SteamCMD uploads, see [metro-unity-steam](../metro-unity-steam/SKILL.md).
 
 ## Load-bearing contracts
 

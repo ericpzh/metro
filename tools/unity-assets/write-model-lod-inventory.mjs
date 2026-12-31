@@ -5,7 +5,7 @@ const strict = process.argv.slice(2).includes('--strict')
 const [
   inventoryPath = '.preview/unity/model-lod-inventory.json',
   coveragePath = '.preview/unity/model-lod-coverage.json',
-  outputPath = '.agents/skills/metro-repo/references/unity-model-lod-inventory.md',
+  outputPath = '.agents/skills/metro-unity-assets/references/unity-model-lod-inventory.md',
 ] = process.argv.slice(2).filter(arg => arg !== '--strict')
 
 const inventory = JSON.parse(readFileSync(resolve(inventoryPath), 'utf8'))
@@ -67,7 +67,7 @@ lines.push(
   `Measured triangle counts for Unity \`${inventory.unityVersion}\` independent 3-tier models (\`High\`, \`Balanced\`, \`Low\`). ` +
   'Each tier ships as an independent prefab under `Resources/ModelTiers/{High,Balanced,Low}/` (sharing canonical High URP materials/textures) or direct single-tier procedural C# geometry, and switching tiers enters the loading screen, unloads the previous tier, and loads only the new tier. ' +
   'Counts are per-model geometry inventory across all triangle submeshes, not station totals, draw-call counts, or FPS estimates. ' +
-  'See [performance.md](performance.md) for methodology, frame-rate captures, and open gates, and [editor-action-matrix.md](editor-action-matrix.md) for the web editor action matrix.',
+  'See [performance.md](../../metro-repo/references/performance.md) for methodology, frame-rate captures, and open gates.',
 )
 lines.push('')
 lines.push(

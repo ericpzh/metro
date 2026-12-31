@@ -1,9 +1,4 @@
----
-name: metro-wasm-experiment
-description: Build, test, and review the opt-in Rust/WebAssembly A* routing prototype in game/wasm/, and verify its exclusion from normal web builds and Cloudflare deploys.
----
-
-# Metro WASM Routing Experiment
+# Opt-In Rust/WASM A* Routing Prototype (`game/wasm/`)
 
 Opt-in local comparison prototype offloading uncached A* searches to
 Rust/WebAssembly. Normal dev, builds (`npm --prefix game run build`), and
@@ -60,7 +55,7 @@ Leave `game/generated/wasm/` on disk and run `npm --prefix game run build`:
   (`World.writeTransfer`), and `routeToken` preview sequencing.
 - **Benchmarking**: On localhost `/benchmark`, match settings across backends,
   require positive WASM searches with no fallback, and compare ticks with FPS.
-  Record results in [performance.md](../metro-repo/references/performance.md).
+  Record results in [performance.md](../../metro-repo/references/performance.md).
 
 ## Code Boundaries
 
@@ -73,8 +68,3 @@ Leave `game/generated/wasm/` on disk and run `npm --prefix game run build`:
 | Sim hooks | `game/src/sim/station.ts` (`PathFinder.routeSearch`, `onSearchFailure`), `game/src/sim/world/World.ts` (`useSparseRouting`). |
 | App & benchmark | `game/src/app/store/slices/SimSlice.ts` (`ensureClient`, `prepareBenchmarkWorker`, `benchmarkRoutingDiagnostic`, `window.__metroRouting`), `game/src/app/benchmark/BenchmarkRoute.tsx`, `benchmarkCopy.ts`. |
 | Verification | `game/test/wasm-routing.mjs`, `tools/check-wasm-routing.mjs`. |
-
-## Related Skills
-
-- [`metro-game-sim`](../metro-game-sim/SKILL.md) — pure simulation, `PathFinder`, and `SparseRouter`.
-- [`metro-game`](../metro-game/SKILL.md) — `game/` architecture, worker protocol, saves, and app shell.

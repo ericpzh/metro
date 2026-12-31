@@ -1,6 +1,6 @@
 ---
 name: metro-studio
-description: Work on the Station Designer Studio web app (model/ Vite + Three.js showcase at 127.0.0.1:5175 and https://stationdesigner.com/studio/) — People tab (anime-people.html), Train Studio (trains.html, lighting/shadows, PSD, Station Run, 3-LOD viewer, Model Library), Sound Studio (sounds.html, live mixer, spatial ambience), shared bilingual i18n, and Cloudflare Worker + R2 deployment (model/worker/, sync:studio:r2, deploy:studio). Route anime-people baking/rigging pipelines to metro-model.
+description: Work on the Station Designer Studio web app (model/ Vite + Three.js showcase at 127.0.0.1:5175 and https://stationdesigner.com/studio/) — People tab (anime-people.html), Train Studio (trains.html, lighting/shadows, PSD, Station Run, 4-LOD viewer, Model Library), Sound Studio (sounds.html, live mixer, spatial ambience), shared bilingual i18n, and Cloudflare Worker + R2 deployment (model/worker/, sync:studio:r2, deploy:studio). Route anime-people baking/rigging pipelines to metro-model.
 ---
 
 # Station Designer Studio (`model/`)

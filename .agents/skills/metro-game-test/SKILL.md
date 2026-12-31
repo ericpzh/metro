@@ -139,5 +139,5 @@ prove WebGL/GPU execution or React `.tsx` behavior.
 - [Three.js renderer (`game/src/render/`)](../metro-game-render/SKILL.md)
 - [Unity runtime & parity](../metro-unity/SKILL.md)
 - [Shared performance reference](../metro-repo/references/performance.md)
-- [Opt-in Rust/WASM routing experiment](../metro-wasm-experiment/SKILL.md)
+- [Opt-in Rust/WASM routing experiment](../metro-game-sim/references/wasm-experiment.md)
 - In-repo guides: [`game/test/README.md`](../../../game/test/README.md) and [`game/README.md`](../../../game/README.md)

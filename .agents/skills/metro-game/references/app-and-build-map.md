@@ -6,7 +6,7 @@ File-by-file ownership for `game/` outside the sibling-owned layers:
 - `game/src/render/` -> [render-module-map.md](../../metro-game-render/references/render-module-map.md)
 - `game/test/` -> [suite-map.md](../../metro-game-test/references/suite-map.md)
 - `game/src/unity-ui/` & `game/vite.unity-ui.config.ts` -> [`metro-unity-ui`](../../metro-unity-ui/SKILL.md)
-- `game/wasm/` -> [`metro-wasm-experiment`](../../metro-wasm-experiment/SKILL.md)
+- `game/wasm/` -> [wasm-experiment.md](../../metro-game-sim/references/wasm-experiment.md)
 
 ## Root, Worker, Scripts, and Public Assets (`game/`)
 
@@ -109,3 +109,8 @@ Pure document-editing commands (`build/` imports `sim/` only; never `render/` or
 | `windows/sign/*` | Modal bilingual wayfinding sign board editor (`SignEditor`, `SignBgPicker` pure-DOM `popover="auto"` per-face background colour picker, `BinStrip`, `palette`, `TextFields`, `textHistory`, `tileArt`, `dragGhost`, `tokens`). |
 | `windows/tutorial/{Tutorial,steps,tutorial.css}`, `windows/{ExplodedView,ExplodedViewShell,explodedPanelBounds}.*` | Interactive bilingual onboarding tour and standalone exploded-view modal shell + floor-control positioning. |
 | `benchmark/{BenchmarkRoute,FrameTimeChart,benchmarkCameraTour,benchmarkCopy,benchmarkStats,benchmark.css,editorActionCases,editorActions}.*` | Interactive `/benchmark` & `/benchmark/en` performance route (with pure-DOM `benchmarkStations` buttons, `FrameTimeChart` ms time-series SVG, LOD0 close-up `CameraTourDriver`, and optional `wasm-experiment` backend picker) plus opt-in editor-action benchmark harness (`?bench-editor-actions`). |
+
+
+## Wall Lights Under 灯具
+
+The shared palette uses `light-wall` (壁灯) and `light-spot` (射灯), saved as `type: 'light'` with `cfg.variant` equal to `'wall'` or `'spot'`. They face local `+Y` and attach to the block behind them at `z + 1` (a side hit on course `N` sets `z = N - 1`). Preserve all four rotations during placement, move, and pick; only rectangular ceiling fixtures use the 9-position control. `light-wall` reserves `0.32 × 0.14 × 0.26 m` centred on the aimed course, with `light-spot` clearance kept independent. Check `isWallLight` from `sim/lights.ts` before applying ceiling or hanger rules (`node --test game/test/lights.test.mjs`).

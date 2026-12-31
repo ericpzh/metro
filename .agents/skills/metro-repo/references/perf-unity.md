@@ -27,7 +27,7 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   `tools/unity-assets/export-model-tiers.mjs`) target `Low × 2 ≤ High` (≥ 50%
   triangle reduction; exceptions for zero-triangle meshes, 2-triangle quads, and
   explicitly retained procedural paths), sharing canonical High URP materials/textures.
-  Full inventory: [unity-model-lod-inventory.md](unity-model-lod-inventory.md).
+  Full inventory: [unity-model-lod-inventory.md](../../metro-unity-assets/references/unity-model-lod-inventory.md).
 
 ## Runtime FSR 1.0 upscaling
 

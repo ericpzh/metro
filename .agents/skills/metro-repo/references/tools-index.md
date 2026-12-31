@@ -91,7 +91,7 @@ Owned by [metro-game-test](../../metro-game-test/SKILL.md) unless noted. Most re
 | Sound studio ([metro-model](../../metro-model/SKILL.md)) | `check-sound-preview.mjs` |
 | Roads & signs | `check-road-network.mjs`, `check-road-placement.mjs`, `check-road-vehicles.mjs`, `check-sign-history.mjs`, `check-sign-preview.mjs`, `check-sign-save.mjs` |
 | UI, audio, themes, demos & perf tools | `check-demos.mjs`, `check-game-audio.mjs`, `check-game-music.mjs`, `check-game-themes.mjs`, `check-game-tutorial.mjs`, `check-info-panel.mjs`, `check-night-lighting.mjs`, `check-perf-tools.mjs`, `check-start-settings.mjs` |
-| Stats & WASM checks | `check-stats-reports.mjs` ([metro-stats](../../metro-stats/SKILL.md)), `check-wasm-routing.mjs` ([metro-wasm-experiment](../../metro-wasm-experiment/SKILL.md)) |
+| Stats & WASM checks | `check-stats-reports.mjs` ([metro-stats](../../metro-stats/SKILL.md)), `check-wasm-routing.mjs` ([wasm-experiment.md](../../metro-game-sim/references/wasm-experiment.md)) |
 
 ## Benchmarks & Profiling (`bench-*.mjs`, `profile-sim.mjs`)
 

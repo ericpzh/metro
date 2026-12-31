@@ -1,4 +1,4 @@
-﻿# Procedural Models, Snapping & Ramp Surfaces
+# Procedural Models, Snapping & Ramp Surfaces
 
 Engineering contracts for `game/src/render/models/`, `game/src/render/chunkMesher.ts`,
 `game/src/render/rampSurfaceMesh.ts`, and
@@ -368,3 +368,8 @@ identical.
   sharing an exact `0.75 × 0.82` aperture across 4 `(x, y)` buckets, `tvLineStatus`,
   `nearestTrainService`) while `TvModel` supports single-sided and 180° back-to-back
   pairs (`TV_HALF_DEPTH`, `FrontSide` poster materials, city-aware rod material).
+
+
+## Wall Fixture Geometry and Night Lighting
+
+`LightModel` and `RoomNightLights` share `WALL_LIGHT_HEAD` in `sim/lights.ts`. The wall light has a `320 × 205 mm` backplate flush at local `Y = -0.5 m`, head centre at `Y = -0.4325 m`, and emitter offset `52.5 mm` along the lens normal (check wall contact and width at all 4 rotations). Use the head pivot and downward pitch for lens and beam; wall fixtures stay out of ceiling clusters. Night lighting uses up to 8 separate spotlights (`114°` full cones for `壁灯`, `42°` for `射灯`), keeping the diffuser emissive with existing daylight and Hide UI gates. Regenerate base menu PNGs with `MENU_BASE_IDS=light-wall,light-spot` and `tools/render-menu-thumbnails.mjs` after building the game.

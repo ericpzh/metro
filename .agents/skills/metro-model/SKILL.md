@@ -133,67 +133,16 @@ lap contact and a hanging hem. The game pack stores the final drape delta and a
 clip weight curve, while the model lab interpolates all three frames. Check
 the game separately with `node --test game/test/passenger-*.test.mjs game/test/station-staff.test.mjs game/test/capture-passengers.test.mjs`.
 
-## Sound Studio (`model/sounds.html` & `model/src/sound-preview/`)
+## Game Audio Baking & Source Provenance
 
-- **Interaction cues (`effects.js`):** Six selected cues (`Place`, `Pick`, `Move`,
-  `Select`, `Delete`, `Refused`) with cached filter/envelope/pitch/RMS tuning
-  (`TUNING`, `shapeEffect`). Keep the UI focused on this six-cue set without
-  alternative-candidate dropdowns.
-- **Spatial ambience & speed lab (`ambient.js`, `spatial.js`, `audio.js`, `trainSequence.js`):**
-  Two continuous loops (`crowd` → `station/station-base-noise.mp3`, `traffic` → `traffic.mp3`) routed
-  through `SoundEngine.ambient` with a live `highpass → lowpass → highshelf → trim` Web Audio chain and
-  pitch scaling across `loop` and `skip` modes; `train` runs the shared `46.8 s` `进出站演示` sequence
-  from `src/trains/sound-events.js` (`createStationRunController()`, `STATION_RUN_PHASES`) followed by a
-  `17.2 s` silent gap (`64.0 s` cycle), routing all 6 cues (`train-slow-down`, `door-open-movement`,
-  `station-broadcast`, `door-closing-warning` looped across `4.8 s`, `door-close-movement`,
-  `train-speed-up`) through a shared spatial train bus with live per-cue tuning, timed-loop support
-  (`loop`/`loopStart`/`loopEnd` + `maxDuration` in `audio.js` & `studio-audio.js`), and an SVG train
-  marker featuring 3-stage `trainApproachRemaining` braking, 2-stage VVVF `trainDepartProgress` departure, and a
-  `doorPhase`-scaled door-open ring. Includes `4` camera scenarios,
-  `1×`/`4×`/`16×`/`64×` tactics (`natural`, `cap2`, `rate`, `skip`, `mute`) with soloing, and imports
-  `ambientTactic`, `AmbientVoice`, and `CuePlaybackVoice` directly from `game/src/app/ambientPlayback.ts`
-  so defaults and speed-aware playback match the game policy (granular natural-pitch sample-skipping
-  in `skip` mode, stale-phase cue pruning on phase transitions, and multi-phase fast-forward replay
-  so `door-closing-warning` and `door-close-movement` are never skipped). Playback/train position stays
-  per-tab; tuning changes sync from `sounds.html` to `trains.html`/`anime-people.html` via `storage`
-  events on `metro-station-sound-tuning-v3` in `src/studio-audio.js`.
-- **Music auditions (`music.js`):** Eight local `90`-second excerpts with `3` s
-  fade-outs (`public/sounds/music/manifest.json`), audition-only (not shipped in
-  game soundtrack).
-- **Station & Train Live Tuner (`stationSounds.js`, `public/sounds/station/`):**
-  Eight clean, unmasked real-source Guangzhou Metro stems in `public/sounds/station/manifest.json`
-  (`station-base-noise.mp3` base bed on `ambience`; `train-slow-down.mp3` braking and
-  `train-speed-up.mp3` departing motor from `BV1rS4y1L73J` on `train`; plus five additive stems on
-  `effects`: `station-broadcast.mp3` voice-only Mandarin/Cantonese PA, `door-closing-warning.mp3`
-  Line 21 pulsed warning, `door-open-movement.mp3` & `door-close-movement.mp3` from `BV1i1421y7Ar`
-  loudness-matched at `-18.5 LUFS`, and `turnstile-tap-open.mp3` single fare-gate beep from
-  `BV1zz2FBUE8i`, with light `6 dB` noise-floor cleanup only on `door-open-movement` &
-  `station-broadcast` to avoid audible room-tone steps against `station-base-noise`, and
-  documented `default_tuning` presets) **plus** `EXTRA_TRAFFIC_ITEM` (`street-traffic`, `traffic.mp3`,
-  `bus: 'traffic'`, loop) appended in `stationSounds.js` for 9 live-tunable cards total without
-  altering `public/sounds/station/manifest.json`. Exposes `getTuning(id)` and
-  `onTuningChange(id, tuning)` so `#ambience-section` reflects live slider, `Raw`, and `Reset`
-  changes immediately. Ship unmasked source audio (never apply heavy destructive `afftdn` denoising, brickwall
-  `3 kHz` lowpass blankets, or artificial reverb) and let the user dial **Gain**, **Pitch (`-18..+6 st`)**,
-  **Low-cut (HP)**, **High-cut (LP)**, and **Treble Soften (`-18..0 dB`)** live in Web
-  Audio (`SoundEngine.play(..., { tuning })` / `SoundEngine.ambient(..., tuning)`) while overlaying clips over Base Noise,
-  with per-clip `Loop` and `Raw` A/B bypass toggles, draggable pitch-aware seek scrubbers,
-  `localStorage` persistence, one-click `Copy tuning JSON` export, and a floating
-  scroll-following Mixer (`aside#settings`). Never expose personal local machine paths
-  in HTML, messages, scripts, or manifests (guarded by `model/test/sound-station.test.mjs`).
-- **Source provenance & game audio bake:**
-  - Refresh CC0 samples/licenses (`public/sounds/manifest.json`):
-    `python model/scripts/collect-sounds.py`
-  - Regenerate procedural soft WAVs (`public/sounds/soft-manifest.json`):
-    `python model/scripts/make-soft-sounds.py`
-  - Regenerate music excerpts: `python model/scripts/collect-music.py`
-  - Regenerate unmasked station & train source MP3s (`public/sounds/station/manifest.json`):
-    `python model/scripts/make-station-soft-sounds.py --source-dir <field-recordings-dir> --bili-dir <bili-refs-dir>`
-    (or set `GZ_FIELD_RECORDINGS_DIR` & `GZ_BILI_REFS_DIR`)
-  - Bake approved cues + `traffic.mp3` + 8 station/train stems into `game/public/audio/`:
-    `node tools/prepare-game-audio.mjs`
-- Sound-only changes do not require GLB exports, passenger atlas bakes, or
-  `npm run art:models`.
+For the interactive Sound Studio web UI (`model/sounds.html`, live mixer, spatial ambience, and speed lab), see [metro-studio](../metro-studio/SKILL.md#3-sound-studio-modelsoundshtml--modelsrcsound-preview).
+
+- Refresh CC0 samples/licenses (`public/sounds/manifest.json`): `python model/scripts/collect-sounds.py`
+- Regenerate procedural soft WAVs (`public/sounds/soft-manifest.json`): `python model/scripts/make-soft-sounds.py`
+- Regenerate music excerpts (`public/sounds/music/manifest.json`): `python model/scripts/collect-music.py`
+- Regenerate unmasked station & train source MP3s (`public/sounds/station/manifest.json`): `python model/scripts/make-station-soft-sounds.py --source-dir <field-recordings-dir> --bili-dir <bili-refs-dir>` (or set `GZ_FIELD_RECORDINGS_DIR` & `GZ_BILI_REFS_DIR`). Ship unmasked source audio without destructive `afftdn` denoising, brickwall lowpass blankets, or artificial reverb, and never expose local machine paths in manifests/scripts (`model/test/sound-station.test.mjs`).
+- Bake approved cues + `traffic.mp3` + station/train stems into `game/public/audio/`: `node tools/prepare-game-audio.mjs`
+- Sound-only changes do not require GLB exports, passenger atlas bakes, or `npm run art:models`.
 
 ## Commands & Validation
 
@@ -201,13 +150,11 @@ Run from the repository root:
 
 | Task | Command |
 | --- | --- |
-| Install / run / build `model/` | `npm run setup:model` · `npm run dev:model` · `npm run build:model` · `npm run preview:model` |
-| Build / sync R2 / deploy `/studio` | `npm run build:studio` (`model/dist-studio/` + `r2-versions.json` + `train-catalog.json` with `VITE_STUDIO_HOSTED=1`) · `npm run sync:studio:r2` (uploads changed `anime-people/*`, `train-unity-models/*`, `train-unity-tiers/{balanced,low}/*`, & `train-previews/*` to R2 `stationdesigner-studio-assets` and updates tracked `model/worker/r2-versions.json`) · commit `model/worker/r2-versions.json` + `git push` for Cloudflare Workers Builds auto-deploy (or manual `npm run deploy:studio` on `stationdesigner.com/studio*`) |
+| Install / dev / build `model/` | `npm run setup:model` · `npm run dev:model` · `npm run build:model` · `npm run preview:model` |
 | Sync Unity anime people → `model/` + `game/` | `npm run sync:anime-people` (add `-- --rebuild-unity` after C# model edits; `-- --skip-game-bake` for `model/` only) |
 | Pre-capture 4K Unity 360° orbit / showcase / custom batch | `npm run capture:anime-orbit` · `npm run capture:anime-showcase` · `npm run capture:anime-unity -- --all-animations --mode video --resolution 2160x2160` |
 | Bake game anime crowd pack from `model/` | `npm run bake:anime-game` (alias: `npm run bake:passengers`) |
 | Run all `model/` unit tests | `npm --prefix model test` (focused: `node --test model/test/anime-people.test.mjs` or `sound-*.test.mjs`) |
-| Sound studio browser check (needs `build:model`) | `node tools/check-sound-preview.mjs` |
 | Verify baked game crowd (need `game` build) | `node --test game/test/passenger-*.test.mjs game/test/exploded-passengers.test.mjs game/test/station-staff.test.mjs` · `node tools/check-game-ramp-animation.mjs` |
 | Refresh concept-art sheets (no deploy) | `npm run art:models` (add `-- --from-game` to skip `bake:passengers`) |
 

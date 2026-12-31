@@ -1,84 +1,40 @@
-# Model library
+# Station Designer Studio & Model Library (`model/`)
 
-## Anime people studio (Blender 5.3 workbench)
+Standalone Vite + Three.js Studio app (`http://127.0.0.1:5175`, deployed to `https://stationdesigner.com/studio/` and `/studio/en/`) and offline asset library for anime people and game audio. `game/` never imports `model/` at runtime — only baked outputs under `game/public/` ship in the game.
 
-Start the optional model lab with `npm run dev:model` and open:
-- [Anime people](http://127.0.0.1:5175/anime-people.html) — dedicated **Blender 5.3** hybrid human model workbench & **Character studio** (50-bone Unity rig, all 36 passenger & staff animations including Stairs Up/Down IK, Escalator Up/Down, and all 14 staff work occupations, 4 bodies, modular outfits/hair/bags, 12 city staff uniform packs, live station equipment contact previews, `Current | Blender | Side-by-Side 3D` viewport modes, and the **Blender & Ref Compare** review board for Phase 1 Hairstyles and Phase 2 Outfit Swaps backed by `.preview/blender-anime/` and `/api/blender/*`).
+## Studio Tabs (`npm run dev:model`)
 
-Author, inspect, and stage Blender 5.3 Phase 1 hairstyles (`blender/anime-people/hair/`) and Phase 2 outfits (`blender/anime-people/outfits/`) directly from the CLI into `.preview/blender-anime/` (never modifying in-game assets until promoted):
-- `npm run blender:status` — check Blender 5.3 detection, templates, `.blend` counts, and staged counts.
-- `npm run blender:init-templates` — regenerate canonical 50-bone mannequin templates in `blender/anime-people/templates/`.
-- `npm run blender:new-hair -- --cut F01` / `npm run blender:new-outfit -- --outfit burgundy-sand` — scaffold a new `.blend` from the canonical mannequin.
-- `npm run blender:export-hair -- --all` / `npm run blender:export-outfit -- --all` — export `ANPM` + `.glb` + `1024×1024` cel-matched 4-angle Eevee turnarounds into `.preview/blender-anime/` (auto-refreshed with `?v=<timestamp>` cache-busting in `/anime-people.html`).
-- `npm run blender:inspect -- <file.blend>` / `npm run blender:exec -- <file.blend> --script <py>` — headless JSON audit and `bpy` automation.
+1. **Train Studio (`trains.html`, default `/`):** Live 3D rolling-stock viewer for all 36 Blender 5.3 train modules (Types A/B/C/D/L, pantograph, collector shoe, city marks) with Single / 3-Car / 6-Car consist assembly, **4-LOD switcher** (`Ultra` lossless default, `High`, `Balanced`, `Low`), full/half PSD + `进出站演示` Station Run (`46.8 s` active + `17.2 s` gap = `64.0 s` cycle), real-time shadows toggle, cutaway roof, 11-preset camera dock, and Model Library (36).
+2. **People Studio (`anime-people.html`):** Live 3D Blender 5.3 anime human workbench (50-bone Unity rig, 46 passenger & staff animations, 4 bodies, 20 hairstyles, 35 outfits, 168 city/role staff uniforms, 40 sculpted bags, live equipment contacts, hair/garment/bag clearance, and Catalogue & Workbench review board backed by `.preview/blender-anime/` in dev).
+3. **Sound Studio (`sounds.html`):** Interactive sound mixer and spatial ambience speed lab (`1×`/`4×`/`16×`/`64×` importing `game/src/app/ambientPlayback.ts`), 6 interaction cues, 11 live-tunable station/train/traffic stems, and 8 music auditions.
 
-Unity's `Metro.Editor.AnimePeopleLibraryBuilder` (`Resources/AnimePeople/AnimePeopleCatalogue.asset`) remains the canonical in-game source of truth. Run `npm run sync:anime-people` to sync Unity changes into both `model/public/anime-people/` and the 3-tier game crowd pack (`game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`). CLI-only 4K Unity URP batch captures (`npm run capture:anime-orbit`, `npm run capture:anime-showcase`, `npm run capture:anime-unity`) remain available in `tools/unity-anime-capture.mjs`. See `game/src/assets/PASSENGERS.md` and `.agents/skills/metro-blender-human/SKILL.md`.
+## Commands (from repo root)
 
-Validate with `npm --prefix model test` (including `model/test/anime-people.test.mjs`, `model/test/blender-pipeline.test.mjs`, `model/test/interactions.test.mjs`) and `npm run build:model`.
+```powershell
+# Dev, build & test Studio
+npm run setup:model
+npm run dev:model                      # http://127.0.0.1:5175 (Trains default)
+npm run build:model
+npm --prefix model test                # Unit tests (trains, anime-people, sound, studio-worker)
+node tools/check-sound-preview.mjs     # Headless Chrome Sound Studio check
 
-### Hair clearance in the Blender studio
+# Hosted /studio/ Worker + R2 deploy
+npm run build:studio                   # Builds model/dist-studio/ (VITE_STUDIO_HOSTED=1)
+npm run sync:studio:r2                 # Uploads changed binaries to R2 + updates model/worker/r2-versions.json
+npm run deploy:studio                  # Deploys metro-studio Worker
 
-When both meshes are staged, the studio fits the hair outside the posed shoulders,
-hood, scarf and other upper garments, then tucks it beneath the hat. The hair
-and its outline share the correction. Scrubbing starts from the original mesh
-each time. A posed GLB download preserves the current fit. The standalone
-Blender exports and game runtimes do not run the studio contact pass.
+# Offline anime-people & audio bakes into game/
+npm run sync:anime-people              # Unity Resources/AnimePeople -> model/ + game/public/anime-crowd/
+npm run bake:anime-game                # Rebake game/public/anime-crowd/ from model/public/anime-people/
+node tools/prepare-game-audio.mjs      # Bake approved cues & stems -> game/public/audio/
+```
 
-For shapes that need to move as a unit under a cap, author a `HatFit` shape
-key on the affected hair objects. The exporter evaluates it only for the
-compressed variants. See F03 for an example of moving a ponytail tie.
+## Hair & Garment Contact Checks
 
-Run `node model/scripts/check-hair-contact.mjs` after staging the complete
-hair library. Append outfit IDs such as `trail street-bomber` for a focused
-check. The script compares triangle crossings before and after fitting at
-six samples of idle, walking, fast walking and sitting. It covers the
-upper-body contact region of staged passenger outfits. Check silhouettes
-in motion too, especially with a light dye and a raised collar.
+```powershell
+node model/scripts/check-hair-contact.mjs [outfitIds...]
+node model/scripts/check-garment-contact.mjs --stairs
+node --test model/test/anime-motion.test.mjs
+```
 
-## Sound studio
-
-The standalone [sound studio](http://127.0.0.1:5175/sounds.html) auditions local
-CC0 interaction sounds and camera-distance ambient scenarios, with persistent
-volume switches. Start the normal model dev service and open `/sounds.html`.
-Source/license records and the game integration proposal live in
-`public/sounds/RESEARCH.md`; refresh samples with
-`python model/scripts/collect-sounds.py`. This preview does not change game audio.
-Build all pages with `npm run build:model`, then run
-`node tools/check-sound-preview.mjs` for browser audio/mute/lifecycle checks.
-Focused logic checks: `node --test model/test/sound-*.test.mjs`.
-
-The ambience speed lab has 1×/4×/16×/64× simulation controls and a persisted
-per-sound, per-speed tactic table. Compare natural playback, a 2× cap, full-rate
-playback, original-pitch sample skipping, and mute; solo a layer or replay the
-train pass. Presets apply to the selected speed. The train crosses the scene
-over 48 simulated seconds with a 16-second gap. Skipping uses 120 ms slices
-with 15 ms crossfades and bounded scheduling, so it can sound choppy at high
-speeds; it is an audition candidate, not a full time-stretch algorithm.
-`sound-ambient.test.mjs` pins tactic defaults, rates, train presence, bounded
-grain scheduling and stop cleanup. The browser checker also exercises all four
-speeds, live sample rates, solo, the approved game mix and saved choices.
-Defaults match the selected policy: passengers always 1×; traffic uses full
-rate at 1×/4× and sample skipping at 16×/64×; trains skip above 1×. The studio
-imports the game-owned `app/ambientPlayback.ts` player, so audition and runtime
-use the same slice/crossfade scheduling. Older audition settings are reset once
-for this selected mix; later experiments remain local to the studio.
-The preview offers one chosen cue per interaction. `src/sound-preview/effects.js`
-owns the mappings, pitch changes and cached softening. The original procedural
-WAV archive can be regenerated with `python model/scripts/make-soft-sounds.py`;
-only its felt tap is currently selected.
-
-### Background music auditions
-
-The sound studio includes eight local 90-second music excerpts with a three-second
-fade out: Dream Culture, Skyline, Sunset Plains, Vanilla Sky, Blue Lagoon, caller,
-monoliths and booya-b. Play individual tracks or cycle the collection with Next
-and automatic advance. The native player controls music volume/pause/seek; Master
-volume applies to music too. Stop all and hiding the page stop music playback.
-Music can play over ambient scenes. Nothing is added to the game's soundtrack.
-
-`python model/scripts/collect-music.py` regenerates excerpts using FFmpeg. Source
-pages, artist credit, license links, download identifiers, modifications and
-SHA-256 hashes are in `public/sounds/music/manifest.json`. CC BY 4.0 excerpts
-require attribution; the other excerpts use their CC0 option. Full recordings
-remain linked on each card. The browser sound checker plays all eight files and
-checks Next, end-of-track advance, Stop all, duration and responsive layout.
+See [metro-studio](../.agents/skills/metro-studio/SKILL.md), [metro-model](../.agents/skills/metro-model/SKILL.md), [metro-blender-human](../.agents/skills/metro-blender-human/SKILL.md), and [metro-blender-trains](../.agents/skills/metro-blender-trains/SKILL.md) for full contracts.

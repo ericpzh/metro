@@ -33,9 +33,10 @@ only rows in the picker.
 | Three.js renderer (`game/src/render/`, models, batching, LOD) | [`metro-game-render`](../metro-game-render/SKILL.md) |
 | Node test suite (`game/test/`) & `tools/check-*.mjs` | [`metro-game-test`](../metro-game-test/SKILL.md) |
 | Shared Unity React shell (`game/src/unity-ui/`, `vite.unity-ui.config.ts`) | [`metro-unity-ui`](../metro-unity-ui/SKILL.md) |
-| Opt-in Rust/WASM A* prototype (`game/wasm/`) | [`metro-wasm-experiment`](../metro-wasm-experiment/SKILL.md) |
+| Opt-in Rust/WASM A* prototype (`game/wasm/`) | [`wasm-experiment.md`](../metro-game-sim/references/wasm-experiment.md) |
 | Anonymous stats Worker (`stats/`) & `app/globalStats.ts` | [`metro-stats`](../metro-stats/SKILL.md) |
-| Unity anime people web lab, game crowd baker & sound studio (`model/`) | [`metro-model`](../metro-model/SKILL.md) |
+| Studio web app (`model/` People/Trains/Sound tabs, `/studio`) | [`metro-studio`](../metro-studio/SKILL.md) |
+| Offline anime-people & audio baking (`model/`, `tools/prepare-game-audio.mjs`) | [`metro-model`](../metro-model/SKILL.md) |
 | Repo layout, root scripts & measured performance record | [`metro-repo`](../metro-repo/SKILL.md) · [performance.md](../metro-repo/references/performance.md) |
 
 ## Commands
@@ -410,17 +411,3 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   `app/ambientPlayback.ts`, `app/gameMusic.ts` (single-element streaming music), and
   `app/audioSettings.ts` manage four local volume channels outside station state and
   undo history. See [references/audio.md](references/audio.md).
-
-## Wall lights under 灯具
-
-The shared palette uses `light-wall` (壁灯) and `light-spot` (射灯). Save both
-as `type: light` with `cfg.variant` equal to `wall` or `spot`. They face local +Y
-and attach to the block behind them at `z + 1`. A side hit on course N sets
-`z = N - 1`. Preserve all four rotations during placement, move and pick.
-Only the rectangular ceiling fixture uses the nine-position control.
-The wall light (壁灯) reserves 0.32 m across, 0.14 m out from the wall and
-0.26 m vertically, centred on the aimed course. Keep the spotlight (射灯)
-clearance independent.
-
-Use `isWallLight` from `sim/lights.ts` before applying ceiling or hanger rules.
-Run `node --test game/test/lights.test.mjs` from the repository root.

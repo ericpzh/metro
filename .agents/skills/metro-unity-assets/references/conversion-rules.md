@@ -124,7 +124,7 @@ commands and workflows.
 ## LOD triangle-budget policy and retention exceptions
 
 Per-model counts live in
-[unity-model-lod-inventory.md](../../metro-repo/references/unity-model-lod-inventory.md)
+[unity-model-lod-inventory.md](unity-model-lod-inventory.md)
 and methodology/measurements in
 [performance.md](../../metro-repo/references/performance.md#independent-3-tier-model-architecture-web--unity).
 

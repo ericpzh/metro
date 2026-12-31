@@ -13,8 +13,7 @@ Active performance contracts, measurement rules, and per-model geometry inventor
 
 ## PSD and ground exit geometry
 
-Compare the labeled screenshots for [full-height doors](psd-exits/full.png),
-[half-height doors](psd-exits/half.png) and [ground exits](psd-exits/exits.png).
+Generate the labeled before/after screenshots (`full.png`, `half.png`, `exits.png`) into `.preview/perf/psd-exits/` with `node tools/capture-psd-exits.mjs`.
 
 For Train Studio, build an unbatched Guangzhou Type A three-car consist with
 `buildStudioPsd` at High and sum `(geometry.index ?? geometry.attributes.position).count / 3`
@@ -53,7 +52,7 @@ the geometry constraints and rerun the animation and exit tests after edits.
 - [perf-benchmarks.md](perf-benchmarks.md) — verified `npm` scripts, browser/route benchmarks, Unity EditMode/PlayMode perf suites, and standalone player benchmarks.
 - [perf-benchmark-matrix.md](perf-benchmark-matrix.md) — serial cross-engine benchmark matrix (`regular`, `explode`, LOD0 close-up `tour`, and `21:30` 3D backdrop `night`) across Web (Three.js localhost) and Unity Desktop (`.exe`).
 - [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md) — full 108-object real-click placement, movement & pick latency matrix on Tianhe Park (Paused `0×` and Live `1×` peak rush) across Unity Desktop (`.exe`) and Web (Three.js).
-- [unity-model-lod-inventory.md](unity-model-lod-inventory.md) — Unity independent 3-tier (`Low`/`Balanced`/`High`) triangle inventory across rigid prefabs, procedural probes, train formations, and passengers.
+- [unity-model-lod-inventory.md](../../metro-unity-assets/references/unity-model-lod-inventory.md) — Unity independent tier (`Low`/`Balanced`/`High`) triangle inventory across rigid prefabs, procedural probes, train formations, and passengers.
 
 ## Long tunnel erase interaction
 
@@ -510,7 +509,7 @@ Across the 31 formation parts, animation-safe hidden-face culling (`cull_hidden_
 | L | 1,143,488 | 727,042 | 36.42% | 0.72430% |
 | Total | 6,699,057 | 4,210,951 | 37.14% | 0.98534% |
 
-All 15 qualified at scale 1 with meshoptimizer 1.1.1, base tolerances 1.92 mm for A/B/C/L and 3.45 mm for D. The [camera check](../../metro-blender-trains/SKILL.md#high-car-triangle-budget) covered 255 views. D middle bogie was worst. All ten desk close-ups recorded zero threshold crossings. Staged High GLBs fell from 194,448,640 to 142,665,176 bytes (26.63%). All validated with zero errors and warnings. The walkthrough checked 232 animated leaves per tier. No runtime FPS measurement or promotion was performed.
+All 15 qualified at scale 1 with meshoptimizer 1.1.1, base tolerances 1.92 mm for A/B/C/L and 3.45 mm for D. The [camera check](../../metro-blender-trains/references/contracts-and-lod.md#high-car-triangle-budget) covered 255 views. D middle bogie was worst. All ten desk close-ups recorded zero threshold crossings. Staged High GLBs fell from 194,448,640 to 142,665,176 bytes (26.63%). All validated with zero errors and warnings. The walkthrough checked 232 animated leaves per tier. No runtime FPS measurement or promotion was performed.
 
 **Promoted formations, parallel-arm wipers & doorway-header cleanup (2026-12-29).** After baking parallel-arm wipers (`bake-wipers.mjs` + `py/wipers.py`) across all 10 cabs and applying `--door-header-only` across all 15 cars (sealing the `2.598 → 2.6115 m` jamb top, splitting `metro-pillar-fittings` cant-rail strips inboard to window bays only, and separating coplanar `metro-door-guides` faces by `0.5–1.5 mm`), all 15 cars still qualified at `High scale = 1` (`4,215,061` tris vs `6,703,681` lossless, `−37.12%`; `142,883,432` vs `194,697,968` bytes, `−26.61%`, worst `0.9853%` on D mid). All 31 formation GLBs were promoted to Unity (`4,271,637` High / `1,695,947` Balanced / `1,216,489` Low tris; all 50 `Formation*` 3-tier prefabs rebuilt), synced to Web Draco under `game/public/trains/` (`25.91 / 17.74 / 15.11 MiB`, max `2.14 MB`/file), and verified with `check-walkthrough.mjs` (`232` leaves/tier), `check-crew-doors.mjs` (`1060` poses, min clearance `9.00 mm`), and `high.test.mjs`.
 
@@ -606,7 +605,7 @@ Exact vertex and buffer deduplication on the same 105 staged GLBs reduced
 Low from 69,423,028 to 57,048,756. All indexed corner attributes matched
 byte for byte after expanding indices, and all files passed glTF validation.
 
-All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2/3/4/6/8 cars × third-rail / catenary) ship from the promoted Blender 5.3 rolling-stock pipeline (`blender/trains/`, 31 modular formation parts, `3365afb3`) across both **Unity** (`Resources/ModelTiers/{High,Balanced,Low}/Formation*.prefab`) and **Web** (`game/public/trains/{high,balanced,low}/`, Z-up material-merged Draco GLBs totaling `23.97 MiB` High / `19.71 MiB` Balanced / `14.60 MiB` Low across all 31 parts, max `2.25 MiB`/file, with local Draco decoder in `game/public/draco/` and synchronous procedural fallback in headless Node tests pinned by `game/test/train-lod.test.mjs`). Every formation satisfies Unity's `2 × Low ≤ High` budget (`50 / 50 Pass`, saving **61.4%–73.0%** in Low). Values below are Web `manifest.json` formation totals (Unity `lod-inventory` matches High exactly and Low within `+36–108` tris; full Unity table in [unity-model-lod-inventory.md](unity-model-lod-inventory.md)):
+All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2/3/4/6/8 cars × third-rail / catenary) ship from the promoted Blender 5.3 rolling-stock pipeline (`blender/trains/`, 31 modular formation parts, `3365afb3`) across both **Unity** (`Resources/ModelTiers/{High,Balanced,Low}/Formation*.prefab`) and **Web** (`game/public/trains/{high,balanced,low}/`, Z-up material-merged Draco GLBs totaling `23.97 MiB` High / `19.71 MiB` Balanced / `14.60 MiB` Low across all 31 parts, max `2.25 MiB`/file, with local Draco decoder in `game/public/draco/` and synchronous procedural fallback in headless Node tests pinned by `game/test/train-lod.test.mjs`). Every formation satisfies Unity's `2 × Low ≤ High` budget (`50 / 50 Pass`, saving **61.4%–73.0%** in Low). Values below are Web `manifest.json` formation totals (Unity `lod-inventory` matches High exactly and Low within `+36–108` tris; full Unity table in [unity-model-lod-inventory.md](../../metro-unity-assets/references/unity-model-lod-inventory.md)):
 
 | Train model | Third-rail Low | Third-rail Balanced | Third-rail High | Catenary Low | Catenary Balanced | Catenary High |
 |---|---:|---:|---:|---:|---:|---:|
@@ -673,7 +672,7 @@ Both Web (`game/`) and Unity (`unity/`) serve **3 independent model tiers** (`Hi
   - **Rigid prefabs (`330`)**: `296` with `Low < High` (up from `169 / 321`), summed triangles **`1,120,596` (High) → `415,501` (Balanced, `-62.9%`) → `45,425` (Low, `-95.9%`)**; Low target **`283 Pass / 31 Miss / 16 Exception / 0 Unmeasured`** (up from `143 Pass / 162 Miss`), with `0` non-monotonic prefabs (`Balanced ≤ High`, `Low ≤ High`). All 9 tree species step down independently (e.g. `Tree`: `18,432 → 5,847 → 396`).
   - **Train formations (`50`)**: All 50 selectable formations (`A`–`L` × 2/3/4/6/8 × third-rail/catenary) ship from the promoted Blender 5.3 pipeline as independent High/Balanced/Low prefabs saving **`~29%–38%` in Balanced** and **`50.8%–71.4%` in Low** (`50 / 50 Pass`, e.g. `FormationA2Overhead`: `476,714 → 306,700 → 161,203`), preserving door, gangway, pantograph, and signage hierarchies.
   - **Procedural & passengers**: Procedural C# builders (`RailRunGeometry`, `StationLawnGrass`, `StationStructureModuleViews`, etc.) emit direct single-tier geometry for `ModelDetailTiers.Active` (`3 / 3 Pass`: slab track `2,592 → 1,844 → 768`, ballast track `3,206 → 2,138 → 1,062`, meadow grass `2,250 → 132 → 0`). Passengers and staff render from the `ORIGINAL_PROCEDURAL` `AnimePeopleCatalogue` (`Resources/AnimePeople/AnimePeopleCatalogue.asset`).
-- **Tier rebuild & inventory refresh**: Run `npm run blender:trains:promote` (for Blender train updates) / `node tools/unity-assets/export-model-tiers.mjs`, then `./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest unity/Build/model-tiers`, then `node tools/unity-assets/write-model-lod-inventory.mjs` to refresh [unity-model-lod-inventory.md](unity-model-lod-inventory.md); run `npm run blender:trains:sync-web` to refresh Web's Draco train packs under `game/public/trains/`.
+- **Tier rebuild & inventory refresh**: Run `npm run blender:trains:promote` (for Blender train updates) / `node tools/unity-assets/export-model-tiers.mjs`, then `./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest unity/Build/model-tiers`, then `node tools/unity-assets/write-model-lod-inventory.mjs` to refresh [unity-model-lod-inventory.md](../../metro-unity-assets/references/unity-model-lod-inventory.md); run `npm run blender:trains:sync-web` to refresh Web's Draco train packs under `game/public/trains/`.
 
 ## Walk Mode drop-in ground highlight (Web & Unity)
 

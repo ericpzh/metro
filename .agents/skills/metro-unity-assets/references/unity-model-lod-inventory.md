@@ -1,6 +1,6 @@
 # Unity per-model LOD geometry inventory
 
-Measured triangle counts for Unity `6000.6.12f1` independent 3-tier models (`High`, `Balanced`, `Low`). Each tier ships as an independent prefab under `Resources/ModelTiers/{High,Balanced,Low}/` (sharing canonical High URP materials/textures) or direct single-tier procedural C# geometry, and switching tiers enters the loading screen, unloads the previous tier, and loads only the new tier. Counts are per-model geometry inventory across all triangle submeshes, not station totals, draw-call counts, or FPS estimates. See [performance.md](performance.md) for methodology, frame-rate captures, and open gates, and [editor-action-matrix.md](editor-action-matrix.md) for the web editor action matrix.
+Measured triangle counts for Unity `6000.6.12f1` independent 3-tier models (`High`, `Balanced`, `Low`). Each tier ships as an independent prefab under `Resources/ModelTiers/{High,Balanced,Low}/` (sharing canonical High URP materials/textures) or direct single-tier procedural C# geometry, and switching tiers enters the loading screen, unloads the previous tier, and loads only the new tier. Counts are per-model geometry inventory across all triangle submeshes, not station totals, draw-call counts, or FPS estimates. See [performance.md](../../metro-repo/references/performance.md) for methodology, frame-rate captures, and open gates.
 
 Summary: **336 rigid prefabs** (302 with `Low < High`, 11847 / 11847 distinct meshes backed by independent 3-tier prefabs), **3 procedural tier probes**, and **50 train formations**.
 

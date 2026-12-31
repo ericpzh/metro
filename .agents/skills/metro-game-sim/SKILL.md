@@ -1,6 +1,6 @@
 ---
 name: metro-game-sim
-description: Pure simulation layer in game/src/sim/ — 5 m grid and inverted street plane, walking graph, sparse hierarchical crowd routing, rolling stock and train service, vertical circulation, fare gates, activities, demand/clock/metrics, and road traffic. Use when editing game/src/sim/ or sim-coupled rules in game/src/build/.
+description: Pure simulation layer in game/src/sim/ — 5 m grid and inverted street plane, walking graph, sparse hierarchical crowd routing, rolling stock and train service, vertical circulation, fare gates, activities, demand/clock/metrics, road traffic, and the opt-in Rust/WASM A* routing prototype in game/wasm/. Use when editing game/src/sim/, game/wasm/, or sim-coupled rules in game/src/build/.
 ---
 
 # Pure Simulation (`game/src/sim/`)
@@ -213,9 +213,10 @@ only.
   hierarchical routing, local walker, gate forecasts, clearance, activities, demand, and roads.
 - [references/rails-and-vertical.md](references/rails-and-vertical.md) — Rolling stock, tracks,
   train stop choreography, stairs/escalators/walkways/lifts, exits, gates, and placement rules.
+- [references/wasm-experiment.md](references/wasm-experiment.md) — Opt-in Rust/WASM A* routing
+  prototype (`game/wasm/`) and release-isolation checks.
 - Sibling skills: [metro-game](../metro-game/SKILL.md) (game architecture, `build/`,
   `persistence/`, `app/`, city styles, audio), [metro-game-render](../metro-game-render/SKILL.md)
   (Three.js renderer), [metro-game-test](../metro-game-test/SKILL.md) (Node and headless browser
-  suites), [metro-wasm-experiment](../metro-wasm-experiment/SKILL.md) (opt-in Rust/WASM A*
-  routing), [metro-unity](../metro-unity/SKILL.md) (C# simulation parity), and
+  suites), [metro-unity](../metro-unity/SKILL.md) (C# simulation parity), and
   [performance guide](../metro-repo/references/performance.md).
