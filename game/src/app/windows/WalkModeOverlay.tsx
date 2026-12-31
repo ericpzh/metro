@@ -8,7 +8,7 @@ import {
   WalkSession,
   buildWalkWorld,
   validateWalkDrop,
-  walkableDropHighlightCells,
+  walkableDropHighlightRects,
   type WalkDropTarget,
   type WalkHudState,
 } from '../../sim/walkMode.ts'
@@ -112,7 +112,7 @@ export function WalkModeOverlay({
     scene.setCursor(null)
     scene.setHoverHighlight(null)
     scene.setModulePreview(null)
-    scene.setWalkDropHighlight(walkableDropHighlightCells(world, activeZ, hideUI))
+    scene.setWalkDropHighlight(walkableDropHighlightRects(world, activeZ, hideUI))
 
     const updateAim = (clientX: number, clientY: number): (WalkDropTarget & { yaw: number }) | null => {
       const canvas = canvasRef.current

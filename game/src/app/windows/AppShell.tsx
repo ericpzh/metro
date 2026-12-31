@@ -1,4 +1,5 @@
 import { t, translate } from '../../sim/i18n.ts'
+import { isWalkDropCameraKey } from '../../sim/walkMode.ts'
 import { useLanguage } from '../i18n.ts'
 // Lane A split (Phase 1): moved verbatim from app/App.tsx — App() composes the
 // five windows (TopBar + LeftRail + Viewport + Inspector + BottomBar) and owns
@@ -59,13 +60,17 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
       }
       const st = useStore.getState()
       if (st.explodedView || st.walkPhase === 'walking') return
-      if (st.walkPhase === 'dropping') {
-        const dk = e.key.toLowerCase()
-        if (dk === 'q' && !e.ctrlKey && !e.metaKey && !e.altKey) st.stepLevel(-1)
-        else if (dk === 'e' && !e.ctrlKey && !e.metaKey && !e.altKey) st.stepLevel(1)
-        return
-      }
       if (isTypingTarget(e.target)) return
+      if (st.walkPhase === 'dropping') {
+        if (isWalkDropCameraKey(e)) {
+          const dk = e.key.toLowerCase()
+          if ((dk === 'q' || e.code === 'KeyQ') && !e.ctrlKey && !e.metaKey && !e.altKey) st.stepLevel(-1)
+          else if ((dk === 'e' || e.code === 'KeyE') && !e.ctrlKey && !e.metaKey && !e.altKey) st.stepLevel(1)
+          return
+        }
+        st.cancelWalkDrop()
+        if (e.key === 'Escape') return
+      }
       // While the 指示牌 board editor is up it owns the keyboard: Space, R, Tab and
       // Delete all mean something to the board being composed, not to the station
       // behind it. Its own Delete binding lives on the board (SignEditor).

@@ -5,9 +5,11 @@ import {
   WalkSession,
   buildWalkWorld,
   createWalkTrain,
+  isWalkDropCameraKey,
   sampleWalkSurface,
   validateWalkDrop,
   walkableDropHighlightCells,
+  walkableDropHighlightRects,
 } from '../src/sim/walkMode.ts'
 import { trainOriginForScale } from '../src/sim/stock.ts'
 import { referenceStation } from '../src/data/reference-station.ts'
@@ -86,6 +88,103 @@ test('walk-mode: validateWalkDrop accepts solid floors and virtual street, rejec
   const allFloors = walkableDropHighlightCells(multiFloorWorld, -5, true)
   assert.equal(singleFloor.length, 9, 'normal edit mode highlights only activeZ')
   assert.equal(allFloors.length, 27, 'Camera Mode (allFloors=true) highlights all walkable floors')
+
+  // Raised platform at -20 m inside a floor defined at -21 m (e.g. B4 = -21 m, B3 = -15 m):
+  // both single-level view and all-floors view must highlight flat ground anywhere within the
+  // level band, while skipping tagged wall tops and low-headroom ledges.
+  const raisedWorld = buildWalkWorld(
+    makeStation(
+      [
+        ...floorGrid(0, 2, 0, 2, -20),
+        { x: 0, y: 0, z: -19, fill: 'solid', tags: ['wall'] },
+        { x: 0, y: 0, z: -18, fill: 'solid', tags: ['wall'] },
+        { x: 0, y: 0, z: -17, fill: 'solid', tags: ['wall'] },
+        { x: 0, y: 0, z: -16, fill: 'solid', tags: ['wall'] },
+        ...floorGrid(0, 1, 0, 1, -15),
+      ],
+      [],
+      {
+        floors: [
+          { z: -21, label: 'B4' },
+          { z: -15, label: 'B3' },
+          { z: 0, label: '1F' },
+        ],
+      },
+    ),
+  )
+  const b4Highlights = walkableDropHighlightCells(raisedWorld, -21, false)
+  assert.equal(b4Highlights.length, 8, 'highlights raised -20 m platform inside -21 m floor, excluding wall cell')
+  assert.ok(
+    b4Highlights.every((c) => Math.abs(c[2] - (-20 + 1.03)) < 1e-6),
+    'raised platform highlights sit on top of the -20 m slab',
+  )
+  const allRaisedHighlights = walkableDropHighlightCells(raisedWorld, -21, true)
+  assert.equal(allRaisedHighlights.length, 12, 'Camera Mode highlights raised -20 m platform plus B3 -15 m floor')
+
+  // Modules placed directly on z = 0 virtual street ground (sidewalk, lawn, road, tree)
+  // without explicit stored cells must also be highlighted on 1F (even when 1F is at +1 m).
+  const groundModulesWorld = buildWalkWorld(
+    makeStation(
+      [{ x: 10, y: 10, z: 0, fill: 'void' }],
+      [
+        { id: 'sw-1', type: 'sidewalk', x: 1, y: 1, z: 0, rot: 0, cfg: {} },
+        { id: 'ln-1', type: 'lawn', x: 2, y: 1, z: 0, rot: 0, cfg: { flat: true } },
+        { id: 'rd-1', type: 'road', x: 4, y: 0, z: 0, w: 2, d: 3, rot: 0, cfg: {} },
+        { id: 'tr-1', type: 'tree', x: 3, y: 1, z: 0, rot: 0, cfg: {} },
+        // Sidewalk over a dug void hole must stay excluded
+        { id: 'sw-hole', type: 'sidewalk', x: 10, y: 10, z: 0, rot: 0, cfg: {} },
+      ],
+      {
+        floors: [
+          { z: -5, label: 'B1' },
+          { z: 1, label: '1F' },
+        ],
+      },
+    ),
+  )
+  const groundHighlights = walkableDropHighlightCells(groundModulesWorld, 1, false)
+  assert.equal(groundHighlights.length, 9, 'highlights sidewalk + lawn + 2x3 road + tree on z=0 virtual ground (excluding void hole)')
+  const swCell = groundHighlights.find((c) => Math.floor(c[0]) === 1 && Math.floor(c[1]) === 1)
+  assert.ok(swCell && Math.abs(swCell[2] - 1.13) < 1e-6, 'raised sidewalk highlight sits at 1.03 + 0.10 lift')
+  assert.equal(walkableDropHighlightCells(groundModulesWorld, -5, false).length, 0, 'z=0 ground modules do not leak into B1')
+
+  // Greedy rectangle merge collapses contiguous slabs into minimal quads with exact area coverage.
+  const b1Rects = walkableDropHighlightRects(multiFloorWorld, -5, false)
+  assert.equal(b1Rects.length, 1, '3x3 contiguous floor slab merges into 1 rectangle')
+  assert.deepEqual(b1Rects[0].slice(0, 4), [0, 0, 3, 3])
+  const groundRects = walkableDropHighlightRects(groundModulesWorld, 1, false)
+  const groundRectArea = groundRects.reduce((sum, r) => sum + r[2] * r[3], 0)
+  assert.equal(groundRectArea, groundHighlights.length, 'merged rect area equals raw cell count')
+  assert.ok(groundRects.length <= 3, `expected <= 3 merged rects for sidewalk + lawn/tree + 2x3 road, got ${groundRects.length}`)
+
+  // Camera navigation keys keep Walk drop active; all other shortcuts cancel it.
+  for (const e of [
+    { key: 'w', code: 'KeyW' },
+    { key: 'a', code: 'KeyA' },
+    { key: 's', code: 'KeyS' },
+    { key: 'd', code: 'KeyD' },
+    { key: 'W', code: 'KeyW', altKey: true },
+    { key: 'q', code: 'KeyQ' },
+    { key: 'e', code: 'KeyE' },
+    { key: 'q', code: 'KeyQ', ctrlKey: true },
+    { key: 'ArrowUp', code: 'ArrowUp' },
+    { key: 'Shift' },
+    { key: 'Control' },
+  ]) {
+    assert.equal(isWalkDropCameraKey(e), true, `expected camera key ${e.key} to keep walk drop active`)
+  }
+  for (const e of [
+    { key: 'b', code: 'KeyB' },
+    { key: 'x', code: 'KeyX' },
+    { key: 'r', code: 'KeyR' },
+    { key: ' ', code: 'Space' },
+    { key: 'u', code: 'KeyU' },
+    { key: 's', code: 'KeyS', ctrlKey: true },
+    { key: 'z', code: 'KeyZ', ctrlKey: true },
+    { key: 'Escape', code: 'Escape' },
+  ]) {
+    assert.equal(isWalkDropCameraKey(e), false, `expected shortcut ${e.key} to cancel walk drop`)
+  }
 })
 
 test('walk-mode: WASD walking, Shift sprint, wall sliding, and cliff-edge guard', () => {

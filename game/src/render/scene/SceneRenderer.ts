@@ -1493,8 +1493,8 @@ export class SceneRenderer {
     this.requestRender()
   }
 
-  setWalkDropHighlight(cells: ReadonlyArray<[number, number, number]> | null): void {
-    this.ghostSys.setWalkDropHighlight(cells)
+  setWalkDropHighlight(rects: ReadonlyArray<[number, number, number, number, number]> | null): void {
+    this.ghostSys.setWalkDropHighlight(rects)
     this.requestRender()
   }
 

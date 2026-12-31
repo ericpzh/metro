@@ -192,7 +192,7 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
         return
       }
       if (e.button !== 0) return
-      if ((e.target as HTMLElement | null)?.closest('.walkDropBanner')) return
+      if (e.target !== canvas) return
       leftDownAt = { x: e.clientX, y: e.clientY }
     }
 
@@ -239,6 +239,10 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
       window.removeEventListener('pointerup', onPointerUp, true)
       window.removeEventListener('contextmenu', onContextMenu)
       window.removeEventListener('keydown', onKeyDown, true)
+      setCursor((prev) => (prev.visible ? { ...prev, visible: false } : prev))
+      if (useStore.getState().walkPhase === 'off') {
+        stationBridge.send('walk.dropCancel', {})
+      }
     }
   }, [walkPhase, walkDropDragging, canvas, cancelDrop])
 

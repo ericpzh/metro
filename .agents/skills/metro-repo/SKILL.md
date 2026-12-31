@@ -38,6 +38,8 @@ web lab and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For **Walk Mode drop-in blue ground highlights & shortcut cancellation**, keep Web (`sim/walkMode.ts` `walkableDropHighlightCells` / `walkableDropHighlightRects` / `isWalkDropCameraKey`, `render/scene/systems/GhostSystem.ts` scaled `PlaneGeometry(1, 1)` instances, `app/windows/WalkModeOverlay.tsx`, `app/windows/AppShell.tsx`, `unity-ui/UnityWalkView.tsx` `walk.dropCancel` cleanup & canvas-only drop commit) and Unity (`StationWalkPhysics.cs` `WalkableHighlightCells` / `WalkableHighlightRects`, `StationWalkMode.cs` merged-rect `dropHighlightMesh`) in lockstep: scan flat walkable ground across the entire storey band (`floorBandOrGround` / `StationFloors.BandOrGround`, including raised slabs like `-20 m` inside `-21 m` `B4` and modules placed onto `z = 0` virtual ground), exclude non-ground wall blocks and `< 2 m` headroom, precompute `z = 0` ground holes + dense per-`z` `Uint8Array`/`byte[]` bitmaps, greedily merge contiguous cells per elevation plane into non-overlapping rects cached per band on `WalkWorld`, and cancel drop-in on re-clicking the Walk tile or pressing any non-camera shortcut key. Verify with `node --test game/test/walk-mode.test.mjs`, `node tools/bench-walk-highlight.mjs --assert`, and Unity `StationWalkModeTests`.
+
 For **billboard ad posters** (`game/src/assets/posters/*.webp`, `74` total:
 `33` landscape `512×288`, `37` portrait `288×512`, `4` square `384×384`, indexed
 by `game/src/sim/posterCatalogue.ts`), keep commercial ads strictly on

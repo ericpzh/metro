@@ -273,7 +273,9 @@ namespace Metro.Build {
         readonly int storeyHeight;
         readonly HashSet<StationCellKey> exitPads = new HashSet<StationCellKey>();
         readonly Dictionary<StationCellKey, double> surfaceLifts = new Dictionary<StationCellKey, double>();
+        readonly HashSet<int> liftZs = new HashSet<int>();
         readonly HashSet<(int, int)> groundHoles = new HashSet<(int, int)>();
+        readonly Dictionary<int, List<WalkHighlightRect>> highlightRectCache = new Dictionary<int, List<WalkHighlightRect>>();
         internal readonly List<StairFlight> Stairs = new List<StairFlight>();
         internal readonly List<LandingBox> StairLandings = new List<LandingBox>();
         internal readonly List<BeltRun> Belts = new List<BeltRun>();
@@ -371,6 +373,7 @@ namespace Metro.Build {
                         exitPads.Add(key);
                         if (!surfaceLifts.TryGetValue(key, out var prev) || ExitBaseHeight > prev) {
                             surfaceLifts[key] = ExitBaseHeight;
+                            liftZs.Add(key.Z);
                         }
                     }
                 }
@@ -400,6 +403,7 @@ namespace Metro.Build {
                         var key = new StationCellKey(m.X, m.Y, m.Z);
                         if (!surfaceLifts.TryGetValue(key, out var prev) || 0.10 > prev) {
                             surfaceLifts[key] = 0.10;
+                            liftZs.Add(m.Z);
                         }
                     }
                     continue;
@@ -772,27 +776,31 @@ namespace Metro.Build {
             return true;
         }
 
+        static bool IsSolidFloorCellDirect(StationCellRecord cell) {
+            if (cell == null || cell.IsVoid) return false;
+            if (cell.HasTag("suspended-ceiling")) return false;
+            for (int i = 0; i < cell.Tags.Count; i++) {
+                string t = cell.Tags[i];
+                if (t.StartsWith("half-wall:", StringComparison.Ordinal) ||
+                    t.StartsWith("half-corner:", StringComparison.Ordinal) ||
+                    t.StartsWith("cuts:", StringComparison.Ordinal) ||
+                    t.StartsWith("tri-upper:", StringComparison.Ordinal) ||
+                    t.StartsWith("tri-plan:", StringComparison.Ordinal)) {
+                    return false;
+                }
+            }
+            string top = cell.FinishTop;
+            if (string.Equals(top, "floor.track", StringComparison.Ordinal) ||
+                string.Equals(top, "floor.soil", StringComparison.Ordinal)) {
+                return false;
+            }
+            return true;
+        }
+
         bool IsSolidFloorCell(int x, int y, int z) {
             var key = new StationCellKey(x, y, z);
             if (index != null && index.TryGetCell(key, out var cell)) {
-                if (cell.IsVoid) return false;
-                if (cell.HasTag("suspended-ceiling")) return false;
-                for (int i = 0; i < cell.Tags.Count; i++) {
-                    string t = cell.Tags[i];
-                    if (t.StartsWith("half-wall:", StringComparison.Ordinal) ||
-                        t.StartsWith("half-corner:", StringComparison.Ordinal) ||
-                        t.StartsWith("cuts:", StringComparison.Ordinal) ||
-                        t.StartsWith("tri-upper:", StringComparison.Ordinal) ||
-                        t.StartsWith("tri-plan:", StringComparison.Ordinal)) {
-                        return false;
-                    }
-                }
-                string top = cell.FinishTop;
-                if (string.Equals(top, "floor.track", StringComparison.Ordinal) ||
-                    string.Equals(top, "floor.soil", StringComparison.Ordinal)) {
-                    return false;
-                }
-                return true;
+                return IsSolidFloorCellDirect(cell);
             }
             if (exitPads.Contains(key)) return true;
             if (z == 0) {
@@ -1145,32 +1153,349 @@ namespace Metro.Build {
             return new StationWalkDropTarget(clear, x, y, footZ, floorZ, floorLabel);
         }
 
+        bool IsWalkableHighlightHeadroomBlocked(int x, int y, int z) {
+            for (int dz = 1; dz <= 2; dz++) {
+                int cz = z + dz;
+                if (index != null && index.TryGetCell(x, y, cz, out var above)) {
+                    if (IsCellFullSolid(above)) return true;
+                    continue;
+                }
+                if (cz == 0 && !groundHoles.Contains((x, y))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static bool SkipGroundHighlightModule(string type) =>
+            type == "track" || type == "building" || type == "roof" ||
+            type == "stair" || type == "escalator" || type == "walkway" ||
+            type == "lift" || type == "exit" || type == "tunnel-fixture";
+
         public List<StationPoint> WalkableHighlightCells(StationDocument doc, int activeZ, bool allFloors = false) {
             var outList = new List<StationPoint>();
             if (doc == null) return outList;
             var seen = new HashSet<StationCellKey>();
-            HashSet<int> allowedZs = null;
-            if (allFloors) {
-                allowedZs = new HashSet<int> { activeZ };
-                for (int i = 0; i < floors.Count; i++) allowedZs.Add(floors[i].Z);
+            int activeBand = StationFloors.Band(activeZ, floors, levelBase, storeyHeight);
+            void TryEmit(int x, int y, int z) {
+                var key = new StationCellKey(x, y, z);
+                if (seen.Contains(key)) return;
+                if (!IsSolidFloorCell(x, y, z)) return;
+                if (IsWalkableHighlightHeadroomBlocked(x, y, z)) return;
+                seen.Add(key);
+                double lift = surfaceLifts.TryGetValue(key, out var l) ? l : 0.0;
+                outList.Add(new StationPoint(x + 0.5, y + 0.5, z + 1.03 + lift));
             }
             foreach (var cell in doc.Cells) {
                 if (cell == null || cell.IsVoid) continue;
-                if (allowedZs != null ? !allowedZs.Contains(cell.Z) : cell.Z != activeZ) continue;
-                if (allFloors && cell.HasTag("wall")) continue;
-                if (!IsSolidFloorCell(cell.X, cell.Y, cell.Z)) continue;
-                if (index != null && index.TryGetCell(cell.X, cell.Y, cell.Z + 1, out var above) && IsCellFullSolid(above)) continue;
-                var key = new StationCellKey(cell.X, cell.Y, cell.Z);
-                if (!seen.Add(key)) continue;
-                double lift = surfaceLifts.TryGetValue(key, out var l) ? l : 0.0;
-                outList.Add(new StationPoint(cell.X + 0.5, cell.Y + 0.5, cell.Z + 1.03 + lift));
+                if (!allFloors && StationFloors.BandOrGround(cell.Z, floors, levelBase, storeyHeight) != activeBand) continue;
+                if (cell.Z != 0 && StationCellRules.IsWallBlock(cell.Tags)) continue;
+                TryEmit(cell.X, cell.Y, cell.Z);
             }
             foreach (var key in exitPads) {
-                if ((allowedZs != null ? !allowedZs.Contains(key.Z) : key.Z != activeZ) || !seen.Add(key)) continue;
+                if ((!allFloors && StationFloors.BandOrGround(key.Z, floors, levelBase, storeyHeight) != activeBand) || !seen.Add(key)) continue;
                 double lift = surfaceLifts.TryGetValue(key, out var l) ? l : 0.0;
                 outList.Add(new StationPoint(key.X + 0.5, key.Y + 0.5, key.Z + 1.03 + lift));
             }
+            if (allFloors || StationFloors.BandOrGround(0, floors, levelBase, storeyHeight) == activeBand) {
+                foreach (var m in doc.Modules) {
+                    if (m == null || m.Z != 0 || SkipGroundHighlightModule(m.Type)) continue;
+                    if (StationSurfaceRules.IsSurface(m.Type)) {
+                        TryEmit(m.X, m.Y, 0);
+                        continue;
+                    }
+                    if (string.Equals(m.Type, "road", StringComparison.Ordinal)) {
+                        for (int dx = 0; dx < m.Width; dx++) {
+                            for (int dy = 0; dy < m.Depth; dy++) {
+                                TryEmit(m.X + dx, m.Y + dy, 0);
+                            }
+                        }
+                        continue;
+                    }
+                    if (StationFootprints.TryFootprint(m, out var fp, out _)) {
+                        for (int i = 0; i < fp.Length; i++) {
+                            TryEmit((int)Math.Floor(fp[i].X), (int)Math.Floor(fp[i].Y), 0);
+                        }
+                    } else {
+                        TryEmit(m.X, m.Y, 0);
+                    }
+                }
+            }
             return outList;
+        }
+
+        public readonly struct WalkHighlightRect {
+            public readonly int X;
+            public readonly int Y;
+            public readonly int W;
+            public readonly int D;
+            public readonly double Z;
+
+            public WalkHighlightRect(int x, int y, int w, int d, double z) {
+                X = x; Y = y; W = w; D = d; Z = z;
+            }
+        }
+
+        const int MaxDenseHighlightGrid = 4000000;
+
+        static long PackXY(int x, int y) => ((long)(y + 32768) << 16) | (uint)(x + 32768);
+
+        sealed class HighlightPlaneBuf {
+            public double Z;
+            public int[] Xs = new int[256];
+            public int[] Ys = new int[256];
+            public int Len;
+            public int MinX, MaxX, MinY, MaxY;
+
+            public void Add(int x, int y) {
+                if (Len == 0) {
+                    MinX = MaxX = x;
+                    MinY = MaxY = y;
+                } else {
+                    if (x < MinX) MinX = x;
+                    else if (x > MaxX) MaxX = x;
+                    if (y < MinY) MinY = y;
+                    else if (y > MaxY) MaxY = y;
+                }
+                if (Len == Xs.Length) {
+                    int nextCap = Len * 2;
+                    Array.Resize(ref Xs, nextCap);
+                    Array.Resize(ref Ys, nextCap);
+                }
+                Xs[Len] = x;
+                Ys[Len] = y;
+                Len++;
+            }
+        }
+
+        static void PushPlanePoint(Dictionary<int, HighlightPlaneBuf> planes, int x, int y, double topZ) {
+            int zKey = (int)Math.Round(topZ * 100.0);
+            if (!planes.TryGetValue(zKey, out var plane)) {
+                plane = new HighlightPlaneBuf { Z = topZ };
+                planes[zKey] = plane;
+            }
+            plane.Add(x, y);
+        }
+
+        static List<WalkHighlightRect> MergePlanesToRects(Dictionary<int, HighlightPlaneBuf> planes) {
+            var outList = new List<WalkHighlightRect>();
+            foreach (var p in planes.Values) {
+                if (p.Len == 0) continue;
+                int gridW = p.MaxX - p.MinX + 1;
+                int gridH = p.MaxY - p.MinY + 1;
+                if (gridW > 0 && gridH > 0 && (long)gridW * gridH <= MaxDenseHighlightGrid) {
+                    var grid = new byte[gridW * gridH];
+                    int minX = p.MinX, minY = p.MinY;
+                    for (int i = 0; i < p.Len; i++) {
+                        grid[(p.Ys[i] - minY) * gridW + (p.Xs[i] - minX)] = 1;
+                    }
+                    for (int y = 0; y < gridH; y++) {
+                        int rowOff = y * gridW;
+                        for (int x = 0; x < gridW; x++) {
+                            if (grid[rowOff + x] == 0) continue;
+                            int w = 1;
+                            while (x + w < gridW && grid[rowOff + x + w] == 1) w++;
+                            int d = 1;
+                            while (y + d < gridH) {
+                                int nextOff = (y + d) * gridW + x;
+                                bool rowFull = true;
+                                for (int dx = 0; dx < w; dx++) {
+                                    if (grid[nextOff + dx] == 0) { rowFull = false; break; }
+                                }
+                                if (!rowFull) break;
+                                d++;
+                            }
+                            for (int dy = 0; dy < d; dy++) {
+                                Array.Clear(grid, (y + dy) * gridW + x, w);
+                            }
+                            outList.Add(new WalkHighlightRect(minX + x, minY + y, w, d, p.Z));
+                            x += w - 1;
+                        }
+                    }
+                    continue;
+                }
+                var remaining = new HashSet<long>();
+                var coords = new List<(int X, int Y)>(p.Len);
+                for (int i = 0; i < p.Len; i++) {
+                    long pk = PackXY(p.Xs[i], p.Ys[i]);
+                    if (remaining.Add(pk)) coords.Add((p.Xs[i], p.Ys[i]));
+                }
+                coords.Sort((a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X));
+                for (int i = 0; i < coords.Count; i++) {
+                    var (x0, y0) = coords[i];
+                    if (!remaining.Contains(PackXY(x0, y0))) continue;
+                    int w = 1;
+                    while (remaining.Contains(PackXY(x0 + w, y0))) w++;
+                    int d = 1;
+                    while (true) {
+                        int ny = y0 + d;
+                        bool rowFull = true;
+                        for (int dx = 0; dx < w; dx++) {
+                            if (!remaining.Contains(PackXY(x0 + dx, ny))) { rowFull = false; break; }
+                        }
+                        if (!rowFull) break;
+                        d++;
+                    }
+                    for (int dy = 0; dy < d; dy++) {
+                        int py = y0 + dy;
+                        for (int dx = 0; dx < w; dx++) remaining.Remove(PackXY(x0 + dx, py));
+                    }
+                    outList.Add(new WalkHighlightRect(x0, y0, w, d, p.Z));
+                }
+            }
+            return outList;
+        }
+
+        public static List<WalkHighlightRect> MergeHighlightRects(IReadOnlyList<StationPoint> cells) {
+            if (cells == null || cells.Count == 0) return new List<WalkHighlightRect>();
+            var planes = new Dictionary<int, HighlightPlaneBuf>();
+            for (int i = 0; i < cells.Count; i++) {
+                var c = cells[i];
+                PushPlanePoint(planes, (int)Math.Floor(c.X), (int)Math.Floor(c.Y), c.Z);
+            }
+            return MergePlanesToRects(planes);
+        }
+
+        public List<WalkHighlightRect> WalkableHighlightRects(StationDocument doc, int activeZ, bool allFloors = false) {
+            if (doc == null) return new List<WalkHighlightRect>();
+            int activeBand = StationFloors.Band(activeZ, floors, levelBase, storeyHeight);
+            int cacheKey = allFloors ? int.MaxValue : activeBand;
+            if (highlightRectCache.TryGetValue(cacheKey, out var cached)) return cached;
+
+            var planes = new Dictionary<int, HighlightPlaneBuf>();
+            bool hasLifts = surfaceLifts.Count > 0;
+            int minX = int.MaxValue, maxX = int.MinValue, minY = int.MaxValue, maxY = int.MinValue;
+            for (int i = 0; i < doc.Cells.Count; i++) {
+                var c = doc.Cells[i];
+                if (c == null) continue;
+                if (c.X < minX) minX = c.X;
+                if (c.X > maxX) maxX = c.X;
+                if (c.Y < minY) minY = c.Y;
+                if (c.Y > maxY) maxY = c.Y;
+            }
+            int gw = minX <= maxX ? (maxX - minX + 1) : 0;
+            int gh = minY <= maxY ? (maxY - minY + 1) : 0;
+            bool useDenseHeadroom = gw > 0 && gh > 0 && (long)gw * gh <= MaxDenseHighlightGrid;
+            Dictionary<int, byte[]> fullSolidByZ = null;
+            byte[] hasCellZ0 = null;
+            byte[] holeZ0 = null;
+            byte[] exitPadZ0 = null;
+            if (useDenseHeadroom) {
+                fullSolidByZ = new Dictionary<int, byte[]>();
+                int gridSize = gw * gh;
+                for (int i = 0; i < doc.Cells.Count; i++) {
+                    var c = doc.Cells[i];
+                    if (c == null) continue;
+                    int idx = (c.Y - minY) * gw + (c.X - minX);
+                    if (c.Z == 0) {
+                        if (hasCellZ0 == null) hasCellZ0 = new byte[gridSize];
+                        hasCellZ0[idx] = 1;
+                    }
+                    if (IsCellFullSolid(c)) {
+                        if (!fullSolidByZ.TryGetValue(c.Z, out var layer)) {
+                            layer = new byte[gridSize];
+                            fullSolidByZ[c.Z] = layer;
+                        }
+                        layer[idx] = 1;
+                    }
+                }
+                if (groundHoles.Count > 0) {
+                    holeZ0 = new byte[gridSize];
+                    foreach (var (hx, hy) in groundHoles) {
+                        if (hx >= minX && hx <= maxX && hy >= minY && hy <= maxY) {
+                            holeZ0[(hy - minY) * gw + (hx - minX)] = 1;
+                        }
+                    }
+                }
+            }
+            bool HeadroomBlocked(int x, int y, int z) {
+                if (fullSolidByZ != null && x >= minX && x <= maxX && y >= minY && y <= maxY) {
+                    int idx = (y - minY) * gw + (x - minX);
+                    int z1 = z + 1;
+                    if (fullSolidByZ.TryGetValue(z1, out var l1) && l1[idx] != 0) return true;
+                    if (z1 == 0 && (hasCellZ0 == null || hasCellZ0[idx] == 0) && (holeZ0 == null || holeZ0[idx] == 0)) return true;
+                    int z2 = z + 2;
+                    if (fullSolidByZ.TryGetValue(z2, out var l2) && l2[idx] != 0) return true;
+                    if (z2 == 0 && (hasCellZ0 == null || hasCellZ0[idx] == 0) && (holeZ0 == null || holeZ0[idx] == 0)) return true;
+                    return false;
+                }
+                return IsWalkableHighlightHeadroomBlocked(x, y, z);
+            }
+            for (int i = 0; i < doc.Cells.Count; i++) {
+                var cell = doc.Cells[i];
+                if (cell == null || cell.IsVoid) continue;
+                if (!allFloors && StationFloors.BandOrGround(cell.Z, floors, levelBase, storeyHeight) != activeBand) continue;
+                if (cell.Z != 0 && StationCellRules.IsWallBlock(cell.Tags)) continue;
+                if (!IsSolidFloorCellDirect(cell)) continue;
+                if (HeadroomBlocked(cell.X, cell.Y, cell.Z)) continue;
+                double lift = hasLifts && liftZs.Contains(cell.Z) && surfaceLifts.TryGetValue(new StationCellKey(cell.X, cell.Y, cell.Z), out var l) ? l : 0.0;
+                PushPlanePoint(planes, cell.X, cell.Y, cell.Z + 1.03 + lift);
+            }
+            if (exitPads.Count > 0) {
+                if (useDenseHeadroom) exitPadZ0 = new byte[gw * gh];
+                foreach (var key in exitPads) {
+                    if (!allFloors && StationFloors.BandOrGround(key.Z, floors, levelBase, storeyHeight) != activeBand) continue;
+                    if (exitPadZ0 != null && key.Z == 0 && key.X >= minX && key.X <= maxX && key.Y >= minY && key.Y <= maxY) {
+                        exitPadZ0[(key.Y - minY) * gw + (key.X - minX)] = 1;
+                    }
+                    double lift = hasLifts && surfaceLifts.TryGetValue(key, out var l) ? l : 0.0;
+                    PushPlanePoint(planes, key.X, key.Y, key.Z + 1.03 + lift);
+                }
+            }
+            if (allFloors || StationFloors.BandOrGround(0, floors, levelBase, storeyHeight) == activeBand) {
+                byte[] layer1 = fullSolidByZ != null && fullSolidByZ.TryGetValue(1, out var l1) ? l1 : null;
+                byte[] layer2 = fullSolidByZ != null && fullSolidByZ.TryGetValue(2, out var l2) ? l2 : null;
+                bool hasHoles = groundHoles.Count > 0;
+                void TryGround(int x, int y, double knownLift) {
+                    if (useDenseHeadroom && x >= minX && x <= maxX && y >= minY && y <= maxY) {
+                        int idx = (y - minY) * gw + (x - minX);
+                        if (hasCellZ0 != null && hasCellZ0[idx] != 0) return;
+                        if (exitPadZ0 != null && exitPadZ0[idx] != 0) return;
+                        if (layer1 != null && layer1[idx] != 0) return;
+                        if (layer2 != null && layer2[idx] != 0) return;
+                        if (holeZ0 != null && holeZ0[idx] != 0) return;
+                        double lift = !double.IsNaN(knownLift)
+                            ? knownLift
+                            : (hasLifts && liftZs.Contains(0) && surfaceLifts.TryGetValue(new StationCellKey(x, y, 0), out var l) ? l : 0.0);
+                        PushPlanePoint(planes, x, y, 1.03 + lift);
+                        return;
+                    }
+                    var key = new StationCellKey(x, y, 0);
+                    if (index != null && index.TryGetCell(key, out _)) return;
+                    if (hasHoles && groundHoles.Contains((x, y))) return;
+                    if (IsWalkableHighlightHeadroomBlocked(x, y, 0)) return;
+                    double fallbackLift = !double.IsNaN(knownLift)
+                        ? knownLift
+                        : (hasLifts && surfaceLifts.TryGetValue(key, out var l) ? l : 0.0);
+                    PushPlanePoint(planes, x, y, 1.03 + fallbackLift);
+                }
+                for (int i = 0; i < doc.Modules.Count; i++) {
+                    var m = doc.Modules[i];
+                    if (m == null || m.Z != 0 || SkipGroundHighlightModule(m.Type)) continue;
+                    if (StationSurfaceRules.IsSurface(m.Type)) {
+                        TryGround(m.X, m.Y, StationSurfaceRules.IsFlat(m) ? 0.0 : 0.10);
+                        continue;
+                    }
+                    if (string.Equals(m.Type, "road", StringComparison.Ordinal)) {
+                        for (int dx = 0; dx < m.Width; dx++) {
+                            for (int dy = 0; dy < m.Depth; dy++) {
+                                TryGround(m.X + dx, m.Y + dy, 0.0);
+                            }
+                        }
+                        continue;
+                    }
+                    if (StationFootprints.TryFootprint(m, out var fp, out _)) {
+                        for (int j = 0; j < fp.Length; j++) {
+                            TryGround((int)Math.Floor(fp[j].X), (int)Math.Floor(fp[j].Y), double.NaN);
+                        }
+                    } else {
+                        TryGround(m.X, m.Y, double.NaN);
+                    }
+                }
+            }
+            var rects = MergePlanesToRects(planes);
+            highlightRectCache[cacheKey] = rects;
+            return rects;
         }
 
         static bool RayHitsBox(

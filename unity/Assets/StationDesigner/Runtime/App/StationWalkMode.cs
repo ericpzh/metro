@@ -911,8 +911,8 @@ namespace Metro.App {
             cachedHighlightLevel = level;
             cachedHighlightAllFloors = allFloors;
 
-            var cells = walkWorld.WalkableHighlightCells(host.Document, level, allFloors);
-            if (cells.Count == 0) {
+            var rects = walkWorld.WalkableHighlightRects(host.Document, level, allFloors);
+            if (rects.Count == 0) {
                 HideDropHighlight();
                 return;
             }
@@ -925,18 +925,17 @@ namespace Metro.App {
                 dropHighlightMesh = new Mesh { name = "WalkDropHighlightMesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 dropHighlightFilter.sharedMesh = dropHighlightMesh;
             }
-            int count = Math.Min(cells.Count, 131072);
+            int count = Math.Min(rects.Count, 131072);
             var verts = new Vector3[count * 4];
             var tris = new int[count * 6];
-            const float h = 0.48f;
             for (int i = 0; i < count; i++) {
-                var c = cells[i];
-                var center = StationCoordinates.Point(new Vector3((float)c.X, (float)c.Y, (float)c.Z));
+                var r = rects[i];
+                var origin = StationCoordinates.Point(new Vector3(r.X, r.Y, (float)r.Z));
                 int v = i * 4;
-                verts[v] = center + new Vector3(-h, 0f, -h);
-                verts[v + 1] = center + new Vector3(h, 0f, -h);
-                verts[v + 2] = center + new Vector3(h, 0f, h);
-                verts[v + 3] = center + new Vector3(-h, 0f, h);
+                verts[v] = origin;
+                verts[v + 1] = origin + new Vector3(r.W, 0f, 0f);
+                verts[v + 2] = origin + new Vector3(r.W, 0f, r.D);
+                verts[v + 3] = origin + new Vector3(0f, 0f, r.D);
                 int t = i * 6;
                 tris[t] = v;
                 tris[t + 1] = v + 2;

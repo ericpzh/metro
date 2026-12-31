@@ -18,10 +18,10 @@ import {
   escalatorStepHeight,
 } from './escalators.ts'
 import { exitLandingHeight, EXIT_BASE_HEIGHT } from './exitLanding.ts'
-import { exitFootprintCells, isExitHeadHouse } from './exits.ts'
-import { floorLabelAt, normalizeFloors, type FloorDef } from './floors.ts'
+import { exitFootprintCells, exitOpeningCells, isExitHeadHouse } from './exits.ts'
+import { floorBand, floorBandOrGround, floorLabelAt, normalizeFloors, type FloorDef } from './floors.ts'
 import { floorSpeed } from './finishes.ts'
-import { GROUND_Z, groundHoleAt, virtualSolidAt } from './ground.ts'
+import { GROUND_Z, trackCutsGround } from './ground.ts'
 import {
   liftDoorDir,
   liftDoorSideMask,
@@ -32,6 +32,8 @@ import {
 } from './lifts.ts'
 import { rampOpeningsInWindow } from './openings.ts'
 import { isOutdoorSurface, outdoorSurfaceHeightOf } from './outdoorSurfaces.ts'
+import { moduleFootprint } from './placement.ts'
+import { tunnelCells } from './tunnel.ts'
 import {
   stairFacing,
   stairFlightSlides,
@@ -50,6 +52,7 @@ import {
 } from './stock.ts'
 import {
   cutRectangles,
+  isWallBlock,
   packKey,
   shapeOf,
   type Cell,
@@ -68,6 +71,41 @@ export const WALK_LIFT_SPEED = 2.4
 export const WALK_LIFT_DOOR_TIME = 0.45
 export const WALK_LIFT_PROMPT_DIST = 1.55
 export const WALK_DOOR_SPEED = 2.6
+
+/**
+ * True when a keyboard event is a camera navigation key (WASD/Arrow pan, Q/E floor step
+ * or Ctrl+Q/E vertical pan, +/- zoom, or a bare modifier key) that should keep Walk Mode
+ * drop-in active instead of cancelling it.
+ */
+export function isWalkDropCameraKey(e: {
+  key: string
+  code?: string
+  ctrlKey?: boolean
+  metaKey?: boolean
+  altKey?: boolean
+}): boolean {
+  const k = e.key
+  if (k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta') return true
+  const lower = k.toLowerCase()
+  const code = e.code ?? ''
+  const hasCmd = Boolean(e.ctrlKey || e.metaKey)
+  // Q/E: plain floor step, or Ctrl/Meta+Q/E vertical camera pan
+  if (lower === 'q' || lower === 'e' || code === 'KeyQ' || code === 'KeyE') {
+    return true
+  }
+  // WASD planar pan (allow Shift fast / Alt slow, but not Ctrl+S / Ctrl+A / Ctrl+D shortcuts)
+  if (!hasCmd && (lower === 'w' || lower === 'a' || lower === 's' || lower === 'd' ||
+      code === 'KeyW' || code === 'KeyA' || code === 'KeyS' || code === 'KeyD')) {
+    return true
+  }
+  // Arrow keys and +/- zoom
+  if (!hasCmd && (
+      k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight' ||
+      code === 'Equal' || code === 'Minus' || code === 'NumpadAdd' || code === 'NumpadSubtract')) {
+    return true
+  }
+  return false
+}
 export const WALK_DOOR_PROMPT_DIST = 2.0
 export const WALK_TRAIN_DOOR_OPEN_THRESHOLD = 0.35
 export const WALK_TRAIN_GAP_BRIDGE = 0.85
@@ -249,6 +287,7 @@ export interface WalkWorld {
   storeyHeight: number
   exitPads: Set<number>
   surfaceLifts: Map<number, number>
+  liftZs: Set<number>
   stairs: WalkStairFlight[]
   stairLandings: WalkLandingBox[]
   belts: WalkBelt[]
@@ -258,6 +297,8 @@ export interface WalkWorld {
   doorsById: Map<string, WalkDoor>
   obstaclesByBucket: Map<number, WalkObstacle[]>
   groundHoles: Set<number>
+  groundHoleXY: number[]
+  highlightRectCache: Map<number, WalkDropHighlightRect[]>
 }
 
 export interface WalkDropTarget {
@@ -378,16 +419,39 @@ export function buildWalkWorld(data: StationData): WalkWorld {
   const floors = normalizeFloors(data.floors, levelBase, undefined, storeyHeight)
   const cells = new Map<number, Cell>()
   const groundHoles = new Set<number>()
+  const groundHoleXY: number[] = []
+  const addGroundHole = (x: number, y: number): void => {
+    const k = packKey(x, y, GROUND_Z)
+    if (groundHoles.has(k)) return
+    groundHoles.add(k)
+    groundHoleXY.push(x, y)
+  }
   for (const c of data.cells) {
     const k = packKey(c.x, c.y, c.z)
     cells.set(k, c)
-    if (c.z === GROUND_Z && c.fill === 'void') {
-      groundHoles.add(packKey(c.x, c.y, GROUND_Z))
+    if (c.z === GROUND_Z && c.fill !== 'solid') {
+      addGroundHole(c.x, c.y)
+    }
+  }
+  for (const m of data.modules) {
+    if (m.type === 'track' && trackCutsGround(m)) {
+      for (const [x, y] of tunnelCells(m)) addGroundHole(x, y)
+    } else if (m.type === 'exit' && isExitHeadHouse(m) && m.z === GROUND_Z) {
+      for (const [x, y] of exitOpeningCells(m, data.modules)) addGroundHole(x, y)
+    }
+  }
+  for (const key of rampOpeningsInWindow(data.modules, GROUND_Z, { x0: -1e6, x1: 1e6, y0: -1e6, y1: 1e6 })) {
+    const comma = key.indexOf(',')
+    if (comma > 0) {
+      const gx = Number(key.slice(0, comma))
+      const gy = Number(key.slice(comma + 1))
+      if (Number.isFinite(gx) && Number.isFinite(gy)) addGroundHole(gx, gy)
     }
   }
 
   const exitPads = new Set<number>()
   const surfaceLifts = new Map<number, number>()
+  const liftZs = new Set<number>()
   const stairs: WalkStairFlight[] = []
   const stairLandingBoxes: WalkLandingBox[] = []
   const belts: WalkBelt[] = []
@@ -424,7 +488,10 @@ export function buildWalkWorld(data: StationData): WalkWorld {
         const k = packKey(x, y, z)
         exitPads.add(k)
         const prev = surfaceLifts.get(k) ?? 0
-        if (EXIT_BASE_HEIGHT > prev) surfaceLifts.set(k, EXIT_BASE_HEIGHT)
+        if (EXIT_BASE_HEIGHT > prev) {
+          surfaceLifts.set(k, EXIT_BASE_HEIGHT)
+          liftZs.add(z)
+        }
       }
       continue
     }
@@ -434,7 +501,10 @@ export function buildWalkWorld(data: StationData): WalkWorld {
       if (h > 0.01) {
         const k = packKey(m.x, m.y, m.z)
         const prev = surfaceLifts.get(k) ?? 0
-        if (h > prev) surfaceLifts.set(k, h)
+        if (h > prev) {
+          surfaceLifts.set(k, h)
+          liftZs.add(m.z)
+        }
       }
       continue
     }
@@ -763,6 +833,7 @@ export function buildWalkWorld(data: StationData): WalkWorld {
     storeyHeight,
     exitPads,
     surfaceLifts,
+    liftZs,
     stairs,
     stairLandings: stairLandingBoxes,
     belts,
@@ -772,6 +843,8 @@ export function buildWalkWorld(data: StationData): WalkWorld {
     doorsById,
     obstaclesByBucket,
     groundHoles,
+    groundHoleXY,
+    highlightRectCache: new Map(),
   }
 }
 
@@ -779,23 +852,27 @@ function cellHasTag(cell: Cell, tag: string): boolean {
   return cell.tags !== undefined && cell.tags.includes(tag)
 }
 
-function isSolidFloorCell(world: WalkWorld, x: number, y: number, z: number): boolean {
-  const k = packKey(x, y, z)
-  const cell = world.cells.get(k)
-  if (cell) {
-    if (cell.fill === 'void') return false
-    if (cellHasTag(cell, 'suspended-ceiling')) return false
+function isSolidFloorCellDirect(cell: Cell): boolean {
+  if (cell.fill === 'void') return false
+  const tags = cell.tags
+  if (tags && tags.length > 0) {
+    if (tags.includes('suspended-ceiling')) return false
     const shape = shapeOf(cell)
     if (shape && shape.kind !== 'triangle') return false
     if (shape?.kind === 'triangle' && shape.triangle === 'upper') return false
-    if (floorSpeed(cell) <= 0) return false
-    return true
   }
+  const top = cell.finish?.top
+  if (top === undefined) return true
+  return top !== 'floor.track' && top !== 'floor.soil' && floorSpeed(cell) > 0
+}
+
+function isSolidFloorCell(world: WalkWorld, x: number, y: number, z: number): boolean {
+  const k = packKey(x, y, z)
+  const cell = world.cells.get(k)
+  if (cell) return isSolidFloorCellDirect(cell)
   if (world.exitPads.has(k)) return true
   if (z === GROUND_Z) {
-    if (world.groundHoles.has(k)) return false
-    if (groundHoleAt(world.cellList, world.modules, x, y)) return false
-    return virtualSolidAt(world.cellList, world.modules, x, y, z)
+    return !world.groundHoles.has(k)
   }
   return false
 }
@@ -927,9 +1004,7 @@ function hasClearHeadroom(
         const cell = world.cells.get(packKey(gx, gy, z))
         if (cell && cellBlocksAtPoint(cell, x, y, footZ)) return false
         if (z === GROUND_Z && !cell && !world.groundHoles.has(packKey(gx, gy, GROUND_Z))) {
-          if (virtualSolidAt(world.cellList, world.modules, gx, gy, GROUND_Z) && !groundHoleAt(world.cellList, world.modules, gx, gy)) {
-            if (GROUND_Z + 1 > footZ + WALK_MAX_STEP_UP && GROUND_Z < footZ + 1.65) return false
-          }
+          if (GROUND_Z + 1 > footZ + WALK_MAX_STEP_UP && GROUND_Z < footZ + 1.65) return false
         }
       }
     }
@@ -1914,10 +1989,46 @@ export class WalkSession {
   }
 }
 
+function isWalkableHighlightHeadroomBlocked(world: WalkWorld, x: number, y: number, z: number): boolean {
+  for (let dz = 1; dz <= 2; dz++) {
+    const cz = z + dz
+    const above = world.cells.get(packKey(x, y, cz))
+    if (above) {
+      if (
+        above.fill !== 'void' &&
+        !shapeOf(above) &&
+        !cellHasTag(above, 'suspended-ceiling') &&
+        !cellHasTag(above, 'opening-ceiling')
+      ) {
+        return true
+      }
+      continue
+    }
+    if (cz === GROUND_Z && !world.groundHoles.has(packKey(x, y, GROUND_Z))) {
+      return true
+    }
+  }
+  return false
+}
+
+const SKIP_GROUND_HIGHLIGHT_TYPES = new Set([
+  'track',
+  'building',
+  'roof',
+  'stair',
+  'escalator',
+  'walkway',
+  'lift',
+  'exit',
+  'tunnel-fixture',
+])
+
 /**
- * Collect walkable floor cell centres for the Google Maps blue drop-in highlight.
- * In normal editing view (`allFloors = false`), highlights only `activeZ`;
- * in Camera Mode (`allFloors = true`), highlights every walkable storey slab in the station.
+ * Collect walkable flat-ground cell centres for the Google Maps blue drop-in highlight.
+ * In normal editing view (`allFloors = false`), highlights every walkable flat surface
+ * anywhere within the active storey band (not just at `activeZ`), including modules
+ * placed directly onto virtual street ground at `z = 0`;
+ * in Camera Mode (`allFloors = true`), highlights every walkable flat surface across all levels.
  */
 export function walkableDropHighlightCells(
   world: WalkWorld,
@@ -1926,31 +2037,37 @@ export function walkableDropHighlightCells(
 ): Array<[number, number, number]> {
   const out: Array<[number, number, number]> = []
   const seen = new Set<number>()
-  let allowedZs: Set<number> | null = null
-  if (allFloors) {
-    allowedZs = new Set<number>([activeZ])
-    for (const f of world.floors) allowedZs.add(f.z)
+  const activeBand = floorBand(activeZ, world.floors, world.levelBase, world.storeyHeight)
+  const tryEmit = (x: number, y: number, z: number): void => {
+    const k = packKey(x, y, z)
+    if (seen.has(k)) return
+    if (!isSolidFloorCell(world, x, y, z)) return
+    if (isWalkableHighlightHeadroomBlocked(world, x, y, z)) return
+    seen.add(k)
+    const lift = world.surfaceLifts.get(k) ?? 0
+    out.push([x + 0.5, y + 0.5, z + 1.03 + lift])
   }
   for (const c of world.cells.values()) {
     if (c.fill === 'void') continue
-    if (allowedZs ? !allowedZs.has(c.z) : c.z !== activeZ) continue
-    if (allFloors && cellHasTag(c, 'wall')) continue
-    if (!isSolidFloorCell(world, c.x, c.y, c.z)) continue
-    const above = world.cells.get(packKey(c.x, c.y, c.z + 1))
-    if (above && above.fill !== 'void' && !shapeOf(above) && !cellHasTag(above, 'suspended-ceiling') && !cellHasTag(above, 'opening-ceiling')) {
+    if (
+      !allFloors &&
+      floorBandOrGround(c.z, world.floors, world.levelBase, world.storeyHeight) !== activeBand
+    ) {
       continue
     }
-    const k = packKey(c.x, c.y, c.z)
-    if (seen.has(k)) continue
-    seen.add(k)
-    const lift = world.surfaceLifts.get(k) ?? 0
-    out.push([c.x + 0.5, c.y + 0.5, c.z + 1.03 + lift])
+    if (c.z !== GROUND_Z && isWallBlock(c)) continue
+    tryEmit(c.x, c.y, c.z)
   }
   if (world.exitPads.size > 0) {
     for (const m of world.modules) {
       if (m.type !== 'exit' || !isExitHeadHouse(m)) continue
-      if (allowedZs ? !allowedZs.has(m.z) : m.z !== activeZ) continue
       for (const [x, y, z] of exitFootprintCells(m)) {
+        if (
+          !allFloors &&
+          floorBandOrGround(z, world.floors, world.levelBase, world.storeyHeight) !== activeBand
+        ) {
+          continue
+        }
         const pk = packKey(x, y, z)
         if (!world.exitPads.has(pk) || seen.has(pk)) continue
         seen.add(pk)
@@ -1959,5 +2076,379 @@ export function walkableDropHighlightCells(
       }
     }
   }
+  if (
+    allFloors ||
+    floorBandOrGround(GROUND_Z, world.floors, world.levelBase, world.storeyHeight) === activeBand
+  ) {
+    for (const m of world.modules) {
+      if (m.z !== GROUND_Z || SKIP_GROUND_HIGHLIGHT_TYPES.has(m.type)) continue
+      if (isOutdoorSurface(m)) {
+        tryEmit(m.x, m.y, GROUND_Z)
+        continue
+      }
+      if (m.type === 'road') {
+        for (let dx = 0; dx < m.w; dx++) {
+          for (let dy = 0; dy < m.d; dy++) {
+            tryEmit(m.x + dx, m.y + dy, GROUND_Z)
+          }
+        }
+        continue
+      }
+      for (const [x, y] of moduleFootprint(m)) {
+        tryEmit(x, y, GROUND_Z)
+      }
+    }
+  }
   return out
+}
+
+/** Merged axis-aligned walkable highlight quad `[x0, y0, w, d, topZ]` in document metres. */
+export type WalkDropHighlightRect = [number, number, number, number, number]
+
+const MAX_DENSE_HIGHLIGHT_GRID = 4_000_000
+
+interface HighlightPlaneBuf {
+  readonly z: number
+  xs: Int32Array
+  ys: Int32Array
+  len: number
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
+
+function pushPlanePoint(
+  planes: Map<number, HighlightPlaneBuf>,
+  x: number,
+  y: number,
+  topZ: number,
+): void {
+  const zKey = Math.round(topZ * 100)
+  let p = planes.get(zKey)
+  if (!p) {
+    p = {
+      z: topZ,
+      xs: new Int32Array(256),
+      ys: new Int32Array(256),
+      len: 0,
+      minX: x,
+      maxX: x,
+      minY: y,
+      maxY: y,
+    }
+    planes.set(zKey, p)
+  }
+  const n = p.len
+  if (n === p.xs.length) {
+    const nextCap = n * 2
+    const nextXs = new Int32Array(nextCap)
+    const nextYs = new Int32Array(nextCap)
+    nextXs.set(p.xs)
+    nextYs.set(p.ys)
+    p.xs = nextXs
+    p.ys = nextYs
+  }
+  p.xs[n] = x
+  p.ys[n] = y
+  p.len = n + 1
+  if (x < p.minX) p.minX = x
+  else if (x > p.maxX) p.maxX = x
+  if (y < p.minY) p.minY = y
+  else if (y > p.maxY) p.maxY = y
+}
+
+function packXY(x: number, y: number): number {
+  return (y + 32768) * 65536 + (x + 32768)
+}
+
+function mergePlanesToRects(planes: Map<number, HighlightPlaneBuf>): WalkDropHighlightRect[] {
+  const out: WalkDropHighlightRect[] = []
+  for (const p of planes.values()) {
+    const { z, xs, ys, len, minX, maxX, minY, maxY } = p
+    if (len === 0) continue
+    const gridW = maxX - minX + 1
+    const gridH = maxY - minY + 1
+    if (gridW > 0 && gridH > 0 && gridW * gridH <= MAX_DENSE_HIGHLIGHT_GRID) {
+      const grid = new Uint8Array(gridW * gridH)
+      for (let i = 0; i < len; i++) {
+        grid[(ys[i] - minY) * gridW + (xs[i] - minX)] = 1
+      }
+      for (let y = 0; y < gridH; y++) {
+        const rowOff = y * gridW
+        for (let x = 0; x < gridW; x++) {
+          if (grid[rowOff + x] === 0) continue
+          let w = 1
+          while (x + w < gridW && grid[rowOff + x + w] === 1) w++
+          let d = 1
+          outer: while (y + d < gridH) {
+            const nextOff = (y + d) * gridW + x
+            for (let dx = 0; dx < w; dx++) {
+              if (grid[nextOff + dx] === 0) break outer
+            }
+            d++
+          }
+          for (let dy = 0; dy < d; dy++) {
+            const clearOff = (y + dy) * gridW + x
+            grid.fill(0, clearOff, clearOff + w)
+          }
+          out.push([minX + x, minY + y, w, d, z])
+          x += w - 1
+        }
+      }
+      continue
+    }
+    // Sparse fallback for extreme coordinate spans
+    const remaining = new Set<number>()
+    const coords: Array<[number, number]> = []
+    for (let i = 0; i < len; i++) {
+      const pk = packXY(xs[i], ys[i])
+      if (remaining.has(pk)) continue
+      remaining.add(pk)
+      coords.push([xs[i], ys[i]])
+    }
+    coords.sort((a, b) => (a[1] - b[1]) || (a[0] - b[0]))
+    for (let i = 0; i < coords.length; i++) {
+      const [x0, y0] = coords[i]
+      if (!remaining.has(packXY(x0, y0))) continue
+      let w = 1
+      while (remaining.has(packXY(x0 + w, y0))) w++
+      let d = 1
+      outer: while (true) {
+        const ny = y0 + d
+        for (let dx = 0; dx < w; dx++) {
+          if (!remaining.has(packXY(x0 + dx, ny))) break outer
+        }
+        d++
+      }
+      for (let dy = 0; dy < d; dy++) {
+        const py = y0 + dy
+        for (let dx = 0; dx < w; dx++) {
+          remaining.delete(packXY(x0 + dx, py))
+        }
+      }
+      out.push([x0, y0, w, d, z])
+    }
+  }
+  return out
+}
+
+/**
+ * Greedily merge 1×1 m walkable highlight cells on each elevation plane into maximal
+ * non-overlapping rectangles `[x0, y0, w, d, topZ]` to slash GPU instances/triangles
+ * by ~50–300× on large stations.
+ */
+export function mergeWalkDropHighlightRects(
+  cells: ReadonlyArray<[number, number, number]>,
+): WalkDropHighlightRect[] {
+  if (cells.length === 0) return []
+  const planes = new Map<number, HighlightPlaneBuf>()
+  for (let i = 0; i < cells.length; i++) {
+    const [cx, cy, topZ] = cells[i]
+    pushPlanePoint(planes, Math.floor(cx), Math.floor(cy), topZ)
+  }
+  return mergePlanesToRects(planes)
+}
+
+/**
+ * Collect greedily merged walkable highlight rectangles directly into dense per-plane
+ * grids (using dense per-Z headroom bitmaps to avoid hundreds of thousands of Map.get
+ * hash lookups) and cache per storey band on the immutable `WalkWorld`.
+ */
+export function walkableDropHighlightRects(
+  world: WalkWorld,
+  activeZ: number,
+  allFloors = false,
+): WalkDropHighlightRect[] {
+  const activeBand = floorBand(activeZ, world.floors, world.levelBase, world.storeyHeight)
+  const cacheKey = allFloors ? 0x7fffffff : activeBand
+  const cached = world.highlightRectCache.get(cacheKey)
+  if (cached) return cached
+
+  const planes = new Map<number, HighlightPlaneBuf>()
+  const hasLifts = world.surfaceLifts.size > 0
+  const cellList = world.cellList
+
+  // Build compact per-Z full-solid occupancy bitmaps when cell XY span fits in dense grids.
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (let i = 0; i < cellList.length; i++) {
+    const c = cellList[i]
+    if (c.x < minX) minX = c.x
+    if (c.x > maxX) maxX = c.x
+    if (c.y < minY) minY = c.y
+    if (c.y > maxY) maxY = c.y
+  }
+  const gw = Number.isFinite(minX) ? (maxX - minX + 1) : 0
+  const gh = Number.isFinite(minY) ? (maxY - minY + 1) : 0
+  const useDenseHeadroom = gw > 0 && gh > 0 && gw * gh <= MAX_DENSE_HIGHLIGHT_GRID
+  let fullSolidByZ: Map<number, Uint8Array> | null = null
+  let hasCellZ0: Uint8Array | null = null
+  let holeZ0: Uint8Array | null = null
+  let exitPadZ0: Uint8Array | null = null
+  if (useDenseHeadroom) {
+    fullSolidByZ = new Map()
+    const gridSize = gw * gh
+    for (let i = 0; i < cellList.length; i++) {
+      const c = cellList[i]
+      const idx = (c.y - minY) * gw + (c.x - minX)
+      if (c.z === GROUND_Z) {
+        if (!hasCellZ0) hasCellZ0 = new Uint8Array(gridSize)
+        hasCellZ0[idx] = 1
+      }
+      if (c.fill !== 'void') {
+        const tags = c.tags
+        let full = true
+        if (tags && tags.length > 0) {
+          for (let ti = 0; ti < tags.length; ti++) {
+            const t = tags[ti]
+            if (
+              t === 'suspended-ceiling' ||
+              t === 'opening-ceiling' ||
+              t.startsWith('half-wall:') ||
+              t.startsWith('half-corner:') ||
+              t.startsWith('cuts:') ||
+              t.startsWith('tri-')
+            ) {
+              full = false
+              break
+            }
+          }
+        }
+        if (full) {
+          let layer = fullSolidByZ.get(c.z)
+          if (!layer) {
+            layer = new Uint8Array(gridSize)
+            fullSolidByZ.set(c.z, layer)
+          }
+          layer[idx] = 1
+        }
+      }
+    }
+    const holeXY = world.groundHoleXY
+    if (holeXY.length > 0) {
+      holeZ0 = new Uint8Array(gridSize)
+      for (let i = 0; i < holeXY.length; i += 2) {
+        const hx = holeXY[i], hy = holeXY[i + 1]
+        if (hx >= minX && hx <= maxX && hy >= minY && hy <= maxY) {
+          holeZ0[(hy - minY) * gw + (hx - minX)] = 1
+        }
+      }
+    }
+  }
+
+  const headroomBlocked = (x: number, y: number, z: number): boolean => {
+    if (fullSolidByZ && x >= minX && x <= maxX && y >= minY && y <= maxY) {
+      const idx = (y - minY) * gw + (x - minX)
+      const z1 = z + 1
+      const l1 = fullSolidByZ.get(z1)
+      if (l1 && l1[idx] !== 0) return true
+      if (z1 === GROUND_Z && (!hasCellZ0 || hasCellZ0[idx] === 0) && (!holeZ0 || holeZ0[idx] === 0)) {
+        return true
+      }
+      const z2 = z + 2
+      const l2 = fullSolidByZ.get(z2)
+      if (l2 && l2[idx] !== 0) return true
+      if (z2 === GROUND_Z && (!hasCellZ0 || hasCellZ0[idx] === 0) && (!holeZ0 || holeZ0[idx] === 0)) {
+        return true
+      }
+      return false
+    }
+    return isWalkableHighlightHeadroomBlocked(world, x, y, z)
+  }
+
+  const liftZs = world.liftZs
+  for (let i = 0; i < cellList.length; i++) {
+    const c = cellList[i]
+    if (c.fill === 'void') continue
+    if (
+      !allFloors &&
+      floorBandOrGround(c.z, world.floors, world.levelBase, world.storeyHeight) !== activeBand
+    ) {
+      continue
+    }
+    if (c.z !== GROUND_Z && isWallBlock(c)) continue
+    if (!isSolidFloorCellDirect(c)) continue
+    if (headroomBlocked(c.x, c.y, c.z)) continue
+    const lift = hasLifts && liftZs.has(c.z) ? (world.surfaceLifts.get(packKey(c.x, c.y, c.z)) ?? 0) : 0
+    pushPlanePoint(planes, c.x, c.y, c.z + 1.03 + lift)
+  }
+
+  if (world.exitPads.size > 0) {
+    if (useDenseHeadroom) exitPadZ0 = new Uint8Array(gw * gh)
+    for (let i = 0; i < world.modules.length; i++) {
+      const m = world.modules[i]
+      if (m.type !== 'exit' || !isExitHeadHouse(m)) continue
+      for (const [x, y, z] of exitFootprintCells(m)) {
+        if (
+          !allFloors &&
+          floorBandOrGround(z, world.floors, world.levelBase, world.storeyHeight) !== activeBand
+        ) {
+          continue
+        }
+        const pk = packKey(x, y, z)
+        if (!world.exitPads.has(pk)) continue
+        if (exitPadZ0 && z === GROUND_Z && x >= minX && x <= maxX && y >= minY && y <= maxY) {
+          exitPadZ0[(y - minY) * gw + (x - minX)] = 1
+        }
+        const lift = hasLifts ? (world.surfaceLifts.get(pk) ?? 0) : 0
+        pushPlanePoint(planes, x, y, z + 1.03 + lift)
+      }
+    }
+  }
+
+  if (
+    allFloors ||
+    floorBandOrGround(GROUND_Z, world.floors, world.levelBase, world.storeyHeight) === activeBand
+  ) {
+    const layer1 = fullSolidByZ?.get(1) ?? null
+    const layer2 = fullSolidByZ?.get(2) ?? null
+    const hasHoles = world.groundHoles.size > 0
+    const tryGround = (x: number, y: number, knownLift?: number): void => {
+      if (useDenseHeadroom && x >= minX && x <= maxX && y >= minY && y <= maxY) {
+        const idx = (y - minY) * gw + (x - minX)
+        if (hasCellZ0 && hasCellZ0[idx] !== 0) return
+        if (exitPadZ0 && exitPadZ0[idx] !== 0) return
+        if (layer1 && layer1[idx] !== 0) return
+        if (layer2 && layer2[idx] !== 0) return
+        if (holeZ0 && holeZ0[idx] !== 0) return
+        const lift = knownLift !== undefined
+          ? knownLift
+          : (hasLifts && liftZs.has(GROUND_Z) ? (world.surfaceLifts.get(packKey(x, y, GROUND_Z)) ?? 0) : 0)
+        pushPlanePoint(planes, x, y, GROUND_Z + 1.03 + lift)
+        return
+      }
+      const k = packKey(x, y, GROUND_Z)
+      if (world.cells.has(k)) return
+      if (hasHoles && world.groundHoles.has(k)) return
+      if (isWalkableHighlightHeadroomBlocked(world, x, y, GROUND_Z)) return
+      const lift = knownLift !== undefined
+        ? knownLift
+        : (hasLifts ? (world.surfaceLifts.get(k) ?? 0) : 0)
+      pushPlanePoint(planes, x, y, GROUND_Z + 1.03 + lift)
+    }
+    for (let i = 0; i < world.modules.length; i++) {
+      const m = world.modules[i]
+      if (m.z !== GROUND_Z || SKIP_GROUND_HIGHLIGHT_TYPES.has(m.type)) continue
+      if (isOutdoorSurface(m)) {
+        const flat = (m.cfg as { flat?: boolean } | undefined)?.flat === true
+        tryGround(m.x, m.y, flat ? 0 : 0.10)
+        continue
+      }
+      if (m.type === 'road') {
+        for (let dx = 0; dx < m.w; dx++) {
+          for (let dy = 0; dy < m.d; dy++) {
+            tryGround(m.x + dx, m.y + dy, 0)
+          }
+        }
+        continue
+      }
+      for (const [x, y] of moduleFootprint(m)) {
+        tryGround(x, y)
+      }
+    }
+  }
+
+  const rects = mergePlanesToRects(planes)
+  world.highlightRectCache.set(cacheKey, rects)
+  return rects
 }

@@ -79,6 +79,86 @@ namespace Metro.Tests.EditMode {
             var multiWorld = StationWalkWorld.Build(multiDoc, new StationIndex(multiDoc));
             Assert.AreEqual(9, multiWorld.WalkableHighlightCells(multiDoc, -5, false).Count);
             Assert.AreEqual(27, multiWorld.WalkableHighlightCells(multiDoc, -5, true).Count);
+
+            // Raised platform at -20 m inside a floor defined at -21 m (B4 = -21 m, B3 = -15 m):
+            var raisedCells = FloorGrid(0, 2, 0, 2, -20);
+            for (int wz = -19; wz <= -16; wz++) {
+                raisedCells.Add(new JObject {
+                    ["x"] = 0, ["y"] = 0, ["z"] = wz, ["fill"] = "solid",
+                    ["tags"] = new JArray("wall"),
+                });
+            }
+            AppendGrid(raisedCells, 0, 1, 0, 1, -15);
+            var raisedRoot = new JObject {
+                ["format"] = "metro-save",
+                ["formatVersion"] = 1,
+                ["name"] = "Raised Platform Test",
+                ["nameEn"] = "Raised Platform Test",
+                ["city"] = "guangzhou",
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["floors"] = new JArray {
+                    new JObject { ["z"] = -21, ["label"] = "B4" },
+                    new JObject { ["z"] = -15, ["label"] = "B3" },
+                    new JObject { ["z"] = 0, ["label"] = "1F" },
+                },
+                ["static"] = new JObject {
+                    ["cells"] = raisedCells,
+                    ["modules"] = new JArray(),
+                    ["lines"] = new JArray(),
+                },
+            };
+            var raisedDoc = StationDocumentReader.Read(raisedRoot.ToString(), StationSource.None).Document;
+            var raisedWorld = StationWalkWorld.Build(raisedDoc, new StationIndex(raisedDoc));
+            var b4Highlights = raisedWorld.WalkableHighlightCells(raisedDoc, -21, false);
+            Assert.AreEqual(8, b4Highlights.Count);
+            for (int i = 0; i < b4Highlights.Count; i++) {
+                Assert.AreEqual(-20.0 + 1.03, b4Highlights[i].Z, 1e-4);
+            }
+            Assert.AreEqual(12, raisedWorld.WalkableHighlightCells(raisedDoc, -21, true).Count);
+
+            // Modules placed on z = 0 virtual street ground (sidewalk, lawn, road, tree) must also count on 1F (+1 m):
+            var groundRoot = new JObject {
+                ["format"] = "metro-save",
+                ["formatVersion"] = 1,
+                ["name"] = "Ground Modules Test",
+                ["nameEn"] = "Ground Modules Test",
+                ["city"] = "guangzhou",
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["floors"] = new JArray {
+                    new JObject { ["z"] = -5, ["label"] = "B1" },
+                    new JObject { ["z"] = 1, ["label"] = "1F" },
+                },
+                ["static"] = new JObject {
+                    ["cells"] = new JArray {
+                        new JObject { ["x"] = 10, ["y"] = 10, ["z"] = 0, ["fill"] = "void" },
+                    },
+                    ["modules"] = new JArray {
+                        new JObject { ["id"] = "sw-1", ["type"] = "sidewalk", ["x"] = 1, ["y"] = 1, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+                        new JObject { ["id"] = "ln-1", ["type"] = "lawn", ["x"] = 2, ["y"] = 1, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["flat"] = true } },
+                        new JObject { ["id"] = "rd-1", ["type"] = "road", ["x"] = 4, ["y"] = 0, ["z"] = 0, ["w"] = 2, ["d"] = 3, ["rot"] = 0, ["cfg"] = new JObject() },
+                        new JObject { ["id"] = "tr-1", ["type"] = "tree", ["x"] = 3, ["y"] = 1, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+                        new JObject { ["id"] = "sw-hole", ["type"] = "sidewalk", ["x"] = 10, ["y"] = 10, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+                    },
+                    ["lines"] = new JArray(),
+                },
+            };
+            var groundDoc = StationDocumentReader.Read(groundRoot.ToString(), StationSource.None).Document;
+            var groundWorld = StationWalkWorld.Build(groundDoc, new StationIndex(groundDoc));
+            Assert.AreEqual(9, groundWorld.WalkableHighlightCells(groundDoc, 1, false).Count);
+            Assert.AreEqual(0, groundWorld.WalkableHighlightCells(groundDoc, -5, false).Count);
+
+            var b1Rects = multiWorld.WalkableHighlightRects(multiDoc, -5, false);
+            Assert.AreEqual(1, b1Rects.Count);
+            Assert.AreEqual(3, b1Rects[0].W);
+            Assert.AreEqual(3, b1Rects[0].D);
+
+            var groundRects = groundWorld.WalkableHighlightRects(groundDoc, 1, false);
+            int groundArea = 0;
+            for (int i = 0; i < groundRects.Count; i++) groundArea += groundRects[i].W * groundRects[i].D;
+            Assert.AreEqual(9, groundArea);
+            Assert.LessOrEqual(groundRects.Count, 3);
         }
 
         [Test]

@@ -228,16 +228,16 @@ export class GhostSystem extends SceneSystem {
     }
   }
 
-  /** Translucent cyan highlight over walkable floor tiles during Pegman drop-in (like Google Maps blue streets). */
-  setWalkDropHighlight(cells: ReadonlyArray<[number, number, number]> | null): void {
-    if (!cells || cells.length === 0) {
+  /** Translucent cyan highlight over walkable floor tiles during Pegman drop-in (merged `[x0, y0, w, d, topZ]` quads). */
+  setWalkDropHighlight(rects: ReadonlyArray<[number, number, number, number, number]> | null): void {
+    if (!rects || rects.length === 0) {
       if (this.walkDropHighlight) {
         this.walkDropHighlight.visible = false
         this.walkDropHighlight.count = 0
       }
       return
     }
-    const count = Math.min(cells.length, 131072)
+    const count = Math.min(rects.length, 131072)
     if (!this.walkDropHighlight || this.walkDropHighlightCap < count) {
       if (this.walkDropHighlight) {
         this.walkDropHighlight.removeFromParent()
@@ -245,8 +245,8 @@ export class GhostSystem extends SceneSystem {
         ;(this.walkDropHighlight.material as THREE.Material).dispose()
         this.walkDropHighlight.dispose()
       }
-      const cap = Math.max(1024, 1 << Math.ceil(Math.log2(count)))
-      const geo = new THREE.PlaneGeometry(0.96, 0.96)
+      const cap = Math.max(256, 1 << Math.ceil(Math.log2(count)))
+      const geo = new THREE.PlaneGeometry(1, 1)
       const mat = new THREE.MeshBasicMaterial({
         color: 0x29b6f6,
         transparent: true,
@@ -265,8 +265,9 @@ export class GhostSystem extends SceneSystem {
     }
     const dummy = new THREE.Object3D()
     for (let i = 0; i < count; i++) {
-      const [x, y, z] = cells[i]
-      dummy.position.set(x, y, z)
+      const [x0, y0, w, d, z] = rects[i]
+      dummy.position.set(x0 + w * 0.5, y0 + d * 0.5, z)
+      dummy.scale.set(w, d, 1)
       dummy.updateMatrix()
       this.walkDropHighlight.setMatrixAt(i, dummy.matrix)
     }
