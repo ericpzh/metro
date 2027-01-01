@@ -137,11 +137,16 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     empty sky, `width × height` measure badges, and single-undo-frame commits
     (`delete-tool.test.mjs`, `StationCellToolTests`).
   - `PaintTool` treats `roof` modules as press–drag–release gestures (`RoofPaint.ts`
-    `roofsInRect` / `paintRoofModules`): dragging projects onto the roof's horizontal
+    `connectedRoofs` / `roofsInRect` / `paintRoofModules`): dragging projects onto the roof's horizontal
     plane (`z + 0.125` / `0.875` / `6.125` for thin plates), matches `z`, thin/variant
     family, and `plateSnap`, previews via `setModulePreview` (normalized so mixed
-    finishes still batch), and commits paint or right-drag erase in one undo frame
-    while keeping click, `surface` flood, `pick`, and touch tap intact.
+    finishes still batch, including full same-plane `surface` flood previews on hover,
+    `refreshHover`, and press), and commits paint or right-drag erase in one undo frame
+    while keeping click, `surface` flood, `pick`, and touch tap intact. Flat thin roofs
+    also support independent underside materialization (`cfg.bottomFinish`, defaulting to
+    `cfg.finish ?? DEFAULT_ROOF_FINISH`) when aiming at `-z` (`RoofModel.ts` splits
+    top+sides and `roof-flat-bottom` into two single-material meshes only when they
+    differ, keeping a closed 12-triangle 6-face volume across all tiers including Low).
   - Material painting exposes one collapsed `Tab`-cycling mode tile (`PaintFolder.tsx`
     with isometric `PaintModeArt` in `AttributeArt.tsx`) cycling `single` (`单块`) →
     `surface` (`整面`) → `volume` (`整块`). `LeftRail.tsx` derives the open nested submenu

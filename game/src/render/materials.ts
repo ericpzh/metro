@@ -42,6 +42,7 @@ export function cellHasCustomFinish(cell: Cell): boolean {
 
 export function moduleHasCustomFinish(mod: Module): boolean {
   if ((mod.type === 'stair' || mod.type === 'roof' || mod.type === 'pillar') && mod.cfg.finish && !STOCK_FINISHES.has(mod.cfg.finish)) return true
+  if (mod.type === 'roof' && mod.cfg.bottomFinish && !STOCK_FINISHES.has(mod.cfg.bottomFinish)) return true
   if (mod.type === 'track') {
     if (mod.cfg.bridgeFinish && !STOCK_FINISHES.has(mod.cfg.bridgeFinish)) return true
     if (mod.cfg.tunnelFinish && !STOCK_FINISHES.has(mod.cfg.tunnelFinish)) return true
@@ -955,6 +956,7 @@ export function finishesInUse(data: StationData): Set<FinishId> {
   }
   for (const m of data.modules) {
     if ((m.type === 'stair' || m.type === 'roof' || m.type === 'pillar') && m.cfg.finish) out.add(m.cfg.finish)
+    if (m.type === 'roof' && m.cfg.bottomFinish) out.add(m.cfg.bottomFinish)
     if (m.type === 'track') {
       if (m.cfg.bridgeFinish) out.add(m.cfg.bridgeFinish)
       if (m.cfg.tunnelFinish) out.add(m.cfg.tunnelFinish)

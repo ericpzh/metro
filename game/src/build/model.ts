@@ -116,4 +116,4 @@ export {
 } from './model/Facilities.ts';
 export { initialStation, labStation } from './model/Reference.ts';
 
-export { paintRoofModules, paintRoofSurface, roofsInRect } from './model/RoofPaint.ts';
+export { connectedRoofs, paintRoofModules, paintRoofSurface, roofsInRect, type RoofPaintFace } from './model/RoofPaint.ts';

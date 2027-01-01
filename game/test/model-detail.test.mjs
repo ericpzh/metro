@@ -122,8 +122,9 @@ test('local static batches merge identical single-tier geometry without creating
 test('strict equipment budget retains explicit visible-shape floors, without rounding 10% upward', () => {
   assert.equal(equipmentLowBudget('tvm', 372).limit, 37)
   assert.equal(equipmentLowBudget('roof-truss', 260).limit, 25)
-  assert.equal(equipmentLowBudget('roof', 12).limit, 4)
+  assert.equal(equipmentLowBudget('roof', 12).limit, 12)
   assert.ok(equipmentLowBudget('roof', 12).reason)
+  assert.equal(equipmentLowBudget('psd-end-cover', 12).limit, 4)
   assert.equal(equipmentLowBudget('sign-wall', 2).limit, 2)
 })
 

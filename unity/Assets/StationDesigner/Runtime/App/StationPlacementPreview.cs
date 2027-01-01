@@ -1123,13 +1123,27 @@ namespace Metro.App {
                 }
             }
             if (preview.RoofIds.Count > 0) {
-                var roofMat = preview.Mode == "erase"
-                    ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))
-                    : CellMaterial(true, new Color(0.45f, 0.82f, 1f, 0.42f));
-                for (int i = 0; i < preview.RoofIds.Count; i++) {
-                    if (!TryBlockerBounds(preview.RoofIds[i], out var roofBounds)) continue;
-                    roofBounds.Expand(0.01f);
-                    BuildBox(roofBounds, roofMat, cellOwned);
+                var roofMat = PaintFaceMaterial(preview);
+                if (preview.RoofIds.Count == 1) {
+                    if (TryBlockerBounds(preview.RoofIds[0], out var roofBounds)) {
+                        roofBounds.Expand(0.01f);
+                        BuildBox(roofBounds, roofMat, cellOwned);
+                    }
+                } else {
+                    var vertices = new List<Vector3>(preview.RoofIds.Count * 24);
+                    var triangles = new List<int>(preview.RoofIds.Count * 36);
+                    for (int i = 0; i < preview.RoofIds.Count; i++) {
+                        if (!TryBlockerBounds(preview.RoofIds[i], out var roofBounds)) continue;
+                        roofBounds.Expand(0.01f);
+                        BoxFaces.AppendAxisAligned(vertices, triangles, roofBounds.center, roofBounds.size);
+                    }
+                    if (triangles.Count > 0) {
+                        var mesh = new Mesh { name = "paint roof batch", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                        mesh.SetVertices(vertices);
+                        mesh.SetTriangles(triangles, 0);
+                        mesh.RecalculateNormals();
+                        AttachBatchedFaceMesh("paint roof batch", mesh, roofMat);
+                    }
                 }
                 StationEditSession.Ghost = Summary("faces");
                 return;

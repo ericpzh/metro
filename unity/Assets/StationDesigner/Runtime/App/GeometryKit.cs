@@ -158,6 +158,22 @@ namespace Metro.App {
         }
 
         /// <summary>
+        /// Append one box splitting its <c>-edgeY</c> underside face into a separate vertex/triangle/UV
+        /// stream so flat thin roofs can wear an independent bottom finish while keeping single-material meshes.
+        /// </summary>
+        public static void AppendUvSplitBottom(
+            List<Vector3> topVertices, List<int> topTriangles, List<Vector2> topUvs,
+            List<Vector3> bottomVertices, List<int> bottomTriangles, List<Vector2> bottomUvs,
+            Vector3 centre, Vector3 edgeX, Vector3 edgeY, Vector3 edgeZ) {
+            FaceUv(topVertices, topTriangles, topUvs, centre, edgeX, edgeY, edgeZ);
+            FaceUv(topVertices, topTriangles, topUvs, centre, -edgeX, edgeY, edgeZ);
+            FaceUv(topVertices, topTriangles, topUvs, centre, edgeY, edgeZ, edgeX);
+            FaceUv(bottomVertices, bottomTriangles, bottomUvs, centre, -edgeY, edgeZ, edgeX);
+            FaceUv(topVertices, topTriangles, topUvs, centre, edgeZ, edgeX, edgeY);
+            FaceUv(topVertices, topTriangles, topUvs, centre, -edgeZ, edgeX, edgeY);
+        }
+
+        /// <summary>
         /// One face of the box: `outwardEdge` is the full edge that points away from the
         /// centre through this face, and `a` / `b` span it.
         /// </summary>

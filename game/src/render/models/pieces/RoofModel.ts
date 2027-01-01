@@ -56,8 +56,29 @@ export class RoofModel extends PieceBuilder {
       const z = mod.cfg.plateSnap === 'lower'
         ? -0.875
         : mod.cfg.plateSnap === 'upper' ? -0.125 : TRUSS_ROOF_BASE + ROOF_THICKNESS / 2
-      const flatSlab = finishSlab(group, mat, (mod.w - 1) / 2, (mod.d - 1) / 2, z, mod.w, mod.d, ROOF_THICKNESS)
-      if (isLowDetail()) trimToZFaces(flatSlab)
+      const bottomFinishId = mod.cfg.bottomFinish ?? finishId
+      const bottomMat = bottomFinishId === finishId ? mat : this.ctx.finish(bottomFinishId)
+      const cx = (mod.w - 1) / 2
+      const cy = (mod.d - 1) / 2
+      if (bottomMat === mat) {
+        finishSlab(group, mat, cx, cy, z, mod.w, mod.d, ROOF_THICKNESS)
+      } else {
+        // Split top+sides and -z underside into two single-material meshes so both
+        // participate in equipment batching without a multi-material array.
+        const topSlab = finishSlab(group, mat, cx, cy, z, mod.w, mod.d, ROOF_THICKNESS)
+        const topIdx = topSlab.geometry.index
+        if (topIdx) {
+          topSlab.geometry.setIndex(Array.from(topIdx.array.slice(0, 30)))
+          topSlab.geometry.clearGroups()
+        }
+        const botSlab = finishSlab(group, bottomMat, cx, cy, z, mod.w, mod.d, ROOF_THICKNESS)
+        const botIdx = botSlab.geometry.index
+        if (botIdx) {
+          botSlab.geometry.setIndex(Array.from(botIdx.array.slice(30, 36)))
+          botSlab.geometry.clearGroups()
+        }
+        botSlab.name = 'roof-flat-bottom'
+      }
       // Modular ceiling/roof tile perimeter trim, expansion reveal grooves, and soffit fasteners
       // strictly inside the canonical `w × d` tile footprint (adjacent tiles butt cleanly).
       // Translucent drag/hover previews skip sub-centimetre soffit hardware so large 10k-tile

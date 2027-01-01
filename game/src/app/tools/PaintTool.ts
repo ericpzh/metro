@@ -1,3 +1,4 @@
+import { editFrame } from './geometry/editFrame.ts'
 // The 材质 (paint) tool: press a face or roof, drag a rectangle on its plane; a
 // stair's walking surface paints as one piece. The brush's own `pick` overlay
 // lifts a finish back into it; the 工具 folder's 吸取 (`P`) is the eyedropper
@@ -6,6 +7,7 @@
 
 import {
   cellKey,
+  connectedRoofs,
   eraseFaces,
   faceFinish,
   fillVolume,
@@ -81,10 +83,16 @@ function roofPlaneZ(z: number, variant?: string, plateSnap?: 'lower' | 'upper'):
 
 /** Normalize a roof module for instanced ghost preview so mixed finishes still batch cleanly. */
 function previewRoof(m: RoofModule): RoofModule {
-  if (!m.cfg.finish) return m
+  if (!m.cfg.finish && !m.cfg.bottomFinish) return m
   const cfg = { ...m.cfg }
   delete cfg.finish
+  delete cfg.bottomFinish
   return { ...m, cfg }
+}
+
+/** Flat thin roofs allow independent underside materialization; pitched variants have one finish. */
+function roofTargetFace(roof: RoofModule, normal?: [number, number, number]): 'top' | 'bottom' {
+  return !roof.cfg.variant && dominantFace(normal ?? [0, 0, 1]) === 'bottom' ? 'bottom' : 'top'
 }
 
 /** Exterior paint bounds for a non-bridge track (round tunnel casing or concrete track bed). */
@@ -128,6 +136,13 @@ export class PaintTool extends ToolController {
   } | null = null
   private lastHover: NonNullable<PointerInfo['hit']> | null = null
   private lastTrackHover: { trackId: string; face: Face } | null = null
+  private lastRoofHover: { roofId: string; face: 'top' | 'bottom' } | null = null
+  private roofSurfaceCache: {
+    station: StationState
+    anchorId: string
+    idSet: Set<string>
+    roofs: RoofModule[]
+  } | null = null
   private previewWorker: Worker | null = null
   private syncedStation: StationState | null = null
   private syncedStationGen = 0
@@ -139,6 +154,7 @@ export class PaintTool extends ToolController {
   clearHover(): void {
     this.lastHover = null
     this.lastTrackHover = null
+    this.lastRoofHover = null
     this.renderedHover = null
     this.cancelProgressiveJob()
   }
@@ -600,9 +616,40 @@ export class PaintTool extends ToolController {
       scene.clearFaceGhost()
       return
     }
-    const bounds = trackPaintBounds(track, st.station.modules)
     const targetFace = st.paintMode === 'volume' ? null : face
-    scene.setBoxFaceGhost?.(bounds, targetFace, paintColour(0, st.paintFinish))
+    const colour = paintColour(0,st.paintFinish)
+    if (!hasRoundTunnel(track) && (track.diversion || !Number.isInteger(track.rot ?? 0))) {
+      scene.setTrackFaceGhost(track,targetFace,colour)
+    } else scene.setBoxFaceGhost?.(trackPaintBounds(track, st.station.modules),targetFace,colour)
+  }
+
+  private cachedRoofSurface(station: StationState, roof: RoofModule): RoofModule[] {
+    if (
+      this.roofSurfaceCache
+      && this.roofSurfaceCache.station === station
+      && (this.roofSurfaceCache.anchorId === roof.id || this.roofSurfaceCache.idSet.has(roof.id))
+    ) {
+      return this.roofSurfaceCache.roofs
+    }
+    const roofs = connectedRoofs(station.modules, roof)
+    const idSet = new Set<string>()
+    for (const m of roofs) idSet.add(m.id)
+    this.roofSurfaceCache = { station, anchorId: roof.id, idSet, roofs }
+    return roofs
+  }
+
+  private renderRoofHover(
+    scene: SceneRenderer,
+    st: ReturnType<typeof useStore.getState>,
+    roof: RoofModule,
+  ): void {
+    scene.clearFaceGhost?.()
+    if (st.paintMode === 'pick') {
+      scene.setModulePreview?.(previewRoof(roof), false)
+      return
+    }
+    const targets = st.paintMode === 'surface' ? this.cachedRoofSurface(st.station, roof) : [roof]
+    scene.setModulePreview?.(targets.map(previewRoof), false, finishDef(st.paintFinish).tint)
   }
 
   override refreshHover(): void {
@@ -617,6 +664,14 @@ export class PaintTool extends ToolController {
         return
       }
       this.lastTrackHover = null
+    }
+    if (this.lastRoofHover) {
+      const roof = st.station.modules.find((m): m is RoofModule => m.id === this.lastRoofHover!.roofId && m.type === 'roof')
+      if (roof) {
+        this.renderRoofHover(scene, st, roof)
+        return
+      }
+      this.lastRoofHover = null
     }
     const hit = this.lastHover
     if (!hit) return
@@ -693,22 +748,34 @@ export class PaintTool extends ToolController {
     }
     if (stair?.type === 'roof') {
       info.preventDefault()
+      const roofFace = roofTargetFace(stair, moduleHit?.normal ?? info.hit?.normal)
       if (st.paintMode === 'pick') {
-        st.setPaintFinish(stair.cfg.finish ?? DEFAULT_ROOF_FINISH)
+        const lifted = roofFace === 'bottom'
+          ? (stair.cfg.bottomFinish ?? stair.cfg.finish ?? DEFAULT_ROOF_FINISH)
+          : (stair.cfg.finish ?? DEFAULT_ROOF_FINISH)
+        st.setPaintFinish(lifted)
         st.resumePaintMode()
         return
       }
       if (info.pointerType === 'touch' || !this.ctx.paint) {
-        const next = paintRoofSurface(st.station, stair.id, info.button === 2 ? null : st.paintFinish, st.paintMode === 'surface')
+        const targetFace = info.button !== 2 && st.paintMode === 'volume' ? 'both' : roofFace
+        const next = paintRoofSurface(
+          st.station,
+          stair.id,
+          info.button === 2 ? null : st.paintFinish,
+          info.button !== 2 && st.paintMode === 'surface',
+          targetFace,
+        )
         if (next !== st.station) st.commit(next)
         return
       }
       this.ctx.paint.current = {
         active: true,
         button: info.button,
-        face: 'top',
+        face: roofFace,
         anchor: [stair.x, stair.y, stair.z],
         roofId: stair.id,
+        roofFace,
         ...(stair.cfg.variant ? { roofVariant: stair.cfg.variant } : {}),
         ...(stair.cfg.plateSnap ? { roofPlateSnap: stair.cfg.plateSnap } : {}),
         sx: info.clientX,
@@ -716,7 +783,14 @@ export class PaintTool extends ToolController {
         downTime: performance.now(),
       }
       scene.clearFaceGhost?.()
-      scene.setModulePreview?.([previewRoof(stair)], info.button === 2, info.button === 2 ? undefined : finishDef(st.paintFinish).tint)
+      const previewTargets = info.button !== 2 && st.paintMode === 'surface'
+        ? this.cachedRoofSurface(st.station, stair)
+        : [stair]
+      scene.setModulePreview?.(
+        previewTargets.map(previewRoof),
+        info.button === 2,
+        info.button === 2 ? undefined : finishDef(st.paintFinish).tint,
+      )
       if (info.button === 2 || st.paintMode === 'single') {
         this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
       }
@@ -825,14 +899,26 @@ export class PaintTool extends ToolController {
       this.renderedHover = null
       this.cancelProgressiveJob()
       this.lastHover = null
+      this.lastRoofHover = null
       const face = dominantFace(moduleHit?.normal ?? info.hit?.normal ?? [0, 0, 1])
       this.lastTrackHover = { trackId: stair.id, face }
       this.renderTrackHover(scene, st, stair, face)
-      scene.setCursor([stair.x, stair.y, stair.z], true)
+      scene.setCursor(stair.diversion || !Number.isInteger(stair.rot ?? 0) ? hit?.cell ?? null : [stair.x, stair.y, stair.z], true)
       return
     }
     this.lastTrackHover = null
-    if (stair && (stair.type === 'stair' || stair.type === 'roof' || stair.type === 'pillar' || stair.type === 'track')) {
+    if (stair?.type === 'roof') {
+      this.renderedHover = null
+      this.cancelProgressiveJob()
+      this.lastHover = null
+      const roofFace = roofTargetFace(stair, moduleHit?.normal ?? info.hit?.normal)
+      this.lastRoofHover = { roofId: stair.id, face: roofFace }
+      this.renderRoofHover(scene, st, stair)
+      scene.setCursor([stair.x, stair.y, stair.z], true)
+      return
+    }
+    this.lastRoofHover = null
+    if (stair && (stair.type === 'stair' || stair.type === 'pillar' || stair.type === 'track')) {
       this.renderedHover = null
       this.cancelProgressiveJob()
       this.lastHover = null
@@ -851,9 +937,10 @@ export class PaintTool extends ToolController {
     this.lastHover = hit
     if (p?.active) {
       // The rectangle runs to the cell under the pointer, on the anchor plane.
-      const [du, dv] = planeDimensions(p.anchor, hit.cell, p.face)
+      const frame = editFrame(st.station.cells,p.anchor,hit.cell)
+      const [du, dv] = planeDimensions(frame.a,frame.b,p.face)
       this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_value_m_width_value_m', du, dv))
-      if (planeCellCount(p.anchor, hit.cell, p.face) > MAX_PAINT_CELLS) {
+      if (planeCellCount(frame.a,frame.b,p.face) > MAX_PAINT_CELLS) {
         this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
         scene.setFaceGhost(faceTargets([p.anchor], p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), p.face, paintColour(2, st.paintFinish))
         scene.setCursor(hit.cell, true)
@@ -863,7 +950,7 @@ export class PaintTool extends ToolController {
       const key = [...p.anchor, ...hit.cell, p.face, p.button, st.paintFinish].join(':')
       this.multiPlace.deferPreview(scene, key, () => {
         if (this.ctx.paint.current !== p) return
-        const cells = planeCells(p.anchor, hit.cell, p.face)
+        const cells = frame.world(planeCells(frame.a,frame.b,p.face))
         scene.setFaceGhost(faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), p.face, paintColour(p.button, st.paintFinish))
       })
     } else {
@@ -886,13 +973,15 @@ export class PaintTool extends ToolController {
       const finish = p.button === 2 ? null : st.paintFinish
       let next = st.station
       if (!rect) {
-        next = paintRoofSurface(st.station, p.roofId, finish, st.paintMode === 'surface')
+        const surface = p.button !== 2 && st.paintMode === 'surface'
+        const targetFace = p.button !== 2 && st.paintMode === 'volume' ? 'both' : (p.roofFace ?? 'top')
+        next = paintRoofSurface(st.station, p.roofId, finish, surface, targetFace)
       } else {
         const anchorRoof = st.station.modules.find((m): m is RoofModule => m.id === p.roofId && m.type === 'roof')
         if (anchorRoof) {
           const target = this.resolveRoofTarget(this.ctx.scene(), info, p, st.station.modules)
           const targets = roofsInRect(st.station.modules, anchorRoof, [p.anchor[0], p.anchor[1]], [target[0], target[1]])
-          next = paintRoofModules(st.station, targets.map((m) => m.id), finish)
+          next = paintRoofModules(st.station, targets.map((m) => m.id), finish, p.roofFace ?? 'top')
         }
       }
       if (next !== st.station) st.commit(next)
@@ -903,7 +992,8 @@ export class PaintTool extends ToolController {
       const hit = info.hit
       const rect = performance.now() - p.downTime >= LONG_PRESS_MS && isMoved(p, info)
       const end = hit ? hit.cell : p.anchor
-      if (rect && planeCellCount(p.anchor, end, p.face) > MAX_PAINT_CELLS) {
+      const frame = editFrame(useStore.getState().station.cells,p.anchor,end)
+      if (rect && planeCellCount(frame.a,frame.b,p.face) > MAX_PAINT_CELLS) {
         this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
         return
       }
@@ -921,7 +1011,7 @@ export class PaintTool extends ToolController {
         return
       }
       this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
-      const cells = rect ? planeCells(p.anchor, end, p.face) : [p.anchor]
+      const cells = rect ? frame.world(planeCells(frame.a,frame.b,p.face)) : [p.anchor]
       const targets = faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
       if (targets.length === 0) return
       const next =

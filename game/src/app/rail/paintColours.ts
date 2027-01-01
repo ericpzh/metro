@@ -27,6 +27,7 @@ export function customPaintColoursInStation(
     const cfg = module.cfg
     if (!cfg || typeof cfg !== 'object') continue
     if ('finish' in cfg) add(cfg.finish)
+    if ('bottomFinish' in cfg) add(cfg.bottomFinish)
     if ('bridgeFinish' in cfg) add(cfg.bridgeFinish)
     if ('tunnelFinish' in cfg) add(cfg.tunnelFinish)
     if ('surfaceFinishes' in cfg && cfg.surfaceFinishes) {

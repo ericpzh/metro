@@ -256,6 +256,24 @@ namespace Metro.App.Views {
                 new Vector3(size.x, 0f, 0f), new Vector3(0f, size.z, 0f), new Vector3(0f, 0f, size.y));
         }
 
+        /// <summary>
+        /// One axis-aligned box whose underside (<c>-z</c> in source space, <c>-y</c> in Unity)
+        /// wears <paramref name="bottomMaterial"/> while the top and four sides wear <paramref name="material"/>.
+        /// </summary>
+        public void BoxWithBottom(Material material, Material bottomMaterial, Vector3 centre, Vector3 size) {
+            if (!bottomMaterial || ReferenceEquals(material, bottomMaterial)) {
+                Box(material, centre, size);
+                return;
+            }
+            var topBin = For(material);
+            var bottomBin = For(bottomMaterial);
+            BoxFaces.AppendUvSplitBottom(
+                topBin.Vertices, topBin.Triangles, topBin.Uvs,
+                bottomBin.Vertices, bottomBin.Triangles, bottomBin.Uvs,
+                new Vector3(centre.x, centre.z, centre.y),
+                new Vector3(size.x, 0f, 0f), new Vector3(0f, size.z, 0f), new Vector3(0f, 0f, size.y));
+        }
+
         /// <summary>A box built from three explicit local edge vectors (a tilted sheet, a rib).</summary>
         public void Edged(Material material, Vector3 centre, Vector3 edgeX, Vector3 edgeY, Vector3 edgeZ) {
             var bin = For(material);
@@ -1037,7 +1055,7 @@ namespace Metro.App.Views {
                 turn = thick;
             } else if (string.Equals(module.Type, "roof", StringComparison.Ordinal)) {
                 kind = "roof";
-                parts = BuildRoofPartsCore(module, ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, false, out _, out _, out _);
+                parts = BuildRoofPartsCore(module, ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, false, out _, out _, out _);
             } else if (string.Equals(module.Type, "hanger", StringComparison.Ordinal)) {
                 kind = "hanger";
                 var backing = new HangerBackingIndex(index, index?.Document?.Cells, null);
@@ -1305,16 +1323,20 @@ namespace Metro.App.Views {
             if (finishId.Length == 0) finishId = StationStructureGeometry.DefaultRoofFinish;
             var sheet = FinishMaterial(shader, state, finishId, reportUnresolved);
             if (!sheet && palette != null) sheet = palette[StationMaterials.Platform];
+            var bottomFinishId = module.Config.Text("bottomFinish");
+            var bottomSheet = bottomFinishId.Length > 0 && !string.Equals(bottomFinishId, finishId, StringComparison.Ordinal)
+                ? FinishMaterial(shader, state, bottomFinishId, reportUnresolved) ?? sheet
+                : sheet;
             var steel = palette != null ? palette[StationMaterials.Steel] : null;
             if (!steel) steel = sheet;
             var darkSteel = palette != null ? palette[StationMaterials.Dark] : steel;
             if (!darkSteel) darkSteel = steel;
             var black = module.Config.Text("variant") == "solar"
                 ? SolarCellMaterial(shader, state, darkSteel) : HardwareBlackMaterial(shader, state, darkSteel);
-            return BuildRoofPartsCore(module, sheet, steel, darkSteel, black, palette?[StationMaterials.Glass], true, out variant, out length, out width);
+            return BuildRoofPartsCore(module, sheet, bottomSheet, steel, darkSteel, black, palette?[StationMaterials.Glass], true, out variant, out length, out width);
         }
 
-        static StructureParts BuildRoofPartsCore(ModuleFacts module, Material sheet, Material steel,
+        static StructureParts BuildRoofPartsCore(ModuleFacts module, Material sheet, Material bottomSheet, Material steel,
             Material darkSteel, Material black, Material glass, bool detailed,
             out string variant, out float length, out float width) {
             bool isRoofTiles = string.Equals(StationFinishIds.BaseId(module.Config.Text("finish")), "roof.tile", StringComparison.Ordinal);
@@ -1322,6 +1344,7 @@ namespace Metro.App.Views {
             length = Math.Max(1, module.Width);
             width = Math.Max(1, module.Depth);
             variant = module.Config.Text("variant");
+            if (!bottomSheet) bottomSheet = sheet;
             if (!steel) steel = sheet;
             if (!darkSteel) darkSteel = steel;
             if (!black) black = darkSteel;
@@ -1340,7 +1363,7 @@ namespace Metro.App.Views {
             float eaveY = width - .5f;
             if (variant.Length == 0) {
                 float plateZ = StationStructureGeometry.FlatRoofZ(module.Config.Text("plateSnap"));
-                parts.Box(sheet, new Vector3(centreX, crestY, plateZ),
+                parts.BoxWithBottom(sheet, bottomSheet, new Vector3(centreX, crestY, plateZ),
                     new Vector3(length, width, StationStructureGeometry.RoofThickness));
                 if (detailed) {
                     float zTop = plateZ + StationStructureGeometry.RoofThickness * .5f;

@@ -169,6 +169,7 @@ export interface PaintDrag {
   roofId?: string
   roofVariant?: string
   roofPlateSnap?: 'lower' | 'upper'
+  roofFace?: 'top' | 'bottom'
   sx: number
   sy: number
   downTime: number

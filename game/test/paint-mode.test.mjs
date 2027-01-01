@@ -9,17 +9,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import * as THREE from 'three'
 import { useStore } from '../src/app/store.ts'
 import { customFinishId, finishBaseId, finishDef, finishTint } from '../src/sim/finishes.ts'
 import { customPaintColoursInStation } from '../src/app/rail/paintColours.ts'
 import {
   cellKey,
+  connectedRoofs,
+  paintRoofModules,
+  paintRoofSurface,
   surfaceRegion,
   surfaceRegionProgressive,
   volumeFaces,
   volumeFacesProgressive,
 } from '../src/build/model.ts'
 import { PaintTool } from '../src/app/tools/PaintTool.ts'
+import { RoofModel } from '../src/render/models/pieces/RoofModel.ts'
+import { withModelDetail } from '../src/render/models/tierGeometry.ts'
+import { finishesInUse, moduleHasCustomFinish } from '../src/render/materials.ts'
 
 const paintFolder = readFileSync(new URL('../src/app/rail/folders/PaintFolder.tsx', import.meta.url), 'utf8')
 const colourTiles = readFileSync(new URL('../src/app/rail/shared/ColourTile.tsx', import.meta.url), 'utf8')
@@ -539,4 +546,190 @@ test('PaintTool shows drag size numbers on floor, wall, and roof drags and clear
     hit: { cell: [0, 3, 3], normal: [1, 0, 0], solid: true },
   })
   assert.equal(cleared, 2)
+})
+
+test('PaintTool whole-face mode previews connected roofs on hover, refreshHover, and press', () => {
+  const roofs = [
+    { id: 'r1', type: 'roof', x: 0, y: 0, z: 0, w: 1, d: 1, rot: 0, cfg: {} },
+    { id: 'r2', type: 'roof', x: 1, y: 0, z: 0, w: 1, d: 1, rot: 0, cfg: { finish: 'roof.aluzinc' } },
+    { id: 'r3', type: 'roof', x: 1, y: 1, z: 0, w: 1, d: 1, rot: 0, cfg: {} },
+    // Disconnected roof on same plane must not be included
+    { id: 'r-far', type: 'roof', x: 5, y: 5, z: 0, w: 1, d: 1, rot: 0, cfg: {} },
+    // Different plateSnap at same z must not be included
+    { id: 'r-low', type: 'roof', x: 2, y: 0, z: 0, w: 1, d: 1, rot: 0, cfg: { plateSnap: 'lower' } },
+  ]
+  const station = { cells: [], modules: roofs, lines: [], levelBase: 0, storeyHeight: 5 }
+  useStore.setState({ tool: 'paint', paintMode: 'surface', paintFinish: 'roof.tile', station })
+
+  const previews = []
+  const mockScene = {
+    setFaceGhost: () => {},
+    clearFaceGhost: () => {},
+    setModulePreview: (mods, blocked, tint) => {
+      previews.push({
+        ids: mods ? (Array.isArray(mods) ? mods.map((m) => m.id) : [mods.id]) : [],
+        blocked,
+        tint,
+      })
+    },
+    setCursor: () => {},
+  }
+  const paintRef = { current: null }
+  const tool = new PaintTool({
+    scene: () => mockScene,
+    solids: () => new Set(),
+    thins: () => new Map(),
+    slopes: () => new Map(),
+    pickModuleSurface: () => ({ moduleId: 'r1', normal: [0, 0, 1] }),
+    pickModule: () => 'r1',
+    paint: paintRef,
+    multiPlace: {
+      setNotice: () => {},
+      deferPreview: (_s, _k, fn) => fn(),
+      scheduleFrame: (_k, fn) => fn(),
+      cancel: () => {},
+    },
+  })
+
+  // Hover in whole-face (surface) mode must preview all 3 connected roofs.
+  tool.onMove({ clientX: 50, clientY: 60, button: 0, hit: null })
+  assert.deepEqual(previews[previews.length - 1].ids.sort(), ['r1', 'r2', 'r3'])
+  assert.equal(previews[previews.length - 1].tint, finishDef('roof.tile').tint)
+
+  // Switching mode via Tab (single -> refreshHover) shrinks preview to the single roof.
+  useStore.setState({ paintMode: 'single' })
+  tool.refreshHover()
+  assert.deepEqual(previews[previews.length - 1].ids, ['r1'])
+
+  // Switching back to surface and pressing previews all connected roofs before release.
+  useStore.setState({ paintMode: 'surface' })
+  tool.refreshHover()
+  assert.deepEqual(previews[previews.length - 1].ids.sort(), ['r1', 'r2', 'r3'])
+
+  tool.onDown({ clientX: 50, clientY: 60, button: 0, preventDefault: () => {}, hit: null })
+  assert.deepEqual(previews[previews.length - 1].ids.sort(), ['r1', 'r2', 'r3'])
+  tool.onUp({ clientX: 50, clientY: 60, button: 0, hit: null })
+
+  const after = useStore.getState().station.modules
+  for (const id of ['r1', 'r2', 'r3']) {
+    assert.equal(after.find((m) => m.id === id).cfg.finish, 'roof.tile')
+  }
+  assert.equal(after.find((m) => m.id === 'r-far').cfg.finish, undefined)
+  assert.equal(after.find((m) => m.id === 'r-low').cfg.finish, undefined)
+  assert.deepEqual(connectedRoofs(roofs, roofs[0]).map((m) => m.id).sort(), ['r1', 'r2', 'r3'])
+  tool.clearHover()
+})
+
+test('thin roof bottom is independently materializable, pickable, and rendered with two single-material meshes', () => {
+  const roofs = [
+    { id: 'r1', type: 'roof', x: 0, y: 0, z: 0, w: 1, d: 1, rot: 0, cfg: { finish: 'roof.tile' } },
+    { id: 'r2', type: 'roof', x: 1, y: 0, z: 0, w: 1, d: 1, rot: 0, cfg: { finish: 'roof.tile' } },
+  ]
+  const station = { cells: [], modules: roofs, lines: [], levelBase: 0, storeyHeight: 5 }
+  useStore.setState({ tool: 'paint', paintMode: 'single', paintFinish: 'ceil.metal#aabbcc', station })
+
+  let activeNormal = [0, 0, -1]
+  const mockScene = {
+    setFaceGhost: () => {},
+    clearFaceGhost: () => {},
+    setModulePreview: () => {},
+    setCursor: () => {},
+  }
+  const paintRef = { current: null }
+  const tool = new PaintTool({
+    scene: () => mockScene,
+    solids: () => new Set(),
+    thins: () => new Map(),
+    slopes: () => new Map(),
+    pickModuleSurface: () => ({ moduleId: 'r1', normal: activeNormal }),
+    pickModule: () => 'r1',
+    paint: paintRef,
+    multiPlace: {
+      setNotice: () => {},
+      deferPreview: (_s, _k, fn) => fn(),
+      scheduleFrame: (_k, fn) => fn(),
+      cancel: () => {},
+    },
+  })
+
+  // Single click on bottom face sets bottomFinish without changing top finish.
+  tool.onDown({ clientX: 50, clientY: 60, button: 0, preventDefault: () => {}, hit: null })
+  tool.onUp({ clientX: 50, clientY: 60, button: 0, hit: null })
+  let r1 = useStore.getState().station.modules.find((m) => m.id === 'r1')
+  assert.equal(r1.cfg.finish, 'roof.tile')
+  assert.equal(r1.cfg.bottomFinish, 'ceil.metal#aabbcc')
+
+  // Custom bottom finish is tracked in finishesInUse, moduleHasCustomFinish, and used-colours palette.
+  assert.equal(moduleHasCustomFinish(r1), true)
+  assert.equal(finishesInUse(useStore.getState().station).has('ceil.metal#aabbcc'), true)
+  assert.deepEqual(customPaintColoursInStation(useStore.getState().station, 'ceil.metal'), [0xaabbcc])
+
+  // Eyedropper (pick) from below lifts bottomFinish; from above lifts top finish.
+  useStore.setState({ paintMode: 'pick', paintFinish: 'floor.granite' })
+  activeNormal = [0, 0, -1]
+  tool.onDown({ clientX: 50, clientY: 60, button: 0, preventDefault: () => {}, hit: null })
+  assert.equal(useStore.getState().paintFinish, 'ceil.metal#aabbcc')
+
+  useStore.setState({ paintMode: 'pick', paintFinish: 'floor.granite' })
+  activeNormal = [0, 0, 1]
+  tool.onDown({ clientX: 50, clientY: 60, button: 0, preventDefault: () => {}, hit: null })
+  assert.equal(useStore.getState().paintFinish, 'roof.tile')
+
+  // Whole-face (surface) click from below paints bottomFinish on all connected thin roofs.
+  useStore.setState({ paintMode: 'surface', paintFinish: 'wall.plaster' })
+  activeNormal = [0, 0, -1]
+  tool.onDown({ clientX: 50, clientY: 60, button: 0, preventDefault: () => {}, hit: null })
+  tool.onUp({ clientX: 50, clientY: 60, button: 0, hit: null })
+  for (const id of ['r1', 'r2']) {
+    const m = useStore.getState().station.modules.find((mod) => mod.id === id)
+    assert.equal(m.cfg.finish, 'roof.tile')
+    assert.equal(m.cfg.bottomFinish, 'wall.plaster')
+  }
+
+  // Right-click erase on bottom clears bottomFinish while preserving top finish.
+  tool.onDown({ clientX: 50, clientY: 60, button: 2, preventDefault: () => {}, hit: null })
+  tool.onUp({ clientX: 50, clientY: 60, button: 2, hit: null })
+  r1 = useStore.getState().station.modules.find((m) => m.id === 'r1')
+  assert.equal(r1.cfg.finish, 'roof.tile')
+  assert.equal(r1.cfg.bottomFinish, undefined)
+
+  // Volume mode on thin roof paints both top and bottom uniformly (clears bottomFinish).
+  const bothState = paintRoofModules(useStore.getState().station, ['r2'], 'floor.marble', 'both')
+  const r2Both = bothState.modules.find((m) => m.id === 'r2')
+  assert.equal(r2Both.cfg.finish, 'floor.marble')
+  assert.equal(r2Both.cfg.bottomFinish, undefined)
+
+  // RoofModel emits a separate single-material 'roof-flat-bottom' mesh only when bottomFinish differs.
+  const topMat = new THREE.MeshStandardMaterial({ name: 'top' })
+  const botMat = new THREE.MeshStandardMaterial({ name: 'bottom' })
+  const builder = new RoofModel({
+    finish: (id) => (id === 'wall.plaster' ? botMat : topMat),
+    mats: {},
+    preview: true,
+  })
+  const splitGroup = builder.build({ id: 'split', type: 'roof', x: 0, y: 0, z: 0, w: 1, d: 1, rot: 0, cfg: { finish: 'roof.tile', bottomFinish: 'wall.plaster' } })
+  const splitMeshes = []
+  splitGroup.traverse((o) => { if (o.isMesh) splitMeshes.push(o) })
+  assert.equal(splitMeshes.length, 2)
+  assert.equal(splitMeshes.some((m) => m.name === 'roof-flat-bottom' && m.material === botMat), true)
+  assert.equal(splitMeshes.some((m) => m.name !== 'roof-flat-bottom' && m.material === topMat), true)
+
+  const uniformGroup = builder.build({ id: 'same', type: 'roof', x: 0, y: 0, z: 0, w: 1, d: 1, rot: 0, cfg: { finish: 'roof.tile' } })
+  const uniformMeshes = []
+  uniformGroup.traverse((o) => { if (o.isMesh) uniformMeshes.push(o) })
+  assert.equal(uniformMeshes.length, 1)
+  assert.equal(uniformMeshes[0].material, topMat)
+
+  // Low LOD keeps the full 6-face closed slab volume (12 triangles) for both uniform and split-bottom thin roofs.
+  const countTris = (g) => {
+    let n = 0
+    g.traverse((o) => { if (o.isMesh) n += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 })
+    return n
+  }
+  withModelDetail('low', () => {
+    assert.equal(countTris(builder.build({ id: 'low-same', type: 'roof', x: 0, y: 0, z: 0, w: 1, d: 1, rot: 0, cfg: { finish: 'roof.tile' } })), 12)
+    assert.equal(countTris(builder.build({ id: 'low-split', type: 'roof', x: 0, y: 0, z: 0, w: 1, d: 1, rot: 0, cfg: { finish: 'roof.tile', bottomFinish: 'wall.plaster' } })), 12)
+  })
+  assert.equal(paintRoofSurface(station, 'r1', 'wall.plaster', false, 'bottom').modules[0].cfg.bottomFinish, 'wall.plaster')
+  tool.clearHover()
 })

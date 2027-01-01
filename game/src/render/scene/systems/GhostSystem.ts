@@ -941,7 +941,7 @@ export class GhostSystem extends SceneSystem {
     const uniformRoof = first !== undefined && first.type === 'roof' && mods.every(piece => piece.type === 'roof'
       && piece.w === first.w && piece.d === first.d && piece.rot === first.rot
       && piece.cfg.variant === first.cfg.variant && piece.cfg.plateSnap === first.cfg.plateSnap
-      && piece.cfg.finish === first.cfg.finish)
+      && piece.cfg.finish === first.cfg.finish && piece.cfg.bottomFinish === first.cfg.bottomFinish)
     let key = ''
     if (mods.length > 0) {
       if (uniformRoof && mods.length > 1) {
