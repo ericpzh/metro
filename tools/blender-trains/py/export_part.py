@@ -52,7 +52,7 @@ BALANCED_OMIT_PREFIXES = (
     "underframe-tank-strap",
     "bogie-brake-",
     "bogie-bearing-",
-    "bogie-trailing-arm-",
+    "bogie-trailing-arm",
     "bogie-upper-frame-axle-bracket",
     "bogie-axle-box",
     "bogie-damper-",
@@ -65,10 +65,15 @@ LOW_OMIT_PREFIXES = BALANCED_OMIT_PREFIXES + (
     "bogie-spring-seat",
     "bogie-air-spring",
     "bogie-gearbox",
+    "bogie-gear-case",
     "bogie-motor",
+    "bogie-traction-motor",
     "bogie-traction-rod",
     "bogie-axle",
     "bogie-bolster",
+    "bogie-frame-crossmember",
+    "bogie-air-cushion-seat",
+    "bogie-body-load-pad",
     "underframe-air-reservoir",
     "underframe-equipment-rail",
     "underframe-conduit",
@@ -432,10 +437,10 @@ def apply_tier_decimation(obj, tier):
         ratio = 0.45 if tier == "balanced" else 0.38
     elif obj.name.startswith(("bogie-side-frame", "bogie-upper-cheek-frame")):
         # Preserve outer visible bogie silhouette cleanly.
-        ratio = 0.55 if tier == "balanced" else 0.38
+        ratio = 0.45 if tier == "balanced" else 0.20
     elif obj.name.startswith(("bogie-wheel-tyre", "bogie-wheel-web")):
-        # Keep circular wheel silhouettes smooth while dropping 48-seg tessellation to ~16-22 segs.
-        ratio = 0.40 if tier == "balanced" else 0.25
+        # Keep circular wheel silhouettes smooth while dropping 48-seg tessellation to ~14-20 segs.
+        ratio = 0.32 if tier == "balanced" else 0.14
     elif obj.name.startswith(("cabin-bench", "cabin-centre-pole", "metro-door-indicators", "seat-end-")):
         if poly_count <= 48:
             return

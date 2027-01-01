@@ -6064,10 +6064,13 @@ def d_undertray(parts, metals):
     col = ensure_collection("BogiesUnderframe")
     shell, detail = bmesh.new(), bmesh.new()
     steel, dark, black, silver = range(4)
-    rail = next(o for o in parts if o.name == "underframe-equipment-rail")
-    # Hidden, unparented source rails have an unevaluated matrix_world after reload.
-    ends = [(rail.matrix_basis @ Vector(c)).x for c in rail.bound_box]
-    left, right = round(min(ends),5)-.13, round(max(ends),5)+.13
+    from remodel_undercarriage import D_BOGIE_OPENING_HALF, canonical_bogie_centres
+    scene = bpy.context.scene
+    kind = str(scene.get("metro_train_kind", "mid"))
+    lamp = str(scene.get("metro_train_lamp", "")) or None
+    bogies = canonical_bogie_centres("D", kind, lamp)
+    left = bogies[0] + D_BOGIE_OPENING_HALF
+    right = bogies[1] - D_BOGIE_OPENING_HALF
     # Keep the stock equipment editable but omit concealed meshes from every export.
     for obj in parts:
         if obj.name.startswith("underframe-"):
@@ -6126,11 +6129,11 @@ def d_undertray(parts, metals):
 
     def loft_cab_pilot(end_sign):
         """Sleek, slim dark aerodynamic chin spoiler dropping along the white Type D nose to x = 9.82 m."""
-        # At the bogie (x=6.02) the skirt meets the tall undertray (-0.38..+0.45); forward of x=6.5 it
+        # At the bogie (x=6.18) the skirt meets the tall undertray (-0.38..+0.45); forward of x=6.5 it
         # follows the lowered white nose down into a slim ~18 cm aerodynamic snowplow lip.
         raw = [
-            (6.02, 1.355, -0.380),
-            (6.35, 1.230, -0.378),
+            (6.18, 1.320, -0.380),
+            (6.48, 1.210, -0.378),
             (6.75, 1.150, -0.375),
             (7.15, 1.100, -0.372),
             (7.55, 1.050, -0.368),
@@ -6199,23 +6202,22 @@ def d_undertray(parts, metals):
                     add_box_to_bm(detail,(x,s*(y+.014),z),(.409,.021,.009),steel,(tilt,0,0))
     for end, edge in ((-1,left),(1,right)):
         cab = abs(edge)<4
-        # The centre of the truck sits 1.65 m beyond the equipment rail.
-        centre = edge+end*1.52
+        centre = edge+end*D_BOGIE_OPENING_HALF
         for s in (-1,1):
-            add_box_to_bm(shell,(centre,s*1.414,.372),(3.06,.15,.225),dark)
-            for j in range(14):
-                turned_part(detail,(centre+(j-6.5)*.21,s*1.488,.392),(0,s,0),
+            add_box_to_bm(shell,(centre,s*1.414,.372),(D_BOGIE_OPENING_HALF*2+.02,.15,.225),dark)
+            for j in range(16):
+                turned_part(detail,(centre+(j-7.5)*.21,s*1.488,.392),(0,s,0),
                             [(0,.014),(.009,.014)],silver,6)
-        # Sweep the two lips back from the wheel faces.
+        # Sweep the two lips back from the wheel faces (clears 2.20 m wheelbase + 840 mm wheels).
         for sign in (-1,1):
-            lip = centre+sign*1.52
-            taper = 1.355 if cab and sign==end else 1.49
+            lip = centre+sign*D_BOGIE_OPENING_HALF
+            taper = 1.320 if cab and sign==end else 1.49
             loft([(lip-sign*.002,taper-.003,-.38),(lip-sign*.11,taper-.012,-.20),
                   (lip-sign*.21,taper-.026,.09),(lip-sign*.265,taper-.042,.228)])
         if cab:
             loft_cab_pilot(end)
         else:
-            loft([(end*8.52,1.49,-.38),(end*9.65,1.49,-.38),(end*9.83,1.42,-.31)])
+            loft([(end*(7.0+D_BOGIE_OPENING_HALF),1.49,-.38),(end*9.65,1.49,-.38),(end*9.83,1.42,-.31)])
     create_mesh_object("metro-d-undertray",shell,metals,col)
     create_mesh_object("metro-d-undertray-fittings",detail,metals,col,lod_min="high")
 
@@ -6731,13 +6733,15 @@ def detail_exterior_equipment(mats):
         bm = bmesh.new()
     bm.free()
 
-    frame_hardware(parts, metals, mats)
+    from remodel_undercarriage import rebuild_realistic_bogies, shift_underframe_inward
+    rebuild_realistic_bogies(stock, kind, lamp, mats)
     if stock == "D":
-        d_undertray(parts, metals)
+        d_undertray(list(bpy.context.scene.objects), metals)
         return
 
-    detail_air_brake_and_piping(parts, metals, mats)
     detail_cab_coupler(parts, metals, mats)
+    shift_underframe_inward(stock, mats)
+    return
 
     parts = list(bpy.context.scene.objects)
     bm = bmesh.new()
@@ -7010,6 +7014,7 @@ def main():
     parser.add_argument("--front-bumper-coupler-only", action="store_true")
     parser.add_argument("--hvac-only", action="store_true")
     parser.add_argument("--bogie-hardware-only", action="store_true")
+    parser.add_argument("--undercarriage-only", action="store_true")
     parser.add_argument("--save", action="store_true")
     args = parser.parse_args(parse_script_args())
 
@@ -7047,6 +7052,19 @@ def main():
             bpy.context.preferences.filepaths.save_version = 0
             bpy.ops.wm.save_mainfile(compress=True)
         emit_json({"ok": True, "slug": slug, **result})
+        return
+
+    if args.undercarriage_only:
+        if kind not in ("cab", "mid"):
+            emit_json({"ok": True, "slug": slug, "skipped": True, "reason": f"kind={kind}"})
+            return
+        from remodel_undercarriage import upgrade_undercarriage
+        mats = ensure_upgrade_materials()
+        res = upgrade_undercarriage(stock_cls, kind, lamp, mats)
+        if args.save:
+            bpy.context.preferences.filepaths.save_version = 0
+            bpy.ops.wm.save_mainfile(compress=True)
+        emit_json({"ok": True, "slug": slug, **res})
         return
 
     if args.bogie_hardware_only:

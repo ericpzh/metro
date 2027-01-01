@@ -199,7 +199,7 @@ namespace Metro.App {
                 }
             }
 
-            // Twin steel running rails at standard gauge (+/-0.7525 m).
+            // Twin steel running rails at standard gauge (+/-0.7535 m).
             for (int si = 0; si < 2; si++) {
                 int s = si == 0 ? -1 : 1;
                 double ry = uc + s * StationRailGeometry.RailCentreOffset;

@@ -15,9 +15,9 @@ MonoBehaviour:
   sourceModel: train-mark-beijing.glb
   tier: 1
   meshes:
-  - {fileID: 1671046391886852628}
-  - {fileID: 209582553401682838}
---- !u!43 &209582553401682838
+  - {fileID: 5912531392910871405}
+  - {fileID: 1558259989207097685}
+--- !u!43 &1558259989207097685
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -196,7 +196,7 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!43 &1671046391886852628
+--- !u!43 &5912531392910871405
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

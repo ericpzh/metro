@@ -451,7 +451,8 @@ export function trainApproachRemaining(q: number): number {
 export const TRACK_UNDERFLOOR_DROP = 0.49
 export const TRACK_BED_DROP = 0.45 + TRACK_UNDERFLOOR_DROP
 export const RAIL_HEAD_Z = 0.65 - TRACK_BED_DROP
-export const RAIL_CENTRE_OFFSET = 0.7525
+/** Standard 1,435 mm gauge between UIC60/CHN60 72 mm rail heads: 1.435 / 2 + 0.072 / 2 = 0.7535 m. */
+export const RAIL_CENTRE_OFFSET = 0.7535
 /** Track-local conductor height; train origins follow TRAIN_ORIGIN_Z. */
 export const CONTACT_WIRE_Z = trainContactWireZ()
 export const CONTACT_STRIP_Z = CONTACT_WIRE_Z - 0.012

@@ -13,9 +13,10 @@ function tolerance(name, base) {
   if (/cab-partition/.test(name)) return .7;
   if (/bogie-damper-body/.test(name)) return .5;
   if (/underframe-access-lid|underframe-air-reservoir|bogie-bearing-cap|bogie-traction-motor/.test(name)) return 1.05;
-  if (/^bogie-wheel-(tyre|web)|^d-transverse|^cabin-bench/.test(name)) return base * .45;
+  if (/^bogie-(wheel-(tyre|web)|side-frame|primary-coil-spring|secondary-air-cushion|axle-box)|^d-transverse|^cabin-bench/.test(name)) return base * .45;
+  if (/^(?:metro-)?bogie-/.test(name)) return base * .65;
   if (/cabinet-hardware/.test(name)) return Math.min(base * 1.4, 3.15);
-  return /^bogie|underframe/.test(name) ? base * 1.4 : base;
+  return /^underframe/.test(name) ? base * 1.4 : base;
 }
 
 // Repack all views, including untouched images and animations, sharing identical payloads.

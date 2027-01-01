@@ -27,8 +27,8 @@ namespace Metro.View {
         public const float BedDrop = .45f + UnderfloorDrop;
         /// <summary>`RAIL_HEAD_Z = 0.65 - TRACK_BED_DROP` (never used before the bed shift).</summary>
         public const float RailHeadZ = .65f - BedDrop;
-        /// <summary>`RAIL_CENTRE_OFFSET`: half the 1.435 m gauge between the inside faces.</summary>
-        public const float RailCentreOffset = .7525f;
+        /// <summary>`RAIL_CENTRE_OFFSET`: half the 1.435 m standard gauge plus half the 72 mm UIC60/CHN60 rail head (0.7175 + 0.036 = 0.7535 m).</summary>
+        public const float RailCentreOffset = .7535f;
         /// <summary>`CABIN_FLOOR_Z`: the car floor above the model origin.</summary>
         public const float CabinFloorZ = .62f;
         /// <summary>`TRAIN_ORIGIN_Z = 1 - CABIN_FLOOR_Z`.</summary>

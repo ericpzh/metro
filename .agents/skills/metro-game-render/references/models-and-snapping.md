@@ -45,11 +45,21 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
 * **Five-metre profile scale**: Consists scale uniformly by `trainScaleForStorey()`
   (`0.98`); door cadence comes from `doorCentres` / `doorRunOffsets` (`sim/stock.ts`),
   matching PSD openings and platform floor vinyls.
-* **Bogies & continuous floor** (`TrainBogie`, `TrainSuspension`, `TrainUnderframe`):
-  All stocks use 0.8 m wheels (`BOGIE_WHEEL_RADIUS = 0.40`), 1.44 m wheelbase
-  (`BOGIE_AXLE_HALF_SPAN = 0.72`), centred 0.25 m inward of outer passenger doors
-  (`carBogieCentres`). All wheel/suspension hardware stays below door sills so the cabin
-  floor stays flat with no raised housings.
+* **Bogies, exact 1,435 mm gauge & inward underframe** (`TrainBogie`, `TrainSuspension`, `TrainUnderframe`):
+  Running rails sit at exact **1,435.0 mm** standard gauge (`RAIL_CENTRE_OFFSET = 0.7535 m`
+  for 72 mm UIC60/CHN60 rail heads: `1.435 / 2 + 0.072 / 2`, matching Unity
+  `StationRailGeometry.RailCentreOffset = .7535f` and Train Studio `track.js`). All stocks
+  use realistic CRRC metro bogies: 840 mm wheels (`BOGIE_WHEEL_RADIUS = 0.42`,
+  `BOGIE_FLANGE_RADIUS = 0.448`, `BOGIE_AXLE_Z = -0.250`, crown flush on `Z = -0.670` rail
+  head), 1,353 mm wheel back-to-back (`BOGIE_WHEEL_BACK_Y = 0.6765`, 9.0 mm flangeway),
+  2,200 mm wheelbase (`BOGIE_AXLE_HALF_SPAN = 1.10`), 156 mm forged axles, single swan-neck
+  H-frame (`BOGIE_FRAME_Y = 0.98`, outer face `1.03 m` matching `collector-shoe.blend`),
+  twin primary coil springs, AC traction motors/gearboxes, 570 mm brake discs, and single
+  ribbed secondary air springs at `|Y| = 0.80 m` (load pad `<= 0.945 m`, inside Type C's
+  `0.9605 m` flat underfloor). Underframe electric equipment cabinets sit `240 mm` further
+  inboard (`UNDERFRAME_BOX_SETBACK = 0.66 m` from body outer edge; conduits at `±0.20 m`)
+  for clean flat-underfloor seating and larger platform clearance. All wheel/suspension
+  hardware stays below door sills so the cabin floor stays flat with no raised housings.
 * **Cabs & interiors** (`CabModel`, `DriverCab`, `TrainInterior`, `TrainCabinRefit`,
   `TrainDoorInterior`, `DTrainInterior`, `TrainRoofAc`, `TrainPantograph`, `TrainGangway`):
   * Both ends share one cab geometry (white headlights leading, red tail lamps

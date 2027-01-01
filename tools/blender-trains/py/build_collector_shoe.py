@@ -276,7 +276,7 @@ def build_collector_shoe_scene():
     add_empty(hp_col, "Ref_BogieCentre_X0", (0.0, 0.0, 0.0))
     add_empty(hp_col, "Ref_ThirdRailTop_PlusY", (0.0, 1.05, -0.655))
     add_empty(hp_col, "Ref_ThirdRailTop_MinusY", (0.0, -1.05, -0.655))
-    add_empty(hp_col, "Ref_RunningRailHead_Z", (0.0, 0.7525, -0.670))
+    add_empty(hp_col, "Ref_RunningRailHead_Z", (0.0, 0.7535, -0.670))
 
 
 def main():

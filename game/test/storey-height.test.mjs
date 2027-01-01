@@ -367,7 +367,7 @@ test('compact rolling stock keeps cabin floors, rail crowns, door cadence and co
     assert.equal(trainLength(line),trainLength({...line,modelScale:1})*.98)
     assert.deepEqual(doorCentres(line),doorCentres({...line,modelScale:1}).map(x=>x*.98))
     rail.updateMatrixWorld(true)
-    const crown=new THREE.Raycaster(new THREE.Vector3(2,1.5+.7525*.98,2),new THREE.Vector3(0,0,-1)).intersectObject(rail,true)[0]
+    const crown=new THREE.Raycaster(new THREE.Vector3(2,1.5+.7535*.98,2),new THREE.Vector3(0,0,-1)).intersectObject(rail,true)[0]
     assert.ok(crown,'actual compact rail remains below the wheel centreline')
     assert.ok(Math.abs(crown.point.z-(origin+BOGIE_RAIL_Z*scale))<1e-6)
     const bed=rail.getObjectByName('track-bed')

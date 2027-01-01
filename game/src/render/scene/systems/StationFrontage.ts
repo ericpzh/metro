@@ -215,7 +215,7 @@ export function emitTrackExtensionParts(
     }
   }
 
-  // Twin steel running rails at standard gauge (+/-0.7525 m).
+  // Twin steel running rails at standard gauge (+/-0.7535 m).
   for (const s of [-1, 1]) {
     const ry = uc + s * RAIL_CENTRE_OFFSET
     if (low) {

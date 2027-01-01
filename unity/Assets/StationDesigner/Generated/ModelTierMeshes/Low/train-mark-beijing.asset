@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-113259878364985224
+--- !u!43 &-426671708961179647
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,9 +194,9 @@ MonoBehaviour:
   sourceModel: train-mark-beijing.glb
   tier: 2
   meshes:
-  - {fileID: 6068171422006576158}
-  - {fileID: -113259878364985224}
---- !u!43 &6068171422006576158
+  - {fileID: 6644730785417333888}
+  - {fileID: -426671708961179647}
+--- !u!43 &6644730785417333888
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

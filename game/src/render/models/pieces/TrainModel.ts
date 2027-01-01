@@ -26,7 +26,7 @@ import { buildBWindowBay } from './BTrainWindows.ts'
 import { buildLWindowBay } from './LTrainWindows.ts'
 import { buildCWindowBay } from './CTrainWindows.ts'
 import { addCarSideSkin, addCollectorWellEnds, curveCarDoor, openRoofUnderside, carRoofSection, smoothCarRoof, carShellProfile, CAR_ROUND_SILL, CAR_ROUND_WAIST } from './CarShellProfile.ts'
-import { buildTrainBogie, carBogieCentres } from './TrainBogie.ts'
+import { buildTrainBogie, carBogieCentres, BOGIE_AXLE_HALF_SPAN } from './TrainBogie.ts'
 import { buildTrainUnderframe } from './TrainUnderframe.ts'
 import { buildTrainRoofAc } from './TrainRoofAc.ts'
 import { buildTrainPantograph, pantographElbowDirection, PANTOGRAPH_MOUNT_Z, PANTOGRAPH_WELL_HALF_LENGTH } from './TrainPantograph.ts'
@@ -173,7 +173,7 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
     const doorwayWidth = (off: number) => express && (off === carDoors[0] || off === carDoors[carDoors.length - 1])
       ? s.singleEndDoorWidth! : doorWidthAt({ stock: pose.stock, cars: pose.cars }, off)
     const bogieCentres = carBogieCentres(inCar)
-    const axleHalfSpan = .72
+    const axleHalfSpan = BOGIE_AXLE_HALF_SPAN
     // A car-side run that stops short of each doorway, so the body skin has a
     // real hole at every door.
     const sideRuns = (minX: number, maxX: number, pad: number): Array<[number, number]> => {
