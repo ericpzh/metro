@@ -7,13 +7,21 @@ function mountStudioCamera() {
     '<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="14" y="9" width="36" height="39" rx="8" stroke="currentColor" stroke-width="4.2"/><rect x="20" y="16" width="24" height="14" rx="3" fill="currentColor"/><circle cx="23" cy="39" r="3.4" fill="currentColor"/><circle cx="41" cy="39" r="3.4" fill="currentColor"/><path d="M22 48 L16 57 M42 48 L48 57 M20 53 L44 53" stroke="currentColor" stroke-width="3.8" stroke-linecap="round"/></svg>'
 
   // Clean 4-stop Guangzhou Over-Door Dynamic Route Map LCD (no Line 12 label, zero overlap!)
-  function drmLcdHtml(activeIdx, lineHex = '#59621d') {
-    const stops = [
-      ['01', '车型', 'STOCK'],
-      ['02', '客室', 'CABIN'],
-      ['03', '进站', 'RUN'],
-      ['04', '城市', 'CITIES'],
-    ]
+  function drmLcdHtml(activeIdx, lineHex = '#59621d', lang = 'zh') {
+    const isEn = lang === 'en'
+    const stops = isEn
+      ? [
+          ['01', 'STOCK', '5 TYPES'],
+          ['02', 'CABIN', 'SALOON'],
+          ['03', 'RUN', 'STATION'],
+          ['04', 'CITIES', '12 STYLES'],
+        ]
+      : [
+          ['01', '车型', 'STOCK'],
+          ['02', '客室', 'CABIN'],
+          ['03', '进站', 'RUN'],
+          ['04', '城市', 'CITIES'],
+        ]
     const xs = [165, 335, 505, 675]
     const trackY = 38
     const ax = xs[activeIdx]
@@ -42,7 +50,7 @@ function mountStudioCamera() {
         card +
         `<rect x="${cx - 22}" y="${trackY - 12}" width="44" height="24" rx="12" fill="#ffffff" stroke="${stroke}" stroke-width="${sw}"/>` +
         `<text x="${cx}" y="${trackY + 4.8}" text-anchor="middle" font-family="Bahnschrift, Arial" font-size="14" font-weight="800" fill="#14191e">${code}</text>` +
-        `<text x="${cx}" y="81" text-anchor="middle" font-family="Noto Sans SC, Microsoft YaHei" font-size="22" font-weight="900" fill="${zhFill}">${zh}</text>` +
+        `<text x="${cx}" y="81" text-anchor="middle" font-family="${isEn ? 'Bahnschrift, Arial' : 'Noto Sans SC, Microsoft YaHei'}" font-size="${isEn ? '19' : '22'}" font-weight="900" fill="${zhFill}">${zh}</text>` +
         `<text x="${cx}" y="98" text-anchor="middle" font-family="Arial Narrow, Bahnschrift" font-size="11.5" font-weight="700" letter-spacing="0.6" fill="${enFill}">${en}</text>`
       )
     })
@@ -124,18 +132,23 @@ function mountStudioCamera() {
     document.body.classList.toggle('controls', cam === 'ui')
     ptr.hidden = cam !== 'ui'
 
+    const isEn = o.lang === 'en'
     if (cam === 'title') {
       // Match end badges: 5 款车型 + 12 座城市 (no line numbers!)
-      const pills =
-        splitPill('5', '款车型', 'STOCKS', 'l12') + splitPill('12', '座城市', 'CITIES', 'l18')
-      const split = o.label.lastIndexOf(' ')
+      const pills = isEn
+        ? splitPill('5', 'TYPES', 'STOCK', 'l12') + splitPill('12', 'CITIES', 'STYLES', 'l18')
+        : splitPill('5', '款车型', 'STOCKS', 'l12') + splitPill('12', '座城市', 'CITIES', 'l18')
+      const nl = o.label.indexOf('\n')
+      const split = nl > 0 ? nl : o.label.lastIndexOf(' ')
       const line1Raw = split > 0 ? o.label.slice(0, split) : o.label
       const line2 = split > 0 ? o.label.slice(split + 1) : ''
-      const line1Html = line1Raw.replace(/([A-Za-z0-9.-]+)/g, '<span class="en">$1</span>')
+      const line1Html = isEn
+        ? line1Raw
+        : line1Raw.replace(/([A-Za-z0-9.-]+)/g, '<span class="en">$1</span>')
       film.innerHTML =
         '<div class="hero-wrap">' +
         '<div class="air-wash"></div>' +
-        '<div class="hero-content">' +
+        '<div class="hero-content' + (isEn ? ' is-en' : '') + '">' +
         '<div class="way-row">' +
         `<div class="logo-box">${GZ_LOGO_SVG}</div><div class="v-sep"></div>` +
         pills +
@@ -149,14 +162,17 @@ function mountStudioCamera() {
         `<div class="hero-sub">${o.sub}</div>` +
         '</div></div>'
     } else if (cam === 'end') {
-      const pills =
-        splitPill('出', '免费体验', 'OPEN', 'open') +
-        splitPill('5', '款车型', 'STOCKS', 'l12') +
-        splitPill('12', '座城市', 'CITIES', 'l18')
+      const pills = isEn
+        ? splitPill('GO', 'TRY FREE', 'OPEN', 'open') +
+          splitPill('5', 'TYPES', 'STOCK', 'l12') +
+          splitPill('12', 'CITIES', 'STYLES', 'l18')
+        : splitPill('出', '免费体验', 'OPEN', 'open') +
+          splitPill('5', '款车型', 'STOCKS', 'l12') +
+          splitPill('12', '座城市', 'CITIES', 'l18')
       film.innerHTML =
         '<div class="hero-wrap">' +
         '<div class="air-wash"></div>' +
-        '<div class="hero-content is-end">' +
+        '<div class="hero-content is-end' + (isEn ? ' is-en' : '') + '">' +
         '<div class="way-row">' +
         `<div class="logo-box">${GZ_LOGO_SVG}</div><div class="v-sep"></div>` +
         pills +
@@ -171,7 +187,7 @@ function mountStudioCamera() {
     } else {
       const zoneCls = 'zone-' + (o.zone || 'top-left')
       const inkCls = o.ink === 'light' ? 'ink-light' : 'ink-dark'
-      const drm = o.rail !== null && o.rail !== undefined ? drmLcdHtml(o.rail) : ''
+      const drm = o.rail !== null && o.rail !== undefined ? drmLcdHtml(o.rail, '#59621d', o.lang || 'zh') : ''
       film.innerHTML =
         `<div class="chapter-wrap ${zoneCls} ${inkCls}">` +
         drm +

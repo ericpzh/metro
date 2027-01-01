@@ -13,17 +13,48 @@ from io import BytesIO
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-work = Path(".preview/studio-video")
+lang = (
+    sys.argv[sys.argv.index("--lang") + 1]
+    if "--lang" in sys.argv
+    else "zh"
+)
+if lang not in ("zh", "en"):
+    raise SystemExit(f"Unsupported --lang {lang} (use zh or en)")
+is_en = lang == "en"
+work = Path(".preview/studio-video-en" if is_en else ".preview/studio-video")
 work.mkdir(parents=True, exist_ok=True)
 proof = "--proof" in sys.argv
 fps = 30
-title = "用 GPT-6.3 Astra 复刻羊角列车"
-cta = "立即开始探索"
-url = "stationdesigner.com/studio/"
+title = (
+    "Built with GPT-6.3 Astra\nGuangzhou Metro Trains"
+    if is_en
+    else "用 GPT-6.3 Astra 复刻羊角列车"
+)
+cta = "Start Exploring Now" if is_en else "立即开始探索"
+url = "stationdesigner.com/studio/en/" if is_en else "stationdesigner.com/studio/"
 
 # End time, cam, title, subtitle, stock, psd, clock_begin, clock_end,
 # rail_idx (None=hidden; 0=车型, 1=客室, 2=进站, 3=城市), badge_code, badge_sub, badge_bg, zone, ink
-shots = [
+shots = (
+    [
+        (3.5, "title", title, "Switch trains, walk the cabin, and watch station runs in your browser", "A", "none", None, None, None, "", "", "#59621d", "mid-left", "dark"),
+        (7.4, "A", "Type A", "3.0 m wide body · High-capacity trunk line workhorse", "A", "none", None, None, 0, "A", "TYPE A", "#59621d", "top-left", "dark"),
+        (11.3, "B", "Type B", "2.8 m standard body · Versatile urban rail", "B", "none", None, None, 0, "B", "TYPE B", "#00679e", "top-left", "dark"),
+        (15.2, "C", "Type C", "2.6 m compact body · Medium-capacity lines", "C", "none", None, None, 0, "C", "TYPE C", "#01824a", "top-left", "dark"),
+        (19.1, "D", "Type D", "Streamlined nose · 160 km/h regional express", "D", "none", None, None, 0, "D", "TYPE D", "#364c9c", "top-left", "dark"),
+        (23.0, "L", "Type L", "Linear motor drive · Steep grades & tight curves", "L", "none", None, None, 0, "L", "TYPE L", "#c70541", "top-left", "dark"),
+        (27.5, "six", "6-Car Consist", "Low fly-along from headlamps to crimson taillights", "A", "none", None, None, 0, "6×", "6 CARS", "#59621d", "top-left", "light"),
+        (30.5, "cabin-A", "Type A Saloon", "Longitudinal steel benches · Spacious standing room", "A", "none", None, None, 1, "A", "SALOON A", "#59621d", "bottom-left", "dark"),
+        (33.5, "cabin-D", "Type D Saloon", "2+2 transverse seating · Regional express cabin", "D", "none", None, None, 1, "D", "SALOON D", "#364c9c", "bottom-left", "dark"),
+        (36.1, "arrive", "Station Arrival", "Smooth deceleration and precision platform berthing", "A", "half", 11.2, 15.0, 2, "IN", "ARRIVE", "#59621d", "top-left", "dark"),
+        (38.3, "driver", "Driver Dispatch", "Cab side door opens as the driver steps out on duty", "A", "half", 17.0, 19.6, 2, "CAB", "DRIVER", "#59621d", "bottom-left", "dark"),
+        (41.3, "half", "Half-Height PSD", "Platform pan · Train doors and PSDs open in sync", "A", "half", 20.0, 23.0, 2, "PSD", "HALF", "#59621d", "bottom-right", "dark"),
+        (46.1, "full", "Full-Height PSD", "Switch to full-height doors · Synced close for departure", "A", "full", 29.0, 33.8, 2, "PSD", "FULL", "#364c9c", "bottom-right", "dark"),
+        (52.1, "ui", "12 City Styles", "Click to switch liveries and wayfinding across 12 cities", "A", "none", None, None, 3, "12", "CITIES", "#59621d", "top-left", "dark"),
+        (56.0, "end", cta, url, "A", "none", 39.8, 50.2, None, "", "", "#59621d", "mid-left", "dark"),
+    ]
+    if is_en
+    else [
     (
         3.5,
         "title",
@@ -265,6 +296,7 @@ shots = [
         "dark",
     ),
 ]
+)
 
 # 12 clicks spaced evenly across the 6.0s `ui` shot (0.45s..5.40s)
 clicks = [(0.45 + i * 0.45, '[data-step="city"][data-dir="1"]') for i in range(12)]
@@ -287,7 +319,7 @@ def record():
         page = browser.new_page(
             viewport={"width": 1920, "height": 1080},
             device_scale_factor=1 if proof else 2,
-            locale="zh-CN",
+            locale="en-US" if is_en else "zh-CN",
         )
         page.set_default_timeout(120000)
         # Prevent Vite HMR from ever reloading the page mid-capture
@@ -299,7 +331,11 @@ def record():
             ),
         )
         ev = page.evaluate
-        ready = "document.querySelector('#stats-pill').innerText.includes('三角面')"
+        ready = (
+            "document.querySelector('#stats-pill').innerText.includes('triangles')"
+            if is_en
+            else "document.querySelector('#stats-pill').innerText.includes('三角面')"
+        )
         current = None
         end = 0
         for (
@@ -331,8 +367,9 @@ def record():
                     ev("applyLine12Olive()")
                 current = key
             if current != key:
+                lang_qs = "lang=en&" if is_en else ""
                 page.goto(
-                    f"http://127.0.0.1:5175/trains.html?stock={stock}&cars={cars}&light=daylight&psd={psd}&tier=ultra"
+                    f"http://127.0.0.1:5175/trains.html?{lang_qs}stock={stock}&cars={cars}&light=daylight&psd={psd}&tier=ultra"
                 )
                 page.wait_for_function(ready)
                 if stock != "A":
@@ -360,6 +397,7 @@ def record():
                     badgeBg=badge_bg,
                     zone=zone,
                     ink=ink,
+                    lang=lang,
                 ),
             )
             page.wait_for_timeout(300)
@@ -488,7 +526,7 @@ def encode():
     assert all(
         (work / f"u{i:04}.jpg").is_file() for i in range(round(shots[-1][0] * fps))
     )
-    out_mp4 = Path("video") / "station-studio-zh.mp4"
+    out_mp4 = Path("video") / ("station-studio-en.mp4" if is_en else "station-studio-zh.mp4")
     sp.run(
         [
             "ffmpeg",
@@ -532,7 +570,7 @@ def encode():
             "-t",
             "56",
             "-metadata",
-            "title=" + title,
+            "title=" + title.replace("\n", " "),
             "-movflags",
             "+faststart",
             out_mp4,

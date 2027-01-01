@@ -46,7 +46,7 @@ export function timeline(language = 'zh') {
     if (!['city','stock','decor'].includes(shot.kind)) title = t.video.headlines[shot.id] ?? title
     const result = { ...shot,panels, start, end: Math.round((start + shot.seconds)*30)/30, title,
       label: group.label, stationName: shot.city?t.demos.zoo.name:t.demos[shot.station]?.name??t.video.stages[shot.stage??'empty'],
-      subtitle: shot.kind === 'hero' ? t.hero.line2 : shot.kind === 'cta' ? 'stationdesigner.com' : t.demos[shot.station]?.line??t.video.stages[shot.stage??'empty'],
+      subtitle: shot.kind === 'hero' ? t.hero.line2 : shot.kind === 'cta' ? (language === 'en' ? 'stationdesigner.com/en' : 'stationdesigner.com') : t.demos[shot.station]?.line??t.video.stages[shot.stage??'empty'],
       playbackRate:shot.playbackRate??1,captureSeconds:shot.seconds*(shot.playbackRate??1) }
     if(['city','stock','decor'].includes(shot.kind)){const group=shots.filter(s=>s.kind===shot.kind);result.montageIndex=group.findIndex(s=>s.id===shot.id)+1;result.montageCount=group.length}
     start = result.end

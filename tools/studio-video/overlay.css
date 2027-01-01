@@ -209,6 +209,18 @@ body:not(.controls) aside {
   font-size: 138px;
   letter-spacing: 0;
 }
+#film .hero-content.is-en .hero-t1 {
+  font-size: 74px;
+  white-space: normal;
+}
+#film .hero-content.is-en .hero-t2 {
+  font-size: 92px;
+  white-space: normal;
+}
+#film .hero-content.is-end.is-en .hero-t1 {
+  font-size: 92px;
+  white-space: normal;
+}
 #film .hero-t2 {
   color: #4d5617;
   font-size: 138px;
