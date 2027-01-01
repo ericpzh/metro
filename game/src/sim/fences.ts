@@ -29,7 +29,7 @@ export interface FenceConnectionIndex {
    */
   railSides(x: number, y: number, z: number): FenceNeighbours | undefined
   /** Direction from the neighbouring cell back to the fence being drawn. */
-  connects(x: number, y: number, z: number, dx: number, dy: number, excludeId?: string): boolean
+  connects(x: number, y: number, z: number, dx: number, dy: number, excludeId?: string, axis?: number): boolean
 }
 const connectionIndexes = new WeakMap<readonly Module[], FenceConnectionIndex>()
 
@@ -111,15 +111,16 @@ export function fenceConnectionIndex(modules: readonly Module[]): FenceConnectio
     fencesAt: (x, y, z) => fences.get(key(x, y, z)) ?? [],
     hasRailLanding: (x, y, z) => landings.has(key(x, y, z)),
     railSides: (x, y, z) => rails.get(key(x, y, z)),
-    connects: (x, y, z, dx, dy, excludeId) => {
+    connects: (x, y, z, dx, dy, excludeId, axis = 0) => {
       const k = key(x, y, z)
       // `excludeId` is the caller's own piece (a hover being extended); unset means
       // nothing is excluded, so an imported module with no id still joins a run.
       const kept = (m: Module): boolean => excludeId === undefined || m.id !== excludeId
       // Ground sound barriers stand at a block edge (`±0.34 m`), not the block
       // centre, so ordinary centre-line fences never snap to them.
-      return (fences.get(k)?.some(m => kept(m) && !noiseBarrierVariant(m)) ?? false) || landings.has(k)
-        || (gates.get(k)?.some(m => kept(m) && gateSolidFaces(m, dx, dy)) ?? false)
+      return (fences.get(k)?.some(m => kept(m) && !noiseBarrierVariant(m) && (m.axis ?? 0) === axis) ?? false)
+        || (axis === 0 && landings.has(k))
+        || (gates.get(k)?.some(m => kept(m) && (m.axis ?? 0) === axis && gateSolidFaces(m, dx, dy)) ?? false)
     },
   }
   connectionIndexes.set(modules, index)

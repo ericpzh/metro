@@ -89,6 +89,7 @@ import { crossingDir, isUnpaidZone } from '../zones.ts'
 import { STOCK, STOCK_CLASSES, CABIN_ALIGHT_MAX_S, CABIN_ALIGHT_PAIR_S, CABIN_FLOOR_Z, trainLength, trainOriginForScale, trainScaleForStorey, CABIN_MAX_ROWS, CABIN_PAIR_HALF, cabinSlot, trainRatedCapacity } from '../stock.ts'
 import { History } from '../history.ts'
 import { connectedRailRun, platformAlightSide, platformBoardSide, platformDoorSideOpen, platformSideAllowed, railLineDirection, rotateLocal, trackFacing, trackTrainCentreV, trainApproachSign, type TrackModule } from '../track.ts'
+import { railPath, railPose, carPose } from '../railSwitch.ts'
 import { AgentRenderState, packKey, ZONES, type LineDef, type StationData, type Trip } from '../types.ts'
 import type { DynamicSnapshot, LineAnchor, Metrics, Train, TrainAt, TrainState } from './types.ts'
 
@@ -1489,6 +1490,15 @@ export class World {
     const scale = trainScaleForStorey(this.data.storeyHeight)
     const [sx, sy] = cabinSlot(doorX / scale, side, file, row)
     const lx = sx * scale, ly = sy * scale
+    if(anchor.path) {
+      const span=STOCK[anchor.stock].length*scale
+      const index=Math.min(anchor.cars-1,Math.max(0,Math.floor(lx/span+anchor.cars/2)))
+      const centre=(index+.5-anchor.cars/2)*span
+      const car=carPose(anchor.path,at.distance!+centre,span)
+      const c=Math.cos(car.yaw),s=Math.sin(car.yaw)
+      const u=car.x+(lx-centre)*c-ly*s,v=car.y+(lx-centre)*s+ly*c
+      return [anchor.x+u*anchor.fx-v*anchor.fy,anchor.y+u*anchor.fy+v*anchor.fx,at.z+CABIN_FLOOR_Z*scale]
+    }
     return [at.x + lx * at.fx - ly * at.fy, at.y + lx * at.fy + ly * at.fx, at.z + CABIN_FLOOR_Z * scale]
   }
 
@@ -1732,8 +1742,8 @@ export class World {
         // (§1.13). Rotating the cell corner instead shifts a turned berth by
         // up to one metre and separates the train doors from their screens.
         const [ox, oy] = rotateLocal(rot, (track.w - 1) / 2, v - 0.5)
-        const x = track.x + 0.5 + ox
-        const y = track.y + 0.5 + oy
+        const x = track.x + (track.railOffset?.[0] ?? 0) + 0.5 + ox
+        const y = track.y + (track.railOffset?.[1] ?? 0) + 0.5 + oy
         // A train rides the rail surface: the recessed bed slab sits half a metre
         // below the platform, so the consist drops with it.
         const z = track.z + trainOriginForScale(trainScaleForStorey(this.data.storeyHeight))
@@ -1765,9 +1775,11 @@ export class World {
           if (platformDoorSideOpen(alightSide, boardSide, 'right', true, dirSign)) activeSides |= 2
           doorSides = activeSides
         }
-        const approachRun = dirSign >= 0 ? run.back : run.fwd
-        const departRun = terminal ? approachRun : dirSign >= 0 ? run.fwd : run.back
-        this.lineAnchors.set(trainKey(line.id, track.id), { x, y, z, fx, fy, yaw: Math.atan2(fy, fx), dirSign, terminal, cars: line.cars, stock: line.stock, colour, doorSides, approachRun, departRun })
+        const path=railPath(track,this.data.modules)
+        const distance=path??run
+        const approachRun = dirSign >= 0 ? distance.back : distance.fwd
+        const departRun = terminal ? approachRun : dirSign >= 0 ? distance.fwd : distance.back
+        this.lineAnchors.set(trainKey(line.id, track.id), { ...(path?{path}:{}), x, y, z, fx, fy, yaw: Math.atan2(fy, fx), dirSign, terminal, cars: line.cars, stock: line.stock, colour, doorSides, approachRun, departRun })
       }
     }
   }
@@ -1810,6 +1822,16 @@ export class World {
       const p = Math.min(1, train.t / TRAIN_DEPART_S)
       offset = p * p * trainDepartureRun(a, half) * drawnRunScale(TRAIN_DEPART_S)
     }
+    out.distance=offset
+    if(a.path) {
+      const pos=railPose(a.path,offset)
+      out.x=a.x+pos.x*a.fx-pos.y*a.fy
+      out.y=a.y+pos.x*a.fy+pos.y*a.fx
+      out.z=a.z
+      out.fx=Math.cos(a.yaw+pos.yaw)
+      out.fy=Math.sin(a.yaw+pos.yaw)
+      return out
+    }
     out.x = a.x + offset * a.fx
     out.y = a.y + offset * a.fy
     out.z = a.z
@@ -1849,16 +1871,18 @@ export class World {
       out[k++] = train.state === 'opening' || train.state === 'dwell' ? 1 : 0
       out[k++] = a.colour
       out[k++] = a.dirSign
-      out[k++] = a.yaw
+      out[k++] = a.path ? Math.atan2(at.fy,at.fx) : a.yaw
       // Upper bits carry the line index independently of custom/shared colours.
       out[k++] = trainFlags(a.doorSides,this.lineById.get(train.line)!,this.data.lines)
       if (driverRuns) {
         const scale = trainScaleForStorey(this.data.storeyHeight)
         const half = trainLength({ stock: a.stock, cars: a.cars, modelScale: scale }) / 2
         const run = trainDepartureRun(a, half)
+        const end=a.path?railPose(a.path,run):{x:run,y:0}
         driverRuns.push({ id: train.id, phase: train.state, seconds: train.t,
+          ...(a.path?{route:{path:a.path,distance:at.distance!,yaw:a.yaw}}:{}),
           berth: train.state === 'approach' ? [a.x, a.y] : undefined,
-          end: [a.x + run * a.fx, a.y + run * a.fy], z: a.z - trainOriginForScale(scale) + 1 })
+          end: [a.x+end.x*a.fx-end.y*a.fy,a.y+end.x*a.fy+end.y*a.fx], z: a.z - trainOriginForScale(scale) + 1 })
       }
     }
     return out.subarray(0, k)

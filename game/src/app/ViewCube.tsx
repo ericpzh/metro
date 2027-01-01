@@ -1,4 +1,6 @@
 import { Slider } from './Slider.tsx'
+import { LuRotateCcw, LuMoveUpRight } from 'react-icons/lu'
+import { useStationHost } from './windows/StationHost.tsx'
 import { beginPointerDrag } from './pointerDrag.ts'
 import { CollapseButton } from './windows/shared/CollapseButton.tsx'
 import { translate, t } from '../sim/i18n.ts'
@@ -294,6 +296,7 @@ export function ViewCube({ sceneRef, adapter }: {
   const [view, setView] = useState<CubeViewState>(DEFAULT_CUBE_VIEW)
   const [fovDraft, setFovDraft] = useState<number | null>(null)
   const [fovDragging, setFovDragging] = useState(false)
+  const host = useStationHost()
   const stationEpoch = useStore((s) => s.stationEpoch)
   const prevEpochRef = useRef(stationEpoch)
   const cameraFov = Math.round(view.fov)
@@ -708,10 +711,26 @@ export function ViewCube({ sceneRef, adapter }: {
             <span>{t('fov_label')} {translate(fovDeg)}°</span>
           </span>
         </div>
+        {!host && <BuildAxis/>}
       </div>
       </div>
     </div>
   )
+}
+
+function BuildAxis() {
+  const axis = useStore(s=>s.buildAxis)
+  const setAxis = useStore(s=>s.setBuildAxis)
+  return <div className="buildAxis" title={t('quick_axis')}>
+    <div>
+      <LuMoveUpRight style={{transform:`rotate(${45-axis}deg)`}}/>
+      {t('quick_axis_label')}
+      <label><input aria-label={t('quick_axis_label')} type="number" min="0" max="89" value={axis}
+        onFocus={e=>e.target.select()} onChange={e=>setAxis(+e.target.value)}/>°</label>
+      <button title={t('quick_reset')} onClick={()=>setAxis(0)}><LuRotateCcw/></button>
+    </div>
+    <Slider min={0} max={89} step={1} value={axis} aria-label={t('quick_axis')} onChange={e=>setAxis(+e.target.value)}/>
+  </div>
 }
 
 /** Pixels per vertical metre on the floor-height ruler (70 m = 560 px, full range without scrollbars). */

@@ -51,8 +51,8 @@ export function hasAuthoredSolid(cells: readonly Cell[], x: number, y: number, z
  * Roof slabs query only courses they intersect, rather than every floor below. */
 export function* solidCellsInBounds(cells: readonly Cell[], box: Bounds): Iterable<Cell> {
   const index = indexOf(cells)
-  const x0 = Math.floor(box.x0 / SIZE), x1 = Math.ceil(box.x1 / SIZE) - 1
-  const y0 = Math.floor(box.y0 / SIZE), y1 = Math.ceil(box.y1 / SIZE) - 1
+  const x0 = Math.floor((box.x0 - 2.5) / SIZE), x1 = Math.ceil((box.x1 + 2.5) / SIZE) - 1
+  const y0 = Math.floor((box.y0 - 2.5) / SIZE), y1 = Math.ceil((box.y1 + 2.5) / SIZE) - 1
   const z0 = Math.floor(box.z0), z1 = Math.ceil(box.z1) - 1
   // Broad imported slabs should not enumerate a huge empty coordinate range.
   if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > cells.length) {

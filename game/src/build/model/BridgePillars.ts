@@ -3,7 +3,7 @@ import { registerDocumentCache } from '../../sim/documentCaches.ts'
 import { groundHoleReader, GROUND_Z } from '../../sim/ground.ts'
 import { equipmentReason } from '../../sim/placement.ts'
 import { BRIDGE_DECK_DEPTH, GROUND_TRACK_MAX_Z, pillarSupportsBridge } from '../../sim/structures.ts'
-import { rotateLocal, type TrackModule } from '../../sim/track.ts'
+import { railPoint, railAnchor, turnoutAt, type TrackModule } from '../../sim/track.ts'
 import type { Cell, Module } from '../../sim/types.ts'
 import type { StationState } from './State.ts'
 
@@ -51,7 +51,7 @@ registerDocumentCache((_cells, modules, _liveCells, liveModules) => {
 
 export function bridgePillarCandidates(cells: readonly Cell[], modules: readonly Module[], bridge: TrackModule): Array<Extract<Module, { type: 'pillar' }>> {
   if (!bridge.cfg.bridge || bridge.z <= GROUND_TRACK_MAX_Z) return []
-  const sites: Array<{ id: string; x: number; y: number; z: number }> = []
+  const sites: Array<{ id: string; x: number; y: number; z: number; railOffset?: [number,number] }> = []
   const columns = new Map<number, Map<number, typeof sites[number]>>()
   const supported = new Set<string>()
   for (const module of modules) {
@@ -60,11 +60,10 @@ export function bridgePillarCandidates(cells: readonly Cell[], modules: readonly
   for (let i = 4; i + 4 <= bridge.w; i += 8) {
     const id = `${bridge.id}:pillar:${i}`
     if (bridge.cfg.removedBridgePillars?.includes(id)) continue
-    const [dx, dy] = rotateLocal(bridge.rot, i, Math.floor((bridge.d ?? 1) / 2))
-    const x = bridge.x + dx
-    const y = bridge.y + dy
+    const at = railAnchor(...railPoint(bridge, i, Math.floor((bridge.d ?? 1) / 2) + turnoutAt(bridge,i).shift))
+    const { x,y } = at
     if (supported.has(`${x},${y}`)) continue
-    const site = { id, x, y, z: -Infinity }
+    const site = { id, ...at, z: -Infinity }
     sites.push(site)
     let row = columns.get(x)
     if (!row) columns.set(x, row = new Map())
@@ -86,7 +85,10 @@ export function bridgePillarCandidates(cells: readonly Cell[], modules: readonly
     if (GROUND_Z <= maxBase && GROUND_Z > z &&
       !(groundHole ??= groundHoleReader(cells, modules))(x, y)) z = GROUND_Z
     if (!Number.isFinite(z)) continue
-    out.push({ id, type: 'pillar', x, y, z, rot: 0, cfg: { size: 'thick', height: bridge.z - z, bridgeId: bridge.id } })
+    out.push({ id, type: 'pillar', x, y, z, rot: 0,
+      ...(site.railOffset ? {railOffset:site.railOffset} : {}),
+      ...(!Number.isInteger(bridge.rot??0) ? {axis:Math.round((bridge.rot??0)*90)%90} : {}),
+      cfg: { size: 'thick', height: bridge.z - z, bridgeId: bridge.id } })
   }
   return out
 }

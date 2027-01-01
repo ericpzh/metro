@@ -65,12 +65,24 @@ npm test           # node --test "test/**/*.test.mjs"
     `buildGraph` and meshing; point checks use O(1) `solidAt` / `virtualSolidAt` /
     `groundHoleAt`.
   - `painted-ground` records keep `zone: 'outside'` and do not expand the ground window.
+- **Custom build orientation & multi-angle plans (`sim/blockAxis.ts`, `sim/blockPlans.ts`)** —
+  Cells built at a custom `buildAxis` (`0°..89°`) map into integer coordinates via
+  reversible 3-shear addressing (`axisAddress`) and persist exact rotated world footprints
+  on `Cell.plan` plus trimmed intersection fragments on `Cell.patches` (`joinBlockPlans`),
+  indexed spatially by `stationPlanIndex` (`planEntryAt`) and queried with a `±2.5 m`
+  bucket margin in `solidCellIndex.ts`. Exact 2D polygon helpers (`subtractPolygons`,
+  `uncoveredEdgeIntervals`, `polygonsTouchEdge`, `pointInPolygon`, `circleIntersectsPolygon`)
+  power watertight multi-angle joins, auto-wall seam dissolution, contact-finish cleanup,
+  walking-graph connectivity, and Walk Mode physics. Modules store `cfg.axis` (`moduleYaw`,
+  `moduleOrigin`, `orientedModuleAnchor`, `orientedCellCenter`), and wall-mounted families
+  resolve exact rotated wall planes on `plan` cells via `sim/bracketFaces.ts`.
 - **Block shapes and contact finishes (`sim/types.ts`, `sim/contactFinishes.ts`)** — Non-full
   blocks normalize to `CellShape`: `half` (`half-wall:<side>`), `corner` (`half-corner:<side>`),
   compound `cuts` (4-bit quarter mask `NW/NE/SE/SW`), or `triangle` (`tri-upper:<side>` /
-  `tri-lower:<side>`). `clearContactFinishes` strips face finishes wholly covered by adjacent
-  solid blocks while preserving partial contacts, inset/slope faces, and both sides of
-  `suspended-ceiling` cells.
+  `tri-lower:<side>` / `tri-plan:<side>`). `clearContactFinishes` strips face finishes wholly
+  covered by adjacent solid blocks (including rotated `plan` faces via `uncoveredEdgeIntervals`
+  and `subtractPolygons`) while preserving partial contacts, inset/slope faces, and both sides
+  of `suspended-ceiling` cells.
 - **Ceilings and partially covered floor zoning (`sim/zones.ts`, `sim/openingCeilings.ts`,
   `build/model/Zones.ts`)** — A floor cell must be solid, walkable (`floorSpeed > 0`) or a
   column-foot `floor.track` bed, not tagged `suspended-ceiling` or `opening-ceiling`, and not
@@ -93,7 +105,9 @@ npm test           # node --test "test/**/*.test.mjs"
 ## Core Simulation Contracts
 
 ### 1. Walking Graph and Sparse Hierarchical Routing
-`buildGraph` (`sim/station.ts`) turns exposed walkable cells (plus virtual head-house exit pads
+`buildGraph` (`sim/station.ts`) turns exposed walkable cells (including rotated `plan` cells
+connected across same-angle and cross-angle seams via `polygonsTouchEdge` and resolved by
+`walkNodeAtWorld` / `planNodeIndex`, plus virtual head-house exit pads
 and turning-stair landings, minus fences, booth/counter/shelf/cabinet/pillar/post/road/lift and
 walkway-interior cells) into a CSR graph with diagonal open-floor walks, storey-scoped ramp and
 exit barriers, and capacity servers. `routingMode` defaults to `'sparse'`
@@ -112,7 +126,9 @@ Five stock classes `STOCK_CLASSES = ['A','B','C','D','L']` (`sim/stock.ts`), 98%
 (excluding Type D's two `0.8 m` cab-end crew doors from passenger service, PSDs, and Walk Mode
 via `STOCK.D.passengerCabInset = 5.95` while keeping physical car door pitch unchanged), fixed-phase cabin
 alighting/boarding choreography (`approach → berth → opening → dwell → closing → hold →
-depart`), per-`(line, track)` dispatch (`sim/headway.ts`, `sim/trainSchedule.ts`), and 10-float
+depart`), per-`(line, track)` dispatch (`sim/headway.ts`, `sim/trainSchedule.ts`), curved
+angled turnouts & crossovers (`sim/railSwitch.ts`: `railPath`, `railPose`, `carPose`,
+`crossoverBranches`), and 10-float
 pose packing (`sim/trainFlags.ts`). See [rails-and-vertical.md](references/rails-and-vertical.md).
 
 ### 3. Vertical Circulation, Gates, Exits, and Placement
@@ -135,7 +151,10 @@ spaced rank slots `> PERSONAL_SPACE` with organic stagger, tail-joining, solid c
 envelopes, lane-centreline `+0.15 m` passage steering, opposing exit-runway clearance, and
 neighbouring-gate corridor exclusion for queue fan-out), head-house/doorway/virtual exits (`sim/exits.ts`), exact ramp underside
 cuts (`sim/openings.ts`, `sim/rampSurface.ts`), single-verdict placement rules
-(`sim/placement.ts`), and pure first-person Walk Mode spatial physics (`sim/walkMode.ts`: `buildWalkWorld`, `validateWalkDrop`, `sampleWalkSurface`, `walkableDropHighlightCells` / `walkableDropHighlightRects` (full storey-band flat-ground detection via `floorBandOrGround` including raised slabs like `-20 m` inside `-21 m` `B4`, modules placed on `z = 0` virtual street ground, 2 m headroom + non-ground `isWallBlock` filtering, dense per-`z` `Uint8Array` headroom/ground-hole bitmaps, greedy per-plane rectangle merging, and per-band `WalkWorld` caching, benchmarked by `node tools/bench-walk-highlight.mjs --assert`; plus `isWalkDropCameraKey`), and `WalkSession` covering solid floors, virtual street, exit head-house pads, wall/obstacle sliding collision with `WALK_MAX_STEP_UP` slab clearance, `isCellCarvedByRamp` shaft headroom exemption for uncarved slabs/infill, `0.55 m` comb-plate/landing bridging, `stairFlights`-based block stairs, rotation-accurate glass curtain obstacles (with per-cell doorway cutouts where co-located `door` modules sit), gaze-gated interactive doors (`findNearbyDoor`, `interactDoor`/`interact`, smooth `doorOverrides()` animation even while paused, passable at `open >= 0.45`), cliff-edge guard, straight/turning/block stairs, pause-aware escalators/walkways, and modal multi-floor elevators (omitting doorless `"none"` pass-through stops, camera ray-box gaze-gated `findNearbyLift`, `selecting` floor picker with `stepLiftSelection`/`confirmLiftSelection`/`cancelLiftSelection`, fixed cabin teleport on floor confirm, locked-position/free-look `closing`→`riding`→`open` arrival, and live `liftOverride()`), and live train-interior boarding/riding (`WalkTrain`, `createWalkTrain`, `sampleTrainAt`, `'train'` transport: open-doorway `>= 0.35` gap bridging from platform into cabin floor, side-wall/closed-door/cab-bulkhead/inter-car-gangway bounds, frame-locked carry on moving trains, and safe return to boarding platform when a departed train despawns; fed by `TrainSystem.liveWalkTrains()` / `SceneRenderer.getWalkTrains()` updated before `onWalkTick`), mirrored in Unity `StationWalkPhysics.cs` and pinned by `walk-mode.test.mjs` including real Zoo, Tanwei & Tianhe Park shipped-station sweeps). See [rails-and-vertical.md](references/rails-and-vertical.md).
+(`sim/placement.ts` — including exact 2D SAT OBB `ModuleBox.obb` collision in `boxesOverlap`
+and `cellCollisionBox` so tightly adjacent rotated props/cells never false-collide), angled
+gates/queues/activities/staff/monitors (`gates.ts`, `gateQueue.ts`, `gateTraffic.ts`,
+`activityStops.ts`, `stationStaff.ts`, `monitors.ts`), and pure first-person Walk Mode spatial physics (`sim/walkMode.ts`: `buildWalkWorld`, `validateWalkDrop`, `sampleWalkSurface`, `walkableDropHighlightCells` / `walkableDropHighlightRects` (full storey-band flat-ground detection via `floorBandOrGround` including raised slabs like `-20 m` inside `-21 m` `B4`, modules placed on `z = 0` virtual street ground, 2 m headroom + non-ground `isWallBlock` filtering, dense per-`z` `Uint8Array` headroom/ground-hole bitmaps, greedy per-plane rectangle merging, and per-band `WalkWorld` caching, benchmarked by `node tools/bench-walk-highlight.mjs --assert`; plus `isWalkDropCameraKey`), and `WalkSession` covering solid floors, rotated `plan` floors/walls via `planIndex` + circle-vs-polygon wall sliding + OBB obstacles, virtual street, exit head-house pads, wall/obstacle sliding collision with `WALK_MAX_STEP_UP` slab clearance, `isCellCarvedByRamp` shaft headroom exemption for uncarved slabs/infill, `0.55 m` comb-plate/landing bridging, `stairFlights`-based block stairs, rotation-accurate glass curtain obstacles (with per-cell doorway cutouts where co-located `door` modules sit), gaze-gated interactive doors (`findNearbyDoor`, `interactDoor`/`interact`, smooth `doorOverrides()` animation even while paused, passable at `open >= 0.45`), cliff-edge guard, straight/turning/block stairs, pause-aware escalators/walkways, and modal multi-floor elevators (omitting doorless `"none"` pass-through stops, camera ray-box gaze-gated `findNearbyLift`, `selecting` floor picker with `stepLiftSelection`/`confirmLiftSelection`/`cancelLiftSelection`, fixed cabin teleport on floor confirm, locked-position/free-look `closing`→`riding`→`open` arrival, and live `liftOverride()`), and live train-interior boarding/riding (`WalkTrain`, `createWalkTrain`, `sampleTrainAt`, `'train'` transport: open-doorway `>= 0.35` gap bridging from platform into cabin floor, side-wall/closed-door/cab-bulkhead/inter-car-gangway bounds, frame-locked carry on moving trains, and safe return to boarding platform when a departed train despawns; fed by `TrainSystem.liveWalkTrains()` / `SceneRenderer.getWalkTrains()` updated before `onWalkTick`), mirrored in Unity `StationWalkPhysics.cs` and pinned by `walk-mode.test.mjs` including real Zoo, Tanwei & Tianhe Park shipped-station sweeps). See [rails-and-vertical.md](references/rails-and-vertical.md).
 
 ### 4. Passenger Activities, Station Staff, Demand, Clock, and Metrics
 - **Activity stream** — Six-float agent buffer (`[x, y, z, renderState, packedActivity, id]`)

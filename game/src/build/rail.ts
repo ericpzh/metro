@@ -18,7 +18,7 @@ import { boxesOverlap, blockerLabels, equipmentReason, isCeilingHung, isOutdoorS
 import { hangerConflictBoxes } from '../sim/hangers.ts'
 import { rampBodyBoxes } from '../sim/openings.ts'
 import { STOCK, passengerDoorCentres, trainLength, trainScaleForStorey } from '../sim/stock.ts'
-import { bridgeStopperForEnd, connectedTrackExtensionIds, platformDoorSide, psdEndTrim, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
+import { bridgeStopperForEnd, connectedTrackExtensionIds, edgeCells, platformDoorSide, psdEndTrim, railAnchor, railPoint, railLocal, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
 import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PlatformDoorSide, PsdHeight, RailDirection, TrackBed, TrackCatenaryStyle, TunnelLining } from '../sim/types.ts'
 import { hasRoundTunnel } from '../sim/tunnel.ts'
 import { lineColourFor, type CityStyle } from '../sim/cityStyles.ts'
@@ -162,8 +162,7 @@ export function makeTrack(o: {
     id: o.id,
     storeyHeight: STOREY_HEIGHT,
     type: 'track',
-    x: o.x,
-    y: o.y,
+    ...railAnchor(o.x,o.y),
     z: o.z,
     w: o.w,
     d: o.d,
@@ -196,8 +195,7 @@ function makeEdge(
     id: `edge-${track.id}-${side}`,
     storeyHeight: STOREY_HEIGHT,
     type: 'platform-edge',
-    x,
-    y,
+    ...railAnchor(x,y),
     z: track.z,
     w,
     rot: track.rot,
@@ -217,7 +215,6 @@ export function derivePlatformEdges(state: StationState, track: Module): Platfor
   const line = state.lines.find((l) => l.id === track.cfg.line)
   const dir = track.cfg.dir ?? line?.direction ?? 'up'
   const psd: PsdHeight = line?.psd ?? 'full'
-  const rot = track.rot ?? 0
   const d = track.d ?? 1
   const out: PlatformEdgeModule[] = []
   // `side` is read from the screen's own frame, not the track's: it names the
@@ -243,8 +240,8 @@ export function derivePlatformEdges(state: StationState, track: Module): Platfor
   for (const { side, j } of sides) {
     const xs: number[] = []
     for (let i = trim; i < track.w - trim; i++) {
-      const [dx, dy] = rotateLocal(rot, i, j)
-      const x = track.x + dx, y = track.y + dy
+      const [u,v] = railPoint(track,i,j+(j<0 ? -.23 : .23))
+      const x = Math.round(u), y = Math.round(v)
       const cell = floor.get(cellKey(x, y, track.z))
       const hasFloor = cell
         ? (cell.fill === 'solid' && floorSpeed(cell) > 0)
@@ -252,8 +249,8 @@ export function derivePlatformEdges(state: StationState, track: Module): Platfor
       if (hasFloor && !above.has(cellKey(x, y, track.z + 1))) xs.push(i)
     }
     for (const [i0, i1] of runsOf(xs)) {
-      const [ox, oy] = rotateLocal(rot, i0, j)
-      out.push(makeEdge(track, track.x + ox, track.y + oy, i1 - i0 + 1, side, dir, track.cfg.removedPsdSides?.includes(side) ? 'none' : psd))
+      const [ox, oy] = railPoint(track,i0,j)
+      out.push(makeEdge(track, ox, oy, i1 - i0 + 1, side, dir, track.cfg.removedPsdSides?.includes(side) ? 'none' : psd))
     }
   }
   return out
@@ -392,6 +389,11 @@ function trackSpace(track: TrackModule, modules: readonly Module[]): ModuleBox {
  */
 export function trackColliders(state: StationState, track: TrackModule): Module[] {
   const box = trackSpace(track, state.modules)
+  // The bounding box of an angled run also encloses its parallel neighbour.
+  // Narrow the test to the actual grid footprint before rejecting a connection.
+  const bed = (!Number.isInteger(track.rot ?? 0) || track.diversion) && !hasRoundTunnel(track) ? trackCells(track) : null
+  const intersects = (other: ModuleBox) => boxesOverlap(box,other) && (!bed ||
+    bed.some(([x,y]) => x < other.x1 && x+1 > other.x0 && y < other.y1 && y+1 > other.y0))
   const out: Module[] = []
   let paired: readonly Module[] | undefined
   for (const m of state.modules) {
@@ -403,15 +405,19 @@ export function trackColliders(state: StationState, track: TrackModule): Module[
     // A stair is only its slope, never the vertical column beneath it — a rail
     // may pass under the upper half of a flight.
     if (m.type === 'stair' && !m.cfg.block) {
-      if (rampBodyBoxes(m).some((b) => boxesOverlap(box, b))) out.push(m)
+      if (rampBodyBoxes(m).some(intersects)) out.push(m)
       continue
     }
     if (m.type === 'hanger') {
-      if (hangerConflictBoxes(m).some((b) => boxesOverlap(box, b))) out.push(m)
+      if (hangerConflictBoxes(m).some(intersects)) out.push(m)
       continue
     }
     const e = m.type === 'track' && hasRoundTunnel(m) ? moduleEnvelope(m, paired ??= [...state.modules, track]) : moduleEnvelope(m)
-    if (e && boxesOverlap(box, e)) out.push(m)
+    if (!e || !boxesOverlap(box,e)) continue
+    if ((!Number.isInteger(m.rot ?? 0) || (m.type==='track' && m.diversion)) && (m.type === 'platform-edge' || (m.type === 'track' && !hasRoundTunnel(m)))) {
+      const occupied = m.type === 'track' ? trackCells(m) : edgeCells(m)
+      if (occupied.some(([x,y]) => intersects({ x0:x, y0:y, x1:x+1, y1:y+1, z0:e.z0, z1:e.z1 }))) out.push(m)
+    } else if (intersects(e)) out.push(m)
   }
   return out
 }
@@ -622,9 +628,9 @@ export function railModuleAtPlatform(state: StationState, x: number, y: number, 
     if (edge.type !== 'platform-edge' || edge.z !== z) continue
     const track = state.modules.find((m): m is TrackModule => m.id === edge.cfg.from && m.type === 'track')
     if (!track) continue
-    const [i, j] = rotateLocal(-(track.rot ?? 0), x - track.x, y - track.y)
+    const [i, j] = railLocal(track,x,y)
     if (i < 0 || i >= track.w || (edge.cfg.side === 'left' ? j < (track.d ?? 1) : j >= 0)) continue
-    const edgeStart = rotateLocal(-(track.rot ?? 0), edge.x - track.x, edge.y - track.y)[0]
+    const edgeStart = railLocal(track,...railPoint(edge))[0]
     if (i < edgeStart || i >= edgeStart + edge.w) continue
 
     // Require an unbroken, exposed platform from the screen-door tile to the
@@ -633,8 +639,8 @@ export function railModuleAtPlatform(state: StationState, x: number, y: number, 
     const step = edge.cfg.side === 'left' ? 1 : -1
     let connected = true
     for (let across = boundary; step > 0 ? across <= j : across >= j; across += step) {
-      const [dx, dy] = rotateLocal(track.rot, i, across)
-      if (!isPlatformCell(state.cells, track.x + dx, track.y + dy, z)) { connected = false; break }
+      const [u,v] = railPoint(track,i,across+step*.23)
+      if (!isPlatformCell(state.cells, Math.round(u), Math.round(v), z)) { connected = false; break }
     }
     if (connected) candidates.push({ track, across: Math.abs(j - boundary) })
   }
@@ -654,8 +660,8 @@ export function freeTunnelEnd(state: StationState, src: TrackModule, at?: readon
   const d = src.d ?? 1
   const used = (i: number): boolean => {
     for (let j = 0; j < d; j++) {
-      const [dx, dy] = rotateLocal(rot, i, j)
-      if (trackAt(state.modules, src.x + dx, src.y + dy, src.z)) return true
+      const [u,v] = railPoint(src,i,j)
+      if (trackAt(state.modules, Math.round(u), Math.round(v), src.z)) return true
     }
     return false
   }
@@ -679,15 +685,15 @@ export function freeTunnelEnd(state: StationState, src: TrackModule, at?: readon
  */
 export function makeTunnel(src: TrackModule, end: 1 | -1, length: number, id: string, trackBed?: TrackBed, lining: TunnelLining = 'blocks'): TrackModule {
   const w = Math.max(1, Math.round(length))
-  const [dx, dy] = end > 0 ? rotateLocal(src.rot, src.w, 0) : rotateLocal(src.rot, -w, 0)
+  const origin = railAnchor(...railPoint(src,end > 0 ? src.w : -w))
   const track = makeTrack({
     id,
     lineId: src.cfg.line,
     dir: src.cfg.dir ?? 'up',
     power: src.cfg.power,
     rot: src.rot ?? 0,
-    x: src.x + dx,
-    y: src.y + dy,
+    x: origin.x,
+    y: origin.y,
     z: src.z,
     w,
     d: src.d ?? 1,
@@ -695,6 +701,7 @@ export function makeTunnel(src: TrackModule, end: 1 | -1, length: number, id: st
     trackBed: trackBed ?? src.cfg.trackBed,
     storeyHeight:src.storeyHeight,
   })
+  if (origin.railOffset) track.railOffset = origin.railOffset
   if (lining !== 'blocks') track.cfg.tunnelLining = lining
   return track
 }

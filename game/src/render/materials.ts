@@ -908,7 +908,7 @@ export interface MaterialSet {
    * objects (e.g. PSD cover panels, fittings, signs) win the depth test;
    * suspended ceilings yield one extra step behind other structure blocks.
    */
-  chunkFinish?: (id: FinishId, suspendedCeiling?: boolean) => THREE.MeshStandardMaterial
+  chunkFinish?: (id: FinishId, suspendedCeiling?: boolean, oriented?: boolean) => THREE.MeshStandardMaterial
   /** Every finish material built so far, so a caller can test ownership. */
   finishCache: Map<FinishId, THREE.MeshStandardMaterial>
   /**
@@ -970,6 +970,9 @@ export function createMaterials(): MaterialSet {
   const cache = new Map<FinishId, THREE.MeshStandardMaterial>()
   const chunkCache = new Map<FinishId, THREE.MeshStandardMaterial>()
   const ceilingCache = new Map<FinishId, THREE.MeshStandardMaterial>()
+  const orientedCache = new Map<FinishId, THREE.MeshStandardMaterial>()
+  const orientedCeilings = new Map<FinishId, THREE.MeshStandardMaterial>()
+  const chunkCaches = [chunkCache, ceilingCache, orientedCache, orientedCeilings]
   let customCount = 0
   let unretainedCustom = false
   /** Everything this set minted, for `owns` — including finishes minted after it. */
@@ -987,12 +990,13 @@ export function createMaterials(): MaterialSet {
     }
     return m
   }
-  const chunkFinish = (id: FinishId, suspendedCeiling = false): THREE.MeshStandardMaterial => {
-    const target = suspendedCeiling ? ceilingCache : chunkCache
+  const chunkFinish = (id: FinishId, suspendedCeiling = false, oriented = false): THREE.MeshStandardMaterial => {
+    const target = oriented ? (suspendedCeiling ? orientedCeilings : orientedCache) : suspendedCeiling ? ceilingCache : chunkCache
     let m = target.get(id)
     if (!m) {
       const base = finish(id)
       m = base.clone()
+      if (oriented) m.defines = {...m.defines, STATION_PLAN: 1}
       if (m.onBeforeCompile !== base.onBeforeCompile) m.onBeforeCompile = base.onBeforeCompile
       if (m.customProgramCacheKey !== base.customProgramCacheKey) m.customProgramCacheKey = base.customProgramCacheKey
       // Keep structure blocks behind coplanar placed objects in the depth buffer;
@@ -1047,7 +1051,7 @@ export function createMaterials(): MaterialSet {
     finishCache: cache,
     owns: (mat) => minted.has(mat),
     retain: (inUse) => {
-      for (const target of [chunkCache, ceilingCache]) {
+      for (const target of chunkCaches) {
         for (const [id, m] of [...target]) {
           if (inUse.has(id)) continue
           m.dispose()
@@ -1070,7 +1074,7 @@ export function createMaterials(): MaterialSet {
     tactile,
     platform: finish('floor.granite'),
     dispose: () => {
-      for (const target of [chunkCache, ceilingCache]) {
+      for (const target of chunkCaches) {
         for (const m of target.values()) m.dispose()
         target.clear()
       }

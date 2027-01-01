@@ -1019,6 +1019,12 @@ export class CameraSystem extends SceneSystem {
         ? hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize()
         : new THREE.Vector3(0, 0, 1)
       const picked = pickCells([p.x, p.y, p.z], [n.x, n.y, n.z])
+      const owner = hit.object.userData.tileHits?.get(hit.faceIndex)
+      if (owner) {
+        picked.cell = [...owner.cell] as [number,number,number]
+        picked.normal = [...owner.normal] as [number,number,number]
+        picked.place = picked.cell.map((v,i) => v+picked.normal[i]) as [number,number,number]
+      }
       const result: PickResult = {
         cell: picked.cell, solid: true, normal: picked.normal, place: picked.place, point: [p.x, p.y, p.z],
       }

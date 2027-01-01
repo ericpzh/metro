@@ -172,16 +172,16 @@ export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, 
     // car-width bed and a run the length of the whole train. Power is a line
     // option, so the track inherits the bound line's power.
     const { w, d } = trackPieceForLine(line)
-    const [ox, oy] = trackOriginForCentre(st.railRot, at[0], at[1], w, d)
+    const [ox, oy] = trackOriginForCentre(st.railRot + st.buildAxis/90, at[0], at[1], w, d)
     // Eligibility: nothing may share the space, a platform must lie on solid
     // floor (the bed is a full three cells wide) and may not cross a wall.
-    const candidate = makeTrack({ id: 'probe', lineId, dir: st.railDir, power: line.power, rot: st.railRot, x: ox, y: oy, z: at[2], w, d, trackBed: st.trackBed, catenaryStyle: st.railCatenaryStyle, alightSide: st.railAlightSide, boardSide: st.railBoardSide, storeyHeight:st.station.storeyHeight })
+    const candidate = makeTrack({ id: 'probe', lineId, dir: st.railDir, power: line.power, rot: st.railRot + st.buildAxis/90, x: ox, y: oy, z: at[2], w, d, trackBed: st.trackBed, catenaryStyle: st.railCatenaryStyle, alightSide: st.railAlightSide, boardSide: st.railBoardSide, storeyHeight:st.station.storeyHeight })
     const block = trackBlockReason(station, candidate)
     if (block) {
       set({ notice: trackBlockNotice(station, candidate, block) })
       return
     }
-    const next = placeTrack(station, { lineId, dir: st.railDir, power: line.power, rot: st.railRot, x: ox, y: oy, z: at[2], w, d, trackBed: st.trackBed, catenaryStyle: st.railCatenaryStyle, alightSide: st.railAlightSide, boardSide: st.railBoardSide })
+    const next = placeTrack(station, { lineId, dir: st.railDir, power: line.power, rot: st.railRot + st.buildAxis/90, x: ox, y: oy, z: at[2], w, d, trackBed: st.trackBed, catenaryStyle: st.railCatenaryStyle, alightSide: st.railAlightSide, boardSide: st.railBoardSide })
     if (next === station) {
       set({ notice: msg('there_is_already_track_here') })
       return

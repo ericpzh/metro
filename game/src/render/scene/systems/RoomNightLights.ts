@@ -4,6 +4,7 @@ import { STOREY_HEIGHT } from '../../../sim/constants.ts'
 import { floorHeightAt } from '../../../sim/floors.ts'
 import { WALL_LIGHT_HEAD, isWallLight, LIGHT_DEPTH, lightCeilingZ, lightOffset } from '../../../sim/lights.ts'
 import { EXIT_LIGHT_FLOOR, EXIT_LIGHT_WALL, isWallExitLight } from '../../../sim/exitLights.ts'
+import { moduleRot } from '../../../sim/blockAxis.ts'
 import { hangCeilingLocal } from '../../../sim/placement.ts'
 import {
   buildRoomNightField,
@@ -30,6 +31,18 @@ function nightLightSignature(modules: readonly Module[]): string {
     hash = Math.imul(hash ^ mod.y, 16777619)
     hash = Math.imul(hash ^ mod.z, 16777619)
     hash = Math.imul(hash ^ (mod.rot ?? 0), 16777619)
+    hash = Math.imul(hash ^ (mod.axis ?? 0), 16777619)
+    if (mod.railOffset) {
+      hash = Math.imul(hash ^ Math.round(mod.railOffset[0] * 1000), 16777619)
+      hash = Math.imul(hash ^ Math.round(mod.railOffset[1] * 1000), 16777619)
+    }
+    const wallFace = (mod.cfg as { wallFace?: { x: number; y: number; turn: number; lift: number } } | undefined)?.wallFace
+    if (wallFace) {
+      hash = Math.imul(hash ^ Math.round(wallFace.x * 1000), 16777619)
+      hash = Math.imul(hash ^ Math.round(wallFace.y * 1000), 16777619)
+      hash = Math.imul(hash ^ Math.round(wallFace.turn * 1000), 16777619)
+      hash = Math.imul(hash ^ Math.round(wallFace.lift * 1000), 16777619)
+    }
     if (t === 'light') {
       const v = mod.cfg?.variant
       const vc = v === 'spot' ? 1 : v === 'wall' ? 2 : v === 'rectangular' ? 3 : 0
@@ -96,8 +109,14 @@ export function clusterCeilingRoomLights(data: StationData): NightLightCluster[]
     const diffuserZ = mod.z + 1 + ceilingLocal - LIGHT_DEPTH
 
     const off = lightOffset(mod)
-    const cx = mod.x + 0.5 + off.x
-    const cy = mod.y + 0.5 + off.y
+    let ox = off.x, oy = off.y
+    if (mod.axis && (ox || oy)) {
+      const a = mod.axis * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
+      const rx = ox * c - oy * s, ry = ox * s + oy * c
+      ox = rx; oy = ry
+    }
+    const cx = mod.x + 0.5 + (mod.railOffset?.[0] ?? 0) + ox
+    const cy = mod.y + 0.5 + (mod.railOffset?.[1] ?? 0) + oy
     const planeKey = Math.round(diffuserZ * 2)
     const key = `${planeKey},${Math.floor(cx / ROOM_CLUSTER_METRES)},${Math.floor(cy / ROOM_CLUSTER_METRES)}`
     const acc = clusters.get(key)
@@ -159,7 +178,12 @@ export function clusterStreetLamps(
   const roadZById = new Map<string, number>()
   for (const mod of data.modules) {
     if (mod.type === 'street-lamp') {
-      addLamp(mod.x + 0.5, mod.y + 0.5, mod.z + 1, mod.rot ?? 0)
+      addLamp(
+        mod.x + 0.5 + (mod.railOffset?.[0] ?? 0),
+        mod.y + 0.5 + (mod.railOffset?.[1] ?? 0),
+        mod.z + 1,
+        moduleRot(mod),
+      )
     } else if (mod.type === 'road') {
       roadZById.set(mod.id, mod.z)
     }
@@ -359,15 +383,23 @@ export class RoomNightLights {
         for (const mod of data.modules) {
           if (mod.type === 'exit-light') {
             if (isWallExitLight(mod.cfg)) {
-              const yaw = (mod.rot ?? 0) * Math.PI / 2
+              const face = mod.cfg.wallFace
+              const yaw = face ? (face.turn * Math.PI) / 2 : moduleRot(mod) * Math.PI / 2
               const forward = new THREE.Vector3(-Math.sin(yaw), Math.cos(yaw), 0)
-              const pos = new THREE.Vector3(mod.x + 0.5, mod.y + 0.5, mod.z + 1 + EXIT_LIGHT_WALL.centerZ)
+              const originX = face
+                ? mod.x + face.x - Math.sin(yaw) * 0.5
+                : mod.x + 0.5 + (mod.railOffset?.[0] ?? 0)
+              const originY = face
+                ? mod.y + face.y + Math.cos(yaw) * 0.5
+                : mod.y + 0.5 + (mod.railOffset?.[1] ?? 0)
+              const originZ = mod.z + 1 + (face?.lift ?? 0) + EXIT_LIGHT_WALL.centerZ
+              const pos = new THREE.Vector3(originX, originY, originZ)
                 .addScaledVector(forward, -0.5 + EXIT_LIGHT_WALL.depth + 0.06)
               this.exitLights.push({ x: pos.x, y: pos.y, z: pos.z, count: 1, intensity: 1.15 })
             } else {
               this.exitLights.push({
-                x: mod.x + 0.5,
-                y: mod.y + 0.5,
+                x: mod.x + 0.5 + (mod.railOffset?.[0] ?? 0),
+                y: mod.y + 0.5 + (mod.railOffset?.[1] ?? 0),
                 z: mod.z + 1 + EXIT_LIGHT_FLOOR.height + 0.08,
                 count: 1,
                 intensity: 0.85,
@@ -377,10 +409,18 @@ export class RoomNightLights {
           }
           if (mod.type !== 'light' || !isWallLight(mod.cfg)) continue
           const { inset, pitch, throwOffset, halfAngle, intensity } = WALL_LIGHT_HEAD[mod.cfg.variant === 'spot' ? 'spot' : 'wall']
-          const yaw = (mod.rot ?? 0) * Math.PI / 2
+          const face = mod.cfg.wallFace
+          const yaw = face ? (face.turn * Math.PI) / 2 : moduleRot(mod) * Math.PI / 2
           const forward = new THREE.Vector3(-Math.sin(yaw), Math.cos(yaw), 0)
           const direction = forward.clone().multiplyScalar(Math.cos(pitch)).setZ(-Math.sin(pitch))
-          const { x, y, z } = new THREE.Vector3(mod.x + .5, mod.y + .5, mod.z + 1.5)
+          const originX = face
+            ? mod.x + face.x - Math.sin(yaw) * 0.5
+            : mod.x + .5 + (mod.railOffset?.[0] ?? 0)
+          const originY = face
+            ? mod.y + face.y + Math.cos(yaw) * 0.5
+            : mod.y + .5 + (mod.railOffset?.[1] ?? 0)
+          const originZ = mod.z + 1.5 + (face?.lift ?? 0)
+          const { x, y, z } = new THREE.Vector3(originX, originY, originZ)
             .addScaledVector(forward, inset).addScaledVector(direction, throwOffset)
           this.walls.push({ x, y, z, count: 1, intensity, beam: { direction, angle: THREE.MathUtils.degToRad(halfAngle) } })
         }

@@ -1,4 +1,4 @@
-import { normRot, rotateLocal, trackCellAt, trackCells, type TrackModule } from './track.ts'
+import { railLocal, railPoint, rotateLocal, trackCellAt, trackCells, type TrackModule } from './track.ts'
 import type { Module, TunnelFixture, TunnelLining } from './types.ts'
 import { STOREY_HEIGHT } from './constants.ts'
 
@@ -29,18 +29,19 @@ export function tunnelCasing(track: TrackModule, modules: readonly Module[]): Tu
   const width = depth / 2 + tunnelShoulder(depth)
   const sides: [number, number] = [width, width]
   let bottom = TUNNEL_BOTTOM, top = TUNNEL_TOP
-  const rot = normRot(track.rot)
+  const rot = track.rot ?? 0
   let tracks = tracksByDocument.get(modules)
   if (!tracks) {
     tracks = modules.filter((module): module is TrackModule => module.type === 'track')
     tracksByDocument.set(modules, tracks)
   }
   for (const other of tracks) {
-    if (other.id === track.id || normRot(other.rot) % 2 !== rot % 2) continue
+    const delta = Math.abs((other.rot ?? 0) - rot)
+    if (other.id === track.id || Math.abs(delta - Math.round(delta/2)*2) > 1e-8) continue
     const dz = other.z - track.z
     if (dz !== 0 && (Math.abs(dz) !== STOREY_HEIGHT || !hasRoundTunnel(other))) continue
-    const sign = normRot(other.rot) === rot ? 1 : -1
-    const [along, across] = rotateLocal(-rot, other.x - track.x, other.y - track.y)
+    const sign = Math.round(delta) % 4 === 0 ? 1 : -1
+    const [along, across] = railLocal(track, ...railPoint(other))
     const end = along + sign * (other.w - 1)
     if (Math.min(along, end) > track.w || Math.max(along, end) < -1) continue
     const otherDepth = other.d ?? 1
@@ -66,10 +67,11 @@ export function tunnelCasing(track: TrackModule, modules: readonly Module[]): Tu
 export function tunnelBounds(track: TrackModule, modules: readonly Module[]) {
   const [negative, positive, bottom, top] = tunnelCasing(track, modules)
   const centre = ((track.d ?? 1) - 1) / 2
-  const [ax, ay] = rotateLocal(track.rot, -.5, centre - negative)
-  const [bx, by] = rotateLocal(track.rot, track.w - .5, centre + positive)
-  return { x0: track.x + .5 + Math.min(ax, bx), y0: track.y + .5 + Math.min(ay, by), z0: track.z + bottom,
-    x1: track.x + .5 + Math.max(ax, bx), y1: track.y + .5 + Math.max(ay, by), z1: track.z + top }
+  const corners = [-.5,track.w-.5].flatMap(i =>
+    [centre-negative,centre+positive].map(j=>railPoint(track,i,j)))
+  const xs=corners.map(([x])=>x+.5), ys=corners.map(([,y])=>y+.5)
+  return { x0:Math.min(...xs),y0:Math.min(...ys),z0:track.z+bottom,
+    x1:Math.max(...xs),y1:Math.max(...ys),z1:track.z+top }
 }
 
 /** Keep the rail datum and expand the bore by whole courses on either side. */
@@ -86,10 +88,7 @@ export function tunnelCells(track: TrackModule): Array<[number, number, number]>
 
 export function tunnelCellAt(track: TrackModule, x: number, y: number): boolean {
   if (!hasRoundTunnel(track)) return trackCellAt(track, x, y, track.z)
-  const [along, across] = rotateLocal(-(track.rot ?? 0), x - track.x, y - track.y)
-  const depth = track.d ?? 1
-  const shoulder = tunnelShoulder(depth)
-  return along >= 0 && along < track.w && across >= -shoulder && across < depth + shoulder
+  return trackCellAt(tunnelFootprintTrack(track),x,y,track.z)
 }
 
 export function roundTunnelContains(track: TrackModule, x: number, y: number, z: number): boolean {

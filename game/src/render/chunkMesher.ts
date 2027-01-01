@@ -1,3 +1,14 @@
+import { planFaces, planWedgeFaces, type PlanCell } from './planFaces.ts'
+import {
+  absolutePolygon,
+  buildPlanIndex,
+  pointInPolygon,
+  polygonBounds,
+  sameCellFootprint,
+  type PlanIndex,
+  type PlanPolygon,
+} from '../sim/blockPlans.ts'
+import { axisAddress, shapeFootprints } from '../sim/blockAxis.ts'
 // Chunk mesher — GAME-SPEC.md §4.2, the V1 gate (PLAN.md §4 V1).
 //
 // One block = one 1 m cell with six faces. For every solid cell we build a
@@ -21,7 +32,7 @@ import { HALF_WALL_T } from '../sim/constants.ts'
 import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishDef } from '../sim/finishes.ts'
 import { rampSurfaceRegions, rampSurfaceHeight } from './rampSurfaceMesh.ts'
 import type { SlopeCut } from '../sim/openings.ts'
-import { isHalfWallShape, isTriangleShape, packKey as key, shapeRectangles, planTriangleCorner } from '../sim/types.ts'
+import { isHalfWallShape, isTriangleShape, packKey as key, shapeOf, shapeRectangles, planTriangleCorner } from '../sim/types.ts'
 import type { Cell, CellShape, Face, FinishId, TriangleKind, TriSide, WallSide } from '../sim/types.ts'
 
 /** Finish id -> a small dense index, so a hot loop never does a string Map get. */
@@ -63,7 +74,10 @@ export interface ChunkPart {
   normals: Float32Array
   colors: Float32Array
   uvs: Float32Array
+  finishAxis?: Float32Array
   indices: Uint32Array
+  /** Exact owner of triangles whose corners pass outside the voxel address. */
+  tileHits?: Map<number, TileHit>
   triangles: number
   /** Faces of cells in a wall column (`wallCells`): 隐藏墙壁 takes them whatever their finish. */
   wall?: boolean
@@ -93,19 +107,27 @@ export function buildSolidSet(cells: readonly Cell[]): Set<number> {
   return s
 }
 
+interface TileHit {
+  cell: [number,number,number]
+  normal: [number,number,number]
+}
+
 interface VecBuilder {
+  tileHits?: Map<number, TileHit>
   pos: number[]
   nor: number[]
   col: number[]
   uv: number[]
+  finishAxis?: number[]
   idx: number[]
 }
 
 /** Keep the document-space finish phase while allowing templates to move by whole tiles. */
-function projectFinishUvs({ pos, nor, uv }: VecBuilder, cx: number, cy: number): void {
+function projectFinishUvs({ pos, nor, uv, finishAxis }: VecBuilder, cx: number, cy: number): void {
   const originX = Math.floor(cx / AGGREGATE_METRES) * AGGREGATE_METRES
   const originY = Math.floor(cy / AGGREGATE_METRES) * AGGREGATE_METRES
   for (let p = 0, t = 0; p < pos.length; p += 3, t += 2) {
+    if (finishAxis && (finishAxis[t] || finishAxis[t+1])) continue
     const nx = Math.abs(nor[p]), ny = Math.abs(nor[p + 1]), nz = Math.abs(nor[p + 2])
     const horizontal = nz >= Math.max(nx, ny)
     uv[t] = horizontal || ny > nx ? pos[p] - originX : pos[p + 1] - originY
@@ -634,7 +656,7 @@ export function meshChunk(
   zEnd: number = cz + CHUNK - 1,
   emit?: Set<number>,
   skip?: Set<number>,
-  cells?: readonly { x: number; y: number; z: number }[],
+  cells?: readonly PlanCell[],
   thin?: ReadonlyMap<number, CellShape>,
   slope?: ReadonlyMap<number, SlopeCut>,
   fill?: ReadonlySet<number>,
@@ -644,6 +666,9 @@ export function meshChunk(
   nonOccluding?: { has(key: number): boolean },
   /** Cells standing in a full-storey vertical slice: their faces are tagged as wall. */
   wallCells?: ReadonlySet<number>,
+  previewBoundary?: ReadonlySet<string>,
+  /** Full-station spatial index over oriented `plan` cells (`null` = caller verified none exist). */
+  planIndex?: PlanIndex | null,
 ): ChunkGeometry {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
   // What a cell *voted* for its neighbours' exposure, and what it *draws*, are not the same
@@ -744,14 +769,309 @@ export function meshChunk(
   // otherwise the whole chunk box is visited. `emit`, when given, still filters.
   const visits = cells ?? volumeCells(cx, cy, cz, zEnd)
 
+  // Resolve the spatial index for oriented `plan` cells. When the caller passed
+  // `null`, the station has zero oriented cells and we stay on the O(1) voxel path.
+  const plans: PlanIndex | undefined = planIndex === null
+    ? undefined
+    : planIndex ?? (cells && cells.some((c) => c.plan !== undefined)
+      ? buildPlanIndex(cells.map((c) => ({ ...c, fill: 'solid' as const })))
+      : undefined)
+
+  const UNIT_PLAN = [0, 0, 1, 0, 1, 1, 0, 1] as const
+
+  const shapePolysAt = (px: number, py: number, pz: number, cellPlan?: readonly number[], cellPatches?: readonly (readonly number[])[], cellTags?: readonly string[]): PlanPolygon[] => {
+    const k = key(px, py, pz)
+    if (cellPatches) return cellPatches.filter(p => p.length >= 6).map(p => absolutePolygon({ x: px, y: py }, p))
+    const shape = thin?.get(k) ?? (cellTags?.length ? shapeOf({ tags: cellTags as string[] }) : null)
+    const inset = !cellPlan && !shape ? insets?.get(k) : undefined
+    if (inset) {
+      return [[[px + inset.x0, py + inset.y0], [px + inset.x1, py + inset.y0], [px + inset.x1, py + inset.y1], [px + inset.x0, py + inset.y1]]]
+    }
+    const base = cellPlan ?? UNIT_PLAN
+    if (shape && !(shape.kind === 'triangle' && shape.triangle !== 'plan')) {
+      return shapeFootprints(base, shape).map(p => absolutePolygon({ x: px, y: py }, p))
+    }
+    return [absolutePolygon({ x: px, y: py }, base)]
+  }
+
+  const verticalOccludes = (nx: number, ny: number, nz: number, isOver: boolean): boolean => {
+    const nk = key(nx, ny, nz)
+    if (nonOccluding?.has(nk)) return false
+    if (isOver) {
+      const present = cover !== undefined
+        ? (cover.has(nk) || (fill !== undefined && fill.has(nk)))
+        : (draws(nx, ny, nz) && (emit === undefined || emit.has(nk)))
+      if (!present) return false
+    } else if (!draws(nx, ny, nz)) {
+      return false
+    }
+    const s = thin?.get(nk)
+    if (s?.kind === 'triangle' && s.triangle !== 'plan') {
+      return isOver ? s.triangle === 'upper' : s.triangle === 'lower'
+    }
+    return true
+  }
+
+  const gatherPolysInBox = (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    nz: number,
+    mode: 'side' | 'top' | 'bottom',
+    selfKey?: number,
+  ): PlanPolygon[] => {
+    const out: PlanPolygon[] = []
+    if (plans) {
+      for (const e of plans.entriesInBox(x0, y0, x1, y1, nz)) {
+        if (mode === 'side') {
+          if (!isSolid(e.cell.x, e.cell.y, nz) || slope?.has(e.key)) continue
+          const s = thin?.get(e.key) ?? (e.cell.tags?.length ? shapeOf(e.cell) : null)
+          if (s?.kind === 'triangle' && s.triangle !== 'plan') continue
+          const polys = thin?.has(e.key)
+            ? shapePolysAt(e.cell.x, e.cell.y, nz, e.cell.plan, e.cell.patches, e.cell.tags)
+            : e.polys
+          for (const poly of polys) out.push(poly)
+        } else {
+          if (!verticalOccludes(e.cell.x, e.cell.y, nz, mode === 'top')) continue
+          const polys = thin?.has(e.key)
+            ? shapePolysAt(e.cell.x, e.cell.y, nz, e.cell.plan, e.cell.patches, e.cell.tags)
+            : e.polys
+          for (const poly of polys) out.push(poly)
+        }
+      }
+    }
+    const bx0 = Math.floor(x0 - 0.05), bx1 = Math.floor(x1 + 0.05)
+    const by0 = Math.floor(y0 - 0.05), by1 = Math.floor(y1 + 0.05)
+    for (let bx = bx0; bx <= bx1; bx++) {
+      for (let by = by0; by <= by1; by++) {
+        const bk = key(bx, by, nz)
+        if (mode === 'side' && bk === selfKey) continue
+        if (plans?.planByKey.has(bk)) continue
+        if (mode === 'side') {
+          if (!isSolid(bx, by, nz) || slope?.has(bk)) continue
+          const s = thin?.get(bk)
+          if (s?.kind === 'triangle' && s.triangle !== 'plan') continue
+        } else {
+          if (!verticalOccludes(bx, by, nz, mode === 'top')) continue
+        }
+        for (const poly of shapePolysAt(bx, by, nz)) out.push(poly)
+      }
+    }
+    return out
+  }
+
+  const solidAtWorld = (wx: number, wy: number, wz: number): boolean => {
+    const bx = Math.floor(wx), by = Math.floor(wy)
+    if (plans) {
+      const list = plans.buckets.get(key(bx, by, wz))
+      if (list) {
+        for (const e of list) {
+          if (!isSolid(e.cell.x, e.cell.y, wz)) continue
+          if (wx < e.x0 - 1e-6 || wx > e.x1 + 1e-6 || wy < e.y0 - 1e-6 || wy > e.y1 + 1e-6) continue
+          for (const poly of e.polys) if (pointInPolygon(wx, wy, poly)) return true
+        }
+      }
+    }
+    const bk = key(bx, by, wz)
+    if (plans?.planByKey.has(bk)) return false
+    return isSolid(bx, by, wz)
+  }
+
+  const planTopAo = (cxm: number, cym: number, z: number, cos: number, sin: number): number => {
+    let occl = 0
+    for (let dz = 1; dz <= 2; dz++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue
+          if (solidAtWorld(cxm + dx * cos - dy * sin, cym + dx * sin + dy * cos, z + dz)) occl++
+        }
+      }
+    }
+    return Math.max(0.45, 1 - 0.06 * occl)
+  }
+
+  const planWallAo = (mx: number, my: number, z: number, nx: number, ny: number): number => {
+    let occl = 0
+    const ox = mx + nx * 0.5, oy = my + ny * 0.5
+    const tx = -ny, ty = nx
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let t = -1; t <= 1; t++) {
+        if (t === 0 && dz === 0) continue
+        if (solidAtWorld(ox + tx * t, oy + ty * t, z + dz)) occl++
+      }
+    }
+    return Math.max(0.4, 1 - 0.09 * occl)
+  }
+
+  const emitPlanCell = (tile: PlanCell, usePlanAxis: boolean): void => {
+    const x = tile.x, y = tile.y, z = tile.z
+    const k = key(x, y, z)
+    const p = tile.plan!
+    const finish = tile.defaultFinish ? undefined : finishes.get(k)
+    const angle = Math.atan2(p[3] - p[1], p[2] - p[0])
+    const cos = Math.cos(angle), sin = Math.sin(angle)
+    const ownShape = tile.defaultFinish ? null : (thin?.get(k) ?? (tile.tags?.length ? shapeOf(tile as Cell) : null))
+    const selfPolys = shapePolysAt(x, y, z, p, tile.patches, tile.tags)
+    if (selfPolys.length === 0) return
+
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    let sx = 0, sy = 0, sCount = 0
+    for (const poly of selfPolys) {
+      const [px0, py0, px1, py1] = polygonBounds(poly)
+      if (px0 < x0) x0 = px0
+      if (py0 < y0) y0 = py0
+      if (px1 > x1) x1 = px1
+      if (py1 > y1) y1 = py1
+      for (const pt of poly) { sx += pt[0]; sy += pt[1]; sCount++ }
+    }
+    const centerX = sCount > 0 ? sx / sCount : x + 0.5
+    const centerY = sCount > 0 ? sy / sCount : y + 0.5
+
+    const sameFootprintVertical = (nz: number, isOver: boolean): boolean => {
+      if (!verticalOccludes(x, y, nz, isOver)) return false
+      const nk = key(x, y, nz)
+      const other = plans?.planByKey.get(nk)
+      if (other) {
+        if (thin?.has(nk) || thin?.has(k)) {
+          const os = thin?.get(nk) ?? (other.tags?.length ? shapeOf(other) : null)
+          if (os?.kind === 'triangle' && os.triangle !== 'plan') return isOver ? os.triangle === 'upper' : os.triangle === 'lower'
+          if (JSON.stringify(os) !== JSON.stringify(ownShape)) return false
+        }
+        return sameCellFootprint(tile as Cell, other)
+      }
+      if (usePlanAxis) return false
+      // Both 0° cells without plans at same (x, y)
+      const os = thin?.get(nk)
+      if (!os && !ownShape && !insets?.has(nk) && !insets?.has(k)) return true
+      return false
+    }
+
+    const clipTop: readonly PlanPolygon[] | 'all' | undefined = sameFootprintVertical(z + 1, true)
+      ? 'all'
+      : gatherPolysInBox(x0, y0, x1, y1, z + 1, 'top')
+    const clipBottom: readonly PlanPolygon[] | 'all' | undefined = sameFootprintVertical(z - 1, false)
+      ? 'all'
+      : gatherPolysInBox(x0, y0, x1, y1, z - 1, 'bottom')
+    const sideOccluders = previewBoundary
+      ? undefined
+      : gatherPolysInBox(x0, y0, x1, y1, z, 'side', usePlanAxis ? undefined : k)
+
+    let cachedTopAo: number | undefined
+    const emitTri = (
+      face: Face,
+      a: [number, number, number],
+      b: [number, number, number],
+      c: [number, number, number],
+      normal: [number, number, number],
+      step: [number, number, number],
+    ): void => {
+      const batch = builderForIndex(finishIdx(finish?.[face] ?? DEFAULT_FINISH[face]))
+      if (usePlanAxis) {
+        const hits = batch.tileHits ??= new Map<number, TileHit>()
+        hits.set(batch.idx.length / 3, { cell: [x, y, z], normal: step })
+      }
+      const horizontal = Math.abs(normal[2]) >= 0.5
+      const tx = horizontal ? cos : -normal[1]
+      const ty = horizontal ? sin : normal[0]
+      if (usePlanAxis) {
+        const axis = batch.finishAxis ??= []
+        while (axis.length < batch.uv.length) axis.push(0)
+        axis.push(tx, ty, tx, ty, tx, ty)
+      }
+      const uv = [a, b, c].map(([u, v, h]): [number, number] => {
+        if (!usePlanAxis) {
+          if (horizontal) return [u - x, v - y]
+          const horiz = Math.abs(normal[0]) >= Math.abs(normal[1]) ? v - y : u - x
+          return [horiz, h - z]
+        }
+        if (!tile.planUv) return [u * tx + v * ty, horizontal ? v * cos - u * sin : h]
+        const [i, j] = tile.planUv
+        const du = u - x - p[0], dv = v - y - p[1]
+        const along = i + du * cos + dv * sin, across = j + dv * cos - du * sin
+        if (horizontal) return [along, across]
+        return [along * (tx * cos + ty * sin) + across * (ty * cos - tx * sin), h]
+      })
+      let ao: number
+      if (face === 'top' || normal[2] > 0.5) {
+        cachedTopAo ??= planTopAo(centerX, centerY, z, cos, sin)
+        ao = cachedTopAo
+      } else if (face === 'bottom' && normal[2] < -0.9) {
+        ao = 0.6
+      } else {
+        const mx = (a[0] + b[0] + c[0]) / 3
+        const my = (a[1] + b[1] + c[1]) / 3
+        const nLen = Math.hypot(normal[0], normal[1]) || 1
+        ao = planWallAo(mx, my, z, normal[0] / nLen, normal[1] / nLen)
+      }
+      pushTri(batch, a, b, c, normal, ao, uv)
+    }
+
+    if (ownShape?.kind === 'triangle' && ownShape.triangle !== 'plan') {
+      const axisDeg = tile.axis ?? 0
+      const sameWedgeAt = (du: number, dv: number): boolean => {
+        const [u, v] = axisDeg ? axisAddress(axisDeg, [x, y, z], true) : [x, y, z]
+        const [nx, ny] = axisDeg ? axisAddress(axisDeg, [u + du, v + dv, z]) : [x + du, y + dv, z]
+        const nk = key(nx, ny, z)
+        if (!isSolid(nx, ny, z)) return false
+        const other = plans?.planByKey.get(nk)
+        const ns = thin?.get(nk) ?? (other?.tags?.length ? shapeOf(other) : null)
+        return ns?.kind === 'triangle' && ns.triangle === ownShape.triangle && ns.side === ownShape.side &&
+          ((other?.axis ?? 0) === axisDeg)
+      }
+      const alongX = ownShape.side === 'n' || ownShape.side === 's'
+      const hideEnd0 = alongX ? sameWedgeAt(-1, 0) : sameWedgeAt(0, -1)
+      const hideEnd1 = alongX ? sameWedgeAt(1, 0) : sameWedgeAt(0, 1)
+      planWedgeFaces(tile, ownShape.triangle, ownShape.side, emitTri, undefined, {
+        clipBase: ownShape.triangle === 'upper' ? clipBottom : clipTop,
+        sideOccluders,
+        hideEnd0,
+        hideEnd1,
+      })
+      return
+    }
+
+    planFaces(tile, emitTri, undefined, previewBoundary, {
+      shape: ownShape,
+      clipTop,
+      clipBottom,
+      sideOccluders,
+    })
+  }
+
   for (const cell of visits) {
     const x = cell.x
     const y = cell.y
     const z = cell.z
-    if (!draws(x, y, z)) continue
-    if (skip !== undefined && skip.has(key(x, y, z))) continue
-    if (emit !== undefined && !emit.has(key(x, y, z))) continue
+    const tile = cell as PlanCell
+    if (!tile.defaultFinish) {
+      if (!draws(x, y, z)) continue
+      if (skip !== undefined && skip.has(key(x, y, z))) continue
+      if (emit !== undefined && !emit.has(key(x, y, z))) continue
+    }
     curWall = wallCells?.has(key(x, y, z)) === true
+    if (tile.plan) {
+      emitPlanCell(tile, !tile.defaultFinish)
+      continue
+    }
+    // When a legacy 0° cell meets an oriented `plan` cell horizontally or
+    // vertically, route it through exact polygon subtraction / interval culling
+    // so cross-angle joins never leave gaps, holes under angled walls, or z-fighting.
+    const k0 = key(x, y, z)
+    const ownShape0 = thin?.get(k0)
+    if (
+      plans &&
+      !slope?.has(k0) &&
+      !(ownShape0?.kind === 'triangle' && ownShape0.triangle !== 'plan') &&
+      (plans.hasPlanNear(x, y, z) || plans.hasPlanNear(x, y, z + 1) || plans.hasPlanNear(x, y, z - 1))
+    ) {
+      const inset = insets?.get(k0)
+      const planQuad: NonNullable<Cell['plan']> = inset
+        ? [inset.x0, inset.y0, inset.x1, inset.y0, inset.x1, inset.y1, inset.x0, inset.y1]
+        : [0, 0, 1, 0, 1, 1, 0, 1]
+      emitPlanCell({ x, y, z, plan: planQuad, tags: tile.tags }, false)
+      continue
+    }
     // A cell is open above unless a cover stands on it. Which set answers that
     // depends on the pass: the storey pass culls only against a cover drawn in
     // the same pass (`emit`), so a solo storey keeps the caps a hidden storey
@@ -768,7 +1088,7 @@ export function meshChunk(
     // A wedge's slope leaves the square above/below it half open: a block under
     // an 上 wedge's tip (or over a 下 one's) still shows its cap there. Only a
     // wedge whose flat base faces the cell covers it — 上 below, 下 above.
-    const ownShape = thin?.get(key(x, y, z))
+    const ownShape = ownShape0
     const shapeCoversVertical = (coverShape: CellShape | undefined, baseShape: CellShape | undefined, isOver: boolean): boolean => {
       if (coverShape === undefined) return true
       if (coverShape.kind === 'cuts') return false
@@ -999,6 +1319,7 @@ export function meshChunk(
     if (!b) continue
     const finish = FINISH_IDS[i]
     const { look } = finishDef(finish)
+    if (b.finishAxis) while(b.finishAxis.length<b.uv.length) b.finishAxis.push(0)
     if (isAggregateLook(look) || isMarbleLook(look) || look === 'metal-strips') projectFinishUvs(b, cx, cy)
     parts.push({
       finish,
@@ -1006,7 +1327,9 @@ export function meshChunk(
       normals: new Float32Array(b.nor),
       colors: new Float32Array(b.col),
       uvs: new Float32Array(b.uv),
+      ...(b.finishAxis ? {finishAxis:new Float32Array(b.finishAxis)} : {}),
       indices: new Uint32Array(b.idx),
+      ...(b.tileHits ? {tileHits:b.tileHits} : {}),
       triangles: b.idx.length / 3,
       ...(wall ? { wall } : {}),
     })

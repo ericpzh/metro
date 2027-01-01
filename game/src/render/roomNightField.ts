@@ -102,8 +102,14 @@ export function buildRoomNightField(data: StationData | null): RoomNightFieldSta
     const band = floorBand(mod.z, data.floors, levelBase, storeyStep)
     const lightFloor = Math.min(band, underside - 1.5)
     const off = lightOffset(mod)
-    const cx = mod.x + 0.5 + off.x
-    const cy = mod.y + 0.5 + off.y
+    let ox = off.x, oy = off.y
+    if (mod.axis && (ox || oy)) {
+      const a = mod.axis * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
+      const rx = ox * c - oy * s, ry = ox * s + oy * c
+      ox = rx; oy = ry
+    }
+    const cx = mod.x + 0.5 + (mod.railOffset?.[0] ?? 0) + ox
+    const cy = mod.y + 0.5 + (mod.railOffset?.[1] ?? 0) + oy
     const round = mod.cfg?.variant === 'circular'
 
     const key = Math.round(underside)

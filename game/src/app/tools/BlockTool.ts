@@ -1,3 +1,6 @@
+import { orientAdded } from '../../sim/blockPlans.ts'
+import { editFrame } from './geometry/editFrame.ts'
+import { axisAddress, axisTile } from '../../sim/blockAxis.ts'
 import { msg } from '../../sim/i18n.ts'
 // The 方块 (block) tool: click for one block, long-press + drag for a rectangle
 // patch (with an auto-wall ring when 生成墙壁 is on, which **Shift+Tab** and the ring's
@@ -25,6 +28,40 @@ import { cutShapeFor, shapeCenterArg, shapeDragSide, shapeWallSide, thinGhost } 
 import { ToolController } from './ToolController.ts'
 import type { PointerInfo } from './ToolContext.ts'
 
+function blockTarget(hit:NonNullable<PointerInfo['hit']>, st:ReturnType<typeof useStore.getState>) {
+  const base = hit.solid ? hit.place : hit.cell
+  if (!st.buildAxis || !hit.point) return base
+  if (hit.solid && hit.normal[2]===0) {
+    const [x,y,z] = axisAddress(st.buildAxis,hit.cell,true)
+    return axisAddress(st.buildAxis,[x+hit.normal[0],y+hit.normal[1],z])
+  }
+  return axisTile(st.buildAxis,hit.point[0],hit.point[1],base[2])
+}
+
+function orientedCutLine(
+  anchor: [number, number, number],
+  target: [number, number, number],
+  z: number,
+  side: NonNullable<ReturnType<typeof shapeDragSide>>,
+  axis: number,
+): Array<[number, number, number]> {
+  if (!axis) return triangleLineCells(anchor, [target[0], target[1], z], z, side)
+  const a = axisAddress(axis, anchor, true)
+  const b = axisAddress(axis, [target[0], target[1], z], true)
+  return triangleLineCells(a, b, z, side).map(c => axisAddress(axis, c))
+}
+
+function orientedCutCount(
+  anchor: [number, number, number],
+  target: [number, number, number],
+  z: number,
+  side: NonNullable<ReturnType<typeof shapeDragSide>>,
+  axis: number,
+): number {
+  if (!axis) return cutLineCellCount(anchor, [target[0], target[1], z], side)
+  return cutLineCellCount(axisAddress(axis, anchor, true), axisAddress(axis, [target[0], target[1], z], true), side)
+}
+
 export class BlockTool extends ToolController {
   readonly tool = 'block' as const
 
@@ -51,7 +88,7 @@ export class BlockTool extends ToolController {
     // direction. They never generate an auto-wall ring.
     info.preventDefault()
     const mode: 'add' | 'remove' = info.button === 2 ? 'remove' : 'add'
-    let anchor = mode === 'add' ? (hit.solid ? hit.place : hit.cell) : hit.cell
+    let anchor = mode === 'add' ? blockTarget(hit,st) : hit.cell
     if (mode === 'add' && (st.halfWall || st.triangles)) {
       // Resolve the absolute direction once for preview and release.
       const shape = cutShapeFor([anchor], [], st)
@@ -84,7 +121,7 @@ export class BlockTool extends ToolController {
       sy: info.clientY,
       downTime: performance.now(),
     }
-    scene.setGhost(pendingCells([anchor], mode, this.ctx.solids(), st.station), mode)
+    scene.setGhost(pendingCells([anchor], mode, this.ctx.solids(), st.station), mode, undefined, undefined, undefined, st.buildAxis, [anchor])
     if (mode === 'remove') scene.setCursor(anchor, true, true)
     this.ctx.showMeasure(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
   }
@@ -106,11 +143,11 @@ export class BlockTool extends ToolController {
     if ((st.halfWall || st.triangles) && d?.mode !== 'remove') {
       this.cancelPreview()
       const held = d?.active === true && d.wall === true
-      const base: [number, number, number] = held ? d.anchor : hit.solid ? hit.place : hit.cell
+      const base: [number, number, number] = held ? d.anchor : blockTarget(hit, st)
       const shape = cutShapeFor([base], [], st)
       if (held) d.shape = shape
       // A deliberate drag grows a line along the selected panel/ridge axis.
-      const target: [number, number, number] = hit.solid ? hit.place : hit.cell
+      const target: [number, number, number] = blockTarget(hit, st)
       const side = shapeDragSide(shape)
       const dragging = held && performance.now() - d.downTime >= LONG_PRESS_MS && isMoved(d, info)
       const cutDrag = dragging && shape !== null && side !== null
@@ -118,14 +155,14 @@ export class BlockTool extends ToolController {
       // and the release lays none of them, rather than the ghost promising a
       // shorter run than the pointer drew.
       const tooLarge = cutDrag
-        && cutLineCellCount(d.anchor, [target[0], target[1], d.z], side!) > this.multiPlace.limit
+        && orientedCutCount(d.anchor, target, d.z, side!, st.buildAxis) > this.multiPlace.limit
       const cursor: [number, number, number] = cutDrag ? [target[0], target[1], d.z] : base
       if (tooLarge) {
         this.multiPlace.setNotice(true)
-        const key = [...d.anchor, ...target, d.z, side, st.stationEpoch].join(':')
+        const key = [...d.anchor, ...target, d.z, side, st.buildAxis, st.stationEpoch].join(':')
         this.multiPlace.deferRefusal(scene, key, () => {
           if (this.ctx.drag.current !== d) return
-          const line = triangleLineCells(d.anchor, [target[0], target[1], d.z], d.z, side!)
+          const line = orientedCutLine(d.anchor, target, d.z, side!, st.buildAxis)
           this.multiPlace.refuse(this.ctx.scene(), line, cursor)
         })
         scene.setCursor(cursor, false)
@@ -135,13 +172,13 @@ export class BlockTool extends ToolController {
       this.multiPlace.setNotice(false)
       const draw = () => {
         const line = cutDrag
-          ? triangleLineCells(d.anchor, [target[0], target[1], d.z], d.z, side!)
+          ? orientedCutLine(d.anchor, target, d.z, side!, st.buildAxis)
           : [base]
         const blocked = this.drawCutGhost(line, shape).blockedCells.length > 0
         scene.setCursor(cursor, !blocked)
       }
       if (cutDrag) {
-        const key = [...d.anchor, ...target, d.z, side, st.stationEpoch].join(':')
+        const key = [...d.anchor, ...target, d.z, side, st.buildAxis, st.stationEpoch].join(':')
         this.multiPlace.deferPreview(scene, key, () => { if (this.ctx.drag.current === d) draw() })
       } else {
         this.cancelPreview()
@@ -152,26 +189,28 @@ export class BlockTool extends ToolController {
     }
     if (d?.active) {
       d.shift = info.shiftKey
-      const target = d.mode === 'add' ? (hit.solid ? hit.place : hit.cell) : hit.cell
+      const target = d.mode === 'add' ? blockTarget(hit,st) : hit.cell
       // Only a deliberate press becomes a rectangle; a quick press stays one
       // block even if the pointer jitters.
       const dragging = performance.now() - d.downTime >= LONG_PRESS_MS && isMoved(d, info)
       if (dragging && d.mode === 'add') {
         // Snap the ring immediately; coalesce the latest full preview within
         // 50 ms even while the pointer keeps crossing new cells.
-        const addTarget = hit.solid ? hit.place : hit.cell
-        const tooLarge = this.multiPlace.check(dragCellCount(d.anchor, addTarget, info.shiftKey))
+        const addTarget = target
+        const a = axisAddress(st.buildAxis,d.anchor,true), b = axisAddress(st.buildAxis,addTarget,true)
+        const tooLarge = this.multiPlace.check(dragCellCount(a,b,info.shiftKey))
         scene.setCursor(addTarget, !tooLarge)
         this.ctx.showMeasure(info.clientX, info.clientY, msg(
           'length_value_m_width_value_m',
-          Math.abs(addTarget[0] - d.anchor[0]) + 1,
-          Math.abs(addTarget[1] - d.anchor[1]) + 1,
+          Math.abs(b[0] - a[0]) + 1,
+          Math.abs(b[1] - a[1]) + 1,
         ))
         this.scheduleAddDragPreview(d.anchor, addTarget, d.z, info.shiftKey, info.clientX, info.clientY)
         return
       }
       this.cancelPreview()
-      const preview = dragging ? rectCells(d.anchor, target, d.z, info.shiftKey) : [d.anchor]
+      const frame = editFrame(st.station.cells,d.anchor,target)
+      const preview = dragging ? frame.rectangle(d.z,info.shiftKey) : [d.anchor]
       let valid = true
       if (d.mode === 'remove') {
         scene.setGhost(pendingCells(preview, 'remove', this.ctx.solids()), 'remove')
@@ -183,20 +222,20 @@ export class BlockTool extends ToolController {
         // cell the release will refuse is drawn red rather than dropped in silence —
         // `checkBlockCells` is what decides, and `addCells` asks it again on release.
         const cells = [...preview]
-        if (dragging && st.autoWalls) cells.push(...plannedAutoWalls(this.ctx.solids(), preview, st.station.modules, st.station.storeyHeight, st.station.floors, st.station.levelBase))
+        if (dragging && st.autoWalls) cells.push(...plannedAutoWalls(this.ctx.solids(), preview, st.station.modules, st.station.storeyHeight, st.station.floors, st.station.levelBase, st.buildAxis, st.station.cells))
         valid = this.showAddGhost(cells).blockedCells.length === 0
         scene.setCursor(dragging ? target : d.anchor, valid)
       }
       if (d.mode === 'remove') scene.setCursor(dragging ? target : d.anchor, valid, true)
       // The patch's own footprint, in metres (1 cell = 1 m), pinned to the
       // pointer so the player can size a foundation before releasing.
-      const dx = dragging ? Math.abs(target[0] - d.anchor[0]) + 1 : 1
-      const dy = dragging ? Math.abs(target[1] - d.anchor[1]) + 1 : 1
+      const dx = dragging ? frame.dx : 1
+      const dy = dragging ? frame.dy : 1
       this.ctx.showMeasure(info.clientX, info.clientY, msg('length_value_m_width_value_m', dx, dy))
       return
     }
     this.cancelPreview()
-    const c = hit.solid ? hit.place : hit.cell
+    const c = blockTarget(hit,st)
     const check = this.showAddGhost([c])
     scene.setCursor(c, check.blockedCells.length === 0)
     this.ctx.showMeasure(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
@@ -220,7 +259,7 @@ export class BlockTool extends ToolController {
     if (!scene) return newPreview()
     const st = useStore.getState()
     const check = checkBlockCells(st.station, cells)
-    scene.setGhost(check.acceptedCells, 'add', undefined, undefined, check.blockedCells)
+    scene.setGhost(check.acceptedCells, 'add', undefined, undefined, check.blockedCells, st.buildAxis, cells)
     scene.setCollisionHighlight(check.colliderIds.length > 0 ? check.colliderIds : null)
     return check
   }
@@ -236,14 +275,14 @@ export class BlockTool extends ToolController {
     const initial = useStore.getState()
     const key = [
       ...anchor, ...target, z, Number(shift), Number(initial.autoWalls),
-      Number(initial.suspendedCeiling), initial.stationEpoch,
+      Number(initial.suspendedCeiling), initial.stationEpoch, initial.buildAxis,
     ].join(':')
     const known = this.blockedPreview
     if (known && known.station.cells === initial.station.cells && known.station.modules === initial.station.modules
       && known.autoWalls === initial.autoWalls
       && known.suspendedCeiling === initial.suspendedCeiling) {
       const [x, y, wz] = known.cell
-      const included = !shift && !initial.suspendedCeiling && wz === z && x >= Math.min(anchor[0], target[0]) && x <= Math.max(anchor[0], target[0])
+      const included = !initial.buildAxis && !shift && !initial.suspendedCeiling && wz === z && x >= Math.min(anchor[0], target[0]) && x <= Math.max(anchor[0], target[0])
         && y >= Math.min(anchor[1], target[1]) && y <= Math.max(anchor[1], target[1])
       // A remembered witness keeps the ring red immediately, even when the
       // scheduler reuses an unchanged preview or defers its replacement.
@@ -253,15 +292,13 @@ export class BlockTool extends ToolController {
     const changed = this.multiPlace.schedule(key, () => {
       const st = useStore.getState()
       if (st.tool !== 'block' || st.station.cells !== initial.station.cells || st.station.modules !== initial.station.modules ||
-          st.autoWalls !== initial.autoWalls || st.suspendedCeiling !== initial.suspendedCeiling) return
+          st.buildAxis !== initial.buildAxis || st.autoWalls !== initial.autoWalls || st.suspendedCeiling !== initial.suspendedCeiling) return
       const scene = this.ctx.scene()
       if (!scene) return
       const footprint = this.addDragFootprint(anchor, target, z, shift, st)
-      this.ctx.showMeasure(clientX, clientY, msg(
-        'length_value_m_width_value_m',
-        Math.abs(target[0] - anchor[0]) + 1,
-        Math.abs(target[1] - anchor[1]) + 1,
-      ))
+      const a = axisAddress(st.buildAxis,anchor,true), b = axisAddress(st.buildAxis,target,true)
+      this.ctx.showMeasure(clientX,clientY,msg('length_value_m_width_value_m',
+        Math.abs(b[0]-a[0])+1,Math.abs(b[1]-a[1])+1))
       if (footprint.overLimit) {
         // The whole footprint is refused, so every cell it covers is a red box:
         // the player sees the drag is too large before releasing, not a smaller
@@ -276,11 +313,11 @@ export class BlockTool extends ToolController {
         station: st.station, key, autoWalls: st.autoWalls, suspendedCeiling: st.suspendedCeiling,
         cell: check.blockedCells[0],
       } : null
-      scene.setGhost(check.acceptedCells, 'add', undefined, undefined, check.blockedCells)
+      scene.setGhost(check.acceptedCells, 'add', undefined, undefined, check.blockedCells, st.buildAxis, cells)
       scene.setCollisionHighlight(check.colliderIds.length > 0 ? check.colliderIds : null)
       scene.setCursor(target, check.blockedCells.length === 0)
     })
-    if (changed && dragCellCount(anchor, target, shift) > this.multiPlace.limit) {
+    if (changed && dragCellCount(axisAddress(initial.buildAxis,anchor,true), axisAddress(initial.buildAxis,target,true), shift) > this.multiPlace.limit) {
       const scene = this.ctx.scene()
       scene?.setGhost([], 'add')
       scene?.setCollisionHighlight(null)
@@ -303,13 +340,14 @@ export class BlockTool extends ToolController {
     autoWalls: Array<[number, number, number]>
     overLimit: boolean
   } {
-    const count = dragCellCount(anchor, target, line)
+    const a = axisAddress(st.buildAxis,anchor,true), b = axisAddress(st.buildAxis,target,true)
+    const count = dragCellCount(a,b,line)
     if (count > this.multiPlace.limit) {
-      return { cells: rectCells(anchor, target, z, line), autoWalls: [], overLimit: true }
+      return { cells: rectCells(a,b,z,line).map(c=>axisAddress(st.buildAxis,c)), autoWalls: [], overLimit: true }
     }
-    const cells = rectCells(anchor, target, z, line)
+    const cells = rectCells(a,b,z,line).map(c=>axisAddress(st.buildAxis,c))
     if (!st.autoWalls || st.suspendedCeiling) return { cells, autoWalls: [], overLimit: false }
-    const autoWalls = plannedAutoWalls(this.ctx.solids(), cells, st.station.modules, st.station.storeyHeight, st.station.floors, st.station.levelBase)
+    const autoWalls = plannedAutoWalls(this.ctx.solids(), cells, st.station.modules, st.station.storeyHeight, st.station.floors, st.station.levelBase, st.buildAxis, st.station.cells)
     return { cells, autoWalls, overLimit: cells.length + autoWalls.length > this.multiPlace.limit }
   }
 
@@ -330,8 +368,8 @@ export class BlockTool extends ToolController {
     scene.setCollisionHighlight(null)
     const hit = info.hit
     const rect = performance.now() - d.downTime >= LONG_PRESS_MS && isMoved(d, info)
-    const target = hit ? (d.mode === 'add' ? (hit.solid ? hit.place : hit.cell) : hit.cell) : d.anchor
     const st = useStore.getState()
+    const target = hit ? (d.mode === 'add' ? blockTarget(hit,st) : hit.cell) : d.anchor
     if (d.mode === 'add') {
       // A cut-mode click (半墙 / 三角) is tagged courses, not plain blocks: it goes
       // through `addWalls` with the height of one and the shape the press resolved,
@@ -344,16 +382,16 @@ export class BlockTool extends ToolController {
         const shape = d.shape ?? null
         const triangle = shape?.kind === 'triangle' ? { kind: shape.triangle, side: shape.side } : null
         const side = shapeDragSide(shape)
-        if (rect && shape && side !== null && cutLineCellCount(d.anchor, [target[0], target[1], d.z], side) > this.multiPlace.limit) {
+        if (rect && shape && side !== null && orientedCutCount(d.anchor, target, d.z, side, st.buildAxis) > this.multiPlace.limit) {
           this.multiPlace.setNotice(true)
           return
         }
         this.multiPlace.setNotice(false)
         const line =
-          rect && shape && side !== null ? triangleLineCells(d.anchor, [target[0], target[1], d.z], d.z, side) : [d.anchor]
+          rect && shape && side !== null ? orientedCutLine(d.anchor, target, d.z, side, st.buildAxis) : [d.anchor]
         const station = st.station
         const { state: next, changed, blocked } = addWalls(station, line, shapeWallSide(shape), 1, triangle, shape?.kind === 'corner' ? shape.side : null, shapeCenterArg(shape))
-        if (changed > 0) st.commit(next)
+        if (changed > 0) st.commit(orientAdded(station, next, st.buildAxis, line))
         // The cut piece answers to the same block verdict, so name the same
         // conflict the red ghost boxed rather than a bare `equipment`. A cut cell
         // whose quarters are free is a merge, not a refusal; only overlapping
@@ -382,7 +420,7 @@ export class BlockTool extends ToolController {
         // `checkBlockCells` names the refused ones so the notice can say why.
         const check = checkBlockCells(st.station, cells)
         if (st.suspendedCeiling) {
-          const result = addSuspendedCeiling(st.station, cells)
+          const result = addSuspendedCeiling(st.station, cells, st.buildAxis)
           if (result.changed > 0) st.commit(result.state)
           if (result.blocked > 0) st.setNotice(previewNotice(st.station, check))
         } else if (rect && st.autoWalls) {
@@ -399,13 +437,13 @@ export class BlockTool extends ToolController {
           // nothing and must lay nothing. Handing `addFloor` the raw rectangle instead
           // poured 25 explicit blocks and a 4 m wall ring onto ground the file never
           // stores, for a ghost that had shown the player none of it.
-          const next = addFloor(st.station, check.acceptedCells)
+          const next = addFloor(st.station, check.acceptedCells, st.buildAxis, cells)
           if (next !== st.station) st.commit(next)
           // The notice names the conflict — the 闸机, the ramp corridor, the rail
           // bed — from the same preview the ghost drew, so the two cannot disagree.
           if (check.blockedCells.length > 0) st.setNotice(previewNotice(st.station, check))
         } else {
-          const { cells: next, changed, blocked } = addCells(st.station.cells, cells, st.station.modules)
+          const { cells: next, changed, blocked } = addCells(st.station.cells, cells, st.station.modules, st.buildAxis)
           if (changed > 0) st.commit({ ...st.station, cells: next })
           if (blocked > 0) st.setNotice(previewNotice(st.station, check))
           else if (changed === 0) st.setNotice(msg('cannot_place_a_block_here_a_block_already_exists'))
@@ -413,7 +451,7 @@ export class BlockTool extends ToolController {
       }
     } else {
       // A rectangle drawn across void counts for nothing, as before.
-      const cells = rect ? rectCells(d.anchor, target, d.z, d.shift) : [d.anchor]
+      const cells = rect ? editFrame(st.station.cells,d.anchor,target).rectangle(d.z,d.shift) : [d.anchor]
       const remove = pendingCells(cells, 'remove', this.ctx.solids())
       // A dug auto-floor brings its wall ring along; a hand-placed block is
       // just removed. The change is read by content, not by length: digging a
@@ -446,7 +484,7 @@ export class BlockTool extends ToolController {
     // and draws only the new piece, because the old one is already standing there.
     if (shape === null) return this.showAddGhost(bases)
     const check = checkCutCells(st.station, bases, shape)
-    scene.setGhost(check.acceptedCells, 'add', undefined, thinGhost(check.acceptedCells, shape, st.station.cells), check.blockedCells)
+    scene.setGhost(check.acceptedCells, 'add', undefined, thinGhost(check.acceptedCells, shape, st.station.cells), check.blockedCells, st.buildAxis, bases)
     scene.setCollisionHighlight(check.colliderIds.length > 0 ? check.colliderIds : null)
     return check
   }
@@ -464,7 +502,8 @@ export class BlockTool extends ToolController {
     if (!scene || !h) return
     const st = useStore.getState()
     if (st.tool !== 'block') return
-    const base: [number, number, number] = h.solid ? h.place : h.cell
+    const base: [number, number, number] = h.point && st.buildAxis
+      ? axisTile(st.buildAxis,h.point[0],h.point[1],(h.solid?h.place:h.cell)[2]) : h.solid ? h.place : h.cell
     let check: PlacementPreview
     if (st.halfWall || st.triangles) {
       const shape = cutShapeFor([base], [], st)
@@ -476,7 +515,7 @@ export class BlockTool extends ToolController {
       const held = d?.active === true && d.wall === true && d.single === true
       const side = shapeDragSide(shape)
       const line = held && shape && side !== null && performance.now() - d.downTime >= LONG_PRESS_MS
-        ? triangleLineCells(d.anchor, base, d.z, side) : [held ? d.anchor : base]
+        ? orientedCutLine(d.anchor, base, d.z, side, st.buildAxis) : [held ? d.anchor : base]
       if (line.length > this.multiPlace.limit) {
         this.multiPlace.setNotice(true)
         this.multiPlace.refuse(scene, line, base)

@@ -37,6 +37,9 @@ export class PsdEndModel extends PieceBuilder {
       // Use the same builder's actual end profile, without textures or glass.
       // A single clearance for every height leaves a slit beside the fascia.
       const reference = buildPsd(this.ctx, corner, [-0.5, corner.w - 0.5], true)
+      // buildModule applies the anchor offset after the local housing trim.
+      reference.position.x += (corner.railOffset?.[0] ?? 0) - (mod.railOffset?.[0] ?? 0)
+      reference.position.y += (corner.railOffset?.[1] ?? 0) - (mod.railOffset?.[1] ?? 0)
       reference.updateMatrixWorld(true)
       group.updateMatrixWorld(true)
       const inverse = group.matrixWorld.clone().invert()

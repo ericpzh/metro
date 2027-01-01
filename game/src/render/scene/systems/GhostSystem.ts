@@ -20,8 +20,12 @@ import { HALF_WALL_T, ROAD_NODE_HANDLE_CAPACITY } from '../../../sim/constants.t
 import { zoneSurfaceLift } from '../../../sim/zones.ts'
 import { rampFillKeys, type SlopeCut } from '../../../sim/openings.ts'
 import { tvPairSlot } from '../../../sim/tvs.ts'
-import { cutInnerFaces, cutRectangles, halfWallInnerFace, isHalfWallShape, isTriangleShape, packKey, planTriangleCorner, triangleSlopeFace, wallShapeBounds } from '../../../sim/types.ts'
-import type { CellShape, Face, Module, StationData } from '../../../sim/types.ts'
+import { cutInnerFaces, cutRectangles, halfWallInnerFace, isHalfWallShape, isTriangleShape, packKey, planTriangleCorner, shapeOf, triangleSlopeFace, wallShapeBounds } from '../../../sim/types.ts'
+import type { Cell, CellShape, Face, Module, StationData } from '../../../sim/types.ts'
+import { axisAddress, orientedCell, type Tile } from '../../../sim/blockAxis.ts'
+import { buildPlanIndex, joinBlockPlans, plannedCells } from '../../../sim/blockPlans.ts'
+import { planBoundary, planFaces, planWedgeFaces } from '../../planFaces.ts'
+import { normRot, railPoint, turnoutAt, type TrackModule } from '../../../sim/track.ts'
 import { moduleGhostKey } from '../../moduleGhostKey.ts'
 import { hasRoundTunnel, tunnelBounds } from '../../../sim/tunnel.ts'
 import { ModulePreviewDocument } from '../../modulePreviewDocument.ts'
@@ -341,7 +345,82 @@ export class GhostSystem extends SceneSystem {
   private ghostBoxCapacity = GHOST_MAX
   /** Add-drag preview: the pending cells meshed into their final shape. */
   private ghostGroup: THREE.Group = new THREE.Group()
+  private quickFloor: StationData | null = null
+  private readonly portalMasks = new Map<THREE.BufferAttribute,number[]>()
+
+  /** Collapse only the triangles of the removable portal plugs. Keep face
+   * indices stable and restore them on detach, cancel or preview replacement. */
+  private maskPortals(meshes:readonly THREE.Mesh[],caps:ReadonlySet<Cell>) {
+    const keys=new Set<number>(), bounds=new THREE.Box3()
+    for(const cell of caps) {
+      keys.add(packKey(cell.x,cell.y,cell.z))
+      bounds.expandByPoint(new THREE.Vector3(cell.x,cell.y,cell.z))
+    }
+    bounds.expandByScalar(2)
+    for(const {geometry,userData} of meshes) {
+      const {index,boundingBox,attributes:{position,normal}}=geometry
+      if(!index || !position || !normal || !boundingBox?.intersectsBox(bounds)) continue
+      const backup:number[]=[]
+      const hits:Map<number,{cell:Tile}>|undefined=userData.tileHits
+      for(let i=0;i<index.count;i+=3) {
+        const a=index.getX(i), b=index.getX(i+1), c=index.getX(i+2)
+        const tile=hits?.get(i/3)?.cell
+        // Square blocks have no explicit hit map. Sample just inside the face.
+        const inside=(k:number)=>Math.floor((position.getComponent(a,k)+position.getComponent(b,k)+position.getComponent(c,k))/3-normal.getComponent(a,k)*.01)
+        if(!keys.has(tile?packKey(...tile):packKey(inside(0),inside(1),inside(2)))) continue
+        backup.push(i,a)
+        index.setX(i,b)
+      }
+      if(backup.length) {
+        this.portalMasks.set(index,backup)
+        index.needsUpdate=true
+      }
+    }
+  }
+
+  private restorePortals() {
+    for(const [index,backup] of this.portalMasks) {
+      for(let i=0;i<backup.length;i+=2) index.setX(backup[i],backup[i+1])
+      index.needsUpdate=true
+    }
+    this.portalMasks.clear()
+  }
   private ghostKey = ''
+  private ghostSource?: readonly Cell[]
+  private readonly planPaint:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>[] = []
+  private readonly planRemove:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>[] = []
+
+  private clearPlans(meshes:typeof this.planPaint) {
+    for (const mesh of meshes) {
+      mesh.removeFromParent()
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+    }
+    meshes.length=0
+  }
+
+  private drawPlans(points:number[],colour:number,meshes:typeof this.planPaint) {
+    if (!points.length) return
+    const geometry=new THREE.BufferGeometry()
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3))
+    const mat=new THREE.MeshBasicMaterial({color:colour,transparent:true,opacity:.4,depthWrite:false})
+    const mesh=new THREE.Mesh(geometry,mat)
+    mesh.renderOrder=4
+    meshes.push(mesh)
+    this.ctx.scene.add(mesh)
+  }
+
+  private collectPlan(points:number[],cell:Cell,face?:Face,lift=0) {
+    const shape = this.ctx.thinSides.get(packKey(cell.x, cell.y, cell.z)) ?? (cell.tags?.length ? shapeOf(cell) : null)
+    const push = (_: Face, a: [number, number, number], b: [number, number, number], c: [number, number, number], n: [number, number, number]) => {
+      for (const [x, y, z] of [a, b, c]) points.push(x + n[0] * .006, y + n[1] * .006, z + n[2] * .006 + lift)
+    }
+    if (shape?.kind === 'triangle' && shape.triangle !== 'plan') {
+      planWedgeFaces(cell, shape.triangle, shape.side, push, face)
+      return
+    }
+    planFaces(cell, push, face, undefined, { shape })
+  }
   private ghostMaterial: THREE.MeshStandardMaterial | null = null
   /** Paint-drag preview: one flat quad per face a drag would paint (§9.5). */
   private faceGhost: THREE.InstancedMesh | null = null
@@ -383,27 +462,53 @@ export class GhostSystem extends SceneSystem {
     colour = 0xff5d5d,
     thin?: ReadonlyMap<number, CellShape>,
     refused: ReadonlyArray<[number, number, number]> = [],
+    axis = 0,
+    stroke?: Tile[],
   ): void {
+    if (this.quickFloor) {
+      this.restorePortals()
+      this.clearShapeGhost()
+      this.ghostGroup.position.set(0,0,0)
+      this.ghostGroup.rotation.z = 0
+      this.quickFloor = null
+    }
     if (kind === 'add') {
-      if (this.ghostMesh) this.ghostMesh.visible = false
       // A refused candidate is drawn as a **red box** beside the shape the release
       // would take, so a drag that drops a cell says which cell and not merely
       // "one fewer block than you drew". The box is the same instanced mesh a
       // remove drag uses, and the two never show at once: `add` keeps only the
       // refused list here, `remove` only the cells being taken away.
-      const key = `${this.ghostKeyOf(cells, thin)}|${this.refusedKeyOf(refused)}`
-      if (key === this.ghostKey) return
+      const key = `${axis}|${this.ghostKeyOf(cells, thin)}|${this.refusedKeyOf(refused)}|${stroke ? this.refusedKeyOf(stroke) : ''}`
+      if (key === this.ghostKey && this.ghostSource===this.ctx.stationData?.cells) return
+      this.clearPlans(this.planRemove)
+      if (this.ghostMesh) this.ghostMesh.visible = false
+      this.ghostSource=this.ctx.stationData?.cells
       this.ghostKey = key
-      this.buildShapeGhost(cells, thin)
-      this.setRefusedBoxes(refused, 0xff5d5d)
+      this.buildShapeGhost(cells, thin, undefined, axis, stroke)
+      if (axis && refused.length) {
+        const points:number[]=[]
+        for (const [x,y,z] of refused) this.collectPlan(points,orientedCell(x,y,z,axis))
+        this.drawPlans(points,0xff5d5d,this.planRemove)
+      } else this.setRefusedBoxes(refused, 0xff5d5d)
       return
     }
 
+    this.clearPlans(this.planRemove)
     this.ghostGroup.visible = false
     this.ghostKey = ''
     if (cells.length === 0) {
       if (this.ghostMesh) this.ghostMesh.visible = false
       return
+    }
+    const plans=plannedCells(this.ctx.stationData?.cells)
+    if (plans?.size) {
+      const points:number[]=[]
+      cells=cells.filter(tile=>{
+        const c=plans.get(packKey(...tile))
+        if (c) this.collectPlan(points,c)
+        return !c
+      })
+      this.drawPlans(points,colour,this.planRemove)
     }
     const mesh = this.ensureGhostBoxes(cells.length)
     const m = new THREE.Matrix4()
@@ -567,50 +672,83 @@ export class GhostSystem extends SceneSystem {
    * them is meshed half a block thick, and a block under a 楼梯 / 扶梯 is meshed
    * shaved to the run's underside, exactly as they will be once laid.
    */
-  private buildShapeGhost(cells: Array<[number, number, number]>, thin?: ReadonlyMap<number, CellShape>): void {
+  /** Native meshes in local coordinates, kept across pointer moves. */
+  setQuickPreview(data: StationData, x: number, y: number, blocked: boolean, meshes:readonly THREE.Mesh[], caps?:ReadonlySet<Cell>): void {
+    if (this.quickFloor !== data) {
+      this.setGhost([], 'remove')
+      this.buildShapeGhost(data.cells.map(c => [c.x,c.y,c.z]), undefined, data)
+      this.quickFloor = data
+      if(caps?.size) this.maskPortals(meshes,caps)
+    }
+    this.setModulePreview(data.modules,blocked,undefined,data)
+    this.transformQuick(x,y,0,0)
+  }
+
+  /** Rigid motion while the handle is held. Rasterize once when the player releases. */
+  transformQuick(x:number,y:number,turn:number,lift:number) {
+    if (!this.quickFloor) return
+    const c = Math.cos(turn), s = Math.sin(turn)
+    // EquipmentPreview renders batched details in a sibling of the source group.
+    for (const group of [this.ghostGroup,this.previewGroup,this.moduleDetail.batches.root]) {
+      group.position.set(x+.5-(c-s)/2,y+.5-(s+c)/2,lift+.025)
+      group.rotation.z = turn
+    }
+  }
+
+  private buildShapeGhost(cells: Array<[number, number, number]>, thin?: ReadonlyMap<number, CellShape>, template?: StationData, axis = 0, stroke?:Tile[]): void {
     this.clearShapeGhost()
     if (cells.length === 0) return
     const emit = new Set<number>()
     const chunks = new Map<string, { cx: number; cy: number; cz: number; cells: Array<{ x: number; y: number; z: number }> }>()
     const added: number[] = []
-    const put = (x: number, y: number, z: number): void => {
+    const solid = template ? new Set<number>() : this.ctx.solid
+    const finishes = template ? new Map(template.cells.map(c => [packKey(c.x,c.y,c.z), c.finish ?? {}])) : this.ctx.finishes
+    const put = (x: number, y: number, z: number, tile?: Cell): void => {
       const cx = Math.floor(x / CHUNK) * CHUNK, cy = Math.floor(y / CHUNK) * CHUNK
       const key = `${cx},${cy},${z}`
       let chunk = chunks.get(key)
       if (!chunk) chunks.set(key, chunk = { cx, cy, cz: z, cells: [] })
-      chunk.cells.push({ x, y, z })
+      chunk.cells.push(tile ?? { x, y, z })
     }
-    for (const [x, y, z] of cells) {
+    const tiles = template?.cells ?? (stroke || axis ? cells.map(([x,y,z])=>orientedCell(x,y,z,axis)) : undefined)
+    if (!template && tiles && stroke && this.ctx.stationData) joinBlockPlans(this.ctx.stationData.cells,tiles,stroke,axis)
+    for (const [idx,[x, y, z]] of cells.entries()) {
       const k = packKey(x, y, z)
       if (emit.has(k)) continue
       emit.add(k)
-      put(x, y, z)
-      if (!this.ctx.solid.has(k)) {
-        this.ctx.solid.add(k)
+      put(x,y,z,tiles?.[idx])
+      if (!solid.has(k)) {
+        solid.add(k)
         added.push(k)
       }
     }
     // A block landing under a 楼梯 / 扶梯 carries the ground up to the truss: the
     // filling above it (`rampFillKeys`, read with the pending cells in place) is part
     // of what the release shows, so the preview draws it too.
-    const fills = rampFillKeys(this.ctx.solid, this.ctx.slopeCuts)
+    const fills = template ? new Set<number>() : rampFillKeys(solid, this.ctx.slopeCuts)
     for (const [x, y, z] of cells) {
       if (!fills.has(packKey(x, y, z + 1)) || emit.has(packKey(x, y, z + 1))) continue
       emit.add(packKey(x, y, z + 1))
       put(x, y, z + 1)
     }
     const mat = this.shapeGhostMaterial()
+    const boundary = tiles && !template && tiles.some(c=>c.plan) ? planBoundary(tiles, thin) : undefined
+    const ghostPlanIndex = tiles && tiles.some(c => c.plan)
+      ? buildPlanIndex(template ? tiles : [...(this.ctx.stationData?.cells ?? []), ...tiles], CHUNK) ?? null
+      : null
     try {
       for (const { cx, cy, cz, cells: visits } of chunks.values()) {
         // Sparse walls/cut runs visit only their candidates, never every empty
         // cell in each 16 x 16 course. Neighbour queries still see the station.
-        const chunk = meshChunk(this.ctx.solid, this.ctx.finishes, cx, cy, cz, cz, emit, undefined, visits, thin, this.ctx.slopeCuts, fills)
+        const chunk = meshChunk(solid, finishes, cx, cy, cz, cz, emit, undefined, visits, thin,
+          template ? undefined : this.ctx.slopeCuts, fills, undefined, undefined, undefined, undefined, boundary, ghostPlanIndex)
         for (const part of chunk.parts) {
           const geo = new THREE.BufferGeometry()
           geo.setAttribute('position', new THREE.BufferAttribute(part.positions, 3))
           geo.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3))
           geo.setAttribute('color', new THREE.BufferAttribute(part.colors, 3))
           geo.setAttribute('uv', new THREE.BufferAttribute(part.uvs, 2))
+          if(part.finishAxis) geo.setAttribute('finishAxis',new THREE.BufferAttribute(part.finishAxis,2))
           // The index is **not** optional. A `ChunkPart` is an indexed mesh: its vertex
           // list holds each face's own corners (a 三角's five faces are 10 vertices for
           // 6 triangles), so without this the renderer reads the list as a plain triangle
@@ -618,14 +756,15 @@ export class GhostSystem extends SceneSystem {
           // what made the 三角 preview show a couple of its faces and lose the rest.
           // `ChunkSystem` sets it for the same parts; this is the one caller that did not.
           geo.setIndex(new THREE.BufferAttribute(part.indices, 1))
-          const mesh = new THREE.Mesh(geo, mat)
+          const finish=template && part.finishAxis && this.ctx.mats.chunkFinish?.(part.finish,false,true)
+          const mesh = new THREE.Mesh(geo, template ? finish || this.ctx.mats.finish(part.finish) : mat)
           mesh.frustumCulled = false
           mesh.renderOrder = 3
           this.ghostGroup.add(mesh)
         }
       }
     } finally {
-      for (const k of added) this.ctx.solid.delete(k)
+      for (const k of added) solid.delete(k)
     }
     this.ghostGroup.visible = this.ghostGroup.children.length > 0
   }
@@ -711,6 +850,31 @@ export class GhostSystem extends SceneSystem {
     return this.faceGhost
   }
 
+  /** Follow the actual bed, including its fractional anchor and turnout tangents. */
+  setTrackFaceGhost(track:TrackModule,face:Face|null,colour:number) {
+    this.clearFaceGhost()
+    const d=track.d ?? 1, cy=(d-1)/2
+    const steps=track.diversion ? Math.ceil(track.w*2) : 1
+    const point=(i:number,side:number):[number,number]=>{
+      const x=track.w*i/steps-.5
+      const {shift,slope}=turnoutAt(track,x)
+      const offset=side*d/2/Math.hypot(1,slope)
+      const [u,v]=railPoint(track,x-offset*slope,cy+shift+offset)
+      return [u+.5,v+.5]
+    }
+    const sides:Face[]=['e','n','w','s']
+    const local=face && sides.includes(face) ? sides[(sides.indexOf(face)+4-normRot(track.rot))%4] : face
+    const points:number[]=[]
+    for(let i=0;i<steps;i++) {
+      const plan:NonNullable<Cell['plan']>=[...point(i,-1),...point(i+1,-1),...point(i+1,1),...point(i,1)]
+      planFaces({x:0,y:0,z:track.z-1,plan},(f,a,b,c,n)=>{
+        if ((f==='w' && i>0) || (f==='e' && i+1<steps)) return
+        for(const [x,y,z] of [a,b,c]) points.push(x+n[0]*.008,y+n[1]*.008,z+n[2]*.008)
+      },local ?? undefined)
+    }
+    this.drawPlans(points,colour,this.planPaint)
+  }
+
   setFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
     this.clearFaceGhost()
     this.appendFaceGhost(cells, face, colour, liftAboveSurfaces)
@@ -775,7 +939,15 @@ export class GhostSystem extends SceneSystem {
     if (cells.length === 0) return
     const caps: Array<{ cell: [number, number, number]; corner: [number, number] }> = []
     const entries: Array<{ cell: [number, number, number]; shape: CellShape | undefined; patch: CutPaintPatch | null }> = []
+    const plans=plannedCells(this.ctx.stationData?.cells)
+    const points:number[]=[]
     for (const cell of cells) {
+      const tile=plans?.get(packKey(...cell))
+      if (tile) {
+        const lift=liftAboveSurfaces && face==='top' && this.ctx.stationData ? zoneSurfaceLift(this.ctx.stationData.modules,...cell) : 0
+        this.collectPlan(points,tile,face,lift)
+        continue
+      }
       const shape = this.ctx.thinSides.get(packKey(cell[0], cell[1], cell[2]))
       if (shape?.kind === 'cuts') {
         for (const patch of cutPaintPatches(shape.mask, face)) entries.push({ cell, shape, patch })
@@ -783,6 +955,7 @@ export class GhostSystem extends SceneSystem {
         caps.push({ cell, corner: planTriangleCorner(shape.side) })
       } else entries.push({ cell, shape, patch: null })
     }
+    this.drawPlans(points,colour,this.planPaint)
     if (caps.length > 0) {
       this.faceGhostTriCaps.push(...caps)
       this.showTriangularFaceGhost(this.faceGhostTriCaps, face === 'top', colour)
@@ -862,6 +1035,16 @@ export class GhostSystem extends SceneSystem {
    * recomputing earlier batches.
    */
   appendMultiFaceGhost(targets: ReadonlyArray<{ cell: [number, number, number]; face: Face }>, colour: number): void {
+    const plans=plannedCells(this.ctx.stationData?.cells)
+    if(plans?.size) {
+      const points:number[]=[]
+      targets=targets.filter(({cell,face})=>{
+        const tile=plans.get(packKey(...cell))
+        if(tile) this.collectPlan(points,tile,face)
+        return !tile
+      })
+      this.drawPlans(points,colour,this.planPaint)
+    }
     const n = targets.length
     if (n === 0) return
     const offset = this.faceGhost && this.faceGhost.visible ? this.faceGhost.count : 0
@@ -917,6 +1100,7 @@ export class GhostSystem extends SceneSystem {
   }
 
   clearFaceGhost(): void {
+    this.clearPlans(this.planPaint)
     this.faceGhostTriCaps.length = 0
     if (this.faceGhost) {
       this.faceGhost.count = 0
@@ -935,7 +1119,7 @@ export class GhostSystem extends SceneSystem {
    * model is built through the same factory as a placed module and then every
    * surface is swapped for a faded clone; passing `null` clears it.
    */
-  setModulePreview(mod: Module | readonly Module[] | null, blocked = false, tintOverride?: number): void {
+  setModulePreview(mod: Module | readonly Module[] | null, blocked = false, tintOverride?: number, template?: StationData): void {
     const mods = mod ? (Array.isArray(mod) ? mod : [mod]) : []
     const first = mods[0]
     const uniformRoof = first !== undefined && first.type === 'roof' && mods.every(piece => piece.type === 'roof'
@@ -956,18 +1140,19 @@ export class GhostSystem extends SceneSystem {
         key = `${this.movingModuleId ?? ''}:${mods.map(moduleGhostKey).join('|')}:${blocked ? 'x' : '-'}:${tintOverride ?? ''}`
       }
     }
-    if (key === this.previewKey && this.previewStation === this.ctx.stationData) return
+    const document = template ?? this.ctx.stationData
+    if (key === this.previewKey && this.previewStation === document) return
     this.clearModulePreview()
     this.previewKey = key
-    this.previewStation = this.ctx.stationData
+    this.previewStation = document
     if (mods.length === 0 || !this.ctx.stationData) return
     this.modulePreviewMaterials.begin()
     // Coupled previews see their own candidates: wide stair lanes join their
     // steps exactly as they will once placed. Ordinary props reuse the station
     // document so support indexes survive movement to the next pointer cell.
-    const data = this.previewDocument.resolve(this.ctx.stationData, mods, this.movingModuleId)
+    const data = template ?? this.previewDocument.resolve(this.ctx.stationData, mods, this.movingModuleId)
     const ctx = this.modelContext(data, mods, true, this.previewOwnedMats)
-    const tint = blocked ? MODULE_GHOST_BAD : tintOverride === undefined ? MODULE_GHOST_TINT : new THREE.Color(tintOverride)
+    const tint = blocked ? MODULE_GHOST_BAD : template ? null : tintOverride === undefined ? MODULE_GHOST_TINT : new THREE.Color(tintOverride)
     // Hover and a full run share the instanced shader, so the first movement
     // does not compile a second program after the single-tile hover (§9.5).
     if (uniformRoof) {
@@ -1215,7 +1400,11 @@ export class GhostSystem extends SceneSystem {
 
   /** Drop the hover preview's geometry and the materials/geometries it owns. */
   clearModulePreview(): void {
-    this.modules?.surfaces.setHiddenIds(null)
+    this.previewGroup.position.set(0,0,0)
+    this.previewGroup.rotation.z = 0
+    this.moduleDetail.batches.root.position.set(0,0,0)
+    this.moduleDetail.batches.root.rotation.z = 0
+    this.modules?.surfaces?.setHiddenIds(null)
     this.moduleDetail.clear()
     if(this.roadNodes)this.roadNodes.visible=false
     for (const child of [...this.previewGroup.children]) {
@@ -1266,11 +1455,14 @@ export class GhostSystem extends SceneSystem {
     for (const mod of list) {
       if (mod.type !== 'fence') continue
       const isBarrier = !!noiseBarrierVariant(mod)
+      const axis = mod.axis ?? 0
+      const [mu, mv] = axis ? axisAddress(axis, [mod.x, mod.y, mod.z], true) : [mod.x, mod.y]
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        for (const neighbour of placed.fencesAt(mod.x + dx, mod.y + dy, mod.z)) {
+        const [nx, ny] = axis ? axisAddress(axis, [mu + dx, mv + dy, mod.z]) : [mod.x + dx, mod.y + dy]
+        for (const neighbour of placed.fencesAt(nx, ny, mod.z)) {
           // Ordinary fences only snap to ordinary fences; sound barriers only
           // update adjacent collinear barriers standing on the same block edge.
-          if (isBarrier ? noiseBarrierAligned(mod, neighbour) : !noiseBarrierVariant(neighbour)) {
+          if (isBarrier ? noiseBarrierAligned(mod, neighbour) : (!noiseBarrierVariant(neighbour) && (neighbour.axis ?? 0) === axis)) {
             neighbours.add(neighbour)
           }
         }
@@ -1328,6 +1520,7 @@ export class GhostSystem extends SceneSystem {
   }
 
   override dispose(): void {
+    this.restorePortals()
     if (this.walkDropGroup) {
       this.walkDropGroup.traverse((child) => {
         if (child instanceof THREE.Mesh) child.geometry.dispose()
@@ -1362,6 +1555,8 @@ export class GhostSystem extends SceneSystem {
     this.clearFencePreview()
     this.moduleDetail.dispose()
     this.fenceDetail.dispose()
+    this.clearPlans(this.planPaint)
+    this.clearPlans(this.planRemove)
     this.ghostMaterial?.dispose()
     // The remove-drag pool is scene-lifetime, not per-drag: without this a
     // disposed scene keeps its instanced buffers and the scene reference.

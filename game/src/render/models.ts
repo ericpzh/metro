@@ -74,6 +74,19 @@ import { BoothModel } from './models/pieces/BoothModel.ts'
 export function buildModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null {
   const model = withModelDetail(ctx.detail, () => buildRawModule(mod, ctx))
   if (model) {
+    const faceCfg = mod.cfg as { wallFace?: unknown; bracketFace?: unknown } | undefined
+    const hasFaceMount = Boolean(faceCfg?.wallFace || faceCfg?.bracketFace)
+    if (!hasFaceMount && mod.axis) {
+      const a = mod.axis*Math.PI/180, c = Math.cos(a), s = Math.sin(a)
+      const x = model.position.x-mod.x-.5, y = model.position.y-mod.y-.5
+      model.position.x = mod.x+.5+x*c-y*s
+      model.position.y = mod.y+.5+x*s+y*c
+      model.rotation.z += a
+    }
+    if (!hasFaceMount && mod.railOffset) {
+      model.position.x += mod.railOffset[0]
+      model.position.y += mod.railOffset[1]
+    }
     model.position.z += outdoorSurfaceLift(ctx.data.modules, mod)
     const [ax, ay] = moduleAlignWorldOffset(mod)
     if (ax || ay) {

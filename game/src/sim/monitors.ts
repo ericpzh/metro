@@ -1,6 +1,8 @@
 import type { Cell, Module, StationData } from './types.ts'
 import { packKey } from './types.ts'
 import { rotateLocal } from './track.ts'
+import { axisStep, moduleRot } from './blockAxis.ts'
+import { planEntryAt, stationPlanIndex } from './blockPlans.ts'
 import { hangCeilingLocal } from './placement.ts'
 import { STOREY_HEIGHT, normalizeLevelBase } from './constants.ts'
 import { floorBand, floorHeightAt, floorLabelAt, type FloorDef } from './floors.ts'
@@ -17,7 +19,8 @@ export const MONITOR_WALL_PANES = MONITOR_WALL_COLS * MONITOR_WALL_ROWS
 export function monitorCells(m: MonitorModule): Array<[number, number, number]> {
   return Array.from({ length: m.cfg.mount === 'wall' ? 3 : 1 }, (_, i) => {
     const [dx, dy] = rotateLocal(m.rot, i, 0)
-    return [m.x + dx, m.y + dy, m.z]
+    const [nx, ny] = axisStep(m.x, m.y, m.z, m.axis, dx, dy)
+    return [nx, ny, m.z]
   })
 }
 
@@ -126,26 +129,33 @@ export function cctvCameraPose(
     advance = 0.26
   }
 
+  const rot = moduleRot(mod)
+  const [ox, oy] = mod.railOffset ?? [0, 0]
   const cosP = Math.cos(downPitch)
   const sinP = Math.sin(downPitch)
   const eyeLocalX = localX
   const eyeLocalY = localY - advance * cosP
   const eyeZ = baseZ - advance * sinP
-  const [rx, ry] = rotateLocal(mod.rot, eyeLocalX, eyeLocalY)
-  const [rawFx, rawFy] = rotateLocal(mod.rot, 0, -1)
+  const [rx, ry] = rotateLocal(rot, eyeLocalX, eyeLocalY)
+  const [rawFx, rawFy] = rotateLocal(rot, 0, -1)
   const fx = rawFx || 0
   const fy = rawFy || 0
-  const eyeX = mod.x + 0.5 + rx
-  const eyeY = mod.y + 0.5 + ry
+  const eyeX = mod.x + 0.5 + ox + rx
+  const eyeY = mod.y + 0.5 + oy + ry
   const forward: readonly [number, number, number] = [fx * cosP, fy * cosP, -sinP]
 
   const solidKeys = options?.solidKeys
+  const planIdx = stationPlanIndex(cells)
   let clearCells = 3
-  if (solidKeys) {
+  if (solidKeys || planIdx) {
     const checkZ = Math.floor(eyeZ)
     clearCells = 0
     for (let step = 1; step <= 3; step++) {
-      if (solidKeys.has(packKey(mod.x + fx * step, mod.y + fy * step, checkZ))) break
+      const px = eyeX + fx * step
+      const py = eyeY + fy * step
+      if (planIdx && planEntryAt(planIdx, px, py, checkZ, 1e-4)) break
+      const gx = Math.floor(px), gy = Math.floor(py)
+      if (solidKeys && !planIdx?.planByKey.has(packKey(gx, gy, checkZ)) && solidKeys.has(packKey(gx, gy, checkZ))) break
       clearCells = step
     }
   }

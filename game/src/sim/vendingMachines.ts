@@ -1,5 +1,6 @@
 import { msg } from './i18n.ts'
 import { rotateLocal } from './track.ts'
+import { axisStep } from './blockAxis.ts'
 import type { Module } from './types.ts'
 
 export type VendingVariant = 'wide' | 'atm'
@@ -25,7 +26,7 @@ export function vendingCells(mod: Vending): Array<[number, number]> {
   const cells: Array<[number, number]> = [[mod.x, mod.y]]
   if (mod.cfg.variant === 'wide') {
     const [dx, dy] = rotateLocal(mod.rot, 1, 0)
-    cells.push([mod.x + dx, mod.y + dy])
+    cells.push(axisStep(mod.x, mod.y, mod.z, mod.axis, dx, dy))
   }
   return cells
 }

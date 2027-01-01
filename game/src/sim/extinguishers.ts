@@ -1,5 +1,6 @@
 import { msg } from './i18n.ts'
 import { rotateLocal } from './track.ts'
+import { axisStep } from './blockAxis.ts'
 import type { Module } from './types.ts'
 
 // Floor-standing fire cabinets (§5.7). Drawing and clearance share these sizes.
@@ -23,6 +24,7 @@ export function extinguisherSpec(value?: string) {
 export function extinguisherCells(mod: Extract<Module, { type: 'extinguisher' }>): Array<[number, number, number]> {
   return Array.from({ length: extinguisherSpec(mod.cfg.variant).cells }, (_, i) => {
     const [dx, dy] = rotateLocal(mod.rot, i, 0)
-    return [mod.x + dx, mod.y + dy, mod.z]
+    const [nx, ny] = axisStep(mod.x, mod.y, mod.z, mod.axis, dx, dy)
+    return [nx, ny, mod.z]
   })
 }

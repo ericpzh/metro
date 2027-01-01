@@ -8,6 +8,7 @@
 
 import * as THREE from 'three'
 import { trainSection } from '../../trainSection.ts'
+import { articulate, carPivots } from '../../trainArticulation.ts'
 import { batchStaticParts } from '../../batchStaticModule.ts'
 import { batchTrainDoors, batchTrainStatic, batchTrainTransparent } from '../../trainBatches.ts'
 import { buildTrain, deriveCabAccentColour, disposeObject, setDoors, setDoorsSides } from '../../models.ts'
@@ -69,6 +70,7 @@ interface TrainEntry {
   driverAlpha?: number
   driverSeat?: THREE.Vector3
   driverRun?: TrainDriverRun
+  previousDistance?: number
   /** Lightweight per-consist audio state for braking/accel and door events. */
   hasMoved?: boolean
   hasOpenedDoors?: boolean
@@ -499,7 +501,8 @@ export class TrainSystem extends SceneSystem {
     group.userData.renderFamily = 'train'
     group.userData.shapeKey = shapeKey
     group.userData.trainPose = fullPose
-    if (group.userData.blenderTrain) {
+    if(shapeKey.endsWith(':curve')) carPivots(group,fullPose)
+    else if (group.userData.blenderTrain) {
       // Blender GLBs are already material-merged per car and share cached
       // template geometries (`sharedGeometry = true`), so skip CPU-side
       // `batchTrainStatic`/`batchTrainTransparent` geometry cloning & merging.
@@ -561,7 +564,8 @@ export class TrainSystem extends SceneSystem {
       next.userData.renderFamily = 'train'
       next.userData.shapeKey = entry.group.userData.shapeKey
       next.userData.trainPose = freshPose
-      if (next.userData.blenderTrain) {
+      if(next.userData.shapeKey.endsWith(':curve')) carPivots(next,freshPose)
+      else if (next.userData.blenderTrain) {
         if (this.drawBatching) batchTrainDoors(next)
       } else if (this.drawBatching) {
         batchTrainStatic(next)
@@ -705,7 +709,9 @@ export class TrainSystem extends SceneSystem {
       const doorSides = flags & 3
       const power = (flags & 4) !== 0 ? 'catenary' : 'third-rail'
       const modelScale = trainScaleForStorey(this.ctx.storeyHeight)
-      const modelKey = `${modelScale}:${colour}:${dirSign}:${cars}:${stockIdx}:${yaw}:${flags}`
+      const route=driverRuns?.[i]?.route
+      const variant=route?':curve':''
+      const modelKey = `${modelScale}:${colour}:${dirSign}:${cars}:${stockIdx}:${route?.yaw??yaw}:${flags}${variant}`
       // A snapshot may contain several identical consists on different tracks.
       // Appearance selects the model, while its occurrence owns a distinct pose.
       const occurrence = occurrences.get(modelKey) ?? 0
@@ -716,7 +722,7 @@ export class TrainSystem extends SceneSystem {
         berthedTrains.push({ sig, x, y, z, fx: Math.cos(yaw), fy: Math.sin(yaw), half: trainLength({ stock: cls, cars, modelScale }) / 2, doorsOpen, doorSides })
       }
       let entry = this.trainSlots.get(sig)
-      const shapeKey = `${modelScale}:${dirSign}:${cars}:${stockIdx}:${flags&4}`
+      const shapeKey = `${modelScale}:${dirSign}:${cars}:${stockIdx}:${flags&4}${variant}`
       if (!entry) {
         // A colour edit posts the same pose without stepping. Re-key that live
         // consist and recolour its owned material; retain door rigs and buffers.
@@ -849,6 +855,11 @@ export class TrainSystem extends SceneSystem {
       // Doors ease open and shut per bank in `updateTrains`, never snapping.
       entry.group.userData.doorOpen = doorsOpen ? 1 : 0
       entry.group.userData.doorSides = doorSides
+      if(route) {
+        entry.previousDistance=reappeared ? route.distance : entry.driverRun?.route?.distance??route.distance
+        entry.group.userData.routeOrigin=entry.to
+        articulate(entry.group,route,route.distance)
+      }
       entry.driverRun = driverRuns?.[i]
       entry.driverAlpha = 0
       this.staffLeadingCab(entry)
@@ -915,6 +926,11 @@ export class TrainSystem extends SceneSystem {
     if (doorDt > 0) this.doorFlashTime += doorDt
     for (const entry of this.trainSlots.values()) {
       if (this.playing && entry.active) entry.group.position.lerpVectors(entry.from, entry.to, alpha)
+      const route=entry.driverRun?.route
+      if(route && entry.active) {
+        const from=entry.previousDistance??route.distance
+        articulate(entry.group,route,this.playing?from+(route.distance-from)*alpha:route.distance)
+      }
       if (!entry.group.visible) {
         entry.doorWarnMode = 'off'
         continue

@@ -1,7 +1,8 @@
 import { msg } from './i18n.ts'
 import { BUILDINGS } from './buildings.ts'
 import type { Module, LineDef, TactileColour } from './types.ts'
-import { normRot, rotateLocal } from './track.ts'
+import { angledCells, normRot, railLocal, railPoint, rotateLocal } from './track.ts'
+import { axisAddress, axisDegrees, moduleAxisDegrees, moduleRot } from './blockAxis.ts'
 import { effectiveModuleAlign } from './moduleAlign.ts'
 import { doorRunOffsets, doorWidthAt, trainScaleForStorey } from './stock.ts'
 import { DESK_HEIGHT, PSD_FULL_DOOR_WIDTH_SCALE } from './constants.ts'
@@ -68,6 +69,13 @@ export function floorDecorCells(m: FloorDecorModule): Array<[number, number]> {
     return out
   }
   const { w, d } = floorDecorSpec(m)
+  const axis = moduleAxisDegrees(m)
+  if (axis) {
+    if (w === 1 && d === 1) return [[m.x, m.y]]
+    const out: Array<[number, number]> = []
+    angledCells({ x: m.x, y: m.y, rot: moduleRot(m), railOffset: m.railOffset }, w, d, (x, y) => out.push([x, y]))
+    return out.length > 0 ? out : [[m.x, m.y]]
+  }
   const out: Array<[number, number]> = []
   for (let x = 0; x < w; x++) for (let y = 0; y < d; y++) {
     const [dx, dy] = rotateLocal(m.rot ?? 0, x, y)
@@ -81,11 +89,13 @@ export function floorDecorBounds(m: FloorDecorModule): { x0: number; y0: number;
   const { w, d, h } = floorDecorSpec(m)
   const cy = (Math.ceil(d) - 1) / 2
   const offset = m.type === 'floor-mark' ? m.cfg.offset : undefined
-  const corners = [-w / 2, w / 2].flatMap((x) => [-d / 2, d / 2].map((y) => rotateLocal(m.rot, x + (w - 1) / 2, y + cy)))
-  return { x0: m.x + 0.5 + (offset?.x ?? 0) + Math.min(...corners.map(([x]) => x)),
-    x1: m.x + 0.5 + (offset?.x ?? 0) + Math.max(...corners.map(([x]) => x)),
-    y0: m.y + 0.5 + (offset?.y ?? 0) + Math.min(...corners.map(([, y]) => y)),
-    y1: m.y + 0.5 + (offset?.y ?? 0) + Math.max(...corners.map(([, y]) => y)), z0: m.z + 1, z1: m.z + 1 + h }
+  const rx = m.railOffset?.[0] ?? 0, ry = m.railOffset?.[1] ?? 0
+  const rot = moduleRot(m)
+  const corners = [-w / 2, w / 2].flatMap((x) => [-d / 2, d / 2].map((y) => rotateLocal(rot, x + (w - 1) / 2, y + cy)))
+  return { x0: m.x + 0.5 + rx + (offset?.x ?? 0) + Math.min(...corners.map(([x]) => x)),
+    x1: m.x + 0.5 + rx + (offset?.x ?? 0) + Math.max(...corners.map(([x]) => x)),
+    y0: m.y + 0.5 + ry + (offset?.y ?? 0) + Math.min(...corners.map(([, y]) => y)),
+    y1: m.y + 0.5 + ry + (offset?.y ?? 0) + Math.max(...corners.map(([, y]) => y)), z0: m.z + 1, z1: m.z + 1 + h }
 }
 
 /**
@@ -118,16 +128,21 @@ export function tactileArmBoxes(m: Extract<Module, { type: 'tactile' }>, modules
   const mIsCenter = align === 'center'
   const mSign = align === 'front' ? -1 : 1
   const mOff = mSign * TACTILE_EDGE_OFFSET
-  const mRot = normRot(m.rot)
+  const mRot = normRot(Math.floor(m.rot ?? 0))
+  const mAxis = moduleAxisDegrees(m)
+  const [mu, mv] = mAxis ? axisAddress(mAxis, [m.x, m.y, m.z], true) : [m.x, m.y]
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const neighbor = tactileAt(modules, m.x + dx, m.y + dy, m.z)
+    const [nxCell, nyCell] = mAxis ? axisAddress(mAxis, [mu + dx, mv + dy, m.z]) : [m.x + dx, m.y + dy]
+    const neighbor = tactileAt(modules, nxCell, nyCell, m.z)
     if (neighbor?.type !== 'tactile') continue
+    if (moduleAxisDegrees(neighbor) !== mAxis) continue
     const nAlign = effectiveModuleAlign(neighbor)
     if ((nAlign === 'center') !== mIsCenter) continue
     const junction = neighbor.cfg.variant === 'warning'
     // A band crosses the shared edge only along its own spine; a junction square
     // reaches every edge with its own arm.
-    const continues = normRot(neighbor.rot) % 2 === 0 ? dy === 0 : dx === 0
+    const nRot = normRot(Math.floor(neighbor.rot ?? 0))
+    const continues = nRot % 2 === 0 ? dy === 0 : dx === 0
     if (strip ? junction || !continues : !junction && !continues) continue
     const [lx, ly] = rotateLocal(-mRot, dx, dy)
     // The strip's own one-metre top already covers the run's shared edges.
@@ -137,7 +152,7 @@ export function tactileArmBoxes(m: Extract<Module, { type: 'tactile' }>, modules
       continue
     }
     const nOff = (nAlign === 'front' ? -1 : 1) * TACTILE_EDGE_OFFSET
-    const relRot = normRot(normRot(neighbor.rot) - mRot)
+    const relRot = normRot(nRot - mRot)
     const [nx, ny] = rotateLocal(relRot, 0, nOff)
     if (ly === 0) {
       // Along the run: only connect when the neighbour sits on the same edge.
@@ -196,15 +211,15 @@ function platformEdgeDoorways(modules: readonly Module[], lines: readonly LineDe
     const rail = modules.find((r) => r.id === edge.cfg.from)
     const bed = rail?.type === 'track' ? rail : undefined
     const width = bed?.w ?? edge.w
-    const i0 = bed ? rotateLocal(-(bed.rot ?? 0), edge.x - bed.x, edge.y - bed.y)[0] : (width - edge.w) / 2
+    const i0 = bed ? railLocal(bed, ...railPoint(edge))[0] : (width - edge.w) / 2
     const toward = edge.cfg.side === 'right' ? 1 : -1
-    const rot = ((edge.rot ?? 0) + (toward < 0 ? 2 : 0)) % 4
+    const rot = (((edge.rot ?? 0) + (toward < 0 ? 2 : 0)) % 4 + 4) % 4
     for (const at of doorRunOffsets({ stock, cars, modelScale }, width)) {
       const doorWidth = doorWidthAt({ stock, cars, modelScale }, at - width / 2) * ((edge.cfg.psd ?? line?.psd) === 'half' ? 1 : PSD_FULL_DOOR_WIDTH_SCALE)
       const dx = at - i0 - 0.5
       if (dx - doorWidth / 2 <= -0.4 || dx + doorWidth / 2 >= edge.w - 0.6) continue
-      const [ox, oy] = rotateLocal(edge.rot, dx, toward * -0.02)
-      out.push({ x: edge.x + 0.5 + ox, y: edge.y + 0.5 + oy, rot, edgeId: edge.id })
+      const [px, py] = railPoint(edge, dx, toward * -0.02)
+      out.push({ x: px + 0.5, y: py + 0.5, rot, edgeId: edge.id })
     }
   }
   return out
@@ -222,6 +237,14 @@ function platformEdgeDoorways(modules: readonly Module[], lines: readonly LineDe
 const WAITING_PSD_SNAP_BACK = 1.09
 const WAITING_BOARDING_SNAP_BACK = 1.4
 
+function splitMarkRot(rot: number): { rot: number; axis?: number } {
+  const norm = ((rot % 4) + 4) % 4
+  const deg = Math.round(norm * 90)
+  const q = Math.floor(deg / 90) % 4
+  const a = axisDegrees(deg)
+  return a ? { rot: q, axis: a } : { rot: q }
+}
+
 function anchoredFloorMark(
   id: string,
   variant: 'boarding' | 'waiting',
@@ -232,13 +255,14 @@ function anchoredFloorMark(
   const [dx, dy] = rotateLocal(target.rot, 1, back)
   const x = Math.floor(target.x - dx)
   const y = Math.floor(target.y - dy)
+  const heading = splitMarkRot(target.rot)
   return {
     id,
     type: 'floor-mark',
     x,
     y,
     z,
-    rot: target.rot,
+    ...heading,
     cfg: {
       variant,
       ...(target.edgeId ? { edgeId: target.edgeId } : {}),
@@ -247,12 +271,6 @@ function anchoredFloorMark(
   }
 }
 
-/**
- * Snap a dragged boarding or waiting floor-mark line to the actual PSD doorways
- * (or behind existing boarding strips for queues so both co-exist) along the
- * drag span. Returns `null` when no parallel doorway lies within snap reach so
- * callers fall back to grid spacing.
- */
 export function snapFloorMarkRun(
   variant: FloorMarkVariant,
   anchor: readonly [number, number, number],
@@ -263,48 +281,51 @@ export function snapFloorMarkRun(
   if (variant !== 'boarding' && variant !== 'waiting') return null
   if (anchor[0] === target[0] && anchor[1] === target[1]) return null
   const z = anchor[2]
-  const axis = Math.abs(target[0] - anchor[0]) >= Math.abs(target[1] - anchor[1]) ? 0 : 1
-  const fixed = (axis === 0 ? anchor[1] : anchor[0]) + 0.5
-  const start = axis === 0 ? anchor[0] : anchor[1]
-  const end = axis === 0 ? target[0] : target[1]
-  const lo = Math.min(start, end)
-  const hi = Math.max(start, end) + 1
-  const dir = end >= start ? 1 : -1
+  const dragDx = target[0] - anchor[0], dragDy = target[1] - anchor[1]
+  const dragLen = Math.hypot(dragDx, dragDy)
+  const ax = anchor[0] + 0.5, ay = anchor[1] + 0.5
+  const ux = dragDx / dragLen, uy = dragDy / dragLen
   const maxPerp = variant === 'waiting' ? 2.5 : 1.5
-  const targets: Array<{ x: number; y: number; rot: number; edgeId?: string; back: number }> = []
+  const targets: Array<{ x: number; y: number; rot: number; edgeId?: string; back: number; along: number }> = []
   const nearExisting = (x: number, y: number, radius: number): boolean =>
     targets.some((t) => Math.hypot(t.x - x, t.y - y) < radius)
+  const matchesDrag = (px: number, py: number, rot: number): { ok: boolean; along: number } => {
+    const [tx, ty] = rotateLocal(rot, 1, 0)
+    if (Math.abs(tx * ux + ty * uy) < 0.7) return { ok: false, along: 0 }
+    const rx = px - ax, ry = py - ay
+    const along = rx * ux + ry * uy
+    const perp = Math.abs(rx * -uy + ry * ux)
+    return { ok: along >= -0.5 && along <= dragLen + 0.5 && perp <= maxPerp, along }
+  }
   if (variant === 'waiting') {
     for (const mark of modules) {
       if (mark.type !== 'floor-mark' || mark.cfg.variant !== 'boarding' || mark.z !== z) continue
-      const rot = ((mark.rot ?? 0) % 4 + 4) % 4
-      if (rot % 2 !== axis) continue
+      const rot = ((moduleRot(mark) % 4) + 4) % 4
       const b = floorDecorBounds(mark)
       const cx = (b.x0 + b.x1) / 2
       const cy = (b.y0 + b.y1) / 2
-      const along = axis === 0 ? cx : cy
-      const perp = axis === 0 ? cy : cx
-      if (along < lo || along > hi || Math.abs(perp - fixed) > maxPerp) continue
+      const m = matchesDrag(cx, cy, rot)
+      if (!m.ok) continue
       if (nearExisting(cx, cy, 0.1)) continue
-      targets.push({ x: cx, y: cy, rot, edgeId: mark.cfg.edgeId, back: WAITING_BOARDING_SNAP_BACK })
+      targets.push({ x: cx, y: cy, rot, edgeId: mark.cfg.edgeId, back: WAITING_BOARDING_SNAP_BACK, along: m.along })
     }
   }
   const doorFallbackRadius = variant === 'waiting' ? 1.5 : 0.1
   for (const door of platformEdgeDoorways(modules, lines, z)) {
-    if (door.rot % 2 !== axis) continue
-    const along = axis === 0 ? door.x : door.y
-    const perp = axis === 0 ? door.y : door.x
-    if (along < lo || along > hi || Math.abs(perp - fixed) > maxPerp) continue
+    const m = matchesDrag(door.x, door.y, door.rot)
+    if (!m.ok) continue
     if (nearExisting(door.x, door.y, doorFallbackRadius)) continue
-    targets.push({ ...door, back: variant === 'waiting' ? WAITING_PSD_SNAP_BACK : 0 })
+    targets.push({ ...door, back: variant === 'waiting' ? WAITING_PSD_SNAP_BACK : 0, along: m.along })
   }
   if (targets.length === 0) return null
-  targets.sort((a, b) => dir * ((axis === 0 ? a.x - b.x : a.y - b.y)))
+  targets.sort((a, b) => a.along - b.along)
   return targets.map((t, i) => anchoredFloorMark(`floor-mark-run-${i}`, variant, z, t))
 }
 
 /** Same opening cadence and clipping as PsdModel; snap within 1.5 m (2.5 m for waiting) on the same floor. */
 export function snapBoardingMark(m: Extract<Module, { type: 'floor-mark' }>, modules: readonly Module[], lines: readonly LineDef[]): Extract<Module, { type: 'floor-mark' }> {
+  const originX = m.x + 0.5 + (m.railOffset?.[0] ?? 0)
+  const originY = m.y + 0.5 + (m.railOffset?.[1] ?? 0)
   if (m.cfg.variant === 'waiting') {
     // Existing boarding ink takes priority so the waiting line sits cleanly behind it
     // without overlapping; without a boarding strip, snap directly to the PSD yellow line.
@@ -313,15 +334,18 @@ export function snapBoardingMark(m: Extract<Module, { type: 'floor-mark' }>, mod
     for (const mark of modules) {
       if (mark.type !== 'floor-mark' || mark.cfg.variant !== 'boarding' || mark.z !== m.z) continue
       const b = floorDecorBounds(mark)
-      const d = Math.hypot((b.x0 + b.x1) / 2 - m.x - 0.5, (b.y0 + b.y1) / 2 - m.y - 0.5)
+      const d = Math.hypot((b.x0 + b.x1) / 2 - originX, (b.y0 + b.y1) / 2 - originY)
       if (d < distance) { distance = d; target = mark }
     }
     if (target) {
       const b = floorDecorBounds(target)
-      const [dx, dy] = rotateLocal(target.rot, 1, WAITING_BOARDING_SNAP_BACK)
+      const tRot = moduleRot(target)
+      const [dx, dy] = rotateLocal(tRot, 1, WAITING_BOARDING_SNAP_BACK)
+      const heading = splitMarkRot(tRot)
+      const { railOffset: _drop, axis: _oldAxis, ...rest } = m
       return {
-        ...m,
-        rot: target.rot,
+        ...rest,
+        ...heading,
         cfg: {
           ...m.cfg,
           ...(target.cfg.edgeId ? { edgeId: target.cfg.edgeId } : {}),
@@ -334,12 +358,14 @@ export function snapBoardingMark(m: Extract<Module, { type: 'floor-mark' }>, mod
   let best: PlatformDoorTarget | undefined
   let distance = m.cfg.variant === 'waiting' ? 2.5 : 1.5
   for (const door of platformEdgeDoorways(modules, lines, m.z)) {
-    const d = Math.hypot(door.x - (m.x + 0.5), door.y - (m.y + 0.5))
+    const d = Math.hypot(door.x - originX, door.y - originY)
     if (d < distance) { distance = d; best = door }
   }
   if (!best) return m
   const [dx, dy] = rotateLocal(best.rot, 1, m.cfg.variant === 'waiting' ? WAITING_PSD_SNAP_BACK : 0)
-  return { ...m, rot: best.rot, cfg: { ...m.cfg, edgeId: best.edgeId, offset: { x: best.x - (m.x + 0.5) - dx, y: best.y - (m.y + 0.5) - dy } } }
+  const heading = splitMarkRot(best.rot)
+  const { railOffset: _drop, axis: _oldAxis, ...rest } = m
+  return { ...rest, ...heading, cfg: { ...m.cfg, edgeId: best.edgeId, offset: { x: best.x - (m.x + 0.5) - dx, y: best.y - (m.y + 0.5) - dy } } }
 }
 
 /** `realignSavedFloorMarks` tolerances, in metres. */

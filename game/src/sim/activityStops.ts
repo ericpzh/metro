@@ -1,6 +1,8 @@
 import { RECHARGE_KIOSK } from './ticketMachines.ts'
 import type { Module } from './types.ts'
 import { rotateLocal } from './track.ts'
+import { moduleRot } from './blockAxis.ts'
+import { moduleAlignWorldOffset } from './moduleAlign.ts'
 import { benchSeatXs, benchSpec } from './benches.ts'
 import { isHotFoodCounter, shelfSpec } from './shelves.ts'
 import { edgeDecorCurtainOffset } from './placement.ts'
@@ -46,10 +48,38 @@ export function activityStopPlaces(mod: Module, modules: readonly Module[]): Omi
     case 'sink': kind = mod.type; activity = 10; duration = 16; y = .22; break
     default: return []
   }
+  const wallFace = wallRecharge ? mod.cfg.wallFace : undefined
+  if (wallFace) {
+    const angle = wallFace.turn * Math.PI / 2
+    const baseX = mod.x + wallFace.x - Math.sin(angle) * 0.5
+    const baseY = mod.y + wallFace.y + Math.cos(angle) * 0.5
+    const [dx, dy] = rotateLocal(wallFace.turn, x, y)
+    return [{
+      id: mod.id,
+      moduleId: mod.id,
+      kind,
+      activity,
+      duration,
+      x: baseX + dx,
+      y: baseY + dy,
+      yaw: facing + angle,
+    }]
+  }
+  const rot = moduleRot(mod)
+  const [ox, oy] = mod.railOffset ?? [0, 0]
+  const [ax, ay] = moduleAlignWorldOffset(mod)
   const [cx, cy] = !wallRecharge && !centeredCounter && ['tvm', 'vending', 'shelf', 'sink'].includes(mod.type) ? edgeDecorCurtainOffset(modules, mod) : [0, 0]
   return (seatXs ?? [x]).map((localX, slot) => {
-    const [dx, dy] = rotateLocal(mod.rot, localX, y)
-    return { id: slot ? `${mod.id}:seat${slot}` : mod.id, moduleId: mod.id, kind, activity, duration,
-      x: mod.x + .5 + dx + cx, y: mod.y + .5 + dy + cy, yaw: facing + (mod.rot ?? 0) * Math.PI / 2 }
+    const [dx, dy] = rotateLocal(rot, localX, y)
+    return {
+      id: slot ? `${mod.id}:seat${slot}` : mod.id,
+      moduleId: mod.id,
+      kind,
+      activity,
+      duration,
+      x: mod.x + .5 + ox + ax + dx + cx,
+      y: mod.y + .5 + oy + ay + dy + cy,
+      yaw: facing + rot * Math.PI / 2,
+    }
   })
 }

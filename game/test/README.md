@@ -2,6 +2,12 @@
 
 Fast, deterministic Node test suite importing `game/src/` TypeScript directly via Node's native TypeScript stripping (no build step, no bundler, no `dist/`).
 
+`quick-build.test.mjs` covers platform sections, all whole-degree headings, saved block corners, mesh hit ownership, edge alignment, tangent turnouts, track-free decks, clearances, wall and roof coverage, screen-door returns and covers, stacked chambers, bridge piers, tunnel clearances, curved passages, mouse placement, tool-independent grid angles, finish cleanup, two-lane snapping, portal clearance, undo and station save round-trips.
+
+`diagonal-joins.test.mjs` checks the union area in both build orders, saved corner fragments, station and manual drags, curved passage joins, paint and delete geometry, and turnout highlights.
+
+`custom-orientation.test.mjs` verifies full 45°/custom-axis parity with 0° across chunk meshing (zero internal faces, oriented AO, all cut shapes), watertight multi-angle & vertical joins, auto-wall seam dissolution, paint/roof-paint/move/undo, all 16 wall-mounted prop/decor families, fences/tactiles/curtains/floor-marks/rotated contact shadows, walking graph & angled gates, Walk Mode traversal/wall-sliding, CCTV/audio/night lights, and save/load round-trips.
+
 ## Running Tests
 
 From the repository root:

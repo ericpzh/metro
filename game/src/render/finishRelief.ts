@@ -1,3 +1,4 @@
+import { finishFrame } from './finishFrame.ts'
 import { Color, MeshStandardMaterial } from 'three'
 import { injectRoomNightField } from './roomNightField.ts'
 
@@ -79,7 +80,7 @@ export class BaffleCeilingMaterial extends MeshStandardMaterial {
     shader.uniforms.baffleTint = { value: new Color(this.userData.baffleTint ?? 0xe8ebef) }
     shader.uniforms.baffleCrosswise = { value: this.userData.baffleCrosswise ? 1.0 : 0.0 }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${baffleVaryings}`)
+      .replace('#include <common>', `#include <common>\n${finishFrame}${baffleVaryings}`)
       .replace('#include <project_vertex>', `
         bool baffleIsWall = abs(normal.z) < 0.5;
         vec3 baffleAcross = baffleIsWall && abs(normal.x) > abs(normal.y)
@@ -87,6 +88,7 @@ export class BaffleCeilingMaterial extends MeshStandardMaterial {
           : vec3(1.0, 0.0, 0.0);
         vec3 baffleUp = baffleIsWall ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
         vBaffleFace = vec3(dot(position, baffleAcross), dot(position, baffleUp), normal.z);
+        applyFinishFrame(vBaffleFace, baffleAcross, baffleUp);
         mat3 baffleToView = mat3(modelViewMatrix);
         #ifdef USE_INSTANCING
           baffleToView *= mat3(instanceMatrix);
@@ -207,10 +209,11 @@ export class PanelReliefMaterial extends MeshStandardMaterial {
           vec3 panelUp = vec3(0.0, 1.0, 0.0);
         `
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${panelVaryings}`)
+      .replace('#include <common>', `#include <common>\n${finishFrame}${panelVaryings}`)
       .replace('#include <project_vertex>', `
         ${projectFace}
         vPanelFace = vec3(dot(position, panelAcross), dot(position, panelUp), normal.z);
+        applyFinishFrame(vPanelFace, panelAcross, panelUp);
         mat3 panelToView = mat3(modelViewMatrix);
         #ifdef USE_INSTANCING
           panelToView *= mat3(instanceMatrix);
@@ -301,7 +304,7 @@ void applyCeramicTileRelief(vec3 eye, vec3 geometricNormal, inout vec3 albedo,
 export class CeramicTileMaterial extends MeshStandardMaterial {
   override onBeforeCompile(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0]): void {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${ceramicVaryings}`)
+      .replace('#include <common>', `#include <common>\n${finishFrame}${ceramicVaryings}`)
       .replace('#include <project_vertex>', `
         bool ceramicIsWall = abs(normal.z) < 0.5;
         vec3 ceramicAcross = ceramicIsWall && abs(normal.x) > abs(normal.y)
@@ -309,6 +312,7 @@ export class CeramicTileMaterial extends MeshStandardMaterial {
           : vec3(1.0, 0.0, 0.0);
         vec3 ceramicUp = ceramicIsWall ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
         vCeramicFace = vec3(dot(position, ceramicAcross), dot(position, ceramicUp), normal.z);
+        applyFinishFrame(vCeramicFace, ceramicAcross, ceramicUp);
         mat3 ceramicToView = mat3(modelViewMatrix);
         #ifdef USE_INSTANCING
           ceramicToView *= mat3(instanceMatrix);

@@ -42,6 +42,8 @@ export function Inspector(): React.ReactElement {
   const stationLines = useStore((s) => s.station.lines)
   const stationEpoch = useStore((s) => s.stationEpoch)
   const addLine = useStore((s) => s.addLine)
+  const needsLine = useStore(s => s.tool === 'quick' && s.quick.spec.kind === 'platform' && !s.station.lines.length)
+  const newLine = useRef<HTMLButtonElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const prevEpochRef = useRef(stationEpoch)
   // Every row of the stack opens where the player needs it: the report sections, and
@@ -52,6 +54,13 @@ export function Inspector(): React.ReactElement {
   // Per-line fold state. A line with no entry reads as open, so a freshly added
   // line starts expanded without seeding the map.
   const [openLines, setOpenLines] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    if (!needsLine) return
+    setOpen(prev => ({ ...prev, lines:true }))
+    const frame = requestAnimationFrame(()=>newLine.current?.scrollIntoView({block:'nearest'}))
+    return ()=>cancelAnimationFrame(frame)
+  },[needsLine])
 
   useEffect(() => {
     if (prevEpochRef.current === stationEpoch) return
@@ -126,7 +135,7 @@ export function Inspector(): React.ReactElement {
               onToggle={() => setOpenLines((o) => ({ ...o, [line.id]: !(o[line.id] ?? true) }))}
             />
           ))}
-          <button data-tutorial="new-line" className="chip" onClick={addLine}>
+          <button ref={newLine} data-tutorial="new-line" className={needsLine ? 'chip quickNewLine' : 'chip'} onClick={addLine}>
             {t('new_line')}</button>
         </>
       ),

@@ -83,6 +83,14 @@ export function packKey(x: number, y: number, z: number): number {
 }
 
 export interface Cell {
+  /** Local +X, in whole degrees modulo 90. Omitted on legacy world-grid blocks. */
+  axis?: number
+  /** Counter-clockwise plan corners relative to the grid address. Curves use tapered tiles. */
+  plan?: [number,number,number,number,number,number,number,number]
+  /** Metre coordinates of the first plan corner within a fitted surface. */
+  planUv?: [number,number]
+  /** Convex pieces of this footprint after joining another construction grid, relative to (x,y). */
+  patches?: number[][]
   x: number
   y: number
   z: number
@@ -584,6 +592,10 @@ export interface ModuleBase {
   y: number
   z: number
   rot?: number
+  /** Sub-cell offset from the integer anchor for angled rails and their aligned fittings. */
+  railOffset?: [number, number]
+  /** Rotation of a freestanding fixture around its host cell, in degrees. */
+  axis?: number
 }
 
 /** Room-purpose label, also retained as the fit-out id on legacy room modules. */
@@ -1033,6 +1045,10 @@ type ModuleRaw =
     })
   | (ModuleBase & {
       type: 'track'
+      /** S-curve from the platform end onto the neighbouring running line. */
+      diversion?: { end: 1 | -1; across: number; lead?: number; crossed?: boolean }
+      /** Leave this side of the trench open for an adjoining turnout. */
+      junctionSide?: 1 | -1
       /** Length in cells along +x from (x, y, z). */
       w: number
       /** Bed depth in cells across the run (+y). Defaults to 1. */

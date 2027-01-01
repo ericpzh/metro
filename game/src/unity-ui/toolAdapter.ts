@@ -28,7 +28,7 @@ export type Setting = string | number | boolean | null
  * slice's own name — no second vocabulary.
  */
 export interface ToolAdapterState {
-  tool: ShellTool
+  tool: ShellTool | 'quick'
   moduleType: string
   moduleRot: number
   moduleAlign?: Setting
@@ -264,7 +264,7 @@ export function createToolAdapter(options: ToolAdapterOptions): ToolAdapter {
 
   const snapshot = (): { tool: string; settings: ToolSettings } => {
     const state = options.read()
-    return { tool: state.tool, settings: settingsFor(state) }
+    return { tool: state.tool === 'quick' ? 'select' : state.tool, settings: settingsFor(state) }
   }
 
   const push = (): void => {

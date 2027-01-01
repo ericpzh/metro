@@ -1,0 +1,99 @@
+.quickBuild { grid-column:1/-1; width:100%; min-width:0; font-size: 12px; }
+.quickBuild button, .quickOverlay button, .quickGrab {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  border: 1px solid var(--bp-line); border-radius: 3px; color: var(--text); background: var(--panel);
+  padding: 3px; font: inherit; line-height: 1.25; cursor: pointer;
+}
+.quickBuild button:hover, .quickBuild [aria-pressed=true], .quickOverlay button:hover {
+  border-color: var(--accent); color: var(--accent); background: color-mix(in srgb,var(--accent) 14%,var(--panel));
+}
+.quickBuild button:disabled, .quickOverlay button:disabled { opacity: .45; cursor: default; }
+.quickBuild > button {
+  width: 100%; font-weight: 650; font-size: 14px; gap: 8px; padding: 8px 10px;
+  color: var(--accent); border-color: var(--accent); background: color-mix(in srgb,var(--accent) 9%,var(--panel));
+}
+.quickBuild > button svg { font-size: 19px; }
+.quickBuild > button svg:last-child { margin-left: auto; font-size: 14px; }
+.quickPanel { display: grid; grid-template-columns:minmax(0,1fr); gap: 5px; margin-top: 5px; }
+.quickKits { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.quickKits button { flex-direction: column; height: 51px; font-size: 11px; gap: 3px; }
+.quickKits svg { width: 62px; color: var(--muted); }
+.quickKits button[aria-pressed=true] svg { color: var(--accent); }
+.quickMeasure, .quickActions, .quickFinishes, .quickFurnish { display: flex; align-items: center; gap: 4px; }
+.quickMeasure > span { flex: 1; font-size: 11px; color: var(--ink); }
+.quickMeasure label { display: flex; align-items: center; width: 56px; background: var(--panel2); border: 1px solid var(--line); font: 11px var(--mono); color: var(--muted); }
+.quickMeasure input { width: 39px; color: var(--text); text-align: center; border: 0; padding: 4px 0; background: transparent; font: 13px var(--mono); appearance: textfield; }
+.quickMeasure input::-webkit-inner-spin-button { appearance: none; }
+.quickMeasure button { width: 25px; height: 25px; }
+.quickFinishes button { flex: 1; flex-direction: column; font-size: 11px; padding: 5px 1px; }
+.quickFinishes i { background: #adacac; width: 80%; height: 8px; }
+.quickFinishes [data-finish=sand] i { background: #d8bd92; }
+.quickFinishes [data-finish=slate] i { background: #667787; }
+.quickFurnish { cursor: pointer; accent-color: var(--accent); }
+.quickActions button, .quickBar button { padding: 7px 10px; font-size: 14px; }
+.quickActions button:first-child, .quickBar .quickConfirm { color: var(--bg); background: var(--good); border-color: var(--good); font-weight: 650; }
+.quickActions button:first-child { flex: 1; }
+.quickStructure { display:flex; justify-content:space-between; color:var(--muted); }
+.quickStructure strong, .quickBar button[aria-pressed=true] { color:var(--accent); }
+.quickOverlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; --handle: var(--accent); }
+.quickOverlay[data-blocked=true] { --handle: var(--danger); }
+.quickAnchor { position: absolute; top: 0; left: 0; width: 0; height: 0; }
+.quickAnchor::before { content: ''; position: absolute; left: -73px; top: -1px; width: 146px; border-top: 2px dashed var(--handle); filter: drop-shadow(0 1px 2px #000); }
+.quickAnchor .quickGrab, .quickAnchor .quickTurn {
+  position: absolute; top: -19px; height: 38px; border: 2px solid var(--handle); color: var(--handle);
+  background: var(--panel); border-radius: 22px; box-shadow: 0 2px 9px #0006;
+}
+.quickAnchor .quickGrab { left: -19px; width: 38px; font-size: 21px; }
+.quickAnchor .quickTurn { left: 73px; min-width: 68px; padding: 0 9px; pointer-events: auto; touch-action: none; cursor: grab; font: bold 13px var(--mono); }
+.quickTurn svg { font-size: 17px; }
+.quickAnchor .quickTurn:active { cursor: grabbing; }
+.quickBar {
+  position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); pointer-events: auto;
+  display: flex; align-items: center; gap: 6px; color: var(--text); padding: 5px;
+  background: var(--panel); border: 1px solid var(--handle); border-radius: 5px; box-shadow: 0 4px 12px #0003;
+  font-size: 12px; max-width: calc(100% - 12px); width: max-content;
+}
+.quickBar span { margin: 0 8px; }
+.quickBar button { white-space: nowrap; }
+.quickOverlay[data-blocked=true] span { color: var(--danger); }
+@media (max-width: 1020px) { .quickBar span { display:none; } }
+.quickPrompt { margin: 0; padding: 9px; background: var(--panel); color: var(--warn); line-height: 1.65; }
+.panel .quickNewLine { background: var(--accent); color: var(--bg); font-weight: 700; padding: 8px; width: 100%; }
+.quickService { padding: 3px 7px 6px; border: 1px solid var(--bp-line); background: var(--panel); }
+.quickService > div:last-child { display: flex; gap: 5px; align-items: center; font-size: 11px; color: var(--muted); }
+.quickService b { color: var(--text); margin-left: auto; font: bold 14px var(--mono); }
+.quickAnchor::after { content: ''; position: absolute; left: -105px; top: -105px; width: 208px; height: 208px;
+  border: 1px dashed var(--handle); border-radius: 50%; filter: drop-shadow(0 1px 2px #000); opacity: .72; z-index: -1; }
+.quickXY { position: absolute; top: 27px; transform: translateX(-50%); background: var(--panel); border-radius: 4px;
+  white-space: nowrap; color: var(--text); font: 12px var(--mono); padding: 3px 7px; }
+.quickAnchor .quickLift, .quickAnchor .quickRise, .quickAnchor .quickWidth {
+  position: absolute; height: 38px; padding: 0 9px; color: var(--handle); border: 2px solid; border-radius: 19px;
+  font-size: 13px; font-weight: 600; white-space: nowrap; touch-action: none; pointer-events: auto; cursor: ns-resize;
+  box-shadow: 0 2px 9px #0006;
+}
+.quickAnchor .quickLift { top: -19px; right: 70px; min-width: 70px; }
+.quickAnchor .quickWidth { top: 86px; transform: translateX(-50%); cursor: ew-resize; }
+.quickAnchor .quickRise { top: -124px; transform: translateX(-50%); }
+.quickOverlay[data-drag=turn] .quickAnchor button:not(.quickTurn),
+.quickOverlay[data-drag=turn] .quickAnchor::before { opacity: 0; }
+.quickOverlay[data-drag] .quickAnchor button:active { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.buildAxis { display:grid; gap:3px; padding-top:5px; border-top:1px solid var(--bp-line); color:var(--text); }
+.buildAxis > div { display:flex; align-items:center; gap:5px; font-size:12px; }
+.buildAxis > div > svg { color:var(--accent); font-size:16px; }
+.buildAxis button { display:grid; place-items:center; background:transparent; border:0; color:var(--muted); cursor:pointer; padding:3px; }
+.buildAxis button:hover { color:var(--accent); }
+.buildAxis input[type=range] { width:100%; }
+.buildAxis label { margin-left:auto; display:flex; align-items:center; padding-right:3px; border:1px solid var(--bp-line); background:var(--panel); }
+.buildAxis input[type=number] { background:none; border:0; color:var(--text); text-align:center; font:13px var(--mono); width:29px; height:23px; padding:0; }
+.buildAxis input::-webkit-inner-spin-button { appearance:none; }
+.quickJunctions { display:grid; gap:4px; padding:4px 0; border-block:1px solid var(--bp-line); }
+.quickRoutes { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; align-items:center; color:var(--muted); }
+.quickRoutes svg { width:100%; max-width:32px; }
+.quickRoutes button { padding:3px 2px; min-height:27px; }
+.quickAnchor .quickEnd { position:absolute; top:-16px; left:-16px; width:32px; height:32px; border-radius:50%; background:var(--panel); color:var(--handle); border:2px solid currentColor; font-size:17px; pointer-events:auto; box-shadow:0 2px 8px #0005; }
+.quickAnchor .quickEnd[hidden] { display:none; }
+.quickAnchor .quickEnd[aria-pressed=true] { background:var(--good); color:var(--panel); }
+.quickAnchor[data-snapped=true]::before, .quickAnchor[data-snapped=true]::after { display:none; }
+.quickAnchor .quickRelease { position:absolute; top:-66px; transform:translateX(-50%); pointer-events:auto;
+  padding:7px 11px; white-space:nowrap; border:2px solid; border-radius:20px; box-shadow:0 2px 9px #0006; font-size:13px; }
+.quickBuild .quickDetach, .quickAnchor .quickRelease { color:var(--good); border-color:currentColor; }

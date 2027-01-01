@@ -51,6 +51,10 @@ import { WallTool } from './tools/WallTool.ts'
 import { ownsContextMenu } from './tools/geometry/pointer.ts'
 import { ZoneTool } from './tools/ZoneTool.ts'
 import { ToolController } from './tools/ToolController.ts'
+import { QuickTool } from './tools/QuickTool.ts'
+import { QuickHandles } from './quick/QuickHandles.tsx'
+import { quickPlacement } from '../build/quickTemplate.ts'
+import { nearestSocket, selectedSocket, snappedRun } from '../build/quickSnap.ts'
 import type { AreaDrag, HoverTile, PaintDrag, PointerInfo, ToolContext, ZoneDragState } from './tools/ToolContext.ts'
 
 /** The 方块 (block) tool's live patch size, shown beside the pointer in metres. */
@@ -209,6 +213,7 @@ export function Viewport(): React.ReactElement {
     const tunnel = new TunnelTool(ctx)
     const move = new MoveController(ctx)
     const byTool: Record<Tool, ToolController> = {
+      quick: new QuickTool(ctx),
       select,
       pick,
       move,
@@ -251,10 +256,12 @@ export function Viewport(): React.ReactElement {
   // about the ghost, so they are all the ghost effect has to watch.
   const moveKey = useStore((s) => (s.moveDraft ? `${s.moveDraft.module.id}|${s.moveDraft.rot}|${s.moveDraft.module.type === 'light' ? s.moveDraft.module.cfg.position ?? 0 : ''}` : ''))
   const tool = useStore((s) => s.tool)
+  const quick = useStore(s => s.tool === 'quick' ? s.quick : null)
   // Everything the equipment ghost is drawn from, as one key: the piece, its
   // rotation and each Tab cycle. Subscribing to the key — rather than to the
   // fields — is what lets R and Tab redraw a ghost that is already under the
   // pointer, and it keeps the list in one place (`placementPreviewKey`).
+  const buildAxis = useStore(s=>s.buildAxis)
   const placementKey = useStore(placementPreviewKey)
   const facilityRot = useStore((s) => s.facilityRot)
   const railRot = useStore((s) => s.railRot)
@@ -339,6 +346,7 @@ export function Viewport(): React.ReactElement {
       h = Math.imul(h ^ (c.z + 4096), 16777619)
       h = Math.imul(h ^ Math.round(lift * 1000), 16777619)
       h = Math.imul(h ^ zone, 16777619)
+      if (c.plan) for(const p of c.patches ?? [c.plan]) for(const v of p) h=Math.imul(h^Math.round(v*1e6),16777619)
     })
     const labels = zoneRegionLabels(floors, station.modules)
     for (const l of labels) {
@@ -539,6 +547,22 @@ export function Viewport(): React.ReactElement {
     setPickerPointer(null)
     useStore.getState().cancelMove(false)
     clearToolPreview(sceneRef.current, true)
+    const target = sceneRef.current?.controls.target
+    if (tool === 'quick' && target) {
+      const st = useStore.getState()
+      const x = Math.round(target.x), y = Math.round(target.y)
+      const selectedEnd=st.selected?.kind==='module' && st.quick.spec.source && st.quick.spec.source!=='platform'
+        ? selectedSocket(st.station,st.selected.key,x,y) : undefined
+      const socket=selectedEnd ?? nearestSocket(st.station,st.activeZ,st.railLineId,st.quick.spec,x,y,true)
+      const centre=socket ? snappedRun(socket,st.quick.spec) : {x,y}
+      if (selectedEnd) {
+        st.setRailLine(selectedEnd.pair[0].cfg.line)
+        st.setActiveZ(selectedEnd.pair[0].z)
+      }
+      st.select(null)
+      st.patchQuick({x:centre.x,y:centre.y,snap:socket?.id})
+      sceneRef.current?.framePreview(centre.x+.5,centre.y+.5,(socket?.pair[0].z??st.activeZ)+1,socket ? Math.max(st.quick.spec.run,socket.spread+6)*1.3 : undefined)
+    }
   }, [tool, stationEpoch])
 
   // Rotating (R), switching the equipment, or cycling its width, direction,
@@ -546,16 +570,17 @@ export function Viewport(): React.ReactElement {
   // (Tab / R) rebuild the ghost at the hovered tile at once, instead of waiting for
   // the pointer to move again.
   useEffect(() => {
+    sceneRef.current?.setBuildAxis(buildAxis)
     tools.equipment.refreshHover()
     tools.block.refreshHover()
     tools.wall.refreshHover()
-  }, [placementKey, tools, exploded])
+  }, [placementKey, tools, exploded, buildAxis, tool])
 
   // The same for the rail piece: R, the bound line and the direction all change
   // the pre-rendered ghost, so rebuild it in place.
   useEffect(() => {
     tools.platform.refreshHover()
-  }, [railRot, railLineId, railLines, railDir, railAlightSide, railBoardSide, tunnelTrackBed, tools, exploded])
+  }, [railRot, railLineId, railLines, railDir, railAlightSide, railBoardSide, tunnelTrackBed, tools, exploded, buildAxis])
 
   // The tunnel's length changes its ghost; the hovered rail does not.
   useEffect(() => {
@@ -930,6 +955,26 @@ export function Viewport(): React.ReactElement {
     }
   }, [version, station, stationEpoch, signPreviewId, signVersion, language, exploded])
 
+  const framed = useRef(false)
+  useEffect(() => {
+    if (!quick) { framed.current = false; return }
+    if (exploded || quick !== useStore.getState().quick) return
+    const { data, openData, blocked, spec, x,y,opening } = quickPlacement(station,quick,activeZ,railLineId)
+    const scene = sceneRef.current
+    if (!data.cells.length && !data.modules.length) {
+      framed.current = false
+      clearToolPreview(scene,true)
+      return
+    }
+    if (!framed.current && !station.cells.length && !station.modules.length) {
+      scene?.framePreview(x+.5,y+.5,activeZ+1,spec.length)
+    } else if (scene && Math.abs(scene.controls.target.z-activeZ-1) >= 1) {
+      scene.framePreview(scene.controls.target.x,scene.controls.target.y,activeZ+1)
+    }
+    framed.current = true
+    scene?.setQuickPreview(quick.roof || spec.kind!=='platform' ? data : openData,x,y,blocked,blocked?undefined:opening)
+  }, [quick, station, activeZ, railLineId, exploded, language, hideUI])
+
   // A lifted piece (移动) is drawn from its own ghost, so a fresh lift or an R while
   // it is in the air rebuilds that ghost at once instead of waiting for the next
   // pointer move. When the lift ends the ghost goes with it — and a cancel is not a
@@ -968,6 +1013,7 @@ export function Viewport(): React.ReactElement {
     const scene = sceneRef.current
     if (!scene) return null
     const st = useStore.getState()
+    if (st.tool === 'quick') return scene.pickHorizontalPlane(clientX,clientY,st.activeZ+1,st.activeZ)
     if (!st.moveDraft && st.tool === 'module' && st.moduleType === 'roof' && button !== 2 && dragRef.current?.mode !== 'remove') {
       const roofIds = new Set(st.station.modules.filter((m) => m.type === 'roof' && !m.cfg.variant).map((m) => m.id))
       const direct = scene.pickModuleHit(clientX, clientY)
@@ -1045,6 +1091,7 @@ export function Viewport(): React.ReactElement {
       sectionDragRef.current = null
       return
     }
+    if (activeTool === 'quick' && e.button === 0) e.currentTarget.setPointerCapture(e.pointerId)
     startPointerTool(e)
   }
 
@@ -1182,6 +1229,7 @@ export function Viewport(): React.ReactElement {
       }
     }
     const hit = pickAt(e.clientX, e.clientY, e.buttons & 2 ? 2 : 0)
+    if (!hit && useStore.getState().tool === 'quick') return
     if (!hit) {
       if (dragRef.current?.active && dragRef.current.verticalFace) {
         tools.byTool[useStore.getState().tool].onMove(toInfo(e, null))
@@ -1287,6 +1335,7 @@ export function Viewport(): React.ReactElement {
       if (e.button === 1) return
     }
     const info = toInfo(e, pickAt(e.clientX, e.clientY, e.button))
+    if (useStore.getState().tool === 'quick') return tools.byTool.quick.onUp(info)
     // Route to whichever drag is active; each controller nulls its own ref and
     // applies the release. No drag active means the press already committed
     // (click tools) and the release owns nothing.
@@ -1340,6 +1389,7 @@ export function Viewport(): React.ReactElement {
         }}
         onContextMenu={onContextMenu}
         onPointerLeave={() => {
+          if (activeTool === 'quick') return
           pointerFrame.current.cancel()
           tools.block.cancelPreview()
           tools.paint.clearHover()
@@ -1361,6 +1411,7 @@ export function Viewport(): React.ReactElement {
           sceneRef.current?.clearFaceGhost()
         }}
       />
+      {quick && (station.lines.length > 0 || quick.spec.kind !== 'platform') && !exploded && <QuickHandles sceneRef={sceneRef} />}
       {activeTool === 'move' && movePointer && (
         <TfiHandDrag
           className="movePointer"

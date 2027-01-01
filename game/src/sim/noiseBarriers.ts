@@ -2,6 +2,7 @@ import { bridgeBarrierTop } from './structures.ts'
 import type { Module } from './types.ts'
 import { PSD_WALL_OFFSET } from './constants.ts'
 import { normRot, rotateLocal } from './track.ts'
+import { axisAddress } from './blockAxis.ts'
 
 export type NoiseBarrierVariant = 'bridge-railing' | 'sound-barrier-half' | 'sound-barrier'
 
@@ -34,16 +35,10 @@ export function noiseBarrierAligned(
   a: Extract<Module, { type: 'fence' }>,
   b: Extract<Module, { type: 'fence' }>,
 ): boolean {
-  return a.z === b.z && !!noiseBarrierVariant(a) && !!noiseBarrierVariant(b) && normRot(a.rot) === normRot(b.rot)
+  return a.z === b.z && !!noiseBarrierVariant(a) && !!noiseBarrierVariant(b)
+    && normRot(a.rot) === normRot(b.rot) && (a.axis ?? 0) === (b.axis ?? 0)
 }
 
-/**
- * Resolve which open ends of a ground sound barrier need vertical capping beams.
- * An end only joins a neighbouring sound barrier on the exact same edge location
- * in the adjacent cell (`normRot` equal) whose height is at least as tall as
- * this piece (so a taller barrier never leaves its upper edge uncapped against
- * a shorter one).
- */
 export function noiseBarrierCaps(
   mod: Extract<Module, { type: 'fence' }>,
   fencesAt: (x: number, y: number, z: number) => readonly Extract<Module, { type: 'fence' }>[],
@@ -51,14 +46,23 @@ export function noiseBarrierCaps(
   const variant = noiseBarrierVariant(mod)
   if (!variant) return { start: false, end: false }
   const rot = normRot(mod.rot)
+  const axis = mod.axis ?? 0
   const [ax, ay] = rotateLocal(rot, 1, 0)
   const ownHeight = noiseBarrierHeight(variant)
+  const step = (sign: -1 | 1): [number, number] => {
+    if (!axis) return [mod.x + sign * ax, mod.y + sign * ay]
+    const [u, v] = axisAddress(axis, [mod.x, mod.y, mod.z], true)
+    const [nx, ny] = axisAddress(axis, [u + sign * ax, v + sign * ay, mod.z])
+    return [nx, ny]
+  }
   const continues = (x: number, y: number): boolean => fencesAt(x, y, mod.z).some((other) => {
     const otherVariant = noiseBarrierVariant(other)
-    return !!otherVariant && normRot(other.rot) === rot && noiseBarrierHeight(otherVariant) >= ownHeight - 1e-6
+    return !!otherVariant && normRot(other.rot) === rot && (other.axis ?? 0) === axis && noiseBarrierHeight(otherVariant) >= ownHeight - 1e-6
   })
+  const [sx, sy] = step(-1)
+  const [ex, ey] = step(1)
   return {
-    start: !continues(mod.x - ax, mod.y - ay),
-    end: !continues(mod.x + ax, mod.y + ay),
+    start: !continues(sx, sy),
+    end: !continues(ex, ey),
   }
 }

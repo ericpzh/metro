@@ -63,13 +63,15 @@ import { PANEL_MIN_H, mountedSignBoards, signBoardsOf, signBoardsPanel, signMoun
 import { BOOTH_SIGN_PANEL_Z, WALL_SIGN_STAND_OFF, boothHoldsSign, boothSignFits, boothSupportsSign, snapSignToBooth } from './boothSigns.ts'
 import { PSD_FULL_HEIGHT, psdFullHeight, PSD_HALF_HEIGHT } from './constants.ts'
 import { edgeCells, normRot, rotateLocal, trackCellAt, trackCells } from './track.ts'
+import { axisStep, moduleRot, orientedCellCenter, orientedModuleAnchor } from './blockAxis.ts'
+import { pointInPolygon, stationPlanIndex } from './blockPlans.ts'
 import { monitorCells } from './monitors.ts'
 import { RAIL_SIGNAL_HEIGHT, RAIL_SIGNAL_SCALE, STREET_LAMP_HEIGHT } from './constants.ts'
 import { tvBackToBack, tvFacing } from './tvs.ts'
 import { OUTDOOR_SURFACE_HEIGHT } from './constants.ts'
 import { centerWallOf, HALF_WALL, halfWallMask, halfWallSide, isWallBlock, packKey, shapeCutMask, shapeOf, triangleOf, wallCutMask, type Cell, type CellShape, type GlassVariant, type LineDef, type Module, type Vec3i, type WallSide } from './types.ts'
 
-/** An axis-aligned world-space box, half-open: [x0,x1) × [y0,y1) × [z0,z1). */
+/** An axis-aligned world-space box, half-open: [x0,x1) × [y0,y1) × [z0,z1), with optional 2D OBB for rotated modules. */
 export interface ModuleBox {
   x0: number
   y0: number
@@ -77,6 +79,7 @@ export interface ModuleBox {
   x1: number
   y1: number
   z1: number
+  obb?: { cx: number; cy: number; hw: number; hd: number; ux: number; uy: number }
 }
 
 /**
@@ -159,25 +162,27 @@ export function benchCells(m: Extract<Module, { type: 'bench' }>): Array<[number
   const w = m.w ?? 1
   for (let i = 0; i < w; i++) {
     const [dx, dy] = rotateLocal(m.rot, i, 0)
-    out.push([m.x + dx, m.y + dy, m.z])
+    const [nx, ny] = axisStep(m.x, m.y, m.z, m.axis, dx, dy)
+    out.push([nx, ny, m.z])
   }
   return out
 }
 
 /** The same walk for one of the newer runs: `w` cells along local +x. */
-function runCells(m: { x: number; y: number; z: number; w: number; rot?: number }): Array<[number, number, number]> {
+function runCells(m: { x: number; y: number; z: number; w: number; rot?: number; axis?: number }): Array<[number, number, number]> {
   const out: Array<[number, number, number]> = []
   const w = m.w > 0 ? m.w : 1
   for (let i = 0; i < w; i++) {
     const [dx, dy] = rotateLocal(m.rot, i, 0)
-    out.push([m.x + dx, m.y + dy, m.z])
+    const [nx, ny] = axisStep(m.x, m.y, m.z, m.axis, dx, dy)
+    out.push([nx, ny, m.z])
   }
   return out
 }
 
 /** Every cell a 玻璃板's run covers (`w` cells along local +x). */
 export function glassCells(m: Extract<Module, { type: 'glass' }>): Array<[number, number, number]> {
-  return runCells({ x: m.x, y: m.y, z: m.z, w: m.w, rot: m.rot })
+  return runCells({ x: m.x, y: m.y, z: m.z, w: m.w, rot: m.rot, axis: m.axis })
 }
 
 /** True when `m` is a floor-standing 玻璃幕墙 (as opposed to a wall-mounted 玻璃板). */
@@ -213,7 +218,8 @@ export function curtainStackCell(
 ): [number, number] {
   const run = curtainStackHostCells(host)
   if (!point || run.length <= 1) return [run[0][0], run[0][1]]
-  const [along] = rotateLocal(-normRot(host.rot), point[0] - (host.x + 0.5), point[1] - (host.y + 0.5))
+  const [ox, oy] = host.railOffset ?? [0, 0]
+  const [along] = rotateLocal(-moduleRot(host), point[0] - (host.x + 0.5 + ox), point[1] - (host.y + 0.5 + oy))
   const idx = Math.max(0, Math.min(run.length - 1, Math.round(along)))
   return [run[idx][0], run[idx][1]]
 }
@@ -261,10 +267,12 @@ export function curtainStackSupportedCell(
   rot: number,
   excludeId?: string,
   align: ModuleAlign = 'edge',
+  axis = 0,
 ): boolean {
   const wantRot = normRot(rot)
   for (const other of modules) {
     if (!isCurtainStackHost(other) || (excludeId !== undefined && other.id === excludeId)) continue
+    if ((other.axis ?? 0) !== axis) continue
     if (!curtainStackLineMatches(other.rot ?? 0, effectiveModuleAlign(other), wantRot, align)) continue
     if (curtainStackHostTopZ(other) !== z) continue
     if (curtainStackHostCells(other).some(([cx, cy]) => cx === bx && cy === by)) return true
@@ -306,43 +314,56 @@ export function snapCurtainToStack(
     baseCfg.align = snappedAlign
   }
   const w = curtain.w > 0 ? curtain.w : glassModuleSpec(curtain.cfg?.variant, curtain.cfg?.curtainHeight).w
+  const hostAxis = host.axis ?? 0
+  const { railOffset: _oldOff, axis: _oldAxis, ...curtainRest } = curtain
   // Same-width curtain aimed directly at a lower host aligns column-for-column on its grid bay.
   if (w === hostW) {
     if (flipped && hostW > 1) {
       const [hux, huy] = rotateLocal(hostRot, 1, 0)
+      const [nx, ny] = axisStep(host.x, host.y, stackZ, hostAxis, (hostW - 1) * hux, (hostW - 1) * huy)
+      const anchor = hostAxis ? orientedModuleAnchor(nx, ny, hostAxis) : { x: nx, y: ny }
       return {
-        ...curtain,
-        x: host.x + (hostW - 1) * hux,
-        y: host.y + (hostW - 1) * huy,
+        ...curtainRest,
+        ...anchor,
         z: stackZ,
         rot,
         cfg: baseCfg,
       }
     }
-    return { ...curtain, x: host.x, y: host.y, z: stackZ, rot, cfg: baseCfg }
+    const anchor = hostAxis ? orientedModuleAnchor(host.x, host.y, hostAxis) : { x: host.x, y: host.y }
+    return { ...curtainRest, ...anchor, z: stackZ, rot, cfg: baseCfg }
   }
   const [ux, uy] = rotateLocal(rot, 1, 0)
   const isCellSupported = (cx: number, cy: number): boolean =>
     hasAuthoredSolid(cells, cx, cy, stackZ) ||
     exitFloorAt(modules, cx, cy, stackZ) ||
     (stackZ === GROUND_Z && virtualSolidAt(cells, modules, cx, cy, stackZ)) ||
-    curtainStackSupportedCell(modules, cx, cy, stackZ, rot, curtain.id, snappedAlign)
+    curtainStackSupportedCell(modules, cx, cy, stackZ, rot, curtain.id, snappedAlign, hostAxis)
 
   // Measure the contiguous supported span around `nearCell` along the run axis.
   let minOff = 0
   let maxOff = 0
   if (isCellSupported(nearCell[0], nearCell[1])) {
-    while (minOff > -w && isCellSupported(nearCell[0] + (minOff - 1) * ux, nearCell[1] + (minOff - 1) * uy)) minOff--
-    while (maxOff < w && isCellSupported(nearCell[0] + (maxOff + 1) * ux, nearCell[1] + (maxOff + 1) * uy)) maxOff++
+    while (minOff > -w) {
+      const [cx, cy] = axisStep(nearCell[0], nearCell[1], stackZ, hostAxis, (minOff - 1) * ux, (minOff - 1) * uy)
+      if (!isCellSupported(cx, cy)) break
+      minOff--
+    }
+    while (maxOff < w) {
+      const [cx, cy] = axisStep(nearCell[0], nearCell[1], stackZ, hostAxis, (maxOff + 1) * ux, (maxOff + 1) * uy)
+      if (!isCellSupported(cx, cy)) break
+      maxOff++
+    }
   }
   let startOff = -Math.floor((w - 1) / 2)
   if (maxOff - minOff + 1 >= w) {
     startOff = Math.max(minOff, Math.min(maxOff - w + 1, startOff))
   }
+  const [sx, sy] = axisStep(nearCell[0], nearCell[1], stackZ, hostAxis, startOff * ux, startOff * uy)
+  const anchor = hostAxis ? orientedModuleAnchor(sx, sy, hostAxis) : { x: sx, y: sy }
   return {
-    ...curtain,
-    x: nearCell[0] + startOff * ux,
-    y: nearCell[1] + startOff * uy,
+    ...curtainRest,
+    ...anchor,
     z: stackZ,
     rot,
     cfg: baseCfg,
@@ -361,7 +382,7 @@ export function curtainShareCrossTile(
 ): boolean {
   const aRot = normRot(a.rot)
   const bRot = normRot(b.rot)
-  if (a.z !== b.z || aRot === bRot) return false
+  if (a.z !== b.z || aRot === bRot || (a.axis ?? 0) !== (b.axis ?? 0)) return false
   if (!glassStandsOnFloor(glassModuleSpec(a.cfg?.variant, a.cfg?.curtainHeight))
     || !glassStandsOnFloor(glassModuleSpec(b.cfg?.variant, b.cfg?.curtainHeight))) return false
   const bCells = glassCells(b)
@@ -374,15 +395,28 @@ export function curtainCornerJoin(
   b: Extract<Module, { type: 'glass' }>,
 ): Array<'start' | 'end'> {
   if (!curtainShareCrossTile(a, b)) return []
-  const other = moduleEnvelope(b)
-  if (!other) return []
   const postCenter = (m: Extract<Module, { type: 'glass' }>, end: 'start' | 'end'): [number, number] => {
     const w = m.w || glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight).w
     const endX = end === 'start' ? -(w / 2 - GLASS_FRAME.post / 2) : w / 2 - GLASS_FRAME.post / 2
-    const [ox, oy] = rotateLocal(m.rot, 0.5 + (w - 1) / 2, GLASS_FRAME.depth / 2 - 0.5)
-    const [ex, ey] = rotateLocal(m.rot, endX, 0)
-    return [m.x + ox + ex, m.y + oy + ey]
+    const rot = moduleRot(m)
+    const [ox, oy] = rotateLocal(rot, (w - 1) / 2, GLASS_FRAME.depth / 2 - 0.5)
+    const [ex, ey] = rotateLocal(rot, endX, 0)
+    return [m.x + 0.5 + (m.railOffset?.[0] ?? 0) + ox + ex, m.y + 0.5 + (m.railOffset?.[1] ?? 0) + oy + ey]
   }
+  if (b.axis) {
+    const bw = b.w || glassModuleSpec(b.cfg?.variant, b.cfg?.curtainHeight).w
+    const brot = moduleRot(b)
+    const [box, boy] = rotateLocal(brot, (bw - 1) / 2, GLASS_FRAME.depth / 2 - 0.5)
+    const bcx = b.x + 0.5 + (b.railOffset?.[0] ?? 0) + box
+    const bcy = b.y + 0.5 + (b.railOffset?.[1] ?? 0) + boy
+    return (['start', 'end'] as const).filter((end) => {
+      const [px, py] = postCenter(a, end)
+      const [lx, ly] = rotateLocal(-brot, px - bcx, py - bcy)
+      return Math.abs(lx) <= bw / 2 + 1e-4 && Math.abs(ly) <= GLASS_FRAME.depth / 2 + 1e-4
+    })
+  }
+  const other = moduleEnvelope(b)
+  if (!other) return []
   return (['start', 'end'] as const).filter((end) => {
     const [x, y] = postCenter(a, end)
     return x >= other.x0 && x < other.x1 && y >= other.y0 && y < other.y1
@@ -391,7 +425,7 @@ export function curtainCornerJoin(
 
 /** Every cell a 门's run covers: one for a 单开 door, two for a 双开. */
 export function doorCells(m: Extract<Module, { type: 'door' }>): Array<[number, number, number]> {
-  return runCells({ x: m.x, y: m.y, z: m.z, w: m.w, rot: m.rot })
+  return runCells({ x: m.x, y: m.y, z: m.z, w: m.w, rot: m.rot, axis: m.axis })
 }
 
 /** Snap a door dropped on a curtain to its axis and edge, centring its run on the hovered panel cell. */
@@ -407,14 +441,17 @@ export function snapDoorToCurtain(
   if (index < 0 || door.w > run.length) return door
   const first = Math.max(0, Math.min(run.length - door.w, index - Math.floor((door.w - 1) / 2)))
   const [dx, dy] = rotateLocal(glass.rot, first, 0)
-  return { ...door, x: glass.x + dx, y: glass.y + dy, rot: glass.rot }
+  const [nx, ny] = axisStep(glass.x, glass.y, glass.z, glass.axis, dx, dy)
+  const anchor = glass.axis ? orientedModuleAnchor(nx, ny, glass.axis) : { x: nx, y: ny }
+  const { railOffset: _dropOffset, axis: _dropAxis, ...rest } = door
+  return { ...rest, ...anchor, rot: glass.rot }
 }
 
 /** A door fitted into a floor-standing glass curtain: same storey and plane, with the door wholly inside the glass run. */
 export function curtainDoorShare(a: Module, b: Module): boolean {
   const glass = a.type === 'glass' ? a : b.type === 'glass' ? b : undefined
   const door = a.type === 'door' ? a : b.type === 'door' ? b : undefined
-  if (!glass || !door || glass.z !== door.z || normRot(glass.rot) !== normRot(door.rot)) return false
+  if (!glass || !door || glass.z !== door.z || normRot(glass.rot) !== normRot(door.rot) || (glass.axis ?? 0) !== (door.axis ?? 0)) return false
   const gSpec = glassModuleSpec(glass.cfg?.variant, glass.cfg?.curtainHeight)
   if (!glassStandsOnFloor(gSpec) || doorHeightOf(door.cfg?.height) > gSpec.h) return false
   const wallCells = new Set(glassCells(glass).map(([x, y]) => `${x},${y}`))
@@ -439,9 +476,11 @@ export function isEdgeDecor(m: { type: string; cfg?: object }): boolean {
  * Most edge decor faces local −y (`wallSide`), whereas `sink` faces local +y
  * (back on local −y, the same edge a glass curtain occupies at equal `rot`).
  */
-export function edgeDecorClearanceDir(decor: { type: string; rot?: number }): [number, number] {
-  const [sx, sy] = wallSide(decor.rot)
-  return decor.type === 'sink' ? [sx === 0 ? 0 : -sx, sy === 0 ? 0 : -sy] : [sx, sy]
+export function edgeDecorClearanceDir(decor: { type: string; rot?: number; axis?: number }): [number, number] {
+  const [sx, sy] = rotateLocal(moduleRot(decor), 0, -1)
+  const cleanX = Math.abs(sx) < 1e-12 ? 0 : sx
+  const cleanY = Math.abs(sy) < 1e-12 ? 0 : sy
+  return decor.type === 'sink' ? [cleanX === 0 ? 0 : -cleanX, cleanY === 0 ? 0 : -cleanY] : [cleanX, cleanY]
 }
 
 /**
@@ -464,9 +503,9 @@ export function edgeDecorCurtainShare(a: Module, b: Module): boolean {
   const decor = a.type !== 'glass' && isEdgeDecor(a) ? a : b.type !== 'glass' && isEdgeDecor(b) ? b : undefined
   if (!glass || !decor || glass.z !== decor.z) return false
   if (!glassStandsOnFloor(glassModuleSpec(glass.cfg?.variant, glass.cfg?.curtainHeight))) return false
-  const [gx, gy] = wallSide(glass.rot)
+  const [gx, gy] = rotateLocal(moduleRot(glass), 0, -1)
   const [dx, dy] = edgeDecorClearanceDir(decor)
-  if (dx !== -gx || dy !== -gy) return false
+  if (Math.hypot(dx + gx, dy + gy) > 1e-3) return false
   const curtainCells = new Set(glassCells(glass).map(([x, y]) => `${x},${y}`))
   return moduleFootprint(decor).some(([x, y]) => curtainCells.has(`${x},${y}`))
 }
@@ -492,12 +531,72 @@ export function edgeDecorCurtainOffset(modules: readonly Module[], decor: Module
 
 /** Every cell a 站名's run covers — its panel is its run, in whole cells. */
 export function calligraphyCells(m: Extract<Module, { type: 'calligraphy' }>): Array<[number, number, number]> {
-  return runCells({ x: m.x, y: m.y, z: m.z, w: m.w, rot: m.rot })
+  return runCells({ x: m.x, y: m.y, z: m.z, w: m.w, rot: m.rot, axis: m.axis })
 }
 
 /** Every cell a 线网图 covers: two cells for the wall board, one for the totem. */
 export function lineMapCells(m: Extract<Module, { type: 'linemap' }>): Array<[number, number, number]> {
-  return runCells({ x: m.x, y: m.y, z: m.z, w: m.w, rot: m.rot })
+  return runCells({ x: m.x, y: m.y, z: m.z, w: m.w, rot: m.rot, axis: m.axis })
+}
+
+function orientedRectBox(
+  m: { x: number; y: number; rot?: number; axis?: number; railOffset?: [number, number] },
+  w: number,
+  d: number,
+  z0: number,
+  z1: number,
+  localCx = (w - 1) / 2,
+  localCy = (d - 1) / 2,
+): ModuleBox {
+  const rot = moduleRot(m)
+  const [cx, cy] = rotateLocal(rot, localCx, localCy)
+  const [ax, ay] = rotateLocal(rot, w / 2, 0)
+  const [bx, by] = rotateLocal(rot, 0, d / 2)
+  const rx = Math.abs(ax) + Math.abs(bx)
+  const ry = Math.abs(ay) + Math.abs(by)
+  const ox = m.x + 0.5 + (m.railOffset?.[0] ?? 0) + cx
+  const oy = m.y + 0.5 + (m.railOffset?.[1] ?? 0) + cy
+  const angle = rot * Math.PI / 2
+  const angled = Math.abs(Math.sin(angle * 2)) > 1e-4
+  return {
+    x0: ox - rx,
+    y0: oy - ry,
+    z0,
+    x1: ox + rx,
+    y1: oy + ry,
+    z1,
+    ...(angled ? { obb: { cx: ox, cy: oy, hw: w / 2, hd: d / 2, ux: Math.cos(angle), uy: Math.sin(angle) } } : {}),
+  }
+}
+
+function cellCollisionBox(c: Cell): ModuleBox {
+  if (!c.plan) return { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 }
+  if (c.axis && !c.patches) {
+    const cx = c.x + (c.plan[0] + c.plan[4]) * 0.5
+    const cy = c.y + (c.plan[1] + c.plan[5]) * 0.5
+    return orientedRectBox(
+      { x: c.x, y: c.y, axis: c.axis, railOffset: [cx - (c.x + 0.5), cy - (c.y + 0.5)] },
+      1,
+      1,
+      c.z,
+      c.z + 1,
+      0,
+      0,
+    )
+  }
+  const paths = c.patches ?? [c.plan]
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const path of paths) {
+    for (let i = 0; i < path.length; i += 2) {
+      const px = c.x + path[i]!, py = c.y + path[i + 1]!
+      if (px < x0) x0 = px
+      if (px > x1) x1 = px
+      if (py < y0) y0 = py
+      if (py > y1) y1 = py
+    }
+  }
+  if (!Number.isFinite(x0)) return { x0: c.x, y0: c.y, z0: c.z, x1: c.x, y1: c.y, z1: c.z }
+  return { x0, y0, z0: c.z, x1, y1, z1: c.z + 1 }
 }
 
 /**
@@ -598,8 +697,14 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       return { x0: x - hx, y0: cy - hy, z0, x1: x + hx, y1: cy + hy, z1: z0 + h }
     }
     case 'sidewalk':
-    case 'lawn': return { x0: m.x, x1: m.x + 1, y0: m.y, y1: m.y + 1, z0, z1: z0 + outdoorSurfaceHeightOf(m) }
-    case 'tree': return { x0: m.x + .3, x1: m.x + .7, y0: m.y + .3, y1: m.y + .7, z0, z1: z0 + treeSpec(m.cfg?.variant).height }
+    case 'lawn':
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, 1, 1, z0, z0 + outdoorSurfaceHeightOf(m))
+        : { x0: m.x, x1: m.x + 1, y0: m.y, y1: m.y + 1, z0, z1: z0 + outdoorSurfaceHeightOf(m) }
+    case 'tree': {
+      const rx = m.railOffset?.[0] ?? 0, ry = m.railOffset?.[1] ?? 0
+      return { x0: m.x + .3 + rx, x1: m.x + .7 + rx, y0: m.y + .3 + ry, y1: m.y + .7 + ry, z0, z1: z0 + treeSpec(m.cfg?.variant).height }
+    }
     case 'hanger': {
       const boxes = hangerBoxes(m)
       return {
@@ -609,27 +714,32 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       }
     }
     case 'bench':
-      // A bench runs `w` cells along local +x (a 2 m bench chains two seats),
-      // so its box is the AABB of the whole run.
-      return cellsAabb(benchCells(m), z0, z0 + FLAT_HEIGHT.bench)
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, m.w ?? 1, 1, z0, z0 + FLAT_HEIGHT.bench)
+        : cellsAabb(benchCells(m), z0, z0 + FLAT_HEIGHT.bench)
     case 'door': {
-      // A 门 **stands on the floor**: it is a doorway of its own — threshold, posts,
-      // head and the leaves between them — so it reserves its run, from the floor top
-      // to the top of its head, like a 货架, and needs nothing behind it. The height is
-      // `doorPanelHeight(m.cfg?.height)` (`sim/doors.ts`: 1.99, 2.99, or 3.99 m), which
-      // is the exact height `DoorModel` draws it to: one source, so box and model agree.
-      return cellsAabb(doorCells(m), z0, z0 + doorPanelHeight(m.cfg?.height))
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, m.w ?? 1, 1, z0, z0 + doorPanelHeight(m.cfg?.height))
+        : cellsAabb(doorCells(m), z0, z0 + doorPanelHeight(m.cfg?.height))
     }
-    case 'guidepost':
-      return { x0: m.x, y0: m.y, z0, x1: m.x + 1, y1: m.y + 1, z1: z0 + 4 }
+    case 'guidepost': {
+      const rx = m.railOffset?.[0] ?? 0, ry = m.railOffset?.[1] ?? 0
+      return { x0: m.x + rx, y0: m.y + ry, z0, x1: m.x + 1 + rx, y1: m.y + 1 + ry, z1: z0 + 4 }
+    }
     case 'busstop':
-      return cellsAabb(trackCells(m), z0, z0 + 3)
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, m.w ?? 1, m.d ?? 1, z0, z0 + 3)
+        : cellsAabb(trackCells(m), z0, z0 + 3)
     case 'checkout':
-      return cellsAabb(counterCells(m), z0, z0 + counterSpec(m.cfg.variant).height)
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, m.w ?? 1, 1, z0, z0 + counterSpec(m.cfg.variant).height)
+        : cellsAabb(counterCells(m), z0, z0 + counterSpec(m.cfg.variant).height)
     case 'tvm': {
       if (m.cfg.variant !== 'recharge-wall') {
         const height = m.cfg.variant === 'recharge' ? RECHARGE_KIOSK.top : FLAT_HEIGHT.tvm
-        return cellsAabb([[m.x, m.y, m.z]], z0, z0 + height)
+        return m.axis || m.railOffset
+          ? orientedRectBox(m, 1, 1, z0, z0 + height)
+          : cellsAabb([[m.x, m.y, m.z]], z0, z0 + height)
       }
       const [dx, dy] = wallSide(m.rot)
       const { width, depth, bottom, top } = WALL_RECHARGE
@@ -640,20 +750,32 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       return { x0: x - hx, y0: y - hy, z0: z0 + bottom, x1: x + hx, y1: y + hy, z1: z0 + top }
     }
     case 'vending':
-      return cellsAabb(vendingCells(m).map(([x, y]) => [x, y, m.z]), z0, z0 + vendingSpec(m.cfg.variant).height)
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, vendingSpec(m.cfg.variant).width, 1, z0, z0 + vendingSpec(m.cfg.variant).height)
+        : cellsAabb(vendingCells(m).map(([x, y]) => [x, y, m.z]), z0, z0 + vendingSpec(m.cfg.variant).height)
     case 'gate':
     case 'cubicle':
     case 'sink':
     case 'bin':
     case 'clock':
-    case 'cctv':
-      return { x0: m.x, y0: m.y, z0, x1: m.x + 1, y1: m.y + 1, z1: z0 + (m.type === 'cctv' && m.cfg.variant === 'post' ? 4 : FLAT_HEIGHT[m.type]) }
+    case 'cctv': {
+      const h = m.type === 'cctv' && m.cfg.variant === 'post' ? 4 : FLAT_HEIGHT[m.type]
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, 1, 1, z0, z0 + h)
+        : { x0: m.x, y0: m.y, z0, x1: m.x + 1, y1: m.y + 1, z1: z0 + h }
+    }
     case 'tv':
-      return { x0: m.x, y0: m.y, z0, x1: m.x + 1, y1: m.y + 1, z1: z0 + FLAT_HEIGHT[m.type] }
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, 1, 1, z0, z0 + FLAT_HEIGHT[m.type])
+        : { x0: m.x, y0: m.y, z0, x1: m.x + 1, y1: m.y + 1, z1: z0 + FLAT_HEIGHT[m.type] }
     case 'extinguisher':
-      return cellsAabb(extinguisherCells(m), z0, z0 + extinguisherSpec(m.cfg.variant).height)
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, extinguisherSpec(m.cfg.variant).cells, 1, z0, z0 + extinguisherSpec(m.cfg.variant).height)
+        : cellsAabb(extinguisherCells(m), z0, z0 + extinguisherSpec(m.cfg.variant).height)
     case 'shelf':
-      return cellsAabb(shelfCells(m), z0, z0 + shelfSpec(m.cfg.variant).height)
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, shelfCells(m).length, 1, z0, z0 + shelfSpec(m.cfg.variant).height)
+        : cellsAabb(shelfCells(m), z0, z0 + shelfSpec(m.cfg.variant).height)
     case 'ac-unit': {
       if (isWallAcUnit(m.cfg)) {
         const halfD = COMPACT_AC_WALL.depth / 2
@@ -666,7 +788,9 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
           x1: x + Math.abs(w), y1: y + Math.abs(d), z1: z0 + COMPACT_AC_WALL.top,
         }
       }
-      return cellsAabb(floorDecorCells(m).map(([x, y]) => [x, y, m.z]), z0, z0 + floorDecorSpec(m).h)
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, floorDecorSpec(m).w, floorDecorSpec(m).d, z0, z0 + floorDecorSpec(m).h)
+        : cellsAabb(floorDecorCells(m).map(([x, y]) => [x, y, m.z]), z0, z0 + floorDecorSpec(m).h)
     }
     case 'court':
     case 'building':
@@ -674,8 +798,12 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
     case 'desk':
     case 'xray-scanner':
     case 'metal-detector':
-    case 'tactile':
-      return cellsAabb(floorDecorCells(m).map(([x, y]) => [x, y, m.z]), z0, z0 + floorDecorSpec(m).h)
+    case 'tactile': {
+      const spec = floorDecorSpec(m)
+      return m.axis || m.railOffset
+        ? orientedRectBox(m, spec.w, spec.d, z0, z0 + spec.h)
+        : cellsAabb(floorDecorCells(m).map(([x, y]) => [x, y, m.z]), z0, z0 + spec.h)
+    }
     case 'floor-mark':
       return floorDecorBounds(m)
     case 'vent': {
@@ -860,13 +988,15 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       }
     }
     case 'fence': {
-      // A 1 m high, very thin panel through the middle of its block (§5.2): the
-      // thin axis follows the placement rotation, so a fence line reads as one
-      // continuous barrier and a gate row can plug straight into it. Thin still
-      // overlaps a full-cell box in the same cell (same-cell stacking is
-      // refused) while adjacent cells stay legal.
       const variant = noiseBarrierVariant(m)
       const z1 = z0 + (variant ? noiseBarrierHeight(variant) : m.cfg.variant === 'steel-blue' ? 2 : FLAT_HEIGHT.fence)
+      if (m.axis || m.railOffset) {
+        if (variant) {
+          const [dx, dy] = rotateLocal(moduleRot(m), 0, -0.34)
+          return orientedRectBox({ ...m, railOffset: [(m.railOffset?.[0] ?? 0) + dx, (m.railOffset?.[1] ?? 0) + dy] }, 1, 0.12, z0, z1, 0, 0)
+        }
+        return orientedRectBox(m, 1, 0.1, z0, z1, 0, 0)
+      }
       const rot = (((m.rot ?? 0) % 4) + 4) % 4
       if (variant) {
         const [dx, dy] = noiseBarrierOffset(rot)
@@ -879,16 +1009,22 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
     case 'pillar': {
       const half = pillarWidth(m) / 2
       const offset = pillarOffset(m)
+      const [ox, oy] = m.axis ? rotateLocal(m.axis / 90, offset.x, offset.y) : [offset.x, offset.y]
+      const rx = m.railOffset?.[0] ?? 0, ry = m.railOffset?.[1] ?? 0
       const height = m.cfg.height - (m.cfg.bridgeId ? BRIDGE_DECK_DEPTH + 1 : 0)
-      return { x0: m.x + 0.5 + offset.x - half, y0: m.y + 0.5 + offset.y - half, x1: m.x + 0.5 + offset.x + half, y1: m.y + 0.5 + offset.y + half, z0, z1: z0 + height }
+      return { x0: m.x + 0.5 + rx + ox - half, y0: m.y + 0.5 + ry + oy - half, x1: m.x + 0.5 + rx + ox + half, y1: m.y + 0.5 + ry + oy + half, z0, z1: z0 + height }
     }
-    case 'roof':
-      if (!m.cfg.variant && m.cfg.plateSnap) {
-        const centre = m.z + (m.cfg.plateSnap === 'lower' ? 0.125 : 0.875)
-        return cellsAabb(trackCells(m), centre - ROOF_THICKNESS / 2, centre + ROOF_THICKNESS / 2)
-      }
-      if (m.cfg.variant === 'canopy') return cellsAabb(trackCells(m), z0, z0 + trussRoofTop(m.d) - CANOPY_ROOF_DROP)
-      return cellsAabb(trackCells(m), z0 + TRUSS_ROOF_BASE, z0 + (m.cfg.variant ? trussRoofTop(m.d) : TRUSS_ROOF_BASE + ROOF_THICKNESS))
+    case 'roof': {
+      const roofZ0 = !m.cfg.variant && m.cfg.plateSnap
+        ? m.z + (m.cfg.plateSnap === 'lower' ? 0.125 : 0.875) - ROOF_THICKNESS / 2
+        : m.cfg.variant === 'canopy' ? z0 : z0 + TRUSS_ROOF_BASE
+      const roofZ1 = !m.cfg.variant && m.cfg.plateSnap
+        ? m.z + (m.cfg.plateSnap === 'lower' ? 0.125 : 0.875) + ROOF_THICKNESS / 2
+        : m.cfg.variant === 'canopy' ? z0 + trussRoofTop(m.d) - CANOPY_ROOF_DROP
+        : z0 + (m.cfg.variant ? trussRoofTop(m.d) : TRUSS_ROOF_BASE + ROOF_THICKNESS)
+      if (m.axis || m.railOffset) return orientedRectBox(m, m.w ?? 1, m.d ?? 1, roofZ0, roofZ1)
+      return cellsAabb(trackCells(m), roofZ0, roofZ1)
+    }
     case 'exit': {
       if (m.cfg.style === 'virtual') {
         // 虚拟 exit is a 1×1 导向柱 on the surface: same reservation as the pillar.
@@ -1554,8 +1690,8 @@ export function flatRoofUnderside(m: Module): number | null {
 
 /** True when a flat thin roof covers plan cell `(x, y)`. */
 function flatRoofCovers(roof: RoofMod, x: number, y: number): boolean {
-  const [lx, ly] = rotateLocal(-(roof.rot ?? 0), x - roof.x, y - roof.y)
-  return lx >= -1e-9 && lx < roof.w - 1e-9 && ly >= -1e-9 && ly < roof.d - 1e-9
+  const [lx, ly] = rotateLocal(-moduleRot(roof), x - roof.x - (roof.railOffset?.[0] ?? 0), y - roof.y - (roof.railOffset?.[1] ?? 0))
+  return lx >= -0.5 - 1e-6 && lx < roof.w - 0.5 + 1e-6 && ly >= -0.5 - 1e-6 && ly < roof.d - 0.5 + 1e-6
 }
 
 /** True when any flat thin roof in `roofs` covers `(x, y)`. */
@@ -1864,11 +2000,22 @@ export function reconcileCeilingAfterEdit(
 /** Snap a vertical inscription to one cardinal side of a thick pillar. */
 export function calligraphyOnPillar(mod: Module, host: Module | undefined, point?: readonly [number, number, number?]): Module | null {
   if (mod.type !== 'calligraphy' || mod.cfg.axis !== 'v' || host?.type !== 'pillar' || host.cfg.size !== 'thick' || !point) return null
-  const dx = point[0] - host.x - 0.5, dy = point[1] - host.y - 0.5
+  const rawDx = point[0] - (host.x + 0.5 + (host.railOffset?.[0] ?? 0))
+  const rawDy = point[1] - (host.y + 0.5 + (host.railOffset?.[1] ?? 0))
+  const [dx, dy] = host.axis ? rotateLocal(-host.axis / 90, rawDx, rawDy) : [rawDx, rawDy]
   const rot = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 3 : 1) : (dy > 0 ? 0 : 2)
   // The pointed metre course fixes the inscription's height, just like wall decor.
   const z = point[2] === undefined ? host.z : Math.floor(point[2]) - 1
-  return { ...mod, x: host.x, y: host.y, z, rot, cfg: { ...mod.cfg, pillarId: host.id } }
+  return {
+    ...mod,
+    x: host.x,
+    y: host.y,
+    z,
+    rot,
+    ...(host.axis ? { axis: host.axis } : {}),
+    ...(host.railOffset ? { railOffset: host.railOffset } : {}),
+    cfg: { ...mod.cfg, pillarId: host.id },
+  }
 }
 
 function pillarSupportsCalligraphy(pillar: Module, ink: Module): boolean {
@@ -1891,9 +2038,9 @@ export function aimBracketSign(
     return cell[0] === place[0]! + dx && cell[1] === place[1]! + dy
   })
   const { pillarId: _host, bracketOffset: _offset, bracketFace: _face, ...cfg } = mod.cfg
-  if (!host && backing?.fill === 'solid' && shapeOf(backing) !== null) {
+  if (!host && backing?.fill === 'solid' && (shapeOf(backing) !== null || backing.plan !== undefined)) {
     const face = snapBracketFace(backing, [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!)
-    return face ? { ...mod, x: backing.x, y: backing.y, z: backing.z - 1, rot: rot ?? 0, cfg: { ...cfg, bracketFace: face } } : null
+    return face ? { ...mod, x: backing.x, y: backing.y, z: backing.z - 1, rot: normRot(Math.round(face.turn)), cfg: { ...cfg, bracketFace: face } } : null
   }
   const cover = isPsdEndCover(host)
     ? host
@@ -1901,6 +2048,24 @@ export function aimBracketSign(
   if (cover) {
     const face = snapBracketFaceOnRect(cover.x, cover.y, psdEndCoverRect(cover), [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!)
     return face ? { ...mod, x: cover.x, y: cover.y, z: cover.z - 1, rot: normRot(Math.round(face.turn)), cfg: { ...cfg, bracketFace: face } } : null
+  }
+  if (host?.type === 'pillar' && host.axis) {
+    const offset = pillarOffset(host)
+    const cx = host.x + 0.5 + (host.railOffset?.[0] ?? 0) + offset.x
+    const cy = host.y + 0.5 + (host.railOffset?.[1] ?? 0) + offset.y
+    const [ldx, ldy] = rotateLocal(-host.axis / 90, point![0] - cx, point![1] - cy)
+    const localRot = Math.abs(ldx) > Math.abs(ldy) ? (ldx > 0 ? 3 : 1) : (ldy > 0 ? 0 : 2)
+    const turn = localRot + host.axis / 90
+    const [sx, sy] = rotateLocal(turn, 0, -1)
+    const radius = pillarWidth(host) / 2 - (host.cfg.size === 'thick' ? 0.012 : 0)
+    const z = Math.floor(height) - 1
+    const face: BracketFace = {
+      x: (cx - host.x) - sx * radius,
+      y: (cy - host.y) - sy * radius,
+      turn,
+      lift: 0,
+    }
+    return { ...mod, x: host.x, y: host.y, z, rot: normRot(Math.round(turn)), cfg: { ...cfg, pillarId: host.id, bracketFace: face } }
   }
   if (rot === undefined) return null
   const z = (host?.type === 'pillar' ? Math.floor(height) : cell[2]!) - 1
@@ -2079,17 +2244,21 @@ export function aimWallMountedFace(
   const bare = stripWallFace(mod)
   if (host?.type === 'pillar' && host.cfg.size === 'thick' && allowsNarrowWallFace(bare)) {
     const offset = pillarOffset(host)
-    const dx = point![0] - (host.x + 0.5 + offset.x)
-    const dy = point![1] - (host.y + 0.5 + offset.y)
+    const cx = host.x + 0.5 + (host.railOffset?.[0] ?? 0) + offset.x
+    const cy = host.y + 0.5 + (host.railOffset?.[1] ?? 0) + offset.y
+    const rawDx = point![0] - cx
+    const rawDy = point![1] - cy
+    const [dx, dy] = host.axis ? rotateLocal(-host.axis / 90, rawDx, rawDy) : [rawDx, rawDy]
     const rot = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 3 : 1) : (dy > 0 ? 0 : 2)
-    const [sx, sy] = wallSide(rot)
+    const turn = rot + (host.axis ?? 0) / 90
+    const [sx, sy] = rotateLocal(turn, 0, -1)
     const radius = pillarWidth(host) / 2 - 0.012
     const course = Math.floor(height)
     const z = bare.type === 'light' ? course - 1 : wallDecorAnchorZ(bare, course)
     const face: BracketFace = {
-      x: 0.5 + offset.x - sx * radius,
-      y: 0.5 + offset.y - sy * radius,
-      turn: rot,
+      x: (cx - host.x) - sx * radius,
+      y: (cy - host.y) - sy * radius,
+      turn,
       lift: 0,
     }
     return {
@@ -2097,7 +2266,7 @@ export function aimWallMountedFace(
       x: host.x,
       y: host.y,
       z,
-      rot,
+      rot: normRot(Math.round(turn)),
       cfg: { ...bare.cfg, pillarId: host.id, wallFace: face },
     } as Module
   }
@@ -2105,7 +2274,7 @@ export function aimWallMountedFace(
   if (!spec) return null
   const cover = isPsdEndCover(host)
     ? host
-    : (backing?.fill !== 'solid' || shapeOf(backing) === null)
+    : (backing?.fill !== 'solid' || (shapeOf(backing) === null && !backing.plan))
       ? modules.find(m => isPsdEndCoverAt(m, cell[0]!, cell[1]!, cell[2]!))
       : undefined
   if (cover) {
@@ -2119,7 +2288,7 @@ export function aimWallMountedFace(
       cfg: { ...bare.cfg, wallFace: face },
     } as Module
   }
-  if (backing?.fill !== 'solid' || shapeOf(backing) === null) return null
+  if (backing?.fill !== 'solid' || (shapeOf(backing) === null && !backing.plan)) return null
   const face = snapWallFace(cells, backing, [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!, spec, modules)
   if (!face) return null
   return {
@@ -2135,6 +2304,7 @@ export function wallMountMissing(cells: readonly Cell[], candidate: Module, modu
   if (!isWallMounted(candidate)) return false
   if (candidate.type === 'calligraphy' && candidate.cfg.pillarId) return !modules.some(m => pillarSupportsCalligraphy(m, candidate))
   if (candidate.type === 'sign' && candidate.cfg.mount === 'bracket' && candidate.cfg.bracketFace) {
+    if (candidate.cfg.pillarId) return !modules.some(m => pillarSupportsBracket(m, candidate))
     const backing = firstAuthoredCell(cells, candidate.x, candidate.y, candidate.z + 1)
     if (backing?.fill === 'solid' && bracketFaceSupported(backing, candidate.cfg.bracketFace)) return false
     return !modules.some(m => isPsdEndCoverAt(m, candidate.x, candidate.y, candidate.z + 1) && bracketFaceSupportedOnRect(psdEndCoverRect(m), candidate.cfg.bracketFace!))
@@ -2393,7 +2563,24 @@ export function ceilingMountHeight(cells: readonly Cell[], candidate: Module, mo
 
 /** Strict overlap, so modules in adjacent cells (a gate line) do not collide. */
 export function boxesOverlap(a: ModuleBox, b: ModuleBox): boolean {
-  return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0 && a.z0 < b.z1 && a.z1 > b.z0
+  if (!(a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0 && a.z0 < b.z1 && a.z1 > b.z0)) return false
+  if (!a.obb && !b.obb) return true
+  const oa = a.obb ?? { cx: (a.x0 + a.x1) * 0.5, cy: (a.y0 + a.y1) * 0.5, hw: (a.x1 - a.x0) * 0.5, hd: (a.y1 - a.y0) * 0.5, ux: 1, uy: 0 }
+  const ob = b.obb ?? { cx: (b.x0 + b.x1) * 0.5, cy: (b.y0 + b.y1) * 0.5, hw: (b.x1 - b.x0) * 0.5, hd: (b.y1 - b.y0) * 0.5, ux: 1, uy: 0 }
+  const dx = ob.cx - oa.cx, dy = ob.cy - oa.cy
+  const axes: readonly [number, number][] = [
+    [oa.ux, oa.uy],
+    [-oa.uy, oa.ux],
+    [ob.ux, ob.uy],
+    [-ob.uy, ob.ux],
+  ]
+  for (const [ax, ay] of axes) {
+    const dist = Math.abs(dx * ax + dy * ay)
+    const ra = oa.hw * Math.abs(oa.ux * ax + oa.uy * ay) + oa.hd * Math.abs(-oa.uy * ax + oa.ux * ay)
+    const rb = ob.hw * Math.abs(ob.ux * ax + ob.uy * ay) + ob.hd * Math.abs(-ob.uy * ax + ob.ux * ay)
+    if (dist >= ra + rb - 1e-4) return false
+  }
+  return true
 }
 
 /**
@@ -3115,6 +3302,10 @@ function isHangingShare(a: Module, b: Module): boolean {
  * space.
  */
 function collisionBoxes(m: Module, envelope: ModuleBox): ModuleBox[] {
+  if ((!Number.isInteger(m.rot ?? 0) || (m.type==='track' && m.diversion)) && (m.type === 'track' || m.type === 'platform-edge')) {
+    const cells = m.type === 'track' ? trackCells(m) : edgeCells(m)
+    return cells.map(([x,y]) => ({x0:x,y0:y,x1:x+1,y1:y+1,z0:envelope.z0,z1:envelope.z1}))
+  }
   if (m.type === 'roof' && m.cfg.variant === 'canopy') return canopyBodyBoxes(m)
   if (m.type === 'hanger') {
     const boxes = hangerConflictBoxes(m)
@@ -3431,6 +3622,11 @@ export function movedModule(m: Module, at: Vec3i, rot: number): Module {
         : m.cfg,
     }
   }
+  if (m.axis) {
+    const anchor = orientedModuleAnchor(at.x, at.y, m.axis)
+    const { railOffset: _oldOff, axis: _oldAxis, ...rest } = m
+    return { ...rest, ...anchor, z: at.z, rot } as Module
+  }
   return { ...m, x: at.x, y: at.y, z: at.z, rot }
 }
 
@@ -3449,14 +3645,40 @@ export function moduleFloorOk(cells: readonly Cell[], modules: readonly Module[]
         ? [...walkwayLandings(candidate), ...walkwayCoveredCells(candidate)].map((p) => [p.x, p.y] as [number, number])
         : moduleFootprint(candidate)
   const floorCurtain = isFloorCurtain(candidate)
-  const floorAt = (bx: number, by: number): boolean =>
-      hasAuthoredSolid(cells, bx, by, candidate.z) ||
+  const planIdx = stationPlanIndex(cells)
+  const worldFloorAt = (wx: number, wy: number): boolean => {
+    if (planIdx) {
+      const list = planIdx.buckets.get(packKey(Math.floor(wx), Math.floor(wy), candidate.z))
+      if (list) {
+        for (const e of list) {
+          for (const poly of e.polys) if (pointInPolygon(wx, wy, poly, 1e-4)) return true
+        }
+      }
+    }
+    const fx = Math.floor(wx), fy = Math.floor(wy)
+    if (planIdx?.planByKey.has(packKey(fx, fy, candidate.z))) return false
+    return hasAuthoredSolid(cells, fx, fy, candidate.z) ||
+      exitFloorAt(modules, fx, fy, candidate.z) ||
+      flatRoofFloorAt(modules, fx, fy, candidate.z) ||
+      (candidate.z === GROUND_Z && (candidate.type === 'pillar'
+        ? !groundHoleReader(cells, modules)(fx, fy)
+        : virtualSolidAt(cells, modules, fx, fy, candidate.z)))
+  }
+  const floorAt = (bx: number, by: number): boolean => {
+    if (planIdx) {
+      const [wx, wy] = candidate.axis
+        ? orientedCellCenter(bx, by, candidate.axis)
+        : [bx + 0.5 + (candidate.railOffset?.[0] ?? 0), by + 0.5 + (candidate.railOffset?.[1] ?? 0)]
+      if (worldFloorAt(wx, wy)) return true
+    }
+    return hasAuthoredSolid(cells, bx, by, candidate.z) ||
       exitFloorAt(modules, bx, by, candidate.z) ||
       flatRoofFloorAt(modules, bx, by, candidate.z) ||
       (candidate.z === GROUND_Z && (candidate.type === 'pillar'
         ? !groundHoleReader(cells, modules)(bx, by)
         : virtualSolidAt(cells, modules, bx, by, candidate.z))) ||
-      (floorCurtain && curtainStackSupportedCell(modules, bx, by, candidate.z, candidate.rot ?? 0, candidate.id, effectiveModuleAlign(candidate)))
+      (floorCurtain && curtainStackSupportedCell(modules, bx, by, candidate.z, candidate.rot ?? 0, candidate.id, effectiveModuleAlign(candidate), candidate.axis ?? 0))
+  }
   if (candidate.type === 'exit' && isExitHeadHouse(candidate)) {
     const [streetX, streetY] = exitDoorCell(candidate)
     return floorAt(candidate.x, candidate.y) || floorAt(streetX, streetY)
@@ -3570,7 +3792,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
   if (candidate.type === 'tree' && candidate.z < 0) return 'outdoor-below-ground'
   if (isOutdoorSurface(candidate) || candidate.type === 'tree') {
     const box = moduleEnvelope(candidate, modules, cells)!
-    if (cells.some(c => c.fill === 'solid' && boxesOverlap(box, { x0: c.x, x1: c.x + 1, y0: c.y, y1: c.y + 1, z0: c.z, z1: c.z + 1 }))) return 'occupied'
+    if (cells.some(c => c.fill === 'solid' && boxesOverlap(box, cellCollisionBox(c)))) return 'occupied'
   }
   if (candidate.type === 'road') {
     const width = (candidate.rot ?? 0) % 2 ? candidate.d : candidate.w
@@ -3584,13 +3806,13 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     if (hangerRoofMissing(cells, modules, candidate)) return 'ceiling'
     if (!moduleFloorOk(cells, modules, candidate)) return 'floor'
     const boxes = hangerConflictBoxes(candidate)
-    if (cells.some((c) => c.fill === 'solid' && boxes.some((box) => boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 })))) return 'occupied'
+    if (cells.some((c) => c.fill === 'solid' && boxes.some((box) => boxesOverlap(box, cellCollisionBox(c))))) return 'occupied'
     if (placementOnTrack(cells, candidate, modules)) return 'track'
     return placementColliders(modules, candidate, cells).length > 0 ? 'occupied' : ''
   }
   if (candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'rail-signal' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || candidate.type === 'building' || (candidate.type === 'ac-unit' && !isWallMounted(candidate)) || candidate.type === 'electrical-cabinet' || candidate.type === 'xray-scanner' || candidate.type === 'metal-detector' || isFloorSticker(candidate)) {
     const box = moduleEnvelope(candidate, modules, cells)!
-    if (cells.some((c) => c.fill === 'solid' && boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 }))) return 'occupied'
+    if (cells.some((c) => c.fill === 'solid' && boxesOverlap(box, cellCollisionBox(c)))) return 'occupied'
   }
   if (((candidate.type === 'cctv' && candidate.cfg.variant === 'post') || candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'guidepost' || candidate.type === 'busstop' || candidate.type === 'building') && candidate.z < 0) return 'outdoor-below-ground'
   if (candidate.type === 'exit' && (candidate.cfg as { style?: string }).style === 'virtual' && candidate.z < 0) return 'outdoor-below-ground'
@@ -3603,14 +3825,14 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     const box = moduleEnvelope(candidate, modules, cells)!
     const boxes = collisionBoxes(candidate, box)
     for (const c of solidCellsInBounds(cells, box)) {
-      if (c.fill === 'solid' && boxes.some(b => boxesOverlap(b, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 }))) return 'occupied'
+      if (c.fill === 'solid' && boxes.some(b => boxesOverlap(b, cellCollisionBox(c)))) return 'occupied'
     }
     return ''
   }
   if (candidate.type === 'pillar') {
     const box = moduleEnvelope(candidate, modules, cells)!
     for (const c of solidCellsInBounds(cells, box)) {
-      if (boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 })) return 'occupied'
+      if (boxesOverlap(box, cellCollisionBox(c))) return 'occupied'
     }
   }
   if (layer && candidate.type === 'exit') {
@@ -3663,7 +3885,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
   if (!isCeilingHung(candidate) && FLOOR_EQUIPMENT_BLOCK_CHECK.has(candidate.type)) {
     const box = moduleEnvelope(candidate, modules, cells)
     if (box) for (const c of solidCellsInBounds(cells, box)) {
-      if (boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 })) return 'occupied'
+      if (boxesOverlap(box, cellCollisionBox(c))) return 'occupied'
     }
   }
   // A **hung** 装饰 — a 指示牌, 电视, 时钟 or 监控 — is the wall panel's twin one step

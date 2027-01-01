@@ -402,7 +402,33 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   aliases `/en/` and `/benchmark/` relative assets back to root assets, and falls back
   to `/` for extensionless client routes.
 
-### 4. City Identity and Audio
+### 4. Custom Orientation (`buildAxis`), Multi-Angle Joins, and Quick Build
+
+- **Global build axis (`ViewCube.tsx`, `ToolSlice.ts`, `sim/blockAxis.ts`, `sim/blockPlans.ts`):**
+  The `ViewCube` orientation slider sets `buildAxis` across `0°..89°` (rotated editing
+  grid in `GridSystem`, aligned drags in `BlockTool`/`WallTool`/`DeleteTool`/`ZoneTool`/
+  `PaintTool`/`TactileTool`/`TileEquipmentTool`/`PlatformTool`/`EquipmentTool`/`MoveController`).
+  Oriented cells store their exact world footprint on `Cell.plan` (and trimmed corner
+  fragments on `Cell.patches`) indexed via reversible 3-shear integer addressing
+  (`axisAddress`), while oriented modules store `cfg.axis` (and `cfg.wallFace` /
+  `cfg.bracketFace` for wall-mounted pieces). `app/tools/geometry/editFrame.ts`
+  (`editFrame`) preserves an existing oriented cell's local axes during subsequent
+  drags even after `buildAxis` changes.
+- **Full orientation parity & watertight joins:** Every structure, cut shape (`half`,
+  `corner`, `cuts`, `tri-upper`, `tri-lower`, `tri-plan`), auto-wall ring, paint/roof-paint
+  flood, pick/move/undo, wall-mounted/freestanding/ceiling/hanger/fence/tactile/curtain/door/
+  roof/outdoor-surface prop, SAT OBB collider, walking graph, angled gate/queue, staff/activity
+  stop, Walk Mode collision, rotated contact shadow, CCTV, audio occlusion, and night light
+  works identically at any angle (`0°..89°`) and joins seamlessly across angle boundaries
+  with zero internal seams or street gaps (`custom-orientation.test.mjs`,
+  `diagonal-joins.test.mjs`).
+- **Quick Build (`build/quick{Platform,Snap,Template}.ts`, `app/quick/*`, `app/tools/QuickTool.ts`):**
+  The prefab platform/extension/passage generator, tangent turnouts, portal snapping,
+  handles, and `quick-build.test.mjs` remain in the codebase, while the `快速建造`
+  palette button in `app/rail/folders/RailFolder.tsx` is currently hidden behind
+  `const SHOW_QUICK_BUILD = false` (`showQuickBuild = SHOW_QUICK_BUILD && !host`).
+
+### 5. City Identity and Audio
 
 - **City styles:** Twelve cities (`guangzhou` default, `shenzhen`, `shanghai`,
   `beijing`, `chengdu`, `chongqing`, `wuhan`, `nanjing`, plus reference-wayfinding

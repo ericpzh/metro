@@ -142,11 +142,12 @@ export function appendUic60Rails(
   cx: number,
   cy: number,
   gauge: number,
+  segments = 1,
 ): void {
   const railTop = RAIL_HEAD_Z + TRACK_BED_DROP
   for (const sign of [-1, 1]) {
     const y = cy + sign * gauge
-    if (isLowDetail()) {
+    if (isLowDetail() && segments===1) {
       const foot = new THREE.Mesh(tierBeamGeometry(w, 0.15, 0.014, 'x'), railWeb)
       foot.position.set(cx, y, RAIL_BASE_DETAIL_Z + 0.007)
       g.add(foot)
@@ -176,7 +177,7 @@ export function appendUic60Rails(
       webShape.lineTo(-0.012, RAIL_BASE_DETAIL_Z + 0.026)
       webShape.lineTo(-0.075, RAIL_BASE_DETAIL_Z + 0.012)
       webShape.closePath()
-      const webGeo = new THREE.ExtrudeGeometry(webShape, { depth: w, bevelEnabled: false, steps: 1, curveSegments: 1 })
+      const webGeo = new THREE.ExtrudeGeometry(webShape, { depth: w, bevelEnabled: false, steps: segments, curveSegments: 1 })
       webGeo.applyMatrix4(xform)
       g.add(new THREE.Mesh(webGeo, railWeb))
 
@@ -193,7 +194,7 @@ export function appendUic60Rails(
       headShape.lineTo(-0.036, railTop - 0.008)
       headShape.lineTo(-0.036, RAIL_HEAD_BOT_DETAIL_Z + 0.006)
       headShape.closePath()
-      const headGeo = new THREE.ExtrudeGeometry(headShape, { depth: w, bevelEnabled: false, steps: 1, curveSegments: 1 })
+      const headGeo = new THREE.ExtrudeGeometry(headShape, { depth: w, bevelEnabled: false, steps: segments, curveSegments: 1 })
       headGeo.applyMatrix4(xform)
       g.add(new THREE.Mesh(headGeo, mats.steel))
     }
@@ -272,13 +273,13 @@ export function appendRailFastenings(
 }
 
 /** Slab-track hardware (§5.4), batched so a long platform costs the same draw calls. */
-export function buildTrackDetails(g: THREE.Group, mats: ModelMaterials, concrete: THREE.Material, railWeb: THREE.Material, w: number, d: number): void {
+export function buildTrackDetails(g: THREE.Group, mats: ModelMaterials, concrete: THREE.Material, railWeb: THREE.Material, w: number, d: number, segments = 1): void {
   const firstPart = g.children.length
   const cx = (w - 1) / 2
   const cy = (d - 1) / 2
   const gauge = RAIL_CENTRE_OFFSET // 1.435 m between the inside faces of the rail heads.
 
-  appendUic60Rails(g, mats, railWeb, w, cx, cy, gauge)
+  appendUic60Rails(g, mats, railWeb, w, cx, cy, gauge, segments)
 
   const n = Math.max(2, Math.round(w / 0.6))
   const positions = Array.from({ length: n }, (_, i) => ((i + 0.5) / n) * w - 0.5)
@@ -296,7 +297,7 @@ export function buildTrackDetails(g: THREE.Group, mats: ModelMaterials, concrete
 
   appendRailFastenings(g, mats, positions, cy, gauge, false)
 
-  if (d >= 3) {
+  if (d >= 3 && segments===1) {
     for (const sign of [-1, 1]) {
       const y = cy + sign * (d / 2 - 0.15)
       if (isLowDetail()) {

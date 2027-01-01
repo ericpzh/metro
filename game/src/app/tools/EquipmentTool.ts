@@ -22,13 +22,14 @@ import {
 import { railModuleAtPlatform, makeBridge, freeTunnelEnd, trackBlockNotice, trackBlockReason, trackColliders, commitTrack } from '../../build/rail.ts'
 import { bridgePillarCandidates } from '../../build/model/BridgePillars.ts'
 import { edgeCells, normRot, rotateLocal } from '../../sim/track.ts'
+import { axisAddress, axisTile, orientedModuleAnchor } from '../../sim/blockAxis.ts'
 import { isPsdEndCoverAt, snapPsdEnd, snapPsdEndCover } from '../../sim/psdEnds.ts'
 import { extendedPillar } from '../../sim/structures.ts'
 import { escalatorLengthSpec, escalatorModule } from '../../sim/escalators.ts'
 import { walkwayModule } from '../../sim/walkways.ts'
 import { RAMP_LENGTH_DEFAULT, stairLengthSpec, type RampLength, type RampLengthSpec } from '../../sim/rampLengths.ts'
 import { STAIR_WIDTH_NARROW } from '../../sim/stairs.ts'
-import { acceptsLiftBay, exitFloorAt, exitForAttachedLift, exitLiftBayHeight, exitRunSnap, isSnapRamp, snapExitToRamp, snapLiftToExitBay, sortedExits } from '../../sim/exits.ts'
+import { acceptsLiftBay, exitFloorAt, exitForAttachedLift, exitLiftBayHeight, exitRunSnap, isExitHeadHouse, isSnapRamp, snapExitToRamp, snapLiftToExitBay, sortedExits } from '../../sim/exits.ts'
 import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
 import { isForestBrushPalette } from '../../sim/forestBrush.ts'
 import { glassModuleSpec, glassStandsOnFloor } from '../../sim/glassPanels.ts'
@@ -57,6 +58,7 @@ import {
   moduleFootprint,
   snapDoorToCurtain,
   reconcileCeilingModule,
+  wallFaceOf,
   wallSide,
   type EquipmentRefusal,
 } from '../../sim/placement.ts'
@@ -210,7 +212,7 @@ export class EquipmentTool extends ToolController {
         : undefined
       const anchor: [number, number, number] = mode === 'remove' && pointed && this.runModuleAt(pointed, pointed.x, pointed.y, pointed.z)
         ? [pointed.x, pointed.y, pointed.z]
-        : hit.cell
+        : (mode === 'add' && st.buildAxis && hit.point ? axisTile(st.buildAxis, hit.point[0], hit.point[1], hit.cell[2]) : hit.cell)
       this.ctx.drag.current = {
         active: true,
         button: info.button,
@@ -380,18 +382,23 @@ export class EquipmentTool extends ToolController {
     // end you drag up to loses its cap live.
     const d = this.ctx.drag.current
     if (d?.active && d.fence) {
-      const target: [number, number, number] = [hit.cell[0], hit.cell[1], d.z]
+      const axis = d.mode === 'add' ? st.buildAxis : 0
+      const target: [number, number, number] = axis && hit.point
+        ? axisTile(axis, hit.point[0], hit.point[1], d.z)
+        : [hit.cell[0], hit.cell[1], d.z]
       // Only a deliberate press becomes an add run; right-drag erase starts on move
       // (matching DeleteTool's sweep and TactileTool's erase).
       const dragging = (d.mode === 'remove' || performance.now() - d.downTime >= LONG_PRESS_MS) && isMoved(d, info)
       const cursor = dragging ? target : d.anchor
       if (d.mode === 'add') {
         const step = this.fenceLineStep(st.moduleType)
-        const anchors = dragging ? lineAnchors(d.anchor, target, step) : [d.anchor]
+        const aLocal = axis ? axisAddress(axis, d.anchor, true) : d.anchor
+        const bLocal = axis ? axisAddress(axis, target, true) : target
+        const anchors = dragging ? lineAnchors(aLocal, bLocal, step).map(c => axis ? axisAddress(axis, c) : c) : [d.anchor]
         const count = anchors.length
         const over = this.multiPlace.check(count)
         scene.setCursor(cursor, !over)
-        const lineKey = [...d.anchor, ...target, d.z, st.moduleType, st.moduleRot, st.lineSpacing, st.stationEpoch].join(':')
+        const lineKey = [...d.anchor, ...target, d.z, st.moduleType, st.moduleRot, st.lineSpacing, axis, st.stationEpoch].join(':')
         if (over) {
           // Count first, then build the red run on the shared 50 ms cadence.
           // The accepted fence preview is cleared immediately so the
@@ -488,9 +495,14 @@ export class EquipmentTool extends ToolController {
     // straight axis-aligned run; a quick press is one panel with the R rotation.
     // The run's panels follow the drag direction, and the right drag lifts the
     // same run back out — every cell it crosses, whatever spacing it was laid at.
-    const lineTarget: [number, number, number] = hit ? [hit.cell[0], hit.cell[1], d.z] : d.anchor
+    const axis = d.mode === 'add' ? st.buildAxis : 0
+    const lineTarget: [number, number, number] = hit
+      ? (axis && hit.point ? axisTile(axis, hit.point[0], hit.point[1], d.z) : [hit.cell[0], hit.cell[1], d.z])
+      : d.anchor
     const step = this.fenceLineStep(st.moduleType)
-    const anchors = rect ? lineAnchors(d.anchor, lineTarget, step) : [d.anchor]
+    const aLocal = axis ? axisAddress(axis, d.anchor, true) : d.anchor
+    const bLocal = axis ? axisAddress(axis, lineTarget, true) : lineTarget
+    const anchors = rect ? lineAnchors(aLocal, bLocal, step).map(c => axis ? axisAddress(axis, c) : c) : [d.anchor]
     // Count the run before allocating its cells. An over-budget fence is
     // refused whole: no panel on the line is laid and nothing is clipped.
     if (d.mode === 'add' && anchors.length > this.multiPlace.limit) {
@@ -516,8 +528,9 @@ export class EquipmentTool extends ToolController {
         const k = cellKey(x, y, z)
         if (seen.has(k)) continue
         seen.add(k)
-        const mod = createModule(st.moduleType, x, y, z, nextModuleId(next.modules, 'fence'), rot, undefined, 'up', 'lane', [], undefined, { moduleAlign: resolveToolModuleAlign(st.moduleType, st.moduleAlign) })
-        if (!mod) continue
+        const raw = createModule(st.moduleType, x, y, z, nextModuleId(next.modules, 'fence'), rot, undefined, 'up', 'lane', [], undefined, { moduleAlign: resolveToolModuleAlign(st.moduleType, st.moduleAlign) })
+        if (!raw) continue
+        const mod = axis ? { ...raw, ...orientedModuleAnchor(x, y, axis) } : raw
         // A fence stands on floor like any equipment, and is refused by the one
         // verdict every other piece answers to (`equipmentReason`), which already
         // says "no floor here" as `floor`.
@@ -583,6 +596,13 @@ export class EquipmentTool extends ToolController {
       solid: hit.solid,
       point: [hit.point[0], hit.point[1], hit.point[2]],
     }, { calligraphyAxis: st.calligraphyAxis })
+    const wallFace = hit.cell[0] !== hit.place[0] || hit.cell[1] !== hit.place[1]
+    const lineWall = (isWallMountedType(st.moduleType) || (isDualSurfaceType(st.moduleType) && hit.solid)) && wallFace
+      ? this.lineWallAim(st.moduleType, anchor, st.moduleRot, hit.cell[2], hit.cell, hit.place, hit.point)
+      : undefined
+    if (st.buildAxis && !lineWall && !isWallMountedType(st.moduleType) && hit.point) {
+      anchor = axisTile(st.buildAxis, hit.point[0], hit.point[1], anchor[2])
+    }
     const directHost = hit.moduleId ? st.station.modules.find((m) => m.id === hit.moduleId) : undefined
     let lineStackRot: number | undefined
     let lineStackAlign: AreaDrag['lineStackAlign']
@@ -596,13 +616,6 @@ export class EquipmentTool extends ToolController {
         anchor = [probe.x + ox, probe.y + oy, probe.z]
       }
     }
-    // A press on a wall **face** carries a course to keep along the row. A floor
-    // cell in front of the wall does not: the panel keeps its authored height,
-    // exactly as the same click does.
-    const wallFace = hit.cell[0] !== hit.place[0] || hit.cell[1] !== hit.place[1]
-    const lineWall = (isWallMountedType(st.moduleType) || (isDualSurfaceType(st.moduleType) && hit.solid)) && wallFace
-      ? this.lineWallAim(st.moduleType, anchor, st.moduleRot, hit.cell[2], hit.cell, hit.place, hit.point)
-      : undefined
     info.preventDefault()
     this.ctx.drag.current = {
       active: true,
@@ -846,7 +859,10 @@ export class EquipmentTool extends ToolController {
    */
   private lineRunSpec(type: string, anchor: LineCell, target: LineCell, wall?: AreaDrag['lineWall'], stackRot?: number, manualRot?: number): { rot: number; step: number } {
     const st = useStore.getState()
-    const axis = lineAxis(anchor, target)
+    const buildAxis = !wall && !isWallMountedType(type) ? st.buildAxis : 0
+    const aLocal = buildAxis ? axisAddress(buildAxis, anchor, true) : anchor
+    const bLocal = buildAxis ? axisAddress(buildAxis, target, true) : target
+    const axis = lineAxis(aLocal, bLocal)
     const baseRot = wall?.rot ?? stackRot ?? st.moduleRot
     const base = this.buildLineModules(type, anchor, 'line-probe', baseRot, wall)
     const rotated = isWallMountedType(type) || (isDualSurfaceType(type) && !!wall) || stackRot !== undefined
@@ -858,6 +874,18 @@ export class EquipmentTool extends ToolController {
           : lineRunRotation(baseRot, axis, lineSpan(base, 0), lineSpan(base, 1))
     const first = rotated === baseRot ? base : this.buildLineModules(type, anchor, 'line-probe-aligned', rotated, wall)
     return { rot: rotated, step: lineStep(first, axis, st.lineSpacing) }
+  }
+
+  private orientedLineAnchors(anchor: LineCell, target: LineCell, step: number, type: string, wall?: AreaDrag['lineWall']): LineCell[] {
+    const axis = !wall && !isWallMountedType(type) ? useStore.getState().buildAxis : 0
+    if (!axis) return lineAnchors(anchor, target, step)
+    return lineAnchors(axisAddress(axis, anchor, true), axisAddress(axis, target, true), step).map(c => axisAddress(axis, c))
+  }
+
+  private orientedLineCount(anchor: LineCell, target: LineCell, step: number, type: string, wall?: AreaDrag['lineWall']): number {
+    const axis = !wall && !isWallMountedType(type) ? useStore.getState().buildAxis : 0
+    if (!axis) return lineAnchorCount(anchor, target, step)
+    return lineAnchorCount(axisAddress(axis, anchor, true), axisAddress(axis, target, true), step)
   }
 
   /** Build one module list per anchor, with ids unique for the preview and for posters. */
@@ -967,7 +995,7 @@ export class EquipmentTool extends ToolController {
       const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot, drag.lineManualRot)
       rot = spec.rot
       drag.lineLastEffectiveRot = spec.rot
-      anchors = lineAnchors(drag.anchor, target, spec.step)
+      anchors = this.orientedLineAnchors(drag.anchor, target, spec.step, type, drag.lineWall)
     }
     const mods = snapped ?? this.lineCandidates(anchors, type, rot, 'line-preview', drag.lineWall, drag.lineStackAlign)
     const { accepted, blockedCells, colliderIds } = this.lineAccepted(mods, st.station)
@@ -1029,7 +1057,10 @@ export class EquipmentTool extends ToolController {
     }
     const st = useStore.getState()
     const type = drag.lineType ?? st.moduleType
-    const target = this.lineTargetFrom(drag, hit.cell)
+    const lineAxisDeg = drag.mode === 'add' && !drag.lineWall && !isWallMountedType(type) ? st.buildAxis : 0
+    const target: LineCell = lineAxisDeg && hit.point
+      ? axisTile(lineAxisDeg, hit.point[0], hit.point[1], drag.anchor[2])
+      : this.lineTargetFrom(drag, hit.cell)
     drag.lineTarget = target
     const dragged = this.lineDragging(info) && (target[0] !== drag.anchor[0] || target[1] !== drag.anchor[1])
     drag.lineDrag = dragged
@@ -1072,13 +1103,13 @@ export class EquipmentTool extends ToolController {
     this.syncLineManualRotation(drag, st.moduleRot)
     const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot, drag.lineManualRot)
     drag.lineLastEffectiveRot = spec.rot
-    const count = lineAnchorCount(drag.anchor, target, spec.step)
-    const key = [...drag.anchor, ...target, type, drag.lineStackRot ?? drag.lineManualRot ?? st.moduleRot, st.lineSpacing, spec.step, spec.rot, st.stationEpoch].join(':')
+    const count = this.orientedLineCount(drag.anchor, target, spec.step, type, drag.lineWall)
+    const key = [...drag.anchor, ...target, type, drag.lineStackRot ?? drag.lineManualRot ?? st.moduleRot, st.lineSpacing, spec.step, spec.rot, st.buildAxis, st.stationEpoch].join(':')
     if (this.multiPlace.check(count)) {
       scene.setCursor(target, false)
       this.multiPlace.deferRefusal(scene, key, () => {
         if (this.ctx.drag.current !== drag) return
-        this.multiPlace.refuse(this.ctx.scene(), lineAnchors(drag.anchor, target, spec.step), target)
+        this.multiPlace.refuse(this.ctx.scene(), this.orientedLineAnchors(drag.anchor, target, spec.step, type, drag.lineWall), target)
       })
       return
     }
@@ -1157,7 +1188,7 @@ export class EquipmentTool extends ToolController {
     this.syncLineManualRotation(drag, st.moduleRot)
     const snapped = this.floorMarkRunCandidates(type, drag.anchor, target, 'line-new')
     const spec = snapped ? null : this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot, drag.lineManualRot)
-    const anchors = snapped ? [] : lineAnchors(drag.anchor, target, spec!.step)
+    const anchors = snapped ? [] : this.orientedLineAnchors(drag.anchor, target, spec!.step, type, drag.lineWall)
     const count = snapped ? snapped.length : anchors.length
     this.multiPlace.setNotice(count > this.multiPlace.limit)
     if (count > this.multiPlace.limit) return
@@ -1205,7 +1236,8 @@ export class EquipmentTool extends ToolController {
 
   private fenceRunRotation(line: Array<[number, number, number]>): number {
     const st = useStore.getState()
-    const axis = fenceRotForLine(line)
+    const localLine = st.buildAxis ? line.map(c => axisAddress(st.buildAxis, c, true)) : line
+    const axis = fenceRotForLine(localLine)
     if (axis === null) return st.moduleRot
     // An offset barrier has two distinct sides along the same run axis. Keep
     // the R-selected half-turn while the drag chooses the run's axis (§5.4).
@@ -1222,8 +1254,9 @@ export class EquipmentTool extends ToolController {
       const k = cellKey(x, y, z)
       if (seen.has(k)) continue
       seen.add(k)
-      const mod = createModule(st.moduleType, x, y, z, 'preview', rot, undefined, 'up', 'lane', [], undefined, { moduleAlign: resolveToolModuleAlign(st.moduleType, st.moduleAlign) })
-      if (!mod) continue
+      const raw = createModule(st.moduleType, x, y, z, 'preview', rot, undefined, 'up', 'lane', [], undefined, { moduleAlign: resolveToolModuleAlign(st.moduleType, st.moduleAlign) })
+      if (!raw) continue
+      const mod = st.buildAxis ? { ...raw, ...orientedModuleAnchor(x, y, st.buildAxis) } : raw
       // Use the release verdict for each panel, so only skipped cells are red.
       const check = checkModulePlacements(st.station, [{ id: mod.id, module: mod }])
       if (check.refused.size > 0) {
@@ -1393,6 +1426,14 @@ export class EquipmentTool extends ToolController {
     }
     if (mod?.type === 'calligraphy') mod.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()
     if (mod?.type === 'pillar') mod.cfg.height = st.pillarLength
+    if (st.buildAxis && mod && !wallFaceOf(mod) &&
+        !(mod.type === 'stair' && !mod.cfg.block) &&
+        mod.type !== 'escalator' && mod.type !== 'walkway' && mod.type !== 'lift' &&
+        mod.type !== 'road' && mod.type !== 'track' && mod.type !== 'platform-edge' &&
+        mod.type !== 'shop' && mod.type !== 'booth' && mod.type !== 'retail' &&
+        !(mod.type === 'exit' && isExitHeadHouse(mod))) {
+      Object.assign(mod, orientedModuleAnchor(mod.x, mod.y, st.buildAxis))
+    }
     // Fit a door into the curtain panel under the pointer. Use the curtain's
     // own axis and edge as the snap frame, then clamp a double door to its run.
     if (mod?.type === 'door') {
@@ -1804,9 +1845,12 @@ export class EquipmentTool extends ToolController {
         mods = [lift]
       }
     } else if (placeable) {
+      const placeCell: [number, number, number] = st.buildAxis && h.point && st.moduleType !== 'psd-end-cover' && !this.isStraightRamp(st.moduleType) && !isHeadHouseExitType(st.moduleType) && st.moduleType !== 'walkway'
+        ? axisTile(st.buildAxis, h.point[0], h.point[1], h.cell[2])
+        : h.cell
       mods = st.moduleType === 'psd-end-cover'
         ? this.buildPsdEndCoverModules(h.cell, directCoverTarget ? pointed : undefined)
-        : this.buildPlacementModules(st.moduleType, h.cell, nextModuleId(st.station.modules, st.moduleType), undefined, undefined, pointed)
+        : this.buildPlacementModules(st.moduleType, placeCell, nextModuleId(st.station.modules, st.moduleType), undefined, undefined, pointed)
     }
     // **One verdict, one display.** The rules are `build/validation.ts`'s (the same
     // ones the release asks), so a piece is refused here for exactly the reason it
@@ -1890,7 +1934,10 @@ export class EquipmentTool extends ToolController {
       st.commit({ ...st.station, modules: [...st.station.modules, ...mods] })
       return
     }
-    const at = moduleAim(st.station, type, { cell, place, solid })
+    let at = moduleAim(st.station, type, { cell, place, solid })
+    if (st.buildAxis && near && !targetRamp && !this.isStraightRamp(type) && !isHeadHouseExitType(type) && type !== 'walkway' && type !== 'lift') {
+      at = axisTile(st.buildAxis, near[0], near[1], at[2])
+    }
     const mods = this.buildPlacementModules(type, at, nextModuleId(st.station.modules, type), targetRamp, undefined, directTarget)
     if (mods.length === 0) {
       st.setNotice(msg('cannot_place_equipment_here_choose_another_location'))

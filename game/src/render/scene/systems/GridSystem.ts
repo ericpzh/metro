@@ -1,3 +1,6 @@
+import { contours, plannedCells } from '../../../sim/blockPlans.ts'
+import type { Cell } from '../../../sim/types.ts'
+import { axisAddress } from '../../../sim/blockAxis.ts'
 // GridSystem — the editing grid and the placement cursor (moved verbatim from
 // `render/scene.ts`: `clearGrid`, `buildGrid`, `setGridVisible`, `setCursor`).
 //
@@ -30,6 +33,7 @@ uniform vec3 uColor;
 uniform float uMinorOpacity;
 uniform float uMajorOpacity;
 uniform float uMajorStep;
+uniform vec2 uAxis;
 
 varying vec3 vWorldPos;
 varying float vIsOrtho;
@@ -59,7 +63,7 @@ float gridLayer(vec2 p, vec2 deriv, float targetPx, float worldCap) {
 }
 
 void main() {
-  vec2 p = vWorldPos.xy;
+  vec2 p = mat2(uAxis.x,-uAxis.y,uAxis.y,uAxis.x)*(vWorldPos.xy-0.5)+0.5;
   vec2 ddxP = dFdx(p);
   vec2 ddyP = dFdy(p);
   vec2 deriv1 = vec2(length(vec2(ddxP.x, ddyP.x)), length(vec2(ddxP.y, ddyP.y)));
@@ -86,6 +90,7 @@ export function createGridMaterial(): THREE.ShaderMaterial {
       uColor: { value: new THREE.Color(0x2a3444) },
       uMinorOpacity: { value: 0.8 },
       uMajorOpacity: { value: 0.85 },
+      uAxis: { value:new THREE.Vector2(1,0) },
       uMajorStep: { value: 5.0 },
     },
     vertexShader: GRID_VERTEX_SHADER,
@@ -115,7 +120,7 @@ export class GridSystem extends SceneSystem {
     // A 1 m square that lines up with the block grid: the 4-segment ring starts
     // at 45° so its corners are the cell corners, and it is never rotated, so it
     // highlights exactly the cell under the pointer at any camera angle.
-    const cursorGeo = new THREE.RingGeometry(0.6, Math.SQRT1_2, 4, 1, Math.PI / 4)
+    const cursorGeo = this.squareRing
     this.cursor = new THREE.Mesh(cursorGeo, new THREE.MeshBasicMaterial({ color: 0x6ee7ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide }))
     this.cursor.visible = false
     this.ctx.scene.add(this.cursor)
@@ -181,6 +186,40 @@ export class GridSystem extends SceneSystem {
     this.setGridVisible(!on)
   }
 
+  private axis = 0
+  private cursorPlan?:Cell
+  private readonly squareRing = new THREE.RingGeometry(.6,Math.SQRT1_2,4,1,Math.PI/4)
+
+  private matchCursor(tile?:Cell) {
+    if (this.cursorPlan===tile) return
+    if (this.cursor.geometry!==this.squareRing) this.cursor.geometry.dispose()
+    this.cursorPlan=tile
+    if (!tile) {
+      this.cursor.geometry=this.squareRing
+      return
+    }
+    const points:number[]=[]
+    for(const poly of contours(tile)) {
+      const n=poly.length
+      let cx=0,cy=0
+      for(let i=0;i<n;i+=2) { cx+=poly[i]*2/n; cy+=poly[i+1]*2/n }
+      for(let i=0;i<n;i+=2) {
+        const j=(i+2)%n
+        const x=poly[i]-.5,y=poly[i+1]-.5,u=poly[j]-.5,v=poly[j+1]-.5
+        const a=x+.13*(cx-poly[i]), b=y+.13*(cy-poly[i+1])
+        const c=u+.13*(cx-poly[j]), d=v+.13*(cy-poly[j+1])
+        points.push(x,y,0,u,v,0,c,d,0,x,y,0,c,d,0,a,b,0)
+      }
+    }
+    this.cursor.geometry=new THREE.BufferGeometry()
+    this.cursor.geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3))
+  }
+  setBuildAxis(axis:number) {
+    this.axis = axis
+    const a = axis*Math.PI/180
+    this.gridMaterial.uniforms.uAxis.value.set(Math.cos(a),Math.sin(a))
+  }
+
   setCursor(cell: [number, number, number] | null, valid = true, matchShape = false): void {
     // Nothing to aim at while the lattice is hidden, so a pick under the pointer
     // does not put the ring back: 隐藏界面 draws no editing furniture at all.
@@ -189,8 +228,18 @@ export class GridSystem extends SceneSystem {
       return
     }
     this.cursor.visible = true
+    const tile = plannedCells(this.ctx.stationData?.cells)?.get(packKey(...cell))
+    this.matchCursor(tile)
     const bounds = matchShape ? wallShapeBounds(this.ctx.thinSides.get(packKey(...cell))) : null
     this.cursor.position.set(cell[0] + (bounds ? (bounds.x0 + bounds.x1) / 2 : 0.5), cell[1] + (bounds ? (bounds.y0 + bounds.y1) / 2 : 0.5), cell[2] + 1.02)
+    this.cursor.rotation.z = 0
+    if (this.axis && !matchShape && !tile) {
+      const [x,y] = axisAddress(this.axis,cell,true)
+      const a = this.axis*Math.PI/180
+      this.cursor.position.x = .5+x*Math.cos(a)-y*Math.sin(a)
+      this.cursor.position.y = .5+x*Math.sin(a)+y*Math.cos(a)
+      this.cursor.rotation.z = a
+    }
     this.cursor.scale.set(bounds ? bounds.x1 - bounds.x0 : 1, bounds ? bounds.y1 - bounds.y0 : 1, 1)
     const mat = this.cursor.material as THREE.MeshBasicMaterial
     mat.color.setHex(valid ? 0x6ee7ff : 0xff5d5d)
@@ -203,6 +252,7 @@ export class GridSystem extends SceneSystem {
     this.gridMaterial.dispose()
     this.ctx.scene.remove(this.grid)
     this.ctx.scene.remove(this.cursor)
+    if(this.cursor.geometry!==this.squareRing) this.squareRing.dispose()
     this.cursor.geometry.dispose()
     ;(this.cursor.material as THREE.Material).dispose()
   }

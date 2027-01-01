@@ -1,3 +1,4 @@
+import { finishFrame } from './finishFrame.ts'
 import { MeshStandardMaterial } from 'three'
 import { injectRoomNightField } from './roomNightField.ts'
 
@@ -28,6 +29,7 @@ vec3 marbleAcross = abs(normal.z) < 0.1 && abs(normal.x) > abs(normal.y)
 vec3 marbleUp = abs(normal.z) < 0.1
   ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
 vMarbleFace = vec3(dot(position, marbleAcross), dot(position, marbleUp), normal.z);
+applyFinishFrame(vMarbleFace, marbleAcross, marbleUp);
 mat4 marbleModelMat = modelMatrix;
 #ifdef USE_BATCHING
   marbleModelMat = marbleModelMat * batchingMatrix;
@@ -238,7 +240,7 @@ vec3 evaluateMarbleReflection(
 export class MarbleTileMaterial extends MeshStandardMaterial {
   override onBeforeCompile(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0]): void {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${marbleVaryings}`)
+      .replace('#include <common>', `#include <common>\n${finishFrame}${marbleVaryings}`)
       .replace('#include <project_vertex>', `${marbleProjectVertex}\n#include <project_vertex>`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${marbleVaryings}\n${marbleRelief}`)

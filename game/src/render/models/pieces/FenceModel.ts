@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { PieceBuilder, drawFence } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { fenceArms, fenceArmsAgainstRails, fenceConnectionIndex } from '../../../sim/fences.ts'
+import { axisAddress } from '../../../sim/blockAxis.ts'
 import type { Module } from '../../../sim/types.ts'
 import { noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
 import { drawRoadsideFence } from './RoadsideFence.ts'
@@ -36,14 +37,20 @@ function buildFence(ctx: ModuleContext, mod: Extract<Module, { type: 'fence' }>)
   // end post, so the opening is left open (`gateSolidFaces`). A **doorless** gate
   // is solid all round, its own half of the block being fence.
   const connections = ctx.fenceConnections ?? fenceConnectionIndex(ctx.data.modules)
-  const joined = (x: number, y: number): boolean => connections.connects(x, y, mod.z, mod.x - x, mod.y - y)
-  const e = joined(mod.x + 1, mod.y)
-  const w = joined(mod.x - 1, mod.y)
-  const n = joined(mod.x, mod.y + 1)
-  const s = joined(mod.x, mod.y - 1)
+  const axis = mod.axis ?? 0
+  const joined = (du: number, dv: number): boolean => {
+    if (!axis) return connections.connects(mod.x + du, mod.y + dv, mod.z, -du, -dv, mod.id, 0)
+    const [u, v] = axisAddress(axis, [mod.x, mod.y, mod.z], true)
+    const [nx, ny] = axisAddress(axis, [u + du, v + dv, mod.z])
+    return connections.connects(nx, ny, mod.z, -du, -dv, mod.id, axis)
+  }
+  const e = joined(1, 0)
+  const w = joined(-1, 0)
+  const n = joined(0, 1)
+  const s = joined(0, -1)
   // A fence standing on a stair landing stops against the flight's own balustrade
   // (`railSides`) instead of running its rail, glass and end post through it.
-  const arms = fenceArmsAgainstRails(fenceArms(mod.rot, { e, w, n, s }), connections.railSides(mod.x, mod.y, mod.z))
+  const arms = fenceArmsAgainstRails(fenceArms(mod.rot, { e, w, n, s }), axis ? undefined : connections.railSides(mod.x, mod.y, mod.z))
   if (mod.cfg.variant === 'steel-blue') drawBlueSteelFence(g, ctx, arms)
   else if (mod.cfg.variant === 'road-hoop' || mod.cfg.variant === 'street-picket') drawRoadsideFence(g, ctx, arms, mod.cfg.variant)
   else drawFence(g, mats, arms, true, mod.cfg.variant === 'gate' || mod.cfg.variant === 'iron' ? mod.cfg.variant : 'glass')

@@ -31,10 +31,16 @@ import { FOREST_DENSITY_DEFAULT, forestDensity as forestDensityValue, nextForest
 import { roadWidthsFor, roadWidthTickIndex } from '../../../sim/roads.ts'
 import { DEFAULT_ZONE_BRUSH, isBenchType, isRotatableType, isStairType, type CutMode, type ZoneBrush } from '../catalog.ts'
 import type { AppState } from '../Store.ts'
+import { room, type QuickDraft } from '../../../sim/quickBuild.ts'
 
-export type Tool = 'select' | 'pick' | 'move' | 'block' | 'wall' | 'delete' | 'module' | 'paint' | 'zone' | 'rail' | 'tunnel'
+
+export type Tool = 'select' | 'pick' | 'move' | 'block' | 'wall' | 'delete' | 'module' | 'paint' | 'zone' | 'rail' | 'tunnel' | 'quick'
 
 export interface ToolSlice {
+  buildAxis: number
+  setBuildAxis: (angle: number) => void
+  quick: QuickDraft
+  patchQuick: (patch: Partial<QuickDraft>) => void
   tool: Tool
   /** Tool active immediately before the current one; used by toggle shortcuts. */
   previousTool: Tool
@@ -359,6 +365,8 @@ export interface ToolSlice {
 }
 
 export const INITIAL_TOOL_STATE = {
+  buildAxis: 0,
+  quick: { x:0, y:0, spec:room('platform') },
   tool: 'select' as Tool,
   previousTool: 'select' as Tool,
   // Off when the game opens: a 方块 drag lays bare floor unless the player asks for
@@ -428,6 +436,13 @@ export const INITIAL_TOOL_STATE = {
 
 export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, get) => ({
   ...INITIAL_TOOL_STATE,
+  setBuildAxis: value => set(s => {
+    const buildAxis = Math.max(0, Math.min(89, Math.round(value)))
+    const angle = Math.floor(s.quick.spec.angle/90)*90 + buildAxis
+    return { buildAxis, quick:{ ...s.quick, spec:{ ...s.quick.spec, angle } } }
+  }),
+  // A local turn or a snapped rail heading never changes the player's grid.
+  patchQuick: patch => set(s => ({ quick:{ ...s.quick, ...patch } })),
   setSuspendedCeiling: (on) => set({ suspendedCeiling: on, halfWall: false, halfCorner: false, triangles: false, autoWalls: false }),
   cycleRoadWidth: () => set(s => {
     const widths = roadWidthsFor(s.roadDirection)

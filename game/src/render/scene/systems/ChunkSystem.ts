@@ -11,6 +11,9 @@ import * as THREE from 'three'
 import { platformBlockInsets, type BlockInset } from '../../platformBlockInsets.ts'
 import { buildSolidSet, CHUNK, meshChunk } from '../../chunkMesher.ts'
 import type { ChunkGeometry } from '../../chunkMesher.ts'
+import type { PlanCell } from '../../planFaces.ts'
+import { buildPlanIndex, cellWorldPolygons, polygonBounds, subtractPolygons, type PlanIndex, type PlanPolygon } from '../../../sim/blockPlans.ts'
+import { railPoint, trackDepth, turnoutAt } from '../../../sim/track.ts'
 import { finishDef, finishMapOf } from '../../../sim/finishes.ts'
 import { floorBand, floorHeightAt, floorsEqual } from '../../../sim/floors.ts'
 import { isFullStoreyColumn, taggedWallKeys } from '../../../sim/wallDef.ts'
@@ -697,11 +700,14 @@ export class ChunkSystem extends SceneSystem {
         diffMap(structural.insets,this.platformInsets)
         // Rebuild every height in the changed columns. A new lowest floor can
         // change unsupported-plate ownership far above the edit itself.
+        const hasPlanCells = this.effectiveCells.some(c => c.plan !== undefined) ||
+          structural.cells.some(c => c.plan !== undefined)
+        const haloRadius = hasPlanCells ? 4 : 2
         const columns = new Set<number>()
         for (const key of changed) {
           const x = Math.floor(key / (8192 * 8192)) - 4096
           const y = Math.floor(key / 8192) % 8192 - 4096
-          for (const [dx,dy] of classificationHalo) {
+          for (let dx = -haloRadius; dx <= haloRadius; dx++) for (let dy = -haloRadius; dy <= haloRadius; dy++) {
             const cx=Math.floor((x+dx)/CHUNK)*CHUNK,cy=Math.floor((y+dy)/CHUNK)*CHUNK
             columns.add(chunkColumn(cx,cy));this.chunkOrigins.set(chunkColumn(cx,cy),[cx,cy])
           }
@@ -903,7 +909,7 @@ export class ChunkSystem extends SceneSystem {
       if(local&&levels&&!levels.has(this.groundWindowOnly?gBand:bandOfCell.get(k)!))continue
       const fill = this.ctx.slopeFills.has(packKey(c.x, c.y, c.z + 1))
       if (c.z === GROUND_Z) {
-        groundCells.push({ x: c.x, y: c.y, z: c.z })
+        groundCells.push(c)
         if (fill) groundCells.push({ x: c.x, y: c.y, z: c.z + 1 })
         continue
       }
@@ -919,12 +925,123 @@ export class ChunkSystem extends SceneSystem {
       }
       if (c.z < entry.zLo) entry.zLo = c.z
       if (c.z > entry.zHi) entry.zHi = c.z
-      entry.cells.push({ x: c.x, y: c.y, z: c.z })
+      entry.cells.push(c)
       // The filling this block carries up to a run's truss is meshed with it, in the
       // block's own storey: it is that block's top surface, not a storey of its own.
       // Listing it here is also what makes it part of the chunk's content hash, so a
       // chunk re-meshes when the ground it grows from changes.
       if (fill) entry.cells.push({ x: c.x, y: c.y, z: c.z + 1 })
+    }
+    // Build a single full-station spatial index over oriented `plan` cells once
+    // per rebuild (`null` when the station has none, preserving the O(1) voxel path).
+    const stationPlanIndex: PlanIndex | null = buildPlanIndex(allCells, CHUNK) ?? null
+    // At grade (z = 0), authored `plan` blocks and angled track beds carve exact
+    // diagonal footprints out of the virtual street plane so there are zero
+    // overlapping street z-fights and zero sawtooth gaps along angled edges.
+    let groundPlanIndex: PlanIndex | null = stationPlanIndex
+    if (groundCells.length > 0 && nextWindow && this.ctx.stationData) {
+      const groundCuts: PlanPolygon[] = []
+      const authoredGroundSolid = new Set<number>()
+      const authoredGroundVoid = new Set<number>()
+      const authoredGroundPlan = new Set<number>()
+      for (const c of this.ctx.stationData.cells) {
+        if (c.z !== GROUND_Z) continue
+        const ck = packKey(c.x, c.y, GROUND_Z)
+        if (c.fill === 'void') { authoredGroundVoid.add(ck); continue }
+        if (c.fill !== 'solid') continue
+        authoredGroundSolid.add(ck)
+        if (c.plan) {
+          authoredGroundPlan.add(ck)
+          for (const poly of cellWorldPolygons(c)) groundCuts.push(poly)
+        }
+      }
+      for (const m of this.ctx.stationData.modules) {
+        if (m.type !== 'track' || m.z !== GROUND_Z) continue
+        if (Number.isInteger(m.rot ?? 0) && !m.diversion) continue
+        const d = trackDepth(m), cy = (d - 1) / 2
+        if (!m.diversion) {
+          const corner = (i: number, j: number): [number, number] => {
+            const [px, py] = railPoint(m, i, j)
+            return [px + 0.5, py + 0.5]
+          }
+          groundCuts.push([corner(-0.5, -0.5), corner(m.w - 0.5, -0.5), corner(m.w - 0.5, d - 0.5), corner(-0.5, d - 0.5)])
+        } else {
+          const steps = Math.max(2, Math.ceil(m.w * 2))
+          const pt = (step: number, side: number): [number, number] => {
+            const lx = (m.w * step) / steps - 0.5
+            const { shift, slope } = turnoutAt(m, lx)
+            const off = (side * d) / 2 / Math.hypot(1, slope)
+            const [px, py] = railPoint(m, lx - off * slope, cy + shift + off)
+            return [px + 0.5, py + 0.5]
+          }
+          for (let s = 0; s < steps; s++) {
+            groundCuts.push([pt(s, -1), pt(s + 1, -1), pt(s + 1, 1), pt(s, 1)])
+          }
+        }
+      }
+      if (groundCuts.length > 0) {
+        const cutBuckets = new Map<number, PlanPolygon[]>()
+        const touchedCoords = new Map<number, [number, number]>()
+        for (const poly of groundCuts) {
+          const [px0, py0, px1, py1] = polygonBounds(poly)
+          const bx0 = Math.floor(px0 - 0.05), bx1 = Math.floor(px1 + 0.05)
+          const by0 = Math.floor(py0 - 0.05), by1 = Math.floor(py1 + 0.05)
+          for (let bx = bx0; bx <= bx1; bx++) for (let by = by0; by <= by1; by++) {
+            const bk = packKey(bx, by, GROUND_Z)
+            const list = cutBuckets.get(bk)
+            if (list) list.push(poly)
+            else cutBuckets.set(bk, [poly])
+            touchedCoords.set(bk, [bx, by])
+          }
+        }
+        const clipSquare = (x: number, y: number, cutters: readonly PlanPolygon[]): number[][] => {
+          const sq: PlanPolygon = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]]
+          return subtractPolygons([sq], cutters).map((poly) => poly.flatMap(([px, py]) => [px - x, py - y]))
+        }
+        const nextGround: Array<PlanCell> = []
+        const seenVirtual = new Set<number>()
+        for (const c of groundCells) {
+          if (c.z !== GROUND_Z) { nextGround.push(c); continue }
+          const k = packKey(c.x, c.y, GROUND_Z)
+          if (!this.groundKeys.has(k)) { nextGround.push(c); continue }
+          seenVirtual.add(k)
+          const cutters = cutBuckets.get(k)
+          if (!cutters) { nextGround.push(c); continue }
+          const patches = clipSquare(c.x, c.y, cutters)
+          if (patches.length === 0) continue
+          nextGround.push({
+            x: c.x, y: c.y, z: GROUND_Z,
+            plan: [0, 0, 1, 0, 1, 1, 0, 1],
+            patches,
+            defaultFinish: true,
+          })
+        }
+        // Fill street corners where an authored `plan` cell or angled track hole
+        // left part of a street square uncovered outside the diagonal edge.
+        for (const [bk, [bx, by]] of touchedCoords) {
+          if (seenVirtual.has(bk)) continue
+          if (bx < nextWindow.x0 || bx > nextWindow.x1 || by < nextWindow.y0 || by > nextWindow.y1) continue
+          if (local && !local.has(chunkColumn(bx, by))) continue
+          if (authoredGroundVoid.has(bk)) continue
+          if (authoredGroundSolid.has(bk) && !authoredGroundPlan.has(bk)) continue
+          const cutters = cutBuckets.get(bk)
+          if (!cutters) continue
+          const patches = clipSquare(bx, by, cutters)
+          if (patches.length === 0) continue
+          nextGround.push({
+            x: bx, y: by, z: GROUND_Z,
+            plan: [0, 0, 1, 0, 1, 1, 0, 1],
+            patches,
+            defaultFinish: true,
+          })
+        }
+        groundCells.length = 0
+        for (const item of nextGround) groundCells.push(item)
+        groundPlanIndex = buildPlanIndex([
+          ...allCells.filter(c => c.z !== GROUND_Z || !this.groundKeys.has(packKey(c.x, c.y, GROUND_Z))),
+          ...nextGround.filter(c => c.plan !== undefined).map(c => ({ ...c, fill: 'solid' as const })),
+        ], CHUNK) ?? stationPlanIndex
+      }
     }
     const groundEmit = new Set<number>()
     for (const c of groundCells) groundEmit.add(packKey(c.x, c.y, c.z))
@@ -1000,6 +1117,14 @@ export class ChunkSystem extends SceneSystem {
         h = Math.imul(h ^ c.x, 16777619)
         h = Math.imul(h ^ c.y, 16777619)
         h = Math.imul(h ^ c.z, 16777619)
+        const plan = (c as Cell).plan
+        for(const value of (c as Cell).planUv??[]) h=Math.imul(h ^ Math.round(value*1e6),16777619)
+        if (plan) for (const coord of plan) h = Math.imul(h ^ Math.round(coord*1e6),16777619)
+        const patches = (c as Cell).patches
+        if (patches) {
+          h = Math.imul(h ^ patches.length,16777619)
+          for (const poly of patches) for(const coord of poly) h = Math.imul(h ^ Math.round(coord*1e6),16777619)
+        }
         // Which shape the cell draws, and which way round: a 半墙 the player re-tags
         // (or a wall that becomes one), or a 三角 turned to another corner, meshes
         // differently at the same coordinates.
@@ -1092,6 +1217,24 @@ export class ChunkSystem extends SceneSystem {
           if (haloCut) for (const char of JSON.stringify(haloCut)) h = Math.imul(h ^ char.charCodeAt(0), 16777619)
           const haloShape = this.ctx.thinSides.get(hk)
           if (haloShape !== undefined) h = Math.imul(h ^ shapeKey(haloShape), 16777619)
+        }
+        const activePlanIdx = pass === 'g' ? groundPlanIndex : stationPlanIndex
+        if (activePlanIdx) {
+          const zLo = cells.reduce((m, c) => Math.min(m, c.z), Infinity)
+          const zHi = cells.reduce((m, c) => Math.max(m, c.z), -Infinity)
+          for (let pz = zLo - 1; pz <= zHi + 1; pz++) {
+            const nearPlans = activePlanIdx.entriesInBox(cx - 4, cy - 4, cx + CHUNK + 4, cy + CHUNK + 4, pz)
+            for (const e of nearPlans) {
+              h = Math.imul(h ^ e.key, 16777619)
+              for (const poly of e.polys) {
+                h = Math.imul(h ^ poly.length, 16777619)
+                for (const pt of poly) {
+                  h = Math.imul(h ^ Math.round(pt[0] * 1e4), 16777619)
+                  h = Math.imul(h ^ Math.round(pt[1] * 1e4), 16777619)
+                }
+              }
+            }
+          }
         }
       }
       const result = `${address}|${n}:${h >>> 0}`
@@ -1245,9 +1388,10 @@ export class ChunkSystem extends SceneSystem {
           }
         }
         const nonOccluding = { has: (k: number): boolean => isNonOccluding(pass, k) }
-        const build=()=>meshChunk(solid, this.ctx.finishes, cx, cy, levelZ, levelZ, emit, this.ctx.hiddenCells, chunkCells, this.ctx.thinSides, this.ctx.slopeCuts, this.ctx.slopeFills, cover, this.platformInsets, nonOccluding, wallCells)
+        const activePlanIndex = pass === 'g' ? groundPlanIndex : stationPlanIndex
+        const build=()=>meshChunk(solid, this.ctx.finishes, cx, cy, levelZ, levelZ, emit, this.ctx.hiddenCells, chunkCells, this.ctx.thinSides, this.ctx.slopeCuts, this.ctx.slopeFills, cover, this.platformInsets, nonOccluding, wallCells, undefined, activePlanIndex)
         let chunk:ChunkGeometry
-        if(pass==='g'&&nextWindow)chunk=this.plainGround(chunkCells,cx,cy,nextWindow,build)
+        if(pass==='g'&&nextWindow&&!chunkCells.some(c=>(c as Cell).plan)&&!groundPlanIndex?.hasPlanNearChunk(cx,cy,GROUND_Z))chunk=this.plainGround(chunkCells,cx,cy,nextWindow,build)
         else {this.meshedCellVisits+=chunkCells.length;chunk=build()}
         if (chunk.triangles === 0) continue
         this.ctx.lastChunkMs = Math.max(this.ctx.lastChunkMs, chunk.ms)
@@ -1260,13 +1404,15 @@ export class ChunkSystem extends SceneSystem {
           geo.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3))
           geo.setAttribute('color', new THREE.BufferAttribute(part.colors, 3))
           geo.setAttribute('uv', new THREE.BufferAttribute(part.uvs, 2))
+          if(part.finishAxis) geo.setAttribute('finishAxis',new THREE.BufferAttribute(part.finishAxis,2))
           geo.setIndex(new THREE.BufferAttribute(part.indices, 1))
           geo.computeBoundingBox()
           if (geo.boundingBox) box.union(geo.boundingBox)
-          const mesh = new THREE.Mesh(geo, this.ctx.mats.chunkFinish ? this.ctx.mats.chunkFinish(part.finish, pass === 'c') : this.ctx.mats.finish(part.finish))
+          const mesh = new THREE.Mesh(geo, this.ctx.mats.chunkFinish ? this.ctx.mats.chunkFinish(part.finish, pass === 'c', !!part.finishAxis) : this.ctx.mats.finish(part.finish))
           mesh.matrixAutoUpdate = false
           mesh.userData.levelZ = levelZ
           mesh.userData.cells = chunkCells.length
+          if (part.tileHits) mesh.userData.tileHits = part.tileHits
           // Tag wall faces so 隐藏墙壁 can fade them alone; z = 0 ground pass cells are
           // treated uniformly regardless of wall/authored/default origin.
           mesh.userData.wall = pass !== 'g' && (part.wall === true || finishDef(part.finish).family === 'wall')

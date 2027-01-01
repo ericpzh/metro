@@ -14,6 +14,7 @@ import { exitHeaderScale } from '../../exitHeaderResolution.ts'
 // them.
 
 import * as THREE from 'three'
+import { fitOutline, orientedBounds, outlineYaw } from '../../moduleOutline.ts'
 import {
   cellEditInvalidatedModules,
   changedModules,
@@ -54,9 +55,10 @@ import type { LiftModule } from '../../../sim/lifts.ts'
 import type { ClockRig, EscalatorRoll, ModuleContext } from '../../models.ts'
 import { isOutdoorSurface, outdoorSurfaceHidden, outdoorSurfaceLift, trackBedKeys } from '../../../sim/placement.ts'
 import { outdoorSurfaceHeightOf } from '../../../sim/outdoorSurfaces.ts'
-import { rotateLocal, trackFacing } from '../../../sim/track.ts'
+import { railPoint, trackFacing } from '../../../sim/track.ts'
+import { moduleYaw } from '../../../sim/blockAxis.ts'
 import { tvPairSlot } from '../../../sim/tvs.ts'
-import { ContactShadowManager } from '../../contactShadowManager.ts'
+import { ContactShadowManager, type ContactShadowBlob } from '../../contactShadowManager.ts'
 import { moduleLevels, SceneSystem } from './SceneSystem.ts'
 import { STOREY_HEIGHT } from '../../../sim/constants.ts'
 import { floorsEqual, floorsKey } from '../../../sim/floors.ts'
@@ -113,7 +115,7 @@ export class ModuleSystem extends SceneSystem {
         moduleId: mod.id,
         pivot, sign, x: front.x, y: front.y, z: front.z, open: 0, target: 0, occupied: false,
         nx: normal.x, ny: normal.y, width: cubicle ? .9 : (object.userData.publicDoorWidth ?? 0), staffKey,
-        ...(cubicle ? { cubicleX: mod.x + .5, cubicleY: mod.y + .5 } : {}),
+        ...(cubicle ? { cubicleX: mod.x + .5 + (mod.railOffset?.[0] ?? 0), cubicleY: mod.y + .5 + (mod.railOffset?.[1] ?? 0) } : {}),
       })
     })
     this.activityByRoot.set(group, activity)
@@ -603,11 +605,31 @@ export class ModuleSystem extends SceneSystem {
     return this.surfaces.meshes()
   }
 
+  private static readonly Z_AXIS = new THREE.Vector3(0, 0, 1)
+
+  private static composeBlobMatrix(
+    m: THREE.Matrix4,
+    p: THREE.Vector3,
+    q: THREE.Quaternion,
+    s: THREE.Vector3,
+    blob: ContactShadowBlob,
+  ): void {
+    const [x, y, z, r, ry = r, yaw = 0] = blob
+    if (yaw) q.setFromAxisAngle(ModuleSystem.Z_AXIS, yaw)
+    else q.identity()
+    m.compose(p.set(x, y, z), q, s.set(r, ry, 1))
+  }
+
   /** Bare tile root: position and turn only, no geometry of its own. */
   private buildSurfaceRoot(mod: Module): THREE.Object3D {
     const root = new THREE.Object3D()
-    root.position.set(mod.x + 0.5, mod.y + 0.5, mod.z + 1)
-    if (mod.rot) root.rotation.z = (mod.rot * Math.PI) / 2
+    root.position.set(
+      mod.x + 0.5 + (mod.railOffset?.[0] ?? 0),
+      mod.y + 0.5 + (mod.railOffset?.[1] ?? 0),
+      mod.z + 1,
+    )
+    const yaw = moduleYaw(mod)
+    if (yaw) root.rotation.z = yaw
     root.userData.surfaceTile = true
     return root
   }
@@ -766,7 +788,10 @@ export class ModuleSystem extends SceneSystem {
         const roll = group.userData.escalator as EscalatorRoll | undefined
         if (roll) this.lifts.escalatorRolls.push(roll)
       }
-      if (mod.type === 'rail-signal') this.plates.railSignals?.push({ group, at: [mod.x + 0.5, mod.y + 0.5, mod.z] })
+      if (mod.type === 'rail-signal') this.plates.railSignals?.push({
+        group,
+        at: [mod.x + 0.5 + (mod.railOffset?.[0] ?? 0), mod.y + 0.5 + (mod.railOffset?.[1] ?? 0), mod.z],
+      })
       if (mod.type === 'clock') {
         const rig = group.userData.clockRig as ClockRig | undefined
         if (rig) this.clocks.clockRigs.push(rig)
@@ -784,8 +809,8 @@ export class ModuleSystem extends SceneSystem {
       }
       if (mod.type === 'platform-edge') {
         const [fx, fy] = trackFacing(mod.rot)
-        const [ox, oy] = rotateLocal(mod.rot, (mod.w - 1) / 2, 0)
-        this.trains.psdGroups.push({ group, x: mod.x + 0.5 + ox, y: mod.y + 0.5 + oy, z: mod.z, half: mod.w / 2, fx, fy })
+        const [px, py] = railPoint(mod, (mod.w - 1) / 2, 0)
+        this.trains.psdGroups.push({ group, x: px, y: py, z: mod.z, half: mod.w / 2, fx, fy })
       }
       if (mod.type === 'billboard' || mod.type === 'tv') {
         const screen = group.userData.adScreen as THREE.Mesh | undefined
@@ -800,8 +825,20 @@ export class ModuleSystem extends SceneSystem {
         }
       }
       if (mod.type === 'gate' && group.userData.wing) {
-        const rot = group.userData.gateRotation ?? mod.rot ?? 0
-        this.crowd.gateWings.push(gateWings?.get(group) ?? { root: group, x: mod.x + 0.5, y: mod.y + 0.5, z: mod.z + 1, axisY: rot % 2 === 0, rotation: rot * Math.PI / 2, pending: 0, hold: 0, open: 0, target: 0 })
+        const baseRot = group.userData.gateRotation ?? mod.rot ?? 0
+        const rot = baseRot + (mod.axis ?? 0) / 90
+        this.crowd.gateWings.push(gateWings?.get(group) ?? {
+          root: group,
+          x: mod.x + 0.5 + (mod.railOffset?.[0] ?? 0),
+          y: mod.y + 0.5 + (mod.railOffset?.[1] ?? 0),
+          z: mod.z + 1,
+          axisY: baseRot % 2 === 0,
+          rotation: rot * Math.PI / 2,
+          pending: 0,
+          hold: 0,
+          open: 0,
+          target: 0,
+        })
       }
       const activity = this.activityRigs(mod, group)
       this.crowd.activitySinks.push(...activity.sinks)
@@ -829,7 +866,7 @@ export class ModuleSystem extends SceneSystem {
       const prev = dirtyBlobMinIdx.get(key)
       if (prev === undefined || idx < prev) dirtyBlobMinIdx.set(key, idx)
     }
-    const newBlobEntries = new Map<string, { levelZ: number; ground: number | undefined; blobs: Array<[number, number, number, number, number?]>; ids: string[] }>()
+    const newBlobEntries = new Map<string, { levelZ: number; ground: number | undefined; blobs: ContactShadowBlob[]; ids: string[] }>()
 
     for (const id of goneIds) {
       const newSpec = rebuiltSpecs.get(id)
@@ -837,14 +874,13 @@ export class ModuleSystem extends SceneSystem {
       if (newSpec && oldKey === newSpec.key) {
         const inst = this.contactBlobsByKey.get(oldKey)
         const ids = inst?.userData.contactBlobIds as string[] | undefined
-        const values = inst?.userData.contactBlobValues as Array<[number, number, number, number, number?]> | undefined
+        const values = inst?.userData.contactBlobValues as ContactShadowBlob[] | undefined
         const idx = ids?.indexOf(id) ?? -1
         if (inst && ids && values && idx >= 0) {
           const prev = values[idx]
           if (prev.length !== newSpec.blob.length || !prev.every((v, j) => v === newSpec.blob[j])) {
             values[idx] = newSpec.blob
-            const [x, y, z, r, ry = r] = newSpec.blob
-            m.compose(p.set(x, y, z), q, s.set(r, ry, 1))
+            ModuleSystem.composeBlobMatrix(m, p, q, s, newSpec.blob)
             inst.setMatrixAt(idx, m)
             inst.instanceMatrix.addUpdateRange(idx * 16, 16)
             inst.instanceMatrix.needsUpdate = true
@@ -861,7 +897,7 @@ export class ModuleSystem extends SceneSystem {
       const inst = this.contactBlobsByKey.get(oldKey)
       if (!inst) continue
       const ids = inst.userData.contactBlobIds as string[]
-      const values = inst.userData.contactBlobValues as Array<[number, number, number, number, number?]>
+      const values = inst.userData.contactBlobValues as ContactShadowBlob[]
       const idx = ids.indexOf(id)
       if (idx >= 0) {
         ids.splice(idx, 1)
@@ -875,13 +911,12 @@ export class ModuleSystem extends SceneSystem {
       const inst = this.contactBlobsByKey.get(spec.key)
       if (inst) {
         const ids = inst.userData.contactBlobIds as string[]
-        const values = inst.userData.contactBlobValues as Array<[number, number, number, number, number?]>
+        const values = inst.userData.contactBlobValues as ContactShadowBlob[]
         const idx = values.length
         ids.push(id)
         values.push(spec.blob)
         if (!dirtyBlobMinIdx.has(spec.key) && values.length <= inst.instanceMatrix.count) {
-          const [x, y, z, r, ry = r] = spec.blob
-          m.compose(p.set(x, y, z), q, s.set(r, ry, 1))
+          ModuleSystem.composeBlobMatrix(m, p, q, s, spec.blob)
           inst.setMatrixAt(idx, m)
           inst.instanceMatrix.addUpdateRange(idx * 16, 16)
           inst.instanceMatrix.needsUpdate = true
@@ -902,7 +937,7 @@ export class ModuleSystem extends SceneSystem {
     for (const [key, minIdx] of dirtyBlobMinIdx) {
       const inst = this.contactBlobsByKey.get(key)
       if (!inst) continue
-      const values = inst.userData.contactBlobValues as Array<[number, number, number, number, number?]>
+      const values = inst.userData.contactBlobValues as ContactShadowBlob[]
       const ids = inst.userData.contactBlobIds as string[]
       if (values.length === 0) {
         disposeObject(inst)
@@ -926,8 +961,7 @@ export class ModuleSystem extends SceneSystem {
         nextInst.userData.contactBlobKey = key
         nextInst.userData.ground = levelZ === GROUND_Z
         for (let i = 0; i < values.length; i++) {
-          const [x, y, z, r, ry = r] = values[i]
-          m.compose(p.set(x, y, z), q, s.set(r, ry, 1))
+          ModuleSystem.composeBlobMatrix(m, p, q, s, values[i])
           nextInst.setMatrixAt(i, m)
         }
         nextInst.instanceMatrix.needsUpdate = true
@@ -938,8 +972,7 @@ export class ModuleSystem extends SceneSystem {
         dirtyLevelRoots.add(nextInst)
       } else {
         for (let i = minIdx; i < values.length; i++) {
-          const [x, y, z, r, ry = r] = values[i]
-          m.compose(p.set(x, y, z), q, s.set(r, ry, 1))
+          ModuleSystem.composeBlobMatrix(m, p, q, s, values[i])
           inst.setMatrixAt(i, m)
           inst.instanceMatrix.addUpdateRange(i * 16, 16)
         }
@@ -960,8 +993,7 @@ export class ModuleSystem extends SceneSystem {
       nextInst.userData.contactBlobKey = key
       nextInst.userData.ground = entry.levelZ === GROUND_Z
       for (let i = 0; i < entry.blobs.length; i++) {
-        const [x, y, z, r, ry = r] = entry.blobs[i]
-        m.compose(p.set(x, y, z), q, s.set(r, ry, 1))
+        ModuleSystem.composeBlobMatrix(m, p, q, s, entry.blobs[i])
         nextInst.setMatrixAt(i, m)
       }
       nextInst.instanceMatrix.needsUpdate = true
@@ -1184,8 +1216,12 @@ export class ModuleSystem extends SceneSystem {
         root.updateWorldMatrix(true,false)
         const before=root.matrixWorld.clone(),position=root.getWorldPosition(new THREE.Vector3())
         const rotation=root.quaternion.clone()
-        root.position.set(mod.x + .5, mod.y + .5, mod.z + 1 + outdoorSurfaceLift(data.modules, mod))
-        root.rotation.z = (mod.rot ?? 0) * Math.PI / 2
+        root.position.set(
+          mod.x + .5 + (mod.railOffset?.[0] ?? 0),
+          mod.y + .5 + (mod.railOffset?.[1] ?? 0),
+          mod.z + 1 + outdoorSurfaceLift(data.modules, mod),
+        )
+        root.rotation.z = moduleYaw(mod)
         if(root.quaternion.equals(rotation))
           transforms.push({root,before,delta:root.getWorldPosition(new THREE.Vector3()).sub(position)})
         retained.add(mod.id)
@@ -1275,7 +1311,7 @@ export class ModuleSystem extends SceneSystem {
       tvmMarqueeFace: (city) => this.plates.makeTvmMarqueeMaterial(city),
       owned: this.ctx.ownedMats,
     }
-    const blobsByKey = new Map<string, { levelZ: number; ground: number | undefined; blobs: Array<[number, number, number, number, number?]>; ids: string[] }>()
+    const blobsByKey = new Map<string, { levelZ: number; ground: number | undefined; blobs: ContactShadowBlob[]; ids: string[] }>()
     if (appendOnly) for (const [key, inst] of contactBlobs) {
       blobsByKey.set(key, { levelZ: inst.userData.levelZs[0], ground: inst.userData.groundBand,
         blobs: [...inst.userData.contactBlobValues], ids: [...inst.userData.contactBlobIds] })
@@ -1346,7 +1382,10 @@ export class ModuleSystem extends SceneSystem {
         const roll = group.userData.escalator as EscalatorRoll | undefined
         if (roll) this.lifts.escalatorRolls.push(roll)
       }
-      if (mod.type === 'rail-signal') this.plates.railSignals?.push({ group, at: [mod.x + 0.5, mod.y + 0.5, mod.z] })
+      if (mod.type === 'rail-signal') this.plates.railSignals?.push({
+        group,
+        at: [mod.x + 0.5 + (mod.railOffset?.[0] ?? 0), mod.y + 0.5 + (mod.railOffset?.[1] ?? 0), mod.z],
+      })
       if (mod.type === 'clock') {
         // The dial's two hands per face are pivots, not a pose: the clock system turns them
         // from the sim clock every frame (`ClockSystem.updateClocks`).
@@ -1370,8 +1409,8 @@ export class ModuleSystem extends SceneSystem {
         // Where this screen run sits, so the doors open with the consist
         // berthed at its own rail rather than any train of the line colour.
         const [fx, fy] = trackFacing(mod.rot)
-        const [ox, oy] = rotateLocal(mod.rot, (mod.w - 1) / 2, 0)
-        this.trains.psdGroups.push({ group, x: mod.x + 0.5 + ox, y: mod.y + 0.5 + oy, z: mod.z, half: mod.w / 2, fx, fy })
+        const [px, py] = railPoint(mod, (mod.w - 1) / 2, 0)
+        this.trains.psdGroups.push({ group, x: px, y: py, z: mod.z, half: mod.w / 2, fx, fy })
       }
       if (mod.type === 'billboard' || mod.type === 'tv') {
         const screen = group.userData.adScreen as THREE.Mesh | undefined
@@ -1391,8 +1430,20 @@ export class ModuleSystem extends SceneSystem {
         if (group.userData.wing) {
           // The leaf's length runs along local x, so it blocks local y; a 90°
           // rotation swaps the world crossing axis to x.
-          const rot = group.userData.gateRotation ?? mod.rot ?? 0
-          this.crowd.gateWings.push(gateWings.get(group) ?? { root: group, x: mod.x + 0.5, y: mod.y + 0.5, z: mod.z + 1, axisY: rot % 2 === 0, rotation: rot * Math.PI / 2, pending: 0, hold: 0, open: 0, target: 0 })
+          const baseRot = group.userData.gateRotation ?? mod.rot ?? 0
+          const rot = baseRot + (mod.axis ?? 0) / 90
+          this.crowd.gateWings.push(gateWings.get(group) ?? {
+            root: group,
+            x: mod.x + 0.5 + (mod.railOffset?.[0] ?? 0),
+            y: mod.y + 0.5 + (mod.railOffset?.[1] ?? 0),
+            z: mod.z + 1,
+            axisY: baseRot % 2 === 0,
+            rotation: rot * Math.PI / 2,
+            pending: 0,
+            hold: 0,
+            open: 0,
+            target: 0,
+          })
         }
       }
       // Retained roots have the same model inputs and world anchor. Discover
@@ -1421,7 +1472,7 @@ export class ModuleSystem extends SceneSystem {
         this.moduleMeshes.remove(inst)
         inst = undefined
       }
-      const previous = inst?.userData.contactBlobValues as Array<[number, number, number, number, number?]> | undefined
+      const previous = inst?.userData.contactBlobValues as ContactShadowBlob[] | undefined
       if (!inst) inst = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.24, 1.24), this.ctx.mats.equipmentBlob ?? this.ctx.mats.blob, THREE.MathUtils.ceilPowerOfTwo(Math.max(1, blobs.length)))
       inst.renderOrder = 2
       inst.frustumCulled = false
@@ -1431,9 +1482,8 @@ export class ModuleSystem extends SceneSystem {
       inst.userData.ground = levelZ === GROUND_Z
       let changed = false
       for (let i = 0; i < blobs.length; i++) {
-        const [x, y, z, r, ry = r] = blobs[i]
         if (previous?.[i]?.length === blobs[i].length && previous[i].every((value, j) => value === blobs[i][j])) continue
-        m.compose(p.set(x, y, z), q, s.set(r, ry, 1))
+        ModuleSystem.composeBlobMatrix(m, p, q, s, blobs[i])
         inst.setMatrixAt(i, m)
         // A new buffer uploads in full; ranges are only for subsequent edits.
         if (previous) inst.instanceMatrix.addUpdateRange(i * 16, 16)
@@ -1459,7 +1509,7 @@ export class ModuleSystem extends SceneSystem {
   }
 
   private moveGuidepostBlobs(_before:StationData,after:StationData,ids:ReadonlySet<string>):boolean {
-    const updates:Array<{mesh:THREE.InstancedMesh;values:Array<[number,number,number,number,number?]>;index:number;value:[number,number,number,number,number?]}>=[]
+    const updates:Array<{mesh:THREE.InstancedMesh;values:ContactShadowBlob[];index:number;value:ContactShadowBlob}>=[]
     for(const mod of after.modules)if(ids.has(mod.id)){
       const root=this.moduleRootsById.get(mod.id)
       const spec=root?this.computeContactBlob(mod,root):null
@@ -1467,14 +1517,15 @@ export class ModuleSystem extends SceneSystem {
       if(!spec||oldKey!==spec.key)return false
       const mesh=this.contactBlobsByKey.get(spec.key)
       const blobIds=mesh?.userData.contactBlobIds as string[]|undefined
-      const values=mesh?.userData.contactBlobValues as Array<[number,number,number,number,number?]>|undefined
+      const values=mesh?.userData.contactBlobValues as ContactShadowBlob[]|undefined
       const index=blobIds?.indexOf(mod.id)??-1
       if(!mesh||!values||index<0)return false
       updates.push({mesh,values,index,value:spec.blob})
     }
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3()
     for(const {mesh,values,index,value} of updates){
-      const [x,y,z,rx,ry=rx]=value
-      mesh.setMatrixAt(index,new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion(),new THREE.Vector3(rx,ry,1)))
+      ModuleSystem.composeBlobMatrix(m, p, q, s, value)
+      mesh.setMatrixAt(index, m)
       mesh.instanceMatrix.addUpdateRange(index*16,16);mesh.instanceMatrix.needsUpdate=true
       values[index]=value
     }
@@ -1778,6 +1829,11 @@ export class ModuleSystem extends SceneSystem {
 
   /** A bare paving tile has no mesh to box; its document footprint stands in. */
   private moduleBox(group: THREE.Object3D): THREE.Box3 {
+    const yaw=outlineYaw(group)
+    if(yaw) {
+      const bounds=orientedBounds(group,yaw)
+      if(!bounds.isEmpty()) return bounds
+    }
     const box = new THREE.Box3()
     if (group.userData.moduleType === 'exit') {
       group.updateWorldMatrix(true, true)
@@ -1825,6 +1881,7 @@ export class ModuleSystem extends SceneSystem {
     if (box.isEmpty()) return
     box.expandByScalar(0.06)
     const helper = new THREE.Box3Helper(box, 0x55b6ff)
+    fitOutline(helper,box,group)
     helper.renderOrder = 4
     this.hoverHelper = helper
     this.ctx.scene.add(helper)
@@ -1859,6 +1916,7 @@ export class ModuleSystem extends SceneSystem {
       if (box.isEmpty()) continue
       box.expandByScalar(0.06)
       const helper = new THREE.Box3Helper(box, 0xff5d5d)
+      fitOutline(helper,box,group)
       helper.renderOrder = 4
       this.colliderHelpers.push(helper)
       this.ctx.scene.add(helper)
@@ -1879,7 +1937,7 @@ export class ModuleSystem extends SceneSystem {
     if (box.isEmpty()) return
     box.expandByScalar(0.06)
     const helper=this.ensureSelectionHelper()
-    helper.box.copy(box)
+    fitOutline(helper,box,group)
     helper.visible = true
     this.selectionArrow = this.createDirectionArrowOverlay(group, true)
   }

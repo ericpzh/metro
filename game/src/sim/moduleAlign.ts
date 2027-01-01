@@ -5,6 +5,7 @@ import { isCompactAcUnit, isWallAcUnit } from './acUnits.ts'
 import { GLASS_FRAME, glassModuleSpec, glassStandsOnFloor } from './glassPanels.ts'
 import { isHotFoodCounter, shelfEdgeDepth, shelfVariant } from './shelves.ts'
 import { rotateLocal } from './track.ts'
+import { moduleRot } from './blockAxis.ts'
 import { vendingSpec } from './vendingMachines.ts'
 import type { Module, ModuleAlign, ModuleSpanAlign } from './types.ts'
 
@@ -357,9 +358,9 @@ export function moduleAlignDeltaY(mod: Pick<Module, 'type' | 'cfg'>): number {
 }
 
 /** World-space (dx, dy) shift in document metres from the module's default placement. */
-export function moduleAlignWorldOffset(mod: Pick<Module, 'type' | 'rot' | 'cfg'>): [number, number] {
+export function moduleAlignWorldOffset(mod: Pick<Module, 'type' | 'rot' | 'axis' | 'cfg'>): [number, number] {
   const dx = moduleAlignDeltaX(mod)
   const dy = moduleAlignDeltaY(mod)
   if (dx === 0 && dy === 0) return [0, 0]
-  return rotateLocal(mod.rot, dx, dy)
+  return rotateLocal(moduleRot(mod), dx, dy)
 }

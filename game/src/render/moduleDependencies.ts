@@ -8,6 +8,7 @@ import { stairFlights } from '../sim/stairs.ts'
 import { trackCatenaryStyle, trackCellAt, trackHeadroom } from '../sim/track.ts'
 import { groundWindow } from '../sim/ground.ts'
 import { fenceConnectionIndex, fenceRailKey } from '../sim/fences.ts'
+import { axisStep } from '../sim/blockAxis.ts'
 import { localCellEdit } from './localCellEdit.ts'
 import { changedCellRecords } from './cellChanges.ts'
 import { exitLandingHeight } from '../sim/exitLanding.ts'
@@ -285,7 +286,17 @@ function equipmentRetainedIds(before: StationData, after: StationData): Set<stri
   // Flat belts change fence connections and exit run openings, but carve no
   // cells and supply no wall, ceiling, surface, rail or furniture input.
   const flatBeltsOnly=!cellChanges.length&&changes.every(m=>m.type==='walkway')
-  const adjacent = (a: Module, b: Module): boolean => a.z === b.z && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) <= 1
+  const adjacent = (a: Module, b: Module): boolean => {
+    if (a.z !== b.z) return false
+    if (!a.axis && !b.axis) return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) <= 1
+    if ((a.axis ?? 0) !== (b.axis ?? 0)) return false
+    const axis = a.axis ?? 0
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const [nx, ny] = axisStep(a.x, a.y, a.z, axis, dx, dy)
+      if (nx === b.x && ny === b.y) return true
+    }
+    return false
+  }
   const openingChanged = changes.some(isOpening)
   const surfaces = changes.filter(isOutdoorSurface)
   const openings = changes.filter(m=>['stair','escalator','lift','exit'].includes(m.type))
@@ -336,8 +347,11 @@ function equipmentRetainedIds(before: StationData, after: StationData): Set<stri
     if (STANDALONE.has(mod.type)) { retained.add(mod.id); continue }
     if (mod.type === 'tactile' && changes.some(m => m.type === 'tactile' && adjacent(m, mod))) continue
     if ((mod.type === 'fence' || mod.type === 'gate') && changes.some(m => (m.type === 'fence' || m.type === 'gate') && adjacent(m, mod))) continue
-    if (mod.type === 'fence' && fenceBefore && fenceAfter && ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
-      fenceBefore.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy) !== fenceAfter.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy)) ||
+    if (mod.type === 'fence' && fenceBefore && fenceAfter && ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+      const [nx, ny] = axisStep(mod.x, mod.y, mod.z, mod.axis, dx, dy)
+      return fenceBefore.connects(nx, ny, mod.z, -dx, -dy, undefined, mod.axis) !==
+        fenceAfter.connects(nx, ny, mod.z, -dx, -dy, undefined, mod.axis)
+    }) ||
       fenceRailKey(fenceBefore, mod.x, mod.y, mod.z) !== fenceRailKey(fenceAfter, mod.x, mod.y, mod.z))) continue
     if (mod.type === 'cubicle' && changes.some(m => m.type === 'cubicle' && adjacent(m, mod))) continue
     if (mod.type === 'tv' && changes.some(m => m.type === 'tv' && m.x === mod.x && m.y === mod.y && m.z === mod.z)) continue
@@ -498,7 +512,17 @@ export function moduleEditDelta(
 
   const types = new Set(changes.map(m => m.type))
   const flatBeltsOnly = !hasCellChanges && changes.every(m => m.type === 'walkway')
-  const adjacent = (x: Module, y: Module): boolean => x.z === y.z && Math.abs(x.x - y.x) + Math.abs(x.y - y.y) <= 1
+  const adjacent = (x: Module, y: Module): boolean => {
+    if (x.z !== y.z) return false
+    if (!x.axis && !y.axis) return Math.abs(x.x - y.x) + Math.abs(x.y - y.y) <= 1
+    if ((x.axis ?? 0) !== (y.axis ?? 0)) return false
+    const axis = x.axis ?? 0
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const [nx, ny] = axisStep(x.x, x.y, x.z, axis, dx, dy)
+      if (nx === y.x && ny === y.y) return true
+    }
+    return false
+  }
   const openingChanged = changes.some(isOpening)
   const surfaces = changes.filter(isOutdoorSurface)
   const openings = changes.filter(m => m.type === 'stair' || m.type === 'escalator' || m.type === 'lift' || m.type === 'exit')
@@ -665,8 +689,11 @@ export function moduleEditDelta(
   if (fenceBefore && fenceAfter) {
     for (const mod of byType.get('fence') ?? []) {
       if (changedIds.has(mod.id) || rebuildIds.has(mod.id)) continue
-      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
-        fenceBefore.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy) !== fenceAfter.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy)) ||
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+        const [nx, ny] = axisStep(mod.x, mod.y, mod.z, mod.axis, dx, dy)
+        return fenceBefore.connects(nx, ny, mod.z, -dx, -dy, undefined, mod.axis) !==
+          fenceAfter.connects(nx, ny, mod.z, -dx, -dy, undefined, mod.axis)
+      }) ||
         fenceRailKey(fenceBefore, mod.x, mod.y, mod.z) !== fenceRailKey(fenceAfter, mod.x, mod.y, mod.z)) {
         markRebuild(mod)
       }

@@ -1,3 +1,4 @@
+import { finishFrame } from './finishFrame.ts'
 import { MeshStandardMaterial } from 'three'
 import { injectRoomNightField } from './roomNightField.ts'
 
@@ -15,6 +16,7 @@ vec3 across = concreteWall && abs(normal.x) > abs(normal.y)
   ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
 vec3 up = concreteWall ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
 vConcreteFace = vec3(dot(position, across), dot(position, up), normal.z);
+applyFinishFrame(vConcreteFace, across, up);
 mat3 concreteToView = mat3(modelViewMatrix);
 #ifdef USE_INSTANCING
   concreteToView *= mat3(instanceMatrix);
@@ -96,7 +98,7 @@ void applyConcreteRelief(vec3 eye, vec3 geometricNormal, inout vec3 albedo,
 export class ConcreteFormworkMaterial extends MeshStandardMaterial {
   override onBeforeCompile(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0]): void {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${varyings}`)
+      .replace('#include <common>', `#include <common>\n${finishFrame}${varyings}`)
       .replace('#include <project_vertex>', `${projectFace}\n#include <project_vertex>`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${varyings}\n${reliefFunctions}`)

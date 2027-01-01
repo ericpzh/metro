@@ -2,6 +2,7 @@ import { signMountSpec } from './sign.ts'
 import { msg } from './i18n.ts'
 // Steel hanging supports, GAME-SPEC §5.7–5.8. Shared placement/model dimensions.
 import { rotateLocal, trackCells } from './track.ts'
+import { axisAddress, moduleRot } from './blockAxis.ts'
 import { TRUSS_ROOF_BASE, bayUnderside } from './structures.ts'
 import { signBoardsOf, signBoardsPanel } from './sign.ts'
 import { isWallLight, lightOffset } from './lights.ts'
@@ -32,6 +33,15 @@ export function hangerPostLocalX(m: Pick<HangerModule, 'w'>): number {
 }
 
 export function hangerCells(m: HangerModule): Array<[number, number]> {
+  const axis = m.axis ?? 0
+  if (axis) {
+    const [u, v] = axisAddress(axis, [m.x, m.y, m.z], true)
+    return Array.from({ length: m.w }, (_, i) => {
+      const [dx, dy] = rotateLocal(m.rot, i, 0)
+      const [nx, ny] = axisAddress(axis, [u + dx, v + dy, m.z])
+      return [nx, ny]
+    })
+  }
   return Array.from({ length: m.w }, (_, i) => {
     const [dx, dy] = rotateLocal(m.rot, i, 0)
     return [m.x + dx, m.y + dy]
@@ -45,9 +55,10 @@ export function hangerPostCells(m: HangerModule): Array<[number, number]> {
 }
 
 function hangerPostOnlyBoxes(m: HangerModule) {
-  const [postDx, postDy] = rotateLocal(m.rot, hangerPostLocalX(m), HANGER_POST_OFFSET)
-  const px = m.x + 0.5 + postDx
-  const py = m.y + 0.5 + postDy
+  const rot = moduleRot(m)
+  const [postDx, postDy] = rotateLocal(rot, hangerPostLocalX(m), HANGER_POST_OFFSET)
+  const px = m.x + 0.5 + (m.railOffset?.[0] ?? 0) + postDx
+  const py = m.y + 0.5 + (m.railOffset?.[1] ?? 0) + postDy
   const half = HANGER_POST_WIDTH / 2
   const top = m.z + 1 + HANGER_POST_BAR_TOP
   return [
@@ -58,12 +69,14 @@ function hangerPostOnlyBoxes(m: HangerModule) {
 
 export function hangerBoxes(m: HangerModule) {
   const barTop = m.cfg.mount === 'roof' ? HANGER_BAR_TOP : HANGER_POST_BAR_TOP
-  const [dx, dy] = rotateLocal(m.rot, (m.w - 1) / 2, 0)
-  const cx = m.x + 0.5 + dx
-  const cy = m.y + 0.5 + dy
-  const sideways = Math.abs((m.rot ?? 0) % 2) === 1
-  const halfX = (sideways ? HANGER_BAR_DEPTH : m.w) / 2
-  const halfY = (sideways ? m.w : HANGER_BAR_DEPTH) / 2
+  const rot = moduleRot(m)
+  const [dx, dy] = rotateLocal(rot, (m.w - 1) / 2, 0)
+  const cx = m.x + 0.5 + (m.railOffset?.[0] ?? 0) + dx
+  const cy = m.y + 0.5 + (m.railOffset?.[1] ?? 0) + dy
+  const [ax, ay] = rotateLocal(rot, m.w / 2, 0)
+  const [bx, by] = rotateLocal(rot, 0, HANGER_BAR_DEPTH / 2)
+  const halfX = Math.abs(ax) + Math.abs(bx)
+  const halfY = Math.abs(ay) + Math.abs(by)
   const top = m.z + 1 + barTop
   const boxes = [{ x0: cx - halfX, x1: cx + halfX, y0: cy - halfY, y1: cy + halfY, z0: top - HANGER_BAR_DEPTH, z1: top }]
   if (m.cfg.mount === 'post') boxes.push(...hangerPostOnlyBoxes(m))
@@ -111,12 +124,17 @@ export function hangerSupports(hanger: Module, item: Module): boolean {
   if (item.type !== 'tv' && item.type !== 'clock' && item.type !== 'cctv' && !isHungSign
     && item.type !== 'light' && item.type !== 'vent' && !isCeilingMonitor) return false
   if (!hangerCells(hanger).some(([x, y]) => x === item.x && y === item.y)) return false
+  if ((hanger.axis ?? 0) !== (item.axis ?? 0)) return false
   // Rotation-symmetric pieces (analogue clock, circular light, square vent) fit in every rotation.
   const centredClock = item.type === 'clock' && item.cfg?.variant !== 'digital' && item.cfg?.variant !== 'countdown'
   const circularLight = item.type === 'light' && item.cfg.variant !== 'rectangular'
   const rotationFree = centredClock || circularLight || item.type === 'vent'
   if (!rotationFree && ((item.rot ?? 0) - (hanger.rot ?? 0)) % 2 !== 0) return false
-  const [along] = rotateLocal(-(hanger.rot ?? 0), item.x - hanger.x, item.y - hanger.y)
+  const [along] = hanger.axis
+    ? rotateLocal(-(hanger.rot ?? 0),
+        axisAddress(hanger.axis, [item.x, item.y, item.z], true)[0] - axisAddress(hanger.axis, [hanger.x, hanger.y, hanger.z], true)[0],
+        axisAddress(hanger.axis, [item.x, item.y, item.z], true)[1] - axisAddress(hanger.axis, [hanger.x, hanger.y, hanger.z], true)[1])
+    : rotateLocal(-(hanger.rot ?? 0), item.x - hanger.x, item.y - hanger.y)
   if (item.type === 'cctv' && item.cfg.variant === 'post') return false
   let alongOff = 0
   if (item.type === 'light' && item.cfg.variant === 'rectangular') {

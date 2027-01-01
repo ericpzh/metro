@@ -1192,7 +1192,22 @@ export class SceneRenderer {
   }
 
   /** A station-space point in canvas-relative CSS pixels, or null behind the camera. */
-  private sectionScreenPoint(point: Vec3): [number, number] | null {
+  /** Centre an editor preview without changing the player's viewing direction. */
+  framePreview(x: number, y: number, z: number, span?: number): void {
+    const delta = new THREE.Vector3(x,y,z).sub(this.controls.target)
+    this.controls.target.add(delta)
+    this.camera.position.add(delta)
+    this.controls.update()
+    if (span) {
+      const visible = this.cameraSys.activeCamera() === this.ortho
+        ? this.ortho.top - this.ortho.bottom
+        : 2 * this.controls.getDistance() * Math.tan(this.camera.fov * Math.PI / 360)
+      this.zoomBy(span / (visible * Math.min(1,this.camera.aspect)))
+    }
+    this.requestRender()
+  }
+
+  sectionScreenPoint(point: Vec3): [number, number] | null {
     const v = new THREE.Vector3(point[0], point[1], point[2]).project(this.cameraSys.activeCamera())
     if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) return null
     const size = this.renderer.getSize(new THREE.Vector2())
@@ -1402,14 +1417,21 @@ export class SceneRenderer {
     colour = 0xff5d5d,
     thin?: ReadonlyMap<number, CellShape>,
     refused?: ReadonlyArray<[number, number, number]>,
+    axis = 0,
+    stroke?: Array<[number,number,number]>,
   ): void {
     this.requestRender()
-    this.ghostSys.setGhost(cells, kind, colour, thin, refused)
+    this.ghostSys.setGhost(cells, kind, colour, thin, refused, axis, stroke)
   }
 
   setFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
     this.requestRender()
     this.ghostSys.setFaceGhost(cells, face, colour, liftAboveSurfaces)
+  }
+
+  setTrackFaceGhost(track:Extract<Module,{type:'track'}>,face:Face|null,colour:number) {
+    this.requestRender()
+    this.ghostSys.setTrackFaceGhost(track,face,colour)
   }
 
   setBoxFaceGhost(bounds: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }, face: Face | null, colour: number): void {
@@ -1437,6 +1459,16 @@ export class SceneRenderer {
     this.ghostSys.clearFaceGhost()
   }
 
+  transformQuick(x:number,y:number,turn:number,lift:number): void {
+    this.ghostSys.transformQuick(x,y,turn,lift)
+    this.requestRender()
+  }
+
+  setQuickPreview(data: StationData, x: number, y: number, blocked: boolean, caps?:ReadonlySet<Cell>): void {
+    this.requestRender()
+    this.ghostSys.setQuickPreview(data,x,y,blocked,this.chunks.chunkMeshes,caps)
+  }
+
   setModulePreview(mod: Module | readonly Module[] | null, blocked = false, tintOverride?: number): void {
     this.requestRender()
     this.ghostSys.setModulePreview(mod, blocked, tintOverride)
@@ -1449,6 +1481,11 @@ export class SceneRenderer {
   setFencePreview(mods: Module[] | null, blocked = false): void {
     this.requestRender()
     this.ghostSys.setFencePreview(mods, blocked)
+  }
+
+  setBuildAxis(axis:number): void {
+    this.grid.setBuildAxis(axis)
+    this.requestRender()
   }
 
   setGridVisible(on: boolean): void {
@@ -1797,6 +1834,12 @@ export class SceneRenderer {
       if (!this.standalonePresentation) {
         const street = this.ctx.hideGround || this.ctx.cutaway ? null : this.chunks.streetBounds
         this.sky.update(this.ctx.hideUI, street, drawCamera, this.ctx.stationData, this.ctx.graphicsQuality)
+        // Keep the entire editing plane legible when fitting a long line with turnouts.
+        const fog = this.ctx.scene.fog
+        if (fog instanceof THREE.Fog) {
+          fog.near = this.ctx.hideUI ? 120 : Math.max(120,this.controls.getDistance()*1.35)
+          if (!this.ctx.hideUI) fog.far = fog.near + 200
+        }
       }
       const anchor=this.onExplodedFloorAnchor?this.getExplodedFloorAnchor():null
       if(anchor)this.onExplodedFloorAnchor?.(anchor)

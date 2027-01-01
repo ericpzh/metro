@@ -1,5 +1,7 @@
 import { planTriangleCorner, shapeOf, shapeRectangles, wallShapeBounds, type Cell, type CellShape, type Module } from './types.ts'
 import { isPsdEndCover, psdEndCoverRect } from './psdEnds.ts'
+import { mapPlanPoint } from './blockAxis.ts'
+import { contours } from './blockPlans.ts'
 
 export interface BracketFace {
   x: number
@@ -72,28 +74,86 @@ function faces(shape: CellShape): Edge[] {
   }))
 }
 
-function fit(shape: CellShape, edge: Edge, x: number, y: number, snap = false) {
+function flatToPoints(path: readonly number[]): Point[] {
+  const out: Point[] = []
+  for (let i = 0; i < path.length; i += 2) out.push([path[i]!, path[i + 1]!])
+  return out
+}
+
+function pointInConvex(px: number, py: number, poly: Point[]): boolean {
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i]!, [bx, by] = poly[(i + 1) % poly.length]!
+    if ((bx - ax) * (py - ay) - (by - ay) * (px - ax) < -EPS) return false
+  }
+  return true
+}
+
+function cellSections(cell: Cell, low: number, high: number): Point[][] {
+  const shape = shapeOf(cell)
+  if (!cell.plan) return sections(shape, low, high)
+  if (!cell.patches && shape?.kind === 'triangle' && shape.triangle !== 'plan') {
+    const depth = shape.triangle === 'upper' ? 1 - low : high
+    return [wedgeRect(shape.side, depth).map(([u, v]) => mapPlanPoint(cell.plan!, u, v))]
+  }
+  return contours(cell).filter(p => p.length >= 6).map(flatToPoints)
+}
+
+function cellSupportSections(cell: Cell, low: number, high: number): Point[][] {
+  const shape = shapeOf(cell)
+  if (!cell.plan) return solidSupportSections(shape, low, high)
+  if (!cell.patches && shape?.kind === 'triangle' && shape.triangle !== 'plan') {
+    const depth = shape.triangle === 'upper' ? 1 - high : low
+    return depth > EPS ? [wedgeRect(shape.side, depth).map(([u, v]) => mapPlanPoint(cell.plan!, u, v))] : []
+  }
+  return contours(cell).filter(p => p.length >= 6).map(flatToPoints)
+}
+
+function cellFaces(cell: Cell): Edge[] {
+  const shape = shapeOf(cell)
+  if (!cell.plan) return shape ? faces(shape) : []
+  const polys = cellSections(cell, 0, 1)
+  if (polys.length === 1) return edges(polys[0]!)
+  const out: Edge[] = []
+  for (let pi = 0; pi < polys.length; pi++) {
+    for (const [a, b] of edges(polys[pi]!)) {
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy)
+      if (len < EPS) continue
+      const mx = (a[0] + b[0]) / 2 + (dy / len) * 1e-4
+      const my = (a[1] + b[1]) / 2 - (dx / len) * 1e-4
+      if (!polys.some((other, oi) => oi !== pi && pointInConvex(mx, my, other))) out.push([a, b])
+    }
+  }
+  return out
+}
+
+function fitEdge(shape: CellShape | null, edge: Edge, x: number, y: number, snap = false, plan?: readonly number[]) {
   const [a, b] = edge
   const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+  if (len < EPS) return null
   const tx = (b[0] - a[0]) / len, ty = (b[1] - a[1]) / len
   const normalX = ty, normalY = -tx
   const target = (x - a[0]) * tx + (y - a[1]) * ty
   const nearest = Math.max(0, Math.min(len, target))
   let lo = HALF_PLATE, hi = len - HALF_PLATE, lift = 0
-  if (shape.kind === 'triangle' && shape.triangle !== 'plan') {
-    const tall = (p: Point) => shape.side === 'n' ? p[1] : shape.side === 's' ? 1 - p[1] : shape.side === 'e' ? p[0] : 1 - p[0]
+  if (shape && shape.kind === 'triangle' && shape.triangle !== 'plan') {
+    const tall = (p: Point) => {
+      if (!plan) return shape.side === 'n' ? p[1] : shape.side === 's' ? 1 - p[1] : shape.side === 'e' ? p[0] : 1 - p[0]
+      const ux = plan[2] - plan[0], uy = plan[3] - plan[1], uLen = Math.hypot(ux, uy) || 1
+      const c = ux / uLen, s = uy / uLen
+      const rx = p[0] - plan[0], ry = p[1] - plan[1]
+      const u = rx * c + ry * s, v = -rx * s + ry * c
+      return shape.side === 'n' ? v : shape.side === 's' ? 1 - v : shape.side === 'e' ? u : 1 - u
+    }
     const start = tall(a), end = tall(b)
-    if (start === 0 && end === 0) return null
-    if (start !== end) {
-      // The plate needs its full width even at its highest corner on an upper wedge.
+    if (start <= EPS && end <= EPS) return null
+    if (Math.abs(start - end) > EPS) {
       if (shape.triangle === 'upper') lift = -0.12
       const depth = shape.triangle === 'upper' ? 1 - (CENTRE + lift + HALF_HEIGHT) : CENTRE - HALF_HEIGHT
       if (start > end) hi = Math.min(hi, depth - HALF_PLATE)
       else lo = Math.max(lo, len - depth + HALF_PLATE)
     }
   }
-  // A new placement centres the plate in the supported span of the selected face.
-  // Support checks also accept off-centre mounts stored by earlier builds.
+  if (lo > hi + EPS) return null
   const at = snap ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, target))
   const pose = { x: a[0] + tx * at, y: a[1] + ty * at, turn: Math.atan2(-normalX, normalY) / (Math.PI / 2), lift }
   return { pose, distance: Math.hypot(x - a[0] - tx * nearest, y - a[1] - ty * nearest), normalX, normalY }
@@ -101,12 +161,12 @@ function fit(shape: CellShape, edge: Edge, x: number, y: number, snap = false) {
 
 export function snapBracketFace(cell: Cell, point: readonly [number, number, number], dx: number, dy: number): BracketFace | null {
   const shape = shapeOf(cell)
-  if (!shape) return null
-  if (!dx && !dy && (shape.kind !== 'triangle' || shape.triangle === 'plan' || point[2] <= cell.z + EPS || point[2] >= cell.z + 1 - EPS)) return null
-  let best: ReturnType<typeof fit> = null
+  if (!shape && !cell.plan) return null
+  if (!dx && !dy && (!shape || shape.kind !== 'triangle' || shape.triangle === 'plan' || point[2] <= cell.z + EPS || point[2] >= cell.z + 1 - EPS)) return null
+  let best: ReturnType<typeof fitEdge> = null
   let score = Infinity
-  for (const edge of faces(shape)) {
-    const candidate = fit(shape, edge, point[0] - cell.x, point[1] - cell.y, true)
+  for (const edge of cellFaces(cell)) {
+    const candidate = fitEdge(shape, edge, point[0] - cell.x, point[1] - cell.y, true, cell.plan)
     if (!candidate) continue
     const rank = candidate.distance - EPS * (candidate.normalX * dx + candidate.normalY * dy)
     if (rank < score) { best = candidate; score = rank }
@@ -157,10 +217,11 @@ export function bracketFaceSupportedOnRect(
 
 export function bracketFaceSupported(cell: Cell, pose: BracketFace): boolean {
   const shape = shapeOf(cell)
-  return !!shape && faces(shape).some(edge => {
-    const fitted = fit(shape, edge, pose.x, pose.y)?.pose
-    return fitted !== undefined && Math.hypot(fitted.x - pose.x, fitted.y - pose.y) < EPS &&
-      Math.abs(Math.sin((fitted.turn - pose.turn) * Math.PI / 4)) < EPS && fitted.lift === pose.lift
+  if (!shape && !cell.plan) return false
+  return cellFaces(cell).some(edge => {
+    const fitted = fitEdge(shape, edge, pose.x, pose.y, false, cell.plan)?.pose
+    return fitted !== undefined && Math.hypot(fitted.x - pose.x, fitted.y - pose.y) < 1e-4 &&
+      Math.abs(Math.sin((fitted.turn - pose.turn) * Math.PI / 4)) < 1e-4 && Math.abs(fitted.lift - pose.lift) < 1e-4
   })
 }
 
@@ -207,7 +268,7 @@ function coplanarIntervals(
   cz: number, low: number, high: number, reach: number,
   modules: readonly Module[] = [],
 ): Array<[number, number]> {
-  const pad = reach + 1.05
+  const pad = reach + 3.05
   const minX = Math.floor(cx - pad), maxX = Math.floor(cx + pad)
   const minY = Math.floor(cy - pad), maxY = Math.floor(cy + pad)
   const raw: Array<[number, number]> = []
@@ -217,9 +278,9 @@ function coplanarIntervals(
       const elen = Math.hypot(edx, edy)
       if (elen < EPS) continue
       const enx = edy / elen, eny = -edx / elen
-      if (enx * nx + eny * ny < 1 - 1e-5) continue
+      if (enx * nx + eny * ny < 1 - 1e-4) continue
       const ax = ox + a[0], ay = oy + a[1]
-      if (Math.abs((ax - cx) * nx + (ay - cy) * ny) > 1e-4) continue
+      if (Math.abs((ax - cx) * nx + (ay - cy) * ny) > 1e-3) continue
       const s0 = (ax - cx) * tx + (ay - cy) * ty
       const s1 = (ox + b[0] - cx) * tx + (oy + b[1] - cy) * ty
       raw.push([Math.min(s0, s1), Math.max(s0, s1)])
@@ -227,7 +288,7 @@ function coplanarIntervals(
   }
   for (const c of cells) {
     if (c.fill !== 'solid' || c.z !== cz || c.x < minX || c.x > maxX || c.y < minY || c.y > maxY) continue
-    for (const poly of solidSupportSections(shapeOf(c), low, high)) {
+    for (const poly of cellSupportSections(c, low, high)) {
       collectPoly(c.x, c.y, poly)
     }
   }
@@ -307,18 +368,26 @@ export function snapWallFace(
   modules: readonly Module[] = [],
 ): BracketFace | null {
   const shape = shapeOf(cell)
-  if (!shape) return null
-  if (!dx && !dy && (shape.kind !== 'triangle' || shape.triangle === 'plan' || point[2] <= cell.z + EPS || point[2] >= cell.z + 1 - EPS)) return null
+  if (!shape && !cell.plan) return null
+  if (!dx && !dy && (!shape || shape.kind !== 'triangle' || shape.triangle === 'plan' || point[2] <= cell.z + EPS || point[2] >= cell.z + 1 - EPS)) return null
   const lx = point[0] - cell.x, ly = point[1] - cell.y
   let bestEdge: Edge | null = null
   let bestScore = Infinity
-  for (const edge of faces(shape)) {
+  const tallOf = (p: Point): number => {
+    if (!shape || shape.kind !== 'triangle' || shape.triangle === 'plan') return 1
+    if (!cell.plan) return shape.side === 'n' ? p[1] : shape.side === 's' ? 1 - p[1] : shape.side === 'e' ? p[0] : 1 - p[0]
+    const ux = cell.plan[2] - cell.plan[0], uy = cell.plan[3] - cell.plan[1], uLen = Math.hypot(ux, uy) || 1
+    const c = ux / uLen, s = uy / uLen
+    const rx = p[0] - cell.plan[0], ry = p[1] - cell.plan[1]
+    const u = rx * c + ry * s, v = -rx * s + ry * c
+    return shape.side === 'n' ? v : shape.side === 's' ? 1 - v : shape.side === 'e' ? u : 1 - u
+  }
+  for (const edge of cellFaces(cell)) {
     const [a, b] = edge
     const len = Math.hypot(b[0] - a[0], b[1] - a[1])
     if (len < EPS) continue
-    if (shape.kind === 'triangle' && shape.triangle !== 'plan') {
-      const tall = (p: Point) => shape.side === 'n' ? p[1] : shape.side === 's' ? 1 - p[1] : shape.side === 'e' ? p[0] : 1 - p[0]
-      if (tall(a) === 0 && tall(b) === 0) continue
+    if (shape && shape.kind === 'triangle' && shape.triangle !== 'plan') {
+      if (tallOf(a) <= EPS && tallOf(b) <= EPS) continue
     }
     const tx = (b[0] - a[0]) / len, ty = (b[1] - a[1]) / len
     const nx = ty, ny = -tx
@@ -334,10 +403,9 @@ export function snapWallFace(
   const nx = ty, ny = -tx
   const turn = Math.atan2(-nx, ny) / (Math.PI / 2)
   let lo = spec.halfW, hi = len - spec.halfW, lift = 0
-  if (shape.kind === 'triangle' && shape.triangle !== 'plan') {
-    const tall = (p: Point) => shape.side === 'n' ? p[1] : shape.side === 's' ? 1 - p[1] : shape.side === 'e' ? p[0] : 1 - p[0]
-    const start = tall(a), end = tall(b)
-    if (start !== end) {
+  if (shape && shape.kind === 'triangle' && shape.triangle !== 'plan') {
+    const start = tallOf(a), end = tallOf(b)
+    if (Math.abs(start - end) > EPS) {
       const bandLo = Math.max(0, spec.z0 - cell.z)
       const bandHi = Math.min(1, spec.z1 - cell.z)
       if (shape.triangle === 'upper' && bandLo >= 0.12 && 1 - bandHi < 2 * spec.halfW) lift = -0.12
@@ -358,7 +426,7 @@ export function snapWallFace(
           .find(([s0, s1]) => s0 <= 1e-4 && s1 >= -1e-4)
       : undefined
     if (span && span[1] - span[0] >= 2 * spec.halfW - 1e-4) {
-      const axisAligned = Math.abs(tx) < EPS || Math.abs(ty) < EPS
+      const axisAligned = Math.abs(tx) < EPS || Math.abs(ty) < EPS || !!cell.plan
       const pref = axisAligned && spec.widthCells && spec.widthCells % 2 === 0 ? 0.5 : 0
       const clamped = Math.max(span[0] + spec.halfW, Math.min(span[1] - spec.halfW, pref))
       at = mid + clamped
@@ -396,7 +464,7 @@ export function bracketIntersectsCell(plan: Point[], z0: number, z1: number, cel
   const low = Math.max(0, z0 - cell.z), high = Math.min(1, z1 - cell.z)
   if (high - low < EPS) return false
   const local = plan.map(([x, y]): Point => [x - cell.x, y - cell.y])
-  return sections(shapeOf(cell), low, high).some(shape => ![...edges(local), ...edges(shape)].some(([a, b]) => {
+  return cellSections(cell, low, high).some(shape => ![...edges(local), ...edges(shape)].some(([a, b]) => {
     const project = ([x, y]: Point) => (b[1] - a[1]) * x - (b[0] - a[0]) * y
     const p = local.map(project), q = shape.map(project)
     return Math.max(...p) <= Math.min(...q) + EPS || Math.max(...q) <= Math.min(...p) + EPS

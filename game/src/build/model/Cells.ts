@@ -1,6 +1,8 @@
 // Build model: cells — the sparse cell list primitives (§4.1).
 // Leaf module: only sim/ imports plus a type-only StationState.
 
+import { orientedCell } from '../../sim/blockAxis.ts';
+import { joinBlockPlans } from '../../sim/blockPlans.ts';
 import { STOREY_HEIGHT } from '../../sim/constants.ts';
 import { floorBand, nearestFloorLevel, type FloorDef } from '../../sim/floors.ts';
 import { GROUND_Z, groundHoleAt } from '../../sim/ground.ts';
@@ -52,7 +54,14 @@ export function nearestLevel(z: number, base = 0, height = STOREY_HEIGHT, floors
 export { GROUND_Z } from '../../sim/ground.ts';
 
 export function cloneCell(c: Cell): Cell {
-  return c.finish ? { ...c, finish: { ...c.finish } } : { ...c };
+  return {
+    ...c,
+    ...(c.finish ? { finish: { ...c.finish } } : {}),
+    ...(c.plan ? { plan: [...c.plan] as NonNullable<Cell['plan']> } : {}),
+    ...(c.planUv ? { planUv: [c.planUv[0], c.planUv[1]] as [number, number] } : {}),
+    ...(c.patches ? { patches: c.patches.map((p) => [...p]) } : {}),
+    ...(c.tags ? { tags: [...c.tags] } : {}),
+  };
 }
 
 export function hasTag(c: { tags?: string[] }, tag: string): boolean {
@@ -110,6 +119,7 @@ export function addCells(
   cells: Cell[],
   add: Array<[number, number, number]>,
   modules: readonly Module[] = [],
+  axis = 0,
 ): { cells: Cell[]; changed: number; blocked: number } {
   // "Already there" means already **solid**. A `void` record is the street's own
   // hole (`sim/ground.ts`) and the one thing a drag may legitimately fill back —
@@ -127,6 +137,7 @@ export function addCells(
   cells.forEach((c, i) => { if(c.fill !== 'solid') at.set(cellKey(c.x, c.y, c.z), i) });
   const out = cells.slice();
   const filledGroundHoles = new Set<string>();
+  const placed:Cell[] = [];
   let changed = 0;
   let blocked = 0;
   for (const [x, y, z] of add) {
@@ -147,12 +158,32 @@ export function addCells(
     // or zone edit can materialise this coordinate with its authored data.
     if (z === GROUND_Z) {
       if (hole !== undefined) filledGroundHoles.add(k);
-    } else if (hole === undefined) out.push({ x, y, z, fill: 'solid' });
-    else out[hole] = { x, y, z, fill: 'solid' };
+    } else {
+      const tile = orientedCell(x,y,z,axis);
+      placed.push(tile);
+      if (hole === undefined) out.push(tile);
+      else out[hole] = tile;
+    }
     changed++;
   }
+  joinBlockPlans(cells, placed, add, axis);
+  const dropped = new Set<string>();
+  for (const tile of placed) {
+    if (tile.patches && tile.patches.length === 0) {
+      const k = cellKey(tile.x, tile.y, tile.z);
+      dropped.add(k);
+      addedKeys.delete(k);
+      changed--;
+    }
+  }
+  const finalCells = dropped.size === 0 && filledGroundHoles.size === 0
+    ? out
+    : out.filter((c) => {
+        const k = cellKey(c.x, c.y, c.z);
+        return !filledGroundHoles.has(k) && !dropped.has(k);
+      });
   return {
-    cells: changed === 0 ? out : clearSupportedOpeningCeilings(filledGroundHoles.size === 0 ? out : out.filter((c) => !filledGroundHoles.has(cellKey(c.x, c.y, c.z))), addedKeys),
+    cells: changed === 0 ? (dropped.size === 0 ? out : finalCells) : clearSupportedOpeningCeilings(finalCells, addedKeys),
     changed,
     blocked,
   };

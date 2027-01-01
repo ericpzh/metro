@@ -5,8 +5,11 @@ import { floorDecorCells } from './floorDecor.ts'
 import { isCompactAcUnit } from './acUnits.ts'
 import { virtualSolidAt } from './ground.ts'
 import { edgeDecorCurtainOffset, equipmentIntersectsStaff, type ModuleBox } from './placement.ts'
-import { EDGE_KIND, cellKey, type StationGraph } from './station.ts'
+import { EDGE_KIND, cellKey, walkNodeAtWorld, type StationGraph } from './station.ts'
 import { rotateLocal, trackCells } from './track.ts'
+import { moduleRot } from './blockAxis.ts'
+import { circleIntersectsPolygon, planEntryAt, stationPlanIndex } from './blockPlans.ts'
+import { moduleAlignWorldOffset } from './moduleAlign.ts'
 import { hasRoundTunnel, tunnelCells } from './tunnel.ts'
 import { shapeOf, shapeRectangles, type Module, type StationData } from './types.ts'
 import { ZONE_INDEX } from './zones.ts'
@@ -33,8 +36,11 @@ const RAIL_EXCLUSION_MARGIN = 3
 const CARDINAL = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const
 
 function localPoint(mod: Module, u: number, v: number, yaw: number, rot = mod.rot ?? 0): StaffPoint {
-  const [dx, dy] = rotateLocal(rot, u, v)
-  return { x: mod.x + .5 + dx, y: mod.y + .5 + dy, z: mod.z + 1, yaw: yaw + rot * Math.PI / 2 }
+  const fullRot = rot + (mod.axis ?? 0) / 90
+  const [ox, oy] = mod.railOffset ?? [0, 0]
+  const [ax, ay] = moduleAlignWorldOffset(mod)
+  const [dx, dy] = rotateLocal(fullRot, u, v)
+  return { x: mod.x + .5 + ox + ax + dx, y: mod.y + .5 + oy + ay + dy, z: mod.z + 1, yaw: yaw + fullRot * Math.PI / 2 }
 }
 
 function pointAt(graph: StationGraph, node: number, yaw = 0): StaffPoint {
@@ -43,6 +49,10 @@ function pointAt(graph: StationGraph, node: number, yaw = 0): StaffPoint {
 
 function pointKey(point: StaffPoint): string {
   return cellKey(Math.floor(point.x), Math.floor(point.y), point.z - 1)
+}
+
+function pointNode(graph: StationGraph, point: StaffPoint): number | undefined {
+  return walkNodeAtWorld(graph, point.x, point.y, point.z - 1)
 }
 
 function byLocation(a: Module, b: Module): number {
@@ -58,6 +68,7 @@ export function staffChangedOnCosmeticEdit(before: StationData, after: StationDa
 export function stationStaff(data: StationData, graph: StationGraph): StaffPost[] {
   const posts: StaffPost[] = []
   const cells = new Map(data.cells.map(cell => [cellKey(cell.x, cell.y, cell.z), cell]))
+  const planIdx = stationPlanIndex(data.cells)
   const hasClearance = (point: StaffPoint, own?: string, seated = false, end = point, allowAutoChair = false): boolean => {
     const radius = .21, height = seated ? 1.38 : 1.75
     const box: ModuleBox = { x0: Math.min(point.x, end.x) - radius, x1: Math.max(point.x, end.x) + radius,
@@ -67,18 +78,37 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
       for (let z = Math.floor(box.z0); z < box.z1; z++) {
         const cell = cells.get(cellKey(x, y, z))
         if (cell?.fill === 'solid') {
+          if (cell.plan) continue
           const shape = shapeOf(cell)
           if (!shape || shape.kind === 'triangle' || shapeRectangles(shape).some(part =>
             x + part.x0 < box.x1 && x + part.x1 > box.x0 && y + part.y0 < box.y1 && y + part.y1 > box.y0)) return false
         } else if (!cell && z === 0 && virtualSolidAt(data.cells, data.modules, x, y, z)) return false
       }
     }
+    if (planIdx) {
+      const mx = (point.x + end.x) * 0.5, my = (point.y + end.y) * 0.5
+      for (let z = Math.floor(box.z0); z < box.z1; z++) {
+        for (const entry of planIdx.entriesInBox(box.x0, box.y0, box.x1, box.y1, z)) {
+          const shape = shapeOf(entry.cell)
+          if (shape?.kind === 'triangle' && shape.triangle !== 'plan') continue
+          for (const poly of entry.polys) {
+            if (circleIntersectsPolygon(point.x, point.y, radius, poly) ||
+              circleIntersectsPolygon(end.x, end.y, radius, poly) ||
+              (end !== point && circleIntersectsPolygon(mx, my, radius, poly))) return false
+          }
+        }
+      }
+    }
     return !equipmentIntersectsStaff(data.modules, box, own, allowAutoChair)
   }
   const standsOnFloor = (point: StaffPoint): boolean => {
+    if (planIdx) {
+      const hit = planEntryAt(planIdx, point.x, point.y, point.z - 1, 1e-4)
+      if (hit) return hit.cell.fill === 'solid' && floorSpeed(hit.cell) > 0
+    }
     const floor = cells.get(pointKey(point))
-    return floor ? floor.fill === 'solid' && floorSpeed(floor) > 0 :
-      virtualSolidAt(data.cells, data.modules, Math.floor(point.x), Math.floor(point.y), point.z - 1)
+    if (floor && !floor.plan) return floor.fill === 'solid' && floorSpeed(floor) > 0
+    return virtualSolidAt(data.cells, data.modules, Math.floor(point.x), Math.floor(point.y), point.z - 1)
   }
   const modules = data.modules.filter(m => m.type === 'desk' || m.type === 'booth' || m.type === 'checkout' ||
     m.type === 'bin' || m.type === 'xray-scanner' || m.type === 'metal-detector' ||
@@ -158,7 +188,7 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
       occupied.add(cellKey(m.x, m.y, m.z))
     } else if (m.type === 'electrical-cabinet' || (m.type === 'ac-unit' && !isCompactAcUnit(m.cfg))) {
       const point = localPoint(m, 1, -.88, Math.PI / 2)
-      const node = graph.nodeIndex.get(pointKey(point))
+      const node = pointNode(graph, point)
       if (node !== undefined && !nearRailNode(node) &&
         !floorDecorCells(m).some(([cx, cy]) => nearRail(cx, cy, m.z)) &&
         hasClearance(point, m.id)) {
@@ -166,7 +196,10 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
       }
     }
   }
-  for (const post of posts) occupied.add(pointKey(post))
+  for (const post of posts) {
+    const n = pointNode(graph, post)
+    occupied.add(n !== undefined ? graph.nodeKey[n] : pointKey(post))
+  }
   // A screening desk can service one scanner and one detector. Match scanners
   // first so a lane built without a desk still has a single crew member.
   for (const type of ['xray-scanner', 'metal-detector'] as const) {
@@ -195,12 +228,13 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
         task: isScanner && bay !== 1 ? 'scanner' as const : 'detector' as const,
       })))
       const post = candidates.find(({ point }) => {
-        const key = pointKey(point)
-        return graph.nodeIndex.has(key) && !occupied.has(key) && hasClearance(point, m.id)
+        const n = pointNode(graph, point)
+        return n !== undefined && !occupied.has(graph.nodeKey[n]) && hasClearance(point, m.id)
       })
       if (!post) continue
       if (!add(m, 'security', post.task, post.point)) continue
-      occupied.add(pointKey(post.point))
+      const n = pointNode(graph, post.point)
+      occupied.add(n !== undefined ? graph.nodeKey[n] : pointKey(post.point))
       screening.push(isScanner ? { base: m, scanner: m } : { base: m, detector: true })
     }
   }
@@ -225,8 +259,8 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
         const point = localPoint(desk, 0, -.10, Math.PI / 2)
         if (!standsOnFloor(point) || !hasClearance(point, desk.id, true)) return []
         const aisle = localPoint(desk, 0, -1, 0)
-        const node = graph.nodeIndex.get(pointKey(aisle))
-        const seat = graph.nodeIndex.get(pointKey(point))
+        const node = pointNode(graph, aisle)
+        const seat = pointNode(graph, point)
         let reachable = false
         if (seat !== undefined) walkNeighbours(graph, seat, next => { if (next === node) reachable = true })
         return [{ desk, point: { ...point, task: 'office' as const }, node: node !== undefined && reachable && aisleClear(node) &&
@@ -244,7 +278,10 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
     }
   }
   if (machines.size) addMechanics(graph, posts, machines, aisleClear, nearRailNode)
-  for (const post of posts) occupied.add(pointKey(post))
+  for (const post of posts) {
+    const n = pointNode(graph, post)
+    occupied.add(n !== undefined ? graph.nodeKey[n] : pointKey(post))
+  }
   if (bins.length) addCleaners(data, graph, bins, posts, aisleClear, hasClearance)
   return posts
 }
@@ -259,11 +296,13 @@ function walkNeighbours(graph: StationGraph, node: number, accept: (next: number
 function staffPatrolNeighbours(graph: StationGraph, node: number, allow: (next: number) => boolean, accept: (next: number) => void): void {
   walkNeighbours(graph, node, next => {
     if (!allow(next)) return
-    const x = Math.floor(graph.nodeX[node]), y = Math.floor(graph.nodeY[node]), z = graph.nodeZ[node] - 1
-    const nx = Math.floor(graph.nodeX[next]), ny = Math.floor(graph.nodeY[next])
-    if (x !== nx && y !== ny) {
-      const sideX = graph.nodeIndex.get(cellKey(nx, y, z)), sideY = graph.nodeIndex.get(cellKey(x, ny, z))
-      if (sideX === undefined || sideY === undefined || !allow(sideX) || !allow(sideY)) return
+    if (!graph.planNodeIndex) {
+      const x = Math.floor(graph.nodeX[node]), y = Math.floor(graph.nodeY[node]), z = graph.nodeZ[node] - 1
+      const nx = Math.floor(graph.nodeX[next]), ny = Math.floor(graph.nodeY[next])
+      if (x !== nx && y !== ny) {
+        const sideX = graph.nodeIndex.get(cellKey(nx, y, z)), sideY = graph.nodeIndex.get(cellKey(x, ny, z))
+        if (sideX === undefined || sideY === undefined || !allow(sideX) || !allow(sideY)) return
+      }
     }
     accept(next)
   })
@@ -466,6 +505,7 @@ function addCleaners(
   const stops = new Map<number, StaffPoint>()
   for (const bin of bins) {
     const rot = bin.rot ?? 0
+    const fullRot = moduleRot(bin)
     const binNode = graph.nodeIndex.get(cellKey(bin.x, bin.y, bin.z))
     const centre = localPoint(bin, 0, .5 - .436 / 2, 0)
     const [sx, sy] = edgeDecorCurtainOffset(data.modules, bin)
@@ -473,13 +513,13 @@ function addCleaners(
     centre.y += sy
     for (const [dx, dy] of CARDINAL) {
       const point = localPoint(bin, dx, dy, 0, rot)
-      const node = graph.nodeIndex.get(pointKey(point))
+      const node = pointNode(graph, point)
       if (node === undefined || !aisleClear(node) || stops.has(node) || graph.nodeZone[node] === ZONE_INDEX.restricted) continue
       if (graph.staffDoorLinks.get(node)?.some(link => link.to === binNode)) continue
       point.yaw = Math.atan2(centre.y - point.y, centre.x - point.x)
       // Measure to the rim along the approach line, including the inset from the tile edge.
       const distance = Math.hypot(centre.x - point.x, centre.y - point.y)
-      const [u, v] = rotateLocal(-rot, centre.x - point.x, centre.y - point.y)
+      const [u, v] = rotateLocal(-fullRot, centre.x - point.x, centre.y - point.y)
       const rim = distance * Math.min(.44 / Math.abs(u), .21 / Math.abs(v))
       point.serviceWalk = Math.max(0, distance - rim - .51)
       const end = { ...point, x: point.x + Math.cos(point.yaw) * point.serviceWalk, y: point.y + Math.sin(point.yaw) * point.serviceWalk }
@@ -534,8 +574,8 @@ function addCleaners(
         for (let k = tail.length - 1; k >= 0; k--) patrol.push(pointAt(graph, tail[k], NaN))
       }
       const route = patrol.map((point, i) => {
-        const from = graph.nodeIndex.get(pointKey(point))!
-        const to = graph.nodeIndex.get(pointKey(patrol[(i + 1) % patrol.length]))!
+        const from = pointNode(graph, point)!
+        const to = pointNode(graph, patrol[(i + 1) % patrol.length])!
         const doorKey = graph.staffDoorLinks.get(from)?.find(link => link.to === to)?.key
         return doorKey === undefined ? point : { ...point, doorKey }
       })

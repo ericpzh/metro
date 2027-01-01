@@ -28,7 +28,7 @@ export function moduleGhostKey(mod: Module): string {
   const incline = mod.type === 'escalator' ? mod.cfg.incline ?? '' : ''
   const align = mod.cfg?.align ?? ''
   const spanAlign = mod.cfg?.spanAlign ?? ''
-  return `${modelGhostKey(mod)}:storey:${mod.storeyHeight ?? STOREY_HEIGHT}:${incline}:${mod.ceilingAnchored ?? false}:${align}:${spanAlign}`
+  return `${modelGhostKey(mod)}:storey:${mod.storeyHeight ?? STOREY_HEIGHT}:${incline}:${mod.ceilingAnchored ?? false}:${align}:${spanAlign}${mod.axis ? ":axis"+mod.axis : ""}${mod.railOffset ? ":offset"+mod.railOffset : ""}`
 }
 
 function modelGhostKey(mod: Module): string {
@@ -67,7 +67,7 @@ function modelGhostKey(mod: Module): string {
         : mod.type === 'lift'
           ? `:${mod.from.z}>${mod.to.z}:${mod.rot ?? 0}:${mod.cfg.style ?? 'glass'}:${mod.cfg.size ?? 2}:${(mod.cfg.rises ?? []).join('.')}:${mod.cfg.exitId ?? ''}`
           : mod.type === 'track'
-            ? `:${mod.w}x${mod.d ?? 1}:${mod.cfg.line}:${mod.cfg.dir ?? ''}:${mod.cfg.power}:${trackBedStyle(mod)}:${mod.cfg.bridge ? `b:${mod.cfg.bridgeRailing ?? 'railing'}:${trackCatenaryStyle(mod)}:${mod.cfg.bridgeStopper ?? 'none'}:${mod.cfg.bridgeFinish ?? ''}` : mod.cfg.tunnel ? `t:${mod.cfg.tunnelLining ?? 'blocks'}:${mod.cfg.tunnelFinish ?? ''}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}` : `p:${mod.cfg.catenaryStyle ?? 'canopy'}:${mod.cfg.alightSide ?? 'both'}:${mod.cfg.boardSide ?? 'both'}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}`}`
+            ? `${mod.diversion ? JSON.stringify(mod.diversion) : mod.junctionSide ?? ""}:${mod.w}x${mod.d ?? 1}:${mod.cfg.line}:${mod.cfg.dir ?? ''}:${mod.cfg.power}:${trackBedStyle(mod)}:${mod.cfg.bridge ? `b:${mod.cfg.bridgeRailing ?? 'railing'}:${trackCatenaryStyle(mod)}:${mod.cfg.bridgeStopper ?? 'none'}:${mod.cfg.bridgeFinish ?? ''}` : mod.cfg.tunnel ? `t:${mod.cfg.tunnelLining ?? 'blocks'}:${mod.cfg.tunnelFinish ?? ''}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}` : `p:${mod.cfg.catenaryStyle ?? 'canopy'}:${mod.cfg.alightSide ?? 'both'}:${mod.cfg.boardSide ?? 'both'}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}`}`
             : mod.type === 'billboard'
               ? `:${mod.w}:${mod.cfg.variant}`
               : mod.type === 'bench'

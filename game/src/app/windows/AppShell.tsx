@@ -29,6 +29,8 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
   useLanguage()
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
+  const promptLine = useStore(s => s.tool === 'quick' && s.quick.spec.kind === 'platform' && !s.station.lines.length)
+  useEffect(() => { if (promptLine) setRightOpen(true) }, [promptLine])
   const revealTutorial = useCallback(() => { setLeftOpen(true); setRightOpen(true) }, [])
   const notice = useStore((s) => s.notice)
   const walkPhase = useStore((s) => s.walkPhase)

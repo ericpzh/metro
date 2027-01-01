@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { PieceBuilder, slab, placeLocal, ownedMaterial } from '../PieceBuilder.ts'
 import { rotateLocal } from '../../../sim/track.ts'
+import { moduleRot } from '../../../sim/blockAxis.ts'
 import type { Module } from '../../../sim/types.ts'
 import { ceramicMaterial, roundedFixture, turnedFixture, fixtureRing } from './RestroomFixtures.ts'
 import { isHighDetail, isLowDetail, tierBoxGeometry, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
@@ -9,8 +10,8 @@ type Cubicle = Extract<Module, { type: 'cubicle' }>
 const WALLS = [[-0.5, 0], [0.5, 0], [0, 0.5]] as const
 
 function wallCentre(mod: Cubicle, x: number, y: number): [number, number] {
-  const [dx, dy] = rotateLocal(mod.rot, x, y)
-  return [mod.x + 0.5 + dx, mod.y + 0.5 + dy]
+  const [dx, dy] = rotateLocal(moduleRot(mod), x, y)
+  return [mod.x + 0.5 + (mod.railOffset?.[0] ?? 0) + dx, mod.y + 0.5 + (mod.railOffset?.[1] ?? 0) + dy]
 }
 
 function tierTurned(g: THREE.Group, mat: THREE.Material, profile: number[][], x: number, y: number, sx = 1, sy = 1): THREE.Mesh {
@@ -84,10 +85,11 @@ export class CubicleModel extends PieceBuilder {
         const [wx, wy] = wallCentre(mod, x, y)
         const shared = !this.ctx.preview && this.ctx.data?.modules.some((other) =>
           other.type === 'cubicle' && other.cfg.variant !== 'toilet' && other.id !== mod.id && other.z === mod.z &&
+          (other.axis ?? 0) === (mod.axis ?? 0) &&
           (other.x < mod.x || (other.x === mod.x && other.y < mod.y)) &&
           WALLS.some(([ox, oy]) => {
             const [px, py] = wallCentre(other, ox, oy)
-            return px === wx && py === wy
+            return Math.hypot(px - wx, py - wy) < 0.02
           }))
         if (shared) continue
         const panel = new THREE.Mesh(tierPanelGeometry(x ? 0.04 : 1, x ? 1 : 0.04, 1.8, x ? 'x' : 'y'), partition)

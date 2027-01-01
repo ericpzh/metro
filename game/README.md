@@ -16,6 +16,28 @@ npm run typecheck        # tsc --noEmit
 
 From the repository root: `npm run test:game`, `npm run test:perf`, `npm run bench:sim`, `npm run bench:browser`, `npm run deploy:game`.
 
+## 快速建造 / Quick Build (web)
+
+Create a line under **线路** in the right inspector and choose a train type and car count. Open **站台**, **隧道** or **轨道** in the rail folder and click **快速建造** inside the tile’s panel. If there is no line, the editor highlights the new-line button on the right.
+
+**站台** uses the line’s train length and bed width. Choose a layout, dimensions and finish. Platforms include perimeter walls and a ceiling, with portals for active extensions. Full-height screen doors include fixed returns and header covers. **自动布置设施** adds thick columns, seats, signs, tactile strips, wall ads, lights and equipment. Add stairs, escalators and lifts separately.
+
+Drag the prefab to move it or click an empty spot to centre it there. Drag the circular arrow to turn by degrees, or click it for a 15° step. Drag the upper handle vertically for storey height, the left handle vertically for elevation, and the lower handle horizontally for width. All dimensions use metre steps. The framing button brings the prefab back into view. The handles stay visible in photo mode. **显示顶板** toggles the preview roof. Both views commit the complete enclosure.
+
+**确认建造** adds regular cells, tracks, platform doors and equipment to the current station in one undo step. Use the regular tools for individual edits and tunnel extensions. Cancel or right-click to discard the unplaced preview.
+
+The **建造轴角度** slider under the view cube sets the global construction grid from 0° through 89° in one-degree steps. The grid keeps its angle across tools and view modes. New prefabs start at that angle. Turning a prefab and snapping to existing rails leave the global angle unchanged. Full blocks, cut pieces, half walls, wall runs, wall-mounted fixtures, freestanding and ceiling furnishings, outdoor surfaces, fences, tactiles, and station tracks all align to the active orientation and join cleanly across different angles.
+
+The standard **线路** tiles select the line for manual and quick placement. Clear **铺设轨道** to keep just the platform deck and furnishings. To extend the platform, open **隧道** or **轨道** → **快速建造** at the same elevation. A nearby free pair on the selected line snaps automatically. Click a magnet at a free end or drag within 7 m of the portal or aligned centre to snap. **换端** switches to the other free end. Drag away or use **解除吸附** for free placement. Previewing a join opens the generated wall panels temporarily. Confirmation opens the portal and builds the rails in one undo step.
+
+Choose parallel tracks, a merge to either side or a scissors crossover and set the run length. Snapped tracks inherit the direction and spacing of both beds. Independent pairs have adjustable spacing and heading. Below street level the builder adds tunnel linings with shared chambers at station portals and junctions. At street level it uses open track. Above street level it uses bridge decks and the regular pier placement rules.
+
+Drag a floor through another floor on the same level to join them. The new blocks fill the exposed area up to the old edge. The existing floor keeps its finish. Equipment, track clearances and reserved openings still block placement. The cursor, paint, erase, zone and delete tools follow the saved tile footprints. The starting tile sets the measurement axes for an edit even after +X changes.
+
+An oriented cell saves its own `axis` and four relative `plan` corners. The renderer picks the actual triangle owner. Walking nodes, editing addresses and occupancy checks still use the metre grid. An angled rail stores its heading in fractional quarter turns and its grid offset in `railOffset`. A turnout saves a `diversion` with its signed lateral displacement, end and optional straight lead through the portal. Its rails, sleepers and collision footprint follow the same curve. This is a build-mode feature. Train dispatch and animation still use straight service runs and do not switch between tracks.
+
+Run `node --test game/test/quick-build.test.mjs` from the repo root.
+
 ## Architecture & Directory Layout
 
 ```text

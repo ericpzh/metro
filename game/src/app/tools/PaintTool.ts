@@ -1,4 +1,5 @@
 import { editFrame } from './geometry/editFrame.ts'
+import { stationPlanIndex } from '../../sim/blockPlans.ts'
 // The 材质 (paint) tool: press a face or roof, drag a rectangle on its plane; a
 // stair's walking surface paints as one piece. The brush's own `pick` overlay
 // lifts a finish back into it; the 工具 folder's 吸取 (`P`) is the eyedropper
@@ -345,7 +346,7 @@ export class PaintTool extends ToolController {
         const red = paintColour(2, st.paintFinish)
         const exploredCells = job.accumulatedCells.length > 0
           ? job.accumulatedCells
-          : faceTargets([job.cell], job.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
+          : faceTargets([job.cell], job.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(job.station.cells))
         this.surfaceCache = {
           station: job.station,
           face: job.face,
@@ -393,7 +394,7 @@ export class PaintTool extends ToolController {
       this.renderedHover = null
       this.volumeCache = { station: job.station, anchorKey, cellSet: new Set(), targets: [] }
       job.scene.setFaceGhost(
-        faceTargets([job.cell], job.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
+        faceTargets([job.cell], job.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(job.station.cells)),
         job.face,
         paintColour(2, st.paintFinish),
       )
@@ -524,7 +525,7 @@ export class PaintTool extends ToolController {
           }
         } else {
           this.renderedHover = null
-          scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(2, st.paintFinish))
+          scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), face, paintColour(2, st.paintFinish))
         }
         return
       }
@@ -533,7 +534,7 @@ export class PaintTool extends ToolController {
       if (typeof scene.setMultiFaceGhost === 'function') {
         scene.setMultiFaceGhost([initialTarget], colour)
       } else {
-        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, colour)
+        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), face, colour)
       }
       this.startProgressiveJob(scene, st.station, 'volume', hit.cell, face, key, colour, [], [initialTarget])
     } else if (st.paintMode === 'surface') {
@@ -573,14 +574,14 @@ export class PaintTool extends ToolController {
           const red = paintColour(2, st.paintFinish)
           const exploredCells = cells.length > 0
             ? cells
-            : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
+            : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells))
           scene.setFaceGhost(exploredCells, face, red)
           this.renderedHover = exploredCells.length > 0
             ? { station: st.station, mode: 'surface', face, colour: red, overLimit: true, cellSet: this.surfaceCache.cellSet }
             : null
         } else {
           scene.setFaceGhost(
-            cells.length > 0 ? cells : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
+            cells.length > 0 ? cells : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)),
             face,
             colour,
           )
@@ -591,7 +592,7 @@ export class PaintTool extends ToolController {
         return
       }
       this.renderedHover = null
-      const initial = faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
+      const initial = faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells))
       scene.setFaceGhost(initial, face, colour)
       if (initial.length > 0) {
         this.startProgressiveJob(scene, st.station, 'surface', hit.cell, face, key, colour, initial, [])
@@ -601,7 +602,7 @@ export class PaintTool extends ToolController {
     } else {
       this.renderedHover = null
       this.cancelProgressiveJob()
-      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, colour)
+      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), face, colour)
     }
   }
 
@@ -837,7 +838,7 @@ export class PaintTool extends ToolController {
       if (vol.length > 0 && typeof scene.setMultiFaceGhost === 'function') {
         scene.setMultiFaceGhost(vol, paintColour(0, st.paintFinish))
       } else {
-        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(2, st.paintFinish))
+        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), face, paintColour(2, st.paintFinish))
       }
     } else if (info.button !== 2 && st.paintMode === 'surface') {
       const { cells, overLimit } = this.cachedSurface(st.station, hit.cell, face)
@@ -845,18 +846,18 @@ export class PaintTool extends ToolController {
         this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
         const exploredCells = cells.length > 0
           ? cells
-          : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
+          : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells))
         scene.setFaceGhost(exploredCells, face, paintColour(2, st.paintFinish))
       } else {
         this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
         scene.setFaceGhost(
-          cells.length > 0 ? cells : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
+          cells.length > 0 ? cells : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)),
           face,
           paintColour(0, st.paintFinish),
         )
       }
     } else {
-      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(info.button, st.paintFinish))
+      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), face, paintColour(info.button, st.paintFinish))
       this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
     }
   }
@@ -942,7 +943,7 @@ export class PaintTool extends ToolController {
       this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_value_m_width_value_m', du, dv))
       if (planeCellCount(frame.a,frame.b,p.face) > MAX_PAINT_CELLS) {
         this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
-        scene.setFaceGhost(faceTargets([p.anchor], p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), p.face, paintColour(2, st.paintFinish))
+        scene.setFaceGhost(faceTargets([p.anchor], p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), p.face, paintColour(2, st.paintFinish))
         scene.setCursor(hit.cell, true)
         return
       }
@@ -951,7 +952,7 @@ export class PaintTool extends ToolController {
       this.multiPlace.deferPreview(scene, key, () => {
         if (this.ctx.paint.current !== p) return
         const cells = frame.world(planeCells(frame.a,frame.b,p.face))
-        scene.setFaceGhost(faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), p.face, paintColour(p.button, st.paintFinish))
+        scene.setFaceGhost(faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), p.face, paintColour(p.button, st.paintFinish))
       })
     } else {
       this.renderHoverFace(scene, st, hit)
@@ -1012,7 +1013,7 @@ export class PaintTool extends ToolController {
       }
       this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
       const cells = rect ? frame.world(planeCells(frame.a,frame.b,p.face)) : [p.anchor]
-      const targets = faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
+      const targets = faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells))
       if (targets.length === 0) return
       const next =
         p.button === 2

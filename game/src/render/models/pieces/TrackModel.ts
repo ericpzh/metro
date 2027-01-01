@@ -9,11 +9,12 @@ import { STOCK, TRAIN_ORIGIN_Z, trainOriginForScale, trainScaleForStorey } from 
 import { PieceBuilder, slab, finishSlab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { BRIDGE_DECK_DEPTH, GROUND_TRACK_MAX_Z, bridgeBarrierTop } from '../../../sim/structures.ts'
-import { bridgeStopperEnd, platformAlightSide, platformBoardSide, platformSideAllowed, rotateLocal, terminalApproachSignForTrack, thirdRailSide, trackBedStyle, trackCatenaryStyle, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
+import { turnoutAt, bridgeStopperEnd, platformAlightSide, platformBoardSide, platformSideAllowed, rotateLocal, terminalApproachSignForTrack, thirdRailSide, trackBedStyle, trackCatenaryStyle, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
 import { shapeOf, shapeRectangles, type Cell, type LineDef, type Module } from '../../../sim/types.ts'
 import { buildTrackCatenary } from './CatenaryModel.ts'
 import { buildBallastTrackDetails } from './BallastTrackModel.ts'
 import { buildTrackDetails } from './TrackDetails.ts'
+import { buildTurnout } from './TurnoutModel.ts'
 import { buildTrackStopper } from './TrackStopper.ts'
 import { buildBridgeNoiseBarrier } from './BridgeNoiseBarrier.ts'
 import { bridgeBarrierCaps, neighboringGantryPosts, trackGantryLayout } from './TrackGantry.ts'
@@ -122,7 +123,9 @@ function appendTrackDirectionArrows(
       }
       target.add(uturn)
     } else {
-      const arrow = buildDirectionArrow(mat, x, cy, arrowZ, flip)
+      const {shift,slope}=turnoutAt(mod,x)
+      const arrow = buildDirectionArrow(mat, x, cy+shift, arrowZ, flip)
+      arrow.rotation.z+=Math.atan(slope)
       if (tagMesh) {
         arrow.traverse(o => { if ((o as THREE.Mesh).isMesh) tagMesh(o as THREE.Mesh, 'single', inbound) })
       }
@@ -661,9 +664,10 @@ function applyTrackConcreteSurface(mesh: THREE.Mesh, mod: Extract<Module, { type
   const nor = geo.attributes.normal as THREE.BufferAttribute
   const uv = geo.attributes.uv as THREE.BufferAttribute | undefined
   const col = geo.attributes.color as THREE.BufferAttribute | undefined
-  const rot = ((mod.rot ?? 0) % 4 + 4) % 4
-  const ox = mod.x + 0.5
-  const oy = mod.y + 0.5
+  const angled=!Number.isInteger(mod.rot??0)
+  const rot = angled?0:((mod.rot ?? 0) % 4 + 4) % 4
+  const ox = (angled?0:mod.x) + 0.5
+  const oy = (angled?0:mod.y) + 0.5
   const oz = mod.z
   for (let i = 0; i < pos.count; i++) {
     const lx = pos.getX(i), ly = pos.getY(i), lz = pos.getZ(i)
@@ -786,6 +790,7 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   const scale = trainScaleForStorey(mod.storeyHeight)
   const hardwareLift = trainOriginForScale(scale) - TRAIN_ORIGIN_Z * scale
   const bedTop = (0.45 - TRACK_BED_DROP) * scale + hardwareLift
+  if (mod.diversion) return buildTurnout(mod,mats,concrete,scale,hardwareLift,bedTop,surfaceMats,modules)
   // The bed is a trench: placing the rail dug the cell, so the platform top
   // drops below the running gear to this recessed slab. The exposed block sides form the trench
   // walls; the module only supplies the bed and the power supply on top.
@@ -855,6 +860,7 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   }
   if (!mod.cfg.bridge) {
     for (const side of [-1, 1]) {
+      if (mod.junctionSide===side) continue
       const wall = finishSlab(g, surfaceMats, cx, cy + side * (d / 2 - .025), bedTop / 2, mod.w, .05, -bedTop)
       wall.name = 'track-trench-wall'
       applyTrackConcreteSurface(wall, mod)
@@ -874,7 +880,7 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   // travel right in tunnels/bridges, or off the platform side at a station
   // (see `thirdRailSide`).
   if (mod.cfg.power === 'catenary') buildTrackCatenary(g, mats, mod, thirdRail, vehicleWidth, casing ? TUNNEL_CENTRE + TUNNEL_RADIUS : ceilingZ)
-  else buildThirdRail(hardware, mats, mod.w, cx, cy, thirdRail)
+  else buildThirdRail(hardware, mats, mod.w, cx, cy, mod.junctionSide ? (mod.junctionSide===1?-1:1) : thirdRail)
   // Terminal trains traverse the same rail in both directions (U-turn arrow).
   if (preview) {
     const hasPortal = mod.cfg.bridge ? addBridgePortalCut(g, mats, concrete, mod, bedTop, cells, modules, owned) : false
@@ -939,7 +945,7 @@ export class TrackModel extends PieceBuilder {
     const neighborPosts = neighboringGantryPosts(mod, tracks, edges, data?.lines)
     const barrierCaps = mod.cfg.bridge ? bridgeBarrierCaps(mod, tracks, data?.lines) : undefined
     const concrete = this.ctx.finish('floor.concrete')
-    const rot = ((mod.rot ?? 0) % 4 + 4) % 4
+    const rot = (Math.round(mod.rot ?? 0) % 4 + 4) % 4
     const faceByLocalSide = [
       ['e', 'w', 'n', 's'],
       ['n', 's', 'w', 'e'],

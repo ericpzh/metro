@@ -16,10 +16,11 @@
 //     traffic streams out toward them.
 
 import { PERSONAL_SPACE } from './constants.ts'
+import { moduleRot } from './blockAxis.ts'
 import { gateHasLane } from './gates.ts'
 import { rampMoveClear } from './rampCollision.ts'
 import { roadContainsPoint, roadMoveClear, type Road } from './roads.ts'
-import { cellKey, EDGE_KIND, type ServerDef, type StationGraph } from './station.ts'
+import { EDGE_KIND, walkNodeAtWorld, type ServerDef, type StationGraph } from './station.ts'
 import { rotateLocal } from './track.ts'
 import type { Module } from './types.ts'
 import { clearWalkSegment } from './walkingSpace.ts'
@@ -134,10 +135,13 @@ function resolveGateAxes(g: StationGraph, s: ServerDef): {
     if (g.adjKind[e] !== EDGE_KIND.walk) continue
     const nb = g.adjTo[e]
     if (Math.abs(g.nodeZ[nb] - gz) > 0.01) continue
-    const dx = Math.round(g.nodeX[nb] - gx)
-    const dy = Math.round(g.nodeY[nb] - gy)
-    const isF = Math.abs(dx * rfx + dy * rfy) === 1 && Math.abs(dx * rlx + dy * rly) === 0
-    const isL = Math.abs(dx * rlx + dy * rly) === 1 && Math.abs(dx * rfx + dy * rfy) === 0
+    const dx = g.nodeX[nb] - gx
+    const dy = g.nodeY[nb] - gy
+    const len = Math.hypot(dx, dy)
+    if (len < 1e-4) continue
+    const ux = dx / len, uy = dy / len
+    const isF = Math.abs(ux * rfx + uy * rfy) > 0.7 && Math.abs(ux * rlx + uy * rly) < 0.35
+    const isL = Math.abs(ux * rlx + uy * rly) > 0.7 && Math.abs(ux * rfx + uy * rfy) < 0.35
     if (isF) {
       walkAlongF = true
       if (g.nodeZone[nb] !== nz) zoneAlongF = true
@@ -213,10 +217,11 @@ export function buildGateField(g: StationGraph, modules: readonly Module[]): Gat
   // Also register solid steel cabinets for doorless fence-gates at the ends of turnstile rows.
   for (const m of modules) {
     if (m.type !== 'gate' || gateHasLane(m)) continue
-    const [fx, fy] = rotateLocal(m.rot, 0, 1)
-    const [lx, ly] = rotateLocal(m.rot, 1, 0)
-    const gx = m.x + 0.5
-    const gy = m.y + 0.5
+    const rot = moduleRot(m)
+    const [fx, fy] = rotateLocal(rot, 0, 1)
+    const [lx, ly] = rotateLocal(rot, 1, 0)
+    const gx = m.x + 0.5 + (m.railOffset?.[0] ?? 0)
+    const gy = m.y + 0.5 + (m.railOffset?.[1] ?? 0)
     const fz = m.z
     const floor = getFloor(fz)
     floor.cabinets.push({ gx, gy, floorZ: fz, fx, fy, lx, ly })
@@ -361,13 +366,11 @@ export function gateWaitingSlots(
   const staffDoorWalls = g.staffDoorWalls.get(fz)
 
   // Anchor cell directly outside the gate on this waiting side.
-  const waitCellX = Math.floor(geo.gx + ax)
-  const waitCellY = Math.floor(geo.gy + ay)
-  const waitNode = g.nodeIndex.get(cellKey(waitCellX, waitCellY, fz))
+  const waitNode = walkNodeAtWorld(g, geo.gx + ax, geo.gy + ay, fz)
   const waitZone = waitNode !== undefined ? g.nodeZone[waitNode] : g.nodeZone[geo.node]
   const anchorX = waitNode !== undefined ? g.nodeX[waitNode] + lx * geo.laneCenterU : geo.gx + ax
   const anchorY = waitNode !== undefined ? g.nodeY[waitNode] + ly * geo.laneCenterU : geo.gy + ay
-  const anchorNode = g.nodeIndex.get(cellKey(Math.floor(anchorX), Math.floor(anchorY), fz))
+  const anchorNode = walkNodeAtWorld(g, anchorX, anchorY, fz)
   const refX = anchorNode !== undefined ? anchorX : waitNode !== undefined ? g.nodeX[waitNode] : geo.gx + ax
   const refY = anchorNode !== undefined ? anchorY : waitNode !== undefined ? g.nodeY[waitNode] : geo.gy + ay
 
@@ -378,7 +381,7 @@ export function gateWaitingSlots(
   ]
 
   const isPointClear = (x: number, y: number, fromX: number, fromY: number): boolean => {
-    const n = g.nodeIndex.get(cellKey(Math.floor(x), Math.floor(y), fz))
+    const n = walkNodeAtWorld(g, x, y, fz)
     if (n === undefined) return false
     if (g.nodeZone[n] !== waitZone) return false
     if (g.serverForNode.has(n) || g.screeningDirections.has(n)) return false
@@ -504,7 +507,7 @@ export function gateWaitingSlots(
   // Fallback for tiny 1-cell vestibules where no deeper floor exists: still hold clear of throat.
   if (out.length === 0) {
     const [fx, fy] = pointAt(geo.laneCenterU, Math.max(GATE_THROAT_HALF + 0.06, 0.98))
-    if (g.nodeIndex.has(cellKey(Math.floor(fx), Math.floor(fy), fz))) {
+    if (walkNodeAtWorld(g, fx, fy, fz) !== undefined) {
       out.push(fx, fy)
     } else {
       out.push(refX, refY)
@@ -535,7 +538,7 @@ export function applySlotOrganicOffset(
   const jD = (gateAgentHash(agentId, 2) - 0.5) * 0.06
   const x = baseX + geo.lx * jU + geo.fx * sideSign * jD
   const y = baseY + geo.ly * jU + geo.fy * sideSign * jD
-  const n = g.nodeIndex.get(cellKey(Math.floor(x), Math.floor(y), geo.floorZ))
+  const n = walkNodeAtWorld(g, x, y, geo.floorZ)
   if (n === undefined || g.serverForNode.has(n) || insideGateCabinet(field, x, y, geo.floorZ)) {
     return [baseX, baseY]
   }

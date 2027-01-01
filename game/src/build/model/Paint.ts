@@ -6,6 +6,17 @@ import { DEFAULT_FINISH, finishOf } from '../../sim/finishes.ts';
 import { glassModuleSpec, glassStandsOnFloor } from '../../sim/glassPanels.ts';
 import { GROUND_Z, PAINTED_GROUND, withGround } from '../../sim/ground.ts';
 import { blockIndex } from '../../sim/blockIndex.ts';
+import { axisAddress, shapeFootprints } from '../../sim/blockAxis.ts';
+import {
+  absolutePolygon,
+  pointInPolygon,
+  polygonBounds,
+  stationPlanIndex,
+  subtractPolygons,
+  uncoveredEdgeIntervals,
+  type PlanIndex,
+  type PlanPolygon,
+} from '../../sim/blockPlans.ts';
 import { boundaryFace, contactFaceCovered, shapeContains } from '../../sim/contactFinishes.ts';
 import { floorBand } from '../../sim/floors.ts';
 import { effectiveModuleAlign } from '../../sim/moduleAlign.ts';
@@ -70,6 +81,131 @@ const FACE_PLANE: Record<Face, Array<[number, number, number]>> = {
  * diagonal is paintable". The base square, the hugged face and the two ends are
  * ordinary cell faces and keep the boundary rule below.
  */
+const UNIT_PLAN_QUAD = [0, 0, 1, 0, 1, 1, 0, 1] as const;
+
+function localPlanSide(plan: readonly number[], nx: number, ny: number): 'e' | 'w' | 'n' | 's' {
+  const rawUx = plan[2] - plan[0], rawUy = plan[3] - plan[1];
+  const uLen = Math.hypot(rawUx, rawUy) || 1;
+  const ux = rawUx / uLen, uy = rawUy / uLen;
+  const lnx = nx * ux + ny * uy;
+  const lny = -nx * uy + ny * ux;
+  if (Math.abs(lnx) >= Math.abs(lny)) return lnx >= 0 ? 'e' : 'w';
+  return lny >= 0 ? 'n' : 's';
+}
+
+function cellPolysForPaint(
+  planIdx: PlanIndex | undefined,
+  thin: ReadonlyMap<string, CellShape>,
+  px: number,
+  py: number,
+  pz: number,
+): { plan: readonly number[]; polys: PlanPolygon[]; cell?: Cell } {
+  const pk = packKey(px, py, pz);
+  const cell = planIdx?.planByKey.get(pk);
+  const basePlan = cell?.plan ?? UNIT_PLAN_QUAD;
+  if (cell?.patches) {
+    return {
+      plan: basePlan,
+      polys: cell.patches.filter(p => p.length >= 6).map(p => absolutePolygon(cell, p)),
+      cell,
+    };
+  }
+  const shape = thin.get(cellKey(px, py, pz)) ?? null;
+  if (shape && !(shape.kind === 'triangle' && shape.triangle !== 'plan')) {
+    return {
+      plan: basePlan,
+      polys: shapeFootprints(basePlan, shape).map(p => absolutePolygon({ x: px, y: py }, p)),
+      cell,
+    };
+  }
+  return {
+    plan: basePlan,
+    polys: [absolutePolygon({ x: px, y: py }, basePlan)],
+    cell,
+  };
+}
+
+function gatherPlanOccluders(
+  planIdx: PlanIndex,
+  thin: ReadonlyMap<string, CellShape>,
+  occupied: (x: number, y: number, z: number) => boolean,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  nz: number,
+  mode: 'side' | 'top' | 'bottom',
+  exclude0Key?: number,
+): PlanPolygon[] {
+  const out: PlanPolygon[] = [];
+  for (const e of planIdx.entriesInBox(x0, y0, x1, y1, nz)) {
+    if (!occupied(e.cell.x, e.cell.y, nz)) continue;
+    const s = thin.get(cellKey(e.cell.x, e.cell.y, nz));
+    if (s?.kind === 'triangle' && s.triangle !== 'plan') {
+      if (mode === 'side') continue;
+      if (mode === 'top' && s.triangle !== 'upper') continue;
+      if (mode === 'bottom' && s.triangle !== 'lower') continue;
+    }
+    const polys = thin.has(cellKey(e.cell.x, e.cell.y, nz))
+      ? cellPolysForPaint(planIdx, thin, e.cell.x, e.cell.y, nz).polys
+      : e.polys;
+    for (const poly of polys) out.push(poly);
+  }
+  const bx0 = Math.floor(x0 - 0.05), bx1 = Math.floor(x1 + 0.05);
+  const by0 = Math.floor(y0 - 0.05), by1 = Math.floor(y1 + 0.05);
+  for (let bx = bx0; bx <= bx1; bx++) {
+    for (let by = by0; by <= by1; by++) {
+      const bk = packKey(bx, by, nz);
+      if (mode === 'side' && bk === exclude0Key) continue;
+      if (planIdx.planByKey.has(bk)) continue;
+      if (!occupied(bx, by, nz)) continue;
+      const s = thin.get(cellKey(bx, by, nz));
+      if (s?.kind === 'triangle' && s.triangle !== 'plan') {
+        if (mode === 'side') continue;
+        if (mode === 'top' && s.triangle !== 'upper') continue;
+        if (mode === 'bottom' && s.triangle !== 'lower') continue;
+      }
+      for (const poly of cellPolysForPaint(undefined, thin, bx, by, nz).polys) out.push(poly);
+    }
+  }
+  return out;
+}
+
+function planFaceExposed(
+  planIdx: PlanIndex,
+  thin: ReadonlyMap<string, CellShape>,
+  occupied: (x: number, y: number, z: number) => boolean,
+  x: number,
+  y: number,
+  z: number,
+  face: Face,
+): boolean {
+  const { plan, polys, cell } = cellPolysForPaint(planIdx, thin, x, y, z);
+  if (polys.length === 0) return false;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const poly of polys) {
+    const [px0, py0, px1, py1] = polygonBounds(poly);
+    if (px0 < x0) x0 = px0; if (px1 > x1) x1 = px1;
+    if (py0 < y0) y0 = py0; if (py1 > y1) y1 = py1;
+  }
+  if (face === 'top' || face === 'bottom') {
+    const nz = z + (face === 'top' ? 1 : -1);
+    const occ = gatherPlanOccluders(planIdx, thin, occupied, x0, y0, x1, y1, nz, face);
+    return subtractPolygons(polys, occ).length > 0;
+  }
+  const occ = gatherPlanOccluders(planIdx, thin, occupied, x0, y0, x1, y1, z, 'side', cell ? undefined : packKey(x, y, z));
+  for (const poly of polys) {
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+      const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+      if (len < 1e-6) continue;
+      if (localPlanSide(plan, dy / len, -dx / len) !== face) continue;
+      if (uncoveredEdgeIntervals(ax, ay, bx, by, occ).length > 0) return true;
+    }
+  }
+  return false;
+}
+
 export function facePresent(
   solid: ReadonlySet<string>,
   thin: ReadonlyMap<string, CellShape>,
@@ -79,6 +215,7 @@ export function facePresent(
   face: Face,
   occupied: (x: number, y: number, z: number) => boolean = (nx, ny, nz) => solid.has(cellKey(nx, ny, nz)),
   slope?: ReadonlyMap<number, SlopeCut>,
+  planIndex?: PlanIndex,
 ): boolean {
   const k = cellKey(x, y, z);
   if (!solid.has(k)) return false;
@@ -86,6 +223,14 @@ export function facePresent(
   if (shapeInnerFaceInset(shape, face) > 0) return true;
   if (isTriangleShape(shape) && triangleSlopeFace(shape.triangle, shape.side) === face) return true;
   if (isTriangleShape(shape) && shape.triangle === 'plan' && boundaryFace(shape, face).length === 0) return false;
+  if (
+    planIndex &&
+    Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(z) &&
+    x >= -4095 && x <= 4094 && y >= -4095 && y <= 4094 && z >= -4095 && z <= 4094 &&
+    (planIndex.planByKey.has(packKey(x, y, z)) || planIndex.hasPlanNear(x, y, z) || planIndex.hasPlanNear(x, y, z + 1) || planIndex.hasPlanNear(x, y, z - 1))
+  ) {
+    return planFaceExposed(planIndex, thin, occupied, x, y, z, face);
+  }
   const step = FACE_STEP[face];
   const nx = x + step[0];
   const ny = y + step[1];
@@ -494,6 +639,166 @@ function cellFaceSplit(
 
 const sideBit = (side: -1 | 0 | 1): number => (side < 0 ? 1 : side > 0 ? 2 : 3);
 
+/**
+ * Complement of `uncovered` intervals inside `[0, 1]` — the exact parameter spans
+ * along an edge that ARE touched by a candidate neighbour polygon.
+ */
+function coveredIntervals(uncovered: ReadonlyArray<[number, number]>): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  let cur = 0;
+  for (const [lo, hi] of uncovered) {
+    if (lo > cur + 1e-4) out.push([cur, lo]);
+    if (hi > cur) cur = hi;
+  }
+  if (1 > cur + 1e-4) out.push([cur, 1]);
+  return out;
+}
+
+/**
+ * Connected surface neighbours of `(cx, cy, cz)` when either this cell or its
+ * immediate surroundings carry oriented `plan` geometry.
+ */
+function planSurfaceNeighbors(
+  planIdx: PlanIndex,
+  solid: ReadonlySet<string>,
+  thin: ReadonlyMap<string, CellShape>,
+  occupied: (x: number, y: number, z: number) => boolean,
+  face: Face,
+  cx: number,
+  cy: number,
+  cz: number,
+): Array<[number, number, number]> {
+  const { plan, polys, cell } = cellPolysForPaint(planIdx, thin, cx, cy, cz);
+  if (polys.length === 0) return [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const poly of polys) {
+    const [px0, py0, px1, py1] = polygonBounds(poly);
+    if (px0 < x0) x0 = px0; if (px1 > x1) x1 = px1;
+    if (py0 < y0) y0 = py0; if (py1 > y1) y1 = py1;
+  }
+  const out: Array<[number, number, number]> = [];
+  const added = new Set<string>();
+  const push = (nx: number, ny: number, nz: number) => {
+    if (nx === cx && ny === cy && nz === cz) return;
+    const k = cellKey(nx, ny, nz);
+    if (added.has(k)) return;
+    added.add(k);
+    out.push([nx, ny, nz]);
+  };
+
+  if (face === 'top' || face === 'bottom') {
+    const capZ = cz + (face === 'top' ? 1 : -1);
+    const capOcc = gatherPlanOccluders(planIdx, thin, occupied, x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, capZ, face);
+    const occludedAt = (wx: number, wy: number): boolean => capOcc.some(p => pointInPolygon(wx, wy, p, 1e-4));
+
+    // Gather all candidate solid neighbours at cz overlapping the expanded AABB.
+    const candidates: Array<{ x: number; y: number; polys: PlanPolygon[] }> = [];
+    const seenCand = new Set<number>([packKey(cx, cy, cz)]);
+    for (const e of planIdx.entriesInBox(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, cz)) {
+      if (seenCand.has(e.key) || !solid.has(cellKey(e.cell.x, e.cell.y, cz))) continue;
+      seenCand.add(e.key);
+      candidates.push({ x: e.cell.x, y: e.cell.y, polys: e.polys });
+    }
+    for (let bx = Math.floor(x0 - 0.1); bx <= Math.floor(x1 + 0.1); bx++) {
+      for (let by = Math.floor(y0 - 0.1); by <= Math.floor(y1 + 0.1); by++) {
+        const bk = packKey(bx, by, cz);
+        if (seenCand.has(bk) || planIdx.planByKey.has(bk)) continue;
+        if (!solid.has(cellKey(bx, by, cz))) continue;
+        seenCand.add(bk);
+        candidates.push({ x: bx, y: by, polys: cellPolysForPaint(undefined, thin, bx, by, cz).polys });
+      }
+    }
+    for (const cand of candidates) {
+      let connected = false;
+      for (const poly of polys) {
+        for (let i = 0; i < poly.length && !connected; i++) {
+          const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+          const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+          if (len < 1e-4) continue;
+          const nx = dy / len, ny = -dx / len;
+          const shared = coveredIntervals(uncoveredEdgeIntervals(ax, ay, bx, by, cand.polys));
+          for (const [t0, t1] of shared) {
+            if ((t1 - t0) * len < 0.02) continue;
+            for (const f of [0.25, 0.5, 0.75]) {
+              const t = t0 + (t1 - t0) * f;
+              const mx = ax + dx * t, my = ay + dy * t;
+              if (!occludedAt(mx - nx * 0.06, my - ny * 0.06) && !occludedAt(mx + nx * 0.06, my + ny * 0.06)) {
+                connected = true;
+                break;
+              }
+            }
+            if (connected) break;
+          }
+        }
+        if (connected) break;
+      }
+      if (connected) push(cand.x, cand.y, cz);
+    }
+    return out;
+  }
+
+  // Vertical side face on an oriented cell: walk same-axis coplanar columns & courses
+  // plus any touching coplanar clipped seam cells.
+  const axis = cell?.axis ?? 0;
+  if (axis) {
+    const [u, v] = axisAddress(axis, [cx, cy, cz], true);
+    for (const [du, dv, dz] of FACE_PLANE[face]) {
+      const [nx, ny] = dz !== 0 ? [cx, cy] : axisAddress(axis, [u + du, v + dv, cz]);
+      push(nx, ny, cz + dz);
+    }
+  } else {
+    for (const [dx, dy, dz] of FACE_PLANE[face]) push(cx + dx, cy + dy, cz + dz);
+  }
+  // Collect exposed edges on `face` of this cell so coplanar clipped tiles join seamlessly.
+  const selfEdges: Array<{ ax: number; ay: number; bx: number; by: number; nx: number; ny: number; d: number }> = [];
+  for (const poly of polys) {
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+      const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+      if (len < 1e-4) continue;
+      const nx = dy / len, ny = -dx / len;
+      if (localPlanSide(plan, nx, ny) !== face) continue;
+      selfEdges.push({ ax, ay, bx, by, nx, ny, d: nx * ax + ny * ay });
+    }
+  }
+  if (selfEdges.length > 0) {
+    for (const dz of [-1, 0, 1]) {
+      const nz = cz + dz;
+      for (const e of planIdx.entriesInBox(x0 - 0.15, y0 - 0.15, x1 + 0.15, y1 + 0.15, nz)) {
+        if (e.cell.x === cx && e.cell.y === cy && nz === cz) continue;
+        if (!solid.has(cellKey(e.cell.x, e.cell.y, nz))) continue;
+        const ePlan = e.cell.plan ?? UNIT_PLAN_QUAD;
+        let coplanar = false;
+        for (const poly of e.polys) {
+          for (let i = 0; i < poly.length && !coplanar; i++) {
+            const [eax, eay] = poly[i], [ebx, eby] = poly[(i + 1) % poly.length];
+            const edx = ebx - eax, edy = eby - eay, elen = Math.hypot(edx, edy);
+            if (elen < 1e-4) continue;
+            const enx = edy / elen, eny = -edx / elen;
+            if (localPlanSide(ePlan, enx, eny) !== face) continue;
+            for (const se of selfEdges) {
+              if (se.nx * enx + se.ny * eny < 0.99) continue;
+              if (Math.abs((enx * eax + eny * eay) - se.d) > 0.05) continue;
+              const tx = -se.ny, ty = se.nx;
+              const sa0 = se.ax * tx + se.ay * ty, sa1 = se.bx * tx + se.by * ty;
+              const ea0 = eax * tx + eay * ty, ea1 = ebx * tx + eby * ty;
+              const lo = Math.max(Math.min(sa0, sa1), Math.min(ea0, ea1));
+              const hi = Math.min(Math.max(sa0, sa1), Math.max(ea0, ea1));
+              if (dz === 0 ? hi >= lo - 0.05 : hi > lo + 0.02) {
+                coplanar = true;
+                break;
+              }
+            }
+          }
+          if (coplanar) break;
+        }
+        if (coplanar) push(e.cell.x, e.cell.y, nz);
+      }
+    }
+  }
+  return out;
+}
+
 export function surfaceRegion(
   state: StationState,
   x: number,
@@ -503,6 +808,7 @@ export function surfaceRegion(
   maxCells = MAX_PAINT_CELLS,
 ): SurfaceRegionResult {
   const index = blockIndex(state.cells, state.modules);
+  const planIdx = stationPlanIndex(state.cells);
   let solid = index.solid;
   if (z === GROUND_Z && face === 'bottom') {
     // Include the same generated pavement the editor meshes. A floor below is
@@ -549,7 +855,7 @@ export function surfaceRegion(
     if (isStairCut(px, py, pz)) return false;
     const levels = ceilingLevels.get(cellKey(px, py, 0));
     if (levels?.some(level => z <= level ? pz > level : pz <= level)) return false;
-    return facePresent(solid, thin, px, py, pz, face, occupied, slope);
+    return facePresent(solid, thin, px, py, pz, face, occupied, slope, planIdx);
   };
   const inset = (px: number, py: number, pz: number): number =>
     shapeInnerFaceInset(thin.get(cellKey(px, py, pz)), face);
@@ -579,6 +885,20 @@ export function surfaceRegion(
   while (head < queue.length) {
     const [cx, cy, cz, curSide] = queue[head++];
     const curInset = inset(cx, cy, cz);
+    const nearPlan = !!planIdx && inPackRange(cx) && inPackRange(cy) && inPackRange(cz) &&
+      (planIdx.planByKey.has(packKey(cx, cy, cz)) || planIdx.hasPlanNear(cx, cy, cz));
+    if (nearPlan) {
+      for (const [nx, ny, nz] of planSurfaceNeighbors(planIdx!, solid, thin, occupied, face, cx, cy, cz)) {
+        const k = cellKey(nx, ny, nz);
+        if (seen.has(k) || !exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz)) continue;
+        seen.add(k);
+        seenMask.set(k, 3);
+        result.push([nx, ny, nz]);
+        queue.push([nx, ny, nz, 0]);
+        if (seen.size > limit) return { cells: result, overLimit: true };
+      }
+      continue;
+    }
     const splitA = cellSplit(cx, cy, cz, curInset);
     for (const [dx, dy, dz] of plane) {
       if (splitA !== null && curSide !== 0) {
@@ -632,6 +952,7 @@ export function surfaceRegionProgressive(
   maxCells = MAX_PAINT_CELLS,
 ): { overLimit: boolean; anchorExposed: boolean } {
   const index = blockIndex(state.cells, state.modules);
+  const planIdx = stationPlanIndex(state.cells);
   let solid = index.solid;
   if (z === GROUND_Z && face === 'bottom') {
     const effective = withGround(state.cells, state.modules);
@@ -672,7 +993,7 @@ export function surfaceRegionProgressive(
     if (isStairCut(px, py, pz)) return false;
     const levels = ceilingLevels.get(cellKey(px, py, 0));
     if (levels?.some(level => z <= level ? pz > level : pz <= level)) return false;
-    return facePresent(solid, thin, px, py, pz, face, occupied, slope);
+    return facePresent(solid, thin, px, py, pz, face, occupied, slope, planIdx);
   };
   const inset = (px: number, py: number, pz: number): number =>
     shapeInnerFaceInset(thin.get(cellKey(px, py, pz)), face);
@@ -705,6 +1026,30 @@ export function surfaceRegionProgressive(
     if ((head & 63) === 0 && isCancelled?.()) return { overLimit: false, anchorExposed: true };
     const [cx, cy, cz, curSide] = queue[head++];
     const curInset = inset(cx, cy, cz);
+    const nearPlan = !!planIdx && inPackRange(cx) && inPackRange(cy) && inPackRange(cz) &&
+      (planIdx.planByKey.has(packKey(cx, cy, cz)) || planIdx.hasPlanNear(cx, cy, cz));
+    if (nearPlan) {
+      for (const [nx, ny, nz] of planSurfaceNeighbors(planIdx!, solid, thin, occupied, face, cx, cy, cz)) {
+        const k = cellKey(nx, ny, nz);
+        if (seen.has(k) || !exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz)) continue;
+        seen.add(k);
+        seenMask.set(k, 3);
+        queue.push([nx, ny, nz, 0]);
+        batch.push([nx, ny, nz]);
+        if (seen.size > limit) {
+          if (batch.length > 0 && !isCancelled?.()) onBatch(batch);
+          return { overLimit: true, anchorExposed: true };
+        }
+        if (batch.length >= targetBatchSize) {
+          if (isCancelled?.()) return { overLimit: false, anchorExposed: true };
+          onBatch(batch);
+          batchIndex++;
+          targetBatchSize = progressivePaintBatchSize(batchIndex);
+          batch = [];
+        }
+      }
+      continue;
+    }
     const splitA = cellSplit(cx, cy, cz, curInset);
     for (const [dx, dy, dz] of plane) {
       if (splitA !== null && curSide !== 0) {
@@ -795,6 +1140,7 @@ export function volumeFaces(
   maxCells = MAX_PAINT_CELLS,
 ): VolumeFaceTarget[] {
   const index = blockIndex(state.cells, state.modules);
+  const planIdx = stationPlanIndex(state.cells);
   const solid = index.solid;
   const thin = thinWallSideMap(state.cells, state.modules);
   const ceilings = new Set<string>();
@@ -803,47 +1149,63 @@ export function volumeFaces(
       ceilings.add(cellKey(c.x, c.y, c.z));
     }
   }
-  const isVolumeCell = (px: number, py: number, pz: number): boolean => {
-    const k = cellKey(px, py, pz);
-    return solid.has(k) && !ceilings.has(k) && !thin.has(k);
+  const anchorCell = planIdx?.planByKey.get(packKey(x, y, z));
+  const anchorAxis = anchorCell?.axis ?? 0;
+  if (anchorCell?.patches) return [];
+  const toLocal = (px: number, py: number, pz: number): [number, number] => {
+    if (!anchorAxis) return [px, py];
+    const [u, v] = axisAddress(anchorAxis, [px, py, pz], true);
+    return [u, v];
   };
-  const isAnySolid = (px: number, py: number, pz: number): boolean => {
+  const toWorld = (u: number, v: number, pz: number): [number, number, number] =>
+    anchorAxis ? axisAddress(anchorAxis, [u, v, pz]) : [u, v, pz];
+
+  const isVolumeCell = (u: number, v: number, pz: number): boolean => {
+    const [px, py] = toWorld(u, v, pz);
+    const k = cellKey(px, py, pz);
+    if (!solid.has(k) || ceilings.has(k) || thin.has(k)) return false;
+    const pc = planIdx?.planByKey.get(packKey(px, py, pz));
+    if (anchorAxis) return pc !== undefined && (pc.axis ?? 0) === anchorAxis && !pc.patches;
+    return pc === undefined;
+  };
+  const isAnySolid = (u: number, v: number, pz: number): boolean => {
+    const [px, py] = toWorld(u, v, pz);
     const k = cellKey(px, py, pz);
     return (!ceilings.has(k) && solid.has(k)) || index.ground(px, py, pz);
   };
 
-  if (!isVolumeCell(x, y, z)) return [];
+  const [au, av] = toLocal(x, y, z);
+  if (!isVolumeCell(au, av, z)) return [];
 
-  // 1. Horizontal 4-connected component at z through all non-ceiling solids.
-  const seen = new Set<string>([cellKey(x, y, z)]);
-  const queue: Array<[number, number]> = [[x, y]];
-  let x0 = x;
-  let x1 = x;
-  let y0 = y;
-  let y1 = y;
+  // 1. Horizontal 4-connected component at z in the anchor's own axis frame.
+  const seen = new Set<string>([`${au},${av}`]);
+  const queue: Array<[number, number]> = [[au, av]];
+  let x0 = au;
+  let x1 = au;
+  let y0 = av;
+  let y1 = av;
   while (queue.length > 0) {
-    const [cx, cy] = queue.pop() as [number, number];
-    if (cx < x0) x0 = cx;
-    if (cx > x1) x1 = cx;
-    if (cy < y0) y0 = cy;
-    if (cy > y1) y1 = cy;
+    const [cu, cv] = queue.pop() as [number, number];
+    if (cu < x0) x0 = cu;
+    if (cu > x1) x1 = cu;
+    if (cv < y0) y0 = cv;
+    if (cv > y1) y1 = cv;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const nx = cx + dx;
-      const ny = cy + dy;
-      const nk = cellKey(nx, ny, z);
-      if (seen.has(nk) || !isAnySolid(nx, ny, z)) continue;
-      if (!isVolumeCell(nx, ny, z)) return [];
+      const nu = cu + dx;
+      const nv = cv + dy;
+      const nk = `${nu},${nv}`;
+      if (seen.has(nk) || !isAnySolid(nu, nv, z)) continue;
+      if (!isVolumeCell(nu, nv, z)) return [];
       seen.add(nk);
       if (seen.size > MAX_VOLUME_FOOTPRINT) return [];
-      queue.push([nx, ny]);
+      queue.push([nu, nv]);
     }
   }
   const area = (x1 - x0 + 1) * (y1 - y0 + 1);
   if (seen.size !== area) return [];
 
   // 2. Greedily extrude downward and upward while adjacent layers share the
-  //    exact same rectangular footprint with a clear lateral perimeter. Stop at
-  //    any layer that differs (air, wider slab, or smaller stepped block above/below).
+  //    exact same rectangular footprint with a clear lateral perimeter.
   const layerMatches = (pz: number): boolean => {
     for (let px = x0; px <= x1; px++) {
       for (let py = y0; py <= y1; py++) {
@@ -878,18 +1240,26 @@ export function volumeFaces(
   const out: VolumeFaceTarget[] = [];
   for (let pz = z0; pz <= z1; pz++) {
     for (let py = y0; py <= y1; py++) {
-      out.push({ cell: [x0, py, pz], face: 'w' });
-      out.push({ cell: [x1, py, pz], face: 'e' });
+      out.push({ cell: toWorld(x0, py, pz), face: 'w' });
+      out.push({ cell: toWorld(x1, py, pz), face: 'e' });
     }
     for (let px = x0; px <= x1; px++) {
-      out.push({ cell: [px, y0, pz], face: 's' });
-      out.push({ cell: [px, y1, pz], face: 'n' });
+      out.push({ cell: toWorld(px, y0, pz), face: 's' });
+      out.push({ cell: toWorld(px, y1, pz), face: 'n' });
     }
   }
+  const occ = (wx: number, wy: number, wz: number): boolean =>
+    (!ceilings.has(cellKey(wx, wy, wz)) && solid.has(cellKey(wx, wy, wz))) || index.ground(wx, wy, wz);
   for (let px = x0; px <= x1; px++) {
     for (let py = y0; py <= y1; py++) {
-      if (!isAnySolid(px, py, z0 - 1)) out.push({ cell: [px, py, z0], face: 'bottom' });
-      if (!isAnySolid(px, py, z1 + 1)) out.push({ cell: [px, py, z1], face: 'top' });
+      const botCell = toWorld(px, py, z0);
+      const topCell = toWorld(px, py, z1);
+      if (planIdx
+        ? facePresent(solid, thin, botCell[0], botCell[1], z0, 'bottom', occ, undefined, planIdx)
+        : !isAnySolid(px, py, z0 - 1)) out.push({ cell: botCell, face: 'bottom' });
+      if (planIdx
+        ? facePresent(solid, thin, topCell[0], topCell[1], z1, 'top', occ, undefined, planIdx)
+        : !isAnySolid(px, py, z1 + 1)) out.push({ cell: topCell, face: 'top' });
     }
   }
   return out;
@@ -912,6 +1282,7 @@ export function volumeFacesProgressive(
   maxCells = MAX_PAINT_CELLS,
 ): { valid: boolean } {
   const index = blockIndex(state.cells, state.modules);
+  const planIdx = stationPlanIndex(state.cells);
   const solid = index.solid;
   const thin = thinWallSideMap(state.cells, state.modules);
   const ceilings = new Set<string>();
@@ -920,40 +1291,57 @@ export function volumeFacesProgressive(
       ceilings.add(cellKey(c.x, c.y, c.z));
     }
   }
-  const isVolumeCell = (px: number, py: number, pz: number): boolean => {
-    const k = cellKey(px, py, pz);
-    return solid.has(k) && !ceilings.has(k) && !thin.has(k);
+  const anchorCell = planIdx?.planByKey.get(packKey(x, y, z));
+  const anchorAxis = anchorCell?.axis ?? 0;
+  if (anchorCell?.patches) return { valid: false };
+  const toLocal = (px: number, py: number, pz: number): [number, number] => {
+    if (!anchorAxis) return [px, py];
+    const [u, v] = axisAddress(anchorAxis, [px, py, pz], true);
+    return [u, v];
   };
-  const isAnySolid = (px: number, py: number, pz: number): boolean => {
+  const toWorld = (u: number, v: number, pz: number): [number, number, number] =>
+    anchorAxis ? axisAddress(anchorAxis, [u, v, pz]) : [u, v, pz];
+
+  const isVolumeCell = (u: number, v: number, pz: number): boolean => {
+    const [px, py] = toWorld(u, v, pz);
+    const k = cellKey(px, py, pz);
+    if (!solid.has(k) || ceilings.has(k) || thin.has(k)) return false;
+    const pc = planIdx?.planByKey.get(packKey(px, py, pz));
+    if (anchorAxis) return pc !== undefined && (pc.axis ?? 0) === anchorAxis && !pc.patches;
+    return pc === undefined;
+  };
+  const isAnySolid = (u: number, v: number, pz: number): boolean => {
+    const [px, py] = toWorld(u, v, pz);
     const k = cellKey(px, py, pz);
     return (!ceilings.has(k) && solid.has(k)) || index.ground(px, py, pz);
   };
 
-  if (!isVolumeCell(x, y, z)) return { valid: false };
+  const [au, av] = toLocal(x, y, z);
+  if (!isVolumeCell(au, av, z)) return { valid: false };
 
-  const seen = new Set<string>([cellKey(x, y, z)]);
-  const queue: Array<[number, number]> = [[x, y]];
+  const seen = new Set<string>([`${au},${av}`]);
+  const queue: Array<[number, number]> = [[au, av]];
   let head = 0;
-  let x0 = x;
-  let x1 = x;
-  let y0 = y;
-  let y1 = y;
+  let x0 = au;
+  let x1 = au;
+  let y0 = av;
+  let y1 = av;
   while (head < queue.length) {
     if ((head & 63) === 0 && isCancelled?.()) return { valid: false };
-    const [cx, cy] = queue[head++];
-    if (cx < x0) x0 = cx;
-    if (cx > x1) x1 = cx;
-    if (cy < y0) y0 = cy;
-    if (cy > y1) y1 = cy;
+    const [cu, cv] = queue[head++];
+    if (cu < x0) x0 = cu;
+    if (cu > x1) x1 = cu;
+    if (cv < y0) y0 = cv;
+    if (cv > y1) y1 = cv;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const nx = cx + dx;
-      const ny = cy + dy;
-      const nk = cellKey(nx, ny, z);
-      if (seen.has(nk) || !isAnySolid(nx, ny, z)) continue;
-      if (!isVolumeCell(nx, ny, z)) return { valid: false };
+      const nu = cu + dx;
+      const nv = cv + dy;
+      const nk = `${nu},${nv}`;
+      if (seen.has(nk) || !isAnySolid(nu, nv, z)) continue;
+      if (!isVolumeCell(nu, nv, z)) return { valid: false };
       seen.add(nk);
       if (seen.size > MAX_VOLUME_FOOTPRINT) return { valid: false };
-      queue.push([nx, ny]);
+      queue.push([nu, nv]);
     }
   }
   const area = (x1 - x0 + 1) * (y1 - y0 + 1);
@@ -996,8 +1384,9 @@ export function volumeFacesProgressive(
   let batch: VolumeFaceTarget[] = [];
   let aborted = false;
 
-  const emit = (cx: number, cy: number, cz: number, face: Face): void => {
+  const emit = (u: number, v: number, cz: number, face: Face): void => {
     if (aborted) return;
+    const [cx, cy] = toWorld(u, v, cz);
     if (cx === x && cy === y && cz === z && face === anchorFace) return;
     batch.push({ cell: [cx, cy, cz], face });
     if (batch.length >= targetBatchSize) {
@@ -1012,6 +1401,9 @@ export function volumeFacesProgressive(
     }
   };
 
+  const occ = (wx: number, wy: number, wz: number): boolean =>
+    (!ceilings.has(cellKey(wx, wy, wz)) && solid.has(cellKey(wx, wy, wz))) || index.ground(wx, wy, wz);
+
   const emitLayer = (pz: number): void => {
     for (let py = y0; py <= y1 && !aborted; py++) {
       emit(x0, py, pz, 'w');
@@ -1024,14 +1416,20 @@ export function volumeFacesProgressive(
     if (pz === z0 && !aborted) {
       for (let px = x0; px <= x1 && !aborted; px++) {
         for (let py = y0; py <= y1 && !aborted; py++) {
-          if (!isAnySolid(px, py, z0 - 1)) emit(px, py, z0, 'bottom');
+          const [wx, wy] = toWorld(px, py, z0);
+          if (planIdx
+            ? facePresent(solid, thin, wx, wy, z0, 'bottom', occ, undefined, planIdx)
+            : !isAnySolid(px, py, z0 - 1)) emit(px, py, z0, 'bottom');
         }
       }
     }
     if (pz === z1 && !aborted) {
       for (let px = x0; px <= x1 && !aborted; px++) {
         for (let py = y0; py <= y1 && !aborted; py++) {
-          if (!isAnySolid(px, py, z1 + 1)) emit(px, py, z1, 'top');
+          const [wx, wy] = toWorld(px, py, z1);
+          if (planIdx
+            ? facePresent(solid, thin, wx, wy, z1, 'top', occ, undefined, planIdx)
+            : !isAnySolid(px, py, z1 + 1)) emit(px, py, z1, 'top');
         }
       }
     }

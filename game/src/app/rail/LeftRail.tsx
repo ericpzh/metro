@@ -25,6 +25,7 @@ import { ZoneFolder } from './folders/ZoneFolder.tsx'
 import { PaintFolder } from './folders/PaintFolder.tsx'
 
 const FOLDER_FOR_TOOL: Record<Tool, RailFolderKey> = {
+  quick: 'rail',
   select: 'tools',
   pick: 'tools',
   block: 'structure',

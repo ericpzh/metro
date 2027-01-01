@@ -1,10 +1,11 @@
 import type { Module, Vec3i } from '../../sim/types.ts'
+import { orientedModuleAnchor } from '../../sim/blockAxis.ts'
 import { lawnVariantFromPaletteId, outdoorSurfaceIndex, outdoorSurfaceTypeOf, sameOutdoorSurface, sidewalkVariantFromPaletteId, surfaceKey } from '../../sim/outdoorSurfaces.ts'
 import { checkModulePlacements } from '../validation.ts'
 import type { StationState } from './State.ts'
 
 /** §4.3/§9.5: independent tiles validate against one snapshot, then publish one array. */
-export function editOutdoorSurfaces(state: StationState, cells: readonly (readonly [number, number, number])[], paletteId: string, rot: number, remove = false, flat = false) {
+export function editOutdoorSurfaces(state: StationState, cells: readonly (readonly [number, number, number])[], paletteId: string, rot: number, remove = false, flat = false, axis = 0) {
   const surfaceType = outdoorSurfaceTypeOf(paletteId)
   const sidewalkVariant = surfaceType === 'sidewalk' ? sidewalkVariantFromPaletteId(paletteId) : undefined
   const lawnVariant = surfaceType === 'lawn' ? lawnVariantFromPaletteId(paletteId) : undefined
@@ -27,10 +28,11 @@ export function editOutdoorSurfaces(state: StationState, cells: readonly (readon
     let id: string
     do { id = `${surfaceType}-${serial++}` } while (ids.has(id))
     ids.add(id)
-    const at: Vec3i = { x, y, z }
+    const anchor = axis ? orientedModuleAnchor(x, y, axis) : { x, y }
+    const at: Vec3i = { x: anchor.x, y: anchor.y, z }
     candidates.push(surfaceType === 'sidewalk'
-      ? { ...at, id, type: 'sidewalk', rot, cfg: { ...(sidewalkVariant && sidewalkVariant !== 'standard' ? { variant: sidewalkVariant } : {}), ...(isFlat ? { flat: true } : {}) } }
-      : { ...at, id, type: 'lawn', rot, cfg: { ...(lawnVariant && lawnVariant !== 'standard' ? { variant: lawnVariant } : {}), ...(isFlat ? { flat: true } : {}) } })
+      ? { ...at, id, type: 'sidewalk', rot, ...(anchor.axis ? { axis: anchor.axis } : {}), ...(anchor.railOffset ? { railOffset: anchor.railOffset } : {}), cfg: { ...(sidewalkVariant && sidewalkVariant !== 'standard' ? { variant: sidewalkVariant } : {}), ...(isFlat ? { flat: true } : {}) } }
+      : { ...at, id, type: 'lawn', rot, ...(anchor.axis ? { axis: anchor.axis } : {}), ...(anchor.railOffset ? { railOffset: anchor.railOffset } : {}), cfg: { ...(lawnVariant && lawnVariant !== 'standard' ? { variant: lawnVariant } : {}), ...(isFlat ? { flat: true } : {}) } })
     // §4.3: a different finish on this tile (lawn ↔ sidewalk, or another variant /
     // thickness) is **replaced** — one finish per tile — but only once this candidate
     // is accepted: a cell the verdict refuses keeps the finish it had, so a

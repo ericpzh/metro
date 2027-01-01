@@ -1,3 +1,4 @@
+import { finishFrame } from './finishFrame.ts'
 import { MeshStandardMaterial } from 'three'
 import { injectRoomNightField } from './roomNightField.ts'
 
@@ -38,6 +39,14 @@ if (abs(roofWNorm.z) >= 0.995) {
   roofDownW = normalize(cross(roofWNorm, roofAcrossW));
 }
 vRoofPlane = vec2(dot(roofWPos, roofAcrossW), dot(roofWPos, roofDownW));
+#ifdef STATION_PLAN
+if (dot(finishAxis,finishAxis)>0.5) {
+  vec3 frame=vec3(uv,normal.z);
+  applyFinishFrame(frame,roofAcrossW,roofDownW);
+  roofDownW=-roofDownW;
+  vRoofPlane=vec2(frame.x,-frame.y);
+}
+#endif
 vRoofAcrossView = mat3(viewMatrix) * roofAcrossW;
 vRoofDownView = mat3(viewMatrix) * roofDownW;
 `
@@ -314,7 +323,7 @@ void applyRoofTileRelief(vec3 eye, vec3 geometricNormal, inout vec3 albedo,
 export class AluzincRoofMaterial extends MeshStandardMaterial {
   override onBeforeCompile(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0]): void {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${roofVaryings}`)
+      .replace('#include <common>', `#include <common>\n${finishFrame}${roofVaryings}`)
       .replace('#include <project_vertex>', `${roofProjectVertex}\n#include <project_vertex>`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${roofVaryings}\n${aluzincFragment}`)
@@ -337,7 +346,7 @@ export class AluzincRoofMaterial extends MeshStandardMaterial {
 export class RoofTileMaterial extends MeshStandardMaterial {
   override onBeforeCompile(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0]): void {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${roofVaryings}`)
+      .replace('#include <common>', `#include <common>\n${finishFrame}${roofVaryings}`)
       .replace('#include <project_vertex>', `${roofProjectVertex}\n#include <project_vertex>`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${roofVaryings}\n${roofTileFragment}`)

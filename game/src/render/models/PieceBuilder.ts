@@ -1295,8 +1295,16 @@ export function placeLocalWithEdgeInset(group: THREE.Group, mod: Module, inset: 
   let sy = 0
   if (modules) {
     const [ox, oy] = edgeDecorCurtainOffset(modules, mod)
-    sx = ox
-    sy = oy
+    if (mod.axis && (ox || oy)) {
+      // `buildModule` rotates the local offset by `+mod.axis` after building, so undo it here.
+      const a = -mod.axis * Math.PI / 180
+      const c = Math.cos(a), s = Math.sin(a)
+      sx = ox * c - oy * s
+      sy = ox * s + oy * c
+    } else {
+      sx = ox
+      sy = oy
+    }
   }
   group.position.set(mod.x + 0.5 + dx + sx, mod.y + 0.5 + dy + sy, mod.z + 1)
   if (mod.rot) group.rotation.z = (mod.rot * Math.PI) / 2

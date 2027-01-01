@@ -1,4 +1,5 @@
 import { rotateLocal } from './track.ts'
+import { axisStep } from './blockAxis.ts'
 import type { Module } from './types.ts'
 import { msg } from './i18n.ts'
 // Store fixtures (GAME-SPEC §5.7). One height for drawing and placement clearance.
@@ -53,5 +54,9 @@ export function shelfEdgeDepth(variant: ShelfVariant): number {
 
 export const shelfWidth = (variant?: string): number => variant === 'books' || variant === 'bags' || variant === 'cafe-backbar-2' ? 2 : variant === 'cafe-backbar-4' ? 4 : 1
 export function shelfCells(m: Extract<Module, {type:'shelf'}>): Array<[number,number,number]> {
-  return Array.from({length:shelfWidth(m.cfg.variant)}, (_,i) => {const [dx,dy]=rotateLocal(m.rot,i,0);return [m.x+dx,m.y+dy,m.z]})
+  return Array.from({length:shelfWidth(m.cfg.variant)}, (_,i) => {
+    const [dx,dy]=rotateLocal(m.rot,i,0)
+    const [nx,ny]=axisStep(m.x,m.y,m.z,m.axis,dx,dy)
+    return [nx,ny,m.z]
+  })
 }

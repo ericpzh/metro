@@ -3,6 +3,7 @@
 // or the 信息 card flow (GAME-SPEC §9.5).
 
 import { isCompactAcUnit } from '../../sim/acUnits.ts'
+import { axisTile } from '../../sim/blockAxis.ts'
 import { firstAuthoredCell } from '../../sim/solidCellIndex.ts'
 import { aimBracketSign, aimWallMountedFace, calligraphyOnPillar, curtainStackHostTopZ, isCeilingHung, isCurtainStackHost, isFloorCurtain, isWallMounted, moveCandidate, moveDropReason, placementColliders, snapCurtainToStack, wallDecorAnchorZ, wallFaceOf } from '../../sim/placement.ts'
 import type { Module, Vec3i } from '../../sim/types.ts'
@@ -108,6 +109,11 @@ export class MoveController extends ToolController {
     const st = useStore.getState()
     const d = st.moveDraft
     const [x, y, z] = d ? moduleAim(st.station, d.module, h) : h.cell
+    const axis = d?.module.axis ?? (d && !isWallMounted(d.module) ? st.buildAxis : 0)
+    if (axis && h.point && d && !isWallMounted(d.module)) {
+      const [ax, ay] = axisTile(axis, h.point[0], h.point[1], z)
+      return { x: ax, y: ay, z }
+    }
     return { x, y, z }
   }
 

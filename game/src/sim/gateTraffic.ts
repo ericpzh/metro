@@ -62,7 +62,7 @@ export class GateTraffic {
         ? (srv.gateMode === 'in' ? 1 : -1)
         : zoneCross !== 0
           ? zoneCross
-          : gateTravelDir(srv.gateRot, Math.round(g.nodeX[next] - g.nodeX[prev]), Math.round(g.nodeY[next] - g.nodeY[prev]))
+          : gateTravelDir(srv.gateRot, g.nodeX[next] - g.nodeX[prev], g.nodeY[next] - g.nodeY[prev])
       this.reservations.set(a.id, { server: id, dir })
       this.incoming[id * 3 + dir + 1]++
       return

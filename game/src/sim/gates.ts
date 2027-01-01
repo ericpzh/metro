@@ -56,7 +56,7 @@ export function gateDirection(rot: number | undefined, mode: GateMode | undefine
 export function gateTravelDir(rot: number | undefined, dx: number, dy: number): GateDir {
   const [fx, fy] = rotateLocal(rot, 0, 1)
   const dot = dx * fx + dy * fy
-  return dot > 0 ? 1 : dot < 0 ? -1 : 0
+  return dot > 1e-5 ? 1 : dot < -1e-5 ? -1 : 0
 }
 
 /** The 闸机 choices in Tab order: the working lane (the default) and the fence. */

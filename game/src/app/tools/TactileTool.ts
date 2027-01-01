@@ -1,4 +1,5 @@
 import { msg } from '../../sim/i18n.ts'
+import { axisAddress, axisTile, orientedModuleAnchor } from '../../sim/blockAxis.ts'
 import { addEquipment, createModule, fenceRotForLine, nextModuleId, removeModule, tactileVariantForPalette } from '../../build/model.ts'
 import { checkModulePlacements } from '../../build/validation.ts'
 import { tactileAt } from '../../sim/floorDecor.ts'
@@ -31,7 +32,9 @@ export class TactileTool extends ToolController {
       return
     }
     info.preventDefault()
-    const anchor: [number, number, number] = removing && old ? [old.x, old.y, old.z] : info.hit.cell
+    const anchor: [number, number, number] = removing && old
+      ? [old.x, old.y, old.z]
+      : (st.buildAxis && info.hit.point ? axisTile(st.buildAxis, info.hit.point[0], info.hit.point[1], info.hit.cell[2]) : info.hit.cell)
     this.ctx.drag.current = {
       active: true, tactile: true, button: info.button, mode: removing ? 'remove' : 'add',
       anchor, z: anchor[2], shift: true, sx: info.clientX, sy: info.clientY, downTime: performance.now(),
@@ -45,13 +48,17 @@ export class TactileTool extends ToolController {
     const drag = this.ctx.drag.current
     if (drag?.tactile) {
       const dragging = (drag.mode === 'remove' || performance.now() - drag.downTime >= LONG_PRESS_MS) && isMoved(drag, info)
-      const target: [number, number, number] = [info.hit.cell[0], info.hit.cell[1], drag.z]
-      const count = dragging ? dragCellCount(drag.anchor, target, true) : 1
+      const st = useStore.getState()
+      const axis = drag.mode === 'add' ? st.buildAxis : 0
+      const target: [number, number, number] = axis && info.hit.point
+        ? axisTile(axis, info.hit.point[0], info.hit.point[1], drag.z)
+        : [info.hit.cell[0], info.hit.cell[1], drag.z]
+      const count = dragging ? dragCellCount(axis ? axisAddress(axis, drag.anchor, true) : drag.anchor, axis ? axisAddress(axis, target, true) : target, true) : 1
       const over = drag.mode === 'add' && this.multiPlace.check(count)
       const scene = this.ctx.scene()
       if (!scene) return
       scene?.setCursor(dragging ? target : drag.anchor, !over)
-      const key = [...drag.anchor, ...target, drag.z, drag.tileType, drag.mode, useStore.getState().moduleRot, useStore.getState().tactileColour, useStore.getState().moduleAlign, useStore.getState().stationEpoch].join(':')
+      const key = [...drag.anchor, ...target, drag.z, drag.tileType, drag.mode, st.moduleRot, st.tactileColour, st.moduleAlign, axis, st.stationEpoch].join(':')
       if (over) {
         this.multiPlace.deferRefusal(scene, key, () => {
           if (this.ctx.drag.current !== drag) return
@@ -67,8 +74,10 @@ export class TactileTool extends ToolController {
       }
     } else {
       this.cancelPreview()
-      this.ctx.hover.current = { cell: info.hit.cell, place: info.hit.place, solid: info.hit.solid }
-      this.draw([info.hit.cell])
+      const st = useStore.getState()
+      const cell = st.buildAxis && info.hit.point ? axisTile(st.buildAxis, info.hit.point[0], info.hit.point[1], info.hit.cell[2]) : info.hit.cell
+      this.ctx.hover.current = { cell, place: info.hit.place, solid: info.hit.solid }
+      this.draw([cell])
     }
   }
 
@@ -80,8 +89,14 @@ export class TactileTool extends ToolController {
 
   private cells(info: PointerInfo): Array<[number, number, number]> {
     const d = this.ctx.drag.current!
-    return (d.mode === 'remove' || performance.now() - d.downTime >= LONG_PRESS_MS) && isMoved(d, info)
-      ? straightLineCells(d.anchor, info.hit?.cell ?? d.anchor, d.z) : [d.anchor]
+    const st = useStore.getState()
+    const axis = d.mode === 'add' ? st.buildAxis : 0
+    if (!((d.mode === 'remove' || performance.now() - d.downTime >= LONG_PRESS_MS) && isMoved(d, info))) return [d.anchor]
+    const target = info.hit
+      ? (axis && info.hit.point ? axisTile(axis, info.hit.point[0], info.hit.point[1], d.z) : [info.hit.cell[0], info.hit.cell[1], d.z] as [number, number, number])
+      : d.anchor
+    if (!axis) return straightLineCells(d.anchor, target, d.z)
+    return straightLineCells(axisAddress(axis, d.anchor, true), axisAddress(axis, target, true), d.z).map(c => axisAddress(axis, c))
   }
 
   private candidates(cells: Array<[number, number, number]>): Module[] {
@@ -89,7 +104,9 @@ export class TactileTool extends ToolController {
     const d = this.ctx.drag.current
     const type = d?.tileType ?? st.moduleType
     const variant = tactileVariantForPalette(type)
-    const lineRot = fenceRotForLine(cells)
+    const axis = d?.mode === 'remove' ? 0 : st.buildAxis
+    const lineCells = axis ? cells.map(c => axisAddress(axis, c, true)) : cells
+    const lineRot = fenceRotForLine(lineCells)
     const rot = lineRot === null ? st.moduleRot : (st.moduleRot % 2 === lineRot % 2 ? st.moduleRot : lineRot)
     const moduleAlign = resolveToolModuleAlign(type, st.moduleAlign)
     return cells.flatMap(([x, y, z]) => {
@@ -99,7 +116,8 @@ export class TactileTool extends ToolController {
       }
       if (tactileAt(st.station.modules, x, y, z)) return []
       const m = createModule(type, x, y, z, `tactile-preview-${x}-${y}`, rot, undefined, 'up', 'lane', [], undefined, { tactileColour: st.tactileColour, moduleAlign })
-      return m ? [m] : []
+      if (!m) return []
+      return [axis ? { ...m, ...orientedModuleAnchor(x, y, axis) } : m]
     })
   }
 

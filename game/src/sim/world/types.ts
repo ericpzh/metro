@@ -55,6 +55,7 @@ export interface Train {
  * aboard can never drift off the train they are riding in.
  */
 export interface TrainAt {
+  distance?: number
   x: number
   y: number
   z: number
@@ -94,6 +95,7 @@ export interface Metrics {
 
 /** Where a line's train appears: the track it runs on and its stock. */
 export interface LineAnchor {
+  path?: import('../railSwitch.ts').RailPath
   x: number
   y: number
   z: number

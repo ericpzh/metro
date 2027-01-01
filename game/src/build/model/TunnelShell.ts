@@ -1,7 +1,7 @@
 // Tunnel structure shared by placement and power edits.
 import type { Cell } from '../../sim/types.ts'
 import type { StationState } from './State.ts'
-import { rotateLocal, trackCells, trackHeadroom, type TrackModule } from '../../sim/track.ts'
+import { railPoint, trackCells, trackHeadroom, type TrackModule } from '../../sim/track.ts'
 import { reservedOpening } from '../../sim/placement.ts'
 import { cellKey } from './Cells.ts'
 import { hasRoundTunnel, roundTunnelContains, roundTunnels, tunnelLining } from '../../sim/tunnel.ts'
@@ -15,7 +15,6 @@ export function boreTunnel(state: StationState, track: TrackModule): StationStat
     return cells.length === state.cells.length ? state : { ...state, cells }
   }
   const d = track.d ?? 1
-  const rot = track.rot ?? 0
   const headroom = trackHeadroom(track)
   const bed = trackCells(track)
   const solid = new Set<string>()
@@ -46,15 +45,11 @@ export function boreTunnel(state: StationState, track: TrackModule): StationStat
     // Extend the side walls down to the dug bed so their bottoms meet the
     // recessed track slab instead of leaving a one-course gap above it.
     for (const j of [-1, d]) {
-      const [dx, dy] = rotateLocal(rot, i, j)
-      for (let dz = 0; dz <= headroom + 1; dz++) want(track.x + dx, track.y + dy, track.z + dz)
-    }
-    // Ceiling across the bore.
-    for (let j = 0; j < d; j++) {
-      const [dx, dy] = rotateLocal(rot, i, j)
-      want(track.x + dx, track.y + dy, track.z + headroom + 1)
+      const [x,y] = railPoint(track,i,j+(j<0 ? -.23 : .23))
+      for (let dz = 0; dz <= headroom + 1; dz++) want(Math.round(x), Math.round(y), track.z + dz)
     }
   }
+  if (tunnelLining(track) === 'blocks') for (const [x,y] of bed) want(x,y,track.z+headroom+1)
   if (kill.size === 0 && add.length === 0) return state
   const cells = kill.size
     ? state.cells.filter(c => c.z <= track.z || c.z > track.z + headroom || !kill.has(cellKey(c.x, c.y, c.z)))
@@ -67,4 +62,3 @@ export function stripTunnelShell(state: StationState, trackId: string): StationS
   const cells = state.cells.filter((c) => !c.tags?.includes(tag))
   return cells.length === state.cells.length ? state : { ...state, cells }
 }
-

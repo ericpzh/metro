@@ -23,6 +23,7 @@ export interface TrainService {
 
 /** Same order as the live train poses. The berth is a waypoint only on approach. */
 export interface TrainDriverRun {
+  route?: { path:import('./railSwitch.ts').RailPath; yaw:number; distance:number }
   id: number
   phase: TrainState
   seconds: number

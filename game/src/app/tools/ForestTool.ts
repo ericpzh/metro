@@ -1,4 +1,5 @@
 import { msg } from '../../sim/i18n.ts'
+import { axisAddress, axisTile, orientedModuleAnchor } from '../../sim/blockAxis.ts'
 import { planForestTrees } from '../../sim/forestBrush.ts'
 import { equipmentRefusalNotice } from '../../sim/placement.ts'
 import type { Module } from '../../sim/types.ts'
@@ -43,23 +44,27 @@ function buildForestCandidates(
   startSuffix = 1,
 ): Module[] {
   const st = useStore.getState()
-  const planned = planForestTrees(anchor, target, st.forestDensity, seed)
+  const axis = st.buildAxis
+  const a = axis ? axisAddress(axis, [anchor[0], anchor[1], anchor[2]], true) : anchor
+  const b = axis ? axisAddress(axis, [target[0], target[1], target[2]], true) : target
+  const planned = planForestTrees(a, b, st.forestDensity, seed)
   const mods: Module[] = []
   let suffix = startSuffix
   for (const item of planned) {
+    const [wx, wy, wz] = axis ? axisAddress(axis, [item.x, item.y, item.z]) : [item.x, item.y, item.z]
     let id: string
     if (takenIds) {
       while (takenIds.has(`tree-${suffix}`)) suffix++
       id = `tree-${suffix++}`
     } else {
-      id = `forest-preview-${item.x}-${item.y}-${item.z}`
+      id = `forest-preview-${wx}-${wy}-${wz}`
     }
+    const loc = axis ? orientedModuleAnchor(wx, wy, axis) : { x: wx, y: wy }
     mods.push({
       id,
       type: 'tree',
-      x: item.x,
-      y: item.y,
-      z: item.z,
+      ...loc,
+      z: wz,
       rot: item.rot,
       cfg: item.variant === 'ash' ? {} : { variant: item.variant },
     })
@@ -85,7 +90,7 @@ export class ForestTool extends ToolController {
     const picked = pickedId ? st.station.modules.find((m) => m.id === pickedId) : undefined
     const anchor: [number, number, number] = info.button === 2 && picked?.type === 'tree'
       ? [picked.x, picked.y, picked.z]
-      : hit.cell
+      : (info.button !== 2 && st.buildAxis && hit.point ? axisTile(st.buildAxis, hit.point[0], hit.point[1], hit.cell[2]) : hit.cell)
     const seed = info.button === 2 ? 0 : nextForestSeed()
     hoverSeed = seed || hoverSeed
     this.ctx.drag.current = {
@@ -113,22 +118,26 @@ export class ForestTool extends ToolController {
     const scene = this.ctx.scene()
     if (!scene) return
     if (drag?.forest) {
+      const axis = drag.mode === 'add' ? st.buildAxis : 0
       const target: [number, number, number] = isMoved(drag, info)
-        ? [hit.cell[0], hit.cell[1], drag.z]
+        ? (axis && hit.point ? axisTile(axis, hit.point[0], hit.point[1], drag.z) : [hit.cell[0], hit.cell[1], drag.z])
         : drag.anchor
       drag.forestTarget = target
-      const spanX = Math.abs(target[0] - drag.anchor[0]) + 1
-      const spanY = Math.abs(target[1] - drag.anchor[1]) + 1
+      const la = axis ? axisAddress(axis, drag.anchor, true) : drag.anchor
+      const lb = axis ? axisAddress(axis, target, true) : target
+      const spanX = Math.abs(lb[0] - la[0]) + 1
+      const spanY = Math.abs(lb[1] - la[1]) + 1
       const count = spanX * spanY
       const seed = drag.forestSeed ?? 1
       const removing = drag.mode === 'remove'
       const over = !removing && this.multiPlace.check(count)
-      const key = [...drag.anchor, ...target, drag.z, st.forestDensity, seed, drag.mode, st.stationEpoch].join(':')
+      const key = [...drag.anchor, ...target, drag.z, st.forestDensity, seed, drag.mode, axis, st.stationEpoch].join(':')
       if (over) {
         scene.setCursor(target, false)
         this.multiPlace.deferRefusal(scene, key, () => {
           if (this.ctx.drag.current !== drag) return
-          this.multiPlace.refuse(this.ctx.scene(), rectCells(drag.anchor, target, drag.z, false), target)
+          const refused = rectCells(la, lb, drag.z, false).map(c => axis ? axisAddress(axis, c) : c)
+          this.multiPlace.refuse(this.ctx.scene(), refused, target)
         })
       } else if (count > 1) {
         this.multiPlace.setNotice(false)
@@ -145,7 +154,7 @@ export class ForestTool extends ToolController {
       this.ctx.showMeasure(info.clientX, info.clientY, `${spanX} × ${spanY} m`)
       return
     }
-    const cell: [number, number, number] = hit.cell
+    const cell: [number, number, number] = st.buildAxis && hit.point ? axisTile(st.buildAxis, hit.point[0], hit.point[1], hit.cell[2]) : hit.cell
     this.ctx.hover.current = { cell, place: hit.place, solid: hit.solid }
     this.draw(cell, cell, hoverSeed, false)
   }

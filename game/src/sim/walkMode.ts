@@ -59,6 +59,15 @@ import {
   type Module,
   type StationData,
 } from './types.ts'
+import { axisStep, moduleRot } from './blockAxis.ts'
+import {
+  cellWorldCentroid,
+  circleIntersectsPolygon,
+  planEntryAt,
+  stationPlanIndex,
+  type PlanIndex,
+} from './blockPlans.ts'
+import { rotateLocal } from './track.ts'
 
 export const WALK_EYE_HEIGHT = 1.62
 export const WALK_RADIUS = 0.28
@@ -276,11 +285,18 @@ export interface WalkObstacle {
   z1: number
   liftId?: string
   doorId?: string
+  cx?: number
+  cy?: number
+  halfW?: number
+  halfD?: number
+  cos?: number
+  sin?: number
 }
 
 export interface WalkWorld {
   cellList: readonly Cell[]
   cells: Map<number, Cell>
+  planIndex: PlanIndex | undefined
   modules: readonly Module[]
   floors: readonly FloorDef[]
   levelBase: number
@@ -462,6 +478,37 @@ export function buildWalkWorld(data: StationData): WalkWorld {
   const doorCellKeys = new Set<number>()
   const obstaclesByBucket = new Map<number, WalkObstacle[]>()
   const exits = data.modules.filter((m) => m.type === 'exit')
+  const planIndex = stationPlanIndex(data.cells)
+
+  const addOrientedObstacle = (
+    cx: number,
+    cy: number,
+    halfW: number,
+    halfD: number,
+    z0: number,
+    z1: number,
+    rotQuarterTurns: number,
+    extra?: { liftId?: string; doorId?: string },
+  ): WalkObstacle => {
+    const angle = rotQuarterTurns * Math.PI / 2
+    const cos = Math.cos(angle)
+    const sin = Math.sin(angle)
+    const extX = Math.abs(cos) * halfW + Math.abs(sin) * halfD
+    const extY = Math.abs(sin) * halfW + Math.abs(cos) * halfD
+    const angled = Math.abs(Math.sin(angle * 2)) > 1e-4
+    const obs: WalkObstacle = {
+      x0: cx - extX,
+      y0: cy - extY,
+      x1: cx + extX,
+      y1: cy + extY,
+      z0,
+      z1,
+      ...extra,
+      ...(angled ? { cx, cy, halfW, halfD, cos, sin } : {}),
+    }
+    addObstacle(obstaclesByBucket, obs)
+    return obs
+  }
 
   // Pre-collect cells occupied by doors so co-located glass curtain walls leave a passable doorway opening
   for (const m of data.modules) {
@@ -471,7 +518,8 @@ export function buildWalkWorld(data: StationData): WalkWorld {
     for (let i = 0; i < span; i++) {
       const dx = rot === 0 ? i : rot === 2 ? -i : 0
       const dy = rot === 1 ? i : rot === 3 ? -i : 0
-      doorCellKeys.add(packKey(m.x + dx, m.y + dy, m.z))
+      const [gx, gy] = axisStep(m.x, m.y, m.z, m.axis, dx, dy)
+      doorCellKeys.add(packKey(gx, gy, m.z))
     }
   }
 
@@ -714,14 +762,8 @@ export function buildWalkWorld(data: StationData): WalkWorld {
       const slim = m.cfg.size === 'slim'
       const half = slim ? 0.22 : 0.45
       const h = m.cfg.height ?? storeyHeight
-      addObstacle(obstaclesByBucket, {
-        x0: m.x + 0.5 - half,
-        y0: m.y + 0.5 - half,
-        x1: m.x + 0.5 + half,
-        y1: m.y + 0.5 + half,
-        z0: m.z + 1,
-        z1: m.z + 1 + h,
-      })
+      const [ox, oy] = m.railOffset ?? [0, 0]
+      addOrientedObstacle(m.x + 0.5 + ox, m.y + 0.5 + oy, half, half, m.z + 1, m.z + 1 + h, moduleRot(m))
       continue
     }
 
@@ -743,82 +785,48 @@ export function buildWalkWorld(data: StationData): WalkWorld {
     }
 
     if (m.type === 'door' || (m.type === 'fence' && m.cfg.variant === 'gate')) {
-      const rot = ((m.rot ?? 0) % 4 + 4) % 4
+      const fullRot = moduleRot(m)
       const span = m.type === 'door' ? Math.max(1, m.w ?? 1) : 1
-      const cx0 = m.x + 0.5
-      const cy0 = m.y + 0.5
+      const [ox, oy] = m.railOffset ?? [0, 0]
+      const [sdx, sdy] = rotateLocal(fullRot, (span - 1) * 0.5, 0)
+      const cx = m.x + 0.5 + ox + sdx
+      const cy = m.y + 0.5 + oy + sdy
       const halfT = 0.08
-      let x0: number, x1: number, y0: number, y1: number
-      if (rot === 0) {
-        x0 = m.x
-        x1 = m.x + span
-        y0 = cy0 - halfT
-        y1 = cy0 + halfT
-      } else if (rot === 2) {
-        x0 = m.x + 1 - span
-        x1 = m.x + 1
-        y0 = cy0 - halfT
-        y1 = cy0 + halfT
-      } else if (rot === 1) {
-        x0 = cx0 - halfT
-        x1 = cx0 + halfT
-        y0 = m.y
-        y1 = m.y + span
-      } else {
-        x0 = cx0 - halfT
-        x1 = cx0 + halfT
-        y0 = m.y + 1 - span
-        y1 = m.y + 1
-      }
       const height = m.type === 'door' ? 2.4 : 1.4
+      const obs = addOrientedObstacle(cx, cy, span * 0.5, halfT, m.z + 1, m.z + 1 + height, fullRot, { doorId: m.id })
       const door: WalkDoor = {
         id: m.id,
-        x0,
-        y0,
-        x1,
-        y1,
-        z0: m.z + 1,
-        z1: m.z + 1 + height,
-        cx: (x0 + x1) * 0.5,
-        cy: (y0 + y1) * 0.5,
+        x0: obs.x0,
+        y0: obs.y0,
+        x1: obs.x1,
+        y1: obs.y1,
+        z0: obs.z0,
+        z1: obs.z1,
+        cx,
+        cy,
       }
       doors.push(door)
       doorsById.set(door.id, door)
-      addObstacle(obstaclesByBucket, {
-        x0,
-        y0,
-        x1,
-        y1,
-        z0: door.z0,
-        z1: door.z1,
-        doorId: door.id,
-      })
       continue
     }
 
     if (m.type === 'fence' || m.type === 'glass') {
       const rot = ((m.rot ?? 0) % 4 + 4) % 4
+      const fullRot = moduleRot(m)
       const span = m.type === 'glass' ? Math.max(1, m.w ?? 1) : 1
       const halfT = 0.08
       const glassHeight = m.type === 'glass' ? (m.cfg.curtainHeight ?? 3) : 1.4
+      const [ox, oy] = m.railOffset ?? [0, 0]
       // Emit per-cell obstacle segments for glass curtain walls so co-located doors carve an open doorway
       for (let i = 0; i < span; i++) {
         const dx = rot === 0 ? i : rot === 2 ? -i : 0
         const dy = rot === 1 ? i : rot === 3 ? -i : 0
-        const gx = m.x + dx
-        const gy = m.y + dy
+        const [gx, gy] = axisStep(m.x, m.y, m.z, m.axis, dx, dy)
         if (m.type === 'glass' && doorCellKeys.has(packKey(gx, gy, m.z))) continue
-        const cx = gx + 0.5
-        const cy = gy + 0.5
-        const alongX = rot % 2 === 0
-        addObstacle(obstaclesByBucket, {
-          x0: alongX ? gx : cx - halfT,
-          x1: alongX ? gx + 1 : cx + halfT,
-          y0: alongX ? cy - halfT : gy,
-          y1: alongX ? cy + halfT : gy + 1,
-          z0: m.z + 1,
-          z1: m.z + 1 + glassHeight,
-        })
+        const [wrx, wry] = rotateLocal(fullRot, i, 0)
+        const cx = m.x + 0.5 + ox + wrx
+        const cy = m.y + 0.5 + oy + wry
+        addOrientedObstacle(cx, cy, 0.5, halfT, m.z + 1, m.z + 1 + glassHeight, fullRot)
       }
       continue
     }
@@ -827,6 +835,7 @@ export function buildWalkWorld(data: StationData): WalkWorld {
   return {
     cellList: data.cells,
     cells,
+    planIndex,
     modules: data.modules,
     floors,
     levelBase,
@@ -1002,9 +1011,35 @@ function hasClearHeadroom(
       for (let z = zMin; z <= zMax; z++) {
         if (onRamp && isCellCarvedByRamp(world, gx, gy, z)) continue
         const cell = world.cells.get(packKey(gx, gy, z))
-        if (cell && cellBlocksAtPoint(cell, x, y, footZ)) return false
-        if (z === GROUND_Z && !cell && !world.groundHoles.has(packKey(gx, gy, GROUND_Z))) {
+        if (cell) {
+          if (!cell.plan && cellBlocksAtPoint(cell, x, y, footZ)) return false
+        } else if (z === GROUND_Z && !world.groundHoles.has(packKey(gx, gy, GROUND_Z))) {
           if (GROUND_Z + 1 > footZ + WALK_MAX_STEP_UP && GROUND_Z < footZ + 1.65) return false
+        }
+      }
+    }
+  }
+
+  // Check oriented `plan` solid cells via exact circle-vs-convex-polygon collision.
+  if (world.planIndex) {
+    for (let z = zMin; z <= zMax; z++) {
+      const entries = world.planIndex.entriesInBox(
+        x - WALK_RADIUS,
+        y - WALK_RADIUS,
+        x + WALK_RADIUS,
+        y + WALK_RADIUS,
+        z,
+      )
+      for (const entry of entries) {
+        const cell = entry.cell
+        if (cell.fill === 'void') continue
+        if (cellHasTag(cell, 'suspended-ceiling') || cellHasTag(cell, 'opening-ceiling')) continue
+        if (cell.z + 1 <= footZ + WALK_MAX_STEP_UP || cell.z >= footZ + 1.68) continue
+        if (onRamp && isCellCarvedByRamp(world, cell.x, cell.y, z)) continue
+        const shape = shapeOf(cell)
+        if (shape?.kind === 'triangle' && shape.triangle !== 'plan') continue
+        for (const poly of entry.polys) {
+          if (circleIntersectsPolygon(x, y, WALK_RADIUS, poly)) return false
         }
       }
     }
@@ -1023,9 +1058,19 @@ function hasClearHeadroom(
         if (obs.liftId && obs.liftId === activeLiftId) continue
         if (obs.doorId && (openDoors?.get(obs.doorId) ?? 0) >= 0.45) continue
         if (obs.z1 <= footZ + 0.15 || obs.z0 >= footZ + 1.68) continue
-        const nearX = Math.max(obs.x0, Math.min(x, obs.x1))
-        const nearY = Math.max(obs.y0, Math.min(y, obs.y1))
-        if ((x - nearX) ** 2 + (y - nearY) ** 2 < WALK_RADIUS * WALK_RADIUS) return false
+        if (obs.cos !== undefined) {
+          const dx = x - obs.cx!
+          const dy = y - obs.cy!
+          const lx = dx * obs.cos + dy * obs.sin!
+          const ly = -dx * obs.sin! + dy * obs.cos
+          const nearX = Math.max(-obs.halfW!, Math.min(lx, obs.halfW!))
+          const nearY = Math.max(-obs.halfD!, Math.min(ly, obs.halfD!))
+          if ((lx - nearX) ** 2 + (ly - nearY) ** 2 < WALK_RADIUS * WALK_RADIUS) return false
+        } else {
+          const nearX = Math.max(obs.x0, Math.min(x, obs.x1))
+          const nearY = Math.max(obs.y0, Math.min(y, obs.y1))
+          if ((x - nearX) ** 2 + (y - nearY) ** 2 < WALK_RADIUS * WALK_RADIUS) return false
+        }
       }
     }
   }
@@ -1206,22 +1251,56 @@ export function sampleWalkSurface(
     }
   }
 
-  // 4. Solid floor cells & virtual street
+  // 4. Solid floor cells & virtual street (with exact polygon support for oriented `plan` floors)
   const gx = Math.floor(x)
   const gy = Math.floor(y)
   const zLo = Math.floor(refZ - maxDown - 1.5)
   const zHi = Math.ceil(refZ + maxUp)
-  for (let cz = zLo; cz <= zHi; cz++) {
-    if (!isSolidFloorCell(world, gx, gy, cz)) continue
-    const k = packKey(gx, gy, cz)
-    const lift = world.surfaceLifts.get(k) ?? 0
-    const surfaceZ = cz + 1 + lift
-    // Floor cell must not be buried under another solid block directly above it
-    const above = world.cells.get(packKey(gx, gy, cz + 1))
-    if (above && above.fill !== 'void' && !shapeOf(above) && !cellHasTag(above, 'suspended-ceiling') && !cellHasTag(above, 'opening-ceiling')) {
-      continue
+  const isBuriedAbove = (cz: number): boolean => {
+    const aboveZ = cz + 1
+    if (world.planIndex) {
+      const abovePlan = planEntryAt(world.planIndex, x, y, aboveZ, 1e-4)
+      if (abovePlan) {
+        const c = abovePlan.cell
+        if (c.fill !== 'void' && !shapeOf(c) && !cellHasTag(c, 'suspended-ceiling') && !cellHasTag(c, 'opening-ceiling')) {
+          return true
+        }
+      }
     }
-    consider(surfaceZ, 'none', 0)
+    const above = world.cells.get(packKey(gx, gy, aboveZ))
+    if (above && !above.plan && above.fill !== 'void' && !shapeOf(above) &&
+      !cellHasTag(above, 'suspended-ceiling') && !cellHasTag(above, 'opening-ceiling')) {
+      return true
+    }
+    return false
+  }
+  for (let cz = zLo; cz <= zHi; cz++) {
+    if (world.planIndex) {
+      const planHit = planEntryAt(world.planIndex, x, y, cz, 1e-4)
+      if (planHit) {
+        if (!isSolidFloorCellDirect(planHit.cell) || isBuriedAbove(cz)) continue
+        const lift = world.surfaceLifts.get(planHit.key) ?? 0
+        consider(cz + 1 + lift, 'none', 0)
+        continue
+      }
+    }
+    const k = packKey(gx, gy, cz)
+    const cell = world.cells.get(k)
+    let walkable = false
+    if (cell) {
+      if (cell.plan) {
+        // Point lies outside this shifted `plan` cell's polygon: at street level
+        // the uncovered street corner still stands on virtual ground unless holed.
+        walkable = cz === GROUND_Z && !world.groundHoles.has(k)
+      } else {
+        walkable = isSolidFloorCellDirect(cell)
+      }
+    } else {
+      walkable = isSolidFloorCell(world, gx, gy, cz)
+    }
+    if (!walkable || isBuriedAbove(cz)) continue
+    const lift = world.surfaceLifts.get(k) ?? 0
+    consider(cz + 1 + lift, 'none', 0)
   }
 
   if (Number.isNaN(bestZ)) return null
@@ -1737,15 +1816,28 @@ export class WalkSession {
     const totalDx = (moveX + beltVelX) * clampedDt
     const totalDy = (moveY + beltVelY) * clampedDt
 
-    // 4. Move with axis-sliding collision & cliff-edge safety
+    // 4. Move with axis- and angled-wall sliding collision & cliff-edge safety
     const prevX = this.x
     const prevY = this.y
     const moved = this.tryMove(this.x + totalDx, this.y + totalDy, null, trains)
     if (!moved && (Math.abs(totalDx) > 1e-6 || Math.abs(totalDy) > 1e-6)) {
-      // Slide along X or Y independently for smooth wall hugging
-      if (!this.tryMove(this.x + totalDx, this.y, null, trains)) {
+      // Slide along X or Y independently for 0°/90° wall hugging, then fall back to
+      // rotated slide directions so players glide smoothly along angled walls (e.g. 45°).
+      let slid = this.tryMove(this.x + totalDx, this.y, null, trains) ||
         this.tryMove(this.x, this.y + totalDy, null, trains)
+      if (!slid) {
+        const angles = [Math.PI / 6, -Math.PI / 6, Math.PI / 4, -Math.PI / 4, Math.PI / 3, -Math.PI / 3, (5 * Math.PI) / 12, -(5 * Math.PI) / 12]
+        for (const a of angles) {
+          const c = Math.cos(a), s = Math.sin(a)
+          const sx = (totalDx * c - totalDy * s) * c
+          const sy = (totalDx * s + totalDy * c) * c
+          if (this.tryMove(this.x + sx, this.y + sy, null, trains)) {
+            slid = true
+            break
+          }
+        }
       }
+      void slid
     }
 
     // 5. Update transport status, riding train lock, and subtle head bob
@@ -2038,14 +2130,15 @@ export function walkableDropHighlightCells(
   const out: Array<[number, number, number]> = []
   const seen = new Set<number>()
   const activeBand = floorBand(activeZ, world.floors, world.levelBase, world.storeyHeight)
-  const tryEmit = (x: number, y: number, z: number): void => {
+  const tryEmit = (x: number, y: number, z: number, cell?: Cell): void => {
     const k = packKey(x, y, z)
     if (seen.has(k)) return
     if (!isSolidFloorCell(world, x, y, z)) return
     if (isWalkableHighlightHeadroomBlocked(world, x, y, z)) return
     seen.add(k)
     const lift = world.surfaceLifts.get(k) ?? 0
-    out.push([x + 0.5, y + 0.5, z + 1.03 + lift])
+    const [cx, cy] = cell?.plan ? cellWorldCentroid(cell) : [x + 0.5, y + 0.5]
+    out.push([cx, cy, z + 1.03 + lift])
   }
   for (const c of world.cells.values()) {
     if (c.fill === 'void') continue
@@ -2056,7 +2149,7 @@ export function walkableDropHighlightCells(
       continue
     }
     if (c.z !== GROUND_Z && isWallBlock(c)) continue
-    tryEmit(c.x, c.y, c.z)
+    tryEmit(c.x, c.y, c.z, c)
   }
   if (world.exitPads.size > 0) {
     for (const m of world.modules) {

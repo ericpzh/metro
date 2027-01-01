@@ -10,7 +10,7 @@ import { psdFullHeight, PSD_HALF_HEIGHT, PSD_FULL_DOOR_WIDTH_SCALE, PSD_WALL_OFF
 import { drawPsdBand, drawPsdDoorBand, drawPsdWarning, drawPsdArrow } from './PsdDecals.ts'
 import { doorWidthAt, doorRunOffsets, trainScaleForStorey } from '../../../sim/stock.ts'
 import type { StockClass } from '../../../sim/stock.ts'
-import { rotateLocal } from '../../../sim/track.ts'
+import { railLocal, railPoint } from '../../../sim/track.ts'
 import { psdStyleFor, type CityPsdStyle, type CityStyle } from '../../../sim/cityStyles.ts'
 import { signInkForBg } from '../../../sim/sign.ts'
 import type { Module } from '../../../sim/types.ts'
@@ -219,7 +219,7 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
   const bed = rail?.type === 'track' ? rail : undefined
   const bedW = bed?.w ?? len
   // The edge's own first cell, in rail-local metres along the run.
-  const i0 = bed ? rotateLocal(-(bed.rot ?? 0), mod.x - bed.x, mod.y - bed.y)[0] : (bedW - len) / 2
+  const i0 = bed ? railLocal(bed,...railPoint(mod))[0] : (bedW - len) / 2
   const widthAt = (dx: number) => doorWidthAt({ stock, cars, modelScale }, dx + i0 - x0 - bedW / 2) * (half ? 1 : PSD_FULL_DOOR_WIDTH_SCALE)
   const openings = fixedSpan ? [] : doorRunOffsets({ stock, cars, modelScale }, bedW)
     .map((at) => at - i0 + x0)

@@ -46,7 +46,7 @@ import { withGround } from './ground.ts'
 import { rampOpeningsInWindow } from './openings.ts'
 import { exitDoorCell, exitFloorBounds, exitFootprintCells, exitWallPlanes, isExitHeadHouse, EXIT_H, type ExitWall } from './exits.ts'
 import { STOCK, doorCentres, passengerDoorCentres, doorRunOffsets, type StockClass } from './stock.ts'
-import { edgeCells, rotateLocal } from './track.ts'
+import { edgeCells, railLocal, railPoint, rotateLocal } from './track.ts'
 import { stairLanes, stairTreadTrim, stairTreadWidth, stairFlightSlides, stairFlights, stairLaneMates, stairTurnConnectors } from './stairs.ts'
 import { liftFootprintCells, liftLandingRows, liftLevels, liftSizeOf, type LiftDoorConfig } from './lifts.ts'
 import { rampMoveClear, rampSegmentCrosses, type RampWall } from './rampCollision.ts'
@@ -58,6 +58,15 @@ import { roomDoorways, standingDoorway } from './staffDoorways.ts'
 import { DOOR_FRAME } from './doors.ts'
 import { GLASS_FRAME, glassModuleSpec, glassStandsOnFloor } from './glassPanels.ts'
 import { effectiveModuleAlign } from './moduleAlign.ts'
+import { axisStep, moduleRot } from './blockAxis.ts'
+import {
+  cellWorldCentroid,
+  cellWorldPolygons,
+  planEntryAt,
+  polygonsTouchEdge,
+  stationPlanIndex,
+  type PlanIndex,
+} from './blockPlans.ts'
 
 export type ServerKind = 'gate' | 'escalator' | 'walkway' | 'stair' | 'lift' | 'door' | 'stop'
 
@@ -210,6 +219,20 @@ export interface StationGraph {
   maxY: number
   /** Walkable nodes bucketed by floor height z (for metrics). */
   levelsZ: number[]
+  /** Present only when the station includes oriented `plan` cells; resolves world points to graph nodes. */
+  planNodeIndex?: PlanIndex
+  planNodeByKey?: ReadonlyMap<number, number>
+}
+
+/** Resolve a world `(wx, wy)` point at floor height `floorZ` to its graph node, supporting oriented `plan` floors. */
+export function walkNodeAtWorld(g: StationGraph, wx: number, wy: number, floorZ: number): number | undefined {
+  const planIdx = g.planNodeIndex
+  if (!planIdx) return g.nodeIndex.get(cellKey(Math.floor(wx), Math.floor(wy), floorZ))
+  const hit = planEntryAt(planIdx, wx, wy, floorZ, 1e-4)
+  if (hit) return g.planNodeByKey?.get(hit.key)
+  const gx = Math.floor(wx), gy = Math.floor(wy)
+  if (planIdx.planByKey.has(packKey(gx, gy, floorZ))) return undefined
+  return g.nodeIndex.get(cellKey(gx, gy, floorZ))
 }
 
 /** Passengers take shorter steps as they cross the detector threshold. */
@@ -320,6 +343,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   const all: Cell[] = [...withGround(data.cells, data.modules), ...virtualLandings, ...exitFloorCells(data.cells, data.modules)]
   const solid = new Set<string>()
   for (const c of all) if (c.fill === 'solid') solid.add(cellKey(c.x, c.y, c.z))
+  const planIdx = stationPlanIndex(all)
   // Cells that host a gate, and the direction each gate passes. Only a gate
   // whose policy allows the crossing force can cross the zone line here, so a
   // one-way gate is a barrier to the other direction (§4.5). A **doorless**
@@ -345,7 +369,9 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     const slots=m.type==='bench'?benchSpec(m.cfg.variant).w:1
     for(let slot=0;slot<slots;slot++) {
       const [dx,dy]=rotateLocal(m.rot,slot,0),[fx,fy]=rotateLocal(m.rot,0,m.type==='cubicle'?-1:1)
-      fixtureAccess.set(cellKey(m.x+dx,m.y+dy,m.z),cellKey(m.x+dx+fx,m.y+dy+fy,m.z))
+      const [bx,by]=axisStep(m.x,m.y,m.z,m.axis,dx,dy)
+      const [ax,ay]=axisStep(bx,by,m.z,m.axis,fx,fy)
+      fixtureAccess.set(cellKey(bx,by,m.z),cellKey(ax,ay,m.z))
     }
   }
   for (const m of data.modules) {
@@ -402,20 +428,22 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       if (!glassStandsOnFloor(spec)) continue
       const run = m.w > 0 ? m.w : spec.w
       const centered = effectiveModuleAlign(m) === 'center'
-      const [ndx, ndy] = rotateLocal(m.rot, 0, -1)
+      const rot = moduleRot(m)
+      const [ndx, ndy] = rotateLocal(rot, 0, -1)
+      const [ox, oy] = m.railOffset ?? [0, 0]
       const inset = GLASS_FRAME.depth / 2
       const z1 = m.z + Math.max(0, Math.ceil(spec.h) - 1)
       for (let i = 0; i < run; i++) {
         const [rx, ry] = rotateLocal(m.rot, i, 0)
-        const gx = m.x + rx
-        const gy = m.y + ry
+        const [gx, gy] = axisStep(m.x, m.y, m.z, m.axis, rx, ry)
         const gk = cellKey(gx, gy, m.z)
         if (doorCells.has(gk)) continue
         if (centered) {
           fenceCells.add(gk)
         } else {
-          const middleX = gx + 0.5 + ndx * (0.5 - inset)
-          const middleY = gy + 0.5 + ndy * (0.5 - inset)
+          const [wrx, wry] = rotateLocal(rot, i, 0)
+          const middleX = m.x + 0.5 + ox + wrx + ndx * (0.5 - inset)
+          const middleY = m.y + 0.5 + oy + wry + ndy * (0.5 - inset)
           glassWalls.push({
             ax: middleX - ndy * 0.5,
             ay: middleY + ndx * 0.5,
@@ -461,7 +489,11 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
 
   // Walkable = a solid cell with nothing solid directly above it.
   const nodeIndex = new Map<string, number>()
+  const planNodeByKey = planIdx ? new Map<number, number>() : undefined
   const keys: string[] = []
+  const cellXs: number[] = []
+  const cellYs: number[] = []
+  const nodeCells: Cell[] = []
   const xs: number[] = []
   const ys: number[] = []
   const zs: number[] = []
@@ -479,7 +511,17 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   let maxY = -Infinity
   for (const c of all) {
     if (c.fill !== 'solid') continue
-    if (solid.has(cellKey(c.x, c.y, c.z + 1))) continue
+    if (c.patches && c.patches.length === 0) continue
+    const hasPlanCheck = Boolean(c.plan || planIdx?.hasPlanNear(c.x, c.y, c.z + 1))
+    const [cx, cy] = c.plan ? cellWorldCentroid(c) : [c.x + 0.5, c.y + 0.5]
+    if (!hasPlanCheck) {
+      if (solid.has(cellKey(c.x, c.y, c.z + 1))) continue
+    } else {
+      const abovePlan = planEntryAt(planIdx, cx, cy, c.z + 1, 1e-4)
+      if (abovePlan) continue
+      const ax = Math.floor(cx), ay = Math.floor(cy)
+      if (!planIdx?.planByKey.has(packKey(ax, ay, c.z + 1)) && solid.has(cellKey(ax, ay, c.z + 1))) continue
+    }
     // A floor finish is gameplay (§4.3): a track bed has speed 0 and is not a
     // node at all, so agents cannot route onto the rails.
     const speed = floorSpeed(c)
@@ -493,9 +535,13 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     if (walkwayCells.has(key)) continue
     const id = keys.length
     nodeIndex.set(key, id)
+    if (planNodeByKey && c.plan) planNodeByKey.set(packKey(c.x, c.y, c.z), id)
     keys.push(key)
-    xs.push(c.x + 0.5)
-    ys.push(c.y + 0.5)
+    cellXs.push(c.x)
+    cellYs.push(c.y)
+    nodeCells.push(c)
+    xs.push(cx)
+    ys.push(cy)
     zs.push(c.z + 1)
     sps.push(speed)
     const zone = zoneIndexOf(c)
@@ -509,6 +555,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   }
 
   const nodeCount = keys.length
+  const nodeCellX = Int32Array.from(cellXs)
+  const nodeCellY = Int32Array.from(cellYs)
   const nodeX = new Float32Array(nodeCount)
   const nodeY = new Float32Array(nodeCount)
   const nodeZ = new Float32Array(nodeCount)
@@ -718,7 +766,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   for (const module of data.modules) {
     if (module.type !== 'metal-detector') continue
     const node = nodeIndex.get(cellKey(module.x, module.y, module.z))
-    if (node !== undefined) screeningDirections.set(node, metalDetectorDirection(module.rot))
+    if (node !== undefined) screeningDirections.set(node, metalDetectorDirection(moduleRot(module)))
   }
 
   // Every lane-bearing turnstile enforces its physical lane axis so passengers
@@ -731,28 +779,46 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     if (module.type !== 'gate' || !gateHasLane(module)) continue
     const node = nodeIndex.get(cellKey(module.x, module.y, module.z))
     if (node === undefined) continue
-    const dir = gateDirection(module.rot, module.cfg.dir)
+    const rot = moduleRot({ rot: gateRotation(module, data.cells), axis: module.axis })
+    const dir = gateDirection(rot, module.cfg.dir)
     if (dir) {
       gateDirections.set(node, { fx: dir[0], fy: dir[1], oneWay: true })
     } else {
-      const [fx, fy] = rotateLocal(gateRotation(module, data.cells), 0, 1)
+      const [fx, fy] = rotateLocal(rot, 0, 1)
       gateDirections.set(node, { fx, fy, oneWay: false })
     }
   }
-  const gateAllowsStep = (g: { fx: number; fy: number; oneWay: boolean }, dx: number, dy: number): boolean =>
-    g.oneWay ? (dx === g.fx && dy === g.fy) : ((dx === g.fx && dy === g.fy) || (dx === -g.fx && dy === -g.fy))
+  const gateAllowsStep = (g: { fx: number; fy: number; oneWay: boolean }, dx: number, dy: number): boolean => {
+    const len = Math.hypot(dx, dy)
+    if (len < 1e-4) return false
+    const dot = (dx * g.fx + dy * g.fy) / len
+    return g.oneWay ? dot > 0.7 : Math.abs(dot) > 0.7
+  }
 
   const doorThresholds = new Map<number, Map<number, string>>()
   const staffDoorLinks = new Map<number, Array<{ to: number; key: string }>>()
   const staffDoorWalls = new Map<number, RampWall[]>()
-  const addDoorThreshold = (key: string, x: number, y: number, z: number, rot: number | undefined, inset: number): void => {
-    const [dx, dy] = rotateLocal(rot, 0, -1)
-    const middleX = x + .5 + dx * (.5 - inset), middleY = y + .5 + dy * (.5 - inset)
+  const addDoorThreshold = (
+    key: string,
+    x: number,
+    y: number,
+    z: number,
+    rot: number | undefined,
+    inset: number,
+    axis?: number,
+    railOffset?: [number, number],
+  ): void => {
+    const fullRot = moduleRot({ rot, axis })
+    const [dx, dy] = rotateLocal(fullRot, 0, -1)
+    const [ox, oy] = railOffset ?? [0, 0]
+    const middleX = x + .5 + ox + dx * (.5 - inset), middleY = y + .5 + oy + dy * (.5 - inset)
     let walls = staffDoorWalls.get(z)
     if (!walls) staffDoorWalls.set(z, walls = [])
     walls.push({ ax: middleX - dy * .5, ay: middleY + dx * .5, bx: middleX + dy * .5, by: middleY - dx * .5,
       z0: z, z1: z, inwardX: 0, inwardY: 0 })
-    const inside = nodeIndex.get(cellKey(x, y, z)), outside = nodeIndex.get(cellKey(x + dx, y + dy, z))
+    const [sdx, sdy] = rotateLocal(rot, 0, -1)
+    const [outX, outY] = axisStep(x, y, z, axis, sdx, sdy)
+    const inside = nodeIndex.get(cellKey(x, y, z)), outside = nodeIndex.get(cellKey(outX, outY, z))
     if (inside === undefined || outside === undefined) return
     for (const [from, to] of [[inside, outside], [outside, inside]]) {
       let links = doorThresholds.get(from)
@@ -763,7 +829,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   for (const mod of data.modules) {
     if (mod.type === 'door') {
       const door = standingDoorway(mod)
-      for (const [x, y] of door.cells) addDoorThreshold(door.key, x, y, mod.z, mod.rot, DOOR_FRAME.postDepth / 2)
+      for (const [x, y] of door.cells) addDoorThreshold(door.key, x, y, mod.z, mod.rot, DOOR_FRAME.postDepth / 2, mod.axis, mod.railOffset)
     } else if (mod.type === 'shop' && mod.cfg.kind === 'office') {
       for (const door of roomDoorways(mod)) {
         for (const [x, y] of door.cells) addDoorThreshold(door.key, x, y, mod.z, door.rot, 0)
@@ -783,68 +849,111 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     }
   }
 
-  // Walk edges: 4-neighbour, same surface height.
+  const tryAddWalkEdge = (i: number, j: number): void => {
+    const x = nodeCellX[i], y = nodeCellY[i], z = nodeZ[i] - 1
+    const nx = nodeCellX[j], ny = nodeCellY[j]
+    const wdx = nodeX[j] - nodeX[i], wdy = nodeY[j] - nodeY[i]
+    const dist = Math.hypot(wdx, wdy)
+    if (dist < 1e-4) return
+    const fromScreen = screeningDirections.get(i), toScreen = screeningDirections.get(j)
+    if ((fromScreen && (wdx * fromScreen[0] + wdy * fromScreen[1]) / dist < 0.7) ||
+      (toScreen && (wdx * toScreen[0] + wdy * toScreen[1]) / dist < 0.7)) return
+    const fromGate = gateDirections.get(i), toGate = gateDirections.get(j)
+    if ((fromGate && !gateAllowsStep(fromGate, wdx, wdy)) ||
+      (toGate && !gateAllowsStep(toGate, wdx, wdy))) return
+    const here = cellKey(x, y, z), there = cellKey(nx, ny, z)
+    if ((fixtureAccess.has(here) && fixtureAccess.get(here) !== there) ||
+      (fixtureAccess.has(there) && fixtureAccess.get(there) !== here)) return
+    if (zoneBarriers && nodeZone[i] !== nodeZone[j]) {
+      const dir = crossingDir(ZONES[nodeZone[i]], ZONES[nodeZone[j]])
+      if (dir !== 0) {
+        const mi = gateModes.get(here)
+        const mj = gateModes.get(there)
+        const ok = (mi !== undefined && gateAllows(mi, dir)) || (mj !== undefined && gateAllows(mj, dir))
+        if (!ok) return
+      }
+    }
+    if (crossesExitWall(nodeX[i], nodeY[i], nodeX[j], nodeY[j], z)) return
+    if (crossesGlassWall(nodeX[i], nodeY[i], nodeX[j], nodeY[j], z)) return
+    if (crossesRampWall(nodeX[i], nodeY[i], nodeX[j], nodeY[j], z)) return
+    if (blockedLandingSeam.size > 0 && blockedLandingSeam.has(`${x},${y}|${nx},${ny}|${z}`)) return
+    if (!rampMoveClear(crowdRampWalls, nodeX[i], nodeY[i], nodeX[j], nodeY[j], z)) return
+    const staffDoor = doorThresholds.get(i)?.get(j)
+    if (staffDoor !== undefined) {
+      let links = staffDoorLinks.get(i)
+      if (!links) staffDoorLinks.set(i, links = [])
+      links.push({ to: j, key: staffDoor })
+      return
+    }
+    const speed = (nodeSpeed[i] + nodeSpeed[j]) / 2
+    const screeningFactor = fromScreen || toScreen ? SCREENING_WALK_FACTOR : 1
+    const psdMult = psdWalkCostMultiplier(psdEdgeNodes.has(i), psdEdgeNodes.has(j))
+    edges.push({ from: i, to: j, cost: (dist * psdMult) / (WALK_SPEED * speed * screeningFactor), kind: KIND_WALK, server: -1 })
+  }
+
+  // Walk edges: 4-neighbour for standard 0° grid cells, plus polygon edge-touching
+  // adjacency for oriented `plan` cells and cross-angle floor seams.
+  const planPolysCache = planIdx ? new Map<number, ReturnType<typeof cellWorldPolygons>>() : null
+  const polysOfNode = (idx: number) => {
+    let p = planPolysCache!.get(idx)
+    if (!p) { p = cellWorldPolygons(nodeCells[idx]); planPolysCache!.set(idx, p) }
+    return p
+  }
   for (let i = 0; i < nodeCount; i++) {
-    const x = nodeX[i] - 0.5
-    const y = nodeY[i] - 0.5
+    const x = nodeCellX[i]
+    const y = nodeCellY[i]
     const z = nodeZ[i] - 1
-    const nb = [
-      [x + 1, y],
-      [x - 1, y],
-      [x, y + 1],
-      [x, y - 1],
-    ]
-    for (const [nx, ny] of nb) {
-      const j = nodeIndex.get(cellKey(nx, ny, z))
-      if (j === undefined) continue
-      const dx = nx - x, dy = ny - y
-      const fromScreen = screeningDirections.get(i), toScreen = screeningDirections.get(j)
-      if ((fromScreen && (fromScreen[0] !== dx || fromScreen[1] !== dy)) ||
-        (toScreen && (toScreen[0] !== dx || toScreen[1] !== dy))) continue
-      const fromGate = gateDirections.get(i), toGate = gateDirections.get(j)
-      if ((fromGate && !gateAllowsStep(fromGate, dx, dy)) ||
-        (toGate && !gateAllowsStep(toGate, dx, dy))) continue
-      const here=cellKey(x,y,z),there=cellKey(nx,ny,z)
-      if ((fixtureAccess.has(here)&&fixtureAccess.get(here)!==there)||(fixtureAccess.has(there)&&fixtureAccess.get(there)!==here)) continue
-      // §4.5: a zone boundary is a movement barrier — when the station enforces
-      // the fare line. The only crossing then is a cell that hosts a gate, and
-      // only if that gate actually passes this direction, so an ungated line
-      // traps the crowd and a one-way gate turns away the direction it does not
-      // serve. With `zoneBarriers` off the labels are labels and the line is
-      // walkable anywhere: a gate is then only a queue the crowd may walk around.
-      if (zoneBarriers && nodeZone[i] !== nodeZone[j]) {
-        const dir = crossingDir(ZONES[nodeZone[i]], ZONES[nodeZone[j]])
-        // Same-side relabelling (paid↔platform, outside↔unpaid, …) is not a
-        // fare-line crossing at all: `crossingDir` returns 0, so no gate is
-        // needed. Only a real crossing is gated.
-        if (dir !== 0) {
-          const mi = gateModes.get(cellKey(x, y, z))
-          const mj = gateModes.get(cellKey(nx, ny, z))
-          const ok = (mi !== undefined && gateAllows(mi, dir)) || (mj !== undefined && gateAllows(mj, dir))
-          if (!ok) continue
+    const ci = nodeCells[i]
+    const isPlanAware = Boolean(ci.plan || (planIdx && planIdx.hasPlanNear(x, y, z)))
+    if (!isPlanAware) {
+      const nb = [
+        [x + 1, y],
+        [x - 1, y],
+        [x, y + 1],
+        [x, y - 1],
+      ]
+      for (const [nx, ny] of nb) {
+        const j = nodeIndex.get(cellKey(nx, ny, z))
+        if (j === undefined || nodeCells[j].plan) continue
+        tryAddWalkEdge(i, j)
+      }
+      continue
+    }
+    const polysI = polysOfNode(i)
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity
+    for (const poly of polysI) {
+      for (const [px, py] of poly) {
+        if (px < bx0) bx0 = px
+        if (px > bx1) bx1 = px
+        if (py < by0) by0 = py
+        if (py > by1) by1 = py
+      }
+    }
+    if (!Number.isFinite(bx0)) continue
+    const candidates = new Set<number>()
+    for (const entry of planIdx!.entriesInBox(bx0 - 0.1, by0 - 0.1, bx1 + 0.1, by1 + 0.1, z)) {
+      const j = planNodeByKey!.get(entry.key)
+      if (j !== undefined && j !== i) candidates.add(j)
+    }
+    if (ci.plan) {
+      for (let gx = Math.floor(bx0) - 1; gx <= Math.floor(bx1) + 1; gx++) {
+        for (let gy = Math.floor(by0) - 1; gy <= Math.floor(by1) + 1; gy++) {
+          const j = nodeIndex.get(cellKey(gx, gy, z))
+          if (j !== undefined && j !== i && !nodeCells[j].plan) candidates.add(j)
         }
       }
-      // §5.6: an exit head-house wall is a barrier too — the opening is the way.
-      if (crossesExitWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
-      // §5.7: a floor-standing glass curtain wall is solid glass, never a walkway.
-      if (crossesGlassWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
-      // §5.4: a ramp's balustrade is a barrier — board at the landing, along the run.
-      if (crossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
-      if (blockedLandingSeam.size > 0 && blockedLandingSeam.has(`${x},${y}|${nx},${ny}|${z}`)) continue
-      if (!rampMoveClear(crowdRampWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
-      const staffDoor = doorThresholds.get(i)?.get(j)
-      if (staffDoor !== undefined) {
-        let links = staffDoorLinks.get(i)
-        if (!links) staffDoorLinks.set(i, links = [])
-        links.push({ to: j, key: staffDoor })
-        continue
+    } else {
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        const j = nodeIndex.get(cellKey(nx, ny, z))
+        if (j !== undefined && !nodeCells[j].plan) candidates.add(j)
       }
-      // Cost carries the finish speed of both ends, so a concrete floor is a
-      // real detour and routing prefers the faster surface.
-      const speed = (nodeSpeed[i] + nodeSpeed[j]) / 2
-      const screeningFactor = fromScreen || toScreen ? SCREENING_WALK_FACTOR : 1
-      const psdMult = psdWalkCostMultiplier(psdEdgeNodes.has(i), psdEdgeNodes.has(j))
-      edges.push({ from: i, to: j, cost: psdMult / (WALK_SPEED * speed * screeningFactor), kind: KIND_WALK, server: -1 })
+    }
+    for (const j of candidates) {
+      if (!ci.plan && !nodeCells[j].plan) {
+        tryAddWalkEdge(i, j)
+      } else if (polygonsTouchEdge(polysI, polysOfNode(j))) {
+        tryAddWalkEdge(i, j)
+      }
     }
   }
 
@@ -855,24 +964,32 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   const cardinalWalk = new Set(edges.map(e => e.from * nodeCount + e.to))
   const cardinalAllows = (from: number, to: number): boolean => cardinalWalk.has(from * nodeCount + to)
   for (let i = 0; i < nodeCount; i++) {
-    const x = nodeX[i] - 0.5, y = nodeY[i] - 0.5, z = nodeZ[i] - 1
+    const x = nodeCellX[i], y = nodeCellY[i], z = nodeZ[i] - 1
+    const ci = nodeCells[i]
+    const axis = ci.plan ? (ci.axis ?? 0) : 0
+    if (ci.patches) continue
     if (gateModes.has(cellKey(x, y, z)) || screeningDirections.has(i)) continue
     for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const nx = x + dx, ny = y + dy
+      const [nx, ny] = axisStep(x, y, z, axis, dx, dy)
+      const [ax, ay] = axisStep(x, y, z, axis, dx, 0)
+      const [bx, by] = axisStep(x, y, z, axis, 0, dy)
       const j = nodeIndex.get(cellKey(nx, ny, z))
-      const a = nodeIndex.get(cellKey(nx, y, z))
-      const b = nodeIndex.get(cellKey(x, ny, z))
+      const a = nodeIndex.get(cellKey(ax, ay, z))
+      const b = nodeIndex.get(cellKey(bx, by, z))
       if (j === undefined || a === undefined || b === undefined) continue
+      if (axis && ((nodeCells[j].axis ?? 0) !== axis || (nodeCells[a].axis ?? 0) !== axis || (nodeCells[b].axis ?? 0) !== axis)) continue
+      if (!axis && (nodeCells[j].plan || nodeCells[a].plan || nodeCells[b].plan)) continue
       if (screeningDirections.has(j) || screeningDirections.has(a) || screeningDirections.has(b)) continue
-      if (gateModes.has(cellKey(nx, ny, z)) || gateModes.has(cellKey(nx, y, z)) || gateModes.has(cellKey(x, ny, z))) continue
+      if (gateModes.has(cellKey(nx, ny, z)) || gateModes.has(cellKey(ax, ay, z)) || gateModes.has(cellKey(bx, by, z))) continue
       if (!cardinalAllows(i, a) || !cardinalAllows(a, j) || !cardinalAllows(i, b) || !cardinalAllows(b, j)) continue
-      if (crossesExitWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
-      if (crossesGlassWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
-      if (crossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
-      if (!rampMoveClear(crowdRampWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
+      if (crossesExitWall(nodeX[i], nodeY[i], nodeX[j], nodeY[j], z)) continue
+      if (crossesGlassWall(nodeX[i], nodeY[i], nodeX[j], nodeY[j], z)) continue
+      if (crossesRampWall(nodeX[i], nodeY[i], nodeX[j], nodeY[j], z)) continue
+      if (!rampMoveClear(crowdRampWalls, nodeX[i], nodeY[i], nodeX[j], nodeY[j], z)) continue
       const speed = (nodeSpeed[i] + nodeSpeed[j]) / 2
       const psdMult = psdWalkCostMultiplier(psdEdgeNodes.has(i), psdEdgeNodes.has(j))
-      edges.push({ from: i, to: j, cost: (Math.SQRT2 * psdMult) / (WALK_SPEED * speed), kind: KIND_WALK, server: -1 })
+      const dist = Math.hypot(nodeX[j] - nodeX[i], nodeY[j] - nodeY[i])
+      edges.push({ from: i, to: j, cost: (dist * psdMult) / (WALK_SPEED * speed), kind: KIND_WALK, server: -1 })
     }
   }
 
@@ -901,7 +1018,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
         if (!gateHasLane(m)) break
         const n = nodeIndex.get(cellKey(m.x, m.y, m.z))
         if (n !== undefined) {
-          const rot = gateRotation(m, data.cells)
+          const rot = moduleRot({ rot: gateRotation(m, data.cells), axis: m.axis })
           const [readerX, readerY] = rotateLocal(rot, -.35, 0)
           const id = addServer({
             kind: 'gate',
@@ -927,7 +1044,10 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       case 'cubicle':
       case 'sink': {
         for (const place of activityStopPlaces(m, data.modules)) {
-          const n = nodeIndex.get(cellKey(Math.floor(place.x!), Math.floor(place.y!), m.z))
+          const hit = planIdx ? planEntryAt(planIdx, place.x!, place.y!, m.z, 1e-4) : undefined
+          const n = hit
+            ? planNodeByKey?.get(hit.key)
+            : nodeIndex.get(cellKey(Math.floor(place.x!), Math.floor(place.y!), m.z))
           // A fixture facing a wall/hole has no usable approach. Do not fall
           // back to its back or across a storey just to show an animation.
           if (n === undefined) continue
@@ -1177,7 +1297,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
         const cadence = passengerDoorCentres(line ?? { stock: 'B', cars: 6 })
         const seats: number[] = []
         if (rail) {
-          const i0 = rotateLocal(-(rail.rot ?? 0), m.x - rail.x, m.y - rail.y)[0]
+          const i0 = railLocal(rail,...railPoint(m))[0]
           for (const at of doorRunOffsets(line ?? { stock: 'B', cars: 6 }, rail.w)) {
             // The cell whose centre sits nearest that door; a door past either end
             // of this run (a screen shorter than its rail) simply has none.
@@ -1262,6 +1382,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     maxX: Number.isFinite(maxX) ? maxX : 0,
     maxY: Number.isFinite(maxY) ? maxY : 0,
     levelsZ: [...levelSet].sort((a, b) => a - b),
+    ...(planIdx ? { planNodeIndex: planIdx, planNodeByKey } : {}),
   }
 }
 

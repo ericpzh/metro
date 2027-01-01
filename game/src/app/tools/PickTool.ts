@@ -45,6 +45,7 @@ import { stairLengthOf } from '../../sim/stairs.ts'
 // finish eyedropper moved with it — painting a stair still works from 材质.
 
 import { cellKey, faceFinish, facePresent, SUSPENDED_CEILING } from '../../build/model.ts'
+import { stationPlanIndex } from '../../sim/blockPlans.ts'
 import { railModuleAt } from '../../build/rail.ts'
 import { bridgeStopperEnd, platformAlightSide, platformBoardSide, supportedTrackRunLength, trackBedStyle, trackCatenaryStyle } from '../../sim/track.ts'
 import { glassSpec } from '../../sim/glassPanels.ts'
@@ -348,7 +349,10 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
     st.setDoorWidth((mod.cfg.variant ?? 'steel-1').endsWith('-2'))
     st.setDoorHeight(doorHeightOf(mod.cfg.height))
   }
-  if (typeof mod.rot === 'number') st.setModuleRot(optionId === 'stair-block' ? (1 - mod.rot + 4) % 4 : mod.rot)
+  if (typeof mod.rot === 'number') {
+    const cleanRot = ((Math.round(mod.rot) % 4) + 4) % 4
+    st.setModuleRot(optionId === 'stair-block' ? (1 - cleanRot + 4) % 4 : cleanRot)
+  }
   if (mod.type === 'escalator' || mod.type === 'walkway') {
     useStore.setState({ balustradeStyle: mod.cfg.style === 'steel' ? 'steel' : 'glass' })
   }
@@ -489,7 +493,7 @@ export class PickTool extends ToolController {
         return
       }
       const face = dominantFace(hit.normal)
-      if (!facePresent(this.ctx.solids(), this.ctx.thins(), x, y, z, face, undefined, this.ctx.slopes?.())) return
+      if (!facePresent(this.ctx.solids(), this.ctx.thins(), x, y, z, face, undefined, this.ctx.slopes?.(), stationPlanIndex(st.station.cells))) return
       const finish = faceFinish(st.station.cells, x, y, z, face)
       // A face is a pick like any other — it hands the tool and the brush over —
       // so it notes the state it stands on for Esc as well.

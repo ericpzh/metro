@@ -15,6 +15,9 @@
 // `pickAgent` and `setRoute` never touch the sim.
 
 import * as THREE from 'three'
+import { plannedCells } from '../../../sim/blockPlans.ts'
+import { packKey } from '../../../sim/types.ts'
+import { planFaces } from '../../planFaces.ts'
 import { updatePassengerDraws } from '../../passengerDraws.ts'
 import {
   passengerMesh, passengerFrames, passengerWalkDistance, passengerAppearance, passengerSpec,
@@ -160,6 +163,14 @@ export class CrowdSystem extends SceneSystem {
   private densitySliceSynced = false
   private densityClip: THREE.Plane | null = null
   zoneOverlay: THREE.InstancedMesh | null = null
+  private zonePlans?:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>
+
+  private dropZonePlans() {
+    this.zonePlans?.removeFromParent()
+    this.zonePlans?.geometry.dispose()
+    this.zonePlans?.material.dispose()
+    this.zonePlans=undefined
+  }
   /** Flat text labels naming the zone of each area, shown with the zone map. */
   zoneLabels: THREE.Group = new THREE.Group()
   /** One label material per zone, cached: the text texture is the same everywhere. */
@@ -867,6 +878,7 @@ export class CrowdSystem extends SceneSystem {
   /** 区域 map visibility, without rebuilding the map. */
   setZoneOverlayVisible(on: boolean): void {
     if (this.zoneOverlay) this.zoneOverlay.visible = on
+    if (this.zonePlans) this.zonePlans.visible=on
     if (!on) this.zoneLabels.visible = false
     else if (this.zoneLabels.children.length > 0) this.zoneLabels.visible = true
   }
@@ -897,6 +909,9 @@ export class CrowdSystem extends SceneSystem {
     on: boolean,
   ): void {
     const n = zones.length
+    this.dropZonePlans()
+    const plans=plannedCells(this.ctx.stationData?.cells)
+    const vertices:number[]=[], colours:number[]=[]
     if (!this.zoneOverlay || this.zoneOverlay.count !== n) {
       this.dropOverlay(this.zoneOverlay)
       const g = new THREE.PlaneGeometry(1, 1)
@@ -909,10 +924,29 @@ export class CrowdSystem extends SceneSystem {
     const mat4 = new THREE.Matrix4()
     const col = new THREE.Color()
     for (let i = 0; i < n; i++) {
-      mat4.makeTranslation(quads[i * 3], quads[i * 3 + 1], quads[i * 3 + 2])
-      this.zoneOverlay.setMatrixAt(i, mat4)
+      const x=quads[i*3], y=quads[i*3+1], z=quads[i*3+2]
+      const tile=plans?.get(packKey(Math.floor(x),Math.floor(y),Math.floor(z)-1))
       col.setHex(ZONE_PAINT_LIST[zones[i]]?.colour ?? 0x888888)
+      if (tile) {
+        planFaces(tile,(_,a,b,c)=>{
+          for(const p of [a,b,c]) {
+            vertices.push(p[0],p[1],z)
+            colours.push(col.r,col.g,col.b)
+          }
+        },'top')
+        mat4.makeScale(0,0,0)
+      } else mat4.makeTranslation(x,y,z)
+      this.zoneOverlay.setMatrixAt(i, mat4)
       this.zoneOverlay.setColorAt(i, col)
+    }
+    if (vertices.length) {
+      const geo=new THREE.BufferGeometry()
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3))
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(colours,3))
+      this.zonePlans=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({transparent:true,opacity:.3,depthWrite:false,vertexColors:true,side:THREE.DoubleSide}))
+      this.zonePlans.visible=on
+      this.zonePlans.renderOrder=1
+      this.ctx.scene.add(this.zonePlans)
     }
     this.zoneOverlay.count = n
     this.zoneOverlay.instanceMatrix.needsUpdate = true
@@ -1497,14 +1531,19 @@ export class CrowdSystem extends SceneSystem {
               const g = bucket[k]
               // Gate lanes live on one storey; skip agents on another.
               if (Math.abs(az - g.z) > 0.75 && Math.abs(bz - g.z) > 0.75) continue
-              const sPrev = (g.axisY ? by : bx) - (g.axisY ? g.y : g.x)
-              const sCur = (g.axisY ? ay : ax) - (g.axisY ? g.y : g.x)
+              const rot = g.rotation ?? (g.axisY ? 0 : Math.PI / 2)
+              const fx = -Math.sin(rot), fy = Math.cos(rot)
+              const lx = Math.cos(rot), ly = Math.sin(rot)
+              const sPrev = (bx - g.x) * fx + (by - g.y) * fy
+              const sCur = (ax - g.x) * fx + (ay - g.y) * fy
               if (Math.abs(sPrev) < GATE_EDGE) continue
               const inside = Math.abs(sCur) < GATE_EDGE
               const crossed = (sPrev < 0) !== (sCur < 0)
               if (!inside && !crossed) continue
               if (Math.abs(sCur - sPrev) < 0.12) continue
-              const lat = g.axisY ? (bx + ax) / 2 - g.x : (by + ay) / 2 - g.y
+              const mx = (bx + ax) * 0.5 - g.x
+              const my = (by + ay) * 0.5 - g.y
+              const lat = mx * lx + my * ly
               if (Math.abs(lat) > 0.45) continue
               if (g.pending < 4) g.pending++
             }
@@ -1612,6 +1651,7 @@ export class CrowdSystem extends SceneSystem {
     this.overlay = null
     this.dropOverlay(this.zoneOverlay)
     this.zoneOverlay = null
+    this.dropZonePlans()
     this.clearZoneLabels()
     this.zoneLabelGeo?.dispose()
     for (const m of this.zoneLabelMats.values()) {

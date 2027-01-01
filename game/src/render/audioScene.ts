@@ -14,7 +14,7 @@
 import { GROUND_Z, groundHoleReader } from '../sim/ground.ts'
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { registerDocumentCache } from '../sim/documentCaches.ts'
-import { rotateLocal, trackCells, trackDepth } from '../sim/track.ts'
+import { railPoint, trackCells, trackDepth } from '../sim/track.ts'
 import { packKey, type Cell, type Module, type StationData, type Vec3i } from '../sim/types.ts'
 import type { CityStyle } from '../sim/cityStyles.ts'
 
@@ -206,9 +206,9 @@ function moduleAcousticsOf(modules: readonly Module[], storeyHeight: number): Mo
       const d = trackDepth(m)
       for (let u = 0; u < m.w; u++) {
         for (const j of [-1, d]) {
-          const [dx, dy] = rotateLocal(m.rot, u, j)
-          const wx = m.x + dx
-          const wy = m.y + dy
+          const [px, py] = railPoint(m, u, j)
+          const wx = Math.round(px - 0.5)
+          const wy = Math.round(py - 0.5)
           for (let dz = 0; dz < sh; dz++) {
             const k = packKey(wx, wy, m.z + dz)
             if (!trackAir.has(k)) solid.add(k)
@@ -217,8 +217,8 @@ function moduleAcousticsOf(modules: readonly Module[], storeyHeight: number): Mo
         const roofZ = m.z + sh
         if (roofZ <= GROUND_Z) {
           for (let j = 0; j < d; j++) {
-            const [dx, dy] = rotateLocal(m.rot, u, j)
-            const k = packKey(m.x + dx, m.y + dy, roofZ)
+            const [px, py] = railPoint(m, u, j)
+            const k = packKey(Math.round(px - 0.5), Math.round(py - 0.5), roofZ)
             if (!trackAir.has(k)) solid.add(k)
           }
         }

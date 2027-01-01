@@ -9,7 +9,10 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 | File | Owns |
 |---|---|
 | `constants.ts` | Global tuning constants: time base, 5 m `STOREY_HEIGHT` / `LEVEL_STEPS` / `storeyBand`, speeds, capacities, `LOS_BANDS` / `losOf`, train stop phases, PSD/track/catenary datums, gate/crowd/reroute budgets, road traffic settings. |
-| `types.ts` | Station schema and pure helpers: `Cell`, `Face`, `Zone`, `GateMode`/`GateDoor`, `CellShape` (`half`/`corner`/`cuts`/`triangle`), `Module` union, `LineDef`, `StationData`, `SaveDoc`, `AgentState`, `AgentRenderState`, `Trip`, `packKey`. |
+| `types.ts` | Station schema and pure helpers: `Cell` (with optional rotated `plan`/`patches`), `Face`, `Zone`, `GateMode`/`GateDoor`, `CellShape` (`half`/`corner`/`cuts`/`triangle`), `Module` union, `LineDef`, `StationData`, `SaveDoc`, `AgentState`, `AgentRenderState`, `Trip`, `packKey`. |
+| `blockAxis.ts` | Custom build orientation (`0°..89°`): `axisDegrees`, reversible 3-shear `axisAddress`, `orientedCell`, `fitDeck`, `axisTile`, `axisStep`, `moduleRot`, `moduleYaw`, `moduleAxisDegrees`, `moduleOrigin`, `orientedCellCenter`, `orientedModuleAnchor`, `mapPlanPoint`, `shapeFootprints`, `cellShapeContours`. |
+| `blockPlans.ts` | Exact 2D oriented-cell polygon algebra & indexing: `contours`, `plannedCells`, `absolutePolygon`, `cellWorldPolygons`, `polygonArea`, `pointInPolygon`, `polygonBounds`, `cellWorldCentroid`, `circleIntersectsPolygon`, `polygonsTouchEdge`, `subtractConvex`, `subtractPolygons`, `uncoveredEdgeIntervals`, `sameCellFootprint`, `joinBlockPlans`, `buildPlanIndex`, `stationPlanIndex`, `planEntryAt`, `orientAdded`. |
+| `quickBuild.ts` | Quick Build prefab specification & layout math (`room`, `layouts`, `finishes`, `tracksOnly`, `heading`, `bands`, `minimumRun`, `endStyles`, `QuickSource`, `Prefab`, `QuickDraft`). |
 | `rng.ts` | Deterministic 32-bit mulberry32 PRNG (`Rng`) and `hashString`; sole journey randomness source. |
 | `agents.ts` | `Agent`, `Needs`, and `AgentPool` with free-list recycling and `compact()` clearing stale `byId` entries. |
 | `world.ts` | Barrel re-exporting `world/types.ts` and `world/World.ts` for stable `sim/world.ts` imports. |
@@ -24,7 +27,7 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 
 | File | Owns |
 |---|---|
-| `station.ts` | `buildGraph`, `StationGraph`, `ServerDef`, `LiftCar`, `PlatformEdge`, `EDGE_KIND`, `PathFinder` (legacy A* + LRU cache + `MAX_REPATH_PER_TICK`), `queueWait`, `liftPenalty`, `congestionCost`, `gateApproach`. |
+| `station.ts` | `buildGraph`, `StationGraph`, `ServerDef`, `LiftCar`, `PlatformEdge`, `EDGE_KIND`, `walkNodeAtWorld`, `planNodeIndex` & polygon edge-touching walk links for rotated `plan` cells, `PathFinder` (legacy A* + LRU cache + `MAX_REPATH_PER_TICK`), `queueWait`, `liftPenalty`, `congestionCost`, `gateApproach`. |
 | `sparseConstants.ts` | Sparse-routing tunables: 16×16 sectors, 16-step walk horizon, 4-step refill threshold, density/claim/turn/jitter costs, 16 MiB field cache cap, mandatory/refill/optional budgets. |
 | `sparsePolicy.ts` | Deterministic integer-ms routing policy (`RoutingMode`, `toMs`, `packTileKey`/`packSectorKey`, Murmur3 `hash32*`, `octantOf`, `scoreTileMs`, `StandingOccupancy`, `SoftClaimTable`). |
 | `sparseGraph.ts` | `SparseTopology` & `buildSparseTopology`: 16×16 sector/region components, contiguous `SparseCrossing` runs, `SparseExplicitArc` service/directed edges, lazy exact `canReach`, concourse samples, sector diffing. |
@@ -45,6 +48,7 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 |---|---|
 | `stock.ts` | `STOCK_CLASSES` (`A/B/C/D/L`), `STOCK` specs (`passengerCabInset: 5.95` on D), capacities, authoritative `doorCentres`/`passengerDoorCentres`/`doorWidthAt`/`doorRunOffsets`, cabin queues (`cabinSlot`), `trainScaleForStorey`/`trainOriginForScale`/`trainContactWireZ`. |
 | `track.ts` | Track orientation & footprint (`normRot`, `rotateLocal`, `trackFacing`/`trackSide`/`trackDepth`/`trackCells`/`trackCentre`/`edgeCells`), `trackHeadroom`, `TRACK_RUN_LENGTHS`, `trackSideFixtureOffset`, `trackTrainCentreV`, `thirdRailSide`, `trackCeilingUnderside`. |
+| `railSwitch.ts` | Curved angled turnout and crossover geometry (`railPath`, `railPose`, `carPose`, `crossoverBranches`, `setCrossover`). |
 | `headway.ts` | `FORMATION_OPTIONS` (`2/3/4/6/8`), headway clamping (`60..1200 s`) & split/join, `trainsPerHour`/`servedPerHour`, `serviceTrackCount`, `trainAlightPerHourAt`/`trainAlightSeries`, `repairLineRunning`. |
 | `trainSchedule.ts` | Pure arrival forecast (`TrainService`, `serviceArrivals`) deriving next three countdowns and live `trainState` from active phases and headways, plus `TrainDriverRun` live train route waypoints for driver inspection. |
 | `trainFlags.ts` | `trainFlags` packing door-side mask (bits 0–1), catenary flag (bit 2), and 1-based line index (bits 3+) into the 10th train pose float. |
@@ -89,9 +93,11 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 | `openings.ts` | Ramp slab carving (`carveRampOpenings`), per-tile `rampBodyBoxes`, `rampSlopeCuts`, `rampThinCells`/`thinWallCells`, `rampOpeningAt`/`rampOpeningsInWindow`, `rampFillKeys`, `escalatorBasesSolid`. |
 | `rampSurface.ts` | Exact vertical underside drops (`RAMP_FOOT = 0.5`, `STAIR_BODY_DROP = 0.36`, `ESCALATOR_TRUSS_DEPTH = 0.34`), `escalatorTrussOffset`, polygon-clipped `rampSurfaceRetainsVolume`. |
 | `openingCeilings.ts` | `OPENING_CEILING` tag and `clearSupportedOpeningCeilings` clearing ceiling classification when solid support returns below. |
-| `placement.ts` | Single-verdict placement & move rules: `blockReason`, `equipmentReason`, `trackBlockReason`, `equipmentIntersectsStaff`, `moduleEnvelope`/`collisionBoxes`/`placementColliders`, wall/ceiling/track-deck aiming & validation, `moduleAt`/`pillarAt`, `isMovableModule`/`movedModule`/`moveCandidate`/`moveDropReason`. |
+| `placement.ts` | Single-verdict placement & move rules: `blockReason`, `equipmentReason`, `trackBlockReason`, `equipmentIntersectsStaff`, `moduleEnvelope`/`collisionBoxes`/`placementColliders` (with exact 2D SAT OBB `ModuleBox.obb`, `boxesOverlap`, `cellCollisionBox`), wall/ceiling/track-deck aiming & validation, `moduleAt`/`pillarAt`, `isMovableModule`/`movedModule`/`moveCandidate`/`moveDropReason`. |
+| `bracketFaces.ts` | Exact wall-face & bracket-face plane resolution (`bracketFaceAt`, `wallFaceOnCell`, `wallMountedPlane`) across orthogonal and rotated `plan` walls for all 15 wall-mounted families, bracket signs, and thick pillars. |
+| `walkMode.ts` | First-person Walk Mode spatial physics (`buildWalkWorld`, `validateWalkDrop`, `sampleWalkSurface`, `walkableDropHighlightRects`, `WalkSession`): `planIndex` rotated floor sampling, circle-vs-polygon wall sliding, OBB obstacles, ramps, doors, lifts, and train boarding/riding. |
 | `blockIndex.ts` | Document-cached `BlockIndex` (per-level occupancy, track keys, per-level openings, virtual ground, memoized `BlockCheck`s). |
-| `solidCellIndex.ts` | Document-cached 16×16×1 spatial bucket index (`firstAuthoredCell`, `hasAuthoredSolid`, `solidCellsInBounds`). |
+| `solidCellIndex.ts` | Document-cached 16×16×1 spatial bucket index (`firstAuthoredCell`, `hasAuthoredSolid`, `solidCellsInBounds`) with `±2.5 m` rotated `plan` cell margin. |
 | `documentCaches.ts` | Registry (`registerDocumentCache`, `forgetDocumentCaches`) releasing station-sized `WeakMap` indexes when undo history retires a document. |
 | `cosmeticEdit.ts` | Fail-closed `isCosmeticStationEdit` detecting appearance-only cell finish and inert decor edits that skip graph rebuilds. |
 | `decorInert.ts` | `isSimInertDecorModule` / `isSimInertDecorEdit` classifying decor modules (including roof-mounted `hanger` and `tree`) that never alter routing or street bounds. |

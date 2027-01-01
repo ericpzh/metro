@@ -57,7 +57,7 @@ const EXCLUDED_SHADOW_SUBTREE_NAMES = new Set<string>([
   'preview-direction-arrow',
 ])
 
-export type ContactShadowBlob = [number, number, number, number, number?]
+export type ContactShadowBlob = [number, number, number, number, number?, number?]
 
 export interface ContactShadowFootprint {
   /** Exact local-space top-down XY projection bounds relative to the module root. */
@@ -306,12 +306,13 @@ export class ContactShadowManager {
     if (r <= 0) return null
 
     const z = mod.z + 1 + CONTACT_SHADOW_LIFT_Z
+    const [ox, oy] = mod.railOffset ?? [0, 0]
     if (mod.type === 'tree') {
       return {
         key: `${mod.z}|${ground ?? 'x'}`,
         levelZ: mod.z,
         ground,
-        blob: [mod.x + 0.5, mod.y + 0.5, z, r],
+        blob: [mod.x + 0.5 + ox, mod.y + 0.5 + oy, z, r],
       }
     }
 
@@ -326,22 +327,45 @@ export class ContactShadowManager {
       }
     }
 
-    let blob: ContactShadowBlob = [mod.x + 0.5, mod.y + 0.5, z, r]
+    let blob: ContactShadowBlob = [mod.x + 0.5 + ox, mod.y + 0.5 + oy, z, r]
     if (footprint && !footprint.localBounds.isEmpty()) {
       group.updateWorldMatrix(true, false)
       const bounds = footprint.localBounds.clone().applyMatrix4(group.matrixWorld)
       group.userData.contactShadowBounds = bounds
-      const width = bounds.max.x - bounds.min.x
-      const depth = bounds.max.y - bounds.min.y
-      if (Number.isFinite(width + depth) && width > 1e-4 && depth > 1e-4) {
-        const padding = contactShadowPadding(mod, width, depth, footprint.fromFoot)
-        blob = [
-          (bounds.min.x + bounds.max.x) / 2,
-          (bounds.min.y + bounds.max.y) / 2,
-          z,
-          (width + padding) / CONTACT_SHADOW_QUAD_SIZE,
-          (depth + padding) / CONTACT_SHADOW_QUAD_SIZE,
-        ]
+      const yaw = group.rotation.z
+      const angled = Math.abs(Math.sin(yaw * 2)) > 1e-4
+      if (angled) {
+        const width = footprint.localBounds.max.x - footprint.localBounds.min.x
+        const depth = footprint.localBounds.max.y - footprint.localBounds.min.y
+        if (Number.isFinite(width + depth) && width > 1e-4 && depth > 1e-4) {
+          const padding = contactShadowPadding(mod, width, depth, footprint.fromFoot)
+          const center = _corner.set(
+            (footprint.localBounds.min.x + footprint.localBounds.max.x) / 2,
+            (footprint.localBounds.min.y + footprint.localBounds.max.y) / 2,
+            0,
+          ).applyMatrix4(group.matrixWorld)
+          blob = [
+            center.x,
+            center.y,
+            z,
+            (width + padding) / CONTACT_SHADOW_QUAD_SIZE,
+            (depth + padding) / CONTACT_SHADOW_QUAD_SIZE,
+            yaw,
+          ]
+        }
+      } else {
+        const width = bounds.max.x - bounds.min.x
+        const depth = bounds.max.y - bounds.min.y
+        if (Number.isFinite(width + depth) && width > 1e-4 && depth > 1e-4) {
+          const padding = contactShadowPadding(mod, width, depth, footprint.fromFoot)
+          blob = [
+            (bounds.min.x + bounds.max.x) / 2,
+            (bounds.min.y + bounds.max.y) / 2,
+            z,
+            (width + padding) / CONTACT_SHADOW_QUAD_SIZE,
+            (depth + padding) / CONTACT_SHADOW_QUAD_SIZE,
+          ]
+        }
       }
     }
 

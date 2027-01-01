@@ -2,6 +2,7 @@ import { msg } from './i18n.ts'
 import { sizeScaleLabel } from './scaleLabels.ts'
 import { CHECKOUT_HEIGHT } from './constants.ts'
 import { rotateLocal } from './track.ts'
+import { axisStep } from './blockAxis.ts'
 import type { Module } from './types.ts'
 
 export const COUNTER_LENGTHS = [1, 2, 3, 4] as const
@@ -16,7 +17,8 @@ export function counterLengthLabel(value: number): string {
 export function counterCells(mod: Extract<Module, { type: 'checkout' }>): Array<[number, number, number]> {
   return Array.from({ length: counterLength(mod.w) }, (_, i) => {
     const [dx, dy] = rotateLocal(mod.rot, i, 0)
-    return [mod.x + dx, mod.y + dy, mod.z]
+    const [nx, ny] = axisStep(mod.x, mod.y, mod.z, mod.axis, dx, dy)
+    return [nx, ny, mod.z]
   })
 }
 

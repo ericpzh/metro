@@ -200,19 +200,19 @@ export type PlatformEdgeModule = Extract<Module, { type: 'platform-edge' }>
 
 /** Distances from the berth to either end of the connected rail, in local metres. */
 export function connectedRailRun(track: TrackModule, modules: readonly Module[]): { back: number; fwd: number; backStopped: boolean; fwdStopped: boolean } {
-  const rot = normRot(track.rot)
+  const rot = track.rot ?? 0
   const [fx, fy] = trackFacing(rot)
   const [sx, sy] = trackSide(rot)
   const depth = track.d ?? 1
   const centre = track.w / 2
   const spans: Array<{ start: number; end: number; startStopped: boolean; endStopped: boolean }> = []
   for (const module of modules) {
-    if (module.type !== 'track' || module.cfg.line !== track.cfg.line || module.z !== track.z || normRot(module.rot) !== rot) continue
-    const dx = module.x - track.x
-    const dy = module.y - track.y
+    if (module.type !== 'track' || module.cfg.line !== track.cfg.line || module.z !== track.z || (module.rot ?? 0) !== rot) continue
+    const dx = module.x - track.x + (module.railOffset?.[0] ?? 0) - (track.railOffset?.[0] ?? 0)
+    const dy = module.y - track.y + (module.railOffset?.[1] ?? 0) - (track.railOffset?.[1] ?? 0)
     const across = dx * sx + dy * sy
-    if (across >= depth || across + (module.d ?? 1) <= 0) continue
-    const along = dx * fx + dy * fy
+    if (across >= depth-1e-8 || across + (module.d ?? 1) <= 1e-8) continue
+    const along = Math.round((dx * fx + dy * fy)*1e8)/1e8
     spans.push({
       start: along,
       end: along + module.w,
@@ -256,18 +256,18 @@ export function connectedRailRun(track: TrackModule, modules: readonly Module[])
  * platform track so direction updates stay scoped to this platform's extensions.
  */
 export function connectedTrackExtensionIds(track: TrackModule, modules: readonly Module[]): Set<string> {
-  const rot = normRot(track.rot)
+  const rot = track.rot ?? 0
   const [fx, fy] = trackFacing(rot)
   const [sx, sy] = trackSide(rot)
   const depth = track.d ?? 1
   const spans: Array<{ id: string; start: number; end: number; isExtension: boolean }> = []
   for (const module of modules) {
-    if (module.type !== 'track' || module.id === track.id || module.cfg.line !== track.cfg.line || module.z !== track.z || normRot(module.rot) !== rot) continue
-    const dx = module.x - track.x
-    const dy = module.y - track.y
+    if (module.type !== 'track' || module.id === track.id || module.cfg.line !== track.cfg.line || module.z !== track.z || (module.rot ?? 0) !== rot) continue
+    const dx = module.x - track.x + (module.railOffset?.[0] ?? 0) - (track.railOffset?.[0] ?? 0)
+    const dy = module.y - track.y + (module.railOffset?.[1] ?? 0) - (track.railOffset?.[1] ?? 0)
     const across = dx * sx + dy * sy
-    if (across >= depth || across + (module.d ?? 1) <= 0) continue
-    const along = dx * fx + dy * fy
+    if (across >= depth-1e-8 || across + (module.d ?? 1) <= 1e-8) continue
+    const along = Math.round((dx * fx + dy * fy)*1e8)/1e8
     spans.push({
       id: module.id,
       start: along,
@@ -327,18 +327,18 @@ export function terminalApproachSignForTrack(track: TrackModule, modules: readon
 
   let anchor: TrackModule | undefined = !track.cfg.tunnel && !track.cfg.bridge ? track : undefined
   if (!anchor) {
-    const rot = normRot(track.rot)
+    const rot = track.rot ?? 0
     const [fx, fy] = trackFacing(rot)
     const [sx, sy] = trackSide(rot)
     const depth = track.d ?? 1
     const spans: Array<{ mod: TrackModule; start: number; end: number }> = []
     for (const module of combined) {
-      if (module.type !== 'track' || module.cfg.line !== track.cfg.line || module.z !== track.z || normRot(module.rot) !== rot) continue
-      const dx = module.x - track.x
-      const dy = module.y - track.y
+      if (module.type !== 'track' || module.cfg.line !== track.cfg.line || module.z !== track.z || (module.rot ?? 0) !== rot) continue
+      const dx = module.x - track.x + (module.railOffset?.[0] ?? 0) - (track.railOffset?.[0] ?? 0)
+      const dy = module.y - track.y + (module.railOffset?.[1] ?? 0) - (track.railOffset?.[1] ?? 0)
       const across = dx * sx + dy * sy
-      if (across >= depth || across + (module.d ?? 1) <= 0) continue
-      const along = dx * fx + dy * fy
+      if (across >= depth-1e-8 || across + (module.d ?? 1) <= 1e-8) continue
+      const along = Math.round((dx * fx + dy * fy)*1e8)/1e8
       spans.push({ mod: module, start: along, end: along + module.w })
     }
     spans.sort((a, b) => a.start - b.start)
@@ -388,6 +388,11 @@ export function normRot(rot: number | undefined): number {
  * counter-clockwise. Accepts fractional offsets for anchor maths.
  */
 export function rotateLocal(rot: number | undefined, i: number, j: number): [number, number] {
+  if (rot && !Number.isInteger(rot)) {
+    const angle = rot * Math.PI / 2
+    const c = Math.cos(angle), s = Math.sin(angle)
+    return [i*c-j*s, i*s+j*c]
+  }
   switch (normRot(rot)) {
     case 1:
       return [-j, i]
@@ -450,10 +455,66 @@ export function trackTrainCentreV(
   return low <= high ? Math.min(high, Math.max(low, d / 2)) : high
 }
 
+type RailAnchor = Pick<TrackModule, 'x'|'y'|'rot'|'railOffset'>
+
+/** Keep a whole-cell editing anchor and retain exact geometry for models and trains. */
+export function railAnchor(x: number, y: number) {
+  const u = Math.round(x), v = Math.round(y)
+  return { x:u, y:v, ...(x===u && y===v ? {} : {railOffset:[x-u,y-v] as [number,number]}) }
+}
+
+export function railPoint(m: RailAnchor, i = 0, j = 0): [number,number] {
+  const [dx,dy] = rotateLocal(m.rot,i,j)
+  return [m.x + (m.railOffset?.[0] ?? 0) + dx, m.y + (m.railOffset?.[1] ?? 0) + dy]
+}
+
+export function railLocal(m: RailAnchor, x: number, y: number) {
+  return rotateLocal(-(m.rot ?? 0),x-m.x-(m.railOffset?.[0] ?? 0),y-m.y-(m.railOffset?.[1] ?? 0))
+}
+
+/** Rasterize a rotated rectangle by cell centres. Half-open edges keep adjoining beds disjoint. */
+export function angledCells(m: RailAnchor, w: number, d: number, visit:(x:number,y:number)=>void) {
+  const [cx,cy] = railPoint(m,(w-1)/2,(d-1)/2)
+  const [c,s] = trackFacing(m.rot)
+  const rx = (Math.abs(c)*w+Math.abs(s)*d)/2, ry = (Math.abs(s)*w+Math.abs(c)*d)/2
+  for (let x=Math.floor(cx-rx); x<=Math.ceil(cx+rx); x++) {
+    for (let y=Math.floor(cy-ry); y<=Math.ceil(cy+ry); y++) {
+      const i = (x-cx)*c+(y-cy)*s+w/2+1e-8, j = (y-cy)*c-(x-cx)*s+d/2+1e-8
+      if (i>=0 && i<w && j>=0 && j<d) visit(x,y)
+    }
+  }
+}
+
+/** Cubic S-curve in bed coordinates. The derivative is zero at both connections. */
+export function turnoutAt(m:Pick<TrackModule,'w'|'diversion'>, x:number) {
+  const d = m.diversion
+  if (!d) return { shift:0, slope:0 }
+  // A platform turnout starts beyond its end wall. Keep the rail tangent
+  // through the full portal before sweeping sideways into the chamber.
+  const lead = d.lead ?? 0
+  const run = Math.max(1,m.w-lead)
+  const distance = d.end===1 ? x+.5 : m.w-.5-x
+  const u = Math.max(0,Math.min(1,(distance-lead)/run))
+  return {shift:d.across*u*u*(3-2*u), slope:d.end*d.across*6*u*(1-u)/run}
+}
+
+type Bed = Pick<TrackModule,'x'|'y'|'z'|'w'|'d'|'rot'|'railOffset'|'diversion'>
 /** Every world cell a track's bed covers. */
-export function trackCells(m: Pick<TrackModule, 'x' | 'y' | 'z' | 'w' | 'd' | 'rot'>): Array<[number, number, number]> {
+export function trackCells(m: Bed): Array<[number, number, number]> {
   const out: Array<[number, number, number]> = []
   const d = trackDepth(m)
+  if (m.diversion) {
+    const across = m.diversion.across
+    const [x,y] = railPoint(m,0,Math.min(0,across)-d)
+    angledCells({x,y,rot:m.rot},m.w,3*d+Math.abs(across),(u,v)=>{
+      if (trackCellAt(m,u,v,m.z)) out.push([u,v,m.z])
+    })
+    return out
+  }
+  if (!Number.isInteger(m.rot ?? 0)) {
+    angledCells(m,m.w,d,(x,y)=>out.push([x,y,m.z]))
+    return out
+  }
   for (let i = 0; i < m.w; i++) {
     for (let j = 0; j < d; j++) {
       const [dx, dy] = rotateLocal(m.rot, i, j)
@@ -464,16 +525,22 @@ export function trackCells(m: Pick<TrackModule, 'x' | 'y' | 'z' | 'w' | 'd' | 'r
 }
 
 /** True when `(x, y, z)` is one of this track's bed cells. */
-export function trackCellAt(m: TrackModule, x: number, y: number, z: number): boolean {
+export function trackCellAt(m: Bed, x: number, y: number, z: number): boolean {
   if (z !== m.z) return false
-  const [i, j] = rotateLocal(-(m.rot ?? 0), x - m.x, y - m.y)
+  const [i, j] = railLocal(m,x,y)
+  if (m.diversion) {
+    const {shift,slope} = turnoutAt(m,i)
+    const side = (j-shift-(trackDepth(m)-1)/2)/Math.hypot(1,slope)
+    return i>=-.50000001 && i<m.w-.50000001 && side>=-trackDepth(m)/2-1e-8 && side<trackDepth(m)/2-1e-8
+  }
+  if (!Number.isInteger(m.rot ?? 0)) return i>=-.50000001 && i<m.w-.50000001 && j>=-.50000001 && j<trackDepth(m)-.50000001
   return i >= -1e-9 && i < m.w - 1e-9 && j >= -1e-9 && j < trackDepth(m) - 1e-9
 }
 
 /** World cell-centre coordinates of the bed centre — the run's midpoint. */
 export function trackCentre(m: TrackModule): [number, number] {
-  const [dx, dy] = rotateLocal(m.rot, (m.w - 1) / 2, (trackDepth(m) - 1) / 2)
-  return [m.x + 0.5 + dx, m.y + 0.5 + dy]
+  const [x, y] = railPoint(m, (m.w - 1) / 2, (trackDepth(m) - 1) / 2)
+  return [x + 0.5, y + 0.5]
 }
 
 /**
@@ -524,8 +591,9 @@ export function psdEndTrim(
 export function edgeCells(m: PlatformEdgeModule): Array<[number, number, number]> {
   const out: Array<[number, number, number]> = []
   for (let i = 0; i < m.w; i++) {
-    const [dx, dy] = rotateLocal(m.rot, i, 0)
-    out.push([m.x + dx, m.y + dy, m.z])
+    // Move a fraction inward so nearest-cell rounding never selects the bed.
+    const [x,y] = railPoint(m,i,m.cfg.side === 'left' ? .23 : -.23)
+    out.push([Math.round(x),Math.round(y),m.z])
   }
   return out
 }

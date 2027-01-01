@@ -210,7 +210,9 @@ export function clearContactFinishes(cells: Cell[], previousCells?: readonly Cel
         for (let i = 0; i < cells.length; i++) {
           const c = cells[i]
           if (c.x < minX || c.x > maxX || c.y < minY || c.y > maxY || c.z < minZ || c.z > maxZ) continue
-          if (c.fill !== 'solid' || c.tags?.includes('suspended-ceiling')) continue
+          // A planned face follows its polygon. Grid adjacency alone cannot
+          // establish contact on either side of a rotated or clipped block.
+          if (c.plan || c.fill !== 'solid' || c.tags?.includes('suspended-ceiling')) continue
           const k = packKey(c.x, c.y, c.z)
           if (!probes.has(k)) continue
           solids.set(k, shapeOf(c))
@@ -250,11 +252,11 @@ export function clearContactFinishes(cells: Cell[], previousCells?: readonly Cel
   const canPack = (n: number): boolean => Number.isInteger(n) && n >= -4095 && n <= 4094
   const keyOf = cells.every(c => canPack(c.x) && canPack(c.y) && canPack(c.z)) ? packKey : key
   const solids = new Map<number | string, CellShape | null>()
-  for (const c of cells) if (c.fill === 'solid' && !c.tags?.includes('suspended-ceiling')) solids.set(keyOf(c.x, c.y, c.z), shapeOf(c))
+  for (const c of cells) if (!c.plan && c.fill === 'solid' && !c.tags?.includes('suspended-ceiling')) solids.set(keyOf(c.x, c.y, c.z), shapeOf(c))
   let out: Cell[] | undefined
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i]
-    if (c.fill !== 'solid' || !c.finish || c.tags?.includes('suspended-ceiling')) continue
+    if (c.plan || c.fill !== 'solid' || !c.finish || c.tags?.includes('suspended-ceiling')) continue
     const shape = solids.get(keyOf(c.x, c.y, c.z))!
     let finish = c.finish
     for (const [face, dx, dy, dz] of neighbours) {

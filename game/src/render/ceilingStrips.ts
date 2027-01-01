@@ -1,3 +1,4 @@
+import { finishFrame } from './finishFrame.ts'
 import { Color, MeshStandardMaterial } from 'three'
 import { injectRoomNightField } from './roomNightField.ts'
 
@@ -321,7 +322,7 @@ export class MetalStripCeilingMaterial extends MeshStandardMaterial {
     shader.uniforms.stripTint = { value: new Color(this.userData.stripTint ?? 0xdce0e6) }
     shader.uniforms.stripCrosswise = { value: this.userData.stripCrosswise ? 1.0 : 0.0 }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${stripVaryings}`)
+      .replace('#include <common>', `#include <common>\n${finishFrame}${stripVaryings}`)
       .replace('#include <project_vertex>', `
         bool stripIsWall = abs(normal.z) < 0.5;
         vec3 stripAcross = stripIsWall && abs(normal.x) > abs(normal.y)
@@ -329,6 +330,7 @@ export class MetalStripCeilingMaterial extends MeshStandardMaterial {
           : vec3(1.0, 0.0, 0.0);
         vec3 stripUp = stripIsWall ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
         vStripFace = vec3(dot(position, stripAcross), dot(position, stripUp), normal.z);
+        applyFinishFrame(vStripFace, stripAcross, stripUp);
         mat3 stripToView = mat3(modelViewMatrix);
         #ifdef USE_INSTANCING
           stripToView *= mat3(instanceMatrix);

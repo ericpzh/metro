@@ -1,3 +1,4 @@
+import { finishFrame } from './finishFrame.ts'
 import { Color, MeshStandardMaterial } from 'three'
 import { injectRoomNightField } from './roomNightField.ts'
 
@@ -56,7 +57,7 @@ export class TriangularLatticeMaterial extends MeshStandardMaterial {
     shader.uniforms.latticeTint = { value: new Color(this.userData.latticeTint) }
     shader.uniforms.latticeCrosswise = { value: this.userData.latticeCrosswise ? 1.0 : 0.0 }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${varyings}`)
+      .replace('#include <common>', `#include <common>\n${finishFrame}${varyings}`)
       .replace('#include <project_vertex>', `
         bool latticeIsWall = abs(normal.z) < 0.5;
         vec3 latticeAcross = latticeIsWall && abs(normal.x) > abs(normal.y)
@@ -64,6 +65,7 @@ export class TriangularLatticeMaterial extends MeshStandardMaterial {
           : vec3(1.0, 0.0, 0.0);
         vec3 latticeUp = latticeIsWall ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
         vLatticeFace = vec3(dot(position, latticeAcross), dot(position, latticeUp), normal.z);
+        applyFinishFrame(vLatticeFace, latticeAcross, latticeUp);
         mat3 latticeToView = mat3(modelViewMatrix);
         #ifdef USE_INSTANCING
           latticeToView *= mat3(instanceMatrix);

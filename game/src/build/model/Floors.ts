@@ -2,11 +2,21 @@
 
 import { blockedCellsByLevel } from '../../sim/placement.ts';
 import { blockIndex, type BlockIndex } from '../../sim/blockIndex.ts';
+import { axisAddress, orientedCell, orientedCellCenter } from '../../sim/blockAxis.ts';
+import {
+  cellWorldPolygons,
+  joinBlockPlans,
+  pointInPolygon,
+  polygonBounds,
+  stationPlanIndex,
+  uncoveredEdgeIntervals,
+  type PlanPolygon,
+} from '../../sim/blockPlans.ts';
 import { blockReason } from '../validation.ts';
-import { edgeCells, trackCells } from '../../sim/track.ts';
+import { edgeCells, railPoint, trackCells, trackDepth } from '../../sim/track.ts';
 import { packKey, type Cell, type Module } from '../../sim/types.ts';
 import { floorHeightAt, type FloorDef } from '../../sim/floors.ts';
-import { cellKey, hasTag, NEIGH4, removeCells } from './Cells.ts';
+import { cellKey, cloneCell, hasTag, NEIGH4, removeCells } from './Cells.ts';
 import type { StationState } from './State.ts';
 import { AUTO_WALL, AUTO_WALL_H } from './Walls.ts';
 
@@ -61,6 +71,8 @@ export function plannedAutoWalls(
   height = AUTO_WALL_H,
   floors?: readonly FloorDef[],
   levelBase = 0,
+  axis = 0,
+  existingCells?: readonly Cell[],
 ): Array<[number, number, number]> {
   const patch = new Set(floorCells.map(([x, y, z]) => cellKey(x, y, z)));
   // The platform/tunnel footprint is covered ground even though a rail dug its
@@ -72,6 +84,20 @@ export function plannedAutoWalls(
   // The cells a piece of equipment already holds, by level: a wall column may not
   // rise through a 闸机, a 售票机 or a 指示牌 any more than a hand-built course may.
   const occupiedAt = blockedCellsByLevel(modules);
+  const planIdx = existingCells ? stationPlanIndex(existingCells) : undefined;
+  const worldCovered = (wx: number, wy: number, wz: number): boolean => {
+    if (planIdx) {
+      const list = planIdx.buckets.get(packKey(Math.floor(wx), Math.floor(wy), wz));
+      if (list) {
+        for (const e of list) {
+          for (const poly of e.polys) if (pointInPolygon(wx, wy, poly)) return true;
+        }
+      }
+    }
+    const bx = Math.floor(wx), by = Math.floor(wy);
+    if (planIdx?.planByKey.has(packKey(bx, by, wz))) return false;
+    return covered.has(cellKey(bx, by, wz));
+  };
   const out: Array<[number, number, number]> = [];
   for (const [x, y, z] of floorCells) {
     // Already-existing floor, or a rail's dug bed the release will skip: no
@@ -82,9 +108,24 @@ export function plannedAutoWalls(
     // A screen door already stands here: never raise a wall through it.
     if (doors.has(cellKey(x, y, z))) continue;
     let edge = false;
-    for (const [dx, dy] of NEIGH4) {
-      const k = cellKey(x + dx, y + dy, z);
-      if (!covered.has(k) && !patch.has(k)) {
+    if (axis) {
+      const [u, v] = axisAddress(axis, [x, y, z], true);
+      for (const [dx, dy] of NEIGH4) {
+        const [nx, ny] = axisAddress(axis, [u + dx, v + dy, z]);
+        const k = cellKey(nx, ny, z);
+        if (patch.has(k)) continue;
+        const [wx, wy] = orientedCellCenter(nx, ny, axis);
+        if (!worldCovered(wx, wy, z)) {
+          edge = true;
+          break;
+        }
+      }
+    } else {
+      for (const [dx, dy] of NEIGH4) {
+        const nx = x + dx, ny = y + dy;
+        const k = cellKey(nx, ny, z);
+        if (patch.has(k) || covered.has(k)) continue;
+        if (planIdx && worldCovered(nx + 0.5, ny + 0.5, z)) continue;
         edge = true;
         break;
       }
@@ -188,9 +229,122 @@ function outerAutoFloorEdges(
       }
     }
   }
+  const planIdx = stationPlanIndex(cells);
   for (const [z, levelCells] of byLevel) {
     const box = boxes.get(z)!;
     const { minX, maxX, minY, maxY, key, covered, doors } = box;
+    const hasPlansOnLevel = planIdx !== undefined && cells.some(c => c.fill === 'solid' && c.z === z && c.plan !== undefined);
+    if (hasPlansOnLevel) {
+      // Polygon-accurate perimeter test for oriented and cross-angle joined floors.
+      const polysAtZ: Array<{ key: number; polys: PlanPolygon[]; x0: number; y0: number; x1: number; y1: number }> = [];
+      const polyBuckets = new Map<number, PlanPolygon[]>();
+      const addPoly = (poly: PlanPolygon) => {
+        const [px0, py0, px1, py1] = polygonBounds(poly);
+        for (let bx = Math.floor(px0 - 0.1); bx <= Math.floor(px1 + 0.1); bx++) {
+          for (let by = Math.floor(py0 - 0.1); by <= Math.floor(py1 + 0.1); by++) {
+            const bk = packKey(bx, by, 0);
+            const list = polyBuckets.get(bk);
+            if (list) list.push(poly);
+            else polyBuckets.set(bk, [poly]);
+          }
+        }
+      };
+      let wMinX = Infinity, wMaxX = -Infinity, wMinY = Infinity, wMaxY = -Infinity;
+      const autoFloorMap = new Map<number, Cell>();
+      for (const c of cells) {
+        if (c.fill !== 'solid' || c.z !== z) continue;
+        const polys = cellWorldPolygons(c);
+        if (polys.length === 0) continue;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const poly of polys) {
+          addPoly(poly);
+          const [px0, py0, px1, py1] = polygonBounds(poly);
+          if (px0 < x0) x0 = px0; if (px1 > x1) x1 = px1;
+          if (py0 < y0) y0 = py0; if (py1 > y1) y1 = py1;
+        }
+        if (x0 < wMinX) wMinX = x0; if (x1 > wMaxX) wMaxX = x1;
+        if (y0 < wMinY) wMinY = y0; if (y1 > wMaxY) wMaxY = y1;
+        const ck = packKey(c.x, c.y, z);
+        if (hasTag(c, AUTO_FLOOR)) {
+          autoFloorMap.set(ck, c);
+          polysAtZ.push({ key: ck, polys, x0, y0, x1, y1 });
+        }
+      }
+      for (const m of modules) {
+        if (m.type !== 'track' || m.z !== z) continue;
+        const d = trackDepth(m);
+        const corner = (i: number, j: number): [number, number] => {
+          const [px, py] = railPoint(m, i, j);
+          return [px + 0.5, py + 0.5];
+        };
+        const poly: PlanPolygon = [corner(-0.5, -0.5), corner(m.w - 0.5, -0.5), corner(m.w - 0.5, d - 0.5), corner(-0.5, d - 0.5)];
+        addPoly(poly);
+        const [px0, py0, px1, py1] = polygonBounds(poly);
+        if (px0 < wMinX) wMinX = px0; if (px1 > wMaxX) wMaxX = px1;
+        if (py0 < wMinY) wMinY = py0; if (py1 > wMaxY) wMaxY = py1;
+      }
+      // Flood exterior air on a 0.5 m grid around the floor union so interior holes stay unwalled.
+      const gMinX = Math.floor(wMinX * 2) - 2, gMaxX = Math.ceil(wMaxX * 2) + 2;
+      const gMinY = Math.floor(wMinY * 2) - 2, gMaxY = Math.ceil(wMaxY * 2) + 2;
+      const isAirPoint = (wx: number, wy: number): boolean => {
+        const list = polyBuckets.get(packKey(Math.floor(wx), Math.floor(wy), 0));
+        if (!list) return true;
+        for (const poly of list) if (pointInPolygon(wx, wy, poly, 1e-4)) return false;
+        return true;
+      };
+      const extKey = (gx: number, gy: number) => `${gx},${gy}`;
+      const exterior = new Set<string>();
+      const q: Array<[number, number]> = [];
+      const pushG = (gx: number, gy: number) => {
+        if (gx < gMinX || gx > gMaxX || gy < gMinY || gy > gMaxY) return;
+        const ek = extKey(gx, gy);
+        if (exterior.has(ek)) return;
+        if (!isAirPoint((gx + 0.5) * 0.5, (gy + 0.5) * 0.5)) return;
+        exterior.add(ek);
+        q.push([gx, gy]);
+      };
+      for (let gx = gMinX; gx <= gMaxX; gx++) { pushG(gx, gMinY); pushG(gx, gMaxY); }
+      for (let gy = gMinY; gy <= gMaxY; gy++) { pushG(gMinX, gy); pushG(gMaxX, gy); }
+      while (q.length > 0) {
+        const [gx, gy] = q.pop()!;
+        pushG(gx + 1, gy); pushG(gx - 1, gy); pushG(gx, gy + 1); pushG(gx, gy - 1);
+      }
+      const edges = new Map<string, [number, number]>();
+      for (const item of polysAtZ) {
+        const c = autoFloorMap.get(item.key)!;
+        if (doors.has(key(c.x, c.y))) continue;
+        const occSet = new Set<PlanPolygon>();
+        for (let bx = Math.floor(item.x0 - 0.1); bx <= Math.floor(item.x1 + 0.1); bx++) {
+          for (let by = Math.floor(item.y0 - 0.1); by <= Math.floor(item.y1 + 0.1); by++) {
+            const list = polyBuckets.get(packKey(bx, by, 0));
+            if (list) for (const poly of list) occSet.add(poly);
+          }
+        }
+        const occ = [...occSet];
+        let isOuter = false;
+        for (const poly of item.polys) {
+          for (let i = 0; i < poly.length && !isOuter; i++) {
+            const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+            const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+            if (len < 1e-4) continue;
+            const nx = dy / len, ny = -dx / len;
+            for (const [t0, t1] of uncoveredEdgeIntervals(ax, ay, bx, by, occ)) {
+              if ((t1 - t0) * len < 0.05) continue;
+              const tm = (t0 + t1) * 0.5;
+              const px = ax + dx * tm + nx * 0.35, py = ay + dy * tm + ny * 0.35;
+              if (exterior.has(extKey(Math.floor(px * 2), Math.floor(py * 2)))) {
+                isOuter = true;
+                break;
+              }
+            }
+          }
+          if (isOuter) break;
+        }
+        if (isOuter) edges.set(`${c.x},${c.y}`, [c.x, c.y]);
+      }
+      if (edges.size > 0) result.set(z, edges);
+      continue;
+    }
     const patch = new Set<number | string>();
     for (const [x, y] of levelCells) patch.add(key(x, y));
     // Flood void inward from the padded border, stopping at patch, covered
@@ -336,10 +490,34 @@ function reconcileEditedAutoWalls(
     if (kept) kept.push(c);
     if (gained.has(k)) presentGained.add(k);
   }
+  const floorByCol = new Map<string, Cell>();
+  for (const c of after.cells) {
+    if (c.fill === 'solid' && c.plan !== undefined && hasTag(c, AUTO_FLOOR) && editedFloors.has(c.z)) {
+      floorByCol.set(cellKey(c.x, c.y, c.z), c);
+    }
+  }
+  const wallCellFor = (p: [number, number, number]): Cell => {
+    for (const fz of editedFloors) {
+      if (p[2] > fz && p[2] <= fz + floorH(fz)) {
+        const floor = floorByCol.get(cellKey(p[0], p[1], fz));
+        if (floor?.plan) {
+          const copy = cloneCell(floor);
+          return {
+            x: p[0], y: p[1], z: p[2], fill: 'solid', tags: [AUTO_WALL],
+            ...(copy.axis !== undefined ? { axis: copy.axis } : {}),
+            plan: copy.plan,
+            ...(copy.planUv ? { planUv: copy.planUv } : {}),
+            ...(copy.patches ? { patches: copy.patches } : {}),
+          };
+        }
+      }
+    }
+    return { x: p[0], y: p[1], z: p[2], fill: 'solid', tags: [AUTO_WALL] };
+  };
   for (const [k, p] of gained) {
     if (presentGained.has(k)) continue;
     if (!kept) kept = after.cells.slice();
-    kept.push({ x: p[0], y: p[1], z: p[2], fill: 'solid', tags: [AUTO_WALL] });
+    kept.push(wallCellFor(p));
   }
   return kept ? { ...after, cells: kept } : after;
 }
@@ -415,10 +593,33 @@ export function syncAutoWalls(state: StationState, editedFloors?: ReadonlySet<nu
       if (wanted.has(k)) presentWanted.add(k);
     }
   }
+  const floorByKey = new Map<string, Cell>();
+  for (const c of state.cells) {
+    if (c.fill === 'solid' && c.plan !== undefined && hasTag(c, AUTO_FLOOR)) {
+      floorByKey.set(cellKey(c.x, c.y, c.z), c);
+    }
+  }
   for (const [k, p] of wanted) {
     if (presentWanted.has(k) || !editsWall(p[2])) continue;
     if (!kept) kept = state.cells.slice();
-    kept.push({ x: p[0], y: p[1], z: p[2], fill: 'solid', tags: [AUTO_WALL] });
+    let wall: Cell = { x: p[0], y: p[1], z: p[2], fill: 'solid', tags: [AUTO_WALL] };
+    for (const [fz] of edgesByLevel) {
+      if (p[2] > fz && p[2] <= fz + floorH(fz)) {
+        const floor = floorByKey.get(cellKey(p[0], p[1], fz));
+        if (floor?.plan) {
+          const copy = cloneCell(floor);
+          wall = {
+            x: p[0], y: p[1], z: p[2], fill: 'solid', tags: [AUTO_WALL],
+            ...(copy.axis !== undefined ? { axis: copy.axis } : {}),
+            plan: copy.plan,
+            ...(copy.planUv ? { planUv: copy.planUv } : {}),
+            ...(copy.patches ? { patches: copy.patches } : {}),
+          };
+          break;
+        }
+      }
+    }
+    kept.push(wall);
   }
   return kept ? { ...state, cells: kept } : state;
 }
@@ -435,7 +636,12 @@ export function syncAutoWalls(state: StationState, editedFloors?: ReadonlySet<nu
  * the accepted cells, and a caller that walked the raw rectangle can see what was
  * refused by comparing the two lists.
  */
-export function addFloor(state: StationState, cells: Array<[number, number, number]>): StationState {
+export function addFloor(
+  state: StationState,
+  cells: Array<[number, number, number]>,
+  axis = 0,
+  stroke?: Array<[number, number, number]>,
+): StationState {
   // "Already there" is already **solid** — see `addCells`: a `void` record is the
   // street's own hole, and the drag that covers it fills it back.
   const level = blockIndex(state.cells, state.modules);
@@ -450,11 +656,17 @@ export function addFloor(state: StationState, cells: Array<[number, number, numb
     // patch+track footprint (see `syncAutoWalls`).
     if (!blockReason(state.cells, state.modules, x, y, z, level).ok) continue;
     laidKeys.add(k);
-    laid.push({ x, y, z, fill: 'solid', tags: [AUTO_FLOOR] });
+    laid.push({ ...orientedCell(x, y, z, axis), tags: [AUTO_FLOOR] });
   }
   if (laid.length === 0) return state;
+  if (axis || stationPlanIndex(state.cells)) {
+    joinBlockPlans(state.cells, laid, stroke ?? cells, axis);
+  }
+  const activeLaid = laid.filter((c) => !(c.patches && c.patches.length === 0));
+  if (activeLaid.length === 0) return state;
+  const activeKeys = activeLaid.length === laid.length ? laidKeys : new Set(activeLaid.map((c) => cellKey(c.x, c.y, c.z)));
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const c of laid) {
+  for (const c of activeLaid) {
     if (c.x < minX) minX = c.x;
     if (c.x > maxX) maxX = c.x;
     if (c.y < minY) minY = c.y;
@@ -467,17 +679,17 @@ export function addFloor(state: StationState, cells: Array<[number, number, numb
     const c = state.cells[i];
     if (c.x < minX || c.x > maxX || c.y < minY || c.y > maxY || c.z < minZ || c.z > maxZ) continue;
     const k = cellKey(c.x, c.y, c.z);
-    if (laidKeys.has(k)) at.set(k, i);
+    if (activeKeys.has(k)) at.set(k, i);
   }
   // One record per coordinate: a patch over a dug hole replaces the `void`, it does
   // not shadow it.
   const next = state.cells.slice();
-  for (const c of laid) {
+  for (const c of activeLaid) {
     const hole = at.get(cellKey(c.x, c.y, c.z));
     if (hole === undefined) next.push(c);
     else next[hole] = c;
   }
-  return reconcileEditedAutoWalls(state, { ...state, cells: next }, new Set(laid.map((c) => c.z)), level);
+  return reconcileEditedAutoWalls(state, { ...state, cells: next }, new Set(activeLaid.map((c) => c.z)), level);
 }
 
 /**

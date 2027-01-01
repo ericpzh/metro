@@ -59,8 +59,8 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
 
 | System | Responsibility |
 | --- | --- |
-| `ChunkSystem` | 16³ voxel meshing, four passes (`s` storey, `f` floating plates, `g` street ground, `c` ceilings), content-hashed mesh reuse, incremental local dirty-chunk edits, platform PSD insets; assigns every `z = 0` cell (`GROUND_Z`: default virtual ground, `painted-ground`, authored blocks, and walls alike) uniformly to `floorBand(0)` in pass `g` (`userData.ground = true`, `userData.wall = false`), treats `z = 0` as `nonOccluding` for non-ground passes (`s`/`f`/`c`) so `隐藏地面` never leaves adjacent `z = -1` / `z = 1` blocks hollow, and excludes `groundKeys` / `painted-ground` / untagged `GROUND_Z` from `ceilingCells.ts` suspended-ceiling inference. |
-| `ModuleSystem` | Incrementally diffs/retains placed module roots via `moduleDependencies.ts` spatial index (`retainedModuleIds`, `canRetainPaintedModules`, `floorsOnlyKeepIds` retaining unaffected modules on `floors`-only edits, `isZoneMetadataOnlyEdit` zero-remesh/zero-rebuild path with `ChunkSystem.adoptZoneMetadataEdit` & `ModuleSystem.adoptStationData`), owns incremental `EquipmentBatches`, `SurfaceBatches`, contact blobs, and selection/hover/collider boxes (single active tier per build; disposes and rebuilds on tier switches). |
+| `ChunkSystem` | 16³ voxel meshing, four passes (`s` storey, `f` floating plates, `g` street ground, `c` ceilings), content-hashed mesh reuse, incremental local dirty-chunk edits, platform PSD insets, oriented `plan`/`patches` meshing with watertight `z = 0` virtual street polygon clipping around rotated holes; assigns every `z = 0` cell (`GROUND_Z`: default virtual ground, `painted-ground`, authored blocks, and walls alike) uniformly to `floorBand(0)` in pass `g` (`userData.ground = true`, `userData.wall = false`), treats `z = 0` as `nonOccluding` for non-ground passes (`s`/`f`/`c`) so `隐藏地面` never leaves adjacent `z = -1` / `z = 1` blocks hollow, and excludes `groundKeys` / `painted-ground` / untagged `GROUND_Z` from `ceilingCells.ts` suspended-ceiling inference. |
+| `ModuleSystem` | Incrementally diffs/retains placed module roots via `moduleDependencies.ts` spatial index (`axisStep`-aware neighbor lookup for rotated cells, `retainedModuleIds`, `canRetainPaintedModules`, `floorsOnlyKeepIds` retaining unaffected modules on `floors`-only edits, `isZoneMetadataOnlyEdit` zero-remesh/zero-rebuild path with `ChunkSystem.adoptZoneMetadataEdit` & `ModuleSystem.adoptStationData`), owns incremental `EquipmentBatches`, `SurfaceBatches` (supporting rotated `cfg.axis` tiles), rotated 6-element contact blobs, and oriented selection/hover/collider boxes (`moduleOutline.ts`, including curved turnouts) (single active tier per build; disposes and rebuilds on tier switches). |
 | `GhostSystem` | Add/remove block ghosts (auto-growing box pool), face paint quads, translucent equipment/fence previews (`EquipmentPreview`, `PreviewMaterialCache`), depth-tested surface platform rail cut/guide/above-floor-catenary previews (`TrackModel` `aboveFloorOnly`), real 3D stencil+depth-reset portal trench previews with lit inner concrete walls and realistic materials for ground/floor-cutting open tracks (`TrackModel` `addBridgePortalCut`, `FsrUpscaler` `stencilBuffer: true`), road node handles, and Walk Mode Pegman drop visuals (`setWalkDropRing` / `tickWalkDropRing` 16-segment rotating dashed halo + smooth glide + expanding ripple + `setWalkDropHighlight` instanced cyan walkable floor highlight). |
 | `LevelSystem` | Storey slicing (`levelSlicing.ts`): active crisp, lower storeys 35% ghost, upper storeys 35% ghost at grade (`activeZ >= 0`) or empty storeys and hidden only above occupied underground storeys (`activeZ < 0` + `built`, `hideAbove`), dense 20k-module neighbour bound, `hideWalls` (wall = `sim/wallDef.ts`: tagged wall/`tunnel-shell:` cells or any full-height `floorHeightAt - 1` vertical slice above the slab, flagged by `ChunkSystem` -> `meshChunk(wallCells)` `ChunkPart.wall`; round tunnel casing/lining split at `z = TUNNEL_CENTRE` into `tunnel-casing`/`tunnel-casing-top` and `tunnel-concrete-lining`/`tunnel-concrete-lining-top` all tagged `userData.wall`, with upper casing/lining and upper-wall `wall-light`/`junction-box` fixtures additionally tagged `userData.tunnelTop` so `autoCeiling || hideRoof` hides the top half while keeping the lower cradle; exploded front walls use the same wall rule; Unity mirrors it in `StationWallRules`/`StationWallPart`)/`hideGround`/`hideRoof`/`autoCeiling`, `hideUI`/`cutaway` straight opaque restore, `moduleLevels` using `floorBandOrGround` for `0 m`-based external objects when `1F != 0`, `floors`/`levelBase`/`storeyHeight`-keyed view caches (`LevelSystem` + `ModuleSystem`), Q/E view prewarm; async module rebuilds (`artworkReady`, `ensureCityMap`, `subscribeBlenderExits`) must clear `ctx.levelKey` and run `LevelSystem.applyLevel()` + `SectionSystem.applyClip()` (preserving unchanged modules via `keepIds` when upgrading a subset) instead of calling `ModuleSystem.syncBatches()` directly on freshly built unsliced roots. |
 | `SectionSystem` | Cutaway (`section.ts`): one scene-lifetime `THREE.Plane` shared by reference across materials, interactive highlight sheet/hatch/arrow, and `SurfaceObject` traversal (meshes, `LineSegments`, points); dynamic material swaps (`PlateSystem.updateAdScreens`, `CctvMonitorSystem` screen attachment) preserve active clipping planes in parity with Unity's `StationVisibilityPalette.SectionMaterial`. |
@@ -73,7 +73,7 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
 | `GridSystem` | Single-quad analytically anti-aliased procedural editing grid (`createGridMaterial`, 1 m minor / 5 m major box-filtered `dFdx`/`dFdy` + Nyquist and grazing-angle fade) translated vertically on Q/E (rebuilt only on horizontal bound changes) and cell cursor ring; hidden with `hideUI`. |
 | `CameraSystem` | Perspective (`DEFAULT_FOV = 45°`, 30°–120°, `minDistance = 2`, `maxDistance = 400`) and orthographic (`orthoZoom` `0.03`–`16`) cameras, OrbitControls (middle orbit, wheel/pinch zoom, visible-span WASD + edge pan with inverse zoom-in scaling capped at `30 m/s` normal / `60 m/s` Shift / `10 m/s` Alt, `PAN_UP`/`PAN_DOWN` vertical pan), eye view, Walk Mode first-person camera (`beginWalkView` 0.85 s 2-stage Google Maps parabolic Bezier dive with look-down→horizon roll-up and FOV bloom to 75°, `near = 0.05`, `setWalkPose`, `endWalkView` / `tickWalkExitSwoop` 0.52 s reverse pull-out arc, `pickWalkPoint`), and shared per-event raycasting. |
 | `SkySystem` | Procedural 512² Z-up cloud `CubeTexture` active during `hideUI`, with a 05:00–07:00 dawn / 17:00–19:00 dusk intensity curve and matching horizon fog; `CityBlocks` hashes `stationFrontage` via `frontageSignature` to skip exterior apron/prop teardown on interior/underground edits, and `FrontageProps` steps exterior backdrop props down one geometry tier (`High → Balanced`, `Balanced → Low`) without altering in-station models; `SceneRenderer` gates night lighting strictly to `hideUI` (`!standalonePresentation && ctx.hideUI ? daylight : 1`), keeping normal editing at full daytime brightness. |
-| `RoomNightLights` | Floor-agnostic night lighting: ceiling `light` fixtures are rasterized into a shared 2×2 tiled RGBA `DataTexture` light field (`roomNightField.ts`, up to 16 physical ceiling planes, `ROOM_NIGHT_FIELD_GAIN = 0.78`, soft-capped with zero indoor/outdoor detection, injected via `THREE.Material.prototype.onBeforeCompile` + relief/stainless hooks for both opaque and transparent `MeshStandardMaterial`s including glass balustrades/fences), paired with bounded wall-spotlight (`wallPool`) and street-lamp (`streetPool`) pools; active only in `hideUI` night mode and detached in daytime/editing. |
+| `RoomNightLights` | Floor-agnostic night lighting: ceiling `light` fixtures (including rotated `cfg.axis` fixtures via `moduleOrigin`) are rasterized into a shared 2×2 tiled RGBA `DataTexture` light field (`roomNightField.ts`, up to 16 physical ceiling planes, `ROOM_NIGHT_FIELD_GAIN = 0.78`, soft-capped with zero indoor/outdoor detection, injected via `THREE.Material.prototype.onBeforeCompile` + relief/stainless hooks for both opaque and transparent `MeshStandardMaterial`s including glass balustrades/fences), paired with bounded wall-spotlight (`wallPool`) and street-lamp (`streetPool`) pools; active only in `hideUI` night mode and detached in daytime/editing. |
 | `CctvMonitorSystem` | Maps placed `monitor-wall` (3×4) and `monitor-ceiling` (1×1) screens to real station `cctv` viewpoints via `sim/monitors.ts` (`monitor-cctv-screen` quad excluded from `EquipmentBatches` via `userData.monitorScreen`), hiding `monitor-view-*` / `low-planar-artwork` when ≥ 1 CCTV exists (setting `root.userData.cctvMode` and syncing only changed monitor roots via `ModuleSystem.syncChangedEquipmentRoots` local delta rather than `batches.invalidateViews()`; `MonitorModel` also falls back to `wall ? 3 : 1` when `mod.w` is omitted); runs fully asynchronously via a debounced background Web Worker (`cctvWorker.ts` for off-thread `assignMonitorCctvsFromInputs`, linear→sRGB LUT pixel grading, scanlines/vignette, and `OffscreenCanvas` HUD compositing into `ImageBitmap`), WebGL2 async PBO readbacks (`PIXEL_PACK_BUFFER` + 0-timeout `fenceSync`), edit-cooldown gating (`220 ms`), and 1-tile/frame frustum/42 m gated captures using a lightweight local storey/radius override (never calling `LevelSystem.applyLevel()` or mutating `ctx.hideUI`). |
 
 ## Picking, Snapping & Preview Isolation
@@ -193,13 +193,21 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   inset their top face by `CEILING_MOUNT_CLEARANCE` (`3 mm`) below `z = ceiling` so
   `DoubleSide` suspended ceilings never z-fight from above;
   passengers use baked pose/activity atlases from `assets/`). `buildModule` runs
-  `preparePrimitiveModelDetail`, `compactEquipmentSheets`, `outdoorSurfaceLift`, and
-  `hangerLiftFor`.
-* **Chunk meshing**: `chunkMesher.ts` meshes sharp 1 m cubes, half-walls, corners,
-  compound cuts, 45° wedges, platform PSD insets (`platformBlockInsets.ts`), and exact
-  partitioned ramp undersides (`rampSurfaceMesh.ts`). `ceilingCells.ts` classifies
-  explicit/inferred overhead slabs into chunk pass `c` without modifying document cells
-  (blocks < 3 m above storey base stay floor geometry).
+  `preparePrimitiveModelDetail`, `compactEquipmentSheets`, `outdoorSurfaceLift`,
+  `hangerLiftFor`, and custom-orientation transforms (`moduleOrigin` / `moduleYaw`,
+  skipping extra `axis` rotation when a wall-mounted fixture already received its
+  rotated plane via `cfg.wallFace` or `cfg.bracketFace`; `PieceBuilder.ts` un-rotates
+  `edgeDecorCurtainOffset` from world delta into local space; curved angled turnouts
+  route through `TurnoutModel.ts` and `trainArticulation.ts`).
+* **Chunk meshing**: `chunkMesher.ts` + `planFaces.ts` mesh sharp 1 m cubes, rotated
+  `plan`/`patches` cells (with exact `uncoveredEdgeIntervals` horizontal side culling,
+  `subtractPolygons` vertical cap clipping, zero internal seam faces across same-angle
+  and multi-angle joins, oriented AO, and `finishFrame.ts` surface UV alignment),
+  half-walls, corners, compound cuts, 45° wedges, platform PSD insets
+  (`platformBlockInsets.ts`), and exact partitioned ramp undersides
+  (`rampSurfaceMesh.ts`). `ceilingCells.ts` classifies explicit/inferred overhead slabs
+  into chunk pass `c` without modifying document cells (blocks < 3 m above storey base
+  stay floor geometry).
 * **Contact shadows**: Centralized in `ContactShadowManager` (`contactShadowManager.ts`,
   `blobRadius` re-exported from `SceneSystem.ts`, delegated from `ModuleSystem.ts`).
   Floor-standing equipment only (excluding ceiling-hung, wall-mounted, flush decals,
@@ -209,10 +217,12 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   `contactShadowFromFoot`) before static compaction/batching merges child meshes across
   all variants, sizes, and rotations (including slim/thick pillars, thin-fixture feet,
   all 12 city guidepost/virtual-exit pylons, and `exit-elevator-bay` exclusion on
-  covered head-houses), applying tight `0.12 m` padding to compact/pillar/furniture
-  footprints and `0.35 m` standard padding to larger/base-only projections over the
-  boosted `equipmentBlob` texture in `materials.ts` (`contact-shadow-manager.test.mjs`,
-  `equipment-retention.test.mjs`).
+  covered head-houses), storing 6-element `[cx, cy, z, hx, hy, yaw]` entries so rotated
+  equipment casts accurately aligned contact shadows with tight `0.12 m` padding to
+  compact/pillar/furniture footprints and `0.35 m` standard padding to larger/base-only
+  projections over the boosted `equipmentBlob` texture in `materials.ts`
+  (`contact-shadow-manager.test.mjs`, `equipment-retention.test.mjs`,
+  `custom-orientation.test.mjs`).
 * **Signage, displays & artwork**:
   * `adArt.ts` decodes `assets/posters/*.webp` before material creation and crops via
     `panelUv.ts`.

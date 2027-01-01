@@ -1,3 +1,4 @@
+import { editFrame } from './geometry/editFrame.ts'
 import { roofTileId } from '../../sim/structures.ts'
 import { msg } from '../../sim/i18n.ts'
 // The 删除 tool: button-agnostic teardown — tap a block, drag an area of blocks
@@ -18,7 +19,7 @@ import { TactileTool } from './TactileTool.ts'
 import { TileEquipmentTool } from './TileEquipmentTool.ts'
 import { RoadTool } from './RoadTool.ts'
 import { deletionTarget } from './deletionTarget.ts'
-import { pendingCells, rectCells, straightLineCells, verticalDragCellCount, verticalRectCells } from './geometry/cells.ts'
+import { pendingCells, straightLineCells, verticalDragCellCount } from './geometry/cells.ts'
 import type { VerticalFace } from './geometry/cells.ts'
 import { dominantFace } from './geometry/faces.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
@@ -256,6 +257,7 @@ export class DeleteTool extends ToolController {
     const anchorCoord = d.anchor[axisIndex]
     const hit = info.hit
     let candidate: [number, number, number] | null = null
+    if (hit && editFrame(useStore.getState().station.cells,d.anchor,hit.cell).axis) return hit.cell
     if (hit?.solid && hit.cell[axisIndex] === anchorCoord) {
       candidate = hit.cell
     } else {
@@ -351,21 +353,23 @@ export class DeleteTool extends ToolController {
       const dragging = performance.now() - d.downTime >= LONG_PRESS_MS && isMoved(d, info)
       if (d.verticalFace) {
         const target = dragging ? this.resolveVerticalTarget(d, info) : d.anchor
-        const cells = dragging ? verticalRectCells(d.anchor, target, d.verticalFace, info.shiftKey) : [d.anchor]
+        const frame = editFrame(st.station.cells,d.anchor,target)
+        const cells = dragging ? frame.vertical(d.verticalFace,info.shiftKey) : [d.anchor]
         scene.setGhost(pendingCells(cells, 'remove', this.ctx.solids()), 'remove')
         scene.setCursor(target, true, true)
         const fixedX = d.verticalFace === 'e' || d.verticalFace === 'w'
-        const du = dragging ? Math.abs((fixedX ? target[1] - d.anchor[1] : target[0] - d.anchor[0])) + 1 : 1
+        const du = dragging ? (fixedX ? frame.dy : frame.dx) : 1
         const dv = dragging ? Math.abs(target[2] - d.anchor[2]) + 1 : 1
         this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_value_m_width_value_m', du, dv))
         return
       }
       if (!hit) return
-      const line = dragging ? rectCells(d.anchor, hit.cell, d.z, info.shiftKey) : [d.anchor]
+      const frame = editFrame(st.station.cells,d.anchor,hit.cell)
+      const line = dragging ? frame.rectangle(d.z,info.shiftKey) : [d.anchor]
       scene.setGhost(pendingCells(line, 'remove', this.ctx.solids()), 'remove')
       scene.setCursor(dragging ? hit.cell : d.anchor, true, true)
-      const dx = dragging ? Math.abs(hit.cell[0] - d.anchor[0]) + 1 : 1
-      const dy = dragging ? Math.abs(hit.cell[1] - d.anchor[1]) + 1 : 1
+      const dx = dragging ? frame.dx : 1
+      const dy = dragging ? frame.dy : 1
       this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_value_m_width_value_m', dx, dy))
       return
     }
@@ -474,8 +478,8 @@ export class DeleteTool extends ToolController {
     const cells = !rect
       ? [d.anchor]
       : d.verticalFace
-        ? verticalRectCells(d.anchor, this.resolveVerticalTarget(d, info), d.verticalFace, d.shift)
-        : rectCells(d.anchor, target, d.z, d.shift)
+        ? editFrame(st.station.cells,d.anchor,this.resolveVerticalTarget(d,info)).vertical(d.verticalFace,d.shift)
+        : editFrame(st.station.cells,d.anchor,target).rectangle(d.z,d.shift)
     const remove = pendingCells(cells, 'remove', this.ctx.solids())
     // A dug auto-floor brings its wall ring along; a hand-placed block is
     // just removed. The change is read by content, not by length: digging a

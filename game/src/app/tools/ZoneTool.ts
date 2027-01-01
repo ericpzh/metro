@@ -1,3 +1,4 @@
+import { editFrame } from './geometry/editFrame.ts'
 import { msg } from '../../sim/i18n.ts'
 // The 分区 tool paints floor labels; ticket and information counters remain
 // buildable room modules. Moved verbatim from app/Viewport.tsx (GAME-SPEC §10).
@@ -126,7 +127,7 @@ export class ZoneTool extends ToolController {
       // row tints the floor it crosses and drops the copings it also swept.
       this.multiPlace.deferPreview(scene, key, () => {
         if (this.ctx.zoneDrag.current !== zd) return
-        const cells = rectCells(zd.anchor, target, zd.z, false)
+        const cells = editFrame(st.station.cells,zd.anchor,target).rectangle(zd.z,false)
         const floor = cells.filter(([x, y, z]) => this.ctx.floors().has(cellKey(x, y, z)))
         scene.setGhost([], 'remove')
         scene.setFaceGhost(floor, 'top', brushColour(zd.brush), true)
@@ -196,7 +197,7 @@ export class ZoneTool extends ToolController {
         // rectangle with the labels taken *off* it. Either way only the floor is
         // asked about (§4.5), by the same rule the 分区 map draws with.
         const erasing = isEraseBrush(zd.brush)
-        const rect = rectCells(zd.anchor, wasRect ? target : zd.anchor, zd.z, false)
+        const rect = editFrame(st.station.cells,zd.anchor,wasRect ? target : zd.anchor).rectangle(zd.z,false)
         const floor = rect.filter(([x, y, z]) => this.ctx.floors().has(cellKey(x, y, z)))
         if (floor.length === 0) {
           st.setNotice(erasing ? msg('zones_can_only_be_erased_on_floors') : msg('zones_can_only_be_painted_on_floors'))

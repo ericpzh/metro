@@ -1,6 +1,6 @@
 // Fixed platform-screen infill joins, GAME-SPEC §5.7.
 import type { Module, LineDef } from './types.ts'
-import { edgeCells, rotateLocal } from './track.ts'
+import { edgeCells, railPoint, railLocal, rotateLocal } from './track.ts'
 import { psdFullHeight, STOREY_HEIGHT } from './constants.ts'
 
 /** True when `m` is a `psd-end` cover panel (`屏蔽门盖板`). */
@@ -49,9 +49,10 @@ export function snapPsdEnd(mod: Extract<Module, { type: 'psd-end' }>, modules: r
     const toward = screen.cfg.side === 'right' ? 1 : -1
     const [intoX, intoY] = rotateLocal(screen.rot, 0, -toward)
     for (const end of [-0.5, screen.w - 0.5]) {
-      const [ex, ey] = rotateLocal(screen.rot, end, toward * 0.34)
-      const dx = screen.x + ex - mod.x
-      const dy = screen.y + ey - mod.y
+      const [ex, ey] = railPoint(screen, end, toward * 0.34)
+      const [mx, my] = railPoint(mod)
+      const dx = ex - mx
+      const dy = ey - my
       const d = Math.hypot(dx, dy)
       if (d >= distance) continue
       // Anchor at the glass corner; psdEndSpan trims the far end to the tile.
@@ -67,12 +68,12 @@ export function snapPsdEnd(mod: Extract<Module, { type: 'psd-end' }>, modules: r
     if (other.type !== 'psd-end' || other.cfg.variant === 'cover' || other.id === mod.id || other.z !== mod.z || other.cfg.psd !== mod.cfg.psd) continue
     const [axisX] = rotateLocal((other.rot ?? 0) - (mod.rot ?? 0), 1, 0)
     if (Math.abs(axisX) < 0.99) continue
-    const [along, across] = rotateLocal(-(mod.rot ?? 0), mod.x - other.x, mod.y - other.y)
-    if (Math.abs(along) !== 1 || across !== 0) continue
+    const [along, across] = railLocal(other, ...railPoint(mod))
+    if (Math.abs(Math.abs(along) - 1) > 1e-6 || Math.abs(across) > 1e-6) continue
     const [, oy] = psdEndOffset(other)
     const [gx, gy] = rotateLocal(other.rot, 0, oy - 0.34)
-    const [dx, dy] = rotateLocal(mod.rot, along, 0)
-    const [cx, cy] = rotateLocal(-(mod.rot ?? 0), other.x + gx + dx - mod.x, other.y + gy + dy - mod.y)
+    const [px,py] = railPoint(other,along)
+    const [cx, cy] = railLocal(mod, px + gx, py + gy)
     const d = Math.hypot(cx, cy)
     if (d >= distance) continue
     best = { ...mod, cfg: { ...cfg, offset: [0, cy + 0.34] } }
@@ -90,8 +91,7 @@ export function isPsdEndJoin(a: Module, b: Module): boolean {
   const ends = (m: Extract<Module, { type: 'psd-end' }>) => {
     const [ox, oy] = psdEndOffset(m)
     return psdEndSpan(m).map((x) => {
-      const [dx, dy] = rotateLocal(m.rot, x + ox, oy - 0.34)
-      return [m.x + dx, m.y + dy]
+      return railPoint(m, x + ox, oy - 0.34)
     })
   }
   return ends(a).some(([ax, ay]) => ends(b).some(([bx, by]) => Math.hypot(ax - bx, ay - by) < 1e-6))
@@ -129,8 +129,7 @@ export function snapPsdEndCover(
     if (parent?.type === 'platform-edge' && Math.abs(rotateLocal((parent.rot ?? 0) - (end.rot ?? 0), 1, 0)[0]) < 0.01) {
       const wallY = parent.cfg.side === 'right' ? 0.34 : -0.34
       const corners = [-0.5, parent.w - 0.5].flatMap((x) => [wallY - 0.12, wallY + 0.12].map((y) => {
-        const [dx, dy] = rotateLocal(parent.rot, x, y)
-        return rotateLocal(-(end.rot ?? 0), parent.x + dx - end.x, parent.y + dy - end.y)
+        return railLocal(end, ...railPoint(parent,x,y))
       }))
       if (ox > 0) minX = Math.max(minX, Math.max(...corners.map(([x]) => x)))
       else if (ox < 0) maxX = Math.min(maxX, Math.min(...corners.map(([x]) => x)))

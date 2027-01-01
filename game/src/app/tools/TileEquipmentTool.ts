@@ -13,7 +13,8 @@ import { msg } from '../../sim/i18n.ts'
 import { addEquipment, createModule, nextModuleId, removeModule } from '../../build/model.ts'
 import { checkModulePlacements } from '../../build/validation.ts'
 import { equipmentRefusalNotice } from '../../sim/placement.ts'
-import { rotateLocal, trackCells, trackFacing } from '../../sim/track.ts'
+import { axisAddress, axisTile, moduleRot, orientedModuleAnchor } from '../../sim/blockAxis.ts'
+import { angledCells, rotateLocal, trackCells, trackFacing } from '../../sim/track.ts'
 import { TRUSS_ROOF_BAY, roofBayVariant, roofTileId } from '../../sim/structures.ts'
 import type { Module } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
@@ -32,7 +33,15 @@ function tileIndex(modules: readonly Module[]): Map<string, Module> {
     for (const module of modules) {
       if (module.type !== 'roof' && !(module.type === 'stair' && module.cfg.block)) continue
       const family = module.type === 'roof' ? 'roof' : 'stair'
-      const cells = module.type === 'roof' ? trackCells(module) : [[module.x, module.y]]
+      const cells = module.type === 'roof'
+        ? (module.axis
+          ? (() => {
+              const out: Array<[number, number]> = [[module.x, module.y]]
+              angledCells({ x: module.x, y: module.y, rot: moduleRot(module), railOffset: module.railOffset }, module.w ?? 1, module.d ?? 1, (x, y) => out.push([x, y]))
+              return out
+            })()
+          : trackCells(module))
+        : [[module.x, module.y]]
       for (const [x, y] of cells) {
         const key = `${family}:${x},${y},${module.z}`
         if (!index.has(key)) index.set(key, module)
@@ -65,12 +74,29 @@ function isTrussRun(type: string): boolean {
 }
 
 /** Roof models keep their corner anchor in saves; the pointer carries their centre (§9.5). */
-function centredModule(type: string, x: number, y: number, z: number, id: string, rot: number, width: number): Module | null {
+function centredModule(type: string, x: number, y: number, z: number, id: string, rot: number, width: number, axis = 0): Module | null {
   const st = useStore.getState()
   const mod = createModule(type, x, y, z, id, rot, width, 'up', 'lane', [], undefined, { storeyHeight: st.station.storeyHeight, sidewalkFlat: st.sidewalkFlat })
-  if (mod?.type !== 'roof') return mod
+  if (!mod) return null
+  if (mod.type !== 'roof') {
+    if (!axis) return mod
+    return { ...mod, ...orientedModuleAnchor(mod.x, mod.y, axis) }
+  }
   const [dx, dy] = rotateLocal(rot, ((mod.w ?? 1) - 1) / 2, ((mod.d ?? 1) - 1) / 2)
+  if (axis) {
+    const [u, v] = axisAddress(axis, [x, y, z], true)
+    const [ax, ay] = axisAddress(axis, [Math.floor(u - dx), Math.floor(v - dy), z])
+    return { ...mod, ...orientedModuleAnchor(ax, ay, axis) }
+  }
   return { ...mod, x: Math.floor(x - dx), y: Math.floor(y - dy) }
+}
+
+function tileHitTarget(hit: NonNullable<PointerInfo['hit']>, type: string, activeZ: number, axis: number): [number, number, number] {
+  const base: [number, number, number] = (type === 'stair-block' || isOutdoorSurfacePalette(type))
+    ? hit.cell
+    : type === 'roof' ? (hit.roofSnap ? hit.cell : hit.place) : [hit.cell[0], hit.cell[1], activeZ]
+  if (!axis || !hit.point) return base
+  return axisTile(axis, hit.point[0], hit.point[1], base[2])
 }
 
 /**
@@ -107,10 +133,9 @@ export class TileEquipmentTool extends ToolController {
     // Truss bays stay on the active storey plane. Thin plates follow the normal
     // block hit, so they can snap to either side of a cell at any visible height.
     const anchor: [number, number, number] = (st.moduleType === 'stair-block' || isOutdoorSurfacePalette(st.moduleType))
-      ? pickedStair ? [pickedStair.x, pickedStair.y, pickedStair.z] : hit.cell
+      ? pickedStair ? [pickedStair.x, pickedStair.y, pickedStair.z] : tileHitTarget(hit, st.moduleType, st.activeZ, info.button === 2 ? 0 : st.buildAxis)
       : info.button === 2 && pickedRoof ? [pickedRoof.x, pickedRoof.y, pickedRoof.z]
-        : st.moduleType === 'roof' ? hit.roofSnap ? hit.cell : hit.place
-          : [hit.cell[0], hit.cell[1], st.activeZ]
+        : tileHitTarget(hit, st.moduleType, st.activeZ, info.button === 2 ? 0 : st.buildAxis)
     const tileType = info.button === 2
       ? pickedStair ? 'stair-block'
         : pickedRoof?.cfg.variant ? roofTileId(pickedRoof.cfg.variant) : st.moduleType
@@ -140,13 +165,13 @@ export class TileEquipmentTool extends ToolController {
       const scene = this.ctx.scene()
       if (!scene) return
       const type = drag.tileType ?? st.moduleType
-      const target = hit && type === 'roof'
-        ? [hit.roofSnap ? hit.cell[0] : hit.place[0], hit.roofSnap ? hit.cell[1] : hit.place[1], drag.z] as [number, number, number]
-        : hit.cell
+      const axis = drag.mode === 'add' ? st.buildAxis : 0
+      const rawTarget = tileHitTarget(hit, type, drag.z, axis)
+      const target: [number, number, number] = [rawTarget[0], rawTarget[1], drag.z]
       const count = this.cellCount(info)
       const over = drag.mode === 'add' && this.multiPlace.check(count)
       const key = [...drag.anchor, ...target, drag.z, type, drag.tileRot ?? (type === 'stair-block' ? (1 - st.moduleRot + 4) % 4 : st.moduleRot),
-        drag.tileWidth ?? st.roofWidth, drag.tileSnap ?? st.roofPlateSnap, st.sidewalkFlat, st.lineSpacing, drag.mode, st.stationEpoch].join(':')
+        drag.tileWidth ?? st.roofWidth, drag.tileSnap ?? st.roofPlateSnap, st.sidewalkFlat, st.lineSpacing, drag.mode, axis, st.stationEpoch].join(':')
       const dragging = count > 1
       if (over) {
         scene.setCursor(target, false)
@@ -191,9 +216,7 @@ export class TileEquipmentTool extends ToolController {
       return
     }
     const st = useStore.getState()
-    const cell: [number, number, number] = (st.moduleType === 'stair-block' || isOutdoorSurfacePalette(st.moduleType))
-      ? hit.cell
-      : st.moduleType === 'roof' ? hit.roofSnap ? hit.cell : hit.place : [hit.cell[0], hit.cell[1], st.activeZ]
+    const cell = tileHitTarget(hit, st.moduleType, st.activeZ, st.buildAxis)
     this.ctx.hover.current = { cell, place: hit.place, solid: hit.solid, ...(hit.roofSnap ? { roofSnap: hit.roofSnap } : {}) }
     this.draw([cell])
   }
@@ -214,19 +237,24 @@ export class TileEquipmentTool extends ToolController {
     if (!rect) return [drag.anchor]
     const rot = drag.tileRot ?? (type === 'stair-block' ? (1 - st.moduleRot + 4) % 4 : st.moduleRot)
     const width = drag.tileWidth ?? st.roofWidth
-    if (isTrussRun(type)) {
-      return trussLineCells(drag.anchor, info.hit?.cell ?? drag.anchor, rot)
-    }
+    const axis = drag.mode === 'add' ? st.buildAxis : 0
     const hit = info.hit
-    const target = hit && type === 'roof' ? [hit.roofSnap ? hit.cell[0] : hit.place[0], hit.roofSnap ? hit.cell[1] : hit.place[1], drag.z] as [number, number, number] : hit?.cell ?? drag.anchor
-    if (type === 'stair-block') return stairBlockLineCells(drag.anchor, target, drag.z, rot)
-    if (isOutdoorSurfacePalette(type) && drag.mode === 'add' && st.lineSpacing > 0) {
-      return lineAnchors(drag.anchor, [target[0], target[1], drag.z], 1 + st.lineSpacing)
+    const rawTarget = hit ? tileHitTarget(hit, type, drag.z, axis) : drag.anchor
+    const target: [number, number, number] = [rawTarget[0], rawTarget[1], drag.z]
+    const a = axis ? axisAddress(axis, drag.anchor, true) : drag.anchor
+    const b = axis ? axisAddress(axis, target, true) : target
+    const toWorld = (list: Array<[number, number, number]>) => axis ? list.map(c => axisAddress(axis, c)) : list
+    if (isTrussRun(type)) {
+      return toWorld(trussLineCells(a, b, rot))
     }
-    const all = rectCells(drag.anchor, target, drag.z, false)
+    if (type === 'stair-block') return toWorld(stairBlockLineCells(a, b, drag.z, rot))
+    if (isOutdoorSurfacePalette(type) && drag.mode === 'add' && st.lineSpacing > 0) {
+      return toWorld(lineAnchors(a, b, 1 + st.lineSpacing))
+    }
+    const all = rectCells(a, b, drag.z, false)
     const [stepX, stepY] = bayStep(type, rot, width)
     // One anchor per whole bay, even after R swaps its world-space axes.
-    return all.filter(([x, y]) => Math.abs(x - drag.anchor[0]) % stepX === 0 && Math.abs(y - drag.anchor[1]) % stepY === 0)
+    return toWorld(all.filter(([x, y]) => Math.abs(x - a[0]) % stepX === 0 && Math.abs(y - a[1]) % stepY === 0))
   }
 
   /** Count the generated tile anchors arithmetically before a drag allocates them. */
@@ -237,22 +265,23 @@ export class TileEquipmentTool extends ToolController {
     const rect = isMoved(drag, info) && (type === 'roof' || isOutdoorSurfacePalette(type) || performance.now() - drag.downTime >= LONG_PRESS_MS)
     if (!rect) return 1
     const rot = drag.tileRot ?? (type === 'stair-block' ? (1 - st.moduleRot + 4) % 4 : st.moduleRot)
+    const axis = drag.mode === 'add' ? st.buildAxis : 0
     const hit = info.hit
-    const target = hit && type === 'roof'
-      ? [hit.roofSnap ? hit.cell[0] : hit.place[0], hit.roofSnap ? hit.cell[1] : hit.place[1], drag.z] as [number, number, number]
-      : hit?.cell ?? drag.anchor
+    const rawTarget = hit ? tileHitTarget(hit, type, drag.z, axis) : drag.anchor
+    const a = axis ? axisAddress(axis, drag.anchor, true) : drag.anchor
+    const b = axis ? axisAddress(axis, [rawTarget[0], rawTarget[1], drag.z], true) : [rawTarget[0], rawTarget[1], drag.z] as [number, number, number]
     if (isTrussRun(type)) {
       const [fx] = trackFacing(rot)
-      const delta = fx !== 0 ? target[0] - drag.anchor[0] : target[1] - drag.anchor[1]
+      const delta = fx !== 0 ? b[0] - a[0] : b[1] - a[1]
       return Math.floor(Math.abs(delta) / TRUSS_ROOF_BAY) + 1
     }
-    if (type === 'stair-block') return stairBlockLineCellCount(drag.anchor, target, rot)
+    if (type === 'stair-block') return stairBlockLineCellCount(a, b, rot)
     if (isOutdoorSurfacePalette(type) && drag.mode === 'add' && st.lineSpacing > 0) {
-      return lineAnchorCount(drag.anchor, [target[0], target[1], drag.z], 1 + st.lineSpacing)
+      return lineAnchorCount(a, b, 1 + st.lineSpacing)
     }
     const [stepX, stepY] = bayStep(type, rot, drag.tileWidth ?? st.roofWidth)
-    return (Math.floor(Math.abs(target[0] - drag.anchor[0]) / stepX) + 1)
-      * (Math.floor(Math.abs(target[1] - drag.anchor[1]) / stepY) + 1)
+    return (Math.floor(Math.abs(b[0] - a[0]) / stepX) + 1)
+      * (Math.floor(Math.abs(b[1] - a[1]) / stepY) + 1)
   }
 
   private draw(cells: Array<[number, number, number]>): void {
@@ -278,10 +307,11 @@ export class TileEquipmentTool extends ToolController {
       if (isThinRoofAdd) {
         const roof = roofIdx!.get(`roof:${x},${y},${z}`)
         if (roof?.x === x && roof.y === y) continue
-        mods.push({ id: `roof-preview-${x}-${y}-${z}`, type: 'roof', x, y, z, rot, w: 1, d: 1, cfg: thinRoofCfg! })
+        const anchor = st.buildAxis ? orientedModuleAnchor(x, y, st.buildAxis) : { x, y }
+        mods.push({ id: `roof-preview-${x}-${y}-${z}`, type: 'roof', ...anchor, z, rot, w: 1, d: 1, cfg: thinRoofCfg! })
         continue
       }
-      const made = centredModule(type, x, y, z, `roof-preview-${x}-${y}-${z}`, rot, type === 'stair-block' ? st.stairBlockHeight : width)
+      const made = centredModule(type, x, y, z, `roof-preview-${x}-${y}-${z}`, rot, type === 'stair-block' ? st.stairBlockHeight : width, st.buildAxis)
       const mod = made?.type === 'roof' && !made.cfg.variant && type === 'roof'
         ? { ...made, cfg: { ...made.cfg, plateSnap: snap } }
         : made
@@ -326,7 +356,7 @@ export class TileEquipmentTool extends ToolController {
     const width = drag.tileWidth ?? st.roofWidth
     const snap = drag.tileSnap ?? st.roofPlateSnap
     if (isOutdoorSurfacePalette(type)) {
-      const result = editOutdoorSurfaces(st.station, cells, type, rot, drag.mode === 'remove', st.sidewalkFlat)
+      const result = editOutdoorSurfaces(st.station, cells, type, rot, drag.mode === 'remove', st.sidewalkFlat, drag.mode === 'remove' ? 0 : st.buildAxis)
       if (result.state !== st.station) st.commit(result.state)
       const reason = result.check.refused.values().next().value
       if (reason) st.setNotice(equipmentRefusalNotice(reason as Parameters<typeof equipmentRefusalNotice>[0], st.station.modules.filter(m => result.check.colliderIds.includes(m.id))))
@@ -342,7 +372,7 @@ export class TileEquipmentTool extends ToolController {
       let suffix = st.station.modules.length + 1
       for (const [x, y, z] of cells) {
         while (taken.has(`roof-${suffix}`)) suffix++
-        const made = centredModule(type, x, y, z, `roof-${suffix++}`, rot, width)
+        const made = centredModule(type, x, y, z, `roof-${suffix++}`, rot, width, st.buildAxis)
         if (made?.type !== 'roof') continue
         const module = !made.cfg.variant && type === 'roof' ? { ...made, cfg: { ...made.cfg, plateSnap: snap } } : made
         const old = pieceAt(st.station.modules, module.x, module.y, z, type)
@@ -366,7 +396,7 @@ export class TileEquipmentTool extends ToolController {
         }
         continue
       }
-      const made = centredModule(type, x, y, z, nextModuleId(next.modules, type === 'stair-block' ? 'stair' : 'roof'), rot, type === 'stair-block' ? st.stairBlockHeight : width)
+      const made = centredModule(type, x, y, z, nextModuleId(next.modules, type === 'stair-block' ? 'stair' : 'roof'), rot, type === 'stair-block' ? st.stairBlockHeight : width, st.buildAxis)
       const mod = made?.type === 'roof' && !made.cfg.variant && type === 'roof'
         ? { ...made, cfg: { ...made.cfg, plateSnap: snap } }
         : made
