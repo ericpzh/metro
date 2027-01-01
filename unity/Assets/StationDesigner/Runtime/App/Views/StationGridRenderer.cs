@@ -32,6 +32,9 @@ namespace Metro.App.Views {
         public const int GroundMargin = 16;
 
         static StationGridRenderer current;
+        static int currentAxis;
+
+        public static int CurrentAxis => currentAxis;
 
         public sealed class GridState {
             public StationWorldView World;
@@ -124,6 +127,23 @@ namespace Metro.App.Views {
             float y = documentLevel + LevelLift;
             if (Mathf.Abs(position.y - y) < 0.0001f) return;
             live.Root.transform.position = new Vector3(0f, y, 0f);
+        }
+
+        /// <summary>Rotate the procedural editing lattice to match the session build axis (0..89 deg).</summary>
+        public static void SetBuildAxis(int axisDegrees) {
+            int normalized = Metro.Sim.StationBlockAxis.AxisDegrees(axisDegrees);
+            currentAxis = normalized;
+            var vec = AxisVector(normalized);
+            for (int i = states.Count - 1; i >= 0; i--) {
+                var state = states[i];
+                if (state.World == null || state.World.IsDisposed || state.Material == null) continue;
+                if (state.Material.HasProperty("_Axis")) state.Material.SetVector("_Axis", vec);
+            }
+        }
+
+        static Vector4 AxisVector(int axisDegrees) {
+            double radians = axisDegrees * (Math.PI / 180.0);
+            return new Vector4((float)Math.Cos(radians), (float)Math.Sin(radians), 0f, 0f);
         }
 
         public static void QuantizeGridExtent(Bounds bounds, out int x0, out int x1, out int y0, out int y1) {
@@ -295,6 +315,7 @@ namespace Metro.App.Views {
             if (material.HasProperty("_Color")) material.SetColor("_Color", LineColour);
             if (material.HasProperty("_MajorAlpha")) material.SetFloat("_MajorAlpha", MajorLineAlpha);
             if (material.HasProperty("_MajorStep")) material.SetFloat("_MajorStep", MajorLineStep);
+            if (material.HasProperty("_Axis")) material.SetVector("_Axis", AxisVector(currentAxis));
             if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
             if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
             if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);

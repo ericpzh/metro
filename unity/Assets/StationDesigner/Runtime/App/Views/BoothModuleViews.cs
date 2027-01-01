@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.Sim;
 using Metro.View;
 using UnityEngine;
 
@@ -240,8 +241,10 @@ namespace Metro.App.Views {
             int width = Mathf.Max(1, module.Width);
             int depthPlan = Mathf.Max(1, module.Depth);
             int front = ((module.Config.Int("front", 0) % 4) + 4) % 4;
-            double cx = module.X + width * .5;
-            double cy = module.Y + depthPlan * .5;
+            double ox = (width - 1) * .5, oy = (depthPlan - 1) * .5;
+            if (module.Axis != 0) StationBlockAxis.RotateLocal(module.Axis / 90.0, ox, oy, out ox, out oy);
+            double cx = module.X + .5 + (module.HasRailOffset ? module.RailOffsetX : 0d) + ox;
+            double cy = module.Y + .5 + (module.HasRailOffset ? module.RailOffsetY : 0d) + oy;
             double w = front % 2 == 1 ? depthPlan : width;
             double h = front % 2 == 1 ? width : depthPlan;
             double hx = Math.Max(0.0, w * .5 - 0.09);
@@ -256,8 +259,9 @@ namespace Metro.App.Views {
                 (hx, hy),
             };
             var result = new float[4];
+            double totalRot = front + module.Axis / 90.0;
             for (int i = 0; i < 4; i++) {
-                StationCeilingMounts.RotateLocal(front, locals[i].lx, locals[i].ly, out double rx, out double ry);
+                StationBlockAxis.RotateLocal(totalRot, locals[i].lx, locals[i].ly, out double rx, out double ry);
                 double wx = cx + rx;
                 double wy = cy + ry;
                 if (!TryBoothCeilingZ(index, wx, wy, minZ, maxZ, out double ceilZ)) return false;
@@ -336,8 +340,11 @@ namespace Metro.App.Views {
             z = 0;
             int rw = Math.Max(1, roof.Width);
             int rd = Math.Max(1, roof.Depth);
-            StationCeilingMounts.RotateLocal(-roof.Rotation, cellX - roof.X, cellY - roof.Y, out double cellLocalX, out double cellLocalY);
-            if (cellLocalX < -CeilingEps || cellLocalX >= rw - CeilingEps || cellLocalY < -CeilingEps || cellLocalY >= rd - CeilingEps) {
+            double ox = roof.X + 0.5 + (roof.HasRailOffset ? roof.RailOffsetX : 0d);
+            double oy = roof.Y + 0.5 + (roof.HasRailOffset ? roof.RailOffsetY : 0d);
+            StationBlockAxis.RotateLocal(-roof.EffectiveRotation, wx - ox, wy - oy, out double localX, out double localY);
+            if (localX < -0.5 - CeilingEps || localX >= rw - 0.5 - CeilingEps ||
+                localY < -0.5 - CeilingEps || localY >= rd - 0.5 - CeilingEps) {
                 return false;
             }
             string variant = roof.Config.Text("variant");
@@ -348,7 +355,6 @@ namespace Metro.App.Views {
                 else z = roof.Z + 1.0 + StationRoofRules.Base;
                 return true;
             }
-            StationCeilingMounts.RotateLocal(-roof.Rotation, wx - (roof.X + 0.5), wy - (roof.Y + 0.5), out _, out double localY);
             z = roof.Z + 1.0 + StationRoofRules.BayUnderside(variant, rd, localY);
             return true;
         }
@@ -544,7 +550,8 @@ namespace Metro.App.Views {
             } finally {
                 for (int i = 0; i < tempMeshes.Count; i++) DestroyNow(tempMeshes[i]);
             }
-            view.transform.SetPositionAndRotation(Pivot(module, lift), Quaternion.identity);
+            var axisRot = module.Axis != 0 ? ModulePlacement.Rotation(module.Axis / 90.0) : Quaternion.identity;
+            view.transform.SetPositionAndRotation(Pivot(module, lift), axisRot);
             return true;
         }
 
@@ -879,9 +886,12 @@ namespace Metro.App.Views {
         /// pivot nor the geometry may follow it.
         /// </summary>
         static Vector3 Pivot(ModuleFacts module, float lift = 0f) {
+            double ox = (Mathf.Max(1, module.Width) - 1) * .5;
+            double oy = (Mathf.Max(1, module.Depth) - 1) * .5;
+            if (module.Axis != 0) StationBlockAxis.RotateLocal(module.Axis / 90.0, ox, oy, out ox, out oy);
             var document = new Vector3(
-                module.X + Mathf.Max(1, module.Width) * .5f,
-                module.Y + Mathf.Max(1, module.Depth) * .5f,
+                module.X + .5f + (module.HasRailOffset ? (float)module.RailOffsetX : 0f) + (float)ox,
+                module.Y + .5f + (module.HasRailOffset ? (float)module.RailOffsetY : 0f) + (float)oy,
                 (float)module.ExactZ + 1f + lift);
             return StationCoordinates.Point(document);
         }

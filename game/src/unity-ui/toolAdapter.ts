@@ -29,6 +29,7 @@ export type Setting = string | number | boolean | null
  */
 export interface ToolAdapterState {
   tool: ShellTool | 'quick'
+  buildAxis?: number
   moduleType: string
   moduleRot: number
   moduleAlign?: Setting
@@ -110,6 +111,7 @@ export type ToolSettings = Record<string, string | number | boolean | null>
 /** The production `tool.set` payload builder: the whole of the tool state that shapes a ghost. */
 export function settingsFor(state: ToolAdapterState): ToolSettings {
   return {
+    buildAxis: state.buildAxis ?? 0,
     moduleType: state.moduleType,
     rotation: state.moduleRot,
     moduleAlign: state.moduleAlign ?? 'default',

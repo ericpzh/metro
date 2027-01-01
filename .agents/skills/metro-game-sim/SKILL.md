@@ -78,8 +78,14 @@ npm test           # node --test "test/**/*.test.mjs"
   tolerance, `pointInPolygon`, `circleIntersectsPolygon`) power watertight multi-angle joins,
   mitred auto-wall & manual-wall profiles, contact-finish cleanup, walking-graph
   connectivity, and Walk Mode physics. Modules store `cfg.axis` (`moduleYaw`,
-  `moduleOrigin`, `orientedModuleAnchor`, `orientedCellCenter`), and wall-mounted families
-  resolve exact rotated wall planes on `plan` cells via `sim/bracketFaces.ts`.
+  `moduleOrigin`, `orientedModuleAnchor`, `orientedCellCenter`, `orientedModuleCell`,
+  `rotateAxisVector`, `orientedModulePoint`, `inverseOrientedModulePoint`), including oriented
+  vertical equipment (`escalator`, `walkway`, `stair`, `lift`, `booth` across `lifts.ts`,
+  `stairs.ts`, `booths.ts`, `openings.ts`, `station.ts`, `world/World.ts`, `walkMode.ts`, and
+  `placement.ts`), and wall-mounted families resolve exact rotated wall planes on `plan` cells
+  via `sim/bracketFaces.ts`. `clearTrackBedCells` (`build/model/State.ts`) and `commitTrackRaw`
+  (`build/rail.ts`) test oriented cells by true world center (`orientedCellCenter` →
+  `trackCellAt`) so angled tracks never dig adjacent oriented platform-edge blocks.
 - **Block shapes and contact finishes (`sim/types.ts`, `sim/contactFinishes.ts`)** — Non-full
   blocks normalize to `CellShape`: `half` (`half-wall:<side>`), `corner` (`half-corner:<side>`),
   compound `cuts` (4-bit quarter mask `NW/NE/SE/SW`), or `triangle` (`tri-upper:<side>` /

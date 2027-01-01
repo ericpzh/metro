@@ -8,7 +8,7 @@ import {
   type PlanIndex,
   type PlanPolygon,
 } from '../sim/blockPlans.ts'
-import { axisAddress, shapeFootprints } from '../sim/blockAxis.ts'
+import { axisAddress, axisStep, mapPlanPoint, shapeFootprints } from '../sim/blockAxis.ts'
 // Chunk mesher — GAME-SPEC.md §4.2, the V1 gate (PLAN.md §4 V1).
 //
 // One block = one 1 m cell with six faces. For every solid cell we build a
@@ -1028,6 +1028,85 @@ export function meshChunk(
         hideEnd0,
         hideEnd1,
       })
+      return
+    }
+
+    const cut = !tile.defaultFinish && !tile.patches ? slope?.get(k) : undefined
+    if (cut !== undefined) {
+      const axisDeg = tile.axis ?? 0
+      const unitSquare = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
+      const localNeighbours = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).flatMap(([dx, dy]) => {
+        const [nx, ny] = axisStep(x, y, z, axisDeg, dx, dy)
+        if (!isSolid(nx, ny, z)) return []
+        const neighbour = slope?.get(key(nx, ny, z))
+        if (!neighbour) return []
+        const patches = (neighbour.patches ?? [{ ...neighbour, x0: 0, x1: 1, y0: 0, y1: 1 }]).map(pp => ({ ...pp,
+          lo: pp.lo - (pp.hi - pp.lo) * (pp.axis === 'x' ? dx : dy),
+          hi: pp.hi - (pp.hi - pp.lo) * (pp.axis === 'x' ? dx : dy),
+          x0: pp.x0 + dx, x1: pp.x1 + dx, y0: pp.y0 + dy, y1: pp.y1 + dy,
+        }))
+        return [{ ...neighbour, patches }]
+      })
+      const regions = rampSurfaceRegions(unitSquare, cut, localNeighbours)
+      const worldXY = (u: number, v: number): [number, number] => {
+        const [px, py] = mapPlanPoint(p, u, v)
+        return [x + px, y + py]
+      }
+      const faceForLocalNormal = (lnx: number, lny: number): Face =>
+        Math.abs(lnx) >= Math.abs(lny) ? (lnx >= 0 ? 'e' : 'w') : (lny >= 0 ? 'n' : 's')
+      for (const region of regions) {
+        const poly = region.polygon
+        const height = region.height
+        const cxm = poly.reduce((v, pt) => v + pt.x, 0) / poly.length
+        const cym = poly.reduce((v, pt) => v + pt.y, 0) / poly.length
+        const hMid = height(cxm, cym)
+        if (hMid <= 1e-9) continue
+        const [wcx, wcy] = worldXY(cxm, cym)
+        const gx = height(cxm + 1e-5, cym) - height(cxm - 1e-5, cym)
+        const gy = height(cxm, cym + 1e-5) - height(cxm, cym - 1e-5)
+        const wgx = gx * cos - gy * sin
+        const wgy = gx * sin + gy * cos
+        const norm = Math.hypot(wgx, wgy, 2e-5)
+        const topNormal: [number, number, number] = [-wgx / norm, -wgy / norm, 2e-5 / norm]
+        for (let i = 0; i < poly.length; i++) {
+          const pa = poly[i], pb = poly[(i + 1) % poly.length]
+          const ha = height(pa.x, pa.y), hb = height(pb.x, pb.y)
+          const [wax, way] = worldXY(pa.x, pa.y)
+          const [wbx, wby] = worldXY(pb.x, pb.y)
+          if (clipTop !== 'all' || hMid < 1 - 1e-9) {
+            emitTri('top', [wcx, wcy, z + hMid], [wax, way, z + ha], [wbx, wby, z + hb], topNormal, [0, 0, 1])
+          }
+          if (clipBottom !== 'all') {
+            emitTri('bottom', [wcx, wcy, z], [wbx, wby, z], [wax, way, z], [0, 0, -1], [0, 0, -1])
+          }
+          const edx = pb.x - pa.x, edy = pb.y - pa.y, elen = Math.hypot(edx, edy)
+          if (elen < 1e-9) continue
+          const lnx = edy / elen, lny = -edx / elen
+          const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2
+          const onEdge = mx < 1e-8 || mx > 1 - 1e-8 || my < 1e-8 || my > 1 - 1e-8
+          let outsideH = 0
+          if (onEdge) {
+            const sdx = Math.round(lnx), sdy = Math.round(lny)
+            const [nx, ny] = axisStep(x, y, z, axisDeg, sdx, sdy)
+            if (isSolid(nx, ny, z)) {
+              const other = slope?.get(key(nx, ny, z))
+              outsideH = other ? rampSurfaceHeight(other, mx - sdx, my - sdy) : 1
+            }
+          } else {
+            outsideH = rampSurfaceHeight(cut, mx + lnx * 1e-7, my + lny * 1e-7)
+          }
+          if (height(mx, my) <= outsideH + 1e-8) continue
+          const wnx = lnx * cos - lny * sin
+          const wny = lnx * sin + lny * cos
+          const sideFace = faceForLocalNormal(lnx, lny)
+          const step: [number, number, number] = [Math.round(wnx), Math.round(wny), 0]
+          const loA = Math.min(ha, outsideH), loB = Math.min(hb, outsideH)
+          if (ha > loA + 1e-8 || hb > loB + 1e-8) {
+            emitTri(sideFace, [wax, way, z + loA], [wbx, wby, z + loB], [wbx, wby, z + hb], [wnx, wny, 0], step)
+            emitTri(sideFace, [wax, way, z + loA], [wbx, wby, z + hb], [wax, way, z + ha], [wnx, wny, 0], step)
+          }
+        }
+      }
       return
     }
 

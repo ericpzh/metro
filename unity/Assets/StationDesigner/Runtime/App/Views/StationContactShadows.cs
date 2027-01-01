@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Metro.Build;
+using Metro.Sim;
 using Metro.View;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -296,8 +297,12 @@ namespace Metro.App.Views {
                 if (light != null && StationFootprints.IsWallLight(light.Type, light.Config)) continue;
                 if (light == null) continue;
                 var plan = StationFootprints.LightPlan(light.Rotation, light.Config);
-                float lx = light.X + .5f + (float)plan.OffsetX;
-                float ly = light.Y + .5f + (float)plan.OffsetY;
+                double pox = plan.OffsetX, poy = plan.OffsetY;
+                if (light.Axis != 0 && (pox != 0d || poy != 0d)) {
+                    StationBlockAxis.RotateLocal(light.Axis / 90.0, pox, poy, out pox, out poy);
+                }
+                float lx = light.X + .5f + (light.HasRailOffset ? (float)light.RailOffsetX : 0f) + (float)pox;
+                float ly = light.Y + .5f + (light.HasRailOffset ? (float)light.RailOffsetY : 0f) + (float)poy;
                 float lz = mounts != null
                     ? (float)mounts.Resolve(light, StationCeilingMounts.FallbackFor(light, doc)).Underside - .08f
                     : light.Z + grid.BandHeight(light.ExactZ) - .08f;
@@ -319,7 +324,9 @@ namespace Metro.App.Views {
                     sz = (float)(facts.ExactZ + 1d) + 2.2f;
                 }
                 int band = StationModuleLevels.Band(grid, facts.Z);
-                AddEmitter(band, new LocalEmitter(facts.X + .5f, facts.Y + .5f, sz, SignReach, .52f));
+                float sx = facts.X + .5f + (facts.HasRailOffset ? (float)facts.RailOffsetX : 0f);
+                float sy = facts.Y + .5f + (facts.HasRailOffset ? (float)facts.RailOffsetY : 0f);
+                AddEmitter(band, new LocalEmitter(sx, sy, sz, SignReach, .52f));
             }
 
             var roofs = index.ModulesOfType("roof");
@@ -741,7 +748,10 @@ namespace Metro.App.Views {
             return new Bounds((min + max) * .5f, max - min);
         }
 
-        static bool TryMeasureRelativeLocalBounds(Transform root, Transform subtree, out Bounds localBounds) {
+        static bool TryMeasureRelativeLocalBounds(Transform root, Transform subtree, out Bounds localBounds) =>
+            TryMeasureRelativeLocalBoundsExcluding(root, subtree, null, out localBounds);
+
+        static bool TryMeasureRelativeLocalBoundsExcluding(Transform root, Transform subtree, string excludeSubtreeName, out Bounds localBounds) {
             localBounds = default;
             if (root == null || subtree == null) return false;
             var filters = subtree.GetComponentsInChildren<MeshFilter>(true);
@@ -751,6 +761,7 @@ namespace Metro.App.Views {
             for (int i = 0; i < filters.Length; i++) {
                 var filter = filters[i];
                 if (filter == null) continue;
+                if (HasExcludedAncestor(filter.transform, root, excludeSubtreeName)) continue;
                 var mesh = filter.sharedMesh;
                 if (mesh == null || mesh.vertexCount == 0) continue;
                 var renderer = filter.GetComponent<Renderer>();
@@ -834,12 +845,13 @@ namespace Metro.App.Views {
             Dictionary<string, StationBox> batchedFootById,
             StationContactShadowLightField lightField) {
             float r = BlobRadius(module);
-            float cx = module.X + .5f;
-            float cy = module.Y + .5f;
+            float cx = module.X + .5f + (module.HasRailOffset ? (float)module.RailOffsetX : 0f);
+            float cy = module.Y + .5f + (module.HasRailOffset ? (float)module.RailOffsetY : 0f);
             float floorZ = module.Z + 1f;
             float z = module.Z + StationContactShadowAssets.EquipmentLiftZ;
             float rx = r;
             float ry = r;
+            float yawDeg = 0f;
             float footWidth = r * StationContactShadowAssets.BaseQuadSize;
             float footDepth = r * StationContactShadowAssets.BaseQuadSize;
             float effectiveHeight = 1.45f;
@@ -850,16 +862,18 @@ namespace Metro.App.Views {
             if (!isTree) {
                 bool hasFoot = TryResolveFootOrBounds(
                     module, world, singleById, batchedBoundsById, batchedFootById,
-                    out var bounds, out bool usedFootBase);
+                    out var bounds, out bool usedFootBase, out bool oriented, out float orientedYawDeg,
+                    out float orientedCx, out float orientedCy);
                 if (hasFoot) {
                     float width = (float)(bounds.X1 - bounds.X0);
                     float depth = (float)(bounds.Y1 - bounds.Y0);
                     if (width > 1e-4f && depth > 1e-4f) {
                         float pad = PaddingFor(module.Type, width, depth, usedFootBase);
-                        cx = (float)(bounds.X0 + bounds.X1) * .5f;
-                        cy = (float)(bounds.Y0 + bounds.Y1) * .5f;
+                        cx = oriented ? orientedCx : (float)(bounds.X0 + bounds.X1) * .5f;
+                        cy = oriented ? orientedCy : (float)(bounds.Y0 + bounds.Y1) * .5f;
                         rx = (width + pad) / StationContactShadowAssets.BaseQuadSize;
                         ry = (depth + pad) / StationContactShadowAssets.BaseQuadSize;
+                        yawDeg = oriented ? orientedYawDeg : 0f;
                         footWidth = width;
                         footDepth = depth;
                         float rawHeight = (float)(bounds.Z1 - bounds.Z0);
@@ -876,9 +890,20 @@ namespace Metro.App.Views {
 
             float halfX = rx * StationContactShadowAssets.BaseQuadSize * .5f;
             float halfY = ry * StationContactShadowAssets.BaseQuadSize * .5f;
-            var documentBox = new StationBox(cx - halfX, cy - halfY, z - .005, cx + halfX, cy + halfY, z + .005);
+            float boxHalfX = halfX;
+            float boxHalfY = halfY;
+            Quaternion contactRot = Quaternion.identity;
+            if (Mathf.Abs(yawDeg) > 1e-3f) {
+                float rad = yawDeg * Mathf.Deg2Rad;
+                float ac = Mathf.Abs(Mathf.Cos(rad));
+                float as_ = Mathf.Abs(Mathf.Sin(rad));
+                boxHalfX = halfX * ac + halfY * as_;
+                boxHalfY = halfX * as_ + halfY * ac;
+                contactRot = Quaternion.Euler(0f, -yawDeg, 0f);
+            }
+            var documentBox = new StationBox(cx - boxHalfX, cy - boxHalfY, z - .005, cx + boxHalfX, cy + boxHalfY, z + .005);
             var pos = StationCoordinates.Point(new Vector3(cx, cy, z));
-            var contactMatrix = Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(rx, 1f, ry));
+            var contactMatrix = Matrix4x4.TRS(pos, contactRot, new Vector3(rx, 1f, ry));
 
             // Evaluate light-source-aware directional cast projection from the exact top-down footprint.
             var sample = lightField != null
@@ -900,12 +925,19 @@ namespace Metro.App.Views {
                 if (castLength >= .08f) {
                     float ux = sample.CastDirection.x;
                     float uy = sample.CastDirection.y;
+                    float lx = ux, ly = uy;
+                    if (Mathf.Abs(yawDeg) > 1e-3f) {
+                        float rad = -yawDeg * Mathf.Deg2Rad;
+                        float c = Mathf.Cos(rad), s = Mathf.Sin(rad);
+                        lx = ux * c - uy * s;
+                        ly = ux * s + uy * c;
+                    }
                     float projW = isRoundPillar
                         ? footWidth
-                        : Mathf.Abs(uy) * footWidth + Mathf.Abs(ux) * footDepth;
+                        : Mathf.Abs(ly) * footWidth + Mathf.Abs(lx) * footDepth;
                     float projAlong = isRoundPillar
                         ? footWidth
-                        : Mathf.Abs(ux) * footWidth + Mathf.Abs(uy) * footDepth;
+                        : Mathf.Abs(lx) * footWidth + Mathf.Abs(ly) * footDepth;
                     float quadW = projW + .14f;
                     float quadL = projAlong * .45f + castLength;
                     float shift = castLength * .5f + projAlong * .10f;
@@ -933,8 +965,16 @@ namespace Metro.App.Views {
             Dictionary<string, StationBox> batchedBoundsById,
             Dictionary<string, StationBox> batchedFootById,
             out StationBox bounds,
-            out bool usedFootBase) {
+            out bool usedFootBase,
+            out bool oriented,
+            out float orientedYawDeg,
+            out float orientedCx,
+            out float orientedCy) {
             usedFootBase = false;
+            oriented = false;
+            orientedYawDeg = 0f;
+            orientedCx = 0f;
+            orientedCy = 0f;
             bounds = default;
             StationViewRecord rec = null;
             if (singleById != null) {
@@ -944,20 +984,68 @@ namespace Metro.App.Views {
             }
             if (rec != null) {
                 if (rec.View != null) {
-                    if (AttachedFootprints.TryGetValue(rec.View, out var attached) &&
-                        TryTransformLocalBoundsToDocument(rec.View.transform, attached.LocalBounds, out bounds)) {
-                        usedFootBase = attached.FromFoot;
-                        return true;
-                    }
-                    var foot = FindFootDescendant(module, rec.View.transform);
-                    if (foot != null && TryMeasureDocumentBounds(foot, out bounds)) {
-                        usedFootBase = true;
-                        return true;
-                    }
-                    if (string.Equals(module.Type, "exit", StringComparison.Ordinal) && !IsVirtualExit(module)) {
-                        if (TryMeasureDocumentBounds(rec.View.transform, out bounds, excludeSubtreeName: "exit-elevator-bay")) {
+                    var viewTf = rec.View.transform;
+                    float viewYawDeg = -viewTf.eulerAngles.y;
+                    bool isAngled = Mathf.Abs(Mathf.Sin(viewYawDeg * 2f * Mathf.Deg2Rad)) > 1e-4f;
+                    if (AttachedFootprints.TryGetValue(rec.View, out var attached)) {
+                        if (isAngled) {
+                            var lb = attached.LocalBounds;
+                            var worldCentre = StationCoordinates.WorldToDocument(viewTf.TransformPoint(lb.center));
+                            var scale = viewTf.lossyScale;
+                            float sx = lb.size.x * Mathf.Abs(scale.x);
+                            float sy = lb.size.z * Mathf.Abs(scale.z);
+                            float sz = lb.size.y * Mathf.Abs(scale.y);
+                            bounds = new StationBox(-sx * .5f, -sy * .5f, 0f, sx * .5f, sy * .5f, sz);
+                            oriented = true;
+                            orientedYawDeg = viewYawDeg;
+                            orientedCx = worldCentre.x;
+                            orientedCy = worldCentre.y;
+                            usedFootBase = attached.FromFoot;
                             return true;
                         }
+                        if (TryTransformLocalBoundsToDocument(viewTf, attached.LocalBounds, out bounds)) {
+                            usedFootBase = attached.FromFoot;
+                            return true;
+                        }
+                    }
+                    var foot = FindFootDescendant(module, viewTf);
+                    if (foot != null) {
+                        if (isAngled && TryMeasureRelativeLocalBounds(viewTf, foot, out var footLocal)) {
+                            var worldCentre = StationCoordinates.WorldToDocument(viewTf.TransformPoint(footLocal.center));
+                            var scale = viewTf.lossyScale;
+                            float sx = footLocal.size.x * Mathf.Abs(scale.x);
+                            float sy = footLocal.size.z * Mathf.Abs(scale.z);
+                            float sz = footLocal.size.y * Mathf.Abs(scale.y);
+                            bounds = new StationBox(-sx * .5f, -sy * .5f, 0f, sx * .5f, sy * .5f, sz);
+                            oriented = true;
+                            orientedYawDeg = viewYawDeg;
+                            orientedCx = worldCentre.x;
+                            orientedCy = worldCentre.y;
+                            usedFootBase = true;
+                            return true;
+                        }
+                        if (TryMeasureDocumentBounds(foot, out bounds)) {
+                            usedFootBase = true;
+                            return true;
+                        }
+                    }
+                    string exclude = string.Equals(module.Type, "exit", StringComparison.Ordinal) && !IsVirtualExit(module)
+                        ? "exit-elevator-bay" : null;
+                    if (isAngled && TryMeasureRelativeLocalBoundsExcluding(viewTf, viewTf, exclude, out var rootLocal)) {
+                        var worldCentre = StationCoordinates.WorldToDocument(viewTf.TransformPoint(rootLocal.center));
+                        var scale = viewTf.lossyScale;
+                        float sx = rootLocal.size.x * Mathf.Abs(scale.x);
+                        float sy = rootLocal.size.z * Mathf.Abs(scale.z);
+                        float sz = rootLocal.size.y * Mathf.Abs(scale.y);
+                        bounds = new StationBox(-sx * .5f, -sy * .5f, 0f, sx * .5f, sy * .5f, sz);
+                        oriented = true;
+                        orientedYawDeg = viewYawDeg;
+                        orientedCx = worldCentre.x;
+                        orientedCy = worldCentre.y;
+                        return true;
+                    }
+                    if (!string.IsNullOrEmpty(exclude) && TryMeasureDocumentBounds(viewTf, out bounds, excludeSubtreeName: exclude)) {
+                        return true;
                     }
                 }
                 if (rec.HasBounds && !rec.Bounds.IsEmpty) {
@@ -998,7 +1086,21 @@ namespace Metro.App.Views {
                     }
                 }
             }
-            // Fallback to authored cell footprint only when no rendered geometry exists (e.g. standalone shadow tests).
+            // Fallback to authored clearance/footprint only when no rendered geometry exists (e.g. standalone shadow tests).
+            if (StationFootprints.TryClearance(module, out var clr, out _) && !clr.IsEmpty) {
+                if (clr.HasObb) {
+                    float sx = (float)(clr.ObbHw * 2.0);
+                    float sy = (float)(clr.ObbHd * 2.0);
+                    bounds = new StationBox(-sx * .5f, -sy * .5f, (float)clr.Z0, sx * .5f, sy * .5f, (float)clr.Z1);
+                    oriented = true;
+                    orientedYawDeg = (float)(Math.Atan2(clr.ObbUy, clr.ObbUx) * StationBlockAxis.RadToDeg);
+                    orientedCx = (float)clr.ObbCx;
+                    orientedCy = (float)clr.ObbCy;
+                    return true;
+                }
+                bounds = clr;
+                return true;
+            }
             var cells = StationFootprints.Footprint(module);
             if (cells == null || cells.Length == 0) return false;
             int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;

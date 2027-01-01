@@ -5,6 +5,7 @@ import { useLanguage } from '../../i18n.ts'
 import { StructurePanel } from '../menus/StructurePanel.tsx'
 import { QuickBuild } from '../../quick/QuickBuild.tsx'
 import { useStationHost } from '../../windows/StationHost.tsx'
+import { stationHostCommit } from '../../stationHostBridge.ts'
 import { useStore } from '../../store.ts'
 import { railSummary } from '../../../build/rail.ts'
 import { crossoverBranches, setCrossover } from '../../../sim/railSwitch.ts'
@@ -113,6 +114,8 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
           {[false,true].map(crossed=><button key={String(crossed)} data-switch={String(crossed)}
             aria-pressed={!!branches[0].diversion?.crossed===crossed}
             onClick={()=>{
+              const port = stationHostCommit()
+              if (port?.ownsStation() && port.commitCrossoverSwitch?.(track.id, crossed)) return
               const state=st()
               const modules=setCrossover(state.station.modules,track,crossed)
               if(modules!==state.station.modules) state.commit({...state.station,modules})

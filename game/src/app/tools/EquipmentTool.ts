@@ -1430,10 +1430,8 @@ export class EquipmentTool extends ToolController {
     if (mod?.type === 'calligraphy') mod.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()
     if (mod?.type === 'pillar') mod.cfg.height = st.pillarLength
     if (st.buildAxis && mod && !wallFaceOf(mod) &&
-        !(mod.type === 'stair' && !mod.cfg.block) &&
-        mod.type !== 'escalator' && mod.type !== 'walkway' && mod.type !== 'lift' &&
         mod.type !== 'road' && mod.type !== 'track' && mod.type !== 'platform-edge' &&
-        mod.type !== 'shop' && mod.type !== 'booth' && mod.type !== 'retail' &&
+        mod.type !== 'shop' && mod.type !== 'retail' &&
         !(mod.type === 'exit' && isExitHeadHouse(mod))) {
       Object.assign(mod, orientedModuleAnchor(mod.x, mod.y, st.buildAxis))
     }
@@ -1979,7 +1977,9 @@ export class EquipmentTool extends ToolController {
     const target = st.station.modules.find(m => m.id === hit.moduleId)
     const exit = target?.type === 'exit' && acceptsLiftBay(target) ? target : undefined
     const point = hit.point ? [hit.point[0], hit.point[1]] as const : undefined
-    return snapLiftToExitBay(lift, st.station.modules, exit?.id, point)
+    const snapped = snapLiftToExitBay(lift, st.station.modules, exit?.id, point)
+    if (st.buildAxis && !snapped.cfg.exitId) Object.assign(snapped, orientedModuleAnchor(snapped.x, snapped.y, st.buildAxis))
+    return snapped
   }
 
   private placeLift(hit: { cell: [number, number, number]; solid: boolean; moduleId?: string; exitLiftId?: string; point?: [number, number, number] }): void {

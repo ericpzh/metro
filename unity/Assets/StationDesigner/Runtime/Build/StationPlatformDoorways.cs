@@ -35,9 +35,11 @@ namespace Metro.Build {
         public readonly double MarkY;
         /// <summary>The floor vinyl's saved rotation for this bank (`edge.rot`, +2 on a left bank).</summary>
         public readonly int MarkRotation;
+        /// <summary>Exact effective rotation (quarter-turns, preserving angled platform headings).</summary>
+        public readonly double ExactMarkRotation;
 
         public StationDoorway(string edgeId, int index, int cell, double runX, double width,
-            double x, double y, double z, double markX, double markY, int markRotation) {
+            double x, double y, double z, double markX, double markY, int markRotation, double? exactMarkRotation = null) {
             EdgeId = edgeId ?? "";
             Index = index;
             Cell = cell;
@@ -49,6 +51,7 @@ namespace Metro.Build {
             MarkX = markX;
             MarkY = markY;
             MarkRotation = markRotation;
+            ExactMarkRotation = exactMarkRotation ?? markRotation;
         }
 
         public override string ToString() {
@@ -112,11 +115,19 @@ namespace Metro.Build {
                 x + .5 + ox + px, y + .5 + oy + py, MarkRotation(rotation, side));
         }
 
-        /// <summary>The doorway of a saved edge record.</summary>
+        /// <summary>The doorway of a saved edge record (supports angled edges and `railOffset`).</summary>
         public static StationDoorway At(StationModuleRecord edge, int index, double runX, double width) {
             if (edge == null) throw new ArgumentNullException(nameof(edge));
-            return At(edge.Id, index, edge.X, edge.Y, edge.Z, edge.Rotation,
-                edge.Config.Text("side"), runX, width);
+            string side = edge.Config.Text("side");
+            int toward = string.Equals(side, "right", StringComparison.Ordinal) ? 1 : -1;
+            double edgeRot = edge.EffectiveRotation;
+            StationBlockAxis.RailPoint(edge.X, edge.Y, edgeRot, edge.RailOffsetX, edge.RailOffsetY, runX, 0, out double sx, out double sy);
+            StationBlockAxis.RailPoint(edge.X, edge.Y, edgeRot, edge.RailOffsetX, edge.RailOffsetY, runX, toward * -PlateOffset, out double mx, out double my);
+            double exactMarkRot = ((edgeRot + (toward < 0 ? 2 : 0)) % 4.0 + 4.0) % 4.0;
+            int markRot = StationFootprints.NormRot((int)Math.Floor(exactMarkRot + 1e-9));
+            return new StationDoorway(edge.Id, index, (int)Math.Round(runX, MidpointRounding.AwayFromZero),
+                runX, width, sx + 0.5, sy + 0.5, edge.Z + 1,
+                mx + 0.5, my + 0.5, markRot, exactMarkRot);
         }
 
         /// <summary>The floor vinyl's exact centre (the source `floorDecorBounds` centre).</summary>
@@ -189,8 +200,10 @@ namespace Metro.Build {
                 bool onTrack = track != null && track.Type == "track";
                 int bed = onTrack ? track.Width : edge.Width;
                 double start = (bed - edge.Width) * 0.5;
-                if (onTrack)
-                    StationFootprints.RotateLocal(-track.Rotation, edge.X - track.X, edge.Y - track.Y, out start, out _);
+                if (onTrack) {
+                    StationBlockAxis.RailPoint(edge.X, edge.Y, edge.EffectiveRotation, edge.RailOffsetX, edge.RailOffsetY, 0, 0, out double ex, out double ey);
+                    StationBlockAxis.RailLocal(track.X, track.Y, track.EffectiveRotation, track.RailOffsetX, track.RailOffsetY, ex, ey, out start, out _);
+                }
                 double widthScale = (edge.Config.Has("psd") ? edge.Config.Text("psd") : line?.Psd) == "half" ? 1 : 1.5;
                 var offsets = StationServiceCadence.DoorRunOffsets(stock, cars, scale, bed);
                 for (int i = 0; i < offsets.Length; i++) {
@@ -219,6 +232,13 @@ namespace Metro.Build {
         /// drag span. Returns false when no parallel doorway lies within snap reach so
         /// callers fall back to grid spacing.
         /// </summary>
+        static void SplitMarkRot(double rot, out int quarterRot, out int axis) {
+            double norm = ((rot % 4.0) + 4.0) % 4.0;
+            int deg = (int)StationBlockAxis.JsRound(norm * 90.0);
+            quarterRot = ((deg / 90) % 4 + 4) % 4;
+            axis = StationBlockAxis.AxisDegrees(deg);
+        }
+
         public static bool BuildRunMarks(StationIndex index, string variant, StationCellKey anchor,
             StationCellKey target, out List<StationEditDraft> drafts) {
             drafts = null;
@@ -226,15 +246,12 @@ namespace Metro.Build {
             if (variant != "boarding" && variant != "waiting") return false;
             if (anchor.X == target.X && anchor.Y == target.Y) return false;
             int z = anchor.Z;
-            int axis = Math.Abs(target.X - anchor.X) >= Math.Abs(target.Y - anchor.Y) ? 0 : 1;
-            double fixedCoord = (axis == 0 ? anchor.Y : anchor.X) + 0.5;
-            int start = axis == 0 ? anchor.X : anchor.Y;
-            int end = axis == 0 ? target.X : target.Y;
-            double lo = Math.Min(start, end);
-            double hi = Math.Max(start, end) + 1;
-            int dir = end >= start ? 1 : -1;
+            double dragDx = target.X - anchor.X, dragDy = target.Y - anchor.Y;
+            double dragLen = Math.Sqrt(dragDx * dragDx + dragDy * dragDy);
+            double ax = anchor.X + 0.5, ay = anchor.Y + 0.5;
+            double ux = dragDx / dragLen, uy = dragDy / dragLen;
             double maxPerp = variant == "waiting" ? 2.5 : SnapRadius;
-            var targets = new List<(double X, double Y, int Rotation, string EdgeId, double Back)>();
+            var targets = new List<(double X, double Y, double Rot, string EdgeId, double Back, double Along)>();
             bool NearExisting(double x, double y, double radius) {
                 double r2 = radius * radius;
                 for (int i = 0; i < targets.Count; i++) {
@@ -242,48 +259,49 @@ namespace Metro.Build {
                 }
                 return false;
             }
+            bool MatchesDrag(double px, double py, double rot, out double along) {
+                StationBlockAxis.RotateLocal(rot, 1, 0, out double tx, out double ty);
+                if (Math.Abs(tx * ux + ty * uy) < 0.7) { along = 0; return false; }
+                double rx = px - ax, ry = py - ay;
+                along = rx * ux + ry * uy;
+                double perp = Math.Abs(rx * -uy + ry * ux);
+                return along >= -0.5 && along <= dragLen + 0.5 && perp <= maxPerp;
+            }
             if (variant == "waiting") {
                 foreach (var mark in index.ModulesOfType("floor-mark")) {
                     if (mark.Z != z || mark.Config.Text("variant") != "boarding") continue;
-                    int rot = StationFootprints.NormRot(mark.Rotation);
-                    if (rot % 2 != axis) continue;
+                    double rot = ((mark.EffectiveRotation % 4.0) + 4.0) % 4.0;
                     var centre = MarkCentre(mark);
-                    double along = axis == 0 ? centre.X : centre.Y;
-                    double perp = axis == 0 ? centre.Y : centre.X;
-                    if (along < lo || along > hi || Math.Abs(perp - fixedCoord) > maxPerp) continue;
+                    if (!MatchesDrag(centre.X, centre.Y, rot, out double along)) continue;
                     if (NearExisting(centre.X, centre.Y, 0.1)) continue;
-                    targets.Add((centre.X, centre.Y, rot, mark.Config.Text("edgeId"), WaitingBoardingSnapBack));
+                    targets.Add((centre.X, centre.Y, rot, mark.Config.Text("edgeId"), WaitingBoardingSnapBack, along));
                 }
             }
             double doorFallbackRadius = variant == "waiting" ? SnapRadius : 0.1;
             var doorways = CollectDoorways(index, z);
             for (int i = 0; i < doorways.Count; i++) {
                 var door = doorways[i];
-                if (door.MarkRotation % 2 != axis) continue;
-                double along = axis == 0 ? door.MarkX : door.MarkY;
-                double perp = axis == 0 ? door.MarkY : door.MarkX;
-                if (along < lo || along > hi || Math.Abs(perp - fixedCoord) > maxPerp) continue;
+                if (!MatchesDrag(door.MarkX, door.MarkY, door.ExactMarkRotation, out double along)) continue;
                 if (NearExisting(door.MarkX, door.MarkY, doorFallbackRadius)) continue;
-                targets.Add((door.MarkX, door.MarkY, door.MarkRotation, door.EdgeId,
-                    variant == "waiting" ? WaitingPsdSnapBack : 0));
+                targets.Add((door.MarkX, door.MarkY, door.ExactMarkRotation, door.EdgeId,
+                    variant == "waiting" ? WaitingPsdSnapBack : 0, along));
             }
             if (targets.Count == 0) return false;
-            targets.Sort((a, b) => {
-                double da = axis == 0 ? a.X - b.X : a.Y - b.Y;
-                return (dir * da).CompareTo(0);
-            });
+            targets.Sort((a, b) => a.Along.CompareTo(b.Along));
             drafts = new List<StationEditDraft>(targets.Count);
             for (int i = 0; i < targets.Count; i++) {
                 var t = targets[i];
-                StationFootprints.RotateLocal(t.Rotation, 1, t.Back, out var dx, out var dy);
+                StationBlockAxis.RotateLocal(t.Rot, 1, t.Back, out var dx, out var dy);
                 int mx = (int)Math.Floor(t.X - dx);
                 int my = (int)Math.Floor(t.Y - dy);
+                SplitMarkRot(t.Rot, out int qRot, out int markAxis);
                 var draft = new StationEditDraft {
                     Type = "floor-mark",
                     X = mx,
                     Y = my,
                     Z = z,
-                    Rotation = t.Rotation,
+                    Rotation = qRot,
+                    Axis = markAxis,
                     OffsetX = t.X - (mx + 0.5 + dx),
                     OffsetY = t.Y - (my + 0.5 + dy),
                 };
@@ -301,7 +319,7 @@ namespace Metro.Build {
             draft.Config.Remove("offset");
             draft.JsonKeys.Remove("offset");
             draft.OffsetX = draft.OffsetY = 0;
-            double x = draft.X + 0.5, y = draft.Y + 0.5;
+            double x = draft.X + 0.5 + draft.RailOffsetX, y = draft.Y + 0.5 + draft.RailOffsetY;
             double best = 2.5 * 2.5;
             if (variant == "waiting") {
                 StationModuleRecord nearest = null;
@@ -315,7 +333,7 @@ namespace Metro.Build {
                 }
                 if (nearest != null) {
                     var centre = MarkCentre(nearest);
-                    SetFloorMarkSnap(draft, nearest.Config.Text("edgeId"), nearest.Rotation,
+                    SetFloorMarkSnap(draft, nearest.Config.Text("edgeId"), nearest.EffectiveRotation,
                         centre.X, centre.Y, WaitingBoardingSnapBack);
                     return;
                 }
@@ -333,7 +351,7 @@ namespace Metro.Build {
             }
             if (match.HasValue) {
                 var door = match.Value;
-                SetFloorMarkSnap(draft, door.EdgeId, door.MarkRotation, door.MarkX, door.MarkY,
+                SetFloorMarkSnap(draft, door.EdgeId, door.ExactMarkRotation, door.MarkX, door.MarkY,
                     variant == "waiting" ? WaitingPsdSnapBack : 0);
             }
         }
@@ -341,10 +359,15 @@ namespace Metro.Build {
         static double DistanceSquared(double x, double y, double sx, double sy) =>
             (x - sx) * (x - sx) + (y - sy) * (y - sy);
 
-        static void SetFloorMarkSnap(StationEditDraft draft, string edgeId, int rot, double x, double y, double back) {
-            draft.Rotation = rot;
+        static void SetFloorMarkSnap(StationEditDraft draft, string edgeId, double rot, double x, double y, double back) {
+            SplitMarkRot(rot, out int qRot, out int markAxis);
+            draft.Rotation = qRot;
+            draft.Axis = markAxis;
+            draft.HasRailOffset = false;
+            draft.RailOffsetX = 0;
+            draft.RailOffsetY = 0;
             if (!string.IsNullOrEmpty(edgeId)) draft.Set("edgeId", edgeId);
-            StationFootprints.RotateLocal(rot, 1, back, out var dx, out var dy);
+            StationBlockAxis.RotateLocal(rot, 1, back, out var dx, out var dy);
             draft.OffsetX = x - (draft.X + .5 + dx);
             draft.OffsetY = y - (draft.Y + .5 + dy);
         }

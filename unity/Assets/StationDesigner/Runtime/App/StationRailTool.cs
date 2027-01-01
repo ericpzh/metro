@@ -85,7 +85,8 @@ namespace Metro.App {
                 ForgetPreview();
                 return true;
             }
-            var plan = StationRailPlanner.Plan(host.Index, ArmedLine(), ArmedDirection(), ArmedRotation(),
+            double exactRot = ArmedRotation() + StationToolSelection.BuildAxis / 90.0;
+            var plan = StationRailPlanner.Plan(host.Index, ArmedLine(), ArmedDirection(), exactRot,
                 cell.X, cell.Y, cell.Z, ArmedCatenaryStyle(), ArmedTrackBed(), ArmedAlightSide(), ArmedBoardSide());
             if (!plan.Ok) {
                 preview = plan;
@@ -110,7 +111,8 @@ namespace Metro.App {
             if (host?.Index == null) { preview = null; StationEditSession.Rail = null; return; }
             var cell = hit != null ? hit.EditCell : StationPlacementHit.None;
             if (!cell.HasCell) { preview = null; StationEditSession.Rail = null; return; }
-            preview = StationRailPlanner.Plan(host.Index, ArmedLine(), ArmedDirection(), ArmedRotation(),
+            double exactRot = ArmedRotation() + StationToolSelection.BuildAxis / 90.0;
+            preview = StationRailPlanner.Plan(host.Index, ArmedLine(), ArmedDirection(), exactRot,
                 cell.X, cell.Y, cell.Z, ArmedCatenaryStyle(), ArmedTrackBed(), ArmedAlightSide(), ArmedBoardSide());
             StationEditSession.Rail = preview;
         }

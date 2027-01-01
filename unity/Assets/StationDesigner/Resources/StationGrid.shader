@@ -10,6 +10,7 @@ Shader "Metro/Station Grid"
         [MainColor] _BaseColor("Color", Color) = (0.1647059, 0.2039216, 0.2666667, 0.8)
         _MajorAlpha("Major Alpha", Range(0, 1)) = 0.85
         _MajorStep("Major Step", Float) = 5.0
+        _Axis("Build Axis", Vector) = (1, 0, 0, 0)
     }
 
     SubShader
@@ -45,6 +46,7 @@ Shader "Metro/Station Grid"
                 half4 _BaseColor;
                 float _MajorAlpha;
                 float _MajorStep;
+                float4 _Axis;
             CBUFFER_END
 
             struct Attributes
@@ -100,7 +102,8 @@ Shader "Metro/Station Grid"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
-                float2 p = input.positionWS.xz;
+                float2 raw = input.positionWS.xz;
+                float2 p = float2(_Axis.x * raw.x + _Axis.y * raw.y, -_Axis.y * raw.x + _Axis.x * raw.y);
                 float2 ddxP = ddx(p);
                 float2 ddyP = ddy(p);
                 float2 deriv1 = float2(

@@ -348,5 +348,25 @@ namespace Metro.Sim {
                     break;
             }
         }
+
+        public static void WorldOffset(
+            double rotation,
+            double deltaY,
+            out double dx,
+            out double dy) => WorldOffset(rotation, 0.0, deltaY, out dx, out dy);
+
+        public static void WorldOffset(
+            double rotation,
+            double deltaX,
+            double deltaY,
+            out double dx,
+            out double dy) {
+            if (deltaX == 0.0 && deltaY == 0.0) {
+                dx = 0.0;
+                dy = 0.0;
+                return;
+            }
+            StationBlockAxis.RotateLocal(rotation, deltaX, deltaY, out dx, out dy);
+        }
     }
 }

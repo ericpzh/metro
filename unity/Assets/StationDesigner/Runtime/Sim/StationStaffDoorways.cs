@@ -66,12 +66,18 @@ namespace Metro.Sim {
             }
         }
 
+        public static (double Dx, double Dy) RotateLocal(double rot, double u, double v) {
+            StationBlockAxis.RotateLocal(rot, u, v, out double dx, out double dy);
+            return (dx, dy);
+        }
+
         public static StationStaffDoorway StandingDoorway(StationModuleFact mod) {
             int width = DoorWidth(mod.Variant, mod.Width);
             var cells = new (int X, int Y)[width];
             for (int i = 0; i < width; i++) {
                 var (dx, dy) = RotateLocal(mod.Rot, i, 0);
-                cells[i] = (mod.X + dx, mod.Y + dy);
+                StationBlockAxis.AxisStep(mod.X, mod.Y, mod.Z, mod.Axis, dx, dy, out int gx, out int gy);
+                cells[i] = (gx, gy);
             }
             return new StationStaffDoorway(mod.Id ?? "", mod.X, mod.Y, mod.Rot, width, cells);
         }

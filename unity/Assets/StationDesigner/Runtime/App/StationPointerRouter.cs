@@ -2472,9 +2472,44 @@ namespace Metro.App {
                 }
             }
 
+            int buildAxis = carried != null && carried.Axis != 0
+                ? carried.Axis
+                : StationToolSelection.BuildAxis;
+            bool isWallTarget = carried != null
+                ? StationFootprints.IsWallMounted(carried)
+                : (StationModuleFamilies.IsWallPalette(toolType) ||
+                   (StationModuleFamilies.IsDualSurfacePalette(toolType) && placementHit.HasCell && placementHit.Solid && StationWallAim.IsSide(placementHit)));
+            bool supportsAxisTile = buildAxis != 0 && placementHit.HasCell && !isWallTarget &&
+                !string.Equals(toolType, "psd-end-cover", StringComparison.Ordinal) &&
+                !string.Equals(pieceType, "escalator", StringComparison.Ordinal) &&
+                !string.Equals(pieceType, "walkway", StringComparison.Ordinal) &&
+                !string.Equals(pieceType, "lift", StringComparison.Ordinal) &&
+                !string.Equals(pieceType, "road", StringComparison.Ordinal) &&
+                !string.Equals(pieceType, "track", StringComparison.Ordinal) &&
+                !string.Equals(pieceType, "platform-edge", StringComparison.Ordinal) &&
+                !string.Equals(pieceType, "shop", StringComparison.Ordinal) &&
+                !string.Equals(pieceType, "booth", StringComparison.Ordinal) &&
+                !string.Equals(pieceType, "retail", StringComparison.Ordinal) &&
+                !(string.Equals(pieceType, "stair", StringComparison.Ordinal) &&
+                  !string.Equals(toolType, "stair-block", StringComparison.Ordinal) &&
+                  !(carried != null && carried.Config.Bool("block"))) &&
+                !aimingExit &&
+                !(string.Equals(pieceType, "door", StringComparison.Ordinal) && targetModuleId.Length > 0) &&
+                !(string.Equals(toolType, "curtain-wall", StringComparison.Ordinal) && targetModuleId.Length > 0);
+            if (supportsAxisTile) {
+                var tiled = Metro.Sim.StationBlockAxis.AxisTile(buildAxis, placementHit.Point.X, placementHit.Point.Y, placementHit.Z);
+                int dx = tiled.X - placementHit.X;
+                int dy = tiled.Y - placementHit.Y;
+                placementHit = new StationPlacementHit(
+                    tiled.X, tiled.Y, placementHit.Z,
+                    placementHit.PlaceX + dx, placementHit.PlaceY + dy, placementHit.PlaceZ,
+                    placementHit.Solid, placementHit.Point, placementHit.SurfaceZ, placementHit.Normal);
+            }
+
             var request = new StationPlacementRequest {
                 Carried = carried,
                 Rotation = rotation,
+                Axis = buildAxis,
                 LightPosition = carried == null
                     ? StationToolSelection.SettingInt("lightPosition", 0)
                     : StationEditSession.CarriedLightPosition,
@@ -2618,6 +2653,7 @@ namespace Metro.App {
             var plan = StationModulePlacement.Resolve(host.Index, new StationPlacementRequest {
                 Carried = module,
                 Rotation = StationEditSession.CarriedRotation,
+                Axis = module.Axis,
                 LightPosition = StationEditSession.CarriedLightPosition,
                 Hit = at,
                 ModulePoint = point,
@@ -2690,6 +2726,7 @@ namespace Metro.App {
             plan = StationModulePlacement.Resolve(host.Index, new StationPlacementRequest {
                 Carried = module,
                 Rotation = StationEditSession.CarriedRotation,
+                Axis = module.Axis != 0 ? module.Axis : StationToolSelection.BuildAxis,
                 LightPosition = StationEditSession.CarriedLightPosition,
                 Hit = aim.Hit,
                 TargetModuleId = aim.TargetModuleId,
@@ -3273,6 +3310,18 @@ namespace Metro.App {
                     if (patch == null) { rejectReason = rejectCode; return false; }
                     if (!patch.HasWork) return true;
                     if (!StationEditSession.TryApplyCells(host, patch, "rail-regen", command.Id, out _, out rejectCode)) {
+                        rejectReason = rejectCode;
+                        return false;
+                    }
+                    return true;
+                }
+                case "edit.rail.switch": {
+                    if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
+                    bool crossed = payload["crossed"] != null && payload["crossed"].Type == JTokenType.Boolean && (bool)payload["crossed"];
+                    var patch = StationHostEdits.PlanCrossoverSwitch(host.Index, String(payload, "trackId"), crossed, out rejectCode);
+                    if (patch == null) { rejectReason = rejectCode; return false; }
+                    if (!patch.HasWork) return true;
+                    if (!StationEditSession.TryApplyCells(host, patch, "rail-switch", command.Id, out _, out rejectCode)) {
                         rejectReason = rejectCode;
                         return false;
                     }

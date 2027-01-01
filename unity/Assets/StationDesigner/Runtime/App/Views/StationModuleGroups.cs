@@ -544,7 +544,7 @@ namespace Metro.App.Views {
                             LevelMin = levelMin, LevelMax = levelMax, LevelBands = bands,
                         };
                     } else if (module.Type == "court" || module.Type == "building") {
-                        go.transform.SetPositionAndRotation(ModulePlacement.Resolve(modRecord, entry, context.NextIndex), ModulePlacement.Rotation(module.Rotation));
+                        go.transform.SetPositionAndRotation(ModulePlacement.Resolve(modRecord, entry, context.NextIndex), ModulePlacement.Rotation(module));
                         int band = StationModuleLevels.Band(grid, module.Z);
                         bool hasBounds = TryDocumentBounds(go.transform, context.World.Root, out var bounds);
                         built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = go, Key = visual.Key };
@@ -1916,7 +1916,7 @@ namespace Metro.App.Views {
                 pivot.x,
                 pivot.y + StationLawnGrass.GrassRootOffsetY(StationSurfaceRules.IsFlat(module), variant),
                 pivot.z);
-            var mtx = Matrix4x4.TRS(rootPos, ModulePlacement.Rotation(module.Rotation), Vector3.one);
+            var mtx = Matrix4x4.TRS(rootPos, ModulePlacement.Rotation(module), Vector3.one);
             gb.Matrices.Add(mtx);
             float height = StationLawnGrass.MaxRenderedHeight;
             var tileBounds = new Bounds(rootPos + Vector3.up * (height * 0.5f), new Vector3(1f, height, 1f));
@@ -1973,7 +1973,7 @@ namespace Metro.App.Views {
                     var placeholder = new GameObject((string.IsNullOrEmpty(module.Id) ? "tile" : module.Id) + " hidden");
                     placeholder.transform.SetParent(context.RoleRoot(Role), false);
                     placeholder.transform.SetPositionAndRotation(ModulePlacement.Position(module, (RuntimeCatalogue.Entry)null),
-                        ModulePlacement.Rotation(module.Rotation));
+                        ModulePlacement.Rotation(module));
                     var builtHidden = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = placeholder, Key = "" };
                     state.Modules.Add(builtHidden);
                     if (!string.IsNullOrEmpty(module.Id)) state.ById[module.Id] = builtHidden;
@@ -2031,7 +2031,7 @@ namespace Metro.App.Views {
                     ? FloorMarkPivot(module, entry)
                     : Pivot(module, entry);
                 pivot.y += StationOutdoorSurfaceLift.ForIndex(context.Index).LiftOf(module);
-                var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module.Rotation), SurfaceScale(module));
+                var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module), SurfaceScale(module));
                 if (grassMaterial != null && string.Equals(module.Type, "lawn", StringComparison.Ordinal)) {
                     grassBuckets ??= new Dictionary<GrassBucketKey, GrassBucket>();
                     AddGrassInstance(grassBuckets, chunkX, chunkY, module, pivot);
@@ -2540,7 +2540,7 @@ namespace Metro.App.Views {
                         ? FloorMarkPivot(module, entry)
                         : Pivot(module, entry);
                     pivot.y += StationOutdoorSurfaceLift.ForIndex(context.NextIndex).LiftOf(module);
-                    var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module.Rotation), SurfaceScale(module));
+                    var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module), SurfaceScale(module));
                     if (grassMaterial != null && string.Equals(module.Type, "lawn", StringComparison.Ordinal)) {
                         grassBuckets ??= new Dictionary<GrassBucketKey, GrassBucket>();
                         AddGrassInstance(grassBuckets, chunkX, chunkY, module, pivot);
@@ -3098,7 +3098,7 @@ namespace Metro.App.Views {
                 ? FloorMarkPivot(module, entry)
                 : Pivot(module, entry);
             pivot.y += StationOutdoorSurfaceLift.ForFacts(station).LiftOf(module);
-            placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module.Rotation), SurfaceScale(module));
+            placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module), SurfaceScale(module));
             catalogueKey = visual.Key;
             return true;
         }
@@ -4075,7 +4075,7 @@ namespace Metro.App.Views {
                 var pivot = Pivot(module, entry);
                 double mountZ = module.Config != null ? module.Config.Number("mountZ", module.Z + 1) : (module.Z + 1);
                 pivot.y += (float)(mountZ - (module.Z + 1));
-                root.transform.SetPositionAndRotation(pivot, ModulePlacement.Rotation(module.Rotation));
+                root.transform.SetPositionAndRotation(pivot, ModulePlacement.Rotation(module));
                 if (record != null) FitExitPrefab(root, record, key);
                 List<Material> doorwayMats = null;
                 ApplyDoorwayCityColour(context.Document != null ? context.Document.City : "", root, ref doorwayMats);
@@ -4197,7 +4197,7 @@ namespace Metro.App.Views {
             }
 
             root.transform.SetPositionAndRotation(ModulePlacement.Resolve(record, entry, index),
-                ModulePlacement.Rotation(module.Rotation));
+                ModulePlacement.Rotation(module));
             List<Mesh> exitMeshes = null;
             AddExitLiftBay(index, record, shader, state, cache, root, ref exitMeshes);
             var openings = StationExitOpenings.For(rampRecords, record);
@@ -4237,7 +4237,7 @@ namespace Metro.App.Views {
             StationCommonMaterials.UpgradePrefabHierarchy(root, entry.prefab.name);
             root.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             root.transform.SetPositionAndRotation(ModulePlacement.Resolve(record, entry, index),
-                ModulePlacement.Rotation(module.Rotation));
+                ModulePlacement.Rotation(module));
             StationEditTrace.AddInstantiatedPrefab();
             return new StagedStreetItem {
                 Module = module,
@@ -4966,10 +4966,42 @@ namespace Metro.App.Views {
             if (ModulePlacement.TryWallFacePose(module, out var wfPos, out var wfRot)) {
                 root.transform.SetPositionAndRotation(wfPos, wfRot);
             } else {
-                root.transform.SetPositionAndRotation(new Vector3(module.X + .5f, (float)module.ExactZ + 1, module.Y + .5f),
-                    ModulePlacement.Rotation(module.Rotation));
+                root.transform.SetPositionAndRotation(
+                    new Vector3(module.X + .5f, (float)module.ExactZ + 1, module.Y + .5f) + ModulePlacement.AnchorOffset(module),
+                    ModulePlacement.Rotation(module));
             }
             return root;
+        }
+
+        static float[] ResolveTurnoutToes(ModuleFacts module, ModuleFacts[] station) {
+            if (module == null || !module.Diversion.HasValue) return null;
+            var branchSpec = new RailTrackSpec(
+                module.Id, module.Config.Text("line"), module.X, module.Y, module.Z,
+                Math.Max(1, module.Width), Math.Max(1, module.Depth), module.EffectiveRotation,
+                module.HasRailOffset ? module.RailOffsetX : 0.0,
+                module.HasRailOffset ? module.RailOffsetY : 0.0,
+                module.Diversion, module.JunctionSide);
+            var trackSpecs = new List<RailTrackSpec>();
+            if (station != null) {
+                for (int i = 0; i < station.Length; i++) {
+                    var m = station[i];
+                    if (m == null || !string.Equals(m.Type, "track", StringComparison.Ordinal)) continue;
+                    trackSpecs.Add(new RailTrackSpec(
+                        m.Id, m.Config.Text("line"), m.X, m.Y, m.Z,
+                        Math.Max(1, m.Width), Math.Max(1, m.Depth), m.EffectiveRotation,
+                        m.HasRailOffset ? m.RailOffsetX : 0.0,
+                        m.HasRailOffset ? m.RailOffsetY : 0.0,
+                        m.Diversion, m.JunctionSide));
+                }
+            }
+            var straight = StationRailSwitch.SwitchRails(branchSpec, trackSpecs);
+            if (straight.Count == 0) return null;
+            int sign = Math.Sign(module.Diversion.Across);
+            var toes = new float[straight.Count];
+            for (int i = 0; i < straight.Count; i++) {
+                toes[i] = straight[i].JunctionSide == sign ? 0f : (float)module.Diversion.Across;
+            }
+            return toes;
         }
 
         public static GameObject BuildTunnelFixturePreview(ModuleFacts module, Transform parent, Material ghost, List<Mesh> meshes) {
@@ -5022,15 +5054,18 @@ namespace Metro.App.Views {
                 };
             }
             bool ballasted = StationRailGeometry.IsBallasted(module.Config.Text("trackBed"));
-            var run = RailRunGeometry.Build(width, depth, scale, thirdRail, catenary, bridge, catenaryOptions, ballasted);
+            var turnoutToes = module.Diversion.HasValue ? ResolveTurnoutToes(module, station) : null;
+            var run = RailRunGeometry.Build(width, depth, scale, thirdRail, catenary, bridge, catenaryOptions, ballasted,
+                module.JunctionSide, module.Diversion, turnoutToes);
             var root = new GameObject((string.IsNullOrEmpty(module.Id) ? "track" : module.Id) + " run");
             root.transform.SetParent(parent, false);
             // `TrackModel.build` positions its group at the track record's **floor elevation**
             // (`mod.z`), not the cell top. Starting at `z + 1` put the ballast and rails one
             // metre up, at platform height.
-            root.transform.SetPositionAndRotation(
-                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, module.Z)),
-                ModulePlacement.Rotation(module.Rotation));
+            var trackOrigin = StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, module.Z))
+                + ModulePlacement.AnchorOffset(module);
+            var trackRot = ModulePlacement.Rotation(module);
+            root.transform.SetPositionAndRotation(trackOrigin, trackRot);
             if (recordNote) {
                 trackNotes.Add(module.Id + " stock=" + stock + " scale=" + scale.ToString("0.###", CultureInfo.InvariantCulture) +
                     " power=" + (catenary ? "catenary" : "third-rail") + " " + string.Join(" ", run.Notes));
@@ -5065,18 +5100,16 @@ namespace Metro.App.Views {
                 ? TrackMaterialColor(shader, state, cache, "track contact wire", new Color(.68f, .42f, .24f, 1f), .45f, .65f) : null;
             var stopperMaterial = run.Stopper.TriangleCount > 0
                 ? TrackMaterialColor(shader, state, cache, "track stopper", new Color(.784f, .290f, .212f, 1f), .58f, .05f) : null;
-            var trackToDocWorld = Matrix4x4.TRS(
-                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, module.Z)),
-                ModulePlacement.Rotation(module.Rotation),
-                Vector3.one);
+            var trackToDocWorld = Matrix4x4.TRS(trackOrigin, trackRot, Vector3.one);
+            bool angledLocalUv = !StationBlockAxis.IsInteger(module.EffectiveRotation);
             var surfaceFinishes = bridge == null
                 ? ParseTrackSurfaceFinishes(module.Config.Json("surfaceFinishes")) : null;
             if (surfaceFinishes != null && surfaceFinishes.Count > 0) {
                 state.Finishes ??= StationCellRenderer.AcquireLibrary(shader);
             }
             var trackMeshes = new List<Mesh>(12);
-            AddTrackConcretePart(root.transform, run.Bed, bedMaterial, state.Finishes, surfaceFinishes, trackToDocWorld, trackMeshes, "track-bed");
-            AddTrackConcretePart(root.transform, run.Deck, deckMaterial, null, null, trackToDocWorld, trackMeshes, "track-deck");
+            AddTrackConcretePart(root.transform, run.Bed, bedMaterial, state.Finishes, surfaceFinishes, trackToDocWorld, trackMeshes, "track-bed", angledLocalUv);
+            AddTrackConcretePart(root.transform, run.Deck, deckMaterial, null, null, trackToDocWorld, trackMeshes, "track-deck", angledLocalUv);
             AddTrackPart(root.transform, run.Ballast, ballastMaterial, trackMeshes, "track-ballast");
             AddTrackPart(root.transform, run.BallastSleeper, ballastSleeperMaterial, trackMeshes, "track-ballast-sleeper");
             AddTrackPart(root.transform, run.RailWeb, railWebMaterial, trackMeshes, "track-rail-web");
@@ -5209,13 +5242,15 @@ namespace Metro.App.Views {
                 };
             }
             bool ballasted = StationRailGeometry.IsBallasted(module.Config.Text("trackBed"));
-            var run = RailRunGeometry.Build(width, depth, scale, thirdRail, catenary, bridge, catenaryOptions, ballasted);
+            var turnoutToes = module.Diversion.HasValue ? ResolveTurnoutToes(module, stationFacts) : null;
+            var run = RailRunGeometry.Build(width, depth, scale, thirdRail, catenary, bridge, catenaryOptions, ballasted,
+                module.JunctionSide, module.Diversion, turnoutToes);
             bedTop = run.BedTop;
             root = new GameObject("ghost " + (string.IsNullOrEmpty(module.Id) ? "track" : module.Id) + " track");
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(
-                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, module.Z)),
-                ModulePlacement.Rotation(module.Rotation));
+                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, module.Z)) + ModulePlacement.AnchorOffset(module),
+                ModulePlacement.Rotation(module));
             meshes = new List<Mesh>(12);
             if (palette.Bed != null) AddTrackPart(root.transform, run.Bed, palette.Bed, meshes, "track-bed");
             if (palette.Deck != null) AddTrackPart(root.transform, run.Deck, palette.Deck, meshes, "track-deck");
@@ -5508,10 +5543,10 @@ namespace Metro.App.Views {
 
         static void AddTrackConcretePart(Transform root, RailMeshBin bin, Material defaultMaterial,
             StationFinishLibrary finishes, Dictionary<string, string> surfaceFinishes,
-            Matrix4x4 trackToDocWorld, List<Mesh> ownedMeshes, string name) {
+            Matrix4x4 trackToDocWorld, List<Mesh> ownedMeshes, string name, bool angledLocalUv = false) {
             if (bin.VertexCount == 0 || defaultMaterial == null) return;
             var mesh = bin.ToMesh(name);
-            RailMeshBin.ApplyConcreteFinishAttributes(mesh, trackToDocWorld);
+            RailMeshBin.ApplyConcreteFinishAttributes(mesh, trackToDocWorld, angledLocalUv: angledLocalUv);
             Material[] multiMaterials = null;
             if (finishes != null && surfaceFinishes != null && surfaceFinishes.Count > 0) {
                 var tris = mesh.triangles;
@@ -5956,7 +5991,7 @@ namespace Metro.App.Views {
                     ? ModulePlacement.Resolve(record, entry, index)
                     : ModulePlacement.Position(module, entry) +
                       new Vector3(0f, StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module), 0f);
-                rot = ModulePlacement.Rotation(module.Rotation);
+                rot = ModulePlacement.Rotation(module);
                 band = StationModuleLevels.Band(grid, module.Z);
                 return true;
             }
@@ -6107,7 +6142,7 @@ namespace Metro.App.Views {
                 if (batchCache.Templates != null &&
                     batchCache.Templates.TryGetTemplate(entry.prefab, out var compactTemplate)) {
                     var compactPos = ModulePlacement.Resolve(context.Index != null ? context.Index.GetModule(module.Id) : null, entry, context.Index);
-                    var compactRot = ModulePlacement.Rotation(module.Rotation);
+                    var compactRot = ModulePlacement.Rotation(module);
                     if (compactTemplate.TryInstantiateCompacted(
                         context.RoleRoot(Role),
                         (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type,
@@ -6540,7 +6575,7 @@ namespace Metro.App.Views {
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             go.transform.SetPositionAndRotation(
                 ModulePlacement.Resolve(context.Index != null ? context.Index.GetModule(module.Id) : null, entry, context.Index),
-                ModulePlacement.Rotation(module.Rotation));
+                ModulePlacement.Rotation(module));
             var grid = StationLevelGrid.FromDocument(context.Document);
             int band = StationModuleLevels.Band(grid, module.Z);
             if (TryDocumentBounds(go.transform, context.Root, out var bounds)) {
@@ -6844,7 +6879,7 @@ namespace Metro.App.Views {
             StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             go.transform.SetPositionAndRotation(ModulePlacement.Resolve(index != null ? index.GetModule(module.Id) : null, entry, index),
-                ModulePlacement.Rotation(module.Rotation));
+                ModulePlacement.Rotation(module));
             StationEditTrace.AddInstantiatedPrefab();
             return new StagedProceduralItem {
                 Built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = go, Key = visual.Key },
@@ -6926,7 +6961,7 @@ namespace Metro.App.Views {
             // The group origin: the run's centre, on the leading edge for a floor-standing
             // curtain (`buildGlass`'s `edgeIn`) or on the cell centre for wall cladding.
             double glassAcross = (floorStanding ? GlassEdgeIn : 0) + ModulePlacement.AlignDeltaY(module);
-            StationFootprints.RotateLocal(module.Rotation, (run - 1) * .5, glassAcross,
+            StationBlockAxis.RotateLocal(module.EffectiveRotation, (run - 1) * .5, glassAcross,
                 out var centreX, out var centreY);
             root = new GameObject((string.IsNullOrEmpty(module.Id) ? "glass" : module.Id) + " glass");
             root.transform.SetParent(parent, false);
@@ -6935,8 +6970,8 @@ namespace Metro.App.Views {
                 root.transform.SetPositionAndRotation(glassPos, glassRot);
             } else {
                 root.transform.SetPositionAndRotation(
-                    StationCoordinates.Point(new Vector3(module.X + .5f + (float)centreX, module.Y + .5f + (float)centreY, (float)module.ExactZ + 1f + lift)),
-                    ModulePlacement.Rotation(module.Rotation));
+                    StationCoordinates.Point(new Vector3(module.X + .5f + (float)centreX, module.Y + .5f + (float)centreY, (float)module.ExactZ + 1f + lift)) + ModulePlacement.AnchorOffset(module),
+                    ModulePlacement.Rotation(module));
             }
 
             var beams = new GlassParts();
@@ -7250,8 +7285,9 @@ namespace Metro.App.Views {
             if (ModulePlacement.TryWallFacePose(module, out var lightPos, out var lightRot)) {
                 root.transform.SetPositionAndRotation(lightPos, lightRot);
             } else {
-                root.transform.SetPositionAndRotation(StationCoordinates.FloorTop(module.X, module.Y, module.ExactZ),
-                    ModulePlacement.Rotation(module.Rotation));
+                root.transform.SetPositionAndRotation(
+                    StationCoordinates.FloorTop(module.X, module.Y, module.ExactZ) + ModulePlacement.AnchorOffset(module),
+                    ModulePlacement.Rotation(module));
             }
             meshes = new List<Mesh>();
             var mount = new StructureParts();
@@ -7300,8 +7336,8 @@ namespace Metro.App.Views {
                     root.transform.SetPositionAndRotation(pos, rot);
                 } else {
                     root.transform.SetPositionAndRotation(
-                        StationCoordinates.FloorTop(module.X, module.Y, module.ExactZ),
-                        ModulePlacement.Rotation(module.Rotation));
+                        StationCoordinates.FloorTop(module.X, module.Y, module.ExactZ) + ModulePlacement.AnchorOffset(module),
+                        ModulePlacement.Rotation(module));
                 }
 
                 float w = (float)StationFootprints.ExitLightWallWidth;
@@ -7340,8 +7376,8 @@ namespace Metro.App.Views {
             float fh = (float)StationFootprints.ExitLightFloorHeight;
             h = fh;
             root.transform.SetPositionAndRotation(
-                StationCoordinates.FloorTop(module.X, module.Y, module.ExactZ),
-                ModulePlacement.Rotation(module.Rotation));
+                StationCoordinates.FloorTop(module.X, module.Y, module.ExactZ) + ModulePlacement.AnchorOffset(module),
+                ModulePlacement.Rotation(module));
 
             var discBody = new StructureParts();
             discBody.CylinderAxis(steel, 0f, 0f, fh * 0.375f, r, fh * 0.75f, 2, 24);
@@ -7397,7 +7433,7 @@ namespace Metro.App.Views {
             float w = widthCells;
             h = heightCells;
 
-            StationFootprints.RotateLocal(module.Rotation, (widthCells - 1) * .5, 0,
+            StationBlockAxis.RotateLocal(module.EffectiveRotation, (widthCells - 1) * .5, 0,
                 out var centreX, out var centreY);
             root = new GameObject((string.IsNullOrEmpty(module.Id) ? "mirror" : module.Id) + " mirror");
             root.transform.SetParent(parent, false);
@@ -7405,8 +7441,8 @@ namespace Metro.App.Views {
                 root.transform.SetPositionAndRotation(mirrorPos, mirrorRot);
             } else {
                 root.transform.SetPositionAndRotation(
-                    StationCoordinates.Point(new Vector3(module.X + .5f + (float)centreX, module.Y + .5f + (float)centreY, (float)module.ExactZ + 1f)),
-                    ModulePlacement.Rotation(module.Rotation));
+                    StationCoordinates.Point(new Vector3(module.X + .5f + (float)centreX, module.Y + .5f + (float)centreY, (float)module.ExactZ + 1f)) + ModulePlacement.AnchorOffset(module),
+                    ModulePlacement.Rotation(module));
             }
 
             var backing = new GlassParts();
@@ -7688,7 +7724,9 @@ namespace Metro.App.Views {
             var cells = new List<StationPoint>(count);
             for (int i = 0; i < count; i++) {
                 StationFootprints.RotateLocal(module.Rotation, i, 0, out var dx, out var dy);
-                cells.Add(new StationPoint(module.X + (int)Math.Round(dx), module.Y + (int)Math.Round(dy), module.Z));
+                StationBlockAxis.AxisStep(module.X, module.Y, module.Z, module.Axis,
+                    (int)Math.Round(dx), (int)Math.Round(dy), out int cx, out int cy);
+                cells.Add(new StationPoint(cx, cy, module.Z));
             }
             return cells;
         }
@@ -7699,7 +7737,7 @@ namespace Metro.App.Views {
         /// <summary>`curtainShareCrossTile`: two floor-standing curtains on opposite sides of one tile.</summary>
         static bool GlassCrossTile(StationModuleRecord a, StationModuleRecord b) {
             if (a == null || b == null) return false;
-            if (a.Z != b.Z || StationFootprints.NormRot(a.Rotation) == StationFootprints.NormRot(b.Rotation)) return false;
+            if (a.Z != b.Z || a.Axis != b.Axis || StationFootprints.NormRot(a.Rotation) == StationFootprints.NormRot(b.Rotation)) return false;
             if (!StationFootprints.GlassStandsOnFloor(a.Config) || !StationFootprints.GlassStandsOnFloor(b.Config)) return false;
             var cellsA = GlassCells(a.Facts, GlassRun(a));
             var cellsB = GlassCells(b.Facts, GlassRun(b));
@@ -7718,12 +7756,20 @@ namespace Metro.App.Views {
             if (!GlassCrossTile(a, b)) return ends;
             if (!StationFootprints.TryClearance(b, out var other, out _) || other.IsEmpty) return ends;
             int width = GlassRun(a);
+            double ox0 = a.HasRailOffset ? a.RailOffsetX : 0d;
+            double oy0 = a.HasRailOffset ? a.RailOffsetY : 0d;
             foreach (var end in new[] { "start", "end" }) {
                 float endX = end == "start" ? -(width * .5f - GlassPost * .5f) : width * .5f - GlassPost * .5f;
-                StationFootprints.RotateLocal(a.Rotation, .5 + (width - 1) * .5, GlassDepth * .5 - .5, out var ox, out var oy);
-                StationFootprints.RotateLocal(a.Rotation, endX, 0, out var ex, out var ey);
-                double x = a.X + ox + ex, y = a.Y + oy + ey;
-                if (x < other.X0 || x >= other.X1 || y < other.Y0 || y >= other.Y1) continue;
+                StationBlockAxis.RotateLocal(a.EffectiveRotation, (width - 1) * .5 + endX, GlassDepth * .5 - .5, out var rx, out var ry);
+                double x = a.X + .5 + ox0 + rx, y = a.Y + .5 + oy0 + ry;
+                if (other.HasObb) {
+                    double dx = x - other.ObbCx, dy = y - other.ObbCy;
+                    double lx = dx * other.ObbUx + dy * other.ObbUy;
+                    double ly = -dx * other.ObbUy + dy * other.ObbUx;
+                    if (Math.Abs(lx) > other.ObbHw + 1e-6 || Math.Abs(ly) > other.ObbHd + 1e-6) continue;
+                } else {
+                    if (x < other.X0 || x >= other.X1 || y < other.Y0 || y >= other.Y1) continue;
+                }
                 ends.Add(end);
             }
             return ends;
@@ -7735,7 +7781,7 @@ namespace Metro.App.Views {
         /// </summary>
         static bool GlassDoorShare(StationModuleRecord glass, StationModuleRecord door) {
             if (glass == null || door == null) return false;
-            if (glass.Z != door.Z) return false;
+            if (glass.Z != door.Z || glass.Axis != door.Axis) return false;
             if (StationFootprints.NormRot(glass.Rotation) != StationFootprints.NormRot(door.Rotation)) return false;
             if (!StationFootprints.GlassStandsOnFloor(glass.Config)) return false;
             if (StationFootprints.DoorHeightCells(door.Config) > StationFootprints.GlassSpec(glass.Config).H) return false;

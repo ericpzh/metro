@@ -703,6 +703,23 @@ namespace Metro.App.Views {
             }
             var root = new GameObject(string.IsNullOrEmpty(request.ModuleId) ? "vertical-module" : request.ModuleId);
             root.transform.SetParent(parent, false);
+            if (request.Facts != null && request.Facts.Axis != 0) {
+                int anchorX = request.X, anchorY = request.Y, axis = request.Facts.Axis;
+                if (request.Solid != null) {
+                    var origSolid = request.Solid;
+                    request.Solid = (lx, ly, lz) => {
+                        Metro.Sim.StationBlockAxis.OrientedModuleCell(anchorX, anchorY, axis, lx, ly, lz, out int ox, out int oy);
+                        return origSolid(ox, oy, lz);
+                    };
+                }
+                if (request.CellFinish != null) {
+                    var origFinish = request.CellFinish;
+                    request.CellFinish = (lx, ly, lz) => {
+                        Metro.Sim.StationBlockAxis.OrientedModuleCell(anchorX, anchorY, axis, lx, ly, lz, out int ox, out int oy);
+                        return origFinish(ox, oy, lz);
+                    };
+                }
+            }
             var context = new BuildContext { Request = request, Root = root.transform, Kind = kind, StepMeshPool = stepMeshPool };
             var candidate = new VerticalModuleView { ModuleId = request.ModuleId ?? "", Type = request.Type, Kind = kind, Root = root.transform, MaterialFor = request.MaterialFor };
             try {
@@ -715,6 +732,26 @@ namespace Metro.App.Views {
                 if (!built) {
                     DestroyObject(root);
                     return false;
+                }
+                if (request.Facts != null && (request.Facts.Axis != 0 || request.Facts.HasRailOffset)) {
+                    var pos = root.transform.localPosition;
+                    var rot = root.transform.localRotation;
+                    if (request.Facts.Axis != 0) {
+                        double a = request.Facts.Axis * Math.PI / 180.0;
+                        double c = Math.Cos(a), s = Math.Sin(a);
+                        double dx = pos.x - (request.X + 0.5);
+                        double dy = pos.z - (request.Y + 0.5);
+                        pos.x = (float)(request.X + 0.5 + dx * c - dy * s);
+                        pos.z = (float)(request.Y + 0.5 + dx * s + dy * c);
+                        rot = Quaternion.Euler(0f, -request.Facts.Axis, 0f) * rot;
+                    }
+                    if (request.Facts.HasRailOffset) {
+                        pos.x += (float)request.Facts.RailOffsetX;
+                        pos.z += (float)request.Facts.RailOffsetY;
+                    }
+                    root.transform.localPosition = pos;
+                    root.transform.localRotation = rot;
+                    candidate.PivotDocument = new Vector3(pos.x, pos.z, pos.y);
                 }
                 candidate.LevelMin = context.LevelMin;
                 candidate.LevelMax = context.LevelMax;
@@ -824,8 +861,8 @@ namespace Metro.App.Views {
                 var hall = new GameObject("exit-elevator-preview").transform;
                 hall.SetParent(root.transform, false);
                 hall.SetPositionAndRotation(
-                    parent.TransformPoint(StationCoordinates.FloorTop(attachedExit.X, attachedExit.Y, attachedExit.Z)),
-                    parent.rotation * ModulePlacement.Rotation(attachedExit.Rotation));
+                    parent.TransformPoint(StationCoordinates.FloorTop(attachedExit.X, attachedExit.Y, attachedExit.Z) + ModulePlacement.AnchorOffset(attachedExit.Facts)),
+                    parent.rotation * ModulePlacement.Rotation(attachedExit.Facts));
                 StationStreetModuleRenderer.BuildExitLiftShell(bay, bayHeight,
                     StationExitSnapping.LiftDoorFaces(attachedExit, record, bay), hall,
                     ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, null, meshes,
@@ -849,10 +886,22 @@ namespace Metro.App.Views {
             if (type == "lift") {
                 arrowMesh = BuildLiftDoorDirectionArrowMesh(record, index, preview: false, out var pivotDoc);
                 if (arrowMesh == null) return false;
+                if (record.Axis != 0) {
+                    double a = record.Axis * Math.PI / 180.0;
+                    double c = Math.Cos(a), s = Math.Sin(a);
+                    double dx = pivotDoc.x - (record.X + 0.5);
+                    double dy = pivotDoc.y - (record.Y + 0.5);
+                    pivotDoc.x = (float)(record.X + 0.5 + dx * c - dy * s);
+                    pivotDoc.y = (float)(record.Y + 0.5 + dx * s + dy * c);
+                }
+                if (record.HasRailOffset) {
+                    pivotDoc.x += (float)record.RailOffsetX;
+                    pivotDoc.y += (float)record.RailOffsetY;
+                }
                 arrowGo = new GameObject("preview-direction-arrow");
                 arrowGo.transform.SetParent(parent, false);
                 arrowGo.transform.localPosition = StationCoordinates.Point(pivotDoc);
-                arrowGo.transform.localRotation = Quaternion.Euler(0f, -90f * record.Rotation, 0f);
+                arrowGo.transform.localRotation = ModulePlacement.Rotation(record.Facts);
                 arrowGo.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
                 var liftRenderer = arrowGo.AddComponent<MeshRenderer>();
                 liftRenderer.sharedMaterial = material;
@@ -877,7 +926,7 @@ namespace Metro.App.Views {
                 if (arrowMesh == null) return false;
                 arrowGo = new GameObject("preview-direction-arrow");
                 arrowGo.transform.SetParent(parent, false);
-                var pos = StationCoordinates.FloorTop(record.X, record.Y, record.Z);
+                var pos = StationCoordinates.FloorTop(record.X, record.Y, record.Z) + ModulePlacement.AnchorOffset(record.Facts);
                 if (index != null) pos.y += StationOutdoorSurfaceLift.ForIndex(index).LiftOf(record);
                 arrowGo.transform.SetPositionAndRotation(pos, ModulePlacement.Rotation(record.Facts));
                 arrowGo.AddComponent<MeshFilter>().sharedMesh = arrowMesh;

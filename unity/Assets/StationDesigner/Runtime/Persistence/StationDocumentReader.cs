@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Metro.Build;
+using Metro.Sim;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -114,6 +115,7 @@ namespace Metro.Persistence {
             public int LevelBase, StoreyHeight, DroppedCells, DroppedModules;
             public IReadOnlyList<StationFloorDef> Floors;
             public int? SavedLevel;
+            public int? SavedBuildAxis;
             public StationDay Day;
             public StationSource ResolvedSource;
             public StationRepairReport Repairs;
@@ -200,6 +202,8 @@ namespace Metro.Persistence {
                 StoreyHeight = (int)Num(state["storeyHeight"], 5),
                 Floors = StationSaveCandidate.TryReadFloors(state["floors"]),
                 SavedLevel = StationSaveCandidate.TryReadSavedLevel(state["activeLevel"]),
+                SavedBuildAxis = StationBuildDirections.ValidSavedDirection(
+                    StationSaveCandidate.TryReadBuildAxis(state["buildAxis"]), cells, modules),
                 Day = ReadDay(state),
                 DroppedCells = save.DroppedCells,
                 DroppedModules = save.DroppedModules,
@@ -225,7 +229,8 @@ namespace Metro.Persistence {
                 null,
                 doc => SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => HashEnvelope(rootHeader, doc.SavedAt, doc),
-                projected.RawRootJson, cellPageIds, modulePageIds, projected.SavedLevel, projected.Floors, Str(rootHeader["skyStyle"]));
+                projected.RawRootJson, cellPageIds, modulePageIds, projected.SavedLevel, projected.Floors,
+                Str(rootHeader["skyStyle"]), projected.SavedBuildAxis);
             RegisterRootHeader(document, rootHeader);
 
             markLoad?.Invoke("index.begin");
@@ -279,13 +284,19 @@ namespace Metro.Persistence {
             return copy.ToString(Formatting.None);
         }
 
-        internal static string SerializeEnvelope(JObject rootHeader, string savedAtText, StationDocument document, int? activeLevel = null) {
+        internal static string SerializeEnvelope(JObject rootHeader, string savedAtText, StationDocument document,
+            int? activeLevel = null, int? buildAxis = null, bool overrideBuildAxis = false) {
             using var trace = StationEditTrace.Measure("StationDocumentReader.SerializeEnvelope");
             var header = rootHeader != null ? (JObject)rootHeader.DeepClone() : new JObject();
             header["format"] = SaveFormat;
             header["formatVersion"] = SupportedVersion;
             header["savedAt"] = string.IsNullOrEmpty(savedAtText) ? FixedSavedAt : savedAtText;
             if (activeLevel.HasValue) header["activeLevel"] = StationDocument.ClampLevel(activeLevel.Value);
+            if (overrideBuildAxis) {
+                var validAxis = StationBuildDirections.ValidSavedDirection(buildAxis, document.Cells, document.Modules);
+                if (validAxis.HasValue) header["buildAxis"] = validAxis.Value;
+                else header.Remove("buildAxis");
+            }
             header.Remove("static");
             var headerJson = header.ToString(Formatting.None);
 
@@ -328,12 +339,19 @@ namespace Metro.Persistence {
             return sb.ToString();
         }
 
-        internal static void WriteEnvelopeSegments(JObject rootHeader, string savedAtText, StationDocument document, Action<string> write) {
+        internal static void WriteEnvelopeSegments(JObject rootHeader, string savedAtText, StationDocument document, Action<string> write,
+            int? activeLevel = null, int? buildAxis = null, bool overrideBuildAxis = false) {
             if (document == null || write == null) return;
             var header = rootHeader != null ? (JObject)rootHeader.DeepClone() : new JObject();
             header["format"] = SaveFormat;
             header["formatVersion"] = SupportedVersion;
             header["savedAt"] = string.IsNullOrEmpty(savedAtText) ? FixedSavedAt : savedAtText;
+            if (activeLevel.HasValue) header["activeLevel"] = StationDocument.ClampLevel(activeLevel.Value);
+            if (overrideBuildAxis) {
+                var validAxis = StationBuildDirections.ValidSavedDirection(buildAxis, document.Cells, document.Modules);
+                if (validAxis.HasValue) header["buildAxis"] = validAxis.Value;
+                else header.Remove("buildAxis");
+            }
             header.Remove("static");
             var headerJson = header.ToString(Formatting.None);
 
@@ -409,10 +427,17 @@ namespace Metro.Persistence {
         }
 
         /// <summary>Stream a freshly stamped save envelope in small segments without allocating a single multi-MiB string.</summary>
-        public static bool TryWriteSavedEnvelope(StationDocument document, DateTimeOffset savedAt, Action<string> write) {
+        public static bool TryWriteSavedEnvelope(StationDocument document, DateTimeOffset savedAt, Action<string> write) =>
+            TryWriteSavedEnvelope(document, savedAt, null, null, false, write);
+
+        /// <summary>Stream a freshly stamped save envelope with optional active level and editor build axis.</summary>
+        public static bool TryWriteSavedEnvelope(StationDocument document, DateTimeOffset savedAt, int? activeLevel, int? buildAxis, Action<string> write) =>
+            TryWriteSavedEnvelope(document, savedAt, activeLevel, buildAxis, true, write);
+
+        static bool TryWriteSavedEnvelope(StationDocument document, DateTimeOffset savedAt, int? activeLevel, int? buildAxis, bool overrideBuildAxis, Action<string> write) {
             if (document == null || write == null) return false;
             if (TryGetRootHeader(document, out var rootHeader)) {
-                WriteEnvelopeSegments(rootHeader, FormatSavedAt(savedAt), document, write);
+                WriteEnvelopeSegments(rootHeader, FormatSavedAt(savedAt), document, write, activeLevel, buildAxis, overrideBuildAxis);
                 return true;
             }
             return false;
@@ -471,23 +496,34 @@ namespace Metro.Persistence {
 
         /// <summary>Write the committed document back as a v1 envelope with a fresh <c>savedAt</c>.</summary>
         public static string Write(StationDocument document, DateTimeOffset savedAt) =>
-            Write(document, savedAt, null);
+            Write(document, savedAt, null, null, false);
 
         /// <summary>
         /// Write the committed document back as a v1 envelope with a fresh <c>savedAt</c> and,
         /// when specified, the depth level (<c>activeLevel</c>) open at save time.
         /// </summary>
-        public static string Write(StationDocument document, DateTimeOffset savedAt, int? activeLevel) {
+        public static string Write(StationDocument document, DateTimeOffset savedAt, int? activeLevel) =>
+            Write(document, savedAt, activeLevel, null, false);
+
+        /// <summary>
+        /// Write the committed document back as a v1 envelope with a fresh <c>savedAt</c>,
+        /// optional <c>activeLevel</c>, and optional editor <c>buildAxis</c> (saved only when
+        /// valid and present in the station's native directions).
+        /// </summary>
+        public static string Write(StationDocument document, DateTimeOffset savedAt, int? activeLevel, int? buildAxis) =>
+            Write(document, savedAt, activeLevel, buildAxis, true);
+
+        static string Write(StationDocument document, DateTimeOffset savedAt, int? activeLevel, int? buildAxis, bool overrideBuildAxis) {
             if (document == null) throw new ArgumentNullException(nameof(document));
             int? clampedLevel = activeLevel.HasValue ? StationDocument.ClampLevel(activeLevel.Value) : (int?)null;
             if (TryGetRootHeader(document, out var rootHeader)) {
                 var stamped = FormatSavedAt(savedAt);
                 bool levelMatches = !clampedLevel.HasValue ||
                     (StationSaveCandidate.TryReadSavedLevel(rootHeader["activeLevel"]) == clampedLevel.Value);
-                if (levelMatches && string.Equals(stamped, document.SavedAt, StringComparison.Ordinal)) {
+                if (!overrideBuildAxis && levelMatches && string.Equals(stamped, document.SavedAt, StringComparison.Ordinal)) {
                     return document.NormalizedJson;
                 }
-                return SerializeEnvelope(rootHeader, stamped, document, clampedLevel);
+                return SerializeEnvelope(rootHeader, stamped, document, clampedLevel, buildAxis, overrideBuildAxis);
             }
             if (string.IsNullOrEmpty(document.NormalizedJson))
                 throw new StationRejectedException(new StationRejection("no-document", StationRecordKind.Document, "", "",
@@ -496,6 +532,11 @@ namespace Metro.Persistence {
             envelope["format"] = SaveFormat;
             envelope["formatVersion"] = SupportedVersion;
             if (clampedLevel.HasValue) envelope["activeLevel"] = clampedLevel.Value;
+            if (overrideBuildAxis) {
+                var validAxis = StationBuildDirections.ValidSavedDirection(buildAxis, document.Cells, document.Modules);
+                if (validAxis.HasValue) envelope["buildAxis"] = validAxis.Value;
+                else envelope.Remove("buildAxis");
+            }
             StampSavedAt(envelope, savedAt);
             return envelope.ToString(Formatting.None);
         }
@@ -571,10 +612,44 @@ namespace Metro.Persistence {
                     finish[face.Name] = value.Type == JTokenType.String ? (string)value : value.ToString(Formatting.None);
                 }
             }
+            ReadCellPlanFields(cell, out int axis, out var plan, out var planUv, out var patches);
             return new StationCellRecord(
                 Int(cell["x"]), Int(cell["y"]), Int(cell["z"]),
                 Str(cell["shape"]), Str(cell["fill"]), Str(cell["zone"]),
-                StringArray(cell["tags"]), finish, Str(cell["room"]), rawJson ?? cell.ToString(Formatting.None));
+                StringArray(cell["tags"]), finish, Str(cell["room"]), rawJson ?? cell.ToString(Formatting.None),
+                0, axis, plan, planUv, patches);
+        }
+
+        internal static void ReadCellPlanFields(
+            JObject cell, out int axis, out double[] plan, out double[] planUv, out double[][] patches) {
+            axis = 0;
+            plan = null;
+            planUv = null;
+            patches = null;
+            if (cell == null) return;
+            var axisTok = cell["axis"];
+            if (axisTok != null && (axisTok.Type == JTokenType.Integer || axisTok.Type == JTokenType.Float)) {
+                axis = StationBlockAxis.AxisDegrees(Num(axisTok));
+            }
+            if (cell["plan"] is JArray planArr && planArr.Count >= 8) {
+                plan = new double[8];
+                for (int i = 0; i < 8; i++) plan[i] = Num(planArr[i]);
+            }
+            if (cell["planUv"] is JArray uvArr && uvArr.Count >= 2) {
+                planUv = new[] { Num(uvArr[0]), Num(uvArr[1]) };
+            }
+            if (cell["patches"] is JArray patchesArr) {
+                patches = new double[patchesArr.Count][];
+                for (int i = 0; i < patchesArr.Count; i++) {
+                    if (patchesArr[i] is JArray poly) {
+                        var arr = new double[poly.Count];
+                        for (int j = 0; j < poly.Count; j++) arr[j] = Num(poly[j]);
+                        patches[i] = arr;
+                    } else {
+                        patches[i] = Array.Empty<double>();
+                    }
+                }
+            }
         }
 
         /// <summary>The typed key of one saved cell record, as <see cref="BuildCellRecord"/> reads it.</summary>
@@ -984,16 +1059,21 @@ namespace Metro.Persistence {
             int width = Math.Max(1, bridge.Width);
             int depth = Math.Max(1, bridge.Depth);
             double maxBase = bridge.Z - BridgeDeckDepth - 2;
-            var sites = new List<StationModuleRecord>();
+            var sites = new List<(string Id, int X, int Y, double Z, bool HasOff, double Ox, double Oy, int Axis)>();
             var column = new Dictionary<string, int>(StringComparer.Ordinal);
+            double bridgeRot = bridge.EffectiveRotation;
+            int bridgeAxis = !Metro.Sim.StationBlockAxis.IsInteger(bridgeRot)
+                ? Metro.Sim.StationBlockAxis.AxisDegrees(Metro.Sim.StationBlockAxis.JsRound(bridgeRot * 90.0))
+                : 0;
             for (int i = 4; i + 4 <= width; i += 8) {
                 var id = bridge.Id + ":pillar:" + i;
                 if (removed.Contains(id)) continue;
-                StationFootprints.RotateLocal(bridge.Rotation, i, Math.Floor(depth / 2.0), out var dx, out var dy);
-                int x = bridge.X + (int)Math.Round(dx);
-                int y = bridge.Y + (int)Math.Round(dy);
+                Metro.Sim.StationBlockAxis.TurnoutAt(width, bridge.Diversion, i, out double shift, out _);
+                Metro.Sim.StationBlockAxis.RailPoint(bridge.X, bridge.Y, bridgeRot, bridge.RailOffsetX, bridge.RailOffsetY,
+                    i, Math.Floor(depth / 2.0) + shift, out double px, out double py);
+                Metro.Sim.StationBlockAxis.RailAnchor(px, py, out int x, out int y, out bool hasOff, out double ox, out double oy);
                 if (supported.Contains(x + "," + y)) continue;
-                sites.Add(Candidate(id, x, y, double.NegativeInfinity, bridge));
+                sites.Add((id, x, y, double.NegativeInfinity, hasOff, ox, oy, bridgeAxis));
                 column[x + "," + y] = sites.Count - 1;
             }
             if (sites.Count == 0) return candidates;
@@ -1005,19 +1085,23 @@ namespace Metro.Persistence {
                 double z = StationDocumentReader.Num(cell["z"]);
                 if (z > maxBase) continue;
                 if (!column.TryGetValue(x + "," + y, out var index)) continue;
-                if (z > sites[index].Z) sites[index] = Candidate(sites[index].Id, x, y, z, bridge);
+                if (z > sites[index].Z) {
+                    var s = sites[index];
+                    sites[index] = (s.Id, s.X, s.Y, z, s.HasOff, s.Ox, s.Oy, s.Axis);
+                }
             }
             var holeReader = new GroundHoleReader(cells, modules);
             foreach (var site in sites) {
                 double z = site.Z;
                 if (double.IsNegativeInfinity(z) && 0 <= maxBase && !holeReader.IsHole(site.X, site.Y)) z = 0;
                 if (double.IsNegativeInfinity(z) || double.IsNaN(z)) continue;
-                candidates.Add(Candidate(site.Id, site.X, site.Y, z, bridge));
+                candidates.Add(Candidate(site.Id, site.X, site.Y, z, bridge, site.HasOff, site.Ox, site.Oy, site.Axis));
             }
             return candidates;
         }
 
-        static StationModuleRecord Candidate(string id, int x, int y, double z, StationModuleRecord bridge) {
+        static StationModuleRecord Candidate(string id, int x, int y, double z, StationModuleRecord bridge,
+            bool hasOff = false, double ox = 0, double oy = 0, int axis = 0) {
             var cfg = new JObject {
                 ["size"] = "thick",
                 ["height"] = bridge.Z - z,
@@ -1026,13 +1110,15 @@ namespace Metro.Persistence {
             var json = new JObject {
                 ["id"] = id, ["type"] = "pillar", ["x"] = x, ["y"] = y, ["z"] = (int)z, ["rot"] = 0, ["cfg"] = cfg,
             };
+            if (axis != 0) json["axis"] = axis;
+            if (hasOff) json["railOffset"] = new JArray(ox, oy);
             return StationDocumentReader.BuildModule(json, "");
         }
 
         static bool PillarSupportsBridge(StationModuleRecord pillar, StationModuleRecord bridge) {
             if (pillar.Type != "pillar" || bridge.Type != "track" || !bridge.Config.Bool("bridge")) return false;
             if (Math.Abs(pillar.Z + pillar.Config.Number("height", 0) - bridge.Z) > 1e-9) return false;
-            return TrackCellAt(bridge, pillar.X, pillar.Y, bridge.Z);
+            return StationRailRules.Covers(bridge, pillar.X, pillar.Y, bridge.Z);
         }
 
         static bool TrackCellAt(StationModuleRecord track, int x, int y, int z) {

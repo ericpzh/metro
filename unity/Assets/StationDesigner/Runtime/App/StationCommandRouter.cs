@@ -308,7 +308,7 @@ namespace Metro.App {
                 };
                 StreamEnvelopeWithDocument("ack", command.Id, command.SessionId, true, null,
                     payloadWithoutDoc, documentFirst: false,
-                    seg => StationDocumentReader.TryWriteSavedEnvelope(doc, savedAt, seg),
+                    seg => StationDocumentReader.TryWriteSavedEnvelope(doc, savedAt, host.ActiveLevel, host.BuildAxis, seg),
                     writeChunk);
                 return true;
             }

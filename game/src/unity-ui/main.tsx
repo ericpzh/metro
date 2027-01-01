@@ -548,6 +548,7 @@ function adopt(snapshot: StationSnapshot): void {
     seedStationCellIndex(parsed.state.cells)
     const state = snapshot.state
     const level = number(state.level, openingLevel(parsed.state, parsed.activeLevel))
+    const buildAxis = number(state.buildAxis, parsed.buildAxis ?? 0)
     const speed = number(state.speed, 1)
     const running = state.playing === true || state.running === true || state.playing === 'true'
     const stationSwitched = adoptedStoreSession !== snapshot.sessionId || adoptedStoreEpoch !== snapshot.stationEpoch
@@ -563,6 +564,7 @@ function adopt(snapshot: StationSnapshot): void {
           ? {
               ...resetToolsForStation(parsed.state),
               ...resetViewForStation(),
+              buildAxis,
               ...(hostSection ? { section: hostSection } : {}),
               selected: null,
               notice: null,
@@ -1403,6 +1405,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     commitSwitchRunDirection: moduleId => sendRevisionedEdit('edit.run.reverse', { moduleId }),
     commitSwitchRoadDirection: moduleId => sendRevisionedEdit('edit.road.reverse', { moduleId }),
     commitRegenRail: trackId => sendRevisionedEdit('edit.rail.regen', { trackId }),
+    commitCrossoverSwitch: (trackId, crossed) => sendRevisionedEdit('edit.rail.switch', { trackId, crossed }),
     commitSetPlatformDirection: (trackId, direction) => sendRevisionedEdit('edit.rail.direction', { trackId, direction }),
     commitBridgeRailing: (trackId, railing) => sendRevisionedEdit('edit.rail.railing', { trackId, railing }),
     commitRailCatenaryStyle: (trackId, catenaryStyle) => sendRevisionedEdit('edit.rail.catenary', { trackId, catenaryStyle }),

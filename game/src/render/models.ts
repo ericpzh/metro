@@ -10,7 +10,7 @@ import { StreetLampModel } from './models/pieces/StreetLampModel.ts'
 // builder (render/models/pieces/*, one class per piece extending PieceBuilder).
 // Every other name this file used to define now lives in PieceBuilder.ts or a
 // piece file and is re-exported below, so existing import paths keep working.
-import type * as THREE from 'three'
+import * as THREE from 'three'
 import { withModelDetail } from './models/tierGeometry.ts'
 import type { Module } from '../sim/types.ts'
 import type { ModuleContext } from './models/PieceBuilder.ts'
@@ -81,7 +81,11 @@ export function buildModule(mod: Module, ctx: ModuleContext): THREE.Object3D | n
       const x = model.position.x-mod.x-.5, y = model.position.y-mod.y-.5
       model.position.x = mod.x+.5+x*c-y*s
       model.position.y = mod.y+.5+x*s+y*c
-      model.rotation.z += a
+      if (mod.type === 'escalator' || mod.type === 'walkway') {
+        model.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a))
+      } else {
+        model.rotation.z += a
+      }
     }
     if (!hasFaceMount && mod.railOffset) {
       model.position.x += mod.railOffset[0]

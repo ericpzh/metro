@@ -50,6 +50,7 @@ namespace Metro.Sim {
         public int Cycle;
         /// <summary>A gate's policy: -1 exit only, 0 both, 1 entry only.</summary>
         public int GateMode, GateRotation;
+        public double GateExactRotation;
         public StationRidePath RidePath;
         public int RideColumns;
         public bool RideReverse;
@@ -89,6 +90,8 @@ namespace Metro.Sim {
         Dictionary<string, int> lazyNodeIndex;
         public Dictionary<string, int> NodeIndex => EnsureNodeIndex();
         internal Dictionary<long, int>[] NodeShards;
+        public SimPlanIndex PlanNodeIndex;
+        public Dictionary<long, int> PlanNodeByKey;
         internal int[] WalkComponent;
         internal Dictionary<int, int> CondensationMap;
         internal ulong[][] CondensationReachStandard;
@@ -149,6 +152,26 @@ namespace Metro.Sim {
         }
 
         public bool TryNode(int x, int y, int z, out int node) => TryNodeHalf(x, y, z * 2, out node);
+
+        /// <summary>Resolve a world `(wx, wy)` point on integer floor `floorZ` to its graph node, supporting oriented `plan` floors.</summary>
+        public bool TryNodeAtWorld(double wx, double wy, int floorZ, out int node) {
+            if (PlanNodeIndex == null) return TryNode((int)Math.Floor(wx), (int)Math.Floor(wy), floorZ, out node);
+            var hit = PlanNodeIndex.EntryAt(wx, wy, floorZ, 1e-4);
+            if (hit != null && PlanNodeByKey != null && PlanNodeByKey.TryGetValue(hit.Key, out node)) return true;
+            int gx = (int)Math.Floor(wx), gy = (int)Math.Floor(wy);
+            if (PlanNodeIndex.HasPlanAt(gx, gy, floorZ)) {
+                node = -1;
+                return false;
+            }
+            return TryNode(gx, gy, floorZ, out node);
+        }
+
+        public bool TryNodeAtWorldHalf(double wx, double wy, int floorZ2, out int node) {
+            if ((floorZ2 & 1) == 0 && PlanNodeIndex != null) {
+                return TryNodeAtWorld(wx, wy, floorZ2 / 2, out node);
+            }
+            return TryNodeHalf((int)Math.Floor(wx), (int)Math.Floor(wy), floorZ2, out node);
+        }
 
         public bool TryNode(string key, out int node) {
             if (NodeShards != null && TryParseCellKeyHalf(key, out int x, out int y, out int z2)) {
@@ -357,9 +380,19 @@ namespace Metro.Sim {
             }
         }
 
+        public static void DetectorForward(double rotation, out double fx, out double fy) =>
+            StationBlockAxis.RotateLocal(rotation, 0.0, 1.0, out fx, out fy);
+
         internal static bool AlongDetectorDirection(int rotation, int dx, int dy) {
             var (fx, fy) = DetectorForward(rotation);
             return dx == fx && dy == fy;
+        }
+
+        internal static bool AlongDetectorDirection(double rotation, double dx, double dy) {
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-4) return false;
+            DetectorForward(rotation, out double fx, out double fy);
+            return (dx * fx + dy * fy) / len > 0.7;
         }
 
         /// <summary>
@@ -372,6 +405,15 @@ namespace Metro.Sim {
             return fareMode > 0 ? (dx == fx && dy == fy) : (dx == -fx && dy == -fy);
         }
 
+        public static bool AlongGateDirection(double rotation, int fareMode, double dx, double dy) {
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-4) return false;
+            DetectorForward(rotation, out double fx, out double fy);
+            double dot = (dx * fx + dy * fy) / len;
+            if (fareMode == 0) return Math.Abs(dot) > 0.7;
+            return fareMode > 0 ? dot > 0.7 : dot < -0.7;
+        }
+
         /// <summary>
         /// Physical crossing sign along a turnstile's passage axis: +1 for local -y -&gt; +y,
         /// -1 for local +y -&gt; -y, 0 if perpendicular or stationary.
@@ -380,6 +422,12 @@ namespace Metro.Sim {
             var (fx, fy) = DetectorForward(rotation);
             int dot = dx * fx + dy * fy;
             return dot > 0 ? 1 : dot < 0 ? -1 : 0;
+        }
+
+        public static int GatePhysicalDir(double rotation, double dx, double dy) {
+            DetectorForward(rotation, out double fx, out double fy);
+            double dot = dx * fx + dy * fy;
+            return dot > 1e-5 ? 1 : dot < -1e-5 ? -1 : 0;
         }
 
         public static StationWalkGraphWorkspace BuildWorkspace(StationSessionDocument document, StationWalkGraphOptions options = null) =>
@@ -409,7 +457,11 @@ namespace Metro.Sim {
                 string ck = StationWalkGraph.CellKey(cell.X, cell.Y, cell.Z);
                 authoredCoords.Add(ck);
                 if (cell.Solid) authoredSolid.Add(ck);
-                cells.Add(new CellShape { X = cell.X, Y = cell.Y, Z2 = cell.Z * 2, Solid = cell.Solid, Zone = cell.Zone, Speed = double.IsNaN(cell.Speed) ? options.UnknownFloorSpeed : cell.Speed });
+                cells.Add(new CellShape {
+                    X = cell.X, Y = cell.Y, Z2 = cell.Z * 2, Solid = cell.Solid, Zone = cell.Zone,
+                    Speed = double.IsNaN(cell.Speed) ? options.UnknownFloorSpeed : cell.Speed,
+                    Axis = cell.Axis, Plan = cell.Plan, Patches = cell.Patches,
+                });
             }
             if (options.IncludeGround) AppendGround(cells, document, options, authoredAtGrade, docCells);
             AppendVirtualStairLandings(cells, document, options);
@@ -417,9 +469,11 @@ namespace Metro.Sim {
 
             var solid = new HashSet<string>(StringComparer.Ordinal);
             foreach (var cell in cells) if (cell.Solid) solid.Add(StationWalkGraph.CellKeyHalf(cell.X, cell.Y, cell.Z2));
+            var planIdx = SimPlanIndex.Build(docCells);
+            var planNodeByKey = planIdx != null ? new Dictionary<long, int>() : null;
 
             // ---- exclusions: a whole cell that is not walkable even though it is solid.
-            var passageLanes = new Dictionary<string, (int Rotation, int? FareMode)>(StringComparer.Ordinal);
+            var passageLanes = new Dictionary<string, (int Rotation, double ExactRotation, int? FareMode)>(StringComparer.Ordinal);
             var fixtureAccess = new Dictionary<string, string>(StringComparer.Ordinal);
             var fixturePairs = new List<(int X, int Y, int Z, int FrontX, int FrontY, int FrontZ)>(4);
             var gateWallCells = new HashSet<string>(StringComparer.Ordinal);
@@ -430,11 +484,11 @@ namespace Metro.Sim {
                 string key = StationWalkGraph.CellKey(module.X, module.Y, module.Z);
                 switch (module.Type) {
                     case "gate":
-                        if (module.GateHasLane) passageLanes[key] = (module.Rot, module.GateDir);
+                        if (module.GateHasLane) passageLanes[key] = (module.Rot, module.EffectiveRotation, module.GateDir);
                         else gateWallCells.Add(key);
                         break;
                     case "metal-detector":
-                        passageLanes[key] = (module.Rot, null);
+                        passageLanes[key] = (module.Rot, module.EffectiveRotation, null);
                         break;
                     case "fence":
                         fenceCells.Add(key);
@@ -474,9 +528,12 @@ namespace Metro.Sim {
                         break;
                     case "booth": {
                         int w = Math.Max(1, module.Width), h = Math.Max(1, module.Depth);
-                        for (int x = module.X; x < module.X + w; x++)
-                            for (int y = module.Y; y < module.Y + h; y++)
-                                boothCells.Add(StationWalkGraph.CellKey(x, y, module.Z));
+                        for (int dx = 0; dx < w; dx++) {
+                            for (int dy = 0; dy < h; dy++) {
+                                StationBlockAxis.AxisStep(module.X, module.Y, module.Z, module.Axis, dx, dy, out int bx, out int by);
+                                boothCells.Add(StationWalkGraph.CellKey(bx, by, module.Z));
+                            }
+                        }
                         break;
                     }
                     case "lift": {
@@ -524,7 +581,7 @@ namespace Metro.Sim {
                 }
             }
 
-            var glassCurtainSeams = ComputeGlassCurtainBarriers(document.Modules, out var glassCenterCells);
+            var glassCurtainSeams = ComputeGlassCurtainBarriers(document.Modules, out var glassCenterCells, out var rotatedGlassWalls);
             if (glassCenterCells != null) {
                 foreach (var pk in glassCenterCells) {
                     StationWalkGraphWorkspace.Unpack3Half(pk, out int gx, out int gy, out int gz2);
@@ -534,6 +591,9 @@ namespace Metro.Sim {
 
             // ---- nodes: a solid cell with nothing solid above it and a walkable floor.
             var keys = new List<string>();
+            var cellXs = new List<int>();
+            var cellYs = new List<int>();
+            var nodeCells = new List<CellShape>();
             var xs = new List<double>();
             var ys = new List<double>();
             var zs = new List<double>();
@@ -544,7 +604,22 @@ namespace Metro.Sim {
             int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
             foreach (var cell in cells) {
                 if (!cell.Solid) continue;
-                if (solid.Contains(StationWalkGraph.CellKeyHalf(cell.X, cell.Y, cell.Z2 + 2))) continue;
+                if (cell.Patches != null && cell.Patches.Length == 0) continue;
+                bool cellHasPlan = cell.Plan != null && cell.Plan.Length >= 6;
+                double cx = cell.X + 0.5, cy = cell.Y + 0.5;
+                if (cellHasPlan) {
+                    var c = StationBlockPlans.CellWorldCentroid(cell.X, cell.Y, cell.Plan, cell.Patches);
+                    cx = c.X; cy = c.Y;
+                }
+                bool needPlanAboveCheck = planIdx != null && (cell.Z2 & 1) == 0 && (cellHasPlan || planIdx.HasPlanNear(cell.X, cell.Y, cell.Z2 / 2 + 1));
+                if (!needPlanAboveCheck) {
+                    if (solid.Contains(StationWalkGraph.CellKeyHalf(cell.X, cell.Y, cell.Z2 + 2))) continue;
+                } else {
+                    int aboveZ = cell.Z2 / 2 + 1;
+                    if (planIdx.EntryAt(cx, cy, aboveZ, 1e-4) != null) continue;
+                    int ax = (int)Math.Floor(cx), ay = (int)Math.Floor(cy);
+                    if (!planIdx.HasPlanAt(ax, ay, aboveZ) && solid.Contains(StationWalkGraph.CellKey(ax, ay, aboveZ))) continue;
+                }
                 if (cell.Speed <= 0) continue;
                 string key = StationWalkGraph.CellKeyHalf(cell.X, cell.Y, cell.Z2);
                 if (graph.NodeIndex.ContainsKey(key)) continue;
@@ -552,11 +627,17 @@ namespace Metro.Sim {
                     liftCells.Contains(key)) continue;
                 int id = keys.Count;
                 graph.NodeIndex[key] = id;
+                if (planNodeByKey != null && cellHasPlan && (cell.Z2 & 1) == 0) {
+                    planNodeByKey[StationWalkGraphWorkspace.Pack3(cell.X, cell.Y, cell.Z2 / 2)] = id;
+                }
                 if (passageLanes.TryGetValue(key, out var lane) && !lane.FareMode.HasValue)
                     graph.ScreeningDirections[id] = DetectorForward(lane.Rotation);
                 keys.Add(key);
-                xs.Add(cell.X + 0.5);
-                ys.Add(cell.Y + 0.5);
+                cellXs.Add(cell.X);
+                cellYs.Add(cell.Y);
+                nodeCells.Add(cell);
+                xs.Add(cx);
+                ys.Add(cy);
                 zs.Add(cell.Z2 * 0.5 + 1.0);
                 speeds.Add(cell.Speed);
                 int zone = cell.Zone;
@@ -581,6 +662,8 @@ namespace Metro.Sim {
             graph.MaxX = maxX == int.MinValue ? 0 : maxX;
             graph.MaxY = maxY == int.MinValue ? 0 : maxY;
             graph.LevelsZ = new List<int>(levelSet).ToArray();
+            graph.PlanNodeIndex = planIdx;
+            graph.PlanNodeByKey = planNodeByKey;
             for (int i = 0; i < graph.NodeCount; i++) {
                 graph.AdjTo.Add(Array.Empty<int>());
                 graph.AdjCost.Add(Array.Empty<double>());
@@ -598,6 +681,7 @@ namespace Metro.Sim {
                 double half = EscalatorBalustradeHalf(module.Type, widthBlocks);
                 AddRampWalls(rampWalls, module, half, unported);
             }
+            if (rotatedGlassWalls != null && rotatedGlassWalls.Count > 0) rampWalls.AddRange(rotatedGlassWalls);
 
             // ---- exit head-house wall planes (solid glass sides + back wall; doorway stays open).
             var exitWalls = CollectExitWalls(document);
@@ -610,9 +694,20 @@ namespace Metro.Sim {
             // touching the PSD carry a soft routing-cost discouragement without banning
             // access for boarding, alighting, narrow platforms, or overflow crowds.
             var psdEdgeNodes = new HashSet<int>();
+            var edgeTileScratch = new List<AxisGridTile>();
             foreach (var module in document.Modules) {
                 if (module.Type != "platform-edge") continue;
                 int runLength = Math.Max(1, module.Width);
+                double edgeRot = module.EffectiveRotation;
+                if (!StationBlockAxis.IsInteger(edgeRot)) {
+                    StationBlockAxis.EdgeCells(module.X, module.Y, module.Z, runLength, edgeRot, module.RailOffsetX, module.RailOffsetY,
+                        string.Equals(module.Side, "left", StringComparison.Ordinal), edgeTileScratch);
+                    for (int r = 0; r < edgeTileScratch.Count; r++) {
+                        int n = NodeAt(graph, edgeTileScratch[r].X, edgeTileScratch[r].Y, module.Z);
+                        if (n >= 0) psdEdgeNodes.Add(n);
+                    }
+                    continue;
+                }
                 for (int r = 0; r < runLength; r++) {
                     int edx = 0, edy = 0;
                     switch (((module.Rot % 4) + 4) % 4) {
@@ -626,78 +721,172 @@ namespace Metro.Sim {
                 }
             }
 
-            // ---- 4-neighbour walking, same surface height.
+            // ---- walk edges: 4-neighbour for standard 0° grid cells, plus polygon edge-touching
+            // adjacency for oriented `plan` cells and cross-angle floor seams.
             var cardinalWalk = new HashSet<long>();
-            for (int i = 0; i < graph.NodeCount; i++) {
-                int x = (int)(graph.NodeX[i] - 0.5);
-                int y = (int)(graph.NodeY[i] - 0.5);
-                int z2 = (int)Math.Floor((graph.NodeZ[i] - 1.0) * 2.0 + 0.5);
+            void TryAddWalkEdge(int i, int j) {
+                int x = cellXs[i], y = cellYs[i];
+                int nx = cellXs[j], ny = cellYs[j];
+                int z2 = nodeCells[i].Z2;
                 double z = z2 * 0.5;
-                string hereKey = StationWalkGraph.CellKeyHalf(x, y, z2);
+                double wdx = graph.NodeX[j] - graph.NodeX[i];
+                double wdy = graph.NodeY[j] - graph.NodeY[i];
+                double dist = Math.Sqrt(wdx * wdx + wdy * wdy);
+                if (dist < 1e-4) return;
+                string hereKey = graph.NodeKey[i];
+                string thereKey = graph.NodeKey[j];
+                if ((fixtureAccess.TryGetValue(hereKey, out var hereFront) && !string.Equals(hereFront, thereKey, StringComparison.Ordinal)) ||
+                    (fixtureAccess.TryGetValue(thereKey, out var thereFront) && !string.Equals(thereFront, hereKey, StringComparison.Ordinal))) return;
+                passageLanes.TryGetValue(hereKey, out var fromLane);
+                passageLanes.TryGetValue(thereKey, out var toLane);
+                if ((graph.ScreeningDirections.ContainsKey(i) && !AlongDetectorDirection(fromLane.ExactRotation, wdx, wdy)) ||
+                    (graph.ScreeningDirections.ContainsKey(j) && !AlongDetectorDirection(toLane.ExactRotation, wdx, wdy))) return;
+                if ((fromLane.FareMode.HasValue && !AlongGateDirection(fromLane.ExactRotation, fromLane.FareMode.Value, wdx, wdy)) ||
+                    (toLane.FareMode.HasValue && !AlongGateDirection(toLane.ExactRotation, toLane.FareMode.Value, wdx, wdy))) return;
+                if (!GateStepAllowed(fromLane.FareMode.HasValue, fromLane.FareMode.GetValueOrDefault(),
+                        toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(),
+                        graph.NodeZone[i], graph.NodeZone[j], options.ZoneBarriers)) return;
+                if (CrossesExitWall(exitWalls, graph.NodeX[i], graph.NodeY[i], graph.NodeX[j], graph.NodeY[j], z)) return;
+                if (CrossesRampWall(rampWalls, graph.NodeX[i], graph.NodeY[i], graph.NodeX[j], graph.NodeY[j], z)) return;
                 long pkHere = (blockedLandingSeams != null || staffDoorThresholds != null || glassCurtainSeams != null)
-                    ? StationWalkGraphWorkspace.Pack3Half(x, y, z2)
-                    : 0;
-                foreach (var step in Cardinal) {
-                    int nx = x + step.dx, ny = y + step.dy;
-                    string thereKey = StationWalkGraph.CellKeyHalf(nx, ny, z2);
-                    if (!graph.NodeIndex.TryGetValue(thereKey, out int j)) continue;
-                    if ((fixtureAccess.TryGetValue(hereKey, out var hereFront) && !string.Equals(hereFront, thereKey, StringComparison.Ordinal)) ||
-                        (fixtureAccess.TryGetValue(thereKey, out var thereFront) && !string.Equals(thereFront, hereKey, StringComparison.Ordinal))) continue;
-                    passageLanes.TryGetValue(hereKey, out var fromLane);
-                    passageLanes.TryGetValue(thereKey, out var toLane);
-                    if ((graph.ScreeningDirections.ContainsKey(i) && !AlongDetectorDirection(fromLane.Rotation, step.dx, step.dy)) ||
-                        (graph.ScreeningDirections.ContainsKey(j) && !AlongDetectorDirection(toLane.Rotation, step.dx, step.dy))) continue;
-                    if ((fromLane.FareMode.HasValue && !AlongGateDirection(fromLane.Rotation, fromLane.FareMode.Value, step.dx, step.dy)) ||
-                        (toLane.FareMode.HasValue && !AlongGateDirection(toLane.Rotation, toLane.FareMode.Value, step.dx, step.dy))) continue;
-                    if (!GateStepAllowed(fromLane.FareMode.HasValue, fromLane.FareMode.GetValueOrDefault(),
-                            toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(),
-                            graph.NodeZone[i], graph.NodeZone[j], options.ZoneBarriers)) continue;
-                    if (CrossesExitWall(exitWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
-                    if (CrossesRampWall(rampWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
-                    long pkThere = (blockedLandingSeams != null || staffDoorThresholds != null || glassCurtainSeams != null)
-                        ? StationWalkGraphWorkspace.Pack3Half(nx, ny, z2)
-                        : 0;
-                    if (blockedLandingSeams != null && blockedLandingSeams.Contains((pkHere, pkThere))) continue;
-                    if (glassCurtainSeams != null && glassCurtainSeams.Contains((pkHere, pkThere))) continue;
-                    if (staffDoorThresholds != null && staffDoorThresholds.TryGetValue((pkHere, pkThere), out var staffDoorKey)) {
-                        if (!graph.StaffDoorLinks.TryGetValue(i, out var links)) {
-                            links = new List<StationStaffDoorLink>(2);
-                            graph.StaffDoorLinks[i] = links;
-                        }
-                        links.Add(new StationStaffDoorLink(j, staffDoorKey));
-                        continue;
+                    ? StationWalkGraphWorkspace.Pack3Half(x, y, z2) : 0;
+                long pkThere = (blockedLandingSeams != null || staffDoorThresholds != null || glassCurtainSeams != null)
+                    ? StationWalkGraphWorkspace.Pack3Half(nx, ny, z2) : 0;
+                if (blockedLandingSeams != null && blockedLandingSeams.Contains((pkHere, pkThere))) return;
+                if (glassCurtainSeams != null && glassCurtainSeams.Contains((pkHere, pkThere))) return;
+                if (staffDoorThresholds != null && staffDoorThresholds.TryGetValue((pkHere, pkThere), out var staffDoorKey)) {
+                    if (!graph.StaffDoorLinks.TryGetValue(i, out var links)) {
+                        links = new List<StationStaffDoorLink>(2);
+                        graph.StaffDoorLinks[i] = links;
                     }
-                    double speed = (graph.NodeSpeed[i] + graph.NodeSpeed[j]) / 2;
-                    double psdMult = PsdWalkCostMultiplier(psdEdgeNodes.Contains(i), psdEdgeNodes.Contains(j));
-                    edges.Add(i, j, psdMult / (WalkSpeed * speed * graph.ScreeningWalkFactor(i, j)), WalkEdgeKind.Walk, -1);
-                    cardinalWalk.Add((long)i * graph.NodeCount + j);
+                    links.Add(new StationStaffDoorLink(j, staffDoorKey));
+                    return;
+                }
+                double speed = (graph.NodeSpeed[i] + graph.NodeSpeed[j]) / 2;
+                double psdMult = PsdWalkCostMultiplier(psdEdgeNodes.Contains(i), psdEdgeNodes.Contains(j));
+                edges.Add(i, j, (dist * psdMult) / (WalkSpeed * speed * graph.ScreeningWalkFactor(i, j)), WalkEdgeKind.Walk, -1);
+                cardinalWalk.Add((long)i * graph.NodeCount + j);
+            }
+
+            Dictionary<int, PlanPoint[][]> planPolysCache = planIdx != null ? new Dictionary<int, PlanPoint[][]>() : null;
+            PlanPoint[][] PolysOfNode(int idx) {
+                if (!planPolysCache.TryGetValue(idx, out var p)) {
+                    var nc = nodeCells[idx];
+                    p = StationBlockPlans.CellWorldPolygons(nc.X, nc.Y, nc.Plan, nc.Patches);
+                    planPolysCache[idx] = p;
+                }
+                return p;
+            }
+            var boxEntries = planIdx != null ? new List<SimPlanEntry>(16) : null;
+            var candNodes = planIdx != null ? new HashSet<int>() : null;
+
+            for (int i = 0; i < graph.NodeCount; i++) {
+                int x = cellXs[i], y = cellYs[i];
+                int z2 = nodeCells[i].Z2;
+                bool ciHasPlan = nodeCells[i].Plan != null && nodeCells[i].Plan.Length >= 6;
+                bool planAware = planIdx != null && (z2 & 1) == 0 && (ciHasPlan || planIdx.HasPlanNear(x, y, z2 / 2));
+                if (!planAware) {
+                    foreach (var step in Cardinal) {
+                        int nx = x + step.dx, ny = y + step.dy;
+                        if (!graph.NodeIndex.TryGetValue(StationWalkGraph.CellKeyHalf(nx, ny, z2), out int j)) continue;
+                        if (nodeCells[j].Plan != null && nodeCells[j].Plan.Length >= 6) continue;
+                        TryAddWalkEdge(i, j);
+                    }
+                    continue;
+                }
+                var polysI = PolysOfNode(i);
+                double bx0 = double.PositiveInfinity, by0 = double.PositiveInfinity;
+                double bx1 = double.NegativeInfinity, by1 = double.NegativeInfinity;
+                for (int p = 0; p < polysI.Length; p++) {
+                    var poly = polysI[p];
+                    for (int k = 0; k < poly.Length; k++) {
+                        double px = poly[k].X, py = poly[k].Y;
+                        if (px < bx0) bx0 = px;
+                        if (px > bx1) bx1 = px;
+                        if (py < by0) by0 = py;
+                        if (py > by1) by1 = py;
+                    }
+                }
+                if (!double.IsFinite(bx0)) continue;
+                int zInt = z2 / 2;
+                candNodes.Clear();
+                planIdx.EntriesInBox(bx0 - 0.1, by0 - 0.1, bx1 + 0.1, by1 + 0.1, zInt, boxEntries);
+                for (int e = 0; e < boxEntries.Count; e++) {
+                    if (planNodeByKey.TryGetValue(boxEntries[e].Key, out int j) && j != i) candNodes.Add(j);
+                }
+                if (ciHasPlan) {
+                    for (int gx = (int)Math.Floor(bx0) - 1; gx <= (int)Math.Floor(bx1) + 1; gx++) {
+                        for (int gy = (int)Math.Floor(by0) - 1; gy <= (int)Math.Floor(by1) + 1; gy++) {
+                            if (graph.NodeIndex.TryGetValue(StationWalkGraph.CellKey(gx, gy, zInt), out int j) &&
+                                j != i && !(nodeCells[j].Plan != null && nodeCells[j].Plan.Length >= 6)) {
+                                candNodes.Add(j);
+                            }
+                        }
+                    }
+                } else {
+                    foreach (var step in Cardinal) {
+                        if (graph.NodeIndex.TryGetValue(StationWalkGraph.CellKey(x + step.dx, y + step.dy, zInt), out int j) &&
+                            !(nodeCells[j].Plan != null && nodeCells[j].Plan.Length >= 6)) {
+                            candNodes.Add(j);
+                        }
+                    }
+                }
+                foreach (int j in candNodes) {
+                    bool cjHasPlan = nodeCells[j].Plan != null && nodeCells[j].Plan.Length >= 6;
+                    if (!ciHasPlan && !cjHasPlan) {
+                        TryAddWalkEdge(i, j);
+                    } else if (StationBlockPlans.PolygonsTouchEdge(polysI, PolysOfNode(j))) {
+                        TryAddWalkEdge(i, j);
+                    }
                 }
             }
 
-            // ---- diagonals: legal only inside a clear 2×2 square.
+            // ---- diagonals: legal only inside a clear 2×2 square of the same grid orientation.
             bool CardinalAllows(int from, int to) => cardinalWalk.Contains((long)from * graph.NodeCount + to);
             for (int i = 0; i < graph.NodeCount; i++) {
-                int x = (int)(graph.NodeX[i] - 0.5), y = (int)(graph.NodeY[i] - 0.5);
-                int z2 = (int)Math.Floor((graph.NodeZ[i] - 1.0) * 2.0 + 0.5);
+                int x = cellXs[i], y = cellYs[i];
+                int z2 = nodeCells[i].Z2;
                 double z = z2 * 0.5;
-                string hereKey = StationWalkGraph.CellKeyHalf(x, y, z2);
+                var ci = nodeCells[i];
+                if (ci.Patches != null) continue;
+                bool ciHasPlan = ci.Plan != null && ci.Plan.Length >= 6;
+                int axis = ciHasPlan ? ci.Axis : 0;
+                string hereKey = graph.NodeKey[i];
                 if (passageLanes.ContainsKey(hereKey) || fixtureAccess.ContainsKey(hereKey)) continue;
                 foreach (var step in Diagonal) {
-                    int nx = x + step.dx, ny = y + step.dy;
+                    int nx, ny, ax, ay, bx, by;
+                    if (axis != 0 && (z2 & 1) == 0) {
+                        int zi = z2 / 2;
+                        StationBlockAxis.AxisStep(x, y, zi, axis, step.dx, step.dy, out nx, out ny);
+                        StationBlockAxis.AxisStep(x, y, zi, axis, step.dx, 0, out ax, out ay);
+                        StationBlockAxis.AxisStep(x, y, zi, axis, 0, step.dy, out bx, out by);
+                    } else {
+                        nx = x + step.dx; ny = y + step.dy;
+                        ax = nx; ay = y;
+                        bx = x; by = ny;
+                    }
                     string thereKey = StationWalkGraph.CellKeyHalf(nx, ny, z2);
-                    string aKey = StationWalkGraph.CellKeyHalf(nx, y, z2);
-                    string bKey = StationWalkGraph.CellKeyHalf(x, ny, z2);
+                    string aKey = StationWalkGraph.CellKeyHalf(ax, ay, z2);
+                    string bKey = StationWalkGraph.CellKeyHalf(bx, by, z2);
                     if (!graph.NodeIndex.TryGetValue(thereKey, out int j)) continue;
                     if (!graph.NodeIndex.TryGetValue(aKey, out int a)) continue;
                     if (!graph.NodeIndex.TryGetValue(bKey, out int b)) continue;
+                    if (axis != 0) {
+                        if (nodeCells[j].Axis != axis || nodeCells[a].Axis != axis || nodeCells[b].Axis != axis) continue;
+                    } else {
+                        if ((nodeCells[j].Plan != null && nodeCells[j].Plan.Length >= 6) ||
+                            (nodeCells[a].Plan != null && nodeCells[a].Plan.Length >= 6) ||
+                            (nodeCells[b].Plan != null && nodeCells[b].Plan.Length >= 6)) continue;
+                    }
                     if (passageLanes.ContainsKey(thereKey) || passageLanes.ContainsKey(aKey) || passageLanes.ContainsKey(bKey)) continue;
                     if (fixtureAccess.ContainsKey(thereKey) || fixtureAccess.ContainsKey(aKey) || fixtureAccess.ContainsKey(bKey)) continue;
                     if (!CardinalAllows(i, a) || !CardinalAllows(a, j) || !CardinalAllows(i, b) || !CardinalAllows(b, j)) continue;
-                    if (CrossesExitWall(exitWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
-                    if (CrossesRampWall(rampWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
+                    if (CrossesExitWall(exitWalls, graph.NodeX[i], graph.NodeY[i], graph.NodeX[j], graph.NodeY[j], z)) continue;
+                    if (CrossesRampWall(rampWalls, graph.NodeX[i], graph.NodeY[i], graph.NodeX[j], graph.NodeY[j], z)) continue;
                     double speed = (graph.NodeSpeed[i] + graph.NodeSpeed[j]) / 2;
                     double psdMult = PsdWalkCostMultiplier(psdEdgeNodes.Contains(i), psdEdgeNodes.Contains(j));
-                    edges.Add(i, j, (Math.Sqrt(2) * psdMult) / (WalkSpeed * speed), WalkEdgeKind.Walk, -1);
+                    double dist = Math.Sqrt(Pow2(graph.NodeX[j] - graph.NodeX[i]) + Pow2(graph.NodeY[j] - graph.NodeY[i]));
+                    edges.Add(i, j, (dist * psdMult) / (WalkSpeed * speed), WalkEdgeKind.Walk, -1);
                 }
             }
 
@@ -732,7 +921,8 @@ namespace Metro.Sim {
                         if (node < 0) break;
                         int id = AddServer(graph, new StationServerFact {
                             Kind = "gate", Label = module.GateDir == 0 ? "fare_gate" : module.GateDir > 0 ? "entry_gate" : "exit_gate",
-                            Rate = GateRate, Node = node, ExitNode = -1, Batch = 1, GateMode = module.GateDir, GateRotation = module.Rot,
+                            Rate = GateRate, Node = node, ExitNode = -1, Batch = 1,
+                            GateMode = module.GateDir, GateRotation = module.Rot, GateExactRotation = module.EffectiveRotation,
                         });
                         graph.ServerForNode[node] = id;
                         break;
@@ -740,8 +930,10 @@ namespace Metro.Sim {
                     case "escalator":
                     case "walkway": {
                         if (!module.HasEndpoints) break;
-                        int a = NodeAt(graph, module.FromX, module.FromY, module.FromZ);
-                        int b = NodeAt(graph, module.ToX, module.ToY, module.ToZ);
+                        StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, module.FromX, module.FromY, module.FromZ, out int fx, out int fy);
+                        StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, module.ToX, module.ToY, module.ToZ, out int tx, out int ty);
+                        int a = NodeAt(graph, fx, fy, module.FromZ);
+                        int b = NodeAt(graph, tx, ty, module.ToZ);
                         if (a < 0 || b < 0) break;
                         bool walkway = module.Type == "walkway";
                         double horizontal = Math.Sqrt(Pow2(graph.NodeX[a] - graph.NodeX[b]) + Pow2(graph.NodeY[a] - graph.NodeY[b]));
@@ -769,8 +961,10 @@ namespace Metro.Sim {
                         if (!module.Block && module.StairFlightFacts != null && module.StairFlightFacts.Length >= 2) {
                             for (int fi = 0; fi < module.StairFlightFacts.Length; fi++) {
                                 var f = module.StairFlightFacts[fi];
-                                int fa = NodeAtHalf(graph, f.FromX, f.FromY, f.FromZ2);
-                                int fb = NodeAtHalf(graph, f.ToX, f.ToY, f.ToZ2);
+                                StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, f.FromX, f.FromY, f.FromZ2 >> 1, out int ffx, out int ffy);
+                                StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, f.ToX, f.ToY, f.ToZ2 >> 1, out int ftx, out int fty);
+                                int fa = NodeAtHalf(graph, ffx, ffy, f.FromZ2);
+                                int fb = NodeAtHalf(graph, ftx, fty, f.ToZ2);
                                 if (fa < 0 || fb < 0) continue;
                                 double fh = Math.Sqrt(Pow2(graph.NodeX[fa] - graph.NodeX[fb]) + Pow2(graph.NodeY[fa] - graph.NodeY[fb]));
                                 double fv = Math.Abs(graph.NodeZ[fa] - graph.NodeZ[fb]);
@@ -793,8 +987,10 @@ namespace Metro.Sim {
                             }
                             break;
                         }
-                        int a = NodeAt(graph, module.FromX, module.FromY, module.FromZ);
-                        int b = NodeAt(graph, module.ToX, module.ToY, module.ToZ);
+                        StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, module.FromX, module.FromY, module.FromZ, out int sfx, out int sfy);
+                        StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, module.ToX, module.ToY, module.ToZ, out int stx, out int sty);
+                        int a = NodeAt(graph, sfx, sfy, module.FromZ);
+                        int b = NodeAt(graph, stx, sty, module.ToZ);
                         if (a < 0 || b < 0) break;
                         double horizontal = Math.Sqrt(Pow2(graph.NodeX[a] - graph.NodeX[b]) + Pow2(graph.NodeY[a] - graph.NodeY[b]));
                         double vertical = Math.Abs(graph.NodeZ[a] - graph.NodeZ[b]);
@@ -835,23 +1031,38 @@ namespace Metro.Sim {
                 var doors = new List<int>();
                 var cellsOnRun = new List<int>();
                 int runLength = Math.Max(1, module.Width);
-                for (int i = 0; i < runLength; i++) {
-                    // `edgeCells`: one cell deep, along local +x turned by the saved quarter turn.
-                    int dx = 0, dy = 0;
-                    switch (((module.Rot % 4) + 4) % 4) {
-                        case 1: dy = i; break;
-                        case 2: dx = -i; break;
-                        case 3: dy = -i; break;
-                        default: dx = i; break;
+                double edgeRot = module.EffectiveRotation;
+                if (!StationBlockAxis.IsInteger(edgeRot)) {
+                    StationBlockAxis.EdgeCells(module.X, module.Y, module.Z, runLength, edgeRot, module.RailOffsetX, module.RailOffsetY,
+                        string.Equals(module.Side, "left", StringComparison.Ordinal), edgeTileScratch);
+                    for (int i = 0; i < edgeTileScratch.Count; i++) {
+                        int node = NodeAt(graph, edgeTileScratch[i].X, edgeTileScratch[i].Y, module.Z);
+                        if (node < 0) continue;
+                        cellsOnRun.Add(node);
+                        int id = AddServer(graph, new StationServerFact {
+                            Kind = "door", Label = "platform_doors", Node = node, ExitNode = -1, Rate = 0, Batch = 1,
+                        });
+                        doors.Add(id);
                     }
-                    int x = module.X + dx, y = module.Y + dy;
-                    int node = NodeAt(graph, x, y, module.Z);
-                    if (node < 0) continue;
-                    cellsOnRun.Add(node);
-                    int id = AddServer(graph, new StationServerFact {
-                        Kind = "door", Label = "platform_doors", Node = node, ExitNode = -1, Rate = 0, Batch = 1,
-                    });
-                    doors.Add(id);
+                } else {
+                    for (int i = 0; i < runLength; i++) {
+                        // `edgeCells`: one cell deep, along local +x turned by the saved quarter turn.
+                        int dx = 0, dy = 0;
+                        switch (((module.Rot % 4) + 4) % 4) {
+                            case 1: dy = i; break;
+                            case 2: dx = -i; break;
+                            case 3: dy = -i; break;
+                            default: dx = i; break;
+                        }
+                        int x = module.X + dx, y = module.Y + dy;
+                        int node = NodeAt(graph, x, y, module.Z);
+                        if (node < 0) continue;
+                        cellsOnRun.Add(node);
+                        int id = AddServer(graph, new StationServerFact {
+                            Kind = "door", Label = "platform_doors", Node = node, ExitNode = -1, Rate = 0, Batch = 1,
+                        });
+                        doors.Add(id);
+                    }
                 }
                 graph.Platforms.Add(new StationPlatformFact {
                     Id = module.Id, Name = module.LineId, Line = module.LineId, Dir = module.Dir, Side = module.Side,
@@ -871,8 +1082,16 @@ namespace Metro.Sim {
 
         // ------------------------------------------------------------------ parts
 
-        struct CellShape { public int X, Y, Z2; public bool Solid; public int Zone; public double Speed; }
-        struct RampWall { public double Ax, Ay, Bx, By, Z0, Z1, InwardX, InwardY; }
+        struct CellShape {
+            public int X, Y, Z2;
+            public bool Solid;
+            public int Zone;
+            public double Speed;
+            public int Axis;
+            public double[] Plan;
+            public double[][] Patches;
+        }
+        internal struct RampWall { public double Ax, Ay, Bx, By, Z0, Z1, InwardX, InwardY; }
         static readonly (int dx, int dy)[] Cardinal = { (1, 0), (-1, 0), (0, 1), (0, -1) };
         static readonly (int dx, int dy)[] Diagonal = { (1, 1), (1, -1), (-1, 1), (-1, -1) };
 
@@ -893,10 +1112,20 @@ namespace Metro.Sim {
                     var landing = module.StairLandingFacts[i];
                     for (int x = landing.Cx0; x < landing.Cx1; x++) {
                         for (int y = landing.Cy0; y < landing.Cy1; y++) {
-                            cells.Add(new CellShape {
-                                X = x, Y = y, Z2 = landing.Z2,
-                                Solid = true, Zone = 0, Speed = options.UnknownFloorSpeed,
-                            });
+                            if (module.Axis == 0) {
+                                cells.Add(new CellShape {
+                                    X = x, Y = y, Z2 = landing.Z2,
+                                    Solid = true, Zone = 0, Speed = options.UnknownFloorSpeed,
+                                });
+                            } else {
+                                StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, x, y, landing.Z2 >> 1, out int ox, out int oy);
+                                cells.Add(new CellShape {
+                                    X = ox, Y = oy, Z2 = landing.Z2,
+                                    Solid = true, Zone = 0, Speed = options.UnknownFloorSpeed,
+                                    Axis = module.Axis,
+                                    Plan = StationBlockAxis.OrientedCellPlan(ox, oy, landing.Z2 >> 1, module.Axis),
+                                });
+                            }
                         }
                     }
                 }
@@ -905,8 +1134,15 @@ namespace Metro.Sim {
 
         internal static HashSet<(long A, long B)> ComputeGlassCurtainBarriers(
             IReadOnlyList<StationModuleFact> modules,
-            out HashSet<long> centerCells) {
+            out HashSet<long> centerCells) =>
+            ComputeGlassCurtainBarriers(modules, out centerCells, out _);
+
+        internal static HashSet<(long A, long B)> ComputeGlassCurtainBarriers(
+            IReadOnlyList<StationModuleFact> modules,
+            out HashSet<long> centerCells,
+            out List<RampWall> rotatedGlassWalls) {
             centerCells = null;
+            rotatedGlassWalls = null;
             HashSet<(long A, long B)> seams = null;
             if (modules == null) return null;
             HashSet<long> doorCells = null;
@@ -919,21 +1155,36 @@ namespace Metro.Sim {
                     doorCells.Add(StationWalkGraphWorkspace.Pack3(door.Cells[c].X, door.Cells[c].Y, mod.Z));
                 }
             }
+            const double glassInset = 0.07;
             for (int i = 0; i < modules.Count; i++) {
                 var mod = modules[i];
                 if (mod.Type != "glass" || !mod.GlassFloorStanding) continue;
                 int run = Math.Max(1, mod.Width);
                 int height = mod.GlassHeight > 0 ? mod.GlassHeight : 4;
                 int zEnd = mod.Z + Math.Max(0, height - 1);
+                double fullRot = mod.EffectiveRotation;
+                bool angled = mod.Axis != 0 || mod.HasRailOffset;
+                StationBlockAxis.RotateLocal(fullRot, 0, -1, out double ndxD, out double ndyD);
                 var (ndx, ndy) = StationStaffDoorways.RotateLocal(mod.Rot, 0, -1);
                 for (int r = 0; r < run; r++) {
                     var (rx, ry) = StationStaffDoorways.RotateLocal(mod.Rot, r, 0);
-                    int gx = mod.X + rx;
-                    int gy = mod.Y + ry;
+                    StationBlockAxis.AxisStep(mod.X, mod.Y, mod.Z, mod.Axis, rx, ry, out int gx, out int gy);
                     long basePk = StationWalkGraphWorkspace.Pack3(gx, gy, mod.Z);
                     if (doorCells != null && doorCells.Contains(basePk)) continue;
                     if (mod.GlassCenterAligned) {
                         (centerCells ??= new HashSet<long>()).Add(basePk);
+                    } else if (angled) {
+                        StationBlockAxis.RotateLocal(fullRot, r, 0, out double wrx, out double wry);
+                        double middleX = mod.X + 0.5 + mod.RailOffsetX + wrx + ndxD * (0.5 - glassInset);
+                        double middleY = mod.Y + 0.5 + mod.RailOffsetY + wry + ndyD * (0.5 - glassInset);
+                        (rotatedGlassWalls ??= new List<RampWall>(run)).Add(new RampWall {
+                            Ax = middleX - ndyD * 0.5,
+                            Ay = middleY + ndxD * 0.5,
+                            Bx = middleX + ndyD * 0.5,
+                            By = middleY - ndxD * 0.5,
+                            Z0 = mod.Z,
+                            Z1 = zEnd,
+                        });
                     } else {
                         seams ??= new HashSet<(long A, long B)>();
                         for (int z2 = mod.Z * 2; z2 <= zEnd * 2; z2++) {
@@ -951,10 +1202,11 @@ namespace Metro.Sim {
         internal static Dictionary<(long A, long B), string> ComputeStaffDoorThresholds(IReadOnlyList<StationModuleFact> modules) {
             Dictionary<(long A, long B), string> thresholds = null;
             if (modules == null) return null;
-            void AddThreshold(string key, int x, int y, int z, int rot) {
+            void AddThreshold(string key, int x, int y, int z, int rot, int axis) {
                 var (dx, dy) = StationStaffDoorways.RotateLocal(rot, 0, -1);
+                StationBlockAxis.AxisStep(x, y, z, axis, dx, dy, out int ox, out int oy);
                 long inside = StationWalkGraphWorkspace.Pack3(x, y, z);
-                long outside = StationWalkGraphWorkspace.Pack3(x + dx, y + dy, z);
+                long outside = StationWalkGraphWorkspace.Pack3(ox, oy, z);
                 thresholds ??= new Dictionary<(long A, long B), string>();
                 thresholds[(inside, outside)] = key;
                 thresholds[(outside, inside)] = key;
@@ -964,14 +1216,14 @@ namespace Metro.Sim {
                 if (mod.Type == "door") {
                     var door = StationStaffDoorways.StandingDoorway(mod);
                     for (int c = 0; c < door.Cells.Length; c++) {
-                        AddThreshold(door.Key, door.Cells[c].X, door.Cells[c].Y, mod.Z, mod.Rot);
+                        AddThreshold(door.Key, door.Cells[c].X, door.Cells[c].Y, mod.Z, mod.Rot, mod.Axis);
                     }
                 } else if (mod.Type == "shop" && mod.ShopKind == "office") {
                     var doors = StationStaffDoorways.RoomDoorways(mod);
                     for (int d = 0; d < doors.Count; d++) {
                         var door = doors[d];
                         for (int c = 0; c < door.Cells.Length; c++) {
-                            AddThreshold(door.Key, door.Cells[c].X, door.Cells[c].Y, mod.Z, door.Rot);
+                            AddThreshold(door.Key, door.Cells[c].X, door.Cells[c].Y, mod.Z, door.Rot, 0);
                         }
                     }
                 }
@@ -1191,8 +1443,10 @@ namespace Metro.Sim {
             int length = module.Type == "vending" ? (module.Variant == "wide" ? 2 : 1)
                 : module.Width >= 1 && module.Width <= 4 ? module.Width : 1;
             StationServiceCadence.RotateLocal(module.Rot, 1, 0, out double dx, out double dy);
-            for (int i = 0; i < length; i++)
-                addCell(module.X + i * (int)dx, module.Y + i * (int)dy, module.Z);
+            for (int i = 0; i < length; i++) {
+                StationBlockAxis.AxisStep(module.X, module.Y, module.Z, module.Axis, i * (int)dx, i * (int)dy, out int gx, out int gy);
+                addCell(gx, gy, module.Z);
+            }
         }
 
         /// <summary>
@@ -1203,24 +1457,28 @@ namespace Metro.Sim {
         /// </summary>
         internal static void LiftBlockedCells(StationModuleFact module, Action<int, int, int> addCell) {
             int size = module.Width >= 3 ? 3 : 2;
+            void Add(int dx, int dy, int z) {
+                StationBlockAxis.AxisStep(module.X, module.Y, z, module.Axis, dx, dy, out int ox, out int oy);
+                addCell(ox, oy, z);
+            }
             var levels = module.HasEndpoints ? StationLiftStops.Levels(module) : null;
             if (levels != null && levels.Count > 0) {
                 for (int l = 0; l < levels.Count; l++) {
                     int z = levels[l];
-                    for (int x = module.X; x < module.X + size; x++)
-                        for (int y = module.Y; y < module.Y + size; y++)
-                            addCell(x, y, z);
+                    for (int dx = 0; dx < size; dx++)
+                        for (int dy = 0; dy < size; dy++)
+                            Add(dx, dy, z);
                 }
                 if (!levels.Contains(module.Z)) {
-                    for (int x = module.X; x < module.X + size; x++)
-                        for (int y = module.Y; y < module.Y + size; y++)
-                            addCell(x, y, module.Z);
+                    for (int dx = 0; dx < size; dx++)
+                        for (int dy = 0; dy < size; dy++)
+                            Add(dx, dy, module.Z);
                 }
                 return;
             }
-            for (int x = module.X; x < module.X + size; x++)
-                for (int y = module.Y; y < module.Y + size; y++)
-                    addCell(x, y, module.Z);
+            for (int dx = 0; dx < size; dx++)
+                for (int dy = 0; dy < size; dy++)
+                    Add(dx, dy, module.Z);
         }
 
         internal static void EscalatorBlockedLowerCells(StationModuleFact module, Action<int, int, int> addCell) {
@@ -1248,7 +1506,8 @@ namespace Metro.Sim {
                     int bx = cx + (int)Math.Round(lx * lane);
                     int by = cy + (int)Math.Round(ly * lane);
                     if ((bx == lowX && by == lowY) || (bx == highX && by == highY)) continue;
-                    addCell(bx, by, lowZ);
+                    StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, bx, by, lowZ, out int obx, out int oby);
+                    addCell(obx, oby, lowZ);
                 }
             }
         }
@@ -1267,15 +1526,22 @@ namespace Metro.Sim {
             double rise = highZ - lowZ;
             const double extend = 0.6;
             const double heightBand = 2.2;
+            double rox = module.HasRailOffset ? module.RailOffsetX : 0d;
+            double roy = module.HasRailOffset ? module.RailOffsetY : 0d;
+            void EmitWall(double ax, double ay, double bx, double by, int z0, int z1, double ix, double iy) {
+                if (module.Axis != 0 || module.HasRailOffset) {
+                    StationBlockAxis.OrientedModulePoint(module.X, module.Y, module.Axis, rox, roy, ax, ay, out ax, out ay);
+                    StationBlockAxis.OrientedModulePoint(module.X, module.Y, module.Axis, rox, roy, bx, by, out bx, out by);
+                    StationBlockAxis.RotateAxisVector(module.Axis, ix, iy, out ix, out iy);
+                }
+                walls.Add(new RampWall { Ax = ax, Ay = ay, Bx = bx, By = by, Z0 = z0, Z1 = z1, InwardX = ix, InwardY = iy });
+            }
             for (int s = 1; s >= -1; s -= 2) {
                 double ox = -uy * half * s, oy = ux * half * s;
                 if (rise <= 1e-6) {
-                    walls.Add(new RampWall {
-                        Ax = lowX - ux * extend + ox, Ay = lowY - uy * extend + oy,
-                        Bx = lowX + ux * (length + extend) + ox, By = lowY + uy * (length + extend) + oy,
-                        Z0 = lowZ, Z1 = lowZ,
-                        InwardX = uy * s, InwardY = -ux * s,
-                    });
+                    EmitWall(lowX - ux * extend + ox, lowY - uy * extend + oy,
+                        lowX + ux * (length + extend) + ox, lowY + uy * (length + extend) + oy,
+                        lowZ, lowZ, uy * s, -ux * s);
                 } else {
                     for (int fz = lowZ; fz <= highZ; fz++) {
                         double t0 = Math.Max(0.0, (fz - heightBand - lowZ) / rise);
@@ -1283,12 +1549,9 @@ namespace Metro.Sim {
                         if (t1 <= t0 + 1e-6) continue;
                         double d0 = t0 * length - (t0 == 0.0 ? extend : 0.0);
                         double d1 = t1 * length + (t1 == 1.0 ? extend : 0.0);
-                        walls.Add(new RampWall {
-                            Ax = lowX + ux * d0 + ox, Ay = lowY + uy * d0 + oy,
-                            Bx = lowX + ux * d1 + ox, By = lowY + uy * d1 + oy,
-                            Z0 = fz, Z1 = fz,
-                            InwardX = uy * s, InwardY = -ux * s,
-                        });
+                        EmitWall(lowX + ux * d0 + ox, lowY + uy * d0 + oy,
+                            lowX + ux * d1 + ox, lowY + uy * d1 + oy,
+                            fz, fz, uy * s, -ux * s);
                     }
                 }
             }

@@ -7,6 +7,8 @@ import {
   TRUSS_ROOF_BASE,
 } from './structures.ts'
 import { rotateLocal, trackCellAt } from './track.ts'
+import { orientedModulePoint } from './blockAxis.ts'
+import { planEntryAt, stationPlanIndex } from './blockPlans.ts'
 import type { Cell, Module } from './types.ts'
 
 export type BoothModule = Extract<Module, { type: 'booth' }>
@@ -123,8 +125,7 @@ export function boothSuspensionCorners(mod: BoothModule): readonly BoothSuspensi
   ]
   return locals.map(([lx, ly]) => {
     const [rx, ry] = rotateLocal(front, lx, ly)
-    const wx = cx + rx
-    const wy = cy + ry
+    const [wx, wy] = orientedModulePoint(mod, cx + rx, cy + ry)
     return {
       lx,
       ly,
@@ -178,9 +179,19 @@ export function boothCeilingZ(
     if (best === null || z < best) best = z
   }
 
+  const planIdx = stationPlanIndex(cells)
+  if (planIdx) {
+    for (let z = Math.ceil(minZ - EPS); z <= Math.floor(maxZ + EPS); z++) {
+      if (best !== null && z >= best) break
+      const hit = planEntryAt(planIdx, wx, wy, z, 1e-4)
+      if (!hit) continue
+      if (planEntryAt(planIdx, wx, wy, z - 1, 1e-4)) continue
+      offer(z)
+    }
+  }
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i]!
-    if (c.fill !== 'solid' || c.x !== cellX || c.y !== cellY) continue
+    if (c.fill !== 'solid' || c.plan || c.x !== cellX || c.y !== cellY) continue
     if (c.z < minZ - EPS || c.z > maxZ + EPS) continue
     if (best !== null && c.z >= best) continue
     if (hasSolidCell(cells, cellX, cellY, c.z - 1)) continue

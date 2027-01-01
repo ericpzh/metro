@@ -280,6 +280,7 @@ namespace Metro.Build {
             index ??= new StationIndex(document);
 
             var bodyIndex = new StaffBodySpatialIndex(index);
+            var planIdx = StationCellPlans.ForIndex(index);
             HashSet<(int X, int Y)> groundHoles = null;
             bool VirtualSolidAt(int x, int y, int z) {
                 if (z != StationFootprints.GroundZ) return false;
@@ -332,6 +333,7 @@ namespace Metro.Build {
                         for (int z = (int)Math.Floor(box.Z0); z < box.Z1; z++) {
                             var cell = index.GetCell(x, y, z);
                             if (cell != null && cell.IsSolid) {
+                                if (cell.HasPlan) continue;
                                 var shape = StationCellRules.ShapeOf(cell.Tags);
                                 if (shape.IsFull || shape.IsTriangle) return false;
                                 var rects = shape.Kind == StationShapeKind.Cuts
@@ -350,6 +352,26 @@ namespace Metro.Build {
                         }
                     }
                 }
+                if (planIdx != null) {
+                    double mx = (point.X + end.X) * 0.5, my = (point.Y + end.Y) * 0.5;
+                    bool hasEnd = endPoint.HasValue;
+                    for (int z = (int)Math.Floor(box.Z0); z < box.Z1; z++) {
+                        var entries = planIdx.EntriesInBox(box.X0, box.Y0, box.X1, box.Y1, z);
+                        for (int e = 0; e < entries.Count; e++) {
+                            var entry = entries[e];
+                            var shape = StationCellRules.ShapeOf(entry.Cell.Tags);
+                            if (shape.IsTriangle && shape.Triangle != StationTriangleKind.Plan) continue;
+                            for (int p = 0; p < entry.Polys.Length; p++) {
+                                var poly = entry.Polys[p];
+                                if (StationBlockPlans.CircleIntersectsPolygon(point.X, point.Y, radius, poly) ||
+                                    StationBlockPlans.CircleIntersectsPolygon(end.X, end.Y, radius, poly) ||
+                                    (hasEnd && StationBlockPlans.CircleIntersectsPolygon(mx, my, radius, poly))) {
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+                }
                 return !bodyIndex.Intersects(box, own, allowAutoChair);
             }
 
@@ -357,8 +379,12 @@ namespace Metro.Build {
                 int fx = (int)Math.Floor(point.X);
                 int fy = (int)Math.Floor(point.Y);
                 int fz = (int)Math.Floor(point.Z) - 1;
+                if (planIdx != null) {
+                    var hit = planIdx.EntryAt(point.X, point.Y, fz, 1e-4);
+                    if (hit != null) return hit.Cell.IsSolid && StationZoneLimits.FloorSpeed(hit.Cell.FinishTop) > 0;
+                }
                 var floor = index.GetCell(fx, fy, fz);
-                if (floor != null) {
+                if (floor != null && !floor.HasPlan) {
                     return floor.IsSolid && StationZoneLimits.FloorSpeed(floor.FinishTop) > 0;
                 }
                 return VirtualSolidAt(fx, fy, fz);
@@ -562,7 +588,10 @@ namespace Metro.Build {
                 }
             }
 
-            for (int i = 0; i < posts.Count; i++) occupied.Add(PointKey(posts[i].BasePoint));
+            for (int i = 0; i < posts.Count; i++) {
+                var bp = posts[i].BasePoint;
+                occupied.Add(TryNodeForPoint(graph, bp, out int pn) ? graph.NodeKey[pn] : PointKey(bp));
+            }
 
             // Match xray-scanners then metal-detectors to nearby screening lanes (<= 3 m), or staff standalone units.
             for (int pass = 0; pass < 2; pass++) {
@@ -601,12 +630,13 @@ namespace Metro.Build {
                                 isScanner ? side * 0.84 : 0.0,
                                 isScanner ? -side * (Math.PI * 0.5) : (side > 0 ? Math.PI : 0.0));
                             var candTask = isScanner && bay != 1 ? StaffTask.Scanner : StaffTask.Detector;
-                            string key = PointKey(candPoint);
-                            if (!TryNodeForPoint(graph, candPoint, out _) || occupied.Contains(key) || !HasClearance(candPoint, m.Id)) {
+                            if (!TryNodeForPoint(graph, candPoint, out int candNode) ||
+                                occupied.Contains(graph.NodeKey[candNode]) ||
+                                !HasClearance(candPoint, m.Id)) {
                                 continue;
                             }
                             if (Add(m, StaffRole.Security, candTask, candPoint) != null) {
-                                occupied.Add(key);
+                                occupied.Add(graph.NodeKey[candNode]);
                                 screening.Add(isScanner
                                     ? new ScreeningLane { Base = m, Scanner = m }
                                     : new ScreeningLane { Base = m, Detector = true });
@@ -695,7 +725,10 @@ namespace Metro.Build {
             if (machines.Count > 0) {
                 AddMechanics(graph, posts, machines, machineOrder, AisleClear, NearRailNode);
             }
-            for (int i = 0; i < posts.Count; i++) occupied.Add(PointKey(posts[i].BasePoint));
+            for (int i = 0; i < posts.Count; i++) {
+                var bp = posts[i].BasePoint;
+                occupied.Add(TryNodeForPoint(graph, bp, out int pn) ? graph.NodeKey[pn] : PointKey(bp));
+            }
             if (bins.Count > 0) {
                 AddCleaners(floorGlass, graph, bins, posts, AisleClear, (p, o, s, e) => HasClearance(p, o, s, e));
             }
@@ -706,12 +739,21 @@ namespace Metro.Build {
             LocalPoint(mod, u, v, yaw, mod.Rotation);
 
         static StaffPoint LocalPoint(StationModuleRecord mod, double u, double v, double yaw, int rot) {
-            var (dx, dy) = StationStaffDoorways.RotateLocal(rot, u, v);
+            double fullRot = rot + mod.Axis / 90.0;
+            double deltaY = StationModuleAlign.DeltaY(
+                mod.Type,
+                mod.Config.Text("variant"),
+                mod.Config.Text("mount"),
+                mod.Config.Text("style"),
+                mod.Config.Has("curtainHeight"),
+                mod.Config.Text("align"));
+            StationModuleAlign.WorldOffset(fullRot, 0.0, deltaY, out double ax, out double ay);
+            StationBlockAxis.RotateLocal(fullRot, u, v, out double dx, out double dy);
             return new StaffPoint {
-                X = mod.X + 0.5 + dx,
-                Y = mod.Y + 0.5 + dy,
+                X = mod.X + 0.5 + mod.RailOffsetX + ax + dx,
+                Y = mod.Y + 0.5 + mod.RailOffsetY + ay + dy,
                 Z = mod.Z + 1,
-                Yaw = yaw + rot * (Math.PI * 0.5),
+                Yaw = yaw + fullRot * (Math.PI * 0.5),
             };
         }
 
@@ -726,7 +768,7 @@ namespace Metro.Build {
             StationWalkGraph.CellKey((int)Math.Floor(point.X), (int)Math.Floor(point.Y), (int)Math.Floor(point.Z) - 1);
 
         static bool TryNodeForPoint(StationWalkGraph graph, StaffPoint point, out int node) =>
-            graph.TryNode((int)Math.Floor(point.X), (int)Math.Floor(point.Y), (int)Math.Floor(point.Z) - 1, out node);
+            graph.TryNodeAtWorld(point.X, point.Y, (int)Math.Floor(point.Z) - 1, out node);
 
         static int ByLocation(StationModuleRecord a, StationModuleRecord b) {
             int cmp = a.Z.CompareTo(b.Z);
@@ -764,13 +806,15 @@ namespace Metro.Build {
             int z = (int)Math.Floor(graph.NodeZ[node]) - 1;
             WalkNeighbours(graph, node, next => {
                 if (!allow(next)) return;
-                int nx = (int)Math.Floor(graph.NodeX[next]);
-                int ny = (int)Math.Floor(graph.NodeY[next]);
-                if (x != nx && y != ny) {
-                    if (!graph.TryNode(nx, y, z, out int sideX) ||
-                        !graph.TryNode(x, ny, z, out int sideY) ||
-                        !allow(sideX) || !allow(sideY)) {
-                        return;
+                if (graph.PlanNodeIndex == null) {
+                    int nx = (int)Math.Floor(graph.NodeX[next]);
+                    int ny = (int)Math.Floor(graph.NodeY[next]);
+                    if (x != nx && y != ny) {
+                        if (!graph.TryNode(nx, y, z, out int sideX) ||
+                            !graph.TryNode(x, ny, z, out int sideY) ||
+                            !allow(sideX) || !allow(sideY)) {
+                            return;
+                        }
                     }
                 }
                 accept(next);
@@ -895,7 +939,8 @@ namespace Metro.Build {
             for (int u = 0; u < w; u++) {
                 for (int v = 0; v < d; v++) {
                     var (dx, dy) = StationStaffDoorways.RotateLocal(m.Rotation, u, v);
-                    if (nearRail(m.X + dx, m.Y + dy, m.Z)) return true;
+                    StationBlockAxis.AxisStep(m.X, m.Y, m.Z, m.Axis, dx, dy, out int gx, out int gy);
+                    if (nearRail(gx, gy, m.Z)) return true;
                 }
             }
             return false;
@@ -1086,6 +1131,7 @@ namespace Metro.Build {
             for (int b = 0; b < bins.Count; b++) {
                 var bin = bins[b];
                 int rot = bin.Rotation;
+                double fullRot = bin.EffectiveRotation;
                 bool hasBinNode = graph.TryNode(bin.X, bin.Y, bin.Z, out int binNode);
                 var centre = LocalPoint(bin, 0.0, 0.5 - 0.436 * 0.5, 0.0);
                 BinCurtainOffset(floorGlass, bin, out double sx, out double sy);
@@ -1102,7 +1148,7 @@ namespace Metro.Build {
                     if (hasBinNode && FindDoorKey(graph, node, binNode) != null) continue;
                     point.Yaw = Math.Atan2(centre.Y - point.Y, centre.X - point.X);
                     double distance = Hypot(centre.X - point.X, centre.Y - point.Y);
-                    var (u, v) = StationStaffDoorways.RotateLocal(-rot, centre.X - point.X, centre.Y - point.Y);
+                    var (u, v) = StationStaffDoorways.RotateLocal(-fullRot, centre.X - point.X, centre.Y - point.Y);
                     double rimU = Math.Abs(u) > 1e-9 ? 0.44 / Math.Abs(u) : double.PositiveInfinity;
                     double rimV = Math.Abs(v) > 1e-9 ? 0.21 / Math.Abs(v) : double.PositiveInfinity;
                     double rim = distance * Math.Min(rimU, rimV);
@@ -1212,19 +1258,20 @@ namespace Metro.Build {
             cx = 0.0;
             cy = 0.0;
             if (floorGlass == null || floorGlass.Count == 0) return;
-            var (wdx, wdy) = StationStaffDoorways.RotateLocal(bin.Rotation, 0, -1);
+            StationBlockAxis.RotateLocal(bin.EffectiveRotation, 0, -1, out double wdx, out double wdy);
             for (int i = 0; i < floorGlass.Count; i++) {
                 var g = floorGlass[i];
-                if (g.Z != bin.Z) continue;
+                if (g.Z != bin.Z || g.Axis != bin.Axis) continue;
                 int run = Math.Max(1, g.Width);
                 bool covers = false;
                 for (int s = 0; s < run; s++) {
-                    var (gx, gy) = StationStaffDoorways.RotateLocal(g.Rotation, s, 0);
-                    if (g.X + gx == bin.X && g.Y + gy == bin.Y) { covers = true; break; }
+                    var (rx, ry) = StationStaffDoorways.RotateLocal(g.Rotation, s, 0);
+                    StationBlockAxis.AxisStep(g.X, g.Y, g.Z, g.Axis, rx, ry, out int gx, out int gy);
+                    if (gx == bin.X && gy == bin.Y) { covers = true; break; }
                 }
                 if (!covers) continue;
-                var (gdx, gdy) = StationStaffDoorways.RotateLocal(g.Rotation, 0, -1);
-                if (gdx == wdx && gdy == wdy) {
+                StationBlockAxis.RotateLocal(g.EffectiveRotation, 0, -1, out double gdx, out double gdy);
+                if (Hypot(gdx - wdx, gdy - wdy) <= 1e-3) {
                     cx = wdx * StationActivityStops.EdgeDecorCurtainShift;
                     cy = wdy * StationActivityStops.EdgeDecorCurtainShift;
                     return;

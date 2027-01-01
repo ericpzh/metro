@@ -26,6 +26,7 @@
 // no DOM.
 
 import { rotateLocal } from './track.ts'
+import { axisStep, orientedModulePoint } from './blockAxis.ts'
 import { STOREY_HEIGHT } from './constants.ts'
 import { msg, type MessageKey } from './i18n.ts'
 import { sizeScaleLabel } from './scaleLabels.ts'
@@ -121,6 +122,8 @@ export interface LiftLandingSpec {
   x: number
   y: number
   rot?: number
+  axis?: number
+  railOffset?: readonly [number, number]
   cfg?: LiftDoorConfig & { size?: LiftSize }
   /** A live car carries the same size outside its cfg (`LiftCar`). */
   size?: LiftSize
@@ -266,10 +269,14 @@ export function liftExtendedDown(m: LiftModule, interval?: LiftInterval): LiftMo
 }
 
 /** Every floor cell the 2 × 2 or 3 × 3 assembly stands on, at its own level. */
-export function liftFootprintCells(m: { x: number; y: number; cfg?: { size?: number } }): Array<[number, number]> {
+export function liftFootprintCells(m: { x: number; y: number; axis?: number; cfg?: { size?: number } }): Array<[number, number]> {
   const size = liftSizeOf(m)
   const out: Array<[number, number]> = []
-  for (let x = 0; x < size; x++) for (let y = 0; y < size; y++) out.push([m.x + x, m.y + y])
+  for (let x = 0; x < size; x++) {
+    for (let y = 0; y < size; y++) {
+      out.push(m.axis ? axisStep(m.x, m.y, 0, m.axis, x, y) : [m.x + x, m.y + y])
+    }
+  }
   return out
 }
 
@@ -286,8 +293,8 @@ export function liftStopZs(fromZ: number, toZ: number, step = LIFT_STEP): number
 }
 
 /** The world direction the cabin doors look out on, for a placement rotation. */
-export function liftDoorDir(rot: number | undefined): [number, number] {
-  return rotateLocal(rot, 0, -1)
+export function liftDoorDir(rot: number | undefined, axis?: number): [number, number] {
+  return rotateLocal((rot ?? 0) + (axis ?? 0) / 90, 0, -1)
 }
 
 /**
@@ -296,10 +303,15 @@ export function liftDoorDir(rot: number | undefined): [number, number] {
  * config, so the crowd's wait spot and the renderer's open doors agree with
  * whichever side a stop node actually sits on.
  */
-export function liftLandingSide(m: { x: number; y: number; rot?: number; cfg?: { size?: number }; size?: number }, x: number, y: number): 1 | 2 {
-  const [fx, fy] = liftDoorDir(m.rot)
+export function liftLandingSide(
+  m: { x: number; y: number; rot?: number; axis?: number; railOffset?: readonly [number, number]; cfg?: { size?: number }; size?: number },
+  x: number,
+  y: number,
+): 1 | 2 {
+  const [fx, fy] = liftDoorDir(m.rot, m.axis)
   const half = liftSizeOf(m) / 2
-  const proj = (x - (m.x + half)) * fx + (y - (m.y + half)) * fy
+  const [cx, cy] = orientedModulePoint(m, m.x + half, m.y + half)
+  const proj = (x - cx) * fx + (y - cy) * fy
   return proj >= 0 ? 1 : 2
 }
 
@@ -314,7 +326,9 @@ function landingRow(m: LiftLandingSpec, back: boolean): Array<[number, number]> 
   const front = back ? half + 0.5 : -(half + 0.5)
   return Array.from({ length: size }, (_, i) => i - (size - 1) / 2).map((i) => {
     const [ox, oy] = rotateLocal(m.rot, i, front)
-    return [Math.round(cx + ox - 0.5), Math.round(cy + oy - 0.5)] as [number, number]
+    const lx = Math.round(cx + ox - 0.5)
+    const ly = Math.round(cy + oy - 0.5)
+    return (m.axis ? axisStep(m.x, m.y, 0, m.axis, lx - m.x, ly - m.y) : [lx, ly]) as [number, number]
   })
 }
 

@@ -1,4 +1,5 @@
 using Metro.Build;
+using Metro.Sim;
 using Metro.View;
 using UnityEngine;
 using static UnityEngine.Mathf;
@@ -66,8 +67,8 @@ namespace Metro.App.Views {
                 p.Z = support.DeckTop(p.X, p.Y, p.Z);
             var module = support.Interaction(p.InteractionId);
             if (module == null) return result;
-            var rot = ModulePlacement.Rotation(module.Rotation);
-            var origin = new Vector3(module.X + .5f, module.Z + 1, module.Y + .5f);
+            var rot = ModulePlacement.Rotation(module.Facts);
+            var origin = new Vector3(module.X + .5f, module.Z + 1, module.Y + .5f) + ModulePlacement.AnchorOffset(module.Facts);
             var shift = new Vector3((float)p.PresentationOffsetX, (float)p.PresentationOffsetZ, (float)p.PresentationOffsetY);
             if (module.Type == "gate")
                 origin = ModulePlacement.ResolveOffset(module, new Vector3(.5f, .5f, 1), support.Index) + shift;
@@ -110,7 +111,12 @@ namespace Metro.App.Views {
                     + result.Direction * (qr ? .08f : .016f);
             } else if (module.Type == "lift") {
                 float k = module.Config.Number("size", 2) == 3 || module.Config.Text("size") == "large" ? 1.5f : 1;
-                origin = new Vector3(module.X + k + shift.x, world.y, module.Y + k + shift.z);
+                double ox = k - 0.5, oy = k - 0.5;
+                if (module.Axis != 0) StationBlockAxis.RotateLocal(module.Axis / 90.0, ox, oy, out ox, out oy);
+                origin = new Vector3(
+                    module.X + 0.5f + (module.HasRailOffset ? (float)module.RailOffsetX : 0f) + (float)ox + shift.x,
+                    world.y,
+                    module.Y + 0.5f + (module.HasRailOffset ? (float)module.RailOffsetY : 0f) + (float)oy + shift.z);
                 local = Quaternion.Inverse(rot) * (world - origin);
                 // The car transform is at the underside of the floor slab.
                 // Stay on the granite as the rider crosses the sill.

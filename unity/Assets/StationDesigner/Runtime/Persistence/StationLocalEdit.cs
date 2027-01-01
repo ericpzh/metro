@@ -286,7 +286,7 @@ namespace Metro.Persistence {
                 null,
                 doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                rawRootJson, savedLevel: previous.SavedLevel, floors: floors, skyStyle: nextSkyStyle ?? previous.SkyStyle);
+                rawRootJson, savedLevel: previous.SavedLevel, floors: floors, skyStyle: nextSkyStyle ?? previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis);
             StationDocumentReader.RegisterRootHeader(document, rootHeader);
 
             var index = committed.Index.RebindDocument(document);
@@ -824,7 +824,7 @@ namespace Metro.Persistence {
                 null,
                 doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle);
+                rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis);
             StationDocumentReader.RegisterRootHeader(document, rootHeader);
 
             if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out var index, out var rejection)) {
@@ -844,7 +844,7 @@ namespace Metro.Persistence {
                     null,
                     doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                     doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle);
+                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis);
                 StationDocumentReader.RegisterRootHeader(document, rootHeader);
                 if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out index, out rejection)) {
                     code = rejection?.Code ?? "local-index-failed";
@@ -864,7 +864,7 @@ namespace Metro.Persistence {
                     null,
                     doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                     doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle);
+                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis);
                 StationDocumentReader.RegisterRootHeader(document, rootHeader);
                 if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out index, out rejection)) {
                     code = rejection?.Code ?? "local-index-failed";
@@ -1010,6 +1010,8 @@ namespace Metro.Persistence {
                                 ["bridgeId"] = bridge.Id,
                             },
                         };
+                        if (draft.Axis != 0) candJson["axis"] = draft.Axis;
+                        if (draft.HasRailOffset) candJson["railOffset"] = new JArray(draft.RailOffsetX, draft.RailOffsetY);
                         if (!TryBuildProjectedModule(candJson, city, out var built, out _)) continue;
                         if (!BridgePillarPlacementAllowed(nextIndex, built)) continue;
                         int appendedPage = EnsureBuilder().Append(built);

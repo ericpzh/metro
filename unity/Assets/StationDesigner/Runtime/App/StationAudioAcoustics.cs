@@ -153,14 +153,15 @@ namespace Metro.App {
 
                     for (int i = 0; i < tracks.Count; i++) {
                         var m = tracks[i];
-                        if (!m.Config.Bool("tunnel")) continue;
+                        if (!m.Config.Bool("tunnel") || m.Diversion.HasValue) continue;
                         int d = Math.Max(1, m.Depth);
+                        double trRot = m.EffectiveRotation;
                         for (int u = 0; u < m.Width; u++) {
                             for (int side = 0; side < 2; side++) {
                                 int j = side == 0 ? -1 : d;
-                                StationFootprints.RotateLocal(m.Rotation, u, j, out var dx, out var dy);
-                                int wx = m.X + (int)Math.Round(dx);
-                                int wy = m.Y + (int)Math.Round(dy);
+                                StationBlockAxis.RailPoint(m.X, m.Y, trRot, m.RailOffsetX, m.RailOffsetY, u, j, out double rwx, out double rwy);
+                                int wx = (int)Math.Floor(rwx + 0.5);
+                                int wy = (int)Math.Floor(rwy + 0.5);
                                 for (int dz = 0; dz < sh; dz++) {
                                     var key = new StationCellKey(wx, wy, m.Z + dz);
                                     if (!trackAir.Contains(key)) trackSolid.Add(key);
@@ -169,8 +170,8 @@ namespace Metro.App {
                             int roofZ = m.Z + sh;
                             if (roofZ <= 0) {
                                 for (int j = 0; j < d; j++) {
-                                    StationFootprints.RotateLocal(m.Rotation, u, j, out var dx, out var dy);
-                                    var key = new StationCellKey(m.X + (int)Math.Round(dx), m.Y + (int)Math.Round(dy), roofZ);
+                                    StationBlockAxis.RailPoint(m.X, m.Y, trRot, m.RailOffsetX, m.RailOffsetY, u, j, out double rwx, out double rwy);
+                                    var key = new StationCellKey((int)Math.Floor(rwx + 0.5), (int)Math.Floor(rwy + 0.5), roofZ);
                                     if (!trackAir.Contains(key)) trackSolid.Add(key);
                                 }
                             }

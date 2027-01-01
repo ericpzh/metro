@@ -923,6 +923,11 @@ namespace Metro.App {
             return StationDocumentReader.Write(document, savedAt, activeLevel);
         }
 
+        public string Save(DateTimeOffset savedAt, int? activeLevel, int? buildAxis) {
+            if (document == null) return "";
+            return StationDocumentReader.Write(document, savedAt, activeLevel, buildAxis);
+        }
+
         public string Save() => Save(DateTimeOffset.UtcNow, null);
 
         /// <summary>
@@ -1688,14 +1693,32 @@ namespace Metro.App {
                 Zone = ZoneIndex(cell.Zone),
                 Speed = cell.IsSolid ? FloorSpeed(cell.FinishTop) : 0,
                 PaintedGround = cell.Z == StationWalkGraphBuilder.GroundZ && cell.IsSolid && cell.HasTag("painted-ground"),
+                Axis = cell.Axis,
+                Plan = cell.Plan,
+                Patches = cell.Patches,
             };
         }
 
         public static StationModuleFact ModuleFact(StationModuleRecord module, IReadOnlyList<ModuleFacts> exits = null) {
             var cfg = module.Config;
+            bool hasWallFace = StationBracketFaces.TryWallFace(cfg, out var wfPose);
+            double effRot = module.EffectiveRotation;
             var fact = new StationModuleFact {
                 Id = module.Id, Type = module.Type,
                 X = module.X, Y = module.Y, Z = module.Z, Rot = module.Rotation,
+                Axis = module.Axis,
+                ExactRot = effRot,
+                HasExactRot = !StationBlockAxis.IsInteger(effRot),
+                RailOffsetX = module.RailOffsetX,
+                RailOffsetY = module.RailOffsetY,
+                HasRailOffset = module.HasRailOffset,
+                Diversion = module.Diversion,
+                JunctionSide = module.JunctionSide,
+                Align = cfg.Text("align"),
+                HasWallFace = hasWallFace,
+                WallFaceX = hasWallFace ? wfPose.X : 0.0,
+                WallFaceY = hasWallFace ? wfPose.Y : 0.0,
+                WallFaceTurn = hasWallFace ? wfPose.Turn : 0.0,
                 Width = module.Width, Depth = module.Depth, Height = module.Height,
                 LineId = cfg.Text("line"),
                 Name = cfg.Text("name"),
@@ -1789,7 +1812,7 @@ namespace Metro.App {
                                 ToZ2 = (int)Math.Floor(f.To.Z * 2.0 + 0.5),
                                 SlideX = slide.X,
                                 SlideY = slide.Y,
-                                RidePath = StairFlightWalkingLine(f, slide, exits),
+                                RidePath = StairFlightWalkingLine(module.Facts, f, slide, exits),
                             };
                         }
                         fact.StairFlightFacts = flightFacts;
@@ -1826,10 +1849,16 @@ namespace Metro.App {
             return arr;
         }
 
-        static StationRidePath StairFlightWalkingLine(StationStairFlight flight, StationRunPoint slide, IReadOnlyList<ModuleFacts> exits) {
+        static StationRidePath StairFlightWalkingLine(ModuleFacts m, StationStairFlight flight, StationRunPoint slide, IReadOnlyList<ModuleFacts> exits) {
             var points = new List<(double X, double Y, double Z)>(4);
             void Add(double px, double py, double pz) {
-                var point = (px + .5, py + .5, pz + 1);
+                double wx = px + .5, wy = py + .5;
+                if (m != null && (m.Axis != 0 || m.HasRailOffset)) {
+                    StationBlockAxis.OrientedModulePoint(m.X, m.Y, m.Axis,
+                        m.HasRailOffset ? m.RailOffsetX : 0d, m.HasRailOffset ? m.RailOffsetY : 0d,
+                        wx, wy, out wx, out wy);
+                }
+                var point = (wx, wy, pz + 1);
                 if (points.Count == 0 || points[points.Count - 1] != point) points.Add(point);
             }
             var a = flight.From;
@@ -1851,7 +1880,13 @@ namespace Metro.App {
             if (m == null || m.From.HasValue == false || m.To.HasValue == false) return null;
             var points = new List<(double X, double Y, double Z)>();
             void Add(StationRunPoint p, double lift = 0) {
-                var point = (p.X + .5, p.Y + .5, p.Z + 1 + lift);
+                double wx = p.X + .5, wy = p.Y + .5;
+                if (m.Axis != 0 || m.HasRailOffset) {
+                    StationBlockAxis.OrientedModulePoint(m.X, m.Y, m.Axis,
+                        m.HasRailOffset ? m.RailOffsetX : 0d, m.HasRailOffset ? m.RailOffsetY : 0d,
+                        wx, wy, out wx, out wy);
+                }
+                var point = (wx, wy, p.Z + 1 + lift);
                 if (points.Count == 0 || points[points.Count - 1] != point) points.Add(point);
             }
 

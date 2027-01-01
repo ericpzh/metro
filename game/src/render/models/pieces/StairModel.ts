@@ -12,6 +12,7 @@ import type { ModelMaterials, ModuleContext } from '../PieceBuilder.ts'
 import { STAIR_BODY_DROP } from '../../../sim/rampSurface.ts'
 import { stairTreadWidth, stairFlightSlides, stairFlights, stairLandingJoins, stairLaneMates, stairLandingShape, stairLandingWalls, stairTreadTrim, stairWallSides } from '../../../sim/stairs.ts'
 import type { StairFlightSlide, StairLandingEdge, StairLandingJoins, StairLandingSpan, StairLaneMate, StairLandingShape, StairLandingWalls, StairWallSides } from '../../../sim/stairs.ts'
+import { orientedModuleCell } from '../../../sim/blockAxis.ts'
 import type { Module, Vec3i } from '../../../sim/types.ts'
 import { atLeastBalanced, isHighDetail, isLowDetail, tierCylinderGeometry, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
 
@@ -93,7 +94,7 @@ function buildStair(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>)
     const to = { x: f.to.x, y: f.to.y, z: f.to.z }
     // Rendering, carving and collision share the same block-aligned band.
     const slide = slides[i] ?? NO_STAIR_SLIDE
-    const walls = stairWallSides(ctx.data.cells, from, to, width, slide)
+    const walls = stairWallSides(ctx.data.cells, from, to, width, slide, mod)
     const renderOuter = new Set([from, to].filter((p) => outer.has(`${p.x},${p.y},${p.z}`)).map((p) => `${p.x},${p.y},${p.z + exitLandingHeight(modelNeighbours(ctx, 'exit'), p)}`))
     from.z += exitLandingHeight(modelNeighbours(ctx, 'exit'), f.from)
     to.z += exitLandingHeight(modelNeighbours(ctx, 'exit'), f.to)
@@ -132,7 +133,8 @@ const STAIR_LANDING_T = 0.5
  */
 function stairFinish(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>) {
   if (mod.cfg.finish) return mod.cfg.finish
-  const at = ctx.data.cells.find((c) => c.x === mod.from.x && c.y === mod.from.y && c.z === mod.from.z)
+  const [fx, fy, fz] = orientedModuleCell(mod, mod.from.x, mod.from.y, mod.from.z)
+  const at = ctx.data.cells.find((c) => c.x === fx && c.y === fy && c.z === fz)
   return at?.finish?.top ?? DEFAULT_MATERIAL
 }
 

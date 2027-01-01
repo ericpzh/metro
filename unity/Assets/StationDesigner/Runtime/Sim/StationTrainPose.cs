@@ -22,6 +22,10 @@ namespace Metro.Sim {
         public double X, Y, Z;
         /// <summary>The unit run direction (`trainAt`'s `fx`/`fy`).</summary>
         public double Fx, Fy;
+        /// <summary>Base yaw `atan2(Fy, Fx)` in radians.</summary>
+        public double Yaw;
+        /// <summary>Curved crossover/turnout path when this berth routes through a diverging switch.</summary>
+        public RailPath Path;
         /// <summary>The consist's orientation as it approaches and berths.</summary>
         public int DirectionSign;
         public bool Terminal;
@@ -36,10 +40,27 @@ namespace Metro.Sim {
         public double CabinFloorZ;
         /// <summary>The berth's position for one phase, the way `trainAt` samples it.</summary>
         public void Pose(TrainPhase phase, double phaseSeconds, out double x, out double y, out double z) {
-            double offset = StationTrainPose.OffsetMetres(phase, phaseSeconds, this);
-            x = X + Fx * offset;
-            y = Y + Fy * offset;
+            Pose(phase, phaseSeconds, out x, out y, out z, out _, out _, out _);
+        }
+
+        /// <summary>Full berth pose including heading `(fx, fy)` and signed track `distance` along curved paths.</summary>
+        public void Pose(TrainPhase phase, double phaseSeconds, out double x, out double y, out double z,
+            out double fx, out double fy, out double distance) {
+            distance = StationTrainPose.OffsetMetres(phase, phaseSeconds, this);
             z = Z;
+            if (Path != null) {
+                var pos = StationRailSwitch.EvalRailPose(Path, distance);
+                x = X + pos.X * Fx - pos.Y * Fy;
+                y = Y + pos.X * Fy + pos.Y * Fx;
+                double heading = Yaw + pos.Yaw;
+                fx = Math.Cos(heading);
+                fy = Math.Sin(heading);
+                return;
+            }
+            x = X + Fx * distance;
+            y = Y + Fy * distance;
+            fx = Fx;
+            fy = Fy;
         }
     }
 
@@ -176,6 +197,9 @@ namespace Metro.Sim {
                 default: x = along; y = across; break;
             }
         }
+
+        public static void RotateLocal(double rotation, double along, double across, out double x, out double y) =>
+            StationBlockAxis.RotateLocal(rotation, along, across, out x, out y);
 
         static int Depth(StationModuleFact track) => Math.Max(1, track.Depth);
         static bool IsTunnelOrBridge(StationModuleFact track) => track.Tunnel || track.Bridge;
@@ -353,9 +377,9 @@ namespace Metro.Sim {
             backStopped = track.StopperEnd < 0;
             forwardStopped = track.StopperEnd > 0;
             if (document == null) return;
-            int rotation = NormTurn(track.Rot);
-            RotateLocal(rotation, 1, 0, out double fx, out double fy);
-            RotateLocal(rotation, 0, 1, out double sx, out double sy);
+            double rotation = StationBlockAxis.NormRot(track.EffectiveRotation);
+            StationBlockAxis.TrackFacing(rotation, out double fx, out double fy);
+            StationBlockAxis.TrackSide(rotation, out double sx, out double sy);
             double depth = Depth(track);
             var spans = new List<(double lo, double hi, bool startStopped, bool endStopped)>();
             var tracks = document.ModulesOfType("track");
@@ -363,36 +387,51 @@ namespace Metro.Sim {
                 var module = tracks[i];
                 if (!string.Equals(module.LineId, track.LineId, StringComparison.Ordinal)) continue;
                 if (module.Z != track.Z) continue;
-                if (NormTurn(module.Rot) != rotation) continue;
-                double dx = module.X - track.X, dy = module.Y - track.Y;
+                if (Math.Abs(StationBlockAxis.NormRot(module.EffectiveRotation) - rotation) > 1e-4) continue;
+                double dx = (module.X + module.RailOffsetX) - (track.X + track.RailOffsetX);
+                double dy = (module.Y + module.RailOffsetY) - (track.Y + track.RailOffsetY);
                 double across = dx * sx + dy * sy;
-                if (across >= depth || across + Depth(module) <= 0) continue;
+                if (across >= depth - 1e-4 || across + Depth(module) <= 1e-4) continue;
                 double along = dx * fx + dy * fy;
                 spans.Add((along, along + module.Width, module.StopperEnd < 0, module.StopperEnd > 0));
             }
             spans.Sort((a, b) => a.lo.CompareTo(b.lo));
             double low = 0, high = track.Width;
             for (int i = 0; i < spans.Count; i++) {
-                if (spans[i].lo > high || spans[i].hi < 0) continue;
+                if (spans[i].lo > high + 1e-4 || spans[i].hi < -1e-4) continue;
                 if (spans[i].hi > high) {
                     high = spans[i].hi;
                     forwardStopped = spans[i].endStopped;
-                } else if (spans[i].hi == high && spans[i].endStopped) {
+                } else if (Math.Abs(spans[i].hi - high) <= 1e-4 && spans[i].endStopped) {
                     forwardStopped = true;
                 }
             }
             for (int i = spans.Count - 1; i >= 0; i--) {
-                if (spans[i].hi < low || spans[i].lo > track.Width) continue;
+                if (spans[i].hi < low - 1e-4 || spans[i].lo > track.Width + 1e-4) continue;
                 if (spans[i].lo < low) {
                     low = spans[i].lo;
                     backStopped = spans[i].startStopped;
-                } else if (spans[i].lo == low && spans[i].startStopped) {
+                } else if (Math.Abs(spans[i].lo - low) <= 1e-4 && spans[i].startStopped) {
                     backStopped = true;
                 }
             }
             back = centre - low;
             forward = high - centre;
         }
+
+        static RailTrackSpec ToRailSpec(StationModuleFact m) => new RailTrackSpec(
+            m.Id ?? "",
+            m.LineId ?? "",
+            m.X,
+            m.Y,
+            m.Z,
+            Math.Max(1, m.Width),
+            Math.Max(1, m.Depth),
+            m.EffectiveRotation,
+            m.RailOffsetX,
+            m.RailOffsetY,
+            m.Diversion,
+            m.JunctionSide);
 
         /// <summary>The source's `dirSign`: the track's own direction, else the line's.</summary>
         public static int DirectionSign(StationModuleFact track, StationLineFact line, bool haveLine) {
@@ -424,12 +463,12 @@ namespace Metro.Sim {
             if (!found) { failure = "no-track"; return false; }
             if (track.Width < 1) { failure = "track-width"; return false; }
             double modelScale = scale > 0 ? scale : DefaultScale;
-            int rotation = NormTurn(track.Rot);
-            RotateLocal(rotation, 1, 0, out double fx, out double fy);
+            double rotation = StationBlockAxis.NormRot(track.EffectiveRotation);
+            StationBlockAxis.RotateLocal(rotation, 1, 0, out double fx, out double fy);
             var stock = StockFacts(line.Stock);
             double width = stock.Width * modelScale;
             double across = TrainCentreV(document, track, width, line.Id ?? "", line.Direction ?? "");
-            RotateLocal(rotation, (track.Width - 1) * .5, across - .5, out double ox, out double oy);
+            StationBlockAxis.RotateLocal(rotation, (track.Width - 1) * .5, across - .5, out double ox, out double oy);
             ConnectedRun(document, track, out double back, out double forward, out bool backStopped, out bool forwardStopped);
             var direction = track.Dir ?? "";
             if (direction.Length == 0) direction = haveLine ? line.Direction : "up";
@@ -446,8 +485,24 @@ namespace Metro.Sim {
             }
             bool terminal = track.Dir == TerminalDirection;
             int dirSign = terminal ? TerminalApproachSign(track.Width, back, forward, backStopped, forwardStopped) : DirectionSign(track, line, haveLine);
-            double approachRun = dirSign >= 0 ? back : forward;
-            double departRun = terminal ? approachRun : (dirSign >= 0 ? forward : back);
+            RailPath railPath = null;
+            bool anyDiversion = false;
+            for (int i = 0; i < tracks.Count; i++) {
+                if (tracks[i].Z == track.Z && tracks[i].Diversion.HasValue &&
+                    string.Equals(tracks[i].LineId, track.LineId, StringComparison.Ordinal)) {
+                    anyDiversion = true;
+                    break;
+                }
+            }
+            if (anyDiversion) {
+                var specs = new RailTrackSpec[tracks.Count];
+                for (int i = 0; i < tracks.Count; i++) specs[i] = ToRailSpec(tracks[i]);
+                railPath = StationRailSwitch.BuildRailPath(ToRailSpec(track), specs);
+            }
+            double distBack = railPath != null ? railPath.Back : back;
+            double distFwd = railPath != null ? railPath.Fwd : forward;
+            double approachRun = dirSign >= 0 ? distBack : distFwd;
+            double departRun = terminal ? approachRun : (dirSign >= 0 ? distFwd : distBack);
             int trackSides = FilterPlatformDoorSidesMask(
                 DoorSidesMask(selectedEdges, linePsd),
                 track.AlightSide,
@@ -462,10 +517,12 @@ namespace Metro.Sim {
                 Stock = line.Stock ?? "",
                 Cars = line.Cars,
                 Scale = modelScale,
-                X = track.X + .5 + ox,
-                Y = track.Y + .5 + oy,
+                X = track.X + track.RailOffsetX + .5 + ox,
+                Y = track.Y + track.RailOffsetY + .5 + oy,
                 Z = track.Z + TrainOrigin(modelScale),
                 Fx = fx, Fy = fy,
+                Yaw = Math.Atan2(fy, fx),
+                Path = railPath,
                 DirectionSign = dirSign,
                 Terminal = terminal,
                 HalfLength = StationServiceCadence.TrainLength(stock.Cls, Math.Max(0, line.Cars), modelScale) * .5,
@@ -476,8 +533,8 @@ namespace Metro.Sim {
                 DoorBankMask = bankMask,
             };
             if (hasEdge) {
-                entry.PlatformX = edge.X + .5;
-                entry.PlatformY = edge.Y + .5;
+                entry.PlatformX = edge.X + edge.RailOffsetX + .5;
+                entry.PlatformY = edge.Y + edge.RailOffsetY + .5;
                 entry.PlatformZ = edge.Z + .5;
             } else {
                 entry.PlatformX = entry.X;
@@ -585,7 +642,20 @@ namespace Metro.Sim {
             int side = across >= 0 ? 1 : -1;
             CabinSlot(doorX / berth.Scale, side, file, row, out double sx, out double sy);
             double lx = sx * berth.Scale, ly = sy * berth.Scale;
-            berth.Pose(phase, phaseSeconds, out double atX, out double atY, out double atZ);
+            berth.Pose(phase, phaseSeconds, out double atX, out double atY, out double atZ, out _, out _, out double dist);
+            if (berth.Path != null && berth.Cars > 0) {
+                double span = StockFacts(berth.Stock).Length * berth.Scale;
+                int index = Math.Min(berth.Cars - 1, Math.Max(0, (int)Math.Floor(lx / span + berth.Cars * 0.5)));
+                double centre = (index + 0.5 - berth.Cars * 0.5) * span;
+                var car = StationRailSwitch.EvalCarPose(berth.Path, dist + centre, span);
+                double c = Math.Cos(car.Yaw), s = Math.Sin(car.Yaw);
+                double u = car.X + (lx - centre) * c - ly * s;
+                double v = car.Y + (lx - centre) * s + ly * c;
+                x = berth.X + u * berth.Fx - v * berth.Fy;
+                y = berth.Y + u * berth.Fy + v * berth.Fx;
+                z = atZ + CabinFloorHeight * berth.Scale;
+                return true;
+            }
             x = atX + lx * berth.Fx - ly * berth.Fy;
             y = atY + lx * berth.Fy + ly * berth.Fx;
             z = atZ + CabinFloorHeight * berth.Scale;

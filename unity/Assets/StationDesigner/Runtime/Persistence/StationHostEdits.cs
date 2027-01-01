@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Metro.Build;
+using Metro.Sim;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -751,6 +752,59 @@ namespace Metro.Persistence {
                 if (!derivedIds.Contains(oldId)) patch.RemoveModuleIds.Add(oldId);
             }
 
+            return patch;
+        }
+
+        /// <summary>Build lightweight <see cref="RailTrackSpec"/> projections for all tracks in an index.</summary>
+        public static List<RailTrackSpec> TrackSpecs(StationIndex index) {
+            var specs = new List<RailTrackSpec>();
+            if (index == null) return specs;
+            var tracks = index.ModulesOfType("track");
+            for (int i = 0; i < tracks.Count; i++) {
+                var m = tracks[i];
+                if (m == null) continue;
+                specs.Add(new RailTrackSpec(
+                    m.Id, m.Config.Text("line"), m.X, m.Y, m.Z, m.Width, m.Depth,
+                    m.ExactRotation, m.RailOffsetX, m.RailOffsetY, m.Diversion, m.JunctionSide));
+            }
+            return specs;
+        }
+
+        /// <summary>
+        /// Port of <c>setCrossover</c> in <c>game/src/sim/railSwitch.ts</c>: toggle both scissors
+        /// turnout branches adjoining <paramref name="trackId"/> atomically in one local edit.
+        /// </summary>
+        public static StationCellPatch PlanCrossoverSwitch(StationIndex index, string trackId, bool crossed, out string code) {
+            code = null;
+            if (index == null || index.Document == null) { code = "no-session"; return null; }
+            if (string.IsNullOrEmpty(trackId) || !index.TryGetModule(trackId, out var track) || track == null ||
+                !string.Equals(track.Type, "track", StringComparison.Ordinal)) {
+                code = "not-found";
+                return null;
+            }
+            var specs = TrackSpecs(index);
+            var targetSpec = new RailTrackSpec(
+                track.Id, track.Config.Text("line"), track.X, track.Y, track.Z, track.Width, track.Depth,
+                track.ExactRotation, track.RailOffsetX, track.RailOffsetY, track.Diversion, track.JunctionSide);
+            var branches = StationRailSwitch.CrossoverBranches(targetSpec, specs);
+            if (branches.Count == 0) {
+                code = "no-change";
+                return null;
+            }
+            var patch = new StationCellPatch();
+            bool anyChange = false;
+            for (int i = 0; i < branches.Count; i++) {
+                if (!index.TryGetModule(branches[i].Id, out var rec) || rec == null) continue;
+                if (rec.Diversion.Crossed == crossed) continue;
+                var draft = StationModulePlacement.DraftOf(rec);
+                draft.Diversion = rec.Diversion.WithCrossed(crossed);
+                patch.ReplaceModule(draft);
+                anyChange = true;
+            }
+            if (!anyChange) {
+                code = "no-change";
+                return null;
+            }
             return patch;
         }
     }

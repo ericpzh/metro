@@ -58,7 +58,7 @@ import { roomDoorways, standingDoorway } from './staffDoorways.ts'
 import { DOOR_FRAME } from './doors.ts'
 import { GLASS_FRAME, glassModuleSpec, glassStandsOnFloor } from './glassPanels.ts'
 import { effectiveModuleAlign } from './moduleAlign.ts'
-import { axisStep, moduleRot } from './blockAxis.ts'
+import { axisStep, moduleRot, orientedCell, orientedModuleCell, orientedModulePoint, rotateAxisVector } from './blockAxis.ts'
 import {
   cellWorldCentroid,
   cellWorldPolygons,
@@ -137,6 +137,9 @@ export interface LiftCar {
   size: 2 | 3
   /** Placement quarter-turn; the cabin doors face local −y turned by it. */
   rot: number
+  /** Optional custom orientation angle in degrees and sub-cell offset. */
+  axis?: number
+  railOffset?: [number, number]
   /** The piece's per-level door choice, so a `both` level opens both faces. */
   doors?: LiftDoorConfig['doors']
   /** Stop node ids, bottom → top, and their walk-surface heights. */
@@ -339,7 +342,14 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   // in the document, so its landing cells are handed to the graph as virtual
   // walkable cells, including the five-metre stair's 2.5 m internal landings.
   // An exit head-house's concrete pad is the same kind of model-owned floor.
-  const virtualLandings = data.modules.flatMap(m => (m.type === 'stair' && !m.cfg.block ? stairTurnCells(m) : [])).map(p => ({...p,fill:'solid' as const}))
+  const virtualLandings = data.modules.flatMap((m) => {
+    if (m.type !== 'stair' || m.cfg.block) return []
+    return stairTurnCells(m).map((p) => {
+      if (!m.axis) return { ...p, fill: 'solid' as const }
+      const [ox, oy, oz] = orientedModuleCell(m, p.x, p.y, p.z)
+      return orientedCell(ox, oy, oz, m.axis)
+    })
+  })
   const all: Cell[] = [...withGround(data.cells, data.modules), ...virtualLandings, ...exitFloorCells(data.cells, data.modules)]
   const solid = new Set<string>()
   for (const c of all) if (c.fill === 'solid') solid.add(cellKey(c.x, c.y, c.z))
@@ -378,7 +388,12 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     if (m.type !== 'booth') continue
     const w = (m as { w?: number }).w ?? 1
     const h = (m as { h?: number }).h ?? 1
-    for (let x = m.x; x < m.x + w; x++) for (let y = m.y; y < m.y + h; y++) boothCells.add(cellKey(x, y, m.z))
+    for (let dx = 0; dx < w; dx++) {
+      for (let dy = 0; dy < h; dy++) {
+        const [bx, by] = m.axis ? axisStep(m.x, m.y, m.z, m.axis, dx, dy) : [m.x + dx, m.y + dy]
+        boothCells.add(cellKey(bx, by, m.z))
+      }
+    }
   }
 
   // Pre-collect cells occupied by standing doors so co-located floor-standing
@@ -483,7 +498,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   for (const m of data.modules) {
     if (m.type !== 'walkway') continue
     for (const p of walkwayCoveredCells(m)) {
-      walkwayCells.add(cellKey(p.x, p.y, p.z))
+      const [ox, oy, oz] = orientedModuleCell(m, p.x, p.y, p.z)
+      walkwayCells.add(cellKey(ox, oy, oz))
     }
   }
 
@@ -701,15 +717,19 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
           if (t1 <= t0 + 1e-6) continue
           const d0 = t0 * L - (t0 === 0 ? extLow : 0)
           const d1 = t1 * L + (t1 === 1 ? extHigh : 0)
+          const [wax, way] = orientedModulePoint(m, lowX + ux * d0 + ox, lowY + uy * d0 + oy)
+          const [wbx, wby] = orientedModulePoint(m, lowX + ux * d1 + ox, lowY + uy * d1 + oy)
+          const [inX, inY] = rotateAxisVector(m.axis, uy * s, -ux * s)
+          const [wux, wuy] = rotateAxisVector(m.axis, ux, uy)
           const wall: RampWall = {
-            ax: lowX + ux * d0 + ox,
-            ay: lowY + uy * d0 + oy,
-            bx: lowX + ux * d1 + ox,
-            by: lowY + uy * d1 + oy,
+            ax: wax,
+            ay: way,
+            bx: wbx,
+            by: wby,
             z0: fz,
             z1: fz,
-            inwardX: uy * s,
-            inwardY: -ux * s,
+            inwardX: inX,
+            inwardY: inY,
           }
           rampWalls.push(wall)
           // The interior landing is a free half tile (§5.1), unlike an outer
@@ -717,8 +737,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
           const startInset = t0 === 0 && extLow === 0 ? RAMP_TURN_LANDING_INSET : 0
           const endInset = t1 === 1 && extHigh === 0 ? RAMP_TURN_LANDING_INSET : 0
           crowdRampWalls.push({ ...wall,
-            ax: wall.ax + ux * startInset, ay: wall.ay + uy * startInset,
-            bx: wall.bx - ux * endInset, by: wall.by - uy * endInset,
+            ax: wall.ax + wux * startInset, ay: wall.ay + wuy * startInset,
+            bx: wall.bx - wux * endInset, by: wall.by - wuy * endInset,
           })
         }
       }
@@ -751,13 +771,18 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       const cy1 = Math.ceil(shape.y1 - 1e-6)
       const joins = stairLandingJoins(data.modules, m, i)
       const walls = Number.isInteger(shape.z) ? stairLandingWalls(data.cells, m, i) : { n: false, s: false, w: false, e: false }
+      const blockOrientedSeam = (ax: number, ay: number, bx: number, by: number, z: number): void => {
+        const [oax, oay] = orientedModuleCell(m, ax, ay, z)
+        const [obx, oby] = orientedModuleCell(m, bx, by, z)
+        blockLandingSeam(oax, oay, obx, oby, z)
+      }
       for (let x = cx0; x < cx1; x++) {
-        if (!walls.n && !spanHasCell(joins.n, x)) blockLandingSeam(x, cy1 - 1, x, cy1, shape.z)
-        if (!walls.s && !spanHasCell(joins.s, x)) blockLandingSeam(x, cy0, x, cy0 - 1, shape.z)
+        if (!walls.n && !spanHasCell(joins.n, x)) blockOrientedSeam(x, cy1 - 1, x, cy1, shape.z)
+        if (!walls.s && !spanHasCell(joins.s, x)) blockOrientedSeam(x, cy0, x, cy0 - 1, shape.z)
       }
       for (let y = cy0; y < cy1; y++) {
-        if (!walls.e && !spanHasCell(joins.e, y)) blockLandingSeam(cx1 - 1, y, cx1, y, shape.z)
-        if (!walls.w && !spanHasCell(joins.w, y)) blockLandingSeam(cx0, y, cx0 - 1, y, shape.z)
+        if (!walls.e && !spanHasCell(joins.e, y)) blockOrientedSeam(cx1 - 1, y, cx1, y, shape.z)
+        if (!walls.w && !spanHasCell(joins.w, y)) blockOrientedSeam(cx0, y, cx0 - 1, y, shape.z)
       }
     }
   }
@@ -993,7 +1018,6 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     }
   }
 
-  const nodeAt = (v: { x: number; y: number; z: number }): number => nodeIndex.get(cellKey(v.x, v.y, v.z)) ?? -1
   const exitModules = data.modules.filter((m) => m.type === 'exit')
   const exitDeckCells = new Set<number>()
   for (const m of exitModules) {
@@ -1109,7 +1133,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
         ]
         let bn: number | undefined
         for (const [x, y] of ring) {
-          const c = nodeIndex.get(cellKey(x, y, m.z))
+          const [ox, oy] = m.axis ? axisStep(m.x, m.y, m.z, m.axis, x - m.x, y - m.y) : [x, y]
+          const c = nodeIndex.get(cellKey(ox, oy, m.z))
           if (c !== undefined) {
             bn = c
             break
@@ -1122,8 +1147,12 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       case 'walkway':
       case 'stair':
       case 'lift': {
-        const a = nodeAt(m.from)
-        const b = nodeAt(m.to)
+        const modNodeAt = (p: { x: number; y: number; z: number }): number => {
+          const [ox, oy, oz] = orientedModuleCell(m, p.x, p.y, p.z)
+          return nodeIndex.get(cellKey(ox, oy, oz)) ?? -1
+        }
+        const a = modNodeAt(m.from)
+        const b = modNodeAt(m.to)
         if (m.type === 'escalator' || m.type === 'walkway') {
           if (a < 0 || b < 0) break
           const walkway = m.type === 'walkway'
@@ -1137,13 +1166,15 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
           const fromLift = exitLandingHeight(exitModules, m.from)
           const toLift = exitLandingHeight(exitModules, m.to)
           const inset = walkway ? 0 : escalatorInclineRun(m, toLift - fromLift).inset
+          const runOff = escalatorRun(m)
+          const [rdx, rdy] = rotateAxisVector(m.axis, runOff.from.x - m.from.x, runOff.from.y - m.from.y)
           const id = addServer({
             kind: walkway ? 'walkway' : 'escalator',
             label: walkway ? msg('walkway') : m.cfg.dir === 'up' ? msg('up_escalator') : msg('down_escalator'),
             rate: (walkway ? WALKWAY_RATE : ESCALATOR_RATE) * escalatorWidthOf(m),
             ramp: {
-              dx: escalatorRun(m).from.x - m.from.x,
-              dy: escalatorRun(m).from.y - m.from.y,
+              dx: rdx,
+              dy: rdy,
               columns: escalatorWidthOf(m),
               next: 0,
               fromLift,
@@ -1167,8 +1198,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
           const flights = stairFlights(m)
           const slides = stairFlightSlides(m)
           for (const [flightIndex, f] of flights.entries()) {
-            const fa = nodeAt(f.from)
-            const fb = nodeAt(f.to)
+            const fa = modNodeAt(f.from)
+            const fb = modNodeAt(f.to)
             // A landing that is no node — a 围栏 or a doorless 闸机 standing on it —
             // is not a way through, so the flight is dropped rather than left
             // dangling: fencing off the head of a stair really closes it.
@@ -1181,11 +1212,12 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
             const fromLift = exitLandingHeight(exitModules, f.from)
             const toLift = exitLandingHeight(exitModules, f.to)
             const stairInset = m.cfg.block ? 0 : stairTreadTrim(fh)
+            const [sdx, sdy] = rotateAxisVector(m.axis, slides[flightIndex].dx, slides[flightIndex].dy)
             const idDown = addServer({
               kind: 'stair',
               label: msg('stairs'),
               rate: (down ? STAIR_RATE_DOWN : STAIR_RATE_UP) * m.cfg.width,
-              ramp: { ...slides[flightIndex], columns: stairCols, next: 0, fromLift, toLift, inset: stairInset },
+              ramp: { dx: sdx, dy: sdy, columns: stairCols, next: 0, fromLift, toLift, inset: stairInset },
               node: fa,
               exitNode: fb,
               ride: fride,
@@ -1197,7 +1229,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
               kind: 'stair',
               label: msg('stairs'),
               rate: (down ? STAIR_RATE_UP : STAIR_RATE_DOWN) * m.cfg.width,
-              ramp: { ...slides[flightIndex], columns: stairCols, next: 0, fromLift: toLift, toLift: fromLift, inset: stairInset },
+              ramp: { dx: sdx, dy: sdy, columns: stairCols, next: 0, fromLift: toLift, toLift: fromLift, inset: stairInset },
               node: fb,
               exitNode: fa,
               ride: fride,
@@ -1251,6 +1283,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
             toZ: m.to.z,
             size: liftSizeOf(m),
             rot: m.rot ?? 0,
+            ...(m.axis ? { axis: m.axis } : {}),
+            ...(m.railOffset ? { railOffset: m.railOffset } : {}),
             doors: m.cfg?.doors,
             stops,
             stopZ,

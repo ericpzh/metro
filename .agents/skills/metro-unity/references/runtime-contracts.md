@@ -530,3 +530,59 @@ texture on frame 0 and upgrading the cached `Texture2D` in-place via `floorMarkR
 `TryExtractTileParts`), `StationPlacementPreview`, `StationExplodedTrayBuilder`, and
 `StationVideoCaptureHost`. Verify with `StationFloorMarkArtworkTests` and
 `unity/tests/unity-providers-and-verbs.test.mjs`.
+
+## Custom Build Orientation (`0°..89°`), Multi-Angle Joins & Curved Turnouts
+
+Unity mirrors Web's full custom-orientation pipeline across all layers:
+
+- **Corner-pivoted addressing & persistence (`StationBlockAxis`, `StationBlockPlans`,
+  `StationBuildDirections`, `StationDocumentReader`):** Every angle `0°..89°` pivots around
+  tile corner `(0, 0)` with reversible 3-shear integer lattice addressing (`AxisAddress`,
+  `AxisTile`, `AxisStep`), `OrientedCellCenter`, `OrientedModuleAnchor`, `OrientedCellPlan`,
+  oriented vertical-equipment helpers (`OrientedModuleCell`, `RotateAxisVector`,
+  `OrientedModulePoint`, `InverseOrientedModulePoint`), and fitted straight/curved decks
+  (`StationCellPlans.FitDeck` with `planUv` and curved chord `patches`). `SaveFileV1.buildAxis`
+  persists only when matching a native station direction
+  (`StationBuildDirections.ValidSavedDirection`), restores on `StationGameHost.OpenDocument`,
+  and switches (`SetBuildAxis` + `StationGridRenderer.SetBuildAxis` driving `StationGrid.shader`
+  `_Axis`) without bumping document revision or undo history. Track-bed stripping on load
+  (`StationCellNormalization.StripTrackBedCellsInPlace` and
+  `StationDocumentStreamingReader.NormalizeStreamedCells`) tests oriented cells (`axis != 0`)
+  by true world center (`OrientedCellCenter` → `StationBlockAxis.TrackCellAt`) rather than
+  Paeth-sheared integer keys so angled tracks never erase adjacent oriented platform-edge floor
+  blocks.
+- **Watertight joins, mitred walls & grid-scoped erasure (`StationCellPlans.JoinBlockPlans`,
+  `StationManualWall`, `StationWallProfiles`, `StationEraseSelection`, `StationEditFrame`):**
+  Multi-angle block/floor/cut/ceiling strokes clip overlaps cleanly in 2D convex plan space
+  with zero empty-patch ghost cells, zero internal seam faces, oriented AO, tangent-aligned
+  UV1 finish relief (`_STATION_PLAN` in `StationFinish.shader`), oriented `StationSlopeCut`
+  meshing inside `StationCellMesher.EmitPlanCell`, and watertight `z = 0` street
+  clipping (`StationCellMesher`, `StationPlanFaces`). `(G)` manual walls mitre free corners
+  and stop flush against through walls with identical preview and commit tiles; `PlanAutoFloor`
+  mitres auto-wall rings (beveling acute notches where `dot < -0.875`, preserving trimmed floor
+  `patches` on `whole == true` columns in `StationWallProfiles.BuildForDrafts`) and exposes
+  threshold previews via `FloorPreviewDelta`. Erasure stays scoped to the pressed tile's native
+  grid (`RemovalAxis`, `StoreyColumnsAt`, `SameSweepFamily`, `StationEditFrame` supporting
+  off-origin fitted decks), and right-clicking a split wall deletes only the edge-connected
+  island through the storey (`StationEraseSelection`).
+- **Props, vertical equipment, walk graph, Walk Mode, angled tracks & crossover switching:**
+  SAT 2D OBB collision (`StationBox.HasObb`), all wall-mounted/bracket/pillar-calligraphy
+  families on rotated `Cell.Plan` faces (without double-rotating `ModulePlacement.Rotation`),
+  oriented fences, tactiles, noise barriers, curtains/doors/stacking, floor marks, hangers,
+  roofs, outdoor surfaces, contact shadows, bulb/surface lights, CCTV, staff, activities,
+  audio occluder, oriented vertical equipment (`escalator`, `walkway`, multi-flight `stair`,
+  `lift`, and `booth` across `StationEditPlanning.CanOrientCandidate`, `StationFootprints`,
+  `StationRampOpenings`, `StationRampCarve`, `VerticalModuleViews`, `StationLoadCoordinator`,
+  `StationWalkGraphBuilder`/`Workspace`, `StationServiceRuntime` oriented lift doors/cabin
+  slots and `edge.ExactRot` inland vectors, `StationActivityStops`, and `StationWalkPhysics`
+  OBB/flight/belt/lift physics), polygon-aware walk graph seam traversal + angled one-way gates,
+  and Walk Mode wall-sliding all run in oriented space. Angled tracks and curved S-curve turnouts
+  (`TrackDiversion`, `JunctionSide`, `RailRunGeometry.BuildTurnoutParts`,
+  `StationRailSwitch.BuildRailPath` / `EvalCarPose`, `StationHostEdits.PlanCrossoverSwitch` for
+  `edit.rail.switch`, depth-ignoring oriented/swept selection outlines and curved direction arrows
+  in `StationPlacementPreview`) articulate trains through thrown crossovers. `StationQuickBuild`
+  / `StationQuickTemplate` / `StationQuickSnap` provide engine/test parity while
+  `SHOW_QUICK_BUILD = false` stays hidden in UI.
+- **Verification suites:** `StationBuildDirectionsTests`, `StationDiagonalJoinsTests`,
+  `StationCustomOrientationTests` (including 29° escalator/lift/booth + oriented track-bed
+  stripping), `StationQuickBuildTests`, and `unity/tests/custom-orientation-bridge.test.mjs`.

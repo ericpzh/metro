@@ -81,6 +81,7 @@ namespace Metro.App {
         static bool aimCacheErase;
         static int aimCacheRotation;
         static int aimCacheLineSpacing;
+        static int aimCacheAxis;
 
         public static StationSurfacePreview Preview => preview;
         public static bool HasGesture => gesture != null;
@@ -96,6 +97,7 @@ namespace Metro.App {
             public bool Erase;
             public int Rotation;
             public int LineSpacing;
+            public int Axis;
             public float PressX, PressY;
             public double PressTimeMs;
             public int Revision;
@@ -115,11 +117,12 @@ namespace Metro.App {
 
         static List<StationCellKey> DragCells(StationSurfaceGesture active, StationCellKey target) {
             if (active.Anchor == target) return new List<StationCellKey> { active.Anchor };
+            int axis = active.Erase ? active.Axis : StationToolSelection.BuildAxis;
             if (!active.Erase && active.LineSpacing > 0) {
                 var end = new StationCellKey(target.X, target.Y, active.Anchor.Z);
-                return StationModuleRuns.LineAnchors(active.Anchor, end, 1 + active.LineSpacing);
+                return StationModuleRuns.LineAnchors(active.Anchor, end, 1 + active.LineSpacing, axis);
             }
-            return StationCellPlanner.RectCells(active.Anchor, target, active.Anchor.Z, false);
+            return StationCellPlanner.RectCells(active.Anchor, target, active.Anchor.Z, false, axis);
         }
 
         /// <summary>True while the committed tool is the 设备 palette with a tile finish armed.</summary>
@@ -133,26 +136,39 @@ namespace Metro.App {
             StationEditSession.Surface = null;
         }
 
+        static StationCellKey ApplyAxisTile(StationSceneHit hit, StationCellKey raw, int axis) {
+            if (axis == 0 || hit == null) return raw;
+            var pt = hit.Point;
+            var tiled = Metro.Sim.StationBlockAxis.AxisTile(axis, pt.X, pt.Y, raw.Z);
+            return new StationCellKey(tiled.X, tiled.Y, tiled.Z);
+        }
+
         static bool TrySurfaceCell(StationSceneHit hit, out StationCellKey cell,
-            StationSurfaceGesture active = null, Ray ray = default) {
+            StationSurfaceGesture active = null, Ray ray = default, int axisOverride = -1) {
             cell = default;
+            int axis = axisOverride >= 0
+                ? axisOverride
+                : (active != null ? (active.Erase ? active.Axis : StationToolSelection.BuildAxis) : StationToolSelection.BuildAxis);
             if (hit != null) {
                 if (hit.HasModule && hit.ModuleWins && hit.Module != null &&
                     StationSurfaceRules.IsSurface(hit.Module.Type)) {
-                    cell = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
+                    cell = active != null && active.Erase
+                        ? new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z)
+                        : (axis != 0 ? ApplyAxisTile(hit, new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z), axis)
+                                     : new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z));
                     return true;
                 }
                 if (hit.HasCell && (active != null || StationFootprints.FacesCellTop(hit.Cell))) {
-                    cell = hit.CellKey;
+                    cell = ApplyAxisTile(hit, hit.CellKey, axis);
                     return true;
                 }
                 if (active != null && active.Erase && hit.EditCell.HasCell) {
-                    cell = new StationCellKey(hit.EditCell.X, hit.EditCell.Y, active.Anchor.Z);
+                    cell = ApplyAxisTile(hit, new StationCellKey(hit.EditCell.X, hit.EditCell.Y, active.Anchor.Z), axis);
                     return true;
                 }
             }
             if (active != null && active.Erase &&
-                StationCellTool.TryRayHorizontalCell(ray, active.Anchor.Z + 1f, active.Anchor.Z, out cell)) {
+                StationCellTool.TryRayHorizontalCell(ray, active.Anchor.Z + 1f, active.Anchor.Z, out cell, axis)) {
                 return true;
             }
             return false;
@@ -164,7 +180,13 @@ namespace Metro.App {
             reason = null;
             var world = StationCellTool.World(host);
             if (world == null) { reason = "no-session"; return false; }
-            if (!TrySurfaceCell(hit, out var cell)) { reason = "no-cell"; return false; }
+            bool erase = button == 2;
+            int gestureAxis = StationToolSelection.BuildAxis;
+            if (erase && hit != null && hit.HasModule && hit.ModuleWins && hit.Module != null &&
+                StationSurfaceRules.IsSurface(hit.Module.Type)) {
+                gestureAxis = hit.Module.EffectiveAxisDegrees;
+            }
+            if (!TrySurfaceCell(hit, out var cell, axisOverride: erase ? 0 : gestureAxis)) { reason = "no-cell"; return false; }
             var type = !string.IsNullOrEmpty(surfaceTypeOverride) && StationSurfaceRules.IsSurfacePalette(surfaceTypeOverride)
                 ? surfaceTypeOverride
                 : ArmedType();
@@ -174,18 +196,22 @@ namespace Metro.App {
                 ? StationSurfaceRules.SidewalkVariantOf(type)
                 : StationSurfaceRules.LawnVariantOf(type);
             bool flat = ArmedFlat();
-            bool erase = button == 2;
             if (erase) {
                 // The tile brush's secondary press only takes **its own** finish up: a 人行道
                 // brush does not lift the 草坪 beside it, and plain floor has nothing to lift
                 // (`TileEquipmentTool`'s `picked?.type !== brush` refusal).
-                var held = StationSurfacePlanner.ModuleAt(host.Index, cell.X, cell.Y, cell.Z);
+                var held = (hit != null && hit.HasModule && hit.ModuleWins && hit.Module != null &&
+                    StationSurfaceRules.IsSurface(hit.Module.Type))
+                    ? hit.Module
+                    : StationSurfacePlanner.ModuleAt(host.Index, cell.X, cell.Y, cell.Z);
                 if (held == null || !string.Equals(held.Type, surfaceType, StringComparison.Ordinal)) {
                     preview = new StationSurfacePreview { Anchor = cell, Type = surfaceType, Variant = variant, Flat = flat, Erase = true, Notice = "no-surface" };
                     StationEditSession.Surface = preview;
                     reason = "no-surface";
                     return false;
                 }
+                cell = new StationCellKey(held.X, held.Y, held.Z);
+                gestureAxis = held.EffectiveAxisDegrees;
             }
             StationEditSession.Cells = null;
             gesture = new StationSurfaceGesture {
@@ -196,6 +222,7 @@ namespace Metro.App {
                 Erase = erase,
                 Rotation = StationToolSelection.SettingInt("rotation", 0),
                 LineSpacing = erase ? 0 : ArmedLineSpacing(),
+                Axis = gestureAxis,
                 PressX = pointer.X,
                 PressY = pointer.Y,
                 PressTimeMs = pointer.TimeMs,
@@ -218,14 +245,15 @@ namespace Metro.App {
                     return;
                 }
                 bool flat = ArmedFlat();
+                int hoverAxis = StationToolSelection.BuildAxis;
                 int rev = host.CurrentRevision;
                 if (!fresh && hasAimCache && !aimCacheHasGesture && aimCacheTarget == hoverCell &&
-                    aimCacheRevision == rev && aimCacheFlat == flat && !aimCacheErase &&
+                    aimCacheRevision == rev && aimCacheFlat == flat && !aimCacheErase && aimCacheAxis == hoverAxis &&
                     string.Equals(aimCacheType, type, StringComparison.Ordinal)) {
                     StationEditSession.Surface = preview;
                     return;
                 }
-                var plan = StationSurfacePlanner.Plan(host.Index, world, new[] { hoverCell }, type, 0, false, null, flat);
+                var plan = StationSurfacePlanner.Plan(host.Index, world, new[] { hoverCell }, type, 0, false, null, flat, hoverAxis);
                 preview = PreviewOf(plan, hoverCell);
                 StationEditSession.Surface = preview;
                 hasAimCache = true;
@@ -238,21 +266,24 @@ namespace Metro.App {
                 aimCacheErase = false;
                 aimCacheRotation = 0;
                 aimCacheLineSpacing = 0;
+                aimCacheAxis = hoverAxis;
                 return;
             }
-            if (!TrySurfaceCell(hit, out var aimCell, gesture, ray)) return;
+            int activeAxis = gesture.Erase ? gesture.Axis : StationToolSelection.BuildAxis;
+            if (!TrySurfaceCell(hit, out var aimCell, gesture, ray, activeAxis)) return;
             int gestureRev = host.CurrentRevision;
             if (!fresh && hasAimCache && aimCacheHasGesture && aimCacheAnchor == gesture.Anchor &&
                 aimCacheTarget == aimCell && aimCacheRevision == gestureRev &&
                 aimCacheFlat == gesture.Flat && aimCacheErase == gesture.Erase &&
                 aimCacheRotation == gesture.Rotation && aimCacheLineSpacing == gesture.LineSpacing &&
+                aimCacheAxis == activeAxis &&
                 string.Equals(aimCacheType, gesture.Type, StringComparison.Ordinal)) {
                 StationEditSession.Surface = preview;
                 return;
             }
             var cells = DragCells(gesture, aimCell);
-            var dragged = StationSurfacePlanner.Plan(host.Index, world, cells, gesture.Type, gesture.Rotation, gesture.Erase, null, gesture.Flat);
-            SurfaceMeasure(gesture, aimCell, out int length, out int width);
+            var dragged = StationSurfacePlanner.Plan(host.Index, world, cells, gesture.Type, gesture.Rotation, gesture.Erase, null, gesture.Flat, activeAxis);
+            SurfaceMeasure(gesture, aimCell, activeAxis, out int length, out int width);
             preview = PreviewOf(dragged, gesture.Anchor, length, width);
             StationEditSession.Surface = preview;
             hasAimCache = true;
@@ -265,6 +296,7 @@ namespace Metro.App {
             aimCacheErase = gesture.Erase;
             aimCacheRotation = gesture.Rotation;
             aimCacheLineSpacing = gesture.LineSpacing;
+            aimCacheAxis = activeAxis;
         }
 
         /// <summary>
@@ -287,9 +319,10 @@ namespace Metro.App {
                 reason = "stale-revision";
                 return false;
             }
-            var target = TrySurfaceCell(hit, out var releaseCell, current, ray) ? releaseCell : current.Anchor;
+            int activeAxis = current.Erase ? current.Axis : StationToolSelection.BuildAxis;
+            var target = TrySurfaceCell(hit, out var releaseCell, current, ray, activeAxis) ? releaseCell : current.Anchor;
             var cells = DragCells(current, target);
-            var plan = StationSurfacePlanner.Plan(host.Index, world, cells, current.Type, current.Rotation, current.Erase, null, current.Flat);
+            var plan = StationSurfacePlanner.Plan(host.Index, world, cells, current.Type, current.Rotation, current.Erase, null, current.Flat, activeAxis);
             if (!plan.HasWork) {
                 reason = plan.Reason.Length > 0 ? plan.Reason : current.Erase ? "no-surface" : "nothing-to-do";
                 preview = new StationSurfacePreview();
@@ -355,15 +388,19 @@ namespace Metro.App {
             };
         }
 
-        static void SurfaceMeasure(StationSurfaceGesture active, StationCellKey target, out int length, out int width) {
+        static void SurfaceMeasure(StationSurfaceGesture active, StationCellKey target, int axis, out int length, out int width) {
+            var a = axis != 0 ? Metro.Sim.StationBlockAxis.AxisAddress(axis, active.Anchor.X, active.Anchor.Y, active.Anchor.Z, inverse: true)
+                              : new Metro.Sim.AxisGridTile(active.Anchor.X, active.Anchor.Y, active.Anchor.Z);
+            var b = axis != 0 ? Metro.Sim.StationBlockAxis.AxisAddress(axis, target.X, target.Y, target.Z, inverse: true)
+                              : new Metro.Sim.AxisGridTile(target.X, target.Y, target.Z);
             if (!active.Erase && active.LineSpacing > 0) {
-                int axis = StationModuleRuns.LineAxis(active.Anchor, target);
-                length = axis == 0 ? Math.Abs(target.X - active.Anchor.X) + 1 : 1;
-                width = axis == 1 ? Math.Abs(target.Y - active.Anchor.Y) + 1 : 1;
+                int lineAxis = StationModuleRuns.LineAxis(new StationCellKey(a.X, a.Y, a.Z), new StationCellKey(b.X, b.Y, b.Z));
+                length = lineAxis == 0 ? Math.Abs(b.X - a.X) + 1 : 1;
+                width = lineAxis == 1 ? Math.Abs(b.Y - a.Y) + 1 : 1;
                 return;
             }
-            length = Math.Abs(target.X - active.Anchor.X) + 1;
-            width = Math.Abs(target.Y - active.Anchor.Y) + 1;
+            length = Math.Abs(b.X - a.X) + 1;
+            width = Math.Abs(b.Y - a.Y) + 1;
         }
 
         static StationSurfacePreview PreviewOf(StationSurfacePlan plan, StationCellKey anchor, int length = 0, int width = 0) {

@@ -18,6 +18,7 @@ import { ESCALATOR_BAND, STAIR_RAIL_PROUD, STOREY_HEIGHT } from './constants.ts'
 import { defaultRampLength, rampLengthOf, stairLengthSpec, type RampLength, type RampSpan, rampSpanOf } from './rampLengths.ts'
 import type { Cell, Module, StairFlight, StairStyle, Vec3i } from './types.ts'
 import { hasAuthoredSolid } from './solidCellIndex.ts'
+import { axisStep } from './blockAxis.ts'
 
 export type { StairFlight, StairStyle } from './types.ts'
 
@@ -296,6 +297,7 @@ export function stairLaneMates(modules: readonly Module[], m: Module): StairLane
   const out: StairLaneMate[] = []
   for (const other of modules) {
     if (other === m || (m.id && other.id === m.id)) continue
+    if ((other.axis ?? 0) !== (m.axis ?? 0)) continue
     const theirs = laneSpan(other)
     if (!theirs) continue
     if (theirs.lower.z !== mine.lower.z || theirs.upper.z !== mine.upper.z) continue
@@ -394,6 +396,7 @@ export function stairWallSides(
   to: Vec3i,
   width: number = STAIR_WIDTH_NARROW,
   slide?: StairFlightSlide,
+  origin?: { x: number; y: number; axis?: number },
 ): StairWallSides {
   const none: StairWallSides = { left: false, right: false }
   const low = from.z <= to.z ? from : to
@@ -439,8 +442,12 @@ export function stairWallSides(
     // The whole cells whose centre the treads cover.
     const lo = Math.ceil(centre - half - 0.5)
     const hi = Math.floor(centre + half - 0.5)
-    const solid = (k: number): boolean =>
-      hasAuthoredSolid(cells, acrossX ? k : along, acrossX ? along : k, z)
+    const solid = (k: number): boolean => {
+      const lx = acrossX ? k : along
+      const ly = acrossX ? along : k
+      const [sx, sy] = origin?.axis ? axisStep(origin.x, origin.y, z, origin.axis, lx - origin.x, ly - origin.y) : [lx, ly]
+      return hasAuthoredSolid(cells, sx, sy, z)
+    }
     const probe = (side: 1 | -1): boolean => {
       // Every cell the **rail** reaches over the tread edge, ...
       const a = centre + side * right * half
@@ -1059,7 +1066,10 @@ export interface StairLandingWalls {
 export function stairLandingWalls(cells: readonly Cell[], m: StairModule, i: number): StairLandingWalls {
   const shape = stairLandingShape(m, i)
   const z = Math.floor(shape.z)
-  const solid = (x: number, y: number): boolean => hasAuthoredSolid(cells, x, y, z)
+  const solid = (x: number, y: number): boolean => {
+    const [sx, sy] = m.axis ? axisStep(m.x, m.y, z, m.axis, x - m.x, y - m.y) : [x, y]
+    return hasAuthoredSolid(cells, sx, sy, z)
+  }
   /** The whole cells the platform itself stands in, along one axis. */
   const span = (lo: number, hi: number): number[] => {
     const out: number[] = []
@@ -1225,6 +1235,7 @@ export function stairLandingJoins(modules: readonly Module[], m: StairModule, i:
 
   for (const other of modules) {
     if (other === m || (m.id && other.id === m.id)) continue
+    if ((other.axis ?? 0) !== (m.axis ?? 0)) continue
     if (other.type !== 'stair' || other.cfg.block) continue
     const otherFlights = stairFlights(other)
     if (otherFlights.length < 2) continue

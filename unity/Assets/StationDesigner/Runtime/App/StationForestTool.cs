@@ -20,6 +20,7 @@ namespace Metro.App {
             public StationCellKey Target;
             public StationForestDensity Density;
             public int Seed;
+            public int Axis;
             public float PressX, PressY;
 
             public bool Dragging(StationPointerEvent pointer) {
@@ -43,6 +44,7 @@ namespace Metro.App {
         static StationForestDensity aimCacheDensity;
         static int aimCacheSeed;
         static bool aimCacheRemove;
+        static int aimCacheAxis;
         static int aimCacheRevision;
 
         public static IReadOnlyList<StationPlacementPlan> Accepted => accepted;
@@ -90,9 +92,17 @@ namespace Metro.App {
             StationEditSession.Cells = null;
         }
 
+        static StationCellKey ApplyAxisTile(StationSceneHit hit, StationCellKey raw, int axis) {
+            if (axis == 0 || hit == null) return raw;
+            var pt = hit.Point;
+            var tiled = Metro.Sim.StationBlockAxis.AxisTile(axis, pt.X, pt.Y, raw.Z);
+            return new StationCellKey(tiled.X, tiled.Y, tiled.Z);
+        }
+
         static bool TryAimCell(StationSceneHit hit, Ray ray, out StationCellKey cell,
-            bool remove = false, StationCellKey? removeAnchor = null) {
+            bool remove = false, StationCellKey? removeAnchor = null, int axisOverride = -1) {
             cell = default;
+            int axis = axisOverride >= 0 ? axisOverride : StationToolSelection.BuildAxis;
             if (hit != null) {
                 if (remove && hit.HasModule && hit.ModuleWins && hit.Module != null &&
                     string.Equals(hit.Module.Type, "tree", StringComparison.Ordinal)) {
@@ -100,16 +110,16 @@ namespace Metro.App {
                     return true;
                 }
                 if (hit.HasCell) {
-                    cell = hit.CellKey;
+                    cell = ApplyAxisTile(hit, hit.CellKey, axis);
                     return true;
                 }
                 if (remove && removeAnchor.HasValue && hit.EditCell.HasCell) {
-                    cell = new StationCellKey(hit.EditCell.X, hit.EditCell.Y, removeAnchor.Value.Z);
+                    cell = ApplyAxisTile(hit, new StationCellKey(hit.EditCell.X, hit.EditCell.Y, removeAnchor.Value.Z), axis);
                     return true;
                 }
             }
             if (remove && removeAnchor.HasValue &&
-                StationCellTool.TryRayHorizontalCell(ray, removeAnchor.Value.Z + 1f, removeAnchor.Value.Z, out cell)) {
+                StationCellTool.TryRayHorizontalCell(ray, removeAnchor.Value.Z + 1f, removeAnchor.Value.Z, out cell, axis)) {
                 return true;
             }
             return false;
@@ -120,7 +130,11 @@ namespace Metro.App {
             reason = null;
             if (host?.Index == null) { reason = "no-session"; return false; }
             bool remove = button == 2;
-            if (!TryAimCell(hit, ray, out var cell, remove)) { reason = "no-cell"; return false; }
+            int gestureAxis = remove && hit != null && hit.HasModule && hit.ModuleWins && hit.Module != null &&
+                string.Equals(hit.Module.Type, "tree", StringComparison.Ordinal)
+                ? hit.Module.EffectiveAxisDegrees
+                : StationToolSelection.BuildAxis;
+            if (!TryAimCell(hit, ray, out var cell, remove, null, gestureAxis)) { reason = "no-cell"; return false; }
             int seed = remove ? 0 : NextSeed();
             if (seed != 0) hoverSeed = seed;
             gesture = new Gesture {
@@ -130,6 +144,7 @@ namespace Metro.App {
                 Target = cell,
                 Density = ArmedDensity(),
                 Seed = seed,
+                Axis = gestureAxis,
                 PressX = pointer.X,
                 PressY = pointer.Y,
             };
@@ -143,7 +158,9 @@ namespace Metro.App {
         public static void AimAt(StationGameHost host, StationSceneHit hit, Ray ray, StationPointerEvent pointer) {
             if (host?.Index == null) return;
             if (gesture != null) {
-                if (TryAimCell(hit, ray, out var cell, gesture.Remove, gesture.Anchor)) {
+                int activeAxis = gesture.Remove ? gesture.Axis : StationToolSelection.BuildAxis;
+                gesture.Axis = activeAxis;
+                if (TryAimCell(hit, ray, out var cell, gesture.Remove, gesture.Anchor, activeAxis)) {
                     gesture.Target = gesture.Dragging(pointer)
                         ? new StationCellKey(cell.X, cell.Y, gesture.Anchor.Z)
                         : gesture.Anchor;
@@ -174,14 +191,20 @@ namespace Metro.App {
             ClearAimCache();
             if (current == null) { reason = "no-gesture"; return false; }
             if (host?.Index == null) { reason = "no-session"; return false; }
-            if (TryAimCell(hit, ray, out var cell, current.Remove, current.Anchor)) {
+            int activeAxis = current.Remove ? current.Axis : StationToolSelection.BuildAxis;
+            current.Axis = activeAxis;
+            if (TryAimCell(hit, ray, out var cell, current.Remove, current.Anchor, activeAxis)) {
                 current.Target = current.Dragging(pointer)
                     ? new StationCellKey(cell.X, cell.Y, current.Anchor.Z)
                     : current.Anchor;
             }
             current.Density = ArmedDensity();
-            long area = (long)(Math.Abs(current.Target.X - current.Anchor.X) + 1) *
-                        (Math.Abs(current.Target.Y - current.Anchor.Y) + 1);
+            var laFinish = activeAxis != 0 ? Metro.Sim.StationBlockAxis.AxisAddress(activeAxis, current.Anchor.X, current.Anchor.Y, current.Anchor.Z, inverse: true)
+                                           : new Metro.Sim.AxisGridTile(current.Anchor.X, current.Anchor.Y, current.Anchor.Z);
+            var lbFinish = activeAxis != 0 ? Metro.Sim.StationBlockAxis.AxisAddress(activeAxis, current.Target.X, current.Target.Y, current.Target.Z, inverse: true)
+                                           : new Metro.Sim.AxisGridTile(current.Target.X, current.Target.Y, current.Target.Z);
+            long area = (long)(Math.Abs(lbFinish.X - laFinish.X) + 1) *
+                        (Math.Abs(lbFinish.Y - laFinish.Y) + 1);
             if (!current.Remove && area > StationCellPlanner.MaxDragCells) {
                 reason = "over-limit";
                 PlanGesture(host, current);
@@ -229,7 +252,7 @@ namespace Metro.App {
                 if (hasAimCache && aimCacheHasGesture &&
                     aimCacheAnchor == gesture.Anchor && aimCacheTarget == gesture.Target &&
                     aimCacheDensity == gesture.Density && aimCacheSeed == gesture.Seed &&
-                    aimCacheRemove == gesture.Remove && aimCacheRevision == rev) {
+                    aimCacheRemove == gesture.Remove && aimCacheAxis == gesture.Axis && aimCacheRevision == rev) {
                     return;
                 }
                 PlanGesture(host, gesture);
@@ -240,6 +263,7 @@ namespace Metro.App {
                 aimCacheDensity = gesture.Density;
                 aimCacheSeed = gesture.Seed;
                 aimCacheRemove = gesture.Remove;
+                aimCacheAxis = gesture.Axis;
                 aimCacheRevision = rev;
                 return;
             }
@@ -249,9 +273,10 @@ namespace Metro.App {
                 return;
             }
             var density = ArmedDensity();
+            int hoverAxis = StationToolSelection.BuildAxis;
             if (hasAimCache && !aimCacheHasGesture &&
                 aimCacheTarget == aim && aimCacheDensity == density &&
-                aimCacheSeed == hoverSeed && !aimCacheRemove && aimCacheRevision == rev) {
+                aimCacheSeed == hoverSeed && !aimCacheRemove && aimCacheAxis == hoverAxis && aimCacheRevision == rev) {
                 return;
             }
             var hover = new Gesture {
@@ -259,6 +284,7 @@ namespace Metro.App {
                 Target = aim,
                 Density = density,
                 Seed = hoverSeed,
+                Axis = hoverAxis,
                 Remove = false,
             };
             PlanGesture(host, hover);
@@ -269,6 +295,7 @@ namespace Metro.App {
             aimCacheDensity = density;
             aimCacheSeed = hoverSeed;
             aimCacheRemove = false;
+            aimCacheAxis = hoverAxis;
             aimCacheRevision = rev;
         }
 
@@ -276,15 +303,26 @@ namespace Metro.App {
             accepted.Clear();
             refused.Clear();
             if (host?.Index == null) return;
+            int axis = current.Axis;
+            var la = axis != 0 ? Metro.Sim.StationBlockAxis.AxisAddress(axis, current.Anchor.X, current.Anchor.Y, current.Anchor.Z, inverse: true)
+                               : new Metro.Sim.AxisGridTile(current.Anchor.X, current.Anchor.Y, current.Anchor.Z);
+            var lb = axis != 0 ? Metro.Sim.StationBlockAxis.AxisAddress(axis, current.Target.X, current.Target.Y, current.Target.Z, inverse: true)
+                               : new Metro.Sim.AxisGridTile(current.Target.X, current.Target.Y, current.Target.Z);
             if (current.Remove) {
                 int z = current.Anchor.Z;
-                int minX = Math.Min(current.Anchor.X, current.Target.X);
-                int maxX = Math.Max(current.Anchor.X, current.Target.X);
-                int minY = Math.Min(current.Anchor.Y, current.Target.Y);
-                int maxY = Math.Max(current.Anchor.Y, current.Target.Y);
+                int minX = Math.Min(la.X, lb.X);
+                int maxX = Math.Max(la.X, lb.X);
+                int minY = Math.Min(la.Y, lb.Y);
+                int maxY = Math.Max(la.Y, lb.Y);
                 foreach (var mod in host.Index.Document.Modules) {
                     if (mod == null || !string.Equals(mod.Type, "tree", StringComparison.Ordinal)) continue;
-                    if (mod.Z != z || mod.X < minX || mod.X > maxX || mod.Y < minY || mod.Y > maxY) continue;
+                    if (mod.Z != z || mod.EffectiveAxisDegrees != axis) continue;
+                    int mx = mod.X, my = mod.Y;
+                    if (axis != 0) {
+                        var mLocal = Metro.Sim.StationBlockAxis.AxisAddress(axis, mx, my, z, inverse: true);
+                        mx = mLocal.X; my = mLocal.Y;
+                    }
+                    if (mx < minX || mx > maxX || my < minY || my > maxY) continue;
                     var removal = new StationPlacementPlan { Candidate = StationModulePlacement.DraftOf(mod) };
                     removal.CellX = mod.X;
                     removal.CellY = mod.Y;
@@ -294,21 +332,30 @@ namespace Metro.App {
                 return;
             }
 
-            long area = (long)(Math.Abs(current.Target.X - current.Anchor.X) + 1) *
-                        (Math.Abs(current.Target.Y - current.Anchor.Y) + 1);
+            long area = (long)(Math.Abs(lb.X - la.X) + 1) *
+                        (Math.Abs(lb.Y - la.Y) + 1);
             if (area > StationCellPlanner.MaxDragCells) return;
 
-            var planned = StationForestBrush.Plan(current.Anchor, current.Target, current.Density, current.Seed);
+            var planned = StationForestBrush.Plan(
+                new StationCellKey(la.X, la.Y, current.Anchor.Z),
+                new StationCellKey(lb.X, lb.Y, current.Anchor.Z),
+                current.Density, current.Seed);
             var taken = new HashSet<string>(StringComparer.Ordinal);
             int nextNum = host.Index.Document.ModuleCount + 1;
 
             for (int i = 0; i < planned.Count; i++) {
                 var item = planned[i];
+                int wx = item.X, wy = item.Y, wz = item.Z;
+                if (axis != 0) {
+                    var wt = Metro.Sim.StationBlockAxis.AxisAddress(axis, item.X, item.Y, item.Z, inverse: false);
+                    wx = wt.X; wy = wt.Y; wz = wt.Z;
+                }
                 var request = new StationPlacementRequest {
                     ToolType = item.PaletteId,
                     Rotation = item.Rotation,
-                    Hit = new StationPlacementHit(item.X, item.Y, item.Z, item.X, item.Y, item.Z, false,
-                        new StationPoint(item.X + 0.5, item.Y + 0.5, item.Z + 1), item.Z + 1, new StationPoint(0, 0, 1)),
+                    Axis = axis,
+                    Hit = new StationPlacementHit(wx, wy, wz, wx, wy, wz, false,
+                        new StationPoint(wx + 0.5, wy + 0.5, wz + 1), wz + 1, new StationPoint(0, 0, 1)),
                 };
                 var resolved = StationModulePlacement.Resolve(host.Index, request);
                 if (resolved?.Candidate == null) continue;

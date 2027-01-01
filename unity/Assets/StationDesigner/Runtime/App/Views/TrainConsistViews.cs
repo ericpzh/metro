@@ -27,6 +27,11 @@ namespace Metro.App.Views {
         public Vector3 DocumentPosition;
         /// <summary>Unit run direction in the plan, from the track's saved rotation.</summary>
         public Vector2 Facing = Vector2.right;
+        /// <summary>Base heading atan2(Facing.y, Facing.x) in radians.</summary>
+        public float Yaw;
+        /// <summary>Curved crossover/turnout path when this berth routes through a diverging switch.</summary>
+        public RailPath Path;
+        public bool HasCurve => Path != null && Path.Bends.Count > 0;
         /// <summary>The consist's orientation as it approaches and berths.</summary>
         public int DirectionSign = 1;
         public bool Terminal;
@@ -435,6 +440,36 @@ namespace Metro.App.Views {
         float sampleOffset;
         float previousSampleOffset;
         float lastVisibilityOffset = float.NaN;
+        bool curveRestCaptured;
+        Vector3[] carRestPosInRoot;
+        Quaternion[] carRestRotInRoot;
+        Vector3[] gangwayRestPosInRoot;
+        Quaternion[] gangwayRestRotInRoot;
+
+        internal void CaptureCurveRestPoses() {
+            if (Root == null || cars.Count == 0) return;
+            var rootT = Root.transform;
+            var rootInvRot = Quaternion.Inverse(rootT.rotation);
+            carRestPosInRoot = new Vector3[cars.Count];
+            carRestRotInRoot = new Quaternion[cars.Count];
+            for (int i = 0; i < cars.Count; i++) {
+                var carT = cars[i]?.Transform;
+                if (carT == null) continue;
+                carRestPosInRoot[i] = rootT.InverseTransformPoint(carT.position);
+                carRestRotInRoot[i] = rootInvRot * carT.rotation;
+            }
+            if (Gangways.Count > 0) {
+                gangwayRestPosInRoot = new Vector3[Gangways.Count];
+                gangwayRestRotInRoot = new Quaternion[Gangways.Count];
+                for (int i = 0; i < Gangways.Count; i++) {
+                    var gw = Gangways[i];
+                    if (gw == null) continue;
+                    gangwayRestPosInRoot[i] = rootT.InverseTransformPoint(gw.position);
+                    gangwayRestRotInRoot[i] = rootInvRot * gw.rotation;
+                }
+            }
+            curveRestCaptured = true;
+        }
 
         public IReadOnlyList<TrainCarView> CarViews => cars;
         public int Cars => cars.Count;
@@ -566,23 +601,71 @@ namespace Metro.App.Views {
         /// <summary>Write the current offset onto the transform (document → Unity once).</summary>
         public void Place() {
             if (Root == null || Berth == null) return;
+            var front = Berth.Facing * Berth.DirectionSign;
+            float baseFrontYawRad = Mathf.Atan2(front.y, front.x);
+            var baseRootRot = Quaternion.Euler(0f, -baseFrontYawRad * Mathf.Rad2Deg, 0f);
+            if (Berth.HasCurve) {
+                var here = StationRailSwitch.EvalRailPose(Berth.Path, OffsetMetres);
+                var doc = new Vector3(
+                    Berth.DocumentPosition.x + (float)(here.X * Berth.Facing.x - here.Y * Berth.Facing.y),
+                    Berth.DocumentPosition.y + (float)(here.X * Berth.Facing.y + here.Y * Berth.Facing.x),
+                    Berth.DocumentPosition.z);
+                Root.transform.SetPositionAndRotation(StationCoordinates.Point(doc), baseRootRot);
+                DocumentPosition = doc;
+                if (curveRestCaptured && carRestPosInRoot != null && carRestPosInRoot.Length == cars.Count) {
+                    float carSpan = (TrainConsist.TryStock(Stock, out var stockFacts) ? stockFacts.Length : 22f) * (Scale > 0f ? Scale : 1f);
+                    for (int i = 0; i < cars.Count; i++) {
+                        var car = cars[i];
+                        var carT = car?.Transform;
+                        if (carT == null) continue;
+                        var rest = carRestPosInRoot[i];
+                        double carDist = OffsetMetres + rest.x * Berth.DirectionSign;
+                        var cp = StationRailSwitch.EvalCarPose(Berth.Path, carDist, carSpan);
+                        var carDoc = new Vector3(
+                            Berth.DocumentPosition.x + (float)(cp.X * Berth.Facing.x - cp.Y * Berth.Facing.y),
+                            Berth.DocumentPosition.y + (float)(cp.X * Berth.Facing.y + cp.Y * Berth.Facing.x),
+                            Berth.DocumentPosition.z + rest.y);
+                        float carYawDeg = -(baseFrontYawRad + (float)cp.Yaw) * Mathf.Rad2Deg;
+                        carT.SetPositionAndRotation(StationCoordinates.Point(carDoc),
+                            Quaternion.Euler(0f, carYawDeg, 0f) * carRestRotInRoot[i]);
+                        car.DocumentPosition = carDoc;
+                    }
+                    if (gangwayRestPosInRoot != null && gangwayRestPosInRoot.Length == Gangways.Count) {
+                        for (int i = 0; i < Gangways.Count; i++) {
+                            var gw = Gangways[i];
+                            if (gw == null) continue;
+                            var rest = gangwayRestPosInRoot[i];
+                            double gwDist = OffsetMetres + rest.x * Berth.DirectionSign;
+                            var gp = StationRailSwitch.EvalRailPose(Berth.Path, gwDist);
+                            var gwDoc = new Vector3(
+                                Berth.DocumentPosition.x + (float)(gp.X * Berth.Facing.x - gp.Y * Berth.Facing.y),
+                                Berth.DocumentPosition.y + (float)(gp.X * Berth.Facing.y + gp.Y * Berth.Facing.x),
+                                Berth.DocumentPosition.z + rest.y);
+                            float gwYawDeg = -(baseFrontYawRad + (float)gp.Yaw) * Mathf.Rad2Deg;
+                            gw.SetPositionAndRotation(StationCoordinates.Point(gwDoc),
+                                Quaternion.Euler(0f, gwYawDeg, 0f) * gangwayRestRotInRoot[i]);
+                        }
+                    }
+                } else {
+                    for (int i = 0; i < cars.Count; i++) {
+                        var car = cars[i];
+                        if (car.Root == null) continue;
+                        car.DocumentPosition = StationCoordinates.WorldToDocument(car.Root.transform.position);
+                    }
+                }
+                return;
+            }
             var document = new Vector3(
                 Berth.DocumentPosition.x + Berth.Facing.x * OffsetMetres,
                 Berth.DocumentPosition.y + Berth.Facing.y * OffsetMetres,
                 Berth.DocumentPosition.z);
-            Root.transform.position = StationCoordinates.Point(document);
+            Root.transform.SetPositionAndRotation(StationCoordinates.Point(document), baseRootRot);
             DocumentPosition = document;
             for (int i = 0; i < cars.Count; i++) {
                 var car = cars[i];
                 if (car.Root == null) continue;
                 car.DocumentPosition = StationCoordinates.WorldToDocument(car.Root.transform.position);
             }
-            // The formation's local +x is its leading cab. A reversed service
-            // (dirSign −1) turns the whole consist end for end, exactly as the
-            // source's `buildTrain` mirrors the plan rather than the track.
-            var front = Berth.Facing * Berth.DirectionSign;
-            float yaw = Mathf.Atan2(front.y, front.x) * Mathf.Rad2Deg;
-            Root.transform.rotation = Quaternion.Euler(0f, -yaw, 0f);
         }
 
         public override string ToString() =>
@@ -616,11 +699,18 @@ namespace Metro.App.Views {
             }
         }
 
+        public static Vector2 RotateLocal(double rotation, float along, float across) {
+            StationBlockAxis.RotateLocal(rotation, along, across, out double x, out double y);
+            return new Vector2((float)x, (float)y);
+        }
+
         /// <summary>`trackFacing`: the unit run direction of a track at this rotation.</summary>
         public static Vector2 Facing(int rotation) => RotateLocal(rotation, 1f, 0f);
+        public static Vector2 Facing(double rotation) => RotateLocal(rotation, 1f, 0f);
 
         /// <summary>`trackSide`: the unit across direction (local +y) of a track.</summary>
         public static Vector2 Side(int rotation) => RotateLocal(rotation, 0f, 1f);
+        public static Vector2 Side(double rotation) => RotateLocal(rotation, 0f, 1f);
 
         public static int Depth(StationModuleRecord track) => Mathf.Max(1, track.Depth);
 
@@ -778,59 +868,87 @@ namespace Metro.App.Views {
         }
 
         static void ConnectedRunCore(IReadOnlyList<StationModuleRecord> candidates, StationModuleRecord track,
-            out float back, out float forward, out bool backStopped, out bool forwardStopped) {
+            out float back, out float forward, out bool backStopped, out bool forwardStopped, out RailPath path) {
             float centre = track.Width * .5f;
             back = centre;
             forward = track.Width - centre;
             int trackStopper = StationRailGeometry.BridgeStopperEnd(track.Config.Text("bridgeStopper"));
             backStopped = trackStopper < 0;
             forwardStopped = trackStopper > 0;
+            path = null;
             if (candidates == null) return;
-            int rotation = NormTurn(track.Rotation);
-            var facing = Facing(rotation);
-            var side = Side(rotation);
+            double rot = track.EffectiveRotation;
+            double offX = track.HasRailOffset ? track.RailOffsetX : 0.0;
+            double offY = track.HasRailOffset ? track.RailOffsetY : 0.0;
             float depth = Depth(track);
             string lineId = track.Config.Text("line");
             var spans = new List<(float lo, float hi, bool startStopped, bool endStopped)>();
+            List<RailTrackSpec> lineTrackSpecs = null;
+            bool anyDiversion = false;
             for (int i = 0; i < candidates.Count; i++) {
                 var module = candidates[i];
                 if (module == null || module.Type != "track") continue;
                 if (!string.Equals(module.Config.Text("line"), lineId, StringComparison.Ordinal)) continue;
                 if (module.Z != track.Z) continue;
-                if (NormTurn(module.Rotation) != rotation) continue;
-                float dx = module.X - track.X;
-                float dy = module.Y - track.Y;
-                float across = dx * side.x + dy * side.y;
-                if (across >= depth || across + Depth(module) <= 0f) continue;
-                float along = dx * facing.x + dy * facing.y;
+                double mRot = module.EffectiveRotation;
+                if (Math.Abs(mRot - rot) > 1e-6) continue;
+                if (module.Diversion.HasValue || module.JunctionSide != 0) anyDiversion = true;
+                (lineTrackSpecs ??= new List<RailTrackSpec>(8)).Add(new RailTrackSpec(
+                    module.Id, lineId, module.X, module.Y, module.Z,
+                    Math.Max(1, module.Width), Math.Max(1, module.Depth), mRot,
+                    module.HasRailOffset ? module.RailOffsetX : 0.0,
+                    module.HasRailOffset ? module.RailOffsetY : 0.0,
+                    module.Diversion, module.JunctionSide));
+                if (module.Diversion.HasValue) continue;
+                double mOffX = module.HasRailOffset ? module.RailOffsetX : 0.0;
+                double mOffY = module.HasRailOffset ? module.RailOffsetY : 0.0;
+                StationBlockAxis.RailLocal(track.X, track.Y, rot, offX, offY, module.X + mOffX, module.Y + mOffY, out double alongD, out double acrossD);
+                if (acrossD >= depth - 1e-4 || acrossD + Depth(module) <= 1e-4) continue;
                 int stopper = StationRailGeometry.BridgeStopperEnd(module.Config.Text("bridgeStopper"));
-                spans.Add((along, along + module.Width, stopper < 0, stopper > 0));
+                spans.Add(((float)alongD, (float)alongD + module.Width, stopper < 0, stopper > 0));
+            }
+            if (anyDiversion && lineTrackSpecs != null) {
+                var originSpec = new RailTrackSpec(
+                    track.Id, lineId, track.X, track.Y, track.Z,
+                    Math.Max(1, track.Width), Math.Max(1, track.Depth), rot,
+                    offX, offY, track.Diversion, track.JunctionSide);
+                var built = StationRailSwitch.BuildRailPath(originSpec, lineTrackSpecs);
+                if (built != null) {
+                    path = built;
+                    back = (float)built.Back;
+                    forward = (float)built.Fwd;
+                    return;
+                }
             }
             spans.Sort((a, b) => a.lo.CompareTo(b.lo));
             float low = 0f, high = track.Width;
             for (int i = 0; i < spans.Count; i++) {
                 var span = spans[i];
-                if (span.lo > high || span.hi < 0f) continue;
+                if (span.lo > high + 1e-3f || span.hi < -1e-3f) continue;
                 if (span.hi > high) {
                     high = span.hi;
                     forwardStopped = span.endStopped;
-                } else if (span.hi == high && span.endStopped) {
+                } else if (Mathf.Abs(span.hi - high) < 1e-3f && span.endStopped) {
                     forwardStopped = true;
                 }
             }
             for (int i = spans.Count - 1; i >= 0; i--) {
                 var span = spans[i];
-                if (span.hi < low || span.lo > track.Width) continue;
+                if (span.hi < low - 1e-3f || span.lo > track.Width + 1e-3f) continue;
                 if (span.lo < low) {
                     low = span.lo;
                     backStopped = span.startStopped;
-                } else if (span.lo == low && span.startStopped) {
+                } else if (Mathf.Abs(span.lo - low) < 1e-3f && span.startStopped) {
                     backStopped = true;
                 }
             }
             back = centre - low;
             forward = high - centre;
         }
+
+        static void ConnectedRunCore(IReadOnlyList<StationModuleRecord> candidates, StationModuleRecord track,
+            out float back, out float forward, out bool backStopped, out bool forwardStopped) =>
+            ConnectedRunCore(candidates, track, out back, out forward, out backStopped, out forwardStopped, out _);
 
         /// <summary>The source's `dirSign`: the track's own direction, else the line's.</summary>
         public static int DirectionSign(StationModuleRecord track, StationLineRecord line) {
@@ -866,21 +984,26 @@ namespace Metro.App.Views {
             if (track == null) { failure = "no-track"; return false; }
             if (track.Width < 1) { failure = "track-width"; return false; }
             float modelScale = scale > 0f ? scale : 1f;
-            int rotation = NormTurn(track.Rotation);
+            double rotation = track.EffectiveRotation;
             var facing = Facing(rotation);
             float width = StationRailGeometry.StockWidth(line.Stock) * modelScale;
             float across = index != null
                 ? TrainCentreAcross(track, width, index, line.Id, line.Direction)
                 : StationRailGeometry.TrainCentreAcross(track, width, document, line.Id, line.Direction);
-            var offset = RotateLocal(rotation, (track.Width - 1) * .5f, across - .5f);
+            StationBlockAxis.RailPoint(
+                track.X, track.Y, rotation,
+                track.HasRailOffset ? track.RailOffsetX : 0.0,
+                track.HasRailOffset ? track.RailOffsetY : 0.0,
+                (track.Width - 1) * .5, across - .5, out double px, out double py);
             var position = new Vector3(
-                track.X + .5f + offset.x,
-                track.Y + .5f + offset.y,
+                (float)px + .5f,
+                (float)py + .5f,
                 StationRailGeometry.TrainOriginFor(track, modelScale));
             float back, forward;
             bool backStopped, forwardStopped;
-            if (index != null) ConnectedRunCore(index.ModulesOfType("track"), track, out back, out forward, out backStopped, out forwardStopped);
-            else ConnectedRunCore(document?.Modules, track, out back, out forward, out backStopped, out forwardStopped);
+            RailPath railPath;
+            if (index != null) ConnectedRunCore(index.ModulesOfType("track"), track, out back, out forward, out backStopped, out forwardStopped, out railPath);
+            else ConnectedRunCore(document?.Modules, track, out back, out forward, out backStopped, out forwardStopped, out railPath);
             var direction = track.Config.Text("dir");
             if (direction.Length == 0) direction = line.Direction;
             var selectedEdges = new List<StationModuleRecord>(2);
@@ -927,6 +1050,8 @@ namespace Metro.App.Views {
             berth = new TrainBerth {
                 LineId = line.Id, TrackId = track.Id, Stock = line.Stock, Cars = line.Cars, Scale = modelScale,
                 DocumentPosition = position, Facing = facing,
+                Yaw = Mathf.Atan2(facing.y, facing.x),
+                Path = railPath,
                 DirectionSign = dirSign,
                 Terminal = terminal,
                 HalfLength = TrainConsist.Length(line.Stock, line.Cars, modelScale) * .5f,
@@ -1618,6 +1743,7 @@ namespace Metro.App.Views {
             // is the membership — never a child's measured bounds.
             var gangways = CollectGangways(instance);
             for (int i = 0; i < gangways.Count; i++) view.Gangways.Add(gangways[i]);
+            view.CaptureCurveRestPoses();
             StationCommonMaterials.UpgradePrefabHierarchy(instance, entry.prefab.name);
             var lampLayout = TrainLampRig.Measure(instance, view.CarViews);
             MeasureDriverSeat(instance, view);
@@ -2139,6 +2265,7 @@ namespace Metro.App.Views {
 
             var gangways = CollectGangways(instance);
             for (int i = 0; i < gangways.Count; i++) view.Gangways.Add(gangways[i]);
+            view.CaptureCurveRestPoses();
             StationCommonMaterials.UpgradePrefabHierarchy(instance, entry.prefab.name);
             var lampLayout = TrainLampRig.Measure(instance, view.CarViews);
             MeasureDriverSeat(instance, view);
@@ -2351,6 +2478,7 @@ namespace Metro.App.Views {
                 Math.Abs(cur.PlatformTopZ - next.PlatformTopZ) > 1e-3f) return false;
             if ((cur.DocumentPosition - next.DocumentPosition).sqrMagnitude > 1e-5f) return false;
             if ((cur.Facing - next.Facing).sqrMagnitude > 1e-5f) return false;
+            if (cur.HasCurve != next.HasCurve) return false;
             return true;
         }
 

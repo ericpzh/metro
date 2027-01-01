@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using Metro.Sim;
 
 namespace Metro.Build {
     public static class StationPsdEndRules {
@@ -194,8 +195,10 @@ namespace Metro.Build {
         static (double X, double Y) End(StationModuleRecord panel, bool high) {
             Offset(panel, out var ox, out var oy);
             double along = high ? Math.Min(0.5, 0.5 + ox) : Math.Max(-0.5, -0.5 + ox);
-            StationFootprints.RotateLocal(panel.Rotation, along, oy - 0.34, out var dx, out var dy);
-            return (panel.X + dx, panel.Y + dy);
+            StationBlockAxis.RailPoint(
+                panel.X, panel.Y, panel.EffectiveRotation, panel.RailOffsetX, panel.RailOffsetY,
+                along, oy - 0.34, out var rx, out var ry);
+            return (rx, ry);
         }
 
         static bool TryJoin(StationModuleRecord other, StationEditDraft draft, string height,
@@ -285,41 +288,48 @@ namespace Metro.Build {
             return false;
         }
 
-        static bool TryCorner(StationModuleRecord screen, int x, int y, int rotation,
-            out double ox, out double oy, out double distance, out int facing) {
+        static bool TryCorner(StationModuleRecord screen, int x, int y, double rot, double railOffX, double railOffY,
+            out double ox, out double oy, out double distance, out double facing) {
             ox = oy = 0;
-            facing = StationFootprints.NormRot(rotation);
+            facing = rot;
             distance = SnapReach;
-            int relative = StationFootprints.NormRot(screen.Rotation) - StationFootprints.NormRot(rotation);
-            StationFootprints.RotateLocal(relative, 1, 0, out var axisX, out _);
+            double screenRot = screen.EffectiveRotation;
+            StationBlockAxis.RotateLocal(screenRot - rot, 1, 0, out var axisX, out _);
             if (Math.Abs(axisX) > 0.01) return false;
             double toward = screen.Config.Text("side") == "right" ? 1 : -1;
-            StationFootprints.RotateLocal(screen.Rotation, 0, -toward, out var intoX, out var intoY);
+            StationBlockAxis.RotateLocal(screenRot, 0, -toward, out var intoX, out var intoY);
             double width = Math.Max(1, screen.Width);
+            double mx = x + railOffX, my = y + railOffY;
             foreach (var end in new[] { -0.5, width - 0.5 }) {
-                StationFootprints.RotateLocal(screen.Rotation, end, toward * 0.34, out var ex, out var ey);
-                double dx = screen.X + ex - x, dy = screen.Y + ey - y;
+                StationBlockAxis.RailPoint(screen.X, screen.Y, screenRot, screen.RailOffsetX, screen.RailOffsetY, end, toward * 0.34, out var ex, out var ey);
+                double dx = ex - mx, dy = ey - my;
                 double reach = Math.Sqrt(dx * dx + dy * dy);
                 if (reach >= distance) continue;
-                StationFootprints.RotateLocal(-StationFootprints.NormRot(rotation), dx + intoX * 0.5,
-                    dy + intoY * 0.5, out ox, out oy);
+                StationBlockAxis.RotateLocal(-rot, dx + intoX * 0.5, dy + intoY * 0.5, out ox, out oy);
                 oy += 0.34;
-                facing = StationFootprints.NormRot(rotation);
-                StationFootprints.RotateLocal(facing, 0, 1, out var nx, out var ny);
-                StationFootprints.RotateLocal(screen.Rotation, end < 0 ? 1 : -1, 0, out var fx, out var fy);
-                if (nx * fx + ny * fy < 0) facing = (facing + 2) % 4;
+                facing = rot;
+                StationBlockAxis.RotateLocal(facing, 0, 1, out var nx, out var ny);
+                StationBlockAxis.RotateLocal(screenRot, end < 0 ? 1 : -1, 0, out var fx, out var fy);
+                if (nx * fx + ny * fy < 0) facing = ((facing + 2) % 4 + 4) % 4;
                 distance = reach;
             }
             return distance < SnapReach;
         }
 
+        static bool TryCorner(StationModuleRecord screen, int x, int y, int rotation,
+            out double ox, out double oy, out double distance, out int facing) {
+            bool ok = TryCorner(screen, x, y, StationFootprints.NormRot(rotation), 0, 0, out ox, out oy, out distance, out double f);
+            facing = StationFootprints.NormRot((int)Math.Round(f));
+            return ok;
+        }
+
         public static bool IsCornerPair(StationIndex index, StationModuleRecord panel, StationModuleRecord screen) {
-            if (panel.Type != "psd-end" || panel.Config.Text("variant") == "cover" ||
+            if (panel == null || screen == null || panel.Type != "psd-end" || panel.Config.Text("variant") == "cover" ||
                 screen.Type != "platform-edge" || panel.Z != screen.Z ||
                 panel.Config.Text("corner") != screen.Id || panel.Config.Text("psd") != ScreenHeight(index, screen))
                 return false;
-            return TryCorner(screen, panel.X, panel.Y, panel.Rotation, out var ox, out var oy, out _, out _) &&
-                Math.Abs(panel.OffsetX - ox) < 1e-6 && Math.Abs(panel.OffsetY - oy) < 1e-6;
+            return TryCorner(screen, panel.X, panel.Y, panel.EffectiveRotation, panel.RailOffsetX, panel.RailOffsetY, out var ox, out var oy, out _, out _) &&
+                Math.Abs(panel.OffsetX - ox) < 1e-5 && Math.Abs(panel.OffsetY - oy) < 1e-5;
         }
 
         public static bool IsEndJoin(StationModuleRecord a, StationModuleRecord b) {
@@ -344,8 +354,9 @@ namespace Metro.Build {
             (support.Type != "platform-edge" || ScreenHeight(index, support) == "full");
 
         public static bool CoverSharesSupport(StationModuleRecord cover, StationModuleRecord support) {
-            if (cover.Type != "psd-end" || cover.Config.Text("variant") != "cover" ||
-                cover.Config.Text("support") != support.Id || cover.Rotation != support.Rotation) return false;
+            if (cover == null || support == null || cover.Type != "psd-end" || cover.Config.Text("variant") != "cover" ||
+                cover.Config.Text("support") != support.Id ||
+                Math.Abs(cover.EffectiveRotation - support.EffectiveRotation) > 1e-5) return false;
             if (support.Type == "platform-edge")
                 return cover.Z == support.Z + 1 + (int)Math.Round(StationFootprints.PsdFullHeight) && Covers(support, cover.X, cover.Y);
             if (support.Type != "psd-end" || cover.X != support.X || cover.Y != support.Y) return false;
@@ -447,16 +458,15 @@ namespace Metro.Build {
             var cornerId = end.Config.Text("corner");
             if (!string.IsNullOrEmpty(cornerId) && index != null) index.TryGetModule(cornerId, out parent);
             if (parent != null && string.Equals(parent.Type, "platform-edge", StringComparison.Ordinal)) {
-                int relative = StationFootprints.NormRot(parent.Rotation) - StationFootprints.NormRot(end.Rotation);
-                StationFootprints.RotateLocal(relative, 1, 0, out var axisX, out _);
+                double relative = parent.EffectiveRotation - end.EffectiveRotation;
+                StationBlockAxis.RotateLocal(relative, 1, 0, out var axisX, out _);
                 if (Math.Abs(axisX) < 0.01) {
                     double wallY = string.Equals(parent.Config.Text("side"), "right", StringComparison.Ordinal) ? 0.34 : -0.34;
                     double bestX = ox > 0 ? double.NegativeInfinity : double.PositiveInfinity;
                     foreach (var px in new[] { -0.5, Math.Max(1, parent.Width) - 0.5 }) {
                         foreach (var py in new[] { wallY - 0.12, wallY + 0.12 }) {
-                            StationFootprints.RotateLocal(parent.Rotation, px, py, out var wx, out var wy);
-                            StationFootprints.RotateLocal(-StationFootprints.NormRot(end.Rotation),
-                                parent.X + wx - end.X, parent.Y + wy - end.Y, out var lx, out _);
+                            StationBlockAxis.RailPoint(parent.X, parent.Y, parent.EffectiveRotation, parent.RailOffsetX, parent.RailOffsetY, px, py, out var wx, out var wy);
+                            StationBlockAxis.RailLocal(end.X, end.Y, end.EffectiveRotation, end.RailOffsetX, end.RailOffsetY, wx, wy, out var lx, out _);
                             if (ox > 0) bestX = Math.Max(bestX, lx);
                             else bestX = Math.Min(bestX, lx);
                         }
@@ -469,6 +479,11 @@ namespace Metro.Build {
             draft.Y = end.Y;
             draft.Z = end.Z + 1 + (int)Math.Round(StationFootprints.PsdFullHeight);
             draft.Rotation = end.Rotation;
+            draft.ExactRotation = StationBlockAxis.IsInteger(end.ExactRotation) ? (double?)null : end.ExactRotation;
+            draft.Axis = end.Axis;
+            draft.HasRailOffset = end.HasRailOffset;
+            draft.RailOffsetX = end.RailOffsetX;
+            draft.RailOffsetY = end.RailOffsetY;
             draft.Set("psd", "full");
             draft.Set("support", support.Id);
             draft.Set("width", Number(maxX - minX));
@@ -489,10 +504,12 @@ namespace Metro.Build {
 
         /// <summary>`edgeCells(...).some(...)`: is the plan cell one of the screen run's own?</summary>
         static bool Covers(StationModuleRecord screen, int x, int y) {
-            int width = Math.Max(1, screen.Width);
-            for (int i = 0; i < width; i++) {
-                StationFootprints.RotateLocal(screen.Rotation, i, 0, out var dx, out var dy);
-                if (screen.X + (int)Math.Round(dx) == x && screen.Y + (int)Math.Round(dy) == y) return true;
+            bool sideLeft = !string.Equals(screen.Config.Text("side"), "right", StringComparison.Ordinal);
+            var tiles = new List<AxisGridTile>(Math.Max(1, screen.Width));
+            StationBlockAxis.EdgeCells(screen.X, screen.Y, screen.Z, Math.Max(1, screen.Width),
+                screen.EffectiveRotation, screen.RailOffsetX, screen.RailOffsetY, sideLeft, tiles);
+            for (int i = 0; i < tiles.Count; i++) {
+                if (tiles[i].X == x && tiles[i].Y == y) return true;
             }
             return false;
         }

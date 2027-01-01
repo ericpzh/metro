@@ -86,7 +86,7 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
       // Handled before the single-letter tool keys so Ctrl+N never also grabs
       // the 材质 brush, etc.
       const ck = e.key.toLowerCase()
-      if (!host && e.code === 'Backquote' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+      if (e.code === 'Backquote' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
         e.preventDefault()
         if (!e.repeat) st.cycleAxis(e.shiftKey)
         return

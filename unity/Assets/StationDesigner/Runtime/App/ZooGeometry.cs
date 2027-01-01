@@ -177,12 +177,12 @@ namespace Metro.App {
                 holder.SetParent(root, false);
                 if (outdoorEntry != null && outdoorEntry.prefab != null)
                     holder.SetPositionAndRotation(ModulePlacement.Position(module, outdoorEntry),
-                        ModulePlacement.Rotation(module.Rotation));
+                        ModulePlacement.Rotation(module));
                 var request = new OutdoorModuleRequest {
                     ModuleId = module.Id, Type = module.Type, ViewKey = visual.Key,
                     Variant = module.Config.Text("variant"), Mount = module.Config.Text("mount"),
                     ConfigJson = "", DimensionsJson = module.Width + "x" + module.Depth,
-                    X = module.X, Y = module.Y, Z = module.Z, Rotation = module.Rotation,
+                    X = module.X, Y = module.Y, Z = module.Z, Rotation = module.Rotation, Axis = module.Axis,
                     Width = module.Width, Depth = module.Depth,
                     Prefab = outdoorEntry?.prefab, Catalogue = catalogue,
                     Placement = OutdoorPlacement.ParentPlaced,
@@ -226,8 +226,8 @@ namespace Metro.App {
                     var placement = ModulePlacement.Position(module, entry);
                     // psd-end panels carry an authored in-cell offset (sim/psdEnds.ts).
                     if (module.Type == "psd-end" && module.Config.TryNumbers("offset", out var offset) && offset.Length >= 2)
-                        placement += ModulePlacement.Rotation(module.Rotation) * new Vector3((float)offset[0], 0f, (float)offset[1]);
-                    instance.transform.SetPositionAndRotation(placement, ModulePlacement.Rotation(module.Rotation));
+                        placement += ModulePlacement.Rotation(module) * new Vector3((float)offset[0], 0f, (float)offset[1]);
+                    instance.transform.SetPositionAndRotation(placement, ModulePlacement.Rotation(module));
                     RuntimeAssemblies.PrepareImported(instance);
                     AlignHanging(instance, module);
                     RuntimeAssemblies.BindImported(instance, entry.key, module);
@@ -249,8 +249,8 @@ namespace Metro.App {
         void BatchedShape(ModuleFacts module, Footprint footprint) {
             string type = module.Type;
             int elevation = module.Z;
-            var anchor = new Vector3(module.X + .5f, elevation + 1f, module.Y + .5f);
-            var rotation = ModulePlacement.Rotation(module.Rotation);
+            var anchor = new Vector3(module.X + .5f, elevation + 1f, module.Y + .5f) + ModulePlacement.AnchorOffset(module);
+            var rotation = ModulePlacement.Rotation(module);
             var cfg = module.Config;
             var center = footprint == null ? anchor : new Vector3(footprint.x + footprint.w / 2f, anchor.y,
                 footprint.y + footprint.d / 2f);

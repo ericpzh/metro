@@ -131,12 +131,15 @@ namespace Metro.Persistence {
             if (document["activeLevel"] != null && document["activeLevel"].Type != JTokenType.Null) {
                 data["activeLevel"] = document["activeLevel"].DeepClone();
             }
+            if (document["buildAxis"] != null && document["buildAxis"].Type != JTokenType.Null) {
+                data["buildAxis"] = document["buildAxis"].DeepClone();
+            }
             if (document["floors"] != null && document["floors"].Type != JTokenType.Null) {
                 data["floors"] = document["floors"].DeepClone();
             }
             if (originalEnvelope != null) {
                 foreach (var prop in originalEnvelope.Properties()) {
-                    if (prop.Name == "static" || prop.Name == "cityStyle" || prop.Name == "activeLevel" || data.Property(prop.Name) != null) continue;
+                    if (prop.Name == "static" || prop.Name == "cityStyle" || prop.Name == "activeLevel" || prop.Name == "buildAxis" || data.Property(prop.Name) != null) continue;
                     data[prop.Name] = prop.Value.DeepClone();
                 }
             }

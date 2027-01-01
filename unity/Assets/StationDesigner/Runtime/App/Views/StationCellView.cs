@@ -383,9 +383,10 @@ namespace Metro.App.Views {
                 var scratchNormals = new List<Vector3>(1024);
                 var scratchColors = new List<Color>(1024);
                 var scratchUvs = new List<Vector2>(1024);
+                var scratchAxes = new List<Vector2>(1024);
                 workspace.ForEachChunkMeshDirect((ck, group, buffers) => {
                     var entry = CreateGroupViewDirect(request, group, buffers, RoleRoot(group.Role),
-                        scratchVertices, scratchIndices, scratchNormals, scratchColors, scratchUvs);
+                        scratchVertices, scratchIndices, scratchNormals, scratchColors, scratchUvs, scratchAxes);
                     groups.Add(entry);
                     totalTriangles += entry.Triangles;
                     if (!groupsByChunk.TryGetValue(ck, out var bucket)) groupsByChunk[ck] = bucket = new List<StationCellGroupView>(4);
@@ -396,6 +397,7 @@ namespace Metro.App.Views {
                 scratchNormals.Clear();
                 scratchColors.Clear();
                 scratchUvs.Clear();
+                scratchAxes.Clear();
             } else {
                 workspace.ForEachChunkMesh((ck, group) => {
                     var entry = CreateGroupView(request, group, RoleRoot(group.Role));
@@ -434,9 +436,10 @@ namespace Metro.App.Views {
                 var scratchNormals = new List<Vector3>(1024);
                 var scratchColors = new List<Color>(1024);
                 var scratchUvs = new List<Vector2>(1024);
+                var scratchAxes = new List<Vector2>(1024);
                 var enumerator = workspace.EnumerateChunkMeshesDirect((ck, group, buffers) => {
                     var entry = CreateGroupViewDirect(request, group, buffers, RoleRoot(group.Role),
-                        scratchVertices, scratchIndices, scratchNormals, scratchColors, scratchUvs);
+                        scratchVertices, scratchIndices, scratchNormals, scratchColors, scratchUvs, scratchAxes);
                     groups.Add(entry);
                     totalTriangles += entry.Triangles;
                     if (!groupsByChunk.TryGetValue(ck, out var bucket)) groupsByChunk[ck] = bucket = new List<StationCellGroupView>(4);
@@ -450,6 +453,7 @@ namespace Metro.App.Views {
                 scratchNormals.Clear();
                 scratchColors.Clear();
                 scratchUvs.Clear();
+                scratchAxes.Clear();
             } else {
                 workspace.ForEachChunkMesh((ck, group) => {
                     var entry = CreateGroupView(request, group, RoleRoot(group.Role));
@@ -474,8 +478,10 @@ namespace Metro.App.Views {
             List<int> scratchIndices,
             List<Vector3> scratchNormals,
             List<Color> scratchColors,
-            List<Vector2> scratchUvs) {
-            var material = Resolve(request, group.FinishId, group.Role);
+            List<Vector2> scratchUvs,
+            List<Vector2> scratchAxes) {
+            bool oriented = buffers.FinishAxes != null && buffers.FinishAxes.Count > 0;
+            var material = Resolve(request, group.FinishId, group.Role, oriented);
             var child = new GameObject(group.GroupKey);
             var transform = child.transform;
             transform.SetParent(parentTransform, false);
@@ -493,7 +499,7 @@ namespace Metro.App.Views {
             Mesh builtMesh;
             if (request.LazyPickGeometry && scratchVertices != null && scratchIndices != null) {
                 builtMesh = BuildMeshDirectLazy(group.GroupKey, buffers, request.MarkMeshNoLongerReadable,
-                    scratchVertices, scratchIndices, scratchNormals, scratchColors, scratchUvs);
+                    scratchVertices, scratchIndices, scratchNormals, scratchColors, scratchUvs, scratchAxes);
                 worldVertices = null;
                 worldIndices = null;
                 if (!group.HasAnchor && group.LocalFaces != null && group.LocalTriangleFaces != null &&
@@ -506,7 +512,7 @@ namespace Metro.App.Views {
                 group.LocalTriangleFaces = null;
             } else {
                 builtMesh = BuildMeshDirect(group.GroupKey, buffers, request.MarkMeshNoLongerReadable,
-                    scratchNormals, scratchColors, scratchUvs, out worldVertices, out worldIndices);
+                    scratchNormals, scratchColors, scratchUvs, scratchAxes, out worldVertices, out worldIndices);
             }
             filter.sharedMesh = builtMesh;
             if (request.Finishes != null && !request.Finishes.IsKnown(group.FinishId)) unknownFinishes.Add(group.FinishId);
@@ -520,7 +526,8 @@ namespace Metro.App.Views {
         }
 
         StationCellGroupView CreateGroupView(StationCellViewRequest request, StationCellMeshGroup group, Transform parentTransform) {
-            var material = Resolve(request, group.FinishId, group.Role);
+            bool oriented = group.FinishAxes != null && group.FinishAxes.Length > 0;
+            var material = Resolve(request, group.FinishId, group.Role, oriented);
             var child = new GameObject(group.GroupKey);
             var transform = child.transform;
             transform.SetParent(parentTransform, false);
@@ -728,13 +735,16 @@ namespace Metro.App.Views {
             List<int> scratchIndices,
             List<Vector3> scratchNormals,
             List<Color> scratchColors,
-            List<Vector2> scratchUvs) {
+            List<Vector2> scratchUvs,
+            List<Vector2> scratchAxes) {
             var pos = buffers.Positions;
             var norm = buffers.Normals;
             var col = buffers.Colors;
             var uv = buffers.Uvs;
+            var axes = buffers.FinishAxes;
             var srcIdx = buffers.Indices;
             int vertexCount = pos.Count / 3;
+            bool hasAxes = axes != null && axes.Count > 0;
             scratchVertices.Clear();
             if (scratchVertices.Capacity < vertexCount) scratchVertices.Capacity = vertexCount;
             scratchNormals.Clear();
@@ -743,6 +753,10 @@ namespace Metro.App.Views {
             if (scratchColors.Capacity < vertexCount) scratchColors.Capacity = vertexCount;
             scratchUvs.Clear();
             if (scratchUvs.Capacity < vertexCount) scratchUvs.Capacity = vertexCount;
+            if (hasAxes) {
+                scratchAxes.Clear();
+                if (scratchAxes.Capacity < vertexCount) scratchAxes.Capacity = vertexCount;
+            }
             for (int i = 0; i < vertexCount; i++) {
                 int o3 = i * 3;
                 int o2 = i * 2;
@@ -750,6 +764,9 @@ namespace Metro.App.Views {
                 scratchNormals.Add(toWorld(new Vector3(norm[o3], norm[o3 + 1], norm[o3 + 2])));
                 scratchColors.Add(new Color(col[o3], col[o3 + 1], col[o3 + 2], 1f));
                 scratchUvs.Add(new Vector2(uv[o2], uv[o2 + 1]));
+                if (hasAxes) {
+                    scratchAxes.Add(o2 + 1 < axes.Count ? new Vector2(axes[o2], axes[o2 + 1]) : Vector2.zero);
+                }
             }
             int indexCount = srcIdx.Count;
             scratchIndices.Clear();
@@ -765,14 +782,15 @@ namespace Metro.App.Views {
             mesh.SetNormals(scratchNormals);
             mesh.SetColors(scratchColors);
             mesh.SetUVs(0, scratchUvs);
+            if (hasAxes) mesh.SetUVs(1, scratchAxes);
             mesh.SetTriangles(scratchIndices, 0, calculateBounds: true);
             if (markNoLongerReadable) mesh.UploadMeshData(true);
             return mesh;
         }
 
-        Material Resolve(StationCellViewRequest request, string finishId, StationSurfaceRole role) {
+        Material Resolve(StationCellViewRequest request, string finishId, StationSurfaceRole role, bool oriented = false) {
             if (request.ResolveFinish != null) return request.ResolveFinish(finishId);
-            if (request.Finishes != null) return request.Finishes.ForChunk(finishId, role == StationSurfaceRole.Ceiling);
+            if (request.Finishes != null) return request.Finishes.ForChunk(finishId, role == StationSurfaceRole.Ceiling, oriented);
             if (request.FallbackMaterial != null) return request.FallbackMaterial;
             throw new InvalidOperationException("StationCellViewRequest has no finish resolver (Finishes, ResolveFinish or FallbackMaterial)");
         }
@@ -785,14 +803,17 @@ namespace Metro.App.Views {
             List<Vector3> scratchNormals,
             List<Color> scratchColors,
             List<Vector2> scratchUvs,
+            List<Vector2> scratchAxes,
             out Vector3[] vertices,
             out int[] indices) {
             var pos = buffers.Positions;
             var norm = buffers.Normals;
             var col = buffers.Colors;
             var uv = buffers.Uvs;
+            var axes = buffers.FinishAxes;
             var srcIdx = buffers.Indices;
             int vertexCount = pos.Count / 3;
+            bool hasAxes = axes != null && axes.Count > 0;
             vertices = new Vector3[vertexCount];
             scratchNormals.Clear();
             if (scratchNormals.Capacity < vertexCount) scratchNormals.Capacity = vertexCount;
@@ -800,6 +821,10 @@ namespace Metro.App.Views {
             if (scratchColors.Capacity < vertexCount) scratchColors.Capacity = vertexCount;
             scratchUvs.Clear();
             if (scratchUvs.Capacity < vertexCount) scratchUvs.Capacity = vertexCount;
+            if (hasAxes) {
+                scratchAxes.Clear();
+                if (scratchAxes.Capacity < vertexCount) scratchAxes.Capacity = vertexCount;
+            }
             for (int i = 0; i < vertexCount; i++) {
                 int o3 = i * 3;
                 int o2 = i * 2;
@@ -807,6 +832,9 @@ namespace Metro.App.Views {
                 scratchNormals.Add(toWorld(new Vector3(norm[o3], norm[o3 + 1], norm[o3 + 2])));
                 scratchColors.Add(new Color(col[o3], col[o3 + 1], col[o3 + 2], 1f));
                 scratchUvs.Add(new Vector2(uv[o2], uv[o2 + 1]));
+                if (hasAxes) {
+                    scratchAxes.Add(o2 + 1 < axes.Count ? new Vector2(axes[o2], axes[o2 + 1]) : Vector2.zero);
+                }
             }
             int indexCount = srcIdx.Count;
             indices = new int[indexCount];
@@ -821,6 +849,7 @@ namespace Metro.App.Views {
             mesh.SetNormals(scratchNormals);
             mesh.SetColors(scratchColors);
             mesh.SetUVs(0, scratchUvs);
+            if (hasAxes) mesh.SetUVs(1, scratchAxes);
             mesh.SetTriangles(indices, 0, calculateBounds: true);
             if (markNoLongerReadable) mesh.UploadMeshData(true);
             return mesh;
@@ -849,6 +878,7 @@ namespace Metro.App.Views {
             mesh.SetNormals(normals);
             mesh.SetColors(group.Colors);
             mesh.SetUVs(0, group.Uvs);
+            if (group.FinishAxes != null && group.FinishAxes.Length == vertexCount) mesh.SetUVs(1, group.FinishAxes);
             mesh.SetTriangles(indices, 0, calculateBounds: true);
             if (markNoLongerReadable) mesh.UploadMeshData(true);
             return mesh;
@@ -1630,6 +1660,10 @@ namespace Metro.App.Views {
                     Shape = rawShape,
                     Flags = flags,
                     Finish = StationFinishSet.FromRecord(cell),
+                    Axis = cell.Axis,
+                    Plan = cell.Plan,
+                    PlanUv = cell.PlanUv,
+                    Patches = cell.Patches,
                 });
             }
             var holes = 0;
@@ -1705,6 +1739,9 @@ namespace Metro.App.Views {
                     holes++;
                     rampGroundHoles++;
                 }
+            }
+            if (input.VirtualGround) {
+                input.GroundCuts = StationCellMesher.ComputeTrackGroundCuts(document.Modules, StationPaintSnapshot.GroundZ);
             }
             var platformInsets = StationPlatformInsets.For(document.Modules);
             foreach (var pair in platformInsets) input.Insets[pair.Key] = pair.Value;

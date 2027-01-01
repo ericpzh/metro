@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using Metro.Sim;
 
 namespace Metro.Build {
     public static class StationTunnelRules {
@@ -13,17 +14,19 @@ namespace Metro.Build {
         public static int Shoulder(int depth) => Math.Max(1, (int)Math.Ceiling((5 - depth) / 2.0));
 
         public static StationTunnelCasing Casing(ModuleFacts track, IEnumerable<ModuleFacts> neighbors) {
-            int depth = Math.Max(1, track.Depth), rotation = StationFootprints.NormRot(track.Rotation);
+            int depth = Math.Max(1, track.Depth);
+            double rot = track.EffectiveRotation;
             float width = depth / 2f + Shoulder(depth);
             float negative = width, positive = width, bottom = Bottom, top = Top;
             foreach (var other in neighbors) {
                 if (other == null || other.Type != "track" || other.Id == track.Id) continue;
                 int dz = other.Z - track.Z;
                 if (dz != 0 && (Math.Abs(dz) != StationFootprints.StoreyHeight || !IsRound(other.Config))) continue;
-                int otherRot = StationFootprints.NormRot(other.Rotation);
-                if (otherRot % 2 != rotation % 2) continue;
-                int sign = otherRot == rotation ? 1 : -1;
-                StationFootprints.RotateLocal(-rotation, other.X - track.X, other.Y - track.Y, out var along, out var across);
+                double delta = Math.Abs(other.EffectiveRotation - rot);
+                if (Math.Abs(delta - Math.Round(delta * 0.5) * 2.0) > 1e-8) continue;
+                int sign = ((int)Math.Round(delta) % 4) == 0 ? 1 : -1;
+                StationBlockAxis.RailPoint(other.X, other.Y, other.EffectiveRotation, other.RailOffsetX, other.RailOffsetY, 0, 0, out double ox, out double oy);
+                StationBlockAxis.RailLocal(track.X, track.Y, rot, track.RailOffsetX, track.RailOffsetY, ox, oy, out var along, out var across);
                 double end = along + sign * (other.Width - 1);
                 if (Math.Min(along, end) > track.Width || Math.Max(along, end) < -1) continue;
                 int otherDepth = Math.Max(1, other.Depth);
@@ -48,30 +51,42 @@ namespace Metro.Build {
         public static StationBox Envelope(ModuleFacts track, IEnumerable<ModuleFacts> neighbors) {
             var casing = Casing(track, neighbors);
             double centre = (Math.Max(1, track.Depth) - 1) / 2.0;
-            StationFootprints.RotateLocal(track.Rotation, -.5, centre - casing.Negative, out var ax, out var ay);
-            StationFootprints.RotateLocal(track.Rotation, track.Width - .5, centre + casing.Positive, out var bx, out var by);
-            return new StationBox(track.X + .5 + Math.Min(ax, bx), track.Y + .5 + Math.Min(ay, by), track.Z + casing.Bottom,
-                track.X + .5 + Math.Max(ax, bx), track.Y + .5 + Math.Max(ay, by), track.Z + casing.Top);
+            double rot = track.EffectiveRotation;
+            double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
+            double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
+            double[] isArr = { -0.5, track.Width - 0.5 };
+            double[] jsArr = { centre - casing.Negative, centre + casing.Positive };
+            for (int ii = 0; ii < 2; ii++) {
+                for (int jj = 0; jj < 2; jj++) {
+                    StationBlockAxis.RailPoint(track.X, track.Y, rot, track.RailOffsetX, track.RailOffsetY, isArr[ii], jsArr[jj], out double rx, out double ry);
+                    double wx = rx + 0.5, wy = ry + 0.5;
+                    if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
+                    if (wy < y0) y0 = wy; if (wy > y1) y1 = wy;
+                }
+            }
+            return new StationBox(x0, y0, track.Z + casing.Bottom, x1, y1, track.Z + casing.Top);
         }
 
         public static StationPoint[] Footprint(StationModuleRecord track) {
             if (!IsRound(track.Config)) return StationFootprints.TrackCells(track);
             int depth = Math.Max(1, track.Depth), shoulder = Shoulder(depth);
-            var cells = new List<StationPoint>(track.Width * (depth + 2 * shoulder));
-            for (int i = 0; i < track.Width; i++) {
-                for (int j = -shoulder; j < depth + shoulder; j++) {
-                    StationFootprints.RotateLocal(track.Rotation, i, j, out var dx, out var dy);
-                    cells.Add(new StationPoint(track.X + dx, track.Y + dy, track.Z));
-                }
-            }
-            return cells.ToArray();
+            int totalD = depth + 2 * shoulder;
+            double rot = track.EffectiveRotation;
+            StationBlockAxis.RailPoint(track.X, track.Y, rot, track.RailOffsetX, track.RailOffsetY, 0, -shoulder, out double ox, out double oy);
+            var tiles = new List<AxisGridTile>(track.Width * totalD);
+            StationBlockAxis.TrackCells(0, 0, track.Z, track.Width, totalD, rot, ox, oy, default, tiles);
+            var cells = new StationPoint[tiles.Count];
+            for (int i = 0; i < tiles.Count; i++) cells[i] = new StationPoint(tiles[i].X, tiles[i].Y, tiles[i].Z);
+            return cells;
         }
 
         public static bool Contains(StationModuleRecord track, int x, int y, int z) {
             if (!IsRound(track.Config) || z < track.Z + Bottom || z >= track.Z + Top) return false;
-            StationFootprints.RotateLocal(-track.Rotation, x - track.X, y - track.Y, out var i, out var j);
             int depth = Math.Max(1, track.Depth), shoulder = Shoulder(depth);
-            return i >= 0 && i < track.Width && j >= -shoulder && j < depth + shoulder;
+            int totalD = depth + 2 * shoulder;
+            double rot = track.EffectiveRotation;
+            StationBlockAxis.RailPoint(track.X, track.Y, rot, track.RailOffsetX, track.RailOffsetY, 0, -shoulder, out double ox, out double oy);
+            return StationBlockAxis.TrackCellAt(0, 0, track.Z, track.Width, totalD, rot, ox, oy, default, x, y, track.Z);
         }
 
         public static StationBox Envelope(StationModuleRecord track) =>
@@ -173,21 +188,24 @@ namespace Metro.Build {
             string tag = Tag(track.Id);
             int width = Math.Max(1, track.Width);
             int depth = Math.Max(1, track.Depth);
+            double rot = track.EffectiveRotation;
             for (int i = 0; i < width; i++) {
                 // Side walls run down to the dug bed, so their bottoms meet the recessed slab.
                 for (int sideIdx = 0; sideIdx < 2; sideIdx++) {
                     int j = sideIdx == 0 ? -1 : depth;
-                    StationFootprints.RotateLocal(track.Rotation, i, j, out var dx, out var dy);
-                    int wx = track.X + (int)Math.Round(dx);
-                    int wy = track.Y + (int)Math.Round(dy);
+                    StationBlockAxis.RailPoint(track.X, track.Y, rot, track.RailOffsetX, track.RailOffsetY,
+                        i, j + (j < 0 ? -0.23 : 0.23), out var rx, out var ry);
+                    int wx = (int)StationBlockAxis.JsRound(rx);
+                    int wy = (int)StationBlockAxis.JsRound(ry);
                     for (int dz = 0; dz <= headroom + 1; dz++) {
                         Want(writes, CanWall, added, world, wx, wy, track.Z + dz, tag);
                     }
                 }
-                // The ceiling spans the bore.
-                for (int j = 0; j < depth; j++) {
-                    StationFootprints.RotateLocal(track.Rotation, i, j, out var dx, out var dy);
-                    Want(writes, CanWall, added, world, track.X + (int)Math.Round(dx), track.Y + (int)Math.Round(dy),
+            }
+            // The ceiling spans the bore (using integer bed cells so angled tunnels stay integer-addressed).
+            if (StationTunnelRules.Lining(track.Config.Text("tunnelLining")) == "blocks") {
+                foreach (var bed in StationFootprints.TrackCells(track)) {
+                    Want(writes, CanWall, added, world, (int)Math.Round(bed.X), (int)Math.Round(bed.Y),
                         track.Z + headroom + 1, tag);
                 }
             }

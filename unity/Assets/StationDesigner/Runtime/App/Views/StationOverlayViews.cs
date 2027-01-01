@@ -630,12 +630,27 @@ namespace Metro.App.Views {
             for (int c = 0; c < StationZoneMap.CategoryCount; c++) {
                 if (scratchVerts[c] != null) scratchVerts[c].Clear();
             }
+            List<Vector3>[] planTris = null;
             for (int i = 0; i < chunk.FloorIndices.Count; i++) {
                 var floor = band.Floors[chunk.FloorIndices[i]];
                 int cat = floor.Display;
+                float elev = floor.Z + 1f + ZoneQuadLift + (float)surfaceLift.LiftAt(floor.X, floor.Y, floor.Z);
+                StationCellRecord planCell = !floor.FromTrack && state.Index != null
+                    ? state.Index.GetCell(floor.Key)
+                    : null;
+                if (planCell != null && planCell.HasPlan) {
+                    planTris ??= new List<Vector3>[StationZoneMap.CategoryCount];
+                    var triList = planTris[cat];
+                    if (triList == null) planTris[cat] = triList = new List<Vector3>(64);
+                    StationPlanFaces.EmitFaces(planCell, (_, a, b, c, _, _) => {
+                        triList.Add(new Vector3((float)a.X, elev, (float)a.Y));
+                        triList.Add(new Vector3((float)c.X, elev, (float)c.Y));
+                        triList.Add(new Vector3((float)b.X, elev, (float)b.Y));
+                    }, StationFace.Top);
+                    continue;
+                }
                 var verts = scratchVerts[cat];
                 if (verts == null) scratchVerts[cat] = verts = new List<Vector3>(128);
-                float elev = floor.Z + 1f + ZoneQuadLift + (float)surfaceLift.LiftAt(floor.X, floor.Y, floor.Z);
                 float x0 = floor.X, x1 = floor.X + 1f, y0 = floor.Y, y1 = floor.Y + 1f;
                 verts.Add(new Vector3(x0, elev, y0));
                 verts.Add(new Vector3(x0, elev, y1));
@@ -644,22 +659,46 @@ namespace Metro.App.Views {
             }
             for (int cat = 0; cat < StationZoneMap.CategoryCount; cat++) {
                 var verts = scratchVerts[cat];
-                int vertCount = verts != null ? verts.Count : 0;
-                if (vertCount == 0) {
+                var pTris = planTris != null ? planTris[cat] : null;
+                int quadVertCount = verts != null ? verts.Count : 0;
+                int planVertCount = pTris != null ? pTris.Count : 0;
+                int totalVerts = quadVertCount + planVertCount;
+                if (totalVerts == 0) {
                     if (chunk.CategoryObjects[cat] != null && chunk.CategoryObjects[cat].activeSelf) {
                         chunk.CategoryObjects[cat].SetActive(false);
                     }
                     continue;
                 }
-                int quadCount = vertCount >> 2;
-                var indices = EnsureQuadIndices(quadCount);
+                int quadCount = quadVertCount >> 2;
+                int[] indices;
+                int indexCount;
+                List<Vector3> meshVerts;
+                if (planVertCount == 0) {
+                    indices = EnsureQuadIndices(quadCount);
+                    indexCount = quadCount * 6;
+                    meshVerts = verts;
+                } else {
+                    meshVerts = new List<Vector3>(totalVerts);
+                    if (quadVertCount > 0) meshVerts.AddRange(verts);
+                    meshVerts.AddRange(pTris);
+                    indexCount = quadCount * 6 + planVertCount;
+                    indices = new int[indexCount];
+                    for (int q = 0; q < quadCount; q++) {
+                        int v = q * 4, t = q * 6;
+                        indices[t] = v; indices[t + 1] = v + 1; indices[t + 2] = v + 2;
+                        indices[t + 3] = v; indices[t + 4] = v + 2; indices[t + 5] = v + 3;
+                    }
+                    for (int p = 0; p < planVertCount; p++) {
+                        indices[quadCount * 6 + p] = quadVertCount + p;
+                    }
+                }
                 var mesh = chunk.CategoryMeshes[cat];
                 if (mesh == null) {
                     string name = "zone " + cat + " [" + ck.Cx + "," + ck.Cy + "]";
                     mesh = new Mesh { name = name };
-                    if (vertCount > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                    mesh.SetVertices(verts);
-                    mesh.SetIndices(indices, 0, quadCount * 6, MeshTopology.Triangles, 0);
+                    if (totalVerts > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                    mesh.SetVertices(meshVerts);
+                    mesh.SetIndices(indices, 0, indexCount, MeshTopology.Triangles, 0);
                     mesh.RecalculateBounds();
                     var go = new GameObject(name);
                     go.transform.SetParent(band.ZoneSubRoot, false);
@@ -688,9 +727,9 @@ namespace Metro.App.Views {
                     Register(state, go, name);
                 } else {
                     mesh.Clear();
-                    if (vertCount > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                    mesh.SetVertices(verts);
-                    mesh.SetIndices(indices, 0, quadCount * 6, MeshTopology.Triangles, 0);
+                    if (totalVerts > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                    mesh.SetVertices(meshVerts);
+                    mesh.SetIndices(indices, 0, indexCount, MeshTopology.Triangles, 0);
                     mesh.RecalculateBounds();
                     if (chunk.CategoryObjects[cat] != null && !chunk.CategoryObjects[cat].activeSelf) {
                         chunk.CategoryObjects[cat].SetActive(true);

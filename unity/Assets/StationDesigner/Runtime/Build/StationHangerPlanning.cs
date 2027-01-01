@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>
@@ -32,15 +33,17 @@ namespace Metro.Build {
         public static StationPoint PostCell(StationModuleRecord m) {
             if (m == null) return default;
             StationFootprints.RotateLocal(m.Rotation, PostLocalX(m.Width), 0, out var dx, out var dy);
-            return new StationPoint(m.X + (int)Math.Round(dx), m.Y + (int)Math.Round(dy), m.Z);
+            StationBlockAxis.AxisStep(m.X, m.Y, m.Z, m.Axis, (int)Math.Round(dx), (int)Math.Round(dy), out int nx, out int ny);
+            return new StationPoint(nx, ny, m.Z);
         }
 
         static void AddPostOnlyBoxes(StationModuleRecord m, List<StationBox> boxes) {
             int w = Math.Max(1, m.Width);
             double half = PostWidth / 2;
-            StationFootprints.RotateLocal(m.Rotation, PostLocalX(w), PostOffset, out var postDx, out var postDy);
-            double px = m.X + 0.5 + postDx;
-            double py = m.Y + 0.5 + postDy;
+            double rot = m.EffectiveRotation;
+            StationBlockAxis.RotateLocal(rot, PostLocalX(w), PostOffset, out var postDx, out var postDy);
+            double px = m.X + 0.5 + m.RailOffsetX + postDx;
+            double py = m.Y + 0.5 + m.RailOffsetY + postDy;
             double top = m.Z + 1 + BarTopPost;
             boxes.Add(new StationBox(px - half, py - half, m.Z + 1, px + half, py + half, top));
             boxes.Add(new StationBox(px - 0.18, py - 0.18, m.Z + 1, px + 0.18, py + 0.18, m.Z + 1.05));
@@ -57,12 +60,14 @@ namespace Metro.Build {
             int w = Math.Max(1, m.Width);
             bool post = string.Equals(m.Config.Text("mount"), "post", StringComparison.Ordinal);
             double barTop = post ? BarTopPost : BarTopRoof;
-            StationFootprints.RotateLocal(m.Rotation, (w - 1) / 2.0, 0, out var dx, out var dy);
-            double cx = m.X + 0.5 + dx;
-            double cy = m.Y + 0.5 + dy;
-            bool sideways = Math.Abs(StationFootprints.NormRot(m.Rotation) % 2) == 1;
-            double halfX = (sideways ? BarDepth : w) / 2;
-            double halfY = (sideways ? w : BarDepth) / 2;
+            double rot = m.EffectiveRotation;
+            StationBlockAxis.RotateLocal(rot, (w - 1) / 2.0, 0, out var dx, out var dy);
+            double cx = m.X + 0.5 + m.RailOffsetX + dx;
+            double cy = m.Y + 0.5 + m.RailOffsetY + dy;
+            StationBlockAxis.RotateLocal(rot, w / 2.0, 0, out var ax, out var ay);
+            StationBlockAxis.RotateLocal(rot, 0, BarDepth / 2.0, out var bx, out var by);
+            double halfX = Math.Abs(ax) + Math.Abs(bx);
+            double halfY = Math.Abs(ay) + Math.Abs(by);
             double top = m.Z + 1 + barTop;
             boxes.Add(new StationBox(cx - halfX, cy - halfY, top - BarDepth, cx + halfX, cy + halfY, top));
             if (post) AddPostOnlyBoxes(m, boxes);
@@ -160,8 +165,7 @@ namespace Metro.Build {
             if (!TryRoofZ(index, m, m.X, m.Y, out _, excludeId)) return true;
             if (width > 1) {
                 StationFootprints.RotateLocal(m.Rotation, width - 1, 0, out double dx, out double dy);
-                int endX = m.X + (int)Math.Round(dx);
-                int endY = m.Y + (int)Math.Round(dy);
+                StationBlockAxis.AxisStep(m.X, m.Y, m.Z, m.Axis, (int)Math.Round(dx), (int)Math.Round(dy), out int endX, out int endY);
                 if (!TryRoofZ(index, m, endX, endY, out _, excludeId)) return true;
             }
             return false;

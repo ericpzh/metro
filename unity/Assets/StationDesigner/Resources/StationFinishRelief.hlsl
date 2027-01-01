@@ -9,6 +9,17 @@ static const float TRIANGULAR_LATTICE_CROSS_RELIEF = 10.0;
 static const float CERAMIC_TILE_RELIEF = 14.0;
 static const float MARBLE_RELIEF = 13.0;
 
+// Oriented plan faces carry a document-XY tangent `(tx, ty)` and metre UVs.
+// A zero tangent keeps the stock world-axis projection on ordinary faces in the same batch.
+void ApplyFinishFrameOS(float3 normalOS, float2 finishAxis, float2 rawUv,
+    inout float3 acrossOS, inout float3 upOS, inout float2 plane)
+{
+    if (dot(finishAxis, finishAxis) < 0.5) return;
+    acrossOS = float3(finishAxis.x, 0.0, finishAxis.y);
+    upOS = abs(normalOS.y) < 0.5 ? float3(0.0, 1.0, 0.0) : float3(-finishAxis.y, 0.0, finishAxis.x);
+    plane = rawUv;
+}
+
 // Integrate a periodic band over a pixel footprint so distant slats and narrow
 // panel joints do not alternate between solid and empty as the camera moves.
 float FinishBandIntegral(float phase, float width)
@@ -24,12 +35,13 @@ float FinishBand(float phase, float width, float footprint)
 }
 
 void ApplyBaffleRelief(float3 positionOS, float3 rayOS, float3 normalOS, float4 profile, half3 tint,
-    inout SurfaceData surface, inout half3 normalWS)
+    float2 finishAxis, float2 rawUv, inout SurfaceData surface, inout half3 normalWS)
 {
     bool wall = abs(normalOS.y) < 0.5;
     float3 acrossOS = wall && abs(normalOS.x) > abs(normalOS.z) ? float3(0, 0, 1) : float3(1, 0, 0);
     float3 upOS = wall ? float3(0, 1, 0) : float3(0, 0, 1);
     float2 basePos = float2(dot(positionOS, acrossOS), dot(positionOS, upOS));
+    ApplyFinishFrameOS(normalOS, finishAxis, rawUv, acrossOS, upOS, basePos);
     float2 baseRay = float2(dot(rayOS, acrossOS), dot(rayOS, upOS));
     bool crosswise = profile.x == 2.0;
     float2 planePosition = crosswise ? basePos.yx : basePos;
@@ -65,14 +77,16 @@ void ApplyBaffleRelief(float3 positionOS, float3 rayOS, float3 normalOS, float4 
 }
 
 void ApplyTriangularLattice(float3 positionOS, float3 rayOS, float3 normalOS, float4 profile, half3 tint,
-    inout SurfaceData surface, inout half3 normalWS)
+    float2 finishAxis, float2 rawUv, inout SurfaceData surface, inout half3 normalWS)
 {
     // Match ceilingLattice.ts in original station metres.
     bool wall = abs(normalOS.y) < 0.5;
     float3 acrossOS = wall && abs(normalOS.x) > abs(normalOS.z) ? float3(0, 0, 1) : float3(1, 0, 0);
     float3 upOS = wall ? float3(0, 1, 0) : float3(0, 0, 1);
     bool crosswise = profile.x == TRIANGULAR_LATTICE_CROSS_RELIEF;
-    float2 plane = float2(dot(positionOS, acrossOS), dot(positionOS, upOS)) / profile.y;
+    float2 basePos = float2(dot(positionOS, acrossOS), dot(positionOS, upOS));
+    ApplyFinishFrameOS(normalOS, finishAxis, rawUv, acrossOS, upOS, basePos);
+    float2 plane = basePos / profile.y;
     float3 cycle = float3(plane, crosswise ? plane.x + plane.y : plane.x - plane.y);
     float3 footprint = fwidth(cycle);
     float2 baseRay = float2(dot(rayOS, acrossOS), dot(rayOS, upOS));
@@ -199,13 +213,18 @@ float AluzincProfile(float u, float beadFade)
 }
 
 void ApplyAluzincRoofRelief(float3 positionOS, float3 viewDirectionWS, float3 geometricNormal,
-    float3 normalOS, inout SurfaceData surface, inout half3 normalWS)
+    float3 normalOS, float2 finishAxis, float2 rawUv, inout SurfaceData surface, inout half3 normalWS)
 {
     float3 acrossOS, downOS;
     RoofSlopeBasisOS(normalOS, acrossOS, downOS);
+    float2 plane = float2(dot(positionOS, acrossOS), dot(positionOS, downOS));
+    if (dot(finishAxis, finishAxis) >= 0.5) {
+        acrossOS = float3(finishAxis.x, 0.0, finishAxis.y);
+        downOS = -(abs(normalOS.y) < 0.5 ? float3(0.0, 1.0, 0.0) : float3(-finishAxis.y, 0.0, finishAxis.x));
+        plane = float2(rawUv.x, -rawUv.y);
+    }
     float3 acrossWS = SafeNormalize(TransformObjectToWorldDir(acrossOS, false));
     float3 downWS = SafeNormalize(TransformObjectToWorldDir(downOS, false));
-    float2 plane = float2(dot(positionOS, acrossOS), dot(positionOS, downOS));
     float2 footprint = fwidth(plane);
     float pixel = max(0.0005, max(footprint.x, footprint.y));
 
@@ -331,13 +350,18 @@ float RoofTileHeight(float2 p)
 }
 
 void ApplyRoofTileRelief(float3 positionOS, float3 viewDirectionWS, float3 geometricNormal,
-    float3 normalOS, inout SurfaceData surface, inout half3 normalWS)
+    float3 normalOS, float2 finishAxis, float2 rawUv, inout SurfaceData surface, inout half3 normalWS)
 {
     float3 acrossOS, downOS;
     RoofSlopeBasisOS(normalOS, acrossOS, downOS);
+    float2 plane = float2(dot(positionOS, acrossOS), dot(positionOS, downOS));
+    if (dot(finishAxis, finishAxis) >= 0.5) {
+        acrossOS = float3(finishAxis.x, 0.0, finishAxis.y);
+        downOS = -(abs(normalOS.y) < 0.5 ? float3(0.0, 1.0, 0.0) : float3(-finishAxis.y, 0.0, finishAxis.x));
+        plane = float2(rawUv.x, -rawUv.y);
+    }
     float3 acrossWS = SafeNormalize(TransformObjectToWorldDir(acrossOS, false));
     float3 downWS = SafeNormalize(TransformObjectToWorldDir(downOS, false));
-    float2 plane = float2(dot(positionOS, acrossOS), dot(positionOS, downOS));
     float2 footprint = fwidth(plane);
     float pixel = max(0.0005, max(footprint.x, footprint.y));
 
@@ -430,7 +454,7 @@ float MarbleHash(float2 p)
 }
 
 void ApplyMarbleTileRelief(float3 positionWS, float3 viewDirectionWS, float3 geometricNormal,
-    float4 profile, inout SurfaceData surface, inout half3 normalWS,
+    float4 profile, float2 finishAxis, float2 rawUv, inout SurfaceData surface, inout half3 normalWS,
     out half tileSpecMask, out half tileBevelMask, out half tileAoMask, out float2 tileTilt)
 {
     tileSpecMask = 1.0h;
@@ -451,6 +475,7 @@ void ApplyMarbleTileRelief(float3 positionWS, float3 viewDirectionWS, float3 geo
     float3 acrossOS = wallFace && abs(normalOS.x) > abs(normalOS.z) ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
     float3 upOS = wallFace ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, 1.0);
     float2 plane = float2(dot(positionOS, acrossOS), dot(positionOS, upOS));
+    ApplyFinishFrameOS(normalOS, finishAxis, rawUv, acrossOS, upOS, plane);
     float2 ray = float2(dot(rayOS, acrossOS), dot(rayOS, upOS)) / max(0.04, -dot(rayOS, normalOS));
 
     float tileSize = max(0.1, profile.y);
@@ -533,7 +558,7 @@ void ApplyMarbleTileRelief(float3 positionWS, float3 viewDirectionWS, float3 geo
 }
 
 void ApplyCeramicTileRelief(float3 positionOS, float3 rayOS, float3 normalOS,
-    float4 profile, inout SurfaceData surface, inout half3 normalWS)
+    float4 profile, float2 finishAxis, float2 rawUv, inout SurfaceData surface, inout half3 normalWS)
 {
     // 16 x 4 vertical glazed ceramic strip tiles per 1 m^2 (0.0625 m x 0.25 m).
     bool wall = abs(normalOS.y) < 0.5;
@@ -544,6 +569,7 @@ void ApplyCeramicTileRelief(float3 positionOS, float3 rayOS, float3 normalOS,
     float depth = profile.w;
 
     float2 planePosition = float2(dot(positionOS, acrossOS), dot(positionOS, upOS));
+    ApplyFinishFrameOS(normalOS, finishAxis, rawUv, acrossOS, upOS, planePosition);
     float2 ray = float2(dot(rayOS, acrossOS), dot(rayOS, upOS)) / max(0.035, -dot(rayOS, normalOS));
     float2 cycles = planePosition / tileSize;
     float2 jointWidth = jointMetres / tileSize;
@@ -622,13 +648,14 @@ void AccumulateStripBar(float3 bar, float depthM, float raySign, float3 axisDir,
 }
 
 void ApplyMetalStripRelief(float3 positionOS, float3 rayOS, float3 normalOS, float3 geometricNormal,
-    bool crosswise, half3 tint, inout SurfaceData surface, inout half3 normalWS)
+    bool crosswise, half3 tint, float2 finishAxis, float2 rawUv, inout SurfaceData surface, inout half3 normalWS)
 {
     // Match `game/src/render/ceilingStrips.ts` 1:1 in document metres (4.0 m x 2.0 m module).
     bool wall = abs(normalOS.y) < 0.5;
     float3 baseAcrossOS = wall && abs(normalOS.x) > abs(normalOS.z) ? float3(0, 0, 1) : float3(1, 0, 0);
     float3 baseUpOS = wall ? float3(0, 1, 0) : float3(0, 0, 1);
     float2 basePos = float2(dot(positionOS, baseAcrossOS), dot(positionOS, baseUpOS));
+    ApplyFinishFrameOS(normalOS, finishAxis, rawUv, baseAcrossOS, baseUpOS, basePos);
     float2 baseRay = float2(dot(rayOS, baseAcrossOS), dot(rayOS, baseUpOS));
     float2 plane = crosswise ? basePos.yx : basePos;
     float2 ray = (crosswise ? baseRay.yx : baseRay) / max(0.030, -dot(rayOS, normalOS));
@@ -853,7 +880,8 @@ void ApplyMetalStripRelief(float3 positionOS, float3 rayOS, float3 normalOS, flo
 }
 
 void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometricNormal,
-    float4 profile, half3 tint, bool bakedJoints, inout SurfaceData surface, inout half3 normalWS)
+    float4 profile, half3 tint, bool bakedJoints, float2 finishAxis, float2 rawUv,
+    inout SurfaceData surface, inout half3 normalWS)
 {
     // Trace into the painted face in original mesh coordinates so moving a tray
     // moves its finish, including at chunk boundaries.
@@ -873,30 +901,30 @@ void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometr
     float3 normalOS = TransformWorldToObjectNormal(geometricNormal);
     if (aluzinc) {
         ApplyAluzincRoofRelief(positionOS, viewDirectionWS, geometricNormal,
-            normalOS, surface, normalWS);
+            normalOS, finishAxis, rawUv, surface, normalWS);
         return;
     }
     if (roofTile) {
         ApplyRoofTileRelief(positionOS, viewDirectionWS, geometricNormal,
-            normalOS, surface, normalWS);
+            normalOS, finishAxis, rawUv, surface, normalWS);
         return;
     }
     float3 rayOS = TransformWorldToObjectDir(-viewDirectionWS, false);
     if (ceramic) {
         ApplyCeramicTileRelief(positionOS, rayOS, normalOS,
-            profile, surface, normalWS);
+            profile, finishAxis, rawUv, surface, normalWS);
         return;
     }
     if (strips) {
-        ApplyMetalStripRelief(positionOS, rayOS, normalOS, geometricNormal, profile.x == 12.0, tint, surface, normalWS);
+        ApplyMetalStripRelief(positionOS, rayOS, normalOS, geometricNormal, profile.x == 12.0, tint, finishAxis, rawUv, surface, normalWS);
         return;
     }
     if (lattice) {
-        ApplyTriangularLattice(positionOS, rayOS, normalOS, profile, tint, surface, normalWS);
+        ApplyTriangularLattice(positionOS, rayOS, normalOS, profile, tint, finishAxis, rawUv, surface, normalWS);
         return;
     }
     if (profile.x < 3.0) {
-        ApplyBaffleRelief(positionOS, rayOS, normalOS, profile, tint, surface, normalWS);
+        ApplyBaffleRelief(positionOS, rayOS, normalOS, profile, tint, finishAxis, rawUv, surface, normalWS);
         return;
     }
 
@@ -904,6 +932,7 @@ void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometr
     float3 acrossOS = wall && abs(normalOS.x) > abs(normalOS.z) ? float3(0, 0, 1) : float3(1, 0, 0);
     float3 upOS = wall ? float3(0, 1, 0) : float3(0, 0, 1);
     float2 planePosition = float2(dot(positionOS, acrossOS), dot(positionOS, upOS));
+    ApplyFinishFrameOS(normalOS, finishAxis, rawUv, acrossOS, upOS, planePosition);
     float2 ray = float2(dot(rayOS, acrossOS), dot(rayOS, upOS)) / max(0.035, -dot(rayOS, normalOS));
     float2 panelSize = concreteFloor ? profile.yy : profile.yz;
     float jointWidth = concrete ? (concreteWall ? 0.010 : 0.007) : (profile.x == 5.0 ? 0.009 : 0.012);

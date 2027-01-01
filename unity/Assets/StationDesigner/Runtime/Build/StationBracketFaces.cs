@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Metro.Sim;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Point = System.ValueTuple<double, double>;
@@ -105,12 +106,100 @@ namespace Metro.Build {
             }
         }
 
+        static Point[] FlatToPoints(double[] path) {
+            int n = path.Length / 2;
+            var pts = new Point[n];
+            for (int i = 0; i < n; i++) pts[i] = (path[i * 2], path[i * 2 + 1]);
+            return pts;
+        }
+
+        static bool PointInConvexLocal(double px, double py, Point[] poly) {
+            for (int i = 0; i < poly.Length; i++) {
+                var a = poly[i];
+                var b = poly[(i + 1) % poly.Length];
+                if ((b.Item1 - a.Item1) * (py - a.Item2) - (b.Item2 - a.Item2) * (px - a.Item1) < -Eps) return false;
+            }
+            return true;
+        }
+
+        static IEnumerable<Point[]> CellSections(StationCellRecord cell, double low, double high) {
+            var shape = StationCellRules.ShapeOf(cell.Tags);
+            if (!cell.HasPlan) return Sections(shape, low, high);
+            if (!cell.HasPatches && shape.IsTriangle && shape.Triangle != StationTriangleKind.Plan) {
+                double depth = shape.Triangle == StationTriangleKind.Upper ? 1 - low : high;
+                var wRect = WedgeRect(shape.Side, depth);
+                var mapped = new Point[wRect.Length];
+                for (int i = 0; i < wRect.Length; i++) {
+                    StationBlockAxis.MapPlanPoint(cell.Plan, wRect[i].Item1, wRect[i].Item2, out double mx, out double my);
+                    mapped[i] = (mx, my);
+                }
+                return new[] { mapped };
+            }
+            var contours = StationCellPlans.Contours(cell);
+            var list = new List<Point[]>(contours.Length);
+            for (int i = 0; i < contours.Length; i++) {
+                if (contours[i] != null && contours[i].Length >= 6) list.Add(FlatToPoints(contours[i]));
+            }
+            return list;
+        }
+
+        static IEnumerable<Point[]> CellSupportSections(StationCellRecord cell, double low, double high) {
+            var shape = StationCellRules.ShapeOf(cell.Tags);
+            if (!cell.HasPlan) return SolidSupportSections(shape, low, high);
+            if (!cell.HasPatches && shape.IsTriangle && shape.Triangle != StationTriangleKind.Plan) {
+                double depth = shape.Triangle == StationTriangleKind.Upper ? 1 - high : low;
+                if (depth <= Eps) return Array.Empty<Point[]>();
+                var wRect = WedgeRect(shape.Side, depth);
+                var mapped = new Point[wRect.Length];
+                for (int i = 0; i < wRect.Length; i++) {
+                    StationBlockAxis.MapPlanPoint(cell.Plan, wRect[i].Item1, wRect[i].Item2, out double mx, out double my);
+                    mapped[i] = (mx, my);
+                }
+                return new[] { mapped };
+            }
+            var contours = StationCellPlans.Contours(cell);
+            var list = new List<Point[]>(contours.Length);
+            for (int i = 0; i < contours.Length; i++) {
+                if (contours[i] != null && contours[i].Length >= 6) list.Add(FlatToPoints(contours[i]));
+            }
+            return list;
+        }
+
+        static IEnumerable<(Point A, Point B)> CellFaces(StationCellRecord cell) {
+            var shape = StationCellRules.ShapeOf(cell.Tags);
+            if (!cell.HasPlan) {
+                if (shape.IsFull) yield break;
+                foreach (var edge in Faces(shape)) yield return edge;
+                yield break;
+            }
+            var polys = CellSections(cell, 0, 1).ToList();
+            if (polys.Count == 1) {
+                foreach (var edge in Edges(polys[0])) yield return edge;
+                yield break;
+            }
+            for (int pi = 0; pi < polys.Count; pi++) {
+                foreach (var (a, b) in Edges(polys[pi])) {
+                    double dx = b.Item1 - a.Item1, dy = b.Item2 - a.Item2;
+                    double len = Math.Sqrt(dx * dx + dy * dy);
+                    if (len < Eps) continue;
+                    double mx = (a.Item1 + b.Item1) * 0.5 + (dy / len) * 1e-4;
+                    double my = (a.Item2 + b.Item2) * 0.5 - (dx / len) * 1e-4;
+                    bool insideOther = false;
+                    for (int oi = 0; oi < polys.Count; oi++) {
+                        if (oi != pi && PointInConvexLocal(mx, my, polys[oi])) { insideOther = true; break; }
+                    }
+                    if (!insideOther) yield return (a, b);
+                }
+            }
+        }
+
         static bool Fit(StationCellShape shape, (Point A, Point B) edge, double x, double y,
-                out Pose pose, out double distance, out double nx, out double ny, bool snap = false) {
+                out Pose pose, out double distance, out double nx, out double ny, bool snap = false, double[] plan = null) {
             pose = default;
             var (a, b) = edge;
             double dx = b.Item1 - a.Item1, dy = b.Item2 - a.Item2;
             double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < Eps) { distance = double.PositiveInfinity; nx = ny = 0; return false; }
             double tx = dx / len, ty = dy / len;
             nx = ty; ny = -tx;
             double target = (x - a.Item1) * tx + (y - a.Item2) * ty;
@@ -119,19 +208,34 @@ namespace Metro.Build {
             distance = Math.Sqrt(ex * ex + ey * ey);
             double lo = HalfPlate, hi = len - HalfPlate, lift = 0;
             if (shape.IsTriangle && shape.Triangle != StationTriangleKind.Plan) {
-                double Tall(Point p) => shape.Side switch {
-                    StationWallSide.N => p.Item2, StationWallSide.S => 1 - p.Item2,
-                    StationWallSide.E => p.Item1, _ => 1 - p.Item1,
-                };
+                double Tall(Point p) {
+                    if (plan == null) {
+                        return shape.Side switch {
+                            StationWallSide.N => p.Item2, StationWallSide.S => 1 - p.Item2,
+                            StationWallSide.E => p.Item1, _ => 1 - p.Item1,
+                        };
+                    }
+                    double ux = plan[2] - plan[0], uy = plan[3] - plan[1];
+                    double uLen = Math.Sqrt(ux * ux + uy * uy);
+                    if (uLen < Eps) uLen = 1;
+                    double c = ux / uLen, s = uy / uLen;
+                    double rx = p.Item1 - plan[0], ry = p.Item2 - plan[1];
+                    double u = rx * c + ry * s, v = -rx * s + ry * c;
+                    return shape.Side switch {
+                        StationWallSide.N => v, StationWallSide.S => 1 - v,
+                        StationWallSide.E => u, _ => 1 - u,
+                    };
+                }
                 double start = Tall(a), end = Tall(b);
-                if (start == 0 && end == 0) return false;
-                if (start != end) {
+                if (start <= Eps && end <= Eps) return false;
+                if (Math.Abs(start - end) > Eps) {
                     if (shape.Triangle == StationTriangleKind.Upper) lift = -0.12;
                     double depth = shape.Triangle == StationTriangleKind.Upper ? 1 - (Centre + lift + HalfHeight) : Centre - HalfHeight;
                     if (start > end) hi = Math.Min(hi, depth - HalfPlate);
                     else lo = Math.Max(lo, len - depth + HalfPlate);
                 }
             }
+            if (lo > hi + Eps) return false;
             double at = snap ? (lo + hi) / 2 : Math.Clamp(target, lo, hi);
             pose = new Pose(a.Item1 + tx * at, a.Item2 + ty * at, Math.Atan2(-nx, ny) / (Math.PI / 2), lift);
             return true;
@@ -139,14 +243,15 @@ namespace Metro.Build {
 
         public static bool Snap(StationCellRecord cell, StationPlacementHit hit, out Pose pose) {
             pose = default;
+            if (cell == null) return false;
             var shape = StationCellRules.ShapeOf(cell.Tags);
-            if (shape.IsFull) return false;
+            if (shape.IsFull && !cell.HasPlan) return false;
             int dx = hit.PlaceX - hit.X, dy = hit.PlaceY - hit.Y;
             if (dx == 0 && dy == 0 && (!shape.IsTriangle || shape.Triangle == StationTriangleKind.Plan ||
                 hit.Point.Z <= cell.Z + Eps || hit.Point.Z >= cell.Z + 1 - Eps)) return false;
             double score = double.PositiveInfinity;
-            foreach (var edge in Faces(shape)) {
-                if (!Fit(shape, edge, hit.Point.X - cell.X, hit.Point.Y - cell.Y, out var fit, out var distance, out var nx, out var ny, snap: true)) continue;
+            foreach (var edge in CellFaces(cell)) {
+                if (!Fit(shape, edge, hit.Point.X - cell.X, hit.Point.Y - cell.Y, out var fit, out var distance, out var nx, out var ny, snap: true, plan: cell.Plan)) continue;
                 double rank = distance - Eps * (nx * dx + ny * dy);
                 if (rank >= score) continue;
                 pose = fit;
@@ -240,10 +345,12 @@ namespace Metro.Build {
         public static bool Supported(StationCellRecord cell, Pose pose) {
             if (cell?.IsSolid != true) return false;
             var shape = StationCellRules.ShapeOf(cell.Tags);
-            return !shape.IsFull && Faces(shape).Any(edge =>
-                Fit(shape, edge, pose.X, pose.Y, out var fit, out _, out _, out _) &&
-                Math.Abs(fit.X - pose.X) < Eps && Math.Abs(fit.Y - pose.Y) < Eps &&
-                Math.Abs(Math.Sin((fit.Turn - pose.Turn) * Math.PI / 4)) < Eps && fit.Lift == pose.Lift);
+            if (shape.IsFull && !cell.HasPlan) return false;
+            return CellFaces(cell).Any(edge =>
+                Fit(shape, edge, pose.X, pose.Y, out var fit, out _, out _, out _, plan: cell.Plan) &&
+                Math.Sqrt((fit.X - pose.X) * (fit.X - pose.X) + (fit.Y - pose.Y) * (fit.Y - pose.Y)) < 1e-4 &&
+                Math.Abs(Math.Sin((fit.Turn - pose.Turn) * Math.PI / 4)) < 1e-4 &&
+                Math.Abs(fit.Lift - pose.Lift) < 1e-4);
         }
 
         public static Point[] WallFacePlan(int x, int y, Pose pose, double halfW, double depth) {
@@ -285,7 +392,7 @@ namespace Metro.Build {
                 int cz, double low, double high, double reach) {
             var raw = new List<(double Lo, double Hi)>();
             if (index == null) return raw;
-            double pad = reach + 1.05;
+            double pad = reach + 3.05;
             int minX = (int)Math.Floor(cx - pad), maxX = (int)Math.Floor(cx + pad);
             int minY = (int)Math.Floor(cy - pad), maxY = (int)Math.Floor(cy + pad);
             void CollectPoly(int ox, int oy, Point[] poly) {
@@ -294,9 +401,9 @@ namespace Metro.Build {
                     double elen = Math.Sqrt(edx * edx + edy * edy);
                     if (elen < Eps) continue;
                     double enx = edy / elen, eny = -edx / elen;
-                    if (enx * nx + eny * ny < 1 - 1e-5) continue;
+                    if (enx * nx + eny * ny < 1 - 1e-4) continue;
                     double ax = ox + a.Item1, ay = oy + a.Item2;
-                    if (Math.Abs((ax - cx) * nx + (ay - cy) * ny) > 1e-4) continue;
+                    if (Math.Abs((ax - cx) * nx + (ay - cy) * ny) > 1e-3) continue;
                     double s0 = (ax - cx) * tx + (ay - cy) * ty;
                     double s1 = (ox + b.Item1 - cx) * tx + (oy + b.Item2 - cy) * ty;
                     raw.Add((Math.Min(s0, s1), Math.Max(s0, s1)));
@@ -306,7 +413,7 @@ namespace Metro.Build {
                 for (int by = minY; by <= maxY; by++) {
                     var c = index.GetCell(bx, by, cz);
                     if (c == null || !c.IsSolid) continue;
-                    foreach (var poly in SolidSupportSections(StationCellRules.ShapeOf(c.Tags), low, high)) {
+                    foreach (var poly in CellSupportSections(c, low, high)) {
                         CollectPoly(c.X, c.Y, poly);
                     }
                 }
@@ -391,8 +498,9 @@ namespace Metro.Build {
                 StationIndex index, StationCellRecord cell, StationPlacementHit hit,
                 WallFaceSpec spec, out Pose pose) {
             pose = default;
+            if (cell == null) return false;
             var shape = StationCellRules.ShapeOf(cell.Tags);
-            if (shape.IsFull) return false;
+            if (shape.IsFull && !cell.HasPlan) return false;
             int dx = hit.PlaceX - hit.X, dy = hit.PlaceY - hit.Y;
             if (dx == 0 && dy == 0 && (!shape.IsTriangle || shape.Triangle == StationTriangleKind.Plan ||
                 hit.Point.Z <= cell.Z + Eps || hit.Point.Z >= cell.Z + 1 - Eps)) return false;
@@ -400,16 +508,31 @@ namespace Metro.Build {
             bool hasBest = false;
             (Point A, Point B) bestEdge = default;
             double bestScore = double.PositiveInfinity;
-            double Tall(Point p) => shape.Side switch {
-                StationWallSide.N => p.Item2, StationWallSide.S => 1 - p.Item2,
-                StationWallSide.E => p.Item1, _ => 1 - p.Item1,
-            };
-            foreach (var edge in Faces(shape)) {
+            double Tall(Point p) {
+                if (!shape.IsTriangle || shape.Triangle == StationTriangleKind.Plan) return 1;
+                if (!cell.HasPlan) {
+                    return shape.Side switch {
+                        StationWallSide.N => p.Item2, StationWallSide.S => 1 - p.Item2,
+                        StationWallSide.E => p.Item1, _ => 1 - p.Item1,
+                    };
+                }
+                double ux = cell.Plan[2] - cell.Plan[0], uy = cell.Plan[3] - cell.Plan[1];
+                double uLen = Math.Sqrt(ux * ux + uy * uy);
+                if (uLen < Eps) uLen = 1;
+                double c = ux / uLen, s = uy / uLen;
+                double rx = p.Item1 - cell.Plan[0], ry = p.Item2 - cell.Plan[1];
+                double u = rx * c + ry * s, v = -rx * s + ry * c;
+                return shape.Side switch {
+                    StationWallSide.N => v, StationWallSide.S => 1 - v,
+                    StationWallSide.E => u, _ => 1 - u,
+                };
+            }
+            foreach (var edge in CellFaces(cell)) {
                 var (a, b) = edge;
                 double edx = b.Item1 - a.Item1, edy = b.Item2 - a.Item2;
                 double elen = Math.Sqrt(edx * edx + edy * edy);
                 if (elen < Eps) continue;
-                if (shape.IsTriangle && shape.Triangle != StationTriangleKind.Plan && Tall(a) == 0 && Tall(b) == 0) continue;
+                if (shape.IsTriangle && shape.Triangle != StationTriangleKind.Plan && Tall(a) <= Eps && Tall(b) <= Eps) continue;
                 double etx = edx / elen, ety = edy / elen;
                 double enx = ety, eny = -etx;
                 double nearest = Math.Clamp((lx - a.Item1) * etx + (ly - a.Item2) * ety, 0, elen);
@@ -426,7 +549,7 @@ namespace Metro.Build {
             double lo = spec.HalfW, hi = len - spec.HalfW, lift = 0;
             if (shape.IsTriangle && shape.Triangle != StationTriangleKind.Plan) {
                 double start = Tall(ba), end = Tall(bb);
-                if (start != end) {
+                if (Math.Abs(start - end) > Eps) {
                     double bandLo = Math.Max(0, spec.Z0 - cell.Z);
                     double bandHi = Math.Min(1, spec.Z1 - cell.Z);
                     if (shape.Triangle == StationTriangleKind.Upper && bandLo >= 0.12 && 1 - bandHi < 2 * spec.HalfW) lift = -0.12;
@@ -449,7 +572,7 @@ namespace Metro.Build {
                     }
                 }
                 if (span.HasValue && span.Value.Hi - span.Value.Lo >= 2 * spec.HalfW - 1e-4) {
-                    bool axisAligned = Math.Abs(tx) < Eps || Math.Abs(ty) < Eps;
+                    bool axisAligned = Math.Abs(tx) < Eps || Math.Abs(ty) < Eps || cell.HasPlan;
                     double pref = axisAligned && spec.WidthCells > 0 && spec.WidthCells % 2 == 0 ? 0.5 : 0;
                     double clamped = Math.Clamp(pref, span.Value.Lo + spec.HalfW, span.Value.Hi - spec.HalfW);
                     at = mid + clamped;
@@ -492,7 +615,7 @@ namespace Metro.Build {
             double low = Math.Max(0, box.Z0 - cell.Z), high = Math.Min(1, box.Z1 - cell.Z);
             if (high - low < Eps) return false;
             var local = plan.Select(p => (p.Item1 - cell.X, p.Item2 - cell.Y)).ToArray();
-            return Sections(StationCellRules.ShapeOf(cell.Tags), low, high).Any(shape =>
+            return CellSections(cell, low, high).Any(shape =>
                 !Edges(local).Concat(Edges(shape)).Any(edge => {
                     double Project(Point p) => (edge.B.Item2 - edge.A.Item2) * p.Item1 - (edge.B.Item1 - edge.A.Item1) * p.Item2;
                     var body = local.Select(Project).ToArray();

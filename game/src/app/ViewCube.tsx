@@ -1,7 +1,6 @@
 import { Slider } from './Slider.tsx'
 import { stationDirections } from '../sim/buildDirections.ts'
 import { LuChevronLeft, LuChevronRight, LuRotateCcw, LuMoveUpRight } from 'react-icons/lu'
-import { useStationHost } from './windows/StationHost.tsx'
 import { beginPointerDrag } from './pointerDrag.ts'
 import { CollapseButton } from './windows/shared/CollapseButton.tsx'
 import { translate, t } from '../sim/i18n.ts'
@@ -297,7 +296,6 @@ export function ViewCube({ sceneRef, adapter }: {
   const [view, setView] = useState<CubeViewState>(DEFAULT_CUBE_VIEW)
   const [fovDraft, setFovDraft] = useState<number | null>(null)
   const [fovDragging, setFovDragging] = useState(false)
-  const host = useStationHost()
   const stationEpoch = useStore((s) => s.stationEpoch)
   const prevEpochRef = useRef(stationEpoch)
   const cameraFov = Math.round(view.fov)
@@ -712,7 +710,7 @@ export function ViewCube({ sceneRef, adapter }: {
             <span>{t('fov_label')} {translate(fovDeg)}°</span>
           </span>
         </div>
-        {!host && <BuildAxis/>}
+        <BuildAxis/>
       </div>
       </div>
     </div>

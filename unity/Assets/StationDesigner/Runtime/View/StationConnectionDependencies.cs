@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.Sim;
 
 namespace Metro.View {
     /// <summary>
@@ -160,11 +161,13 @@ namespace Metro.View {
                 if (candidate == null) continue;
                 bool isBarrier = string.Equals(candidate.Type, "fence", StringComparison.Ordinal) &&
                     NoiseBarriers.Contains(candidate.Config.Text("variant"));
+                int axis = candidate.Axis;
                 for (int step = 0; step < Steps.GetLength(0); step++) {
-                    var fences = index.FencesAt(candidate.X + Steps[step, 0], candidate.Y + Steps[step, 1], candidate.Z);
+                    StationBlockAxis.AxisStep(candidate.X, candidate.Y, candidate.Z, axis, Steps[step, 0], Steps[step, 1], out int nx, out int ny);
+                    var fences = index.FencesAt(nx, ny, candidate.Z);
                     for (int f = 0; f < fences.Count; f++) {
                         var fence = fences[f];
-                        if (fence == null) continue;
+                        if (fence == null || fence.Axis != axis) continue;
                         bool neighbourIsBarrier = NoiseBarriers.Contains(fence.Config.Text("variant"));
                         if (isBarrier) {
                             if (!neighbourIsBarrier || !StationFenceConnections.IsNoiseBarrierAligned(candidate, fence)) continue;
@@ -197,9 +200,18 @@ namespace Metro.View {
                    string.Equals(type, "walkway", StringComparison.Ordinal);
         }
 
-        /// <summary>`adjacent`: the same storey and a Manhattan cell distance of at most one.</summary>
-        static bool Adjacent(ModuleFacts a, ModuleFacts b) =>
-            a != null && b != null && a.Z == b.Z && Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) <= 1;
+        /// <summary>`adjacent`: the same storey and axis, and a grid step of at most one.</summary>
+        static bool Adjacent(ModuleFacts a, ModuleFacts b) {
+            if (a == null || b == null || a.Z != b.Z) return false;
+            if (a.Axis == 0 && b.Axis == 0) return Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) <= 1;
+            if (a.Axis != b.Axis) return false;
+            if (a.X == b.X && a.Y == b.Y) return true;
+            for (int step = 0; step < Steps.GetLength(0); step++) {
+                StationBlockAxis.AxisStep(a.X, a.Y, a.Z, a.Axis, Steps[step, 0], Steps[step, 1], out int nx, out int ny);
+                if (nx == b.X && ny == b.Y) return true;
+            }
+            return false;
+        }
 
         static bool AnyAdjacent(List<ModuleFacts> changes, ModuleFacts module, string type) {
             for (int i = 0; i < changes.Count; i++) {
@@ -212,13 +224,15 @@ namespace Metro.View {
 
         static bool JoinMaskChanged(StationFenceConnections before, StationFenceConnections after, ModuleFacts fence) {
             if (before == null || after == null) return false;
-            if (before.StairRailsAt(fence.X, fence.Y, fence.Z) != after.StairRailsAt(fence.X, fence.Y, fence.Z))
+            if (fence.Axis == 0 && before.StairRailsAt(fence.X, fence.Y, fence.Z) != after.StairRailsAt(fence.X, fence.Y, fence.Z))
                 return true;
+            int axis = fence.Axis;
             for (int step = 0; step < Steps.GetLength(0); step++) {
                 int dx = Steps[step, 0], dy = Steps[step, 1];
+                StationBlockAxis.AxisStep(fence.X, fence.Y, fence.Z, axis, dx, dy, out int nx, out int ny);
                 // The index reads the step from the neighbour back to the fence.
-                if (before.Connects(fence.X + dx, fence.Y + dy, fence.Z, -dx, -dy) !=
-                    after.Connects(fence.X + dx, fence.Y + dy, fence.Z, -dx, -dy)) return true;
+                if (before.Connects(nx, ny, fence.Z, -dx, -dy, null, axis) !=
+                    after.Connects(nx, ny, fence.Z, -dx, -dy, null, axis)) return true;
             }
             return false;
         }
@@ -235,6 +249,13 @@ namespace Metro.View {
                 !string.Equals(a.Type, b.Type, StringComparison.Ordinal) ||
                 a.X != b.X || a.Y != b.Y || a.Z != b.Z ||
                 a.Rotation != b.Rotation || a.Width != b.Width || a.Depth != b.Depth ||
+                a.Axis != b.Axis ||
+                Math.Abs(a.ExactRotation - b.ExactRotation) > 1e-9 ||
+                a.HasRailOffset != b.HasRailOffset ||
+                Math.Abs(a.RailOffsetX - b.RailOffsetX) > 1e-9 ||
+                Math.Abs(a.RailOffsetY - b.RailOffsetY) > 1e-9 ||
+                a.JunctionSide != b.JunctionSide ||
+                !a.Diversion.Equals(b.Diversion) ||
                 a.CeilingAnchored != b.CeilingAnchored) return false;
             if (a.From.HasValue != b.From.HasValue || a.To.HasValue != b.To.HasValue) return false;
             if (a.From.HasValue && (a.From.X != b.From.X || a.From.Y != b.From.Y || a.From.Z != b.From.Z)) return false;

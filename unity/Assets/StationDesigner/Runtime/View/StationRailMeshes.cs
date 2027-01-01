@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.Sim;
 using UnityEngine;
 
 namespace Metro.View {
@@ -389,7 +390,8 @@ namespace Metro.View {
         /// Project continuous document-space metre UVs (`StationCellMesher.ProjectFinishUvs`)
         /// and `0.6f` bottom-face AO onto a generated concrete track mesh (`track-bed` / `track-deck`).
         /// </summary>
-        public static void ApplyConcreteFinishAttributes(Mesh mesh, Matrix4x4 trackToDocWorld, float bottomAo = ConcreteBottomAo) {
+        public static void ApplyConcreteFinishAttributes(Mesh mesh, Matrix4x4 trackToDocWorld,
+            float bottomAo = ConcreteBottomAo, bool angledLocalUv = false) {
             if (mesh == null) return;
             var vertices = mesh.vertices;
             if (vertices == null || vertices.Length == 0) return;
@@ -401,10 +403,19 @@ namespace Metro.View {
             var uvs = new Vector2[vertices.Length];
             var colors = new Color[vertices.Length];
             for (int i = 0; i < vertices.Length; i++) {
-                var worldPos = trackToDocWorld.MultiplyPoint3x4(vertices[i]);
-                var docPos = StationCoordinates.WorldToDocument(worldPos);
-                var worldN = trackToDocWorld.MultiplyVector(normals[i]);
-                var docN = new Vector3(worldN.x, worldN.z, worldN.y);
+                Vector3 docPos;
+                Vector3 docN;
+                if (angledLocalUv) {
+                    var v = vertices[i];
+                    var n = normals[i];
+                    docPos = new Vector3(v.x + 0.5f, v.z + 0.5f, v.y);
+                    docN = new Vector3(n.x, n.z, n.y);
+                } else {
+                    var worldPos = trackToDocWorld.MultiplyPoint3x4(vertices[i]);
+                    docPos = StationCoordinates.WorldToDocument(worldPos);
+                    var worldN = trackToDocWorld.MultiplyVector(normals[i]);
+                    docN = new Vector3(worldN.x, worldN.z, worldN.y);
+                }
                 float nx = Mathf.Abs(docN.x);
                 float ny = Mathf.Abs(docN.y);
                 float nz = Mathf.Abs(docN.z);
@@ -464,6 +475,12 @@ namespace Metro.View {
         public RailBridgeOptions Bridge;
         /// <summary>Optional overhead catenary configuration (`CatenaryModel.ts`).</summary>
         public RailCatenaryOptions CatenaryOptions;
+        /// <summary>Open turnout junction side (+1 left, -1 right, 0 none): suppresses trench wall and flips third rail.</summary>
+        public int JunctionSide;
+        /// <summary>Curved crossover/turnout S-curve diversion when this run is a switch branch.</summary>
+        public TrackDiversion Diversion;
+        /// <summary>Lateral toe offsets (`0` and/or `Diversion.Across`) matched from adjoining straight stock rails.</summary>
+        public float[] TurnoutToes;
         /// <summary>The deck's barrier line offset across the bed (`bridgeSupportOffset`).</summary>
         public float BridgeSupportOffset;
         /// <summary>The deck's full across extent (`bridgeSpan`), never narrower than the bed.</summary>
@@ -519,9 +536,10 @@ namespace Metro.View {
             RailBridgeOptions bridge, RailCatenaryOptions catenaryOptions) =>
             Build(width, depth, scale, thirdRailSide, catenary, bridge, catenaryOptions, ballasted: false);
 
-        /// <summary>Build one run with explicit bridge, catenary, and ballast options.</summary>
+        /// <summary>Build one run with explicit bridge, catenary, ballast, junction side, and turnout options.</summary>
         public static RailRunGeometry Build(float width, float depth, float scale, int thirdRailSide, bool catenary,
-            RailBridgeOptions bridge, RailCatenaryOptions catenaryOptions, bool ballasted) {
+            RailBridgeOptions bridge, RailCatenaryOptions catenaryOptions, bool ballasted,
+            int junctionSide = 0, TrackDiversion diversion = default, float[] turnoutToes = null) {
             var run = new RailRunGeometry {
                 Width = Math.Max(1f, width),
                 Depth = Math.Max(1f, depth),
@@ -531,6 +549,9 @@ namespace Metro.View {
                 Bridge = bridge,
                 CatenaryOptions = catenaryOptions,
                 Ballasted = ballasted,
+                JunctionSide = junctionSide,
+                Diversion = diversion,
+                TurnoutToes = turnoutToes,
             };
             run.BuildParts();
             return run;
@@ -543,6 +564,11 @@ namespace Metro.View {
             BedTop = StationRailGeometry.BedTop(s);
             RailTopAboveModule = StationRailGeometry.RailTopAboveModule(s);
             float hardwareLift = StationRailGeometry.HardwareLift(s);
+
+            if (Diversion.HasValue) {
+                BuildTurnoutParts(w, d, s, hardwareLift);
+                return;
+            }
 
             if (!IsBridge && CatenaryOptions != null && CatenaryOptions.AboveFloorOnly) {
                 if (Catenary) BuildCatenary();
@@ -569,8 +595,10 @@ namespace Metro.View {
             if (IsBridge) {
                 BuildBridgeDeck(w, d);
             } else {
-                for (int side = -1; side <= 1; side += 2)
+                for (int side = -1; side <= 1; side += 2) {
+                    if (JunctionSide == side) continue;
                     Box(Bed, V(cx, cy + side * (d * .5f - .025f), BedTop * .5f), S(w, .05f, -BedTop));
+                }
             }
             Notes.Add((Ballasted ? "track-bed:ballast top=" : "track-bed top=") +
                 BedTop.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
@@ -694,8 +722,246 @@ namespace Metro.View {
             if (Catenary) {
                 BuildCatenary();
             } else {
+                if (JunctionSide != 0) ThirdRailSide = JunctionSide == 1 ? -1 : 1;
                 BuildThirdRail();
             }
+        }
+
+        /* ---------------------------------------------------------- turnout S-curve */
+
+        /// <summary>
+        /// Exact port of <c>game/src/render/models/pieces/TurnoutModel.ts:buildTurnout</c>:
+        /// sweeps the concrete bed slabs, segmented UIC60 running rails with closed/open tapered
+        /// switch blades, rigid rotated sleepers and rail fastenings, and per-toe point machine,
+        /// lid, switch indicator, stretcher bars, frog plate, check rails with flares, and wing rails.
+        /// </summary>
+        void BuildTurnoutParts(float w, float d, float s, float hardwareLift) {
+            var branch = Diversion;
+            int wInt = Mathf.Max(1, Mathf.RoundToInt(w));
+            int sign = Math.Sign(branch.Across);
+            if (sign == 0) sign = 1;
+            float span = (float)Math.Abs(branch.Across);
+            var toes = TurnoutToes != null && TurnoutToes.Length > 0
+                ? TurnoutToes
+                : new[] { 0f };
+            float gauge = StationRailGeometry.RailCentreOffset;
+            Gauge = gauge;
+            const float sleeperTopZ = .518f;
+            const float railBaseZ = .528f;
+            const float railHeadBotZ = .614f;
+            const float railTopZ = .65f;
+
+            float GapAt(float shift) {
+                float best = float.PositiveInfinity;
+                for (int i = 0; i < toes.Length; i++) {
+                    float dist = Mathf.Abs(toes[i] - shift);
+                    if (dist < best) best = dist;
+                }
+                return best;
+            }
+
+            Vector3 WarpBedPoint(float x, float acrossRel, float up) {
+                StationBlockAxis.TurnoutAt(wInt, branch, x, out double shD, out double slD);
+                float shift = (float)shD, slope = (float)slD;
+                float off = acrossRel / Mathf.Sqrt(1f + slope * slope);
+                return V(x - off * slope, cy + shift + off, up);
+            }
+
+            void SweptBedSlab(float widthAcross, float loZ, float hiZ) {
+                int steps = Mathf.Max(2, Mathf.CeilToInt(w * 2f));
+                float halfW = widthAcross * .5f;
+                for (int i = 0; i < steps; i++) {
+                    float x0 = -.5f + w * i / steps;
+                    float x1 = -.5f + w * (i + 1) / steps;
+                    Vector3 b00 = WarpBedPoint(x0, -halfW, loZ);
+                    Vector3 b10 = WarpBedPoint(x1, -halfW, loZ);
+                    Vector3 b11 = WarpBedPoint(x1, halfW, loZ);
+                    Vector3 b01 = WarpBedPoint(x0, halfW, loZ);
+                    Vector3 t00 = WarpBedPoint(x0, -halfW, hiZ);
+                    Vector3 t10 = WarpBedPoint(x1, -halfW, hiZ);
+                    Vector3 t11 = WarpBedPoint(x1, halfW, hiZ);
+                    Vector3 t01 = WarpBedPoint(x0, halfW, hiZ);
+                    Bed.Quad(t00, t10, t11, t01, Vector3.up);
+                    Bed.Quad(b00, b01, b11, b10, Vector3.down);
+                    Bed.Quad(b00, b10, t10, t00, Vector3.back);
+                    Bed.Quad(b01, t01, t11, b11, Vector3.forward);
+                    if (i == 0) Bed.Quad(b00, t00, t01, b01, Vector3.left);
+                    if (i == steps - 1) Bed.Quad(b10, b11, t11, t10, Vector3.right);
+                }
+            }
+
+            // Slight relief keeps the two concrete surfaces stable at a shared throat.
+            SweptBedSlab(d, -.998f, BedTop - .002f);
+            SweptBedSlab(Mathf.Max(.8f, d - .52f), BedTop - .002f, BedTop + .038f);
+
+            // Warped UIC60 running rails extruded along the turnout curve in w*4 segments.
+            Vector3 WarpRailPoint(float x, float acrossRel, float upDetail) {
+                StationBlockAxis.TurnoutAt(wInt, branch, x, out double shD, out double slD);
+                float shift = (float)shD, slope = (float)slD;
+                float gap = GapAt(shift);
+                float taper = Mathf.Min(1f, gap / .24f);
+                float rail = (acrossRel >= 0f ? 1f : -1f) * gauge;
+                float off = (rail + (acrossRel - rail) * taper) / Mathf.Sqrt(1f + slope * slope);
+                float v = shift + off * s;
+                float zDet = upDetail;
+                if (gap < .24f) {
+                    int hand = Mathf.Abs(shift) < span * .5f ? sign : -sign;
+                    if ((acrossRel >= 0f ? 1 : -1) == -hand) {
+                        float open = branch.Crossed || toes.Length == 1 ? .033f : .12f;
+                        v += hand * open * (1f - taper);
+                    }
+                    zDet -= .004f * (1f - taper);
+                }
+                return V(x - off * slope * s, cy + v, hardwareLift + (zDet - StationRailGeometry.BedDrop) * s);
+            }
+
+            void SweepRailProfile(RailMeshBin bin, float railOffset, Vector2[] prof, int segs) {
+                int n = prof.Length;
+                int start = bin.Vertices.Count;
+                for (int k = 0; k <= segs; k++) {
+                    float x = -.5f + w * k / segs;
+                    for (int p = 0; p < n; p++) {
+                        bin.Vertices.Add(WarpRailPoint(x, railOffset + prof[p].x, prof[p].y));
+                    }
+                }
+                for (int k = 0; k < segs; k++) {
+                    int r0 = start + k * n;
+                    int r1 = start + (k + 1) * n;
+                    for (int p = 0; p < n; p++) {
+                        int next = (p + 1) % n;
+                        int a = r0 + p, b = r0 + next, c = r1 + next, dd = r1 + p;
+                        bin.Triangles.Add(a); bin.Triangles.Add(dd); bin.Triangles.Add(c);
+                        bin.Triangles.Add(a); bin.Triangles.Add(c); bin.Triangles.Add(b);
+                    }
+                }
+                int lastRing = start + segs * n;
+                for (int p = 1; p + 1 < n; p++) {
+                    bin.Triangles.Add(start); bin.Triangles.Add(start + p); bin.Triangles.Add(start + p + 1);
+                    bin.Triangles.Add(lastRing); bin.Triangles.Add(lastRing + p + 1); bin.Triangles.Add(lastRing + p);
+                }
+            }
+
+            var footProfile = new[] {
+                new Vector2(-.075f, railBaseZ), new Vector2(.075f, railBaseZ),
+                new Vector2(.075f, railBaseZ + .012f), new Vector2(.012f, railBaseZ + .026f),
+                new Vector2(-.012f, railBaseZ + .026f), new Vector2(-.075f, railBaseZ + .012f),
+            };
+            var webProfile = new[] {
+                new Vector2(-.009f, railBaseZ + .026f), new Vector2(.009f, railBaseZ + .026f),
+                new Vector2(.009f, railHeadBotZ - .008f), new Vector2(-.009f, railHeadBotZ - .008f),
+            };
+            var fishingProfile = new[] {
+                new Vector2(-.009f, railHeadBotZ - .008f), new Vector2(.009f, railHeadBotZ - .008f),
+                new Vector2(.030f, railHeadBotZ), new Vector2(-.030f, railHeadBotZ),
+            };
+            var headProfile = new[] {
+                new Vector2(-.030f, railHeadBotZ), new Vector2(.030f, railHeadBotZ),
+                new Vector2(.036f, railHeadBotZ + .006f), new Vector2(.036f, railTopZ - .008f),
+                new Vector2(.030f, railTopZ - .002f), new Vector2(.016f, railTopZ),
+                new Vector2(-.016f, railTopZ), new Vector2(-.030f, railTopZ - .002f),
+                new Vector2(-.036f, railTopZ - .008f), new Vector2(-.036f, railHeadBotZ + .006f),
+            };
+            int railSegs = Mathf.Max(4, Mathf.RoundToInt(w * 4f));
+            for (int rSign = -1; rSign <= 1; rSign += 2) {
+                float railOff = rSign * gauge;
+                SweepRailProfile(RailWeb, railOff, footProfile, railSegs);
+                SweepRailProfile(RailWeb, railOff, webProfile, railSegs);
+                SweepRailProfile(RailWeb, railOff, fishingProfile, railSegs);
+                SweepRailProfile(Steel, railOff, headProfile, railSegs);
+            }
+
+            // Rigid sleepers & fastenings rotated tangent to the turnout curve.
+            int sleepers = Mathf.Max(2, Mathf.RoundToInt(w / .6f));
+            SleeperCount = sleepers;
+            SleeperSpacing = w / sleepers;
+            float sleeperY = Mathf.Min(2.42f, Mathf.Max(1.9f, d - .3f));
+            for (int i = 0; i < sleepers; i++) {
+                float x = ((i + .5f) / sleepers) * w - .5f;
+                StationBlockAxis.TurnoutAt(wInt, branch, x, out double shD, out double slD);
+                float shift = (float)shD, slope = (float)slD;
+                float gap = GapAt(shift);
+                float angle = Mathf.Atan(slope);
+                float ca = Mathf.Cos(angle), sa = Mathf.Sin(angle);
+                Vector3 ex = new Vector3(ca, 0f, sa);
+                Vector3 ey = Vector3.up;
+                Vector3 ez = new Vector3(-sa, 0f, ca);
+
+                void RotDetailBox(RailMeshBin bin, float localY, float zDet, float sx, float syAcross, float szH, int lastTier = 2) {
+                    float ly = localY * s;
+                    Vector3 center = new Vector3(
+                        x - ly * sa,
+                        hardwareLift + (zDet - StationRailGeometry.BedDrop) * s,
+                        cy + shift + ly * ca);
+                    bin.OrientedBox(center, ex * sx, ey * (szH * s), ez * (syAcross * s), lastTier);
+                }
+
+                if (gap >= 1.8f) {
+                    RotDetailBox(Bed, 0f, (.450f + sleeperTopZ) * .5f, .23f, sleeperY, sleeperTopZ - .450f);
+                }
+                if (gap >= .32f) {
+                    for (int rSign = -1; rSign <= 1; rSign += 2) {
+                        float ry = rSign * gauge;
+                        RotDetailBox(Dark, ry, sleeperTopZ + .006f, .19f, .34f, .012f, lastTier: 1);
+                        for (int clip = -1; clip <= 1; clip += 2) {
+                            RotDetailBox(Dark, ry + clip * .098f, sleeperTopZ + .013f, .145f, .048f, .024f, lastTier: 1);
+                        }
+                    }
+                }
+            }
+
+            // Per-toe switch motor, stretcher bars, frog plate, check rails + flares, and wing rails.
+            for (int tIdx = 0; tIdx < toes.Length; tIdx++) {
+                float toe = toes[tIdx];
+                bool near = Mathf.Abs(toe) < 1e-4f;
+                int hand = near ? sign : -sign;
+                int dir = near ? branch.End : -branch.End;
+                float row = cy + toe;
+
+                float XAt(float targetGap) {
+                    float lo = 0f, hi = w;
+                    for (int iter = 0; iter < 22; iter++) {
+                        float mid = (lo + hi) * .5f;
+                        float qx = dir > 0 ? mid - .5f : w - .5f - mid;
+                        StationBlockAxis.TurnoutAt(wInt, branch, qx, out double shD, out _);
+                        if (Mathf.Abs((float)shD - toe) < targetGap) lo = mid;
+                        else hi = mid;
+                    }
+                    return dir > 0 ? hi - .5f : w - .5f - hi;
+                }
+
+                void HardwareBox(RailMeshBin bin, float bx, float by, float bz, float bw, float bd, float bh, float yawRad = 0f) {
+                    Vector3 center = HardwarePoint(bx, by, bz);
+                    if (Mathf.Abs(yawRad) < 1e-5f) {
+                        bin.Box(center, new Vector3(bw, bh * s, bd * s));
+                    } else {
+                        float ca = Mathf.Cos(yawRad), sa = Mathf.Sin(yawRad);
+                        bin.OrientedBox(center,
+                            new Vector3(ca, 0f, sa) * bw,
+                            Vector3.up * (bh * s),
+                            new Vector3(-sa, 0f, ca) * (bd * s));
+                    }
+                }
+
+                float machine = XAt(.11f);
+                float frog = XAt(gauge * 2f * s);
+                float sideY = row + hand * 1.27f;
+                HardwareBox(Dark, machine, sideY, .574f, .82f, .32f, .15f);
+                HardwareBox(Steel, machine, sideY, .66f, .74f, .29f, .03f);
+                HardwareBox(Power, machine + (branch.Crossed ? .18f : -.18f), sideY, .684f, .2f, .27f, .02f);
+                HardwareBox(Dark, machine - .22f, row + hand * .28f, .536f, .07f, 2.04f, .055f);
+                HardwareBox(Dark, machine + .22f, row + hand * .28f, .536f, .07f, 2.04f, .055f);
+
+                float topZ = StationRailGeometry.RailHeadDetailZ;
+                HardwareBox(RailWeb, frog, row + hand * gauge, .535f, 1.64f, .48f, .04f);
+                float checkY = row - hand * (gauge - .13f);
+                HardwareBox(RailWeb, frog, checkY, topZ - .057f, 1.9f, .056f, .094f);
+                for (int end = -1; end <= 1; end += 2) {
+                    HardwareBox(RailWeb, frog + end * 1.13f, checkY + hand * .044f, topZ - .057f, .38f, .055f, .094f, end * hand * .24f);
+                    HardwareBox(Steel, frog + end * .55f, row + hand * (gauge - .13f), topZ - .055f, .76f, .05f, .08f);
+                }
+            }
+            Notes.Add("track-turnout across=" + branch.Across.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) +
+                " crossed=" + (branch.Crossed ? "1" : "0"));
         }
 
         /* ------------------------------------------------------- ballasted bed */

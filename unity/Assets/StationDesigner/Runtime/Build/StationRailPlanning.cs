@@ -114,15 +114,36 @@ namespace Metro.Build {
 
         public static List<StationCellKey> Cells(StationModuleRecord track) {
             if (track == null) return new List<StationCellKey>();
+            if (track.Diversion.HasValue || !StationBlockAxis.IsInteger(track.ExactRotation) || track.HasRailOffset) {
+                var raw = new List<AxisGridTile>(Math.Max(1, track.Width) * Math.Max(1, track.Depth));
+                StationBlockAxis.TrackCells(track.X, track.Y, track.Z, Math.Max(1, track.Width), Math.Max(1, track.Depth),
+                    track.EffectiveRotation, track.RailOffsetX, track.RailOffsetY, track.Diversion, raw);
+                var list = new List<StationCellKey>(raw.Count);
+                for (int i = 0; i < raw.Count; i++) list.Add(new StationCellKey(raw[i].X, raw[i].Y, raw[i].Z));
+                return list;
+            }
+            return Cells(track.X, track.Y, track.Z, Math.Max(1, track.Width), Math.Max(1, track.Depth), track.Rotation);
+        }
+
+        public static List<StationCellKey> Cells(StationEditDraft track) {
+            if (track == null) return new List<StationCellKey>();
+            double effRot = track.EffectiveRotation;
+            if (track.Diversion.HasValue || !StationBlockAxis.IsInteger(effRot) || track.HasRailOffset) {
+                var raw = new List<AxisGridTile>(Math.Max(1, track.Width) * Math.Max(1, track.Depth));
+                StationBlockAxis.TrackCells(track.X, track.Y, track.Z, Math.Max(1, track.Width), Math.Max(1, track.Depth),
+                    effRot, track.RailOffsetX, track.RailOffsetY, track.Diversion, raw);
+                var list = new List<StationCellKey>(raw.Count);
+                for (int i = 0; i < raw.Count; i++) list.Add(new StationCellKey(raw[i].X, raw[i].Y, raw[i].Z));
+                return list;
+            }
             return Cells(track.X, track.Y, track.Z, Math.Max(1, track.Width), Math.Max(1, track.Depth), track.Rotation);
         }
 
         /// <summary>`trackCellAt`: is the coordinate one of this track's bed cells?</summary>
         public static bool Covers(StationModuleRecord track, int x, int y, int z) {
             if (track == null || z != track.Z) return false;
-            RotateLocal(-(track.Rotation), x - track.X, y - track.Y, out var i, out var j);
-            return i >= -1e-9 && i < Math.Max(1, track.Width) - 1e-9 &&
-                   j >= -1e-9 && j < Math.Max(1, track.Depth) - 1e-9;
+            return StationBlockAxis.TrackCellAt(track.X, track.Y, track.Z, Math.Max(1, track.Width), Math.Max(1, track.Depth),
+                track.EffectiveRotation, track.RailOffsetX, track.RailOffsetY, track.Diversion, x, y, z);
         }
 
         /// <summary>
@@ -133,6 +154,12 @@ namespace Metro.Build {
             RotateLocal(rot, -Math.Floor((w - 1) / 2.0), -Math.Floor((d - 1) / 2.0), out var dx, out var dy);
             originX = x + (int)Math.Round(dx);
             originY = y + (int)Math.Round(dy);
+        }
+
+        public static void OriginForCentre(double rot, int x, int y, int w, int d, out double originX, out double originY) {
+            StationBlockAxis.RotateLocal(rot, -Math.Floor((w - 1) / 2.0), -Math.Floor((d - 1) / 2.0), out var dx, out var dy);
+            originX = x + dx;
+            originY = y + dy;
         }
 
         /// <summary>The axis-aligned volume a track needs clear: its bed plus its headroom.</summary>
@@ -158,6 +185,8 @@ namespace Metro.Build {
         public string LineId = "";
         public string Direction = "up";
         public int Rotation;
+        public double? ExactRotation;
+        public double EffectiveRotation => ExactRotation ?? Rotation;
         public int X, Y, Z;
         public int AnchorX, AnchorY, AnchorZ;
         public bool HasAnchor;
@@ -240,7 +269,7 @@ namespace Metro.Build {
             resized.Width = w;
             resized.Depth = d;
             // The new bed must not meet another rail: a wider bed is a new footprint, not a move.
-            var bed = StationRailRules.Cells(resized.X, resized.Y, resized.Z, w, d, resized.Rotation);
+            var bed = StationRailRules.Cells(resized);
             var existingTracks = index.ModulesOfType("track");
             for (int i = 0; i < existingTracks.Count; i++) {
                 var module = existingTracks[i];
@@ -310,11 +339,19 @@ namespace Metro.Build {
         /// solid in the headroom is `wall`, a bed cell without floor is `floor`.
         /// </summary>
         public static StationRailPlan Plan(StationIndex index, string lineId, string direction, int rotation,
+            int x, int y, int z, string catenaryStyle = "", string trackBed = "", string alightSide = "", string boardSide = "") =>
+            Plan(index, lineId, direction, (double)rotation, x, y, z, catenaryStyle, trackBed, alightSide, boardSide);
+
+        public static StationRailPlan Plan(StationIndex index, string lineId, string direction, double rotation,
             int x, int y, int z, string catenaryStyle = "", string trackBed = "", string alightSide = "", string boardSide = "") {
+            double normRot = StationBlockAxis.NormRot(rotation);
+            bool angled = !StationBlockAxis.IsInteger(normRot);
+            int intRot = StationRailRules.NormRot((int)StationBlockAxis.JsRound(normRot));
             var plan = new StationRailPlan {
                 LineId = lineId ?? "",
                 Direction = string.IsNullOrEmpty(direction) ? "up" : direction,
-                Rotation = StationRailRules.NormRot(rotation),
+                Rotation = intRot,
+                ExactRotation = angled ? normRot : (double?)null,
                 X = x, Y = y, Z = z,
                 AnchorX = x, AnchorY = y, AnchorZ = z, HasAnchor = true,
             };
@@ -329,10 +366,17 @@ namespace Metro.Build {
             plan.Width = width;
             plan.Depth = depth;
             // The piece is centred on the pressed cell, so an even run grows both ways.
-            StationRailRules.OriginForCentre(plan.Rotation, x, y, width, depth, out var originX, out var originY);
+            int originX, originY;
+            bool hasOffset = false;
+            double offsetX = 0, offsetY = 0;
+            if (angled) {
+                StationRailRules.OriginForCentre(normRot, x, y, width, depth, out double ox, out double oy);
+                StationBlockAxis.RailAnchor(ox, oy, out originX, out originY, out hasOffset, out offsetX, out offsetY);
+            } else {
+                StationRailRules.OriginForCentre(intRot, x, y, width, depth, out originX, out originY);
+            }
             plan.X = originX;
             plan.Y = originY;
-            plan.Bed.AddRange(StationRailRules.Cells(originX, originY, z, width, depth, plan.Rotation));
             var track = new StationEditDraft {
                 Id = "",
                 Type = "track",
@@ -342,7 +386,12 @@ namespace Metro.Build {
                 Width = plan.Width,
                 Depth = plan.Depth,
                 Rotation = plan.Rotation,
+                ExactRotation = plan.ExactRotation,
+                HasRailOffset = hasOffset,
+                RailOffsetX = offsetX,
+                RailOffsetY = offsetY,
             };
+            plan.Bed.AddRange(StationRailRules.Cells(track));
             track.Set("line", plan.LineId);
             track.Set("power", string.IsNullOrEmpty(line.Power) ? "third-rail" : line.Power);
             track.Set("dir", plan.Direction);
@@ -396,19 +445,42 @@ namespace Metro.Build {
             if (plan.BlockedCells.Count > 0) { plan.Reason = "floor"; return plan; }
             // 4. Interference: any placed piece whose reserved volume shares the track's space.
             var space = StationRailRules.SpaceBox(plan.Bed, z, headroom);
+            bool BedIntersectsBox(StationBox other) {
+                if (!space.Overlaps(other)) return false;
+                if (!angled) return true;
+                for (int bi = 0; bi < plan.Bed.Count; bi++) {
+                    var bc = plan.Bed[bi];
+                    if (bc.X < other.X1 && bc.X + 1 > other.X0 && bc.Y < other.Y1 && bc.Y + 1 > other.Y0) return true;
+                }
+                return false;
+            }
             var allModules = index.Document.Modules;
             for (int mIdx = 0; mIdx < allModules.Count; mIdx++) {
                 var module = allModules[mIdx];
                 if (module == null || (module.Type == "track" && !StationTunnelRules.IsRound(module.Config))) continue;
                 if (module.Type == "track") {
-                    if (space.Overlaps(StationTunnelRules.Envelope(module))) plan.ColliderIds.Add(module.Id);
+                    if (BedIntersectsBox(StationTunnelRules.Envelope(module))) plan.ColliderIds.Add(module.Id);
                     continue;
                 }
                 if (!CouldOverlapSpaceXY(module, space)) continue;
                 // A hung fitting below the new bed hangs from its deck, so it never blocks it.
                 if (StationFootprints.IsCeilingHung(module) && module.Z < z) continue;
                 if (!StationFootprints.TryClearance(module, out var box, out _)) continue;
-                if (StationFootprints.OverlapsModuleBody(module, box, space)) plan.ColliderIds.Add(module.Id);
+                if ((!StationBlockAxis.IsInteger(module.ExactRotation) || module.Diversion.HasValue) &&
+                    string.Equals(module.Type, "platform-edge", StringComparison.Ordinal)) {
+                    var edgePts = StationFootprints.TrackCells(module);
+                    bool edgeHit = false;
+                    for (int ei = 0; ei < edgePts.Length; ei++) {
+                        int ex = (int)Math.Round(edgePts[ei].X), ey = (int)Math.Round(edgePts[ei].Y);
+                        if (BedIntersectsBox(new StationBox(ex, ey, box.Z0, ex + 1, ey + 1, box.Z1))) { edgeHit = true; break; }
+                    }
+                    if (edgeHit) plan.ColliderIds.Add(module.Id);
+                    continue;
+                }
+                if (angled ? BedIntersectsBox(box) && StationFootprints.OverlapsModuleBody(module, box, space)
+                           : StationFootprints.OverlapsModuleBody(module, box, space)) {
+                    plan.ColliderIds.Add(module.Id);
+                }
             }
             if (plan.ColliderIds.Count > 0) { plan.Reason = "interference"; return plan; }
             plan.Track = track;
@@ -539,40 +611,47 @@ namespace Metro.Build {
             var dir = track.Text("dir");
             if (string.IsNullOrEmpty(dir)) dir = line != null && !string.IsNullOrEmpty(line.Direction) ? line.Direction : "up";
             var psd = line != null && !string.IsNullOrEmpty(line.Psd) ? line.Psd : "full";
-            int trim = line != null ? StationServiceCadence.PsdEndTrim(line.Stock, line.Cars, StationRailRules.TrainScale, plan.Width) : 0;
-            // `side` is read from the screen's own frame: a platform at local j = −1 sits on the
-            // track's −y, which puts the track on the edge's +y (its "right").
+            double trackRot = track.EffectiveRotation;
+            double trackOx = track.HasRailOffset ? track.RailOffsetX : 0.0;
+            double trackOy = track.HasRailOffset ? track.RailOffsetY : 0.0;
+            int trackW = Math.Max(1, track.Width);
+            int trackD = Math.Max(1, track.Depth);
+            int trackZ = track.Z;
+            int trim = line != null ? StationServiceCadence.PsdEndTrim(line.Stock, line.Cars, StationRailRules.TrainScale, trackW) : 0;
             string[] sides = { "right", "left" };
-            int[] offsets = { -1, plan.Depth };
-            HashSet<(int X, int Y)> groundHolesAtZero = plan.Z == 0 ? CollectStaticGroundHoles(index) : null;
+            int[] offsets = { -1, trackD };
+            HashSet<(int X, int Y)> groundHolesAtZero = trackZ == 0 ? CollectStaticGroundHoles(index) : null;
             for (int s = 0; s < sides.Length; s++) {
                 int j = offsets[s];
                 var along = new List<int>();
-                for (int i = trim; i < plan.Width - trim; i++) {
-                    StationRailRules.RotateLocal(plan.Rotation, i, j, out var dx, out var dy);
-                    int x = plan.X + (int)Math.Round(dx), y = plan.Y + (int)Math.Round(dy);
-                    var cell = index.GetCell(x, y, plan.Z);
+                for (int i = trim; i < trackW - trim; i++) {
+                    StationBlockAxis.RailPoint(track.X, track.Y, trackRot, trackOx, trackOy, i, j + (j < 0 ? -0.23 : 0.23), out double u, out double v);
+                    int x = (int)StationBlockAxis.JsRound(u), y = (int)StationBlockAxis.JsRound(v);
+                    var cell = index.GetCell(x, y, trackZ);
                     bool hasFloor = cell != null
                         ? (cell.IsSolid && Walks(cell))
                         : (groundHolesAtZero != null && !groundHolesAtZero.Contains((x, y)));
                     if (!hasFloor) continue;
-                    var above = index.GetCell(x, y, plan.Z + 1);
+                    var above = index.GetCell(x, y, trackZ + 1);
                     if (above != null && above.IsSolid) continue;
                     along.Add(i);
                 }
                 bool sideRemoved = HasRemovedPsdSide(track, sides[s]);
                 foreach (var run in RunsOf(along)) {
-                    StationRailRules.RotateLocal(plan.Rotation, run.Start, j, out var ox, out var oy);
+                    StationBlockAxis.RailPoint(track.X, track.Y, trackRot, trackOx, trackOy, run.Start, j, out double ox, out double oy);
+                    StationBlockAxis.RailAnchor(ox, oy, out int ax, out int ay, out bool hasOff, out double rx, out double ry);
                     var edge = new StationEditDraft {
-                        // One id per run: a block in the screen course splits a side into two
-                        // runs, and the document refuses two records with the same id.
                         Id = "edge-" + track.Id + "-" + sides[s] + "-" + run.Start,
                         Type = "platform-edge",
-                        X = plan.X + (int)Math.Round(ox),
-                        Y = plan.Y + (int)Math.Round(oy),
-                        Z = plan.Z,
+                        X = ax,
+                        Y = ay,
+                        Z = trackZ,
                         Width = run.End - run.Start + 1,
-                        Rotation = plan.Rotation,
+                        Rotation = track.Rotation,
+                        ExactRotation = track.ExactRotation,
+                        HasRailOffset = hasOff,
+                        RailOffsetX = rx,
+                        RailOffsetY = ry,
                     };
                     edge.Set("name", "站台门");
                     edge.Set("line", plan.LineId);
@@ -759,12 +838,12 @@ namespace Metro.Build {
         /// </summary>
         public static int FreeTunnelEnd(StationIndex index, StationModuleRecord src, int atX, int atY, bool hasAt) {
             if (index == null || src == null) return 1;
-            int rot = src.Rotation;
+            double rot = src.EffectiveRotation;
             int d = Math.Max(1, src.Depth);
             bool Used(int i) {
                 for (int j = 0; j < d; j++) {
-                    StationRailRules.RotateLocal(rot, i, j, out var dx, out var dy);
-                    if (RailAt(index, src.X + (int)Math.Round(dx), src.Y + (int)Math.Round(dy), src.Z) != null) return true;
+                    StationBlockAxis.RailPoint(src.X, src.Y, rot, src.RailOffsetX, src.RailOffsetY, i, j, out double u, out double v);
+                    if (RailAt(index, (int)StationBlockAxis.JsRound(u), (int)StationBlockAxis.JsRound(v), src.Z) != null) return true;
                 }
                 return false;
             }
@@ -772,7 +851,7 @@ namespace Metro.Build {
             bool backwardFree = !Used(-1);
             int prefer = 1;
             if (hasAt) {
-                StationRailRules.RotateLocal(-rot, atX - src.X, atY - src.Y, out var i, out _);
+                StationBlockAxis.RailLocal(src.X, src.Y, rot, src.RailOffsetX, src.RailOffsetY, atX, atY, out double i, out _);
                 prefer = i > (Math.Max(1, src.Width) - 1) / 2.0 ? 1 : -1;
             }
             if (prefer > 0) return forwardFree ? 1 : backwardFree ? -1 : 1;
@@ -780,22 +859,29 @@ namespace Metro.Build {
         }
 
         /// <summary>
-        /// `makeTunnel`: a run continuing `src` off one end, keeping its axis, rotation and bed
-        /// depth so it lines up cell for cell. `length` is in whole metres.
+        /// `makeTunnel`: a run continuing `src` off one end, keeping its axis, exact rotation,
+        /// sub-cell rail offset, and bed depth so angled runs line up seamlessly.
         /// </summary>
         public static StationEditDraft MakeTunnel(StationModuleRecord src, int end, int length, string id,
             string trackBed = null) {
             int w = Math.Max(1, length);
-            StationRailRules.RotateLocal(src.Rotation, end > 0 ? Math.Max(1, src.Width) : -w, 0, out var dx, out var dy);
+            double rot = src.EffectiveRotation;
+            StationBlockAxis.RailPoint(src.X, src.Y, rot, src.RailOffsetX, src.RailOffsetY,
+                end > 0 ? Math.Max(1, src.Width) : -w, 0, out double px, out double py);
+            StationBlockAxis.RailAnchor(px, py, out int ax, out int ay, out bool hasOff, out double rx, out double ry);
             var draft = new StationEditDraft {
                 Id = id ?? "",
                 Type = "track",
-                X = src.X + (int)Math.Round(dx),
-                Y = src.Y + (int)Math.Round(dy),
+                X = ax,
+                Y = ay,
                 Z = src.Z,
                 Width = w,
                 Depth = Math.Max(1, src.Depth),
                 Rotation = src.Rotation,
+                ExactRotation = StationBlockAxis.IsInteger(rot) ? (double?)null : rot,
+                HasRailOffset = hasOff,
+                RailOffsetX = rx,
+                RailOffsetY = ry,
             };
             draft.Set("line", src.Config.Text("line"));
             var dir = src.Config.Text("dir");
@@ -817,9 +903,9 @@ namespace Metro.Build {
         public static HashSet<string> ConnectedExtensionIds(StationIndex index, StationModuleRecord track) {
             var outIds = new HashSet<string>(StringComparer.Ordinal);
             if (index == null || track == null) return outIds;
-            int rot = StationTrainPose.NormTurn(track.Rotation);
-            StationRailRules.RotateLocal(rot, 1, 0, out double fx, out double fy);
-            StationRailRules.RotateLocal(rot, 0, 1, out double sx, out double sy);
+            double rot = track.EffectiveRotation;
+            StationBlockAxis.TrackFacing(rot, out double fx, out double fy);
+            StationBlockAxis.TrackSide(rot, out double sx, out double sy);
             int depth = Math.Max(1, track.Depth);
             string line = track.Config.Text("line");
             var spans = new List<(string id, double start, double end, bool isExtension)>();
@@ -828,13 +914,13 @@ namespace Metro.Build {
                 var module = tracks[i];
                 if (module == null || string.Equals(module.Id, track.Id, StringComparison.Ordinal)) continue;
                 if (!string.Equals(module.Config.Text("line"), line, StringComparison.Ordinal)) continue;
-                if (module.Z != track.Z || StationTrainPose.NormTurn(module.Rotation) != rot) continue;
-                double dx = module.X - track.X;
-                double dy = module.Y - track.Y;
+                if (module.Z != track.Z || Math.Abs(module.EffectiveRotation - rot) > 1e-8) continue;
+                double dx = module.X - track.X + module.RailOffsetX - track.RailOffsetX;
+                double dy = module.Y - track.Y + module.RailOffsetY - track.RailOffsetY;
                 double across = dx * sx + dy * sy;
                 int otherDepth = Math.Max(1, module.Depth);
-                if (across >= depth || across + otherDepth <= 0) continue;
-                double along = dx * fx + dy * fy;
+                if (across >= depth - 1e-8 || across + otherDepth <= 1e-8) continue;
+                double along = Math.Round((dx * fx + dy * fy) * 1e8) / 1e8;
                 bool isExtension = module.Config.Bool("tunnel") || module.Config.Bool("bridge");
                 spans.Add((module.Id, along, along + Math.Max(1, module.Width), isExtension));
             }
@@ -886,9 +972,9 @@ namespace Metro.Build {
 
             bool isPlatform = !track.Config.Bool("tunnel") && !track.Config.Bool("bridge");
             ModuleFacts anchor = isPlatform ? track : null;
-            int rot = StationTrainPose.NormTurn(track.Rotation);
-            StationRailRules.RotateLocal(rot, 1, 0, out double fx, out double fy);
-            StationRailRules.RotateLocal(rot, 0, 1, out double sx, out double sy);
+            double rot = track.EffectiveRotation;
+            StationBlockAxis.TrackFacing(rot, out double fx, out double fy);
+            StationBlockAxis.TrackSide(rot, out double sx, out double sy);
             int depth = Math.Max(1, track.Depth);
             string line = track.Config.Text("line");
 
@@ -897,12 +983,12 @@ namespace Metro.Build {
                 for (int i = 0; i < tracks.Count; i++) {
                     var m = tracks[i];
                     if (!string.Equals(m.Config.Text("line"), line, StringComparison.Ordinal)) continue;
-                    if (m.Z != track.Z || StationTrainPose.NormTurn(m.Rotation) != rot) continue;
-                    double dx = m.X - track.X;
-                    double dy = m.Y - track.Y;
+                    if (m.Z != track.Z || Math.Abs(m.EffectiveRotation - rot) > 1e-8) continue;
+                    double dx = m.X - track.X + m.RailOffsetX - track.RailOffsetX;
+                    double dy = m.Y - track.Y + m.RailOffsetY - track.RailOffsetY;
                     double across = dx * sx + dy * sy;
-                    if (across >= depth || across + Math.Max(1, m.Depth) <= 0) continue;
-                    double along = dx * fx + dy * fy;
+                    if (across >= depth - 1e-8 || across + Math.Max(1, m.Depth) <= 1e-8) continue;
+                    double along = Math.Round((dx * fx + dy * fy) * 1e8) / 1e8;
                     spans.Add((m, along, along + Math.Max(1, m.Width)));
                 }
                 spans.Sort((a, b) => a.start.CompareTo(b.start));
@@ -942,12 +1028,12 @@ namespace Metro.Build {
                 for (int i = 0; i < tracks.Count; i++) {
                     var m = tracks[i];
                     if (!string.Equals(m.Config.Text("line"), line, StringComparison.Ordinal)) continue;
-                    if (m.Z != anchor.Z || StationTrainPose.NormTurn(m.Rotation) != rot) continue;
-                    double dx = m.X - anchor.X;
-                    double dy = m.Y - anchor.Y;
+                    if (m.Z != anchor.Z || Math.Abs(m.EffectiveRotation - rot) > 1e-8) continue;
+                    double dx = m.X - anchor.X + m.RailOffsetX - anchor.RailOffsetX;
+                    double dy = m.Y - anchor.Y + m.RailOffsetY - anchor.RailOffsetY;
                     double across = dx * sx + dy * sy;
-                    if (across >= anchorD || across + Math.Max(1, m.Depth) <= 0) continue;
-                    double along = dx * fx + dy * fy;
+                    if (across >= anchorD - 1e-8 || across + Math.Max(1, m.Depth) <= 1e-8) continue;
+                    double along = Math.Round((dx * fx + dy * fy) * 1e8) / 1e8;
                     string stopper = m.Config.Text("bridgeStopper");
                     spans.Add((along, along + Math.Max(1, m.Width),
                         string.Equals(stopper, "start", StringComparison.Ordinal),
@@ -1026,7 +1112,7 @@ namespace Metro.Build {
                     plan.Width = draft.Width; plan.Depth = draft.Depth;
                     plan.Rotation = draft.Rotation;
                     plan.PreviewTrack = draft;
-                    plan.Bed.AddRange(StationRailRules.Cells(draft.X, draft.Y, draft.Z, draft.Width, draft.Depth, draft.Rotation));
+                    plan.Bed.AddRange(StationRailRules.Cells(draft));
                     plan.Reason = "bridge-below-ground";
                     return plan;
                 }
@@ -1037,7 +1123,7 @@ namespace Metro.Build {
             plan.Width = draft.Width; plan.Depth = draft.Depth;
             plan.Rotation = draft.Rotation;
             plan.PreviewTrack = draft;
-            plan.Bed.AddRange(StationRailRules.Cells(draft.X, draft.Y, draft.Z, draft.Width, draft.Depth, draft.Rotation));
+            plan.Bed.AddRange(StationRailRules.Cells(draft));
             var candidate = StationModulePlacement.ToRecord(draft);
             bool round = StationTunnelRules.IsRound(candidate.Config);
             int headroom = StationRailRules.Headroom(draft.Text("power"), !bridge, bridge, draft.Text("catenaryStyle"));
@@ -1045,6 +1131,16 @@ namespace Metro.Build {
             var neighbors = new List<ModuleFacts>(existingTracks.Count + 1) { candidate.Facts };
             foreach (var placed in existingTracks) if (placed != null) neighbors.Add(placed.Facts);
             var space = round ? StationTunnelRules.Envelope(candidate.Facts, neighbors) : StationRailRules.SpaceBox(plan.Bed, draft.Z, headroom);
+            bool narrowBed = (!StationBlockAxis.IsInteger(draft.EffectiveRotation) || draft.Diversion.HasValue) && !round;
+            bool IntersectsTrackSpace(StationBox other) {
+                if (!space.Overlaps(other)) return false;
+                if (!narrowBed) return true;
+                for (int bi = 0; bi < plan.Bed.Count; bi++) {
+                    var c = plan.Bed[bi];
+                    if (c.X < other.X1 && c.X + 1 > other.X0 && c.Y < other.Y1 && c.Y + 1 > other.Y0) return true;
+                }
+                return false;
+            }
             for (int t = 0; t < existingTracks.Count; t++) {
                 var module = existingTracks[t];
                 if (module == null) continue;
@@ -1053,7 +1149,7 @@ namespace Metro.Build {
                     StationBox trackBox;
                     if (otherRound) trackBox = StationTunnelRules.Envelope(module.Facts, neighbors);
                     else if (!StationFootprints.TryClearance(module, out trackBox, out _)) continue;
-                    if (!space.Overlaps(trackBox)) continue;
+                    if (!IntersectsTrackSpace(trackBox)) continue;
                     plan.ColliderIds.Add(module.Id);
                     continue;
                 }
@@ -1071,7 +1167,21 @@ namespace Metro.Build {
                 if (!CouldOverlapSpaceXY(module, space)) continue;
                 if (StationFootprints.IsCeilingHung(module) && module.Z < draft.Z) continue;
                 if (!StationFootprints.TryClearance(module, out var box, out _)) continue;
-                if (StationFootprints.OverlapsModuleBody(module, box, space)) plan.ColliderIds.Add(module.Id);
+                if ((!StationBlockAxis.IsInteger(module.ExactRotation)) && module.Type == "platform-edge") {
+                    if (!space.Overlaps(box)) continue;
+                    foreach (var cell in StationFootprints.EdgeCells(module)) {
+                        var eb = new StationBox(cell.X, cell.Y, box.Z0, cell.X + 1, cell.Y + 1, box.Z1);
+                        if (IntersectsTrackSpace(eb)) { plan.ColliderIds.Add(module.Id); break; }
+                    }
+                    continue;
+                }
+                if (StationFootprints.HasMultiBoxCollision(module)) {
+                    foreach (var mb in StationFootprints.CollisionBoxes(module, box)) {
+                        if (IntersectsTrackSpace(mb)) { plan.ColliderIds.Add(module.Id); break; }
+                    }
+                } else if (IntersectsTrackSpace(box)) {
+                    plan.ColliderIds.Add(module.Id);
+                }
             }
             if (plan.ColliderIds.Count > 0) { plan.Reason = "interference"; return plan; }
             if (bridge) {

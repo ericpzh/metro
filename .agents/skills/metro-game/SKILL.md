@@ -426,8 +426,13 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   mitring free ends around centreline intersections and stopping flush against through
   walls, shared by preview and commit), paint/roof-paint flood, pick/move/undo,
   wall-mounted/freestanding/ceiling/hanger/fence/tactile/curtain/door/roof/outdoor-surface
-  prop, SAT OBB collider, walking graph, angled gate/queue, staff/activity stop, Walk Mode
-  collision, rotated contact shadow, CCTV, audio occlusion, and night light works
+  prop, vertical equipment (`escalator`, `walkway`, multi-flight `stair`, `lift`, and `booth`
+  using `orientedModuleCell`/`orientedModulePoint`, premultiplied world-+Z yaw in
+  `render/models.ts` for pitched belts, `SlopeCut` meshing inside `chunkMesher.ts`
+  `emitPlanCell`, and `RampJoinModel.ts` same-axis caps), world-center track-bed stripping
+  for oriented platform-edge cells (`clearTrackBedCells` in `State.ts`, `commitTrackRaw` in
+  `rail.ts`), SAT OBB collider, walking graph, angled gate/queue, staff/activity stop, Walk Mode
+  collision/riding, rotated contact shadow, CCTV, audio occlusion, and night light works
   identically at any angle (`0°..89°`) and joins seamlessly across angle boundaries with
   zero internal seams or street gaps (`custom-orientation.test.mjs`,
   `diagonal-joins.test.mjs`, `build-directions.test.mjs`). Erasure stays scoped to the

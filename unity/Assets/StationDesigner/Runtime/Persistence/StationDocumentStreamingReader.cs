@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using Metro.Build;
+using Metro.Sim;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -86,6 +87,7 @@ namespace Metro.Persistence {
             public int LevelBase, StoreyHeight, DroppedCells, DroppedModules;
             public IReadOnlyList<StationFloorDef> Floors;
             public int? SavedLevel;
+            public int? SavedBuildAxis;
             public StationDay Day;
             public StationSource ResolvedSource;
             public StationRepairReport Repairs;
@@ -257,6 +259,8 @@ namespace Metro.Persistence {
             city = StationCityStyles.Normalize(city);
 
             int? savedLevel = StationSaveCandidate.TryReadSavedLevel(rootEnvelope["activeLevel"]);
+            int? savedBuildAxis = StationBuildDirections.ValidSavedDirection(
+                StationSaveCandidate.TryReadBuildAxis(rootEnvelope["buildAxis"]), cells, modules);
 
             var dayInput = new JObject {
                 ["service"] = rootEnvelope["service"]?.DeepClone() ?? JValue.CreateNull(),
@@ -301,9 +305,10 @@ namespace Metro.Persistence {
                 rootHeader["skyStyle"] = StationSkyStyles.Normalize(rootEnvelope["skyStyle"].Type == JTokenType.String ? (string)rootEnvelope["skyStyle"] : null);
             var resolvedFloors = customFloors ?? StationFloors.LegacyForDocument(levelBase, cells, modules, 5);
             if (savedLevel.HasValue) rootHeader["activeLevel"] = savedLevel.Value;
+            if (savedBuildAxis.HasValue) rootHeader["buildAxis"] = savedBuildAxis.Value;
             if (customFloors != null) rootHeader["floors"] = StationSaveCandidate.FloorsToJson(resolvedFloors);
             foreach (var prop in rootEnvelope.Properties()) {
-                if (prop.Name == "static" || prop.Name == "cityStyle" || prop.Name == "activeLevel" || prop.Name == "floors" || rootHeader.Property(prop.Name) != null) continue;
+                if (prop.Name == "static" || prop.Name == "cityStyle" || prop.Name == "activeLevel" || prop.Name == "buildAxis" || prop.Name == "floors" || rootHeader.Property(prop.Name) != null) continue;
                 rootHeader[prop.Name] = prop.Value.DeepClone();
             }
             var formattedSavedAt = StationDocumentReader.Str(rootHeader["savedAt"]);
@@ -327,6 +332,7 @@ namespace Metro.Persistence {
                 StoreyHeight = 5,
                 Floors = resolvedFloors,
                 SavedLevel = savedLevel,
+                SavedBuildAxis = savedBuildAxis,
                 Day = StationDocumentReader.ReadDay(dayObj),
                 DroppedCells = droppedCells,
                 DroppedModules = droppedModules,
@@ -610,22 +616,54 @@ namespace Metro.Persistence {
             IReadOnlyList<StationFloorDef> floors) {
             if (modules != null && modules.Count > 0 && rawCells.Count > 0) {
                 HashSet<StationCellKey> dugTrackBed = null;
+                Dictionary<int, List<StationModuleRecord>> tracksByZ = null;
+                var trackTiles = new List<AxisGridTile>();
                 for (int i = 0; i < modules.Count; i++) {
                     var m = modules[i];
                     if (m == null || !string.Equals(m.Type, "track", StringComparison.Ordinal)) continue;
                     if (dugTrackBed == null) dugTrackBed = new HashSet<StationCellKey>();
-                    foreach (var tc in StationFootprints.TrackCells(m)) {
-                        int tx = (int)Math.Round(tc.X), ty = (int)Math.Round(tc.Y), tz = (int)Math.Round(tc.Z);
-                        dugTrackBed.Add(new StationCellKey(tx, ty, tz));
-                        dugTrackBed.Add(new StationCellKey(tx, ty, tz - 1));
+                    if (tracksByZ == null) tracksByZ = new Dictionary<int, List<StationModuleRecord>>();
+                    for (int tz = m.Z - 1; tz <= m.Z; tz++) {
+                        if (!tracksByZ.TryGetValue(tz, out var list)) {
+                            list = new List<StationModuleRecord>();
+                            tracksByZ[tz] = list;
+                        }
+                        list.Add(m);
+                    }
+                    trackTiles.Clear();
+                    StationBlockAxis.TrackCells(m.X, m.Y, m.Z, m.Width, m.Depth, m.EffectiveRotation, m.RailOffsetX, m.RailOffsetY, m.Diversion, trackTiles);
+                    for (int k = 0; k < trackTiles.Count; k++) {
+                        var tc = trackTiles[k];
+                        dugTrackBed.Add(new StationCellKey(tc.X, tc.Y, tc.Z));
+                        dugTrackBed.Add(new StationCellKey(tc.X, tc.Y, tc.Z - 1));
                     }
                 }
                 if (dugTrackBed != null && dugTrackBed.Count > 0) {
                     int write = 0;
                     for (int i = 0; i < rawCells.Count; i++) {
                         var c = rawCells[i];
-                        if (string.Equals(c.Fill, "solid", StringComparison.Ordinal) &&
-                            dugTrackBed.Contains(new StationCellKey(c.X, c.Y, c.Z))) continue;
+                        if (string.Equals(c.Fill, "solid", StringComparison.Ordinal)) {
+                            var axisTok = c.FallbackObj != null ? c.FallbackObj["axis"] : null;
+                            int axis = axisTok != null && (axisTok.Type == JTokenType.Integer || axisTok.Type == JTokenType.Float)
+                                ? StationBlockAxis.AxisDegrees((double)axisTok) : 0;
+                            if (axis != 0) {
+                                bool inBed = false;
+                                if (tracksByZ.TryGetValue(c.Z, out var list)) {
+                                    StationBlockAxis.OrientedCellCenter(c.X, c.Y, axis, out double wcx, out double wcy);
+                                    for (int t = 0; t < list.Count; t++) {
+                                        var tr = list[t];
+                                        if (StationBlockAxis.TrackCellAt(tr.X, tr.Y, tr.Z, Math.Max(1, tr.Width), Math.Max(1, tr.Depth),
+                                            tr.EffectiveRotation, tr.RailOffsetX, tr.RailOffsetY, tr.Diversion, wcx - 0.5, wcy - 0.5, tr.Z)) {
+                                            inBed = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (inBed) continue;
+                            } else if (dugTrackBed.Contains(new StationCellKey(c.X, c.Y, c.Z))) {
+                                continue;
+                            }
+                        }
                         if (write != i) rawCells[write] = c;
                         write++;
                     }
@@ -639,7 +677,8 @@ namespace Metro.Persistence {
             var solids = new Dictionary<StationCellKey, StationCellNormalization.Shape>(count);
             for (int i = 0; i < count; i++) {
                 var c = rawCells[i];
-                if (string.Equals(c.Fill, "solid", StringComparison.Ordinal) && !HasTag(c.Tags, "suspended-ceiling")) {
+                bool hasPlan = c.FallbackObj != null && c.FallbackObj["plan"] is JArray pa && pa.Count >= 8;
+                if (!hasPlan && string.Equals(c.Fill, "solid", StringComparison.Ordinal) && !HasTag(c.Tags, "suspended-ceiling")) {
                     solids[new StationCellKey(c.X, c.Y, c.Z)] = StationCellNormalization.ShapeOfTags(c.Tags);
                 }
             }
@@ -657,11 +696,12 @@ namespace Metro.Persistence {
 
                 if (c.FallbackObj != null) {
                     var obj = c.FallbackObj;
+                    bool hasPlan = obj["plan"] is JArray pa && pa.Count >= 8;
                     if (suspended || openingCeiling) {
                         obj.Remove("zone");
                         obj.Remove("room");
                     }
-                    if (string.Equals(c.Fill, "solid", StringComparison.Ordinal) &&
+                    if (!hasPlan && string.Equals(c.Fill, "solid", StringComparison.Ordinal) &&
                         obj["finish"] != null && obj["finish"].Type != JTokenType.Null && !suspended) {
                         if (!(obj["finish"] is JObject finishObj)) throw new FormatException("Invalid cell finish");
                         var shape = StationCellNormalization.ShapeOfTags(c.Tags);
@@ -690,6 +730,7 @@ namespace Metro.Persistence {
                             scratchFinish.Add(new KeyValuePair<string, string>(interner.Intern(face.Name), interner.Intern(fv)));
                         }
                     }
+                    StationDocumentReader.ReadCellPlanFields(obj, out int cellAxis, out var cellPlan, out var cellPlanUv, out var cellPatches);
                     result[i] = new StationCellRecord(
                         c.X, c.Y, c.Z,
                         interner.Intern(StationDocumentReader.Str(obj["shape"])),
@@ -698,7 +739,8 @@ namespace Metro.Persistence {
                         c.Tags,
                         interner.InternFinish(scratchFinish),
                         interner.Intern(StationDocumentReader.Str(obj["room"])),
-                        rawJson);
+                        rawJson,
+                        0, cellAxis, cellPlan, cellPlanUv, cellPatches);
                     continue;
                 }
 
@@ -1065,18 +1107,23 @@ namespace Metro.Persistence {
                 int width = Math.Max(1, bridge.Width);
                 int depth = Math.Max(1, bridge.Depth);
                 double maxBase = bridge.Z - BridgeDeckDepth - 2;
-                var sites = new List<(string id, int x, int y, double z)>();
+                var sites = new List<(string id, int x, int y, double z, bool hasOff, double ox, double oy, int axis)>();
                 var column = new Dictionary<long, int>();
+                double bridgeRot = bridge.EffectiveRotation;
+                int bridgeAxis = !Metro.Sim.StationBlockAxis.IsInteger(bridgeRot)
+                    ? Metro.Sim.StationBlockAxis.AxisDegrees(Metro.Sim.StationBlockAxis.JsRound(bridgeRot * 90.0))
+                    : 0;
                 for (int i = 4; i + 4 <= width; i += 8) {
                     var id = bridge.Id + ":pillar:" + i;
                     if (removed.Contains(id)) continue;
-                    StationFootprints.RotateLocal(bridge.Rotation, i, Math.Floor(depth / 2.0), out var dx, out var dy);
-                    int sx = bridge.X + (int)Math.Round(dx);
-                    int sy = bridge.Y + (int)Math.Round(dy);
+                    Metro.Sim.StationBlockAxis.TurnoutAt(width, bridge.Diversion, i, out double shift, out _);
+                    Metro.Sim.StationBlockAxis.RailPoint(bridge.X, bridge.Y, bridgeRot, bridge.RailOffsetX, bridge.RailOffsetY,
+                        i, Math.Floor(depth / 2.0) + shift, out double px, out double py);
+                    Metro.Sim.StationBlockAxis.RailAnchor(px, py, out int sx, out int sy, out bool hasOff, out double ox, out double oy);
                     long sk = ((long)(sx + 32768) << 20) | (uint)(sy + 32768);
                     if (supported.Contains(sk)) continue;
                     column[sk] = sites.Count;
-                    sites.Add((id, sx, sy, double.NegativeInfinity));
+                    sites.Add((id, sx, sy, double.NegativeInfinity, hasOff, ox, oy, bridgeAxis));
                 }
                 if (sites.Count == 0) continue;
 
@@ -1085,7 +1132,10 @@ namespace Metro.Persistence {
                     if (!c.IsSolid || c.Z > maxBase) continue;
                     long ck = ((long)(c.X + 32768) << 20) | (uint)(c.Y + 32768);
                     if (!column.TryGetValue(ck, out int si)) continue;
-                    if (c.Z > sites[si].z) sites[si] = (sites[si].id, sites[si].x, sites[si].y, c.Z);
+                    if (c.Z > sites[si].z) {
+                        var s = sites[si];
+                        sites[si] = (s.id, s.x, s.y, c.Z, s.hasOff, s.ox, s.oy, s.axis);
+                    }
                 }
 
                 for (int si = 0; si < sites.Count; si++) {
@@ -1106,6 +1156,8 @@ namespace Metro.Persistence {
                             ["bridgeId"] = bridge.Id,
                         },
                     };
+                    if (site.axis != 0) candObj["axis"] = site.axis;
+                    if (site.hasOff) candObj["railOffset"] = new JArray(site.ox, site.oy);
                     var candidate = StationDocumentReader.BuildModule(candObj, "", candObj.ToString(Formatting.None));
                     string reason = PillarPlacementReason(candidate, solidSet, trackCells, modules, IsGroundHole);
                     if (reason.Length == 0) {

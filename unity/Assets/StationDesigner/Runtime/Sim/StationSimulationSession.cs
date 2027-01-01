@@ -79,6 +79,16 @@ namespace Metro.Sim {
         public double Speed;
         /// <summary>True when this cell is a grade <c>painted-ground</c> record (unpadded in <c>groundWindow</c>).</summary>
         public bool PaintedGround;
+        /// <summary>Build grid orientation in degrees (0..89).</summary>
+        public int Axis;
+        /// <summary>Optional oriented plan polygon in cell-local XY.</summary>
+        public double[] Plan;
+        /// <summary>Optional trimmed convex patch polygons in cell-local XY (empty array = fully occluded).</summary>
+        public double[][] Patches;
+
+        public bool HasPlan => Plan != null && Plan.Length >= 6;
+        public bool HasPatches => Patches != null;
+        public bool HasEmptyPatches => Patches != null && Patches.Length == 0;
     }
 
     /// <summary>One flight segment of a multi-run stair (ports web <c>stairFlights</c>).</summary>
@@ -172,6 +182,25 @@ namespace Metro.Sim {
         public int GlassHeight;
         public Dictionary<int, int> LiftDoorMasks;
         public int[] LiftRises;
+        /// <summary>Build grid orientation in degrees (0..89) for oriented modules.</summary>
+        public int Axis;
+        /// <summary>Optional fractional quarter-turn rotation (used by angled tracks and platform edges).</summary>
+        public double ExactRot;
+        public bool HasExactRot;
+        /// <summary>Sub-cell plan anchor offset from cell centre.</summary>
+        public double RailOffsetX, RailOffsetY;
+        public bool HasRailOffset;
+        /// <summary>Curved S-curve turnout geometry when present on a track module.</summary>
+        public TrackDiversion Diversion;
+        /// <summary>Diverging track junction side (<c>+1</c> left / <c>-1</c> right / <c>0</c> none).</summary>
+        public int JunctionSide;
+        /// <summary>Effective module align (<c>center</c>/<c>edge</c>/<c>front</c>).</summary>
+        public string Align;
+        /// <summary>Wall-mounted face pose when placed on a rotated/shaped wall.</summary>
+        public bool HasWallFace;
+        public double WallFaceX, WallFaceY, WallFaceTurn;
+
+        public double EffectiveRotation => HasExactRot ? ExactRot : StationBlockAxis.ModuleRot(Rot, Axis);
     }
 
     /// <summary>One line's dispatch-relevant facts (`headwayProfile`, stock, authored wave).</summary>
@@ -1520,12 +1549,12 @@ namespace Metro.Sim {
                 stagedEdit = new StagedStationDocumentEdit(nonStructDoc, normalizedDay, kind, walkGraph, null, walkWorkspace, null, true);
                 return stagedEdit;
             }
-            if (walkWorkspace == null || delta == null) {
+            if (walkWorkspace == null || delta == null || walkWorkspace.HasPlanCells || DeltaNeedsFullWalkRebuild(delta)) {
                 var fullDoc = baseDoc.ApplyDelta(stationId, levelBase, delta);
                 var fallback = StageDocumentEdit(fullDoc, normalizedDay, StationDocumentEditKind.Structural);
                 stagedEdit = new StagedStationDocumentEdit(
                     fallback.Document, fallback.Day, fallback.Kind, fallback.WalkGraph, fallback.ServiceFacts,
-                    fallback.WalkWorkspace, null, false, walkWorkspace == null ? "no-walk-workspace" : "null-delta");
+                    fallback.WalkWorkspace, null, false, walkWorkspace == null ? "no-walk-workspace" : delta == null ? "null-delta" : "oriented-plan");
                 return stagedEdit;
             }
             var nextDoc = baseDoc.ApplyDelta(stationId, levelBase, delta);
@@ -1536,6 +1565,22 @@ namespace Metro.Sim {
                 nextDoc, normalizedDay, StationDocumentEditKind.Structural,
                 stagedGraph.Graph, candidateFacts, stagedGraph.Workspace, stagedGraph.Delta, true);
             return stagedEdit;
+        }
+
+        static bool DeltaNeedsFullWalkRebuild(StationSessionDelta delta) {
+            if (delta == null) return false;
+            if (delta.ChangedCells != null) {
+                for (int i = 0; i < delta.ChangedCells.Count; i++) {
+                    if (delta.ChangedCells[i].HasPlan || delta.ChangedCells[i].HasPatches || delta.ChangedCells[i].Axis != 0) return true;
+                }
+            }
+            if (delta.ChangedModules != null) {
+                for (int i = 0; i < delta.ChangedModules.Count; i++) {
+                    var m = delta.ChangedModules[i];
+                    if (m.Axis != 0 || m.HasExactRot || m.Diversion.HasValue || m.HasRailOffset) return true;
+                }
+            }
+            return false;
         }
 
         public static bool IsSimRelevantModuleType(string t) =>

@@ -1056,7 +1056,8 @@ namespace Metro.App {
             bool InBand(double exactZ) => allStoreys || (exactZ >= level && exactZ < upper);
 
             Vector3 FloorPivot(StationModuleRecord mod) =>
-                new Vector3(mod.X + 0.5f, (float)mod.ExactZ + 1f + surfaceLift.LiftOf(mod), mod.Y + 0.5f);
+                new Vector3(mod.X + 0.5f, (float)mod.ExactZ + 1f + surfaceLift.LiftOf(mod), mod.Y + 0.5f) +
+                ModulePlacement.AnchorOffset(mod.Facts);
 
             void AddStreetLamp(Vector3 pivot, Quaternion rotation, bool atGrade, float worldZ) {
                 // Optical window on the underside of the single-arm lamp, pitched toward the road.
@@ -1077,7 +1078,7 @@ namespace Metro.App {
 
             foreach (var lamp in index.ModulesOfType("street-lamp")) {
                 if (IncludeOutdoor(lamp.ExactZ, lamp.Z))
-                    AddStreetLamp(FloorPivot(lamp), ModulePlacement.Rotation(lamp.Rotation), lamp.Z == 0, (float)lamp.ExactZ);
+                    AddStreetLamp(FloorPivot(lamp), ModulePlacement.Rotation(lamp.Facts), lamp.Z == 0, (float)lamp.ExactZ);
             }
 
             var roads = StationRoadRenderer.Current;
@@ -1105,8 +1106,8 @@ namespace Metro.App {
                 foreach (var track in tracks) neighbors.Add(track.Facts);
                 foreach (var track in roundTracks) {
                     var casing = StationTunnelRules.Casing(track, neighbors);
-                    var pivot = new Vector3(track.X + .5f, track.Z, track.Y + .5f);
-                    var rot = ModulePlacement.Rotation(track.Rotation);
+                    var pivot = new Vector3(track.X + .5f, track.Z, track.Y + .5f) + ModulePlacement.AnchorOffset(track);
+                    var rot = ModulePlacement.Rotation(track);
                     foreach (var (origin, inward, _) in StationTunnelMeshes.LiningLampMounts(Math.Max(1, track.Width), Math.Max(1, track.Depth), casing))
                         AddTunnelLamp(pivot + rot * (origin + inward * StationTunnelMeshes.LampSpillOffset));
                 }
@@ -1114,8 +1115,8 @@ namespace Metro.App {
             foreach (var fixture in index.ModulesOfType("tunnel-fixture")) {
                 if (!InBand(fixture.Z) || fixture.Config.Text("variant") != "wall-light") continue;
                 bool hasTfWf = ModulePlacement.TryWallFacePose(fixture.Facts, out var tfPos, out var tfRot);
-                var pivot = hasTfWf ? tfPos : StationCoordinates.FloorTop(fixture.X, fixture.Y, fixture.ExactZ);
-                var fixtureRot = hasTfWf ? tfRot : ModulePlacement.Rotation(fixture.Rotation);
+                var pivot = hasTfWf ? tfPos : StationCoordinates.FloorTop(fixture.X, fixture.Y, fixture.ExactZ) + ModulePlacement.AnchorOffset(fixture.Facts);
+                var fixtureRot = hasTfWf ? tfRot : ModulePlacement.Rotation(fixture.Facts);
                 AddTunnelLamp(pivot + fixtureRot * StationTunnelMeshes.WallLampSpill);
             }
 
@@ -1124,7 +1125,7 @@ namespace Metro.App {
             for (int i = 0; i < railSignals.Count; i++) {
                 var mod = railSignals[i];
                 if (mod == null || !InBand(mod.ExactZ)) continue;
-                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var rot = ModulePlacement.Rotation(mod.Facts);
                 var pivot = FloorPivot(mod);
                 var redPos = pivot + rot * new Vector3(0f, 1.20f * RailSignalScale, -0.22f);
                 var greenPos = pivot + rot * new Vector3(0f, 1.75f * RailSignalScale, -0.22f);
@@ -1139,7 +1140,7 @@ namespace Metro.App {
                 var mod = cabinets[i];
                 if (mod == null || !InBand(mod.ExactZ) ||
                     StationFootprints.ElectricalCabinetPaletteId(mod.Config.Text("variant")) != "electrical-cabinet") continue;
-                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var rot = ModulePlacement.Rotation(mod.Facts);
                 var pivot = FloorPivot(mod);
                 for (int bay = 0; bay < 3; bay++) {
                     float x = bay == 0 ? .334f : bay == 1 ? 1f : 2.286f;
@@ -1188,7 +1189,7 @@ namespace Metro.App {
                 if (mod == null || !IncludeOutdoor(mod.ExactZ, mod.Z)) continue;
                 StationTrafficLightArtwork.SignalBinding binding = null;
                 if (!string.IsNullOrEmpty(mod.Id)) trafficBindingLookup.TryGetValue(mod.Id, out binding);
-                AddTrafficLight(FloorPivot(mod), ModulePlacement.Rotation(mod.Rotation),
+                AddTrafficLight(FloorPivot(mod), ModulePlacement.Rotation(mod.Facts),
                     mod.Config.Text("variant"), mod.Z == 0, (float)mod.ExactZ, binding);
             }
 
@@ -1215,7 +1216,7 @@ namespace Metro.App {
             for (int i = 0; i < scanners.Count; i++) {
                 var mod = scanners[i];
                 if (mod == null || !InBand(mod.ExactZ)) continue;
-                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var rot = ModulePlacement.Rotation(mod.Facts);
                 var pivot = FloorPivot(mod);
                 for (int side = -1; side <= 1; side += 2) {
                     var pos = pivot + rot * new Vector3(1f + side * 0.74f, 1.48f, -0.28f);
@@ -1228,7 +1229,7 @@ namespace Metro.App {
             for (int i = 0; i < detectors.Count; i++) {
                 var mod = detectors[i];
                 if (mod == null || !InBand(mod.ExactZ)) continue;
-                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var rot = ModulePlacement.Rotation(mod.Facts);
                 var pos = FloorPivot(mod) + rot * new Vector3(0f, 2.24f, -0.36f);
                 emitters.Add(new Emitter(pos, new Color(0.52f, 0.95f, 0.62f), range: 1.40f, intensity: 0.14f, priorityBias: 0.75f));
             }
@@ -1286,7 +1287,7 @@ namespace Metro.App {
                 var mod = gates[i];
                 if (mod == null || !InBand(mod.ExactZ)) continue;
                 if (!OpeningModuleViews.GateHasLane(mod.Config.Text("door"))) continue;
-                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var rot = ModulePlacement.Rotation(mod.Facts);
                 string dir = mod.Config.Text("dir");
                 bool entryAllowed = string.IsNullOrEmpty(dir) ||
                     string.Equals(dir, "both", StringComparison.Ordinal) ||
@@ -1305,7 +1306,10 @@ namespace Metro.App {
                 if (mod == null || !InBand(mod.ExactZ)) continue;
                 float w = Mathf.Max(1, mod.Width);
                 float h = Mathf.Max(1, mod.Depth);
-                var pos = new Vector3(mod.X + w * 0.5f, (float)mod.ExactZ + 3.18f, mod.Y + h * 0.5f);
+                double ox = (w - 1f) * 0.5, oy = (h - 1f) * 0.5;
+                if (mod.Axis != 0) StationBlockAxis.RotateLocal(mod.Axis / 90.0, ox, oy, out ox, out oy);
+                var pos = new Vector3(mod.X + 0.5f + (float)ox, (float)mod.ExactZ + 3.18f, mod.Y + 0.5f + (float)oy) +
+                    ModulePlacement.AnchorOffset(mod.Facts);
                 emitters.Add(new Emitter(pos, new Color(1.0f, 0.95f, 0.84f), range: 3.2f, intensity: 0.48f, priorityBias: 0.60f));
             }
 
@@ -1323,9 +1327,9 @@ namespace Metro.App {
                     if (facts != null && StationFootprints.IsWallLight(facts.Type, facts.Config)) {
                         bool spot = facts.Config.Text("variant") == "spot";
                         var hasWf = ModulePlacement.TryWallFacePose(facts, out var wfPivot, out var wfYaw);
-                        var yaw = hasWf ? wfYaw : ModulePlacement.Rotation(facts.Rotation);
+                        var yaw = hasWf ? wfYaw : ModulePlacement.Rotation(facts);
                         var dir = yaw * WallHeadRotation(spot) * Vector3.forward;
-                        var pivot = hasWf ? wfPivot : StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ);
+                        var pivot = hasWf ? wfPivot : StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ) + ModulePlacement.AnchorOffset(facts);
                         var origin = pivot + yaw * WallHeadPosition(spot);
                         emitters.Add(new Emitter(origin + dir * (spot ? .17f : .0525f),
                             new Color(1f, .97f, .92f), range: 10f, intensity: spot ? 5.5f : 3.5f,
@@ -1336,8 +1340,12 @@ namespace Metro.App {
                     if (facts == null) continue;
                     float y = (float)resolvedMounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside - 0.08f;
                     var plan = StationFootprints.LightPlan(facts.Rotation, facts.Config);
-                    float cx = facts.X + 0.5f + (float)plan.OffsetX;
-                    float cz = facts.Y + 0.5f + (float)plan.OffsetY;
+                    double pox = plan.OffsetX, poy = plan.OffsetY;
+                    if (facts.Axis != 0 && (pox != 0d || poy != 0d)) {
+                        StationBlockAxis.RotateLocal(facts.Axis / 90.0, pox, poy, out pox, out poy);
+                    }
+                    float cx = facts.X + 0.5f + (facts.HasRailOffset ? (float)facts.RailOffsetX : 0f) + (float)pox;
+                    float cz = facts.Y + 0.5f + (facts.HasRailOffset ? (float)facts.RailOffsetY : 0f) + (float)poy;
                     var key = (Mathf.RoundToInt(y), Mathf.FloorToInt(cx / clusterCell), Mathf.FloorToInt(cz / clusterCell));
                     var pos = new Vector3(cx, y, cz);
                     if (clusters.TryGetValue(key, out var acc)) {
@@ -1373,8 +1381,8 @@ namespace Metro.App {
                     if (facts == null) continue;
                     if (StationFootprints.IsWallExitLight(facts.Type, facts.Config)) {
                         var hasWf = ModulePlacement.TryWallFacePose(facts, out var wfPivot, out var wfYaw);
-                        var yaw = hasWf ? wfYaw : ModulePlacement.Rotation(facts.Rotation);
-                        var pivot = hasWf ? wfPivot : StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ);
+                        var yaw = hasWf ? wfYaw : ModulePlacement.Rotation(facts);
+                        var pivot = hasWf ? wfPivot : StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ) + ModulePlacement.AnchorOffset(facts);
                         var dir = yaw * Vector3.forward;
                         var localOrigin = new Vector3(0f, (float)StationFootprints.ExitLightWallCenterZ,
                             -0.5f + (float)StationFootprints.ExitLightWallDepth + 0.04f);
@@ -1383,7 +1391,8 @@ namespace Metro.App {
                             priorityBias: 0.02f, forward: dir, spotAngle: 130f,
                             roomLight: false));
                     } else {
-                        var origin = StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ)
+                        var origin = StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ) +
+                            ModulePlacement.AnchorOffset(facts)
                             + new Vector3(0f, (float)StationFootprints.ExitLightFloorHeight + 0.03f, 0f);
                         emitters.Add(new Emitter(origin,
                             exitGreen, range: 1.6f, intensity: 0.35f,

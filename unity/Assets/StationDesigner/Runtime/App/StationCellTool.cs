@@ -40,8 +40,18 @@ namespace Metro.App {
         public StationModuleRunPlan RunPlan;
         /// <summary>For a <c>run</c> preview, the floor block whose top carries the flat cursor ring.</summary>
         public StationCellKey CursorFloor;
-        /// <summary>Whether the flat floor cursor ring should draw (false on wall/ceiling runs).</summary>
+        /// <summary>The flat floor cursor ring should draw (false on wall/ceiling runs).</summary>
         public bool ShowCursor = true;
+        /// <summary>Session build orientation active for this preview (0..89 deg).</summary>
+        public int BuildAxis;
+        /// <summary>Shaped polygon tiles produced by multi-angle joins, manual walls, or partial island erase.</summary>
+        public readonly List<StationCellPlanDraft> ShapedTiles = new List<StationCellPlanDraft>();
+        /// <summary>Existing scene cells replaced/dissolved during preview (portal masking).</summary>
+        public readonly HashSet<StationCellKey> HiddenCells = new HashSet<StationCellKey>();
+        /// <summary>True when cursor ring should match thin/plan cell geometry (erase/delete).</summary>
+        public bool MatchCursorShape;
+        /// <summary>Explicit partial-island polygon for cursor ring during split-wall erase.</summary>
+        public StationCellPlanDraft CursorShape;
 
         public bool HasPlan => Kind.Length > 0;
         public bool Valid => HasPlan && !OverLimit && Check.Blocked.Count == 0;
@@ -151,12 +161,17 @@ namespace Metro.App {
         public int Revision;
         public int ToolGeneration;
         public int SettingsGeneration;
+        public int BuildAxis;
+        public int EraseAxis;
+        public bool HasErasePoint;
+        public StationPoint ErasePoint;
 
         internal StationCellPreview PlannedCells;
         internal StationCellEditWorld PlannedWorld;
         internal StationCellKey PlannedTarget;
         internal bool PlannedDragging, PlannedShift;
         internal int PlannedSettingsGeneration;
+        internal int PlannedBuildAxis;
 
         public bool IsCut => !Shape.IsFull;
         public bool HasModules => ModuleIds.Count > 0;
@@ -305,6 +320,7 @@ namespace Metro.App {
                     deleteGesture.SweepZ = targetModule.Z;
                     deleteGesture.ModuleId = targetModule.Id;
                     deleteGesture.SweepFamily = StationSweep.FamilyOf(targetModule) ?? "";
+                    deleteGesture.EraseAxis = targetModule.EffectiveAxisDegrees;
                     deleteGesture.ModuleIds.Add(targetModule.Id);
                     if (string.Equals(targetModule.Type, "lift", StringComparison.Ordinal)) {
                         deleteGesture.LiftTrimEnd = StationLiftRules.ExtensionAtPoint(targetModule, hit.ModulePoint.Z);
@@ -314,6 +330,11 @@ namespace Metro.App {
                     // collects a module the pointer happens to cross on the way.
                     deleteGesture.Sweep = false;
                     deleteGesture.ModuleIds.Clear();
+                    deleteGesture.EraseAxis = StationEditFrame.RemovalAxis(worldRef.Index, deleteGesture.Anchor);
+                    if (hit.HasCell) {
+                        deleteGesture.HasErasePoint = true;
+                        deleteGesture.ErasePoint = hit.Cell.Point;
+                    }
                     if (hit.HasCell && hit.Cell.Solid) {
                         var face = hit.CellSlope
                             ? StationPaintTool.DominantFace(hit.CellNormal)
@@ -340,18 +361,11 @@ namespace Metro.App {
                 Aim(host, hit, pointer, true);
                 return true;
             }
+            int buildAxis = StationToolSelection.BuildAxis;
             if (string.Equals(tool, "wall", StringComparison.Ordinal)) {
-                var aim = AnchorFor(hit, remove, !remove);
+                var aim = WallTarget(worldRef, hit, remove, !remove, buildAxis, settings.WallSnapCycle);
                 if (!aim.HasValue) { reason = "no-cell"; return false; }
                 var anchor = aim.Value;
-                if (!remove) {
-                    // The add path snaps the column to the cell that faces open space and to the
-                    // R-selected face; the remove path lifts exactly the column aimed at.
-                    var point = PointOf(hit, anchor, true);
-                    var snap = StationCellPlanner.WallSnap(worldRef, anchor, point.X, point.Y, true,
-                        settings.WallSnapCycle);
-                    anchor = snap.Base;
-                }
                 gesture = new StationCellGesture {
                     Kind = StationCellGestureKind.Wall,
                     Tool = tool,
@@ -360,6 +374,10 @@ namespace Metro.App {
                     Anchor = anchor,
                     Target = anchor,
                     Shape = remove ? StationCellShape.Full : settings.Shape,
+                    BuildAxis = buildAxis,
+                    EraseAxis = remove ? StationEditFrame.RemovalAxis(worldRef.Index, anchor) : buildAxis,
+                    HasErasePoint = remove && hit != null && hit.HasCell,
+                    ErasePoint = remove && hit != null && hit.HasCell ? hit.Cell.Point : default,
                     PressX = pointer.X,
                     PressY = pointer.Y,
                     PressTimeMs = pointer.TimeMs,
@@ -370,7 +388,9 @@ namespace Metro.App {
                 Aim(host, hit, pointer, true);
                 return true;
             }
-            var cellAnchor = AnchorFor(hit, remove, !remove);
+            var cellAnchor = remove
+                ? AnchorFor(hit, true, false)
+                : BlockTarget(worldRef, hit, true, buildAxis);
             if (!cellAnchor.HasValue) { reason = "no-cell"; return false; }
             if (string.Equals(tool, "module", StringComparison.Ordinal) &&
                 StationModuleRuns.SupportsDragPlacement(StationToolSelection.Setting("moduleType"))) {
@@ -395,6 +415,8 @@ namespace Metro.App {
                         !StationCeilingAim.IsCeilingPiece(paletteId),
                     Anchor = anchor,
                     Target = anchor,
+                    BuildAxis = buildAxis,
+                    EraseAxis = remove ? (runModule != null ? runModule.EffectiveAxisDegrees : buildAxis) : buildAxis,
                     PressX = pointer.X,
                     PressY = pointer.Y,
                     PressTimeMs = pointer.TimeMs,
@@ -419,6 +441,10 @@ namespace Metro.App {
                 Shape = shape,
                 Anchor = cellAnchor.Value,
                 Target = cellAnchor.Value,
+                BuildAxis = buildAxis,
+                EraseAxis = remove ? StationEditFrame.RemovalAxis(worldRef.Index, cellAnchor.Value) : buildAxis,
+                HasErasePoint = remove && hit != null && hit.HasCell,
+                ErasePoint = remove && hit != null && hit.HasCell ? hit.Cell.Point : default,
                 PressX = pointer.X,
                 PressY = pointer.Y,
                 PressTimeMs = pointer.TimeMs,
@@ -466,9 +492,11 @@ namespace Metro.App {
                     eraseAnchor = fallback.Value;
                     pressCell = rawHit.HasValue ? new StationCellKey(rawHit.Value.X, rawHit.Value.Y, rawHit.Value.Z) : eraseAnchor;
                 }
+                int eraseAxis = pointed != null ? pointed.EffectiveAxisDegrees : StationToolSelection.BuildAxis;
                 if (eraseTemplate == null) {
                     eraseTemplate = RunTemplate();
                     eraseTemplate.LineSpacing = 0;
+                    eraseTemplate.Axis = eraseAxis;
                 }
                 gesture = new StationCellGesture {
                     Kind = StationCellGestureKind.ModuleRun,
@@ -482,6 +510,7 @@ namespace Metro.App {
                     HasPressCell = rawHit.HasValue,
                     PressCell = pressCell,
                     Run = eraseTemplate,
+                    EraseAxis = eraseAxis,
                     PressX = pointer.X,
                     PressY = pointer.Y,
                     PressTimeMs = pointer.TimeMs,
@@ -497,9 +526,11 @@ namespace Metro.App {
             }
 
             if (template == null || !template.Hit.HasCell) { reason = "no-cell"; return false; }
+            int runBuildAxis = StationToolSelection.BuildAxis;
             bool wall = StationModuleFamilies.IsWallPalette(paletteId) ||
                 (StationModuleFamilies.IsDualSurfacePalette(paletteId) && template.Hit.Solid && StationWallAim.IsSide(template.Hit));
             bool ceiling = StationCeilingAim.IsCeilingPiece(paletteId);
+            if (!wall && !StationModuleFamilies.IsWallPalette(paletteId)) template.Axis = runBuildAxis;
             var aim = StationModulePlacement.AimCell(host.Index, template);
             int ax = (int)Math.Round(aim.X), ay = (int)Math.Round(aim.Y), az = (int)Math.Round(aim.Z);
             // When pressing on a lower floor-standing 玻璃幕墙 to drag out a stacked upper row,
@@ -513,14 +544,20 @@ namespace Metro.App {
                 StationFootprints.IsCurtainStackHost(stackHost)) {
                 var snapped = singleClickPlan.Candidate;
                 template.Rotation = StationFootprints.NormRot(snapped.Rotation);
+                template.Axis = snapped.Axis;
                 template.ModuleAlign = Metro.Sim.StationModuleAlign.EffectiveAlign(
                     snapped.Type, snapped.Text("variant"), snapped.Text("mount"), snapped.Text("style"),
                     snapped.Config.ContainsKey("curtainHeight"), snapped.Text("align"));
                 template.LockStackRotation = true;
                 int pw = Math.Max(1, snapped.Width > 0 ? snapped.Width : template.Width);
                 StationFootprints.RotateLocal(snapped.Rotation, (pw - 1) / 2, 0, out var ox, out var oy);
-                ax = snapped.X + (int)Math.Round(ox);
-                ay = snapped.Y + (int)Math.Round(oy);
+                if (snapped.Axis != 0) {
+                    Metro.Sim.StationBlockAxis.AxisStep(snapped.X, snapped.Y, snapped.Z, snapped.Axis,
+                        (int)Math.Round(ox), (int)Math.Round(oy), out ax, out ay);
+                } else {
+                    ax = snapped.X + (int)Math.Round(ox);
+                    ay = snapped.Y + (int)Math.Round(oy);
+                }
                 az = snapped.Z;
                 StationFootprints.CurtainStackCell(stackHost, template.ModulePoint, out int scx, out int scy);
                 stackPressCell = new StationCellKey(scx, scy, az);
@@ -529,6 +566,7 @@ namespace Metro.App {
             // Capture wall course, backing normal, and local face point when pressing directly on a wall face.
             if (wall && (template.Hit.X != template.Hit.PlaceX || template.Hit.Y != template.Hit.PlaceY)) {
                 template.HasWallLine = true;
+                template.Axis = 0;
                 template.WallCourse = template.Hit.Z;
                 template.WallNormalX = template.Hit.X - template.Hit.PlaceX;
                 template.WallNormalY = template.Hit.Y - template.Hit.PlaceY;
@@ -541,6 +579,10 @@ namespace Metro.App {
                 }
             }
             var addAnchor = new StationCellKey(ax, ay, az + 1);
+            if (runBuildAxis != 0 && !wall && !hasStackPressCell && !StationModuleFamilies.IsWallPalette(paletteId)) {
+                var tiled = Metro.Sim.StationBlockAxis.AxisTile(runBuildAxis, template.Hit.Point.X, template.Hit.Point.Y, addAnchor.Z);
+                addAnchor = new StationCellKey(tiled.X, tiled.Y, tiled.Z);
+            }
             var rawPress = hasStackPressCell ? (StationPlacementHit?)null : CellOf(hit, !remove && WantsWorkPlane("module"));
             var pressHit = hasStackPressCell
                 ? stackPressCell
@@ -557,6 +599,7 @@ namespace Metro.App {
                 ShowCursor = !wall && !ceiling,
                 Anchor = addAnchor,
                 Target = addAnchor,
+                BuildAxis = template.Axis,
                 HasPressCell = true,
                 PressCell = pressHit,
                 PressX = pointer.X,
@@ -596,6 +639,7 @@ namespace Metro.App {
                 Remove = true,
                 GenericLineRemove = true,
                 LineRemoveId = pointed != null && StationModuleRuns.IsLineDeletable(pointed) ? pointed.Id : "",
+                EraseAxis = pointed != null ? pointed.EffectiveAxisDegrees : StationToolSelection.BuildAxis,
                 ShowCursor = false,
                 Anchor = anchor,
                 Target = anchor,
@@ -637,18 +681,23 @@ namespace Metro.App {
             return false;
         }
 
-        internal static bool TryRayHorizontalCell(Ray ray, float docZ, int cellZ, out StationCellKey cell) {
+        internal static bool TryRayHorizontalCell(Ray ray, float docZ, int cellZ, out StationCellKey cell, int axis = 0) {
             cell = default;
             if (ray.direction.sqrMagnitude <= 1e-6f || Mathf.Abs(ray.direction.y) <= 1e-5f) return false;
             float t = (docZ - ray.origin.y) / ray.direction.y;
             if (t <= 0f || float.IsNaN(t) || float.IsInfinity(t)) return false;
             var doc = StationCoordinates.WorldToDocument(ray.GetPoint(t));
-            cell = new StationCellKey(Mathf.FloorToInt(doc.x), Mathf.FloorToInt(doc.y), cellZ);
+            if (axis != 0) {
+                var tiled = Metro.Sim.StationBlockAxis.AxisTile(axis, doc.x, doc.y, cellZ);
+                cell = new StationCellKey(tiled.X, tiled.Y, tiled.Z);
+            } else {
+                cell = new StationCellKey(Mathf.FloorToInt(doc.x), Mathf.FloorToInt(doc.y), cellZ);
+            }
             return true;
         }
 
         static bool TryRayHorizontalCellWithDistance(Ray ray, float docZ, int cellZ,
-            float minAbsDirY, out StationCellKey cell, out float distance) {
+            float minAbsDirY, out StationCellKey cell, out float distance, int axis = 0) {
             cell = default;
             distance = float.PositiveInfinity;
             if (ray.direction.sqrMagnitude <= 1e-6f) return false;
@@ -657,7 +706,12 @@ namespace Metro.App {
             float t = (docZ - ray.origin.y) / dir.y;
             if (t <= 0f || t > 500f || float.IsNaN(t) || float.IsInfinity(t)) return false;
             var doc = StationCoordinates.WorldToDocument(ray.origin + dir * t);
-            cell = new StationCellKey(Mathf.FloorToInt(doc.x), Mathf.FloorToInt(doc.y), cellZ);
+            if (axis != 0) {
+                var tiled = Metro.Sim.StationBlockAxis.AxisTile(axis, doc.x, doc.y, cellZ);
+                cell = new StationCellKey(tiled.X, tiled.Y, tiled.Z);
+            } else {
+                cell = new StationCellKey(Mathf.FloorToInt(doc.x), Mathf.FloorToInt(doc.y), cellZ);
+            }
             distance = t;
             return true;
         }
@@ -698,24 +752,25 @@ namespace Metro.App {
         /// nearly horizontally) wins over the background hit behind it, while a nearer visible
         /// foreground wall still wins ahead of planes behind it.
         /// </summary>
-        internal static StationCellKey? ResolveBlockDragTarget(StationCellGesture current, StationSceneHit hit, Ray ray) {
+        internal static StationCellKey? ResolveBlockDragTarget(StationCellEditWorld worldRef, StationCellGesture current, StationSceneHit hit, Ray ray) {
             bool allowWorkPlane = WantsWorkPlane(current.Tool);
+            int axis = current.Remove ? 0 : StationToolSelection.BuildAxis;
             StationCellKey? surfaceCell = null;
             float surfaceDistance = float.PositiveInfinity;
             if (hit != null) {
                 if (allowWorkPlane && hit.WinningSurfaceNonActiveStorey) {
                     if (hit.ModuleWins && hit.HasCell && !hit.CellNonActiveStorey) {
                         var cell = hit.Cell;
-                        surfaceCell = !current.Remove && cell.Solid
-                            ? new StationCellKey(cell.PlaceX, cell.PlaceY, cell.PlaceZ)
+                        surfaceCell = !current.Remove
+                            ? BlockTargetFromHit(worldRef, cell, axis)
                             : new StationCellKey(cell.X, cell.Y, cell.Z);
                         surfaceDistance = hit.CellDistance;
                     }
                 } else if (hit.ModuleWins && hit.HasModule) {
-                    surfaceCell = AnchorFor(hit, current.Remove, false);
+                    surfaceCell = current.Remove ? AnchorFor(hit, true, false) : BlockTarget(worldRef, hit, false, axis);
                     surfaceDistance = hit.ModuleDistance;
                 } else if (hit.HasCell) {
-                    surfaceCell = AnchorFor(hit, current.Remove, false);
+                    surfaceCell = current.Remove ? AnchorFor(hit, true, false) : BlockTarget(worldRef, hit, false, axis);
                     surfaceDistance = hit.CellDistance;
                 }
             }
@@ -732,7 +787,7 @@ namespace Metro.App {
                 if (Mathf.Abs(dir.y) >= 0.08f) {
                     hasAnchorPlane = TryRayHorizontalCellWithDistance(
                         ray, AnchorHorizontalPlaneZ(ray, current.Anchor.Z), current.Anchor.Z,
-                        0.08f, out anchorPlaneCell, out anchorPlaneDist);
+                        0.08f, out anchorPlaneCell, out anchorPlaneDist, axis);
                 } else {
                     hasAnchorPlane = TryRayCameraFacingVerticalCell(
                         ray, current.Anchor, out anchorPlaneCell, out anchorPlaneDist);
@@ -748,7 +803,9 @@ namespace Metro.App {
 
             if (hasAnchorPlane) return anchorPlaneCell;
 
-            var fallback = hit != null ? AnchorFor(hit, current.Remove, allowWorkPlane) : null;
+            var fallback = hit != null
+                ? (current.Remove ? AnchorFor(hit, true, allowWorkPlane) : BlockTarget(worldRef, hit, allowWorkPlane, axis))
+                : null;
             if (!fallback.HasValue && current.Remove &&
                 TryRayHorizontalCell(ray, current.Anchor.Z + 1f, current.Anchor.Z, out var projectedBlock)) {
                 fallback = projectedBlock;
@@ -776,6 +833,15 @@ namespace Metro.App {
         }
 
         static StationCellKey? ModuleRunTargetFor(StationCellGesture current, StationSceneHit hit, Ray ray = default) {
+            int runAxis = current.Remove
+                ? current.EraseAxis
+                : (current.Run != null && (current.Run.HasWallLine || current.Run.LockStackRotation || StationModuleFamilies.IsWallPalette(current.Run.ToolType))
+                    ? 0 : StationToolSelection.BuildAxis);
+            if (runAxis != 0 && hit != null && (hit.HasCell || hit.HasModule || hit.HasWorkPlane || hit.HasActiveWorkPlane)) {
+                var pt = hit.Point;
+                var tiled = Metro.Sim.StationBlockAxis.AxisTile(runAxis, pt.X, pt.Y, current.Anchor.Z);
+                return new StationCellKey(tiled.X, tiled.Y, tiled.Z);
+            }
             if (current.HasPressCell) {
                 if (!current.Remove && current.Run != null && current.Run.LockStackRotation) {
                     if (hit != null && hit.TargetKind == StationSceneTargetKind.Module && hit.ModuleExact &&
@@ -849,6 +915,7 @@ namespace Metro.App {
                 ShowCursor = false,
                 Anchor = anchor,
                 Target = anchor,
+                EraseAxis = runModule.EffectiveAxisDegrees,
                 HasPressCell = rawHit.HasValue,
                 PressCell = pressCell,
                 Run = template,
@@ -870,12 +937,12 @@ namespace Metro.App {
             var variant = module.Config.Text("variant");
             switch (module.Type) {
                 case "fence":
-                    return new StationPlacementRequest { ToolType = "fence", Variant = variant, Width = module.Width };
+                    return new StationPlacementRequest { ToolType = "fence", Variant = variant, Width = module.Width, Axis = module.EffectiveAxisDegrees };
                 case "tactile":
-                    return new StationPlacementRequest { ToolType = "tactile", Variant = variant, Width = module.Width };
+                    return new StationPlacementRequest { ToolType = "tactile", Variant = variant, Width = module.Width, Axis = module.EffectiveAxisDegrees };
                 case "court":
                     if (!string.Equals(variant, "divider", StringComparison.Ordinal)) break;
-                    return new StationPlacementRequest { ToolType = "court-divider", Variant = "divider", Width = 1 };
+                    return new StationPlacementRequest { ToolType = "court-divider", Variant = "divider", Width = 1, Axis = module.EffectiveAxisDegrees };
             }
             reason = "unsupported-run";
             return null;
@@ -924,6 +991,95 @@ namespace Metro.App {
             if (hit.HasWorkPlane) return hit.WorkPlane;
             if (hit.HasActiveWorkPlane) return hit.ActiveWorkPlane;
             return null;
+        }
+
+        static StationCellKey? BlockTarget(StationCellEditWorld worldRef, StationSceneHit hit, bool allowWorkPlane, int buildAxis) {
+            var found = CellOf(hit, allowWorkPlane);
+            if (!found.HasValue) return null;
+            return BlockTargetFromHit(worldRef, found.Value, buildAxis);
+        }
+
+        static StationCellKey BlockTargetFromHit(StationCellEditWorld worldRef, StationPlacementHit cell, int buildAxis) {
+            var baseKey = cell.Solid
+                ? new StationCellKey(cell.PlaceX, cell.PlaceY, cell.PlaceZ)
+                : new StationCellKey(cell.X, cell.Y, cell.Z);
+            if (buildAxis == 0) return baseKey;
+            bool sameAxis = cell.Solid && worldRef != null &&
+                StationEditFrame.RemovalAxis(worldRef.Index, new StationCellKey(cell.X, cell.Y, cell.Z)) == buildAxis;
+            if (sameAxis && Math.Abs(cell.Normal.Z) < 1e-6 && cell.PlaceZ == cell.Z) {
+                var uv = Metro.Sim.StationBlockAxis.AxisAddress(buildAxis, cell.X, cell.Y, cell.Z, inverse: true);
+                var step = Metro.Sim.StationBlockAxis.AxisAddress(buildAxis,
+                    uv.X + (cell.PlaceX - cell.X), uv.Y + (cell.PlaceY - cell.Y), uv.Z, inverse: false);
+                return new StationCellKey(step.X, step.Y, step.Z);
+            }
+            var tiled = Metro.Sim.StationBlockAxis.AxisTile(buildAxis, cell.Point.X, cell.Point.Y, baseKey.Z);
+            return new StationCellKey(tiled.X, tiled.Y, tiled.Z);
+        }
+
+        static StationCellKey? WallTarget(StationCellEditWorld worldRef, StationSceneHit hit, bool remove,
+            bool allowWorkPlane, int buildAxis, int wallSnapCycle) {
+            var found = CellOf(hit, allowWorkPlane && !remove);
+            if (!found.HasValue) return null;
+            var cell = found.Value;
+            if (remove) return new StationCellKey(cell.X, cell.Y, cell.Z);
+            bool otherAxis = cell.Solid && worldRef != null &&
+                StationEditFrame.RemovalAxis(worldRef.Index, new StationCellKey(cell.X, cell.Y, cell.Z)) != buildAxis;
+            if (buildAxis == 0 && !otherAxis) {
+                var anchor = cell.Solid
+                    ? new StationCellKey(cell.PlaceX, cell.PlaceY, cell.PlaceZ)
+                    : new StationCellKey(cell.X, cell.Y, cell.Z);
+                var point = PointOf(hit, anchor, allowWorkPlane);
+                return StationCellPlanner.WallSnap(worldRef, anchor, point.X, point.Y, true, wallSnapCycle).Base;
+            }
+            if (!otherAxis && cell.Solid && cell.Z == cell.PlaceZ) {
+                var uv = Metro.Sim.StationBlockAxis.AxisAddress(buildAxis, cell.X, cell.Y, cell.Z, inverse: true);
+                var step = Metro.Sim.StationBlockAxis.AxisAddress(buildAxis,
+                    uv.X + (cell.PlaceX - cell.X), uv.Y + (cell.PlaceY - cell.Y), uv.Z, inverse: false);
+                return new StationCellKey(step.X, step.Y, step.Z);
+            }
+            var tiled = Metro.Sim.StationBlockAxis.AxisTile(buildAxis, cell.Point.X, cell.Point.Y, cell.Solid ? cell.PlaceZ : cell.Z);
+            return new StationCellKey(tiled.X, tiled.Y, tiled.Z);
+        }
+
+        static List<StationCellKey> OrientedCutLine(StationCellKey anchor, StationCellKey target, int z,
+            StationWallSide side, int axis) {
+            if (axis == 0) return StationCellPlanner.TriangleLineCells(anchor, new StationCellKey(target.X, target.Y, z), z, side);
+            var la = Metro.Sim.StationBlockAxis.AxisAddress(axis, anchor.X, anchor.Y, z, inverse: true);
+            var lb = Metro.Sim.StationBlockAxis.AxisAddress(axis, target.X, target.Y, z, inverse: true);
+            var local = StationCellPlanner.TriangleLineCells(new StationCellKey(la.X, la.Y, z), new StationCellKey(lb.X, lb.Y, z), z, side);
+            var world = new List<StationCellKey>(local.Count);
+            for (int i = 0; i < local.Count; i++) {
+                var wt = Metro.Sim.StationBlockAxis.AxisAddress(axis, local[i].X, local[i].Y, local[i].Z, inverse: false);
+                world.Add(new StationCellKey(wt.X, wt.Y, wt.Z));
+            }
+            return world;
+        }
+
+        static int OrientedCutCount(StationCellKey anchor, StationCellKey target, int z,
+            StationWallSide side, int axis) {
+            if (axis == 0) return StationCellPlanner.CutLineCellCount(anchor, new StationCellKey(target.X, target.Y, z), side);
+            var la = Metro.Sim.StationBlockAxis.AxisAddress(axis, anchor.X, anchor.Y, z, inverse: true);
+            var lb = Metro.Sim.StationBlockAxis.AxisAddress(axis, target.X, target.Y, z, inverse: true);
+            return StationCellPlanner.CutLineCellCount(new StationCellKey(la.X, la.Y, z), new StationCellKey(lb.X, lb.Y, z), side);
+        }
+
+        static int OrientedDragCount(StationCellKey anchor, StationCellKey target, bool line, int axis) {
+            if (axis == 0) return StationCellPlanner.DragCellCount(anchor, target, line);
+            var la = Metro.Sim.StationBlockAxis.AxisAddress(axis, anchor.X, anchor.Y, anchor.Z, inverse: true);
+            var lb = Metro.Sim.StationBlockAxis.AxisAddress(axis, target.X, target.Y, target.Z, inverse: true);
+            return StationCellPlanner.DragCellCount(new StationCellKey(la.X, la.Y, anchor.Z), new StationCellKey(lb.X, lb.Y, target.Z), line);
+        }
+
+        static void OrientedSpan(StationCellKey anchor, StationCellKey target, int axis, out int dx, out int dy) {
+            if (axis == 0) {
+                dx = Math.Abs(target.X - anchor.X) + 1;
+                dy = Math.Abs(target.Y - anchor.Y) + 1;
+                return;
+            }
+            var la = Metro.Sim.StationBlockAxis.AxisAddress(axis, anchor.X, anchor.Y, anchor.Z, inverse: true);
+            var lb = Metro.Sim.StationBlockAxis.AxisAddress(axis, target.X, target.Y, target.Z, inverse: true);
+            dx = Math.Abs(lb.X - la.X) + 1;
+            dy = Math.Abs(lb.Y - la.Y) + 1;
         }
 
         /// <summary>The cell a hit places into (add) or takes away (erase).</summary>
@@ -980,8 +1136,14 @@ namespace Metro.App {
             if (worldRef == null) return;
             if (gesture == null) {
                 var settings = StationCellToolSettings.Read();
-                bool isDelete = string.Equals(StationToolSelection.Active, "delete", StringComparison.Ordinal);
-                var cell = AnchorFor(hit, isDelete, WantsWorkPlane(StationToolSelection.Active));
+                int hoverAxis = StationToolSelection.BuildAxis;
+                string activeTool = StationToolSelection.Active;
+                bool isDelete = string.Equals(activeTool, "delete", StringComparison.Ordinal);
+                bool isWall = string.Equals(activeTool, "wall", StringComparison.Ordinal);
+                StationCellKey? cell;
+                if (isDelete) cell = AnchorFor(hit, true, false);
+                else if (isWall) cell = WallTarget(worldRef, hit, false, WantsWorkPlane(activeTool), hoverAxis, settings.WallSnapCycle);
+                else cell = BlockTarget(worldRef, hit, WantsWorkPlane(activeTool), hoverAxis);
                 var hoverModule = isDelete ? hit?.EquipmentModule(worldRef.Index) : null;
                 if (!cell.HasValue && hoverModule != null &&
                     !StationRailPlanner.IsBarePlatformEdge(hoverModule)) {
@@ -1000,6 +1162,7 @@ namespace Metro.App {
                 return;
             }
             gesture.Shift = (pointer.Modifiers & StationPointerModifiers.Shift) != 0;
+            if (!gesture.Remove) gesture.BuildAxis = StationToolSelection.BuildAxis;
             if (gesture.Kind == StationCellGestureKind.Block && !gesture.Remove && !gesture.Ceiling &&
                 !gesture.Shape.IsFull) {
                 // A press held in a cut mode keeps its anchor but follows **R** (`BlockTool`'s
@@ -1009,28 +1172,21 @@ namespace Metro.App {
                 if (!now.Shape.IsFull) gesture.Shape = now.Shape;
             }
             if (gesture.Kind == StationCellGestureKind.Wall) {
-                var wallAim = WallAnchorFor(hit, gesture.Remove, WantsWorkPlane(gesture.Tool));
+                var wallAim = WallTarget(worldRef, hit, gesture.Remove, WantsWorkPlane(gesture.Tool),
+                    gesture.BuildAxis, StationCellToolSettings.Read().WallSnapCycle);
                 if (!wallAim.HasValue && gesture.Remove &&
                     TryRayHorizontalCell(ray, gesture.Anchor.Z + 1f, gesture.Anchor.Z, out var projectedWall)) {
                     wallAim = projectedWall;
                 }
-                if (wallAim.HasValue) {
-                    var anchor = wallAim.Value;
-                    if (gesture.Remove) {
-                        gesture.Target = anchor;
-                    } else {
-                        var point = PointOf(hit, anchor, WantsWorkPlane(gesture.Tool));
-                        var snap = StationCellPlanner.WallSnap(worldRef, anchor, point.X, point.Y, true,
-                            StationCellToolSettings.Read().WallSnapCycle);
-                        gesture.Target = snap.Base;
-                    }
-                }
+                if (wallAim.HasValue) gesture.Target = wallAim.Value;
             } else if (gesture.Kind == StationCellGestureKind.Delete) {
                 var deleteAim = AnchorFor(hit, true);
                 if (!gesture.Sweep && gesture.HasVerticalFace) {
                     bool fixedX = gesture.VerticalFace == StationFace.E || gesture.VerticalFace == StationFace.W;
                     StationCellKey? candidate = null;
-                    if (deleteAim.HasValue && hit != null && hit.HasCell && hit.Cell.Solid &&
+                    if (deleteAim.HasValue && StationEditFrame.Create(worldRef.Index, gesture.Anchor, deleteAim.Value).Axis != 0) {
+                        candidate = deleteAim.Value;
+                    } else if (deleteAim.HasValue && hit != null && hit.HasCell && hit.Cell.Solid &&
                         (fixedX ? deleteAim.Value.X == gesture.Anchor.X : deleteAim.Value.Y == gesture.Anchor.Y)) {
                         candidate = deleteAim.Value;
                     } else if (TryRayVerticalCell(ray, gesture.VerticalFace, gesture.VerticalPlane,
@@ -1041,10 +1197,12 @@ namespace Metro.App {
                             ? new StationCellKey(gesture.Anchor.X, deleteAim.Value.Y, deleteAim.Value.Z)
                             : new StationCellKey(deleteAim.Value.X, gesture.Anchor.Y, deleteAim.Value.Z);
                     }
-                    if (candidate.HasValue &&
-                        StationCellPlanner.VerticalDragCellCount(gesture.Anchor, candidate.Value,
-                            gesture.VerticalFace, gesture.Shift) <= StationCellPlanner.MaxDragCells) {
-                        gesture.Target = candidate.Value;
+                    if (candidate.HasValue) {
+                        var vFrame = StationEditFrame.Create(worldRef.Index, gesture.Anchor, candidate.Value);
+                        if (StationCellPlanner.VerticalDragCellCount(vFrame.A, vFrame.B,
+                                gesture.VerticalFace, gesture.Shift) <= StationCellPlanner.MaxDragCells) {
+                            gesture.Target = candidate.Value;
+                        }
                     }
                 } else {
                     if (!deleteAim.HasValue && !gesture.Sweep &&
@@ -1070,7 +1228,7 @@ namespace Metro.App {
                 var runAim = ModuleRunTargetFor(gesture, hit, ray);
                 if (runAim.HasValue) gesture.Target = runAim.Value;
             } else {
-                var cell = ResolveBlockDragTarget(gesture, hit, ray);
+                var cell = ResolveBlockDragTarget(worldRef, gesture, hit, ray);
                 if (cell.HasValue) gesture.Target = cell.Value;
             }
             hasHover = true;
@@ -1094,6 +1252,7 @@ namespace Metro.App {
         static bool MatchesSweep(StationCellGesture current, StationModuleRecord module) {
             if (module == null || current.SweepFamily.Length == 0) return false;
             if (module.Z != current.SweepZ) return false;
+            if (module.EffectiveAxisDegrees != current.EraseAxis) return false;
             return string.Equals(StationSweep.FamilyOf(module), current.SweepFamily, StringComparison.Ordinal);
         }
 
@@ -1255,16 +1414,23 @@ namespace Metro.App {
         static StationCellPreview HoverPreview(StationCellEditWorld worldRef, StationSceneHit hit,
             StationCellToolSettings settings) {
             var tool = StationToolSelection.Active;
+            int buildAxis = StationToolSelection.BuildAxis;
             if (string.Equals(tool, "wall", StringComparison.Ordinal)) {
-                // A wall hover shows the whole storey column the click would raise.
                 var column = StationCellPlanner.StoreyWallRun(new[] { hoverCell }, worldRef.LevelBase, worldRef.StoreyHeight, worldRef.Floors);
-                return new StationCellPreview {
+                var wallPreview = new StationCellPreview {
                     Kind = "wall",
                     Cursor = hoverCell,
+                    BuildAxis = buildAxis,
                     Check = settings.Shape.IsFull ? StationCellPlanner.CheckBlockCells(worldRef, column)
                         : StationCellPlanner.CheckCutCells(worldRef, column, settings.Shape),
                     Shape = settings.Shape,
                 };
+                if (settings.Shape.IsFull && (buildAxis != 0 || (worldRef.Index?.PlanIndex != null && worldRef.Index.PlanIndex.HasPlans))) {
+                    var manual = StationManualWall.Plan(worldRef.Index, worldRef, new[] { hoverCell }, buildAxis);
+                    wallPreview.ShapedTiles.AddRange(manual.Tiles);
+                    foreach (var hk in manual.Hidden) wallPreview.HiddenCells.Add(hk);
+                }
+                return wallPreview;
             }
             if (string.Equals(tool, "delete", StringComparison.Ordinal)) {
                 var targetModule = hit?.EquipmentModule(worldRef.Index);
@@ -1286,44 +1452,140 @@ namespace Metro.App {
                     if (previewOut.ModuleIds.Count == 0) previewOut.ModuleIds.Add(targetModule.Id);
                     return previewOut;
                 }
-                var erase = new StationCellPreview { Kind = "erase", Cursor = hoverCell };
+                var erase = new StationCellPreview { Kind = "erase", Cursor = hoverCell, MatchCursorShape = true };
                 erase.Check.Cells.Add(hoverCell);
                 if (worldRef.IsFloor(hoverCell.X, hoverCell.Y, hoverCell.Z)) {
                     erase.Check.Accepted.Add(hoverCell);
-                    SetPreviewPatch(erase, StationCellPlanner.PlanRemoveCells(worldRef, erase.Check.Accepted));
+                    ApplyEraseSelectionPreview(worldRef, erase, hoverCell, hit != null && hit.HasCell
+                        ? new Metro.Sim.PlanPoint(hit.Cell.Point.X, hit.Cell.Point.Y)
+                        : (Metro.Sim.PlanPoint?)null);
                 }
                 return erase;
             }
             var cells = new List<StationCellKey> { hoverCell };
-            if (settings.SuspendedCeiling) return CeilingPreview(worldRef, cells);
-            if (!settings.Shape.IsFull) return CutPreview(worldRef, cells, settings.Shape);
+            if (settings.SuspendedCeiling) return CeilingPreview(worldRef, cells, buildAxis);
+            if (!settings.Shape.IsFull) return CutPreview(worldRef, cells, settings.Shape, buildAxis);
             return new StationCellPreview {
                 Kind = "add",
                 Cursor = hoverCell,
+                BuildAxis = buildAxis,
                 Check = StationCellPlanner.CheckBlockCells(worldRef, cells),
                 Length = 1,
                 Width = 1,
             };
         }
 
+        static void ApplyEraseSelectionPreview(StationCellEditWorld worldRef, StationCellPreview plan,
+            StationCellKey anchor, Metro.Sim.PlanPoint? pressPoint) {
+            var sel = StationEraseSelection.Analyze(worldRef.Index, plan.Check.Accepted, anchor, pressPoint);
+            if (sel.IsPartial) {
+                var patch = sel.RemainingFullRemoves.Count > 0
+                    ? StationCellPlanner.PlanRemoveCells(worldRef, sel.RemainingFullRemoves)
+                    : new StationCellPatch();
+                sel.AppendPartialWrites(patch);
+                plan.ShapedTiles.AddRange(sel.Picked);
+                for (int i = 0; i < sel.Picked.Count; i++) {
+                    if (sel.Picked[i].Key == plan.Cursor) { plan.CursorShape = sel.Picked[i]; break; }
+                }
+                SetPreviewPatch(plan, patch);
+            } else {
+                SetPreviewPatch(plan, StationCellPlanner.PlanRemoveCells(worldRef, plan.Check.Accepted));
+            }
+        }
+
+        static void PopulateFloorShapedPreview(StationCellEditWorld worldRef, StationCellPreview plan,
+            StationCellPatch patch, int z) {
+            if (worldRef?.Index == null || plan == null || patch == null) return;
+            var exposedFloor = new HashSet<StationCellKey>();
+            for (int i = 0; i < patch.Writes.Count; i++) {
+                var w = patch.Writes[i];
+                var prev = worldRef.Index.GetCell(w.Key);
+                if (w.Mode == StationCellWriteMode.Remove || (w.Mode == StationCellWriteMode.Set && w.Void)) {
+                    if (prev != null) {
+                        plan.HiddenCells.Add(w.Key);
+                        if (w.Key.Z == z + 1 && prev.HasTag(StationCellPlanner.AutoWallTag)) {
+                            exposedFloor.Add(new StationCellKey(w.Key.X, w.Key.Y, z));
+                        }
+                    }
+                    continue;
+                }
+                if (prev != null) plan.HiddenCells.Add(w.Key);
+                static double[][] ClonePatches(double[][] src) {
+                    if (src == null) return null;
+                    var copy = new double[src.Length][];
+                    for (int pi = 0; pi < src.Length; pi++) copy[pi] = src[pi] != null ? (double[])src[pi].Clone() : null;
+                    return copy;
+                }
+                StationCellPlanDraft draft;
+                if (w.Mode == StationCellWriteMode.PatchPlan && prev != null) {
+                    draft = StationCellPlanDraft.FromRecord(prev);
+                    draft.Axis = w.Axis;
+                    draft.Plan = w.Plan != null ? (double[])w.Plan.Clone() : null;
+                    draft.PlanUv = w.PlanUv != null ? (double[])w.PlanUv.Clone() : null;
+                    draft.Patches = w.HasPatches ? ClonePatches(w.Patches) : null;
+                } else {
+                    var tags = new string[w.Tags != null ? w.Tags.Count : 0];
+                    for (int ti = 0; ti < tags.Length; ti++) tags[ti] = w.Tags[ti];
+                    draft = new StationCellPlanDraft {
+                        X = w.Key.X,
+                        Y = w.Key.Y,
+                        Z = w.Key.Z,
+                        Axis = w.Axis,
+                        Plan = w.Plan != null ? (double[])w.Plan.Clone() : null,
+                        PlanUv = w.PlanUv != null ? (double[])w.PlanUv.Clone() : null,
+                        Patches = w.HasPatches ? ClonePatches(w.Patches) : null,
+                        Tags = tags,
+                    };
+                }
+                plan.ShapedTiles.Add(draft);
+            }
+            foreach (var fk in exposedFloor) {
+                var fc = worldRef.Index.GetCell(fk);
+                if (fc != null && fc.IsSolid && plan.HiddenCells.Add(fk)) {
+                    plan.ShapedTiles.Add(StationCellPlanDraft.FromRecord(fc));
+                }
+            }
+        }
+
         /// <summary>The live plan for an armed gesture, in the reference's own order.</summary>
         static StationCellPreview Plan(StationCellEditWorld worldRef, StationCellGesture current) {
             using var sample = StationEditProfiling.Measure("StationEdit.CellPlan");
+            int liveAxis = current.Remove ? current.EraseAxis : StationToolSelection.BuildAxis;
             if (current.PlannedCells != null && current.PlannedWorld == worldRef &&
                 current.PlannedTarget.Equals(current.Target) && current.PlannedDragging == current.Dragging &&
-                current.PlannedShift == current.Shift &&
+                current.PlannedShift == current.Shift && current.PlannedBuildAxis == liveAxis &&
                 current.PlannedSettingsGeneration == StationToolSelection.SettingsGeneration) return current.PlannedCells;
 
             var plan = PlanCandidates(worldRef, current);
             if (plan.OverLimit) return plan;
             if (plan.Kind == "erase" || (current.Kind == StationCellGestureKind.Wall && current.Remove)) {
-                SetPreviewPatch(plan, StationCellPlanner.PlanRemoveCells(worldRef, plan.Check.Accepted));
+                plan.MatchCursorShape = true;
+                ApplyEraseSelectionPreview(worldRef, plan, current.Anchor, current.HasErasePoint
+                    ? new Metro.Sim.PlanPoint(current.ErasePoint.X, current.ErasePoint.Y)
+                    : (Metro.Sim.PlanPoint?)null);
             } else if (plan.Kind == "floor") {
-                SetPreviewPatch(plan, StationCellPlanner.PlanAutoFloor(worldRef, plan.Check.Accepted));
+                int axis = StationToolSelection.BuildAxis;
+                plan.BuildAxis = axis;
+                var floorPatch = StationCellPlanner.PlanAutoFloor(worldRef, plan.Check.Accepted, axis, plan.Check.Cells);
+                SetPreviewPatch(plan, floorPatch);
+                bool hasMixedGrid = (axis != 0 || (worldRef.Index?.PlanIndex != null && worldRef.Index.PlanIndex.HasPlans));
+                if (hasMixedGrid) {
+                    bool otherAutoFloor = false;
+                    var allCells = worldRef.Index.Document.Cells;
+                    for (int ci = 0; ci < allCells.Count; ci++) {
+                        var c = allCells[ci];
+                        if (c != null && c.Z == current.Anchor.Z && c.HasTag(StationCellPlanner.AutoFloorTag) && c.Axis != axis) {
+                            otherAutoFloor = true;
+                            break;
+                        }
+                    }
+                    if (otherAutoFloor) PopulateFloorShapedPreview(worldRef, plan, floorPatch, current.Anchor.Z);
+                }
                 if (plan.Check.Cells.Count + plan.AutoWalls.Count > StationCellPlanner.MaxDragCells) {
                     var tooLarge = new StationCellPreview {
                         Kind = "floor",
                         Cursor = current.Target,
+                        BuildAxis = axis,
                         Notice = "over-limit",
                         OverLimit = true,
                         Length = plan.Length,
@@ -1342,6 +1604,7 @@ namespace Metro.App {
                 current.PlannedTarget = current.Target;
                 current.PlannedDragging = current.Dragging;
                 current.PlannedShift = current.Shift;
+                current.PlannedBuildAxis = liveAxis;
                 current.PlannedSettingsGeneration = StationToolSelection.SettingsGeneration;
             }
             return plan;
@@ -1367,49 +1630,58 @@ namespace Metro.App {
             var target = current.Target;
             var cursor = current.Dragging ? target : anchor;
             int z = anchor.Z;
+            int axis = current.Remove ? current.EraseAxis : StationToolSelection.BuildAxis;
             if (current.Kind == StationCellGestureKind.Wall) return PlanWall(worldRef, current, cursor);
             if (current.Kind == StationCellGestureKind.Delete) return PlanDelete(worldRef, current, cursor);
             if (current.Kind == StationCellGestureKind.ModuleRun) return PlanModuleRun(worldRef, current, cursor);
             if (current.Remove) {
+                var frame = StationEditFrame.Create(worldRef.Index, anchor, target);
                 var rect = current.Dragging
-                    ? StationCellPlanner.RectCells(anchor, target, z, current.Shift)
+                    ? frame.Rectangle(z, current.Shift)
                     : new List<StationCellKey> { anchor };
-                // A remove drag is narrowed to the blocks it would really change (authored solids
-                // and intact virtual street ground at z = 0, matching `pendingCells` over `withGround`).
+                int removeAxis = StationEditFrame.RemovalAxis(worldRef.Index, anchor);
                 var solid = new List<StationCellKey>();
-                foreach (var cell in rect) if (worldRef.IsFloor(cell.X, cell.Y, cell.Z)) solid.Add(cell);
+                foreach (var cell in rect) {
+                    if (worldRef.IsFloor(cell.X, cell.Y, cell.Z) &&
+                        StationEditFrame.RemovalAxis(worldRef.Index, cell) == removeAxis) {
+                        solid.Add(cell);
+                    }
+                }
                 var check = new StationCellPreview {
                     Kind = "erase",
                     Cursor = cursor,
-                    Length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1,
-                    Width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1,
+                    MatchCursorShape = true,
+                    Length = current.Dragging ? frame.Dx : 1,
+                    Width = current.Dragging ? frame.Dy : 1,
                 };
                 check.Check.Accepted.AddRange(solid);
                 check.Check.Cells.AddRange(rect);
                 return check;
             }
             if (current.Ceiling) {
+                OrientedSpan(anchor, target, axis, out int cLen, out int cWid);
                 var cells = current.Dragging
-                    ? StationCellPlanner.RectCells(anchor, target, z, current.Shift)
+                    ? StationCellPlanner.RectCells(anchor, target, z, current.Shift, axis)
                     : new List<StationCellKey> { anchor };
-                int ceilingBudget = StationCellPlanner.DragCellCount(anchor, target, current.Shift);
+                int ceilingBudget = OrientedDragCount(anchor, target, current.Shift, axis);
                 if (current.Dragging && ceilingBudget > StationCellPlanner.MaxDragCells) {
                     var tooLarge = new StationCellPreview {
                         Kind = "ceiling",
                         Cursor = target,
+                        BuildAxis = axis,
                         Notice = "over-limit",
                         OverLimit = true,
-                        Length = Math.Abs(target.X - anchor.X) + 1,
-                        Width = Math.Abs(target.Y - anchor.Y) + 1,
+                        Length = cLen,
+                        Width = cWid,
                     };
                     tooLarge.Check.Cells.AddRange(cells);
                     tooLarge.Check.Blocked.AddRange(cells);
                     return tooLarge;
                 }
-                var ceiling = CeilingPreview(worldRef, cells);
+                var ceiling = CeilingPreview(worldRef, cells, axis);
                 ceiling.Cursor = cursor;
-                ceiling.Length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1;
-                ceiling.Width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1;
+                ceiling.Length = current.Dragging ? cLen : 1;
+                ceiling.Width = current.Dragging ? cWid : 1;
                 return ceiling;
             }
             if (current.IsCut) {
@@ -1418,13 +1690,14 @@ namespace Metro.App {
                 bool canDragLine = current.Shape.Kind != StationShapeKind.CenterCorner;
                 var side = current.Shape.Side;
                 var line = current.Dragging && canDragLine
-                    ? StationCellPlanner.TriangleLineCells(anchor, target, z, side)
+                    ? OrientedCutLine(anchor, target, z, side, axis)
                     : new List<StationCellKey> { anchor };
-                int count = canDragLine ? StationCellPlanner.CutLineCellCount(anchor, target, side) : 1;
+                int count = canDragLine ? OrientedCutCount(anchor, target, z, side, axis) : 1;
                 if (current.Dragging && count > StationCellPlanner.MaxDragCells) {
                     var tooLarge = new StationCellPreview {
                         Kind = "cut",
                         Cursor = new StationCellKey(target.X, target.Y, z),
+                        BuildAxis = axis,
                         Notice = "over-limit",
                         OverLimit = true,
                         Shape = current.Shape,
@@ -1434,22 +1707,24 @@ namespace Metro.App {
                     tooLarge.Check.Cells.AddRange(line);
                     return tooLarge;
                 }
-                var cut = CutPreview(worldRef, line, current.Shape);
+                OrientedSpan(anchor, target, axis, out int cutLen, out int cutWid);
+                var cut = CutPreview(worldRef, line, current.Shape, axis);
                 cut.Cursor = cursor;
-                cut.Length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1;
-                cut.Width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1;
+                cut.Length = current.Dragging ? cutLen : 1;
+                cut.Width = current.Dragging ? cutWid : 1;
                 return cut;
             }
-            int length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1;
-            int width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1;
+            OrientedSpan(anchor, target, axis, out int length, out int width);
+            if (!current.Dragging) { length = 1; width = 1; }
             var cellsPlain = current.Dragging
-                ? StationCellPlanner.RectCells(anchor, target, z, current.Shift)
+                ? StationCellPlanner.RectCells(anchor, target, z, current.Shift, axis)
                 : new List<StationCellKey> { anchor };
-            int budget = StationCellPlanner.DragCellCount(anchor, target, current.Shift);
+            int budget = OrientedDragCount(anchor, target, current.Shift, axis);
             if (current.Dragging && budget > StationCellPlanner.MaxDragCells) {
                 var tooLarge = new StationCellPreview {
                     Kind = current.Dragging && current.AutoWalls ? "floor" : "add",
                     Cursor = target,
+                    BuildAxis = axis,
                     Notice = "over-limit",
                     OverLimit = true,
                     Length = length,
@@ -1462,6 +1737,7 @@ namespace Metro.App {
             var add = new StationCellPreview {
                 Kind = current.Dragging && current.AutoWalls ? "floor" : "add",
                 Cursor = cursor,
+                BuildAxis = axis,
                 Length = length,
                 Width = width,
             };
@@ -1476,46 +1752,60 @@ namespace Metro.App {
             var target = current.Target;
             int z = anchor.Z;
             if (current.Remove) {
+                var frame = StationEditFrame.Create(worldRef.Index, anchor, target);
                 var line = current.Dragging
-                    ? StationCellPlanner.StraightLineCells(anchor, target, z)
+                    ? frame.World(StationCellPlanner.StraightLineCells(frame.A, frame.B, z))
                     : new List<StationCellKey> { anchor };
-                var columns = StationCellPlanner.StoreyColumnsAt(worldRef, line);
+                int removeAxis = StationEditFrame.RemovalAxis(worldRef.Index, anchor);
+                var columns = StationCellPlanner.StoreyColumnsAt(worldRef, line, removeAxis);
                 var previewOut = new StationCellPreview {
                     Kind = "delete",
-                    Cursor = cursor,
-                    Length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1,
-                    Width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1,
+                    Cursor = line.Count > 0 ? line[line.Count - 1] : cursor,
+                    MatchCursorShape = true,
+                    Length = current.Dragging ? frame.Dx : 1,
+                    Width = current.Dragging ? frame.Dy : 1,
                 };
                 previewOut.Check.Accepted.AddRange(columns);
                 return previewOut;
             }
+            int buildAxis = StationToolSelection.BuildAxis;
+            OrientedSpan(anchor, target, buildAxis, out int wallLen, out int wallWid);
             var runLine = current.Dragging
-                ? StationCellPlanner.StraightLineCells(anchor, target, z)
+                ? StationCellPlanner.StraightLineCells(anchor, target, z, buildAxis)
                 : new List<StationCellKey> { anchor };
             var courses = StationCellPlanner.StoreyWallRun(runLine, worldRef.LevelBase, worldRef.StoreyHeight, worldRef.Floors);
             if (courses.Count > StationCellPlanner.MaxDragCells) {
                 var tooLarge = new StationCellPreview {
                     Kind = "wall",
                     Cursor = cursor,
+                    BuildAxis = buildAxis,
                     Notice = "over-limit",
                     OverLimit = true,
-                    Length = Math.Abs(target.X - anchor.X) + 1,
-                    Width = Math.Abs(target.Y - anchor.Y) + 1,
+                    Length = current.Dragging ? wallLen : 1,
+                    Width = current.Dragging ? wallWid : 1,
                 };
                 tooLarge.Check.Shape = current.Shape;
                 tooLarge.Check.Blocked.AddRange(courses);
                 tooLarge.Check.Cells.AddRange(courses);
                 return tooLarge;
             }
-            return new StationCellPreview {
+            var wallPreview = new StationCellPreview {
                 Kind = "wall",
-                Cursor = cursor,
+                Cursor = runLine.Count > 0 ? runLine[runLine.Count - 1] : cursor,
+                BuildAxis = buildAxis,
                 Check = current.Shape.IsFull ? StationCellPlanner.CheckBlockCells(worldRef, courses)
                     : StationCellPlanner.CheckCutCells(worldRef, courses, current.Shape),
                 Shape = current.Shape,
-                Length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1,
-                Width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1,
+                Length = current.Dragging ? wallLen : 1,
+                Width = current.Dragging ? wallWid : 1,
             };
+            if (current.Shape.IsFull && (buildAxis != 0 || (worldRef.Index?.PlanIndex != null && worldRef.Index.PlanIndex.HasPlans))) {
+                var manual = StationManualWall.Plan(worldRef.Index, worldRef, runLine, buildAxis);
+                wallPreview.ShapedTiles.AddRange(manual.Tiles);
+                foreach (var hk in manual.Hidden) wallPreview.HiddenCells.Add(hk);
+                wallPreview.Patch = manual.Patch;
+            }
+            return wallPreview;
         }
 
         /// <summary>
@@ -1529,15 +1819,16 @@ namespace Metro.App {
             var target = current.Target;
             if (current.Remove && current.GenericLineRemove) {
                 var removePlan = StationModuleRuns.PlanGenericRemove(worldRef.Index, anchor, target,
-                    current.Dragging, current.LineRemoveId);
+                    current.Dragging, current.LineRemoveId, current.EraseAxis);
+                OrientedSpan(anchor, target, current.EraseAxis, out int rLen, out int rWid);
                 var removePreview = new StationCellPreview {
                     Kind = "run",
                     Cursor = cursor,
                     CursorFloor = cursor,
                     ShowCursor = current.ShowCursor,
                     RunPlan = removePlan,
-                    Length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1,
-                    Width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1,
+                    Length = current.Dragging ? rLen : 1,
+                    Width = current.Dragging ? rWid : 1,
                 };
                 if (string.Equals(removePlan.Reason, "over-limit", StringComparison.Ordinal)) {
                     removePreview.Notice = "over-limit";
@@ -1602,13 +1893,15 @@ namespace Metro.App {
             var cursorFloor = current.Remove
                 ? new StationCellKey(lastSlot.X, lastSlot.Y, lastSlot.Z)
                 : new StationCellKey(lastSlot.X, lastSlot.Y, lastSlot.Z - 1);
+            OrientedSpan(anchor, target, template.Axis, out int runLen, out int runWid);
             var previewOut = new StationCellPreview {
                 Kind = "run",
                 Cursor = cursor,
                 CursorFloor = cursorFloor,
+                BuildAxis = template.Axis,
                 ShowCursor = current.ShowCursor,
-                Length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1,
-                Width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1,
+                Length = current.Dragging ? runLen : 1,
+                Width = current.Dragging ? runWid : 1,
             };
             if (line.Count > StationModuleRuns.MaxRunCells) {
                 previewOut.Notice = "over-limit";
@@ -1659,6 +1952,9 @@ namespace Metro.App {
                 live.LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", live.LineSpacing));
                 live.TactileColour = StationToolSelection.Setting("tactileColour");
                 live.ModuleAlign = StationToolSelection.Setting("moduleAlign");
+                if (!live.HasWallLine && !live.LockStackRotation && !StationModuleFamilies.IsWallPalette(live.ToolType)) {
+                    live.Axis = StationToolSelection.BuildAxis;
+                }
                 return live;
             }
             return RunTemplate();
@@ -1679,6 +1975,7 @@ namespace Metro.App {
                 ToolType = toolType,
                 Variant = StationToolSelection.Setting("variant"),
                 Rotation = StationToolSelection.SettingInt("rotation", 0),
+                Axis = StationModuleFamilies.IsWallPalette(toolType) ? 0 : StationToolSelection.BuildAxis,
                 Width = width,
                 LineId = StationToolSelection.Setting("lineId"),
                 CurtainHeight = StationToolSelection.SettingInt("curtainHeight", 4),
@@ -1726,47 +2023,57 @@ namespace Metro.App {
             var anchor = current.Anchor;
             var target = current.Target;
             int z = anchor.Z;
+            var frame = StationEditFrame.Create(worldRef.Index, anchor, target);
             List<StationCellKey> rect;
             int length, width;
             if (current.HasVerticalFace) {
                 rect = current.Dragging
-                    ? StationCellPlanner.VerticalRectCells(anchor, target, current.VerticalFace, current.Shift)
+                    ? frame.Vertical(current.VerticalFace, current.Shift)
                     : new List<StationCellKey> { anchor };
                 bool fixedX = current.VerticalFace == StationFace.E || current.VerticalFace == StationFace.W;
-                length = current.Dragging ? Math.Abs(fixedX ? target.Y - anchor.Y : target.X - anchor.X) + 1 : 1;
+                length = current.Dragging ? (fixedX ? frame.Dy : frame.Dx) : 1;
                 width = current.Dragging ? Math.Abs(target.Z - anchor.Z) + 1 : 1;
             } else {
                 rect = current.Dragging
-                    ? StationCellPlanner.RectCells(anchor, target, z, current.Shift)
+                    ? frame.Rectangle(z, current.Shift)
                     : new List<StationCellKey> { anchor };
-                length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1;
-                width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1;
+                length = current.Dragging ? frame.Dx : 1;
+                width = current.Dragging ? frame.Dy : 1;
             }
+            int removeAxis = StationEditFrame.RemovalAxis(worldRef.Index, anchor);
             var previewErase = new StationCellPreview {
                 Kind = "erase",
                 Cursor = cursor,
+                MatchCursorShape = true,
                 Length = length,
                 Width = width,
             };
             previewErase.Check.Cells.AddRange(rect);
-            foreach (var cell in rect) if (worldRef.IsFloor(cell.X, cell.Y, cell.Z)) previewErase.Check.Accepted.Add(cell);
+            foreach (var cell in rect) {
+                if (worldRef.IsFloor(cell.X, cell.Y, cell.Z) &&
+                    StationEditFrame.RemovalAxis(worldRef.Index, cell) == removeAxis) {
+                    previewErase.Check.Accepted.Add(cell);
+                }
+            }
             return previewErase;
         }
 
         static StationCellPreview CutPreview(StationCellEditWorld worldRef, List<StationCellKey> cells,
-            StationCellShape shape) {
+            StationCellShape shape, int buildAxis = 0) {
             return new StationCellPreview {
                 Kind = "cut",
                 Cursor = cells.Count > 0 ? cells[0] : default,
+                BuildAxis = buildAxis,
                 Check = StationCellPlanner.CheckCutCells(worldRef, cells, shape),
                 Shape = shape,
             };
         }
 
-        static StationCellPreview CeilingPreview(StationCellEditWorld worldRef, List<StationCellKey> cells) {
+        static StationCellPreview CeilingPreview(StationCellEditWorld worldRef, List<StationCellKey> cells, int buildAxis = 0) {
             return new StationCellPreview {
                 Kind = "ceiling",
                 Cursor = cells.Count > 0 ? cells[0] : default,
+                BuildAxis = buildAxis,
                 Check = StationCellPlanner.CheckBlockCells(worldRef, cells),
             };
         }
@@ -1851,23 +2158,18 @@ namespace Metro.App {
             // still one cell.
             current.Dragging = IsDeliberate(current, pointer);
             if (current.Kind == StationCellGestureKind.Block) {
-                var target = ResolveBlockDragTarget(current, hit, ray);
+                var target = ResolveBlockDragTarget(worldRef, current, hit, ray);
                 if (target.HasValue) current.Target = target.Value;
             } else if (current.Kind == StationCellGestureKind.Wall) {
-                var wallAim = hit != null ? WallAnchorFor(hit, current.Remove, WantsWorkPlane(current.Tool)) : null;
+                var wallAim = hit != null
+                    ? WallTarget(worldRef, hit, current.Remove, WantsWorkPlane(current.Tool),
+                        StationToolSelection.BuildAxis, StationCellToolSettings.Read().WallSnapCycle)
+                    : null;
                 if (!wallAim.HasValue && current.Remove &&
                     TryRayHorizontalCell(ray, current.Anchor.Z + 1f, current.Anchor.Z, out var projectedWall)) {
                     wallAim = projectedWall;
                 }
-                if (wallAim.HasValue) {
-                    var anchor = wallAim.Value;
-                    current.Target = current.Remove
-                        ? anchor
-                        : StationCellPlanner.WallSnap(worldRef, anchor,
-                            PointOf(hit, anchor, WantsWorkPlane(current.Tool)).X,
-                            PointOf(hit, anchor, WantsWorkPlane(current.Tool)).Y, true,
-                            StationCellToolSettings.Read().WallSnapCycle).Base;
-                }
+                if (wallAim.HasValue) current.Target = wallAim.Value;
             } else if (current.Kind == StationCellGestureKind.Delete && !current.Sweep) {
                 var deleteAim = hit != null ? AnchorFor(hit, true) : null;
                 if (!deleteAim.HasValue &&
@@ -1913,12 +2215,14 @@ namespace Metro.App {
                     return false;
                 }
             } else if (current.Kind == StationCellGestureKind.Wall) {
+                int wallAxis = StationToolSelection.BuildAxis;
                 var line = current.Dragging
-                    ? StationCellPlanner.StraightLineCells(current.Anchor, current.Target, current.Anchor.Z)
+                    ? StationCellPlanner.StraightLineCells(current.Anchor, current.Target, current.Anchor.Z, wallAxis)
                     : new List<StationCellKey> { current.Anchor };
-                patch = current.Shape.IsFull ? StationCellPlanner.PlanWalls(worldRef, line, null, 0)
+                patch = current.Shape.IsFull
+                    ? StationCellPlanner.PlanWalls(worldRef, line, null, 0, wallAxis)
                     : StationCellPlanner.PlanCut(worldRef,
-                        StationCellPlanner.StoreyWallRun(line, worldRef.LevelBase, worldRef.StoreyHeight, worldRef.Floors), current.Shape);
+                        StationCellPlanner.StoreyWallRun(line, worldRef.LevelBase, worldRef.StoreyHeight, worldRef.Floors), current.Shape, wallAxis);
             } else if (current.Kind == StationCellGestureKind.Delete) {
                 if (current.Sweep) {
                     if (current.LiftTrimEnd != StationLiftTrimEnd.None && current.ModuleIds.Count == 1 &&
@@ -1952,13 +2256,13 @@ namespace Metro.App {
                 }
             } else if (plan.Kind == "cut") {
                 if (plan.Check.Accepted.Count == 0) { reason = PlacementRefusalReason(plan.Check); return false; }
-                patch = StationCellPlanner.PlanCut(worldRef, plan.Check.Accepted, current.Shape);
+                patch = StationCellPlanner.PlanCut(worldRef, plan.Check.Accepted, current.Shape, StationToolSelection.BuildAxis);
             } else if (plan.Kind == "ceiling") {
                 if (plan.Check.Accepted.Count == 0) { reason = PlacementRefusalReason(plan.Check); return false; }
-                patch = StationCellPlanner.PlanSuspendedCeiling(worldRef, plan.Check.Accepted);
+                patch = StationCellPlanner.PlanSuspendedCeiling(worldRef, plan.Check.Accepted, StationToolSelection.BuildAxis);
             } else {
                 if (plan.Check.Accepted.Count == 0) { reason = PlacementRefusalReason(plan.Check); return false; }
-                patch = StationCellPlanner.PlanAddCells(worldRef, plan.Check.Accepted);
+                patch = StationCellPlanner.PlanAddCells(worldRef, plan.Check.Accepted, StationToolSelection.BuildAxis);
             }
             if (!patch.HasWork && patch.RemoveModuleIds.Count == 0) {
                 // An erase that changed nothing is the one true no-op. A placement that laid

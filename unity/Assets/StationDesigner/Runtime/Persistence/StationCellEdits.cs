@@ -210,6 +210,12 @@ namespace Metro.Persistence {
                     next = target;
                     return true;
                 }
+                case StationCellWriteMode.PatchPlan: {
+                    if (current == null) return false;
+                    WritePlanFields(current, write, patchExisting: true);
+                    next = current;
+                    return true;
+                }
                 default: {
                     var record = new JObject {
                         ["x"] = write.Key.X,
@@ -217,8 +223,11 @@ namespace Metro.Persistence {
                         ["z"] = write.Key.Z,
                         ["fill"] = write.Void ? "void" : "solid",
                     };
+                    WritePlanFields(record, write, patchExisting: false);
                     var tags = new List<string>(write.Tags);
                     WriteTags(record, tags);
+                    if (!string.IsNullOrEmpty(write.Zone)) record["zone"] = write.Zone;
+                    if (!string.IsNullOrEmpty(write.Room)) record["room"] = write.Room;
                     if (write.Finish.Count > 0) {
                         var finish = new JObject();
                         foreach (var pair in write.Finish) finish[pair.Key] = pair.Value;
@@ -293,6 +302,11 @@ namespace Metro.Persistence {
                     }
                     return true;
                 }
+                case StationCellWriteMode.PatchPlan: {
+                    if (existing == null) return false;
+                    WritePlanFields(existing, write, patchExisting: true);
+                    return true;
+                }
                 default: {
                     // A `void` hole is **replaced**, not shadowed: the document holds one
                     // record per coordinate, exactly as `addCells`/`addWalls` write it.
@@ -302,8 +316,11 @@ namespace Metro.Persistence {
                         ["z"] = write.Key.Z,
                         ["fill"] = write.Void ? "void" : "solid",
                     };
+                    WritePlanFields(record, write, patchExisting: false);
                     var tags = new List<string>(write.Tags);
                     WriteTags(record, tags);
+                    if (!string.IsNullOrEmpty(write.Zone)) record["zone"] = write.Zone;
+                    if (!string.IsNullOrEmpty(write.Room)) record["room"] = write.Room;
                     if (write.Finish.Count > 0) {
                         var finish = new JObject();
                         foreach (var pair in write.Finish) finish[pair.Key] = pair.Value;
@@ -319,6 +336,40 @@ namespace Metro.Persistence {
                         cells.Add(record);
                     }
                     return true;
+                }
+            }
+        }
+
+        static void WritePlanFields(JObject record, StationCellWrite write, bool patchExisting) {
+            if (write == null || record == null) return;
+            if (write.Axis != 0) record["axis"] = Metro.Sim.StationBlockAxis.AxisDegrees(write.Axis);
+            else if (!patchExisting) record.Remove("axis");
+            if (write.Plan != null && write.Plan.Length >= 8) {
+                var arr = new JArray();
+                for (int i = 0; i < 8; i++) arr.Add(write.Plan[i]);
+                record["plan"] = arr;
+            } else if (!patchExisting) {
+                record.Remove("plan");
+            }
+            if (write.PlanUv != null && write.PlanUv.Length >= 2) {
+                record["planUv"] = new JArray(write.PlanUv[0], write.PlanUv[1]);
+            } else if (!patchExisting) {
+                record.Remove("planUv");
+            }
+            if (write.HasPatches) {
+                if (write.Patches != null) {
+                    var outer = new JArray();
+                    for (int i = 0; i < write.Patches.Length; i++) {
+                        var inner = new JArray();
+                        var p = write.Patches[i];
+                        if (p != null) {
+                            for (int j = 0; j < p.Length; j++) inner.Add(p[j]);
+                        }
+                        outer.Add(inner);
+                    }
+                    record["patches"] = outer;
+                } else {
+                    record.Remove("patches");
                 }
             }
         }

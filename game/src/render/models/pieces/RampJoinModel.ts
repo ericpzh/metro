@@ -11,6 +11,7 @@ import { moduleEnvelope, type ModuleBox } from '../../../sim/placement.ts'
 import type { Module, Vec3i } from '../../../sim/types.ts'
 import { escalatorBalustradeWidth, escalatorBodyWidth, escalatorInclineRun, escalatorRun } from '../../../sim/escalators.ts'
 import { stairTreadWidth, stairFlightSlides, stairFlights, stairLaneMates, stairTreadTrim, stairWallSides } from '../../../sim/stairs.ts'
+import { axisAddress } from '../../../sim/blockAxis.ts'
 import { RAMP_JOIN_THICKNESS, RAMP_JOIN_DOME_RADIUS, RAMP_JOIN_DOME_SPACING, STAIR_RAIL_PROUD, ESCALATOR_SURFACE_CLEARANCE } from '../../../sim/constants.ts'
 
 /**
@@ -286,6 +287,26 @@ function board(rows: Row[], mat: THREE.Material, verticalThickness = false): THR
  * flush footprints, or two escalators with one empty block between them, whose
  * cap widens across the gap. A run standing in that gap stops the span.
  */
+function shiftToModFrame(mod: Module, neighbour: Module): Module {
+  if (!mod.axis) return neighbour
+  const [um, vm] = axisAddress(mod.axis, [mod.x, mod.y, 0], true)
+  const [un, vn] = axisAddress(mod.axis, [neighbour.x, neighbour.y, 0], true)
+  const dx = mod.x + (un - um) - neighbour.x
+  const dy = mod.y + (vn - vm) - neighbour.y
+  if (dx === 0 && dy === 0) return neighbour
+  const shiftPt = (p: Vec3i): Vec3i => ({ x: p.x + dx, y: p.y + dy, z: p.z })
+  const out = { ...neighbour, x: neighbour.x + dx, y: neighbour.y + dy } as Module
+  if ('from' in neighbour && neighbour.from) (out as { from: Vec3i }).from = shiftPt(neighbour.from)
+  if ('to' in neighbour && neighbour.to) (out as { to: Vec3i }).to = shiftPt(neighbour.to)
+  if (neighbour.type === 'stair' && neighbour.cfg.flights) {
+    ;(out as Extract<Module, { type: 'stair' }>).cfg = {
+      ...neighbour.cfg,
+      flights: neighbour.cfg.flights.map((f) => ({ from: shiftPt(f.from), to: shiftPt(f.to) })),
+    }
+  }
+  return out
+}
+
 export function addRampJoins(ctx: ModuleContext, mod: RampBand, group: THREE.Group): void {
   if (!ctx.data) return
   const own = runs(ctx, mod)[0]
@@ -294,8 +315,10 @@ export function addRampJoins(ctx: ModuleContext, mod: RampBand, group: THREE.Gro
   const inverse = group.matrixWorld.clone().invert()
   for (const neighbour of modelNeighbours(ctx, 'stair', 'escalator', 'walkway')) {
     if (neighbour.id === mod.id) continue
+    if ((neighbour.axis ?? 0) !== (mod.axis ?? 0)) continue
     if (neighbour.type === 'escalator' && !ctx.preview && mod.id > neighbour.id) continue
-    for (const other of runs(ctx, neighbour)) {
+    const aligned = shiftToModFrame(mod, neighbour)
+    for (const other of runs(ctx, aligned)) {
       if (own.axis.dot(other.axis) < 0.999 || Math.abs(own.lower.z - other.lower.z) > 0.001 || Math.abs(own.upper.z - other.upper.z) > 0.001) continue
       const mixed = neighbour.type === 'stair'
       const delta = other.lower.clone().sub(own.lower)

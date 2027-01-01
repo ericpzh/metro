@@ -2641,7 +2641,7 @@ namespace Metro.App {
         public static Quaternion Rotation(StationModuleRecord record) =>
             StationBracketFaces.TryPose(record.Config, out var face) || StationBracketFaces.TryWallFace(record.Config, out face)
                 ? Quaternion.Euler(0f, -90f * (float)face.Turn, 0f)
-                : ModulePlacement.Rotation(record.Rotation);
+                : ModulePlacement.Rotation(record.Facts);
 
         /// <summary>The saved `cfg.boothOffset` in document axes (x, y), or zero.</summary>
         public static Vector2 BoothOffset(Metro.Build.StationModuleRecord record) {

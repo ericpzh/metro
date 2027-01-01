@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>
@@ -27,6 +28,27 @@ namespace Metro.Build {
         }
         /// <summary>Quarter turns counter-clockwise in plan space (document convention).</summary>
         public int Rotation;
+        double? exactRotation;
+        /// <summary>Exact authored rotation (quarter-turns, preserving fractional angled-rail headings).</summary>
+        public double ExactRotation {
+            get => exactRotation ?? Rotation;
+            set => exactRotation = value;
+        }
+        /// <summary>Fine orientation angle in degrees `[0, 89]` for freestanding fixtures.</summary>
+        public int Axis;
+        /// <summary>Sub-cell anchor offset for angled rails and oriented fittings.</summary>
+        public bool HasRailOffset;
+        public double RailOffsetX;
+        public double RailOffsetY;
+        /// <summary>Turnout diversion metadata for curved track branches.</summary>
+        public TrackDiversion Diversion;
+        /// <summary>Open trench side (`1` or `-1`) for stock rails adjoining a turnout; `0` otherwise.</summary>
+        public int JunctionSide;
+        public double EffectiveRotation => StationBlockAxis.ModuleRot(ExactRotation, Axis);
+        public double EffectiveYaw => StationBlockAxis.ModuleYaw(ExactRotation, Axis);
+        public int EffectiveAxisDegrees => StationBlockAxis.ModuleAxisDegrees(ExactRotation, Axis);
+        public double OriginX => X + RailOffsetX;
+        public double OriginY => Y + RailOffsetY;
         public int Width = 1;
         public int Depth = 1;
         /// <summary>Saved hanging flag: the piece rides a ceiling or hanger bar.</summary>

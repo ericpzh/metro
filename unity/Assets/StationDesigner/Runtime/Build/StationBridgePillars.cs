@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>
@@ -58,9 +59,12 @@ namespace Metro.Build {
             for (int i = 4; i + 4 <= bridge.Width; i += Bay) {
                 string id = PillarId(bridge.Id, i);
                 if (removed.Contains(id)) continue;
-                StationFootprints.RotateLocal(bridge.Rotation, i, Math.Floor(depth / 2.0), out var dx, out var dy);
-                int x = bridge.X + (int)Math.Round(dx);
-                int y = bridge.Y + (int)Math.Round(dy);
+                StationBlockAxis.TurnoutAt(bridge.Width, bridge.Diversion, i, out double shift, out _);
+                StationBlockAxis.RailPoint(
+                    bridge.X, bridge.Y, bridge.EffectiveRotation, bridge.RailOffsetX, bridge.RailOffsetY,
+                    i, Math.Floor(depth / 2.0) + shift,
+                    out double px, out double py);
+                StationBlockAxis.RailAnchor(px, py, out int x, out int y, out bool hasOff, out double ox, out double oy);
                 if (supported.Contains((x, y))) continue;
                 double best = double.NegativeInfinity;
                 if (!index.Bounds.IsEmpty) {
@@ -75,8 +79,13 @@ namespace Metro.Build {
                 double ground = Math.Round(StationFootprints.GroundZ);
                 if (ground <= maxBase && ground > best && !StationFootprints.IsGroundHole(index, x, y)) best = ground;
                 if (double.IsNegativeInfinity(best)) continue;
+                int pillarAxis = !StationBlockAxis.IsInteger(bridge.ExactRotation)
+                    ? StationBlockAxis.AxisDegrees(bridge.ExactRotation * 90.0)
+                    : bridge.Axis;
                 var pillar = new StationEditDraft {
                     Type = "pillar", X = x, Y = y, Z = (int)Math.Round(best), Rotation = 0,
+                    Axis = pillarAxis,
+                    HasRailOffset = hasOff, RailOffsetX = ox, RailOffsetY = oy,
                     Id = id,
                 };
                 pillar.Set("size", "thick");

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Metro.App.Views;
 using Metro.Build;
+using Metro.Sim;
 using Metro.View;
 using UnityEngine;
 
@@ -39,28 +40,52 @@ namespace Metro.App {
         internal readonly struct Diffuser : IEquatable<Diffuser> {
             public readonly Vector2 Centre;
             public readonly Vector2 Radius;
+            public readonly Vector2 Right;
             public readonly bool Round;
             public readonly byte Peak;
 
             public Diffuser(ModuleFacts light) {
                 var plan = StationFootprints.LightPlan(light.Rotation, light.Config);
-                Centre = new Vector2(light.X + .5f + (float)plan.OffsetX, light.Y + .5f + (float)plan.OffsetY);
+                double pox = plan.OffsetX, poy = plan.OffsetY;
+                if (light.Axis != 0 && (pox != 0d || poy != 0d)) {
+                    StationBlockAxis.RotateLocal(light.Axis / 90.0, pox, poy, out pox, out poy);
+                }
+                float ox = light.HasRailOffset ? (float)light.RailOffsetX : 0f;
+                float oy = light.HasRailOffset ? (float)light.RailOffsetY : 0f;
+                Centre = new Vector2(light.X + .5f + ox + (float)pox, light.Y + .5f + oy + (float)poy);
                 Round = light.Config.Text("variant") != "rectangular";
                 Radius = Round ? new Vector2(.23f, .23f)
                     : plan.Width > plan.Depth ? new Vector2(.38f, .05f) : new Vector2(.05f, .38f);
+                if (!Round && light.Axis != 0) {
+                    float a = light.Axis * Mathf.Deg2Rad;
+                    Right = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                } else {
+                    Right = Vector2.right;
+                }
                 Peak = 255;
             }
 
-            public Diffuser(Vector2 centre, Vector2 radius, bool round, byte peak) {
+            public Diffuser(Vector2 centre, Vector2 radius, bool round, byte peak)
+                : this(centre, radius, Vector2.right, round, peak) { }
+
+            public Diffuser(Vector2 centre, Vector2 radius, Vector2 right, bool round, byte peak) {
                 Centre = centre;
                 Radius = radius;
+                Right = right.sqrMagnitude > 1e-6f ? right.normalized : Vector2.right;
                 Round = round;
                 Peak = peak;
             }
 
+            public Vector2 BoundingRadius =>
+                Round || (Mathf.Abs(Right.y) < 1e-4f)
+                    ? Radius
+                    : new Vector2(
+                        Mathf.Abs(Right.x) * Radius.x + Mathf.Abs(Right.y) * Radius.y,
+                        Mathf.Abs(Right.y) * Radius.x + Mathf.Abs(Right.x) * Radius.y);
+
             public bool Equals(Diffuser other) =>
                 Centre.Equals(other.Centre) && Radius.Equals(other.Radius) &&
-                Round == other.Round && Peak == other.Peak;
+                Right.Equals(other.Right) && Round == other.Round && Peak == other.Peak;
         }
 
         internal readonly struct SignLight : IEquatable<SignLight> {
@@ -300,13 +325,15 @@ namespace Metro.App {
                     centreY = (float)(facts.ExactZ + 1d) + StationSignMounts.PanelCentre(StationSignMount.Wall, 0f, booth);
                 }
                 if (centreY < level || centreY >= upper) continue;
-                var rotation = ModulePlacement.Rotation(facts.Rotation);
+                var rotation = ModulePlacement.Rotation(facts);
                 var right = rotation * Vector3.right;
                 var axis = new Vector2(right.x, right.z);
                 if (axis.sqrMagnitude < 1e-4f) axis = Vector2.right;
                 else axis.Normalize();
                 var frontDir = rotation * Vector3.forward;
-                var centre = new Vector2((float)facts.X + .5f + parsed.CentreOffset.x, (float)facts.Y + .5f + parsed.CentreOffset.y);
+                float rox = facts.HasRailOffset ? (float)facts.RailOffsetX : 0f;
+                float roy = facts.HasRailOffset ? (float)facts.RailOffsetY : 0f;
+                var centre = new Vector2((float)facts.X + .5f + rox + parsed.CentreOffset.x, (float)facts.Y + .5f + roy + parsed.CentreOffset.y);
                 if (!parsed.Hung) centre += new Vector2(frontDir.x, frontDir.z) * (-.18f);
                 var signLight = new SignLight(centre, axis, parsed.Width, parsed.Height, centreY,
                     parsed.Hung, parsed.LightGround, parsed.DoubleSided);
@@ -316,12 +343,10 @@ namespace Metro.App {
                     float bottomY = Mathf.Max(level + .1f, centreY - parsed.Height * .5f);
                     int height = Mathf.RoundToInt(bottomY * 100f);
                     float halfLength = Mathf.Max(.18f, (parsed.Width - .08f) * .5f);
-                    var radius = Mathf.Abs(axis.x) >= Mathf.Abs(axis.y)
-                        ? new Vector2(halfLength, .07f)
-                        : new Vector2(.07f, halfLength);
+                    var radius = new Vector2(halfLength, .07f);
                     byte peak = parsed.LightGround ? (byte)148 : (byte)88;
                     if (!signGroups.TryGetValue(height, out var row)) signGroups.Add(height, row = new List<Diffuser>());
-                    row.Add(new Diffuser(centre, radius, round: false, peak));
+                    row.Add(new Diffuser(centre, radius, axis, round: false, peak));
                 }
             }
 
@@ -381,8 +406,9 @@ namespace Metro.App {
             for (int i = 0; i < count; i++) {
                 planes[i] = heights[i] * .01f;
                 foreach (var fixture in combinedGroups[heights[i]]) {
-                    min = Vector2.Min(min, fixture.Centre - fixture.Radius);
-                    max = Vector2.Max(max, fixture.Centre + fixture.Radius);
+                    var br = fixture.BoundingRadius;
+                    min = Vector2.Min(min, fixture.Centre - br);
+                    max = Vector2.Max(max, fixture.Centre + br);
                 }
             }
             // Keep a dark border around every height layer for the blurred reflection taps.
@@ -610,18 +636,25 @@ namespace Metro.App {
             byte[] pixels, int start, int stride) {
             var centre = fixture.Centre - origin;
             float filter = Mathf.Max(texel.x, texel.y);
-            var radius = fixture.Radius + Vector2.one * filter;
+            var radius = fixture.BoundingRadius + Vector2.one * filter;
             int x0 = Mathf.Max(0, Mathf.FloorToInt((centre.x - radius.x) / texel.x));
             int y0 = Mathf.Max(0, Mathf.FloorToInt((centre.y - radius.y) / texel.y));
             int x1 = Mathf.Min(width - 1, Mathf.CeilToInt((centre.x + radius.x) / texel.x));
             int y1 = Mathf.Min(height - 1, Mathf.CeilToInt((centre.y + radius.y) / texel.y));
             float peak = fixture.Peak;
+            float rx = fixture.Right.x, ry = fixture.Right.y;
             for (int y = y0; y <= y1; y++) {
+                float py = (y + .5f) * texel.y - centre.y;
                 for (int x = x0; x <= x1; x++) {
-                    float dx = Mathf.Abs((x + .5f) * texel.x - centre.x);
-                    float dy = Mathf.Abs((y + .5f) * texel.y - centre.y);
-                    float distance = fixture.Round ? Mathf.Sqrt(dx * dx + dy * dy) - fixture.Radius.x
-                        : Mathf.Max(dx - fixture.Radius.x, dy - fixture.Radius.y);
+                    float px = (x + .5f) * texel.x - centre.x;
+                    float distance;
+                    if (fixture.Round) {
+                        distance = Mathf.Sqrt(px * px + py * py) - fixture.Radius.x;
+                    } else {
+                        float dx = Mathf.Abs(px * rx + py * ry);
+                        float dy = Mathf.Abs(-px * ry + py * rx);
+                        distance = Mathf.Max(dx - fixture.Radius.x, dy - fixture.Radius.y);
+                    }
                     byte coverage = (byte)Mathf.RoundToInt(peak * Mathf.Clamp01(.5f - distance / filter));
                     int at = start + y * stride + x;
                     if (coverage > pixels[at]) pixels[at] = coverage;
@@ -835,22 +868,22 @@ namespace Metro.App {
                 float bottomY = centreY - parsed.Height * .5f;
                 int signBand = StationFloors.Band(facts.Z, doc.Floors, doc.LevelBase, storeyHeight);
                 float floorY = ResolveFloorBelow(index, facts.X, facts.Y, bottomY, signBand, storeyHeight);
-                var rotation = ModulePlacement.Rotation(facts.Rotation);
+                var rotation = ModulePlacement.Rotation(facts);
                 var right = rotation * Vector3.right;
                 var axis = new Vector2(right.x, right.z);
                 if (axis.sqrMagnitude < 1e-4f) axis = Vector2.right;
                 else axis.Normalize();
-                var centre = new Vector2((float)facts.X + .5f + parsed.CentreOffset.x, (float)facts.Y + .5f + parsed.CentreOffset.y);
+                float rox = facts.HasRailOffset ? (float)facts.RailOffsetX : 0f;
+                float roy = facts.HasRailOffset ? (float)facts.RailOffsetY : 0f;
+                var centre = new Vector2((float)facts.X + .5f + rox + parsed.CentreOffset.x, (float)facts.Y + .5f + roy + parsed.CentreOffset.y);
                 float halfLength = Mathf.Max(.18f, (parsed.Width - .08f) * .5f);
-                var radius = Mathf.Abs(axis.x) >= Mathf.Abs(axis.y)
-                    ? new Vector2(halfLength, .07f)
-                    : new Vector2(.07f, halfLength);
+                var radius = new Vector2(halfLength, .07f);
                 byte peak = parsed.LightGround ? (byte)148 : (byte)88;
                 long key = PackPlaneKey(Mathf.RoundToInt(bottomY * 100f), Mathf.RoundToInt(floorY * 10f));
                 if (!signGroups.TryGetValue(key, out var group)) {
                     group = (bottomY, floorY, new List<Diffuser>());
                 }
-                group.fixtures.Add(new Diffuser(centre, radius, round: false, peak));
+                group.fixtures.Add(new Diffuser(centre, radius, axis, round: false, peak));
                 signGroups[key] = group;
             }
 
@@ -896,8 +929,9 @@ namespace Metro.App {
                 allFixturePlanes[p >> 2] = pVec;
                 allFixtureFloors[p >> 2] = fVec;
                 foreach (var fixture in group.fixtures) {
-                    min = Vector2.Min(min, fixture.Centre - fixture.Radius);
-                    max = Vector2.Max(max, fixture.Centre + fixture.Radius);
+                    var br = fixture.BoundingRadius;
+                    min = Vector2.Min(min, fixture.Centre - br);
+                    max = Vector2.Max(max, fixture.Centre + br);
                 }
             }
             min -= Vector2.one * 2f;
@@ -947,29 +981,36 @@ namespace Metro.App {
             Color32[] pixels, int start, int stride, int channel) {
             var centre = fixture.Centre - origin;
             float filter = Mathf.Max(texel.x, texel.y);
-            var radius = fixture.Radius + Vector2.one * filter;
+            var radius = fixture.BoundingRadius + Vector2.one * filter;
             int x0 = Mathf.Max(0, Mathf.FloorToInt((centre.x - radius.x) / texel.x));
             int y0 = Mathf.Max(0, Mathf.FloorToInt((centre.y - radius.y) / texel.y));
             int x1 = Mathf.Min(width - 1, Mathf.CeilToInt((centre.x + radius.x) / texel.x));
             int y1 = Mathf.Min(height - 1, Mathf.CeilToInt((centre.y + radius.y) / texel.y));
             float peak = fixture.Peak;
+            float rx = fixture.Right.x, ry = fixture.Right.y;
             for (int y = y0; y <= y1; y++) {
+                float py = (y + .5f) * texel.y - centre.y;
                 for (int x = x0; x <= x1; x++) {
-                    float dx = Mathf.Abs((x + .5f) * texel.x - centre.x);
-                    float dy = Mathf.Abs((y + .5f) * texel.y - centre.y);
-                    float distance = fixture.Round ? Mathf.Sqrt(dx * dx + dy * dy) - fixture.Radius.x
-                        : Mathf.Max(dx - fixture.Radius.x, dy - fixture.Radius.y);
+                    float px = (x + .5f) * texel.x - centre.x;
+                    float distance;
+                    if (fixture.Round) {
+                        distance = Mathf.Sqrt(px * px + py * py) - fixture.Radius.x;
+                    } else {
+                        float dx = Mathf.Abs(px * rx + py * ry);
+                        float dy = Mathf.Abs(-px * ry + py * rx);
+                        distance = Mathf.Max(dx - fixture.Radius.x, dy - fixture.Radius.y);
+                    }
                     byte coverage = (byte)Mathf.RoundToInt(peak * Mathf.Clamp01(.5f - distance / filter));
                     if (coverage == 0) continue;
                     int at = start + y * stride + x;
-                    var px = pixels[at];
+                    var pixel = pixels[at];
                     switch (channel) {
-                        case 0: if (coverage > px.r) px.r = coverage; break;
-                        case 1: if (coverage > px.g) px.g = coverage; break;
-                        case 2: if (coverage > px.b) px.b = coverage; break;
-                        default: if (coverage > px.a) px.a = coverage; break;
+                        case 0: if (coverage > pixel.r) pixel.r = coverage; break;
+                        case 1: if (coverage > pixel.g) pixel.g = coverage; break;
+                        case 2: if (coverage > pixel.b) pixel.b = coverage; break;
+                        default: if (coverage > pixel.a) pixel.a = coverage; break;
                     }
-                    pixels[at] = px;
+                    pixels[at] = pixel;
                 }
             }
         }

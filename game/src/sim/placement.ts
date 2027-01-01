@@ -63,7 +63,7 @@ import { PANEL_MIN_H, mountedSignBoards, signBoardsOf, signBoardsPanel, signMoun
 import { BOOTH_SIGN_PANEL_Z, WALL_SIGN_STAND_OFF, boothHoldsSign, boothSignFits, boothSupportsSign, snapSignToBooth } from './boothSigns.ts'
 import { PSD_FULL_HEIGHT, psdFullHeight, PSD_HALF_HEIGHT } from './constants.ts'
 import { edgeCells, normRot, rotateLocal, trackCellAt, trackCells } from './track.ts'
-import { axisStep, moduleRot, orientedCellCenter, orientedModuleAnchor } from './blockAxis.ts'
+import { axisStep, moduleRot, orientedCellCenter, orientedModuleAnchor, orientedModuleCell } from './blockAxis.ts'
 import { pointInPolygon, stationPlanIndex } from './blockPlans.ts'
 import { monitorCells } from './monitors.ts'
 import { RAIL_SIGNAL_HEIGHT, RAIL_SIGNAL_SCALE, STREET_LAMP_HEIGHT } from './constants.ts'
@@ -1278,7 +1278,11 @@ export function moduleFootprint(m: Module): Array<[number, number]> {
     case 'shop':
     case 'booth': {
       const out: Array<[number, number]> = []
-      for (let x = m.x; x < m.x + m.w; x++) for (let y = m.y; y < m.y + m.h; y++) out.push([x, y])
+      for (let dx = 0; dx < m.w; dx++) {
+        for (let dy = 0; dy < m.h; dy++) {
+          out.push(m.axis ? axisStep(m.x, m.y, m.z, m.axis, dx, dy) : [m.x + dx, m.y + dy])
+        }
+      }
       return out
     }
     case 'platform-edge':
@@ -1313,11 +1317,20 @@ export function moduleFootprint(m: Module): Array<[number, number]> {
       return liftFootprintCells(m)
     case 'stair':
       if (m.cfg.block) return [[m.x, m.y]]
-      return [m.from, m.to].map((p) => [p.x, p.y] as [number, number])
+      return [m.from, m.to].map((p) => {
+        const [ox, oy] = orientedModuleCell(m, p.x, p.y, p.z)
+        return [ox, oy] as [number, number]
+      })
     case 'escalator':
-      return escalatorLandings(m).map((p) => [p.x, p.y] as [number, number])
+      return escalatorLandings(m).map((p) => {
+        const [ox, oy] = orientedModuleCell(m, p.x, p.y, p.z)
+        return [ox, oy] as [number, number]
+      })
     case 'walkway':
-      return walkwayLandings(m).map((p) => [p.x, p.y] as [number, number])
+      return walkwayLandings(m).map((p) => {
+        const [ox, oy] = orientedModuleCell(m, p.x, p.y, p.z)
+        return [ox, oy] as [number, number]
+      })
     default:
       return [[m.x, m.y]]
   }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>
@@ -92,7 +93,8 @@ namespace Metro.Build {
                 int width = Math.Max(1, hanger.Width);
                 for (int i = 0; i < width; i++) {
                     StationFootprints.RotateLocal(hanger.Rotation, i, 0, out var dx, out var dy);
-                    if (hanger.X + (int)Math.Round(dx) == x && hanger.Y + (int)Math.Round(dy) == y) {
+                    StationBlockAxis.AxisStep(hanger.X, hanger.Y, hanger.Z, hanger.Axis, (int)Math.Round(dx), (int)Math.Round(dy), out int nx, out int ny);
+                    if (nx == x && ny == y) {
                         return true;
                     }
                 }
@@ -129,9 +131,12 @@ namespace Metro.Build {
         /// <summary>True when a flat thin roof covers plan cell <c>(x, y)</c>.</summary>
         public static bool FlatRoofCovers(StationModuleRecord roof, int x, int y) {
             if (roof == null) return false;
-            StationFootprints.RotateLocal(-roof.Rotation, x - roof.X, y - roof.Y, out double i, out double j);
+            StationBlockAxis.RotateLocal(-roof.EffectiveRotation,
+                x - roof.X - roof.RailOffsetX, y - roof.Y - roof.RailOffsetY, out double i, out double j);
             int width = Math.Max(1, roof.Width);
             int depth = Math.Max(1, roof.Depth);
+            if (roof.Axis != 0 || roof.HasRailOffset)
+                return i >= -0.5 - 1e-6 && i < width - 0.5 + 1e-6 && j >= -0.5 - 1e-6 && j < depth - 0.5 + 1e-6;
             return i >= -1e-9 && i < width - 1e-9 && j >= -1e-9 && j < depth - 1e-9;
         }
 
@@ -150,7 +155,10 @@ namespace Metro.Build {
         /// Port of <c>sim/placement.ts:directOverheadCeiling</c>: the underside elevation of a
         /// solid cell, virtual street, track underside, or flat thin roof directly over <c>(x, y, z)</c>.
         /// </summary>
-        public static bool TryDirectOverheadCeiling(StationIndex index, int x, int y, int z, out double ceiling) {
+        public static bool TryDirectOverheadCeiling(StationIndex index, int x, int y, int z, out double ceiling) =>
+            TryDirectOverheadCeiling(index, x, y, z, 0, out ceiling);
+
+        public static bool TryDirectOverheadCeiling(StationIndex index, int x, int y, int z, int axis, out double ceiling) {
             ceiling = 0;
             if (index == null) return false;
             bool cellSolid = index.GetCell(x, y, z)?.IsSolid == true;
@@ -159,6 +167,15 @@ namespace Metro.Build {
                 return true;
             }
             int over = z + 1;
+            var planIdx = index.PlanIndex;
+            if (planIdx != null && planIdx.HasPlans) {
+                double wx = x + 0.5, wy = y + 0.5;
+                if (axis != 0) StationBlockAxis.OrientedCellCenter(x, y, axis, out wx, out wy);
+                if (planIdx.EntryAt(wx, wy, over, 1e-4) != null) {
+                    ceiling = over;
+                    return true;
+                }
+            }
             if (StationFootprints.IsSolidAt(index, x, y, over)) {
                 ceiling = over;
                 return true;
@@ -180,8 +197,8 @@ namespace Metro.Build {
         }
 
         /// <summary>Port of <c>sim/placement.ts:topBlockOver</c>.</summary>
-        public static bool TopBlockOver(StationIndex index, int x, int y, int z) =>
-            TryDirectOverheadCeiling(index, x, y, z, out _);
+        public static bool TopBlockOver(StationIndex index, int x, int y, int z, int axis = 0) =>
+            TryDirectOverheadCeiling(index, x, y, z, axis, out _);
 
         public enum CeilingMountKind {
             TopBlock = 0,
@@ -202,7 +219,7 @@ namespace Metro.Build {
             double fallbackCeiling, out CeilingMountKind kind) {
             if (module == null) { kind = CeilingMountKind.Fallback; return fallbackCeiling; }
             if (index != null) {
-                if (TryDirectOverheadCeiling(index, module.X, module.Y, module.Z, out double direct)) {
+                if (TryDirectOverheadCeiling(index, module.X, module.Y, module.Z, module.Axis, out double direct)) {
                     kind = CeilingMountKind.TopBlock;
                     return direct;
                 }
@@ -230,7 +247,7 @@ namespace Metro.Build {
                     return module.Z + 1;
                 }
                 if (StationFootprints.IsCeilingHung(module) &&
-                    TryTopBlockZ(index, module.X, module.Y, module.Z + 1 + 1e-6, out double above)) {
+                    TryTopBlockZ(index, module.X, module.Y, module.Z + 1 + 1e-6, module.Axis, out double above)) {
                     kind = CeilingMountKind.Ceiling;
                     return above;
                 }
@@ -292,16 +309,30 @@ namespace Metro.Build {
         /// above <paramref name="from"/> whose own cell below is open air — the first **underside** overhead.
         /// </summary>
         public static bool TryTopBlockZ(StationIndex index, int x, int y, double from, out double top) {
+            return TryTopBlockZ(index, x, y, from, 0, out top);
+        }
+
+        public static bool TryTopBlockZ(StationIndex index, int x, int y, double from, int axis, out double top) {
             top = double.PositiveInfinity;
             bool found = false;
             var bounds = index.Bounds;
-            if (!bounds.IsEmpty && x >= bounds.MinX && x <= bounds.MaxX && y >= bounds.MinY && y <= bounds.MaxY) {
+            var planIdx = index.PlanIndex;
+            double wx = x + 0.5, wy = y + 0.5;
+            if (axis != 0) StationBlockAxis.OrientedCellCenter(x, y, axis, out wx, out wy);
+            if (!bounds.IsEmpty) {
                 int minZ = Math.Max((int)Math.Ceiling(from), bounds.MinZ);
                 for (int z = minZ; z <= bounds.MaxZ; z++) {
-                    var cell = index.GetCell(x, y, z);
-                    if (cell == null || !cell.IsSolid) continue;
-                    var below = index.GetCell(x, y, z - 1);
-                    if (below != null && below.IsSolid) continue;
+                    bool solidHere = false;
+                    if (planIdx != null && planIdx.HasPlans && planIdx.EntryAt(wx, wy, z, 1e-4) != null) {
+                        solidHere = true;
+                    } else if (x >= bounds.MinX && x <= bounds.MaxX && y >= bounds.MinY && y <= bounds.MaxY) {
+                        var cell = index.GetCell(x, y, z);
+                        solidHere = cell != null && cell.IsSolid && !cell.HasPlan;
+                    }
+                    if (!solidHere) continue;
+                    bool solidBelow = (planIdx != null && planIdx.HasPlans && planIdx.EntryAt(wx, wy, z - 1, 1e-4) != null) ||
+                        (index.GetCell(x, y, z - 1) is StationCellRecord below && below.IsSolid && !below.HasPlan);
+                    if (solidBelow) continue;
                     top = z;
                     found = true;
                     break;

@@ -40,6 +40,7 @@ namespace Metro.App {
         static string active = Default;
         static int generation;
         static int settingsGeneration;
+        static int buildAxis;
 
         /// <summary>
         /// The active tool's placement settings, as the shell sends them with
@@ -59,6 +60,19 @@ namespace Metro.App {
 
         /// <summary>Bumped on every accepted **settings** change (`R`, `Tab`, a tile, a slider).</summary>
         public static int SettingsGeneration => settingsGeneration;
+
+        /// <summary>Active custom build orientation in degrees (0..89). Session-scoped, never creates an undo frame.</summary>
+        public static int BuildAxis => buildAxis;
+
+        public static bool SetBuildAxis(int axisDegrees) {
+            int normalized = Metro.Sim.StationBlockAxis.AxisDegrees(axisDegrees);
+            bool changed = normalized != buildAxis;
+            buildAxis = normalized;
+            settings["buildAxis"] = normalized;
+            Metro.App.Views.StationGridRenderer.SetBuildAxis(normalized);
+            if (changed) settingsGeneration++;
+            return changed;
+        }
 
         /// <summary>A copy of the committed placement settings (safe to mutate).</summary>
         public static JObject Settings => (JObject)settings.DeepClone();
@@ -179,7 +193,23 @@ namespace Metro.App {
         public static bool ApplySettings(JObject request) {
             if (request == null) return false;
             bool changed = false;
+            bool axisUpdated = false;
             foreach (var pair in request) {
+                if (string.Equals(pair.Key, "buildAxis", StringComparison.Ordinal)) {
+                    int nextAxis = pair.Value == null || pair.Value.Type == JTokenType.Null
+                        ? 0
+                        : Metro.Sim.StationBlockAxis.AxisDegrees(pair.Value.Type == JTokenType.Integer || pair.Value.Type == JTokenType.Float
+                            ? (double)pair.Value
+                            : (double.TryParse(pair.Value.ToString(), System.Globalization.NumberStyles.Float,
+                                System.Globalization.CultureInfo.InvariantCulture, out var parsedAxis) ? parsedAxis : 0));
+                    if (buildAxis != nextAxis || settings["buildAxis"] == null || (int)settings["buildAxis"] != nextAxis) {
+                        buildAxis = nextAxis;
+                        settings["buildAxis"] = nextAxis;
+                        changed = true;
+                    }
+                    axisUpdated = true;
+                    continue;
+                }
                 if (pair.Value == null || pair.Value.Type == JTokenType.Null) {
                     if (settings.Remove(pair.Key)) changed = true;
                     continue;
@@ -189,6 +219,7 @@ namespace Metro.App {
                 settings[pair.Key] = next;
                 changed = true;
             }
+            if (axisUpdated) Metro.App.Views.StationGridRenderer.SetBuildAxis(buildAxis);
             if (changed) settingsGeneration++;
             return changed;
         }
@@ -197,7 +228,9 @@ namespace Metro.App {
             active = Default;
             generation = 0;
             settingsGeneration = 0;
+            buildAxis = 0;
             settings.RemoveAll();
+            Metro.App.Views.StationGridRenderer.SetBuildAxis(0);
         }
 
         /// <summary>
@@ -205,13 +238,18 @@ namespace Metro.App {
         /// Keeps tool and settings generations monotonic so any in-flight pointer event from the
         /// previous station is rejected as stale.
         /// </summary>
-        public static void ResetForNewStation() {
+        public static void ResetForNewStation(int restoredBuildAxis = 0) {
             bool toolChanged = !string.Equals(active, "select", StringComparison.Ordinal);
             bool hadSettings = settings.Count > 0;
+            int normalizedAxis = Metro.Sim.StationBlockAxis.AxisDegrees(restoredBuildAxis);
+            bool axisChanged = buildAxis != normalizedAxis;
             active = "select";
             settings.RemoveAll();
+            buildAxis = normalizedAxis;
+            if (normalizedAxis != 0) settings["buildAxis"] = normalizedAxis;
+            Metro.App.Views.StationGridRenderer.SetBuildAxis(normalizedAxis);
             if (toolChanged) generation++;
-            if (hadSettings) settingsGeneration++;
+            if (hadSettings || axisChanged) settingsGeneration++;
         }
 
         public static JObject ToJson() => new JObject {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>
@@ -263,7 +264,19 @@ namespace Metro.Build {
         /// cells (`linePlacement.ts:lineAnchors`). Never sorts, so dragging toward -x/-y keeps the
         /// pressed piece first.
         /// </summary>
-        public static List<StationCellKey> LineAnchors(StationCellKey anchor, StationCellKey target, int step) {
+        public static List<StationCellKey> LineAnchors(StationCellKey anchor, StationCellKey target, int step, int buildAxis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(buildAxis);
+            if (normAxis != 0) {
+                var la = StationBlockAxis.AxisAddress(normAxis, anchor.X, anchor.Y, anchor.Z, inverse: true);
+                var lb = StationBlockAxis.AxisAddress(normAxis, target.X, target.Y, target.Z, inverse: true);
+                var local = LineAnchors(new StationCellKey(la.X, la.Y, anchor.Z), new StationCellKey(lb.X, lb.Y, target.Z), step, 0);
+                var world = new List<StationCellKey>(local.Count);
+                for (int i = 0; i < local.Count; i++) {
+                    var w = StationBlockAxis.AxisAddress(normAxis, local[i].X, local[i].Y, anchor.Z, inverse: false);
+                    world.Add(new StationCellKey(w.X, w.Y, anchor.Z));
+                }
+                return world;
+            }
             int pitch = Math.Max(1, step);
             int axis = LineAxis(anchor, target);
             int delta = axis == 0 ? target.X - anchor.X : target.Y - anchor.Y;
@@ -280,9 +293,23 @@ namespace Metro.Build {
         }
 
         /// <summary>The straight run through two cells, along the drag's dominant axis.</summary>
-        public static List<StationCellKey> LineCells(StationCellKey anchor, StationCellKey target, int z) =>
-            StationCellPlanner.StraightLineCells(new StationCellKey(anchor.X, anchor.Y, z),
+        public static List<StationCellKey> LineCells(StationCellKey anchor, StationCellKey target, int z, int buildAxis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(buildAxis);
+            if (normAxis != 0) {
+                var la = StationBlockAxis.AxisAddress(normAxis, anchor.X, anchor.Y, z, inverse: true);
+                var lb = StationBlockAxis.AxisAddress(normAxis, target.X, target.Y, z, inverse: true);
+                var local = StationCellPlanner.StraightLineCells(new StationCellKey(la.X, la.Y, z),
+                    new StationCellKey(lb.X, lb.Y, z), z);
+                var world = new List<StationCellKey>(local.Count);
+                for (int i = 0; i < local.Count; i++) {
+                    var w = StationBlockAxis.AxisAddress(normAxis, local[i].X, local[i].Y, z, inverse: false);
+                    world.Add(new StationCellKey(w.X, w.Y, z));
+                }
+                return world;
+            }
+            return StationCellPlanner.StraightLineCells(new StationCellKey(anchor.X, anchor.Y, z),
                 new StationCellKey(target.X, target.Y, z), z);
+        }
 
         /// <summary>The whole 10,000-cell budget, shared with the block brush.</summary>
         public const int MaxRunCells = StationCellPlanner.MaxDragCells;
@@ -331,10 +358,19 @@ namespace Metro.Build {
                 }
                 return slots;
             }
-            int axis = LineAxis(anchor, target);
+            int buildAxis = template != null && !template.HasWallLine && !StationModuleFamilies.IsWallPalette(paletteId)
+                ? StationBlockAxis.AxisDegrees(template.Axis) : 0;
+            var localAnchor = buildAxis != 0
+                ? StationBlockAxis.AxisAddress(buildAxis, anchor.X, anchor.Y, anchor.Z, inverse: true)
+                : new AxisGridTile(anchor.X, anchor.Y, anchor.Z);
+            var localTarget = buildAxis != 0
+                ? StationBlockAxis.AxisAddress(buildAxis, target.X, target.Y, target.Z, inverse: true)
+                : new AxisGridTile(target.X, target.Y, target.Z);
+            int axis = LineAxis(new StationCellKey(localAnchor.X, localAnchor.Y, anchor.Z),
+                new StationCellKey(localTarget.X, localTarget.Y, target.Z));
             if (paletteId == "psd-end" && (anchor.X != target.X || anchor.Y != target.Y)) {
                 effectiveRotation = baseRot % 2 == axis ? baseRot : baseRot ^ 1;
-                return LineAnchors(anchor, target, step);
+                return LineAnchors(anchor, target, step, buildAxis);
             }
             if (!SupportsLineSpacing(paletteId)) {
                 if ((paletteId == "tactile" || paletteId.StartsWith("tactile-", StringComparison.Ordinal)) &&
@@ -345,7 +381,7 @@ namespace Metro.Build {
                         effectiveRotation = (effectiveRotation + (effectiveRotation % 2 == 0 ? 1 : 3)) % 4;
                     }
                 }
-                return LineCells(anchor, target, anchor.Z);
+                return LineCells(anchor, target, anchor.Z, buildAxis);
             }
             int gap = template != null ? ClampSpacing(template.LineSpacing) : 0;
             // Probe the candidate at the press cell so multi-cell pieces (floor marks, court dividers,
@@ -390,7 +426,7 @@ namespace Metro.Build {
             // Variant-matched run erases (fence / noise-barrier / tactile / court-divider) always
             // sweep every cell along the line (step = 1), matching Web EquipmentTool and DeleteTool (B).
             step = remove && (gap == 0 || IsVariantMatchedRun(paletteId)) ? 1 : Math.Max(1, baseSpan + gap);
-            return LineAnchors(anchor, target, step);
+            return LineAnchors(anchor, target, step, buildAxis);
         }
 
         /// <summary>
@@ -471,11 +507,12 @@ namespace Metro.Build {
         /// module on <paramref name="anchor"/>'s storey whose footprint covers any cell on the line.
         /// </summary>
         public static StationModuleRunPlan PlanGenericRemove(StationIndex index, StationCellKey anchor,
-            StationCellKey target, bool dragging, string initialRemoveId = "") {
+            StationCellKey target, bool dragging, string initialRemoveId = "", int eraseAxis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(eraseAxis);
             var plan = new StationModuleRunPlan { Kind = "remove", Step = 1 };
             if (index == null) { plan.Reason = "no-document"; return plan; }
             bool lineDragged = dragging && (target.X != anchor.X || target.Y != anchor.Y);
-            var cells = lineDragged ? LineCells(anchor, target, anchor.Z) : new List<StationCellKey> { anchor };
+            var cells = lineDragged ? LineCells(anchor, target, anchor.Z, normAxis) : new List<StationCellKey> { anchor };
             if (cells.Count > MaxRunCells) { plan.Reason = "over-limit"; return plan; }
             var cellSet = new HashSet<(int X, int Y)>();
             for (int i = 0; i < cells.Count; i++) cellSet.Add((cells[i].X, cells[i].Y));
@@ -492,6 +529,7 @@ namespace Metro.Build {
                 foreach (var module in index.Document.Modules) {
                     if (module == null || seen.Contains(module.Id)) continue;
                     if (module.Z != anchor.Z || !IsLineDeletable(module)) continue;
+                    if (module.EffectiveAxisDegrees != normAxis) continue;
                     if (!CoversAnyCell(module, cellSet)) continue;
                     seen.Add(module.Id);
                     plan.RemoveIds.Add(module.Id);
@@ -611,11 +649,13 @@ namespace Metro.Build {
                 if (type == "tactile" && variant.Length == 0) variant = "guide";
                 if (type == "floor-mark" && variant.Length == 0) variant = "boarding";
             }
+            int eraseAxis = StationBlockAxis.AxisDegrees(template.Axis);
             foreach (var cell in cells) {
                 bool found = false;
                 foreach (var module in index.Document.Modules) {
                     if (!string.Equals(module.Type, type, StringComparison.Ordinal)) continue;
                     if (module.Z != cell.Z) continue;
+                    if (module.EffectiveAxisDegrees != eraseAxis) continue;
                     if (!CoversCell(module, cell.X, cell.Y)) continue;
                     // One run lifts its own variant only: a warning strip beside a guide path is
                     // not what the player dragged over (`TactileTool`'s erase).
@@ -679,6 +719,7 @@ namespace Metro.Build {
                 ToolType = template.ToolType,
                 Variant = template.Variant,
                 Rotation = rotation,
+                Axis = template.Axis,
                 Width = template.Width,
                 LineId = template.LineId,
                 RunLength = template.RunLength,
@@ -748,6 +789,7 @@ namespace Metro.Build {
                 ToolType = template.ToolType,
                 Variant = template.Variant,
                 Rotation = rotation,
+                Axis = template.Axis,
                 Width = template.Width,
                 LineId = template.LineId,
                 RunLength = template.RunLength,

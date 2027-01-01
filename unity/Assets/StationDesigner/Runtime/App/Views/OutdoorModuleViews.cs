@@ -77,6 +77,8 @@ namespace Metro.App {
         public int X, Y, Z;
         /// <summary>Saved counter-clockwise quarter turns (document convention).</summary>
         public int Rotation;
+        /// <summary>Optional fine build orientation angle in degrees `[0, 89]`.</summary>
+        public int Axis;
         public int Width, Depth;
         /// <summary>The catalogue entry's prefab, resolved by the host.</summary>
         public GameObject Prefab;
@@ -356,6 +358,7 @@ namespace Metro.App {
                 ViewKey = entry.key ?? "",
                 Variant = module.Config.Text("variant"),
                 Rotation = module.Rotation,
+                Axis = module.Axis,
                 Neighbours = neighbours,
             };
             float yaw = SelectedYaw(req, out _, out _, out bool composeArms, out _);
@@ -363,7 +366,7 @@ namespace Metro.App {
             if (IsNoiseBarrier(req.Variant, req.ViewKey) && req.Neighbours.Known && req.Neighbours.HasBarrierCaps) return false;
             worldPos = ModulePlacement.Position(module, entry);
             worldPos.y += lift;
-            var holderRot = ModulePlacement.Rotation(module.Rotation);
+            var holderRot = ModulePlacement.Rotation(module);
             var offset = Quaternion.Euler(0f, Mathf.DeltaAngle(ModulePlacement.Yaw(module.Rotation), yaw), 0f);
             worldRot = holderRot * entry.prefab.transform.localRotation * offset;
             worldScale = entry.prefab.transform.localScale;
@@ -411,7 +414,7 @@ namespace Metro.App {
                 holder.SetParent(parent, false);
                 var pos = ModulePlacement.Position(module, entry);
                 pos.y += surfaceLift.LiftOf(module);
-                holder.SetPositionAndRotation(pos, ModulePlacement.Rotation(module.Rotation));
+                holder.SetPositionAndRotation(pos, ModulePlacement.Rotation(module));
                 var request = new OutdoorModuleRequest {
                     ModuleId = module.Id,
                     Type = module.Type,
@@ -422,6 +425,7 @@ namespace Metro.App {
                     DimensionsJson = module.Width + "x" + module.Depth,
                     X = module.X, Y = module.Y, Z = module.Z,
                     Rotation = module.Rotation,
+                    Axis = module.Axis,
                     Width = module.Width, Depth = module.Depth,
                     Prefab = entry.prefab,
                     Catalogue = catalogue,
@@ -496,11 +500,11 @@ namespace Metro.App {
 
             Quaternion offset;
             if (request.Placement == OutdoorPlacement.ParentPlaced) {
-                // The parent already carries the saved quarter turn; only the delta the
-                // neighbour rule adds is applied here.
+                // The parent already carries the saved quarter turn (and optional fine axis);
+                // only the delta the neighbour rule adds is applied here.
                 offset = Quaternion.Euler(0f, Mathf.DeltaAngle(ModulePlacement.Yaw(request.Rotation), yaw), 0f);
             } else {
-                offset = Quaternion.Euler(0f, yaw, 0f);
+                offset = Quaternion.Euler(0f, yaw - request.Axis, 0f);
             }
 
             var instance = UnityEngine.Object.Instantiate(prefab, parent, false);
@@ -534,11 +538,11 @@ namespace Metro.App {
                     instance = composed;
                     transform = instance.transform;
                     transform.localPosition = Vector3.zero;
-                    // Composed arms are authored directly in the document cell frame (x = east, z = north),
-                    // so cancel any saved parent rotation on the holder.
+                    // Composed arms are authored in the tile's axis-aligned cell frame (x = axis-east, z = axis-north),
+                    // so cancel only the saved quarter turn on the holder while preserving any fine axis rotation.
                     transform.localRotation = request.Placement == OutdoorPlacement.ParentPlaced
                         ? Quaternion.Euler(0f, -ModulePlacement.Yaw(request.Rotation), 0f)
-                        : Quaternion.identity;
+                        : Quaternion.Euler(0f, -request.Axis, 0f);
                     renderers = composedRenderers;
                     view.ComposedArms = count;
                     panelExtent = true;
@@ -556,7 +560,7 @@ namespace Metro.App {
                     // frame, matching the holder's saved rotation.
                     transform.localRotation = request.Placement == OutdoorPlacement.ParentPlaced
                         ? Quaternion.identity
-                        : Quaternion.Euler(0f, yaw, 0f);
+                        : Quaternion.Euler(0f, yaw - request.Axis, 0f);
                     renderers = composedRenderers;
                     panelExtent = true;
                 } else {

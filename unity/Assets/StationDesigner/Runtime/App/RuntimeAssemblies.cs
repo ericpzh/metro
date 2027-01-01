@@ -102,7 +102,7 @@ namespace Metro.App {
         static Vector3 Centre(ModuleFacts module) =>
             new Vector3(module.X + .5f, module.Z + 1f, module.Y + .5f);
 
-        static Quaternion Rotation(ModuleFacts module) => ModulePlacement.Rotation(module.Rotation);
+        static Quaternion Rotation(ModuleFacts module) => ModulePlacement.Rotation(module);
 
         /* ------------------------------------------------------------------ track */
 

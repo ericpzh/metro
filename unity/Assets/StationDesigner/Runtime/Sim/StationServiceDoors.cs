@@ -255,15 +255,24 @@ namespace Metro.Sim {
             // `run` is the edge's own cell row, one cell deep, along local +x turned by
             // the saved quarter turn.
             var run = new List<(int x, int y)>(runLength);
-            for (int i = 0; i < runLength; i++) {
-                StationServiceCadence.RotateLocal(edge.Rot, i, 0, out double dx, out double dy);
-                run.Add((edge.X + (int)Math.Round(dx), edge.Y + (int)Math.Round(dy)));
+            double edgeRot = edge.EffectiveRotation;
+            if (!StationBlockAxis.IsInteger(edgeRot)) {
+                var tiles = new List<AxisGridTile>(runLength);
+                StationBlockAxis.EdgeCells(edge.X, edge.Y, edge.Z, runLength, edgeRot, edge.RailOffsetX, edge.RailOffsetY,
+                    string.Equals(edge.Side, "left", StringComparison.Ordinal), tiles);
+                for (int i = 0; i < tiles.Count; i++) run.Add((tiles[i].X, tiles[i].Y));
+            } else {
+                for (int i = 0; i < runLength; i++) {
+                    StationServiceCadence.RotateLocal(edge.Rot, i, 0, out double dx, out double dy);
+                    run.Add((edge.X + (int)Math.Round(dx), edge.Y + (int)Math.Round(dy)));
+                }
             }
             double railWidth = track.Width > 0 ? track.Width : runLength;
             // `i0`: where this edge starts in the rail's own along-run measure.
             double i0 = 0;
             if (track.Width > 0) {
-                StationServiceCadence.RotateLocal(-track.Rot, edge.X - track.X, edge.Y - track.Y, out double along, out _);
+                StationBlockAxis.RailPoint(edge.X, edge.Y, edgeRot, edge.RailOffsetX, edge.RailOffsetY, 0, 0, out double ex, out double ey);
+                StationBlockAxis.RailLocal(track.X, track.Y, track.EffectiveRotation, track.RailOffsetX, track.RailOffsetY, ex, ey, out double along, out _);
                 i0 = along;
             }
             var seats = new List<(int j, double offset)>();
@@ -279,7 +288,7 @@ namespace Metro.Sim {
                 int step = Math.Max(1, run.Count / count);
                 for (int i = 0; i < run.Count && seats.Count < count; i += step) seats.Add((i, i));
             }
-            StationServiceCadence.RotateLocal(edge.Rot, 0,
+            StationBlockAxis.RotateLocal(edgeRot, 0,
                 string.Equals(edge.Side, "right", StringComparison.Ordinal) ? -1 : 1,
                 out double inwardX, out double inwardY);
             for (int i = 0; i < seats.Count; i++) {

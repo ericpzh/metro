@@ -6,6 +6,7 @@
 // iteration order, so `seed + tick -> identical crowd` (§7.6).
 
 import { AgentPool, type Agent } from '../agents.ts'
+import { orientedModulePoint } from '../blockAxis.ts'
 import { trainFlags } from '../trainFlags.ts'
 import { activityChoice, dwellTimeline, packActivity, railTimeline } from '../activities.ts'
 import { applyPopulationEdit, type PopulationEdit } from '../populationEdit.ts'
@@ -948,7 +949,7 @@ export class World {
   }
 
   private liftDoorOutYaw(car: NonNullable<ServerDef['lift']>, refNode: number): number {
-    const [fx, fy] = liftDoorDir(car.rot)
+    const [fx, fy] = liftDoorDir(car.rot, car.axis)
     const front = refNode >= 0 && refNode < this.graph.nodeX.length
       ? liftLandingSide(car, this.graph.nodeX[refNode], this.graph.nodeY[refNode]) === 1
       : true
@@ -2226,11 +2227,12 @@ export class World {
       return
     }
     const [slotX, slotY] = liftSlotOffset(a.liftSlot, car.size)
-    const [sx, sy] = rotateLocal(car.rot,slotX,slotY)
+    const [sx, sy] = rotateLocal(car.rot + (car.axis ?? 0) / 90, slotX, slotY)
     // The carriage is centred in its own plan footprint: 1.5 m inside the
     // 2 × 2 小 assembly, 2.25 m inside the 3 × 3 大 one.
-    const cabinX = car.x + car.size / 2 + sx
-    const cabinY = car.y + car.size / 2 + sy
+    const [cabinCx, cabinCy] = orientedModulePoint(car, car.x + car.size / 2, car.y + car.size / 2)
+    const cabinX = cabinCx + sx
+    const cabinY = cabinCy + sy
     if (a.liftPhase === 0) {
       // Stepping in: walk forward from the landing into the assigned cabin slot.
       a.rideWalking = true

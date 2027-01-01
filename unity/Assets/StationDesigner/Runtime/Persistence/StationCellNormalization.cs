@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Metro.Build;
+using Metro.Sim;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -154,9 +155,16 @@ namespace Metro.Persistence {
         /// Mirrors `clearTrackBedCells` in `game/src/build/model/State.ts` and runs before
         /// contact-finish clearing so exposed trench walls retain their finishes.
         /// </summary>
+        struct TrackBedSpec {
+            public int X, Y, Z, W, D;
+            public double Rot, OffX, OffY;
+            public TrackDiversion Div;
+        }
+
         internal static void StripTrackBedCellsInPlace(JArray cells, JArray modules) {
             if (cells == null || cells.Count == 0 || modules == null || modules.Count == 0) return;
             HashSet<StationCellKey> dug = null;
+            Dictionary<int, List<TrackBedSpec>> tracksByZ = null;
             foreach (var item in modules) {
                 if (!(item is JObject mod) || !string.Equals((string)mod["type"], "track", StringComparison.Ordinal)) continue;
                 int x = (int)Math.Round((double)(mod["x"] ?? 0));
@@ -164,34 +172,81 @@ namespace Metro.Persistence {
                 int z = (int)Math.Round((double)(mod["z"] ?? 0));
                 int w = Math.Max(1, (int)Math.Round((double)(mod["w"] ?? 1)));
                 int d = Math.Max(1, (int)Math.Round((double)(mod["d"] ?? 1)));
-                int rot = (int)Math.Round((double)(mod["rot"] ?? 0));
+                double rot = mod["rot"] != null && (mod["rot"].Type == JTokenType.Integer || mod["rot"].Type == JTokenType.Float)
+                    ? (double)mod["rot"] : 0;
+                double offX = 0, offY = 0;
+                if (mod["railOffset"] is JArray ro && ro.Count >= 2) {
+                    offX = (double)ro[0];
+                    offY = (double)ro[1];
+                }
+                TrackDiversion div = default;
+                if (mod["diversion"] is JObject divObj) {
+                    int end = (int)Math.Round((double)(divObj["end"] ?? 0));
+                    if (end == 1 || end == -1) {
+                        double across = (double)(divObj["across"] ?? 0);
+                        bool hasLead = divObj["lead"] != null && divObj["lead"].Type != JTokenType.Null;
+                        double lead = hasLead ? (double)divObj["lead"] : 0;
+                        bool crossed = divObj["crossed"]?.Type == JTokenType.Boolean && (bool)divObj["crossed"];
+                        div = new TrackDiversion(end, across, lead, hasLead, crossed);
+                    }
+                }
                 if (dug == null) dug = new HashSet<StationCellKey>();
-                foreach (var cell in StationRailRules.Cells(x, y, z, w, d, rot)) {
-                    dug.Add(cell);
-                    dug.Add(new StationCellKey(cell.X, cell.Y, cell.Z - 1));
+                if (tracksByZ == null) tracksByZ = new Dictionary<int, List<TrackBedSpec>>();
+                var spec = new TrackBedSpec { X = x, Y = y, Z = z, W = w, D = d, Rot = rot, OffX = offX, OffY = offY, Div = div };
+                for (int tz = z - 1; tz <= z; tz++) {
+                    if (!tracksByZ.TryGetValue(tz, out var list)) {
+                        list = new List<TrackBedSpec>();
+                        tracksByZ[tz] = list;
+                    }
+                    list.Add(spec);
+                }
+                var trackTiles = new List<AxisGridTile>();
+                StationBlockAxis.TrackCells(x, y, z, w, d, rot, offX, offY, div, trackTiles);
+                for (int k = 0; k < trackTiles.Count; k++) {
+                    var tc = trackTiles[k];
+                    dug.Add(new StationCellKey(tc.X, tc.Y, tc.Z));
+                    dug.Add(new StationCellKey(tc.X, tc.Y, tc.Z - 1));
                 }
             }
             if (dug == null || dug.Count == 0) return;
             for (int i = cells.Count - 1; i >= 0; i--) {
                 if (!(cells[i] is JObject c) || !string.Equals((string)c["fill"], "solid", StringComparison.Ordinal)) continue;
                 var (cx, cy, cz) = Coordinates(c);
-                if (dug.Contains(new StationCellKey((int)Math.Round(cx), (int)Math.Round(cy), (int)Math.Round(cz)))) {
+                int ix = (int)Math.Round(cx), iy = (int)Math.Round(cy), iz = (int)Math.Round(cz);
+                int axis = c["axis"] != null && (c["axis"].Type == JTokenType.Integer || c["axis"].Type == JTokenType.Float)
+                    ? StationBlockAxis.AxisDegrees((double)c["axis"]) : 0;
+                if (axis != 0) {
+                    if (tracksByZ.TryGetValue(iz, out var list)) {
+                        StationBlockAxis.OrientedCellCenter(ix, iy, axis, out double wcx, out double wcy);
+                        for (int t = 0; t < list.Count; t++) {
+                            var s = list[t];
+                            if (StationBlockAxis.TrackCellAt(s.X, s.Y, s.Z, s.W, s.D, s.Rot, s.OffX, s.OffY, s.Div, wcx - 0.5, wcy - 0.5, s.Z)) {
+                                cells.RemoveAt(i);
+                                break;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (dug.Contains(new StationCellKey(ix, iy, iz))) {
                     cells.RemoveAt(i);
                 }
             }
         }
+
+        static bool HasPlan(JObject c) => c["plan"] is JArray arr && arr.Count >= 8;
 
         internal static void NormalizeArrayInPlace(JArray cells, int levelBase = 0, IReadOnlyList<Metro.Build.StationFloorDef> floors = null,
             IReadOnlyDictionary<StationCellKey, StationSlopePatch[]> slopePatches = null) {
             var solids=new Dictionary<(double,double,double),Shape>(cells.Count);
             foreach(var value in cells) {
                 if(!(value is JObject c))throw new FormatException("Invalid cell");
-                if((string)c["fill"]=="solid"&&!Tagged(c,"suspended-ceiling"))solids[Coordinates(c)]=ShapeOf(c);
+                if(!HasPlan(c) && (string)c["fill"]=="solid"&&!Tagged(c,"suspended-ceiling"))solids[Coordinates(c)]=ShapeOf(c);
             }
             foreach(JObject c in cells) {
                 var (x,y,z)=Coordinates(c);
                 if(Tagged(c,"suspended-ceiling")||(Tagged(c,"opening-ceiling")&&Metro.Build.StationZoneLimits.IsOpeningCeilingPlate((int)z,levelBase,5,floors))){c.Remove("zone");c.Remove("room");}
-                if((string)c["fill"]!="solid" || c["finish"]==null || c["finish"].Type==JTokenType.Null || Tagged(c,"suspended-ceiling"))continue;
+                if(HasPlan(c) || (string)c["fill"]!="solid" || c["finish"]==null || c["finish"].Type==JTokenType.Null || Tagged(c,"suspended-ceiling"))continue;
                 if(!(c["finish"] is JObject finish))throw new FormatException("Invalid cell finish");
                 var shape=ShapeOf(c);bool changed=false;
                 foreach(var d in Directions) {
@@ -217,14 +272,14 @@ namespace Metro.Persistence {
             if (cell == null) return;
             var (x,y,z)=Coordinates(cell);
             if (Tagged(cell,"suspended-ceiling")||(Tagged(cell,"opening-ceiling")&&Metro.Build.StationZoneLimits.IsOpeningCeilingPlate((int)z,levelBase,5,floors))) { cell.Remove("zone"); cell.Remove("room"); }
-            if ((string)cell["fill"]!="solid" || cell["finish"]==null || cell["finish"].Type==JTokenType.Null ||
+            if (HasPlan(cell) || (string)cell["fill"]!="solid" || cell["finish"]==null || cell["finish"].Type==JTokenType.Null ||
                 Tagged(cell,"suspended-ceiling")) return;
             if (!(cell["finish"] is JObject finish)) throw new FormatException("Invalid cell finish");
             var shape=ShapeOf(cell); bool changed=false;
             foreach (var d in Directions) {
                 if (finish.Property(d.face)==null) continue;
                 var neighbour = neighbourAt((int)x+d.x,(int)y+d.y,(int)z+d.z);
-                if (neighbour == null || !neighbour.IsSolid || neighbour.HasTag("suspended-ceiling")) continue;
+                if (neighbour == null || neighbour.HasPlan || !neighbour.IsSolid || neighbour.HasTag("suspended-ceiling")) continue;
                 if (!Covered(shape, ShapeOfTags(neighbour.Tags), d)) continue;
                 if (SlopeExposes(shape, d, slopePatches, (int)x, (int)y, (int)z)) continue;
                 finish.Remove(d.face); changed=true;

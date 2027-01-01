@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>
@@ -216,7 +217,8 @@ namespace Metro.Build {
         /// above, real floor under it, no track bed — and never two finishes on one tile.
         /// </summary>
         public static StationSurfacePlan Plan(StationIndex index, StationCellEditWorld world,
-            IReadOnlyList<StationCellKey> cells, string type, int rotation, bool remove, string idPrefix = null, bool flat = false) {
+            IReadOnlyList<StationCellKey> cells, string type, int rotation, bool remove, string idPrefix = null, bool flat = false, int axis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
             var surfaceType = StationSurfaceRules.SurfaceTypeOf(type);
             bool isSidewalk = string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal);
             var variant = isSidewalk
@@ -244,7 +246,8 @@ namespace Metro.Build {
                 if (!seen.Add(cell)) continue;
                 held.TryGetValue(cell, out var existing);
                 if (remove) {
-                    if (existing != null && string.Equals(existing.Type, plan.Type, StringComparison.Ordinal)) {
+                    if (existing != null && string.Equals(existing.Type, plan.Type, StringComparison.Ordinal) &&
+                        existing.EffectiveAxisDegrees == normAxis) {
                         plan.Accepted.Add(cell);
                         plan.RemoveModuleIds.Add(existing.Id);
                     } else {
@@ -252,11 +255,12 @@ namespace Metro.Build {
                     }
                     continue;
                 }
-                if (StationSurfaceRules.SameSurface(existing, plan.Type, plan.Variant, plan.Flat)) {
+                if (StationSurfaceRules.SameSurface(existing, plan.Type, plan.Variant, plan.Flat) &&
+                    existing.EffectiveAxisDegrees == normAxis) {
                     plan.Skipped.Add(cell);
                     continue;
                 }
-                var refusal = Check(world, cell);
+                var refusal = Check(world, cell, normAxis);
                 if (refusal != StationSurfaceRefusal.None) {
                     plan.Refused.Add(cell);
                     if (plan.Reason.Length == 0) plan.Reason = StationSurfaceRules.Code(refusal);
@@ -272,6 +276,7 @@ namespace Metro.Build {
                     Z = cell.Z,
                     Rotation = StationFootprints.NormRot(rotation),
                 };
+                if (normAxis != 0) draft.ApplyOrientedAnchor(cell.X, cell.Y, normAxis);
                 if (plan.Variant.Length > 0) draft.Set("variant", plan.Variant);
                 if (plan.Flat) draft.Set(true, "flat");
                 plan.Adds.Add(draft);
@@ -283,9 +288,31 @@ namespace Metro.Build {
         }
 
         /// <summary>The outdoor branch of `equipmentReason`, in the source's own order.</summary>
-        static StationSurfaceRefusal Check(StationCellEditWorld world, StationCellKey cell) {
+        static StationSurfaceRefusal Check(StationCellEditWorld world, StationCellKey cell, int axis) {
             if (cell.Z < 0) return StationSurfaceRefusal.BelowGround;
             if (world.IsOpening(cell.X, cell.Y, cell.Z)) return StationSurfaceRefusal.Opening;
+            var planIdx = world.Index?.PlanIndex;
+            if (axis != 0 || (planIdx != null && planIdx.HasPlans)) {
+                StationBlockAxis.OrientedCellCenter(cell.X, cell.Y, axis, out double cx, out double cy);
+                var box = StationFootprints.OrientedBox(cx, cy, 0.5, 0.5, cell.Z + 1, cell.Z + 1.1, axis / 90.0);
+                int x0 = (int)Math.Floor(box.X0) - 2, x1 = (int)Math.Ceiling(box.X1) + 2;
+                int y0 = (int)Math.Floor(box.Y0) - 2, y1 = (int)Math.Ceiling(box.Y1) + 2;
+                for (int sx = x0; sx <= x1; sx++) {
+                    for (int sy = y0; sy <= y1; sy++) {
+                        var above = world.Index.GetCell(sx, sy, cell.Z + 1);
+                        if (above != null && above.IsSolid && box.Overlaps(StationFootprints.CellCollisionBox(above)))
+                            return StationSurfaceRefusal.Occupied;
+                    }
+                }
+                bool floorOk = (planIdx != null && planIdx.EntryAt(cx, cy, cell.Z, 1e-4) != null) ||
+                               world.IsSolid(cell.X, cell.Y, cell.Z) ||
+                               world.IsGround(cell.X, cell.Y, cell.Z) ||
+                               world.IsExitFloor(cell.X, cell.Y, cell.Z) ||
+                               StationFootprints.FlatRoofFloorLift(world.Index, cell.X, cell.Y, cell.Z) == 0.0;
+                if (!floorOk) return StationSurfaceRefusal.Floor;
+                if (world.IsTrackCell(cell.X, cell.Y, cell.Z)) return StationSurfaceRefusal.Track;
+                return StationSurfaceRefusal.None;
+            }
             if (world.IsSolid(cell.X, cell.Y, cell.Z + 1)) return StationSurfaceRefusal.Occupied;
             bool floor = world.IsSolid(cell.X, cell.Y, cell.Z) ||
                          world.IsGround(cell.X, cell.Y, cell.Z) ||

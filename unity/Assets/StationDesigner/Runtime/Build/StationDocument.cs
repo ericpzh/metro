@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
+using Metro.Sim;
 
 namespace Metro.Build {
     public static class StationSkyStyles {
@@ -205,11 +206,17 @@ namespace Metro.Build {
         public StationCellRecord(
             int x, int y, int z, string shape, string fill, string zone, string[] tags,
             IReadOnlyDictionary<string, string> finish, string room, string rawJson)
-            : this(x, y, z, shape, fill, zone, tags, finish, room, rawJson, 0) { }
+            : this(x, y, z, shape, fill, zone, tags, finish, room, rawJson, 0, 0, null, null, null) { }
 
         public StationCellRecord(
             int x, int y, int z, string shape, string fill, string zone, string[] tags,
-            IReadOnlyDictionary<string, string> finish, string room, string rawJson, ushort canonicalKeyOrder) {
+            IReadOnlyDictionary<string, string> finish, string room, string rawJson, ushort canonicalKeyOrder)
+            : this(x, y, z, shape, fill, zone, tags, finish, room, rawJson, canonicalKeyOrder, 0, null, null, null) { }
+
+        public StationCellRecord(
+            int x, int y, int z, string shape, string fill, string zone, string[] tags,
+            IReadOnlyDictionary<string, string> finish, string room, string rawJson,
+            ushort canonicalKeyOrder, int axis, double[] plan, double[] planUv, double[][] patches) {
             X = x; Y = y; Z = z;
             Shape = string.IsNullOrEmpty(shape) ? "full" : shape;
             Fill = string.IsNullOrEmpty(fill) ? "solid" : fill;
@@ -217,13 +224,28 @@ namespace Metro.Build {
             Tags = tags != null && tags.Length > 0 ? tags : NoTags;
             Finish = finish ?? NoFinish;
             Room = room ?? "";
-            this.rawJson = canonicalKeyOrder != 0 ? null : (rawJson ?? "");
-            this.canonicalKeyOrder = canonicalKeyOrder;
+            Axis = StationBlockAxis.AxisDegrees(axis);
+            Plan = plan != null && plan.Length >= 8 ? plan : null;
+            PlanUv = planUv != null && planUv.Length >= 2 ? planUv : null;
+            Patches = patches;
+            bool hasCustomPlan = Axis != 0 || Plan != null || PlanUv != null || Patches != null;
+            this.canonicalKeyOrder = hasCustomPlan ? (ushort)0 : canonicalKeyOrder;
+            this.rawJson = this.canonicalKeyOrder != 0 ? null : (rawJson ?? "");
         }
 
         public int X { get; }
         public int Y { get; }
         public int Z { get; }
+        /// <summary>Local +X in whole degrees `[0, 89]`; 0 on world-grid blocks.</summary>
+        public int Axis { get; }
+        /// <summary>Counter-clockwise 4-corner plan polygon relative to `(X, Y)`, or null.</summary>
+        public double[] Plan { get; }
+        /// <summary>Metre coordinates of the first plan corner within a fitted surface, or null.</summary>
+        public double[] PlanUv { get; }
+        /// <summary>Convex polygon pieces of this footprint after joining another grid, relative to `(X, Y)`.</summary>
+        public double[][] Patches { get; }
+        public bool HasPlan => Plan != null && Plan.Length >= 8;
+        public bool HasPatches => Patches != null;
         /// <summary>The cell's plan/interior shape id; <c>"full"</c> when the save names none.</summary>
         public string Shape { get; }
         /// <summary><c>"solid"</c> or <c>"void"</c> (the saved hole record).</summary>
@@ -409,6 +431,26 @@ namespace Metro.Build {
         public double ExactZ => Facts != null ? Facts.ExactZ : Z;
         /// <summary>Saved quarter turns counter-clockwise in plan space.</summary>
         public int Rotation { get; }
+        /// <summary>Exact authored rotation (quarter-turns, preserving fractional angled-rail headings).</summary>
+        public double ExactRotation => Facts != null ? Facts.ExactRotation : Rotation;
+        /// <summary>Fine orientation angle in degrees `[0, 89]` for freestanding fixtures; 0 when omitted.</summary>
+        public int Axis => Facts != null ? Facts.Axis : 0;
+        /// <summary>Effective rotation combining `ExactRotation` and `Axis / 90.0`.</summary>
+        public double EffectiveRotation => StationBlockAxis.ModuleRot(ExactRotation, Axis);
+        /// <summary>Effective yaw in radians (CCW around +Z in document axes).</summary>
+        public double EffectiveYaw => StationBlockAxis.ModuleYaw(ExactRotation, Axis);
+        /// <summary>Native construction grid angle `[0, 89]` from `Axis` or fractional `ExactRotation`.</summary>
+        public int EffectiveAxisDegrees => StationBlockAxis.ModuleAxisDegrees(ExactRotation, Axis);
+        /// <summary>Sub-cell offset from the integer anchor for angled rails and oriented fittings.</summary>
+        public bool HasRailOffset => Facts != null && Facts.HasRailOffset;
+        public double RailOffsetX => Facts != null ? Facts.RailOffsetX : 0.0;
+        public double RailOffsetY => Facts != null ? Facts.RailOffsetY : 0.0;
+        public double OriginX => X + RailOffsetX;
+        public double OriginY => Y + RailOffsetY;
+        /// <summary>Turnout diversion metadata for curved track branches.</summary>
+        public TrackDiversion Diversion => Facts != null ? Facts.Diversion : default;
+        /// <summary>Open trench side (`1` or `-1`) for stock rails adjoining a turnout; `0` otherwise.</summary>
+        public int JunctionSide => Facts != null ? Facts.JunctionSide : 0;
         public int Width { get; }
         public int Depth { get; }
         /// <summary>Saved room height (<c>h</c>), 1 for single-cell pieces.</summary>
@@ -586,7 +628,7 @@ namespace Metro.Build {
             string savedAt, string normalizedJson, Func<StationDocument, string> jsonMaterializer,
             Func<StationDocument, string> hashMaterializer = null, string rawRootJson = null,
             int[] initialCellPageIds = null, int[] initialModulePageIds = null, int? savedLevel = null,
-            IReadOnlyList<StationFloorDef> floors = null, string skyStyle = null) {
+            IReadOnlyList<StationFloorDef> floors = null, string skyStyle = null, int? savedBuildAxis = null) {
             Name = name ?? "";
             NameEn = nameEn ?? "";
             City = string.IsNullOrEmpty(city) ? "guangzhou" : city;
@@ -595,6 +637,8 @@ namespace Metro.Build {
             LevelBase = levelBase;
             StoreyHeight = storeyHeight <= 0 ? 5 : storeyHeight;
             SavedLevel = savedLevel.HasValue ? ClampLevel(savedLevel.Value) : (int?)null;
+            SavedBuildAxis = savedBuildAxis.HasValue && savedBuildAxis.Value >= 0 && savedBuildAxis.Value < 90
+                ? savedBuildAxis.Value : (int?)null;
             Day = day;
             this.cellPages = cellPages ?? StationRecordPages<StationCellRecord>.Empty;
             this.modulePages = modulePages ?? StationRecordPages<StationModuleRecord>.Empty;
@@ -623,7 +667,7 @@ namespace Metro.Build {
                 cellPages, modulePages, lines, DroppedCells, DroppedModules,
                 source, savedAt, null, nextJsonMaterializer ?? jsonMaterializer,
                 nextHashMaterializer ?? hashMaterializer, nextRawRootJson ?? RawRootJson,
-                savedLevel: SavedLevel, floors: Floors, skyStyle: SkyStyle);
+                savedLevel: SavedLevel, floors: Floors, skyStyle: SkyStyle, savedBuildAxis: SavedBuildAxis);
         }
 
         public static int ClampLevel(int level) => level < -100 ? -100 : (level > 100 ? 100 : level);
@@ -641,6 +685,8 @@ namespace Metro.Build {
         public IReadOnlyList<StationFloorDef> Floors { get; }
         /// <summary>Depth level (metres) recorded when the station was saved, or null if absent.</summary>
         public int? SavedLevel { get; }
+        /// <summary>Construction grid orientation (0..89°) recorded when saved, or null if absent/invalid.</summary>
+        public int? SavedBuildAxis { get; }
         public StationDay Day { get; }
         public StationRecordPages<StationCellRecord> CellPages => cellPages;
         public StationRecordPages<StationModuleRecord> ModulePages => modulePages;

@@ -99,7 +99,7 @@ namespace Metro.Sim {
             public double StandX, StandY;
             public int GateServer = -1;
             public int GateDir;
-            public int GateApproachDx, GateApproachDy;
+            public double GateApproachDx, GateApproachDy;
             public string PaymentId;
             public int PaymentDirection;
             public bool GateQueueOverflow;
@@ -175,6 +175,7 @@ namespace Metro.Sim {
         internal sealed class GateFact {
             public string Id = "";
             public int Server = -1, Node = -1, Mode, Rotation;
+            public double ExactRotation;
             public double Rate;
             public int Batch = 1, Cycle;
             public readonly List<int> Queue = new List<int>();
@@ -241,7 +242,7 @@ namespace Metro.Sim {
             public string Id = "";
             public int[] Landings = Array.Empty<int>();
             public double X, Y;
-            public int Size = 2, Rotation;
+            public int Size = 2, Rotation, Axis;
             public int[] Stops = Array.Empty<int>();
             public readonly List<int> Queue = new List<int>();
             public readonly List<int> Riders = new List<int>();
@@ -643,6 +644,21 @@ namespace Metro.Sim {
         /// the exact half-metre floor first (for 2.5 m stair landings) and falls back to the nearest
         /// integer floor so slight offsets like exit plinths or train cabin floors never miss.
         /// </summary>
+        static bool TryNodeAtFloor(StationWalkGraph walkGraph, double wx, double wy, double z, out int node, out int floorZ2) {
+            int halfZ2 = FloorZ2Of(z);
+            if (walkGraph.TryNodeAtWorldHalf(wx, wy, halfZ2, out node)) {
+                floorZ2 = halfZ2;
+                return true;
+            }
+            int intZ2 = (JsRound(z) - 1) * 2;
+            if (intZ2 != halfZ2 && walkGraph.TryNodeAtWorldHalf(wx, wy, intZ2, out node)) {
+                floorZ2 = intZ2;
+                return true;
+            }
+            floorZ2 = intZ2;
+            return false;
+        }
+
         static bool TryNodeAtFloor(StationWalkGraph walkGraph, int x, int y, double z, out int node, out int floorZ2) {
             int halfZ2 = FloorZ2Of(z);
             if (walkGraph.TryNodeHalf(x, y, halfZ2, out node)) {
@@ -665,10 +681,14 @@ namespace Metro.Sim {
         /// </summary>
         public static int NearestNode(StationWalkGraph walkGraph, double x, double y, double z) {
             if (walkGraph == null || walkGraph.NodeCount <= 0) return -1;
-            int cx = JsRound(x - 0.5);
-            int cy = JsRound(y - 0.5);
             int halfZ2 = FloorZ2Of(z);
             int intZ2 = JsRound(z - 1.0) * 2;
+            if (walkGraph.PlanNodeIndex != null) {
+                if (walkGraph.TryNodeAtWorldHalf(x, y, halfZ2, out int wn)) return wn;
+                if (intZ2 != halfZ2 && walkGraph.TryNodeAtWorldHalf(x, y, intZ2, out int wn2)) return wn2;
+            }
+            int cx = JsRound(x - 0.5);
+            int cy = JsRound(y - 0.5);
             int passes = halfZ2 != intZ2 ? 2 : 1;
             for (int pass = 0; pass < passes; pass++) {
                 int cz2 = pass == 0 ? halfZ2 : intZ2;
@@ -1184,6 +1204,7 @@ namespace Metro.Sim {
                 if (!gateServerByNode.TryGetValue(node, out var server) || server == null) continue;
                 var gate = new GateFact {
                     Id = module.Id ?? "", Server = server.Id, Node = node, Mode = module.GateDir, Rotation = module.Rot,
+                    ExactRotation = module.EffectiveRotation,
                     Rate = server.Rate > 0 ? server.Rate : StationWalkGraphBuilder.GateRate,
                     Batch = Math.Max(1, server.Batch), Cycle = server.Cycle,
                 };
@@ -1295,10 +1316,16 @@ namespace Metro.Sim {
                     if (landings[s] >= 0) servedStops++;
                 }
                 if (servedStops < 2) { staged.Unported.Add("lift-landing:" + module.Id); continue; }
+                double liftCx = module.X + size * .5, liftCy = module.Y + size * .5;
+                if (module.Axis != 0 || module.HasRailOffset) {
+                    StationBlockAxis.OrientedModulePoint(module.X, module.Y, module.Axis,
+                        module.HasRailOffset ? module.RailOffsetX : 0d, module.HasRailOffset ? module.RailOffsetY : 0d,
+                        liftCx, liftCy, out liftCx, out liftCy);
+                }
                 var connector = new LiftConnector {
                     Id = module.Id ?? "", Landings = landings,
-                    X = module.X + size * .5, Y = module.Y + size * .5,
-                    Size = size, Rotation = (module.Rot % 4 + 4) % 4,
+                    X = liftCx, Y = liftCy,
+                    Size = size, Rotation = (module.Rot % 4 + 4) % 4, Axis = module.Axis,
                     Stops = stops.ToArray(), CarZ = stops[0], CarStop = 0,
                 };
                 staged.Lifts.Add(connector);
@@ -1328,7 +1355,7 @@ namespace Metro.Sim {
                     var plat = walkGraph.Platforms[p];
                     if (plat == null || plat.Cells == null || string.IsNullOrEmpty(plat.Id)) continue;
                     if (!edgeById.TryGetValue(plat.Id, out var edge)) continue;
-                    StationServiceCadence.RotateLocal(edge.Rot, 0,
+                    StationBlockAxis.RotateLocal(edge.HasExactRot ? edge.ExactRot : edge.Rot, 0,
                         string.Equals(edge.Side, "right", StringComparison.Ordinal) ? -1 : 1,
                         out double ix, out double iy);
                     for (int c = 0; c < plat.Cells.Length; c++) {
@@ -2268,8 +2295,8 @@ namespace Metro.Sim {
                         passenger.Server = startGate.Server;
                         passenger.ServerId = "gate:" + startGate.Id;
                         passenger.GateDir = dir;
-                        passenger.GateApproachDx = (int)Math.Round(graph.NodeX[nextNode] - graph.NodeX[startNode]);
-                        passenger.GateApproachDy = (int)Math.Round(graph.NodeY[nextNode] - graph.NodeY[startNode]);
+                        passenger.GateApproachDx = graph.NodeX[nextNode] - graph.NodeX[startNode];
+                        passenger.GateApproachDy = graph.NodeY[nextNode] - graph.NodeY[startNode];
                         passenger.Activity = StationPassengerActivity.Wait;
                         passenger.ActivityStart = simTime;
                         passenger.ActivityTotal = 12;
@@ -2392,8 +2419,12 @@ namespace Metro.Sim {
                     double x = i - (size - 1) * .5;
                     double y = (side == 0 ? -1 : 1) * (half + .5);
                     for (int turn = (module.Rot % 4 + 4) % 4; turn > 0; turn--) (x, y) = (-y, x);
-                    if (walkGraph.TryNode(JsRound(module.X + half + x - .5),
-                            JsRound(module.Y + half + y - .5), z, out int node)) return node;
+                    int lx = JsRound(module.X + half + x - .5);
+                    int ly = JsRound(module.Y + half + y - .5);
+                    if (module.Axis != 0) {
+                        StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, lx, ly, z, out lx, out ly);
+                    }
+                    if (walkGraph.TryNode(lx, ly, z, out int node)) return node;
                 }
             }
             return -1;
@@ -3520,8 +3551,8 @@ namespace Metro.Sim {
                     passenger.GateServer = gate.Server;
                     passenger.Phase = Phase.Walking;
                     passenger.PaymentId = gate.Id;
-                    GateApproachVector(passenger, gate, out int dx, out int dy);
-                    passenger.PaymentDirection = StationWalkGraphBuilder.GatePhysicalDir(gate.Rotation, dx, dy);
+                    GateApproachVector(passenger, gate, out double dx, out double dy);
+                    passenger.PaymentDirection = StationWalkGraphBuilder.GatePhysicalDir(gate.ExactRotation, dx, dy);
                     passenger.Activity = IdentityUnit(passenger.Id, 0x23ad) < 0.4 ? StationPassengerActivity.Qr : StationPassengerActivity.Card;
                     passenger.ActivityStart = simTime;
                     passenger.ActivityTotal = 2;
@@ -4073,9 +4104,9 @@ namespace Metro.Sim {
             int nextNode = passenger.PathIndex + 2 < passenger.Path.Length ? passenger.Path[passenger.PathIndex + 2] : -1;
             passenger.GateDir = DirectionAtGate(gate, from, gate.Node, nextNode);
             passenger.GateApproachDx = from >= 0 && from < graph.NodeCount
-                ? (int)Math.Round(graph.NodeX[gate.Node] - graph.NodeX[from]) : 0;
+                ? graph.NodeX[gate.Node] - graph.NodeX[from] : 0;
             passenger.GateApproachDy = from >= 0 && from < graph.NodeCount
-                ? (int)Math.Round(graph.NodeY[gate.Node] - graph.NodeY[from]) : 0;
+                ? graph.NodeY[gate.Node] - graph.NodeY[from] : 0;
             passenger.Activity = StationPassengerActivity.Wait;
             passenger.ActivityStart = simTime;
             passenger.ActivityTotal = 12;
@@ -4285,7 +4316,7 @@ namespace Metro.Sim {
         }
 
         static void LiftDoorOutward(LiftConnector car, double nodeX, double nodeY, out double ox, out double oy) {
-            RotateLocal(car.Rotation, 0, -1, out double fx, out double fy);
+            StationBlockAxis.RotateLocal(car.Rotation + car.Axis / 90.0, 0, -1, out double fx, out double fy);
             double proj = (nodeX - car.X) * fx + (nodeY - car.Y) * fy;
             if (proj >= 0) { ox = fx; oy = fy; }
             else { ox = -fx; oy = -fy; }
@@ -4317,7 +4348,7 @@ namespace Metro.Sim {
                 lx = col;
                 ly = rowY;
             }
-            RotateLocal(car.Rotation, lx, ly, out double rx, out double ry);
+            StationBlockAxis.RotateLocal(car.Rotation + car.Axis / 90.0, lx, ly, out double rx, out double ry);
             sx = car.X + rx;
             sy = car.Y + ry;
         }
@@ -5117,78 +5148,73 @@ namespace Metro.Sim {
                 int refFrom = from;
                 int refTo = nextNode >= 0 && nextNode < graph.NodeCount ? nextNode : (to >= 0 && to < graph.NodeCount ? to : gate.Node);
                 if (refFrom != refTo) {
-                    int dx = (int)Math.Round(graph.NodeX[refTo] - graph.NodeX[refFrom]);
-                    int dy = (int)Math.Round(graph.NodeY[refTo] - graph.NodeY[refFrom]);
-                    int phys = StationWalkGraphBuilder.GatePhysicalDir(gate.Rotation, dx, dy);
+                    double dx = graph.NodeX[refTo] - graph.NodeX[refFrom];
+                    double dy = graph.NodeY[refTo] - graph.NodeY[refFrom];
+                    int phys = StationWalkGraphBuilder.GatePhysicalDir(gate.ExactRotation, dx, dy);
                     if (phys != 0) return phys;
                 }
             }
             return 0;
         }
 
-        void GateApproachVector(Passenger passenger, GateFact gate, out int dx, out int dy) {
+        void GateApproachVector(Passenger passenger, GateFact gate, out double dx, out double dy) {
+            void Normalize(double vx, double vy, out double ox, out double oy) {
+                double len = Math.Sqrt(vx * vx + vy * vy);
+                if (len > 1e-4) { ox = vx / len; oy = vy / len; } else { ox = 0; oy = 1; }
+            }
             if (passenger != null && gate != null && graph != null &&
                 passenger.Path != null && passenger.Path.Length > 0) {
                 int idx = passenger.PathIndex;
                 if (idx >= 0 && idx + 1 < passenger.Path.Length && passenger.Path[idx + 1] == gate.Node) {
                     int from = passenger.Path[idx];
                     if (from >= 0 && from < graph.NodeCount) {
-                        dx = (int)Math.Round(graph.NodeX[gate.Node] - graph.NodeX[from]);
-                        dy = (int)Math.Round(graph.NodeY[gate.Node] - graph.NodeY[from]);
-                        if (dx != 0 || dy != 0) return;
+                        double vx = graph.NodeX[gate.Node] - graph.NodeX[from];
+                        double vy = graph.NodeY[gate.Node] - graph.NodeY[from];
+                        if (vx * vx + vy * vy > 1e-6) { Normalize(vx, vy, out dx, out dy); return; }
                     }
                 } else if (idx >= 0 && idx < passenger.Path.Length && passenger.Path[idx] == gate.Node && idx + 1 < passenger.Path.Length) {
                     int next = passenger.Path[idx + 1];
                     if (next >= 0 && next < graph.NodeCount) {
-                        dx = (int)Math.Round(graph.NodeX[next] - graph.NodeX[gate.Node]);
-                        dy = (int)Math.Round(graph.NodeY[next] - graph.NodeY[gate.Node]);
-                        if (dx != 0 || dy != 0) return;
+                        double vx = graph.NodeX[next] - graph.NodeX[gate.Node];
+                        double vy = graph.NodeY[next] - graph.NodeY[gate.Node];
+                        if (vx * vx + vy * vy > 1e-6) { Normalize(vx, vy, out dx, out dy); return; }
                     }
                 }
             }
-            if (passenger != null && (passenger.GateApproachDx != 0 || passenger.GateApproachDy != 0)) {
-                dx = passenger.GateApproachDx;
-                dy = passenger.GateApproachDy;
+            if (passenger != null && (Math.Abs(passenger.GateApproachDx) > 1e-4 || Math.Abs(passenger.GateApproachDy) > 1e-4)) {
+                Normalize(passenger.GateApproachDx, passenger.GateApproachDy, out dx, out dy);
                 return;
             }
             if (passenger != null && gate != null && graph != null &&
                 (uint)gate.Node < (uint)graph.NodeCount) {
                 double gdx = graph.NodeX[gate.Node] - passenger.X;
                 double gdy = graph.NodeY[gate.Node] - passenger.Y;
-                if (Math.Abs(gdx) > 1e-3 || Math.Abs(gdy) > 1e-3) {
-                    if (Math.Abs(gdx) >= Math.Abs(gdy)) {
-                        dx = gdx >= 0 ? 1 : -1;
-                        dy = 0;
-                    } else {
-                        dx = 0;
-                        dy = gdy >= 0 ? 1 : -1;
-                    }
+                if (gdx * gdx + gdy * gdy > 1e-6) {
+                    Normalize(gdx, gdy, out dx, out dy);
                     return;
                 }
             }
             int side = passenger != null && passenger.GateDir != 0 ? passenger.GateDir : 1;
-            int rot = gate != null ? (gate.Rotation % 4 + 4) % 4 : 0;
-            dx = rot == 1 ? -side : rot == 3 ? side : 0;
-            dy = rot == 0 ? side : rot == 2 ? -side : 0;
+            double rot = gate != null ? gate.ExactRotation : 0;
+            StationBlockAxis.RotateLocal(rot, 0, side, out dx, out dy);
         }
 
         void GateStance(Passenger passenger, GateFact gate) {
-            GateApproachVector(passenger, gate, out int dx, out int dy);
+            GateApproachVector(passenger, gate, out double dx, out double dy);
             int rank = 0;
             for (int i = 0; i < gate.Queue.Count && gate.Queue[i] != passenger.Id; i++) {
                 var ahead = Find(gate.Queue[i]);
                 if (ahead == null) continue;
-                GateApproachVector(ahead, gate, out int adx, out int ady);
-                if (adx == dx && ady == dy) rank++;
+                GateApproachVector(ahead, gate, out double adx, out double ady);
+                if (adx * dx + ady * dy > 0.7) rank++;
             }
             double x = graph.NodeX[gate.Node], y = graph.NodeY[gate.Node];
-            int cx = (int)Math.Floor(x), cy = (int)Math.Floor(y);
             int z = JsRound(graph.NodeZ[gate.Node]) - 1;
             int last = gate.Node;
             double tail = .65 + .58 * rank;
             double reached = 0;
             for (int n = 1; n <= Math.Ceiling(tail); n++) {
-                if (!graph.TryNode(cx - dx * n, cy - dy * n, z, out int next) ||
+                if (!graph.TryNodeAtWorld(x - dx * n, y - dy * n, z, out int next) ||
                     graph.ServerForNode.ContainsKey(next) || Array.IndexOf(graph.AdjTo[next], last) < 0) break;
                 last = next;
                 reached = n;
@@ -5252,14 +5278,14 @@ namespace Metro.Sim {
 
         internal bool ClearWalkSegment(double x, double y, double tx, double ty, double z) {
             if (graph == null) return false;
-            if (!TryNodeAtFloor(graph, (int)Math.Floor(x), (int)Math.Floor(y), z, out int from, out int floorZ2)) return false;
+            if (!TryNodeAtFloor(graph, x, y, z, out int from, out int floorZ2)) return false;
             double dist = Math.Sqrt((tx - x) * (tx - x) + (ty - y) * (ty - y));
             int steps = Math.Max(1, (int)Math.Ceiling(dist / WalkSegmentSample));
             for (int i = 1; i <= steps; i++) {
                 double t = (double)i / steps;
                 double sx = x + (tx - x) * t;
                 double sy = y + (ty - y) * t;
-                if (!graph.TryNodeHalf((int)Math.Floor(sx), (int)Math.Floor(sy), floorZ2, out int to)) return false;
+                if (!graph.TryNodeAtWorldHalf(sx, sy, floorZ2, out int to)) return false;
                 if (to != from) {
                     if (!FloorEdge(from, to) || graph.ServerForNode.ContainsKey(to)) return false;
                     from = to;
@@ -5299,7 +5325,7 @@ namespace Metro.Sim {
                 for (int i = 0; i < all.Count; i++) {
                     int n = all[i];
                     double side = (graph.NodeX[n] - dx0) * iy - (graph.NodeY[n] - dy0) * ix;
-                    if (Math.Abs(Math.Abs(side) - 1.0) < 1e-6) flanking.Add(n);
+                    if (Math.Abs(Math.Abs(side) - 1.0) < 0.35) flanking.Add(n);
                 }
                 if (flanking.Count > 0) places = flanking;
             }
@@ -6161,8 +6187,8 @@ namespace Metro.Sim {
                 frame.GateDirection = passenger.PaymentDirection;
             } else if (passenger.Phase == Phase.Queuing && gateByServer.TryGetValue(passenger.Server, out var gate)) {
                 frame.InteractionId = gate.Id;
-                GateApproachVector(passenger, gate, out int dx, out int dy);
-                frame.GateDirection = StationWalkGraphBuilder.GatePhysicalDir(gate.Rotation, dx, dy);
+                GateApproachVector(passenger, gate, out double dx, out double dy);
+                frame.GateDirection = StationWalkGraphBuilder.GatePhysicalDir(gate.ExactRotation, dx, dy);
             } else if (passenger.Phase == Phase.LiftRiding && liftById.TryGetValue(passenger.LiftId, out var lift)) {
                 frame.InteractionId = lift.Id;
                 frame.LiftButton = passenger.LiftDestStop;

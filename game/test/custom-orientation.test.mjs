@@ -49,6 +49,7 @@ import {
   wallMountMissing,
 } from '../src/sim/placement.ts'
 import { buildGraph, PathFinder, walkNodeAtWorld } from '../src/sim/station.ts'
+import { carveRampOpenings, rampSlopeCuts } from '../src/sim/openings.ts'
 import { stationStaff } from '../src/sim/stationStaff.ts'
 import { buildWalkWorld, validateWalkDrop, WalkSession } from '../src/sim/walkMode.ts'
 import { clearWalkSegment } from '../src/sim/walkingSpace.ts'
@@ -697,5 +698,193 @@ test('walking graph, angled fare gates, staff/activities, Walk Mode, CCTV, audio
   for (const c of roundTripped.cells) {
     const [cx, cy] = cellWorldCentroid(c)
     assert.ok(Number.isFinite(cx) && Number.isFinite(cy))
+  }
+})
+
+test('oriented escalators, multi-flight stairs, lifts, and booths work at 29 deg (render, carve, slope-cut mesh, graph, Walk Mode, save/load)', () => withStubDocument(() => {
+  const angle = 29
+  const rad = (angle * Math.PI) / 180
+  const cos = Math.cos(rad), sin = Math.sin(rad)
+
+  // Two stacked 29-deg storeys: lower z=-10, upper z=-5, spanning local u=[0..22], v=[0..14]
+  const lowerCoords = slabRun(0, 0, 22, 14, -10, angle)
+  const upperCoords = slabRun(0, 0, 22, 14, -5, angle)
+  let cells = addCells([], [...lowerCoords, ...upperCoords], [], angle).cells
+
+  // 1. Escalator at local (2, 4, -10) -> (11, 4, -5) (rot=1, +u run = 9, rise = 5)
+  const [ex, ey] = axisAddress(angle, [2, 4, -10])
+  const esc = {
+    id: 'esc-29',
+    type: 'escalator',
+    storeyHeight: 5,
+    ...orientedModuleAnchor(ex, ey, angle),
+    z: -10,
+    rot: 1,
+    from: { x: ex, y: ey, z: -10 },
+    to: { x: ex + 9, y: ey, z: -5 },
+    cfg: { incline: 30, dir: 'up', width: 2 },
+  }
+
+  // 2. Two-flight centerForward stair at local (2, 8, -10) -> (6, 8, -7.5) -> (10, 8, -5)
+  const [sx, sy] = axisAddress(angle, [2, 8, -10])
+  const stair = {
+    id: 'stair-29',
+    type: 'stair',
+    storeyHeight: 5,
+    ...orientedModuleAnchor(sx, sy, angle),
+    z: -10,
+    rot: 1,
+    from: { x: sx, y: sy, z: -10 },
+    to: { x: sx + 8, y: sy, z: -5 },
+    cfg: {
+      style: 'centerForward',
+      width: 1.79,
+      flights: [
+        { from: { x: sx, y: sy, z: -10 }, to: { x: sx + 4, y: sy, z: -7.5 } },
+        { from: { x: sx + 4, y: sy, z: -7.5 }, to: { x: sx + 8, y: sy, z: -5 } },
+      ],
+    },
+  }
+
+  // 3. Glass lift at local (16, 4, -10) -> -5 (3x3 large shaft, doors on front -v)
+  const [lx, ly] = axisAddress(angle, [16, 4, -10])
+  const lift = {
+    id: 'lift-29',
+    type: 'lift',
+    storeyHeight: 5,
+    ...orientedModuleAnchor(lx, ly, angle),
+    z: -10,
+    rot: 0,
+    from: { x: lx, y: ly, z: -10 },
+    to: { x: lx, y: ly, z: 0 },
+    cfg: { rises: [5, 5], size: 3, style: 'glass' },
+  }
+
+  // 4. Info booth on upper floor at local (16, 10, -5)
+  const [bx, by] = axisAddress(angle, [16, 10, -5])
+  const booth = {
+    id: 'booth-29',
+    type: 'booth',
+    ...orientedModuleAnchor(bx, by, angle),
+    z: -5,
+    w: 3,
+    h: 3,
+    cfg: { kind: 'info', stocked: true, front: 0 },
+  }
+
+  const modules = [esc, stair, lift, booth]
+
+  // Carve openings through the upper 29-deg slab
+  const beforeCount = cells.length
+  const carved = carveRampOpenings(cells, modules)
+  assert.ok(carved > 10, `oriented ramps + lift must carve upper 29-deg slab openings (carved ${carved} from ${beforeCount})`)
+  // Lower and upper landing cells of escalator must survive carving
+  const [escTopX, escTopY] = axisAddress(angle, [11, 4, -5])
+  assert.ok(cells.some((c) => c.x === ex && c.y === ey && c.z === -10), 'escalator lower landing survives carving')
+  assert.ok(cells.some((c) => c.x === escTopX && c.y === escTopY && c.z === -5), 'escalator upper landing survives carving')
+  // Lift shaft interior cells at z=-5 must be carved while z=-10 base floor survives
+  const [liftMidX, liftMidY] = axisAddress(angle, [17, 5, -5])
+  assert.ok(!cells.some((c) => c.x === liftMidX && c.y === liftMidY && c.z === -5), 'lift shaft carves upper slab interior')
+  assert.ok(cells.some((c) => c.x === lx && c.y === ly && c.z === -10), 'lift base floor survives carving')
+
+  // Slope cuts on 29-deg plan cells mesh cleanly
+  const cuts = rampSlopeCuts(modules)
+  assert.ok(cuts.size > 0, 'oriented escalator/stair generates slope cuts')
+  const mesh = meshChunk(buildSolidSet(cells), new Map(), -16, -16, -10, -5, undefined, cuts, cells)
+  assert.ok(countTrianglesByNormal(mesh, () => true) > 100, '29-deg slab with slope cuts meshes cleanly')
+
+  // 3D models build upright and aligned to +29 deg
+  const mats = createModelMaterials()
+  const ctx = {
+    detail: 'high',
+    mats,
+    ads: null,
+    data: { name: 'Vert29', seed: 1, cells, modules, lines: [] },
+    finish: () => mats.steel,
+    owned: [],
+  }
+  const escModel = buildModule(esc, ctx)
+  assert.ok(escModel, '29-deg escalator builds valid 3D model')
+  escModel.updateMatrixWorld(true)
+  // Local +x of escalator runs along the incline; its world XY direction must align with (cos 29, sin 29) and local +z normal must stay upright (nz > 0.7)
+  const escRunDir = new THREE.Vector3(1, 0, 0).applyQuaternion(escModel.quaternion)
+  const escHorizLen = Math.hypot(escRunDir.x, escRunDir.y)
+  assert.ok(
+    Math.abs(escRunDir.x / escHorizLen - cos) < 1e-3 && Math.abs(escRunDir.y / escHorizLen - sin) < 1e-3,
+    `29-deg escalator travel axis must point along (${cos.toFixed(3)}, ${sin.toFixed(3)}), got (${(escRunDir.x / escHorizLen).toFixed(3)}, ${(escRunDir.y / escHorizLen).toFixed(3)})`,
+  )
+  const escNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(escModel.quaternion)
+  assert.ok(escNormal.z > 0.7, `29-deg escalator must stay upright without sideways roll (nz=${escNormal.z.toFixed(3)})`)
+  assert.ok(buildModule(stair, ctx), '29-deg multi-flight stair builds valid 3D model')
+  assert.ok(buildModule(lift, ctx), '29-deg glass lift builds valid 3D model')
+  assert.ok(buildModule(booth, ctx), '29-deg info booth builds valid 3D model')
+
+  // Walking graph connects lower z=-10 to upper z=-5 via escalator, stair, and lift, plus booth stop
+  const data = { name: 'Vert29', seed: 1, cells, modules, lines: [] }
+  const graph = buildGraph(data, false)
+  const [lowCx, lowCy] = orientedCellCenter(...axisAddress(angle, [1, 4, -10]).slice(0, 2), angle)
+  const [hiCx, hiCy] = orientedCellCenter(...axisAddress(angle, [13, 4, -5]).slice(0, 2), angle)
+  const lowNode = walkNodeAtWorld(graph, lowCx, lowCy, -10)
+  const hiNode = walkNodeAtWorld(graph, hiCx, hiCy, -5)
+  assert.ok(lowNode !== undefined && hiNode !== undefined)
+  // Step-free route uses lift; normal route uses escalator/stair
+  const routeAny = new PathFinder(graph).search(lowNode, hiNode, { stepFree: false, luggage: false })
+  assert.ok(routeAny && routeAny.length > 3, 'passengers route from lower to upper 29-deg floor')
+  const routeStepFree = new PathFinder(graph).search(lowNode, hiNode, { stepFree: true, luggage: false })
+  assert.ok(routeStepFree && routeStepFree.length > 3, 'step-free passengers route via 29-deg lift')
+  assert.ok(graph.stops.some((s) => s.id === 'booth-29'), '29-deg booth resolves a walkable service stop')
+
+  // Walk Mode rides the 29-deg escalator upward cleanly
+  const walkWorld = buildWalkWorld(data)
+  const [escStartX, escStartY] = orientedCellCenter(ex, ey, angle)
+  const rideSess = new WalkSession(walkWorld, escStartX, escStartY, -9, rad, 0)
+  for (let i = 0; i < 200; i++) rideSess.step(0.05, { forward: 1, right: 0, sprint: false, playing: true })
+  assert.ok(rideSess.footZ > -5.5, `Walk Mode must ride 29-deg escalator up to z=-4 (ended at z=${rideSess.footZ.toFixed(2)})`)
+
+  // Save/load round-trip drops zero cells and zero modules
+  const parsed = parse(serialize(toState(data), new Date(0), -5))
+  assert.equal(parsed.ok, true)
+  assert.equal(parsed.droppedCells, 0)
+  assert.equal(parsed.droppedModules, 0)
+}))
+
+test('clearTrackBedCells preserves oriented platform-edge cells while digging cells strictly inside an angled track bed', () => {
+  const angle = 29
+  const z = -20
+  // Build a 29-deg slab covering local x=0..11, y=-1..4 (y=0..2 is the 3 m track bed; y=-1 and y=3 are platform edges).
+  const slab = addCells([], slabRun(0, -1, 11, 3, z, angle), [], angle).cells
+  const [tx, ty] = axisAddress(angle, [0, 0, z])
+  const [tcx, tcy] = orientedCellCenter(tx, ty, angle)
+  const track = {
+    id: 'tr-29',
+    type: 'track',
+    x: Math.round(tcx - 0.5),
+    y: Math.round(tcy - 0.5),
+    railOffset: [tcx - 0.5 - Math.round(tcx - 0.5), tcy - 0.5 - Math.round(tcy - 0.5)],
+    z,
+    rot: angle / 90,
+    w: 12,
+    d: 3,
+    cfg: { line: '13', dir: 'up', power: 'catenary' },
+  }
+  const state = toState({
+    name: 'TrackBed29',
+    seed: 1,
+    cells: slab,
+    modules: [track],
+    lines: [{ id: '13', name: 'L13', colour: '#8e8c13', stock: 'A', cars: 8, headway: 180 }],
+  })
+  const cellSet = new Set(state.cells.map((c) => `${c.x},${c.y},${c.z}`))
+  // Every platform-edge cell on local y=-1 and y=3 MUST survive clearTrackBedCells.
+  for (let u = 0; u <= 11; u++) {
+    for (const v of [-1, 3]) {
+      const [nx, ny] = axisAddress(angle, [u, v, z])
+      assert.equal(cellSet.has(`${nx},${ny},${z}`), true, `29-deg platform edge cell (${u},${v}) -> (${nx},${ny}) must survive clearTrackBedCells`)
+    }
+    // Every buried track-bed cell on local y=0..2 MUST be dug.
+    for (const v of [0, 1, 2]) {
+      const [nx, ny] = axisAddress(angle, [u, v, z])
+      assert.equal(cellSet.has(`${nx},${ny},${z}`), false, `29-deg track bed cell (${u},${v}) -> (${nx},${ny}) must be dug`)
+    }
   }
 })

@@ -38,6 +38,8 @@ import { exitFloorAt } from './exits.ts'
 import { virtualSolidAt } from './ground.ts'
 import { liftFootprintCells, liftSizeOf } from './lifts.ts'
 import { stairTreadWidth, stairRunBlocks, stairOnBlockGrid, stairFlightSlides, stairFlights, stairLandings, stairTreadTrim } from './stairs.ts'
+import { inverseOrientedModulePoint, orientedModuleCell, orientedModulePoint } from './blockAxis.ts'
+import { cellWorldCentroid } from './blockPlans.ts'
 
 /** Headroom above the walking line that must be clear, metres. */
 const HEADROOM = 1.3
@@ -384,11 +386,19 @@ export function rampSlopeCuts(modules: readonly Module[]): Map<number, SlopeCut>
     // escalator's upper terminal instead replaces the block cap with its deck;
     // the solid cell is retained for graph support while its top is recessed.
     if (m.type === 'stair') {
-      for (const p of stairLandings(m)) protectPoint(p)
+      for (const p of stairLandings(m)) {
+        const [ox, oy, oz] = orientedModuleCell(m, p.x, p.y, p.z)
+        protectPoint({ x: ox, y: oy, z: oz })
+      }
     } else {
       // The lower floor stays level. Cut the upper landing back under the step
       // track; its outer half is covered by the model's level landing deck.
-      for (const p of escalatorLandings(m)) if (p.z === Math.min(m.from.z, m.to.z)) protectPoint(p)
+      for (const p of escalatorLandings(m)) {
+        if (p.z === Math.min(m.from.z, m.to.z)) {
+          const [ox, oy, oz] = orientedModuleCell(m, p.x, p.y, p.z)
+          protectPoint({ x: ox, y: oy, z: oz })
+        }
+      }
     }
   }
   for (const m of modules) {
@@ -429,7 +439,8 @@ export function rampSlopeCuts(modules: readonly Module[]): Map<number, SlopeCut>
           x0: alongX ? 0 : lo, x1: alongX ? 1 : hi,
           y0: alongX ? lo : 0, y1: alongX ? hi : 1,
         }
-        const key = packKey(p.x, p.y, p.z)
+        const [ox, oy, oz] = orientedModuleCell(m, p.x, p.y, p.z)
+        const key = packKey(ox, oy, oz)
         const old = out.get(key)
         if (old) old.patches = [...(old.patches ?? []), patch]
         else out.set(key, { axis: 'x', lo: seat, hi: seat, noFill: true, patches: [patch] })
@@ -489,8 +500,9 @@ export function rampSlopeCuts(modules: readonly Module[]): Map<number, SlopeCut>
         const last = Math.ceil(Math.max(pa, pb) - 1e-9) - 1
         const across = t.alongX ? t.y + 0.5 + t.sy : t.x + 0.5 + t.sx
         for (const [x, y] of cellsOnBand(t, half)) {
+          const [ox, oy] = m.axis ? orientedModuleCell(m, x, y, 0) : [x, y]
           for (let z = first; z <= last; z++) {
-            if (protect.has(`${x},${y},${z}`)) continue
+            if (protect.has(`${ox},${oy},${z}`)) continue
             // The plane where it crosses this block, kept unclamped so its slope is the
             // run's: the reader flattens whatever falls outside the block it draws.
             const lo = ua - z
@@ -514,7 +526,7 @@ export function rampSlopeCuts(modules: readonly Module[]): Map<number, SlopeCut>
             const hiRaised = raised(hi)
             const local = loRaised ?? lo
             const localHi = hiRaised ?? hi
-            const k = packKey(x, y, z)
+            const k = packKey(ox, oy, z)
             const prev = out.get(k)
             // Two runs over one block — an exit crossed by a stair — are settled by
             // whichever bites deeper, so the block clears both.
@@ -808,6 +820,22 @@ interface Ramp {
    * `[from.x, from.x + liftSize) × [from.y, from.y + liftSize)`.
    */
   liftSize?: number
+  /** Orientation metadata when the owning ramp/lift stands on a custom `axis` grid. */
+  axis?: number
+  anchorX?: number
+  anchorY?: number
+  offsetX?: number
+  offsetY?: number
+}
+
+function cellLocalCentre(c: Cell, r: Ramp): [number, number] {
+  const [wx, wy] = c.plan ? cellWorldCentroid(c) : [c.x + 0.5, c.y + 0.5]
+  if (!r.axis) return [wx, wy]
+  return inverseOrientedModulePoint(
+    { x: r.anchorX!, y: r.anchorY!, axis: r.axis, railOffset: [r.offsetX ?? 0, r.offsetY ?? 0] },
+    wx,
+    wy,
+  )
 }
 
 /**
@@ -817,10 +845,12 @@ interface Ramp {
  */
 export function escalatorBasesSolid(cells: readonly Cell[], modules: readonly Module[], m: Module): boolean {
   if (m.type !== 'escalator') return true
-  const has = (p: Vec3i): boolean =>
-    cells.some((c) => c.fill === 'solid' && c.x === p.x && c.y === p.y && c.z === p.z) ||
-    exitFloorAt(modules, p.x, p.y, p.z) ||
-    virtualSolidAt(cells, modules, p.x, p.y, p.z)
+  const has = (p: Vec3i): boolean => {
+    const [ox, oy, oz] = orientedModuleCell(m, p.x, p.y, p.z)
+    return cells.some((c) => c.fill === 'solid' && c.x === ox && c.y === oy && c.z === oz) ||
+      exitFloorAt(modules, ox, oy, oz) ||
+      virtualSolidAt(cells, modules, ox, oy, oz)
+  }
   const baseZ = Math.min(m.from.z, m.to.z)
   return escalatorLandings(m).filter((p) => p.z === baseZ).every(has)
 }
@@ -836,7 +866,10 @@ function rampSegments(m: Module): Ramp[] | null {
   const bodyHalf = rampBodyHalf(m)
   const railHalf = rampCorridorHalf(m)
   const coreHalf = rampLaneHalf(m)
-  if (m.type === 'escalator' || m.type === 'walkway') return [{ ...escalatorRun(m), bodyHalf, railHalf, coreHalf }]
+  const orient = m.axis
+    ? { axis: m.axis, anchorX: m.x, anchorY: m.y, offsetX: m.railOffset?.[0] ?? 0, offsetY: m.railOffset?.[1] ?? 0 }
+    : {}
+  if (m.type === 'escalator' || m.type === 'walkway') return [{ ...escalatorRun(m), bodyHalf, railHalf, coreHalf, ...orient }]
   if (m.type === 'lift') {
     const lo = Math.min(m.from.z, m.to.z)
     const hi = Math.max(m.from.z, m.to.z)
@@ -845,9 +878,10 @@ function rampSegments(m: Module): Ramp[] | null {
       to: { x: m.x, y: m.y, z: hi },
       bodyHalf, railHalf, coreHalf,
       liftSize: liftSizeOf(m),
+      ...orient,
     }]
   }
-  if (m.type === 'stair') return stairSegments(m)
+  if (m.type === 'stair') return stairSegments(m).map((s) => ({ ...s, ...orient }))
   return null
 }
 
@@ -961,8 +995,9 @@ function within(c: Cell, r: Ramp, half: number): boolean {
   if (len2 < 1e-6) return false
   // The body's own line: the centreline slid across by the run's `sx`/`sy`, which
   // is where a switchback's flush return run really sweeps.
-  const px = c.x + 0.5 - (r.sx ?? 0)
-  const py = c.y + 0.5 - (r.sy ?? 0)
+  const [lx, ly] = cellLocalCentre(c, r)
+  const px = lx - (r.sx ?? 0)
+  const py = ly - (r.sy ?? 0)
   const t = ((px - ax) * dx + (py - ay) * dy) / len2
   if (t < 0 || t > 1) return false
   const lateral = Math.abs((px - ax) * dy - (py - ay) * dx) / Math.sqrt(len2)
@@ -988,9 +1023,14 @@ function intrudes(c: Cell, r: Ramp): boolean {
   if (r.liftSize) {
     const lo = Math.min(r.from.z, r.to.z)
     const hi = Math.max(r.from.z, r.to.z)
-    return c.x >= r.from.x && c.x < r.from.x + r.liftSize &&
-      c.y >= r.from.y && c.y < r.from.y + r.liftSize &&
-      c.z > lo && c.z < hi
+    if (c.z <= lo || c.z >= hi) return false
+    if (!r.axis && !c.plan) {
+      return c.x >= r.from.x && c.x < r.from.x + r.liftSize &&
+        c.y >= r.from.y && c.y < r.from.y + r.liftSize
+    }
+    const [lx, ly] = cellLocalCentre(c, r)
+    return lx > r.from.x + 1e-4 && lx < r.from.x + r.liftSize - 1e-4 &&
+      ly > r.from.y + 1e-4 && ly < r.from.y + r.liftSize - 1e-4
   }
   return !r.groundCells?.has(packKey(c.x, c.y, c.z)) && within(c, r, r.coreHalf)
 }
@@ -1016,21 +1056,31 @@ function nearbyRamps(ramps: readonly Ramp[]): (x: number, y: number) => readonly
   if (buckets === undefined) {
     buckets = new Map()
     for (const r of ramps) {
-      let x0: number, x1: number, y0: number, y1: number
+      let lx0: number, lx1: number, ly0: number, ly1: number
       if (r.liftSize) {
-        x0 = Math.floor(r.from.x / RAMP_BUCKET_SIZE)
-        x1 = Math.floor((r.from.x + r.liftSize - 1) / RAMP_BUCKET_SIZE)
-        y0 = Math.floor(r.from.y / RAMP_BUCKET_SIZE)
-        y1 = Math.floor((r.from.y + r.liftSize - 1) / RAMP_BUCKET_SIZE)
+        lx0 = r.from.x; lx1 = r.from.x + r.liftSize
+        ly0 = r.from.y; ly1 = r.from.y + r.liftSize
       } else {
-        // A projected point is on the slid segment plus a perpendicular reach
-        // of at most the widest tested half-width and the cell's half-width.
         const reach = Math.max(r.coreHalf, r.railHalf, r.bodyHalf) + 0.5
-        x0 = Math.floor((Math.min(r.from.x, r.to.x) + (r.sx ?? 0) - reach) / RAMP_BUCKET_SIZE)
-        x1 = Math.floor((Math.max(r.from.x, r.to.x) + (r.sx ?? 0) + reach) / RAMP_BUCKET_SIZE)
-        y0 = Math.floor((Math.min(r.from.y, r.to.y) + (r.sy ?? 0) - reach) / RAMP_BUCKET_SIZE)
-        y1 = Math.floor((Math.max(r.from.y, r.to.y) + (r.sy ?? 0) + reach) / RAMP_BUCKET_SIZE)
+        lx0 = Math.min(r.from.x, r.to.x) + (r.sx ?? 0) - reach
+        lx1 = Math.max(r.from.x, r.to.x) + 1 + (r.sx ?? 0) + reach
+        ly0 = Math.min(r.from.y, r.to.y) + (r.sy ?? 0) - reach
+        ly1 = Math.max(r.from.y, r.to.y) + 1 + (r.sy ?? 0) + reach
       }
+      let wx0 = lx0, wx1 = lx1, wy0 = ly0, wy1 = ly1
+      if (r.axis) {
+        const frame = { x: r.anchorX!, y: r.anchorY!, axis: r.axis, railOffset: [r.offsetX ?? 0, r.offsetY ?? 0] as [number, number] }
+        wx0 = Infinity; wx1 = -Infinity; wy0 = Infinity; wy1 = -Infinity
+        for (const [cx, cy] of [[lx0, ly0], [lx1, ly0], [lx1, ly1], [lx0, ly1]]) {
+          const [px, py] = orientedModulePoint(frame, cx, cy)
+          if (px < wx0) wx0 = px; if (px > wx1) wx1 = px
+          if (py < wy0) wy0 = py; if (py > wy1) wy1 = py
+        }
+      }
+      const x0 = Math.floor(wx0 / RAMP_BUCKET_SIZE)
+      const x1 = Math.floor(wx1 / RAMP_BUCKET_SIZE)
+      const y0 = Math.floor(wy0 / RAMP_BUCKET_SIZE)
+      const y1 = Math.floor(wy1 / RAMP_BUCKET_SIZE)
       if (![x0, x1, y0, y1].every(Number.isSafeInteger) || (x1 - x0 + 1) * (y1 - y0 + 1) > 1024) {
         buckets = null
         break
@@ -1096,19 +1146,36 @@ export function rampOpeningsInWindow(
       const lo = Math.min(r.from.z, r.to.z)
       const hi = Math.max(r.from.z, r.to.z)
       if (z <= lo || z >= hi) continue
-      const x0 = Math.max(w.x0, r.from.x)
-      const x1 = Math.min(w.x1, r.from.x + r.liftSize - 1)
-      const y0 = Math.max(w.y0, r.from.y)
-      const y1 = Math.min(w.y1, r.from.y + r.liftSize - 1)
-      for (let x = x0; x <= x1; x++) {
-        for (let y = y0; y <= y1; y++) out.add(`${x},${y}`)
+      if (!r.axis) {
+        const x0 = Math.max(w.x0, r.from.x)
+        const x1 = Math.min(w.x1, r.from.x + r.liftSize - 1)
+        const y0 = Math.max(w.y0, r.from.y)
+        const y1 = Math.min(w.y1, r.from.y + r.liftSize - 1)
+        for (let x = x0; x <= x1; x++) {
+          for (let y = y0; y <= y1; y++) out.add(`${x},${y}`)
+        }
+        continue
       }
-      continue
     }
-    const x0 = Math.max(w.x0, Math.floor(Math.min(r.from.x, r.to.x)) - 2)
-    const x1 = Math.min(w.x1, Math.ceil(Math.max(r.from.x, r.to.x)) + 2)
-    const y0 = Math.max(w.y0, Math.floor(Math.min(r.from.y, r.to.y)) - 2)
-    const y1 = Math.min(w.y1, Math.ceil(Math.max(r.from.y, r.to.y)) + 2)
+    let lx0 = r.liftSize ? r.from.x : Math.floor(Math.min(r.from.x, r.to.x)) - 2
+    let lx1 = r.liftSize ? r.from.x + r.liftSize : Math.ceil(Math.max(r.from.x, r.to.x)) + 2
+    let ly0 = r.liftSize ? r.from.y : Math.floor(Math.min(r.from.y, r.to.y)) - 2
+    let ly1 = r.liftSize ? r.from.y + r.liftSize : Math.ceil(Math.max(r.from.y, r.to.y)) + 2
+    if (r.axis) {
+      const frame = { x: r.anchorX!, y: r.anchorY!, axis: r.axis, railOffset: [r.offsetX ?? 0, r.offsetY ?? 0] as [number, number] }
+      let wx0 = Infinity, wx1 = -Infinity, wy0 = Infinity, wy1 = -Infinity
+      for (const [cx, cy] of [[lx0, ly0], [lx1, ly0], [lx1, ly1], [lx0, ly1]]) {
+        const [px, py] = orientedModulePoint(frame, cx, cy)
+        if (px < wx0) wx0 = px; if (px > wx1) wx1 = px
+        if (py < wy0) wy0 = py; if (py > wy1) wy1 = py
+      }
+      lx0 = Math.floor(wx0) - 1; lx1 = Math.ceil(wx1) + 1
+      ly0 = Math.floor(wy0) - 1; ly1 = Math.ceil(wy1) + 1
+    }
+    const x0 = Math.max(w.x0, lx0)
+    const x1 = Math.min(w.x1, lx1)
+    const y0 = Math.max(w.y0, ly0)
+    const y1 = Math.min(w.y1, ly1)
     for (let x = x0; x <= x1; x++) {
       for (let y = y0; y <= y1; y++) {
         probe.x = x
@@ -1143,11 +1210,17 @@ export function carveRampOpenings(
   for (const m of modules) {
     if (m.type === 'stair') {
       // A stair's half/quarter landings are its interior graph nodes — never carve them.
-      for (const p of stairLandings(m)) protectPoint(p)
+      for (const p of stairLandings(m)) {
+        const [ox, oy, oz] = orientedModuleCell(m, p.x, p.y, p.z)
+        protectPoint({ x: ox, y: oy, z: oz })
+      }
     } else if (m.type === 'escalator') {
       // An escalator cuts the full wall/ceiling corridor along its run; only
       // its two landing cells are kept as graph nodes.
-      for (const p of escalatorLandings(m)) protectPoint(p)
+      for (const p of escalatorLandings(m)) {
+        const [ox, oy, oz] = orientedModuleCell(m, p.x, p.y, p.z)
+        protectPoint({ x: ox, y: oy, z: oz })
+      }
     } else if (m.type === 'lift') {
       // A lift stands on its base floor at `lo`; every intermediate floor and
       // block strictly inside `(lo, hi)` is displaced like an escalator run.
@@ -1160,7 +1233,8 @@ export function carveRampOpenings(
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i]
     if (c.fill !== 'solid') continue
-    const nearby = at(c.x, c.y)
+    const [cx, cy] = c.plan ? cellWorldCentroid(c) : [c.x + 0.5, c.y + 0.5]
+    const nearby = at(Math.floor(cx), Math.floor(cy))
     if (!nearby.length || protect.has(`${c.x},${c.y},${c.z}`)) continue
     // A wall beside a stair/escalator is never carved (the handrail thins it via
     // `rampThinCells`), whereas a block or wall standing strictly inside a lift
@@ -1240,8 +1314,7 @@ function outwardSide(c: Cell, r: Ramp): WallSide | null {
   const dy = r.to.y + 0.5 - ay
   const len2 = dx * dx + dy * dy
   if (len2 < 1e-6) return null
-  const px = c.x + 0.5
-  const py = c.y + 0.5
+  const [px, py] = cellLocalCentre(c, r)
   const t = ((px - ax) * dx + (py - ay) * dy) / len2
   const cx = ax + t * dx
   const cy = ay + t * dy
@@ -1297,7 +1370,8 @@ export function rampThinCells(cells: readonly Cell[], modules: readonly Module[]
     // run is never opened up.)
     if (shapeOf(cell) !== null) continue
     const wall = isWallBlock(cell)
-    for (const r of at(cell.x, cell.y)) {
+    const [cx, cy] = cell.plan ? cellWorldCentroid(cell) : [cell.x + 0.5, cell.y + 0.5]
+    for (const r of at(Math.floor(cx), Math.floor(cy))) {
       // A retained core is a slope-cut block, not a side panel. The carve used
       // to remove these cells before thinning ever saw them.
       if (!wall && r.groundCells?.has(packKey(cell.x, cell.y, cell.z)) && within(cell, r, r.coreHalf)) continue

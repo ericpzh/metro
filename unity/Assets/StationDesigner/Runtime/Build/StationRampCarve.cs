@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>
@@ -29,6 +30,8 @@ namespace Metro.Build {
             public double BodyHalf, RailHalf, CoreHalf;
             public double Headroom = StationRampCarve.Headroom;
             public double SlideX, SlideY;
+            public int Axis, AnchorX, AnchorY;
+            public double OffsetX, OffsetY;
         }
 
         /// <summary>Port of <c>rampLaneHalf</c>: half-width in cells of the lanes a run fills.</summary>
@@ -83,6 +86,11 @@ namespace Metro.Build {
                 Headroom = module.Type == "escalator" ? EscalatorHeadroom : Headroom,
                 SlideX = slideX,
                 SlideY = slideY,
+                Axis = module.Axis,
+                AnchorX = module.X,
+                AnchorY = module.Y,
+                OffsetX = module.HasRailOffset ? module.RailOffsetX : 0.0,
+                OffsetY = module.HasRailOffset ? module.RailOffsetY : 0.0,
             };
             return run;
         }
@@ -116,6 +124,11 @@ namespace Metro.Build {
                     Headroom = Headroom,
                     SlideX = slide.Dx,
                     SlideY = slide.Dy,
+                    Axis = module.Axis,
+                    AnchorX = module.X,
+                    AnchorY = module.Y,
+                    OffsetX = module.HasRailOffset ? module.RailOffsetX : 0.0,
+                    OffsetY = module.HasRailOffset ? module.RailOffsetY : 0.0,
                 });
             }
             return runs;
@@ -132,8 +145,21 @@ namespace Metro.Build {
             double dx = r.ToX + 0.5 - ax, dy = r.ToY + 0.5 - ay;
             double len2 = dx * dx + dy * dy;
             if (len2 < 1e-6) return false;
-            double px = c.X + 0.5 - r.SlideX;
-            double py = c.Y + 0.5 - r.SlideY;
+            double px, py;
+            if (r.Axis != 0 || c.HasPlan) {
+                var wc = StationCellPlans.CellWorldCentroid(c);
+                if (r.Axis != 0) {
+                    StationBlockAxis.InverseOrientedModulePoint(r.AnchorX, r.AnchorY, r.Axis, r.OffsetX, r.OffsetY, wc.X, wc.Y, out double lx, out double ly);
+                    px = lx - r.SlideX;
+                    py = ly - r.SlideY;
+                } else {
+                    px = wc.X - r.SlideX;
+                    py = wc.Y - r.SlideY;
+                }
+            } else {
+                px = c.X + 0.5 - r.SlideX;
+                py = c.Y + 0.5 - r.SlideY;
+            }
             double t = ((px - ax) * dx + (py - ay) * dy) / len2;
             if (t < 0 || t > 1) return false;
             double lateral = Math.Abs((px - ax) * dy - (py - ay) * dx) / Math.Sqrt(len2);
@@ -145,9 +171,9 @@ namespace Metro.Build {
 
         /// <summary>One vertical lift shaft volume whose interior <c>(lo, hi)</c> displaces solid blocks.</summary>
         readonly struct LiftVolume {
-            public readonly int X, Y, Size, Lo, Hi;
-            public LiftVolume(int x, int y, int size, int lo, int hi) {
-                X = x; Y = y; Size = size; Lo = lo; Hi = hi;
+            public readonly int X, Y, Size, Lo, Hi, Axis;
+            public LiftVolume(int x, int y, int size, int lo, int hi, int axis = 0) {
+                X = x; Y = y; Size = size; Lo = lo; Hi = hi; Axis = axis;
             }
         }
 
@@ -171,20 +197,27 @@ namespace Metro.Build {
                 if (module == null) return;
                 if (collectRuns) runs.AddRange(RunsFor(module));
                 if (module.Type == "stair" && !module.Config.Bool("block")) {
-                    foreach (var l in StationRampRules.StairLandings(module)) protect.Add(l);
+                    foreach (var l in StationRampRules.StairLandings(module)) {
+                        StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, l.X, l.Y, l.Z, out int ox, out int oy);
+                        protect.Add(new StationCellKey(ox, oy, l.Z));
+                    }
                 } else if (module.Type == "escalator" || module.Type == "walkway") {
-                    foreach (var l in StationRampRules.EscalatorLandings(module)) protect.Add(l);
+                    foreach (var l in StationRampRules.EscalatorLandings(module)) {
+                        StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, l.X, l.Y, l.Z, out int ox, out int oy);
+                        protect.Add(new StationCellKey(ox, oy, l.Z));
+                    }
                 } else if (module.Type == "lift") {
                     int size = StationFootprints.LiftSize(module);
                     int lo = (int)Math.Round(Math.Min(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
                     int hi = (int)Math.Round(Math.Max(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
                     for (int lx = 0; lx < size; lx++) {
                         for (int ly = 0; ly < size; ly++) {
-                            protect.Add(new StationCellKey(module.X + lx, module.Y + ly, lo));
+                            StationBlockAxis.AxisStep(module.X, module.Y, lo, module.Axis, lx, ly, out int ox, out int oy);
+                            protect.Add(new StationCellKey(ox, oy, lo));
                         }
                     }
                     if (collectRuns && hi > lo + 1) {
-                        lifts.Add(new LiftVolume(module.X, module.Y, size, lo, hi));
+                        lifts.Add(new LiftVolume(module.X, module.Y, size, lo, hi, module.Axis));
                     }
                 }
             }
@@ -240,7 +273,9 @@ namespace Metro.Build {
                         int czMax = Math.Min(z1, (int)Math.Ceiling(h + run.Headroom));
                         for (int z = czMin; z <= czMax; z++) {
                             if (z + 1 <= h + Eps || z >= h + run.Headroom) continue;
-                            var key = new StationCellKey(x, y, z);
+                            int kx = x, ky = y;
+                            if (run.Axis != 0) StationBlockAxis.OrientedModuleCell(run.AnchorX, run.AnchorY, run.Axis, x, y, z, out kx, out ky);
+                            var key = new StationCellKey(kx, ky, z);
                             if (kill.Contains(key)) continue;
                             if (preRemoved != null && preRemoved.Contains(key)) continue;
                             if (protect.Contains(key)) continue;
@@ -248,7 +283,7 @@ namespace Metro.Build {
                             if (cell == null || !cell.IsSolid) continue;
                             if (StationCellRules.IsWallBlock(cell.Tags)) continue;
                             kill.Add(key);
-                            var col = (x, y);
+                            var col = (kx, ky);
                             if (!opened.TryGetValue(col, out var top) || z > top) opened[col] = z;
                         }
                     }
@@ -257,16 +292,17 @@ namespace Metro.Build {
             for (int lIdx = 0; lIdx < lifts.Count; lIdx++) {
                 var lift = lifts[lIdx];
                 for (int z = lift.Lo + 1; z < lift.Hi; z++) {
-                    for (int x = lift.X; x < lift.X + lift.Size; x++) {
-                        for (int y = lift.Y; y < lift.Y + lift.Size; y++) {
-                            var key = new StationCellKey(x, y, z);
+                    for (int lx = 0; lx < lift.Size; lx++) {
+                        for (int ly = 0; ly < lift.Size; ly++) {
+                            StationBlockAxis.AxisStep(lift.X, lift.Y, z, lift.Axis, lx, ly, out int kx, out int ky);
+                            var key = new StationCellKey(kx, ky, z);
                             if (kill.Contains(key)) continue;
                             if (preRemoved != null && preRemoved.Contains(key)) continue;
                             if (protect.Contains(key)) continue;
                             var cell = index.GetCell(key);
                             if (cell == null || !cell.IsSolid) continue;
                             kill.Add(key);
-                            var col = (x, y);
+                            var col = (kx, ky);
                             if (!opened.TryGetValue(col, out var top) || z > top) opened[col] = z;
                         }
                     }

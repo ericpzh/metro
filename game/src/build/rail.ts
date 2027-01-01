@@ -18,6 +18,7 @@ import { boxesOverlap, blockerLabels, equipmentReason, isCeilingHung, isOutdoorS
 import { hangerConflictBoxes } from '../sim/hangers.ts'
 import { rampBodyBoxes } from '../sim/openings.ts'
 import { STOCK, passengerDoorCentres, trainLength, trainScaleForStorey } from '../sim/stock.ts'
+import { orientedCellCenter } from '../sim/blockAxis.ts'
 import { bridgeStopperForEnd, connectedTrackExtensionIds, edgeCells, platformDoorSide, psdEndTrim, railAnchor, railPoint, railLocal, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
 import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PlatformDoorSide, PsdHeight, RailDirection, TrackBed, TrackCatenaryStyle, TunnelLining } from '../sim/types.ts'
 import { hasRoundTunnel } from '../sim/tunnel.ts'
@@ -538,8 +539,14 @@ export function trackBlockedCells(state: StationState, track: TrackModule): Arra
 function commitTrackRaw(state: StationState, track: TrackModule): StationState {
   if (trackOverlaps(state, track)) return state
   const dug = new Set(trackCells(track).flatMap(([x, y, z]) => [cellKey(x, y, z), cellKey(x, y, z - 1)]))
-  const inBed = (c: Pick<Cell, 'x' | 'y' | 'z'>): boolean =>
-    (c.z === track.z || c.z === track.z - 1) && dug.has(cellKey(c.x, c.y, c.z))
+  const inBed = (c: Pick<Cell, 'x' | 'y' | 'z' | 'axis'>): boolean => {
+    if (c.z !== track.z && c.z !== track.z - 1) return false
+    if (c.axis) {
+      const [cx, cy] = orientedCellCenter(c.x, c.y, c.axis)
+      return trackCellAt(track, cx - 0.5, cy - 0.5, track.z)
+    }
+    return dug.has(cellKey(c.x, c.y, c.z))
+  }
   const remaining = state.cells.filter(c => !inBed(c))
   const cells = remaining.length === state.cells.length ? state.cells : remaining
   const modules = state.modules.filter(m => !inBed(m))

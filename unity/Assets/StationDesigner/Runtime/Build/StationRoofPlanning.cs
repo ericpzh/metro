@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>
@@ -100,7 +101,8 @@ namespace Metro.Build {
             foreach (var row in new[] { rows.Low, rows.High }) {
                 for (int x = 0; x < width; x++) {
                     StationFootprints.RotateLocal(m.Rotation, x, row, out var dx, out var dy);
-                    cells.Add(new StationCellKey(m.X + (int)Math.Round(dx), m.Y + (int)Math.Round(dy), m.Z));
+                    StationBlockAxis.AxisStep(m.X, m.Y, m.Z, m.Axis, (int)Math.Round(dx), (int)Math.Round(dy), out int nx, out int ny);
+                    cells.Add(new StationCellKey(nx, ny, m.Z));
                 }
             }
             return cells;
@@ -118,21 +120,135 @@ namespace Metro.Build {
             if (cells.Length == 0) return boxes;
             int depth = Math.Max(1, m.Depth);
             int width = Math.Max(1, m.Width);
+            double effRot = m.EffectiveRotation;
             var rows = PostRows(depth);
             foreach (var row in new[] { rows.Low, rows.High }) {
                 double height = Ridge - (Ridge - Eave) * Math.Abs(row - (depth - 1) / 2.0) / (depth / 2.0) - Drop - 0.1;
                 for (int x = 0; x < width; x++) {
-                    StationFootprints.RotateLocal(m.Rotation, x, row, out var rx, out var ry);
+                    StationBlockAxis.RotateLocal(effRot, x, row, out var rx, out var ry);
+                    double px = m.X + 0.5 + m.RailOffsetX + rx;
+                    double py = m.Y + 0.5 + m.RailOffsetY + ry;
                     boxes.Add(new StationBox(
-                        m.X + 0.5 + rx - PostRadius, m.Y + 0.5 + ry - PostRadius, m.Z + 1,
-                        m.X + 0.5 + rx + PostRadius, m.Y + 0.5 + ry + PostRadius, m.Z + 1 + height));
+                        px - PostRadius, py - PostRadius, m.Z + 1,
+                        px + PostRadius, py + PostRadius, m.Z + 1 + height));
                 }
             }
-            var footprint = StationBox.FromCells(cells, m.Z + 1, m.Z + 1);
-            boxes.Add(new StationBox(
-                footprint.X0, footprint.Y0, m.Z + 1 + Eave - Drop - 0.2,
-                footprint.X1, footprint.Y1, m.Z + 1 + Top - Drop));
+            if (m.Axis != 0 || m.HasRailOffset) {
+                boxes.Add(StationFootprints.OrientedRectBox(m, width, depth, m.Z + 1 + Eave - Drop - 0.2, m.Z + 1 + Top - Drop));
+            } else {
+                var footprint = StationBox.FromCells(cells, m.Z + 1, m.Z + 1);
+                boxes.Add(new StationBox(
+                    footprint.X0, footprint.Y0, m.Z + 1 + Eave - Drop - 0.2,
+                    footprint.X1, footprint.Y1, m.Z + 1 + Top - Drop));
+            }
             return boxes;
+        }
+
+        public static List<StationCellKey> RoofCells(StationModuleRecord m) {
+            var outList = new List<StationCellKey>();
+            if (m == null) return outList;
+            if (m.Axis == 0) {
+                foreach (var c in StationFootprints.TrackCells(m)) {
+                    outList.Add(new StationCellKey((int)Math.Round(c.X), (int)Math.Round(c.Y), m.Z));
+                }
+                return outList;
+            }
+            StationBlockAxis.AngledCells(m.X, m.Y, m.EffectiveRotation, m.RailOffsetX, m.RailOffsetY,
+                Math.Max(1, m.Width), Math.Max(1, m.Depth), (x, y) => outList.Add(new StationCellKey(x, y, m.Z)));
+            if (outList.Count == 0) outList.Add(new StationCellKey(m.X, m.Y, m.Z));
+            return outList;
+        }
+
+        public static bool SameRoofPlane(StationModuleRecord anchor, StationModuleRecord m) {
+            if (anchor == null || m == null || !string.Equals(m.Type, "roof", StringComparison.Ordinal) || m.Z != anchor.Z)
+                return false;
+            bool anchorVar = !string.IsNullOrEmpty(anchor.Config.Text("variant"));
+            bool mVar = !string.IsNullOrEmpty(m.Config.Text("variant"));
+            if (anchorVar != mVar) return false;
+            if (!anchorVar) {
+                return string.Equals(anchor.Config.Text("plateSnap"), m.Config.Text("plateSnap"), StringComparison.Ordinal);
+            }
+            return true;
+        }
+
+        /// <summary>Port of `roofsInRect` in `RoofPaint.ts` (including 45° / arbitrary oriented roofs).</summary>
+        public static List<StationModuleRecord> RoofsInRect(
+            IReadOnlyList<StationModuleRecord> modules,
+            StationModuleRecord anchor,
+            (int X, int Y) a,
+            (int X, int Y) b) {
+            var outList = new List<StationModuleRecord>();
+            if (modules == null || anchor == null) return outList;
+            int axis = anchor.Axis;
+            var la = axis != 0 ? StationBlockAxis.AxisAddress(axis, a.X, a.Y, anchor.Z, inverse: true) : new AxisGridTile(a.X, a.Y, anchor.Z);
+            var lb = axis != 0 ? StationBlockAxis.AxisAddress(axis, b.X, b.Y, anchor.Z, inverse: true) : new AxisGridTile(b.X, b.Y, anchor.Z);
+            int minX = Math.Min(la.X, lb.X), maxX = Math.Max(la.X, lb.X);
+            int minY = Math.Min(la.Y, lb.Y), maxY = Math.Max(la.Y, lb.Y);
+            for (int i = 0; i < modules.Count; i++) {
+                var m = modules[i];
+                if (!SameRoofPlane(anchor, m)) continue;
+                bool hit = false;
+                if (axis != 0 && m.Axis == axis) {
+                    var uv = StationBlockAxis.AxisAddress(axis, m.X, m.Y, anchor.Z, inverse: true);
+                    hit = uv.X >= minX && uv.X <= maxX && uv.Y >= minY && uv.Y <= maxY;
+                } else {
+                    var cells = RoofCells(m);
+                    for (int k = 0; k < cells.Count; k++) {
+                        var uv = axis != 0
+                            ? StationBlockAxis.AxisAddress(axis, cells[k].X, cells[k].Y, anchor.Z, inverse: true)
+                            : new AxisGridTile(cells[k].X, cells[k].Y, anchor.Z);
+                        if (uv.X >= minX && uv.X <= maxX && uv.Y >= minY && uv.Y <= maxY) { hit = true; break; }
+                    }
+                }
+                if (hit) outList.Add(m);
+            }
+            return outList;
+        }
+
+        /// <summary>Port of `connectedRoofs` in `RoofPaint.ts` (including 45° / arbitrary oriented roofs).</summary>
+        public static List<StationModuleRecord> ConnectedRoofs(
+            IReadOnlyList<StationModuleRecord> modules,
+            StationModuleRecord anchor) {
+            var queue = new List<StationModuleRecord>();
+            if (modules == null || anchor == null) return queue;
+            var byCell = new Dictionary<(int X, int Y), StationModuleRecord>();
+            var byAnchor = new Dictionary<(int X, int Y), StationModuleRecord>();
+            for (int i = 0; i < modules.Count; i++) {
+                var m = modules[i];
+                if (!SameRoofPlane(anchor, m)) continue;
+                byAnchor[(m.X, m.Y)] = m;
+                var cells = RoofCells(m);
+                for (int k = 0; k < cells.Count; k++) byCell[(cells[k].X, cells[k].Y)] = m;
+            }
+            var seen = new HashSet<string>(StringComparer.Ordinal) { anchor.Id };
+            queue.Add(anchor);
+            for (int qi = 0; qi < queue.Count; qi++) {
+                var m = queue[qi];
+                int axis = m.Axis;
+                if (axis != 0) {
+                    var uv = StationBlockAxis.AxisAddress(axis, m.X, m.Y, m.Z, inverse: true);
+                    int stepW = Math.Max(1, m.Width), stepD = Math.Max(1, m.Depth);
+                    int rot = StationBlockAxis.NormRot(m.Rotation);
+                    int sx = rot % 2 == 0 ? stepW : stepD;
+                    int sy = rot % 2 == 0 ? stepD : stepW;
+                    var steps = new[] { (sx, 0), (-sx, 0), (0, sy), (0, -sy), (1, 0), (-1, 0), (0, 1), (0, -1) };
+                    for (int si = 0; si < steps.Length; si++) {
+                        var next = StationBlockAxis.AxisAddress(axis, uv.X + steps[si].Item1, uv.Y + steps[si].Item2, m.Z, inverse: false);
+                        if (!byAnchor.TryGetValue((next.X, next.Y), out var nb)) byCell.TryGetValue((next.X, next.Y), out nb);
+                        if (nb == null || !seen.Add(nb.Id)) continue;
+                        queue.Add(nb);
+                    }
+                }
+                var cells = RoofCells(m);
+                var dirs = new[] { (1, 0), (-1, 0), (0, 1), (0, -1) };
+                for (int ci = 0; ci < cells.Count; ci++) {
+                    for (int di = 0; di < 4; di++) {
+                        if (!byCell.TryGetValue((cells[ci].X + dirs[di].Item1, cells[ci].Y + dirs[di].Item2), out var nb)) continue;
+                        if (seen.Add(nb.Id)) queue.Add(nb);
+                    }
+                }
+            }
+            return queue;
         }
 
         /// <summary>
@@ -145,6 +261,11 @@ namespace Metro.Build {
             if (m == null) return false;
             var cells = StationFootprints.TrackCells(m);
             if (cells.Length == 0 || PostCells(m).Count == 0) return false;
+            if (m.Axis != 0 || m.HasRailOffset) {
+                box = StationFootprints.OrientedRectBox(m, Math.Max(1, m.Width), Math.Max(1, m.Depth),
+                    m.Z + 1, m.Z + 1 + Top - Drop);
+                return true;
+            }
             var footprint = StationBox.FromCells(cells, m.Z + 1, m.Z + 1);
             box = new StationBox(footprint.X0, footprint.Y0, m.Z + 1, footprint.X1, footprint.Y1,
                 m.Z + 1 + Top - Drop);

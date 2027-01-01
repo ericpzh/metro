@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Metro.Build;
+using Metro.Sim;
 using Newtonsoft.Json.Linq;
 
 namespace Metro.Persistence {
@@ -21,6 +22,29 @@ namespace Metro.Persistence {
         public static ModuleFacts Read(JObject module, string city = null) {
             if (module == null) throw new ArgumentException("Invalid module record", nameof(module));
             var type = (string)module["type"] ?? throw new FormatException("Module has no type");
+            double exactRot = OptionalDouble(module["rot"], 0);
+            int rot = (int)Math.Round(exactRot);
+            int axis = StationBlockAxis.AxisDegrees(OptionalDouble(module["axis"], 0));
+            bool hasRailOffset = false;
+            double railOffsetX = 0, railOffsetY = 0;
+            if (module["railOffset"] is JArray ro && ro.Count >= 2) {
+                railOffsetX = OptionalDouble(ro[0], 0);
+                railOffsetY = OptionalDouble(ro[1], 0);
+                hasRailOffset = Math.Abs(railOffsetX) > 1e-12 || Math.Abs(railOffsetY) > 1e-12;
+            }
+            TrackDiversion diversion = default;
+            if (module["diversion"] is JObject divObj) {
+                int end = OptionalInt(divObj["end"], 0);
+                if (end == 1 || end == -1) {
+                    double across = OptionalDouble(divObj["across"], 0);
+                    bool hasLead = divObj["lead"] != null && divObj["lead"].Type != JTokenType.Null;
+                    double lead = hasLead ? OptionalDouble(divObj["lead"], 0) : 0;
+                    bool crossed = divObj["crossed"]?.Type == JTokenType.Boolean && (bool)divObj["crossed"];
+                    diversion = new TrackDiversion(end, across, lead, hasLead, crossed);
+                }
+            }
+            int junctionSide = OptionalInt(module["junctionSide"], 0);
+            if (junctionSide != 1 && junctionSide != -1) junctionSide = 0;
             return new ModuleFacts {
                 Id = (string)module["id"] ?? "",
                 Type = type,
@@ -28,7 +52,14 @@ namespace Metro.Persistence {
                 Y = Int(module["y"]),
                 Z = Int(module["z"]),
                 ExactZ = OptionalDouble(module["z"], 0),
-                Rotation = module["rot"]?.Type == JTokenType.Null ? 0 : Int(module["rot"]),
+                Rotation = rot,
+                ExactRotation = exactRot,
+                Axis = axis,
+                HasRailOffset = hasRailOffset,
+                RailOffsetX = railOffsetX,
+                RailOffsetY = railOffsetY,
+                Diversion = diversion,
+                JunctionSide = junctionSide,
                 Width = OptionalInt(module["w"], 1),
                 Depth = DepthOf(module, type),
                 CeilingAnchored = module["ceilingAnchored"]?.Type == JTokenType.Boolean && (bool)module["ceilingAnchored"],

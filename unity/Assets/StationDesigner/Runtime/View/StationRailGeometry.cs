@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.Sim;
 using UnityEngine;
 
 namespace Metro.View {
@@ -84,18 +85,22 @@ namespace Metro.View {
             int headroom = TrackHeadroom(catenary, tunnel, bridge, catenaryStyle);
             int underside = track.Z + headroom + 1;
             if (index != null && track != null) {
-                int w = Math.Max(1, track.Width);
-                int d = Math.Max(1, track.Depth);
-                for (int i = 0; i < w; i++) {
-                    for (int j = 0; j < d; j++) {
-                        StationFootprints.RotateLocal(track.Rotation, i, j, out var dx, out var dy);
-                        int wx = track.X + (int)Math.Round(dx);
-                        int wy = track.Y + (int)Math.Round(dy);
-                        for (int z = track.Z + 2; z < underside; z++) {
-                            if (index.TryGetCell(new StationCellKey(wx, wy, z), out var cell) && !cell.IsVoid) {
-                                underside = z;
-                                break;
-                            }
+                var cells = new List<AxisGridTile>();
+                StationBlockAxis.TrackCells(
+                    track.X, track.Y, track.Z,
+                    Math.Max(1, track.Width), Math.Max(1, track.Depth),
+                    track.EffectiveRotation,
+                    track.HasRailOffset ? track.RailOffsetX : 0.0,
+                    track.HasRailOffset ? track.RailOffsetY : 0.0,
+                    track.Diversion,
+                    cells);
+                for (int i = 0; i < cells.Count; i++) {
+                    int wx = cells[i].X;
+                    int wy = cells[i].Y;
+                    for (int z = track.Z + 2; z < underside; z++) {
+                        if (index.TryGetCell(new StationCellKey(wx, wy, z), out var cell) && !cell.IsVoid) {
+                            underside = z;
+                            break;
                         }
                     }
                 }

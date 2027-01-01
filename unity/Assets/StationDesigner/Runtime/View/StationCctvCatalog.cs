@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.Sim;
 using UnityEngine;
 
 namespace Metro.View {
@@ -123,19 +124,20 @@ namespace Metro.View {
                 advance = 0.26f;
             }
 
+            double rot = mod.EffectiveRotation;
             float cosP = Mathf.Cos(downPitch);
             float sinP = Mathf.Sin(downPitch);
             float eyeLocalX = localX;
             float eyeLocalY = localY - advance * cosP;
             float eyeZ = (float)(baseZ - advance * sinP);
-            RotateLocal(mod.Rotation, eyeLocalX, eyeLocalY, out float rx, out float ry);
-            RotateLocal(mod.Rotation, 0f, -1f, out float rawFx, out float rawFy);
+            StationBlockAxis.RotateLocal(rot, eyeLocalX, eyeLocalY, out double rxD, out double ryD);
+            StationBlockAxis.RotateLocal(rot, 0.0, -1.0, out double rawFxD, out double rawFyD);
             // Normalize IEEE-754 negative zero so rot=3 matches Mathf.Atan2(0f, -1f) == +PI.
-            float fx = rawFx == 0f ? 0f : rawFx;
-            float fy = rawFy == 0f ? 0f : rawFy;
+            float fx = (float)rawFxD == 0f ? 0f : (float)rawFxD;
+            float fy = (float)rawFyD == 0f ? 0f : (float)rawFyD;
 
-            float eyeX = mod.X + 0.5f + rx;
-            float eyeY = mod.Y + 0.5f + ry;
+            float eyeX = mod.X + 0.5f + (float)mod.RailOffsetX + (float)rxD;
+            float eyeY = mod.Y + 0.5f + (float)mod.RailOffsetY + (float)ryD;
             var docEye = new Vector3(eyeX, eyeY, eyeZ);
             var docFwd = new Vector3(fx * cosP, fy * cosP, -sinP).normalized;
             var worldEye = StationCoordinates.Point(docEye);
@@ -143,13 +145,19 @@ namespace Metro.View {
 
             int clearCells = 3;
             if (index != null) {
+                var planIdx = StationCellPlans.ForIndex(index);
                 int checkZ = Mathf.FloorToInt(eyeZ);
-                int dfx = Mathf.RoundToInt(fx);
-                int dfy = Mathf.RoundToInt(fy);
                 clearCells = 0;
                 for (int step = 1; step <= 3; step++) {
-                    var cell = index.GetCell(mod.X + dfx * step, mod.Y + dfy * step, checkZ);
-                    if (cell != null && cell.IsSolid) break;
+                    double px = eyeX + fx * step;
+                    double py = eyeY + fy * step;
+                    if (planIdx != null && planIdx.EntryAt(px, py, checkZ, 1e-4) != null) break;
+                    int gx = (int)Math.Floor(px);
+                    int gy = (int)Math.Floor(py);
+                    if (planIdx == null || !planIdx.HasPlanAt(gx, gy, checkZ)) {
+                        var cell = index.GetCell(gx, gy, checkZ);
+                        if (cell != null && cell.IsSolid) break;
+                    }
                     clearCells = step;
                 }
             }

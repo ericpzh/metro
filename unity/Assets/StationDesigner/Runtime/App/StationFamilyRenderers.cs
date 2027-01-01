@@ -336,7 +336,7 @@ namespace Metro.App {
             holder.transform.SetParent(roleRoot, false);
             var pos = ModulePlacement.Position(module, entry);
             pos.y += lift;
-            holder.transform.SetPositionAndRotation(pos, ModulePlacement.Rotation(module.Rotation));
+            holder.transform.SetPositionAndRotation(pos, ModulePlacement.Rotation(module));
             var request = new OutdoorModuleRequest {
                 ModuleId = module.Id,
                 Type = module.Type,
@@ -347,6 +347,7 @@ namespace Metro.App {
                 DimensionsJson = module.Width + "x" + module.Depth,
                 X = module.X, Y = module.Y, Z = module.Z,
                 Rotation = module.Rotation,
+                Axis = module.Axis,
                 Width = module.Width, Depth = module.Depth,
                 Prefab = entry.prefab,
                 Catalogue = context.Catalogue,
@@ -576,7 +577,7 @@ namespace Metro.App {
                     holder.transform.SetParent(context.StagingRoot, false);
                     var pos = ModulePlacement.Position(module, entry);
                     pos.y += surfaceLift.LiftOf(module, record);
-                    holder.transform.SetPositionAndRotation(pos, ModulePlacement.Rotation(module.Rotation));
+                    holder.transform.SetPositionAndRotation(pos, ModulePlacement.Rotation(module));
                     var request = new OutdoorModuleRequest {
                         ModuleId = module.Id,
                         Type = module.Type,
@@ -587,6 +588,7 @@ namespace Metro.App {
                         DimensionsJson = module.Width + "x" + module.Depth,
                         X = module.X, Y = module.Y, Z = module.Z,
                         Rotation = module.Rotation,
+                        Axis = module.Axis,
                         Width = module.Width, Depth = module.Depth,
                         Prefab = entry.prefab,
                         Catalogue = catalogue,

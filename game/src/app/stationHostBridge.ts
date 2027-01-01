@@ -66,6 +66,8 @@ export interface StationHostCommitPort {
   commitSwitchRoadDirection?(moduleId: string): boolean
   /** Regenerate derived platform screen doors for a platform track. */
   commitRegenRail?(trackId: string): boolean
+  /** Switch a crossover turnout pair between straight and crossing routes. */
+  commitCrossoverSwitch?(trackId: string, crossed: boolean): boolean
   commitSetPlatformDirection?(trackId: string, direction: RailDirection): boolean
   commitBridgeRailing?(trackId: string, railing: BridgeRailing): boolean
   commitRailCatenaryStyle?(trackId: string, catenaryStyle: TrackCatenaryStyle): boolean

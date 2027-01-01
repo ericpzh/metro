@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using Metro.Sim;
 
 namespace Metro.Build {
     // Plan 11, packet E - the surface model's shared rules and the paint edits.
@@ -673,11 +674,22 @@ namespace Metro.Build {
         readonly Dictionary<StationCellKey, int> slotByKey = new Dictionary<StationCellKey, int>();
         readonly Dictionary<StationCellKey, StationCellShape> shapes = new Dictionary<StationCellKey, StationCellShape>();
         readonly HashSet<StationCellKey> suspendedCeilings = new HashSet<StationCellKey>();
+        StationPlanIndex planIndex;
+        bool planIndexBuilt;
         Dictionary<StationCellKey, StationSlopePatch[]> slopePatches;
         HashSet<StationCellKey> stairCutCells;
         Dictionary<StationCellKey, int> partitions;
         internal IEnumerable<StationCellKey> SuspendedCeilingKeys => suspendedCeilings;
         public bool IsSuspendedCeiling(StationCellKey key) => suspendedCeilings.Contains(key);
+        public StationPlanIndex PlanIndex {
+            get {
+                if (!planIndexBuilt) {
+                    planIndexBuilt = true;
+                    planIndex = StationPlanIndex.Build(Cells);
+                }
+                return planIndex;
+            }
+        }
         internal int PartitionFlagsAt(StationCellKey key) =>
             partitions != null && partitions.TryGetValue(key, out var flags) ? flags : 0;
         internal bool HasPartitions => partitions != null && partitions.Count > 0;
@@ -711,6 +723,8 @@ namespace Metro.Build {
             slotByKey.Clear();
             shapes.Clear();
             suspendedCeilings.Clear();
+            planIndex = null;
+            planIndexBuilt = false;
             for (int i = 0; i < Cells.Count; i++) {
                 var cell = Cells[i];
                 var key = cell.Key;
@@ -724,6 +738,8 @@ namespace Metro.Build {
         }
 
         public StationPaintSnapshot Add(StationCellRecord cell) {
+            planIndex = null;
+            planIndexBuilt = false;
             var key = cell.Key;
             if (slotByKey.TryGetValue(key, out int existingSlot)) {
                 Cells[existingSlot] = cell;
@@ -745,6 +761,8 @@ namespace Metro.Build {
         }
 
         void RemoveRecord(StationCellKey key) {
+            planIndex = null;
+            planIndexBuilt = false;
             if (slotByKey.TryGetValue(key, out int slot)) {
                 int last = Cells.Count - 1;
                 if (slot != last) {
@@ -1088,6 +1106,264 @@ namespace Metro.Build {
         /// flood at the street storey, which materialises the pavement first. A ground
         /// cell still occludes a neighbour (`occupied`) even where it is not a surface.
         /// </summary>
+        static readonly double[] UnitPlanQuad = { 0, 0, 1, 0, 1, 1, 0, 1 };
+
+        static StationFace LocalPlanSide(double[] plan, double nx, double ny) {
+            double rawUx = plan[2] - plan[0], rawUy = plan[3] - plan[1];
+            double uLen = Math.Sqrt(rawUx * rawUx + rawUy * rawUy);
+            if (uLen <= 1e-12) uLen = 1.0;
+            double ux = rawUx / uLen, uy = rawUy / uLen;
+            double lnx = nx * ux + ny * uy;
+            double lny = -nx * uy + ny * ux;
+            if (Math.Abs(lnx) >= Math.Abs(lny)) return lnx >= 0 ? StationFace.E : StationFace.W;
+            return lny >= 0 ? StationFace.N : StationFace.S;
+        }
+
+        static (double[] Plan, List<PlanPoint[]> Polys, StationCellRecord Cell) CellPolysForPaint(
+            StationPaintSnapshot snapshot, StationPlanIndex planIdx, StationCellKey key) {
+            var cell = planIdx != null && planIdx.TryGetPlanCell(key, out var pc) ? pc : null;
+            var basePlan = cell != null && cell.HasPlan ? cell.Plan : UnitPlanQuad;
+            if (cell != null && cell.HasPatches) {
+                var list = new List<PlanPoint[]>(cell.Patches.Length);
+                for (int i = 0; i < cell.Patches.Length; i++) {
+                    var p = cell.Patches[i];
+                    if (p != null && p.Length >= 6) list.Add(StationBlockPlans.AbsolutePolygon(cell.X, cell.Y, p));
+                }
+                return (basePlan, list, cell);
+            }
+            var shape = snapshot.ShapeAt(key);
+            if (!shape.IsFull && !(shape.IsTriangle && shape.Triangle != StationTriangleKind.Plan)) {
+                var fps = StationCellPlans.ShapeFootprints(basePlan, shape);
+                var list = new List<PlanPoint[]>(fps.Length);
+                for (int i = 0; i < fps.Length; i++) list.Add(StationBlockPlans.AbsolutePolygon(key.X, key.Y, fps[i]));
+                return (basePlan, list, cell);
+            }
+            return (basePlan, new List<PlanPoint[]>(1) { StationBlockPlans.AbsolutePolygon(key.X, key.Y, basePlan) }, cell);
+        }
+
+        static List<PlanPoint[]> GatherPlanOccluders(
+            StationPaintSnapshot snapshot, StationPlanIndex planIdx, Func<StationCellKey, bool> occupied,
+            double x0, double y0, double x1, double y1, int nz, StationFace modeFace,
+            bool hasExclude0 = false, StationCellKey exclude0 = default) {
+            var outList = new List<PlanPoint[]>();
+            bool isSide = modeFace != StationFace.Top && modeFace != StationFace.Bottom;
+            foreach (var e in planIdx.EntriesInBox(x0, y0, x1, y1, nz)) {
+                if (!occupied(e.Key)) continue;
+                var s = snapshot.ShapeAt(e.Key);
+                if (s.IsTriangle && s.Triangle != StationTriangleKind.Plan) {
+                    if (isSide) continue;
+                    if (modeFace == StationFace.Top && s.Triangle != StationTriangleKind.Upper) continue;
+                    if (modeFace == StationFace.Bottom && s.Triangle != StationTriangleKind.Lower) continue;
+                }
+                var polys = !s.IsFull ? CellPolysForPaint(snapshot, planIdx, e.Key).Polys : new List<PlanPoint[]>(e.Polys);
+                for (int i = 0; i < polys.Count; i++) outList.Add(polys[i]);
+            }
+            int bx0 = (int)Math.Floor(x0 - 0.05), bx1 = (int)Math.Floor(x1 + 0.05);
+            int by0 = (int)Math.Floor(y0 - 0.05), by1 = (int)Math.Floor(y1 + 0.05);
+            for (int bx = bx0; bx <= bx1; bx++) {
+                for (int by = by0; by <= by1; by++) {
+                    var bk = new StationCellKey(bx, by, nz);
+                    if (isSide && hasExclude0 && bk.Equals(exclude0)) continue;
+                    if (planIdx.HasPlanAt(bk)) continue;
+                    if (!occupied(bk)) continue;
+                    var s = snapshot.ShapeAt(bk);
+                    if (s.IsTriangle && s.Triangle != StationTriangleKind.Plan) {
+                        if (isSide) continue;
+                        if (modeFace == StationFace.Top && s.Triangle != StationTriangleKind.Upper) continue;
+                        if (modeFace == StationFace.Bottom && s.Triangle != StationTriangleKind.Lower) continue;
+                    }
+                    var polys = CellPolysForPaint(snapshot, null, bk).Polys;
+                    for (int i = 0; i < polys.Count; i++) outList.Add(polys[i]);
+                }
+            }
+            return outList;
+        }
+
+        static bool PlanFaceExposed(StationPaintSnapshot snapshot, StationPlanIndex planIdx,
+            Func<StationCellKey, bool> occupied, StationCellKey key, StationFace face) {
+            var info = CellPolysForPaint(snapshot, planIdx, key);
+            if (info.Polys.Count == 0) return false;
+            double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
+            double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
+            for (int i = 0; i < info.Polys.Count; i++) {
+                StationBlockPlans.PolygonBounds(info.Polys[i], out double px0, out double py0, out double px1, out double py1);
+                if (px0 < x0) x0 = px0; if (px1 > x1) x1 = px1;
+                if (py0 < y0) y0 = py0; if (py1 > y1) y1 = py1;
+            }
+            if (face == StationFace.Top || face == StationFace.Bottom) {
+                int nz = key.Z + (face == StationFace.Top ? 1 : -1);
+                var occ = GatherPlanOccluders(snapshot, planIdx, occupied, x0, y0, x1, y1, nz, face);
+                return StationBlockPlans.SubtractPolygons(info.Polys, occ).Count > 0;
+            }
+            var sideOcc = GatherPlanOccluders(snapshot, planIdx, occupied, x0, y0, x1, y1, key.Z, face,
+                info.Cell == null, key);
+            for (int pi = 0; pi < info.Polys.Count; pi++) {
+                var poly = info.Polys[pi];
+                for (int i = 0; i < poly.Length; i++) {
+                    var a = poly[i];
+                    var b = poly[(i + 1) % poly.Length];
+                    double dx = b.X - a.X, dy = b.Y - a.Y;
+                    double len = Math.Sqrt(dx * dx + dy * dy);
+                    if (len < 1e-6) continue;
+                    if (LocalPlanSide(info.Plan, dy / len, -dx / len) != face) continue;
+                    if (StationBlockPlans.UncoveredEdgeIntervals(a.X, a.Y, b.X, b.Y, sideOcc).Count > 0) return true;
+                }
+            }
+            return false;
+        }
+
+        static List<(double Lo, double Hi)> CoveredIntervals(List<(double T0, double T1)> uncovered) {
+            var outList = new List<(double, double)>();
+            double cur = 0.0;
+            for (int i = 0; i < uncovered.Count; i++) {
+                double lo = uncovered[i].T0, hi = uncovered[i].T1;
+                if (lo > cur + 1e-4) outList.Add((cur, lo));
+                if (hi > cur) cur = hi;
+            }
+            if (1.0 > cur + 1e-4) outList.Add((cur, 1.0));
+            return outList;
+        }
+
+        static List<StationCellKey> PlanSurfaceNeighbors(
+            StationPaintSnapshot snapshot, StationPlanIndex planIdx, bool groundIsSurface,
+            Func<StationCellKey, bool> occupied, StationFace face, StationCellKey cellKey) {
+            bool IsSurface(StationCellKey k) => snapshot.HasExplicitSolid(k) || (groundIsSurface && snapshot.IsGroundSurface(k));
+            var info = CellPolysForPaint(snapshot, planIdx, cellKey);
+            var outList = new List<StationCellKey>();
+            if (info.Polys.Count == 0) return outList;
+            double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
+            double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
+            for (int i = 0; i < info.Polys.Count; i++) {
+                StationBlockPlans.PolygonBounds(info.Polys[i], out double px0, out double py0, out double px1, out double py1);
+                if (px0 < x0) x0 = px0; if (px1 > x1) x1 = px1;
+                if (py0 < y0) y0 = py0; if (py1 > y1) y1 = py1;
+            }
+            var added = new HashSet<StationCellKey> { cellKey };
+            void Push(StationCellKey nk) { if (added.Add(nk)) outList.Add(nk); }
+
+            if (face == StationFace.Top || face == StationFace.Bottom) {
+                int capZ = cellKey.Z + (face == StationFace.Top ? 1 : -1);
+                var capOcc = GatherPlanOccluders(snapshot, planIdx, occupied, x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, capZ, face);
+                bool OccludedAt(double wx, double wy) {
+                    for (int i = 0; i < capOcc.Count; i++)
+                        if (StationBlockPlans.PointInPolygon(wx, wy, capOcc[i], 1e-4)) return true;
+                    return false;
+                }
+                var candidates = new List<(StationCellKey Key, List<PlanPoint[]> Polys)>();
+                var seenCand = new HashSet<StationCellKey> { cellKey };
+                foreach (var e in planIdx.EntriesInBox(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, cellKey.Z)) {
+                    if (!seenCand.Add(e.Key) || !IsSurface(e.Key)) continue;
+                    candidates.Add((e.Key, new List<PlanPoint[]>(e.Polys)));
+                }
+                for (int bx = (int)Math.Floor(x0 - 0.1); bx <= (int)Math.Floor(x1 + 0.1); bx++) {
+                    for (int by = (int)Math.Floor(y0 - 0.1); by <= (int)Math.Floor(y1 + 0.1); by++) {
+                        var bk = new StationCellKey(bx, by, cellKey.Z);
+                        if (!seenCand.Add(bk) || planIdx.HasPlanAt(bk) || !IsSurface(bk)) continue;
+                        candidates.Add((bk, CellPolysForPaint(snapshot, null, bk).Polys));
+                    }
+                }
+                double[] fracs = { 0.25, 0.5, 0.75 };
+                for (int ci = 0; ci < candidates.Count; ci++) {
+                    var cand = candidates[ci];
+                    bool connected = false;
+                    for (int pi = 0; pi < info.Polys.Count && !connected; pi++) {
+                        var poly = info.Polys[pi];
+                        for (int i = 0; i < poly.Length && !connected; i++) {
+                            var a = poly[i];
+                            var b = poly[(i + 1) % poly.Length];
+                            double dx = b.X - a.X, dy = b.Y - a.Y;
+                            double len = Math.Sqrt(dx * dx + dy * dy);
+                            if (len < 1e-4) continue;
+                            double nx = dy / len, ny = -dx / len;
+                            var shared = CoveredIntervals(StationBlockPlans.UncoveredEdgeIntervals(a.X, a.Y, b.X, b.Y, cand.Polys));
+                            for (int si = 0; si < shared.Count && !connected; si++) {
+                                double t0 = shared[si].Lo, t1 = shared[si].Hi;
+                                if ((t1 - t0) * len < 0.02) continue;
+                                for (int fi = 0; fi < 3; fi++) {
+                                    double t = t0 + (t1 - t0) * fracs[fi];
+                                    double mx = a.X + dx * t, my = a.Y + dy * t;
+                                    if (!OccludedAt(mx - nx * 0.06, my - ny * 0.06) && !OccludedAt(mx + nx * 0.06, my + ny * 0.06)) {
+                                        connected = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (connected) Push(cand.Key);
+                }
+                return outList;
+            }
+
+            int axis = info.Cell?.Axis ?? 0;
+            StationFaces.Plane(face, out int ax, out int ay, out int az, out int bxP, out int byP, out int bzP);
+            var planeSteps = new[] { (ax, ay, az), (bxP, byP, bzP), (-ax, -ay, -az), (-bxP, -byP, -bzP) };
+            if (axis != 0) {
+                var uv = StationBlockAxis.AxisAddress(axis, cellKey.X, cellKey.Y, cellKey.Z, inverse: true);
+                for (int i = 0; i < planeSteps.Length; i++) {
+                    var (du, dv, dz) = planeSteps[i];
+                    if (dz != 0) Push(new StationCellKey(cellKey.X, cellKey.Y, cellKey.Z + dz));
+                    else {
+                        var w = StationBlockAxis.AxisAddress(axis, uv.X + du, uv.Y + dv, cellKey.Z, inverse: false);
+                        Push(new StationCellKey(w.X, w.Y, cellKey.Z));
+                    }
+                }
+            } else {
+                for (int i = 0; i < planeSteps.Length; i++)
+                    Push(new StationCellKey(cellKey.X + planeSteps[i].Item1, cellKey.Y + planeSteps[i].Item2, cellKey.Z + planeSteps[i].Item3));
+            }
+
+            var selfEdges = new List<(double Ax, double Ay, double Bx, double By, double Nx, double Ny, double D)>();
+            for (int pi = 0; pi < info.Polys.Count; pi++) {
+                var poly = info.Polys[pi];
+                for (int i = 0; i < poly.Length; i++) {
+                    var a = poly[i];
+                    var b = poly[(i + 1) % poly.Length];
+                    double dx = b.X - a.X, dy = b.Y - a.Y;
+                    double len = Math.Sqrt(dx * dx + dy * dy);
+                    if (len < 1e-4) continue;
+                    double nx = dy / len, ny = -dx / len;
+                    if (LocalPlanSide(info.Plan, nx, ny) != face) continue;
+                    selfEdges.Add((a.X, a.Y, b.X, b.Y, nx, ny, nx * a.X + ny * a.Y));
+                }
+            }
+            if (selfEdges.Count > 0) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    int nz = cellKey.Z + dz;
+                    foreach (var e in planIdx.EntriesInBox(x0 - 0.15, y0 - 0.15, x1 + 0.15, y1 + 0.15, nz)) {
+                        if (e.Key.Equals(cellKey) || !IsSurface(e.Key)) continue;
+                        var ePlan = e.Cell.HasPlan ? e.Cell.Plan : UnitPlanQuad;
+                        bool coplanar = false;
+                        for (int pi = 0; pi < e.Polys.Length && !coplanar; pi++) {
+                            var poly = e.Polys[pi];
+                            for (int i = 0; i < poly.Length && !coplanar; i++) {
+                                var ea = poly[i];
+                                var eb = poly[(i + 1) % poly.Length];
+                                double edx = eb.X - ea.X, edy = eb.Y - ea.Y;
+                                double elen = Math.Sqrt(edx * edx + edy * edy);
+                                if (elen < 1e-4) continue;
+                                double enx = edy / elen, eny = -edx / elen;
+                                if (LocalPlanSide(ePlan, enx, eny) != face) continue;
+                                for (int si = 0; si < selfEdges.Count; si++) {
+                                    var se = selfEdges[si];
+                                    if (se.Nx * enx + se.Ny * eny < 0.99) continue;
+                                    if (Math.Abs((enx * ea.X + eny * ea.Y) - se.D) > 0.05) continue;
+                                    double tx = -se.Ny, ty = se.Nx;
+                                    double sa0 = se.Ax * tx + se.Ay * ty, sa1 = se.Bx * tx + se.By * ty;
+                                    double ea0 = ea.X * tx + ea.Y * ty, ea1 = eb.X * tx + eb.Y * ty;
+                                    double lo = Math.Max(Math.Min(sa0, sa1), Math.Min(ea0, ea1));
+                                    double hi = Math.Min(Math.Max(sa0, sa1), Math.Max(ea0, ea1));
+                                    if (dz == 0 ? hi >= lo - 0.05 : hi > lo + 0.02) { coplanar = true; break; }
+                                }
+                            }
+                        }
+                        if (coplanar) Push(e.Key);
+                    }
+                }
+            }
+            return outList;
+        }
+
         static bool FacePresentCore(StationPaintSnapshot snapshot, StationCellKey key, StationFace face,
             bool groundIsSurface, Func<StationCellKey, bool> occupied) {
             var isSurface = snapshot.HasExplicitSolid(key) || (groundIsSurface && snapshot.IsGroundSurface(key));
@@ -1097,12 +1373,15 @@ namespace Metro.Build {
             if (StationCellRules.InnerFaceInset(shape, face) > 0d) return true;
             if (shape.IsTriangle && StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side) == face) return true;
             if (shape.IsTriangle && shape.Triangle == StationTriangleKind.Plan && StationCellRules.BoundaryFace(shape, face).Count == 0) return false;
+            var planIdx = snapshot.PlanIndex;
+            if (planIdx != null && planIdx.HasPlans &&
+                (planIdx.HasPlanAt(key) || planIdx.HasPlanNear(key.X, key.Y, key.Z) ||
+                 planIdx.HasPlanNear(key.X, key.Y, key.Z + 1) || planIdx.HasPlanNear(key.X, key.Y, key.Z - 1))) {
+                return PlanFaceExposed(snapshot, planIdx, occupied, key, face);
+            }
             StationFaces.Step(face, out var dx, out var dy, out var dz);
             var neighbour = new StationCellKey(key.X + dx, key.Y + dy, key.Z + dz);
             if (!occupied(neighbour)) return true;
-            // Cut neighbours — and solid blocks shaved down by a stair or escalator's
-            // derived slope cut — can cover only part of this face: the exposed part stays
-            // paintable, using the same geometric contact rule as the finish cleanup.
             var neighbourShape = snapshot.ShapeAt(neighbour);
             var neighbourPatches = vertical ? snapshot.SlopePatchesAt(neighbour) : null;
             if (neighbourShape.IsFull && neighbourPatches == null) return false;
@@ -1221,9 +1500,24 @@ namespace Metro.Build {
                 var partFlags = snapshot.PartitionFlagsAt(occKey);
                 return CellFaceSplit(snapshot.ShapeAt(cell), shapeOcc, occSolid, patchesOcc, partFlags, face);
             }
+            var planIdx = snapshot.PlanIndex;
             while (bfs.Count > 0) {
                 var (current, curSide) = bfs.Dequeue();
                 var inset = InsetSurface(snapshot.ShapeAt(current), face);
+                if (planIdx != null && planIdx.HasPlans &&
+                    (planIdx.HasPlanAt(current) || planIdx.HasPlanNear(current.X, current.Y, current.Z))) {
+                    var planNbs = PlanSurfaceNeighbors(snapshot, planIdx, groundIsSurface, Occupied, face, current);
+                    for (int ni = 0; ni < planNbs.Count; ni++) {
+                        var next = planNbs[ni];
+                        if (seen.Contains(next) || !Exposed(next) || InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
+                        seen.Add(next);
+                        seenMask[next] = 3;
+                        result.Add(next);
+                        bfs.Enqueue((next, 0));
+                        if (seen.Count > limit) { overLimit = true; return result; }
+                    }
+                    continue;
+                }
                 var splitA = CellSplit(current, inset);
                 foreach (var (dx, dy, dz) in steps) {
                     if (splitA != 0 && curSide != 0) {
@@ -1336,11 +1630,37 @@ namespace Metro.Build {
             int batchIndex = 0;
             int targetBatchSize = ProgressiveBatchSize(batchIndex);
             var batch = new List<StationCellKey>(targetBatchSize);
+            var planIdx = snapshot.PlanIndex;
             int pops = 0;
             while (queue.Count > 0) {
                 if ((++pops & 63) == 0 && isCancelled != null && isCancelled()) return;
                 var (current, curSide) = queue.Dequeue();
                 var inset = InsetSurface(snapshot.ShapeAt(current), face);
+                if (planIdx != null && planIdx.HasPlans &&
+                    (planIdx.HasPlanAt(current) || planIdx.HasPlanNear(current.X, current.Y, current.Z))) {
+                    var planNbs = PlanSurfaceNeighbors(snapshot, planIdx, groundIsSurface, Occupied, face, current);
+                    for (int ni = 0; ni < planNbs.Count; ni++) {
+                        var next = planNbs[ni];
+                        if (seen.Contains(next) || !Exposed(next) || InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
+                        seen.Add(next);
+                        seenMask[next] = 3;
+                        queue.Enqueue((next, 0));
+                        batch.Add(next);
+                        if (seen.Count > limit) {
+                            overLimit = true;
+                            if (batch.Count > 0 && (isCancelled == null || !isCancelled())) onBatch?.Invoke(batch);
+                            return;
+                        }
+                        if (batch.Count >= targetBatchSize) {
+                            if (isCancelled != null && isCancelled()) return;
+                            onBatch?.Invoke(batch);
+                            batchIndex++;
+                            targetBatchSize = ProgressiveBatchSize(batchIndex);
+                            batch = new List<StationCellKey>(targetBatchSize);
+                        }
+                    }
+                    continue;
+                }
                 var splitA = CellSplit(current, inset);
                 foreach (var (dx, dy, dz) in steps) {
                     if (splitA != 0 && curSide != 0) {
@@ -1496,32 +1816,51 @@ namespace Metro.Build {
             var result = new List<StationFaceTarget>();
             if (snapshot == null) return result;
             var limit = maxCells > 0 ? maxCells : MaxPaintCells;
-            bool IsVolumeCell(StationCellKey key) =>
-                snapshot.HasExplicitSolid(key) && !snapshot.IsSuspendedCeiling(key) && snapshot.ShapeAt(key).IsFull;
-            bool IsAnySolid(StationCellKey key) =>
+            var planIdx = snapshot.PlanIndex;
+            var anchorRec = planIdx != null && planIdx.TryGetPlanCell(anchor, out var pc0) ? pc0 : null;
+            int anchorAxis = anchorRec?.Axis ?? 0;
+            if (anchorRec != null && anchorRec.HasPatches) return result;
+
+            StationCellKey ToWorld(int u, int v, int pz) {
+                if (anchorAxis == 0) return new StationCellKey(u, v, pz);
+                var w = StationBlockAxis.AxisAddress(anchorAxis, u, v, pz, inverse: false);
+                return new StationCellKey(w.X, w.Y, pz);
+            }
+            bool IsVolumeCell(int u, int v, int pz) {
+                var key = ToWorld(u, v, pz);
+                if (!snapshot.HasExplicitSolid(key) || snapshot.IsSuspendedCeiling(key) || !snapshot.ShapeAt(key).IsFull) return false;
+                if (planIdx != null && planIdx.TryGetPlanCell(key, out var pc)) {
+                    return anchorAxis != 0 && pc.Axis == anchorAxis && !pc.HasPatches;
+                }
+                return anchorAxis == 0;
+            }
+            bool IsAnySolidKey(StationCellKey key) =>
                 (!snapshot.IsSuspendedCeiling(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
+            bool IsAnySolid(int u, int v, int pz) => IsAnySolidKey(ToWorld(u, v, pz));
 
-            if (!IsVolumeCell(anchor)) return result;
+            var localAnchor = anchorAxis != 0
+                ? StationBlockAxis.AxisAddress(anchorAxis, anchor.X, anchor.Y, anchor.Z, inverse: true)
+                : new AxisGridTile(anchor.X, anchor.Y, anchor.Z);
+            if (!IsVolumeCell(localAnchor.X, localAnchor.Y, anchor.Z)) return result;
 
-            var seen = new HashSet<StationCellKey> { anchor };
-            var queue = new Stack<StationCellKey>();
-            queue.Push(anchor);
-            int x0 = anchor.X, x1 = anchor.X, y0 = anchor.Y, y1 = anchor.Y, z = anchor.Z;
+            var seen = new HashSet<(int U, int V)> { (localAnchor.X, localAnchor.Y) };
+            var queue = new Stack<(int U, int V)>();
+            queue.Push((localAnchor.X, localAnchor.Y));
+            int x0 = localAnchor.X, x1 = localAnchor.X, y0 = localAnchor.Y, y1 = localAnchor.Y, z = anchor.Z;
             while (queue.Count > 0) {
                 var cur = queue.Pop();
-                if (cur.X < x0) x0 = cur.X;
-                if (cur.X > x1) x1 = cur.X;
-                if (cur.Y < y0) y0 = cur.Y;
-                if (cur.Y > y1) y1 = cur.Y;
+                if (cur.U < x0) x0 = cur.U;
+                if (cur.U > x1) x1 = cur.U;
+                if (cur.V < y0) y0 = cur.V;
+                if (cur.V > y1) y1 = cur.V;
                 for (int d = 0; d < 4; d++) {
-                    int nx = cur.X + (d == 0 ? 1 : d == 1 ? -1 : 0);
-                    int ny = cur.Y + (d == 2 ? 1 : d == 3 ? -1 : 0);
-                    var next = new StationCellKey(nx, ny, z);
-                    if (seen.Contains(next) || !IsAnySolid(next)) continue;
-                    if (!IsVolumeCell(next)) return result;
-                    seen.Add(next);
+                    int nu = cur.U + (d == 0 ? 1 : d == 1 ? -1 : 0);
+                    int nv = cur.V + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                    if (seen.Contains((nu, nv)) || !IsAnySolid(nu, nv, z)) continue;
+                    if (!IsVolumeCell(nu, nv, z)) return result;
+                    seen.Add((nu, nv));
                     if (seen.Count > MaxVolumeFootprint) return result;
-                    queue.Push(next);
+                    queue.Push((nu, nv));
                 }
             }
             int area = (x1 - x0 + 1) * (y1 - y0 + 1);
@@ -1530,12 +1869,12 @@ namespace Metro.Build {
             bool LayerMatches(int pz) {
                 for (int px = x0; px <= x1; px++)
                     for (int py = y0; py <= y1; py++)
-                        if (!IsVolumeCell(new StationCellKey(px, py, pz))) return false;
+                        if (!IsVolumeCell(px, py, pz)) return false;
                 for (int px = x0; px <= x1; px++)
-                    if (IsAnySolid(new StationCellKey(px, y0 - 1, pz)) || IsAnySolid(new StationCellKey(px, y1 + 1, pz)))
+                    if (IsAnySolid(px, y0 - 1, pz) || IsAnySolid(px, y1 + 1, pz))
                         return false;
                 for (int py = y0; py <= y1; py++)
-                    if (IsAnySolid(new StationCellKey(x0 - 1, py, pz)) || IsAnySolid(new StationCellKey(x1 + 1, py, pz)))
+                    if (IsAnySolid(x0 - 1, py, pz) || IsAnySolid(x1 + 1, py, pz))
                         return false;
                 return true;
             }
@@ -1555,31 +1894,32 @@ namespace Metro.Build {
 
             for (int pz = z0; pz <= z1; pz++) {
                 for (int py = y0; py <= y1; py++) {
-                    result.Add(new StationFaceTarget(new StationCellKey(x0, py, pz), StationFace.W));
-                    result.Add(new StationFaceTarget(new StationCellKey(x1, py, pz), StationFace.E));
+                    result.Add(new StationFaceTarget(ToWorld(x0, py, pz), StationFace.W));
+                    result.Add(new StationFaceTarget(ToWorld(x1, py, pz), StationFace.E));
                 }
                 for (int px = x0; px <= x1; px++) {
-                    result.Add(new StationFaceTarget(new StationCellKey(px, y0, pz), StationFace.S));
-                    result.Add(new StationFaceTarget(new StationCellKey(px, y1, pz), StationFace.N));
+                    result.Add(new StationFaceTarget(ToWorld(px, y0, pz), StationFace.S));
+                    result.Add(new StationFaceTarget(ToWorld(px, y1, pz), StationFace.N));
                 }
             }
+            bool hasPlans = planIdx != null && planIdx.HasPlans;
             for (int px = x0; px <= x1; px++) {
                 for (int py = y0; py <= y1; py++) {
-                    if (!IsAnySolid(new StationCellKey(px, py, z0 - 1)))
-                        result.Add(new StationFaceTarget(new StationCellKey(px, py, z0), StationFace.Bottom));
-                    if (!IsAnySolid(new StationCellKey(px, py, z1 + 1)))
-                        result.Add(new StationFaceTarget(new StationCellKey(px, py, z1), StationFace.Top));
+                    var botCell = ToWorld(px, py, z0);
+                    var topCell = ToWorld(px, py, z1);
+                    if (hasPlans
+                        ? FacePresentCore(snapshot, botCell, StationFace.Bottom, groundIsSurface: false, IsAnySolidKey)
+                        : !IsAnySolid(px, py, z0 - 1))
+                        result.Add(new StationFaceTarget(botCell, StationFace.Bottom));
+                    if (hasPlans
+                        ? FacePresentCore(snapshot, topCell, StationFace.Top, groundIsSurface: false, IsAnySolidKey)
+                        : !IsAnySolid(px, py, z1 + 1))
+                        result.Add(new StationFaceTarget(topCell, StationFace.Top));
                 }
             }
             return result;
         }
 
-        /// <summary>
-        /// Progressive background-friendly variant of <see cref="VolumeFaces"/>. Detects the
-        /// rectangular cuboid on the worker thread and emits its exterior face targets (excluding
-        /// the already-displayed <paramref name="anchor"/>/<paramref name="anchorFace"/>) in
-        /// batches of <see cref="ProgressiveBatchSizes"/> (10, 50, 100, 200, 500, 1000, ...).
-        /// </summary>
         public static void VolumeFacesProgressive(
             StationPaintSnapshot snapshot,
             StationCellKey anchor,
@@ -1593,32 +1933,53 @@ namespace Metro.Build {
             validVolume = false;
             if (!IsVolumeCandidateCell(snapshot, anchor)) return;
             var limit = maxCells > 0 ? maxCells : MaxPaintCells;
-            bool IsVolumeCell(StationCellKey key) =>
-                snapshot.HasExplicitSolid(key) && !snapshot.IsSuspendedCeiling(key) && snapshot.ShapeAt(key).IsFull;
-            bool IsAnySolid(StationCellKey key) =>
-                (!snapshot.IsSuspendedCeiling(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
+            var planIdx = snapshot.PlanIndex;
+            var anchorRec = planIdx != null && planIdx.TryGetPlanCell(anchor, out var pc0) ? pc0 : null;
+            int anchorAxis = anchorRec?.Axis ?? 0;
+            if (anchorRec != null && anchorRec.HasPatches) return;
 
-            var seen = new HashSet<StationCellKey> { anchor };
-            var queue = new Queue<StationCellKey>();
-            queue.Enqueue(anchor);
-            int x0 = anchor.X, x1 = anchor.X, y0 = anchor.Y, y1 = anchor.Y, z = anchor.Z;
+            StationCellKey ToWorld(int u, int v, int pz) {
+                if (anchorAxis == 0) return new StationCellKey(u, v, pz);
+                var w = StationBlockAxis.AxisAddress(anchorAxis, u, v, pz, inverse: false);
+                return new StationCellKey(w.X, w.Y, pz);
+            }
+            bool IsVolumeCell(int u, int v, int pz) {
+                var key = ToWorld(u, v, pz);
+                if (!snapshot.HasExplicitSolid(key) || snapshot.IsSuspendedCeiling(key) || !snapshot.ShapeAt(key).IsFull) return false;
+                if (planIdx != null && planIdx.TryGetPlanCell(key, out var pc)) {
+                    return anchorAxis != 0 && pc.Axis == anchorAxis && !pc.HasPatches;
+                }
+                return anchorAxis == 0;
+            }
+            bool IsAnySolidKey(StationCellKey key) =>
+                (!snapshot.IsSuspendedCeiling(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
+            bool IsAnySolid(int u, int v, int pz) => IsAnySolidKey(ToWorld(u, v, pz));
+
+            var localAnchor = anchorAxis != 0
+                ? StationBlockAxis.AxisAddress(anchorAxis, anchor.X, anchor.Y, anchor.Z, inverse: true)
+                : new AxisGridTile(anchor.X, anchor.Y, anchor.Z);
+            if (!IsVolumeCell(localAnchor.X, localAnchor.Y, anchor.Z)) return;
+
+            var seen = new HashSet<(int U, int V)> { (localAnchor.X, localAnchor.Y) };
+            var queue = new Queue<(int U, int V)>();
+            queue.Enqueue((localAnchor.X, localAnchor.Y));
+            int x0 = localAnchor.X, x1 = localAnchor.X, y0 = localAnchor.Y, y1 = localAnchor.Y, z = anchor.Z;
             int pops = 0;
             while (queue.Count > 0) {
                 if ((++pops & 63) == 0 && isCancelled != null && isCancelled()) return;
                 var cur = queue.Dequeue();
-                if (cur.X < x0) x0 = cur.X;
-                if (cur.X > x1) x1 = cur.X;
-                if (cur.Y < y0) y0 = cur.Y;
-                if (cur.Y > y1) y1 = cur.Y;
+                if (cur.U < x0) x0 = cur.U;
+                if (cur.U > x1) x1 = cur.U;
+                if (cur.V < y0) y0 = cur.V;
+                if (cur.V > y1) y1 = cur.V;
                 for (int d = 0; d < 4; d++) {
-                    int nx = cur.X + (d == 0 ? 1 : d == 1 ? -1 : 0);
-                    int ny = cur.Y + (d == 2 ? 1 : d == 3 ? -1 : 0);
-                    var next = new StationCellKey(nx, ny, z);
-                    if (seen.Contains(next) || !IsAnySolid(next)) continue;
-                    if (!IsVolumeCell(next)) return;
-                    seen.Add(next);
+                    int nu = cur.U + (d == 0 ? 1 : d == 1 ? -1 : 0);
+                    int nv = cur.V + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                    if (seen.Contains((nu, nv)) || !IsAnySolid(nu, nv, z)) continue;
+                    if (!IsVolumeCell(nu, nv, z)) return;
+                    seen.Add((nu, nv));
                     if (seen.Count > MaxVolumeFootprint) return;
-                    queue.Enqueue(next);
+                    queue.Enqueue((nu, nv));
                 }
             }
             int area = (x1 - x0 + 1) * (y1 - y0 + 1);
@@ -1627,12 +1988,12 @@ namespace Metro.Build {
             bool LayerMatches(int pz) {
                 for (int px = x0; px <= x1; px++)
                     for (int py = y0; py <= y1; py++)
-                        if (!IsVolumeCell(new StationCellKey(px, py, pz))) return false;
+                        if (!IsVolumeCell(px, py, pz)) return false;
                 for (int px = x0; px <= x1; px++)
-                    if (IsAnySolid(new StationCellKey(px, y0 - 1, pz)) || IsAnySolid(new StationCellKey(px, y1 + 1, pz)))
+                    if (IsAnySolid(px, y0 - 1, pz) || IsAnySolid(px, y1 + 1, pz))
                         return false;
                 for (int py = y0; py <= y1; py++)
-                    if (IsAnySolid(new StationCellKey(x0 - 1, py, pz)) || IsAnySolid(new StationCellKey(x1 + 1, py, pz)))
+                    if (IsAnySolid(x0 - 1, py, pz) || IsAnySolid(x1 + 1, py, pz))
                         return false;
                 return true;
             }
@@ -1658,8 +2019,9 @@ namespace Metro.Build {
             var batch = new List<StationFaceTarget>(targetBatchSize);
             bool aborted = false;
 
-            void Emit(StationCellKey cell, StationFace face) {
+            void Emit(int u, int v, int pz, StationFace face) {
                 if (aborted) return;
+                var cell = ToWorld(u, v, pz);
                 if (cell.Equals(anchor) && face == anchorFace) return;
                 batch.Add(new StationFaceTarget(cell, face));
                 if (batch.Count >= targetBatchSize) {
@@ -1671,26 +2033,35 @@ namespace Metro.Build {
                 }
             }
 
+            bool hasPlans = planIdx != null && planIdx.HasPlans;
             void EmitLayer(int pz) {
                 for (int py = y0; py <= y1 && !aborted; py++) {
-                    Emit(new StationCellKey(x0, py, pz), StationFace.W);
-                    Emit(new StationCellKey(x1, py, pz), StationFace.E);
+                    Emit(x0, py, pz, StationFace.W);
+                    Emit(x1, py, pz, StationFace.E);
                 }
                 for (int px = x0; px <= x1 && !aborted; px++) {
-                    Emit(new StationCellKey(px, y0, pz), StationFace.S);
-                    Emit(new StationCellKey(px, y1, pz), StationFace.N);
+                    Emit(px, y0, pz, StationFace.S);
+                    Emit(px, y1, pz, StationFace.N);
                 }
                 if (pz == z0 && !aborted) {
                     for (int px = x0; px <= x1 && !aborted; px++)
-                        for (int py = y0; py <= y1 && !aborted; py++)
-                            if (!IsAnySolid(new StationCellKey(px, py, z0 - 1)))
-                                Emit(new StationCellKey(px, py, z0), StationFace.Bottom);
+                        for (int py = y0; py <= y1 && !aborted; py++) {
+                            var botCell = ToWorld(px, py, z0);
+                            if (hasPlans
+                                ? FacePresentCore(snapshot, botCell, StationFace.Bottom, groundIsSurface: false, IsAnySolidKey)
+                                : !IsAnySolid(px, py, z0 - 1))
+                                Emit(px, py, z0, StationFace.Bottom);
+                        }
                 }
                 if (pz == z1 && !aborted) {
                     for (int px = x0; px <= x1 && !aborted; px++)
-                        for (int py = y0; py <= y1 && !aborted; py++)
-                            if (!IsAnySolid(new StationCellKey(px, py, z1 + 1)))
-                                Emit(new StationCellKey(px, py, z1), StationFace.Top);
+                        for (int py = y0; py <= y1 && !aborted; py++) {
+                            var topCell = ToWorld(px, py, z1);
+                            if (hasPlans
+                                ? FacePresentCore(snapshot, topCell, StationFace.Top, groundIsSurface: false, IsAnySolidKey)
+                                : !IsAnySolid(px, py, z1 + 1))
+                                Emit(px, py, z1, StationFace.Top);
+                        }
                 }
             }
 
@@ -1884,12 +2255,13 @@ namespace Metro.Build {
                 }
             } else if (request.HasDrag) {
                 var end = new StationCellKey(request.ToX, request.ToY, request.ToZ);
-                if (PlaneCellCount(anchor, end, request.Face) > MaxPaintCells) {
+                var frame = StationEditFrame.Create(snapshot.PlanIndex, snapshot.Cells, anchor, end);
+                if (PlaneCellCount(frame.A, frame.B, request.Face) > MaxPaintCells) {
                     result.Code = "over-limit";
                     result.Message = "drag rectangle exceeds maximum of " + MaxPaintCells + " cells";
                     return result;
                 }
-                region = FaceTargets(snapshot, PlaneCells(anchor, end, request.Face), request.Face);
+                region = FaceTargets(snapshot, frame.World(PlaneCells(frame.A, frame.B, request.Face)), request.Face);
             } else {
                 region = new List<StationCellKey> { anchor };
             }

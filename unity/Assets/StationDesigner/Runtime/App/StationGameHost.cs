@@ -124,6 +124,7 @@ namespace Metro.App {
         public IStationSimulationHost Simulation => coordinator?.Simulation;
         public StationCameraBounds CameraBounds => cameraBounds;
         public int ActiveLevel => activeLevel;
+        public int BuildAxis => StationToolSelection.BuildAxis;
         public int DemoCount => demoDocuments.Count;
         public string ClientSessionId => clientSessionId;
         public IReadOnlyList<IStationStateContributor> Contributors => contributors;
@@ -1109,6 +1110,9 @@ namespace Metro.App {
         /// <summary>Packet D publishes the active view level; it is not part of the document.</summary>
         public void SetActiveLevel(int level) => activeLevel = level;
 
+        /// <summary>Session-scoped build orientation (0..89 deg); never creates an undo frame.</summary>
+        public void SetBuildAxis(int axisDegrees) => StationToolSelection.SetBuildAxis(axisDegrees);
+
         // ------------------------------------------------------------- station ops
 
         public StationLoadResult NewStation(JObject payload) {
@@ -1255,7 +1259,7 @@ namespace Metro.App {
             return false;
         }
 
-        public string SaveDocument() => coordinator?.Save(DateTimeOffset.UtcNow, ActiveLevel) ?? "";
+        public string SaveDocument() => coordinator?.Save(DateTimeOffset.UtcNow, ActiveLevel, BuildAxis) ?? "";
 
         /// <summary>
         /// The committed normalized envelope text as it already stands — no re-serialization, no
@@ -1945,6 +1949,7 @@ namespace Metro.App {
             var liveSession = serviceHost != null ? serviceHost.Session : null;
             var publishedState = serviceHost != null ? serviceHost.PublishedFrame : null;
             payload["level"] = activeLevel;
+            payload["buildAxis"] = BuildAxis;
             payload["name"] = Document?.Name ?? "";
             payload["stationEpoch"] = stationEpoch;
             payload["canUndo"] = StationEditSession.CanUndo;
@@ -2115,7 +2120,7 @@ namespace Metro.App {
                 StationEditSession.Picked = null;
                 StationEditSession.PaintPick = null;
                 StationEditSession.Notice = null;
-                StationToolSelection.ResetForNewStation();
+                StationToolSelection.ResetForNewStation(info.Document?.SavedBuildAxis ?? 0);
                 activeLevel = info.Document == null ? 0 : info.Document.OpeningLevel;
                 lastLevelBase = info.Document == null ? 0 : info.Document.LevelBase;
                 lastFloors = info.Document?.Floors;

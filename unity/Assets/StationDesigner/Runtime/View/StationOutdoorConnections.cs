@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Metro.Build;
+using Metro.Sim;
 
 namespace Metro.View {
     /// <summary>A run point in document metres. A stair flight's half landing is at `z = -7.5`, so
@@ -884,6 +885,7 @@ namespace Metro.View {
         /// </summary>
         public static bool IsNoiseBarrierAligned(ModuleFacts a, ModuleFacts b) {
             if (a == null || b == null || a.Z != b.Z) return false;
+            if (a.Axis != b.Axis) return false;
             if (!string.Equals(a.Type, "fence", StringComparison.Ordinal) ||
                 !string.Equals(b.Type, "fence", StringComparison.Ordinal)) return false;
             if (!IsNoiseBarrierVariant(a.Config.Text("variant")) ||
@@ -905,12 +907,14 @@ namespace Metro.View {
             StationFootprints.RotateLocal(rot, 1, 0, out var axd, out var ayd);
             int ax = (int)Math.Round(axd), ay = (int)Math.Round(ayd);
             double ownHeight = NoiseBarrierHeight(variant);
+            int axis = barrier.Axis;
 
-            bool ContinuesAt(int x, int y) {
+            bool ContinuesAt(int du, int dv) {
+                StationBlockAxis.AxisStep(barrier.X, barrier.Y, barrier.Z, axis, du, dv, out int x, out int y);
                 var list = FencesAt(x, y, barrier.Z);
                 for (int i = 0; i < list.Count; i++) {
                     var other = list[i];
-                    if (other == null) continue;
+                    if (other == null || other.Axis != axis) continue;
                     var otherVariant = other.Config.Text("variant");
                     if (!IsNoiseBarrierVariant(otherVariant)) continue;
                     if (StationFootprints.NormRot(other.Rotation) != rot) continue;
@@ -919,8 +923,8 @@ namespace Metro.View {
                 return false;
             }
 
-            capStart = !ContinuesAt(barrier.X - ax, barrier.Y - ay);
-            capEnd = !ContinuesAt(barrier.X + ax, barrier.Y + ay);
+            capStart = !ContinuesAt(-ax, -ay);
+            capEnd = !ContinuesAt(ax, ay);
         }
 
         /// <summary>
@@ -928,18 +932,18 @@ namespace Metro.View {
         /// from the **fence's** side. `dx, dy` is the direction from the neighbour back to the fence
         /// being drawn, which is the step `gateSolidFaces` reads.
         /// </summary>
-        public bool Connects(int x, int y, int z, int dx, int dy, string excludeId = null) {
+        public bool Connects(int x, int y, int z, int dx, int dy, string excludeId = null, int axis = 0) {
             long k = Key(x, y, z);
             if (fences.TryGetValue(k, out var at)) {
                 for (int i = 0; i < at.Count; i++) {
-                    if (Kept(at[i], excludeId) && !IsNoiseBarrierVariant(at[i].Config.Text("variant"))) return true;
+                    if (at[i].Axis == axis && Kept(at[i], excludeId) && !IsNoiseBarrierVariant(at[i].Config.Text("variant"))) return true;
                 }
             }
-            if (landings.Contains(k)) return true;
+            if (axis == 0 && landings.Contains(k)) return true;
             if (gates.TryGetValue(k, out var gateList)) {
                 for (int i = 0; i < gateList.Count; i++) {
                     var gate = gateList[i];
-                    if (Kept(gate, excludeId) && GateSolidFaces(gate, dx, dy)) return true;
+                    if (gate.Axis == axis && Kept(gate, excludeId) && GateSolidFaces(gate, dx, dy)) return true;
                 }
             }
             return false;
@@ -950,10 +954,15 @@ namespace Metro.View {
         public void Sides(ModuleFacts fence, out bool east, out bool west, out bool north, out bool south) {
             east = west = north = south = false;
             if (fence == null) return;
-            east = Connects(fence.X + 1, fence.Y, fence.Z, -1, 0);
-            west = Connects(fence.X - 1, fence.Y, fence.Z, 1, 0);
-            north = Connects(fence.X, fence.Y + 1, fence.Z, 0, -1);
-            south = Connects(fence.X, fence.Y - 1, fence.Z, 0, 1);
+            int axis = fence.Axis;
+            bool Joined(int du, int dv) {
+                StationBlockAxis.AxisStep(fence.X, fence.Y, fence.Z, axis, du, dv, out int nx, out int ny);
+                return Connects(nx, ny, fence.Z, -du, -dv, fence.Id, axis);
+            }
+            east = Joined(1, 0);
+            west = Joined(-1, 0);
+            north = Joined(0, 1);
+            south = Joined(0, -1);
         }
 
         /// <summary>
@@ -967,18 +976,18 @@ namespace Metro.View {
         ///   flush against the pillar instead of extending past the cell edge.
         /// * Another fence meets flush at the shared cell edge (0 m).
         /// </summary>
-        public float SealExtension(int x, int y, int z, int dx, int dy, string excludeId = null) {
+        public float SealExtension(int x, int y, int z, int dx, int dy, string excludeId = null, int axis = 0) {
             long k = Key(x, y, z);
             if (fences.TryGetValue(k, out var at)) {
                 for (int i = 0; i < at.Count; i++) {
-                    if (Kept(at[i], excludeId) && !IsNoiseBarrierVariant(at[i].Config.Text("variant"))) return 0f;
+                    if (at[i].Axis == axis && Kept(at[i], excludeId) && !IsNoiseBarrierVariant(at[i].Config.Text("variant"))) return 0f;
                 }
             }
             float best = 0f;
             if (gates.TryGetValue(k, out var gateList)) {
                 for (int i = 0; i < gateList.Count; i++) {
                     var gate = gateList[i];
-                    if (!Kept(gate, excludeId) || !GateSolidFaces(gate, dx, dy)) continue;
+                    if (gate.Axis != axis || !Kept(gate, excludeId) || !GateSolidFaces(gate, dx, dy)) continue;
                     StationFootprints.RotateLocal(-gate.Rotation, dx, dy, out var lx, out var ly);
                     float reach = 0f;
                     if (Math.Abs(lx + 1) < 0.5) reach = 0.012f;
@@ -993,10 +1002,15 @@ namespace Metro.View {
         public void SealExtensions(ModuleFacts fence, out float east, out float west, out float north, out float south) {
             east = west = north = south = 0f;
             if (fence == null) return;
-            east = SealExtension(fence.X + 1, fence.Y, fence.Z, -1, 0);
-            west = SealExtension(fence.X - 1, fence.Y, fence.Z, 1, 0);
-            north = SealExtension(fence.X, fence.Y + 1, fence.Z, 0, -1);
-            south = SealExtension(fence.X, fence.Y - 1, fence.Z, 0, 1);
+            int axis = fence.Axis;
+            float Seal(int du, int dv) {
+                StationBlockAxis.AxisStep(fence.X, fence.Y, fence.Z, axis, du, dv, out int nx, out int ny);
+                return SealExtension(nx, ny, fence.Z, -du, -dv, fence.Id, axis);
+            }
+            east = Seal(1, 0);
+            west = Seal(-1, 0);
+            north = Seal(0, 1);
+            south = Seal(0, -1);
         }
 
         /// <summary>
@@ -1016,7 +1030,7 @@ namespace Metro.View {
         /// <summary>Per-side flags indicating which sides of a fence abut an escalator/walkway/stair pillar.</summary>
         public void PillarSides(ModuleFacts fence, out bool east, out bool west, out bool north, out bool south) {
             east = west = north = south = false;
-            if (fence == null) return;
+            if (fence == null || fence.Axis != 0) return;
             east = HasPillarSeam(fence.X + 1, fence.Y, fence.Z, -1, 0);
             west = HasPillarSeam(fence.X - 1, fence.Y, fence.Z, 1, 0);
             north = HasPillarSeam(fence.X, fence.Y + 1, fence.Z, 0, -1);
@@ -1237,9 +1251,11 @@ namespace Metro.View {
             int mSign = string.Equals(align, Metro.Sim.StationModuleAlign.Front, StringComparison.Ordinal) ? -1 : 1;
             double mOff = mSign * TactileEdgeOffset;
             int mRot = StationRunGeometry.NormRot(tactile.Rotation);
+            int axis = tactile.Axis;
             for (int i = 0; i < Steps.GetLength(0); i++) {
                 int dx = Steps[i, 0], dy = Steps[i, 1];
-                var neighbour = TactileAt(station, tactile.X + dx, tactile.Y + dy, tactile.Z);
+                StationBlockAxis.AxisStep(tactile.X, tactile.Y, tactile.Z, axis, dx, dy, out int qx, out int qy);
+                var neighbour = TactileAt(station, qx, qy, tactile.Z, axis);
                 if (neighbour == null) continue;
                 var nAlign = ModulePlacement.EffectiveAlign(neighbour);
                 if (string.Equals(nAlign, Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal) != mIsCenter) continue;
@@ -1278,12 +1294,12 @@ namespace Metro.View {
         }
 
         /// <summary>The first saved tactile on the cell — the source's `find`, in document order.</summary>
-        public static ModuleFacts TactileAt(IReadOnlyList<ModuleFacts> station, int x, int y, int z) {
+        public static ModuleFacts TactileAt(IReadOnlyList<ModuleFacts> station, int x, int y, int z, int axis = 0) {
             if (station == null) return null;
             for (int i = 0; i < station.Count; i++) {
                 var m = station[i];
                 if (m == null || !string.Equals(m.Type, "tactile", StringComparison.Ordinal)) continue;
-                if (m.X == x && m.Y == y && m.Z == z) return m;
+                if (m.X == x && m.Y == y && m.Z == z && m.Axis == axis) return m;
             }
             return null;
         }

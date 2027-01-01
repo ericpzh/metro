@@ -797,23 +797,28 @@ namespace Metro.App {
                 StationEditSession.Paint = preview;
                 return;
             }
-            if (gesture.Dragging && hit != null && hit.HasCell &&
-                StationFinishEdits.PlaneCellCount(gesture.Anchor, new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z), gesture.Face) > StationFinishEdits.MaxPaintCells) {
-                PlaneMeasure(gesture.Anchor, new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z), gesture.Face, out int overLen, out int overWid);
-                preview = new StationPaintPreview {
-                    Anchor = gesture.Anchor, Face = gesture.Face, Mode = gesture.Mode, Finish = gesture.Finish, Notice = "over-limit",
-                    Length = overLen, Width = overWid,
-                };
-                preview.Cells.Add(gesture.Anchor);
-                StationEditSession.Paint = preview;
-                return;
+            if (gesture.Dragging && hit != null && hit.HasCell) {
+                var endKey = new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z);
+                var frame = StationEditFrame.Create(game.Snapshot.PlanIndex, game.Snapshot.Cells, gesture.Anchor, endKey);
+                if (StationFinishEdits.PlaneCellCount(frame.A, frame.B, gesture.Face) > StationFinishEdits.MaxPaintCells) {
+                    PlaneMeasure(frame.A, frame.B, gesture.Face, out int overLen, out int overWid);
+                    preview = new StationPaintPreview {
+                        Anchor = gesture.Anchor, Face = gesture.Face, Mode = gesture.Mode, Finish = gesture.Finish, Notice = "over-limit",
+                        Length = overLen, Width = overWid,
+                    };
+                    preview.Cells.Add(gesture.Anchor);
+                    StationEditSession.Paint = preview;
+                    return;
+                }
             }
             var region = RegionFor(game, gesture, hit);
             var targets = StationFinishEdits.FaceTargets(game.Snapshot, region, gesture.Face);
             int length = 0, width = 0;
             if (gesture.Mode != "surface") {
                 if (gesture.Dragging && hit != null && hit.HasCell) {
-                    PlaneMeasure(gesture.Anchor, new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z), gesture.Face, out length, out width);
+                    var frame = StationEditFrame.Create(game.Snapshot.PlanIndex, game.Snapshot.Cells, gesture.Anchor,
+                        new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z));
+                    PlaneMeasure(frame.A, frame.B, gesture.Face, out length, out width);
                 } else if (gesture.Dragging || gesture.Mode == "single" || gesture.Mode == "erase") {
                     length = 1;
                     width = 1;
@@ -833,7 +838,8 @@ namespace Metro.App {
             if (current.Mode == "surface" && current.Region != null) return current.Region;
             if (!current.Dragging || hit == null || !hit.HasCell) return new List<StationCellKey> { current.Anchor };
             var end = new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z);
-            return StationFinishEdits.PlaneCells(current.Anchor, end, current.Face);
+            var frame = StationEditFrame.Create(game.Snapshot.PlanIndex, game.Snapshot.Cells, current.Anchor, end);
+            return frame.World(StationFinishEdits.PlaneCells(frame.A, frame.B, current.Face));
         }
 
         /// <summary>
@@ -1027,13 +1033,16 @@ namespace Metro.App {
                 StationEditSession.Paint = null;
                 return false;
             }
-            if (current.Dragging && hit != null && hit.HasCell &&
-                StationFinishEdits.PlaneCellCount(current.Anchor, new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z), current.Face) > StationFinishEdits.MaxPaintCells) {
-                code = "over-limit";
-                reason = "over-limit";
-                preview = new StationPaintPreview();
-                StationEditSession.Paint = null;
-                return false;
+            if (current.Dragging && hit != null && hit.HasCell) {
+                var endKey = new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z);
+                var frame = StationEditFrame.Create(game.Snapshot.PlanIndex, game.Snapshot.Cells, current.Anchor, endKey);
+                if (StationFinishEdits.PlaneCellCount(frame.A, frame.B, current.Face) > StationFinishEdits.MaxPaintCells) {
+                    code = "over-limit";
+                    reason = "over-limit";
+                    preview = new StationPaintPreview();
+                    StationEditSession.Paint = null;
+                    return false;
+                }
             }
             var region = RegionFor(game, current, hit);
             var targets = StationFinishEdits.FaceTargets(game.Snapshot, region, current.Face);

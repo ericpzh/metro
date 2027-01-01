@@ -260,6 +260,7 @@ namespace Metro.App {
         Coroutine autosaveInstallCoroutine;
         int lastAutosavedRevision = -1;
         int lastAutosavedLevel = int.MinValue;
+        int lastAutosavedAxis = int.MinValue;
         int preBenchmarkRevision = -1;
         bool preBenchmarkUnsaved;
         bool quitApproved;
@@ -1039,6 +1040,8 @@ namespace Metro.App {
                     var preResult = host.OpenPreReadDocument(preRead, "autosave");
                     if (preResult != null && preResult.Accepted) {
                         lastAutosavedRevision = host.CurrentRevision;
+                        lastAutosavedLevel = host.ActiveLevel;
+                        lastAutosavedAxis = host.BuildAxis;
                         return preResult;
                     }
                 }
@@ -1049,6 +1052,8 @@ namespace Metro.App {
                 var result = host.OpenDocument(json, "autosave");
                 if (result != null && result.Accepted) {
                     lastAutosavedRevision = host.CurrentRevision;
+                    lastAutosavedLevel = host.ActiveLevel;
+                    lastAutosavedAxis = host.BuildAxis;
                 }
                 return result;
             } catch (Exception ex) {
@@ -1125,6 +1130,8 @@ namespace Metro.App {
                 }
                 if (result != null && result.Accepted) {
                     lastAutosavedRevision = host.CurrentRevision;
+                    lastAutosavedLevel = host.ActiveLevel;
+                    lastAutosavedAxis = host.BuildAxis;
                     UnityEngine.Debug.Log($"[ReactUI] Restored standalone station autosave ({StandaloneAutosavePath()}, rev={lastAutosavedRevision}).");
                 } else {
                     string fallbackDemo = DemoIdForRoute(startupRoute);
@@ -1148,6 +1155,8 @@ namespace Metro.App {
                 var result = host.OpenDocument(json, "autosave");
                 if (result != null && result.Accepted) {
                     lastAutosavedRevision = host.CurrentRevision;
+                    lastAutosavedLevel = host.ActiveLevel;
+                    lastAutosavedAxis = host.BuildAxis;
                     UnityEngine.Debug.Log($"[ReactUI] Restored standalone station autosave ({path}, rev={lastAutosavedRevision}).");
                     return true;
                 }
@@ -1163,8 +1172,9 @@ namespace Metro.App {
             if (host == null || host.InStartScreen || !host.IsLoaded || host.Document == null) return;
             int rev = host.CurrentRevision;
             int level = host.ActiveLevel;
+            int axis = host.BuildAxis;
             if (!force && rev == lastAutosavedRevision) return;
-            if (force && rev == lastAutosavedRevision && level == lastAutosavedLevel && File.Exists(StandaloneAutosavePath())) return;
+            if (force && rev == lastAutosavedRevision && level == lastAutosavedLevel && axis == lastAutosavedAxis && File.Exists(StandaloneAutosavePath())) return;
             try {
                 string json = host.SaveDocument();
                 if (string.IsNullOrWhiteSpace(json)) return;
@@ -1177,6 +1187,7 @@ namespace Metro.App {
                 try { File.Delete(tmp); } catch { }
                 lastAutosavedRevision = rev;
                 lastAutosavedLevel = level;
+                lastAutosavedAxis = axis;
                 autosaveReadTask = null;
             } catch (Exception ex) {
                 UnityEngine.Debug.LogWarning("[ReactUI] Could not write standalone autosave: " + ex.Message);

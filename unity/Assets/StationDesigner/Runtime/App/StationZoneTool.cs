@@ -325,7 +325,7 @@ namespace Metro.App {
             gesture.HasLastCorner = true;
             var cells = gesture.Anchor == target
                 ? new List<StationCellKey> { gesture.Anchor }
-                : StationCellPlanner.RectCells(gesture.Anchor, target, gesture.Anchor.Z, false);
+                : StationEditFrame.Create(host.Index, gesture.Anchor, target).Rectangle(gesture.Anchor.Z, false);
             var plan = StationZonePlanner.Plan(world, cells, gesture.Paint);
             preview = PreviewOf(plan, gesture.Anchor, target);
             StationEditSession.Zone = preview;
@@ -379,7 +379,7 @@ namespace Metro.App {
             }
             var cells = target == current.Anchor
                 ? new List<StationCellKey> { current.Anchor }
-                : StationCellPlanner.RectCells(current.Anchor, target, current.Anchor.Z, false);
+                : StationEditFrame.Create(host.Index, current.Anchor, target).Rectangle(current.Anchor.Z, false);
             var plan = StationZonePlanner.Plan(world, cells, current.Paint);
             if (!plan.HasWork) {
                 reason = plan.Reason.Length > 0 ? plan.Reason : "nothing-to-do";

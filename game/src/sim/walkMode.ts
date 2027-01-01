@@ -59,7 +59,7 @@ import {
   type Module,
   type StationData,
 } from './types.ts'
-import { axisStep, moduleRot } from './blockAxis.ts'
+import { axisStep, moduleRot, orientedModulePoint, rotateAxisVector } from './blockAxis.ts'
 import {
   cellWorldCentroid,
   circleIntersectsPolygon,
@@ -214,6 +214,12 @@ export interface WalkLandingBox {
   y0: number
   y1: number
   surfaceZ: number
+  cx?: number
+  cy?: number
+  halfW?: number
+  halfD?: number
+  cos?: number
+  sin?: number
 }
 
 export interface WalkBelt {
@@ -254,6 +260,9 @@ export interface WalkLift {
   y: number
   size: 2 | 3
   rot: number
+  axis?: number
+  cos?: number
+  sin?: number
   cx: number
   cy: number
   half: number
@@ -568,10 +577,8 @@ export function buildWalkWorld(data: StationData): WalkWorld {
         const slide = slides[i]
         const sx = slide?.dx ?? 0
         const sy = slide?.dy ?? 0
-        const fromX = f.from.x + 0.5 + sx
-        const fromY = f.from.y + 0.5 + sy
-        const toX = f.to.x + 0.5 + sx
-        const toY = f.to.y + 0.5 + sy
+        const [fromX, fromY] = orientedModulePoint(m, f.from.x + 0.5 + sx, f.from.y + 0.5 + sy)
+        const [toX, toY] = orientedModulePoint(m, f.to.x + 0.5 + sx, f.to.y + 0.5 + sy)
         const dx = toX - fromX
         const dy = toY - fromY
         const len = Math.hypot(dx, dy)
@@ -601,11 +608,11 @@ export function buildWalkWorld(data: StationData): WalkWorld {
       }
 
       if (!addedFlight && m.cfg.block) {
-        const [fx, fy] = stairFacing(m.rot ?? 0)
+        const [bfx, bfy] = stairFacing(m.rot ?? 0)
+        const [fx, fy] = rotateAxisVector(m.axis, bfx, bfy)
         const rx = fy
         const ry = -fx
-        const cx = m.x + 0.5
-        const cy = m.y + 0.5
+        const [cx, cy] = orientedModulePoint(m, m.x + 0.5, m.y + 0.5)
         stairs.push({
           id: m.id,
           fromX: cx - fx * 0.5,
@@ -627,6 +634,20 @@ export function buildWalkWorld(data: StationData): WalkWorld {
       }
 
       // Register intermediate turning-stair landing decks (half-metre or storey landings).
+      const pushLandingBox = (lx0: number, ly0: number, lx1: number, ly1: number, surfaceZ: number) => {
+        if (!m.axis) {
+          stairLandingBoxes.push({ x0: lx0, x1: lx1, y0: ly0, y1: ly1, surfaceZ })
+          return
+        }
+        const halfW = (lx1 - lx0) * 0.5
+        const halfD = (ly1 - ly0) * 0.5
+        const [cx, cy] = orientedModulePoint(m, (lx0 + lx1) * 0.5, (ly0 + ly1) * 0.5)
+        const a = (m.axis * Math.PI) / 180
+        const cos = Math.cos(a), sin = Math.sin(a)
+        const extX = Math.abs(cos) * halfW + Math.abs(sin) * halfD
+        const extY = Math.abs(sin) * halfW + Math.abs(cos) * halfD
+        stairLandingBoxes.push({ x0: cx - extX, x1: cx + extX, y0: cy - extY, y1: cy + extY, surfaceZ, cx, cy, halfW, halfD, cos, sin })
+      }
       if (flights.length > 1) {
         const seenLanding = new Set<string>()
         for (let i = 0; i < flights.length - 1; i++) {
@@ -635,26 +656,14 @@ export function buildWalkWorld(data: StationData): WalkWorld {
             const key = `${shape.x0.toFixed(2)},${shape.y0.toFixed(2)},${shape.x1.toFixed(2)},${shape.y1.toFixed(2)},${flights[i].to.z}`
             if (!seenLanding.has(key)) {
               seenLanding.add(key)
-              stairLandingBoxes.push({
-                x0: shape.x0,
-                x1: shape.x1,
-                y0: shape.y0,
-                y1: shape.y1,
-                surfaceZ: flights[i].to.z + 1,
-              })
+              pushLandingBox(shape.x0, shape.y0, shape.x1, shape.y1, flights[i].to.z + 1)
             }
           }
         }
         // Also cover any explicit landing cells from stairLandings(m)
         for (const p of stairLandings(m)) {
           const surfaceZ = p.z + 1 + exitLandingHeight(exits, p)
-          stairLandingBoxes.push({
-            x0: p.x - 0.1,
-            x1: p.x + 1.1,
-            y0: p.y - 0.1,
-            y1: p.y + 1.1,
-            surfaceZ,
-          })
+          pushLandingBox(p.x - 0.1, p.y - 0.1, p.x + 1.1, p.y + 1.1, surfaceZ)
         }
       }
       continue
@@ -662,10 +671,8 @@ export function buildWalkWorld(data: StationData): WalkWorld {
 
     if (m.type === 'escalator' || m.type === 'walkway') {
       const run = escalatorRun(m)
-      const fromX = run.from.x + 0.5
-      const fromY = run.from.y + 0.5
-      const toX = run.to.x + 0.5
-      const toY = run.to.y + 0.5
+      const [fromX, fromY] = orientedModulePoint(m, run.from.x + 0.5, run.from.y + 0.5)
+      const [toX, toY] = orientedModulePoint(m, run.to.x + 0.5, run.to.y + 0.5)
       const dx = toX - fromX
       const dy = toY - fromY
       const len = Math.hypot(dx, dy)
@@ -711,9 +718,8 @@ export function buildWalkWorld(data: StationData): WalkWorld {
       const liftMod = m as LiftModule
       const size = liftSizeOf(liftMod)
       const half = size / 2
-      const cx = liftMod.x + half
-      const cy = liftMod.y + half
-      const [doorDirX, doorDirY] = liftDoorDir(liftMod.rot)
+      const [cx, cy] = orientedModulePoint(liftMod, liftMod.x + half, liftMod.y + half)
+      const [doorDirX, doorDirY] = liftDoorDir(liftMod.rot, liftMod.axis)
       const rawLevels = liftLevels(liftMod)
       const levelList: WalkLiftLevel[] = rawLevels
         .map((cellZ) => ({
@@ -727,6 +733,7 @@ export function buildWalkWorld(data: StationData): WalkWorld {
         .filter((lvl) => lvl.front || lvl.back)
       const lo = Math.min(liftMod.from.z, liftMod.to.z)
       const hi = Math.max(liftMod.from.z, liftMod.to.z)
+      const liftAngle = liftMod.axis ? (liftMod.axis * Math.PI) / 180 : undefined
       const lift: WalkLift = {
         id: liftMod.id,
         key: `${liftMod.x},${liftMod.y},${lo}`,
@@ -734,6 +741,7 @@ export function buildWalkWorld(data: StationData): WalkWorld {
         y: liftMod.y,
         size,
         rot: liftMod.rot ?? 0,
+        ...(liftMod.axis ? { axis: liftMod.axis, cos: Math.cos(liftAngle!), sin: Math.sin(liftAngle!) } : {}),
         cx,
         cy,
         half,
@@ -745,15 +753,19 @@ export function buildWalkWorld(data: StationData): WalkWorld {
       }
       lifts.push(lift)
       liftsById.set(lift.id, lift)
-      addObstacle(obstaclesByBucket, {
-        x0: liftMod.x,
-        y0: liftMod.y,
-        x1: liftMod.x + size,
-        y1: liftMod.y + size,
-        z0: lo + 1,
-        z1: hi + 1,
-        liftId: lift.id,
-      })
+      if (liftMod.axis) {
+        addOrientedObstacle(cx, cy, half, half, lo + 1, hi + 1, (liftMod.axis ?? 0) / 90, { liftId: lift.id })
+      } else {
+        addObstacle(obstaclesByBucket, {
+          x0: liftMod.x,
+          y0: liftMod.y,
+          x1: liftMod.x + size,
+          y1: liftMod.y + size,
+          z0: lo + 1,
+          z1: hi + 1,
+          liftId: lift.id,
+        })
+      }
       continue
     }
 
@@ -773,14 +785,19 @@ export function buildWalkWorld(data: StationData): WalkWorld {
       const rot = ((m.rot ?? 0) % 4 + 4) % 4
       const sx = rot % 2 === 1 ? h : w
       const sy = rot % 2 === 1 ? w : h
-      addObstacle(obstaclesByBucket, {
-        x0: m.x,
-        y0: m.y,
-        x1: m.x + sx,
-        y1: m.y + sy,
-        z0: m.z + 1,
-        z1: m.z + 1 + 2.6,
-      })
+      if (m.axis) {
+        const [bcx, bcy] = orientedModulePoint(m, m.x + sx * 0.5, m.y + sy * 0.5)
+        addOrientedObstacle(bcx, bcy, sx * 0.5, sy * 0.5, m.z + 1, m.z + 1 + 2.6, m.axis / 90)
+      } else {
+        addObstacle(obstaclesByBucket, {
+          x0: m.x,
+          y0: m.y,
+          x1: m.x + sx,
+          y1: m.y + sy,
+          z0: m.z + 1,
+          z1: m.z + 1 + 2.6,
+        })
+      }
       continue
     }
 
@@ -980,7 +997,7 @@ function isCellCarvedByRamp(world: WalkWorld, gx: number, gy: number, z: number)
     if (z + 1 > rampZ - 0.15 && z < rampZ + 2.45) return true
   }
   for (const box of world.stairLandings) {
-    if (cx >= box.x0 - 0.18 && cx <= box.x1 + 0.18 && cy >= box.y0 - 0.18 && cy <= box.y1 + 0.18) {
+    if (pointInLandingBox(box, cx, cy, 0.18)) {
       if (z + 1 > box.surfaceZ - 0.15 && z < box.surfaceZ + 2.45) return true
     }
   }
@@ -1246,7 +1263,7 @@ export function sampleWalkSurface(
 
   // 3. Intermediate stair landings
   for (const box of world.stairLandings) {
-    if (x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1) {
+    if (pointInLandingBox(box, x, y, 0)) {
       consider(box.surfaceZ, 'stair', 2)
     }
   }
@@ -1485,7 +1502,24 @@ function findNearbyDoor(
   return best
 }
 
+function pointInLandingBox(box: WalkLandingBox, x: number, y: number, pad: number): boolean {
+  if (x < box.x0 - pad || x > box.x1 + pad || y < box.y0 - pad || y > box.y1 + pad) return false
+  if (box.cos === undefined) return true
+  const dx = x - box.cx!
+  const dy = y - box.cy!
+  const lx = dx * box.cos + dy * box.sin!
+  const ly = -dx * box.sin! + dy * box.cos
+  return Math.abs(lx) <= box.halfW! + pad && Math.abs(ly) <= box.halfD! + pad
+}
+
 function pointInsideLiftCabin(lift: WalkLift, x: number, y: number, margin = 0.05): boolean {
+  if (lift.cos !== undefined) {
+    const dx = x - lift.cx
+    const dy = y - lift.cy
+    const lx = dx * lift.cos + dy * lift.sin!
+    const ly = -dx * lift.sin! + dy * lift.cos
+    return Math.abs(lx) <= lift.half - margin && Math.abs(ly) <= lift.half - margin
+  }
   return (
     x >= lift.x + margin &&
     x <= lift.x + lift.size - margin &&

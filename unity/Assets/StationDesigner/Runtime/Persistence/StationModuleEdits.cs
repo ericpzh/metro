@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.Sim;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -22,14 +23,33 @@ namespace Metro.Persistence {
         /// <summary>One candidate as a saved v1 module record.</summary>
         public static JObject ToSaveRecord(StationEditDraft draft) {
             if (draft == null) throw new ArgumentNullException(nameof(draft));
+            JToken rotToken = draft.ExactRotation.HasValue && !StationBlockAxis.IsInteger(draft.ExactRotation.Value)
+                ? (JToken)new JValue(draft.ExactRotation.Value)
+                : new JValue(RotationOf(draft));
             var record = new JObject {
                 ["id"] = draft.Id,
                 ["type"] = draft.Type,
                 ["x"] = draft.X,
                 ["y"] = draft.Y,
                 ["z"] = draft.ExactZ.HasValue && draft.ExactZ.Value != draft.Z ? new JValue(draft.ExactZ.Value) : new JValue(draft.Z),
-                ["rot"] = RotationOf(draft),
+                ["rot"] = rotToken,
             };
+            if (draft.Axis != 0) record["axis"] = StationBlockAxis.AxisDegrees(draft.Axis);
+            if (draft.HasRailOffset && (Math.Abs(draft.RailOffsetX) > 1e-12 || Math.Abs(draft.RailOffsetY) > 1e-12)) {
+                record["railOffset"] = new JArray(draft.RailOffsetX, draft.RailOffsetY);
+            }
+            if (draft.Diversion.HasValue) {
+                var divObj = new JObject {
+                    ["end"] = draft.Diversion.End,
+                    ["across"] = draft.Diversion.Across,
+                };
+                if (draft.Diversion.HasLead) divObj["lead"] = draft.Diversion.Lead;
+                if (draft.Diversion.Crossed) divObj["crossed"] = true;
+                record["diversion"] = divObj;
+            }
+            if (draft.JunctionSide == 1 || draft.JunctionSide == -1) {
+                record["junctionSide"] = draft.JunctionSide;
+            }
             if (draft.Width > 1) record["w"] = draft.Width;
             bool facility = string.Equals(draft.Type, "shop", StringComparison.Ordinal) ||
                             string.Equals(draft.Type, "booth", StringComparison.Ordinal) ||
@@ -264,7 +284,18 @@ namespace Metro.Persistence {
             record["x"] = draft.X;
             record["y"] = draft.Y;
             record["z"] = draft.ExactZ.HasValue && draft.ExactZ.Value != draft.Z ? new JValue(draft.ExactZ.Value) : new JValue(draft.Z);
-            record["rot"] = StationFootprints.NormRot(draft.Rotation);
+            if (draft.ExactRotation.HasValue && !StationBlockAxis.IsInteger(draft.ExactRotation.Value)) {
+                record["rot"] = draft.ExactRotation.Value;
+            } else {
+                record["rot"] = RotationOf(draft);
+            }
+            if (draft.Axis != 0) record["axis"] = StationBlockAxis.AxisDegrees(draft.Axis);
+            else record.Remove("axis");
+            if (draft.HasRailOffset && (Math.Abs(draft.RailOffsetX) > 1e-12 || Math.Abs(draft.RailOffsetY) > 1e-12)) {
+                record["railOffset"] = new JArray(draft.RailOffsetX, draft.RailOffsetY);
+            } else {
+                record.Remove("railOffset");
+            }
             if (draft.From.HasValue) record["from"] = Point(draft.From.Value);
             if (draft.To.HasValue) record["to"] = Point(draft.To.Value);
             var cfg = record["cfg"] as JObject;

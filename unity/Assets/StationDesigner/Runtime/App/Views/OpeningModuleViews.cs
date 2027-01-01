@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Metro.Build;
+using Metro.Sim;
 using Metro.App.Views;
 using Metro.View;
 using Newtonsoft.Json.Linq;
@@ -632,6 +633,9 @@ namespace Metro.App {
     public struct PsdRunRequest {
         public string ModuleId;
         public int X, Y, Z, Rotation, Width;
+        public bool HasExactRotation;
+        public double ExactRotation;
+        public double RailOffsetX, RailOffsetY;
         /// <summary>`cfg.side`: `left` (the track lies local −y) or `right`.</summary>
         public string Side;
         /// <summary>`cfg.psd`: `full`, `half` or `none`.</summary>
@@ -639,6 +643,9 @@ namespace Metro.App {
         public int StoreyHeight;
         public bool HasTrack;
         public int TrackX, TrackY, TrackRotation, TrackWidth;
+        public bool HasTrackExactRotation;
+        public double TrackExactRotation;
+        public double TrackRailOffsetX, TrackRailOffsetY;
         public bool HasLine;
         public string Stock;
         public int Cars;
@@ -984,8 +991,11 @@ namespace Metro.App {
             layoutRef.BedWidth = bedWidth;
             float i0;
             if (request.HasTrack) {
-                var local = RotateLocal(-request.TrackRotation, request.X - request.TrackX, request.Y - request.TrackY);
-                i0 = local.x;
+                double edgeRot = request.HasExactRotation ? request.ExactRotation : request.Rotation;
+                double trackRot = request.HasTrackExactRotation ? request.TrackExactRotation : request.TrackRotation;
+                StationBlockAxis.RailPoint(request.X, request.Y, edgeRot, request.RailOffsetX, request.RailOffsetY, 0.0, 0.0, out double ex, out double ey);
+                StationBlockAxis.RailLocal(request.TrackX, request.TrackY, trackRot, request.TrackRailOffsetX, request.TrackRailOffsetY, ex, ey, out double li, out _);
+                i0 = (float)li;
             } else {
                 i0 = (bedWidth - len) * .5f;
                 diagnostic = Append(diagnostic, "no-rail:assumed-centred");
@@ -1073,9 +1083,10 @@ namespace Metro.App {
         /// </summary>
         public static Vector3 Pivot(ModuleFacts module, Vector3 entryOffset, bool floorTop) {
             float rise = floorTop ? 1f : 0f;
-            var anchor = StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + rise));
+            var anchor = StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + rise))
+                + ModulePlacement.AnchorOffset(module);
             var localDocument = entryOffset - new Vector3(.5f, .5f, floorTop ? 1f : 0f);
-            return anchor + ModulePlacement.Rotation(module.Rotation) * Local(localDocument.x, localDocument.y, localDocument.z);
+            return anchor + ModulePlacement.Rotation(module) * Local(localDocument.x, localDocument.y, localDocument.z);
         }
 
         /* --------------------------------------------------------------- building */
@@ -1113,6 +1124,9 @@ namespace Metro.App {
             public string Type;
             public string ViewKey;
             public int X, Y, Z, Rotation, Width, Depth;
+            public bool HasExactRotation;
+            public double ExactRotation;
+            public double RailOffsetX, RailOffsetY;
             public int StoreyHeight;
             public string Variant, Mount, Psd, Side, Door, Dir, LineId, TrackId;
             public bool HasCorner;
@@ -1123,6 +1137,9 @@ namespace Metro.App {
             public float ConfigWidth, ConfigDepth;
             public bool HasTrack;
             public int TrackX, TrackY, TrackRotation, TrackWidth;
+            public bool HasTrackExactRotation;
+            public double TrackExactRotation;
+            public double TrackRailOffsetX, TrackRailOffsetY;
             public bool HasLine;
             public string Stock;
             public int Cars;
@@ -1151,6 +1168,10 @@ namespace Metro.App {
                 Type = module.Type,
                 X = module.X, Y = module.Y, Z = module.Z,
                 Rotation = module.Rotation,
+                HasExactRotation = true,
+                ExactRotation = module.EffectiveRotation,
+                RailOffsetX = module.HasRailOffset ? module.RailOffsetX : 0.0,
+                RailOffsetY = module.HasRailOffset ? module.RailOffsetY : 0.0,
                 Width = module.Width,
                 Depth = module.Depth,
                 StoreyHeight = index?.StoreyHeight ?? StationCoordinates.StoreyHeight,
@@ -1185,6 +1206,10 @@ namespace Metro.App {
                 request.TrackY = track.Y;
                 request.TrackRotation = track.Rotation;
                 request.TrackWidth = track.Width;
+                request.HasTrackExactRotation = true;
+                request.TrackExactRotation = track.EffectiveRotation;
+                request.TrackRailOffsetX = track.HasRailOffset ? track.RailOffsetX : 0.0;
+                request.TrackRailOffsetY = track.HasRailOffset ? track.RailOffsetY : 0.0;
             }
             var line = LineOf(index, request.Type == "platform-edge" ? request.LineId : "");
             if (line != null) {
@@ -1486,10 +1511,14 @@ namespace Metro.App {
                 ModuleId = request.ModuleId,
                 X = request.X, Y = request.Y, Z = request.Z,
                 Rotation = request.Rotation, Width = request.Width,
+                HasExactRotation = request.HasExactRotation, ExactRotation = request.ExactRotation,
+                RailOffsetX = request.RailOffsetX, RailOffsetY = request.RailOffsetY,
                 Side = request.Side, Psd = request.Psd, StoreyHeight = request.StoreyHeight,
                 HasTrack = request.HasTrack,
                 TrackX = request.TrackX, TrackY = request.TrackY,
                 TrackRotation = request.TrackRotation, TrackWidth = request.TrackWidth,
+                HasTrackExactRotation = request.HasTrackExactRotation, TrackExactRotation = request.TrackExactRotation,
+                TrackRailOffsetX = request.TrackRailOffsetX, TrackRailOffsetY = request.TrackRailOffsetY,
                 HasLine = request.HasLine, Stock = request.Stock, Cars = request.Cars,
                 ModelScale = request.ModelScale,
             };
@@ -2282,9 +2311,9 @@ namespace Metro.App {
                 if (profile.Count == 0) { note = "corner-empty"; return null; }
             }
             var cornerFrame = Matrix4x4.TRS(Pivot(corner, new Vector3(.5f, .5f, 0f), false),
-                ModulePlacement.Rotation(corner.Rotation), Vector3.one);
+                ModulePlacement.Rotation(corner), Vector3.one);
             var endFrame = Matrix4x4.TRS(Pivot(facts, new Vector3(.5f, .5f, 0f), false),
-                ModulePlacement.Rotation(facts.Rotation), Vector3.one);
+                ModulePlacement.Rotation(facts), Vector3.one);
             var relative = endFrame.inverse * cornerFrame;
             var housing = new List<PsdReturnTrim.Housing>(profile.Count);
             for (int i = 0; i < profile.Count; i++) housing.Add(PsdReturnTrim.Transform(profile[i], relative));
@@ -2668,10 +2697,12 @@ namespace Metro.App {
             if (facts == null || station == null) return false;
             StationFootprints.RotateLocal(facts.Rotation, 1, 0, out var ox, out var oy);
             int dx = (int)Math.Round(ox), dy = (int)Math.Round(oy);
+            int axis = facts.Axis;
+            StationBlockAxis.AxisStep(facts.X, facts.Y, facts.Z, axis, dx, dy, out int nx, out int ny);
             for (int i = 0; i < station.Count; i++) {
                 var other = station[i];
-                if (other == null || other.Z != facts.Z) continue;
-                if (other.X != facts.X + dx || other.Y != facts.Y + dy) continue;
+                if (other == null || other.Z != facts.Z || other.Axis != axis) continue;
+                if (other.X != nx || other.Y != ny) continue;
                 if (string.Equals(other.Type, "fence", StringComparison.Ordinal) &&
                     !Metro.View.StationFenceConnections.IsNoiseBarrierVariant(other.Config.Text("variant"))) return true;
                 if (string.Equals(other.Type, "gate", StringComparison.Ordinal) &&
@@ -3205,8 +3236,8 @@ namespace Metro.App {
             var pivot = Pivot(facts, new Vector3(.5f, .5f, floorTop ? 1f : 0f), floorTop);
             pivot.y += lift;
             var shiftedLocal = new Vector3(extraLocal.x, extraLocal.y, extraLocal.z + (float)ModulePlacement.AlignDeltaY(facts));
-            holder.SetPositionAndRotation(pivot + ModulePlacement.Rotation(facts.Rotation) * shiftedLocal,
-                ModulePlacement.Rotation(facts.Rotation));
+            var rot = ModulePlacement.Rotation(facts);
+            holder.SetPositionAndRotation(pivot + rot * shiftedLocal, rot);
             return holder;
         }
 
@@ -5044,7 +5075,7 @@ namespace Metro.App {
             if (!planMatch || !verticalMatch) return false;
 
             var holderPos = OpeningModuleViews.Pivot(mod.Facts, new Vector3(.5f, .5f, 0f), floorTop: false);
-            var holderRot = ModulePlacement.Rotation(mod.Rotation);
+            var holderRot = ModulePlacement.Rotation(mod.Facts);
             var holderWorld = Matrix4x4.TRS(holderPos, holderRot, Vector3.one);
             var instanceLocal = Matrix4x4.TRS(place, coverTemplate.PrefabLocalRotation, coverTemplate.PrefabLocalScale);
             var worldMatrix = holderWorld * instanceLocal;

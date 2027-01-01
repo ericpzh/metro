@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>
@@ -20,6 +21,18 @@ namespace Metro.Build {
         public int Z;
         public double? ExactZ;
         public int Rotation;
+        /// <summary>Optional exact fractional rotation (quarter-turns) for angled tracks/edges.</summary>
+        public double? ExactRotation;
+        /// <summary>Fine orientation angle in degrees `[0, 89]` for freestanding fixtures.</summary>
+        public int Axis;
+        /// <summary>Sub-cell anchor offset for angled rails and oriented fittings.</summary>
+        public bool HasRailOffset;
+        public double RailOffsetX;
+        public double RailOffsetY;
+        /// <summary>Turnout diversion metadata for curved track branches.</summary>
+        public Metro.Sim.TrackDiversion Diversion;
+        /// <summary>Open trench side (`1` or `-1`) for stock rails adjoining a turnout; `0` otherwise.</summary>
+        public int JunctionSide;
         public int Width = 1;
         public int Depth = 1;
         public int Height = 1;
@@ -54,9 +67,21 @@ namespace Metro.Build {
         public void Set(bool value, string key) => Set(key, value ? "true" : "false");
         public void Set(int value, string key) => Set(key, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
+        public double EffectiveRotation => Metro.Sim.StationBlockAxis.ModuleRot(ExactRotation ?? Rotation, Axis);
+        public int EffectiveAxisDegrees => Metro.Sim.StationBlockAxis.ModuleAxisDegrees(ExactRotation ?? Rotation, Axis);
+
+        public void ApplyOrientedAnchor(int x, int y, int axis) {
+            X = x;
+            Y = y;
+            Metro.Sim.StationBlockAxis.OrientedModuleAnchor(x, y, axis, out HasRailOffset, out RailOffsetX, out RailOffsetY, out Axis);
+        }
+
         public StationEditDraft Clone() {
             var copy = new StationEditDraft {
-                Id = Id, Type = Type, X = X, Y = Y, Z = Z, ExactZ = ExactZ, Rotation = Rotation,
+                Id = Id, Type = Type, X = X, Y = Y, Z = Z, ExactZ = ExactZ,
+                Rotation = Rotation, ExactRotation = ExactRotation, Axis = Axis,
+                HasRailOffset = HasRailOffset, RailOffsetX = RailOffsetX, RailOffsetY = RailOffsetY,
+                Diversion = Diversion, JunctionSide = JunctionSide,
                 Width = Width, Depth = Depth, Height = Height, CeilingAnchored = CeilingAnchored,
                 From = From, To = To, PanelHeight = PanelHeight, OffsetX = OffsetX, OffsetY = OffsetY,
                 SourceId = SourceId,
@@ -180,6 +205,8 @@ namespace Metro.Build {
         public string Variant = "";
         /// <summary>The turn the player chose (R), in document quarter turns.</summary>
         public int Rotation;
+        /// <summary>Session build orientation angle in degrees (`0..89`) for freestanding pieces.</summary>
+        public int Axis;
         /// <summary>
         /// Run width cells for the families whose palette cycles it. Zero means "the
         /// palette id decides": a bench id already names its 1 m or 2 m run, so a caller
@@ -861,6 +888,11 @@ namespace Metro.Build {
                     bays = request.ExitWidth - 2;
                 }
                 candidate.Set(bays, "bays");
+                if (doorway && index != null) StationWallAim.SnapFixture(index, candidate, request);
+                int exitAxis = StationBlockAxis.AxisDegrees(request.Axis);
+                if (virtualExit && exitAxis != 0 && StationModulePlacement.CanOrientCandidate(candidate)) {
+                    candidate.ApplyOrientedAnchor(candidate.X, candidate.Y, exitAxis);
+                }
                 draft = candidate;
                 return true;
             }
@@ -907,12 +939,18 @@ namespace Metro.Build {
                 draft = candidate;
                 return true;
             }
+            int normAxis = StationBlockAxis.AxisDegrees(request.Axis);
             // A run is centred on the hovered cell so an even run grows evenly either
             // side of the pointer (`trackOriginForCentre`).
             if (family.Centred) {
                 StationFootprints.RotateLocal(candidate.Rotation, -Math.Floor((family.Width - 1) / 2.0), 0, out var dx, out var dy);
-                candidate.X += (int)Math.Round(dx);
-                candidate.Y += (int)Math.Round(dy);
+                if (normAxis != 0 && !IsWallPalette(request.ToolType) && !dualWall) {
+                    StationBlockAxis.AxisStep(candidate.X, candidate.Y, candidate.Z, normAxis,
+                        (int)Math.Round(dx), (int)Math.Round(dy), out candidate.X, out candidate.Y);
+                } else {
+                    candidate.X += (int)Math.Round(dx);
+                    candidate.Y += (int)Math.Round(dy);
+                }
             }
             switch (family.Type) {
                 case "bench":
@@ -1041,8 +1079,13 @@ namespace Metro.Build {
                         candidate.Set("variant", family.Variant);
                         StationFootprints.RotateLocal(candidate.Rotation, (candidate.Width - 1) / 2.0, (depth - 1) / 2.0,
                             out var dx, out var dy);
-                        candidate.X = (int)Math.Floor(candidate.X - dx);
-                        candidate.Y = (int)Math.Floor(candidate.Y - dy);
+                        if (normAxis != 0) {
+                            StationBlockAxis.AxisStep(candidate.X, candidate.Y, candidate.Z, normAxis,
+                                -(int)Math.Floor(dx), -(int)Math.Floor(dy), out candidate.X, out candidate.Y);
+                        } else {
+                            candidate.X = (int)Math.Floor(candidate.X - dx);
+                            candidate.Y = (int)Math.Floor(candidate.Y - dy);
+                        }
                         break;
                     }
                     candidate.Width = 1;
@@ -1155,8 +1198,13 @@ namespace Metro.Build {
                     candidate.Set("variant", family.Variant.Length == 0 ? "short" : family.Variant);
                     StationFootprints.RotateLocal(candidate.Rotation, 0, -Math.Floor((2 - 1) / 2.0),
                         out var bdx, out var bdy);
-                    candidate.X += (int)Math.Round(bdx);
-                    candidate.Y += (int)Math.Round(bdy);
+                    if (normAxis != 0) {
+                        StationBlockAxis.AxisStep(candidate.X, candidate.Y, candidate.Z, normAxis,
+                            (int)Math.Round(bdx), (int)Math.Round(bdy), out candidate.X, out candidate.Y);
+                    } else {
+                        candidate.X += (int)Math.Round(bdx);
+                        candidate.Y += (int)Math.Round(bdy);
+                    }
                     break;
                 }
                 case "psd-end":
@@ -1235,6 +1283,9 @@ namespace Metro.Build {
             }
             StationWallAim.AlignDecor(candidate, request.Hit);
             if (index != null) StationWallAim.SnapFixture(index, candidate, request);
+            if (normAxis != 0 && StationModulePlacement.CanOrientCandidate(candidate)) {
+                candidate.ApplyOrientedAnchor(candidate.X, candidate.Y, normAxis);
+            }
             // Use the same snap for clicks and run slots before checking clearance.
             if (string.Equals(candidate.Type, "psd-end", StringComparison.Ordinal)) {
                 if (string.Equals(candidate.Text("variant"), "cover", StringComparison.Ordinal))
@@ -1422,6 +1473,18 @@ namespace Metro.Build {
         /// door exactly where it was aimed — when the pick is not a curtain, is on another
         /// storey, or the run is too short for the door.
         /// </summary>
+        public static bool CanOrientCandidate(StationEditDraft candidate) {
+            if (candidate == null) return false;
+            if (candidate.Config.ContainsKey("wallFace") || candidate.Config.ContainsKey("bracketFace")) return false;
+            var record = ToRecord(candidate);
+            if (StationFootprints.IsWallMounted(record)) return false;
+            if (candidate.Type == "road" || candidate.Type == "track" || candidate.Type == "platform-edge" ||
+                candidate.Type == "shop" || candidate.Type == "retail")
+                return false;
+            if (candidate.Type == "exit" && StationExitSnapping.IsHeadHouse(record)) return false;
+            return true;
+        }
+
         static bool TrySnapDoorToCurtain(StationIndex index, StationEditDraft door, StationModuleRecord host,
             StationPoint? point, StationPlacementHit hit) {
             if (host == null || !string.Equals(host.Type, "glass", StringComparison.Ordinal)) return false;
@@ -1430,9 +1493,14 @@ namespace Metro.Build {
             if (StationFootprints.DoorHeightCells((int)Math.Round(door.Number("height", 2))) > StationFootprints.GlassSpec(host.Config).H) return false;
             int cellX, cellY;
             if (point.HasValue) {
-                // The ray met the curtain's own drawn face: that is the run cell under the pointer.
-                cellX = (int)Math.Floor(point.Value.X);
-                cellY = (int)Math.Floor(point.Value.Y);
+                if (host.Axis != 0) {
+                    var tile = StationBlockAxis.AxisTile(host.Axis, point.Value.X, point.Value.Y, host.Z);
+                    cellX = tile.X;
+                    cellY = tile.Y;
+                } else {
+                    cellX = (int)Math.Floor(point.Value.X);
+                    cellY = (int)Math.Floor(point.Value.Y);
+                }
             } else if (hit.HasCell) {
                 cellX = hit.Solid ? hit.X : hit.PlaceX;
                 cellY = hit.Solid ? hit.Y : hit.PlaceY;
@@ -1440,13 +1508,14 @@ namespace Metro.Build {
                 return false;
             }
             var run = RunCells(host);
-            int at = run.FindIndex(cell => cell.X == cellX && cell.Y == cellY);
+            int at = run.FindIndex(cell => (int)Math.Round(cell.X) == cellX && (int)Math.Round(cell.Y) == cellY);
             if (at < 0) return false;
             int width = Math.Max(1, door.Width);
             if (width > run.Count) return false;
             int first = Math.Max(0, Math.Min(run.Count - width, at - (width - 1) / 2));
-            door.X = (int)Math.Round(run[first].X);
-            door.Y = (int)Math.Round(run[first].Y);
+            int nx = (int)Math.Round(run[first].X);
+            int ny = (int)Math.Round(run[first].Y);
+            door.ApplyOrientedAnchor(nx, ny, host.Axis);
             door.Rotation = StationFootprints.NormRot(host.Rotation);
             return true;
         }
@@ -1508,16 +1577,16 @@ namespace Metro.Build {
                 curtain.Set("align", snappedAlign);
             }
             int w = Math.Max(1, curtain.Width > 0 ? curtain.Width : StationFootprints.GlassSpec(new ModuleConfig(curtain.Config)).W);
+            int hostAxis = host.Axis;
             // Same-width curtain aimed directly at a lower host aligns column-for-column on its grid bay.
             if (w == hostW) {
+                int targetX = host.X, targetY = host.Y;
                 if (flipped && hostW > 1) {
                     StationFootprints.RotateLocal(hostRot, 1, 0, out var huxD, out var huyD);
-                    curtain.X = host.X + (hostW - 1) * (int)Math.Round(huxD);
-                    curtain.Y = host.Y + (hostW - 1) * (int)Math.Round(huyD);
-                } else {
-                    curtain.X = host.X;
-                    curtain.Y = host.Y;
+                    StationBlockAxis.AxisStep(host.X, host.Y, stackZ, hostAxis,
+                        (hostW - 1) * (int)Math.Round(huxD), (hostW - 1) * (int)Math.Round(huyD), out targetX, out targetY);
                 }
+                curtain.ApplyOrientedAnchor(targetX, targetY, hostAxis);
                 curtain.Z = stackZ;
                 curtain.Rotation = rot;
                 return true;
@@ -1529,31 +1598,41 @@ namespace Metro.Build {
                 StationFootprints.IsSolidAt(index, cx, cy, stackZ) ||
                 StationFootprints.IsExitFloorAt(index, cx, cy, stackZ) ||
                 (stackZ == 0 && !StationFootprints.IsGroundHole(index, cx, cy)) ||
-                StationFootprints.CurtainStackSupportedCell(index, cx, cy, stackZ, rot, curtain.Id, snappedAlign);
+                StationFootprints.CurtainStackSupportedCell(index, cx, cy, stackZ, rot, curtain.Id, snappedAlign, hostAxis);
 
             int minOff = 0, maxOff = 0;
             if (Supported(nearX, nearY)) {
-                while (minOff > -w && Supported(nearX + (minOff - 1) * ux, nearY + (minOff - 1) * uy)) minOff--;
-                while (maxOff < w && Supported(nearX + (maxOff + 1) * ux, nearY + (maxOff + 1) * uy)) maxOff++;
+                while (minOff > -w) {
+                    StationBlockAxis.AxisStep(nearX, nearY, stackZ, hostAxis, (minOff - 1) * ux, (minOff - 1) * uy, out int cx, out int cy);
+                    if (!Supported(cx, cy)) break;
+                    minOff--;
+                }
+                while (maxOff < w) {
+                    StationBlockAxis.AxisStep(nearX, nearY, stackZ, hostAxis, (maxOff + 1) * ux, (maxOff + 1) * uy, out int cx, out int cy);
+                    if (!Supported(cx, cy)) break;
+                    maxOff++;
+                }
             }
             int startOff = -((w - 1) / 2);
             if (maxOff - minOff + 1 >= w) {
                 startOff = Math.Max(minOff, Math.Min(maxOff - w + 1, startOff));
             }
-            curtain.X = nearX + startOff * ux;
-            curtain.Y = nearY + startOff * uy;
+            StationBlockAxis.AxisStep(nearX, nearY, stackZ, hostAxis, startOff * ux, startOff * uy, out int sx, out int sy);
+            curtain.ApplyOrientedAnchor(sx, sy, hostAxis);
             curtain.Z = stackZ;
             curtain.Rotation = rot;
             return true;
         }
 
-        /// <summary>The cells a run covers, marched in its own turn (`track.rotateLocal`).</summary>
+        /// <summary>The cells a run covers, marched in its own turn (`track.rotateLocal` + `axisStep`).</summary>
         static List<StationPoint> RunCells(StationModuleRecord record) {
             int width = Math.Max(1, record.Width);
             var cells = new List<StationPoint>(width);
             for (int i = 0; i < width; i++) {
                 StationFootprints.RotateLocal(record.Rotation, i, 0, out var dx, out var dy);
-                cells.Add(new StationPoint(record.X + (int)Math.Round(dx), record.Y + (int)Math.Round(dy), record.Z));
+                StationBlockAxis.AxisStep(record.X, record.Y, record.Z, record.Axis,
+                    (int)Math.Round(dx), (int)Math.Round(dy), out int nx, out int ny);
+                cells.Add(new StationPoint(nx, ny, record.Z));
             }
             return cells;
         }
@@ -1648,7 +1727,8 @@ namespace Metro.Build {
             var at = AimCell(index, request);
             int x = (int)Math.Round(at.X), y = (int)Math.Round(at.Y), z = (int)Math.Round(at.Z);
             bool hangerAtStand = hangerProp && StationCeilingAim.HangerCellAt(index, x, y, z);
-            bool topOver = index != null && StationCeilingAim.TopBlockOver(index, x, y, z);
+            int moveAxis = source.Axis != 0 ? source.Axis : StationBlockAxis.AxisDegrees(request.Axis);
+            bool topOver = index != null && StationCeilingAim.TopBlockOver(index, x, y, z, moveAxis);
             if (StationFootprints.IsCeilingHung(source) &&
                 !string.Equals(source.Type, "hanger", StringComparison.Ordinal) &&
                 !hangerAim && !hangerAtStand && !topOver) {
@@ -1725,6 +1805,11 @@ namespace Metro.Build {
             draft.Y = y;
             draft.Z = z;
             draft.Rotation = rot;
+            if (source.Axis != 0) {
+                draft.ApplyOrientedAnchor(x, y, source.Axis);
+            } else if (request.Axis != 0 && CanOrientCandidate(draft)) {
+                draft.ApplyOrientedAnchor(x, y, StationBlockAxis.AxisDegrees(request.Axis));
+            }
             if (StationFootprints.IsCeilingHung(source) &&
                 !string.Equals(source.Type, "hanger", StringComparison.Ordinal)) {
                 draft.CeilingAnchored = false;
@@ -1760,7 +1845,15 @@ namespace Metro.Build {
         public static StationEditDraft DraftOf(StationModuleRecord record) {
             var draft = new StationEditDraft {
                 Id = record.Id, Type = record.Type, X = record.X, Y = record.Y, Z = record.Z,
-                Rotation = record.Rotation, Width = record.Width, Depth = record.Depth, Height = record.Height,
+                Rotation = record.Rotation,
+                ExactRotation = Metro.Sim.StationBlockAxis.IsInteger(record.ExactRotation) ? (double?)null : record.ExactRotation,
+                Axis = record.Axis,
+                HasRailOffset = record.HasRailOffset,
+                RailOffsetX = record.RailOffsetX,
+                RailOffsetY = record.RailOffsetY,
+                Diversion = record.Diversion,
+                JunctionSide = record.JunctionSide,
+                Width = record.Width, Depth = record.Depth, Height = record.Height,
                 CeilingAnchored = record.CeilingAnchored, From = record.From, To = record.To,
                 PanelHeight = record.PanelHeight, OffsetX = record.OffsetX, OffsetY = record.OffsetY,
                 SourceId = record.Id, ExactZ = record.ExactZ == record.Z ? (double?)null : record.ExactZ,
@@ -1779,7 +1872,15 @@ namespace Metro.Build {
         public static StationModuleRecord ToRecord(StationEditDraft draft) {
             var facts = new ModuleFacts {
                 Id = draft.Id, Type = draft.Type, X = draft.X, Y = draft.Y, Z = draft.Z,
-                Rotation = draft.Rotation, Width = draft.Width, Depth = draft.Depth,
+                Rotation = draft.Rotation,
+                ExactRotation = draft.ExactRotation ?? draft.Rotation,
+                Axis = draft.Axis,
+                HasRailOffset = draft.HasRailOffset,
+                RailOffsetX = draft.RailOffsetX,
+                RailOffsetY = draft.RailOffsetY,
+                Diversion = draft.Diversion,
+                JunctionSide = draft.JunctionSide,
+                Width = draft.Width, Depth = draft.Depth,
                 CeilingAnchored = draft.CeilingAnchored,
                 Config = new ModuleConfig(draft.Config),
                 ExactZ = draft.ExactZ ?? draft.Z,
@@ -1844,32 +1945,31 @@ namespace Metro.Build {
             bool run = StationModuleFamilies.IsRamp(draft.Type) && !draft.Bool("block");
             if (!hung && !wall && !run && BlockChecked.Contains(draft.Type) && !box.IsEmpty) {
                 const double eps = 1e-9;
-                int minX = (int)Math.Floor(box.X0 + eps), maxX = (int)Math.Ceiling(box.X1 - eps) - 1;
-                int minY = (int)Math.Floor(box.Y0 + eps), maxY = (int)Math.Ceiling(box.Y1 - eps) - 1;
+                int pad = box.HasObb || (index.PlanIndex != null && index.PlanIndex.HasPlans) ? 3 : 0;
+                int minX = (int)Math.Floor(box.X0 + eps) - pad, maxX = (int)Math.Ceiling(box.X1 - eps) - 1 + pad;
+                int minY = (int)Math.Floor(box.Y0 + eps) - pad, maxY = (int)Math.Ceiling(box.Y1 - eps) - 1 + pad;
                 int minZ = (int)Math.Floor(box.Z0 + eps), maxZ = (int)Math.Ceiling(box.Z1 - eps) - 1;
                 for (int cx = minX; cx <= maxX; cx++) {
                     for (int cy = minY; cy <= maxY; cy++) {
                         for (int cz = minZ; cz <= maxZ; cz++) {
                             var cell = index.GetCell(cx, cy, cz);
                             if (cell == null || !cell.IsSolid) continue;
-                            var unit = new StationBox(cx, cy, cz, cx + 1, cy + 1, cz + 1);
+                            var unit = StationFootprints.CellCollisionBox(cell);
                             if (box.Overlaps(unit, eps)) return "occupied";
                         }
                     }
                 }
             }
             if (draft.Type == "hanger") {
+                int pad = record.Axis != 0 || (index.PlanIndex != null && index.PlanIndex.HasPlans) ? 3 : 0;
                 foreach (var body in StationHangerRules.ConflictBoxes(record)) {
-                    for (int x = (int)Math.Floor(body.X0); x < body.X1; x++)
-                        for (int y = (int)Math.Floor(body.Y0); y < body.Y1; y++)
+                    for (int x = (int)Math.Floor(body.X0) - pad; x < body.X1 + pad; x++)
+                        for (int y = (int)Math.Floor(body.Y0) - pad; y < body.Y1 + pad; y++)
                             for (int z = (int)Math.Floor(body.Z0); z < body.Z1; z++)
-                                if (index.GetCell(x, y, z)?.IsSolid == true &&
-                                    body.Overlaps(new StationBox(x, y, z, x + 1, y + 1, z + 1))) return "occupied";
+                                if (index.GetCell(x, y, z) is StationCellRecord cell && cell.IsSolid &&
+                                    body.Overlaps(StationFootprints.CellCollisionBox(cell))) return "occupied";
                 }
             }
-            // The pieces in the way are a property of the *candidate*, not of the refusal that
-            // happens to come first: the source's callers read `placementColliders` beside
-            // `equipmentReason`, so a refused placement still names what it would have hit.
             CollectColliders(index, record, box, colliders, unverified, prefilteredColliders);
             if (wall) {
                 string backingId = draft.Type == "sign" && draft.Text("mount") != "bracket"
@@ -1879,11 +1979,13 @@ namespace Metro.Build {
                     var plan = StationBracketFaces.TryPose(record.Config, out var face)
                         ? StationBracketFaces.Plan(record.X, record.Y, face, StationFootprints.SignBoardWidth(record.Config) + 0.12)
                         : null;
-                    if (plan != null && !StationBracketFaces.Supported(index.GetCell(record.X, record.Y, record.Z + 1), face) &&
+                    if (string.IsNullOrEmpty(backingId) && plan != null &&
+                        !StationBracketFaces.Supported(index.GetCell(record.X, record.Y, record.Z + 1), face) &&
                         !StationBracketFaces.SupportedOnCover(index, record.X, record.Y, record.Z + 1, face))
                         return "wall";
-                    for (int x = (int)Math.Floor(box.X0 + 1e-8); x < box.X1 - 1e-8; x++)
-                        for (int y = (int)Math.Floor(box.Y0 + 1e-8); y < box.Y1 - 1e-8; y++)
+                    int pad = index.PlanIndex != null && index.PlanIndex.HasPlans ? 2 : 0;
+                    for (int x = (int)Math.Floor(box.X0 + 1e-8) - pad; x < box.X1 - 1e-8 + pad; x++)
+                        for (int y = (int)Math.Floor(box.Y0 + 1e-8) - pad; y < box.Y1 - 1e-8 + pad; y++)
                             for (int z = (int)Math.Floor(box.Z0 + 1e-8); z < box.Z1 - 1e-8; z++)
                                 if (index.GetCell(x, y, z) is StationCellRecord cell && cell.IsSolid &&
                                     (plan == null || StationBracketFaces.IntersectsCell(plan, box, cell))) return "occupied";
@@ -1895,8 +1997,9 @@ namespace Metro.Build {
                         return "wall";
                     }
                     var plan = StationBracketFaces.WallFacePlan(record.X, record.Y, wallFace, wallSpec.HalfW, wallSpec.Depth);
-                    for (int x = (int)Math.Floor(box.X0 + 1e-8); x < box.X1 - 1e-8; x++)
-                        for (int y = (int)Math.Floor(box.Y0 + 1e-8); y < box.Y1 - 1e-8; y++)
+                    int pad = index.PlanIndex != null && index.PlanIndex.HasPlans ? 2 : 0;
+                    for (int x = (int)Math.Floor(box.X0 + 1e-8) - pad; x < box.X1 - 1e-8 + pad; x++)
+                        for (int y = (int)Math.Floor(box.Y0 + 1e-8) - pad; y < box.Y1 - 1e-8 + pad; y++)
                             for (int z = (int)Math.Floor(box.Z0 + 1e-8); z < box.Z1 - 1e-8; z++)
                                 if (index.GetCell(x, y, z) is StationCellRecord cell && cell.IsSolid &&
                                     StationBracketFaces.IntersectsCell(plan, box, cell)) return "occupied";
@@ -1944,7 +2047,12 @@ namespace Metro.Build {
             // itself skips the floor rule (`moduleFloorOk`'s canopy footprint).
             if (string.Equals(draft.Type, "roof", StringComparison.Ordinal) &&
                 string.Equals(draft.Text("variant"), "canopy", StringComparison.Ordinal)) {
+                var planIdx = index.PlanIndex;
                 foreach (var post in StationRoofRules.PostCells(record)) {
+                    if (planIdx != null && planIdx.HasPlans) {
+                        StationBlockAxis.OrientedCellCenter(post.X, post.Y, record.Axis, out double wx, out double wy);
+                        if (planIdx.EntryAt(wx, wy, post.Z, 1e-4) != null) continue;
+                    }
                     if (StationFootprints.IsSolidAt(index, post.X, post.Y, post.Z) ||
                         StationFootprints.IsFlatRoofFloorAt(index, post.X, post.Y, post.Z)) continue;
                     return "floor";
@@ -2454,7 +2562,13 @@ namespace Metro.Build {
 
         static bool FenceSharesCurtain(StationModuleRecord fence, StationModuleRecord glass) {
             if (fence.Type != "fence" || glass.Type != "glass" || fence.Z != glass.Z ||
-                !StationFootprints.GlassStandsOnFloor(glass.Config)) return false;
+                fence.Axis != glass.Axis || !StationFootprints.GlassStandsOnFloor(glass.Config)) return false;
+            if (glass.Axis != 0) {
+                var fUv = StationBlockAxis.AxisAddress(glass.Axis, fence.X, fence.Y, fence.Z, inverse: true);
+                var gUv = StationBlockAxis.AxisAddress(glass.Axis, glass.X, glass.Y, glass.Z, inverse: true);
+                StationFootprints.RotateLocal(-glass.Rotation, fUv.X - gUv.X, fUv.Y - gUv.Y, out var lx, out var ly);
+                return Math.Abs(ly) < 1e-6 && lx >= -1e-6 && lx < glass.Width - 1e-6;
+            }
             StationFootprints.RotateLocal(-glass.Rotation, fence.X - glass.X, fence.Y - glass.Y, out var x, out var y);
             return y == 0 && x >= 0 && x < glass.Width;
         }
@@ -2491,6 +2605,16 @@ namespace Metro.Build {
             }
         }
 
+        public static void EdgeDecorClearanceDir(string type, double effectiveRotation, out double dx, out double dy) {
+            StationBlockAxis.RotateLocal(effectiveRotation, 0, -1, out double sx, out double sy);
+            dx = Math.Abs(sx) < 1e-12 ? 0 : sx;
+            dy = Math.Abs(sy) < 1e-12 ? 0 : sy;
+            if (string.Equals(type, "sink", StringComparison.Ordinal)) {
+                dx = dx == 0 ? 0 : -dx;
+                dy = dy == 0 ? 0 : -dy;
+            }
+        }
+
         /// <summary>Two wiring fixtures of the same kind (`cable-rack` or `floor-conduit`) may meet at a 90° corner.</summary>
         static bool IsPerpendicularTunnelWiringPair(StationModuleRecord a, StationModuleRecord b) {
             if (!string.Equals(a.Type, "tunnel-fixture", StringComparison.Ordinal) ||
@@ -2510,7 +2634,7 @@ namespace Metro.Build {
             var door = string.Equals(a.Type, "door", StringComparison.Ordinal) ? a
                 : string.Equals(b.Type, "door", StringComparison.Ordinal) ? b : null;
             if (glass == null || door == null) return false;
-            if (glass.Z != door.Z) return false;
+            if (glass.Z != door.Z || glass.Axis != door.Axis) return false;
             if (StationFootprints.NormRot(glass.Rotation) != StationFootprints.NormRot(door.Rotation)) return false;
             if (!StationFootprints.GlassStandsOnFloor(glass.Config)) return false;
             if (StationFootprints.DoorHeightCells(door.Config) > StationFootprints.GlassSpec(glass.Config).H) return false;
@@ -2533,9 +2657,9 @@ namespace Metro.Build {
             if (glass == null || decor == null || StationFootprints.IsWallMounted(decor)) return false;
             if (glass.Z != decor.Z) return false;
             if (!StationFootprints.GlassStandsOnFloor(glass.Config)) return false;
-            StationFootprints.WallSide(glass.Rotation, out var gx, out var gy);
-            EdgeDecorClearanceDir(decor.Type, decor.Rotation, out var dx, out var dy);
-            if (dx != -gx || dy != -gy) return false;
+            StationBlockAxis.RotateLocal(glass.EffectiveRotation, 0, -1, out double gx, out double gy);
+            EdgeDecorClearanceDir(decor.Type, decor.EffectiveRotation, out double dx, out double dy);
+            if (Math.Sqrt((dx + gx) * (dx + gx) + (dy + gy) * (dy + gy)) > 1e-3) return false;
             var curtain = new HashSet<string>(StringComparer.Ordinal);
             foreach (var cell in RunCells(glass)) curtain.Add(cell.X + "," + cell.Y);
             foreach (var cell in CurtainFootprint(decor))
@@ -2553,7 +2677,7 @@ namespace Metro.Build {
         /// <summary>`curtainShareCrossTile`: two floor-standing curtains on opposite sides of one tile.</summary>
         static bool GlassCrossTile(StationModuleRecord a, StationModuleRecord b) {
             if (a == null || b == null) return false;
-            if (a.Z != b.Z || StationFootprints.NormRot(a.Rotation) == StationFootprints.NormRot(b.Rotation)) return false;
+            if (a.Z != b.Z || a.Axis != b.Axis || StationFootprints.NormRot(a.Rotation) == StationFootprints.NormRot(b.Rotation)) return false;
             if (!StationFootprints.GlassStandsOnFloor(a.Config) || !StationFootprints.GlassStandsOnFloor(b.Config)) return false;
             var cellsA = RunCells(a);
             var cellsB = RunCells(b);
@@ -2643,8 +2767,8 @@ namespace Metro.Build {
         static bool CeilingSupport(StationIndex index, StationModuleRecord record, StationEditDraft draft) {
             if (StationHangerRules.IsHanger(record.Type))
                 return !StationHangerRules.RoofMissing(index, record, draft.SourceId);
-            if (StationCeilingAim.TopBlockOver(index, draft.X, draft.Y, draft.Z)) return true;
-            if (StationCeilingAim.TryTopBlockZ(index, draft.X, draft.Y, draft.Z + 1 + 1e-6, out _)) return true;
+            if (StationCeilingAim.TopBlockOver(index, draft.X, draft.Y, draft.Z, record.Axis)) return true;
+            if (StationCeilingAim.TryTopBlockZ(index, draft.X, draft.Y, draft.Z + 1 + 1e-6, record.Axis, out _)) return true;
             foreach (var module in index.ModulesOfType("hanger")) {
                 if (string.Equals(module.Id, draft.SourceId, StringComparison.Ordinal)) continue;
                 if (HangerSupports(module, record)) return true;
@@ -2672,12 +2796,14 @@ namespace Metro.Build {
         public static bool HangerSupports(StationModuleRecord hanger, StationModuleRecord item) {
             if (hanger == null || item == null) return false;
             if (!string.Equals(hanger.Type, "hanger", StringComparison.Ordinal) || hanger.Z != item.Z) return false;
+            if (hanger.Axis != item.Axis) return false;
             if (!HangerAcceptsPiece(item.Type, item.Config.Text("variant"), item.Config.Text("mount"))) return false;
             bool onCell = false;
             int width = Math.Max(1, hanger.Width);
             for (int i = 0; i < width; i++) {
                 StationFootprints.RotateLocal(hanger.Rotation, i, 0, out var dx, out var dy);
-                if (hanger.X + (int)Math.Round(dx) == item.X && hanger.Y + (int)Math.Round(dy) == item.Y) {
+                StationBlockAxis.AxisStep(hanger.X, hanger.Y, hanger.Z, hanger.Axis, (int)Math.Round(dx), (int)Math.Round(dy), out int nx, out int ny);
+                if (nx == item.X && ny == item.Y) {
                     onCell = true;
                     break;
                 }
@@ -2691,7 +2817,14 @@ namespace Metro.Build {
             bool circularLight = isLight && !string.Equals(item.Config.Text("variant"), "rectangular", StringComparison.Ordinal);
             bool rotationFree = centredClock || circularLight || isVent;
             if (!rotationFree && ((item.Rotation - hanger.Rotation) % 2) != 0) return false;
-            StationFootprints.RotateLocal(-hanger.Rotation, item.X - hanger.X, item.Y - hanger.Y, out var along, out _);
+            double along;
+            if (hanger.Axis != 0) {
+                var iUv = StationBlockAxis.AxisAddress(hanger.Axis, item.X, item.Y, item.Z, inverse: true);
+                var hUv = StationBlockAxis.AxisAddress(hanger.Axis, hanger.X, hanger.Y, hanger.Z, inverse: true);
+                StationFootprints.RotateLocal(-hanger.Rotation, iUv.X - hUv.X, iUv.Y - hUv.Y, out along, out _);
+            } else {
+                StationFootprints.RotateLocal(-hanger.Rotation, item.X - hanger.X, item.Y - hanger.Y, out along, out _);
+            }
             double alongOff = 0.0;
             if (isLight && !circularLight) {
                 var light = StationFootprints.LightPlan(item.Rotation, item.Config);

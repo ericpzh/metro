@@ -140,9 +140,9 @@ namespace Metro.Sim {
             RotateLocalInt(module.Rot, 0, frontLocalY, out int fx, out int fy);
             for (int slot = 0; slot < slots; slot++) {
                 RotateLocalInt(module.Rot, slot, 0, out int dx, out int dy);
-                int cx = module.X + dx;
-                int cy = module.Y + dy;
-                output.Add((cx, cy, module.Z, cx + fx, cy + fy, module.Z));
+                StationBlockAxis.AxisStep(module.X, module.Y, module.Z, module.Axis, dx, dy, out int cx, out int cy);
+                StationBlockAxis.AxisStep(cx, cy, module.Z, module.Axis, fx, fy, out int ax, out int ay);
+                output.Add((cx, cy, module.Z, ax, ay, module.Z));
             }
         }
 
@@ -158,22 +158,23 @@ namespace Metro.Sim {
             cx = 0;
             cy = 0;
             if (modules == null || !IsEdgeDecorType(decor.Type)) return;
-            RotateLocalInt(decor.Rot, 0, decor.Type == "sink" ? 1 : -1, out int wdx, out int wdy);
+            StationBlockAxis.RotateLocal(decor.EffectiveRotation, 0, decor.Type == "sink" ? 1 : -1, out double wdx, out double wdy);
             int decorSpan = decor.Type == "shelf" ? Math.Max(1, decor.Width)
                 : decor.Type == "vending" && decor.Variant == "wide" ? 2 : 1;
             for (int i = 0; i < modules.Count; i++) {
                 var g = modules[i];
                 if (g.Type != "glass" || !g.GlassFloorStanding || g.Z != decor.Z) continue;
-                RotateLocalInt(g.Rot, 0, -1, out int gdx, out int gdy);
-                if (wdx != -gdx || wdy != -gdy) continue;
+                StationBlockAxis.RotateLocal(g.EffectiveRotation, 0, -1, out double gdx, out double gdy);
+                if (Math.Sqrt((wdx + gdx) * (wdx + gdx) + (wdy + gdy) * (wdy + gdy)) > 1e-3) continue;
                 int gSpan = Math.Max(1, g.Width);
                 bool overlap = false;
                 for (int ds = 0; ds < decorSpan && !overlap; ds++) {
                     RotateLocalInt(decor.Rot, ds, 0, out int dcx, out int dcy);
-                    int tx = decor.X + dcx, ty = decor.Y + dcy;
+                    StationBlockAxis.AxisStep(decor.X, decor.Y, decor.Z, decor.Axis, dcx, dcy, out int tx, out int ty);
                     for (int gs = 0; gs < gSpan; gs++) {
                         RotateLocalInt(g.Rot, gs, 0, out int gcx, out int gcy);
-                        if (g.X + gcx == tx && g.Y + gcy == ty) {
+                        StationBlockAxis.AxisStep(g.X, g.Y, g.Z, g.Axis, gcx, gcy, out int gx, out int gy);
+                        if (gx == tx && gy == ty) {
                             overlap = true;
                             break;
                         }
@@ -254,21 +255,44 @@ namespace Metro.Sim {
                     return;
             }
 
+            bool wallRecharge = module.Type == "tvm" && module.Variant == "recharge-wall";
+            if (wallRecharge && module.HasWallFace) {
+                double angle = module.WallFaceTurn * (Math.PI * 0.5);
+                double baseX = module.X + module.WallFaceX - Math.Sin(angle) * 0.5;
+                double baseY = module.Y + module.WallFaceY + Math.Cos(angle) * 0.5;
+                StationBlockAxis.RotateLocal(module.WallFaceTurn, localX, localY, out double wdx, out double wdy);
+                output.Add(new StationActivityStopFact {
+                    Id = module.Id ?? "",
+                    ModuleId = module.Id ?? "",
+                    Kind = module.Type,
+                    X = baseX + wdx,
+                    Y = baseY + wdy,
+                    Yaw = facing + angle,
+                    Activity = activity,
+                    Duration = duration,
+                    Server = -1,
+                    PublicShop = true,
+                });
+                return;
+            }
+
             double cx = 0, cy = 0;
             if (usesCurtain) EdgeDecorCurtainOffset(modules, module, out cx, out cy);
-            int rot = NormRot(module.Rot);
+            double rot = module.EffectiveRotation;
+            double deltaY = StationModuleAlign.DeltaY(module.Type, module.Variant, "", "", false, module.Align);
+            StationModuleAlign.WorldOffset(rot, 0.0, deltaY, out double ax, out double ay);
             double yaw = facing + rot * (Math.PI * 0.5);
             string baseId = module.Id ?? "";
             bool linkedSeats = module.Type == "bench" && IsThreeSeatBench(module.Variant);
             for (int slot = 0; slot < slots; slot++) {
                 double slotX = linkedSeats ? 0.5 + (slot - 1) * LinkedSeatPitch : localX + slot;
-                RotateLocal(rot, slotX, localY, out double dx, out double dy);
+                StationBlockAxis.RotateLocal(rot, slotX, localY, out double dx, out double dy);
                 output.Add(new StationActivityStopFact {
                     Id = slot == 0 ? baseId : (baseId + ":seat" + slot),
                     ModuleId = baseId,
                     Kind = module.Type,
-                    X = module.X + 0.5 + dx + cx,
-                    Y = module.Y + 0.5 + dy + cy,
+                    X = module.X + 0.5 + module.RailOffsetX + ax + dx + cx,
+                    Y = module.Y + 0.5 + module.RailOffsetY + ay + dy + cy,
                     Yaw = yaw,
                     Activity = activity,
                     Duration = duration,
@@ -308,7 +332,11 @@ namespace Metro.Sim {
             int[] xs = { cx, module.X - 1, module.X + w, cx, module.X - 1, module.X + w, module.X - 1, module.X + w };
             int[] ys = { module.Y - 1, cy, cy, module.Y + h, module.Y - 1, module.Y - 1, module.Y + h, module.Y + h };
             for (int i = 0; i < xs.Length; i++) {
-                int n = nodeAt(xs[i], ys[i], module.Z);
+                int rx = xs[i], ry = ys[i];
+                if (module.Axis != 0) {
+                    StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, rx, ry, module.Z, out rx, out ry);
+                }
+                int n = nodeAt(rx, ry, module.Z);
                 if (n >= 0) return n;
             }
             return -1;
@@ -338,7 +366,12 @@ namespace Metro.Sim {
                         ActivityStopPlaces(module, modules, places);
                         for (int p = 0; p < places.Count; p++) {
                             var place = places[p];
-                            int node = nodeAt((int)Math.Floor(place.X), (int)Math.Floor(place.Y), module.Z);
+                            int node;
+                            if (graph.PlanNodeIndex != null) {
+                                node = graph.TryNodeAtWorld(place.X, place.Y, module.Z, out int wn) ? wn : -1;
+                            } else {
+                                node = nodeAt((int)Math.Floor(place.X), (int)Math.Floor(place.Y), module.Z);
+                            }
                             if (node < 0) continue;
                             int srvId = addServer(new StationServerFact {
                                 Kind = "stop",

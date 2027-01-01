@@ -21,7 +21,7 @@ and the Unity bridge/presenter classes in `unity/Assets/StationDesigner/`.
 | `viewportCursor.ts` | Web-parity viewport cursor resolver (`customToolCursorFor`, `readSectionHot`, `toolPointerPosition`, `syncViewportCanvasClasses`) toggling `#unity-canvas` `.selectCursor` (normal OS arrow for Select), `.grab` (from immediate `state.edit.sectionHot` or `view.sectionHandle`), and `.toolPointer` classes plus `--ui-scale`-scaled floating SVG `move`/`delete`/`pick` icons while yielding to Exploded View, eye view, benchmark mode, and section-cut handles (`unity/tests/viewport-cursor.test.mjs`). |
 | `pointerMeasure.ts` | Formats and positions the drag-size badge (`.metro-measure-chip`) from `state.edit.cells.measure` / `state.edit.surface.measure` (`wantsMeasure`, `measureText`, `surfaceMeasureText`, `measurePosition`). |
 | `keyboardNavigation.ts` | Held `WASD` (`camera.panPlanarHeld`) and `Ctrl+Q/E` (`camera.panHeld`) with `Shift` boost (`3×`) and `Alt` slow (`1/3×`); clears held state on blur, tab hide, dialog block, or unmount. |
-| `toolAdapter.ts` | Bidirectional sync between shared store tool/rail/paint/`currentBoards` (`signBoards`, including optional `frontBg`/`backBg`) settings and C# `tool.set` / `state.tool` (`applyingHostTool` echo guard, `rightClaimedByTool`). |
+| `toolAdapter.ts` | Bidirectional sync between shared store tool/rail/paint/`buildAxis`/`currentBoards` (`signBoards`, including optional `frontBg`/`backBg`) settings and C# `tool.set` / `state.tool` (`applyingHostTool` echo guard, `rightClaimedByTool`). |
 | `pickAdoption.ts` | Parses Unity `state.edit.pick` (`parseHostPick`) into typed `module`, `ceiling`, `face`, or `none` targets with monotonic `seq` deduplication so `main.tsx` delegates placed-module, suspended-ceiling (`suspended-ceiling` → `block` tool in `suspendedCeiling` mode), and block/wall/cut/wedge/ground finish picks to shared `PickTool.ts` (`adoptPickedModule`, `adoptPickedSuspendedCeiling`, `adoptPickedFace`) and re-adopts repeated picks cleanly. |
 | `editNotices.ts` | Localizes `state.edit.notice` (`blocked` / `no-op` / `stale` + refusal codes, including room refusals `min-size` with live `width`/`height`, `clash`, `no-floor`, `too-large`, `track`, and `not-floor`) with tool-scoped overrides (`noticeText`, `noticeKey`). |
 | `simulationAdapter.ts` / `playbackControls.ts` | Mirrors `state.clock` and 14 `state.simulationCapabilities` flags atomically (`receiveHostState`, reset on `sessionId` change); routes `sim.{play,speed,seek,restart}`; gates TopBar buttons via `useSimulationAvailability`. |
@@ -60,7 +60,10 @@ producing one stylesheet shared by the player and benchmark UI.
   `{ schemaVersion: 2, id: "c-<n>", sessionId, expectedRevision?, type, payload }`.
   - Document-mutating commands carry `expectedRevision` (checked by `StationCommandRouter` →
     `revision-mismatch` on drift) or commit through `StationEditSession` with
-    `documentRevision` fencing. `edit.undo`, `edit.redo`, and `edit.exit` (`commitExit` in
+    `documentRevision` fencing. `edit.rail.switch` (`commitCrossoverSwitch` in `main.tsx`,
+    driven by `RailFolder.tsx` crossover buttons while `SHOW_QUICK_BUILD = false` stays hidden)
+    throws both paired crossover branches atomically via `StationHostEdits.PlanCrossoverSwitch`.
+    `edit.undo`, `edit.redo`, and `edit.exit` (`commitExit` in
     `main.tsx`) intentionally omit strict `expectedRevision` (while remaining session-fenced and
     load-queued via `targetsStationDocument`) so rapid undo/redo bursts, back-to-back exit renames,
     open toggles, 60 Hz `inRate` slider drags, and blur-on-canvas-click transitions pipeline
@@ -83,7 +86,9 @@ producing one stylesheet shared by the player and benchmark UI.
     and `!HasReorderedRecords`) on sequential local edits and undo/redo.
   - `state`: Coalesced runtime snapshot published on `StationGameHost.stateIntervalSeconds`
     (`0.1 s` default, immediate on `sim.*`), never carrying `document` or
-    `stats.history.values`. Merges `level`, `name`, `speed`, `playing`, `tool`,
+    `stats.history.values`. Merges `level`, `buildAxis` (adopted by `main.tsx` on station switch,
+    exposed by `ViewCube.tsx` `<BuildAxis/>` and `AppShell.tsx` `Backquote` cycling without `!host`
+    gating, synced via `toolAdapter.ts`), `name`, `speed`, `playing`, `tool`,
     `toolGeneration`, `rightClaim`, `settingsGeneration`, `queued`, `boarded`, `clock`,
     `simulationCapabilities`, and all registered `IStationStateContributor` payloads (`camera`,
     `view`, `render`, `exploded`, `edit`, `statistics`, `displays`, `overlays`, `roads`,

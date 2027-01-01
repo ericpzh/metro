@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Metro.Sim;
 
 namespace Metro.Build {
     public enum StationWalkTransportKind {
@@ -234,6 +235,16 @@ namespace Metro.Build {
 
         internal sealed class LandingBox {
             public double X0, X1, Y0, Y1, SurfaceZ;
+            public bool Oriented;
+            public double Cx, Cy, HalfW, HalfD, Cos, Sin;
+            public bool Contains(double x, double y, double pad = 0.0) {
+                if (x < X0 - pad || x > X1 + pad || y < Y0 - pad || y > Y1 + pad) return false;
+                if (!Oriented) return true;
+                double dx = x - Cx, dy = y - Cy;
+                double lx = dx * Cos + dy * Sin;
+                double ly = -dx * Sin + dy * Cos;
+                return Math.Abs(lx) <= HalfW + pad && Math.Abs(ly) <= HalfD + pad;
+            }
         }
 
         internal sealed class BeltRun {
@@ -249,7 +260,9 @@ namespace Metro.Build {
 
         internal sealed class LiftShaft {
             public string Id;
-            public int X, Y, Size, Rot;
+            public int X, Y, Size, Rot, Axis;
+            public bool Oriented;
+            public double Cos, Sin;
             public double Cx, Cy, Half;
             public double DoorDirX, DoorDirY;
             public double MinZ, MaxZ;
@@ -265,9 +278,12 @@ namespace Metro.Build {
             public double X0, Y0, X1, Y1, Z0, Z1;
             public string LiftId;
             public string DoorId;
+            public bool HasObb;
+            public double Cx, Cy, HalfW, HalfD, Cos, Sin;
         }
 
         readonly StationIndex index;
+        readonly StationPlanIndex planIndex;
         readonly IReadOnlyList<StationFloorDef> floors;
         readonly int levelBase;
         readonly int storeyHeight;
@@ -288,6 +304,7 @@ namespace Metro.Build {
 
         StationWalkWorld(StationDocument doc, StationIndex index) {
             this.index = index;
+            planIndex = index != null ? StationCellPlans.ForIndex(index) : null;
             storeyHeight = doc != null && doc.StoreyHeight > 0 ? doc.StoreyHeight : 5;
             levelBase = doc?.LevelBase ?? 0;
             floors = StationFloors.Normalize(doc?.Floors, levelBase, null, storeyHeight);
@@ -298,6 +315,36 @@ namespace Metro.Build {
             new StationWalkWorld(doc, index);
 
         static long BucketKey(int bx, int by) => ((long)(bx + 4096) << 20) | (uint)(by + 4096);
+
+        Obstacle AddOrientedObstacle(
+            double cx, double cy, double halfW, double halfD, double z0, double z1,
+            double rotQuarterTurns, string liftId = null, string doorId = null) {
+            double angle = rotQuarterTurns * (Math.PI * 0.5);
+            double cos = Math.Cos(angle);
+            double sin = Math.Sin(angle);
+            double extX = Math.Abs(cos) * halfW + Math.Abs(sin) * halfD;
+            double extY = Math.Abs(sin) * halfW + Math.Abs(cos) * halfD;
+            bool angled = Math.Abs(Math.Sin(angle * 2.0)) > 1e-4;
+            var obs = new Obstacle {
+                X0 = cx - extX,
+                Y0 = cy - extY,
+                X1 = cx + extX,
+                Y1 = cy + extY,
+                Z0 = z0,
+                Z1 = z1,
+                LiftId = liftId,
+                DoorId = doorId,
+                HasObb = angled,
+                Cx = cx,
+                Cy = cy,
+                HalfW = halfW,
+                HalfD = halfD,
+                Cos = cos,
+                Sin = sin,
+            };
+            AddObstacle(obs);
+            return obs;
+        }
 
         void AddObstacle(Obstacle obs) {
             int bx0 = (int)Math.Floor(obs.X0 / BucketShift);
@@ -361,7 +408,8 @@ namespace Metro.Build {
                     for (int i = 0; i < span; i++) {
                         int dx = rot == 0 ? i : rot == 2 ? -i : 0;
                         int dy = rot == 1 ? i : rot == 3 ? -i : 0;
-                        doorCellKeys.Add(new StationCellKey(m.X + dx, m.Y + dy, m.Z));
+                        StationBlockAxis.AxisStep(m.X, m.Y, m.Z, m.Axis, dx, dy, out int gx, out int gy);
+                        doorCellKeys.Add(new StationCellKey(gx, gy, m.Z));
                     }
                 }
                 if (string.Equals(m.Type, "exit", StringComparison.Ordinal) && StationExitSnapping.IsHeadHouse(m)) {
@@ -426,6 +474,10 @@ namespace Metro.Build {
                         double fromY = f.From.Y + 0.5 + sy;
                         double toX = f.To.X + 0.5 + sx;
                         double toY = f.To.Y + 0.5 + sy;
+                        if (m.Axis != 0 || m.HasRailOffset) {
+                            StationBlockAxis.OrientedModulePoint(m.X, m.Y, m.Axis, m.RailOffsetX, m.RailOffsetY, fromX, fromY, out fromX, out fromY);
+                            StationBlockAxis.OrientedModulePoint(m.X, m.Y, m.Axis, m.RailOffsetX, m.RailOffsetY, toX, toY, out toX, out toY);
+                        }
                         double dx = toX - fromX;
                         double dy = toY - fromY;
                         double len = Math.Sqrt(dx * dx + dy * dy);
@@ -454,9 +506,12 @@ namespace Metro.Build {
                         });
                     }
                     if (!addedFlight && m.Config.Bool("block")) {
-                        StairFacing(m.Rotation, out int fx, out int fy);
-                        double cx = m.X + 0.5;
-                        double cy = m.Y + 0.5;
+                        StairFacing(m.Rotation, out int bfx, out int bfy);
+                        StationBlockAxis.RotateAxisVector(m.Axis, bfx, bfy, out double fx, out double fy);
+                        double cx = m.X + 0.5, cy = m.Y + 0.5;
+                        if (m.Axis != 0 || m.HasRailOffset) {
+                            StationBlockAxis.OrientedModulePoint(m.X, m.Y, m.Axis, m.RailOffsetX, m.RailOffsetY, cx, cy, out cx, out cy);
+                        }
                         Stairs.Add(new StairFlight {
                             Id = m.Id,
                             FromX = cx - fx * 0.5,
@@ -490,13 +545,22 @@ namespace Metro.Build {
                             double x1 = Math.Max(a.X + 0.5 + sxA, b.X + 0.5 + sxB) + pad;
                             double y0 = Math.Min(a.Y + 0.5 + syA, b.Y + 0.5 + syB) - pad;
                             double y1 = Math.Max(a.Y + 0.5 + syA, b.Y + 0.5 + syB) + pad;
-                            StairLandings.Add(new LandingBox {
-                                X0 = x0,
-                                X1 = x1,
-                                Y0 = y0,
-                                Y1 = y1,
-                                SurfaceZ = a.Z + 1.0,
-                            });
+                            if (m.Axis == 0 && !m.HasRailOffset) {
+                                StairLandings.Add(new LandingBox {
+                                    X0 = x0, X1 = x1, Y0 = y0, Y1 = y1, SurfaceZ = a.Z + 1.0,
+                                });
+                            } else {
+                                double halfW = (x1 - x0) * 0.5, halfD = (y1 - y0) * 0.5;
+                                StationBlockAxis.OrientedModulePoint(m.X, m.Y, m.Axis, m.RailOffsetX, m.RailOffsetY, (x0 + x1) * 0.5, (y0 + y1) * 0.5, out double lcx, out double lcy);
+                                double ang = m.Axis * StationBlockAxis.DegToRad;
+                                double lc = Math.Cos(ang), ls = Math.Sin(ang);
+                                double extX = Math.Abs(lc) * halfW + Math.Abs(ls) * halfD;
+                                double extY = Math.Abs(ls) * halfW + Math.Abs(lc) * halfD;
+                                StairLandings.Add(new LandingBox {
+                                    X0 = lcx - extX, X1 = lcx + extX, Y0 = lcy - extY, Y1 = lcy + extY, SurfaceZ = a.Z + 1.0,
+                                    Oriented = m.Axis != 0, Cx = lcx, Cy = lcy, HalfW = halfW, HalfD = halfD, Cos = lc, Sin = ls,
+                                });
+                            }
                         }
                     }
                     continue;
@@ -523,6 +587,10 @@ namespace Metro.Build {
                     double fromY = rawFrom.Y + 0.5 + sdy;
                     double toX = rawTo.X + 0.5 + sdx;
                     double toY = rawTo.Y + 0.5 + sdy;
+                    if (m.Axis != 0 || m.HasRailOffset) {
+                        StationBlockAxis.OrientedModulePoint(m.X, m.Y, m.Axis, m.RailOffsetX, m.RailOffsetY, fromX, fromY, out fromX, out fromY);
+                        StationBlockAxis.OrientedModulePoint(m.X, m.Y, m.Axis, m.RailOffsetX, m.RailOffsetY, toX, toY, out toX, out toY);
+                    }
                     double dx = toX - fromX;
                     double dy = toY - fromY;
                     double len = Math.Sqrt(dx * dx + dy * dy);
@@ -573,15 +641,24 @@ namespace Metro.Build {
                     double half = size * 0.5;
                     int lo = (int)Math.Round(Math.Min(m.From?.Z ?? m.Z, m.To?.Z ?? m.Z));
                     int hi = (int)Math.Round(Math.Max(m.From?.Z ?? m.Z, m.To?.Z ?? m.Z));
-                    RotateLocal(m.Rotation, 0.0, -1.0, out double doorX, out double doorY);
+                    StationBlockAxis.RotateLocal(m.EffectiveRotation, 0.0, -1.0, out double doorX, out double doorY);
+                    double lcx = m.X + half, lcy = m.Y + half;
+                    if (m.Axis != 0 || m.HasRailOffset) {
+                        StationBlockAxis.OrientedModulePoint(m.X, m.Y, m.Axis, m.RailOffsetX, m.RailOffsetY, lcx, lcy, out lcx, out lcy);
+                    }
+                    double liftRad = m.Axis * StationBlockAxis.DegToRad;
                     var shaft = new LiftShaft {
                         Id = m.Id,
                         X = m.X,
                         Y = m.Y,
                         Size = size,
                         Rot = m.Rotation,
-                        Cx = m.X + half,
-                        Cy = m.Y + half,
+                        Axis = m.Axis,
+                        Oriented = m.Axis != 0,
+                        Cos = Math.Cos(liftRad),
+                        Sin = Math.Sin(liftRad),
+                        Cx = lcx,
+                        Cy = lcy,
                         Half = half,
                         DoorDirX = doorX,
                         DoorDirY = doorY,
@@ -613,15 +690,19 @@ namespace Metro.Build {
                     }
                     Lifts.Add(shaft);
                     LiftsById[shaft.Id] = shaft;
-                    AddObstacle(new Obstacle {
-                        X0 = m.X,
-                        Y0 = m.Y,
-                        X1 = m.X + size,
-                        Y1 = m.Y + size,
-                        Z0 = lo + 1.0,
-                        Z1 = hi + 1.0,
-                        LiftId = shaft.Id,
-                    });
+                    if (m.Axis != 0 || m.HasRailOffset) {
+                        AddOrientedObstacle(lcx, lcy, half, half, lo + 1.0, hi + 1.0, m.Axis / 90.0, liftId: shaft.Id);
+                    } else {
+                        AddObstacle(new Obstacle {
+                            X0 = m.X,
+                            Y0 = m.Y,
+                            X1 = m.X + size,
+                            Y1 = m.Y + size,
+                            Z0 = lo + 1.0,
+                            Z1 = hi + 1.0,
+                            LiftId = shaft.Id,
+                        });
+                    }
                     continue;
                 }
 
@@ -629,14 +710,7 @@ namespace Metro.Build {
                     bool slim = string.Equals(m.Config.Text("size"), "slim", StringComparison.Ordinal);
                     double half = slim ? 0.22 : 0.45;
                     double h = m.Config.Number("height", storeyHeight);
-                    AddObstacle(new Obstacle {
-                        X0 = m.X + 0.5 - half,
-                        Y0 = m.Y + 0.5 - half,
-                        X1 = m.X + 0.5 + half,
-                        Y1 = m.Y + 0.5 + half,
-                        Z0 = m.Z + 1.0,
-                        Z1 = m.Z + 1.0 + h,
-                    });
+                    AddOrientedObstacle(m.X + 0.5 + m.RailOffsetX, m.Y + 0.5 + m.RailOffsetY, half, half, m.Z + 1.0, m.Z + 1.0 + h, m.EffectiveRotation);
                     continue;
                 }
 
@@ -646,99 +720,68 @@ namespace Metro.Build {
                     int rot = ((m.Rotation % 4) + 4) % 4;
                     int sx = rot % 2 == 1 ? h : w;
                     int sy = rot % 2 == 1 ? w : h;
-                    AddObstacle(new Obstacle {
-                        X0 = m.X,
-                        Y0 = m.Y,
-                        X1 = m.X + sx,
-                        Y1 = m.Y + sy,
-                        Z0 = m.Z + 1.0,
-                        Z1 = m.Z + 3.6,
-                    });
+                    if (m.Axis != 0 || m.HasRailOffset) {
+                        StationBlockAxis.OrientedModulePoint(m.X, m.Y, m.Axis, m.RailOffsetX, m.RailOffsetY, m.X + sx * 0.5, m.Y + sy * 0.5, out double bcx, out double bcy);
+                        AddOrientedObstacle(bcx, bcy, sx * 0.5, sy * 0.5, m.Z + 1.0, m.Z + 3.6, m.Axis / 90.0);
+                    } else {
+                        AddObstacle(new Obstacle {
+                            X0 = m.X,
+                            Y0 = m.Y,
+                            X1 = m.X + sx,
+                            Y1 = m.Y + sy,
+                            Z0 = m.Z + 1.0,
+                            Z1 = m.Z + 3.6,
+                        });
+                    }
                     continue;
                 }
 
                 if (string.Equals(m.Type, "door", StringComparison.Ordinal) ||
                     (string.Equals(m.Type, "fence", StringComparison.Ordinal) &&
                      string.Equals(m.Config.Text("variant"), "gate", StringComparison.Ordinal))) {
-                    int rot = ((m.Rotation % 4) + 4) % 4;
+                    double fullRot = m.EffectiveRotation;
                     int span = string.Equals(m.Type, "door", StringComparison.Ordinal) ? Math.Max(1, m.Width) : 1;
-                    double cx0 = m.X + 0.5;
-                    double cy0 = m.Y + 0.5;
+                    StationBlockAxis.RotateLocal(fullRot, (span - 1) * 0.5, 0.0, out double sdx, out double sdy);
+                    double cx = m.X + 0.5 + m.RailOffsetX + sdx;
+                    double cy = m.Y + 0.5 + m.RailOffsetY + sdy;
                     double halfT = 0.08;
-                    double x0, x1, y0, y1;
-                    if (rot == 0) {
-                        x0 = m.X;
-                        x1 = m.X + span;
-                        y0 = cy0 - halfT;
-                        y1 = cy0 + halfT;
-                    } else if (rot == 2) {
-                        x0 = m.X + 1.0 - span;
-                        x1 = m.X + 1.0;
-                        y0 = cy0 - halfT;
-                        y1 = cy0 + halfT;
-                    } else if (rot == 1) {
-                        x0 = cx0 - halfT;
-                        x1 = cx0 + halfT;
-                        y0 = m.Y;
-                        y1 = m.Y + span;
-                    } else {
-                        x0 = cx0 - halfT;
-                        x1 = cx0 + halfT;
-                        y0 = m.Y + 1.0 - span;
-                        y1 = m.Y + 1.0;
-                    }
                     double height = string.Equals(m.Type, "door", StringComparison.Ordinal) ? 2.4 : 1.4;
+                    var obs = AddOrientedObstacle(cx, cy, span * 0.5, halfT, m.Z + 1.0, m.Z + 1.0 + height, fullRot, doorId: m.Id);
                     var door = new DoorLeaf {
                         Id = m.Id,
-                        X0 = x0,
-                        Y0 = y0,
-                        X1 = x1,
-                        Y1 = y1,
-                        Z0 = m.Z + 1.0,
-                        Z1 = m.Z + 1.0 + height,
-                        Cx = (x0 + x1) * 0.5,
-                        Cy = (y0 + y1) * 0.5,
+                        X0 = obs.X0,
+                        Y0 = obs.Y0,
+                        X1 = obs.X1,
+                        Y1 = obs.Y1,
+                        Z0 = obs.Z0,
+                        Z1 = obs.Z1,
+                        Cx = cx,
+                        Cy = cy,
                     };
                     Doors.Add(door);
                     DoorsById[door.Id] = door;
-                    AddObstacle(new Obstacle {
-                        X0 = x0,
-                        Y0 = y0,
-                        X1 = x1,
-                        Y1 = y1,
-                        Z0 = door.Z0,
-                        Z1 = door.Z1,
-                        DoorId = door.Id,
-                    });
                     continue;
                 }
 
                 if (string.Equals(m.Type, "fence", StringComparison.Ordinal) ||
                     string.Equals(m.Type, "glass", StringComparison.Ordinal)) {
                     int rot = ((m.Rotation % 4) + 4) % 4;
+                    double fullRot = m.EffectiveRotation;
                     int span = string.Equals(m.Type, "glass", StringComparison.Ordinal) ? Math.Max(1, m.Width) : 1;
                     double halfT = 0.08;
                     double height = string.Equals(m.Type, "glass", StringComparison.Ordinal)
                         ? m.Config.Number("curtainHeight", 3.0)
                         : 1.4;
                     bool isGlass = string.Equals(m.Type, "glass", StringComparison.Ordinal);
-                    bool alongX = rot % 2 == 0;
                     for (int i = 0; i < span; i++) {
                         int dx = rot == 0 ? i : rot == 2 ? -i : 0;
                         int dy = rot == 1 ? i : rot == 3 ? -i : 0;
-                        int gx = m.X + dx;
-                        int gy = m.Y + dy;
+                        StationBlockAxis.AxisStep(m.X, m.Y, m.Z, m.Axis, dx, dy, out int gx, out int gy);
                         if (isGlass && doorCellKeys.Contains(new StationCellKey(gx, gy, m.Z))) continue;
-                        double cx = gx + 0.5;
-                        double cy = gy + 0.5;
-                        AddObstacle(new Obstacle {
-                            X0 = alongX ? gx : cx - halfT,
-                            X1 = alongX ? gx + 1.0 : cx + halfT,
-                            Y0 = alongX ? cy - halfT : gy,
-                            Y1 = alongX ? cy + halfT : gy + 1.0,
-                            Z0 = m.Z + 1.0,
-                            Z1 = m.Z + 1.0 + height,
-                        });
+                        StationBlockAxis.RotateLocal(fullRot, i, 0.0, out double wrx, out double wry);
+                        double cx = m.X + 0.5 + m.RailOffsetX + wrx;
+                        double cy = m.Y + 0.5 + m.RailOffsetY + wry;
+                        AddOrientedObstacle(cx, cy, 0.5, halfT, m.Z + 1.0, m.Z + 1.0 + height, fullRot);
                     }
                 }
             }
@@ -896,7 +939,7 @@ namespace Metro.Build {
             }
             for (int i = 0; i < StairLandings.Count; i++) {
                 var box = StairLandings[i];
-                if (cx >= box.X0 - 0.18 && cx <= box.X1 + 0.18 && cy >= box.Y0 - 0.18 && cy <= box.Y1 + 0.18) {
+                if (box.Contains(cx, cy, 0.18)) {
                     if (z + 1.0 > box.SurfaceZ - 0.15 && z < box.SurfaceZ + 2.45) return true;
                 }
             }
@@ -920,9 +963,32 @@ namespace Metro.Build {
                     for (int z = zMin; z <= zMax; z++) {
                         if (onRamp && IsCellCarvedByRamp(gx, gy, z)) continue;
                         if (index != null && index.TryGetCell(gx, gy, z, out var cell)) {
-                            if (CellBlocksAtPoint(cell, x, y, footZ)) return false;
+                            if (!cell.HasPlan && CellBlocksAtPoint(cell, x, y, footZ)) return false;
                         } else if (z == 0 && !groundHoles.Contains((gx, gy))) {
                             if (1.0 > footZ + MaxStepUp && 0.0 < footZ + 1.65) return false;
+                        }
+                    }
+                }
+            }
+
+            // Check oriented `plan` solid cells via exact circle-vs-convex-polygon collision.
+            if (planIndex != null) {
+                for (int z = zMin; z <= zMax; z++) {
+                    var entries = planIndex.EntriesInBox(
+                        x - PlayerRadius, y - PlayerRadius,
+                        x + PlayerRadius, y + PlayerRadius,
+                        z);
+                    for (int e = 0; e < entries.Count; e++) {
+                        var entry = entries[e];
+                        var cell = entry.Cell;
+                        if (cell == null || cell.IsVoid) continue;
+                        if (cell.HasTag("suspended-ceiling") || cell.HasTag("opening-ceiling")) continue;
+                        if (cell.Z + 1.0 <= footZ + MaxStepUp || cell.Z >= footZ + 1.68) continue;
+                        if (onRamp && IsCellCarvedByRamp(cell.X, cell.Y, z)) continue;
+                        var shape = StationCellRules.ShapeOf(cell.Tags);
+                        if (shape.IsTriangle && shape.Triangle != StationTriangleKind.Plan) continue;
+                        for (int p = 0; p < entry.Polys.Length; p++) {
+                            if (StationBlockPlans.CircleIntersectsPolygon(x, y, PlayerRadius, entry.Polys[p])) return false;
                         }
                     }
                 }
@@ -941,10 +1007,20 @@ namespace Metro.Build {
                         if (!string.IsNullOrEmpty(obs.DoorId) && openDoors != null &&
                             openDoors.TryGetValue(obs.DoorId, out float doorFrac) && doorFrac >= 0.45f) continue;
                         if (obs.Z1 <= footZ + 0.15 || obs.Z0 >= footZ + 1.68) continue;
-                        double nearX = Math.Max(obs.X0, Math.Min(x, obs.X1));
-                        double nearY = Math.Max(obs.Y0, Math.Min(y, obs.Y1));
-                        double d2 = (x - nearX) * (x - nearX) + (y - nearY) * (y - nearY);
-                        if (d2 < PlayerRadius * PlayerRadius) return false;
+                        if (obs.HasObb) {
+                            double odx = x - obs.Cx, ody = y - obs.Cy;
+                            double lx = odx * obs.Cos + ody * obs.Sin;
+                            double ly = -odx * obs.Sin + ody * obs.Cos;
+                            double nearX = Math.Max(-obs.HalfW, Math.Min(lx, obs.HalfW));
+                            double nearY = Math.Max(-obs.HalfD, Math.Min(ly, obs.HalfD));
+                            double d2 = (lx - nearX) * (lx - nearX) + (ly - nearY) * (ly - nearY);
+                            if (d2 < PlayerRadius * PlayerRadius) return false;
+                        } else {
+                            double nearX = Math.Max(obs.X0, Math.Min(x, obs.X1));
+                            double nearY = Math.Max(obs.Y0, Math.Min(y, obs.Y1));
+                            double d2 = (x - nearX) * (x - nearX) + (y - nearY) * (y - nearY);
+                            if (d2 < PlayerRadius * PlayerRadius) return false;
+                        }
                     }
                 }
             }
@@ -1110,7 +1186,7 @@ namespace Metro.Build {
 
             for (int i = 0; i < StairLandings.Count; i++) {
                 var box = StairLandings[i];
-                if (x >= box.X0 && x <= box.X1 && y >= box.Y0 && y <= box.Y1) {
+                if (box.Contains(x, y, 0.0)) {
                     Consider(box.SurfaceZ, StationWalkTransportKind.Stair, 2, null);
                 }
             }
@@ -1119,15 +1195,37 @@ namespace Metro.Build {
             int gy = (int)Math.Floor(y);
             int zLo = (int)Math.Floor(refZ - maxDown - 1.5);
             int zHi = (int)Math.Ceiling(refZ + maxUp);
-            for (int cz = zLo; cz <= zHi; cz++) {
-                if (!IsSolidFloorCell(gx, gy, cz)) continue;
-                var key = new StationCellKey(gx, gy, cz);
-                double lift = surfaceLifts.TryGetValue(key, out var l) ? l : 0.0;
-                double sz = cz + 1.0 + lift;
-                if (index != null && index.TryGetCell(gx, gy, cz + 1, out var above) && IsCellFullSolid(above)) {
-                    continue;
+            bool IsBuriedAbove(int cz) {
+                int aboveZ = cz + 1;
+                if (planIndex != null) {
+                    var abovePlan = planIndex.EntryAt(x, y, aboveZ, 1e-4);
+                    if (abovePlan != null && IsCellFullSolid(abovePlan.Cell)) return true;
                 }
-                Consider(sz, StationWalkTransportKind.None, 0, null);
+                if (index != null && index.TryGetCell(gx, gy, aboveZ, out var above) && !above.HasPlan && IsCellFullSolid(above)) {
+                    return true;
+                }
+                return false;
+            }
+            for (int cz = zLo; cz <= zHi; cz++) {
+                if (planIndex != null) {
+                    var planHit = planIndex.EntryAt(x, y, cz, 1e-4);
+                    if (planHit != null) {
+                        if (!IsSolidFloorCellDirect(planHit.Cell) || IsBuriedAbove(cz)) continue;
+                        double planLift = surfaceLifts.TryGetValue(planHit.Cell.Key, out var pl) ? pl : 0.0;
+                        Consider(cz + 1.0 + planLift, StationWalkTransportKind.None, 0, null);
+                        continue;
+                    }
+                }
+                var key = new StationCellKey(gx, gy, cz);
+                bool walkable;
+                if (index != null && index.TryGetCell(key, out var cell)) {
+                    walkable = cell.HasPlan ? (cz == 0 && !groundHoles.Contains((gx, gy))) : IsSolidFloorCellDirect(cell);
+                } else {
+                    walkable = IsSolidFloorCell(gx, gy, cz);
+                }
+                if (!walkable || IsBuriedAbove(cz)) continue;
+                double lift = surfaceLifts.TryGetValue(key, out var l) ? l : 0.0;
+                Consider(cz + 1.0 + lift, StationWalkTransportKind.None, 0, null);
             }
 
             surfaceZ = bestZ;
@@ -1177,20 +1275,25 @@ namespace Metro.Build {
             if (doc == null) return outList;
             var seen = new HashSet<StationCellKey>();
             int activeBand = StationFloors.Band(activeZ, floors, levelBase, storeyHeight);
-            void TryEmit(int x, int y, int z) {
+            void TryEmit(int x, int y, int z, StationCellRecord cell = null) {
                 var key = new StationCellKey(x, y, z);
                 if (seen.Contains(key)) return;
                 if (!IsSolidFloorCell(x, y, z)) return;
                 if (IsWalkableHighlightHeadroomBlocked(x, y, z)) return;
                 seen.Add(key);
                 double lift = surfaceLifts.TryGetValue(key, out var l) ? l : 0.0;
-                outList.Add(new StationPoint(x + 0.5, y + 0.5, z + 1.03 + lift));
+                if (cell != null && cell.HasPlan) {
+                    var c = StationCellPlans.CellWorldCentroid(cell);
+                    outList.Add(new StationPoint(c.X, c.Y, z + 1.03 + lift));
+                } else {
+                    outList.Add(new StationPoint(x + 0.5, y + 0.5, z + 1.03 + lift));
+                }
             }
             foreach (var cell in doc.Cells) {
                 if (cell == null || cell.IsVoid) continue;
                 if (!allFloors && StationFloors.BandOrGround(cell.Z, floors, levelBase, storeyHeight) != activeBand) continue;
                 if (cell.Z != 0 && StationCellRules.IsWallBlock(cell.Tags)) continue;
-                TryEmit(cell.X, cell.Y, cell.Z);
+                TryEmit(cell.X, cell.Y, cell.Z, cell);
             }
             foreach (var key in exitPads) {
                 if ((!allFloors && StationFloors.BandOrGround(key.Z, floors, levelBase, storeyHeight) != activeBand) || !seen.Add(key)) continue;
@@ -1791,9 +1894,16 @@ namespace Metro.Build {
             return true;
         }
 
-        static bool InsideCabin(StationWalkWorld.LiftShaft lift, double x, double y, double margin = 0.02) =>
-            x >= lift.X + margin && x <= lift.X + lift.Size - margin &&
-            y >= lift.Y + margin && y <= lift.Y + lift.Size - margin;
+        static bool InsideCabin(StationWalkWorld.LiftShaft lift, double x, double y, double margin = 0.02) {
+            if (lift.Oriented) {
+                double dx = x - lift.Cx, dy = y - lift.Cy;
+                double lx = dx * lift.Cos + dy * lift.Sin;
+                double ly = -dx * lift.Sin + dy * lift.Cos;
+                return Math.Abs(lx) <= lift.Half - margin && Math.Abs(ly) <= lift.Half - margin;
+            }
+            return x >= lift.X + margin && x <= lift.X + lift.Size - margin &&
+                   y >= lift.Y + margin && y <= lift.Y + lift.Size - margin;
+        }
 
         public void Step(double dt, double forward, double right, bool sprint, bool playing,
             IReadOnlyList<StationWalkTrain> trains = null) {
@@ -1898,8 +2008,20 @@ namespace Metro.Build {
             double prevX = X;
             double prevY = Y;
             if (!TryMove(X + totalDx, Y + totalDy, null, trains) && (Math.Abs(totalDx) > 1e-6 || Math.Abs(totalDy) > 1e-6)) {
-                if (!TryMove(X + totalDx, Y, null, trains)) {
-                    TryMove(X, Y + totalDy, null, trains);
+                bool slid = TryMove(X + totalDx, Y, null, trains) || TryMove(X, Y + totalDy, null, trains);
+                if (!slid) {
+                    double[] slideAngles = {
+                        Math.PI / 6.0, -Math.PI / 6.0,
+                        Math.PI / 4.0, -Math.PI / 4.0,
+                        Math.PI / 3.0, -Math.PI / 3.0,
+                        5.0 * Math.PI / 12.0, -5.0 * Math.PI / 12.0,
+                    };
+                    for (int ai = 0; ai < slideAngles.Length; ai++) {
+                        double c = Math.Cos(slideAngles[ai]), s = Math.Sin(slideAngles[ai]);
+                        double sx = (totalDx * c - totalDy * s) * c;
+                        double sy = (totalDx * s + totalDy * c) * c;
+                        if (TryMove(X + sx, Y + sy, null, trains)) break;
+                    }
                 }
             }
 

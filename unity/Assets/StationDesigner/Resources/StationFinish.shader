@@ -82,6 +82,7 @@ Shader "Metro/Station Finish"
             #pragma multi_compile_fragment _ _ALPHATEST_ON
             #pragma multi_compile_fragment _ _ENVIRONMENTREFLECTIONS_OFF
             #pragma multi_compile_local_fragment _ _STATION_SURFACE_MAP
+            #pragma multi_compile_local _ _STATION_PLAN
 
             // Universal Pipeline keywords. The station's rig is one key + one fill
             // directional and no shadow maps (the source sets `shadowMap.enabled = false`),
@@ -169,7 +170,7 @@ Shader "Metro/Station Finish"
             // downlights, bevel glints, lippage stepping across joints, zero reflection in grout).
             half3 EvaluateMarbleEnvironmentReflection(float3 positionWS, half3 geometricNormal,
                 half3 viewWS, float2 tileTilt, half smoothness, half tileSpecMask,
-                half tileBevelMask, half tileAoMask)
+                half tileBevelMask, half tileAoMask, float2 finishAxis)
             {
                 if (tileSpecMask <= 0.002h) return half3(0.0h, 0.0h, 0.0h);
 
@@ -177,6 +178,11 @@ Shader "Metro/Station Finish"
                     ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
                 float3 upWS = abs(geometricNormal.y) < 0.1
                     ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, 1.0);
+                if (dot(finishAxis, finishAxis) >= 0.5) {
+                    acrossWS = SafeNormalize(TransformObjectToWorldDir(float3(finishAxis.x, 0.0, finishAxis.y), false));
+                    upWS = SafeNormalize(TransformObjectToWorldDir(
+                        abs(geometricNormal.y) < 0.1 ? float3(0.0, 1.0, 0.0) : float3(-finishAxis.y, 0.0, finishAxis.x), false));
+                }
                 float3 reflN = SafeNormalize((float3)geometricNormal + acrossWS * (tileTilt.x * 1.45) + upWS * (tileTilt.y * 1.45));
                 float3 R = reflect(-viewWS, reflN);
 
@@ -319,6 +325,9 @@ Shader "Metro/Station Finish"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
+                #if defined(_STATION_PLAN)
+                float2 finishAxis : TEXCOORD1;
+                #endif
                 half4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -331,6 +340,10 @@ Shader "Metro/Station Finish"
                 half3 normalWS : TEXCOORD2;
                 half4 color : COLOR;
                 half fogFactor : TEXCOORD3;
+                #if defined(_STATION_PLAN)
+                float2 finishAxis : TEXCOORD4;
+                float2 rawUv : TEXCOORD5;
+                #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -351,6 +364,10 @@ Shader "Metro/Station Finish"
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.color = input.color;
                 output.fogFactor = ComputeFogFactor(positions.positionCS.z);
+                #if defined(_STATION_PLAN)
+                output.finishAxis = input.finishAxis;
+                output.rawUv = input.uv;
+                #endif
                 return output;
             }
 
@@ -434,12 +451,21 @@ Shader "Metro/Station Finish"
                 half marbleBevelMask = 0.0h;
                 half marbleAoMask = 1.0h;
                 float2 marbleTilt = float2(0.0, 0.0);
+                #if defined(_STATION_PLAN)
+                float2 planFinishAxis = input.finishAxis;
+                float2 planRawUv = input.rawUv;
+                #else
+                float2 planFinishAxis = float2(0.0, 0.0);
+                float2 planRawUv = float2(0.0, 0.0);
+                #endif
                 if (isMarble) {
                     ApplyMarbleTileRelief(input.positionWS, lighting.viewDirectionWS, geometricNormal,
-                        _FinishRelief, surface, lighting.normalWS, marbleSpecMask, marbleBevelMask, marbleAoMask, marbleTilt);
+                        _FinishRelief, planFinishAxis, planRawUv,
+                        surface, lighting.normalWS, marbleSpecMask, marbleBevelMask, marbleAoMask, marbleTilt);
                 } else {
                     ApplyFinishRelief(input.positionWS, lighting.viewDirectionWS, geometricNormal, _FinishRelief,
-                        _BaseColor.rgb * lerp(1.0h, input.color.rgb, _VertexColorWeight), bakedJoints, surface, lighting.normalWS);
+                        _BaseColor.rgb * lerp(1.0h, input.color.rgb, _VertexColorWeight), bakedJoints,
+                        planFinishAxis, planRawUv, surface, lighting.normalWS);
                 }
                 lighting.shadowCoord = 0.0;
                 lighting.fogCoord = input.fogFactor;
@@ -506,7 +532,7 @@ Shader "Metro/Station Finish"
                 if (isMarble && _Surface <= 0.5h) {
                     color.rgb += EvaluateMarbleEnvironmentReflection(input.positionWS, geometricNormal,
                         lighting.viewDirectionWS, marbleTilt, surface.smoothness,
-                        marbleSpecMask, marbleBevelMask, marbleAoMask);
+                        marbleSpecMask, marbleBevelMask, marbleAoMask, planFinishAxis);
                 }
                 color.rgb = MixFog(color.rgb, lighting.fogCoord);
                 if (_BackdropHaze > 0.5)

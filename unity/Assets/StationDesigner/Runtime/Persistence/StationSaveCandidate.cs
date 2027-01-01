@@ -85,6 +85,7 @@ namespace Metro.Persistence {
             string cityName=city?.Type == JTokenType.String ? (string)city : "";
             cityName = StationCityStyles.Normalize(cityName);
             int? savedLevel = TryReadSavedLevel(source["activeLevel"]);
+            int? savedBuildAxis = TryReadBuildAxis(source["buildAxis"]);
             var candidate=new JObject {
                 ["name"]=source["name"]?.Type == JTokenType.String ? source["name"].DeepClone() : "未命名车站",
                 ["nameEn"]=source["nameEn"]?.Type == JTokenType.String ? ((string)source["nameEn"]).Trim() : "",
@@ -98,6 +99,7 @@ namespace Metro.Persistence {
             if (source.Property("skyStyle") != null)
                 candidate["skyStyle"] = StationSkyStyles.Normalize(source["skyStyle"].Type == JTokenType.String ? (string)source["skyStyle"] : null);
             if (savedLevel.HasValue) candidate["activeLevel"] = savedLevel.Value;
+            if (savedBuildAxis.HasValue) candidate["buildAxis"] = savedBuildAxis.Value;
             if (customFloors != null) candidate["floors"] = FloorsToJson(customFloors);
             return new StationSaveCandidate(candidate,droppedCells,droppedModules);
         }
@@ -137,6 +139,14 @@ namespace Metro.Persistence {
             if (double.IsNaN(value) || double.IsInfinity(value)) return null;
             int rounded = (int)Math.Floor(value + 0.5);
             return StationDocument.ClampLevel(rounded);
+        }
+
+        internal static int? TryReadBuildAxis(JToken token) {
+            if (token == null || (token.Type != JTokenType.Integer && token.Type != JTokenType.Float)) return null;
+            double value = (double)token;
+            if (double.IsNaN(value) || double.IsInfinity(value) || Math.Truncate(value) != value) return null;
+            int axis = (int)value;
+            return axis >= 0 && axis < 90 ? axis : (int?)null;
         }
         public string InspectJson() => normalized.ToString(Formatting.None);
     }

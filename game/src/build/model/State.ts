@@ -19,7 +19,8 @@ import { syncBridgePillars } from './BridgePillars.ts';
 import { clearCeilingZoneLabels } from './Zones.ts';
 import { clearContactFinishes } from '../../sim/contactFinishes.ts';
 import { stationRampSlopeCuts } from '../../sim/openings.ts';
-import { trackCells } from '../../sim/track.ts';
+import { orientedCellCenter } from '../../sim/blockAxis.ts';
+import { trackCellAt, trackCells, type TrackModule } from '../../sim/track.ts';
 
 export interface StationState {
   cityStyle: CityStyle;
@@ -119,15 +120,33 @@ function normalizeModuleCfg(m: Module): Module {
  */
 function clearTrackBedCells(cells: Cell[], modules: readonly Module[]): Cell[] {
   const dug = new Set<string>();
+  const tracksByZ = new Map<number, TrackModule[]>();
   for (const m of modules) {
     if (m.type !== 'track') continue;
     for (const [x, y, z] of trackCells(m)) {
       dug.add(cellKey(x, y, z));
       dug.add(cellKey(x, y, z - 1));
     }
+    for (const z of [m.z, m.z - 1]) {
+      let list = tracksByZ.get(z);
+      if (!list) { list = []; tracksByZ.set(z, list); }
+      list.push(m);
+    }
   }
   if (dug.size === 0) return cells;
-  const kept = cells.filter((c) => c.fill !== 'solid' || !dug.has(cellKey(c.x, c.y, c.z)));
+  const kept = cells.filter((c) => {
+    if (c.fill !== 'solid') return true;
+    if (c.axis) {
+      const tracks = tracksByZ.get(c.z);
+      if (!tracks) return true;
+      const [cx, cy] = orientedCellCenter(c.x, c.y, c.axis);
+      for (let i = 0; i < tracks.length; i++) {
+        if (trackCellAt(tracks[i]!, cx - 0.5, cy - 0.5, tracks[i]!.z)) return false;
+      }
+      return true;
+    }
+    return !dug.has(cellKey(c.x, c.y, c.z));
+  });
   return kept.length === cells.length ? cells : kept;
 }
 

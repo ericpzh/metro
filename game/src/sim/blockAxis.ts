@@ -31,6 +31,55 @@ export function axisStep(x: number, y: number, z: number, axis: number | undefin
   return [nx, ny]
 }
 
+/** Map a module-local integer cell `(lx, ly, lz)` onto its oriented grid address. */
+export function orientedModuleCell(
+  m: { x: number; y: number; axis?: number },
+  lx: number,
+  ly: number,
+  lz: number,
+): Tile {
+  if (!m.axis) return [lx, ly, lz]
+  const [nx, ny] = axisStep(m.x, m.y, lz, m.axis, lx - m.x, ly - m.y)
+  return [nx, ny, lz]
+}
+
+/** Rotate a 2D vector CCW by `axis` degrees. */
+export function rotateAxisVector(axis: number | undefined, dx: number, dy: number): XY {
+  if (!axis) return [dx, dy]
+  const a = axis * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
+  return [dx * c - dy * s, dx * s + dy * c]
+}
+
+/** Map a module-local world XY point (where cell `(lx, ly)` centre is `(lx + 0.5, ly + 0.5)`) into world XY. */
+export function orientedModulePoint(
+  m: { x: number; y: number; axis?: number; railOffset?: readonly [number, number] },
+  px: number,
+  py: number,
+): XY {
+  const ox = m.railOffset?.[0] ?? 0
+  const oy = m.railOffset?.[1] ?? 0
+  if (!m.axis) return [px + ox, py + oy]
+  const a = m.axis * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
+  const dx = px - (m.x + 0.5)
+  const dy = py - (m.y + 0.5)
+  return [m.x + 0.5 + ox + dx * c - dy * s, m.y + 0.5 + oy + dx * s + dy * c]
+}
+
+/** Inverse of `orientedModulePoint`: map a world XY point into a module's local XY space. */
+export function inverseOrientedModulePoint(
+  m: { x: number; y: number; axis?: number; railOffset?: readonly [number, number] },
+  wx: number,
+  wy: number,
+): XY {
+  const ox = m.railOffset?.[0] ?? 0
+  const oy = m.railOffset?.[1] ?? 0
+  if (!m.axis) return [wx - ox, wy - oy]
+  const a = m.axis * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
+  const dx = wx - (m.x + 0.5 + ox)
+  const dy = wy - (m.y + 0.5 + oy)
+  return [m.x + 0.5 + dx * c + dy * s, m.y + 0.5 - dx * s + dy * c]
+}
+
 /** World XY anchor of a module, including sub-cell `railOffset`. */
 export function moduleOrigin(m: { x: number; y: number; railOffset?: [number, number] }): [number, number] {
   return [m.x + (m.railOffset?.[0] ?? 0), m.y + (m.railOffset?.[1] ?? 0)]

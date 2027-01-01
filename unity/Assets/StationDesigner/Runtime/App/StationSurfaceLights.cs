@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.Sim;
 using Metro.View;
 using UnityEngine;
 
@@ -275,6 +276,10 @@ namespace Metro.App {
                 var other = glasses[g];
                 if (other == null || other.Id == mod.Id || !StationModulePlacement.EdgeDecorGlassShare(mod, other)) continue;
                 StationModulePlacement.EdgeDecorClearanceDir(mod.Type, mod.Rotation, out var cx, out var cy);
+                if (mod.Axis != 0) {
+                    StationBlockAxis.RotateLocal(mod.Axis / 90.0, cx, cy, out double rx, out double ry);
+                    return new Vector3((float)(rx * 0.15), 0f, (float)(ry * 0.15));
+                }
                 return new Vector3(cx * 0.15f, 0f, cy * 0.15f);
             }
             return Vector3.zero;
@@ -286,6 +291,7 @@ namespace Metro.App {
                 var other = tvs[i];
                 if (other == null || ReferenceEquals(other, mod) || other.Id == mod.Id) continue;
                 if (other.X == mod.X && other.Y == mod.Y && other.Z == mod.Z &&
+                    other.Axis == mod.Axis &&
                     StationFootprints.NormRot(other.Rotation - rot) == 2) {
                     return true;
                 }
@@ -314,9 +320,9 @@ namespace Metro.App {
                 if (mod == null || !InBand(mod.ExactZ)) continue;
 
                 var variant = mod.Config.Text("variant");
-                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var rot = ModulePlacement.Rotation(mod.Facts);
                 float floorY = (float)mod.ExactZ + 1f + surfaceLift.LiftOf(mod);
-                var floorPivot = new Vector3(mod.X + 0.5f, floorY, mod.Y + 0.5f);
+                var floorPivot = new Vector3(mod.X + 0.5f, floorY, mod.Y + 0.5f) + ModulePlacement.AnchorOffset(mod.Facts);
                 var curtainOffset = CurtainClearance(mod, glasses);
 
                 //   vending:      offsetZ = +0.134, glass at (-0.138, 1.125, -0.344), 0.459 x 1.261 m
@@ -388,9 +394,9 @@ namespace Metro.App {
                 Vector3 wfPivot = default;
                 Quaternion wfRot = default;
                 var hasWf = variant == "recharge-wall" && ModulePlacement.TryWallFacePose(mod.Facts, out wfPivot, out wfRot);
-                var rot = hasWf ? wfRot : ModulePlacement.Rotation(mod.Rotation);
+                var rot = hasWf ? wfRot : ModulePlacement.Rotation(mod.Facts);
                 float floorY = (float)mod.ExactZ + 1f + surfaceLift.LiftOf(mod);
-                var floorPivot = hasWf ? wfPivot : new Vector3(mod.X + 0.5f, floorY, mod.Y + 0.5f);
+                var floorPivot = hasWf ? wfPivot : new Vector3(mod.X + 0.5f, floorY, mod.Y + 0.5f) + ModulePlacement.AnchorOffset(mod.Facts);
                 var curtainOffset = CurtainClearance(mod, glasses);
 
                 Vector3 localCenter;
@@ -463,11 +469,12 @@ namespace Metro.App {
                 Vector3 wfPivot = default;
                 Quaternion wfRot = default;
                 var hasWf = wall && ModulePlacement.TryWallFacePose(facts, out wfPivot, out wfRot);
-                var rot = hasWf ? wfRot : ModulePlacement.Rotation(facts.Rotation);
+                var rot = hasWf ? wfRot : ModulePlacement.Rotation(facts);
                 if (wall) {
                     if (!InBand(facts.ExactZ)) continue;
                     float floorY = (float)facts.ExactZ + 1f + surfaceLift.LiftOf(mod);
                     var pivot = hasWf ? wfPivot : new Vector3(facts.X + 0.5f, floorY, facts.Y + 0.5f) +
+                                ModulePlacement.AnchorOffset(facts) +
                                 StationCoordinates.Point(ModulePlacement.RunCentre(facts));
                     var worldCenter = pivot + rot * new Vector3(0f, 1.50f, -0.280f);
                     emitters.Add(new Emitter(
@@ -488,7 +495,7 @@ namespace Metro.App {
                     float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
                     float centreY = underside - 0.90f;
                     if (!allStoreys && (centreY < level || centreY >= upper)) continue;
-                    var worldCenter = new Vector3(facts.X + 0.5f, centreY, facts.Y + 0.5f) + rot * new Vector3(0f, 0f, -0.118f);
+                    var worldCenter = new Vector3(facts.X + 0.5f, centreY, facts.Y + 0.5f) + ModulePlacement.AnchorOffset(facts) + rot * new Vector3(0f, 0f, -0.118f);
                     emitters.Add(new Emitter(
                         mod.Id,
                         "monitor-ceiling",
@@ -515,9 +522,9 @@ namespace Metro.App {
                 float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
                 float centreY = underside - 0.85f;
                 if (!allStoreys && (centreY < level || centreY >= upper)) continue;
-                var rot = ModulePlacement.Rotation(facts.Rotation);
+                var rot = ModulePlacement.Rotation(facts);
                 float faceZ = HasBackToBackTvMate(mod, tvs) ? -0.120f : -0.070f;
-                var worldCenter = new Vector3(facts.X + 0.5f, centreY, facts.Y + 0.5f) + rot * new Vector3(0f, 0f, faceZ);
+                var worldCenter = new Vector3(facts.X + 0.5f, centreY, facts.Y + 0.5f) + ModulePlacement.AnchorOffset(facts) + rot * new Vector3(0f, 0f, faceZ);
                 emitters.Add(new Emitter(
                     mod.Id,
                     "tv",
@@ -543,8 +550,8 @@ namespace Metro.App {
                 float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
                 float centreY = underside - 0.53f;
                 if (!allStoreys && (centreY < level || centreY >= upper)) continue;
-                var rot = ModulePlacement.Rotation(facts.Rotation);
-                var pivot = new Vector3(facts.X + 0.5f, centreY, facts.Y + 0.5f);
+                var rot = ModulePlacement.Rotation(facts);
+                var pivot = new Vector3(facts.X + 0.5f, centreY, facts.Y + 0.5f) + ModulePlacement.AnchorOffset(facts);
                 var clockVariant = string.IsNullOrEmpty(mod.Config.Text("variant")) ? "digital" : mod.Config.Text("variant");
                 var clockColor = new Color(1.0f, 0.24f, 0.16f);
                 float clockFloorY = CeilingFloorY(facts);
@@ -641,9 +648,10 @@ namespace Metro.App {
                     continue;
                 }
 
-                var rot = ModulePlacement.Rotation(facts.Rotation);
+                var rot = ModulePlacement.Rotation(facts);
                 float floorY = (float)facts.ExactZ + 1f + surfaceLift.LiftOf(mod);
                 var pivot = new Vector3(facts.X + 0.5f, floorY, facts.Y + 0.5f) +
+                            ModulePlacement.AnchorOffset(facts) +
                             StationCoordinates.Point(ModulePlacement.RunCentre(facts));
                 var curtainOffset = CurtainClearance(mod, glasses);
 

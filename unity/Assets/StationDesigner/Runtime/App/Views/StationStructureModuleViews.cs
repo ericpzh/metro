@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Metro.Build;
+using Metro.Sim;
 using Metro.View;
 using UnityEngine;
 
@@ -136,7 +137,22 @@ namespace Metro.App.Views {
         }
 
         static bool ContainsCell(ModuleFacts run, int x, int y) {
+            if (run == null) return false;
             int width = Math.Max(1, run.Width), depth = Math.Max(1, run.Depth);
+            if (run.Type == "track") {
+                return StationBlockAxis.TrackCellAt(run.X, run.Y, run.Z, width, depth, run.EffectiveRotation,
+                    run.RailOffsetX, run.RailOffsetY, run.Diversion, x, y, run.Z);
+            }
+            if (run.Axis != 0) {
+                for (int i = 0; i < width; i++) {
+                    for (int j = 0; j < depth; j++) {
+                        StationFootprints.RotateLocal(run.Rotation, i, j, out double dx, out double dy);
+                        StationBlockAxis.AxisStep(run.X, run.Y, run.Z, run.Axis, (int)Math.Round(dx), (int)Math.Round(dy), out int nx, out int ny);
+                        if (nx == x && ny == y) return true;
+                    }
+                }
+                return false;
+            }
             int rotation = ((run.Rotation % 4) + 4) % 4;
             for (int i = 0; i < width; i++) {
                 for (int j = 0; j < depth; j++) {
@@ -203,7 +219,15 @@ namespace Metro.App.Views {
             z = 0;
             if (roof == null || !string.Equals(roof.Type, "roof", StringComparison.Ordinal)) return false;
             if (!ContainsCell(roof, x, y)) return false;
-            StationCeilingMounts.RotateLocal(-roof.Rotation, x - roof.X, y - roof.Y, out _, out double localY);
+            double localY;
+            if (roof.Axis != 0) {
+                StationBlockAxis.OrientedCellCenter(x, y, roof.Axis, out double wx, out double wy);
+                double ox = roof.X + 0.5 + (roof.HasRailOffset ? roof.RailOffsetX : 0d);
+                double oy = roof.Y + 0.5 + (roof.HasRailOffset ? roof.RailOffsetY : 0d);
+                StationBlockAxis.RotateLocal(-roof.EffectiveRotation, wx - ox, wy - oy, out _, out localY);
+            } else {
+                StationCeilingMounts.RotateLocal(-roof.Rotation, x - roof.X, y - roof.Y, out _, out localY);
+            }
             double depth = Math.Max(1, roof.Depth);
             string variant = roof.Config.Text("variant");
             string snap = roof.Config.Text("plateSnap");
@@ -996,8 +1020,8 @@ namespace Metro.App.Views {
                     root.transform.SetParent(context.StagingRoot, false);
                     float lift = StationOutdoorSurfaceLift.ForIndex(context.NextIndex).LiftOf(module, record);
                     root.transform.SetPositionAndRotation(
-                        StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)) + ModulePlacement.AlignWorldOffset(module),
-                        turn ? ModulePlacement.Rotation(module.Rotation) : Quaternion.identity);
+                        StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)) + ModulePlacement.AnchorOffset(module) + ModulePlacement.AlignWorldOffset(module),
+                        turn ? ModulePlacement.Rotation(module) : (module.Axis != 0 ? ModulePlacement.Rotation(module.Axis / 90.0) : Quaternion.identity));
                     var meshes = new List<Mesh>(4);
                     parts.Emit(root.transform, meshes, kind);
                     AttachHangerPostShadowFoot(root, module);
@@ -1068,8 +1092,8 @@ namespace Metro.App.Views {
             root.transform.SetParent(parent, false);
             float lift = StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module);
             root.transform.SetPositionAndRotation(
-                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)) + ModulePlacement.AlignWorldOffset(module),
-                turn ? ModulePlacement.Rotation(module.Rotation) : Quaternion.identity);
+                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)) + ModulePlacement.AnchorOffset(module) + ModulePlacement.AlignWorldOffset(module),
+                turn ? ModulePlacement.Rotation(module) : (module.Axis != 0 ? ModulePlacement.Rotation(module.Axis / 90.0) : Quaternion.identity));
             meshes = new List<Mesh>(4);
             parts.Emit(root.transform, meshes, kind);
             foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
@@ -1940,8 +1964,8 @@ namespace Metro.App.Views {
             root.transform.SetParent(parent, false);
             float lift = StationOutdoorSurfaceLift.ForIndex(context.Index).LiftOf(module);
             root.transform.SetPositionAndRotation(
-                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)) + ModulePlacement.AlignWorldOffset(module),
-                turn ? ModulePlacement.Rotation(module.Rotation) : Quaternion.identity);
+                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)) + ModulePlacement.AnchorOffset(module) + ModulePlacement.AlignWorldOffset(module),
+                turn ? ModulePlacement.Rotation(module) : (module.Axis != 0 ? ModulePlacement.Rotation(module.Axis / 90.0) : Quaternion.identity));
             parts.Emit(root.transform, state.Meshes, kind);
             AttachHangerPostShadowFoot(root, module);
             state.Count++;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>Why a cell refuses a block — the port of `sim/placement.ts:BlockRefusal`.</summary>
@@ -139,6 +140,11 @@ namespace Metro.Build {
         /// brush's write (`face.paint`).
         /// </summary>
         PaintFaces = 4,
+        /// <summary>
+        /// Update `axis`, `plan`, `planUv`, and `patches` on an existing cell while keeping its
+        /// authored `tags`, `finish`, `zone`, and `room` intact (mitre trims, split-wall erasure).
+        /// </summary>
+        PatchPlan = 5,
     }
 
     /// <summary>One surgical change to a cell record, in document order.</summary>
@@ -155,11 +161,52 @@ namespace Metro.Build {
         public string Zone;
         /// <summary>`Label` mode: the room purpose to write, `""` to remove it, null to leave it alone.</summary>
         public string Room;
+        /// <summary>Custom construction grid angle `[0, 89]` for oriented cells (`0` omits `axis`).</summary>
+        public int Axis;
+        /// <summary>Counter-clockwise 4-corner plan quad relative to `(Key.X, Key.Y)`, or null.</summary>
+        public double[] Plan;
+        /// <summary>Metre UV origin `[u, v]` of the first plan corner within a fitted surface, or null.</summary>
+        public double[] PlanUv;
+        /// <summary>Convex polygon pieces after multi-angle joins, relative to `(Key.X, Key.Y)`.</summary>
+        public double[][] Patches;
+        /// <summary>When true, `Patches` (even empty/null) explicitly overwrites the record's `patches` field.</summary>
+        public bool HasPatches;
 
         public static StationCellWrite Set(StationCellKey key, bool isVoid, params string[] tags) {
             var write = new StationCellWrite { Key = key, Mode = StationCellWriteMode.Set, Void = isVoid };
             if (tags != null) write.Tags.AddRange(tags);
             return write;
+        }
+
+        public static StationCellWrite SetOriented(
+            StationCellKey key, int axis, double[] plan, double[] planUv = null,
+            double[][] patches = null, bool hasPatches = false, params string[] tags) {
+            var write = new StationCellWrite {
+                Key = key,
+                Mode = StationCellWriteMode.Set,
+                Void = false,
+                Axis = Metro.Sim.StationBlockAxis.AxisDegrees(axis),
+                Plan = plan,
+                PlanUv = planUv,
+                Patches = patches,
+                HasPatches = hasPatches || patches != null,
+            };
+            if (tags != null) write.Tags.AddRange(tags);
+            return write;
+        }
+
+        public static StationCellWrite PatchPlan(
+            StationCellKey key, int axis, double[] plan, double[] planUv = null,
+            double[][] patches = null, bool hasPatches = false) {
+            return new StationCellWrite {
+                Key = key,
+                Mode = StationCellWriteMode.PatchPlan,
+                Axis = Metro.Sim.StationBlockAxis.AxisDegrees(axis),
+                Plan = plan,
+                PlanUv = planUv,
+                Patches = patches,
+                HasPatches = hasPatches || patches != null,
+            };
         }
 
         public static StationCellWrite Drop(StationCellKey key) =>
@@ -841,9 +888,12 @@ namespace Metro.Build {
                 } else if (!modulesByAnchor.TryGetValue(cell, out ids) || ids == null) {
                     continue;
                 }
+                int cellAxis = Index?.GetCell(cell)?.Axis ?? 0;
                 for (int i = 0; i < ids.Count; i++) {
                     var id = ids[i];
                     if (excludedModuleIds != null && excludedModuleIds.Contains(id)) continue;
+                    var mod = Index?.GetModule(id);
+                    if (mod != null && mod.EffectiveAxisDegrees != cellAxis) continue;
                     sink.Add(id);
                 }
             }
@@ -1618,7 +1668,19 @@ namespace Metro.Build {
         public static bool TriangleRidgeIsX(StationWallSide side) => side == StationWallSide.N || side == StationWallSide.S;
 
         /// <summary>`rectCells`: the rectangle (or the Shift line) two pressed cells describe.</summary>
-        public static List<StationCellKey> RectCells(StationCellKey a, StationCellKey b, int z, bool line) {
+        public static List<StationCellKey> RectCells(StationCellKey a, StationCellKey b, int z, bool line, int axis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            if (normAxis != 0) {
+                var la = StationBlockAxis.AxisAddress(normAxis, a.X, a.Y, z, inverse: true);
+                var lb = StationBlockAxis.AxisAddress(normAxis, b.X, b.Y, z, inverse: true);
+                var local = RectCells(new StationCellKey(la.X, la.Y, z), new StationCellKey(lb.X, lb.Y, z), z, line, 0);
+                var world = new List<StationCellKey>(local.Count);
+                for (int i = 0; i < local.Count; i++) {
+                    var w = StationBlockAxis.AxisAddress(normAxis, local[i].X, local[i].Y, z, inverse: false);
+                    world.Add(new StationCellKey(w.X, w.Y, z));
+                }
+                return world;
+            }
             var outCells = new List<StationCellKey>();
             if (line) {
                 int n = Math.Max(Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y));
@@ -1638,7 +1700,13 @@ namespace Metro.Build {
         }
 
         /// <summary>`dragCellCount`: how many cells a drag covers before any cap is considered.</summary>
-        public static int DragCellCount(StationCellKey a, StationCellKey b, bool line) {
+        public static int DragCellCount(StationCellKey a, StationCellKey b, bool line, int axis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            if (normAxis != 0) {
+                var la = StationBlockAxis.AxisAddress(normAxis, a.X, a.Y, a.Z, inverse: true);
+                var lb = StationBlockAxis.AxisAddress(normAxis, b.X, b.Y, b.Z, inverse: true);
+                return DragCellCount(new StationCellKey(la.X, la.Y, a.Z), new StationCellKey(lb.X, lb.Y, b.Z), line, 0);
+            }
             int width = Math.Abs(b.X - a.X) + 1;
             int height = Math.Abs(b.Y - a.Y) + 1;
             return line ? Math.Max(width, height) : width * height;
@@ -1705,7 +1773,19 @@ namespace Metro.Build {
         }
 
         /// <summary>`straightLineCells`: a wall run snaps to its dominant axis, ties go east–west.</summary>
-        public static List<StationCellKey> StraightLineCells(StationCellKey a, StationCellKey b, int z) {
+        public static List<StationCellKey> StraightLineCells(StationCellKey a, StationCellKey b, int z, int axis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            if (normAxis != 0) {
+                var la = StationBlockAxis.AxisAddress(normAxis, a.X, a.Y, z, inverse: true);
+                var lb = StationBlockAxis.AxisAddress(normAxis, b.X, b.Y, z, inverse: true);
+                var local = StraightLineCells(new StationCellKey(la.X, la.Y, z), new StationCellKey(lb.X, lb.Y, z), z, 0);
+                var world = new List<StationCellKey>(local.Count);
+                for (int i = 0; i < local.Count; i++) {
+                    var w = StationBlockAxis.AxisAddress(normAxis, local[i].X, local[i].Y, z, inverse: false);
+                    world.Add(new StationCellKey(w.X, w.Y, z));
+                }
+                return world;
+            }
             var outCells = new List<StationCellKey>();
             if (Math.Abs(b.X - a.X) >= Math.Abs(b.Y - a.Y)) {
                 for (int x = Math.Min(a.X, b.X); x <= Math.Max(a.X, b.X); x++) outCells.Add(new StationCellKey(x, a.Y, z));
@@ -1948,9 +2028,13 @@ namespace Metro.Build {
 
         /// <summary>
         /// `storeyColumnsAt`: G erases the selected storey through a set of columns while
-        /// preserving its floor slab and the street (`cells.ts`).
+        /// preserving its floor slab, the street, and any other grid orientation (`cells.ts`).
         /// </summary>
-        public static List<StationCellKey> StoreyColumnsAt(StationCellEditWorld world, IReadOnlyList<StationCellKey> columns) {
+        public static List<StationCellKey> StoreyColumnsAt(StationCellEditWorld world, IReadOnlyList<StationCellKey> columns,
+            int? axis = null) {
+            int targetAxis = axis.HasValue
+                ? StationBlockAxis.AxisDegrees(axis.Value)
+                : (columns != null && columns.Count > 0 ? StationEditFrame.RemovalAxis(world?.Index, columns[0]) : 0);
             var bands = new Dictionary<(int X, int Y), HashSet<int>>();
             foreach (var column in columns) {
                 var at = (column.X, column.Y);
@@ -1960,7 +2044,7 @@ namespace Metro.Build {
             var seen = new HashSet<StationCellKey>();
             var outCells = new List<StationCellKey>();
             foreach (var cell in world.Index.Document.Cells) {
-                if (!cell.IsSolid) continue;
+                if (!cell.IsSolid || cell.Axis != targetAxis) continue;
                 if (!bands.TryGetValue((cell.X, cell.Y), out var set)) continue;
                 int band = StoreyBand(cell.Z, world.LevelBase, world.StoreyHeight, world.Floors);
                 if (!set.Contains(band)) continue;
@@ -1977,15 +2061,22 @@ namespace Metro.Build {
         /// `addWalls` for the 墙 tool: a storey-bounded column per base cell (`height` 0), or a
         /// fixed number of courses for a 半墙/三角 click (`height` 1). `side` lays the run as
         /// **半墙**: one panel side for the whole run, merged into any cut cell whose quarters
-        /// stay free.
+        /// stay free. Full-height runs at a custom orientation or meeting existing plan geometry
+        /// delegate to <see cref="StationManualWall.Plan"/> for mitred corners and flush through-wall stops.
         /// </summary>
         public static StationCellPatch PlanWalls(StationCellEditWorld world, IReadOnlyList<StationCellKey> baseCells,
-            StationWallSide? side, int height) {
+            StationWallSide? side, int height, int axis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            if (!side.HasValue && (normAxis != 0 || (world?.Index?.PlanIndex != null && world.Index.PlanIndex.HasPlans))) {
+                return StationManualWall.Plan(world.Index, world, baseCells, normAxis, height).Patch;
+            }
             var patch = new StationCellPatch();
             var run = height > 0
                 ? WallRun(baseCells, height)
                 : StoreyWallRun(baseCells, world.LevelBase, world.StoreyHeight, world.Floors);
             var added = new HashSet<StationCellKey>();
+            var placedDrafts = normAxis != 0 || (world?.Index?.PlanIndex != null && world.Index.PlanIndex.HasPlans)
+                ? new List<StationCellPlanDraft>() : null;
             var tag = side.HasValue ? StationCellShape.Half(side.Value).ToString() : "";
             foreach (var cell in run) {
                 var key = new StationCellKey(cell.X, cell.Y, cell.Z);
@@ -2002,9 +2093,32 @@ namespace Metro.Build {
                     continue;
                 }
                 added.Add(key);
-                patch.Add(side.HasValue
-                    ? StationCellWrite.Set(key, false, WallTag, tag)
-                    : StationCellWrite.Set(key, false, WallTag));
+                if (placedDrafts != null) {
+                    placedDrafts.Add(StationCellPlanDraft.Oriented(key.X, key.Y, key.Z, normAxis));
+                } else {
+                    patch.Add(side.HasValue
+                        ? StationCellWrite.Set(key, false, WallTag, tag)
+                        : StationCellWrite.Set(key, false, WallTag));
+                }
+            }
+            if (placedDrafts != null && placedDrafts.Count > 0) {
+                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placedDrafts, run, normAxis);
+                for (int i = 0; i < placedDrafts.Count; i++) {
+                    var d = placedDrafts[i];
+                    if (d.HasPatches && (d.Patches == null || d.Patches.Length == 0)) {
+                        added.Remove(d.Key);
+                        continue;
+                    }
+                    if (d.Axis != 0 || d.Plan != null || d.HasPatches) {
+                        patch.Add(side.HasValue
+                            ? StationCellWrite.SetOriented(d.Key, d.Axis, d.Plan, d.PlanUv, d.Patches, d.HasPatches, WallTag, tag)
+                            : StationCellWrite.SetOriented(d.Key, d.Axis, d.Plan, d.PlanUv, d.Patches, d.HasPatches, WallTag));
+                    } else {
+                        patch.Add(side.HasValue
+                            ? StationCellWrite.Set(d.Key, false, WallTag, tag)
+                            : StationCellWrite.Set(d.Key, false, WallTag));
+                    }
+                }
             }
             if (added.Count > 0) AddOpeningCeilingCleanup(world, patch, added);
             return patch;
@@ -2110,14 +2224,15 @@ namespace Metro.Build {
         // ---------------------------------------------------------------- release
 
         /// <summary>
-        /// `addCells`: lay plain blocks. A held cell and the virtual street are skipped, a rule
-        /// refusal is counted, and a `void` record at the coordinate is **replaced** rather than
-        /// shadowed; at grade the plain block is the street itself, so the hole record is
-        /// dropped instead.
+        /// `addCells`: lay plain blocks, optionally on a rotated `axis` grid and clipped
+        /// cleanly against existing multi-angle geometry via <see cref="StationCellPlans.JoinBlockPlans"/>.
         /// </summary>
-        public static StationCellPatch PlanAddCells(StationCellEditWorld world, IReadOnlyList<StationCellKey> cells) {
+        public static StationCellPatch PlanAddCells(StationCellEditWorld world, IReadOnlyList<StationCellKey> cells, int axis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            bool needPlans = normAxis != 0 || (world?.Index?.PlanIndex != null && world.Index.PlanIndex.HasPlans);
             var patch = new StationCellPatch();
             var added = new HashSet<StationCellKey>();
+            var placed = needPlans ? new List<StationCellPlanDraft>() : null;
             foreach (var cell in cells) {
                 int x = cell.X, y = cell.Y, z = cell.Z;
                 var key = new StationCellKey(x, y, z);
@@ -2125,13 +2240,25 @@ namespace Metro.Build {
                 if (!BlockReason(world, x, y, z).Ok) continue;
                 added.Add(key);
                 if (z == StationFootprints.GroundZ && world.IsVoid(x, y, z)) {
-                    // At grade a plain block is the implicit street: remove the hole record and
-                    // let absence mean ground again, so a delete/re-add cycle leaves no solid.
                     patch.Add(StationCellWrite.Drop(key));
+                } else if (needPlans) {
+                    placed.Add(StationCellPlanDraft.Oriented(x, y, z, normAxis));
                 } else {
-                    // One record per coordinate: a course over a dug hole replaces the `void`
-                    // record instead of shadowing it.
                     patch.Add(StationCellWrite.Set(key, false));
+                }
+            }
+            if (placed != null && placed.Count > 0) {
+                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placed, cells, normAxis);
+                for (int i = 0; i < placed.Count; i++) {
+                    var d = placed[i];
+                    if (d.HasPatches && (d.Patches == null || d.Patches.Length == 0)) {
+                        added.Remove(d.Key);
+                        continue;
+                    }
+                    if (d.Axis != 0 || d.Plan != null || d.HasPatches)
+                        patch.Add(StationCellWrite.SetOriented(d.Key, d.Axis, d.Plan, d.PlanUv, d.Patches, d.HasPatches));
+                    else
+                        patch.Add(StationCellWrite.Set(d.Key, false));
                 }
             }
             AddOpeningCeilingCleanup(world, patch, added);
@@ -2140,12 +2267,17 @@ namespace Metro.Build {
 
         /// <summary>
         /// `addFloor`: a 方块 rectangle drag with 生成墙壁 on. Lays the accepted cells tagged
-        /// `auto-floor` and rebuilds the wall ring around the union of the surface.
+        /// `auto-floor` (with multi-angle plan joins when oriented or joining oriented geometry)
+        /// and rebuilds the wall ring around the union of the surface.
         /// </summary>
-        public static StationCellPatch PlanAutoFloor(StationCellEditWorld world, IReadOnlyList<StationCellKey> cells) {
+        public static StationCellPatch PlanAutoFloor(StationCellEditWorld world, IReadOnlyList<StationCellKey> cells,
+            int axis = 0, IReadOnlyList<StationCellKey> stroke = null) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            bool needPlans = normAxis != 0 || (world?.Index?.PlanIndex != null && world.Index.PlanIndex.HasPlans);
             var patch = new StationCellPatch();
             var added = new HashSet<StationCellKey>();
             var levels = new HashSet<int>();
+            var laid = needPlans ? new List<StationCellPlanDraft>() : null;
             foreach (var cell in cells) {
                 int x = cell.X, y = cell.Y, z = cell.Z;
                 var key = new StationCellKey(x, y, z);
@@ -2154,19 +2286,42 @@ namespace Metro.Build {
                 if (!BlockReason(world, x, y, z).Ok) continue;
                 added.Add(key);
                 levels.Add(z);
-                var write = StationCellWrite.Set(key, false, AutoFloorTag);
-                patch.Add(write);
+                if (needPlans) {
+                    laid.Add(StationCellPlanDraft.Oriented(x, y, z, normAxis, AutoFloorTag));
+                } else {
+                    patch.Add(StationCellWrite.Set(key, false, AutoFloorTag));
+                }
             }
             if (added.Count == 0) return patch;
+            Dictionary<StationCellKey, StationCellPlanDraft> addedPlans = null;
+            if (laid != null) {
+                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, laid, stroke ?? cells, normAxis);
+                addedPlans = new Dictionary<StationCellKey, StationCellPlanDraft>(laid.Count);
+                levels.Clear();
+                for (int i = 0; i < laid.Count; i++) {
+                    var d = laid[i];
+                    if (d.HasPatches && (d.Patches == null || d.Patches.Length == 0)) {
+                        added.Remove(d.Key);
+                        continue;
+                    }
+                    levels.Add(d.Key.Z);
+                    addedPlans[d.Key] = d;
+                    if (d.Axis != 0 || d.Plan != null || d.HasPatches)
+                        patch.Add(StationCellWrite.SetOriented(d.Key, d.Axis, d.Plan, d.PlanUv, d.Patches, d.HasPatches, AutoFloorTag));
+                    else
+                        patch.Add(StationCellWrite.Set(d.Key, false, AutoFloorTag));
+                }
+                if (added.Count == 0) return patch;
+            }
             AddOpeningCeilingCleanup(world, patch, added);
-            AppendAutoWallSync(world, patch, added, null, levels);
+            AppendAutoWallSync(world, patch, added, null, levels, addedPlans);
             return patch;
         }
 
         /// <summary>
         /// `removeCells` + `removeFloor`: dig the cells, leave a hole record at grade so the
-        /// virtual plane cannot pave the dig back over, take the modules anchored on them and
-        /// rebuild the ring of any auto-floor patch that lost a cell.
+        /// virtual plane cannot pave the dig back over, take the modules anchored on them (matching
+        /// grid axis) and rebuild the ring of any auto-floor patch that lost a cell.
         /// </summary>
         public static StationCellPatch PlanRemoveCells(StationCellEditWorld world, IReadOnlyList<StationCellKey> cells) {
             var patch = new StationCellPatch();
@@ -2181,9 +2336,6 @@ namespace Metro.Build {
                     patch.Add(StationCellWrite.Drop(cell));
                     if (world.IsAutoFloor(cell.X, cell.Y, cell.Z)) droppedFloors.Add(cell.Z);
                 }
-                // Digging the street leaves a hole record: without it the virtual plane would
-                // pave the dig back over on the next read. A coordinate that is a hole either
-                // way (a ramp corridor, an exit floor, a recessed track bed) needs no record.
                 if (cell.Z == StationFootprints.GroundZ && !world.IsDerivedGroundHole(cell.X, cell.Y)) {
                     patch.Add(StationCellWrite.Set(cell, true));
                 }
@@ -2191,13 +2343,11 @@ namespace Metro.Build {
             if (removed.Count == 0) return patch;
             var anchored = new List<string>();
             world.CollectAnchoredModuleIds(removed, anchored);
-            // A removed block takes what stood on it **and what cannot stand without it**
-            // (plan 30 §2): a post's generated piers and the 站名 hung on it.
             foreach (var id in StationModuleTeardown.Expand(world.Index, anchored)) {
                 if (!patch.RemoveModuleIds.Contains(id)) patch.RemoveModuleIds.Add(id);
             }
             if (droppedFloors.Count > 0)
-                AppendAutoWallSync(world.WithoutModules(patch.RemoveModuleIds), patch, null, removed, droppedFloors);
+                AppendAutoWallSync(world.WithoutModules(patch.RemoveModuleIds), patch, null, removed, droppedFloors, null);
             return patch;
         }
 
@@ -2206,9 +2356,12 @@ namespace Metro.Build {
         /// 薄墙角 or a 三角), or a merged tag on a cut cell whose quarters stay free.
         /// </summary>
         public static StationCellPatch PlanCut(StationCellEditWorld world, IReadOnlyList<StationCellKey> cells,
-            StationCellShape shape) {
+            StationCellShape shape, int axis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            bool needPlans = normAxis != 0 || (world?.Index?.PlanIndex != null && world.Index.PlanIndex.HasPlans);
             var patch = new StationCellPatch();
             var added = new HashSet<StationCellKey>();
+            var placed = needPlans ? new List<StationCellPlanDraft>() : null;
             var tag = shape.ToString();
             foreach (var cell in cells) {
                 var key = new StationCellKey(cell.X, cell.Y, cell.Z);
@@ -2222,7 +2375,25 @@ namespace Metro.Build {
                     continue;
                 }
                 added.Add(key);
-                patch.Add(StationCellWrite.Set(key, false, WallTag, tag));
+                if (needPlans) {
+                    placed.Add(StationCellPlanDraft.Oriented(key.X, key.Y, key.Z, normAxis, WallTag, tag));
+                } else {
+                    patch.Add(StationCellWrite.Set(key, false, WallTag, tag));
+                }
+            }
+            if (placed != null && placed.Count > 0) {
+                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placed, cells, normAxis);
+                for (int i = 0; i < placed.Count; i++) {
+                    var d = placed[i];
+                    if (d.HasPatches && (d.Patches == null || d.Patches.Length == 0)) {
+                        added.Remove(d.Key);
+                        continue;
+                    }
+                    if (d.Axis != 0 || d.Plan != null || d.HasPatches)
+                        patch.Add(StationCellWrite.SetOriented(d.Key, d.Axis, d.Plan, d.PlanUv, d.Patches, d.HasPatches, WallTag, tag));
+                    else
+                        patch.Add(StationCellWrite.Set(d.Key, false, WallTag, tag));
+                }
             }
             if (added.Count > 0) AddOpeningCeilingCleanup(world, patch, added);
             return patch;
@@ -2232,18 +2403,40 @@ namespace Metro.Build {
         /// `addSuspendedCeiling`: ordinary editable blocks in the service metre, tagged and
         /// finished as the 吊顶 tile draws them.
         /// </summary>
-        public static StationCellPatch PlanSuspendedCeiling(StationCellEditWorld world, IReadOnlyList<StationCellKey> cells) {
+        public static StationCellPatch PlanSuspendedCeiling(StationCellEditWorld world, IReadOnlyList<StationCellKey> cells, int axis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            bool needPlans = normAxis != 0 || (world?.Index?.PlanIndex != null && world.Index.PlanIndex.HasPlans);
             var patch = new StationCellPatch();
             var added = new HashSet<StationCellKey>();
+            var placed = needPlans ? new List<StationCellPlanDraft>() : null;
             foreach (var cell in cells) {
                 int x = cell.X, y = cell.Y, z = cell.Z;
                 var key = new StationCellKey(x, y, z);
                 if (world.IsSolid(x, y, z) || added.Contains(key) || world.IsGround(x, y, z)) continue;
                 if (!BlockReason(world, x, y, z).Ok) continue;
                 added.Add(key);
-                var write = StationCellWrite.Set(key, false, SuspendedCeilingTag);
-                write.Finish["bottom"] = "ceil.baffle";
-                patch.Add(write);
+                if (needPlans) {
+                    placed.Add(StationCellPlanDraft.Oriented(x, y, z, normAxis, SuspendedCeilingTag));
+                } else {
+                    var write = StationCellWrite.Set(key, false, SuspendedCeilingTag);
+                    write.Finish["bottom"] = "ceil.baffle";
+                    patch.Add(write);
+                }
+            }
+            if (placed != null && placed.Count > 0) {
+                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placed, cells, normAxis);
+                for (int i = 0; i < placed.Count; i++) {
+                    var d = placed[i];
+                    if (d.HasPatches && (d.Patches == null || d.Patches.Length == 0)) {
+                        added.Remove(d.Key);
+                        continue;
+                    }
+                    var write = d.Axis != 0 || d.Plan != null || d.HasPatches
+                        ? StationCellWrite.SetOriented(d.Key, d.Axis, d.Plan, d.PlanUv, d.Patches, d.HasPatches, SuspendedCeilingTag)
+                        : StationCellWrite.Set(d.Key, false, SuspendedCeilingTag);
+                    write.Finish["bottom"] = "ceil.baffle";
+                    patch.Add(write);
+                }
             }
             if (added.Count > 0) AddOpeningCeilingCleanup(world, patch, added);
             return patch;
@@ -2254,14 +2447,42 @@ namespace Metro.Build {
         /// half of the ring. `patch` is the (preview-only) floor the drag would lay.
         /// </summary>
         public static List<StationCellKey> PlannedAutoWalls(StationCellEditWorld world,
-            IReadOnlyList<StationCellKey> patch, int height) {
+            IReadOnlyList<StationCellKey> patch, int height, int axis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
             var patchSet = new HashSet<StationCellKey>(patch);
+            var planIdx = world.Index?.PlanIndex;
+            bool WorldCovered(double wx, double wy, int wz) {
+                if (planIdx != null && planIdx.HasPlans && planIdx.EntryAt(wx, wy, wz, 0) != null) return true;
+                int bx = (int)Math.Floor(wx), by = (int)Math.Floor(wy);
+                if (planIdx != null && planIdx.HasPlanAt(bx, by, wz)) return false;
+                return world.IsCoveredGround(bx, by, wz);
+            }
             var outCells = new List<StationCellKey>();
             foreach (var cell in patchSet) {
                 int x = cell.X, y = cell.Y, z = cell.Z;
                 if (world.IsCoveredGround(x, y, z)) continue;
                 if (world.IsPlatformDoor(x, y, z)) continue;
-                if (!IsOuterEdge(world, patchSet, x, y, z)) continue;
+                bool edge = false;
+                if (normAxis != 0) {
+                    var uv = StationBlockAxis.AxisAddress(normAxis, x, y, z, inverse: true);
+                    for (int n = 0; n < Neighbours.Length; n++) {
+                        var nb = StationBlockAxis.AxisAddress(normAxis, uv.X + Neighbours[n].dx, uv.Y + Neighbours[n].dy, z, inverse: false);
+                        var nk = new StationCellKey(nb.X, nb.Y, z);
+                        if (patchSet.Contains(nk)) continue;
+                        StationBlockAxis.OrientedCellCenter(nb.X, nb.Y, normAxis, out double wx, out double wy);
+                        if (!WorldCovered(wx, wy, z)) { edge = true; break; }
+                    }
+                } else {
+                    for (int n = 0; n < Neighbours.Length; n++) {
+                        int nx = x + Neighbours[n].dx, ny = y + Neighbours[n].dy;
+                        var nk = new StationCellKey(nx, ny, z);
+                        if (patchSet.Contains(nk) || world.IsCoveredGround(nx, ny, z)) continue;
+                        if (planIdx != null && planIdx.HasPlans && WorldCovered(nx + 0.5, ny + 0.5, z)) continue;
+                        edge = true;
+                        break;
+                    }
+                }
+                if (!edge) continue;
                 int wallH = world.Floors != null && world.Floors.Count > 0
                     ? StationFloors.BandHeight(z, world.Floors, world.LevelBase, height)
                     : height;
@@ -2275,6 +2496,47 @@ namespace Metro.Build {
             return outCells;
         }
 
+        /// <summary>Port of <c>build/model/Floors.ts:floorPreviewDelta</c>: changed tiles and threshold floor exposed beneath dissolved auto-walls.</summary>
+        public static (List<StationCellRecord> Tiles, HashSet<StationCellKey> Hidden) FloorPreviewDelta(
+            StationIndex before, StationIndex after, int z) {
+            var tiles = new List<StationCellRecord>();
+            var hidden = new HashSet<StationCellKey>();
+            if (before == null || after == null) return (tiles, hidden);
+            var beforeByKey = new Dictionary<StationCellKey, StationCellRecord>();
+            foreach (var c in before.Document.Cells) beforeByKey[c.Key] = c;
+            var afterKeys = new HashSet<StationCellKey>();
+            foreach (var c in after.Document.Cells) {
+                afterKeys.Add(c.Key);
+                if (!beforeByKey.TryGetValue(c.Key, out var prev) || !SamePreviewCell(prev, c)) {
+                    tiles.Add(c);
+                    if (prev != null) hidden.Add(c.Key);
+                }
+            }
+            var exposedFloor = new HashSet<StationCellKey>();
+            foreach (var kv in beforeByKey) {
+                if (afterKeys.Contains(kv.Key)) continue;
+                hidden.Add(kv.Key);
+                if (kv.Key.Z == z + 1 && kv.Value.HasTag(AutoWallTag))
+                    exposedFloor.Add(new StationCellKey(kv.Key.X, kv.Key.Y, z));
+            }
+            foreach (var fk in exposedFloor) {
+                if (beforeByKey.TryGetValue(fk, out var fc) && fc.IsSolid && hidden.Add(fk)) {
+                    tiles.Add(fc);
+                }
+            }
+            return (tiles, hidden);
+        }
+
+        static bool SamePreviewCell(StationCellRecord a, StationCellRecord b) {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            if (a.IsSolid != b.IsSolid || a.Axis != b.Axis || a.HasPlan != b.HasPlan || a.HasPatches != b.HasPatches)
+                return false;
+            if (a.HasPlan && !StationCellPlans.SameCellFootprint(a.X, a.Y, a.Plan, a.Patches, b.X, b.Y, b.Plan, b.Patches))
+                return false;
+            return true;
+        }
+
         static bool IsOuterEdge(StationCellEditWorld world, HashSet<StationCellKey> patch, int x, int y, int z) {
             foreach (var (dx, dy) in Neighbours) {
                 int nx = x + dx, ny = y + dy;
@@ -2286,15 +2548,161 @@ namespace Metro.Build {
 
         static readonly (int dx, int dy)[] Neighbours = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
-        /// <summary>
-        /// `reconcileEditedAutoWalls`: reconcile only the auto-wall columns whose outer-edge
-        /// status actually changed on the edited floor levels (`after \ before` gained,
-        /// `before \ after` lost unless still owned by an overlapping floor). Unrelated
-        /// auto-walls elsewhere on the same storey — including walls the player deliberately
-        /// deleted, painted, or placed equipment against — are never touched.
-        /// </summary>
+        static void EvaluatePolygonOuterEdges(
+            StationCellEditWorld world,
+            int level,
+            Dictionary<StationCellKey, StationCellPlanDraft> addedPlans,
+            HashSet<StationCellKey> removedSolid,
+            HashSet<(int X, int Y)> outEdges,
+            Dictionary<StationCellKey, StationCellPlanDraft> outProfiles) {
+            var polyBuckets = new Dictionary<(int BX, int BY), List<PlanPoint[]>>();
+            void AddPoly(PlanPoint[] poly) {
+                StationBlockPlans.PolygonBounds(poly, out double px0, out double py0, out double px1, out double py1);
+                int x0 = (int)Math.Floor(px0 - 0.1), x1 = (int)Math.Floor(px1 + 0.1);
+                int y0 = (int)Math.Floor(py0 - 0.1), y1 = (int)Math.Floor(py1 + 0.1);
+                for (int bx = x0; bx <= x1; bx++) {
+                    for (int by = y0; by <= y1; by++) {
+                        var bk = (bx, by);
+                        if (!polyBuckets.TryGetValue(bk, out var list)) polyBuckets[bk] = list = new List<PlanPoint[]>(4);
+                        list.Add(poly);
+                    }
+                }
+            }
+
+            var autoFloorItems = new List<(StationCellKey Key, int Axis, double[] Plan, double[] PlanUv, double[][] Patches, List<PlanPoint[]> Polys, double X0, double Y0, double X1, double Y1)>();
+            double wMinX = double.PositiveInfinity, wMaxX = double.NegativeInfinity;
+            double wMinY = double.PositiveInfinity, wMaxY = double.NegativeInfinity;
+
+            void AddCellEntry(StationCellKey key, int axis, double[] plan, double[] planUv, double[][] patches, bool isAutoFloor) {
+                var polys = StationCellPlans.CellWorldPolygons(key.X, key.Y, plan, patches, null);
+                if (polys.Length == 0) return;
+                double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
+                double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
+                for (int pi = 0; pi < polys.Length; pi++) {
+                    var poly = polys[pi];
+                    AddPoly(poly);
+                    StationBlockPlans.PolygonBounds(poly, out double px0, out double py0, out double px1, out double py1);
+                    if (px0 < x0) x0 = px0; if (px1 > x1) x1 = px1;
+                    if (py0 < y0) y0 = py0; if (py1 > y1) y1 = py1;
+                }
+                if (x0 < wMinX) wMinX = x0; if (x1 > wMaxX) wMaxX = x1;
+                if (y0 < wMinY) wMinY = y0; if (y1 > wMaxY) wMaxY = y1;
+                if (isAutoFloor) autoFloorItems.Add((key, axis, plan, planUv, patches, new List<PlanPoint[]>(polys), x0, y0, x1, y1));
+            }
+
+            foreach (var c in world.Index.Document.Cells) {
+                if (!c.IsSolid || c.Z != level) continue;
+                if (removedSolid != null && removedSolid.Contains(c.Key)) continue;
+                if (addedPlans != null && addedPlans.ContainsKey(c.Key)) continue;
+                AddCellEntry(c.Key, c.Axis, c.Plan, c.PlanUv, c.Patches, c.HasTag(AutoFloorTag));
+            }
+            if (addedPlans != null) {
+                foreach (var kv in addedPlans) {
+                    if (kv.Key.Z != level) continue;
+                    var d = kv.Value;
+                    AddCellEntry(kv.Key, d.Axis, d.Plan, d.PlanUv, d.Patches, true);
+                }
+            }
+            if (autoFloorItems.Count == 0) return;
+
+            var tracks = world.Index.ModulesOfType("track");
+            for (int ti = 0; ti < tracks.Count; ti++) {
+                var m = tracks[ti];
+                if (m == null || m.Z != level) continue;
+                int d = Math.Max(1, m.Depth);
+                PlanPoint Corner(double li, double lj) {
+                    StationBlockAxis.RailPoint(m.X, m.Y, m.EffectiveRotation, m.RailOffsetX, m.RailOffsetY, li, lj, out double px, out double py);
+                    return new PlanPoint(px + 0.5, py + 0.5);
+                }
+                var poly = new[] { Corner(-0.5, -0.5), Corner(m.Width - 0.5, -0.5), Corner(m.Width - 0.5, d - 0.5), Corner(-0.5, d - 0.5) };
+                AddPoly(poly);
+                StationBlockPlans.PolygonBounds(poly, out double px0, out double py0, out double px1, out double py1);
+                if (px0 < wMinX) wMinX = px0; if (px1 > wMaxX) wMaxX = px1;
+                if (py0 < wMinY) wMinY = py0; if (py1 > wMaxY) wMaxY = py1;
+            }
+
+            int gMinX = (int)Math.Floor(wMinX * 2.0) - 2, gMaxX = (int)Math.Ceiling(wMaxX * 2.0) + 2;
+            int gMinY = (int)Math.Floor(wMinY * 2.0) - 2, gMaxY = (int)Math.Ceiling(wMaxY * 2.0) + 2;
+            bool IsAirPoint(double wx, double wy) {
+                if (!polyBuckets.TryGetValue(((int)Math.Floor(wx), (int)Math.Floor(wy)), out var list)) return true;
+                for (int i = 0; i < list.Count; i++) {
+                    if (StationBlockPlans.PointInPolygon(wx, wy, list[i], 1e-4)) return false;
+                }
+                return true;
+            }
+            var exterior = StationCellEditWorld.FloodBoxFast(gMinX, gMinY, gMaxX, gMaxY,
+                (gx, gy) => !IsAirPoint((gx + 0.5) * 0.5, (gy + 0.5) * 0.5));
+
+            var rim = new List<StationRimEdge>();
+            for (int ii = 0; ii < autoFloorItems.Count; ii++) {
+                var item = autoFloorItems[ii];
+                if (world.IsPlatformDoor(item.Key.X, item.Key.Y, level)) continue;
+                var occ = new List<PlanPoint[]>();
+                var seenOcc = new HashSet<PlanPoint[]>();
+                int bx0 = (int)Math.Floor(item.X0 - 0.1), bx1 = (int)Math.Floor(item.X1 + 0.1);
+                int by0 = (int)Math.Floor(item.Y0 - 0.1), by1 = (int)Math.Floor(item.Y1 + 0.1);
+                for (int bx = bx0; bx <= bx1; bx++) {
+                    for (int by = by0; by <= by1; by++) {
+                        if (!polyBuckets.TryGetValue((bx, by), out var list)) continue;
+                        for (int k = 0; k < list.Count; k++) {
+                            if (seenOcc.Add(list[k])) occ.Add(list[k]);
+                        }
+                    }
+                }
+                for (int pi = 0; pi < item.Polys.Count; pi++) {
+                    var poly = item.Polys[pi];
+                    for (int e = 0; e < poly.Length; e++) {
+                        var a = poly[e];
+                        var b = poly[(e + 1) % poly.Length];
+                        double dx = b.X - a.X, dy = b.Y - a.Y;
+                        double len = Math.Sqrt(dx * dx + dy * dy);
+                        if (len < 1e-7) continue;
+                        var intervals = StationBlockPlans.UncoveredEdgeIntervals(a.X, a.Y, b.X, b.Y, occ, 1e-8);
+                        for (int iv = 0; iv < intervals.Count; iv++) {
+                            double t0 = intervals[iv].T0, t1 = intervals[iv].T1;
+                            double tm = (t0 + t1) * 0.5;
+                            double px = a.X + dx * tm + dy / len * 0.35;
+                            double py = a.Y + dy * tm - dx / len * 0.35;
+                            bool isExt = exterior.Contains((int)Math.Floor(px * 2.0), (int)Math.Floor(py * 2.0));
+                            rim.Add(new StationRimEdge(
+                                new PlanPoint(a.X + dx * t0, a.Y + dy * t0),
+                                new PlanPoint(a.X + dx * t1, a.Y + dy * t1),
+                                isExt));
+                        }
+                    }
+                }
+            }
+
+            var profile = StationWallProfiles.BuildForDrafts(rim);
+            for (int ii = 0; ii < autoFloorItems.Count; ii++) {
+                var item = autoFloorItems[ii];
+                if (world.IsPlatformDoor(item.Key.X, item.Key.Y, level)) continue;
+                var shape = profile(item.Key.X, item.Key.Y, level, item.Axis, item.Plan, item.PlanUv, item.Patches, item.Polys);
+                if (shape == null) continue;
+                outEdges.Add((item.Key.X, item.Key.Y));
+                if (outProfiles != null) outProfiles[item.Key] = shape;
+            }
+        }
+
+        static bool LevelHasPlanCells(StationCellEditWorld world, int level,
+            Dictionary<StationCellKey, StationCellPlanDraft> addedPlans, HashSet<StationCellKey> removedSolid) {
+            if (addedPlans != null) {
+                foreach (var kv in addedPlans) {
+                    if (kv.Key.Z == level && (kv.Value.Plan != null || kv.Value.Axis != 0)) return true;
+                }
+            }
+            var planIdx = world?.Index?.PlanIndex;
+            if (planIdx == null || !planIdx.HasPlans) return false;
+            foreach (var c in world.Index.Document.Cells) {
+                if (c.IsSolid && c.Z == level && c.HasPlan && (removedSolid == null || !removedSolid.Contains(c.Key)))
+                    return true;
+            }
+            return false;
+        }
+
         static void AppendAutoWallSync(StationCellEditWorld world, StationCellPatch patch,
-            HashSet<StationCellKey> addedSolid, HashSet<StationCellKey> removedSolid, HashSet<int> levels) {
+            HashSet<StationCellKey> addedSolid, HashSet<StationCellKey> removedSolid, HashSet<int> levels,
+            Dictionary<StationCellKey, StationCellPlanDraft> addedPlans = null) {
             using var syncTrace = StationEditTrace.Measure("StationCellPlanner.AutoWallSync");
             int height = world.StoreyHeight;
             if (levels == null || levels.Count == 0) return;
@@ -2354,23 +2762,37 @@ namespace Metro.Build {
             }
 
             var afterEdgesByFloor = new Dictionary<int, HashSet<(int X, int Y)>>();
+            var profiles = new Dictionary<StationCellKey, StationCellPlanDraft>();
             var gained = new HashSet<StationCellKey>();
             var lost = new HashSet<StationCellKey>();
 
             foreach (int floor in levels) {
                 addedByFloor.TryGetValue(floor, out var addedAtFloor);
                 removedByFloor.TryGetValue(floor, out var removedAtFloor);
-                var beforeCached = world.GetOrBuildFloorLevel(floor);
-                var beforeEdges = beforeCached?.AllOuterEdgeCells;
+                bool beforeHasPlans = LevelHasPlanCells(world, floor, null, null);
+                bool afterHasPlans = LevelHasPlanCells(world, floor, addedPlans, removedSolid);
+
+                HashSet<(int X, int Y)> beforeEdges;
+                if (beforeHasPlans) {
+                    beforeEdges = new HashSet<(int X, int Y)>();
+                    EvaluatePolygonOuterEdges(world, floor, null, null, beforeEdges, null);
+                } else {
+                    var beforeCached = world.GetOrBuildFloorLevel(floor);
+                    beforeEdges = beforeCached?.AllOuterEdgeCells;
+                }
 
                 var afterEdges = new HashSet<(int X, int Y)>();
-                world.TryGetAutoFloorsAt(floor, out var baseAutoFloors);
-                if ((baseAutoFloors != null && baseAutoFloors.Count > 0) ||
-                    (addedAtFloor != null && addedAtFloor.Count > 0)) {
-                    EvaluateEditedFloorLevel(world, floor, baseAutoFloors, addedAtFloor, removedAtFloor, CoveredAt,
-                        (x, y, _) => {
-                            if (!world.IsPlatformDoor(x, y, floor)) afterEdges.Add((x, y));
-                        });
+                if (afterHasPlans) {
+                    EvaluatePolygonOuterEdges(world, floor, addedPlans, removedSolid, afterEdges, profiles);
+                } else {
+                    world.TryGetAutoFloorsAt(floor, out var baseAutoFloors);
+                    if ((baseAutoFloors != null && baseAutoFloors.Count > 0) ||
+                        (addedAtFloor != null && addedAtFloor.Count > 0)) {
+                        EvaluateEditedFloorLevel(world, floor, baseAutoFloors, addedAtFloor, removedAtFloor, CoveredAt,
+                            (x, y, _) => {
+                                if (!world.IsPlatformDoor(x, y, floor)) afterEdges.Add((x, y));
+                            });
+                    }
                 }
                 afterEdgesByFloor[floor] = afterEdges;
 
@@ -2392,13 +2814,19 @@ namespace Metro.Build {
                 }
             }
 
-            if (gained.Count == 0 && lost.Count == 0) return;
+            if (profiles.Count == 0 && gained.Count == 0 && lost.Count == 0) return;
 
             if (lost.Count > 0) {
                 foreach (int floor in readsFloorZs) {
                     int fh = WallHeightFor(floor);
                     if (afterEdgesByFloor.TryGetValue(floor, out var editedAfter)) {
                         foreach (var xy in editedAfter) {
+                            for (int dz = 1; dz <= fh; dz++) lost.Remove(new StationCellKey(xy.X, xy.Y, floor + dz));
+                        }
+                    } else if (LevelHasPlanCells(world, floor, null, removedSolid)) {
+                        var otherEdges = new HashSet<(int X, int Y)>();
+                        EvaluatePolygonOuterEdges(world, floor, null, removedSolid, otherEdges, null);
+                        foreach (var xy in otherEdges) {
                             for (int dz = 1; dz <= fh; dz++) lost.Remove(new StationCellKey(xy.X, xy.Y, floor + dz));
                         }
                     } else {
@@ -2413,10 +2841,33 @@ namespace Metro.Build {
                 foreach (var key in gained) lost.Remove(key);
             }
 
+            var droppedWalls = new HashSet<StationCellKey>();
             foreach (var key in lost) {
                 if (removedSolid != null && removedSolid.Contains(key)) continue;
                 if (!world.TryGetAutoWallsAt(key.Z, out var wallsAtZ) || !wallsAtZ.Contains((key.X, key.Y))) continue;
+                droppedWalls.Add(key);
                 patch.Add(StationCellWrite.Drop(key));
+            }
+
+            // Refit surviving auto-walls whose outer rim changed (partial openings, mitred bevels).
+            if (profiles.Count > 0) {
+                foreach (var kv in profiles) {
+                    var floorKey = kv.Key;
+                    var shape = kv.Value;
+                    int fh = WallHeightFor(floorKey.Z);
+                    for (int dz = 1; dz <= fh; dz++) {
+                        var wallKey = new StationCellKey(floorKey.X, floorKey.Y, floorKey.Z + dz);
+                        if (droppedWalls.Contains(wallKey) || (removedSolid != null && removedSolid.Contains(wallKey))) continue;
+                        var existing = world.Index.GetCell(wallKey);
+                        if (existing == null || !existing.IsSolid || !existing.HasTag(AutoWallTag)) continue;
+                        if (existing.Axis == shape.Axis &&
+                            StationCellPlans.SameCellFootprint(existing.X, existing.Y, existing.Plan, existing.Patches,
+                                floorKey.X, floorKey.Y, shape.Plan, shape.Patches))
+                            continue;
+                        patch.Add(StationCellWrite.PatchPlan(wallKey, shape.Axis, shape.Plan, shape.PlanUv,
+                            shape.Patches, shape.HasPatches));
+                    }
+                }
             }
 
             HashSet<StationCellKey> gradeHoles = null;
@@ -2432,7 +2883,19 @@ namespace Metro.Build {
             foreach (var key in gained) {
                 if (CoveredAt(key.X, key.Y, key.Z) || (gradeHoles != null && gradeHoles.Contains(key))) continue;
                 if ((removedSolid == null || !removedSolid.Contains(key)) && world.Index.GetCell(key.X, key.Y, key.Z) != null) continue;
-                patch.Add(StationCellWrite.Set(key, false, AutoWallTag));
+                StationCellPlanDraft profileShape = null;
+                if (profiles.Count > 0) {
+                    foreach (int floor in levels) {
+                        if (key.Z <= floor || key.Z > floor + WallHeightFor(floor)) continue;
+                        if (profiles.TryGetValue(new StationCellKey(key.X, key.Y, floor), out profileShape)) break;
+                    }
+                }
+                if (profileShape != null && (profileShape.Axis != 0 || profileShape.Plan != null || profileShape.HasPatches)) {
+                    patch.Add(StationCellWrite.SetOriented(key, profileShape.Axis, profileShape.Plan, profileShape.PlanUv,
+                        profileShape.Patches, profileShape.HasPatches, AutoWallTag));
+                } else {
+                    patch.Add(StationCellWrite.Set(key, false, AutoWallTag));
+                }
             }
         }
 

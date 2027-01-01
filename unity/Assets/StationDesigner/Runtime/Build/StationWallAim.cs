@@ -1,4 +1,5 @@
 using System;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>
@@ -59,12 +60,19 @@ namespace Metro.Build {
                     index.TryGetModule(request.TargetModuleId, out var pillar) && pillar.Type == "pillar" &&
                     pillar.Config.Text("size") == "thick") {
                     var point = request.ModulePoint.Value;
-                    double dx = point.X - pillar.X - 0.5, dy = point.Y - pillar.Y - 0.5;
+                    double rawDx = point.X - (pillar.X + 0.5 + pillar.RailOffsetX);
+                    double rawDy = point.Y - (pillar.Y + 0.5 + pillar.RailOffsetY);
+                    double dx = rawDx, dy = rawDy;
+                    if (pillar.Axis != 0) StationBlockAxis.RotateLocal(-pillar.Axis / 90.0, rawDx, rawDy, out dx, out dy);
                     draft.Rotation = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? 3 : 1) : (dy > 0 ? 0 : 2);
                     draft.X = pillar.X;
                     draft.Y = pillar.Y;
                     draft.Z = (int)Math.Floor(point.Z) - 1;
                     draft.ExactZ = null;
+                    draft.Axis = pillar.Axis;
+                    draft.HasRailOffset = pillar.HasRailOffset;
+                    draft.RailOffsetX = pillar.RailOffsetX;
+                    draft.RailOffsetY = pillar.RailOffsetY;
                     draft.Set("pillarId", pillar.Id);
                     return;
                 }
@@ -77,7 +85,8 @@ namespace Metro.Build {
                 draft.JsonKeys.Remove("bracketFace");
                 var faceHit = request.Hit;
                 var cell = index.GetCell(faceHit.X, faceHit.Y, faceHit.Z);
-                if (!request.ModulePoint.HasValue && cell?.IsSolid == true && !StationCellRules.ShapeOf(cell.Tags).IsFull) {
+                if (!request.ModulePoint.HasValue && cell?.IsSolid == true &&
+                    (!StationCellRules.ShapeOf(cell.Tags).IsFull || cell.HasPlan)) {
                     if (!StationBracketFaces.Snap(cell, faceHit, out var face)) {
                         draft.ExactZ = null;
                         return;
@@ -86,6 +95,7 @@ namespace Metro.Build {
                     draft.Y = faceHit.Y;
                     draft.Z = faceHit.Z - 1;
                     draft.ExactZ = draft.Z;
+                    draft.Rotation = StationFootprints.NormRot((int)Math.Round(face.Turn));
                     draft.SetJson("bracketFace", face.Json());
                     return;
                 }
@@ -109,21 +119,40 @@ namespace Metro.Build {
                     draft.SetJson("bracketFace", face.Json());
                     return;
                 }
-                if (!request.ModulePoint.HasValue || !IsSide(request.Hit) ||
-                    !index.TryGetModule(request.TargetModuleId, out var pillar) || pillar.Type != "pillar") return;
+                if (!request.ModulePoint.HasValue || !index.TryGetModule(request.TargetModuleId, out var pillar) || pillar.Type != "pillar") return;
                 var point = request.ModulePoint.Value;
+                if (pillar.Axis != 0) {
+                    StationFootprints.PillarOffset(pillar, out double pox, out double poy);
+                    double cx = pillar.X + 0.5 + pillar.RailOffsetX + pox;
+                    double cy = pillar.Y + 0.5 + pillar.RailOffsetY + poy;
+                    StationBlockAxis.RotateLocal(-pillar.Axis / 90.0, point.X - cx, point.Y - cy, out double ldx, out double ldy);
+                    int localRot = Math.Abs(ldx) > Math.Abs(ldy) ? (ldx > 0 ? 3 : 1) : (ldy > 0 ? 0 : 2);
+                    double turn = localRot + pillar.Axis / 90.0;
+                    StationBlockAxis.RotateLocal(turn, 0, -1, out double sx, out double sy);
+                    double radius = StationFootprints.PillarWidth(pillar) * 0.5 - (pillar.Config.Text("size") == "thick" ? 0.012 : 0);
+                    draft.X = pillar.X;
+                    draft.Y = pillar.Y;
+                    draft.ExactZ = Math.Floor(point.Z) - 1;
+                    draft.Z = (int)Math.Truncate(draft.ExactZ.Value);
+                    draft.Rotation = StationFootprints.NormRot((int)Math.Round(turn));
+                    draft.Set("pillarId", pillar.Id);
+                    var bFace = new StationBracketFaces.Pose((cx - pillar.X) - sx * radius, (cy - pillar.Y) - sy * radius, turn, 0);
+                    draft.SetJson("bracketFace", bFace.Json());
+                    return;
+                }
+                if (!IsSide(request.Hit)) return;
                 StationFootprints.PillarOffset(pillar, out double pillarOffsetX, out double pillarOffsetY);
                 draft.Rotation = FaceRotation(request.Hit, draft.Rotation);
-                StationFootprints.WallSide(draft.Rotation, out int sx, out int sy);
-                double radius = StationFootprints.PillarWidth(pillar) * 0.5 - (pillar.Config.Text("size") == "thick" ? 0.012 : 0);
+                StationFootprints.WallSide(draft.Rotation, out int wsx, out int wsy);
+                double pRadius = StationFootprints.PillarWidth(pillar) * 0.5 - (pillar.Config.Text("size") == "thick" ? 0.012 : 0);
                 draft.X = pillar.X;
                 draft.Y = pillar.Y;
                 draft.ExactZ = Math.Floor(point.Z) - 1;
                 draft.Z = (int)Math.Truncate(draft.ExactZ.Value);
                 draft.Set("pillarId", pillar.Id);
                 var format = System.Globalization.CultureInfo.InvariantCulture;
-                draft.SetJson("bracketOffset", "{\"x\":" + (pillarOffsetX - sx * (0.5 + radius)).ToString("R", format) +
-                    ",\"y\":" + (pillarOffsetY - sy * (0.5 + radius)).ToString("R", format) + "}");
+                draft.SetJson("bracketOffset", "{\"x\":" + (pillarOffsetX - wsx * (0.5 + pRadius)).ToString("R", format) +
+                    ",\"y\":" + (pillarOffsetY - wsy * (0.5 + pRadius)).ToString("R", format) + "}");
                 return;
             }
             if (draft.Type == "sign" && draft.Text("mount") == "wall") {
@@ -174,10 +203,15 @@ namespace Metro.Build {
                     hostPillar.Type == "pillar" && hostPillar.Config.Text("size") == "thick") {
                     var point = request.ModulePoint.Value;
                     StationFootprints.PillarOffset(hostPillar, out double ox, out double oy);
-                    double dx = point.X - (hostPillar.X + 0.5 + ox);
-                    double dy = point.Y - (hostPillar.Y + 0.5 + oy);
+                    double cx = hostPillar.X + 0.5 + hostPillar.RailOffsetX + ox;
+                    double cy = hostPillar.Y + 0.5 + hostPillar.RailOffsetY + oy;
+                    double rawDx = point.X - cx;
+                    double rawDy = point.Y - cy;
+                    double dx = rawDx, dy = rawDy;
+                    if (hostPillar.Axis != 0) StationBlockAxis.RotateLocal(-hostPillar.Axis / 90.0, rawDx, rawDy, out dx, out dy);
                     int rot = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? 3 : 1) : (dy > 0 ? 0 : 2);
-                    StationFootprints.WallSide(rot, out int sx, out int sy);
+                    double turn = rot + hostPillar.Axis / 90.0;
+                    StationBlockAxis.RotateLocal(turn, 0, -1, out double sx, out double sy);
                     double radius = StationFootprints.PillarWidth(hostPillar) * 0.5 - 0.012;
                     int course = (int)Math.Floor(point.Z);
                     double z = course - 1;
@@ -190,9 +224,9 @@ namespace Metro.Build {
                     draft.Y = hostPillar.Y;
                     draft.ExactZ = z;
                     draft.Z = (int)Math.Truncate(z);
-                    draft.Rotation = rot;
+                    draft.Rotation = StationFootprints.NormRot((int)Math.Round(turn));
                     draft.Set("pillarId", hostPillar.Id);
-                    var pFace = new StationBracketFaces.Pose(0.5 + ox - sx * radius, 0.5 + oy - sy * radius, rot, 0);
+                    var pFace = new StationBracketFaces.Pose((cx - hostPillar.X) - sx * radius, (cy - hostPillar.Y) - sy * radius, turn, 0);
                     draft.SetJson("wallFace", pFace.Json());
                 }
                 return;
@@ -200,7 +234,7 @@ namespace Metro.Build {
             var wallHit = request.Hit;
             var backingCell = index.GetCell(wallHit.X, wallHit.Y, wallHit.Z);
             if (!StationFootprints.TryWallFaceSpec(wallRecord, out var wallSpec)) return;
-            if (backingCell?.IsSolid != true || StationCellRules.ShapeOf(backingCell.Tags).IsFull) {
+            if (backingCell?.IsSolid != true || (StationCellRules.ShapeOf(backingCell.Tags).IsFull && !backingCell.HasPlan)) {
                 var coverAt = StationBracketFaces.FindPsdEndCoverAt(index, wallHit.X, wallHit.Y, wallHit.Z);
                 if (coverAt == null || !StationBracketFaces.SnapWallFaceOnCover(index, coverAt, wallHit, wallSpec, out var coverFace)) return;
                 draft.X = coverAt.X;

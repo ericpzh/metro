@@ -23,13 +23,23 @@ namespace Metro.View {
 
         public static Quaternion Rotation(int rotation) => StationCoordinates.ModuleRotation(rotation);
 
+        public static Quaternion Rotation(double rotation) => Quaternion.Euler(0f, -90f * (float)rotation, 0f);
+
         public static Quaternion Rotation(ModuleFacts module) {
-            if (module != null && StationBracketFaces.TryWallFace(module.Config, out var face))
+            if (module == null) return Quaternion.identity;
+            if (StationBracketFaces.TryWallFace(module.Config, out var face))
                 return Quaternion.Euler(0f, -90f * (float)face.Turn, 0f);
-            return Rotation(module.Type == "light" && !StationFootprints.IsWallLight(module.Type, module.Config)
-                ? (module.Config.Text("variant") == "rectangular" ? StationFootprints.NormRot(module.Rotation) % 2 : 0)
-                : module.Rotation);
+            if (module.Type == "light" && !StationFootprints.IsWallLight(module.Type, module.Config)) {
+                double baseRot = module.Config.Text("variant") == "rectangular" ? StationFootprints.NormRot(module.Rotation) % 2 : 0;
+                return Rotation(baseRot + module.Axis / 90.0);
+            }
+            return Rotation(module.EffectiveRotation);
         }
+
+        public static Vector3 AnchorOffset(ModuleFacts module) =>
+            module != null && module.HasRailOffset
+                ? new Vector3((float)module.RailOffsetX, 0f, (float)module.RailOffsetY)
+                : Vector3.zero;
 
         public static bool TryWallFacePose(ModuleFacts module, out Vector3 position, out Quaternion rotation, float localCenterX = 0f) {
             position = Vector3.zero;
@@ -64,13 +74,18 @@ namespace Metro.View {
                     (float)(module.Y + face.Y - Math.Sin(angle) * localCenterX + Math.Cos(angle) * 0.5) + faceLocal.z);
             }
             var local = Rotation(module) * new Vector3(offset.x - .5f + (float)AlignDeltaX(module), 0, offset.y - .5f + (float)AlignDeltaY(module));
-            if (module.Type == "bench" && module.Config.TryNumbers("seatOffset", out var seat) && seat.Length == 2)
-                local = new Vector3((float)seat[0], 0f, (float)seat[1]);
+            if (module.Type == "bench" && module.Config.TryNumbers("seatOffset", out var seat) && seat.Length == 2) {
+                var seatVec = new Vector3((float)seat[0], 0f, (float)seat[1]);
+                local = module.Axis != 0 ? Rotation(module.Axis / 90.0) * seatVec : seatVec;
+            }
             if (module.Type == "light") {
                 var light = StationFootprints.LightPlan(module.Rotation, module.Config);
-                local += new Vector3((float)light.OffsetX, 0, (float)light.OffsetY);
+                var lightVec = new Vector3((float)light.OffsetX, 0, (float)light.OffsetY);
+                local += module.Axis != 0 ? Rotation(module.Axis / 90.0) * lightVec : lightVec;
             }
-            return new Vector3(module.X + .5f + local.x, (float)module.ExactZ + offset.z, module.Y + .5f + local.z);
+            float ox = module.HasRailOffset ? (float)module.RailOffsetX : 0f;
+            float oy = module.HasRailOffset ? (float)module.RailOffsetY : 0f;
+            return new Vector3(module.X + .5f + ox + local.x, (float)module.ExactZ + offset.z, module.Y + .5f + oy + local.z);
         }
 
         /// <summary>Canonical pivot plus rotated run, outdoor surface lift, and document-dependent curtain clearance.</summary>
@@ -91,6 +106,10 @@ namespace Metro.View {
                 var other = glass[i];
                 if (other == null || other.Id == module.Id || !StationModulePlacement.EdgeDecorGlassShare(module, other)) continue;
                 StationModulePlacement.EdgeDecorClearanceDir(module.Type, module.Rotation, out var x, out var y);
+                if (module.Axis != 0) {
+                    StationBlockAxis.RotateLocal(module.Axis / 90.0, x, y, out double rx, out double ry);
+                    return position + new Vector3((float)(rx * .15), 0f, (float)(ry * .15));
+                }
                 return position + new Vector3(x * .15f, 0, y * .15f);
             }
             return position;
@@ -113,12 +132,8 @@ namespace Metro.View {
             float halfWidth = Mathf.Max(0, module.Width - 1) * 0.5f;
             float halfDepth = Mathf.Max(0, module.Depth - 1) * 0.5f;
             if (halfWidth <= 0f && halfDepth <= 0f) return Vector3.zero;
-            switch (((module.Rotation % 4) + 4) % 4) {
-                case 1: return new Vector3(-halfDepth, halfWidth, 0f);
-                case 2: return new Vector3(-halfWidth, -halfDepth, 0f);
-                case 3: return new Vector3(halfDepth, -halfWidth, 0f);
-                default: return new Vector3(halfWidth, halfDepth, 0f);
-            }
+            StationBlockAxis.RotateLocal(module.EffectiveRotation, halfWidth, halfDepth, out double rx, out double ry);
+            return new Vector3((float)rx, (float)ry, 0f);
         }
 
         /// <summary>Floor surface plane of a storey, in Unity metres.</summary>
@@ -165,7 +180,7 @@ namespace Metro.View {
             double deltaX = AlignDeltaX(module);
             double deltaY = AlignDeltaY(module);
             if (deltaX == 0.0 && deltaY == 0.0) return Vector3.zero;
-            StationModuleAlign.WorldOffset(module.Rotation, deltaX, deltaY, out var dx, out var dy);
+            StationModuleAlign.WorldOffset(module.EffectiveRotation, deltaX, deltaY, out var dx, out var dy);
             return new Vector3((float)dx, 0f, (float)dy);
         }
 

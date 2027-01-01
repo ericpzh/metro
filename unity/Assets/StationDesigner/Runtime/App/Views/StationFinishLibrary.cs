@@ -146,6 +146,8 @@ namespace Metro.App.Views {
         readonly Dictionary<string, Material> materials = new Dictionary<string, Material>(StringComparer.Ordinal);
         readonly Dictionary<string, Material> chunkMaterials = new Dictionary<string, Material>(StringComparer.Ordinal);
         readonly Dictionary<string, Material> ceilingChunkMaterials = new Dictionary<string, Material>(StringComparer.Ordinal);
+        readonly Dictionary<string, Material> orientedChunkMaterials = new Dictionary<string, Material>(StringComparer.Ordinal);
+        readonly Dictionary<string, Material> orientedCeilingChunkMaterials = new Dictionary<string, Material>(StringComparer.Ordinal);
         readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         readonly List<Texture2D> ownedTextures = new List<Texture2D>();
         readonly List<Material> ownedMaterials = new List<Material>();
@@ -313,12 +315,16 @@ namespace Metro.App.Views {
         /// objects (e.g. PSD cover panels, fittings, signs) win the depth test;
         /// suspended ceilings yield one extra step behind other structure blocks.
         /// </summary>
-        public Material ForChunk(string id, bool suspendedCeiling = false) {
+        public Material ForChunk(string id, bool suspendedCeiling = false, bool oriented = false) {
             if (string.IsNullOrEmpty(id)) id = FallbackId;
-            var target = suspendedCeiling ? ceilingChunkMaterials : chunkMaterials;
+            var target = oriented
+                ? (suspendedCeiling ? orientedCeilingChunkMaterials : orientedChunkMaterials)
+                : (suspendedCeiling ? ceilingChunkMaterials : chunkMaterials);
             if (target.TryGetValue(id, out var cached)) return cached;
             var source = For(id);
-            var material = new Material(source) { name = source.name + (suspendedCeiling ? " (ceiling)" : " (chunk)") };
+            string suffix = suspendedCeiling ? (oriented ? " (ceiling,plan)" : " (ceiling)") : (oriented ? " (chunk,plan)" : " (chunk)");
+            var material = new Material(source) { name = source.name + suffix };
+            if (oriented) material.EnableKeyword("_STATION_PLAN");
             if (material.HasProperty("_OffsetFactor")) material.SetFloat("_OffsetFactor", suspendedCeiling ? 2f : 1f);
             if (material.HasProperty("_OffsetUnits")) material.SetFloat("_OffsetUnits", suspendedCeiling ? 4f : 2f);
             target[id] = material;
@@ -590,6 +596,8 @@ namespace Metro.App.Views {
             materials.Clear();
             chunkMaterials.Clear();
             ceilingChunkMaterials.Clear();
+            orientedChunkMaterials.Clear();
+            orientedCeilingChunkMaterials.Clear();
             foreach (var texture in ownedTextures) if (texture) Destroy(texture);
             ownedTextures.Clear();
             textures.Clear();
