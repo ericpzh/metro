@@ -65,15 +65,19 @@ npm test           # node --test "test/**/*.test.mjs"
     `buildGraph` and meshing; point checks use O(1) `solidAt` / `virtualSolidAt` /
     `groundHoleAt`.
   - `painted-ground` records keep `zone: 'outside'` and do not expand the ground window.
-- **Custom build orientation & multi-angle plans (`sim/blockAxis.ts`, `sim/blockPlans.ts`)** —
-  Cells built at a custom `buildAxis` (`0°..89°`) map into integer coordinates via
-  reversible 3-shear addressing (`axisAddress`) and persist exact rotated world footprints
-  on `Cell.plan` plus trimmed intersection fragments on `Cell.patches` (`joinBlockPlans`),
-  indexed spatially by `stationPlanIndex` (`planEntryAt`) and queried with a `±2.5 m`
-  bucket margin in `solidCellIndex.ts`. Exact 2D polygon helpers (`subtractPolygons`,
-  `uncoveredEdgeIntervals`, `polygonsTouchEdge`, `pointInPolygon`, `circleIntersectsPolygon`)
-  power watertight multi-angle joins, auto-wall seam dissolution, contact-finish cleanup,
-  walking-graph connectivity, and Walk Mode physics. Modules store `cfg.axis` (`moduleYaw`,
+- **Custom build orientation & multi-angle plans (`sim/blockAxis.ts`, `sim/buildDirections.ts`, `sim/blockPlans.ts`)** —
+  Cells built at a custom `buildAxis` (`0°..89°`) pivot around the `(0, 0)` tile corner
+  (`gridPoint(u, v)`), map into integer coordinates via reversible 3-shear addressing
+  (`axisAddress`), and persist exact rotated world footprints on `Cell.plan` plus trimmed
+  intersection fragments on `Cell.patches` (`joinBlockPlans`), indexed spatially by
+  `stationPlanIndex` (`planEntryAt`) and queried with a `±2.5 m` bucket margin in
+  `solidCellIndex.ts`. `stationDirections` / `nextDirection` (`sim/buildDirections.ts`)
+  enumerate and cycle the native grid angles present in a station. Exact 2D polygon helpers
+  (`subtractConvex` with optional overlap collection, `subtractPolygons`,
+  `uncoveredEdgeIntervals` with configurable probe, `polygonsTouchEdge` with configurable
+  tolerance, `pointInPolygon`, `circleIntersectsPolygon`) power watertight multi-angle joins,
+  mitred auto-wall & manual-wall profiles, contact-finish cleanup, walking-graph
+  connectivity, and Walk Mode physics. Modules store `cfg.axis` (`moduleYaw`,
   `moduleOrigin`, `orientedModuleAnchor`, `orientedCellCenter`), and wall-mounted families
   resolve exact rotated wall planes on `plan` cells via `sim/bracketFaces.ts`.
 - **Block shapes and contact finishes (`sim/types.ts`, `sim/contactFinishes.ts`)** — Non-full

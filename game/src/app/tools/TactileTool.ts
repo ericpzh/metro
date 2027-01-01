@@ -1,5 +1,5 @@
 import { msg } from '../../sim/i18n.ts'
-import { axisAddress, axisTile, orientedModuleAnchor } from '../../sim/blockAxis.ts'
+import { axisAddress, moduleAxisDegrees, axisTile, orientedModuleAnchor } from '../../sim/blockAxis.ts'
 import { addEquipment, createModule, fenceRotForLine, nextModuleId, removeModule, tactileVariantForPalette } from '../../build/model.ts'
 import { checkModulePlacements } from '../../build/validation.ts'
 import { tactileAt } from '../../sim/floorDecor.ts'
@@ -16,11 +16,11 @@ import type { PointerInfo } from './ToolContext.ts'
 export class TactileTool extends ToolController {
   readonly tool = 'module' as const
 
-  onDown(info: PointerInfo): void {
+  onDown(info: PointerInfo, pickedModuleId?: string): void {
     if (!info.hit) return
     const st = useStore.getState()
     const removing = st.tool === 'delete' || info.button === 2
-    const pickedId = this.pickModuleAt(info)
+    const pickedId = pickedModuleId ?? this.pickModuleAt(info)
     const picked = st.station.modules.find((m) => m.id === pickedId)
     const old = picked?.type === 'tactile' ? picked : tactileAt(st.station.modules, ...info.hit.cell)
     if (removing && old?.type !== 'tactile') {
@@ -37,6 +37,7 @@ export class TactileTool extends ToolController {
       : (st.buildAxis && info.hit.point ? axisTile(st.buildAxis, info.hit.point[0], info.hit.point[1], info.hit.cell[2]) : info.hit.cell)
     this.ctx.drag.current = {
       active: true, tactile: true, button: info.button, mode: removing ? 'remove' : 'add',
+      eraseAxis: old ? moduleAxisDegrees(old) : st.buildAxis,
       anchor, z: anchor[2], shift: true, sx: info.clientX, sy: info.clientY, downTime: performance.now(),
       tileType: removing && old?.type === 'tactile' ? `tactile-${old.cfg.variant}` : st.moduleType,
     }
@@ -49,7 +50,7 @@ export class TactileTool extends ToolController {
     if (drag?.tactile) {
       const dragging = (drag.mode === 'remove' || performance.now() - drag.downTime >= LONG_PRESS_MS) && isMoved(drag, info)
       const st = useStore.getState()
-      const axis = drag.mode === 'add' ? st.buildAxis : 0
+      const axis = drag.mode === 'add' ? st.buildAxis : drag.eraseAxis ?? 0
       const target: [number, number, number] = axis && info.hit.point
         ? axisTile(axis, info.hit.point[0], info.hit.point[1], drag.z)
         : [info.hit.cell[0], info.hit.cell[1], drag.z]
@@ -90,7 +91,7 @@ export class TactileTool extends ToolController {
   private cells(info: PointerInfo): Array<[number, number, number]> {
     const d = this.ctx.drag.current!
     const st = useStore.getState()
-    const axis = d.mode === 'add' ? st.buildAxis : 0
+    const axis = d.mode === 'add' ? st.buildAxis : d.eraseAxis ?? 0
     if (!((d.mode === 'remove' || performance.now() - d.downTime >= LONG_PRESS_MS) && isMoved(d, info))) return [d.anchor]
     const target = info.hit
       ? (axis && info.hit.point ? axisTile(axis, info.hit.point[0], info.hit.point[1], d.z) : [info.hit.cell[0], info.hit.cell[1], d.z] as [number, number, number])
@@ -104,7 +105,7 @@ export class TactileTool extends ToolController {
     const d = this.ctx.drag.current
     const type = d?.tileType ?? st.moduleType
     const variant = tactileVariantForPalette(type)
-    const axis = d?.mode === 'remove' ? 0 : st.buildAxis
+    const axis = d?.mode === 'remove' ? d.eraseAxis ?? 0 : st.buildAxis
     const lineCells = axis ? cells.map(c => axisAddress(axis, c, true)) : cells
     const lineRot = fenceRotForLine(lineCells)
     const rot = lineRot === null ? st.moduleRot : (st.moduleRot % 2 === lineRot % 2 ? st.moduleRot : lineRot)
@@ -112,7 +113,7 @@ export class TactileTool extends ToolController {
     return cells.flatMap(([x, y, z]) => {
       if (d?.mode === 'remove') {
         const old = tactileAt(st.station.modules, x, y, z, variant)
-        return old ? [old] : []
+        return old && moduleAxisDegrees(old)===axis ? [old] : []
       }
       if (tactileAt(st.station.modules, x, y, z)) return []
       const m = createModule(type, x, y, z, `tactile-preview-${x}-${y}`, rot, undefined, 'up', 'lane', [], undefined, { tactileColour: st.tactileColour, moduleAlign })

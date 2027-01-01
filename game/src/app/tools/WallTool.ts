@@ -1,4 +1,7 @@
-import { orientAdded } from '../../sim/blockPlans.ts'
+import { eraseSelection } from './geometry/erase.ts'
+import { orientAdded, plannedCells } from '../../sim/blockPlans.ts'
+import { manualWall } from '../../build/model/ManualWall.ts'
+import { removalAxis } from '../../build/model/Cells.ts'
 import { editFrame } from './geometry/editFrame.ts'
 import { axisAddress, axisTile, type Tile } from '../../sim/blockAxis.ts'
 import { msg } from '../../sim/i18n.ts'
@@ -19,8 +22,9 @@ import type { PointerInfo } from './ToolContext.ts'
 import { storeyColumnsAt, wallColumnsAt, storeyWallRun } from '../../build/model.ts'
 
 function wallTarget(hit:Parameters<typeof wallSnapAt>[0],st:ReturnType<typeof useStore.getState>) {
-  if (!st.buildAxis) return wallSnapAt(hit,st.station.cells,st.wallSnapCycle).base
-  if (hit.solid && hit.cell[2]===hit.place[2]) {
+  const otherAxis = hit.solid && removalAxis(st.station.cells,hit.cell)!==st.buildAxis
+  if (!st.buildAxis && !otherAxis) return wallSnapAt(hit,st.station.cells,st.wallSnapCycle).base
+  if (!otherAxis && hit.solid && hit.cell[2]===hit.place[2]) {
     const [x,y,z]=axisAddress(st.buildAxis,hit.cell,true)
     return axisAddress(st.buildAxis,[x+hit.place[0]-hit.cell[0],y+hit.place[1]-hit.cell[1],z])
   }
@@ -65,15 +69,23 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
    * column can contain several candidates, so "this run is blocked" names the courses that are
    * really refused — the same rule `addWalls` applies on release.
    */
-  private showWallGhost(cells: Array<[number, number, number]>, shape: CellShape | null): void {
+  private showWallGhost(bases: Tile[], shape: CellShape | null): void {
     const scene = this.ctx.scene()
     if (!scene) return
     const st = useStore.getState()
+    const cells = storeyWallRun(bases,st.station.levelBase,st.station.storeyHeight,st.station.floors)
     // The whole run, every course: a course the station already holds is not a
     // candidate, and a course a piece holds is refused and drawn as a red box with
     // the offending piece highlighted (`checkBlockCells` keeps both lists).
     const check = shape ? checkCutCells(st.station, cells, shape) : checkBlockCells(st.station, cells)
-    scene.setGhost(check.acceptedCells, 'add', undefined, thinGhost(check.acceptedCells, shape, st.station.cells), check.blockedCells, st.buildAxis, cells)
+    if (!shape && (st.buildAxis || plannedCells(st.station.cells)?.size)) {
+      const next = manualWall(st.station,bases,st.buildAxis).state
+      const hidden = new Set(st.station.cells)
+      const tiles = next.cells.filter(c=>!hidden.delete(c) && c.fill==='solid')
+      scene.setGhost(tiles.map(c=>[c.x,c.y,c.z]),'add',undefined,undefined,check.blockedCells,st.buildAxis,cells,{tiles,hidden})
+    } else {
+      scene.setGhost(check.acceptedCells, 'add', undefined, thinGhost(check.acceptedCells, shape, st.station.cells), check.blockedCells, st.buildAxis, cells)
+    }
     scene.setCollisionHighlight(check.colliderIds.length > 0 ? check.colliderIds : null)
   }
 
@@ -96,6 +108,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
       button: info.button,
       mode,
       anchor,
+      erasePoint: mode==='remove' ? hit.point : undefined,
       z: anchor[2],
       shift: false,
       wall: true,
@@ -104,8 +117,8 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
       sy: info.clientY,
       downTime: performance.now(),
     }
-    if (mode === 'add') this.showWallGhost(storeyWallRun([anchor], st.station.levelBase, st.station.storeyHeight, st.station.floors), shape)
-    else scene.setGhost(storeyColumnsAt(st.station, [anchor]), 'remove')
+    if (mode === 'add') this.showWallGhost([anchor], shape)
+    else return eraseSelection(st.station,storeyColumnsAt(st.station,[anchor]),anchor,hit.point).preview(scene,anchor)
     scene.setCursor(anchor, true)
   }
 
@@ -156,16 +169,19 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
           const line = wallLine(d.anchor,target,d.z,st.buildAxis)
           const sceneNow = this.ctx.scene()
           if (!sceneNow) return
-          this.showWallGhost(storeyWallRun(line, useStore.getState().station.levelBase, useStore.getState().station.storeyHeight, useStore.getState().station.floors), d.shape ?? null)
+          this.showWallGhost(line, d.shape ?? null)
           sceneNow.setCursor(line[line.length - 1], true)
         })
         return
       }
       if (d.mode === 'add') this.cancelPreview()
       const line = dragging ? (d.mode === 'remove' ? this.removeLine(d.anchor, target, d.z) : wallLine(d.anchor,target,d.z,st.buildAxis)) : [d.anchor]
-      if (d.mode === 'add') this.showWallGhost(storeyWallRun(line, st.station.levelBase, st.station.storeyHeight, st.station.floors), d.shape ?? null)
-      else scene.setGhost(storeyColumnsAt(st.station, line), 'remove')
-      scene.setCursor(dragging ? line[line.length - 1] : d.anchor, true)
+      if (d.mode === 'add') this.showWallGhost(line, d.shape ?? null)
+      else {
+        const cells=storeyColumnsAt(st.station,line,removalAxis(st.station.cells,d.anchor))
+        return eraseSelection(st.station,cells,d.anchor,d.erasePoint).preview(scene,line.at(-1)??d.anchor)
+      }
+      scene.setCursor(line.at(-1)??d.anchor, true)
       return
     }
     this.ctx.hover.current = { cell: hit.cell, place: hit.place, solid: hit.solid, point: [hit.point[0], hit.point[1]] }
@@ -178,7 +194,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
     const st = useStore.getState()
     if (!scene || !hit?.point || st.tool !== 'wall' || this.ctx.drag.current?.active) return
     const c = wallTarget({...hit,point:[hit.point[0],hit.point[1]]},st)
-    this.showWallGhost(storeyWallRun([c], st.station.levelBase, st.station.storeyHeight, st.station.floors), cutShapeFor([c], [], st))
+    this.showWallGhost([c], cutShapeFor([c], [], st))
     scene.setCursor(c, true)
   }
 
@@ -225,9 +241,11 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
       const shape = d.shape ?? null
       const triangle = shape?.kind === 'triangle' ? { kind: shape.triangle, side: shape.side } : null
       const corner = shape?.kind === 'corner' ? shape.side : null
-      const { state: next, changed, blocked } = addWalls(st.station, line, shapeWallSide(shape), d.single === true ? 1 : undefined, triangle, corner, shapeCenterArg(shape))
+      const full = !shape && !d.single
+      const { state: next, changed, blocked } = full ? manualWall(st.station,line,st.buildAxis)
+        : addWalls(st.station, line, shapeWallSide(shape), d.single === true ? 1 : undefined, triangle, corner, shapeCenterArg(shape))
       const courses = d.single === true ? line : storeyWallRun(line, st.station.levelBase, st.station.storeyHeight, st.station.floors)
-      if (changed > 0) st.commit(orientAdded(st.station, next, st.buildAxis, courses))
+      if (changed > 0) st.commit(full ? next : orientAdded(st.station, next, st.buildAxis, courses))
       // Name the conflict the red boxes showed — the piece, the corridor, the
       // rail bed — from the same preview the ghost drew.
       if (blocked > 0) {
@@ -237,12 +255,15 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
       }
       else if (changed === 0) st.setNotice(msg('cannot_place_a_wall_here_a_wall_already_exists'))
     } else {
-      const remove = st.tool === 'block' ? wallColumnsAt(st.station, line) : storeyColumnsAt(st.station, line)
+      const axis = removalAxis(st.station.cells,d.anchor)
+      const remove = st.tool === 'block'
+        ? wallColumnsAt(st.station, line).filter(p=>removalAxis(st.station.cells,p)===axis)
+        : storeyColumnsAt(st.station, line, axis)
       if (remove.length === 0) {
         st.setNotice(msg('no_blocks_to_remove_here'))
         return
       }
-      st.commit(removeCells(st.station, remove))
+      st.commit(eraseSelection(st.station,remove,d.anchor,d.erasePoint).apply(removeCells))
     }
   }
 }

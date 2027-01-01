@@ -31,6 +31,7 @@ import { FOREST_DENSITY_DEFAULT, forestDensity as forestDensityValue, nextForest
 import { roadWidthsFor, roadWidthTickIndex } from '../../../sim/roads.ts'
 import { DEFAULT_ZONE_BRUSH, isBenchType, isRotatableType, isStairType, type CutMode, type ZoneBrush } from '../catalog.ts'
 import type { AppState } from '../Store.ts'
+import { nextDirection, stationDirections } from '../../../sim/buildDirections.ts'
 import { room, type QuickDraft } from '../../../sim/quickBuild.ts'
 
 
@@ -38,6 +39,7 @@ export type Tool = 'select' | 'pick' | 'move' | 'block' | 'wall' | 'delete' | 'm
 
 export interface ToolSlice {
   buildAxis: number
+  cycleAxis: (reverse?: boolean) => void
   setBuildAxis: (angle: number) => void
   quick: QuickDraft
   patchQuick: (patch: Partial<QuickDraft>) => void
@@ -436,6 +438,11 @@ export const INITIAL_TOOL_STATE = {
 
 export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, get) => ({
   ...INITIAL_TOOL_STATE,
+  cycleAxis: reverse => {
+    const s=get()
+    const angles=stationDirections(s.station.cells,s.station.modules)
+    if (angles.length) s.setBuildAxis(nextDirection(angles,s.buildAxis,reverse))
+  },
   setBuildAxis: value => set(s => {
     const buildAxis = Math.max(0, Math.min(89, Math.round(value)))
     const angle = Math.floor(s.quick.spec.angle/90)*90 + buildAxis

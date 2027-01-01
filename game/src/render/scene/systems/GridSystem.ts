@@ -1,6 +1,6 @@
 import { contours, plannedCells } from '../../../sim/blockPlans.ts'
 import type { Cell } from '../../../sim/types.ts'
-import { axisAddress } from '../../../sim/blockAxis.ts'
+import { orientedCellCenter } from '../../../sim/blockAxis.ts'
 // GridSystem — the editing grid and the placement cursor (moved verbatim from
 // `render/scene.ts`: `clearGrid`, `buildGrid`, `setGridVisible`, `setCursor`).
 //
@@ -63,7 +63,7 @@ float gridLayer(vec2 p, vec2 deriv, float targetPx, float worldCap) {
 }
 
 void main() {
-  vec2 p = mat2(uAxis.x,-uAxis.y,uAxis.y,uAxis.x)*(vWorldPos.xy-0.5)+0.5;
+  vec2 p = mat2(uAxis.x,-uAxis.y,uAxis.y,uAxis.x)*vWorldPos.xy;
   vec2 ddxP = dFdx(p);
   vec2 ddyP = dFdy(p);
   vec2 deriv1 = vec2(length(vec2(ddxP.x, ddyP.x)), length(vec2(ddxP.y, ddyP.y)));
@@ -220,7 +220,7 @@ export class GridSystem extends SceneSystem {
     this.gridMaterial.uniforms.uAxis.value.set(Math.cos(a),Math.sin(a))
   }
 
-  setCursor(cell: [number, number, number] | null, valid = true, matchShape = false): void {
+  setCursor(cell: [number, number, number] | null, valid = true, matchShape = false, selected?: Cell): void {
     // Nothing to aim at while the lattice is hidden, so a pick under the pointer
     // does not put the ring back: 隐藏界面 draws no editing furniture at all.
     if (!cell || this.hideUI) {
@@ -228,17 +228,16 @@ export class GridSystem extends SceneSystem {
       return
     }
     this.cursor.visible = true
-    const tile = plannedCells(this.ctx.stationData?.cells)?.get(packKey(...cell))
+    const tile = selected ?? plannedCells(this.ctx.stationData?.cells)?.get(packKey(...cell))
     this.matchCursor(tile)
     const bounds = matchShape ? wallShapeBounds(this.ctx.thinSides.get(packKey(...cell))) : null
     this.cursor.position.set(cell[0] + (bounds ? (bounds.x0 + bounds.x1) / 2 : 0.5), cell[1] + (bounds ? (bounds.y0 + bounds.y1) / 2 : 0.5), cell[2] + 1.02)
     this.cursor.rotation.z = 0
     if (this.axis && !matchShape && !tile) {
-      const [x,y] = axisAddress(this.axis,cell,true)
-      const a = this.axis*Math.PI/180
-      this.cursor.position.x = .5+x*Math.cos(a)-y*Math.sin(a)
-      this.cursor.position.y = .5+x*Math.sin(a)+y*Math.cos(a)
-      this.cursor.rotation.z = a
+      const [x,y] = orientedCellCenter(cell[0],cell[1],this.axis)
+      this.cursor.position.x = x
+      this.cursor.position.y = y
+      this.cursor.rotation.z = this.axis*Math.PI/180
     }
     this.cursor.scale.set(bounds ? bounds.x1 - bounds.x0 : 1, bounds ? bounds.y1 - bounds.y0 : 1, 1)
     const mat = this.cursor.material as THREE.MeshBasicMaterial

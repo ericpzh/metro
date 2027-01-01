@@ -8,6 +8,8 @@ Fast, deterministic Node test suite importing `game/src/` TypeScript directly vi
 
 `custom-orientation.test.mjs` verifies full 45°/custom-axis parity with 0° across chunk meshing (zero internal faces, oriented AO, all cut shapes), watertight multi-angle & vertical joins, auto-wall seam dissolution, paint/roof-paint/move/undo, all 16 wall-mounted prop/decor families, fences/tactiles/curtains/floor-marks/rotated contact shadows, walking graph & angled gates, Walk Mode traversal/wall-sliding, CCTV/audio/night lights, and save/load round-trips.
 
+`build-directions.test.mjs` verifies corner-pivoted `(0, 0)` grids across all `0°..89°` angles, `G` manual wall mitres and flush through-wall joints, single-column extensions, grid-scoped erasure and equipment sweeps, connected-island partial deletion on split walls, legacy centre-pivot save preservation, and `stationDirections` cycling + save/autosave persistence without undo frames.
+
 ## Running Tests
 
 From the repository root:

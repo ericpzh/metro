@@ -2,7 +2,8 @@
 // These are pure functions of the two pressed cells — no store, no scene — so
 // every controller that previews or commits a rectangle shares them.
 
-import { cellKey } from '../../../build/model/Cells.ts'
+import { axisAddress } from '../../../sim/blockAxis.ts'
+import { cellKey, removalAxis } from '../../../build/model/Cells.ts'
 import { checkBlockCells } from '../../../build/validation.ts'
 import type { PlacementDoc } from '../../../build/validation.ts'
 
@@ -27,8 +28,12 @@ export function pendingCells(
   mode: 'add' | 'remove',
   solid: Set<string>,
   station: PlacementDoc = { cells: [], modules: [] },
+  anchor?: [number,number,number],
 ): Array<[number, number, number]> {
-  if (mode === 'remove') return cells.filter(([x, y, z]) => solid.has(cellKey(x, y, z)))
+  if (mode === 'remove') {
+    const axis = anchor && removalAxis(station.cells, anchor)
+    return cells.filter(p => solid.has(cellKey(...p)) && (axis === undefined || removalAxis(station.cells,p) === axis))
+  }
   return checkBlockCells(station, cells).acceptedCells
 }
 
@@ -128,7 +133,8 @@ export function cutLineCellCount(a: [number, number, number], b: [number, number
  * snaps to the dominant axis (ties go east–west), so a wall always slides
  * through a single 90° row or column.
  */
-export function straightLineCells(a: [number, number, number], b: [number, number, number], z: number): Array<[number, number, number]> {
+export function straightLineCells(a: [number, number, number], b: [number, number, number], z: number, axis = 0): Array<[number, number, number]> {
+  if (axis) return straightLineCells(axisAddress(axis,a,true),axisAddress(axis,b,true),z).map(p=>axisAddress(axis,p))
   const out: Array<[number, number, number]> = []
   if (Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])) {
     const x0 = Math.min(a[0], b[0])

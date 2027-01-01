@@ -86,6 +86,11 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
       // Handled before the single-letter tool keys so Ctrl+N never also grabs
       // the 材质 brush, etc.
       const ck = e.key.toLowerCase()
+      if (!host && e.code === 'Backquote' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+        e.preventDefault()
+        if (!e.repeat) st.cycleAxis(e.shiftKey)
+        return
+      }
       // Shift+1 … Shift+0 fold the build rail's folders, one number a row down the stack
       // (`rail/helpers.ts` `RAIL_FOLDERS`): Shift+1 is 工具, the first folder, and
       // 2 through 9, then 0, follow the folders below it. **Alt+1 … Alt+4** do the same for the

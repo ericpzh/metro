@@ -85,6 +85,7 @@ function restoreWebAutosaveIntoStore(): boolean {
       version: useStore.getState().version + 1,
       geometryVersion: useStore.getState().geometryVersion + 1,
       stationEpoch: useStore.getState().stationEpoch + 1,
+      buildAxis: restored.buildAxis ?? 0,
       activeZ: openingLevel(restored.state, restored.activeLevel),
     })
     forgetDocumentCaches(previous.cells, previous.modules, restored.state.cells, restored.state.modules)
@@ -251,6 +252,7 @@ export function renderGame(root: Root, intent?: WebLaunchIntent): void {
             useStore.setState({
               ...resetStateForStation(restored.state),
               station: restored.state,
+              buildAxis: restored.buildAxis ?? 0,
               activeZ: openingLevel(restored.state, restored.activeLevel),
             })
             forgetDocumentCaches(previous.cells, previous.modules, restored.state.cells, restored.state.modules)

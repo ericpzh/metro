@@ -1,3 +1,5 @@
+import { eraseSelection } from './geometry/erase.ts'
+import { moduleAxisDegrees } from '../../sim/blockAxis.ts'
 import { editFrame } from './geometry/editFrame.ts'
 import { roofTileId } from '../../sim/structures.ts'
 import { msg } from '../../sim/i18n.ts'
@@ -134,7 +136,7 @@ export class DeleteTool extends ToolController {
     const { module: picked, point, roadFixture } = this.deleteTarget(info)
     if (picked) {
       if (picked.type === 'road') { new RoadTool(this.ctx).beginDelete(info,picked.id,roadFixture); return }
-      if (picked.type === 'tactile') { new TactileTool(this.ctx).onDown(info); return }
+      if (picked.type === 'tactile') { new TactileTool(this.ctx).onDown(info, picked.id); return }
       // 人行道 / 草坪 are tiles too: the delete tool hands them to the tile tool
       // with the *tile's own* finish, exactly as it does for roof and stair blocks
       // — that is the teardown the tile tool's right-drag performs, one
@@ -149,6 +151,7 @@ export class DeleteTool extends ToolController {
           active: true, roof: true, deleteTile: true, button: info.button, mode: 'remove', anchor, z: picked.z,
           shift: false, sx: info.clientX, sy: info.clientY, downTime: performance.now(),
           tileType: picked.type, tileRot: picked.rot ?? 0,
+          eraseAxis: moduleAxisDegrees(picked),
         }
         new TileEquipmentTool(this.ctx).refreshHover()
         this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
@@ -166,6 +169,7 @@ export class DeleteTool extends ToolController {
           active: true, roof: true, deleteTile: true, button: info.button, mode: 'remove', anchor, z: picked.z,
           shift: false, sx: info.clientX, sy: info.clientY, downTime: performance.now(),
           tileType, tileRot: picked.rot ?? 0, tileWidth: width,
+          eraseAxis: moduleAxisDegrees(picked),
         }
         new TileEquipmentTool(this.ctx).refreshHover()
         return
@@ -192,6 +196,7 @@ export class DeleteTool extends ToolController {
         z: picked.z,
         shift: true,
         fence: fence || undefined,
+        eraseAxis: moduleAxisDegrees(picked),
         tileType: divider ? 'court-divider' : undefined,
         // A piece that may not be swept still rides the same list, so the
         // release has one path: a one-id sweep is the plain bulldoze.
@@ -227,6 +232,7 @@ export class DeleteTool extends ToolController {
       button: info.button,
       mode: 'remove',
       anchor: hit.cell,
+      erasePoint: hit.point,
       z: hit.cell[2],
       shift: info.shiftKey,
       sx: info.clientX,
@@ -236,9 +242,8 @@ export class DeleteTool extends ToolController {
       verticalPlane,
       verticalTarget: verticalFace ? hit.cell : undefined,
     }
-    scene.setGhost(pendingCells([hit.cell], 'remove', this.ctx.solids()), 'remove')
+    eraseSelection(useStore.getState().station,pendingCells([hit.cell], 'remove', this.ctx.solids()),hit.cell,hit.point).preview(scene,hit.cell)
     scene.setCollisionHighlight(null)
-    scene.setCursor(hit.cell, true, true)
     this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
   }
 
@@ -296,13 +301,13 @@ export class DeleteTool extends ToolController {
         // exactly the panels the release will lift, one red model each.
         const target: [number, number, number] = [hit.cell[0], hit.cell[1], d.z]
         const dragging = isMoved(d, info)
-        const line = dragging ? straightLineCells(d.anchor, target, d.z) : [d.anchor]
+        const line = dragging ? straightLineCells(d.anchor, target, d.z, d.eraseAxis) : [d.anchor]
         const seen = new Set<string>()
         const modules: Module[] = []
         for (const [x, y, z] of line) {
-          const mod = st.station.modules.find((m) => d.tileType === 'court-divider'
+          const mod = st.station.modules.find((m) => moduleAxisDegrees(m)===(d.eraseAxis??0) && (d.tileType === 'court-divider'
             ? m.type === 'court' && m.cfg.variant === 'divider' && m.z === z && moduleFootprint(m).some(([mx,my]) => mx === x && my === y)
-            : m.type === 'fence' && m.x === x && m.y === y && m.z === z)
+            : m.type === 'fence' && m.x === x && m.y === y && m.z === z))
           if (!mod || seen.has(mod.id)) continue
           seen.add(mod.id)
           modules.push(mod)
@@ -355,8 +360,8 @@ export class DeleteTool extends ToolController {
         const target = dragging ? this.resolveVerticalTarget(d, info) : d.anchor
         const frame = editFrame(st.station.cells,d.anchor,target)
         const cells = dragging ? frame.vertical(d.verticalFace,info.shiftKey) : [d.anchor]
-        scene.setGhost(pendingCells(cells, 'remove', this.ctx.solids()), 'remove')
-        scene.setCursor(target, true, true)
+        const remove = pendingCells(cells, 'remove', this.ctx.solids(), st.station, d.anchor)
+        eraseSelection(st.station,remove,d.anchor,d.erasePoint).preview(scene,target)
         const fixedX = d.verticalFace === 'e' || d.verticalFace === 'w'
         const du = dragging ? (fixedX ? frame.dy : frame.dx) : 1
         const dv = dragging ? Math.abs(target[2] - d.anchor[2]) + 1 : 1
@@ -366,8 +371,8 @@ export class DeleteTool extends ToolController {
       if (!hit) return
       const frame = editFrame(st.station.cells,d.anchor,hit.cell)
       const line = dragging ? frame.rectangle(d.z,info.shiftKey) : [d.anchor]
-      scene.setGhost(pendingCells(line, 'remove', this.ctx.solids()), 'remove')
-      scene.setCursor(dragging ? hit.cell : d.anchor, true, true)
+      const remove = pendingCells(line, 'remove', this.ctx.solids(), st.station, d.anchor)
+      eraseSelection(st.station,remove,d.anchor,d.erasePoint).preview(scene,dragging ? hit.cell : d.anchor)
       const dx = dragging ? frame.dx : 1
       const dy = dragging ? frame.dy : 1
       this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_value_m_width_value_m', dx, dy))
@@ -393,8 +398,7 @@ export class DeleteTool extends ToolController {
     } else {
       scene.setModulePreview(null)
       scene.setCollisionHighlight(null)
-      scene.setGhost(pendingCells([hit.cell], 'remove', this.ctx.solids()), 'remove')
-      scene.setCursor(hit.cell, hit.solid, true)
+      eraseSelection(st.station,pendingCells([hit.cell], 'remove', this.ctx.solids()),hit.cell,hit.point).preview(scene,hit.cell,hit.solid)
     }
   }
 
@@ -450,14 +454,14 @@ export class DeleteTool extends ToolController {
     }
     if (d.fence) {
       // A 围栏 line drag lifts every panel on it, one cell of the run at a time.
-      const line = isMoved(d, info) ? straightLineCells(d.anchor, target, d.z) : [d.anchor]
+      const line = isMoved(d, info) ? straightLineCells(d.anchor, target, d.z, d.eraseAxis) : [d.anchor]
       const seen = new Set<string>()
       let next = st.station
       let removed = 0
       for (const [x, y, z] of line) {
-        const mod = next.modules.find((m) => d.tileType === 'court-divider'
+        const mod = next.modules.find((m) => moduleAxisDegrees(m)===(d.eraseAxis??0) && (d.tileType === 'court-divider'
             ? m.type === 'court' && m.cfg.variant === 'divider' && m.z === z && moduleFootprint(m).some(([mx,my]) => mx === x && my === y)
-            : m.type === 'fence' && m.x === x && m.y === y && m.z === z)
+            : m.type === 'fence' && m.x === x && m.y === y && m.z === z))
         if (!mod || seen.has(mod.id) || !this.visibleModule(mod)) continue
         seen.add(mod.id)
         next = removeModule(next, mod.id)
@@ -480,14 +484,15 @@ export class DeleteTool extends ToolController {
       : d.verticalFace
         ? editFrame(st.station.cells,d.anchor,this.resolveVerticalTarget(d,info)).vertical(d.verticalFace,d.shift)
         : editFrame(st.station.cells,d.anchor,target).rectangle(d.z,d.shift)
-    const remove = pendingCells(cells, 'remove', this.ctx.solids())
+    const remove = pendingCells(cells, 'remove', this.ctx.solids(), st.station, d.anchor)
     // A dug auto-floor brings its wall ring along; a hand-placed block is
     // just removed. The change is read by content, not by length: digging a
     // block at grade swaps a `solid` for the street's `void` hole record, so
     // the list is the same length but the station changed — gating on length
     // dropped that commit and the block could never be dug back out.
-    const next = removeFloor(st.station, remove)
-    if (!sameCells(next.cells, st.station.cells)) st.commit(next)
+    const selection = eraseSelection(st.station,remove,d.anchor,d.erasePoint)
+    const next = selection.apply(removeFloor)
+    if (selection.partial || !sameCells(next.cells, st.station.cells)) st.commit(next)
     else st.setNotice(msg('no_block_to_delete_here'))
   }
 }

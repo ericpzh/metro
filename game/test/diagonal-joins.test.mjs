@@ -1,6 +1,7 @@
 import test from 'node:test'
+import { floorPreviewDelta } from '../src/build/model/Floors.ts'
 import assert from 'node:assert/strict'
-import { addCells, paintFaces, toState } from '../src/build/model.ts'
+import { addFloor, syncAutoWalls, addCells, paintFaces, toState } from '../src/build/model.ts'
 import { axisAddress, orientedCell } from '../src/sim/blockAxis.ts'
 import { joinBlockPlans, contours } from '../src/sim/blockPlans.ts'
 import { editFrame } from '../src/app/tools/geometry/editFrame.ts'
@@ -140,4 +141,40 @@ test('an off-origin prefab uses the visible length and width of the deck for a d
   const selected=frame.rectangle(-10,false)
   assert.equal(frame.dy,1)
   assert.deepEqual(new Set(selected.map(c=>c.join())),new Set(row.map(c=>key(c).join())))
+})
+
+test('auto walls follow both offset lines at a mitred junction on every course',()=>{
+  const initial=toState({name:'Joint',seed:1,modules:[],lines:[],cells:[]})
+  for (const [a,b] of [[0,30],[30,0],[15,75],[75,15],[45,89],[1,89],[30,60]]) {
+    const first=addFloor(initial,run(a),a)
+    const before=structuredClone(first)
+    const joined=addFloor(first,run(b),b)
+    assert.deepEqual(first,before)
+    // The open interior is the same crossing with both rectangles inset 1 m.
+    const expected=2*(41*7-39*5)-(49-25)/Math.abs(Math.sin((a-b)*Math.PI/180))
+    for (let z=-4;z<=Math.max(...first.cells.map(c=>c.z));z++) {
+      const ring=joined.cells.filter(c=>c.z===z && c.tags?.includes('auto-wall'))
+      assert.ok(Math.abs(area(ring)-expected)<1e-4,`${a}/${b} z=${z}: ${area(ring)} vs ${expected}`)
+    }
+    assert.equal(syncAutoWalls(joined)===joined,true)
+    const saved=parse(serialize(joined,new Date(0),-5)).state
+    assert.ok(Math.abs(area(saved.cells.filter(c=>c.z===-4))-expected)<1e-4)
+  }
+})
+
+test('joining a diagonal corridor previews the exposed threshold and hides the old wall without editing it',()=>{
+  const initial=toState({name:'Room',seed:1,modules:[],lines:[],cells:[]})
+  const room=addFloor(initial,rectCells([0,-8,-5],[17,8,-5],-5,false))
+  const stroke=rectCells([-18,-4,-5],[4,4,-5],-5,false).map(p=>axisAddress(30,p))
+  const before=structuredClone(room)
+  const joined=addFloor(room,stroke,30)
+  const {tiles,hidden}=floorPreviewDelta(room,joined,-5)
+  assert.ok(tiles.some(c=>c.x===0 && c.y===0 && c.z===-5))
+  assert.ok(!tiles.some(c=>c.x===0 && c.y===0 && c.z>-5))
+  const oldColumn=room.cells.filter(c=>c.x===0 && c.y===0)
+  assert.ok(oldColumn.length>1 && oldColumn.every(c=>hidden.has(c)))
+  const visible=[...room.cells.filter(c=>!hidden.has(c)),...tiles]
+  assert.equal(visible.length,joined.cells.length)
+  assert.deepEqual(new Set(visible),new Set(joined.cells))
+  assert.deepEqual(room,before)
 })

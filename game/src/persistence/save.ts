@@ -1,3 +1,4 @@
+import { stationDirections } from '../sim/buildDirections.ts'
 import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
 import { normalizeSkyStyle, type SkyStyle } from '../sim/skyStyles.ts'
 import { msg } from '../sim/i18n.ts'
@@ -42,6 +43,7 @@ export interface SaveFileV1 {
   floors?: FloorDef[]
   /** Depth level (metres) open when the station was saved. */
   activeLevel?: number
+  buildAxis?: number
   /**
    * The station's authored day (§9.6C 时刻): its operating hours, its two peak windows and
    * the demand curve's knobs, beside the name and the seed because they are station-level
@@ -63,7 +65,7 @@ export interface SaveFileV1 {
 }
 
 export type ParseResult =
-  | { ok: true; state: StationState; version: number; droppedCells: number; droppedModules: number; activeLevel?: number }
+  | { ok: true; state: StationState; version: number; droppedCells: number; droppedModules: number; activeLevel?: number; buildAxis?: number }
   | { ok: false; error: string }
 
 /** Normalize an optional saved depth level into the valid `-100..100` m editing range. */
@@ -72,7 +74,13 @@ export function normalizeSavedLevel(value: unknown): number | undefined {
   return Math.max(-100, Math.min(100, Math.round(value)))
 }
 
-export function serialize(state: StationState, now: Date = new Date(), activeLevel?: number): string {
+/** Editor-only settings. Ignore invalid values from older or hand-edited saves. */
+function savedDirection(axis: unknown, station: Pick<StationState, 'cells' | 'modules'>) {
+  return typeof axis === 'number' && Number.isInteger(axis) && axis >= 0 && axis < 90 &&
+    stationDirections(station.cells, station.modules).includes(axis) ? { buildAxis: axis } : {}
+}
+
+export function serialize(state: StationState, now: Date = new Date(), activeLevel?: number, buildAxis?: number): string {
   // Anything the grid cannot hold is **dropped here**, not refused: the station the
   // player is looking at is the truth, and a block no tool can address is not worth
   // a failed save. `repairGrid` is the same rule `toState` applies on the way in, so
@@ -95,6 +103,7 @@ export function serialize(state: StationState, now: Date = new Date(), activeLev
     storeyHeight: STOREY_HEIGHT,
     floors: state.floors,
     ...(savedLevel !== undefined ? { activeLevel: savedLevel } : {}),
+    ...savedDirection(buildAxis, repaired),
     service: state.service,
     peaks: state.peaks,
     demand: state.demand,
@@ -159,6 +168,7 @@ export function parse(text: string): ParseResult {
     droppedCells: repaired.droppedCells,
     droppedModules: repaired.droppedModules,
     ...(activeLevel !== undefined ? { activeLevel } : {}),
+    ...savedDirection(d.buildAxis, repaired.state),
   }
 }
 

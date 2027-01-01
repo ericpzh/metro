@@ -62,6 +62,9 @@ export interface AreaDrag {
   wallDirs?: WallDir[]
   /** True for the 围栏 tool's drag, which lays one fence panel per cell. */
   fence?: boolean
+  /** Fine grid of the object pressed at the start of an erase stroke. */
+  eraseAxis?: number
+  erasePoint?: readonly number[]
   /**
    * A **line** drag of a 装饰 / 设备 piece: press, drag along one axis, release to
    * lay (or lift) every piece on the row. `linePress` keeps the cell the pointer

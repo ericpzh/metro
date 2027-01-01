@@ -114,6 +114,7 @@ export function polygonsTouchEdge(
   polysA: readonly PlanPolygon[],
   polysB: readonly PlanPolygon[],
   minOverlap = 0.08,
+  tolerance = 0.02,
 ): boolean {
   for (const pa of polysA) {
     if (pa.length < 3) continue
@@ -126,16 +127,16 @@ export function polygonsTouchEdge(
         const a0 = pa[i], a1 = pa[(i + 1) % pa.length]
         const adx = a1[0] - a0[0], ady = a1[1] - a0[1]
         const la = Math.hypot(adx, ady)
-        if (la < minOverlap - 1e-4) continue
+        if (la < Math.max(1e-9, minOverlap - 1e-4)) continue
         const ux = adx / la, uy = ady / la
         const nx = uy, ny = -ux
         for (let j = 0; j < pb.length; j++) {
           const b0 = pb[j], b1 = pb[(j + 1) % pb.length]
           const bdx = b1[0] - b0[0], bdy = b1[1] - b0[1]
           const lb = Math.hypot(bdx, bdy)
-          if (lb < minOverlap - 1e-4) continue
+          if (lb < Math.max(1e-9, minOverlap - 1e-4)) continue
           if ((ux * bdx + uy * bdy) / lb > -0.999) continue
-          if (Math.abs((b0[0] - a0[0]) * nx + (b0[1] - a0[1]) * ny) > 0.02) continue
+          if (Math.abs((b0[0] - a0[0]) * nx + (b0[1] - a0[1]) * ny) > tolerance) continue
           const t0 = (b1[0] - a0[0]) * ux + (b1[1] - a0[1]) * uy
           const t1 = (b0[0] - a0[0]) * ux + (b0[1] - a0[1]) * uy
           const lo = Math.max(0, Math.min(t0, t1))
@@ -168,7 +169,7 @@ export function planEntryAt(
 
 /** Subtract one convex footprint. Split only where the cutter actually overlaps,
  * keeping all output convex so the renderer can triangulate without a tolerance seam. */
-export function subtractConvex(subject: PlanPolygon, cutter: PlanPolygon): PlanPolygon[] {
+export function subtractConvex(subject: PlanPolygon, cutter: PlanPolygon, overlap?: PlanPolygon[]): PlanPolygon[] {
   let inside = subject
   const pieces: PlanPolygon[] = []
   for (let i = 0; i < cutter.length; i++) {
@@ -194,6 +195,7 @@ export function subtractConvex(subject: PlanPolygon, cutter: PlanPolygon): PlanP
     if (hasArea(outside)) pieces.push(outside)
     inside = keep
   }
+  overlap?.push(inside)
   return pieces
 }
 
@@ -229,12 +231,13 @@ export function uncoveredEdgeIntervals(
   bx: number,
   by: number,
   occluders: readonly PlanPolygon[],
+  probe = 1e-4,
 ): Array<[number, number]> {
   const dx = bx - ax, dy = by - ay
   const len = Math.hypot(dx, dy)
   if (len < eps) return []
   if (occluders.length === 0) return [[0, 1]]
-  const probe = 1e-4
+  const tolerance = probe * 0.01
   const nx = dy / len, ny = -dx / len
   const sx = ax + nx * probe, sy = ay + ny * probe
   const ex = bx + nx * probe, ey = by + ny * probe
@@ -256,7 +259,7 @@ export function uncoveredEdgeIntervals(
       const d0 = exq * (sy - qy) - eyq * (sx - qx)
       const dd = exq * dy - eyq * dx
       if (Math.abs(dd) < 1e-12) {
-        if (d0 < -1e-6) { inside = false; break }
+        if (d0 < -tolerance * Math.min(1, Math.hypot(exq,eyq))) { inside = false; break }
       } else {
         const t = -d0 / dd
         if (dd > 0) {
@@ -267,7 +270,7 @@ export function uncoveredEdgeIntervals(
         if (t0 >= t1 - 1e-6) { inside = false; break }
       }
     }
-    if (inside && (t1 - t0) * len > 5e-4) {
+    if (inside && (t1 - t0) * len > 5 * probe) {
       covered.push([Math.max(0, t0), Math.min(1, t1)])
     }
   }
@@ -276,10 +279,10 @@ export function uncoveredEdgeIntervals(
   const out: Array<[number, number]> = []
   let cur = 0
   for (const [lo, hi] of covered) {
-    if (lo > cur + 5e-4 / len) out.push([cur, lo])
+    if (lo > cur + 5 * probe / len) out.push([cur, lo])
     if (hi > cur) cur = hi
   }
-  if (1 > cur + 5e-4 / len) out.push([cur, 1])
+  if (1 > cur + 5 * probe / len) out.push([cur, 1])
   return out
 }
 

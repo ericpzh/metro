@@ -33,6 +33,9 @@
 .quickActions button, .quickBar button { padding: 7px 10px; font-size: 14px; }
 .quickActions button:first-child, .quickBar .quickConfirm { color: var(--bg); background: var(--good); border-color: var(--good); font-weight: 650; }
 .quickActions button:first-child { flex: 1; }
+.switchActions { display: flex; gap: 4px; }
+.switchActions button { flex: 1; padding: 7px 3px; }
+.switchActions button[aria-pressed="true"] { color: var(--bg); background: var(--good); border-color: var(--good); font-weight: 650; }
 .quickStructure { display:flex; justify-content:space-between; color:var(--muted); }
 .quickStructure strong, .quickBar button[aria-pressed=true] { color:var(--accent); }
 .quickOverlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; --handle: var(--accent); }
@@ -86,6 +89,10 @@
 .buildAxis label { margin-left:auto; display:flex; align-items:center; padding-right:3px; border:1px solid var(--bp-line); background:var(--panel); }
 .buildAxis input[type=number] { background:none; border:0; color:var(--text); text-align:center; font:13px var(--mono); width:29px; height:23px; padding:0; }
 .buildAxis input::-webkit-inner-spin-button { appearance:none; }
+.buildAxis .axisChoices { gap: 3px; }
+.axisChoices button { min-height: 23px; border: 1px solid var(--bp-line); color: var(--text); }
+.axisChoices button[aria-pressed] { flex: 1; font: 12px var(--mono); }
+.axisChoices button[aria-pressed=true] { color: var(--accent); border-color: currentColor; background: #239deb25; }
 .quickJunctions { display:grid; gap:4px; padding:4px 0; border-block:1px solid var(--bp-line); }
 .quickRoutes { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; align-items:center; color:var(--muted); }
 .quickRoutes svg { width:100%; max-width:32px; }

@@ -36,12 +36,18 @@ export function moduleOrigin(m: { x: number; y: number; railOffset?: [number, nu
   return [m.x + (m.railOffset?.[0] ?? 0), m.y + (m.railOffset?.[1] ?? 0)]
 }
 
+/** Rotate tile edges around the (0, 0) grid vertex. The reversible address
+ * stays integer, while faces and centred props use this exact frame. */
+function gridPoint(u: number, v: number, c: number, s: number): XY {
+  return [u * c - v * s, u * s + v * c]
+}
+
 /** Exact world XY centre of a 1 m cell at `(x, y)` in `axis` orientation. */
 export function orientedCellCenter(x: number, y: number, axis: number): XY {
   if (!axis) return [x + 0.5, y + 0.5]
   const [u, v] = axisAddress(axis, [x, y, 0], true)
   const a = axis * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
-  return [0.5 + u * c - v * s, 0.5 + u * s + v * c]
+  return gridPoint(u + .5, v + .5, c, s)
 }
 
 /** Anchor `{ x, y, railOffset?, axis? }` centring a module on the oriented cell `(x, y)`. */
@@ -130,8 +136,8 @@ export function orientedCell(x: number, y: number, z: number, axis: number): Cel
   if (!axis) return cell
   const [u, v] = axisAddress(axis, [x, y, z], true)
   const a = axis * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
-  const point = (i: number, j: number): XY => [.5 + (u + i) * c - (v + j) * s, .5 + (u + i) * s + (v + j) * c]
-  return { ...cell, axis, plan: relativePlan(x, y, [point(-.5, -.5), point(.5, -.5), point(.5, .5), point(-.5, .5)]) }
+  const point = (i: number, j: number) => gridPoint(u + i, v + j, c, s)
+  return { ...cell, axis, plan: relativePlan(x, y, [point(0, 0), point(1, 0), point(1, 1), point(0, 1)]) }
 }
 
 /** Assign the exact ruled surface to the existing navigation cells. Each row
@@ -179,6 +185,7 @@ export function fitDeck(cells: Cell[], axis: number, length: number, width: numb
 
 export function axisTile(axis: number, x: number, y: number, z: number): Tile {
   const a = axis * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
-  const u = (x - .5) * c + (y - .5) * s, v = (y - .5) * c - (x - .5) * s
-  return axisAddress(axis, [Math.round(u), Math.round(v), z])
+  const [u, v] = gridPoint(x, y, c, -s)
+  // Keep shared edges stable under the floating point round trip.
+  return axisAddress(axis, [Math.floor(u + 1e-9), Math.floor(v + 1e-9), z])
 }

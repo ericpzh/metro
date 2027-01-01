@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { useStore } from '../src/app/store.ts'
-import { nearestSocket, trackSockets } from '../src/build/quickSnap.ts'
+import { selectedSocket, nearestSocket, trackSockets } from '../src/build/quickSnap.ts'
 import { clearContactFinishes } from '../src/sim/contactFinishes.ts'
 import { QuickTool } from '../src/app/tools/QuickTool.ts'
 import { room, layouts, heading } from '../src/sim/quickBuild.ts'
@@ -341,6 +341,7 @@ test('native preview and commit use the same turnout bed, rail profiles and slee
     for(const m of data.modules.filter(t=>t.diversion)) for(const preview of [true,false]) {
       const group=buildModule(m,{mats,data,finish:()=>mats.white,preview})
       const sleepers=group.getObjectByName('concrete sleepers')
+      for(const part of ['point machine','check rail','wing rail','frog plate']) assert.ok(group.getObjectByName(part),part)
       const bed=group.getObjectByName('turnout-bed')
       assert.ok(bed.geometry.attributes.position.count>m.w*2)
       assert.equal(bed.geometry.attributes.color.getX(0),1)
@@ -486,5 +487,88 @@ test('adjacent and stacked pairs can be extended independently at the same end',
     for(const m of st.modules.filter(m=>m.type==='track')) {
       for(const c of trackCells(m)) assert.ok(!occupied.has(c.join()))
     }
+  }
+})
+
+test('selected tunnels align on a different level, switched paths meet opposite stock rails after save',async()=>{
+  const {setCrossover,railPath,railPose}=await import('../src/sim/railSwitch.ts')
+  const base=placeQuick(empty(),draft('platform',{angle:355}),-48,'1')
+  const rail=base.modules.find(m=>m.type==='track')
+  for(const socket of trackSockets(base,-48,'1')) {
+    assert.equal(selectedSocket(base,rail.id,socket.x,socket.y),socket)
+    const q={...draft('platform',{source:'tunnel',angle:355,end:'cross'}),snap:socket.id}
+    const joined=placeQuick(base,q,-48,'1')
+    const branch=joined.modules.find(m=>m.diversion)
+    assert.ok(branch)
+    assert.equal(railPath(rail,joined.modules),undefined)
+    const modules=setCrossover(joined.modules,branch,true)
+    assert.equal(modules.filter(m=>m.diversion?.crossed).length,2)
+    const saved=parse(serialize({...joined,modules},new Date(0),-48)).state
+    const pair=socket.pair.map(r=>saved.modules.find(m=>m.id===r.id))
+    const world=new World(saved,5)
+    world.tickOnce()
+    assert.equal([...world.lineAnchors.values()].filter(a=>a.path).length,2)
+    for(const [i,stock] of pair.entries()) {
+      const path=railPath(stock,saved.modules)
+      assert.equal(path.bends.length,1)
+      const distance=socket.end===1?path.fwd:-path.back
+      const far=railPose(path,distance)
+      assert.ok(Math.abs(far.x-socket.end*(rail.w/2+q.spec.run))<1e-5)
+      assert.equal(far.y,(1-2*i)*socket.spread)
+      assert.equal(far.yaw,0)
+      const {lengths,diversion}=path.bends[0]
+      const mid=railPose(path,socket.end*(rail.w+lengths.at(-1)+(diversion.lead??0))/2)
+      assert.ok(Math.abs(mid.y-far.y/2)<1e-5 && Math.abs(mid.yaw)>.1)
+      assert.equal(railPath(stock,setCrossover(saved.modules,branch,false)),undefined)
+    }
+  }
+})
+
+test('selection uses the rail frame and a swept wire for a turnout',async()=>{
+  const {orientedBounds,fitOutline}=await import('../src/render/moduleOutline.ts')
+  const T=await import('three')
+  const root=new T.Group(), box=new T.Box3Helper(new T.Box3())
+  root.rotation.z=237*Math.PI/180
+  root.position.set(22,7,-48)
+  const mesh=new T.Mesh(new T.BoxGeometry(119,3,1))
+  mesh.position.set(59,1,-.5)
+  root.add(mesh)
+  const bounds=orientedBounds(root,root.rotation.z)
+  fitOutline(box,bounds,root)
+  box.updateMatrixWorld()
+  assert.ok(box.position.distanceTo(mesh.getWorldPosition(new T.Vector3()))<1e-6)
+  assert.ok(box.scale.distanceTo(new T.Vector3(59.5,1.5,.5))<1e-6)
+  assert.equal(box.rotation.z,root.rotation.z)
+  root.userData.module={type:'track',w:48,d:3,diversion:{across:17,end:1}}
+  fitOutline(box,bounds,root)
+  assert.ok(box.geometry.attributes.position.count>100)
+  assert.equal(box.material.depthTest,false)
+  delete root.userData.module
+  fitOutline(box,bounds,root)
+  assert.equal(box.geometry.attributes.position.count,8)
+  assert.equal(box.material.depthTest,true)
+})
+
+test('native plan textures use the local tangent and repeat by metre across chunk boundaries',()=>{
+  const state=placeQuick(empty(),draft('platform',{angle:237}),-5,'1')
+  const tiles=state.cells.filter(c=>c.planUv && c.z===0)
+  assert.ok(tiles.length>32)
+  const solid=buildSolidSet(state.cells)
+  const a=237*Math.PI/180
+  for(const c of [tiles[0],tiles[25],tiles.at(-1)]) {
+    const chunks=meshChunk(solid,new Map(),Math.floor(c.x/16)*16,Math.floor(c.y/16)*16,0,0,undefined,undefined,[c])
+    let count=0
+    for(const part of chunks.parts) {
+      for(let i=0;i<part.normals.length/3;i++) {
+        if(part.normals[i*3+2]<.99) continue
+        const [tx,ty]=part.finishAxis.slice(i*2,i*2+2)
+        assert.ok(Math.abs(tx*Math.cos(a)+ty*Math.sin(a))>.99999)
+        const dx=part.positions[i*3]-c.x-c.plan[0],dy=part.positions[i*3+1]-c.y-c.plan[1]
+        assert.ok(Math.abs(part.uvs[i*2]-c.planUv[0]-dx*tx-dy*ty)<1e-4)
+        assert.ok(Math.abs(part.uvs[i*2+1]-c.planUv[1]+dx*ty-dy*tx)<1e-4)
+        count++
+      }
+    }
+    assert.ok(count>=6)
   }
 })

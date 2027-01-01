@@ -108,6 +108,17 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
 
   return (
     <>
+      {track && !!branches.length && <div className="quickBuild">
+        <div className="switchActions">
+          {[false,true].map(crossed=><button key={String(crossed)} data-switch={String(crossed)}
+            aria-pressed={!!branches[0].diversion?.crossed===crossed}
+            onClick={()=>{
+              const state=st()
+              const modules=setCrossover(state.station.modules,track,crossed)
+              if(modules!==state.station.modules) state.commit({...state.station,modules})
+            }}>{t(crossed?'switch_cross':'switch_straight')}</button>)}
+        </div>
+      </div>}
       <div className="blockGrid">
         {interleaveRows(
           [
@@ -231,17 +242,6 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
           },
         )}
       </div>
-      {track && !!branches.length && <div className="quickBuild">
-        <div className="quickActions">
-          {[false,true].map(crossed=><button key={String(crossed)} data-switch={String(crossed)}
-            aria-pressed={!!branches[0].diversion?.crossed===crossed}
-            onClick={()=>{
-              const state=st()
-              const modules=setCrossover(state.station.modules,track,crossed)
-              if(modules!==state.station.modules) state.commit({...state.station,modules})
-            }}>{t(crossed?'switch_cross':'switch_straight')}</button>)}
-        </div>
-      </div>}
       {track && (
         <div className="muted small railStatus">
           {t('selected_value_value_m_value_mvalue', track.cfg.tunnel ? t('tunnel') : t('track'), track.w, track.d ?? 1, trackSummary && !track.cfg.tunnel && !track.cfg.bridge ? t('value_cars_value_m_value_doors', trackSummary.cars, trackSummary.trainLength, trackSummary.doors) : '')}

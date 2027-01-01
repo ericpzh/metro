@@ -378,7 +378,7 @@ export class GhostSystem extends SceneSystem {
     }
   }
 
-  private restorePortals() {
+  restorePortals(): void {
     for(const [index,backup] of this.portalMasks) {
       for(let i=0;i<backup.length;i+=2) index.setX(backup[i],backup[i+1])
       index.needsUpdate=true
@@ -464,6 +464,8 @@ export class GhostSystem extends SceneSystem {
     refused: ReadonlyArray<[number, number, number]> = [],
     axis = 0,
     stroke?: Tile[],
+    shape?: {tiles:Cell[];hidden:Set<Cell>},
+    meshes?:readonly THREE.Mesh[],
   ): void {
     if (this.quickFloor) {
       this.restorePortals()
@@ -478,13 +480,15 @@ export class GhostSystem extends SceneSystem {
       // "one fewer block than you drew". The box is the same instanced mesh a
       // remove drag uses, and the two never show at once: `add` keeps only the
       // refused list here, `remove` only the cells being taken away.
-      const key = `${axis}|${this.ghostKeyOf(cells, thin)}|${this.refusedKeyOf(refused)}|${stroke ? this.refusedKeyOf(stroke) : ''}`
+      const key = `${shape?'wall':''}${axis}|${this.ghostKeyOf(cells, thin)}|${this.refusedKeyOf(refused)}|${stroke ? this.refusedKeyOf(stroke) : ''}`
       if (key === this.ghostKey && this.ghostSource===this.ctx.stationData?.cells) return
       this.clearPlans(this.planRemove)
       if (this.ghostMesh) this.ghostMesh.visible = false
       this.ghostSource=this.ctx.stationData?.cells
       this.ghostKey = key
-      this.buildShapeGhost(cells, thin, undefined, axis, stroke)
+      this.restorePortals()
+      this.buildShapeGhost(cells, thin, undefined, axis, stroke, shape?.tiles)
+      if (meshes && shape?.hidden.size) this.maskPortals(meshes,shape.hidden)
       if (axis && refused.length) {
         const points:number[]=[]
         for (const [x,y,z] of refused) this.collectPlan(points,orientedCell(x,y,z,axis))
@@ -493,6 +497,7 @@ export class GhostSystem extends SceneSystem {
       return
     }
 
+    this.restorePortals()
     this.clearPlans(this.planRemove)
     this.ghostGroup.visible = false
     this.ghostKey = ''
@@ -503,8 +508,10 @@ export class GhostSystem extends SceneSystem {
     const plans=plannedCells(this.ctx.stationData?.cells)
     if (plans?.size) {
       const points:number[]=[]
+      const partial = shape && new Map(shape.tiles.map(c=>[packKey(c.x,c.y,c.z),c]))
       cells=cells.filter(tile=>{
-        const c=plans.get(packKey(...tile))
+        const key = packKey(...tile)
+        const c=partial?.get(key) ?? plans.get(key)
         if (c) this.collectPlan(points,c)
         return !c
       })
@@ -695,13 +702,13 @@ export class GhostSystem extends SceneSystem {
     }
   }
 
-  private buildShapeGhost(cells: Array<[number, number, number]>, thin?: ReadonlyMap<number, CellShape>, template?: StationData, axis = 0, stroke?:Tile[]): void {
+  private buildShapeGhost(cells: Array<[number, number, number]>, thin?: ReadonlyMap<number, CellShape>, template?: StationData, axis = 0, stroke?:Tile[], shaped?:Cell[]): void {
     this.clearShapeGhost()
     if (cells.length === 0) return
     const emit = new Set<number>()
     const chunks = new Map<string, { cx: number; cy: number; cz: number; cells: Array<{ x: number; y: number; z: number }> }>()
     const added: number[] = []
-    const solid = template ? new Set<number>() : this.ctx.solid
+    const solid = template || shaped ? new Set<number>() : this.ctx.solid
     const finishes = template ? new Map(template.cells.map(c => [packKey(c.x,c.y,c.z), c.finish ?? {}])) : this.ctx.finishes
     const put = (x: number, y: number, z: number, tile?: Cell): void => {
       const cx = Math.floor(x / CHUNK) * CHUNK, cy = Math.floor(y / CHUNK) * CHUNK
@@ -710,8 +717,8 @@ export class GhostSystem extends SceneSystem {
       if (!chunk) chunks.set(key, chunk = { cx, cy, cz: z, cells: [] })
       chunk.cells.push(tile ?? { x, y, z })
     }
-    const tiles = template?.cells ?? (stroke || axis ? cells.map(([x,y,z])=>orientedCell(x,y,z,axis)) : undefined)
-    if (!template && tiles && stroke && this.ctx.stationData) joinBlockPlans(this.ctx.stationData.cells,tiles,stroke,axis)
+    const tiles = template?.cells ?? shaped ?? (stroke || axis ? cells.map(([x,y,z])=>orientedCell(x,y,z,axis)) : undefined)
+    if (!template && !shaped && tiles && stroke && this.ctx.stationData) joinBlockPlans(this.ctx.stationData.cells,tiles,stroke,axis)
     for (const [idx,[x, y, z]] of cells.entries()) {
       const k = packKey(x, y, z)
       if (emit.has(k)) continue
@@ -732,9 +739,9 @@ export class GhostSystem extends SceneSystem {
       put(x, y, z + 1)
     }
     const mat = this.shapeGhostMaterial()
-    const boundary = tiles && !template && tiles.some(c=>c.plan) ? planBoundary(tiles, thin) : undefined
+    const boundary = tiles && !template && !shaped && tiles.some(c=>c.plan) ? planBoundary(tiles, thin) : undefined
     const ghostPlanIndex = tiles && tiles.some(c => c.plan)
-      ? buildPlanIndex(template ? tiles : [...(this.ctx.stationData?.cells ?? []), ...tiles], CHUNK) ?? null
+      ? buildPlanIndex(template || shaped ? tiles : [...(this.ctx.stationData?.cells ?? []), ...tiles], CHUNK) ?? null
       : null
     try {
       for (const { cx, cy, cz, cells: visits } of chunks.values()) {

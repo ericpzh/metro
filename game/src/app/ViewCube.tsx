@@ -1,5 +1,6 @@
 import { Slider } from './Slider.tsx'
-import { LuRotateCcw, LuMoveUpRight } from 'react-icons/lu'
+import { stationDirections } from '../sim/buildDirections.ts'
+import { LuChevronLeft, LuChevronRight, LuRotateCcw, LuMoveUpRight } from 'react-icons/lu'
 import { useStationHost } from './windows/StationHost.tsx'
 import { beginPointerDrag } from './pointerDrag.ts'
 import { CollapseButton } from './windows/shared/CollapseButton.tsx'
@@ -721,15 +722,27 @@ export function ViewCube({ sceneRef, adapter }: {
 function BuildAxis() {
   const axis = useStore(s=>s.buildAxis)
   const setAxis = useStore(s=>s.setBuildAxis)
+  const cells=useStore(s=>s.station.cells)
+  const modules=useStore(s=>s.station.modules)
+  const cycle=useStore(s=>s.cycleAxis)
+  const angles=useMemo(()=>stationDirections(cells,modules),[cells,modules])
+  const nextIndex=angles.findIndex(a=>a>=axis)
+  const start=Math.max(0,Math.min((nextIndex<0 ? angles.length : nextIndex)-1,angles.length-3))
   return <div className="buildAxis" title={t('quick_axis')}>
     <div>
       <LuMoveUpRight style={{transform:`rotate(${45-axis}deg)`}}/>
       {t('quick_axis_label')}
       <label><input aria-label={t('quick_axis_label')} type="number" min="0" max="89" value={axis}
-        onFocus={e=>e.target.select()} onChange={e=>setAxis(+e.target.value)}/>°</label>
+        onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}} onFocus={e=>e.target.select()} onChange={e=>setAxis(+e.target.value)}/>°</label>
       <button title={t('quick_reset')} onClick={()=>setAxis(0)}><LuRotateCcw/></button>
     </div>
     <Slider min={0} max={89} step={1} value={axis} aria-label={t('quick_axis')} onChange={e=>setAxis(+e.target.value)}/>
+    {angles.length>0 && <div className="axisChoices" title={t('direction_cycle')}>
+      {angles.length>1 && <button aria-label={t('direction_previous')} onClick={()=>cycle(true)}><LuChevronLeft/></button>}
+      {angles.slice(start,start+3).map(a=><button key={a} aria-pressed={a===axis}
+        onClick={()=>setAxis(a)}>{a}°</button>)}
+      {angles.length>1 && <button aria-label={t('direction_next')} onClick={()=>cycle()}><LuChevronRight/></button>}
+    </div>}
   </div>
 }
 

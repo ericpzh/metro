@@ -21,7 +21,7 @@ export function carPivots(group:THREE.Group,pose:TrainPose) {
   group.userData.carPivots=cars
 }
 
-export function articulate(group:THREE.Group,route:NonNullable<TrainDriverRun['route']>,distance:number) {
+export function articulate(group:THREE.Group,route:NonNullable<TrainDriverRun['route']>,distance:number,anchor:THREE.Vector3) {
   const cars=group.userData.carPivots as THREE.Group[]
   const pose=group.userData.trainPose as TrainPose
   const scale=pose.modelScale??1, span=STOCK[pose.stock].length*scale
@@ -30,7 +30,7 @@ export function articulate(group:THREE.Group,route:NonNullable<TrainDriverRun['r
   const c=Math.cos(route.yaw),s=Math.sin(route.yaw)
   // Recover the common berth once per snapshot, then interpolate *distance*
   // through the curve, avoiding the straight chord between worker ticks.
-  const anchor=group.userData.routeOrigin as THREE.Vector3
+
   group.position.x=anchor.x+(here.x-base.x)*c-(here.y-base.y)*s
   group.position.y=anchor.y+(here.x-base.x)*s+(here.y-base.y)*c
   group.rotation.z=route.yaw

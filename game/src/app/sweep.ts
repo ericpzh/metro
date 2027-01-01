@@ -10,6 +10,7 @@
 //
 // Pure data + `build/model.ts` helpers — no three, no DOM.
 
+import { moduleAxisDegrees } from '../sim/blockAxis.ts'
 import type { Module } from '../sim/types.ts'
 import { electricalCabinetPaletteId } from '../sim/electricalCabinets.ts'
 import { acUnitPaletteId } from '../sim/acUnits.ts'
@@ -158,7 +159,7 @@ export function sweepFamily(mod: Module): string | null {
 /** True when two modules are the same sweep target. */
 export function sameSweepFamily(a: Module, b: Module): boolean {
   const family = sweepFamily(a)
-  return family !== null && family === sweepFamily(b)
+  return family !== null && family === sweepFamily(b) && moduleAxisDegrees(a) === moduleAxisDegrees(b)
 }
 
 /** Pixel spacing of the drag-path samples that make "passed through" exact. */
@@ -210,6 +211,7 @@ export function sweepThrough(
   modules: readonly Module[],
 ): number {
   const pending = new Set(ids)
+  const first = modules.find(m=>m.id===ids[0])
   let added = 0
   for (const p of sweepSamples(from, to)) {
     const id = pick(p.x, p.y)
@@ -217,7 +219,7 @@ export function sweepThrough(
     const mod = modules.find((m) => m.id === id)
     // Only the same type joins: a drag across the gate line must not sweep up
     // the TVM standing at its end.
-    if (!mod || sweepFamily(mod) !== family) continue
+    if (!mod || sweepFamily(mod) !== family || (first && moduleAxisDegrees(mod)!==moduleAxisDegrees(first))) continue
     pending.add(id)
     ids.push(id)
     added++

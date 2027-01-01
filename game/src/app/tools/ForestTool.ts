@@ -1,5 +1,5 @@
 import { msg } from '../../sim/i18n.ts'
-import { axisAddress, axisTile, orientedModuleAnchor } from '../../sim/blockAxis.ts'
+import { axisAddress, axisTile, moduleAxisDegrees, orientedModuleAnchor } from '../../sim/blockAxis.ts'
 import { planForestTrees } from '../../sim/forestBrush.ts'
 import { equipmentRefusalNotice } from '../../sim/placement.ts'
 import type { Module } from '../../sim/types.ts'
@@ -22,16 +22,18 @@ function treesInRect(
   modules: readonly Module[],
   anchor: readonly [number, number, number],
   target: readonly [number, number, number],
+  axis = 0,
 ): Module[] {
   const z = anchor[2]
-  const minX = Math.min(anchor[0], target[0])
-  const maxX = Math.max(anchor[0], target[0])
-  const minY = Math.min(anchor[1], target[1])
-  const maxY = Math.max(anchor[1], target[1])
+  const a = axis ? axisAddress(axis, [...anchor], true) : anchor
+  const b = axis ? axisAddress(axis, [...target], true) : target
+  const minX = Math.min(a[0], b[0]), maxX = Math.max(a[0], b[0])
+  const minY = Math.min(a[1], b[1]), maxY = Math.max(a[1], b[1])
   const out: Module[] = []
   for (const mod of modules) {
-    if (mod.type !== 'tree' || mod.z !== z) continue
-    if (mod.x >= minX && mod.x <= maxX && mod.y >= minY && mod.y <= maxY) out.push(mod)
+    if (mod.type !== 'tree' || mod.z !== z || moduleAxisDegrees(mod) !== axis) continue
+    const [x,y] = axis ? axisAddress(axis, [mod.x,mod.y,z], true) : [mod.x,mod.y]
+    if (x >= minX && x <= maxX && y >= minY && y <= maxY) out.push(mod)
   }
   return out
 }
@@ -88,14 +90,17 @@ export class ForestTool extends ToolController {
     const st = useStore.getState()
     const pickedId = this.pickModuleAt(info)
     const picked = pickedId ? st.station.modules.find((m) => m.id === pickedId) : undefined
+    const eraseAxis = picked?.type === 'tree' ? moduleAxisDegrees(picked) : st.buildAxis
+    const axis = info.button === 2 ? eraseAxis : st.buildAxis
     const anchor: [number, number, number] = info.button === 2 && picked?.type === 'tree'
       ? [picked.x, picked.y, picked.z]
-      : (info.button !== 2 && st.buildAxis && hit.point ? axisTile(st.buildAxis, hit.point[0], hit.point[1], hit.cell[2]) : hit.cell)
+      : (axis && hit.point ? axisTile(axis, hit.point[0], hit.point[1], hit.cell[2]) : hit.cell)
     const seed = info.button === 2 ? 0 : nextForestSeed()
     hoverSeed = seed || hoverSeed
     this.ctx.drag.current = {
       active: true,
       forest: true,
+      eraseAxis,
       forestSeed: seed,
       forestTarget: anchor,
       button: info.button,
@@ -118,7 +123,7 @@ export class ForestTool extends ToolController {
     const scene = this.ctx.scene()
     if (!scene) return
     if (drag?.forest) {
-      const axis = drag.mode === 'add' ? st.buildAxis : 0
+      const axis = drag.mode === 'add' ? st.buildAxis : drag.eraseAxis ?? 0
       const target: [number, number, number] = isMoved(drag, info)
         ? (axis && hit.point ? axisTile(axis, hit.point[0], hit.point[1], drag.z) : [hit.cell[0], hit.cell[1], drag.z])
         : drag.anchor
@@ -180,7 +185,7 @@ export class ForestTool extends ToolController {
     scene.setGhost([], 'add')
     scene.setCursor(null)
     if (removing) {
-      const trees = treesInRect(st.station.modules, anchor, target)
+      const trees = treesInRect(st.station.modules, anchor, target, this.ctx.drag.current?.eraseAxis)
       scene.setModulePreview(trees.length ? trees : null, true)
       scene.setCollisionHighlight(null)
       return
@@ -201,14 +206,17 @@ export class ForestTool extends ToolController {
     const drag = this.ctx.drag.current
     if (!drag?.forest) return
     this.cancelPreview()
+    const axis = drag.mode === 'add' ? useStore.getState().buildAxis : drag.eraseAxis ?? 0
     const target: [number, number, number] = isMoved(drag, info) && info.hit
-      ? [info.hit.cell[0], info.hit.cell[1], drag.z]
+      ? (axis && info.hit.point ? axisTile(axis, info.hit.point[0], info.hit.point[1], drag.z) : [info.hit.cell[0], info.hit.cell[1], drag.z])
       : drag.forestTarget ?? drag.anchor
-    const spanX = Math.abs(target[0] - drag.anchor[0]) + 1
-    const spanY = Math.abs(target[1] - drag.anchor[1]) + 1
+    const a = axis ? axisAddress(axis, drag.anchor, true) : drag.anchor
+    const b = axis ? axisAddress(axis, target, true) : target
+    const spanX = Math.abs(b[0] - a[0]) + 1
+    const spanY = Math.abs(b[1] - a[1]) + 1
     const count = spanX * spanY
     if (drag.mode === 'add' && this.multiPlace.check(count)) {
-      this.multiPlace.refuse(this.ctx.scene(), rectCells(drag.anchor, target, drag.z, false), target)
+      this.multiPlace.refuse(this.ctx.scene(), rectCells(a, b, drag.z, false).map(p=>axis ? axisAddress(axis,p) : p), target)
       this.ctx.drag.current = null
       this.ctx.clearMeasure()
       return
@@ -224,7 +232,7 @@ export class ForestTool extends ToolController {
 
     const st = useStore.getState()
     if (drag.mode === 'remove') {
-      const victims = treesInRect(st.station.modules, drag.anchor, target)
+      const victims = treesInRect(st.station.modules, drag.anchor, target, axis)
       if (victims.length === 0) {
         st.setNotice(msg('no_trees_to_remove_here'))
         return

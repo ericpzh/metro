@@ -1,4 +1,6 @@
-import { orientAdded } from '../../sim/blockPlans.ts'
+import { eraseSelection } from './geometry/erase.ts'
+import { orientAdded, stationPlanIndex } from '../../sim/blockPlans.ts'
+import { floorPreviewDelta } from '../../build/model/Floors.ts'
 import { editFrame } from './geometry/editFrame.ts'
 import { axisAddress, axisTile } from '../../sim/blockAxis.ts'
 import { msg } from '../../sim/i18n.ts'
@@ -20,7 +22,7 @@ import {
 } from '../../build/model.ts'
 import { checkBlockCells, checkCutCells, newPreview, previewNotice } from '../../build/validation.ts'
 import type { PlacementPreview } from '../../build/validation.ts'
-import type { CellShape } from '../../sim/types.ts'
+import type { Cell, CellShape } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
 import { cutLineCellCount, dragCellCount, pendingCells, rectCells, triangleLineCells } from './geometry/cells.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
@@ -115,14 +117,16 @@ export class BlockTool extends ToolController {
       button: info.button,
       mode,
       anchor,
+      erasePoint: mode==='remove' ? hit.point : undefined,
       z: anchor[2],
       shift: info.shiftKey,
       sx: info.clientX,
       sy: info.clientY,
       downTime: performance.now(),
     }
-    scene.setGhost(pendingCells([anchor], mode, this.ctx.solids(), st.station), mode, undefined, undefined, undefined, st.buildAxis, [anchor])
-    if (mode === 'remove') scene.setCursor(anchor, true, true)
+    const pending = pendingCells([anchor], mode, this.ctx.solids(), st.station)
+    if (mode === 'remove') eraseSelection(st.station,pending,anchor,hit.point).preview(scene,anchor)
+    else scene.setGhost(pending, mode, undefined, undefined, undefined, st.buildAxis, [anchor])
     this.ctx.showMeasure(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
   }
 
@@ -213,7 +217,8 @@ export class BlockTool extends ToolController {
       const preview = dragging ? frame.rectangle(d.z,info.shiftKey) : [d.anchor]
       let valid = true
       if (d.mode === 'remove') {
-        scene.setGhost(pendingCells(preview, 'remove', this.ctx.solids()), 'remove')
+        const remove = pendingCells(preview, 'remove', this.ctx.solids(), st.station, d.anchor)
+        eraseSelection(st.station,remove,d.anchor,d.erasePoint).preview(scene,dragging ? target : d.anchor)
         scene.setCollisionHighlight(null)
       } else {
         // A deliberate 方块 drag with 生成墙壁 on draws a walled surface: the
@@ -226,7 +231,7 @@ export class BlockTool extends ToolController {
         valid = this.showAddGhost(cells).blockedCells.length === 0
         scene.setCursor(dragging ? target : d.anchor, valid)
       }
-      if (d.mode === 'remove') scene.setCursor(dragging ? target : d.anchor, valid, true)
+
       // The patch's own footprint, in metres (1 cell = 1 m), pinned to the
       // pointer so the player can size a foundation before releasing.
       const dx = dragging ? frame.dx : 1
@@ -313,7 +318,9 @@ export class BlockTool extends ToolController {
         station: st.station, key, autoWalls: st.autoWalls, suspendedCeiling: st.suspendedCeiling,
         cell: check.blockedCells[0],
       } : null
-      scene.setGhost(check.acceptedCells, 'add', undefined, undefined, check.blockedCells, st.buildAxis, cells)
+      const shape = footprint.shape
+      const ghost = shape ? shape.tiles.map((c):[number,number,number]=>[c.x,c.y,c.z]) : check.acceptedCells
+      scene.setGhost(ghost, 'add', undefined, undefined, check.blockedCells, st.buildAxis, cells, shape)
       scene.setCollisionHighlight(check.colliderIds.length > 0 ? check.colliderIds : null)
       scene.setCursor(target, check.blockedCells.length === 0)
     })
@@ -338,6 +345,7 @@ export class BlockTool extends ToolController {
   ): {
     cells: Array<[number, number, number]>
     autoWalls: Array<[number, number, number]>
+    shape?: { tiles: Cell[]; hidden: Set<Cell> }
     overLimit: boolean
   } {
     const a = axisAddress(st.buildAxis,anchor,true), b = axisAddress(st.buildAxis,target,true)
@@ -347,6 +355,16 @@ export class BlockTool extends ToolController {
     }
     const cells = rectCells(a,b,z,line).map(c=>axisAddress(st.buildAxis,c))
     if (!st.autoWalls || st.suspendedCeiling) return { cells, autoWalls: [], overLimit: false }
+    // At a mixed-grid join the ring can also trim existing columns. Compute
+    // a detached candidate and show only its changes, leaving the document intact.
+    if ((st.buildAxis || stationPlanIndex(st.station.cells)) &&
+        st.station.cells.some(c=>c.z===z && c.tags?.includes('auto-floor') && (c.axis??0)!==st.buildAxis)) {
+      const check = checkBlockCells(st.station, cells)
+      const next = addFloor(st.station, check.acceptedCells, st.buildAxis, cells)
+      const { tiles, hidden } = floorPreviewDelta(st.station, next, z)
+      const autoWalls = tiles.filter(c=>c.z!==z).map((c):[number,number,number]=>[c.x,c.y,c.z])
+      return { cells, autoWalls, shape:{tiles,hidden}, overLimit: cells.length + autoWalls.length > this.multiPlace.limit }
+    }
     const autoWalls = plannedAutoWalls(this.ctx.solids(), cells, st.station.modules, st.station.storeyHeight, st.station.floors, st.station.levelBase, st.buildAxis, st.station.cells)
     return { cells, autoWalls, overLimit: cells.length + autoWalls.length > this.multiPlace.limit }
   }
@@ -452,14 +470,15 @@ export class BlockTool extends ToolController {
     } else {
       // A rectangle drawn across void counts for nothing, as before.
       const cells = rect ? editFrame(st.station.cells,d.anchor,target).rectangle(d.z,d.shift) : [d.anchor]
-      const remove = pendingCells(cells, 'remove', this.ctx.solids())
+      const remove = pendingCells(cells, 'remove', this.ctx.solids(), st.station, d.anchor)
       // A dug auto-floor brings its wall ring along; a hand-placed block is
       // just removed. The change is read by content, not by length: digging a
       // block at grade swaps a `solid` for the street's `void` hole record, so
       // the list is the same length but the station changed — gating on length
       // dropped that commit and the block could never be dug back out.
-      const next = removeFloor(st.station, remove)
-      if (!sameCells(next.cells, st.station.cells)) st.commit(next)
+      const selection = eraseSelection(st.station,remove,d.anchor,d.erasePoint)
+      const next = selection.apply(removeFloor)
+      if (selection.partial || !sameCells(next.cells, st.station.cells)) st.commit(next)
       else st.setNotice(msg('no_block_to_delete_here'))
     }
   }

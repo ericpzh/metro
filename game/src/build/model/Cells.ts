@@ -1,8 +1,8 @@
 // Build model: cells — the sparse cell list primitives (§4.1).
 // Leaf module: only sim/ imports plus a type-only StationState.
 
-import { orientedCell } from '../../sim/blockAxis.ts';
-import { joinBlockPlans } from '../../sim/blockPlans.ts';
+import { axisDegrees, moduleAxisDegrees, orientedCell } from '../../sim/blockAxis.ts';
+import { joinBlockPlans, plannedCells } from '../../sim/blockPlans.ts';
 import { STOREY_HEIGHT } from '../../sim/constants.ts';
 import { floorBand, nearestFloorLevel, type FloorDef } from '../../sim/floors.ts';
 import { GROUND_Z, groundHoleAt } from '../../sim/ground.ts';
@@ -10,7 +10,7 @@ import { blockIndex } from '../../sim/blockIndex.ts';
 import { clearSupportedOpeningCeilings } from '../../sim/openingCeilings.ts';
 import { reconcileCeilingAfterEdit } from '../../sim/placement.ts';
 import { blockReason } from '../validation.ts';
-import type { Cell, Module } from '../../sim/types.ts';
+import { packKey, type Cell, type Module } from '../../sim/types.ts';
 import type { StationState } from './State.ts';
 
 export function cellKey(x: number, y: number, z: number): string {
@@ -81,10 +81,16 @@ export function isSolid(cells: Cell[], x: number, y: number, z: number): boolean
   return false;
 }
 
+/** A teardown follows the picked object's saved grid, even if the slider has moved. */
+export function removalAxis(cells: readonly Cell[], anchor: [number,number,number]): number {
+  return axisDegrees(plannedCells(cells)?.get(packKey(...anchor))?.axis ?? 0);
+}
+
 /** G erases the selected story while preserving its floor and street (§4.4). */
 export function storeyColumnsAt(
   state: StationState,
   columns: Array<[number, number, number]>,
+  axis = columns.length ? removalAxis(state.cells, columns[0]) : 0,
 ): Array<[number, number, number]> {
   const bands = new Map<string, Set<number>>();
   for (const [x, y, z] of columns) {
@@ -96,7 +102,7 @@ export function storeyColumnsAt(
   const out = new Map<string, [number, number, number]>();
   for (const c of state.cells) {
     const band = floorBand(c.z, state.floors, state.levelBase, state.storeyHeight);
-    if (c.fill !== 'solid' || !bands.get(`${c.x},${c.y}`)?.has(band)) continue;
+    if (c.fill !== 'solid' || axisDegrees(c.axis ?? 0) !== axis || !bands.get(`${c.x},${c.y}`)?.has(band)) continue;
     // A story-base slab is floor unless explicitly authored as a wall course.
     if (c.z === GROUND_Z || (c.z === band && !hasTag(c, 'wall') && !hasTag(c, 'auto-wall'))) continue;
     out.set(cellKey(c.x, c.y, c.z), [c.x, c.y, c.z]);
@@ -202,7 +208,9 @@ export function removeCells(state: StationState, remove: Array<[number, number, 
     if (groundHoleAt(cells, state.modules, x, y)) continue;
     cells.push({ x, y, z, fill: 'void' });
   }
-  const kept = state.modules.filter((m) => !kill.has(cellKey(m.x, m.y, m.z)));
+  const plans = plannedCells(state.cells);
+  const kept = state.modules.filter(m => !kill.has(cellKey(m.x,m.y,m.z)) ||
+    moduleAxisDegrees(m) !== axisDegrees(plans?.get(packKey(m.x,m.y,m.z))?.axis ?? 0));
   const baseModules = kept.length === state.modules.length ? state.modules : kept;
   const modules = reconcileCeilingAfterEdit(state.cells, cells, state.modules, baseModules);
   return { ...state, cells, modules };

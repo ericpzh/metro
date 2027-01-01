@@ -22,7 +22,7 @@ import {
 import { railModuleAtPlatform, makeBridge, freeTunnelEnd, trackBlockNotice, trackBlockReason, trackColliders, commitTrack } from '../../build/rail.ts'
 import { bridgePillarCandidates } from '../../build/model/BridgePillars.ts'
 import { edgeCells, normRot, rotateLocal } from '../../sim/track.ts'
-import { axisAddress, axisTile, orientedModuleAnchor } from '../../sim/blockAxis.ts'
+import { axisAddress, moduleAxisDegrees, axisTile, orientedModuleAnchor } from '../../sim/blockAxis.ts'
 import { isPsdEndCoverAt, snapPsdEnd, snapPsdEndCover } from '../../sim/psdEnds.ts'
 import { extendedPillar } from '../../sim/structures.ts'
 import { escalatorLengthSpec, escalatorModule } from '../../sim/escalators.ts'
@@ -221,6 +221,7 @@ export class EquipmentTool extends ToolController {
         z: anchor[2],
         shift: false,
         fence: true,
+        eraseAxis: pointed ? moduleAxisDegrees(pointed) : st.buildAxis,
         sx: info.clientX,
         sy: info.clientY,
         downTime: performance.now(),
@@ -233,7 +234,7 @@ export class EquipmentTool extends ToolController {
         scene.setCollisionHighlight(colliderIds.length ? colliderIds : null)
         scene.setCursor(anchor, blockedCells.length === 0)
       } else {
-        const mods = st.station.modules.filter((m) => this.runModuleAt(m, ...anchor) && this.visibleModule(m) !== undefined)
+        const mods = st.station.modules.filter((m) => this.runModuleAt(m, ...anchor) && moduleAxisDegrees(m) === this.ctx.drag.current?.eraseAxis && this.visibleModule(m) !== undefined)
         scene.setFencePreview(null)
         scene.setCollisionHighlight(null)
         scene.setModulePreview(mods.length ? mods : null, true)
@@ -382,7 +383,7 @@ export class EquipmentTool extends ToolController {
     // end you drag up to loses its cap live.
     const d = this.ctx.drag.current
     if (d?.active && d.fence) {
-      const axis = d.mode === 'add' ? st.buildAxis : 0
+      const axis = d.mode === 'add' ? st.buildAxis : d.eraseAxis ?? 0
       const target: [number, number, number] = axis && hit.point
         ? axisTile(axis, hit.point[0], hit.point[1], d.z)
         : [hit.cell[0], hit.cell[1], d.z]
@@ -435,11 +436,11 @@ export class EquipmentTool extends ToolController {
         scene.setCursor(d.anchor, blockedCells.length === 0)
       } else {
         // Preview exactly the fence panels the release would lift, matching DeleteTool (B).
-        const line = dragging ? straightLineCells(d.anchor, target, d.z) : [d.anchor]
+        const line = dragging ? straightLineCells(d.anchor, target, d.z, axis) : [d.anchor]
         const seen = new Set<string>()
         const mods: Module[] = []
         for (const [x, y, z] of line) {
-          const mod = st.station.modules.find((m) => this.runModuleAt(m, x, y, z) && this.visibleModule(m) !== undefined)
+          const mod = st.station.modules.find((m) => moduleAxisDegrees(m) === axis && this.runModuleAt(m, x, y, z) && this.visibleModule(m) !== undefined)
           if (!mod || seen.has(mod.id)) continue
           seen.add(mod.id)
           mods.push(mod)
@@ -495,7 +496,7 @@ export class EquipmentTool extends ToolController {
     // straight axis-aligned run; a quick press is one panel with the R rotation.
     // The run's panels follow the drag direction, and the right drag lifts the
     // same run back out — every cell it crosses, whatever spacing it was laid at.
-    const axis = d.mode === 'add' ? st.buildAxis : 0
+    const axis = d.mode === 'add' ? st.buildAxis : d.eraseAxis ?? 0
     const lineTarget: [number, number, number] = hit
       ? (axis && hit.point ? axisTile(axis, hit.point[0], hit.point[1], d.z) : [hit.cell[0], hit.cell[1], d.z])
       : d.anchor
@@ -510,7 +511,7 @@ export class EquipmentTool extends ToolController {
       return
     }
     if (d.mode === 'add') this.multiPlace.setNotice(false)
-    const line = rect ? straightLineCells(d.anchor, lineTarget, d.z) : [d.anchor]
+    const line = rect ? straightLineCells(d.anchor, lineTarget, d.z, axis) : [d.anchor]
     if (d.mode === 'add') {
       // The panel follows the run's own span. Using the run cells (not the
       // press cell against the sorted end) keeps a run laid toward −x/−y from
@@ -556,7 +557,7 @@ export class EquipmentTool extends ToolController {
       let next = st.station
       let removed = 0
       for (const [x, y, z] of line) {
-        const mod = next.modules.find((m) => this.runModuleAt(m, x, y, z) && this.visibleModule(m) !== undefined)
+        const mod = next.modules.find((m) => moduleAxisDegrees(m) === axis && this.runModuleAt(m, x, y, z) && this.visibleModule(m) !== undefined)
         if (!mod || seen.has(mod.id)) continue
         seen.add(mod.id)
         next = removeModule(next, mod.id)
@@ -706,6 +707,7 @@ export class EquipmentTool extends ToolController {
   }
 
   private startLineRemove(info: PointerInfo, hit: NonNullable<PointerInfo['hit']>, pointed: Module | undefined): void {
+    const st = useStore.getState()
     const scene = this.ctx.scene()
     if (!scene) return
     const anchor: LineCell = pointed
@@ -725,6 +727,7 @@ export class EquipmentTool extends ToolController {
       linePress: [hit.cell[0], hit.cell[1], hit.cell[2]],
       lineTarget: anchor,
       lineRemoveId: pointed?.id,
+      eraseAxis: pointed ? moduleAxisDegrees(pointed) : st.buildAxis,
       lineHit: hit.place && hit.point ? {
         cell: [hit.cell[0], hit.cell[1], hit.cell[2]],
         place: [hit.place[0], hit.place[1], hit.place[2]],
@@ -1012,7 +1015,7 @@ export class EquipmentTool extends ToolController {
   /** The pieces a right-drag line would lift: the pressed one plus every footprint on the line. */
   private lineRemoveModules(drag: AreaDrag, target: LineCell, dragging: boolean): Module[] {
     const st = useStore.getState()
-    const cells = dragging ? straightLineCells(drag.anchor, target, drag.anchor[2]) : [drag.anchor]
+    const cells = dragging ? straightLineCells(drag.anchor, target, drag.anchor[2], drag.eraseAxis) : [drag.anchor]
     const keys = new Set(cells.map(([x, y]) => `${x},${y}`))
     const out: Module[] = []
     const seen = new Set<string>()
@@ -1024,7 +1027,7 @@ export class EquipmentTool extends ToolController {
       if (!dragging) return out
     }
     for (const mod of st.station.modules) {
-      if (seen.has(mod.id) || !isLineDeletable(mod) || mod.z !== drag.anchor[2]) continue
+      if (seen.has(mod.id) || !isLineDeletable(mod) || moduleAxisDegrees(mod) !== (drag.eraseAxis??0) || mod.z !== drag.anchor[2]) continue
       if (!this.visibleModule(mod)) continue
       if (!moduleFootprint(mod).some(([x, y]) => keys.has(`${x},${y}`))) continue
       out.push(mod)

@@ -762,6 +762,7 @@ export class SceneRenderer {
   }
 
   setStation(data: StationData, trackCells: Set<number> = new Set(), effective?: Cell[]): void {
+    this.ghostSys.restorePortals()
     if (this.sky.setStyle(data.skyStyle)) this.requestRender()
     this.requestRender()
     if (this.pendingModuleStages) {
@@ -1406,9 +1407,9 @@ export class SceneRenderer {
 
   /* -------------------------------------------------------------- ghosts */
 
-  setCursor(cell: [number, number, number] | null, valid = true, matchShape = false): void {
+  setCursor(cell: [number, number, number] | null, valid = true, matchShape = false, selected?: Cell): void {
     this.requestRender()
-    this.grid.setCursor(cell, valid, matchShape)
+    this.grid.setCursor(cell, valid, matchShape, selected)
   }
 
   setGhost(
@@ -1419,9 +1420,10 @@ export class SceneRenderer {
     refused?: ReadonlyArray<[number, number, number]>,
     axis = 0,
     stroke?: Array<[number,number,number]>,
+    shape?: {tiles:Cell[];hidden:Set<Cell>},
   ): void {
     this.requestRender()
-    this.ghostSys.setGhost(cells, kind, colour, thin, refused, axis, stroke)
+    this.ghostSys.setGhost(cells, kind, colour, thin, refused, axis, stroke, shape, this.chunks.chunkMeshes)
   }
 
   setFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {

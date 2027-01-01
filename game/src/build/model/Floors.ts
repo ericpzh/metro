@@ -5,6 +5,7 @@ import { blockIndex, type BlockIndex } from '../../sim/blockIndex.ts';
 import { axisAddress, orientedCell, orientedCellCenter } from '../../sim/blockAxis.ts';
 import {
   cellWorldPolygons,
+  sameCellFootprint,
   joinBlockPlans,
   pointInPolygon,
   polygonBounds,
@@ -19,6 +20,7 @@ import { floorHeightAt, type FloorDef } from '../../sim/floors.ts';
 import { cellKey, cloneCell, hasTag, NEIGH4, removeCells } from './Cells.ts';
 import type { StationState } from './State.ts';
 import { AUTO_WALL, AUTO_WALL_H } from './Walls.ts';
+import { wallProfiles, type RimEdge } from './WallProfiles.ts';
 
 /**
  * Tag on a floor cell the 方块 tool drew. A patch is tracked by its cells
@@ -155,6 +157,7 @@ function outerAutoFloorEdges(
   cells: readonly Cell[],
   modules: readonly Module[],
   levels?: ReadonlySet<number>,
+  profiles?: Map<number, Cell>,
 ): Map<number, Map<string, [number, number]>> {
   const byLevel = new Map<number, Array<[number, number]>>();
   for (const c of cells) {
@@ -310,6 +313,7 @@ function outerAutoFloorEdges(
         pushG(gx + 1, gy); pushG(gx - 1, gy); pushG(gx, gy + 1); pushG(gx, gy - 1);
       }
       const edges = new Map<string, [number, number]>();
+      const rim: RimEdge[] = [];
       for (const item of polysAtZ) {
         const c = autoFloorMap.get(item.key)!;
         if (doors.has(key(c.x, c.y))) continue;
@@ -321,26 +325,30 @@ function outerAutoFloorEdges(
           }
         }
         const occ = [...occSet];
-        let isOuter = false;
         for (const poly of item.polys) {
-          for (let i = 0; i < poly.length && !isOuter; i++) {
+          for (let i = 0; i < poly.length; i++) {
             const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
             const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
-            if (len < 1e-4) continue;
-            const nx = dy / len, ny = -dx / len;
-            for (const [t0, t1] of uncoveredEdgeIntervals(ax, ay, bx, by, occ)) {
-              if ((t1 - t0) * len < 0.05) continue;
+            if (len < 1e-7) continue;
+            for (const [t0, t1] of uncoveredEdgeIntervals(ax, ay, bx, by, occ, 1e-8)) {
               const tm = (t0 + t1) * 0.5;
-              const px = ax + dx * tm + nx * 0.35, py = ay + dy * tm + ny * 0.35;
-              if (exterior.has(extKey(Math.floor(px * 2), Math.floor(py * 2)))) {
-                isOuter = true;
-                break;
-              }
+              const px = ax + dx * tm + dy / len * 0.35, py = ay + dy * tm - dx / len * 0.35;
+              rim.push({
+                a: [ax + dx*t0, ay + dy*t0], b: [ax + dx*t1, ay + dy*t1],
+                exterior: exterior.has(extKey(Math.floor(px * 2), Math.floor(py * 2))),
+              });
             }
           }
-          if (isOuter) break;
         }
-        if (isOuter) edges.set(`${c.x},${c.y}`, [c.x, c.y]);
+      }
+      const profile = wallProfiles(rim);
+      for (const item of polysAtZ) {
+        const c = autoFloorMap.get(item.key)!;
+        if (doors.has(key(c.x, c.y))) continue;
+        const shape = profile(c, item.polys);
+        if (!shape) continue;
+        profiles?.set(item.key, shape);
+        edges.set(`${c.x},${c.y}`, [c.x,c.y]);
       }
       if (edges.size > 0) result.set(z, edges);
       continue;
@@ -392,6 +400,22 @@ function outerAutoFloorEdges(
 }
 
 /**
+ * Trim surviving columns too. A partial opening can change a wall without
+ * changing which grid address owns it. Preserve paint and player-cut holes.
+ */
+function refitWall(c: Cell, profiles: Map<number, Cell>, levels: ReadonlySet<number>, height: (z:number)=>number): Cell {
+  if (!profiles.size || !hasTag(c, AUTO_WALL)) return c;
+  for (const z of levels) {
+    if (c.z <= z || c.z > z + height(z)) continue;
+    const floor = profiles.get(packKey(c.x,c.y,z));
+    if (!floor || (c.axis === floor.axis && sameCellFootprint(c, floor))) continue;
+    const { plan, patches, axis, planUv } = cloneCell(floor);
+    return { ...c, plan, patches, axis, planUv };
+  }
+  return c;
+}
+
+/**
  * Reconcile only the auto-wall columns whose outer-edge status actually changed
  * between `before` and `after` on `editedFloors`:
  *  - Columns that newly became outer edges (`after \ before`) raise auto-walls.
@@ -409,7 +433,8 @@ function reconcileEditedAutoWalls(
   if (editedFloors.size === 0) return after;
   const floorH = (z: number) => floorHeightAt(z, after.floors, after.levelBase, after.storeyHeight);
   const beforeEdges = outerAutoFloorEdges(before.cells, before.modules, editedFloors);
-  const afterEdges = outerAutoFloorEdges(after.cells, after.modules, editedFloors);
+  const profiles = new Map<number, Cell>();
+  const afterEdges = outerAutoFloorEdges(after.cells, after.modules, editedFloors, profiles);
 
   const gainedCols: Array<[number, number, number]> = [];
   const lost = new Set<string>();
@@ -437,7 +462,7 @@ function reconcileEditedAutoWalls(
     }
   }
 
-  if (gainedCols.length === 0 && lost.size === 0) return after;
+  if (!profiles.size && gainedCols.length === 0 && lost.size === 0) return after;
 
   // Protect lost wall courses still owned by another overlapping floor level.
   if (lost.size > 0) {
@@ -476,7 +501,7 @@ function reconcileEditedAutoWalls(
     }
   }
 
-  if (gained.size === 0 && lost.size === 0) return after;
+  if (!profiles.size && gained.size === 0 && lost.size === 0) return after;
 
   const presentGained = new Set<string>();
   let kept: Cell[] | undefined;
@@ -487,37 +512,15 @@ function reconcileEditedAutoWalls(
       if (!kept) kept = after.cells.slice(0, i);
       continue;
     }
-    if (kept) kept.push(c);
+    const updated = refitWall(c, profiles, editedFloors, floorH);
+    if (updated !== c && !kept) kept = after.cells.slice(0, i);
+    if (kept) kept.push(updated);
     if (gained.has(k)) presentGained.add(k);
   }
-  const floorByCol = new Map<string, Cell>();
-  for (const c of after.cells) {
-    if (c.fill === 'solid' && c.plan !== undefined && hasTag(c, AUTO_FLOOR) && editedFloors.has(c.z)) {
-      floorByCol.set(cellKey(c.x, c.y, c.z), c);
-    }
-  }
-  const wallCellFor = (p: [number, number, number]): Cell => {
-    for (const fz of editedFloors) {
-      if (p[2] > fz && p[2] <= fz + floorH(fz)) {
-        const floor = floorByCol.get(cellKey(p[0], p[1], fz));
-        if (floor?.plan) {
-          const copy = cloneCell(floor);
-          return {
-            x: p[0], y: p[1], z: p[2], fill: 'solid', tags: [AUTO_WALL],
-            ...(copy.axis !== undefined ? { axis: copy.axis } : {}),
-            plan: copy.plan,
-            ...(copy.planUv ? { planUv: copy.planUv } : {}),
-            ...(copy.patches ? { patches: copy.patches } : {}),
-          };
-        }
-      }
-    }
-    return { x: p[0], y: p[1], z: p[2], fill: 'solid', tags: [AUTO_WALL] };
-  };
   for (const [k, p] of gained) {
     if (presentGained.has(k)) continue;
     if (!kept) kept = after.cells.slice();
-    kept.push(wallCellFor(p));
+    kept.push(refitWall({x:p[0],y:p[1],z:p[2],fill:'solid',tags:[AUTO_WALL]}, profiles, editedFloors, floorH));
   }
   return kept ? { ...after, cells: kept } : after;
 }
@@ -554,7 +557,9 @@ export function syncAutoWalls(state: StationState, editedFloors?: ReadonlySet<nu
     if (!hasExistingAutoWall && hasTag(c, AUTO_WALL) && editsWall(c.z)) hasExistingAutoWall = true;
     if (readLevels && c.fill === 'solid' && hasTag(c, AUTO_FLOOR) && readsFloor(c.z)) readLevels.add(c.z);
   }
-  const edgesByLevel = outerAutoFloorEdges(state.cells, state.modules, readLevels);
+  const profiles = new Map<number, Cell>();
+  const edgesByLevel = outerAutoFloorEdges(state.cells, state.modules, readLevels, profiles);
+  const profileLevels = new Set(edgesByLevel.keys());
   if (edgesByLevel.size === 0 && !hasExistingAutoWall) return state;
   const wanted = new Map<string, [number, number, number]>();
   if (edgesByLevel.size > 0) {
@@ -587,39 +592,18 @@ export function syncAutoWalls(state: StationState, editedFloors?: ReadonlySet<nu
       if (!kept) kept = state.cells.slice(0, i);
       continue;
     }
-    if (kept) kept.push(c);
+    const updated = editsWall(c.z) ? refitWall(c, profiles, profileLevels, floorH) : c;
+    if (updated !== c && !kept) kept = state.cells.slice(0, i);
+    if (kept) kept.push(updated);
     if (hasWanted && c.x >= wMinX && c.x <= wMaxX && c.y >= wMinY && c.y <= wMaxY && c.z >= wMinZ && c.z <= wMaxZ) {
       const k = cellKey(c.x, c.y, c.z);
       if (wanted.has(k)) presentWanted.add(k);
     }
   }
-  const floorByKey = new Map<string, Cell>();
-  for (const c of state.cells) {
-    if (c.fill === 'solid' && c.plan !== undefined && hasTag(c, AUTO_FLOOR)) {
-      floorByKey.set(cellKey(c.x, c.y, c.z), c);
-    }
-  }
   for (const [k, p] of wanted) {
     if (presentWanted.has(k) || !editsWall(p[2])) continue;
     if (!kept) kept = state.cells.slice();
-    let wall: Cell = { x: p[0], y: p[1], z: p[2], fill: 'solid', tags: [AUTO_WALL] };
-    for (const [fz] of edgesByLevel) {
-      if (p[2] > fz && p[2] <= fz + floorH(fz)) {
-        const floor = floorByKey.get(cellKey(p[0], p[1], fz));
-        if (floor?.plan) {
-          const copy = cloneCell(floor);
-          wall = {
-            x: p[0], y: p[1], z: p[2], fill: 'solid', tags: [AUTO_WALL],
-            ...(copy.axis !== undefined ? { axis: copy.axis } : {}),
-            plan: copy.plan,
-            ...(copy.planUv ? { planUv: copy.planUv } : {}),
-            ...(copy.patches ? { patches: copy.patches } : {}),
-          };
-          break;
-        }
-      }
-    }
-    kept.push(wall);
+    kept.push(refitWall({x:p[0],y:p[1],z:p[2],fill:'solid',tags:[AUTO_WALL]}, profiles, profileLevels, floorH));
   }
   return kept ? { ...state, cells: kept } : state;
 }
@@ -690,6 +674,26 @@ export function addFloor(
     else next[hole] = c;
   }
   return reconcileEditedAutoWalls(state, { ...state, cells: next }, new Set(activeLaid.map((c) => c.z)), level);
+}
+
+/**
+ * Ghost the changed columns and the floor newly exposed beneath the wall.
+ * The old mesh has no top triangles under a solid wall, so hiding wall faces
+ * alone leaves a hole across the threshold until the edit is committed.
+ */
+export function floorPreviewDelta(before: StationState, after: StationState, z: number) {
+  const hidden = new Set(before.cells);
+  const tiles = after.cells.filter(c => !hidden.delete(c));
+  const exposed = new Set<number>();
+  for (const c of hidden) {
+    if (c.z === z + 1 && hasTag(c, AUTO_WALL)) exposed.add(packKey(c.x,c.y,z));
+  }
+  for (const c of before.cells) {
+    if (c.z !== z || !exposed.has(packKey(c.x,c.y,z)) || c.fill !== 'solid') continue;
+    hidden.add(c);
+    tiles.push(c);
+  }
+  return { tiles, hidden };
 }
 
 /**

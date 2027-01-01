@@ -1,5 +1,5 @@
 import type { Module, Vec3i } from '../../sim/types.ts'
-import { orientedModuleAnchor } from '../../sim/blockAxis.ts'
+import { moduleAxisDegrees, orientedModuleAnchor } from '../../sim/blockAxis.ts'
 import { lawnVariantFromPaletteId, outdoorSurfaceIndex, outdoorSurfaceTypeOf, sameOutdoorSurface, sidewalkVariantFromPaletteId, surfaceKey } from '../../sim/outdoorSurfaces.ts'
 import { checkModulePlacements } from '../validation.ts'
 import type { StationState } from './State.ts'
@@ -22,7 +22,7 @@ export function editOutdoorSurfaces(state: StationState, cells: readonly (readon
     if (seen.has(key)) continue
     seen.add(key)
     const held = tiles.get(key)
-    if (remove) { if (held?.type === surfaceType) removals.add(held.id); continue }
+    if (remove) { if (held?.type === surfaceType && moduleAxisDegrees(held)===axis) removals.add(held.id); continue }
     const target = { type: surfaceType, cfg } as Pick<Module, 'type' | 'cfg'>
     if (held && sameOutdoorSurface(held, target)) continue
     let id: string

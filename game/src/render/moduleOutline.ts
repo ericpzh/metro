@@ -30,6 +30,11 @@ export function orientedBounds(root:THREE.Object3D, yaw:number) {
 export function fitOutline(helper:THREE.Box3Helper,box:THREE.Box3,root:THREE.Object3D) {
   const m=root.userData.module as TrackModule | undefined
   const curve=m?.type==='track' && m.diversion
+  // A tight track outline sits inside the portal and platform walls. Draw
+  // it as an overlay so it remains visible through the inspection cutaway.
+  const material=helper.material as THREE.LineBasicMaterial
+  material.transparent=m?.type==='track'
+  material.depthTest=material.depthWrite=!material.transparent
   helper.rotation.z=outlineYaw(root)
   helper.box.copy(box)
   if (!curve && !helper.userData.curved) return

@@ -564,7 +564,7 @@ export class TrainSystem extends SceneSystem {
       next.userData.renderFamily = 'train'
       next.userData.shapeKey = entry.group.userData.shapeKey
       next.userData.trainPose = freshPose
-      if(next.userData.shapeKey.endsWith(':curve')) carPivots(next,freshPose)
+      if(next.userData.shapeKey?.endsWith(':curve')) carPivots(next,freshPose)
       else if (next.userData.blenderTrain) {
         if (this.drawBatching) batchTrainDoors(next)
       } else if (this.drawBatching) {
@@ -857,8 +857,7 @@ export class TrainSystem extends SceneSystem {
       entry.group.userData.doorSides = doorSides
       if(route) {
         entry.previousDistance=reappeared ? route.distance : entry.driverRun?.route?.distance??route.distance
-        entry.group.userData.routeOrigin=entry.to
-        articulate(entry.group,route,route.distance)
+        articulate(entry.group,route,route.distance,entry.to)
       }
       entry.driverRun = driverRuns?.[i]
       entry.driverAlpha = 0
@@ -929,7 +928,7 @@ export class TrainSystem extends SceneSystem {
       const route=entry.driverRun?.route
       if(route && entry.active) {
         const from=entry.previousDistance??route.distance
-        articulate(entry.group,route,this.playing?from+(route.distance-from)*alpha:route.distance)
+        articulate(entry.group,route,this.playing?from+(route.distance-from)*alpha:route.distance,entry.to)
       }
       if (!entry.group.visible) {
         entry.doorWarnMode = 'off'

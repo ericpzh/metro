@@ -13,7 +13,7 @@ import { msg } from '../../sim/i18n.ts'
 import { addEquipment, createModule, nextModuleId, removeModule } from '../../build/model.ts'
 import { checkModulePlacements } from '../../build/validation.ts'
 import { equipmentRefusalNotice } from '../../sim/placement.ts'
-import { axisAddress, axisTile, moduleRot, orientedModuleAnchor } from '../../sim/blockAxis.ts'
+import { axisAddress, moduleAxisDegrees, axisTile, moduleRot, orientedModuleAnchor } from '../../sim/blockAxis.ts'
 import { angledCells, rotateLocal, trackCells, trackFacing } from '../../sim/track.ts'
 import { TRUSS_ROOF_BAY, roofBayVariant, roofTileId } from '../../sim/structures.ts'
 import type { Module } from '../../sim/types.ts'
@@ -146,6 +146,7 @@ export class TileEquipmentTool extends ToolController {
       : undefined
     this.ctx.drag.current = {
       active: true, roof: true, button: info.button, mode: info.button === 2 ? 'remove' : 'add',
+      eraseAxis: picked ? moduleAxisDegrees(picked) : st.buildAxis,
       anchor, z: anchor[2], shift: false, sx: info.clientX, sy: info.clientY, downTime: performance.now(),
       ...(hit.roofSnap ? { tileSnap: hit.roofSnap } : {}),
       ...(tileType ? { tileType, tileRot: tileRot ?? st.moduleRot, tileWidth: tileWidth ?? st.roofWidth } : {}),
@@ -165,7 +166,7 @@ export class TileEquipmentTool extends ToolController {
       const scene = this.ctx.scene()
       if (!scene) return
       const type = drag.tileType ?? st.moduleType
-      const axis = drag.mode === 'add' ? st.buildAxis : 0
+      const axis = drag.mode === 'add' ? st.buildAxis : drag.eraseAxis ?? 0
       const rawTarget = tileHitTarget(hit, type, drag.z, axis)
       const target: [number, number, number] = [rawTarget[0], rawTarget[1], drag.z]
       const count = this.cellCount(info)
@@ -237,7 +238,7 @@ export class TileEquipmentTool extends ToolController {
     if (!rect) return [drag.anchor]
     const rot = drag.tileRot ?? (type === 'stair-block' ? (1 - st.moduleRot + 4) % 4 : st.moduleRot)
     const width = drag.tileWidth ?? st.roofWidth
-    const axis = drag.mode === 'add' ? st.buildAxis : 0
+    const axis = drag.mode === 'add' ? st.buildAxis : drag.eraseAxis ?? 0
     const hit = info.hit
     const rawTarget = hit ? tileHitTarget(hit, type, drag.z, axis) : drag.anchor
     const target: [number, number, number] = [rawTarget[0], rawTarget[1], drag.z]
@@ -265,7 +266,7 @@ export class TileEquipmentTool extends ToolController {
     const rect = isMoved(drag, info) && (type === 'roof' || isOutdoorSurfacePalette(type) || performance.now() - drag.downTime >= LONG_PRESS_MS)
     if (!rect) return 1
     const rot = drag.tileRot ?? (type === 'stair-block' ? (1 - st.moduleRot + 4) % 4 : st.moduleRot)
-    const axis = drag.mode === 'add' ? st.buildAxis : 0
+    const axis = drag.mode === 'add' ? st.buildAxis : drag.eraseAxis ?? 0
     const hit = info.hit
     const rawTarget = hit ? tileHitTarget(hit, type, drag.z, axis) : drag.anchor
     const a = axis ? axisAddress(axis, drag.anchor, true) : drag.anchor
@@ -301,7 +302,7 @@ export class TileEquipmentTool extends ToolController {
     for (const [x, y, z] of cells) {
       if (removing) {
         const roof = pieceAt(st.station.modules, x, y, z, type)
-        if (roof) mods.push(roof)
+        if (roof && moduleAxisDegrees(roof)===(this.ctx.drag.current?.eraseAxis??0)) mods.push(roof)
         continue
       }
       if (isThinRoofAdd) {
@@ -356,7 +357,7 @@ export class TileEquipmentTool extends ToolController {
     const width = drag.tileWidth ?? st.roofWidth
     const snap = drag.tileSnap ?? st.roofPlateSnap
     if (isOutdoorSurfacePalette(type)) {
-      const result = editOutdoorSurfaces(st.station, cells, type, rot, drag.mode === 'remove', st.sidewalkFlat, drag.mode === 'remove' ? 0 : st.buildAxis)
+      const result = editOutdoorSurfaces(st.station, cells, type, rot, drag.mode === 'remove', st.sidewalkFlat, drag.mode === 'remove' ? drag.eraseAxis ?? 0 : st.buildAxis)
       if (result.state !== st.station) st.commit(result.state)
       const reason = result.check.refused.values().next().value
       if (reason) st.setNotice(equipmentRefusalNotice(reason as Parameters<typeof equipmentRefusalNotice>[0], st.station.modules.filter(m => result.check.colliderIds.includes(m.id))))
@@ -390,7 +391,7 @@ export class TileEquipmentTool extends ToolController {
     for (const [x, y, z] of cells) {
       if (drag.mode === 'remove') {
         const roof = pieceAt(next.modules, x, y, z, type)
-        if (roof) {
+        if (roof && moduleAxisDegrees(roof)===(drag.eraseAxis??0)) {
           next = removeModule(next, roof.id)
           removed++
         }

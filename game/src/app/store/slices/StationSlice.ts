@@ -188,7 +188,7 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
   setNotice: (n) => set({ notice: n }),
   saveToFile: () => {
     const s = get().station
-    const text = serializeSave(s, new Date(), get().activeZ)
+    const text = serializeSave(s, new Date(), get().activeZ, get().buildAxis)
     const blob = new Blob([text], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -218,6 +218,7 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
       geometryVersion: get().geometryVersion + 1,
       stationEpoch: get().stationEpoch + 1,
       activeZ: openingLevel(s, r.activeLevel),
+      buildAxis: r.buildAxis ?? 0,
     })
     loadSim(toData(s))
     // The retired document is not on the new station's history, so release the

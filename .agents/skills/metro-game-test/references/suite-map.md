@@ -71,9 +71,10 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | `halfwall.test.mjs` | Half-thickness wall tags, faces, paint, placement |
 | `wall-cuts.test.mjs` | Shared-cell cut mixes (half walls and thin-wall corners) |
 | `triangle.test.mjs` | 45° wedge drag lines, ridge joins, paint, cap finishes |
+| `build-directions.test.mjs` | Corner-pivoted `(0, 0)` grids (`0°..89°`), `G` manual wall mitres & flush through-wall joints, single-column extensions, grid-scoped erasure & equipment sweep, split-wall connected-island deletion, legacy centre-pivot save round-trip, and `stationDirections` cycling + save/autosave persistence |
 | `custom-orientation.test.mjs` | 45°/custom-axis (`buildAxis`) parity vs 0°: chunk meshing/zero internal faces/oriented AO/cut shapes, watertight multi-angle & vertical joins, auto-walls, paint/move/undo, all wall-mounted/freestanding props & SAT OBB collision, rotated contact shadows, walking graph & angled gates, Walk Mode traversal/wall-sliding, CCTV/audio/night lights, save round-trip |
-| `diagonal-joins.test.mjs` | Intersecting multi-angle drags union area, saved corner patches, Quick Build passage crossings, diagonal paint/delete overlays, turnout highlights, and `editFrame` axis preservation |
-| `quick-build.test.mjs` | Quick Build platform sections, whole-degree headings, tangent turnouts, tunnel/bridge extensions, portal snapping, curved passages, undo, and save round-trips |
+| `diagonal-joins.test.mjs` | Intersecting multi-angle drags union area, saved corner patches, mitred auto-wall offset profiles & threshold preview delta, Quick Build passage crossings, diagonal paint/delete overlays, turnout highlights, and `editFrame` axis preservation |
+| `quick-build.test.mjs` | Quick Build platform sections, whole-degree headings, tangent turnouts & point-machine/check-rail/frog parts, switched crossover stock paths & track outline overlay, native plan UVs across chunks, tunnel/bridge extensions, portal snapping, curved passages, undo, and save round-trips |
 | `surfaces.test.mjs` | Floor/wall/ground finishes, walk cost, whole-wall/underside paint |
 | `contact-finishes.test.mjs` | Contacting face cleanup across cuts, slopes, ceilings, undo |
 | `ceiling-cells.test.mjs` | Explicit/inferred horizontal ceilings and hide boundaries |
