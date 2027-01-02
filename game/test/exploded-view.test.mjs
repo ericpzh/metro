@@ -1,7 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { explodedView, explodedCeilingLocal, explodedPoses, explodedLiftPoses, EXPLODED_LIFT_ABSENT } from '../src/render/explodedView.ts'
-import { ExplodedLayout } from '../src/render/explodedLayout.ts'
+import { ExplodedLayout, splitFrontWalls } from '../src/render/explodedLayout.ts'
+import { explodedPassengerSupport } from '../src/render/explodedPassengers.ts'
+import { axisAddress, orientedCell, orientedModuleAnchor, orientedModulePoint } from '../src/sim/blockAxis.ts'
+import { buildPlanIndex } from '../src/sim/blockPlans.ts'
+import { packKey } from '../src/sim/types.ts'
 import { buildModule } from '../src/render/models.ts'
 import * as THREE from 'three'
 import { stubCanvas } from './support/stub-canvas.mjs'
@@ -458,3 +462,88 @@ for (const fixture of ['demo-station', 'tanwei-station', 'tianhe-station']) {
     assert.ok(checked > 0)
   })
 }
+
+test('double-axis and rotated stations split cleanly without anti-camera [1,-1] inversion, track overlap, or missed infill', () => {
+  const makeArm = (axis, z, len, wid, ox, oy) => {
+    const out = [], seen = new Set()
+    const rad = axis * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad)
+    for (let u = 0; u < len; u++) for (let v = 0; v < wid; v++) {
+      const wx = ox + u * c - v * s, wy = oy + u * s + v * c
+      const cell = orientedCell(Math.floor(wx), Math.floor(wy), z, axis)
+      const k = `${cell.x},${cell.y},${cell.z}`
+      if (!seen.has(k)) { seen.add(k); out.push(cell) }
+    }
+    return out
+  }
+  const cases = [
+    ['single-45', [...makeArm(45, -15, 50, 10, 0, 0), ...makeArm(45, -10, 50, 10, 0, 0), ...makeArm(45, -5, 50, 14, 0, 0)]],
+    ['double-0+29', [
+      ...makeArm(29, -15, 60, 10, 10, -20),
+      ...makeArm(0, -10, 10, 60, -5, -30),
+      ...makeArm(0, -5, 14, 60, -7, -30), ...makeArm(29, -5, 60, 14, 10, -22),
+    ]],
+    ['double-0+45', [
+      ...makeArm(0, -15, 60, 10, -30, -5),
+      ...makeArm(45, -10, 60, 10, -20, -20),
+      ...makeArm(0, -5, 60, 14, -30, -7), ...makeArm(45, -5, 60, 14, -20, -20),
+    ]],
+  ]
+  for (const [label, cells] of cases) {
+    const track = { id: 'tr-1', type: 'track', x: 0, y: -40, z: -10, rot: 1, cfg: { length: 80 } }
+    const result = explodedView(station(cells, [track]))
+    assert.notDeepEqual(result.direction, [1, -1], `${label}: must never pick anti-camera [1,-1]`)
+    const occupied = new Set()
+    for (const z of result.levels) {
+      const own = result.data.cells.filter(c => Math.floor(c.z / 5) * 5 === z)
+      const mods = result.data.modules.filter(m => Math.floor(m.z / 5) * 5 === z && m.type === 'track')
+      const trayCols = new Set()
+      for (const c of own) trayCols.add(`${c.x},${c.y}`)
+      for (const m of mods) for (const [mx, my] of moduleFootprint(m)) trayCols.add(`${Math.round(mx)},${Math.round(my)}`)
+      for (const k of trayCols) {
+        assert.ok(!occupied.has(k), `${label}: tray ${z} overlaps lower tray at ${k}`)
+      }
+      for (const k of trayCols) occupied.add(k)
+    }
+  }
+
+  // Rotated 29-deg 3-course infill block survives even across 3-shear non-cardinal steps.
+  const infillCells = []
+  for (let z = -15; z <= -11; z++) {
+    for (let u = 0; u < 12; u++) for (let v = 0; v < 12; v++) {
+      const [gx, gy] = axisAddress(29, [u, v, z])
+      infillCells.push(orientedCell(gx, gy, z, 29))
+    }
+  }
+  const infillRes = explodedView(station(infillCells))
+  assert.equal(infillRes.data.cells.length, infillCells.length, 'all rotated 3-course infill cells survive')
+
+  // Rotated splitFrontWalls matches triangles inside rotated cell plans whose corners cross integer boundaries.
+  const rotWall = { ...orientedCell(-12, -114, -4, 29), tags: ['wall'] }
+  const planIdx = buildPlanIndex([rotWall])
+  const p = rotWall.plan
+  const cx = rotWall.x + (p[0] + p[2] + p[4] + p[6]) / 4
+  const cy = rotWall.y + (p[1] + p[3] + p[5] + p[7]) / 4
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([
+    cx - 0.1, cy - 0.1, -3.5,
+    cx + 0.1, cy - 0.1, -3.5,
+    cx, cy + 0.1, -3.5,
+  ], 3))
+  const parts = splitFrontWalls(geo, new Set([packKey(rotWall.x, rotWall.y, rotWall.z)]), planIdx)
+  assert.equal(parts.length, 1)
+  assert.equal(parts[0].wall, true, 'rotated front-wall triangle classifies as wall')
+  parts[0].geometry.dispose()
+
+  // Rotated escalator passenger support tracks orientedModulePoint along the rotated run.
+  const anchor = orientedModuleAnchor(20, -10, 29)
+  const esc = {
+    id: 'esc-rot', type: 'escalator', ...anchor, z: -10, rot: 0,
+    from: { x: 20, y: -10, z: -10 }, to: { x: 29, y: -10, z: -5 },
+    cfg: { incline: 30, dir: 'up', width: 1 },
+  }
+  const evEsc = explodedView(station([...makeArm(29, -10, 20, 10, 15, -15), ...makeArm(29, -5, 20, 10, 15, -15)], [esc]))
+  const support = explodedPassengerSupport(evEsc.data, evEsc.offsets, evEsc.direction)
+  const movedEsc = evEsc.data.modules.find(m => m.id === 'esc-rot')
+  const [midX, midY] = orientedModulePoint(movedEsc, 25, -9.5)
+  assert.ok(support.has(packKey(Math.floor(midX), Math.floor(midY), -8)), 'rotated escalator midpoint is supported')
+})

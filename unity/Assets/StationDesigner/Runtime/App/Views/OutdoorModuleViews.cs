@@ -47,8 +47,13 @@ namespace Metro.App {
         /// has an open local `-x` (start) or `+x` (end) edge requiring a vertical capping beam.
         /// </summary>
         public bool CapStart, CapEnd;
+        /// <summary>Cross-angle half-span links to adjacent fences or gate machine faces on a different axis.</summary>
+        public StationAngledFenceLink[] ExtraLinks;
 
-        public int Degree => (East ? 1 : 0) + (West ? 1 : 0) + (North ? 1 : 0) + (South ? 1 : 0);
+        public int SameAxisDegree => (East ? 1 : 0) + (West ? 1 : 0) + (North ? 1 : 0) + (South ? 1 : 0);
+        public int ExtraLinkCount => ExtraLinks != null ? ExtraLinks.Length : 0;
+        public int Degree => SameAxisDegree + ExtraLinkCount;
+        public bool HasExtraLinks => ExtraLinkCount > 0;
         public bool HasSeal => SealEast > 1e-4f || SealWest > 1e-4f || SealNorth > 1e-4f || SealSouth > 1e-4f;
         public bool HasPillar => PillarEast || PillarWest || PillarNorth || PillarSouth;
         public bool HasBarrierCaps => CapStart || CapEnd;
@@ -258,16 +263,27 @@ namespace Metro.App {
         /// </summary>
         public static OutdoorFenceArms FenceArms(int rotation, OutdoorNeighbours neighbours) {
             bool rotEven = NormTurn(rotation) % 2 == 0;
-            int degree = neighbours.Degree;
+            int sameAxisDegree = neighbours.SameAxisDegree;
+            int extraDegree = neighbours.ExtraLinkCount;
+            int degree = sameAxisDegree + extraDegree;
             bool capEast = false, capWest = false, capNorth = false, capSouth = false;
             if (degree == 0) {
                 if (rotEven) capEast = capWest = true;
                 else capNorth = capSouth = true;
-            } else if (degree == 1) {
+            } else if (sameAxisDegree == 1 && extraDegree == 0) {
                 if (neighbours.East) capWest = true;
                 else if (neighbours.West) capEast = true;
                 else if (neighbours.North) capSouth = true;
                 else if (neighbours.South) capNorth = true;
+            } else if (sameAxisDegree == 0 && extraDegree == 1) {
+                float a = neighbours.ExtraLinks[0].AngleRad;
+                if (rotEven) {
+                    if (Mathf.Cos(a) >= 0f) capWest = true;
+                    else capEast = true;
+                } else {
+                    if (Mathf.Sin(a) >= 0f) capSouth = true;
+                    else capNorth = true;
+                }
             }
             // Match the web landing join: leave 5 mm past the 70 mm balustrade face.
             const float railReach = .5f - .07f - .005f;
@@ -331,6 +347,7 @@ namespace Metro.App {
             index.SealExtensions(module, out neighbours.SealEast, out neighbours.SealWest, out neighbours.SealNorth, out neighbours.SealSouth);
             index.PillarSides(module, out neighbours.PillarEast, out neighbours.PillarWest, out neighbours.PillarNorth, out neighbours.PillarSouth);
             neighbours.StairRails = index.StairRailsAt(module.X, module.Y, module.Z);
+            neighbours.ExtraLinks = index.CrossAngleLinks(module, module.Id);
             return neighbours;
         }
 
@@ -973,11 +990,21 @@ namespace Metro.App {
             return root;
         }
 
+        static void RotateVerticesAroundY(List<Vector3> verts, int startIndex, float angleRad) {
+            if (verts == null || startIndex >= verts.Count) return;
+            float c = Mathf.Cos(angleRad), s = Mathf.Sin(angleRad);
+            for (int i = startIndex; i < verts.Count; i++) {
+                var v = verts[i];
+                verts[i] = new Vector3(v.x * c - v.z * s, v.y, v.x * s + v.z * c);
+            }
+        }
+
         static GameObject BuildComposedFenceObject(string name, string variant, int rotation,
             OutdoorNeighbours neighbours, Transform parent,
             Material steel, Material glass, Material darkSteel, Material blueSteel, out int armCount) {
             armCount = 0;
             var arms = FenceArms(rotation, neighbours);
+            var extraLinks = neighbours.ExtraLinks;
             float sealW = neighbours.West && arms.X0 == -.5f ? neighbours.SealWest : 0f;
             float sealE = neighbours.East && arms.X1 == .5f ? neighbours.SealEast : 0f;
             float sealS = neighbours.South && arms.Y0 == -.5f ? neighbours.SealSouth : 0f;
@@ -992,7 +1019,7 @@ namespace Metro.App {
 
             if (IsRoadsideFence(variant)) {
                 armCount = BuildRoadsideFence(root.transform, variant == "road-hoop", arms,
-                    x0, x1, y0, y1, steel, darkSteel);
+                    x0, x1, y0, y1, steel, darkSteel, extraLinks);
                 return root;
             }
 
@@ -1001,6 +1028,16 @@ namespace Metro.App {
                 var tris = new List<int>();
                 if (arms.RunsAlongX) { AppendBlueSteelRail(verts, tris, x0, x1, false); armCount++; }
                 if (arms.RunsAlongY) { AppendBlueSteelRail(verts, tris, y0, y1, true); armCount++; }
+                if (extraLinks != null) {
+                    for (int i = 0; i < extraLinks.Length; i++) {
+                        var link = extraLinks[i];
+                        if (link.Reach <= 1e-4f) continue;
+                        int start = verts.Count;
+                        AppendBlueSteelRail(verts, tris, 0f, link.Reach, false);
+                        RotateVerticesAroundY(verts, start, link.AngleRad);
+                        armCount++;
+                    }
+                }
                 AppendBlueSteelPost(verts, tris, 0f, 0f);
                 if (arms.CapEast) AppendBlueSteelPost(verts, tris, arms.PostEast, 0f);
                 if (arms.CapWest) AppendBlueSteelPost(verts, tris, arms.PostWest, 0f);
@@ -1021,6 +1058,16 @@ namespace Metro.App {
                 bool onlyY = !arms.RunsAlongX && arms.RunsAlongY;
                 if (arms.RunsAlongX) { AppendIronRail(steelVertices, steelTriangles, x0, x1, false); armCount++; }
                 if (arms.RunsAlongY) { AppendIronRail(steelVertices, steelTriangles, y0, y1, true); armCount++; }
+                if (extraLinks != null) {
+                    for (int i = 0; i < extraLinks.Length; i++) {
+                        var link = extraLinks[i];
+                        if (link.Reach <= 1e-4f) continue;
+                        int start = steelVertices.Count;
+                        AppendIronRail(steelVertices, steelTriangles, 0f, link.Reach, false);
+                        RotateVerticesAroundY(steelVertices, start, link.AngleRad);
+                        armCount++;
+                    }
+                }
                 AppendIronPost(steelVertices, steelTriangles, 0f, 0f, onlyY);
                 if (arms.CapEast) AppendIronPost(steelVertices, steelTriangles, arms.PostEast, 0f, false);
                 if (arms.CapWest) AppendIronPost(steelVertices, steelTriangles, arms.PostWest, 0f, false);
@@ -1045,7 +1092,20 @@ namespace Metro.App {
                 else AppendFenceRail(steelVertices, steelTriangles, glassVertices, glassTriangles, y0, y1, true, sealS > 1e-4f, sealN > 1e-4f, flushS, flushN);
                 armCount++;
             }
-            if (!isGate) AppendFencePost(steelVertices, steelTriangles, 0f, 0f);
+            if (extraLinks != null) {
+                for (int i = 0; i < extraLinks.Length; i++) {
+                    var link = extraLinks[i];
+                    if (link.Reach <= 1e-4f) continue;
+                    int svStart = steelVertices.Count, gvStart = glassVertices.Count, dvStart = darkVertices.Count;
+                    if (isGate) AppendGateRail(steelVertices, steelTriangles, glassVertices, glassTriangles, darkVertices, darkTriangles, 0f, link.Reach, false, false, true, false, false);
+                    else AppendFenceRail(steelVertices, steelTriangles, glassVertices, glassTriangles, 0f, link.Reach, false, false, true, false, false);
+                    RotateVerticesAroundY(steelVertices, svStart, link.AngleRad);
+                    RotateVerticesAroundY(glassVertices, gvStart, link.AngleRad);
+                    RotateVerticesAroundY(darkVertices, dvStart, link.AngleRad);
+                    armCount++;
+                }
+            }
+            if (!isGate || (extraLinks != null && extraLinks.Length > 0)) AppendFencePost(steelVertices, steelTriangles, 0f, 0f);
             if (arms.CapEast || (isGate && arms.X1 > 0f)) AppendFencePost(steelVertices, steelTriangles, arms.PostEast, 0f);
             if (arms.CapWest || (isGate && arms.X0 < 0f)) AppendFencePost(steelVertices, steelTriangles, arms.PostWest, 0f);
             if (arms.CapNorth || (isGate && arms.Y1 > 0f)) AppendFencePost(steelVertices, steelTriangles, 0f, arms.PostNorth);
@@ -1212,7 +1272,8 @@ namespace Metro.App {
 
         // Matches RoadsideFence.ts. Seals extend only the horizontal rails.
         static int BuildRoadsideFence(Transform parent, bool hoop, OutdoorFenceArms arms,
-            float x0, float x1, float y0, float y1, Material steel, Material foot) {
+            float x0, float x1, float y0, float y1, Material steel, Material foot,
+            StationAngledFenceLink[] extraLinks = null) {
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
             var feet = new List<Vector3>();
@@ -1264,6 +1325,16 @@ namespace Metro.App {
             int count = 0;
             if (arms.RunsAlongX) { Rail(x0, x1, arms.X0, arms.X1, false); count++; }
             if (arms.RunsAlongY) { Rail(y0, y1, arms.Y0, arms.Y1, true); count++; }
+            if (extraLinks != null) {
+                for (int i = 0; i < extraLinks.Length; i++) {
+                    var link = extraLinks[i];
+                    if (link.Reach <= 1e-4f) continue;
+                    int start = vertices.Count;
+                    Rail(0f, link.Reach, 0f, link.Reach, false);
+                    RotateVerticesAroundY(vertices, start, link.AngleRad);
+                    count++;
+                }
+            }
             Post(0f, 0f);
             float CapAt(float position, float reach, float footRadius) =>
                 hoop && reach < .5f ? Mathf.Min(position, reach - footRadius) : position;
@@ -1438,7 +1509,8 @@ namespace Metro.App {
             }
             var arms = FenceArms(request.Rotation, request.Neighbours);
             bool x = arms.RunsAlongX, y = arms.RunsAlongY;
-            if (!x && !y) {
+            bool hasExtra = request.Neighbours.HasExtraLinks;
+            if (!x && !y && !hasExtra) {
                 panelExtent = false;
                 return saved;
             }
@@ -1446,11 +1518,10 @@ namespace Metro.App {
                 composeArms = arms.XSpan < 1f && arms.YSpan < 1f;
                 return saved;
             }
-            // Every connected fence (1-axis straight runs / run ends and 2-axis L/T/+ junctions)
-            // composes its computed arms directly in the cell frame so connected sides drop
-            // redundant end posts and seal cleanly against inset escalators/stairs/gates.
+            // Every connected fence (1-axis straight runs / run ends, 2-axis L/T/+ junctions,
+            // and cross-angle seam joints) composes its computed arms directly in the cell frame.
             composeArms = true;
-            if (x && y) {
+            if ((x && y) || hasExtra) {
                 panelExtent = false;
                 return 0f;
             }

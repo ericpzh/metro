@@ -799,6 +799,25 @@ function planSurfaceNeighbors(
   return out;
 }
 
+type HorizontalFragment = { poly: PlanPolygon; bounds: [number, number, number, number] };
+
+function horizontalFragmentsShareEdge(a: HorizontalFragment, b: HorizontalFragment): boolean {
+  const [ax0, ay0, ax1, ay1] = a.bounds;
+  const [bx0, by0, bx1, by1] = b.bounds;
+  if (ax1 < bx0 - 1e-3 || bx1 < ax0 - 1e-3 || ay1 < by0 - 1e-3 || by1 < ay0 - 1e-3) return false;
+  const pA = a.poly;
+  for (let i = 0; i < pA.length; i++) {
+    const [ax, ay] = pA[i], [bx, by] = pA[(i + 1) % pA.length];
+    const len = Math.hypot(bx - ax, by - ay);
+    if (len < 1e-4) continue;
+    const shared = coveredIntervals(uncoveredEdgeIntervals(ax, ay, bx, by, [b.poly]));
+    for (const [t0, t1] of shared) {
+      if ((t1 - t0) * len >= 0.02) return true;
+    }
+  }
+  return false;
+}
+
 export function surfaceRegion(
   state: StationState,
   x: number,
@@ -807,6 +826,38 @@ export function surfaceRegion(
   face: Face,
   maxCells = MAX_PAINT_CELLS,
 ): SurfaceRegionResult {
+  const result: Array<[number, number, number]> = [[x, y, z]];
+  const { overLimit, anchorExposed } = surfaceRegionProgressive(
+    state,
+    x,
+    y,
+    z,
+    face,
+    (batch) => {
+      for (const cell of batch) result.push(cell);
+    },
+    undefined,
+    maxCells,
+  );
+  return anchorExposed ? { cells: result, overLimit } : { cells: [], overLimit: false };
+}
+
+/**
+ * Progressive BFS variant of `surfaceRegion` for background hover previews.
+ * The caller displays `[x, y, z]` immediately; this walk emits newly discovered
+ * cells radiating outward in batches of `PROGRESSIVE_PAINT_BATCH_SIZES`
+ * (10, 50, 100, 200, 500, 1000, ...).
+ */
+export function surfaceRegionProgressive(
+  state: StationState,
+  x: number,
+  y: number,
+  z: number,
+  face: Face,
+  onBatch: (cells: Array<[number, number, number]>) => void,
+  isCancelled?: () => boolean,
+  maxCells = MAX_PAINT_CELLS,
+): { overLimit: boolean; anchorExposed: boolean } {
   const index = blockIndex(state.cells, state.modules);
   const planIdx = stationPlanIndex(state.cells);
   let solid = index.solid;
@@ -859,150 +910,78 @@ export function surfaceRegion(
   };
   const inset = (px: number, py: number, pz: number): number =>
     shapeInnerFaceInset(thin.get(cellKey(px, py, pz)), face);
-  if (!exposed(x, y, z)) return { cells: [], overLimit: false };
-  const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
-  const anchorKey = cellKey(x, y, z);
-  const seen = new Set<string>([anchorKey]);
-  const seenMask = new Map<string, number>([[anchorKey, 3]]);
-  const result: Array<[number, number, number]> = [[x, y, z]];
-  const queue: Array<[number, number, number, -1 | 0 | 1]> = [[x, y, z, 0]];
-  let head = 0;
-  const plane: Array<[number, number, number]> = anchorPlan
-    ? anchorPlan === 'n' || anchorPlan === 's'
-      ? [[1, 1, 0], [-1, -1, 0], [0, 0, 1], [0, 0, -1]]
-      : [[1, -1, 0], [-1, 1, 0], [0, 0, 1], [0, 0, -1]]
-    : FACE_PLANE[face];
-  const partitions = buildPartitionMap(state.modules);
-  const cellSplit = (px: number, py: number, pz: number, curInset: number): 'x' | 'y' | null => {
-    if (curInset > 0 || anchorPlan) return null;
-    const ox = px + step[0], oy = py + step[1], oz = pz + step[2];
-    const occSolid = occupied(ox, oy, oz);
-    const shapeOcc = occSolid ? (thin.get(cellKey(ox, oy, oz)) ?? null) : null;
-    const patchesOcc = vertical && occSolid ? slopePatchesFor(slope, ox, oy, oz) : undefined;
-    const partFlags = partitions?.get(cellKey(ox, oy, oz)) ?? 0;
-    return cellFaceSplit(thin.get(cellKey(px, py, pz)) ?? null, shapeOcc, occSolid, patchesOcc, partFlags, face);
-  };
-  while (head < queue.length) {
-    const [cx, cy, cz, curSide] = queue[head++];
-    const curInset = inset(cx, cy, cz);
-    const nearPlan = !!planIdx && inPackRange(cx) && inPackRange(cy) && inPackRange(cz) &&
-      (planIdx.planByKey.has(packKey(cx, cy, cz)) || planIdx.hasPlanNear(cx, cy, cz));
-    if (nearPlan) {
-      for (const [nx, ny, nz] of planSurfaceNeighbors(planIdx!, solid, thin, occupied, face, cx, cy, cz)) {
-        const k = cellKey(nx, ny, nz);
-        if (seen.has(k) || !exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz)) continue;
-        seen.add(k);
-        seenMask.set(k, 3);
-        result.push([nx, ny, nz]);
-        queue.push([nx, ny, nz, 0]);
-        if (seen.size > limit) return { cells: result, overLimit: true };
-      }
-      continue;
-    }
-    const splitA = cellSplit(cx, cy, cz, curInset);
-    for (const [dx, dy, dz] of plane) {
-      if (splitA !== null && curSide !== 0) {
-        const move = splitA === 'x' ? dx : dy;
-        if (move !== 0 && move !== curSide) continue;
-      }
-      const nx = cx + dx;
-      const ny = cy + dy;
-      const nz = cz + dz;
-      const k = cellKey(nx, ny, nz);
-      if (!exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz) ||
-        (curInset === 0 && partitionBlocksEdge(partitions, step, cx, cy, cz, dx, dy, dz)) ||
-        !sharedFaceEdgeOpen(thin, occupied, slope, face, step, vertical, anchorPlan, curInset, cx, cy, cz, dx, dy, dz)) continue;
-      const splitB = cellSplit(nx, ny, nz, curInset);
-      let nextSide: -1 | 0 | 1 = 0;
-      if (splitB !== null) {
-        const move = splitB === 'x' ? dx : dy;
-        if (move > 0) nextSide = -1;
-        else if (move < 0) nextSide = 1;
-        else if (splitA === splitB) nextSide = curSide;
-      }
-      const bit = sideBit(nextSide);
-      const prevMask = seenMask.get(k) ?? 0;
-      if ((prevMask & bit) === bit) continue;
-      seenMask.set(k, prevMask | bit);
-      queue.push([nx, ny, nz, nextSide]);
-      if (!seen.has(k)) {
-        seen.add(k);
-        result.push([nx, ny, nz]);
-        if (seen.size > limit) return { cells: result, overLimit: true };
-      }
-    }
-  }
-  return { cells: result, overLimit: false };
-}
-
-/**
- * Progressive BFS variant of `surfaceRegion` for background hover previews.
- * The caller displays `[x, y, z]` immediately; this walk emits newly discovered
- * cells radiating outward in batches of `PROGRESSIVE_PAINT_BATCH_SIZES`
- * (10, 50, 100, 200, 500, 1000, ...).
- */
-export function surfaceRegionProgressive(
-  state: StationState,
-  x: number,
-  y: number,
-  z: number,
-  face: Face,
-  onBatch: (cells: Array<[number, number, number]>) => void,
-  isCancelled?: () => boolean,
-  maxCells = MAX_PAINT_CELLS,
-): { overLimit: boolean; anchorExposed: boolean } {
-  const index = blockIndex(state.cells, state.modules);
-  const planIdx = stationPlanIndex(state.cells);
-  let solid = index.solid;
-  if (z === GROUND_Z && face === 'bottom') {
-    const effective = withGround(state.cells, state.modules);
-    solid = new Set(solid);
-    for (let i = state.cells.length; i < effective.length; i++) {
-      const c = effective[i];
-      solid.add(cellKey(c.x, c.y, c.z));
-    }
-  }
-  const thin = thinWallSideMap(state.cells, state.modules);
-  const step = FACE_STEP[face];
-  const vertical = step[2] === 0;
-  const planSlopeSide = (shape: CellShape | undefined): TriSide | null =>
-    shape?.kind === 'triangle' && shape.triangle === 'plan' && triangleSlopeFace('plan', shape.side) === face
-      ? shape.side
-      : null;
-  const anchorPlan = vertical ? planSlopeSide(thin.get(cellKey(x, y, z))) : null;
-  const slope = vertical || face === 'top' ? stationRampSlopeCuts(state.modules) : undefined;
-  const anchorBand = vertical ? floorBand(z, state.floors, state.levelBase, state.storeyHeight) : 0;
-  const inPackRange = (n: number): boolean => Number.isInteger(n) && n >= -4095 && n <= 4094;
-  const isStairCut = (px: number, py: number, pz: number): boolean =>
-    face === 'top' && !!slope && inPackRange(px) && inPackRange(py) && inPackRange(pz) && slope.get(packKey(px, py, pz))?.noFill === true;
-  const ceilings = new Set<string>();
-  const ceilingLevels = new Map<string, number[]>();
-  if (vertical) for (const c of state.cells) {
-    if (c.fill !== 'solid' || !c.tags?.includes('suspended-ceiling')) continue;
-    ceilings.add(cellKey(c.x, c.y, c.z));
-    const column = cellKey(c.x - step[0], c.y - step[1], 0);
-    const levels = ceilingLevels.get(column) ?? [];
-    levels.push(c.z);
-    ceilingLevels.set(column, levels);
-  }
-  const occupied = (px: number, py: number, pz: number): boolean =>
-    (!ceilings.has(cellKey(px, py, pz)) && solid.has(cellKey(px, py, pz))) || index.ground(px, py, pz);
-  const exposed = (px: number, py: number, pz: number): boolean => {
-    if (vertical && floorBand(pz, state.floors, state.levelBase, state.storeyHeight) !== anchorBand) return false;
-    if (vertical && planSlopeSide(thin.get(cellKey(px, py, pz))) !== anchorPlan) return false;
-    if (isStairCut(px, py, pz)) return false;
-    const levels = ceilingLevels.get(cellKey(px, py, 0));
-    if (levels?.some(level => z <= level ? pz > level : pz <= level)) return false;
-    return facePresent(solid, thin, px, py, pz, face, occupied, slope, planIdx);
-  };
-  const inset = (px: number, py: number, pz: number): number =>
-    shapeInnerFaceInset(thin.get(cellKey(px, py, pz)), face);
   if (!exposed(x, y, z)) return { overLimit: false, anchorExposed: false };
   const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
   const anchorKey = cellKey(x, y, z);
   const seen = new Set<string>([anchorKey]);
   const seenMask = new Map<string, number>([[anchorKey, 3]]);
-  const queue: Array<[number, number, number, -1 | 0 | 1]> = [[x, y, z, 0]];
+  const seenFragMask = new Map<string, number>();
+  let seenFragOverflow: Set<string> | undefined;
+  const seenFragHas = (k: string, fi: number): boolean =>
+    fi < 30 ? ((seenFragMask.get(k) ?? 0) & (1 << fi)) !== 0 : (seenFragOverflow?.has(`${k}:${fi}`) ?? false);
+  const markFrag = (k: string, fi: number): boolean => {
+    if (fi < 30) {
+      const bit = 1 << fi;
+      const prev = seenFragMask.get(k) ?? 0;
+      if ((prev & bit) === bit) return false;
+      seenFragMask.set(k, prev | bit);
+      return true;
+    }
+    const fk = `${k}:${fi}`;
+    seenFragOverflow ??= new Set();
+    if (seenFragOverflow.has(fk)) return false;
+    seenFragOverflow.add(fk);
+    return true;
+  };
+
+  // Horizontal faces (`top` / `bottom`) near oriented `plan` cells (either on the
+  // same course or on the occluding wall course `pz + step[2]`) must track
+  // connectivity per clipped exposed polygon fragment so a 0° ceiling/floor cell
+  // straddling a 1 m-thick angled wall never bridges across the wall.
+  const nearHorizontalPlan = (px: number, py: number, pz: number): boolean =>
+    !vertical && !!planIdx && inPackRange(px) && inPackRange(py) && inPackRange(pz) && (
+      planIdx.planByKey.has(packKey(px, py, pz)) ||
+      planIdx.hasPlanNear(px, py, pz) ||
+      planIdx.hasPlanNear(px, py, pz + step[2])
+    );
+  const fragCache = new Map<string, HorizontalFragment[]>();
+  const exposedHorizontalFrags = (px: number, py: number, pz: number): HorizontalFragment[] => {
+    const k = cellKey(px, py, pz);
+    const cached = fragCache.get(k);
+    if (cached !== undefined) return cached;
+    if (!nearHorizontalPlan(px, py, pz)) {
+      const frags = cellPolysForPaint(undefined, thin, px, py, pz).polys.map((poly) => ({ poly, bounds: polygonBounds(poly) }));
+      fragCache.set(k, frags);
+      return frags;
+    }
+    const basePolys = cellPolysForPaint(planIdx!, thin, px, py, pz).polys;
+    if (basePolys.length === 0) {
+      fragCache.set(k, []);
+      return [];
+    }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const poly of basePolys) {
+      const [px0, py0, px1, py1] = polygonBounds(poly);
+      if (px0 < x0) x0 = px0; if (px1 > x1) x1 = px1;
+      if (py0 < y0) y0 = py0; if (py1 > y1) y1 = py1;
+    }
+    const occ = gatherPlanOccluders(planIdx!, thin, occupied, x0, y0, x1, y1, pz + step[2], face as 'top' | 'bottom');
+    const rem = occ.length > 0 ? subtractPolygons(basePolys, occ) : basePolys;
+    const frags = rem.map((poly) => ({ poly, bounds: polygonBounds(poly) }));
+    fragCache.set(k, frags);
+    return frags;
+  };
+
+  const queue: Array<[number, number, number, number]> = [];
+  if (nearHorizontalPlan(x, y, z)) {
+    const startFrags = exposedHorizontalFrags(x, y, z);
+    for (let fi = 0; fi < startFrags.length; fi++) {
+      markFrag(anchorKey, fi);
+      queue.push([x, y, z, fi]);
+    }
+  } else {
+    queue.push([x, y, z, 0]);
+  }
   let head = 0;
   const plane: Array<[number, number, number]> = anchorPlan
     ? anchorPlan === 'n' || anchorPlan === 's'
@@ -1022,34 +1001,101 @@ export function surfaceRegionProgressive(
   let batchIndex = 0;
   let targetBatchSize = progressivePaintBatchSize(batchIndex);
   let batch: Array<[number, number, number]> = [];
+  const recordCell = (nx: number, ny: number, nz: number, k: string): 'ok' | 'limit' | 'cancel' => {
+    if (seen.has(k)) return 'ok';
+    seen.add(k);
+    batch.push([nx, ny, nz]);
+    if (seen.size > limit) {
+      if (batch.length > 0 && !isCancelled?.()) onBatch(batch);
+      return 'limit';
+    }
+    if (batch.length >= targetBatchSize) {
+      if (isCancelled?.()) return 'cancel';
+      onBatch(batch);
+      batchIndex++;
+      targetBatchSize = progressivePaintBatchSize(batchIndex);
+      batch = [];
+    }
+    return 'ok';
+  };
   while (head < queue.length) {
     if ((head & 63) === 0 && isCancelled?.()) return { overLimit: false, anchorExposed: true };
-    const [cx, cy, cz, curSide] = queue[head++];
+    const [cx, cy, cz, curTag] = queue[head++];
     const curInset = inset(cx, cy, cz);
-    const nearPlan = !!planIdx && inPackRange(cx) && inPackRange(cy) && inPackRange(cz) &&
-      (planIdx.planByKey.has(packKey(cx, cy, cz)) || planIdx.hasPlanNear(cx, cy, cz));
-    if (nearPlan) {
-      for (const [nx, ny, nz] of planSurfaceNeighbors(planIdx!, solid, thin, occupied, face, cx, cy, cz)) {
-        const k = cellKey(nx, ny, nz);
-        if (seen.has(k) || !exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz)) continue;
-        seen.add(k);
-        seenMask.set(k, 3);
-        queue.push([nx, ny, nz, 0]);
-        batch.push([nx, ny, nz]);
-        if (seen.size > limit) {
-          if (batch.length > 0 && !isCancelled?.()) onBatch(batch);
-          return { overLimit: true, anchorExposed: true };
+    if (nearHorizontalPlan(cx, cy, cz)) {
+      const cFrag = exposedHorizontalFrags(cx, cy, cz)[curTag];
+      if (!cFrag) continue;
+      const [x0, y0, x1, y1] = cFrag.bounds;
+      const seenCand = new Set<number>([packKey(cx, cy, cz)]);
+      const candidates: Array<[number, number]> = [];
+      for (const e of planIdx!.entriesInBox(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, cz)) {
+        if (seenCand.has(e.key) || !solid.has(cellKey(e.cell.x, e.cell.y, cz))) continue;
+        seenCand.add(e.key);
+        candidates.push([e.cell.x, e.cell.y]);
+      }
+      for (let bx = Math.floor(x0 - 0.1); bx <= Math.floor(x1 + 0.1); bx++) {
+        for (let by = Math.floor(y0 - 0.1); by <= Math.floor(y1 + 0.1); by++) {
+          const bk = packKey(bx, by, cz);
+          if (seenCand.has(bk) || planIdx!.planByKey.has(bk)) continue;
+          if (!solid.has(cellKey(bx, by, cz))) continue;
+          seenCand.add(bk);
+          candidates.push([bx, by]);
         }
-        if (batch.length >= targetBatchSize) {
-          if (isCancelled?.()) return { overLimit: false, anchorExposed: true };
-          onBatch(batch);
-          batchIndex++;
-          targetBatchSize = progressivePaintBatchSize(batchIndex);
-          batch = [];
+      }
+      const curIsPlan = planIdx!.planByKey.has(packKey(cx, cy, cz));
+      for (const [nx, ny] of candidates) {
+        if (!exposed(nx, ny, cz) || curInset !== inset(nx, ny, cz)) continue;
+        if (curInset === 0 && !curIsPlan && !planIdx!.planByKey.has(packKey(nx, ny, cz)) &&
+          Math.abs(nx - cx) + Math.abs(ny - cy) === 1 &&
+          partitionBlocksEdge(partitions, step, cx, cy, cz, nx - cx, ny - cy, 0)) continue;
+        const nk = cellKey(nx, ny, cz);
+        if (nearHorizontalPlan(nx, ny, cz)) {
+          const nFrags = exposedHorizontalFrags(nx, ny, cz);
+          for (let nfi = 0; nfi < nFrags.length; nfi++) {
+            if (seenFragHas(nk, nfi) || !horizontalFragmentsShareEdge(cFrag, nFrags[nfi])) continue;
+            markFrag(nk, nfi);
+            queue.push([nx, ny, cz, nfi]);
+            const status = recordCell(nx, ny, cz, nk);
+            if (status === 'limit') return { overLimit: true, anchorExposed: true };
+            if (status === 'cancel') return { overLimit: false, anchorExposed: true };
+          }
+        } else {
+          const nFrags = exposedHorizontalFrags(nx, ny, cz);
+          if (!nFrags.some((nf) => horizontalFragmentsShareEdge(cFrag, nf))) continue;
+          const splitB = cellSplit(nx, ny, cz, curInset);
+          let nextSide: -1 | 0 | 1 = 0;
+          if (splitB !== null) {
+            const move = splitB === 'x' ? nx - cx : ny - cy;
+            if (move > 0) nextSide = -1;
+            else if (move < 0) nextSide = 1;
+          }
+          const bit = sideBit(nextSide);
+          const prevMask = seenMask.get(nk) ?? 0;
+          if ((prevMask & bit) === bit) continue;
+          seenMask.set(nk, prevMask | bit);
+          queue.push([nx, ny, cz, nextSide]);
+          const status = recordCell(nx, ny, cz, nk);
+          if (status === 'limit') return { overLimit: true, anchorExposed: true };
+          if (status === 'cancel') return { overLimit: false, anchorExposed: true };
         }
       }
       continue;
     }
+    const nearVerticalPlan = vertical && !!planIdx && inPackRange(cx) && inPackRange(cy) && inPackRange(cz) &&
+      (planIdx.planByKey.has(packKey(cx, cy, cz)) || planIdx.hasPlanNear(cx, cy, cz));
+    if (nearVerticalPlan) {
+      for (const [nx, ny, nz] of planSurfaceNeighbors(planIdx!, solid, thin, occupied, face, cx, cy, cz)) {
+        const k = cellKey(nx, ny, nz);
+        if (seen.has(k) || !exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz)) continue;
+        seenMask.set(k, 3);
+        queue.push([nx, ny, nz, 0]);
+        const status = recordCell(nx, ny, nz, k);
+        if (status === 'limit') return { overLimit: true, anchorExposed: true };
+        if (status === 'cancel') return { overLimit: false, anchorExposed: true };
+      }
+      continue;
+    }
+    const curSide = curTag as -1 | 0 | 1;
     const splitA = cellSplit(cx, cy, cz, curInset);
     for (const [dx, dy, dz] of plane) {
       if (splitA !== null && curSide !== 0) {
@@ -1061,8 +1107,21 @@ export function surfaceRegionProgressive(
       const nz = cz + dz;
       const k = cellKey(nx, ny, nz);
       if (!exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz) ||
-        (curInset === 0 && partitionBlocksEdge(partitions, step, cx, cy, cz, dx, dy, dz)) ||
-        !sharedFaceEdgeOpen(thin, occupied, slope, face, step, vertical, anchorPlan, curInset, cx, cy, cz, dx, dy, dz)) continue;
+        (curInset === 0 && partitionBlocksEdge(partitions, step, cx, cy, cz, dx, dy, dz))) continue;
+      if (nearHorizontalPlan(nx, ny, nz)) {
+        const cFrags = exposedHorizontalFrags(cx, cy, cz);
+        const nFrags = exposedHorizontalFrags(nx, ny, nz);
+        for (let nfi = 0; nfi < nFrags.length; nfi++) {
+          if (seenFragHas(k, nfi) || !cFrags.some((cf) => horizontalFragmentsShareEdge(cf, nFrags[nfi]))) continue;
+          markFrag(k, nfi);
+          queue.push([nx, ny, nz, nfi]);
+          const status = recordCell(nx, ny, nz, k);
+          if (status === 'limit') return { overLimit: true, anchorExposed: true };
+          if (status === 'cancel') return { overLimit: false, anchorExposed: true };
+        }
+        continue;
+      }
+      if (!sharedFaceEdgeOpen(thin, occupied, slope, face, step, vertical, anchorPlan, curInset, cx, cy, cz, dx, dy, dz)) continue;
       const splitB = cellSplit(nx, ny, nz, curInset);
       let nextSide: -1 | 0 | 1 = 0;
       if (splitB !== null) {
@@ -1076,22 +1135,9 @@ export function surfaceRegionProgressive(
       if ((prevMask & bit) === bit) continue;
       seenMask.set(k, prevMask | bit);
       queue.push([nx, ny, nz, nextSide]);
-      if (!seen.has(k)) {
-        seen.add(k);
-        const cell: [number, number, number] = [nx, ny, nz];
-        batch.push(cell);
-        if (seen.size > limit) {
-          if (batch.length > 0 && !isCancelled?.()) onBatch(batch);
-          return { overLimit: true, anchorExposed: true };
-        }
-        if (batch.length >= targetBatchSize) {
-          if (isCancelled?.()) return { overLimit: false, anchorExposed: true };
-          onBatch(batch);
-          batchIndex++;
-          targetBatchSize = progressivePaintBatchSize(batchIndex);
-          batch = [];
-        }
-      }
+      const status = recordCell(nx, ny, nz, k);
+      if (status === 'limit') return { overLimit: true, anchorExposed: true };
+      if (status === 'cancel') return { overLimit: false, anchorExposed: true };
     }
   }
   if (batch.length > 0 && !isCancelled?.()) onBatch(batch);

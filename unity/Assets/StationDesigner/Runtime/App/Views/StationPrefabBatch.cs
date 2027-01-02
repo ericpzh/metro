@@ -87,7 +87,27 @@ namespace Metro.App.Views {
                 min = Vector3.Min(min, doc);
                 max = Vector3.Max(max, doc);
             }
-            box = new StationBox(min.x, min.y, min.z, max.x, max.y, max.z);
+            var axisX = instanceWorldMatrix.MultiplyVector(Vector3.right);
+            var axisZ = instanceWorldMatrix.MultiplyVector(Vector3.forward);
+            double lenX = Math.Sqrt((double)axisX.x * axisX.x + (double)axisX.z * axisX.z);
+            double lenZ = Math.Sqrt((double)axisZ.x * axisZ.x + (double)axisZ.z * axisZ.z);
+            bool hasObb = false;
+            double obbCx = 0, obbCy = 0, obbHw = 0, obbHd = 0, obbUx = 1, obbUy = 0;
+            if (lenX > 1e-5 && lenZ > 1e-5 && Mathf.Abs(axisX.y) < 1e-4f && Mathf.Abs(axisZ.y) < 1e-4f) {
+                double ux = axisX.x / lenX, uy = axisX.z / lenX;
+                if (Math.Abs(ux) > 1e-4 && Math.Abs(uy) > 1e-4) {
+                    var worldCenter = StationCoordinates.WorldToDocument(instanceWorldMatrix.MultiplyPoint3x4(lb.center));
+                    hasObb = true;
+                    obbCx = worldCenter.x;
+                    obbCy = worldCenter.y;
+                    obbHw = lb.extents.x * lenX;
+                    obbHd = lb.extents.z * lenZ;
+                    obbUx = ux;
+                    obbUy = uy;
+                }
+            }
+            box = new StationBox(min.x, min.y, min.z, max.x, max.y, max.z,
+                hasObb, obbCx, obbCy, obbHw, obbHd, obbUx, obbUy);
             return !box.IsEmpty;
         }
 

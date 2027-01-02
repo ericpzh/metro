@@ -285,7 +285,7 @@ namespace Metro.Sim {
         Dictionary<(long A, long B), string> staffDoorThresholds;
         HashSet<(long A, long B)> glassCurtainSeams;
         SimPlanIndex planIndex;
-        Dictionary<long, int> planNodeByKey;
+        RampWall[] glassRampWalls;
         Dictionary<long, List<RampWall>> rampWallGrid;
         bool hasAnyRampWalls;
         List<ModuleContribution> rampWallContribs;
@@ -415,7 +415,6 @@ namespace Metro.Sim {
             var authoredOrder = new List<StoredCell>(cells.Count);
             var authoredGrade2D = new HashSet<long>();
             ws.planIndex = SimPlanIndex.Build(cells);
-            ws.planNodeByKey = ws.planIndex != null ? new Dictionary<long, int>() : null;
             for (int i = 0; i < cells.Count; i++) {
                 var cell = cells[i];
                 double spd = double.IsNaN(cell.Speed) ? opts.UnknownFloorSpeed : cell.Speed;
@@ -545,9 +544,6 @@ namespace Metro.Sim {
                 if (ws.HasObstacleAt(pk)) return;
                 int id = coords.Count;
                 ws.nodeShards[sh][pk] = id;
-                if (ws.planNodeByKey != null && cellHasPlan && (z2 & 1) == 0) {
-                    ws.planNodeByKey[Pack3(x, y, z2 / 2)] = id;
-                }
                 coords.Add(pk);
                 keys.Add(StationWalkGraph.CellKeyHalf(x, y, z2));
                 xs.Add(cx);
@@ -602,6 +598,7 @@ namespace Metro.Sim {
                     var r = rotGlassWalls[k];
                     gw[k] = new RampWall { Ax = r.Ax, Ay = r.Ay, Bx = r.Bx, By = r.By, Z0 = r.Z0, Z1 = r.Z1 };
                 }
+                ws.glassRampWalls = gw;
                 AddRampWallsToGrid(gw, ws.rampWallGrid);
                 ws.hasAnyRampWalls = true;
             }
@@ -711,7 +708,10 @@ namespace Metro.Sim {
                 int sh = ShardOf(pk);
                 var shard = WritableAuthoredShard(sh);
                 bool existed = shard.TryGetValue(pk, out var oldCell);
-                shard[pk] = new StoredCell { X = cc.X, Y = cc.Y, Z = cc.Z, Solid = cc.Solid, Zone = cc.Zone, Speed = spd, PaintedGround = nowPainted };
+                shard[pk] = new StoredCell {
+                    X = cc.X, Y = cc.Y, Z = cc.Z, Solid = cc.Solid, Zone = cc.Zone, Speed = spd, PaintedGround = nowPainted,
+                    Axis = cc.Axis, Plan = cc.Plan, Patches = cc.Patches,
+                };
                 if (!existed) {
                     if (nowPainted) NotePaintedDelta(cc.X, cc.Y, 1);
                     else NoteContentDelta(cc.X, cc.Y, 1);
@@ -726,6 +726,9 @@ namespace Metro.Sim {
                 }
                 dirtyCellCoords.Add(pk);
             }
+
+            next.planIndex = SimPlanIndex.ApplyDelta(planIndex, delta, options.UnknownFloorSpeed);
+            next.glassRampWalls = glassRampWalls;
 
             // 2. Module contributions (zero copy when pure cell edit; sharded copy-on-write when modules change):
             bool anyRoadAdded = false;
@@ -1075,11 +1078,44 @@ namespace Metro.Sim {
             next.staffDoorThresholds = recomputeStaffDoors
                 ? StationWalkGraphBuilder.ComputeStaffDoorThresholds(next.serverModules)
                 : staffDoorThresholds;
-            next.glassCurtainSeams = recomputeStaffDoors
-                ? StationWalkGraphBuilder.ComputeGlassCurtainBarriers(next.serverModules, out _)
-                : glassCurtainSeams;
+            bool glassRampWallsChanged = false;
+            if (recomputeStaffDoors) {
+                next.glassCurtainSeams = StationWalkGraphBuilder.ComputeGlassCurtainBarriers(next.serverModules, out _, out var rotGlassWalls);
+                RampWall[] nextGlassWalls = null;
+                if (rotGlassWalls != null && rotGlassWalls.Count > 0) {
+                    nextGlassWalls = new RampWall[rotGlassWalls.Count];
+                    for (int k = 0; k < rotGlassWalls.Count; k++) {
+                        var r = rotGlassWalls[k];
+                        nextGlassWalls[k] = new RampWall { Ax = r.Ax, Ay = r.Ay, Bx = r.Bx, By = r.By, Z0 = r.Z0, Z1 = r.Z1 };
+                    }
+                }
+                if (!SameRampWalls(glassRampWalls, nextGlassWalls)) {
+                    glassRampWallsChanged = true;
+                    if (glassRampWalls != null && glassRampWalls.Length > 0) CollectRampWallBuckets(glassRampWalls, changedRampBuckets);
+                    if (nextGlassWalls != null && nextGlassWalls.Length > 0) CollectRampWallBuckets(nextGlassWalls, changedRampBuckets);
+                    next.glassRampWalls = nextGlassWalls;
+                }
+            } else {
+                next.glassCurtainSeams = glassCurtainSeams;
+            }
+            if (rampWallsChanged || glassRampWallsChanged) {
+                rampWallsChanged = true;
+                if (glassRampWallsChanged) {
+                    var grid = new Dictionary<long, List<RampWall>>();
+                    for (int i = 0; i < next.rampWallContribs.Count; i++) AddRampWallsToGrid(next.rampWallContribs[i].RampWalls, grid);
+                    if (next.glassRampWalls != null && next.glassRampWalls.Length > 0) AddRampWallsToGrid(next.glassRampWalls, grid);
+                    next.rampWallGrid = grid;
+                    next.hasAnyRampWalls = next.rampWallContribs.Count > 0 || (next.glassRampWalls != null && next.glassRampWalls.Length > 0);
+                } else if (next.glassRampWalls != null && next.glassRampWalls.Length > 0) {
+                    AddRampWallsToGrid(next.glassRampWalls, next.rampWallGrid);
+                    next.hasAnyRampWalls = true;
+                }
+            }
 
-            // 3. Expand candidate node coordinates: every dirty cell (x,y,z2) and (x,y,z2-2) underneath it:
+            // 3. Expand candidate node coordinates: every dirty cell (x,y,z2) and (x,y,z2-2) underneath it
+            //    (plus local +/-2 below-halo when oriented plan geometry is present near the dirty cell):
+            bool hasAnyPlanIndex = planIndex != null || next.planIndex != null;
+            var planBoxScratch = hasAnyPlanIndex ? new List<SimPlanEntry>(16) : null;
             var candidateCoords = new List<long>(dirtyCellCoords.Count * 2);
             var candidateSet = new HashSet<long>();
             foreach (long pk in dirtyCellCoords) {
@@ -1087,6 +1123,26 @@ namespace Metro.Sim {
                 Unpack3Half(pk, out int x, out int y, out int z2);
                 long below = Pack3Half(x, y, z2 - 2);
                 if (candidateSet.Add(below)) candidateCoords.Add(below);
+                if (hasAnyPlanIndex && (z2 & 1) == 0) {
+                    int zInt = z2 / 2;
+                    bool nearPlan =
+                        (planIndex != null && (planIndex.HasPlanAt(x, y, zInt) || planIndex.HasPlanNear(x, y, zInt) || planIndex.HasPlanNear(x, y, zInt - 1))) ||
+                        (next.planIndex != null && (next.planIndex.HasPlanAt(x, y, zInt) || next.planIndex.HasPlanNear(x, y, zInt) || next.planIndex.HasPlanNear(x, y, zInt - 1)));
+                    if (nearPlan) {
+                        for (int dx = -2; dx <= 2; dx++) {
+                            for (int dy = -2; dy <= 2; dy++) {
+                                long nbBelow = Pack3Half(x + dx, y + dy, z2 - 2);
+                                if (candidateSet.Add(nbBelow)) candidateCoords.Add(nbBelow);
+                            }
+                        }
+                        if (next.planIndex != null) {
+                            next.planIndex.EntriesInBox(x - 2.5, y - 2.5, x + 3.5, y + 3.5, zInt - 1, planBoxScratch);
+                            for (int e = 0; e < planBoxScratch.Count; e++) {
+                                if (candidateSet.Add(planBoxScratch[e].Key)) candidateCoords.Add(planBoxScratch[e].Key);
+                            }
+                        }
+                    }
+                }
             }
             candidateCoords.Sort();
 
@@ -1104,21 +1160,25 @@ namespace Metro.Sim {
             }
 
             var toRemoveCoords = new List<long>();
-            var toAddNodes = new List<(long Coord, int X, int Y, int Z2, int Zone, double Speed)>();
-            var toUpdateAttrs = new List<(int CurrentSlot, long Coord, int Zone, double Speed)>();
+            var toAddNodes = new List<(long Coord, int X, int Y, int Z2, int Zone, double Speed, double Cx, double Cy)>();
+            var toUpdateAttrs = new List<(int CurrentSlot, long Coord, int Zone, double Speed, double Cx, double Cy)>();
 
             for (int i = 0; i < candidateCoords.Count; i++) {
                 long pk = candidateCoords[i];
                 Unpack3Half(pk, out int x, out int y, out int z2);
                 bool wasNode = nodeShards[ShardOf(pk)].TryGetValue(pk, out int existingSlot);
-                bool willBeNode = next.EvaluateWalkableHalf(x, y, z2, out int newZone, out double newSpeed);
+                bool willBeNode = next.EvaluateWalkableHalf(x, y, z2, out int newZone, out double newSpeed, out double newCx, out double newCy);
                 if (wasNode && !willBeNode) {
                     toRemoveCoords.Add(pk);
                 } else if (!wasNode && willBeNode) {
-                    toAddNodes.Add((pk, x, y, z2, newZone, newSpeed));
+                    toAddNodes.Add((pk, x, y, z2, newZone, newSpeed, newCx, newCy));
                 } else if (wasNode && willBeNode) {
-                    if (nodeZone[existingSlot] != newZone || Math.Abs(nodeSpeed[existingSlot] - newSpeed) > 1e-12) {
-                        toUpdateAttrs.Add((existingSlot, pk, newZone, newSpeed));
+                    if (nodeZone[existingSlot] != newZone ||
+                        Math.Abs(nodeSpeed[existingSlot] - newSpeed) > 1e-12 ||
+                        Math.Abs(nodeX[existingSlot] - newCx) > 1e-9 ||
+                        Math.Abs(nodeY[existingSlot] - newCy) > 1e-9 ||
+                        (hasAnyPlanIndex && dirtyCellCoords.Contains(pk))) {
+                        toUpdateAttrs.Add((existingSlot, pk, newZone, newSpeed, newCx, newCy));
                     }
                 }
             }
@@ -1220,6 +1280,14 @@ namespace Metro.Sim {
                         set.Add(Pack3Half(cx + dx, cy + dy, cz2));
                     }
                 }
+                if (hasAnyPlanIndex && nodeShards[ShardOf(centerCoord)].TryGetValue(centerCoord, out int oldSlot)) {
+                    int pDeg = planarDegree[oldSlot];
+                    var outs = adjTo[oldSlot];
+                    for (int e = 0; e < pDeg; e++) {
+                        int oldNb = outs[e];
+                        if ((uint)oldNb < (uint)oldCount) set.Add(nodeCoord[oldNb]);
+                    }
+                }
             }
 
             // Apply attribute updates on surviving nodes before pop-and-swap:
@@ -1234,6 +1302,8 @@ namespace Metro.Sim {
                 }
                 next.nodeZone[slot] = upd.Zone;
                 next.nodeSpeed[slot] = upd.Speed;
+                next.nodeX[slot] = upd.Cx;
+                next.nodeY[slot] = upd.Cy;
                 oldNodeTouched[slot] = true;
                 planarDirtySeeds.Add(upd.Coord);
             }
@@ -1319,8 +1389,8 @@ namespace Metro.Sim {
                 WritableNodeShard(ShardOf(add.Coord))[add.Coord] = slot;
                 next.nodeCoord[slot] = add.Coord;
                 next.nodeKey[slot] = StationWalkGraph.CellKeyHalf(add.X, add.Y, add.Z2);
-                next.nodeX[slot] = add.X + 0.5;
-                next.nodeY[slot] = add.Y + 0.5;
+                next.nodeX[slot] = add.Cx;
+                next.nodeY[slot] = add.Cy;
                 next.nodeZ[slot] = add.Z2 * 0.5 + 1.0;
                 next.nodeSpeed[slot] = add.Speed;
                 next.nodeZone[slot] = add.Zone;
@@ -1461,16 +1531,46 @@ namespace Metro.Sim {
                 }
             }
 
-            // 5. Expand planarDirtySeeds by 1 Chebyshev ring on the same Z2 to get exact nodes whose planar edges may change:
+            // 5. Expand planarDirtySeeds by 1 Chebyshev ring on the same Z2 (plus +/-2, plan box, and old planar
+            //    neighbors when plan geometry is present near the seed) to get exact nodes whose planar edges may change:
             var rebuildNodes = new List<int>(planarDirtySeeds.Count * 9);
             var rebuildNodeSet = new HashSet<int>();
             foreach (long seed in planarDirtySeeds) {
                 Unpack3Half(seed, out int sx, out int sy, out int sz2);
-                for (int dx = -1; dx <= 1; dx++) {
-                    for (int dy = -1; dy <= 1; dy++) {
+                bool seedNearPlan = false;
+                int szInt = 0;
+                if (hasAnyPlanIndex && (sz2 & 1) == 0) {
+                    szInt = sz2 / 2;
+                    seedNearPlan =
+                        (planIndex != null && (planIndex.HasPlanAt(sx, sy, szInt) || planIndex.HasPlanNear(sx, sy, szInt))) ||
+                        (next.planIndex != null && (next.planIndex.HasPlanAt(sx, sy, szInt) || next.planIndex.HasPlanNear(sx, sy, szInt)));
+                }
+                int r = seedNearPlan ? 2 : 1;
+                for (int dx = -r; dx <= r; dx++) {
+                    for (int dy = -r; dy <= r; dy++) {
                         long nk = Pack3Half(sx + dx, sy + dy, sz2);
                         if (next.nodeShards[ShardOf(nk)].TryGetValue(nk, out int u)) {
                             if (rebuildNodeSet.Add(u)) rebuildNodes.Add(u);
+                        }
+                    }
+                }
+                if (seedNearPlan) {
+                    if (next.planIndex != null) {
+                        next.planIndex.EntriesInBox(sx - 2.5, sy - 2.5, sx + 3.5, sy + 3.5, szInt, planBoxScratch);
+                        for (int e = 0; e < planBoxScratch.Count; e++) {
+                            long ek = planBoxScratch[e].Key;
+                            if (next.nodeShards[ShardOf(ek)].TryGetValue(ek, out int u) && rebuildNodeSet.Add(u)) rebuildNodes.Add(u);
+                        }
+                    }
+                    if (nodeShards[ShardOf(seed)].TryGetValue(seed, out int oldSeedSlot)) {
+                        int pDeg = planarDegree[oldSeedSlot];
+                        var outs = adjTo[oldSeedSlot];
+                        for (int e = 0; e < pDeg; e++) {
+                            int oldNb = outs[e];
+                            if ((uint)oldNb < (uint)oldCount) {
+                                int mapped = oldToNew[oldNb];
+                                if (mapped >= 0 && mapped < currentCount && rebuildNodeSet.Add(mapped)) rebuildNodes.Add(mapped);
+                            }
                         }
                     }
                 }
@@ -1500,6 +1600,17 @@ namespace Metro.Sim {
                             if (dx != 0 || dy != 0) sset.Add(Pack3Half(ux + dx, uy + dy, uz2));
                         }
                     }
+                    if (hasAnyPlanIndex) {
+                        int origU = newToOld[u];
+                        if (origU >= 0 && origU < oldCount) {
+                            int origPDeg = planarDegree[origU];
+                            var origOuts = adjTo[origU];
+                            for (int e = 0; e < origPDeg; e++) {
+                                int oldNb = origOuts[e];
+                                if ((uint)oldNb < (uint)oldCount) sset.Add(nodeCoord[oldNb]);
+                            }
+                        }
+                    }
                 }
                 next.planarDegree[u] = newDeg;
                 next.adjTo[u] = newDeg == 0 ? Array.Empty<int>() : scratchTo.ToArray();
@@ -1511,12 +1622,36 @@ namespace Metro.Sim {
             // Mark oldNodeTouched for nodes whose actual walk/planar neighborhood changed (excluding pure movedCoord relabeling):
             foreach (long dc in candidateSet) {
                 Unpack3Half(dc, out int cx, out int cy, out int cz2);
-                for (int dx = -1; dx <= 1; dx++) {
-                    for (int dy = -1; dy <= 1; dy++) {
+                bool nearPlan = hasAnyPlanIndex && (cz2 & 1) == 0 &&
+                    ((planIndex != null && (planIndex.HasPlanAt(cx, cy, cz2 / 2) || planIndex.HasPlanNear(cx, cy, cz2 / 2))) ||
+                     (next.planIndex != null && (next.planIndex.HasPlanAt(cx, cy, cz2 / 2) || next.planIndex.HasPlanNear(cx, cy, cz2 / 2))));
+                int r = nearPlan ? 2 : 1;
+                for (int dx = -r; dx <= r; dx++) {
+                    for (int dy = -r; dy <= r; dy++) {
                         long nk = Pack3Half(cx + dx, cy + dy, cz2);
                         if (next.nodeShards[ShardOf(nk)].TryGetValue(nk, out int u)) {
                             int orig = newToOld[u];
                             if (orig >= 0 && orig < oldCount) oldNodeTouched[orig] = true;
+                        }
+                    }
+                }
+                if (nearPlan) {
+                    if (next.planIndex != null) {
+                        next.planIndex.EntriesInBox(cx - 2.5, cy - 2.5, cx + 3.5, cy + 3.5, cz2 / 2, planBoxScratch);
+                        for (int e = 0; e < planBoxScratch.Count; e++) {
+                            long ek = planBoxScratch[e].Key;
+                            if (next.nodeShards[ShardOf(ek)].TryGetValue(ek, out int u)) {
+                                int orig = newToOld[u];
+                                if (orig >= 0 && orig < oldCount) oldNodeTouched[orig] = true;
+                            }
+                        }
+                    }
+                    if (nodeShards[ShardOf(dc)].TryGetValue(dc, out int oldDcSlot)) {
+                        int pDeg = planarDegree[oldDcSlot];
+                        var outs = adjTo[oldDcSlot];
+                        for (int e = 0; e < pDeg; e++) {
+                            int oldNb = outs[e];
+                            if ((uint)oldNb < (uint)oldCount) oldNodeTouched[oldNb] = true;
                         }
                     }
                 }
@@ -1652,7 +1787,7 @@ namespace Metro.Sim {
                 NodeZone = nodeZone,
                 NodeShards = nodeShards,
                 PlanNodeIndex = planIndex,
-                PlanNodeByKey = planNodeByKey,
+                PlanNodeByKey = null,
                 StationArea = stationArea,
                 MinX = nodeXCounter.IsEmpty ? 0 : nodeXCounter.Min,
                 MaxX = nodeXCounter.IsEmpty ? 0 : nodeXCounter.Max,
@@ -2006,7 +2141,8 @@ namespace Metro.Sim {
                     var candidates = new HashSet<int>();
                     planIndex.EntriesInBox(bx0 - 0.1, by0 - 0.1, bx1 + 0.1, by1 + 0.1, zInt, boxEntries);
                     for (int e = 0; e < boxEntries.Count; e++) {
-                        if (planNodeByKey.TryGetValue(boxEntries[e].Key, out int j) && j != i) candidates.Add(j);
+                        long ek = boxEntries[e].Key;
+                        if (nodeShards[ShardOf(ek)].TryGetValue(ek, out int j) && j != i) candidates.Add(j);
                     }
                     if (ciHasPlan) {
                         for (int gx = (int)Math.Floor(bx0) - 1; gx <= (int)Math.Floor(bx1) + 1; gx++) {
@@ -2551,14 +2687,35 @@ namespace Metro.Sim {
             return (z2 & 1) == 0 && exitFloorCounts != null && exitFloorCounts.ContainsKey(pk);
         }
 
-        bool EvaluateWalkableHalf(int x, int y, int z2, out int zone, out double speed) {
+        static bool SameRampWalls(RampWall[] a, RampWall[] b) {
+            int la = a?.Length ?? 0;
+            int lb = b?.Length ?? 0;
+            if (la != lb) return false;
+            for (int i = 0; i < la; i++) {
+                if (a[i].Ax != b[i].Ax || a[i].Ay != b[i].Ay ||
+                    a[i].Bx != b[i].Bx || a[i].By != b[i].By ||
+                    a[i].Z0 != b[i].Z0 || a[i].Z1 != b[i].Z1) return false;
+            }
+            return true;
+        }
+
+        bool EvaluateWalkableHalf(int x, int y, int z2, out int zone, out double speed, out double cx, out double cy) {
             zone = 0;
             speed = 0;
+            cx = x + 0.5;
+            cy = y + 0.5;
+            bool cellHasPlan = false;
             long pk = Pack3Half(x, y, z2);
             if ((z2 & 1) == 0 && authoredShards[ShardOf(pk)].TryGetValue(pk, out var cell)) {
                 if (!cell.Solid || cell.Speed <= 0) return false;
+                if (cell.Patches != null && cell.Patches.Length == 0) return false;
                 zone = cell.Zone;
                 speed = cell.Speed;
+                if (cell.Plan != null && cell.Plan.Length >= 6) {
+                    cellHasPlan = true;
+                    var c = StationBlockPlans.CellWorldCentroid(x, y, cell.Plan, cell.Patches);
+                    cx = c.X; cy = c.Y;
+                }
             } else if (z2 == StationWalkGraphBuilder.GroundZ * 2 && hasGroundWindow &&
                        x >= gx0 && x <= gx1 && y >= gy0 && y <= gy1) {
                 zone = StationWalkGraphBuilder.ZoneOutside;
@@ -2575,7 +2732,15 @@ namespace Metro.Sim {
             } else {
                 return false;
             }
-            if (IsEffectiveSolidHalf(x, y, z2 + 2)) return false;
+            bool needPlanAbove = planIndex != null && (z2 & 1) == 0 && (cellHasPlan || planIndex.HasPlanNear(x, y, z2 / 2 + 1));
+            if (!needPlanAbove) {
+                if (IsEffectiveSolidHalf(x, y, z2 + 2)) return false;
+            } else {
+                int aboveZ = z2 / 2 + 1;
+                if (planIndex.EntryAt(cx, cy, aboveZ, 1e-4) != null) return false;
+                int ax = (int)Math.Floor(cx), ay = (int)Math.Floor(cy);
+                if (!planIndex.HasPlanAt(ax, ay, aboveZ) && IsEffectiveSolidHalf(ax, ay, aboveZ * 2)) return false;
+            }
             if (HasObstacleAt(pk)) return false;
             return true;
         }

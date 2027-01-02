@@ -177,6 +177,19 @@ namespace Metro.View {
                         Add(affected, seen, fence.Id);
                     }
                 }
+                if (!isBarrier) {
+                    for (int dx = -2; dx <= 2; dx++) {
+                        for (int dy = -2; dy <= 2; dy++) {
+                            var fences = index.FencesAt(candidate.X + dx, candidate.Y + dy, candidate.Z);
+                            for (int f = 0; f < fences.Count; f++) {
+                                var fence = fences[f];
+                                if (fence == null || fence.Axis == axis) continue;
+                                if (NoiseBarriers.Contains(fence.Config.Text("variant"))) continue;
+                                Add(affected, seen, fence.Id);
+                            }
+                        }
+                    }
+                }
             }
             return affected;
         }
@@ -200,11 +213,11 @@ namespace Metro.View {
                    string.Equals(type, "walkway", StringComparison.Ordinal);
         }
 
-        /// <summary>`adjacent`: the same storey and axis, and a grid step of at most one.</summary>
+        /// <summary>`adjacent`: same storey and either a 1-cell same-axis step or a ±2 cross-angle seam.</summary>
         static bool Adjacent(ModuleFacts a, ModuleFacts b) {
             if (a == null || b == null || a.Z != b.Z) return false;
             if (a.Axis == 0 && b.Axis == 0) return Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) <= 1;
-            if (a.Axis != b.Axis) return false;
+            if (a.Axis != b.Axis) return Math.Abs(a.X - b.X) <= 2 && Math.Abs(a.Y - b.Y) <= 2;
             if (a.X == b.X && a.Y == b.Y) return true;
             for (int step = 0; step < Steps.GetLength(0); step++) {
                 StationBlockAxis.AxisStep(a.X, a.Y, a.Z, a.Axis, Steps[step, 0], Steps[step, 1], out int nx, out int ny);

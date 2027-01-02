@@ -13,14 +13,29 @@
 import { stairFlights, stairFlightSlides, stairTreadWidth } from './stairs.ts'
 import { escalatorLandings } from './escalators.ts'
 import { walkwayLandings } from './walkways.ts'
-import { gateSolidFaces } from './gates.ts'
+import { gateHasLane, gateSolidFaces } from './gates.ts'
 import { noiseBarrierVariant } from './noiseBarriers.ts'
+import { axisStep } from './blockAxis.ts'
+import { moduleAlignWorldOffset } from './moduleAlign.ts'
 import type { Module } from './types.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 
 type Fence = Extract<Module, { type: 'fence' }>
+type Gate = Extract<Module, { type: 'gate' }>
+
+/** An angled fence arm bridging from a fence's centre post `(0, 0)` across an axis transition. */
+export interface AngledFenceLink {
+  /** Local CCW angle in radians from the fence's axis `+x` direction. */
+  angle: number
+  /** Arm length in metres from `(0, 0)` to the midpoint / target face. */
+  reach: number
+  /** Target module id (for diagnostics/tests). */
+  targetId?: string
+}
+
 export interface FenceConnectionIndex {
   fencesAt(x: number, y: number, z: number): readonly Fence[]
+  gatesAt(x: number, y: number, z: number): readonly Gate[]
   hasRailLanding(x: number, y: number, z: number): boolean
   /**
    * The sides of a stair landing cell whose edge carries the flight's own
@@ -30,8 +45,162 @@ export interface FenceConnectionIndex {
   railSides(x: number, y: number, z: number): FenceNeighbours | undefined
   /** Direction from the neighbouring cell back to the fence being drawn. */
   connects(x: number, y: number, z: number, dx: number, dy: number, excludeId?: string, axis?: number): boolean
+  /** Cross-angle fence/gate links from `mod` to nearby neighbours on a different construction axis. */
+  crossAngleLinks(mod: Fence, excludeId?: string): AngledFenceLink[]
 }
 const connectionIndexes = new WeakMap<readonly Module[], FenceConnectionIndex>()
+
+const CROSS_ANGLE_MIN_DIST = 0.40
+const CROSS_ANGLE_MAX_DIST = 1.35
+
+export function fenceWorldCentre(m: Pick<Module, 'x' | 'y' | 'rot' | 'axis' | 'railOffset' | 'type' | 'cfg'>): [number, number] {
+  const [ax, ay] = moduleAlignWorldOffset(m)
+  return [m.x + 0.5 + (m.railOffset?.[0] ?? 0) + ax, m.y + 0.5 + (m.railOffset?.[1] ?? 0) + ay]
+}
+
+function sameAxisFenceNeighbours(
+  index: Pick<FenceConnectionIndex, 'fencesAt'>,
+  m: Fence,
+  excludeId?: string,
+): Fence[] {
+  const axis = m.axis ?? 0
+  const out: Fence[] = []
+  for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const [nx, ny] = axis ? axisStep(m.x, m.y, m.z, axis, du, dv) : [m.x + du, m.y + dv]
+    for (const f of index.fencesAt(nx, ny, m.z)) {
+      if ((excludeId === undefined || f.id !== excludeId) && f.id !== m.id && !noiseBarrierVariant(f) && (f.axis ?? 0) === axis) {
+        out.push(f)
+      }
+    }
+  }
+  return out
+}
+
+function crossAnglePairId(a: { id?: string; x: number; y: number; axis?: number }): string {
+  return a.id || `${a.axis ?? 0}:${a.x},${a.y}`
+}
+
+function computeCrossAngleFenceLinks(
+  index: Pick<FenceConnectionIndex, 'fencesAt' | 'gatesAt'>,
+  mod: Fence,
+  excludeId?: string,
+): AngledFenceLink[] {
+  if (noiseBarrierVariant(mod)) return []
+  const axisA = mod.axis ?? 0
+  const [ax, ay] = fenceWorldCentre(mod)
+  const radA = (axisA * Math.PI) / 180
+  const cosA = Math.cos(radA), sinA = Math.sin(radA)
+  const kept = (m: Module): boolean => (excludeId === undefined || m.id !== excludeId) && m.id !== mod.id
+
+  // Collect nearby cross-angle ordinary fences grouped by their axis.
+  const nearByAxis = new Map<number, Fence[]>()
+  const nearGates: Gate[] = []
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dy = -2; dy <= 2; dy++) {
+      for (const f of index.fencesAt(mod.x + dx, mod.y + dy, mod.z)) {
+        if (!kept(f) || noiseBarrierVariant(f)) continue
+        const fbAxis = f.axis ?? 0
+        if (fbAxis === axisA) continue
+        const list = nearByAxis.get(fbAxis)
+        if (list) list.push(f)
+        else nearByAxis.set(fbAxis, [f])
+      }
+      for (const g of index.gatesAt(mod.x + dx, mod.y + dy, mod.z)) {
+        if (!kept(g) || (g.axis ?? 0) === axisA) continue
+        nearGates.push(g)
+      }
+    }
+  }
+
+  const out: AngledFenceLink[] = []
+  if (nearByAxis.size > 0) {
+    const aNbs = sameAxisFenceNeighbours(index, mod, excludeId)
+    const aGroup: Fence[] = [mod, ...aNbs]
+    for (const [, candidates] of nearByAxis) {
+      for (const b of candidates) {
+        const [bx, by] = fenceWorldCentre(b)
+        const dAB = Math.hypot(bx - ax, by - ay)
+        if (dAB < CROSS_ANGLE_MIN_DIST || dAB > CROSS_ANGLE_MAX_DIST) continue
+        const bNbs = sameAxisFenceNeighbours(index, b, excludeId)
+        const bGroup: Fence[] = [b, ...bNbs]
+        // Symmetric local-minimum test over {A, A's same-axis neighbours} x {B, B's same-axis neighbours}:
+        // connects only the true corner/junction pair and prevents triangles or acute-angle ladder rungs.
+        let isLocalMin = true
+        const idAB = `${crossAnglePairId(mod)}|${crossAnglePairId(b)}`
+        const idBA = `${crossAnglePairId(b)}|${crossAnglePairId(mod)}`
+        const pairKey = idAB < idBA ? idAB : idBA
+        for (const a2 of aGroup) {
+          const [a2x, a2y] = fenceWorldCentre(a2)
+          for (const b2 of bGroup) {
+            if (a2 === mod && b2 === b) continue
+            const [b2x, b2y] = fenceWorldCentre(b2)
+            const d2 = Math.hypot(b2x - a2x, b2y - a2y)
+            if (d2 < dAB - 1e-4) { isLocalMin = false; break }
+            if (Math.abs(d2 - dAB) <= 1e-4) {
+              const k1 = `${crossAnglePairId(a2)}|${crossAnglePairId(b2)}`
+              const k2 = `${crossAnglePairId(b2)}|${crossAnglePairId(a2)}`
+              const otherKey = k1 < k2 ? k1 : k2
+              if (otherKey < pairKey) { isLocalMin = false; break }
+            }
+          }
+          if (!isLocalMin) break
+        }
+        if (!isLocalMin) continue
+        const wx = bx - ax, wy = by - ay
+        const lx = wx * cosA + wy * sinA
+        const ly = -wx * sinA + wy * cosA
+        out.push({ angle: Math.atan2(ly, lx), reach: dAB * 0.5, targetId: b.id })
+      }
+    }
+  }
+
+  // Cross-angle fence-to-gate seal on the gate's solid machine face (or doorless gate).
+  if (nearGates.length > 0) {
+    const aNbs = sameAxisFenceNeighbours(index, mod, excludeId)
+    for (const g of nearGates) {
+      const [gx, gy] = fenceWorldCentre(g)
+      const d = Math.hypot(gx - ax, gy - ay)
+      if (d < 0.50 || d > CROSS_ANGLE_MAX_DIST) continue
+      // Only the closest fence on axisA seals to this gate.
+      if (aNbs.some(nb => {
+        const [nx, ny] = fenceWorldCentre(nb)
+        return Math.hypot(gx - nx, gy - ny) < d - 1e-4
+      })) continue
+      const gRad = (((((g.rot ?? 0) % 4) + 4) % 4) * 90 + (g.axis ?? 0)) * Math.PI / 180
+      const gc = Math.cos(gRad), gs = Math.sin(gRad)
+      const vx = ax - gx, vy = ay - gy
+      const glx = vx * gc + vy * gs
+      const gly = -vx * gs + vy * gc
+      const doorless = !gateHasLane(g)
+      if (!doorless && !(glx < -0.25 && Math.abs(gly) <= 0.65)) continue
+      const wx = gx - ax, wy = gy - ay
+      const lx = wx * cosA + wy * sinA
+      const ly = -wx * sinA + wy * cosA
+      const reach = doorless ? d : Math.max(0.25, d - 0.488)
+      out.push({ angle: Math.atan2(ly, lx), reach, targetId: g.id })
+    }
+  }
+  return out
+}
+
+/** Layer transient preview fences over a committed connection index so cross-angle joins preview live. */
+export function mergeFenceConnectionIndex(base: FenceConnectionIndex, extra: FenceConnectionIndex): FenceConnectionIndex {
+  const merged: FenceConnectionIndex = {
+    fencesAt: (x, y, z) => {
+      const p = base.fencesAt(x, y, z), a = extra.fencesAt(x, y, z)
+      return a.length === 0 ? p : p.length === 0 ? a : [...p, ...a]
+    },
+    gatesAt: (x, y, z) => {
+      const p = base.gatesAt(x, y, z), a = extra.gatesAt(x, y, z)
+      return a.length === 0 ? p : p.length === 0 ? a : [...p, ...a]
+    },
+    hasRailLanding: (...args) => base.hasRailLanding(...args) || extra.hasRailLanding(...args),
+    railSides: (...args) => base.railSides(...args) ?? extra.railSides(...args),
+    connects: (...args) => base.connects(...args) || extra.connects(...args),
+    crossAngleLinks: (mod, excludeId) => computeCrossAngleFenceLinks(merged, mod, excludeId),
+  }
+  return merged
+}
 
 /** Immutable document index: four cell lookups per fence, including ramp landings.
  * The preview layers its small candidate index over this prepared station index. */
@@ -109,6 +278,7 @@ export function fenceConnectionIndex(modules: readonly Module[]): FenceConnectio
   }
   const index: FenceConnectionIndex = {
     fencesAt: (x, y, z) => fences.get(key(x, y, z)) ?? [],
+    gatesAt: (x, y, z) => gates.get(key(x, y, z)) ?? [],
     hasRailLanding: (x, y, z) => landings.has(key(x, y, z)),
     railSides: (x, y, z) => rails.get(key(x, y, z)),
     connects: (x, y, z, dx, dy, excludeId, axis = 0) => {
@@ -122,6 +292,7 @@ export function fenceConnectionIndex(modules: readonly Module[]): FenceConnectio
         || (axis === 0 && landings.has(k))
         || (gates.get(k)?.some(m => kept(m) && (m.axis ?? 0) === axis && gateSolidFaces(m, dx, dy)) ?? false)
     },
+    crossAngleLinks: (mod, excludeId) => computeCrossAngleFenceLinks(index, mod, excludeId),
   }
   connectionIndexes.set(modules, index)
   return index
@@ -171,6 +342,8 @@ export interface FenceArms {
   postW?: number
   postN?: number
   postS?: number
+  /** Angled arms reaching across a construction-axis transition. */
+  extraLinks?: readonly AngledFenceLink[]
 }
 
 /** Thickness of a stair balustrade standing on a landing cell's edge, metres. */
@@ -203,9 +376,11 @@ export function fenceArmsAgainstRails(arms: FenceArms, rails: FenceNeighbours | 
   return out
 }
 
-export function fenceArms(rot: number | undefined, nb: FenceNeighbours): FenceArms {
+export function fenceArms(rot: number | undefined, nb: FenceNeighbours, extraLinks?: readonly AngledFenceLink[]): FenceArms {
   const rotEven = ((((rot ?? 0) % 4) + 4) % 4) % 2 === 0
-  const degree = (nb.e ? 1 : 0) + (nb.w ? 1 : 0) + (nb.n ? 1 : 0) + (nb.s ? 1 : 0)
+  const sameAxisDeg = (nb.e ? 1 : 0) + (nb.w ? 1 : 0) + (nb.n ? 1 : 0) + (nb.s ? 1 : 0)
+  const extraDeg = extraLinks?.length ?? 0
+  const degree = sameAxisDeg + extraDeg
   let capE = false
   let capW = false
   let capN = false
@@ -216,12 +391,23 @@ export function fenceArms(rot: number | undefined, nb: FenceNeighbours): FenceAr
     else capN = capS = true
   } else if (degree === 1) {
     // A run end: cap the far edge opposite the single neighbour, on that axis.
-    if (nb.e) capW = true
-    else if (nb.w) capE = true
-    else if (nb.n) capS = true
-    else if (nb.s) capN = true
+    if (sameAxisDeg === 1) {
+      if (nb.e) capW = true
+      else if (nb.w) capE = true
+      else if (nb.n) capS = true
+      else if (nb.s) capN = true
+    } else if (extraLinks && extraLinks.length > 0) {
+      const a = extraLinks[0].angle
+      if (rotEven) {
+        if (Math.cos(a) >= 0) capW = true
+        else capE = true
+      } else {
+        if (Math.sin(a) >= 0) capS = true
+        else capN = true
+      }
+    }
   }
-  return {
+  const res: FenceArms = {
     x0: nb.w || capW ? -0.5 : 0,
     x1: nb.e || capE ? 0.5 : 0,
     y0: nb.s || capS ? -0.5 : 0,
@@ -231,6 +417,8 @@ export function fenceArms(rot: number | undefined, nb: FenceNeighbours): FenceAr
     capN,
     capS,
   }
+  if (extraLinks && extraLinks.length > 0) res.extraLinks = extraLinks
+  return res
 }
 
 registerDocumentCache((_cells, modules, _liveCells, liveModules) => {

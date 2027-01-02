@@ -10,6 +10,7 @@ import { blockIndex } from '../../sim/blockIndex.ts';
 import { clearSupportedOpeningCeilings } from '../../sim/openingCeilings.ts';
 import { reconcileCeilingAfterEdit } from '../../sim/placement.ts';
 import { blockReason } from '../validation.ts';
+import { firstAuthoredCell } from '../../sim/solidCellIndex.ts';
 import { packKey, type Cell, type Module } from '../../sim/types.ts';
 import type { StationState } from './State.ts';
 
@@ -136,11 +137,28 @@ export function addCells(
   // mutating level.solid would corrupt the old document and its next preview.
   const level = blockIndex(cells, modules);
   const addedKeys = new Set<string>();
-  // Where each record sits, so a hole is **replaced** rather than shadowed: the
-  // document holds one record per coordinate, and appending a second block beside
-  // a `void` would leave which one wins to iteration order.
+  // Only scan authored holes if at least one candidate has a non-solid record.
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  let needHoleScan = false;
+  for (const [x, y, z] of add) {
+    const k = cellKey(x, y, z);
+    if (level.solid.has(k)) continue;
+    const existing = firstAuthoredCell(cells, x, y, z);
+    if (existing && existing.fill !== 'solid') {
+      needHoleScan = true;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+  }
   const at = new Map<string, number>();
-  cells.forEach((c, i) => { if(c.fill !== 'solid') at.set(cellKey(c.x, c.y, c.z), i) });
+  if (needHoleScan) {
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      if (c.fill === 'solid' || c.x < minX || c.x > maxX || c.y < minY || c.y > maxY || c.z < minZ || c.z > maxZ) continue;
+      at.set(cellKey(c.x, c.y, c.z), i);
+    }
+  }
   const out = cells.slice();
   const filledGroundHoles = new Set<string>();
   const placed:Cell[] = [];
@@ -197,21 +215,39 @@ export function addCells(
 
 /** Remove solid cells and any modules hosted on them. */
 export function removeCells(state: StationState, remove: Array<[number, number, number]>): StationState {
-  const kill = new Set(remove.map(([x, y, z]) => cellKey(x, y, z)));
-  const cells = state.cells.filter((c) => !kill.has(cellKey(c.x, c.y, c.z)));
+  if (remove.length === 0) return state;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const kill = new Set<number>();
+  for (const [x, y, z] of remove) {
+    kill.add(packKey(x, y, z));
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  const cells = state.cells.filter((c) =>
+    c.x < minX || c.x > maxX || c.y < minY || c.y > maxY || c.z < minZ || c.z > maxZ ||
+    !kill.has(packKey(c.x, c.y, c.z)),
+  );
   // Digging the street leaves a hole record: without it the virtual plane
   // would pave the dig back over on the next read. Coordinates that are holes
   // either way (a ramp corridor, an exit floor) need no record.
   for (const [x, y, z] of remove) {
     if (z !== 0) continue;
-    if (cells.some((c) => c.x === x && c.y === y && c.z === z)) continue;
+    if (firstAuthoredCell(cells, x, y, z)) continue;
     if (groundHoleAt(cells, state.modules, x, y)) continue;
     cells.push({ x, y, z, fill: 'void' });
   }
   const plans = plannedCells(state.cells);
-  const kept = state.modules.filter(m => !kill.has(cellKey(m.x,m.y,m.z)) ||
-    moduleAxisDegrees(m) !== axisDegrees(plans?.get(packKey(m.x,m.y,m.z))?.axis ?? 0));
-  const baseModules = kept.length === state.modules.length ? state.modules : kept;
+  let removedAnyMod = false;
+  const kept = state.modules.filter((m) => {
+    if (m.x < minX || m.x > maxX || m.y < minY || m.y > maxY || m.z < minZ || m.z > maxZ) return true;
+    const mk = packKey(m.x, m.y, m.z);
+    if (!kill.has(mk)) return true;
+    if (moduleAxisDegrees(m) !== axisDegrees(plans?.get(mk)?.axis ?? 0)) return true;
+    removedAnyMod = true;
+    return false;
+  });
+  const baseModules = removedAnyMod ? kept : state.modules;
   const modules = reconcileCeilingAfterEdit(state.cells, cells, state.modules, baseModules);
   return { ...state, cells, modules };
 }

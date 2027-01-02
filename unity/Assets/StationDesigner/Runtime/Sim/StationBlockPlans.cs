@@ -402,28 +402,64 @@ namespace Metro.Sim {
     }
 
     /// <summary>
-    /// Spatial index over solid <c>plan</c> cells inside <c>Metro.Sim</c> (zero engine/build deps).
-    /// Mirrors <c>game/src/sim/blockPlans.ts:PlanIndex</c> for walk-graph building and world-to-node lookup.
+    /// Sharded copy-on-write spatial index over solid <c>plan</c> cells inside <c>Metro.Sim</c>
+    /// (zero engine/build deps). Mirrors <c>game/src/sim/blockPlans.ts:PlanIndex</c> for
+    /// walk-graph building, incremental <see cref="StationWalkGraphWorkspace.StageCellDelta"/>,
+    /// and world-to-node lookup.
     /// </summary>
     public sealed class SimPlanIndex {
-        readonly Dictionary<long, List<SimPlanEntry>> buckets = new Dictionary<long, List<SimPlanEntry>>();
-        readonly Dictionary<long, SimPlanEntry> planByKey = new Dictionary<long, SimPlanEntry>();
-        readonly HashSet<long> planChunks = new HashSet<long>();
+        const int ShardCount = 64;
+        const int ShardMask = ShardCount - 1;
 
-        public bool HasPlans => planByKey.Count > 0;
+        readonly Dictionary<long, SimPlanEntry>[] planShards;
+        readonly Dictionary<long, List<SimPlanEntry>>[] bucketShards;
+        readonly Dictionary<long, int> planChunkCounts;
+        int planCount;
 
-        public bool HasPlanAt(int x, int y, int z) =>
-            planByKey.ContainsKey(StationWalkGraphWorkspace.Pack3(x, y, z));
+        public bool HasPlans => planCount > 0;
 
-        public bool TryGetPlan(int x, int y, int z, out SimPlanEntry entry) =>
-            planByKey.TryGetValue(StationWalkGraphWorkspace.Pack3(x, y, z), out entry);
+        SimPlanIndex() {
+            planShards = new Dictionary<long, SimPlanEntry>[ShardCount];
+            bucketShards = new Dictionary<long, List<SimPlanEntry>>[ShardCount];
+            for (int s = 0; s < ShardCount; s++) {
+                planShards[s] = new Dictionary<long, SimPlanEntry>();
+                bucketShards[s] = new Dictionary<long, List<SimPlanEntry>>();
+            }
+            planChunkCounts = new Dictionary<long, int>();
+        }
+
+        SimPlanIndex(
+            Dictionary<long, SimPlanEntry>[] planShards,
+            Dictionary<long, List<SimPlanEntry>>[] bucketShards,
+            Dictionary<long, int> planChunkCounts,
+            int planCount) {
+            this.planShards = planShards;
+            this.bucketShards = bucketShards;
+            this.planChunkCounts = planChunkCounts;
+            this.planCount = planCount;
+        }
+
+        static int ShardOfKey(long key) => StationWalkGraphWorkspace.ShardOf(key) & ShardMask;
+
+        public bool HasPlanAt(int x, int y, int z) {
+            long key = StationWalkGraphWorkspace.Pack3(x, y, z);
+            return planShards[ShardOfKey(key)].ContainsKey(key);
+        }
+
+        public bool TryGetPlan(int x, int y, int z, out SimPlanEntry entry) {
+            long key = StationWalkGraphWorkspace.Pack3(x, y, z);
+            return planShards[ShardOfKey(key)].TryGetValue(key, out entry);
+        }
+
+        public bool TryGetPlan(long key, out SimPlanEntry entry) =>
+            planShards[ShardOfKey(key)].TryGetValue(key, out entry);
 
         public bool HasPlanNear(int x, int y, int z) {
             for (int dx = -1; dx <= 1; dx++) {
                 int bx = (x + dx) >> 3;
                 for (int dy = -1; dy <= 1; dy++) {
                     int by = (y + dy) >> 3;
-                    if (planChunks.Contains(StationWalkGraphWorkspace.Pack3(bx, by, z))) return true;
+                    if (planChunkCounts.ContainsKey(StationWalkGraphWorkspace.Pack3(bx, by, z))) return true;
                 }
             }
             return false;
@@ -431,7 +467,7 @@ namespace Metro.Sim {
 
         public SimPlanEntry EntryAt(double wx, double wy, int z, double tol = 1e-4) {
             long bk = StationWalkGraphWorkspace.Pack3((int)Math.Floor(wx), (int)Math.Floor(wy), z);
-            if (!buckets.TryGetValue(bk, out var list)) return null;
+            if (!bucketShards[ShardOfKey(bk)].TryGetValue(bk, out var list)) return null;
             for (int i = 0; i < list.Count; i++) {
                 var e = list[i];
                 if (wx < e.X0 - tol || wx > e.X1 + tol || wy < e.Y0 - tol || wy > e.Y1 + tol) continue;
@@ -446,14 +482,20 @@ namespace Metro.Sim {
             outList.Clear();
             int gx0 = (int)Math.Floor(x0), gx1 = (int)Math.Floor(x1);
             int gy0 = (int)Math.Floor(y0), gy1 = (int)Math.Floor(y1);
-            var seen = new HashSet<long>();
+            HashSet<long> seen = null;
             for (int gx = gx0; gx <= gx1; gx++) {
                 for (int gy = gy0; gy <= gy1; gy++) {
                     long bk = StationWalkGraphWorkspace.Pack3(gx, gy, z);
-                    if (!buckets.TryGetValue(bk, out var list)) continue;
+                    if (!bucketShards[ShardOfKey(bk)].TryGetValue(bk, out var list)) continue;
                     for (int i = 0; i < list.Count; i++) {
                         var e = list[i];
                         if (e.X1 < x0 || e.X0 > x1 || e.Y1 < y0 || e.Y0 > y1) continue;
+                        if (seen == null) {
+                            if (outList.Count == 0) { outList.Add(e); continue; }
+                            if (outList.Count == 1 && outList[0].Key == e.Key) continue;
+                            seen = new HashSet<long>();
+                            for (int k = 0; k < outList.Count; k++) seen.Add(outList[k].Key);
+                        }
                         if (seen.Add(e.Key)) outList.Add(e);
                     }
                 }
@@ -476,8 +518,7 @@ namespace Metro.Sim {
             return idx.HasPlans ? idx : null;
         }
 
-        public void AddCell(int x, int y, int z, int axis, bool solid, double speed, double[] plan, double[][] patches) {
-            if (!solid || plan == null || plan.Length < 6) return;
+        static SimPlanEntry CreateEntry(int x, int y, int z, int axis, bool solid, double speed, double[] plan, double[][] patches) {
             long key = StationWalkGraphWorkspace.Pack3(x, y, z);
             var polys = StationBlockPlans.CellWorldPolygons(x, y, plan, patches);
             double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
@@ -492,25 +533,186 @@ namespace Metro.Sim {
                     if (py > y1) y1 = py;
                 }
             }
-            var entry = new SimPlanEntry {
+            return new SimPlanEntry {
                 Key = key, X = x, Y = y, Z = z, Axis = axis, Solid = solid, Speed = speed,
                 Polys = polys, X0 = x0, Y0 = y0, X1 = x1, Y1 = y1,
             };
-            planByKey[key] = entry;
-            if (polys.Length == 0 || !double.IsFinite(x0)) return;
-            int bx0 = (int)Math.Floor(x0), bx1 = (int)Math.Floor(x1);
-            int by0 = (int)Math.Floor(y0), by1 = (int)Math.Floor(y1);
+        }
+
+        public void AddCell(int x, int y, int z, int axis, bool solid, double speed, double[] plan, double[][] patches) {
+            if (!solid || plan == null || plan.Length < 6) return;
+            var entry = CreateEntry(x, y, z, axis, solid, speed, plan, patches);
+            var pShard = planShards[ShardOfKey(entry.Key)];
+            if (pShard.TryGetValue(entry.Key, out var existing)) {
+                RemoveEntryFromBuckets(existing, bucketShards, null, planChunkCounts);
+            } else {
+                planCount++;
+            }
+            pShard[entry.Key] = entry;
+            InsertEntryIntoBuckets(entry, bucketShards, null, planChunkCounts);
+        }
+
+        static void InsertEntryIntoBuckets(
+            SimPlanEntry entry,
+            Dictionary<long, List<SimPlanEntry>>[] bShards,
+            Func<int, Dictionary<long, List<SimPlanEntry>>> writableBucketShard,
+            Dictionary<long, int> chunkCounts) {
+            if (entry.Polys == null || entry.Polys.Length == 0 || !double.IsFinite(entry.X0)) return;
+            int bx0 = (int)Math.Floor(entry.X0), bx1 = (int)Math.Floor(entry.X1);
+            int by0 = (int)Math.Floor(entry.Y0), by1 = (int)Math.Floor(entry.Y1);
             for (int gx = bx0; gx <= bx1; gx++) {
                 for (int gy = by0; gy <= by1; gy++) {
-                    long bk = StationWalkGraphWorkspace.Pack3(gx, gy, z);
-                    if (!buckets.TryGetValue(bk, out var list)) {
+                    long bk = StationWalkGraphWorkspace.Pack3(gx, gy, entry.Z);
+                    int sh = ShardOfKey(bk);
+                    var shard = writableBucketShard != null ? writableBucketShard(sh) : bShards[sh];
+                    if (!shard.TryGetValue(bk, out var list)) {
                         list = new List<SimPlanEntry>(2);
-                        buckets[bk] = list;
+                        shard[bk] = list;
+                    } else if (writableBucketShard != null) {
+                        list = new List<SimPlanEntry>(list);
+                        shard[bk] = list;
                     }
                     list.Add(entry);
-                    planChunks.Add(StationWalkGraphWorkspace.Pack3(gx >> 3, gy >> 3, z));
+                    long ck = StationWalkGraphWorkspace.Pack3(gx >> 3, gy >> 3, entry.Z);
+                    chunkCounts[ck] = chunkCounts.TryGetValue(ck, out int cnt) ? cnt + 1 : 1;
                 }
             }
+        }
+
+        static void RemoveEntryFromBuckets(
+            SimPlanEntry entry,
+            Dictionary<long, List<SimPlanEntry>>[] bShards,
+            Func<int, Dictionary<long, List<SimPlanEntry>>> writableBucketShard,
+            Dictionary<long, int> chunkCounts) {
+            if (entry.Polys == null || entry.Polys.Length == 0 || !double.IsFinite(entry.X0)) return;
+            int bx0 = (int)Math.Floor(entry.X0), bx1 = (int)Math.Floor(entry.X1);
+            int by0 = (int)Math.Floor(entry.Y0), by1 = (int)Math.Floor(entry.Y1);
+            for (int gx = bx0; gx <= bx1; gx++) {
+                for (int gy = by0; gy <= by1; gy++) {
+                    long bk = StationWalkGraphWorkspace.Pack3(gx, gy, entry.Z);
+                    int sh = ShardOfKey(bk);
+                    if (!bShards[sh].TryGetValue(bk, out var origList)) continue;
+                    var shard = writableBucketShard != null ? writableBucketShard(sh) : bShards[sh];
+                    if (!shard.TryGetValue(bk, out var list)) continue;
+                    int found = -1;
+                    for (int k = 0; k < list.Count; k++) {
+                        if (list[k].Key == entry.Key) { found = k; break; }
+                    }
+                    if (found < 0) continue;
+                    if (list.Count == 1) {
+                        shard.Remove(bk);
+                    } else {
+                        if (writableBucketShard != null) {
+                            list = new List<SimPlanEntry>(list);
+                            shard[bk] = list;
+                        }
+                        list.RemoveAt(found);
+                    }
+                    long ck = StationWalkGraphWorkspace.Pack3(gx >> 3, gy >> 3, entry.Z);
+                    if (chunkCounts.TryGetValue(ck, out int cnt)) {
+                        if (cnt <= 1) chunkCounts.Remove(ck);
+                        else chunkCounts[ck] = cnt - 1;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Copy-on-write incremental update for a <see cref="StationSessionDelta"/>.
+        /// Returns <paramref name="prev"/> unchanged with zero allocations when no plan cells
+        /// were added, removed, or modified.
+        /// </summary>
+        public static SimPlanIndex ApplyDelta(SimPlanIndex prev, StationSessionDelta delta, double unknownFloorSpeed) {
+            if (delta == null) return prev;
+            bool anyPlanTouch = false;
+            if (prev != null) {
+                for (int i = 0; i < delta.RemovedCells.Count; i++) {
+                    var rc = delta.RemovedCells[i];
+                    if (prev.HasPlanAt(rc.X, rc.Y, rc.Z)) { anyPlanTouch = true; break; }
+                }
+            }
+            if (!anyPlanTouch) {
+                for (int i = 0; i < delta.ChangedCells.Count; i++) {
+                    var cc = delta.ChangedCells[i];
+                    if ((cc.Solid && cc.HasPlan) || (prev != null && prev.HasPlanAt(cc.X, cc.Y, cc.Z))) {
+                        anyPlanTouch = true;
+                        break;
+                    }
+                }
+            }
+            if (!anyPlanTouch) return prev;
+
+            Dictionary<long, SimPlanEntry>[] nextPlanShards;
+            Dictionary<long, List<SimPlanEntry>>[] nextBucketShards;
+            Dictionary<long, int> nextChunkCounts;
+            int nextCount;
+            bool[] clonedPlanShard = new bool[ShardCount];
+            bool[] clonedBucketShard = new bool[ShardCount];
+
+            if (prev != null) {
+                nextPlanShards = (Dictionary<long, SimPlanEntry>[])prev.planShards.Clone();
+                nextBucketShards = (Dictionary<long, List<SimPlanEntry>>[])prev.bucketShards.Clone();
+                nextChunkCounts = new Dictionary<long, int>(prev.planChunkCounts);
+                nextCount = prev.planCount;
+            } else {
+                nextPlanShards = new Dictionary<long, SimPlanEntry>[ShardCount];
+                nextBucketShards = new Dictionary<long, List<SimPlanEntry>>[ShardCount];
+                for (int s = 0; s < ShardCount; s++) {
+                    nextPlanShards[s] = new Dictionary<long, SimPlanEntry>();
+                    nextBucketShards[s] = new Dictionary<long, List<SimPlanEntry>>();
+                    clonedPlanShard[s] = true;
+                    clonedBucketShard[s] = true;
+                }
+                nextChunkCounts = new Dictionary<long, int>();
+                nextCount = 0;
+            }
+
+            Dictionary<long, SimPlanEntry> WritablePlanShard(int sh) {
+                if (!clonedPlanShard[sh]) {
+                    nextPlanShards[sh] = new Dictionary<long, SimPlanEntry>(nextPlanShards[sh]);
+                    clonedPlanShard[sh] = true;
+                }
+                return nextPlanShards[sh];
+            }
+
+            Func<int, Dictionary<long, List<SimPlanEntry>>> writableBucketShard = sh => {
+                if (!clonedBucketShard[sh]) {
+                    nextBucketShards[sh] = new Dictionary<long, List<SimPlanEntry>>(nextBucketShards[sh]);
+                    clonedBucketShard[sh] = true;
+                }
+                return nextBucketShards[sh];
+            };
+
+            for (int i = 0; i < delta.RemovedCells.Count; i++) {
+                var rc = delta.RemovedCells[i];
+                long key = StationWalkGraphWorkspace.Pack3(rc.X, rc.Y, rc.Z);
+                int sh = ShardOfKey(key);
+                if (nextPlanShards[sh].TryGetValue(key, out var oldEntry)) {
+                    WritablePlanShard(sh).Remove(key);
+                    RemoveEntryFromBuckets(oldEntry, nextBucketShards, writableBucketShard, nextChunkCounts);
+                    nextCount--;
+                }
+            }
+
+            for (int i = 0; i < delta.ChangedCells.Count; i++) {
+                var cc = delta.ChangedCells[i];
+                long key = StationWalkGraphWorkspace.Pack3(cc.X, cc.Y, cc.Z);
+                int sh = ShardOfKey(key);
+                if (nextPlanShards[sh].TryGetValue(key, out var oldEntry)) {
+                    WritablePlanShard(sh).Remove(key);
+                    RemoveEntryFromBuckets(oldEntry, nextBucketShards, writableBucketShard, nextChunkCounts);
+                    nextCount--;
+                }
+                if (cc.Solid && cc.HasPlan) {
+                    double spd = double.IsNaN(cc.Speed) ? unknownFloorSpeed : cc.Speed;
+                    var entry = CreateEntry(cc.X, cc.Y, cc.Z, cc.Axis, cc.Solid, spd, cc.Plan, cc.Patches);
+                    WritablePlanShard(sh)[key] = entry;
+                    InsertEntryIntoBuckets(entry, nextBucketShards, writableBucketShard, nextChunkCounts);
+                    nextCount++;
+                }
+            }
+
+            return nextCount > 0 ? new SimPlanIndex(nextPlanShards, nextBucketShards, nextChunkCounts, nextCount) : null;
         }
     }
 }

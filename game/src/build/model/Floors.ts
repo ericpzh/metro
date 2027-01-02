@@ -15,6 +15,7 @@ import {
 } from '../../sim/blockPlans.ts';
 import { blockReason } from '../validation.ts';
 import { edgeCells, railPoint, trackCells, trackDepth } from '../../sim/track.ts';
+import { firstAuthoredCell } from '../../sim/solidCellIndex.ts';
 import { packKey, type Cell, type Module } from '../../sim/types.ts';
 import { floorHeightAt, type FloorDef } from '../../sim/floors.ts';
 import { cellKey, cloneCell, hasTag, NEIGH4, removeCells } from './Cells.ts';
@@ -236,7 +237,7 @@ function outerAutoFloorEdges(
   for (const [z, levelCells] of byLevel) {
     const box = boxes.get(z)!;
     const { minX, maxX, minY, maxY, key, covered, doors } = box;
-    const hasPlansOnLevel = planIdx !== undefined && cells.some(c => c.fill === 'solid' && c.z === z && c.plan !== undefined);
+    const hasPlansOnLevel = planIdx !== undefined && planIdx.hasPlansOnLevel(z);
     if (hasPlansOnLevel) {
       // Polygon-accurate perimeter test for oriented and cross-angle joined floors.
       const polysAtZ: Array<{ key: number; polys: PlanPolygon[]; x0: number; y0: number; x1: number; y1: number }> = [];
@@ -703,8 +704,11 @@ export function floorPreviewDelta(before: StationState, after: StationState, z: 
  * not silently restored.
  */
 export function removeFloor(state: StationState, remove: Array<[number, number, number]>): StationState {
-  const killed = new Set(remove.map(([x, y, z]) => cellKey(x, y, z)));
-  const droppedFloors = new Set(state.cells.filter((c) => killed.has(cellKey(c.x, c.y, c.z)) && hasTag(c, AUTO_FLOOR)).map(c=>c.z));
+  const droppedFloors = new Set<number>();
+  for (const [x, y, z] of remove) {
+    const c = firstAuthoredCell(state.cells, x, y, z);
+    if (c && hasTag(c, AUTO_FLOOR)) droppedFloors.add(c.z);
+  }
   const next = removeCells(state, remove);
   return droppedFloors.size ? reconcileEditedAutoWalls(state, next, droppedFloors) : next;
 }

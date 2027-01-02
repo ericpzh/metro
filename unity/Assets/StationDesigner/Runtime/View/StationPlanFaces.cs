@@ -26,6 +26,7 @@ namespace Metro.View {
         public bool ClipBottomAll;
         public IReadOnlyList<PlanPoint[]> ClipBottom;
         public IReadOnlyList<PlanPoint[]> SideOccluders;
+        public bool SkipSides;
         public bool HasZRange;
         public double ZLo;
         public double ZHi;
@@ -180,6 +181,7 @@ namespace Metro.View {
                 }
             }
             if (only.HasValue && (only.Value == StationFace.Top || only.Value == StationFace.Bottom)) return;
+            if (options.SkipSides) return;
 
             var sideOccluders = options.SideOccluders;
             for (int pIdx = 0; pIdx < worldPolys.Count; pIdx++) {

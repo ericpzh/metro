@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.Sim;
 using UnityEngine;
 
 namespace Metro.View {
@@ -197,6 +198,7 @@ namespace Metro.View {
 
             // 1. 2x2x3 underground plain concrete infill + >=2-neighbour thin remnants.
             var plainCourses = new Dictionary<StationCellKey, HashSet<int>>();
+            var plainAxis = new Dictionary<StationCellKey, int>();
             var columns = new List<StationCellRecord>();
             for (int i = 0; i < sourceCells.Count; i++) {
                 var c = sourceCells[i];
@@ -209,17 +211,28 @@ namespace Metro.View {
                     columns.Add(c);
                 }
                 set.Add(c.Z - z);
+                if (c.Axis != 0 && !plainAxis.ContainsKey(key)) plainAxis[key] = c.Axis;
             }
 
-            static bool HasThreeShared(HashSet<int> a, HashSet<int> b, HashSet<int> c = null, HashSet<int> d = null) {
+            static bool HasThreeShared2(HashSet<int> a, HashSet<int> b) {
                 if (a == null || a.Count < 3 || b == null || b.Count < 3) return false;
-                if (c != null && c.Count < 3) return false;
-                if (d != null && d.Count < 3) return false;
+                foreach (int v in a) {
+                    if (a.Contains(v + 1) && a.Contains(v + 2) &&
+                        b.Contains(v) && b.Contains(v + 1) && b.Contains(v + 2)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            static bool HasThreeShared4(HashSet<int> a, HashSet<int> b, HashSet<int> c, HashSet<int> d) {
+                if (a == null || a.Count < 3 || b == null || b.Count < 3 ||
+                    c == null || c.Count < 3 || d == null || d.Count < 3) return false;
                 foreach (int v in a) {
                     if (a.Contains(v + 1) && a.Contains(v + 2) &&
                         b.Contains(v) && b.Contains(v + 1) && b.Contains(v + 2) &&
-                        (c == null || (c.Contains(v) && c.Contains(v + 1) && c.Contains(v + 2))) &&
-                        (d == null || (d.Contains(v) && d.Contains(v + 1) && d.Contains(v + 2)))) {
+                        c.Contains(v) && c.Contains(v + 1) && c.Contains(v + 2) &&
+                        d.Contains(v) && d.Contains(v + 1) && d.Contains(v + 2)) {
                         return true;
                     }
                 }
@@ -236,30 +249,56 @@ namespace Metro.View {
             for (int i = 0; i < columns.Count; i++) {
                 var c = columns[i];
                 int z = Band(c.Z);
+                plainAxis.TryGetValue(new StationCellKey(c.X, c.Y, z), out int axis);
+                int x10, y10, x01, y01, x11, y11;
+                if (axis != 0) {
+                    StationBlockAxis.AxisStep(c.X, c.Y, z, axis, 1, 0, out x10, out y10);
+                    StationBlockAxis.AxisStep(c.X, c.Y, z, axis, 0, 1, out x01, out y01);
+                    StationBlockAxis.AxisStep(c.X, c.Y, z, axis, 1, 1, out x11, out y11);
+                } else {
+                    x10 = c.X + 1; y10 = c.Y;
+                    x01 = c.X; y01 = c.Y + 1;
+                    x11 = c.X + 1; y11 = c.Y + 1;
+                }
                 plainCourses.TryGetValue(new StationCellKey(c.X, c.Y, z), out var m00);
-                plainCourses.TryGetValue(new StationCellKey(c.X + 1, c.Y, z), out var m10);
-                plainCourses.TryGetValue(new StationCellKey(c.X, c.Y + 1, z), out var m01);
-                plainCourses.TryGetValue(new StationCellKey(c.X + 1, c.Y + 1, z), out var m11);
-                if (HasThreeShared(m00, m10, m01, m11)) {
-                    for (int x = c.X; x <= c.X + 1; x++)
-                        for (int y = c.Y; y <= c.Y + 1; y++)
-                            RetainInfill(x, y, z);
+                plainCourses.TryGetValue(new StationCellKey(x10, y10, z), out var m10);
+                plainCourses.TryGetValue(new StationCellKey(x01, y01, z), out var m01);
+                plainCourses.TryGetValue(new StationCellKey(x11, y11, z), out var m11);
+                if (HasThreeShared4(m00, m10, m01, m11)) {
+                    RetainInfill(c.X, c.Y, z);
+                    RetainInfill(x10, y10, z);
+                    RetainInfill(x01, y01, z);
+                    RetainInfill(x11, y11, z);
                 }
             }
 
             for (int i = 0; i < infillQueue.Count; i++) {
                 var c = infillQueue[i];
+                plainAxis.TryGetValue(c, out int cAxis);
                 for (int s = 0; s < CardinalSteps.Length; s++) {
-                    int x = c.X + CardinalSteps[s][0];
-                    int y = c.Y + CardinalSteps[s][1];
+                    int x, y;
+                    if (cAxis != 0) {
+                        StationBlockAxis.AxisStep(c.X, c.Y, c.Z, cAxis, CardinalSteps[s][0], CardinalSteps[s][1], out x, out y);
+                    } else {
+                        x = c.X + CardinalSteps[s][0];
+                        y = c.Y + CardinalSteps[s][1];
+                    }
                     var key = new StationCellKey(x, y, c.Z);
                     if (infillColumns.Contains(key)) continue;
                     if (!plainCourses.TryGetValue(key, out var own) || own.Count < 3) continue;
+                    int nAxis = plainAxis.TryGetValue(key, out int ownAxis) ? ownAxis : cAxis;
                     int neighbours = 0;
                     for (int n = 0; n < CardinalSteps.Length; n++) {
-                        var neighbour = new StationCellKey(x + CardinalSteps[n][0], y + CardinalSteps[n][1], c.Z);
+                        int nx, ny;
+                        if (nAxis != 0) {
+                            StationBlockAxis.AxisStep(x, y, c.Z, nAxis, CardinalSteps[n][0], CardinalSteps[n][1], out nx, out ny);
+                        } else {
+                            nx = x + CardinalSteps[n][0];
+                            ny = y + CardinalSteps[n][1];
+                        }
+                        var neighbour = new StationCellKey(nx, ny, c.Z);
                         if (!infillColumns.Contains(neighbour)) continue;
-                        if (plainCourses.TryGetValue(neighbour, out var nSet) && HasThreeShared(own, nSet)) neighbours++;
+                        if (plainCourses.TryGetValue(neighbour, out var nSet) && HasThreeShared2(own, nSet)) neighbours++;
                     }
                     if (neighbours >= 2) RetainInfill(x, y, c.Z);
                 }
@@ -291,8 +330,8 @@ namespace Metro.View {
                     tunnelCaps.Add(RoundInt(m.ExactZ) + storeyHeight);
                 }
                 if (IsVerticalModule(m.Type)) {
-                    AddLandingRegion(landings, m.From);
-                    AddLandingRegion(landings, m.To);
+                    AddLandingRegion(landings, m, m.From);
+                    AddLandingRegion(landings, m, m.To);
                 }
             }
 
@@ -304,7 +343,7 @@ namespace Metro.View {
                 }
             }
 
-            var clearCapFloors = new HashSet<StationCellKey>();
+            var clearCapFloors = new Dictionary<StationCellKey, int>();
             var roomSeeds = new List<StationCellKey>();
             for (int i = 0; i < sourceCells.Count; i++) {
                 var c = sourceCells[i];
@@ -314,7 +353,7 @@ namespace Metro.View {
                     solidKeys.Contains(new StationCellKey(c.X, c.Y, c.Z + 3))) {
                     continue;
                 }
-                clearCapFloors.Add(c.Key);
+                clearCapFloors[c.Key] = c.Axis;
                 if (solidKeys.Contains(new StationCellKey(c.X, c.Y, c.Z + HeightOf(c.Z) - 1))) {
                     roomSeeds.Add(c.Key);
                 }
@@ -322,11 +361,19 @@ namespace Metro.View {
 
             for (int i = 0; i < roomSeeds.Count; i++) {
                 var seed = roomSeeds[i];
-                if (!clearCapFloors.Remove(seed)) continue;
+                if (!clearCapFloors.TryGetValue(seed, out int seedAxis)) continue;
+                clearCapFloors.Remove(seed);
                 enclosedCapFloors.Add(seed);
                 for (int s = 0; s < CardinalSteps.Length; s++) {
-                    var next = new StationCellKey(seed.X + CardinalSteps[s][0], seed.Y + CardinalSteps[s][1], seed.Z);
-                    if (clearCapFloors.Contains(next)) roomSeeds.Add(next);
+                    int nx, ny;
+                    if (seedAxis != 0) {
+                        StationBlockAxis.AxisStep(seed.X, seed.Y, seed.Z, seedAxis, CardinalSteps[s][0], CardinalSteps[s][1], out nx, out ny);
+                    } else {
+                        nx = seed.X + CardinalSteps[s][0];
+                        ny = seed.Y + CardinalSteps[s][1];
+                    }
+                    var next = new StationCellKey(nx, ny, seed.Z);
+                    if (clearCapFloors.ContainsKey(next)) roomSeeds.Add(next);
                 }
             }
 
@@ -350,13 +397,13 @@ namespace Metro.View {
                 var c = sourceCells[i];
                 if (!c.IsSolid || IsCeiling(c)) continue;
                 bool keep = IsInfill(c) || (
-                    WithinCapRoom(c.X, c.Y, c.Z) &&
+                    (WithinCapRoom(c.X, c.Y, c.Z) || (c.Z == GroundZ && groundRooms.Contains(c.Key))) &&
                     !(c.Z == GroundZ && !groundRooms.Contains(c.Key) && !solidKeys.Contains(new StationCellKey(c.X, c.Y, c.Z + 1))) &&
                     !(c.Z < GroundZ && tunnelCaps.Contains(c.Z) && !floorUse.Contains(c.Z) &&
                       !solidKeys.Contains(new StationCellKey(c.X, c.Y, c.Z + 1)) && !c.HasTag("auto-floor") &&
                       !IsPublicCapZone(c.Zone) && !landings.Contains(c.Key) && !enclosedCapFloors.Contains(c.Key)) &&
                     !(string.Equals(c.FinishTop, "floor.soil", StringComparison.Ordinal) && !solidKeys.Contains(new StationCellKey(c.X, c.Y, c.Z + 1))) &&
-                    !(c.Z == Band(c.Z) + HeightOf(c.Z) - 1 && !IsWallBlock(c)));
+                    !(c.Z == Band(c.Z) + HeightOf(c.Z) - 1 && !IsWallBlock(c) && !IsLabelledFloor(c)));
                 if (keep) solids.Add(c);
             }
 
@@ -395,8 +442,15 @@ namespace Metro.View {
 
             bool ConnectsRoom(StationModuleRecord m) {
                 if (IsVerticalModule(m.Type)) {
-                    return (m.From.HasValue && AtRoom(RoundInt(m.From.Value.X), RoundInt(m.From.Value.Y), m.From.Value.Z)) ||
-                           (m.To.HasValue && AtRoom(RoundInt(m.To.Value.X), RoundInt(m.To.Value.Y), m.To.Value.Z));
+                    if (m.From.HasValue) {
+                        StationBlockAxis.OrientedModuleCell(m.X, m.Y, m.Axis, RoundInt(m.From.Value.X), RoundInt(m.From.Value.Y), RoundInt(m.From.Value.Z), out int fx, out int fy);
+                        if (AtRoom(fx, fy, m.From.Value.Z)) return true;
+                    }
+                    if (m.To.HasValue) {
+                        StationBlockAxis.OrientedModuleCell(m.X, m.Y, m.Axis, RoundInt(m.To.Value.X), RoundInt(m.To.Value.Y), RoundInt(m.To.Value.Z), out int tx, out int ty);
+                        if (AtRoom(tx, ty, m.To.Value.Z)) return true;
+                    }
+                    return false;
                 }
                 var fp = ModuleFootprint(m);
                 for (int i = 0; i < fp.Length; i++) {
@@ -457,17 +511,33 @@ namespace Metro.View {
             }
 
             // 6. Storey bands, top tunnel-shell cap pruning & structural module band seeding.
+            int ModuleLevel(StationModuleRecord m) {
+                if ((string.Equals(m.Type, "stair", StringComparison.Ordinal) ||
+                     string.Equals(m.Type, "escalator", StringComparison.Ordinal) ||
+                     string.Equals(m.Type, "walkway", StringComparison.Ordinal)) &&
+                    m.From.HasValue && m.To.HasValue) {
+                    return Band(Math.Min(m.From.Value.Z, m.To.Value.Z) + 1.0);
+                }
+                return Band(m.ExactZ);
+            }
+
             var modulePoints = new Dictionary<int, List<Vector2Int>>();
             var structuralModules = new List<StationModuleRecord>();
             for (int i = 0; i < candidateModules.Count; i++) {
                 var m = candidateModules[i];
                 if (!IsExplodedStructure(m)) continue;
                 structuralModules.Add(m);
-                int z = Band(m.ExactZ);
+                int z = ModuleLevel(m);
                 if (!modulePoints.TryGetValue(z, out var pts)) modulePoints[z] = pts = new List<Vector2Int>();
                 var fp = ModuleFootprint(m);
                 for (int f = 0; f < fp.Length; f++) {
                     pts.Add(new Vector2Int(RoundInt(fp[f].X), RoundInt(fp[f].Y)));
+                }
+                if (string.Equals(m.Type, "track", StringComparison.Ordinal) && StationTunnelRules.IsRound(m.Config)) {
+                    var bore = StationTunnelRules.Footprint(m);
+                    for (int f = 0; f < bore.Length; f++) {
+                        pts.Add(new Vector2Int(RoundInt(bore[f].X), RoundInt(bore[f].Y)));
+                    }
                 }
             }
 
@@ -484,7 +554,7 @@ namespace Metro.View {
                 foreach (int key in byLevel.Keys) if (key > top) top = key;
                 bool hasTopStructure = false;
                 for (int i = 0; i < structuralModules.Count; i++) {
-                    if (Band(structuralModules[i].ExactZ) == top) { hasTopStructure = true; break; }
+                    if (ModuleLevel(structuralModules[i]) == top) { hasTopStructure = true; break; }
                 }
                 if (!hasTopStructure && byLevel.TryGetValue(top, out var topCells)) {
                     bool allTunnelShellAtTop = true;
@@ -499,7 +569,7 @@ namespace Metro.View {
             }
 
             for (int i = 0; i < structuralModules.Count; i++) {
-                int z = Band(structuralModules[i].ExactZ);
+                int z = ModuleLevel(structuralModules[i]);
                 if (!byLevel.ContainsKey(z)) byLevel[z] = new List<StationCellRecord>();
             }
 
@@ -584,10 +654,17 @@ namespace Metro.View {
                 ? new Vector2Int(0, 1)
                 : new Vector2Int(1, 0);
 
+            bool hasOriented = false;
+            for (int i = 0; i < solids.Count && !hasOriented; i++) {
+                if (solids[i].Axis != 0 || solids[i].HasPlan) hasOriented = true;
+            }
+            for (int i = 0; i < structuralModules.Count && !hasOriented; i++) {
+                if (structuralModules[i].EffectiveAxisDegrees != 0) hasOriented = true;
+            }
+
             var footprints = new IReadOnlyList<Vector2Int>[levels.Length];
             for (int l = 0; l < levels.Length; l++) {
                 int z = levels[l];
-                var floor = floorsByLevel[z];
                 var own = byLevel[z];
                 var dedup = new List<Vector2Int>();
                 var seen = new HashSet<long>();
@@ -596,21 +673,56 @@ namespace Metro.View {
                     if (seen.Add(k)) dedup.Add(new Vector2Int(x, y));
                 }
 
-                if (floor.Count > 0) {
-                    for (int i = 0; i < floor.Count; i++) AddFootprintPoint(floor[i].X, floor[i].Y);
-                } else if (own.Count > 0) {
-                    for (int i = 0; i < own.Count; i++) AddFootprintPoint(own[i].X, own[i].Y);
-                } else if (modulePoints.TryGetValue(z, out var pts)) {
-                    for (int i = 0; i < pts.Count; i++) AddFootprintPoint(pts[i].x, pts[i].y);
-                }
-
+                // Reserve every retained cell (walls, infill, sub-floors, and rotated plan
+                // coverage) plus structural module footprints (tracks, tunnels, exits) so
+                // trays never collide across levels or axes.
                 for (int i = 0; i < own.Count; i++) {
-                    if (IsInfill(own[i])) AddFootprintPoint(own[i].X, own[i].Y);
+                    var c = own[i];
+                    if (c.HasPatches || c.HasPlan) {
+                        double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+                        double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+                        if (c.HasPatches) {
+                            for (int p = 0; p < c.Patches.Length; p++) {
+                                var poly = c.Patches[p];
+                                if (poly == null) continue;
+                                for (int k = 0; k + 1 < poly.Length; k += 2) {
+                                    double wx = c.X + poly[k], wy = c.Y + poly[k + 1];
+                                    if (wx < minX) minX = wx;
+                                    if (wx > maxX) maxX = wx;
+                                    if (wy < minY) minY = wy;
+                                    if (wy > maxY) maxY = wy;
+                                }
+                            }
+                        } else if (c.HasPlan) {
+                            var poly = c.Plan;
+                            for (int k = 0; k + 1 < poly.Length; k += 2) {
+                                double wx = c.X + poly[k], wy = c.Y + poly[k + 1];
+                                if (wx < minX) minX = wx;
+                                if (wx > maxX) maxX = wx;
+                                if (wy < minY) minY = wy;
+                                if (wy > maxY) maxY = wy;
+                            }
+                        }
+                        if (minX <= maxX && minY <= maxY) {
+                            int x0 = (int)Math.Floor(minX + 1e-4);
+                            int x1 = (int)Math.Floor(maxX - 1e-4);
+                            int y0 = (int)Math.Floor(minY + 1e-4);
+                            int y1 = (int)Math.Floor(maxY - 1e-4);
+                            for (int gx = x0; gx <= x1; gx++)
+                                for (int gy = y0; gy <= y1; gy++)
+                                    AddFootprintPoint(gx, gy);
+                            continue;
+                        }
+                    }
+                    AddFootprintPoint(c.X, c.Y);
+                }
+                if (modulePoints.TryGetValue(z, out var pts)) {
+                    for (int i = 0; i < pts.Count; i++) AddFootprintPoint(pts[i].x, pts[i].y);
                 }
                 footprints[l] = dedup;
             }
 
-            var packed = StationExplodedPlan.Compute(levels, footprints, preferred);
+            var packed = StationExplodedPlan.Compute(levels, footprints, preferred, hasOriented);
             var direction = packed.Direction;
             var packedOffsets = packed.Shifts ?? new int[levels.Length];
             var offsetsByLevel = new Dictionary<int, int>(levels.Length);
@@ -656,13 +768,21 @@ namespace Metro.View {
                     // The shared wall definition (StationWallRules): a bored tunnel's shell blocks are
                     // walls wherever they stand, not only on the viewer-facing side.
                     bool tunnelShell = HasTagPrefix(cell, StationWallRules.TunnelShellPrefix);
+                    int ex1, ey1, ex2, ey2;
+                    if (cell.Axis != 0) {
+                        StationBlockAxis.AxisStep(cell.X, cell.Y, cell.Z, cell.Axis, 1, 0, out ex1, out ey1);
+                        StationBlockAxis.AxisStep(cell.X, cell.Y, cell.Z, cell.Axis, 0, -1, out ex2, out ey2);
+                    } else {
+                        ex1 = cell.X + 1; ey1 = cell.Y;
+                        ex2 = cell.X; ey2 = cell.Y - 1;
+                    }
                     bool frontWall = tunnelShell && !IsInfill(cell) && !floorKeys.Contains(cell.Key) || wallCourse && !IsInfill(cell) && !floorKeys.Contains(cell.Key) && (
                         (frontX.TryGetValue(cell.Y, out int maxXForY) && cell.X > maxXForY) ||
                         (frontY.TryGetValue(cell.X, out int minYForX) && cell.Y < minYForX) ||
                         (frontX.Count > 0 && !frontX.ContainsKey(cell.Y) && !frontY.ContainsKey(cell.X) &&
                          (cell.X > openMaxX || cell.Y < openMinY)) ||
                         (floorXY.Contains(PackXY(cell.X, cell.Y)) &&
-                         (!floorXY.Contains(PackXY(cell.X + 1, cell.Y)) || !floorXY.Contains(PackXY(cell.X, cell.Y - 1)))));
+                         (!floorXY.Contains(PackXY(ex1, ey1)) || !floorXY.Contains(PackXY(ex2, ey2)))));
                     if (frontWall) {
                         fwList.Add(cell);
                         fwSet.Add(cell.Key);
@@ -964,23 +1084,23 @@ namespace Metro.View {
                 for (int f = 0; f < flights.Count; f++) {
                     var a = flights[f].From;
                     var b = flights[f].To;
-                    double ax = a.X + dx * modOff;
-                    double ay = a.Y + dy * modOff;
-                    double bx = b.X + dx * modOff;
-                    double by = b.Y + dy * modOff;
-                    double hypot = Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+                    double hypot = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
                     int steps = Math.Max(1, (int)Math.Ceiling(hypot * 2.0));
                     for (int s = 0; s <= steps; s++) {
                         double t = (double)s / steps;
                         double z = a.Z + (b.Z - a.Z) * t;
                         int stepBandOffset = offsetsByLevel.TryGetValue(StoreyBand(z + 1.0, baseLevel, storeyHeight, floors), out int sbo) ? sbo : 0;
                         int shift = stepBandOffset - baseBandOffset;
-                        int x = (int)Math.Floor(ax + 0.5 + (bx - ax) * t + dx * shift);
-                        int y = (int)Math.Floor(ay + 0.5 + (by - ay) * t + dy * shift);
+                        StationBlockAxis.OrientedModulePoint(
+                            m.X, m.Y, m.Axis, m.RailOffsetX, m.RailOffsetY,
+                            a.X + 0.5 + (b.X - a.X) * t, a.Y + 0.5 + (b.Y - a.Y) * t,
+                            out double wx, out double wy);
+                        int x = (int)Math.Floor(wx + dx * (modOff + shift));
+                        int y = (int)Math.Floor(wy + dy * (modOff + shift));
                         int fz = (int)Math.Floor(z + 1e-3);
-                        for (int wx = -width; wx <= width; wx++) {
-                            for (int wy = -width; wy <= width; wy++) {
-                                support.Add(new StationCellKey(x + wx, y + wy, fz));
+                        for (int wx2 = -width; wx2 <= width; wx2++) {
+                            for (int wy2 = -width; wy2 <= width; wy2++) {
+                                support.Add(new StationCellKey(x + wx2, y + wy2, fz));
                             }
                         }
                     }
@@ -993,25 +1113,26 @@ namespace Metro.View {
         static bool ExitTouchesRetainedRamp(StationModuleRecord exit, List<StationModuleRecord> retainedRamps) {
             for (int i = 0; i < retainedRamps.Count; i++) {
                 var r = retainedRamps[i];
-                if (r.From.HasValue && EndpointNearExit(r.From.Value, exit)) return true;
-                if (r.To.HasValue && EndpointNearExit(r.To.Value, exit)) return true;
+                if (r.From.HasValue && EndpointNearExit(r, r.From.Value, exit)) return true;
+                if (r.To.HasValue && EndpointNearExit(r, r.To.Value, exit)) return true;
             }
             return false;
         }
 
-        static bool EndpointNearExit(StationPoint p, StationModuleRecord exit) =>
-            Math.Abs(p.Z - exit.ExactZ) < 1e-9 &&
-            Math.Abs(p.X - exit.X) <= 3.0 &&
-            Math.Abs(p.Y - exit.Y) <= 3.0;
+        static bool EndpointNearExit(StationModuleRecord ramp, StationPoint p, StationModuleRecord exit) {
+            if (Math.Abs(p.Z - exit.ExactZ) >= 1e-9) return false;
+            StationBlockAxis.OrientedModulePoint(ramp.X, ramp.Y, ramp.Axis, ramp.RailOffsetX, ramp.RailOffsetY, p.X + 0.5, p.Y + 0.5, out double rx, out double ry);
+            StationBlockAxis.OrientedModulePoint(exit.X, exit.Y, exit.Axis, exit.RailOffsetX, exit.RailOffsetY, exit.X + 0.5, exit.Y + 0.5, out double ex, out double ey);
+            return Math.Abs(rx - ex) <= 3.0 && Math.Abs(ry - ey) <= 3.0;
+        }
 
         static StationPoint[] ModuleFootprint(StationModuleRecord m) =>
             StationFootprints.TryFootprint(m, out var pts, out _) ? pts : new[] { m.Point };
 
-        static void AddLandingRegion(HashSet<StationCellKey> landings, StationPoint? end) {
+        static void AddLandingRegion(HashSet<StationCellKey> landings, StationModuleRecord module, StationPoint? end) {
             if (!end.HasValue) return;
-            int ex = RoundInt(end.Value.X);
-            int ey = RoundInt(end.Value.Y);
             int ez = RoundInt(end.Value.Z);
+            StationBlockAxis.OrientedModuleCell(module.X, module.Y, module.Axis, RoundInt(end.Value.X), RoundInt(end.Value.Y), ez, out int ex, out int ey);
             for (int dx = -2; dx <= 2; dx++)
                 for (int dy = -2; dy <= 2; dy++)
                     landings.Add(new StationCellKey(ex + dx, ey + dy, ez));
@@ -1067,8 +1188,10 @@ namespace Metro.View {
             int mask = 0;
             for (int i = 0; i < tags.Count; i++) {
                 string t = tags[i];
-                if (t.StartsWith("half-wall:", StringComparison.Ordinal) && t.Length == 11) {
-                    mask |= HalfMask(t[10]);
+                if (t.StartsWith("half-wall:", StringComparison.Ordinal)) {
+                    if (t.Length == 11) mask |= HalfMask(t[10]);
+                    else if (string.Equals(t, "half-wall:cx", StringComparison.Ordinal) ||
+                             string.Equals(t, "half-wall:cy", StringComparison.Ordinal)) return true;
                 } else if (t.StartsWith("half-corner:", StringComparison.Ordinal) && t.Length == 13) {
                     mask |= CornerMask(t[12]);
                 }

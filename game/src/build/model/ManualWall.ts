@@ -1,8 +1,11 @@
 import { axisStep, orientedCell, type Tile } from '../../sim/blockAxis.ts'
 import { cellWorldPolygons, joinBlockPlans, plannedCells, polygonArea, type PlanPoint, type PlanPolygon } from '../../sim/blockPlans.ts'
+import { blockIndex } from '../../sim/blockIndex.ts'
+import { firstAuthoredCell, solidCellsInBounds } from '../../sim/solidCellIndex.ts'
 import { packKey, shapeOf, type Cell } from '../../sim/types.ts'
+import { blockReason } from '../validation.ts'
 import type { StationState } from './State.ts'
-import { addWalls, storeyWallRun } from './Walls.ts'
+import { addWalls, storeyWallRun, WALL } from './Walls.ts'
 
 type Point = PlanPoint
 const dot = (a:Point,b:Point) => a[0]*b[0]+a[1]*b[1]
@@ -96,85 +99,151 @@ function findJoint(end:Cell,dir:Point,walls:Map<number,Cell>):Joint|undefined {
   return best
 }
 
-/** The G tool uses this same detached result for preview and release. */
-export function manualWall(state:StationState,bases:Tile[],axis:number) {
-  const result=addWalls(state,bases)
-  if (!result.changed || (!axis && !plannedCells(state.cells)?.size)) return result
-  const stroke=storeyWallRun(bases,state.levelBase,state.storeyHeight,state.floors)
-  const previous=new Set(state.cells.filter(c=>c.fill==='solid').map(key))
-  const walls=new Map(state.cells.filter(fullWall).map(c=>[key(c),c]))
-  const fresh=new Map<number,Cell>()
-  const records=new Map<number,Cell>()
-  for (const c of result.state.cells) if (fullWall(c) && !previous.has(key(c))) {
-    fresh.set(key(c),{...c,...orientedCell(c.x,c.y,c.z,axis)})
+function planManualWall(state: StationState, bases: Tile[], axis: number) {
+  const stroke = storeyWallRun(bases, state.levelBase, state.storeyHeight, state.floors)
+  if (stroke.length === 0) return null
+  const level = blockIndex(state.cells, state.modules)
+  const seen = new Set<number>()
+  const fresh = new Map<number, Cell>()
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity
+  let blocked = 0
+  for (const [x, y, z] of stroke) {
+    if (x < minX) minX = x; if (x > maxX) maxX = x
+    if (y < minY) minY = y; if (y > maxY) maxY = y
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z
+    const k = packKey(x, y, z)
+    if (seen.has(k)) continue
+    seen.add(k)
+    if (!blockReason(state.cells, state.modules, x, y, z, level).ok) {
+      blocked++
+      continue
+    }
+    if (level.solid.has(`${x},${y},${z}`)) continue
+    const tile: Cell = { ...orientedCell(x, y, z, axis), tags: [WALL] }
+    fresh.set(k, tile)
   }
-  const rows=new Map<number,Cell[]>()
+  if (fresh.size === 0) return { stroke, fresh, changed: new Map<number, Cell>(), originalChanged: new Map<number, Cell>(), blocked }
+  // Gather existing walls only inside a tight ±10 XY neighborhood around the stroke.
+  const walls = new Map<number, Cell>()
+  for (const c of solidCellsInBounds(state.cells, {
+    x0: minX - 10, x1: maxX + 10,
+    y0: minY - 10, y1: maxY + 10,
+    z0: minZ, z1: maxZ + 1,
+  })) {
+    if (fullWall(c)) walls.set(key(c), c)
+  }
+  const records = new Map<number, Cell>()
+  const rows = new Map<number, Cell[]>()
   for (const p of stroke) {
-    const tile=fresh.get(packKey(...p)) ?? orientedCell(...p,axis)
-    records.set(key(tile),tile)
-    const row=rows.get(tile.z)??[]
+    const k = packKey(...p)
+    const tile = fresh.get(k) ?? orientedCell(...p, axis)
+    records.set(k, tile)
+    let row = rows.get(tile.z)
+    if (!row) rows.set(tile.z, row = [])
     row.push(tile)
-    rows.set(tile.z,row)
   }
-  const changed=new Map<number,Cell>()
+  const changed = new Map<number, Cell>()
+  const originalChanged = new Map<number, Cell>()
   for (const row of rows.values()) {
-    if(!row.some(c=>fresh.has(key(c)))) continue
-    const runs = row.length>1 ? [row,row.slice().reverse()] : []
-    if(row.length===1) {
+    if (!row.some(c => fresh.has(key(c)))) continue
+    const runs = row.length > 1 ? [row, row.slice().reverse()] : []
+    if (row.length === 1) {
       // One click extending a wall inherits its direction from the sole neighbour.
-      const c=row[0]
-      const adjacent:Cell[]=[]
-      for (const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-        const [x,y]=axisStep(c.x,c.y,c.z,axis,u,v)
-        const other=walls.get(packKey(x,y,c.z))
-        if(other && (other.axis??0)===axis) adjacent.push(other)
+      const c = row[0]
+      const adjacent: Cell[] = []
+      for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const [x, y] = axisStep(c.x, c.y, c.z, axis, u, v)
+        const other = walls.get(packKey(x, y, c.z))
+        if (other && (other.axis ?? 0) === axis) adjacent.push(other)
       }
-      if(adjacent.length===1) runs.push([c,adjacent[0]])
+      if (adjacent.length === 1) runs.push([c, adjacent[0]])
     }
     for (const run of runs) {
       // A stroke may share several addresses with the approached wall.
       // Never extend across a refused cell or a gap in the drag.
-      const firstFree=run.findIndex(c=>fresh.has(key(c)))
-      if (firstFree<0 || run.slice(0,firstFree).some(c=>!walls.has(key(c)))) continue
-      const dir=add(centre(run[0]),centre(run[1]),-1)
-      const joint=findJoint(run[0],dir,walls)
-      if(!joint) continue
-      const {point,plane,tip,away,step}=joint
+      const firstFree = run.findIndex(c => fresh.has(key(c)))
+      if (firstFree < 0 || run.slice(0, firstFree).some(c => !walls.has(key(c)))) continue
+      const dir = add(centre(run[0]), centre(run[1]), -1)
+      const joint = findJoint(run[0], dir, walls)
+      if (!joint) continue
+      const { point, plane, tip, away, step } = joint
       for (const c of run) {
-        const tile=records.get(key(c))
-        if(!tile) break
-        const fitted=cut(tile,dir,point,plane,c===run[0])
-        if(fitted===tile) break
-        records.set(key(c),fitted)
-        if(fresh.has(key(c))) fresh.set(key(c),fitted)
+        const tile = records.get(key(c))
+        if (!tile) break
+        const fitted = cut(tile, dir, point, plane, c === run[0])
+        if (fitted === tile) break
+        records.set(key(c), fitted)
+        if (fresh.has(key(c))) fresh.set(key(c), fitted)
       }
-      if(tip && step) {
-        const outward=add([0,0],away,-1), n=add([0,0],plane,-1)
-        for(let i=0;i<4;i++) {
-          const [x,y]=axisStep(tip.x,tip.y,tip.z,tip.axis,i*step[0],i*step[1])
-          const old=walls.get(packKey(x,y,tip.z))
-          if(!old || old.patches || (old.axis??0)!==(tip.axis??0)) break
-          const fitted=cut(old,outward,point,n,i===0)
-          if(fitted===old) break
-          changed.set(key(old),fitted)
+      if (tip && step) {
+        const outward = add([0, 0], away, -1), n = add([0, 0], plane, -1)
+        for (let i = 0; i < 4; i++) {
+          const [x, y] = axisStep(tip.x, tip.y, tip.z, tip.axis, i * step[0], i * step[1])
+          const old = walls.get(packKey(x, y, tip.z))
+          if (!old || old.patches || (old.axis ?? 0) !== (tip.axis ?? 0)) break
+          const fitted = cut(old, outward, point, n, i === 0)
+          if (fitted === old) break
+          const ok = key(old)
+          changed.set(ok, fitted)
+          originalChanged.set(ok, old)
         }
       }
     }
   }
   // A mitre may cut away the entire old tip. Reuse its freed address
   // so deleting the adjacent new column cannot also erase this one.
-  for (const [k,old] of changed) {
-    const part=records.get(k)
-    if (old.patches?.length===0 && part && part.patches?.length!==0) {
-      fresh.set(k,{...part,tags:['wall']})
+  for (const [k, old] of changed) {
+    const part = records.get(k)
+    if (old.patches?.length === 0 && part && part.patches?.length !== 0) {
+      fresh.set(k, { ...part, tags: [WALL] })
     }
   }
-  const fixed=state.cells.map(c=>changed.get(key(c))??c)
-  joinBlockPlans(fixed,[...fresh.values()],stroke,axis,records)
-  if (![...fresh.values()].some(c=>c.patches?.length!==0)) return {...result, state, changed:0}
-  const cells=result.state.cells.flatMap(c=>{
-    const replacement=fresh.get(key(c))??changed.get(key(c))
-    return replacement?.patches?.length===0 ? [] : [replacement??c]
+  const fixed = changed.size === 0 ? state.cells : state.cells.map(c => changed.get(key(c)) ?? c)
+  joinBlockPlans(fixed, [...fresh.values()], stroke, axis, records)
+  return { stroke, fresh, changed, originalChanged, blocked }
+}
+
+/** Lightweight preview delta for the G tool without cloning the full station cell array. */
+export function manualWallPreview(state: StationState, bases: Tile[], axis: number): { tiles: Cell[]; hidden: Set<Cell> } {
+  const plan = planManualWall(state, bases, axis)
+  if (!plan || plan.fresh.size === 0) return { tiles: [], hidden: new Set() }
+  let anyActive = false
+  for (const c of plan.fresh.values()) {
+    if (c.patches?.length !== 0) { anyActive = true; break }
+  }
+  if (!anyActive) return { tiles: [], hidden: new Set() }
+  const tiles: Cell[] = []
+  const hidden = new Set<Cell>()
+  for (const [k, old] of plan.originalChanged) {
+    hidden.add(old)
+    const replacement = plan.fresh.get(k) ?? plan.changed.get(k)
+    if (replacement && replacement.patches?.length !== 0 && replacement.fill === 'solid') tiles.push(replacement)
+  }
+  for (const [k, tile] of plan.fresh) {
+    if (plan.originalChanged.has(k)) continue
+    if (tile.patches?.length === 0 || tile.fill !== 'solid') continue
+    const prev = firstAuthoredCell(state.cells, tile.x, tile.y, tile.z)
+    if (prev) hidden.add(prev)
+    tiles.push(tile)
+  }
+  return { tiles, hidden }
+}
+
+/** The G tool uses this same detached result for preview and release. */
+export function manualWall(state: StationState, bases: Tile[], axis: number) {
+  if (!axis && !plannedCells(state.cells)?.size) return addWalls(state, bases)
+  const plan = planManualWall(state, bases, axis)
+  if (!plan || plan.fresh.size === 0) return { state, changed: 0, blocked: plan?.blocked ?? 0 }
+  let activeCount = 0
+  for (const c of plan.fresh.values()) {
+    if (c.patches?.length !== 0) activeCount++
+  }
+  if (activeCount === 0) return { state, changed: 0, blocked: plan.blocked }
+  const result = addWalls(state, bases)
+  if (!result.changed) return result
+  const cells = result.state.cells.flatMap(c => {
+    const replacement = plan.fresh.get(key(c)) ?? plan.changed.get(key(c))
+    return replacement?.patches?.length === 0 ? [] : [replacement ?? c]
   })
-  return {...result,state:{...result.state,cells}}
+  return { ...result, state: { ...result.state, cells } }
 }

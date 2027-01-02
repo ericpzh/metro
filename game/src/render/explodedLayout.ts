@@ -6,6 +6,7 @@ import { PanelAtlas, atlasUV } from './panelAtlas.ts'
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { floorBand, floorHeightAt, type FloorDef } from '../sim/floors.ts'
 import { ExplodedConnections } from './explodedConnections.ts'
+import { buildPlanIndex, pointInPolygon, type PlanIndex } from '../sim/blockPlans.ts'
 import { packKey } from '../sim/types.ts'
 import type { Cell, Module } from '../sim/types.ts'
 
@@ -47,7 +48,7 @@ export function clipFloorGeometry(source: THREE.BufferGeometry, planes: readonly
 }
 
 /** Split the baked chunk by owned cell, independent of its painted finish. */
-export function splitFrontWalls(source: THREE.BufferGeometry, cells: ReadonlySet<number>): Array<{geometry:THREE.BufferGeometry;wall:boolean}> {
+export function splitFrontWalls(source: THREE.BufferGeometry, cells: ReadonlySet<number>, planIndex?: PlanIndex): Array<{geometry:THREE.BufferGeometry;wall:boolean}> {
   const geometry=source.index?source.toNonIndexed():source
   const position=geometry.getAttribute('position'), normal=geometry.getAttribute('normal')
   const indices:number[][]=[[],[]]
@@ -58,7 +59,22 @@ export function splitFrontWalls(source: THREE.BufferGeometry, cells: ReadonlySet
     center.multiplyScalar(1/3)
     // Nudge boundary faces into their owning voxel, including top/bottom caps.
     if(normal)center.addScaledVector(vertex.fromBufferAttribute(normal,i),-1e-4)
-    const wall=cells.has(packKey(Math.floor(center.x),Math.floor(center.y),Math.floor(center.z)))
+    const bx=Math.floor(center.x), by=Math.floor(center.y), bz=Math.floor(center.z)
+    const k=packKey(bx,by,bz)
+    let wall=false
+    if (planIndex) {
+      const bucket=planIndex.buckets.get(k)
+      if (bucket) {
+        for (let b=0;b<bucket.length && !wall;b++) {
+          const e=bucket[b]
+          if (center.x<e.x0-1e-6 || center.x>e.x1+1e-6 || center.y<e.y0-1e-6 || center.y>e.y1+1e-6) continue
+          for (let p=0;p<e.polys.length;p++) if (pointInPolygon(center.x,center.y,e.polys[p])) { wall=true; break }
+        }
+      }
+      if (!wall && !planIndex.planByKey.has(k)) wall=cells.has(k)
+    } else {
+      wall=cells.has(k)
+    }
     indices[wall?1:0].push(i,i+1,i+2)
   }
   if(!indices[0].length || !indices[1].length) {
@@ -197,6 +213,7 @@ export class ExplodedLayout {
   generate(sources: readonly THREE.Object3D[], hidden: readonly THREE.Object3D[], base = 0, frontWalls?: readonly Cell[], deferFlush = false, floorDefs?: readonly FloorDef[]): void {
     const activeFloors = floorDefs ?? this.floorDefs
     const frontKeys=frontWalls && new Set(frontWalls.map(c=>packKey(c.x,c.y,c.z)))
+    const frontPlanIndex = frontWalls?.some(c => c.plan || c.patches) ? buildPlanIndex(frontWalls) : undefined
     const buckets = this.pendingBuckets
     const instanceBuckets = this.pendingInstanceBuckets
     const seen = new Set<THREE.Object3D>()
@@ -277,7 +294,7 @@ export class ExplodedLayout {
             if (atlasRegion) atlasUV(geometry, atlasRegion)
             // Chunk meshes carry a boolean wall marker; equipment must stay visible.
             const parts=frontKeys && typeof mesh.userData.wall==='boolean'
-              ? splitFrontWalls(geometry,frontKeys)
+              ? splitFrontWalls(geometry,frontKeys,frontPlanIndex)
               : [{geometry,wall:!frontKeys && mesh.userData.wall===true}]
             for(const {geometry,wall} of parts) {
               const key=`${owner}:${wall}:${materialKey}:${attributeKey(geometry)}`

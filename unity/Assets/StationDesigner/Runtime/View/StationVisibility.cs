@@ -1529,7 +1529,7 @@ namespace Metro.View {
         /// every tray stays free of overlap and the isometric footprint stays compact.
         /// `plans` are the plan points of each storey, in level order.
         /// </summary>
-        public static StationExplodedPlan Compute(IReadOnlyList<int> levels, IReadOnlyList<IReadOnlyList<Vector2Int>> plans, Vector2Int preferred) {
+        public static StationExplodedPlan Compute(IReadOnlyList<int> levels, IReadOnlyList<IReadOnlyList<Vector2Int>> plans, Vector2Int preferred, bool allowDiagonal = false) {
             var result = new StationExplodedPlan {
                 Levels = levels == null ? Array.Empty<int>() : new int[levels.Count],
                 Direction = preferred,
@@ -1540,19 +1540,21 @@ namespace Metro.View {
             result.Shifts = new int[count];
             if (count == 0) return result;
 
-            bool concave = false;
-            foreach (var plan in plans) {
-                if (plan == null || plan.Count == 0) continue;
-                int minX = int.MaxValue, maxX = int.MinValue, minY = int.MaxValue, maxY = int.MinValue;
-                foreach (var point in plan) {
-                    minX = Mathf.Min(minX, point.x); maxX = Mathf.Max(maxX, point.x);
-                    minY = Mathf.Min(minY, point.y); maxY = Mathf.Max(maxY, point.y);
+            bool concave = allowDiagonal;
+            if (!concave) {
+                foreach (var plan in plans) {
+                    if (plan == null || plan.Count == 0) continue;
+                    int minX = int.MaxValue, maxX = int.MinValue, minY = int.MaxValue, maxY = int.MinValue;
+                    foreach (var point in plan) {
+                        minX = Mathf.Min(minX, point.x); maxX = Mathf.Max(maxX, point.x);
+                        minY = Mathf.Min(minY, point.y); maxY = Mathf.Max(maxY, point.y);
+                    }
+                    long area = (long)(maxX - minX + 1) * (maxY - minY + 1);
+                    if (area > 0 && plan.Count < area * .7) { concave = true; break; }
                 }
-                long area = (long)(maxX - minX + 1) * (maxY - minY + 1);
-                if (area > 0 && plan.Count < area * .7) { concave = true; break; }
             }
             var directions = concave
-                ? new[] { preferred, new Vector2Int(preferred.y, preferred.x), new Vector2Int(1, 1), new Vector2Int(1, -1) }
+                ? new[] { preferred, new Vector2Int(preferred.y, preferred.x), new Vector2Int(1, 1), new Vector2Int(-1, 1) }
                 : new[] { preferred };
 
             bool haveBest = false;

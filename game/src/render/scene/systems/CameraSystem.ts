@@ -13,6 +13,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { facingFrom } from '../../pickFacing.ts'
 import { pickCells } from '../../pickCell.ts'
 import { BATCH_SOURCE_LAYER } from '../../batchGeometry.ts'
+import { intersectOrientedBounds, orientedBounds, orientedBoxCorners, outlineYaw } from '../../moduleOutline.ts'
 import { GROUND_Z, virtualSolidAt } from '../../../sim/ground.ts'
 import { normalizeSkyStyle } from '../../../sim/skyStyles.ts'
 import type { Module } from '../../../sim/types.ts'
@@ -1155,7 +1156,6 @@ export class CameraSystem extends SceneSystem {
     const { ray, blockHits, moduleHits, groups } = this.pointerPick(clientX, clientY)
     const surfaces = new Map<string, THREE.Intersection>()
     for (const entry of moduleHits) if (!surfaces.has(entry.moduleId)) surfaces.set(entry.moduleId, entry.hit)
-    const bounds = new THREE.Box3()
     const point = new THREE.Vector3()
     let nearest: { id: string; distance: number } | null = null
     for (const group of groups) {
@@ -1166,9 +1166,9 @@ export class CameraSystem extends SceneSystem {
       // must not override an exact, occluded surface hit from the same ray.
       const surface = surfaces.get(id)
       if (surface && blockHits[0] && blockHits[0].distance + 1e-4 < surface.distance) continue
-      group.updateWorldMatrix(true, true)
-      bounds.setFromObject(group)
-      const hit = ray.intersectBox(bounds, point)
+      const yaw = outlineYaw(group)
+      const bounds = orientedBounds(group, yaw, { excludeExitLift: group.userData.moduleType === 'exit' })
+      const hit = intersectOrientedBounds(ray, bounds, yaw, point)
       if (!hit) continue
       const distance = ray.origin.distanceTo(hit)
       if (blockHits.length > 0 && blockHits[0]!.distance + 1e-4 < distance) continue
@@ -1211,13 +1211,12 @@ export class CameraSystem extends SceneSystem {
     // Reuse this event's ray and keep the actual trimmed model bounds (§5.7).
     let supportHit: { moduleId: string; point: THREE.Vector3; distance: number } | null = null
     if (psdCoverSupport) {
-      const bounds = new THREE.Box3()
       const point = new THREE.Vector3()
       for (const group of shown) {
         if (group.userData.moduleType !== 'psd-end' || typeof group.userData.moduleId !== 'string') continue
-        group.updateWorldMatrix(true, true)
-        bounds.setFromObject(group)
-        if (!ray.intersectBox(bounds, point)) continue
+        const yaw = outlineYaw(group)
+        const bounds = orientedBounds(group, yaw)
+        if (!intersectOrientedBounds(ray, bounds, yaw, point)) continue
         const distance = ray.origin.distanceTo(point)
         if (modHit && distance >= modHit.distance) continue
         if (!supportHit || distance < supportHit.distance) supportHit = { moduleId: group.userData.moduleId, point: point.clone(), distance }
@@ -1253,20 +1252,19 @@ export class CameraSystem extends SceneSystem {
     const camera = this.activeCamera()
     const { ray, blockHits, groups } = this.pointerPick(clientX, clientY)
     let nearest: { moduleId: string; point: [number, number, number]; screenDistance: number } | null = null
-    const bounds = new THREE.Box3()
     const projected = new THREE.Vector3()
     for (const group of groups) {
       const moduleId = group.userData.moduleId
       if (typeof moduleId !== 'string' || !moduleIds.has(moduleId) || !group.visible) continue
-      group.updateWorldMatrix(true, true)
-      bounds.setFromObject(group)
+      const yaw = outlineYaw(group)
+      const bounds = orientedBounds(group, yaw)
       if (bounds.isEmpty()) continue
       let minX = Infinity
       let minY = Infinity
       let maxX = -Infinity
       let maxY = -Infinity
-      for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) {
-        projected.set(x, y, z).project(camera)
+      for (const corner of orientedBoxCorners(bounds, yaw)) {
+        projected.copy(corner).project(camera)
         const px = ((projected.x + 1) / 2) * rect.width
         const py = ((1 - projected.y) / 2) * rect.height
         minX = Math.min(minX, px)

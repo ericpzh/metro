@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { addCells, addFloor, toState } from '../src/build/model.ts'
+import { addCells, addFloor, removeFloor, toData, toState } from '../src/build/model.ts'
+import { manualWall, manualWallPreview } from '../src/build/model/ManualWall.ts'
 import { cloneCell } from '../src/build/model/Cells.ts'
 import { editOutdoorSurfaces } from '../src/build/model/OutdoorSurfaces.ts'
 import { plannedAutoWalls } from '../src/build/model/Floors.ts'
-import { facePresent, surfaceRegion, volumeFaces } from '../src/build/model/Paint.ts'
+import { facePresent, fillSurface, surfaceRegion, surfaceRegionProgressive, volumeFaces } from '../src/build/model/Paint.ts'
 import { connectedRoofs, roofsInRect } from '../src/build/model/RoofPaint.ts'
 import { makeTrack } from '../src/build/rail.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
@@ -19,17 +20,22 @@ import {
   orientedModuleAnchor,
 } from '../src/sim/blockAxis.ts'
 import {
+  buildPlanIndex,
   cellWorldCentroid,
   cellWorldPolygons,
   contours,
   orientAdded,
+  overlayPlanIndex,
   polygonArea,
   stationPlanIndex,
 } from '../src/sim/blockPlans.ts'
+import { stationDirections } from '../src/sim/buildDirections.ts'
+import { isCosmeticStationEdit } from '../src/sim/cosmeticEdit.ts'
+import { withGround } from '../src/sim/ground.ts'
 import { activityStopPlaces } from '../src/sim/activityStops.ts'
 import { bracketFaceSupported, snapBracketFace, snapWallFace } from '../src/sim/bracketFaces.ts'
-import { fenceArms, fenceConnectionIndex } from '../src/sim/fences.ts'
-import { snapBoardingMark, tactileArmBoxes } from '../src/sim/floorDecor.ts'
+import { fenceArms, fenceConnectionIndex, fenceWorldCentre, mergeFenceConnectionIndex } from '../src/sim/fences.ts'
+import { snapBoardingMark, tactileAngledArms, tactileArmBoxes, tactileWorldCentre } from '../src/sim/floorDecor.ts'
 import { buildGateField, gateWaitingSlots } from '../src/sim/gateQueue.ts'
 import { gateTravelDir } from '../src/sim/gates.ts'
 import { hangerSupports } from '../src/sim/hangers.ts'
@@ -50,15 +56,18 @@ import {
 } from '../src/sim/placement.ts'
 import { buildGraph, PathFinder, walkNodeAtWorld } from '../src/sim/station.ts'
 import { carveRampOpenings, rampSlopeCuts } from '../src/sim/openings.ts'
-import { stationStaff } from '../src/sim/stationStaff.ts'
+import { stationStaff, staffAffectedByEdit } from '../src/sim/stationStaff.ts'
 import { buildWalkWorld, validateWalkDrop, WalkSession } from '../src/sim/walkMode.ts'
 import { clearWalkSegment } from '../src/sim/walkingSpace.ts'
 import { createAudioOccluder } from '../src/render/audioScene.ts'
 import { buildSolidSet, meshChunk } from '../src/render/chunkMesher.ts'
+import { SceneContextData } from '../src/render/scene/systems/SceneSystem.ts'
+import { ChunkSystem } from '../src/render/scene/systems/ChunkSystem.ts'
 import { packKey, shapeOf } from '../src/sim/types.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 import { ContactShadowManager } from '../src/render/contactShadowManager.ts'
 import { buildModule, createModelMaterials } from '../src/render/models.ts'
+import { intersectOrientedBounds, orientedBounds, outlineYaw } from '../src/render/moduleOutline.ts'
 import { retainedModuleIds } from '../src/render/moduleDependencies.ts'
 import {
   clusterCeilingRoomLights,
@@ -887,4 +896,369 @@ test('clearTrackBedCells preserves oriented platform-edge cells while digging ce
       assert.equal(cellSet.has(`${nx},${ny},${z}`), false, `29-deg track bed cell (${u},${v}) -> (${nx},${ny}) must be dug`)
     }
   }
+})
+
+test('oriented bounding boxes stay tightly confined to actual geometry in native orientation', () => withStubDocument(() => {
+  const mats = createModelMaterials()
+  const angle = 29
+  const rad = (angle * Math.PI) / 180
+  const ctx = (modules) => ({
+    mats,
+    ads: null,
+    data: { name: 'Obb29', seed: 1, cells: [], modules, lines: [] },
+    finish: () => mats.steel,
+    owned: [],
+  })
+
+  // 1. 29-deg pickleball court (14 x 7 m): native OBB must be ~14 x 7 m, NOT the ~15.6 x 12.9 m world AABB
+  const court = {
+    id: 'court-29',
+    type: 'court',
+    x: 10,
+    y: 10,
+    z: -5,
+    rot: 0,
+    axis: angle,
+    cfg: { variant: 'pickleball' },
+  }
+  const courtModel = buildModule(court, ctx([court]))
+  assert.ok(courtModel, '29-deg pickleball court builds')
+  const courtYaw = outlineYaw(courtModel)
+  assert.ok(Math.abs(courtYaw - rad) < 1e-4, `court outlineYaw should be 29 deg, got ${(courtYaw * 180 / Math.PI).toFixed(2)}`)
+  const courtBox = orientedBounds(courtModel, courtYaw)
+  const courtSize = courtBox.getSize(new THREE.Vector3())
+  assert.ok(Math.abs(courtSize.x - 14) < 0.05, `court OBB length should be 14 m, got ${courtSize.x.toFixed(3)}`)
+  assert.ok(Math.abs(courtSize.y - 7) < 0.05, `court OBB width should be 7 m, got ${courtSize.y.toFixed(3)}`)
+
+  // Ray passing through the empty world-AABB corner outside the rotated 14x7 court MUST miss intersectOrientedBounds,
+  // while a ray straight through the court center MUST hit.
+  const worldAabb = new THREE.Box3().setFromObject(courtModel)
+  const aabbSize = worldAabb.getSize(new THREE.Vector3())
+  assert.ok(aabbSize.y > 11.5, 'sanity: world AABB is much wider than 7 m court')
+  const courtCenter = courtBox.getCenter(new THREE.Vector3())
+  const centerRay = new THREE.Ray(new THREE.Vector3(courtCenter.x, courtCenter.y, courtCenter.z + 5), new THREE.Vector3(0, 0, -1))
+  assert.ok(intersectOrientedBounds(centerRay, courtBox, courtYaw, new THREE.Vector3()), 'ray at court center hits OBB')
+  // Empty corner of world AABB (min.x + 0.2, max.y - 0.2) is far outside the 29-deg rotated rectangle
+  const cornerRay = new THREE.Ray(new THREE.Vector3(worldAabb.min.x + 0.2, worldAabb.max.y - 0.2, courtCenter.z + 5), new THREE.Vector3(0, 0, -1))
+  assert.ok(cornerRay.intersectBox(worldAabb, new THREE.Vector3()), 'sanity: corner ray hits world AABB')
+  assert.equal(intersectOrientedBounds(cornerRay, courtBox, courtYaw, new THREE.Vector3()), null, 'empty AABB corner ray must miss oriented court OBB')
+
+  // 2. 29-deg inclined escalator: outlineYaw must extract horizontal 29 deg yaw (not twisted XYZ Euler)
+  //    and orientedBounds must keep its tight ~1.3 m lateral width rather than world-AABB width.
+  const esc = {
+    id: 'esc-29',
+    type: 'escalator',
+    x: 0,
+    y: 0,
+    z: -10,
+    rot: 0,
+    axis: angle,
+    w: 1,
+    from: { x: 0, y: 0, z: -10 },
+    to: { x: 10, y: 0, z: -5 },
+    cfg: { dir: 'up', style: 'glass' },
+  }
+  const escModel = buildModule(esc, ctx([esc]))
+  assert.ok(escModel, '29-deg escalator builds')
+  const escYaw = outlineYaw(escModel)
+  assert.ok(Math.abs(escYaw - rad) < 1e-3, `29-deg inclined escalator outlineYaw should be 29 deg, got ${(escYaw * 180 / Math.PI).toFixed(2)}`)
+  const escBox = orientedBounds(escModel, escYaw)
+  const escSize = escBox.getSize(new THREE.Vector3())
+  assert.ok(escSize.y < 1.6, `29-deg single-width escalator OBB lateral width must stay tight (<1.6 m), got ${escSize.y.toFixed(3)}`)
+
+  // 3. excludeExitLift skips exit-elevator-bay children while extraRoots includes them for rotated lifts
+  const exitRoot = new THREE.Group()
+  exitRoot.rotation.z = rad
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(4, 2, 3), mats.steel)
+  const bay = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 4), mats.steel)
+  bay.position.set(10, 0, 0)
+  bay.userData.exitLiftId = 'lift-29'
+  exitRoot.add(canopy, bay)
+  const exitOnly = orientedBounds(exitRoot, rad, { excludeExitLift: true })
+  assert.ok(Math.abs(exitOnly.getSize(new THREE.Vector3()).x - 4) < 1e-3, 'excludeExitLift omits exit-elevator-bay on rotated exit')
+  const liftRoot = new THREE.Group()
+  liftRoot.rotation.z = rad
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 5), mats.steel)
+  liftRoot.add(shaft)
+  const liftWithBay = orientedBounds(liftRoot, rad, { extraRoots: [bay] })
+  assert.ok(liftWithBay.getSize(new THREE.Vector3()).x > 9, 'extraRoots includes attached exit-elevator-bay on rotated lift')
+}))
+
+test('cross-angle tactile, fence, gate, noise-barrier, and floor-standing glass connect seamlessly across angle transitions', () => withStubDocument(() => {
+  const angle = 29
+  const z = -5
+  // Joined floor slab: 0-deg cells + 29-deg cells so every placement has solid floor underneath.
+  const floor0 = addCells([], rectCells([0, 0, z], [12, 12, z]), [], 0).cells
+  const floor29 = addCells(floor0, slabRun(0, 0, 12, 12, z, angle), [], angle).cells
+
+  const makeOriented = (id, type, u, v, rot, cfg, ax = angle) => {
+    const [gx, gy] = ax ? axisAddress(ax, [u, v, z]) : [u, v]
+    const anchor = ax ? orientedModuleAnchor(gx, gy, ax) : {}
+    return { id, type, x: gx, y: gy, z, rot, w: 1, d: 1, ...(ax ? { axis: ax } : {}), ...anchor, cfg }
+  }
+
+  // 1. Tactile (盲道): 29-deg warning square + 29-deg guide run met by a 0-deg guide run right at the seam.
+  const warn29 = makeOriented('t-warn-29', 'tactile', 5, 5, 0, { variant: 'warning' })
+  const guide29 = makeOriented('t-guide-29', 'tactile', 4, 5, 0, { variant: 'guide' })
+  const [wx, wy] = tactileWorldCentre(warn29)
+  // Place a 0-deg north-south guide tile directly north of the 29-deg warning square (~0.9 m centre-to-centre).
+  const gx0 = Math.floor(wx), gy0 = Math.floor(wy + 0.9)
+  const guide0 = makeOriented('t-guide-0', 'tactile', gx0, gy0, 1, { variant: 'guide' }, 0)
+  const guide0Far = makeOriented('t-guide-0-far', 'tactile', gx0, gy0 + 1, 1, { variant: 'guide' }, 0)
+  const [g0x, g0y] = tactileWorldCentre(guide0)
+  const dTactile = Math.hypot(g0x - wx, g0y - wy)
+  assert.ok(dTactile >= 0.45 && dTactile <= 1.35, `tactile seam distance should be in [0.45, 1.35], got ${dTactile.toFixed(3)}`)
+
+  // Placement must succeed (not refused as "occupied" at the angle seam).
+  assert.equal(equipmentReason(floor29, [warn29, guide29], guide0), '', '0-deg tactile guide must place right next to 29-deg warning square')
+  const tactileModules = [warn29, guide29, guide0, guide0Far]
+  const warnArms = tactileAngledArms(warn29, tactileModules)
+  assert.equal(warnArms.length, 1, '29-deg warning square emits exactly 1 blister bridge arm toward 0-deg guide')
+  assert.equal(warnArms[0].blister, true)
+  const expectedWorldAngle = Math.atan2(g0y - wy, g0x - wx)
+  const actualWorldAngle = (angle * Math.PI) / 180 + warnArms[0].angle
+  assert.ok(Math.abs(Math.atan2(Math.sin(actualWorldAngle - expectedWorldAngle), Math.cos(actualWorldAngle - expectedWorldAngle))) < 1e-4,
+    'warning angled bridge must point directly at the 0-deg guide centre')
+
+  // Guide-to-guide across 0-deg <-> 29-deg emits symmetric ribbed bridges on both ends.
+  const gA = makeOriented('gg-29', 'tactile', 8, 5, 0, { variant: 'guide' })
+  const [gAx, gAy] = tactileWorldCentre(gA)
+  const gB = makeOriented('gg-0', 'tactile', Math.floor(gAx + 0.9), Math.floor(gAy + 0.3), 0, { variant: 'guide' }, 0)
+  const gArmsA = tactileAngledArms(gA, [gA, gB])
+  const gArmsB = tactileAngledArms(gB, [gA, gB])
+  assert.equal(gArmsA.length, 1, '29-deg guide emits ribbed bridge toward 0-deg guide')
+  assert.equal(gArmsB.length, 1, '0-deg guide emits ribbed bridge toward 29-deg guide')
+  assert.equal(gArmsA[0].blister, false)
+  assert.equal(gArmsB[0].blister, false)
+
+  // 2. Fence (围栏): 29-deg steel-blue run meeting 0-deg steel-blue run at an L-corner (Image 2 scenario).
+  const f29End = makeOriented('f-29-0', 'fence', 6, 4, 1, { variant: 'steel-blue' })
+  const f29Prev = makeOriented('f-29-1', 'fence', 6, 5, 1, { variant: 'steel-blue' })
+  const [f29x, f29y] = fenceWorldCentre(f29End)
+  const f0x = Math.floor(f29x + 0.85), f0y = Math.floor(f29y - 0.15)
+  const f0End = makeOriented('f-0-0', 'fence', f0x, f0y, 0, { variant: 'steel-blue' }, 0)
+  const f0Next = makeOriented('f-0-1', 'fence', f0x + 1, f0y, 0, { variant: 'steel-blue' }, 0)
+  assert.equal(equipmentReason(floor29, [f29End, f29Prev], f0End), '', '0-deg steel-blue fence must place right next to 29-deg fence end')
+
+  const fenceMods = [f29End, f29Prev, f0End, f0Next]
+  const fIdx = fenceConnectionIndex(fenceMods)
+  const links29 = fIdx.crossAngleLinks(f29End, f29End.id)
+  const links0 = fIdx.crossAngleLinks(f0End, f0End.id)
+  assert.equal(links29.length, 1, '29-deg corner fence emits 1 cross-angle half-span')
+  assert.equal(links0.length, 1, '0-deg corner fence emits 1 cross-angle half-span')
+  // Non-corner run neighbours must NOT form triangles or ladder rungs.
+  assert.equal(fIdx.crossAngleLinks(f29Prev, f29Prev.id).length, 0, '29-deg non-corner neighbour must not emit triangle link')
+  assert.equal(fIdx.crossAngleLinks(f0Next, f0Next.id).length, 0, '0-deg non-corner neighbour must not emit triangle link')
+
+  // Endpoints of both half-spans must meet at the exact same world midpoint!
+  const [p0x, p0y] = fenceWorldCentre(f0End)
+  const a29World = (angle * Math.PI) / 180 + links29[0].angle
+  const end29x = f29x + Math.cos(a29World) * links29[0].reach
+  const end29y = f29y + Math.sin(a29World) * links29[0].reach
+  const end0x = p0x + Math.cos(links0[0].angle) * links0[0].reach
+  const end0y = p0y + Math.sin(links0[0].angle) * links0[0].reach
+  assert.ok(Math.hypot(end29x - end0x, end29y - end0y) < 1e-4, 'both cross-angle fence half-spans meet at exact midpoint')
+
+  // Both corner fences drop their dead-end caps because sameAxisDeg (1) + extraDeg (1) == 2.
+  const arms29 = fenceArms(f29End.rot, { e: false, w: false, n: true, s: false }, links29)
+  const arms0 = fenceArms(f0End.rot, { e: true, w: false, n: false, s: false }, links0)
+  assert.equal(arms29.capE || arms29.capW || arms29.capN || arms29.capS, false, '29-deg corner fence drops end cap')
+  assert.equal(arms0.capE || arms0.capW || arms0.capN || arms0.capS, false, '0-deg corner fence drops end cap')
+
+  // Preview overlay via mergeFenceConnectionIndex connects the existing 29-deg fence to the preview 0-deg fence.
+  const merged = mergeFenceConnectionIndex(fenceConnectionIndex([f29End, f29Prev]), fenceConnectionIndex([f0End]))
+  assert.equal(merged.crossAngleLinks(f29End, f29End.id).length, 1, 'live preview index links committed 29-deg fence to 0-deg candidate')
+
+  // Dependency retention invalidates the 29-deg fence when adding the 0-deg fence across the seam.
+  const beforeSt = { name: 'Conn', seed: 1, cells: floor29, modules: [f29End, f29Prev], lines: [] }
+  const afterSt = { name: 'Conn', seed: 1, cells: floor29, modules: [f29End, f29Prev, f0End], lines: [] }
+  const retained = retainedModuleIds(beforeSt, afterSt)
+  assert.equal(retained.has(f29End.id), false, '29-deg seam fence must rebuild when 0-deg neighbour is added')
+
+  // Both TactileModel and FenceModel build cleanly with angled bridge children.
+  const mats = createModelMaterials()
+  const ctx = (modules) => ({ mats, ads: null, data: { name: 'Conn', seed: 1, cells: floor29, modules, lines: [] }, finish: () => mats.steel, owned: [] })
+  const builtWarn = buildModule(warn29, ctx(tactileModules))
+  const builtFence = buildModule(f29End, ctx(fenceMods))
+  assert.ok(builtWarn && builtFence, 'angled tactile and fence models build cleanly')
+
+  // 3. Cross-angle fence <-> doorless gate, noise-barrier corner, and floor-standing glass crossing all place cleanly.
+  const gate29 = makeOriented('g-29', 'gate', 3, 7, 0, { door: 'fence' })
+  const [gx29, gy29] = fenceWorldCentre(gate29)
+  const fToGate0 = makeOriented('fg-0', 'fence', Math.floor(gx29 + 0.9), Math.floor(gy29), 0, { variant: 'glass' }, 0)
+  assert.equal(equipmentReason(floor29, [gate29], fToGate0), '', '0-deg fence places next to 29-deg gate')
+  assert.equal(fenceConnectionIndex([gate29, fToGate0]).crossAngleLinks(fToGate0, fToGate0.id).length, 1, '0-deg fence links to 29-deg doorless gate')
+
+  const nb29 = makeOriented('nb-29', 'fence', 9, 8, 0, { variant: 'sound-barrier' })
+  const [nbx, nby] = fenceWorldCentre(nb29)
+  const nb0 = makeOriented('nb-0', 'fence', Math.floor(nbx + 0.85), Math.floor(nby + 0.1), 0, { variant: 'sound-barrier' }, 0)
+  assert.equal(equipmentReason(floor29, [nb29], nb0), '', '0-deg sound-barrier places next to 29-deg sound-barrier corner')
+
+  const gl29 = makeOriented('gl-29', 'glass', 4, 9, 0, { variant: 'curtain', curtainHeight: 4 })
+  const gl0 = makeOriented('gl-0', 'glass', gl29.x, gl29.y, 0, { variant: 'curtain', curtainHeight: 4 }, 0)
+  assert.equal(equipmentReason(floor29, [gl29], gl0), '', '0-deg floor-standing glass curtain crosses 29-deg curtain cleanly')
+}))
+
+test('incremental rotated-station indexes, manualWallPreview, ChunkSystem local edits, and buildGraph match fresh builds', () => {
+  const angle = 29
+  const z = -5
+  const floor0 = addCells([], rectCells([0, 0, z], [8, 8, z], z), [], 0).cells
+  const floor29 = addCells(floor0, slabRun(4, 2, 16, 14, z, angle), [], angle).cells
+  const [wx, wy] = axisAddress(angle, [10, 8, z])
+  const bench = {
+    id: 'bench-29-1',
+    type: 'bench',
+    ...orientedModuleAnchor(wx, wy, angle),
+    z,
+    rot: 0,
+    cfg: { variant: 'steel' },
+  }
+  const baseState = toState({ name: 'Inc29', seed: 1, cells: floor29, modules: [], lines: [] })
+  const baseData = toData(baseState)
+
+  // 1. Incremental 64-shard COW stationPlanIndex matches fresh buildPlanIndex across add, delete, and overlay.
+  const idx0 = stationPlanIndex(baseData.cells)
+  assert.ok(idx0 && idx0.hasPlansOnLevel(z) && !idx0.hasPlansOnLevel(0))
+  const [bx, by] = axisAddress(angle, [12, 8, z + 1])
+  const addedRes = addCells(baseState.cells, [[bx, by, z + 1]], baseState.modules, angle)
+  const afterBlock = { ...baseState, cells: addedRes.cells }
+  const idxInc = stationPlanIndex(afterBlock.cells)
+  const idxFresh = buildPlanIndex(afterBlock.cells)
+  assert.ok(idxInc && idxFresh)
+  assert.equal(idxInc.planByKey.size, idxFresh.planByKey.size, 'incremental COW PlanIndex size matches fresh build')
+  assert.equal(idxInc.hasPlansOnLevel(z + 1), true, 'incremental PlanIndex tracks new level count')
+  for (const [k, cell] of idxFresh.planByKey) {
+    assert.equal(idxInc.planByKey.get(k), cell, `incremental PlanIndex entry matches for key ${k}`)
+  }
+  const overCell = orientedCell(bx, by, z + 2, angle)
+  const overIdx = overlayPlanIndex(idxInc, [overCell])
+  assert.ok(overIdx && overIdx.planByKey.has(packKey(bx, by, z + 2)) && overIdx.hasPlansOnLevel(z + 2))
+
+  // 2. Incremental stationDirections tracks adding/removing rotated axes.
+  assert.deepEqual(stationDirections(afterBlock.cells, afterBlock.modules), [0, 29])
+  const mod45 = { ...bench, id: 'bench-45', axis: 45 }
+  assert.deepEqual(stationDirections(afterBlock.cells, [mod45]), [0, 29, 45])
+
+  // 3. manualWallPreview matches manualWall full-state delta on both straight and mitred joins.
+  const wallBase = [[bx, by, z + 1]]
+  const fullWallRes = manualWall(baseState, wallBase, angle)
+  const expectedHidden = new Set(baseState.cells)
+  const expectedTiles = fullWallRes.state.cells.filter((c) => !expectedHidden.delete(c) && c.fill === 'solid')
+  const previewRes = manualWallPreview(baseState, wallBase, angle)
+  assert.equal(previewRes.tiles.length, expectedTiles.length, 'manualWallPreview tile count matches manualWall')
+  assert.deepEqual(
+    previewRes.tiles.map((c) => [c.x, c.y, c.z]).sort(),
+    expectedTiles.map((c) => [c.x, c.y, c.z]).sort(),
+    'manualWallPreview tile coordinates match manualWall',
+  )
+  assert.equal(previewRes.hidden.size, expectedHidden.size, 'manualWallPreview hidden count matches manualWall')
+
+  // 4. ChunkSystem local edit on rotated z=-5 skips z=0 ground remesh and matches fresh ChunkSystem triangle total.
+  const makeChunks = () => {
+    const sharedMat = new THREE.MeshStandardMaterial()
+    const ctx = new SceneContextData(
+      new THREE.Scene(),
+      { finish: () => sharedMat, chunkFinish: () => sharedMat, outline: sharedMat, retain: () => {}, dispose: () => {} },
+      {},
+      { load: async () => {}, get: () => null, dispose: () => {} },
+      null,
+    )
+    return new ChunkSystem(ctx)
+  }
+  const incChunks = makeChunks()
+  const eff0 = withGround(baseData.cells, baseData.modules)
+  incChunks.prepareStation(baseData, eff0)
+  incChunks.meshStation(false)
+
+  const afterBlockData = toData(afterBlock)
+  const eff1 = withGround(afterBlockData.cells, afterBlockData.modules)
+  incChunks.prepareStation(afterBlockData, eff1)
+  incChunks.meshStation(false)
+  const incGroundMeshes = incChunks.chunkMeshes.filter((m) => m.userData.ground)
+  assert.ok(incGroundMeshes.every((m) => incChunks.retainedLevelMeshes.has(m)), 'underground z=-5 edit retains all z=0 ground meshes')
+
+  const freshChunks = makeChunks()
+  freshChunks.prepareStation(afterBlockData, eff1)
+  freshChunks.meshStation(false)
+  const triTotal = (cs) => cs.chunkMeshes.reduce((s, m) => s + (m.geometry.index?.count ?? 0) / 3, 0)
+  assert.equal(triTotal(incChunks), triTotal(freshChunks), 'local rotated ChunkSystem edit matches fresh triangle count')
+
+  // 5. Delete floor cell & bench edit parity: removeFloor, isCosmeticStationEdit, staffAffectedByEdit, and buildGraph.
+  const afterDel = removeFloor(baseState, [[wx, wy, z]])
+  const delPlanInc = stationPlanIndex(afterDel.cells)
+  const delPlanFresh = buildPlanIndex(afterDel.cells)
+  assert.equal(delPlanInc?.planByKey.size, delPlanFresh?.planByKey.size, 'COW PlanIndex matches fresh after floor delete')
+  const afterBench = toData({ ...baseState, modules: [bench] })
+  assert.equal(isCosmeticStationEdit(baseData, afterBench), false, 'bench placement is structural')
+  const g0 = buildGraph(baseData)
+  const gBench = buildGraph(afterBench)
+  assert.equal(gBench.nodeCount, g0.nodeCount, 'bench keeps floor node count')
+  assert.ok(gBench.stops.some((s) => s.id === bench.id), 'oriented bench resolves walkable stop')
+  const baseStaff = stationStaff(baseData, g0)
+  assert.equal(staffAffectedByEdit(baseData, afterBlockData, baseStaff), false, 'unrelated block edit skips staff rebuild')
+})
+
+test('z=0 ceiling flood stays bounded inside 29-deg underground walls, includes edge triangles, and matches progressive batches', () => {
+  // Build a 10×6 room at 29° on B1 (z=-5) enclosed by 1 m-thick 29° walls up to z=-1
+  // directly beneath the 0° virtual street plane (z=0).
+  const axis = 29
+  const roomFloor = []
+  for (let u = 0; u < 10; u++) {
+    for (let v = 0; v < 6; v++) {
+      roomFloor.push(axisAddress(axis, [u, v, -5]))
+    }
+  }
+  const wallCoords = []
+  for (let z = -4; z <= -1; z++) {
+    for (let u = -1; u <= 10; u++) {
+      wallCoords.push(axisAddress(axis, [u, -1, z]))
+      wallCoords.push(axisAddress(axis, [u, 6, z]))
+    }
+    for (let v = 0; v < 6; v++) {
+      wallCoords.push(axisAddress(axis, [-1, v, z]))
+      wallCoords.push(axisAddress(axis, [10, v, z]))
+    }
+  }
+  let state = toState({ name: 'AngledCeiling29', seed: 1, cells: [], modules: [], lines: [] })
+  state = { ...state, cells: addCells(state.cells, roomFloor, [], axis).cells }
+  state = { ...state, cells: addCells(state.cells, wallCoords, [], axis).cells }
+
+  // Anchor at the world centre of the 29° room, projected onto the 0° z=0 street plane.
+  const [anchorX, anchorY] = axisAddress(axis, [5, 3, -5])
+  const [cx, cy] = orientedCellCenter(anchorX, anchorY, axis)
+  const sx = Math.floor(cx), sy = Math.floor(cy)
+
+  const region = surfaceRegion(state, sx, sy, 0, 'bottom')
+  assert.equal(region.overLimit, false, 'z=0 ceiling flood must not leak through 1 m-thick 29° walls')
+  // A 10×6 m room is 60 m²; with clipped border cells it stays well under 120 cells and never escapes.
+  assert.ok(region.cells.length >= 60 && region.cells.length <= 120, `expected bounded room ceiling, got ${region.cells.length}`)
+
+  // Every interior room centre must be covered by the painted ceiling.
+  const covered = new Set(region.cells.map(([x, y]) => `${x},${y}`))
+  for (let u = 0; u < 10; u++) {
+    for (let v = 0; v < 6; v++) {
+      const [rx, ry] = axisAddress(axis, [u, v, -5])
+      const [wx, wy] = orientedCellCenter(rx, ry, axis)
+      assert.ok(covered.has(`${Math.floor(wx)},${Math.floor(wy)}`), `room cell (${u},${v}) ceiling at (${Math.floor(wx)},${Math.floor(wy)}) must be covered`)
+    }
+  }
+
+  // A point outside the 29° room must NOT be reached.
+  const [outX, outY] = axisAddress(axis, [5, 8, -5])
+  const [owx, owy] = orientedCellCenter(outX, outY, axis)
+  assert.equal(covered.has(`${Math.floor(owx)},${Math.floor(owy)}`), false, 'exterior z=0 ground must not be flooded')
+
+  // Progressive preview matches full surfaceRegion exactly, and fillSurface paints the ceiling.
+  const streamed = [[sx, sy, 0]]
+  const prog = surfaceRegionProgressive(state, sx, sy, 0, 'bottom', (batch) => streamed.push(...batch))
+  assert.equal(prog.overLimit, false)
+  assert.equal(prog.anchorExposed, true)
+  assert.deepEqual(
+    streamed.map((c) => c.join(',')).sort(),
+    region.cells.map((c) => c.join(',')).sort(),
+    'surfaceRegionProgressive must match surfaceRegion on z=0 over angled walls',
+  )
+  const painted = fillSurface(state, sx, sy, 0, 'bottom', 'ceil.baffle#88aacc')
+  assert.notEqual(painted, state)
+  assert.equal(painted.cells.find((c) => c.x === sx && c.y === sy && c.z === 0)?.finish?.bottom, 'ceil.baffle#88aacc')
 })

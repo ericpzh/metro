@@ -23,7 +23,7 @@ import { tvPairSlot } from '../../../sim/tvs.ts'
 import { cutInnerFaces, cutRectangles, halfWallInnerFace, isHalfWallShape, isTriangleShape, packKey, planTriangleCorner, shapeOf, triangleSlopeFace, wallShapeBounds } from '../../../sim/types.ts'
 import type { Cell, CellShape, Face, Module, StationData } from '../../../sim/types.ts'
 import { axisAddress, orientedCell, type Tile } from '../../../sim/blockAxis.ts'
-import { buildPlanIndex, joinBlockPlans, plannedCells } from '../../../sim/blockPlans.ts'
+import { buildPlanIndex, joinBlockPlans, overlayPlanIndex, plannedCells, stationPlanIndex } from '../../../sim/blockPlans.ts'
 import { planBoundary, planFaces, planWedgeFaces } from '../../planFaces.ts'
 import { normRot, railPoint, turnoutAt, type TrackModule } from '../../../sim/track.ts'
 import { moduleGhostKey } from '../../moduleGhostKey.ts'
@@ -35,7 +35,7 @@ import type { PlateSystem } from './PlateSystem.ts'
 import type { ModuleSystem } from './ModuleSystem.ts'
 import type { ClockSystem } from './ClockSystem.ts'
 import type { LevelSystem } from './LevelSystem.ts'
-import { fenceConnectionIndex } from '../../../sim/fences.ts'
+import { fenceConnectionIndex, mergeFenceConnectionIndex } from '../../../sim/fences.ts'
 import { isOutdoorSurface, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from '../../../sim/outdoorSurfaces.ts'
 import { noiseBarrierAligned, noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
 import { instanceRoofPreview } from '../../roofPreview.ts'
@@ -741,7 +741,9 @@ export class GhostSystem extends SceneSystem {
     const mat = this.shapeGhostMaterial()
     const boundary = tiles && !template && !shaped && tiles.some(c=>c.plan) ? planBoundary(tiles, thin) : undefined
     const ghostPlanIndex = tiles && tiles.some(c => c.plan)
-      ? buildPlanIndex(template || shaped ? tiles : [...(this.ctx.stationData?.cells ?? []), ...tiles], CHUNK) ?? null
+      ? (template || shaped
+        ? buildPlanIndex(tiles, CHUNK) ?? null
+        : overlayPlanIndex(stationPlanIndex(this.ctx.stationData?.cells), tiles, CHUNK) ?? null)
       : null
     try {
       for (const { cx, cy, cz, cells: visits } of chunks.values()) {
@@ -1253,16 +1255,7 @@ export class GhostSystem extends SceneSystem {
       owned,
     }
     if (candidates.some(m => m.type === 'fence')) {
-      const placed = fenceConnectionIndex(data.modules), added = fenceConnectionIndex(candidates)
-      ctx.fenceConnections = {
-        fencesAt: (x, y, z) => {
-          const p = placed.fencesAt(x, y, z), a = added.fencesAt(x, y, z)
-          return a.length === 0 ? p : p.length === 0 ? a : [...p, ...a]
-        },
-        hasRailLanding: (...args) => placed.hasRailLanding(...args) || added.hasRailLanding(...args),
-        railSides: (...args) => placed.railSides(...args) ?? added.railSides(...args),
-        connects: (...args) => placed.connects(...args) || added.connects(...args),
-      }
+      ctx.fenceConnections = mergeFenceConnectionIndex(fenceConnectionIndex(data.modules), fenceConnectionIndex(candidates))
     }
     return ctx
   }
@@ -1471,6 +1464,17 @@ export class GhostSystem extends SceneSystem {
           // update adjacent collinear barriers standing on the same block edge.
           if (isBarrier ? noiseBarrierAligned(mod, neighbour) : (!noiseBarrierVariant(neighbour) && (neighbour.axis ?? 0) === axis)) {
             neighbours.add(neighbour)
+          }
+        }
+      }
+      if (!isBarrier) {
+        for (let dx = -2; dx <= 2; dx++) {
+          for (let dy = -2; dy <= 2; dy++) {
+            for (const neighbour of placed.fencesAt(mod.x + dx, mod.y + dy, mod.z)) {
+              if (!noiseBarrierVariant(neighbour) && (neighbour.axis ?? 0) !== axis) {
+                neighbours.add(neighbour)
+              }
+            }
           }
         }
       }

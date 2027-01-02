@@ -12,7 +12,7 @@ import { platformBlockInsets, type BlockInset } from '../../platformBlockInsets.
 import { buildSolidSet, CHUNK, meshChunk } from '../../chunkMesher.ts'
 import type { ChunkGeometry } from '../../chunkMesher.ts'
 import type { PlanCell } from '../../planFaces.ts'
-import { buildPlanIndex, cellWorldPolygons, polygonBounds, subtractPolygons, type PlanIndex, type PlanPolygon } from '../../../sim/blockPlans.ts'
+import { buildPlanIndex, cellWorldPolygons, overlayPlanIndex, polygonBounds, stationPlanIndex as cachedStationPlanIndex, subtractPolygons, type PlanIndex, type PlanPolygon } from '../../../sim/blockPlans.ts'
 import { railPoint, trackDepth, turnoutAt } from '../../../sim/track.ts'
 import { finishDef, finishMapOf } from '../../../sim/finishes.ts'
 import { floorBand, floorHeightAt, floorsEqual } from '../../../sim/floors.ts'
@@ -373,10 +373,14 @@ export class ChunkSystem extends SceneSystem {
         const localBands = new Map<number, Set<number> | null>()
         const localOrigins = new Map<number, [number, number]>()
         const gBand = floorBand(GROUND_Z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+        const planIdxNow = cachedStationPlanIndex(data.cells)
+        const planIdxPrev = previous ? cachedStationPlanIndex(previous.cells) : undefined
         const addAuthoredHalo = (c: Cell): void => {
           for (let dz = -2; dz <= 1; dz++) localLevels.add(floorBand(c.z + dz, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight))
-          if (c.z <= GROUND_Z) localLevels.add(gBand)
-          for (const [dx, dy] of classificationHalo) {
+          if (c.z >= GROUND_Z - 1 && c.z <= GROUND_Z + 2) localLevels.add(gBand)
+          const nearPlan = Boolean(c.plan || planIdxNow?.hasPlanNear(c.x, c.y, c.z) || planIdxPrev?.hasPlanNear(c.x, c.y, c.z))
+          const radius = nearPlan ? 3 : 2
+          for (let dx = -radius; dx <= radius; dx++) for (let dy = -radius; dy <= radius; dy++) {
             const x = Math.floor((c.x + dx) / CHUNK) * CHUNK, y = Math.floor((c.y + dy) / CHUNK) * CHUNK
             const column = chunkColumn(x, y)
             localChunks.add(column); localOrigins.set(column, [x, y])
@@ -384,7 +388,7 @@ export class ChunkSystem extends SceneSystem {
             if (bands === undefined) localBands.set(column, bands = new Set())
             if (bands) {
               for (let dz = -2; dz <= 1; dz++) bands.add(floorBand(c.z + dz, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight))
-              if (c.z <= GROUND_Z) bands.add(gBand)
+              if (c.z >= GROUND_Z - 1 && c.z <= GROUND_Z + 2) bands.add(gBand)
             }
           }
         }
@@ -932,9 +936,11 @@ export class ChunkSystem extends SceneSystem {
       // chunk re-meshes when the ground it grows from changes.
       if (fill) entry.cells.push({ x: c.x, y: c.y, z: c.z + 1 })
     }
-    // Build a single full-station spatial index over oriented `plan` cells once
-    // per rebuild (`null` when the station has none, preserving the O(1) voxel path).
-    const stationPlanIndex: PlanIndex | null = buildPlanIndex(allCells, CHUNK) ?? null
+    // Reuse the incremental 64-shard COW full-station spatial index over oriented `plan` cells
+    // (`null` when the station has none, preserving the O(1) voxel path).
+    const stationPlanIndex: PlanIndex | null = this.ctx.stationData
+      ? (cachedStationPlanIndex(this.ctx.stationData.cells) ?? null)
+      : (buildPlanIndex(allCells, CHUNK) ?? null)
     // At grade (z = 0), authored `plan` blocks and angled track beds carve exact
     // diagonal footprints out of the virtual street plane so there are zero
     // overlapping street z-fights and zero sawtooth gaps along angled edges.
@@ -944,20 +950,12 @@ export class ChunkSystem extends SceneSystem {
       const authoredGroundSolid = new Set<number>()
       const authoredGroundVoid = new Set<number>()
       const authoredGroundPlan = new Set<number>()
-      for (const c of this.ctx.stationData.cells) {
-        if (c.z !== GROUND_Z) continue
-        const ck = packKey(c.x, c.y, GROUND_Z)
-        if (c.fill === 'void') { authoredGroundVoid.add(ck); continue }
-        if (c.fill !== 'solid') continue
-        authoredGroundSolid.add(ck)
-        if (c.plan) {
-          authoredGroundPlan.add(ck)
-          for (const poly of cellWorldPolygons(c)) groundCuts.push(poly)
-        }
-      }
+      const hasGradePlans = stationPlanIndex?.hasPlansOnLevel(GROUND_Z) === true
+      let hasAngledGradeTrack = false
       for (const m of this.ctx.stationData.modules) {
         if (m.type !== 'track' || m.z !== GROUND_Z) continue
         if (Number.isInteger(m.rot ?? 0) && !m.diversion) continue
+        hasAngledGradeTrack = true
         const d = trackDepth(m), cy = (d - 1) / 2
         if (!m.diversion) {
           const corner = (i: number, j: number): [number, number] => {
@@ -976,6 +974,19 @@ export class ChunkSystem extends SceneSystem {
           }
           for (let s = 0; s < steps; s++) {
             groundCuts.push([pt(s, -1), pt(s + 1, -1), pt(s + 1, 1), pt(s, 1)])
+          }
+        }
+      }
+      if (hasGradePlans || hasAngledGradeTrack) {
+        for (const c of this.ctx.stationData.cells) {
+          if (c.z !== GROUND_Z) continue
+          const ck = packKey(c.x, c.y, GROUND_Z)
+          if (c.fill === 'void') { authoredGroundVoid.add(ck); continue }
+          if (c.fill !== 'solid') continue
+          authoredGroundSolid.add(ck)
+          if (c.plan) {
+            authoredGroundPlan.add(ck)
+            for (const poly of cellWorldPolygons(c)) groundCuts.push(poly)
           }
         }
       }
@@ -999,6 +1010,7 @@ export class ChunkSystem extends SceneSystem {
           return subtractPolygons([sq], cutters).map((poly) => poly.flatMap(([px, py]) => [px - x, py - y]))
         }
         const nextGround: Array<PlanCell> = []
+        const overlayGroundPlans: Cell[] = []
         const seenVirtual = new Set<number>()
         for (const c of groundCells) {
           if (c.z !== GROUND_Z) { nextGround.push(c); continue }
@@ -1009,12 +1021,14 @@ export class ChunkSystem extends SceneSystem {
           if (!cutters) { nextGround.push(c); continue }
           const patches = clipSquare(c.x, c.y, cutters)
           if (patches.length === 0) continue
-          nextGround.push({
+          const clipped: PlanCell = {
             x: c.x, y: c.y, z: GROUND_Z,
             plan: [0, 0, 1, 0, 1, 1, 0, 1],
             patches,
             defaultFinish: true,
-          })
+          }
+          nextGround.push(clipped)
+          overlayGroundPlans.push({ ...clipped, fill: 'solid' })
         }
         // Fill street corners where an authored `plan` cell or angled track hole
         // left part of a street square uncovered outside the diagonal edge.
@@ -1028,19 +1042,18 @@ export class ChunkSystem extends SceneSystem {
           if (!cutters) continue
           const patches = clipSquare(bx, by, cutters)
           if (patches.length === 0) continue
-          nextGround.push({
+          const clipped: PlanCell = {
             x: bx, y: by, z: GROUND_Z,
             plan: [0, 0, 1, 0, 1, 1, 0, 1],
             patches,
             defaultFinish: true,
-          })
+          }
+          nextGround.push(clipped)
+          overlayGroundPlans.push({ ...clipped, fill: 'solid' })
         }
         groundCells.length = 0
         for (const item of nextGround) groundCells.push(item)
-        groundPlanIndex = buildPlanIndex([
-          ...allCells.filter(c => c.z !== GROUND_Z || !this.groundKeys.has(packKey(c.x, c.y, GROUND_Z))),
-          ...nextGround.filter(c => c.plan !== undefined).map(c => ({ ...c, fill: 'solid' as const })),
-        ], CHUNK) ?? stationPlanIndex
+        groundPlanIndex = overlayPlanIndex(stationPlanIndex, overlayGroundPlans, CHUNK) ?? stationPlanIndex
       }
     }
     const groundEmit = new Set<number>()

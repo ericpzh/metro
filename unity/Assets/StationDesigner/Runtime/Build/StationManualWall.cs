@@ -223,9 +223,37 @@ namespace Metro.Build {
 
             var walls = new Dictionary<StationCellKey, StationCellPlanDraft>();
             var cells = doc.Cells;
-            for (int i = 0; i < cells.Count; i++) {
-                var c = cells[i];
-                if (IsFullWall(c)) walls[c.Key] = StationCellPlanDraft.FromRecord(c);
+            var zBounds = new Dictionary<int, (int X0, int X1, int Y0, int Y1)>();
+            for (int i = 0; i < stroke.Count; i++) {
+                var s = stroke[i];
+                if (!zBounds.TryGetValue(s.Z, out var b)) {
+                    zBounds[s.Z] = (s.X - 10, s.X + 10, s.Y - 10, s.Y + 10);
+                } else {
+                    zBounds[s.Z] = (
+                        Math.Min(b.X0, s.X - 10), Math.Max(b.X1, s.X + 10),
+                        Math.Min(b.Y0, s.Y - 10), Math.Max(b.Y1, s.Y + 10));
+                }
+            }
+            long probeArea = 0;
+            foreach (var b in zBounds.Values) probeArea += (long)(b.X1 - b.X0 + 1) * (b.Y1 - b.Y0 + 1);
+            if (probeArea < cells.Count) {
+                foreach (var kv in zBounds) {
+                    int z = kv.Key;
+                    var b = kv.Value;
+                    for (int x = b.X0; x <= b.X1; x++) {
+                        for (int y = b.Y0; y <= b.Y1; y++) {
+                            var c = index.GetCell(x, y, z);
+                            if (IsFullWall(c)) walls[c.Key] = StationCellPlanDraft.FromRecord(c);
+                        }
+                    }
+                }
+            } else {
+                for (int i = 0; i < cells.Count; i++) {
+                    var c = cells[i];
+                    if (c == null || !zBounds.TryGetValue(c.Z, out var b)) continue;
+                    if (c.X < b.X0 || c.X > b.X1 || c.Y < b.Y0 || c.Y > b.Y1) continue;
+                    if (IsFullWall(c)) walls[c.Key] = StationCellPlanDraft.FromRecord(c);
+                }
             }
 
             var fresh = new Dictionary<StationCellKey, StationCellPlanDraft>();
@@ -328,7 +356,7 @@ namespace Metro.Build {
             }
 
             var freshList = new List<StationCellPlanDraft>(fresh.Values);
-            StationCellPlans.JoinBlockPlans(cells, freshList, stroke, normAxis, records, changed);
+            StationCellPlans.JoinBlockPlans(cells, freshList, stroke, normAxis, records, changed, index);
 
             bool anySurvivingFresh = false;
             for (int i = 0; i < freshList.Count; i++) {

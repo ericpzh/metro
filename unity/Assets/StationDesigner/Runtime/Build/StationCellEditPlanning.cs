@@ -1086,7 +1086,7 @@ namespace Metro.Build {
             }
         }
 
-        internal bool TryGetAutoFloorsAt(int level, out HashSet<(int X, int Y)> floors) =>
+        public bool TryGetAutoFloorsAt(int level, out HashSet<(int X, int Y)> floors) =>
             autoFloorsByLevel.TryGetValue(level, out floors) && floors.Count > 0;
 
         internal bool TryGetAutoWallsAt(int z, out HashSet<(int X, int Y)> walls) =>
@@ -2102,7 +2102,7 @@ namespace Metro.Build {
                 }
             }
             if (placedDrafts != null && placedDrafts.Count > 0) {
-                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placedDrafts, run, normAxis);
+                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placedDrafts, run, normAxis, index: world.Index);
                 for (int i = 0; i < placedDrafts.Count; i++) {
                     var d = placedDrafts[i];
                     if (d.HasPatches && (d.Patches == null || d.Patches.Length == 0)) {
@@ -2248,7 +2248,7 @@ namespace Metro.Build {
                 }
             }
             if (placed != null && placed.Count > 0) {
-                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placed, cells, normAxis);
+                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placed, cells, normAxis, index: world.Index);
                 for (int i = 0; i < placed.Count; i++) {
                     var d = placed[i];
                     if (d.HasPatches && (d.Patches == null || d.Patches.Length == 0)) {
@@ -2295,7 +2295,7 @@ namespace Metro.Build {
             if (added.Count == 0) return patch;
             Dictionary<StationCellKey, StationCellPlanDraft> addedPlans = null;
             if (laid != null) {
-                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, laid, stroke ?? cells, normAxis);
+                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, laid, stroke ?? cells, normAxis, index: world.Index);
                 addedPlans = new Dictionary<StationCellKey, StationCellPlanDraft>(laid.Count);
                 levels.Clear();
                 for (int i = 0; i < laid.Count; i++) {
@@ -2382,7 +2382,7 @@ namespace Metro.Build {
                 }
             }
             if (placed != null && placed.Count > 0) {
-                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placed, cells, normAxis);
+                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placed, cells, normAxis, index: world.Index);
                 for (int i = 0; i < placed.Count; i++) {
                     var d = placed[i];
                     if (d.HasPatches && (d.Patches == null || d.Patches.Length == 0)) {
@@ -2424,7 +2424,7 @@ namespace Metro.Build {
                 }
             }
             if (placed != null && placed.Count > 0) {
-                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placed, cells, normAxis);
+                StationCellPlans.JoinBlockPlans(world.Index.Document.Cells, placed, cells, normAxis, index: world.Index);
                 for (int i = 0; i < placed.Count; i++) {
                     var d = placed[i];
                     if (d.HasPatches && (d.Patches == null || d.Patches.Length == 0)) {
@@ -2555,6 +2555,15 @@ namespace Metro.Build {
             HashSet<StationCellKey> removedSolid,
             HashSet<(int X, int Y)> outEdges,
             Dictionary<StationCellKey, StationCellPlanDraft> outProfiles) {
+            bool anyAddedAtLevel = false;
+            if (addedPlans != null && addedPlans.Count > 0) {
+                foreach (var kv in addedPlans) {
+                    if (kv.Key.Z == level) { anyAddedAtLevel = true; break; }
+                }
+            }
+            if (!anyAddedAtLevel && (!world.TryGetAutoFloorsAt(level, out var existingAf) || existingAf == null || existingAf.Count == 0)) {
+                return;
+            }
             var polyBuckets = new Dictionary<(int BX, int BY), List<PlanPoint[]>>();
             void AddPoly(PlanPoint[] poly) {
                 StationBlockPlans.PolygonBounds(poly, out double px0, out double py0, out double px1, out double py1);
@@ -2692,12 +2701,15 @@ namespace Metro.Build {
                 }
             }
             var planIdx = world?.Index?.PlanIndex;
-            if (planIdx == null || !planIdx.HasPlans) return false;
-            foreach (var c in world.Index.Document.Cells) {
-                if (c.IsSolid && c.Z == level && c.HasPlan && (removedSolid == null || !removedSolid.Contains(c.Key)))
-                    return true;
+            if (planIdx == null) return false;
+            int count = planIdx.PlanCountOnLevel(level);
+            if (count <= 0) return false;
+            if (removedSolid == null || removedSolid.Count < count) return true;
+            int removedOnLevel = 0;
+            foreach (var rk in removedSolid) {
+                if (rk.Z == level && planIdx.HasPlanAt(rk)) removedOnLevel++;
             }
-            return false;
+            return count > removedOnLevel;
         }
 
         static void AppendAutoWallSync(StationCellEditWorld world, StationCellPatch patch,

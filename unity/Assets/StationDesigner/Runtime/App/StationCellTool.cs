@@ -1321,51 +1321,31 @@ namespace Metro.App {
         /// </summary>
         static bool RayReachesModule(StationWorldView view, StationModuleRecord module, Ray ray) {
             if (view == null || module == null || string.IsNullOrEmpty(module.Id)) return false;
+            bool visible = false;
             if (view.TryGetModule(module.Id, out var record) && record != null) {
-                if (record.View == null || !record.View.activeInHierarchy) return false;
-                var box = record.HasBounds && !record.Bounds.IsEmpty
-                    ? record.Bounds
-                    : new StationBox(module.X, module.Y, module.Z,
-                        module.X + Math.Max(1, module.Width), module.Y + Math.Max(1, module.Depth),
-                        module.Z + Math.Max(1, module.Height));
-                return WorldBoundsOf(box).IntersectRay(ray, out _);
-            }
-            // Batched / GPU-instanced renderers (>= EquipBatchThreshold) register pieces via
-            // SourceIds + SourceBounds or StationInstancedSurfaceBatch matrices rather than
-            // individual ModuleId records.
-            var records = view.Records;
-            for (int i = 0; i < records.Count; i++) {
-                var candidate = records[i];
-                if (candidate == null || candidate.View == null || !candidate.View.activeInHierarchy) continue;
-                if (candidate.SourceIds == null || candidate.SourceIds.Length == 0) continue;
-                int sourceIndex = Array.IndexOf(candidate.SourceIds, module.Id);
-                if (sourceIndex < 0) continue;
-                if (candidate.SourceBounds != null && sourceIndex < candidate.SourceBounds.Length &&
-                    !candidate.SourceBounds[sourceIndex].IsEmpty) {
-                    if (WorldBoundsOf(candidate.SourceBounds[sourceIndex]).IntersectRay(ray, out _)) return true;
-                    continue;
-                }
-                if (candidate.View.TryGetComponent<Metro.App.Views.StationInstancedSurfaceBatch>(out var batch) &&
-                    batch.SharedMesh != null &&
-                    batch.TryGetSourceRange(sourceIndex, out int start, out int count)) {
-                    var local = batch.SharedMesh.bounds;
-                    bool any = false;
-                    var wb = default(Bounds);
-                    for (int k = 0; k < count; k++) {
-                        var matrix = batch.Matrices[start + k];
-                        for (int corner = 0; corner < 8; corner++) {
-                            var pt = matrix.MultiplyPoint3x4(new Vector3(
-                                (corner & 1) == 0 ? local.min.x : local.max.x,
-                                (corner & 2) == 0 ? local.min.y : local.max.y,
-                                (corner & 4) == 0 ? local.min.z : local.max.z));
-                            if (!any) { wb = new Bounds(pt, Vector3.zero); any = true; }
-                            else wb.Encapsulate(pt);
-                        }
+                visible = record.View != null && record.View.activeInHierarchy;
+            } else {
+                var records = view.Records;
+                for (int i = 0; i < records.Count; i++) {
+                    var candidate = records[i];
+                    if (candidate == null || candidate.View == null || !candidate.View.activeInHierarchy) continue;
+                    if (candidate.SourceIds == null || candidate.SourceIds.Length == 0) continue;
+                    if (Array.IndexOf(candidate.SourceIds, module.Id) >= 0) {
+                        visible = true;
+                        break;
                     }
-                    if (any && wb.IntersectRay(ray, out _)) return true;
                 }
             }
-            return false;
+            if (!visible) return false;
+            if (StationPlacementPreview.TryOrientedSelectionBounds(view, module, out var center, out var size, out var rot, pad: 0f)) {
+                var invRot = Quaternion.Inverse(rot);
+                var localRay = new Ray(invRot * (ray.origin - center), invRot * ray.direction);
+                return new Bounds(Vector3.zero, size).IntersectRay(localRay, out _);
+            }
+            var fallback = new StationBox(module.X, module.Y, module.Z,
+                module.X + Math.Max(1, module.Width), module.Y + Math.Max(1, module.Depth),
+                module.Z + Math.Max(1, module.Height));
+            return WorldBoundsOf(fallback).IntersectRay(ray, out _);
         }
 
         /// <summary>A document-axis box as the world-space bounds a ray can be tested against.</summary>
@@ -1571,12 +1551,13 @@ namespace Metro.App {
                 bool hasMixedGrid = (axis != 0 || (worldRef.Index?.PlanIndex != null && worldRef.Index.PlanIndex.HasPlans));
                 if (hasMixedGrid) {
                     bool otherAutoFloor = false;
-                    var allCells = worldRef.Index.Document.Cells;
-                    for (int ci = 0; ci < allCells.Count; ci++) {
-                        var c = allCells[ci];
-                        if (c != null && c.Z == current.Anchor.Z && c.HasTag(StationCellPlanner.AutoFloorTag) && c.Axis != axis) {
-                            otherAutoFloor = true;
-                            break;
+                    if (worldRef.TryGetAutoFloorsAt(current.Anchor.Z, out var autoFloors) && autoFloors != null) {
+                        foreach (var xy in autoFloors) {
+                            var c = worldRef.Index.GetCell(xy.X, xy.Y, current.Anchor.Z);
+                            if (c != null && c.Axis != axis) {
+                                otherAutoFloor = true;
+                                break;
+                            }
                         }
                     }
                     if (otherAutoFloor) PopulateFloorShapedPreview(worldRef, plan, floorPatch, current.Anchor.Z);

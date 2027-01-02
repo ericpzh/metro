@@ -157,7 +157,13 @@ namespace Metro.Sim {
         public bool TryNodeAtWorld(double wx, double wy, int floorZ, out int node) {
             if (PlanNodeIndex == null) return TryNode((int)Math.Floor(wx), (int)Math.Floor(wy), floorZ, out node);
             var hit = PlanNodeIndex.EntryAt(wx, wy, floorZ, 1e-4);
-            if (hit != null && PlanNodeByKey != null && PlanNodeByKey.TryGetValue(hit.Key, out node)) return true;
+            if (hit != null) {
+                if (PlanNodeByKey != null) {
+                    if (PlanNodeByKey.TryGetValue(hit.Key, out node)) return true;
+                } else if (NodeShards != null && NodeShards[StationWalkGraphWorkspace.ShardOf(hit.Key)].TryGetValue(hit.Key, out node)) {
+                    return true;
+                }
+            }
             int gx = (int)Math.Floor(wx), gy = (int)Math.Floor(wy);
             if (PlanNodeIndex.HasPlanAt(gx, gy, floorZ)) {
                 node = -1;

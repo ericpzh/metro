@@ -2398,6 +2398,7 @@ namespace Metro.Build {
                 if (string.Equals(candidate.Type, "glass", StringComparison.Ordinal) &&
                     string.Equals(placed.Type, "glass", StringComparison.Ordinal) &&
                     GlassCrossTile(candidate, placed)) return;
+                if (CrossAngleAutoConnectAllowed(candidate, placed)) return;
                 if (candidateSticker && (placed.Type == "platform-edge" ||
                     (placed.Type == "fence" && string.Equals(placed.Config.Text("variant"), "gate", StringComparison.Ordinal)))) return;
                 if (IsFloorSticker(placed.Type) && (candidate.Type == "platform-edge" ||
@@ -2674,16 +2675,86 @@ namespace Metro.Build {
             }
         }
 
-        /// <summary>`curtainShareCrossTile`: two floor-standing curtains on opposite sides of one tile.</summary>
+        /// <summary>`curtainShareCrossTile`: two floor-standing curtains on opposite sides of one tile,
+        /// or crossing across a construction-axis transition.</summary>
         static bool GlassCrossTile(StationModuleRecord a, StationModuleRecord b) {
             if (a == null || b == null) return false;
-            if (a.Z != b.Z || a.Axis != b.Axis || StationFootprints.NormRot(a.Rotation) == StationFootprints.NormRot(b.Rotation)) return false;
+            if (a.Z != b.Z) return false;
             if (!StationFootprints.GlassStandsOnFloor(a.Config) || !StationFootprints.GlassStandsOnFloor(b.Config)) return false;
+            if (a.Axis != b.Axis) return true;
+            if (StationFootprints.NormRot(a.Rotation) == StationFootprints.NormRot(b.Rotation)) return false;
             var cellsA = RunCells(a);
             var cellsB = RunCells(b);
             foreach (var cell in cellsA)
                 foreach (var other in cellsB)
                     if (cell.X == other.X && cell.Y == other.Y) return true;
+            return false;
+        }
+
+        static bool IsNoiseBarrierRecord(StationModuleRecord m) {
+            if (m == null || !string.Equals(m.Type, "fence", StringComparison.Ordinal)) return false;
+            switch (m.Config.Text("variant") ?? "") {
+                case "bridge-railing":
+                case "sound-barrier":
+                case "sound-barrier-half":
+                case "noise-barrier":
+                case "noise-barrier-half":
+                case "noise-barrier-railing":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        static void CrossAngleModuleCentre(StationModuleRecord m, out double cx, out double cy) {
+            cx = m.OriginX + 0.5;
+            cy = m.OriginY + 0.5;
+            double deltaX = Metro.Sim.StationModuleAlign.DeltaX(
+                m.Type, m.Config.Text("mount"), !string.IsNullOrEmpty(m.Config.Text("boothId")),
+                StationBracketFaces.TryWallFace(m.Config, out _), m.Config.Text("spanAlign"));
+            double deltaY = Metro.Sim.StationModuleAlign.DeltaY(
+                m.Type, m.Config.Text("variant"), m.Config.Text("mount"), m.Config.Text("style"),
+                m.Config.Has("curtainHeight"), m.Config.Text("align"));
+            if (deltaX != 0.0 || deltaY != 0.0) {
+                Metro.Sim.StationModuleAlign.WorldOffset(m.EffectiveRotation, deltaX, deltaY, out var ax, out var ay);
+                cx += ax;
+                cy += ay;
+            }
+        }
+
+        /// <summary>
+        /// Auto-connected parts (tactile, fence, gate, noise barrier) meeting across a construction-axis
+        /// transition may slightly overlap at the seam as long as their centres are distinct, so they
+        /// connect seamlessly as one continuous object without red placement refusals.
+        /// </summary>
+        static bool CrossAngleAutoConnectAllowed(StationModuleRecord a, StationModuleRecord b) {
+            if (a == null || b == null || a.Z != b.Z || a.Axis == b.Axis) return false;
+            if (string.Equals(a.Type, "tactile", StringComparison.Ordinal) &&
+                string.Equals(b.Type, "tactile", StringComparison.Ordinal)) {
+                CrossAngleModuleCentre(a, out var ax, out var ay);
+                CrossAngleModuleCentre(b, out var bx, out var by);
+                double dx = ax - bx, dy = ay - by;
+                return dx * dx + dy * dy >= 0.45 * 0.45;
+            }
+            if (string.Equals(a.Type, "fence", StringComparison.Ordinal) &&
+                string.Equals(b.Type, "fence", StringComparison.Ordinal) &&
+                IsNoiseBarrierRecord(a) == IsNoiseBarrierRecord(b)) {
+                CrossAngleModuleCentre(a, out var ax, out var ay);
+                CrossAngleModuleCentre(b, out var bx, out var by);
+                double dx = ax - bx, dy = ay - by;
+                return dx * dx + dy * dy >= 0.45 * 0.45;
+            }
+            bool fenceGate =
+                (string.Equals(a.Type, "fence", StringComparison.Ordinal) && !IsNoiseBarrierRecord(a) &&
+                 string.Equals(b.Type, "gate", StringComparison.Ordinal)) ||
+                (string.Equals(b.Type, "fence", StringComparison.Ordinal) && !IsNoiseBarrierRecord(b) &&
+                 string.Equals(a.Type, "gate", StringComparison.Ordinal));
+            if (fenceGate) {
+                CrossAngleModuleCentre(a, out var ax, out var ay);
+                CrossAngleModuleCentre(b, out var bx, out var by);
+                double dx = ax - bx, dy = ay - by;
+                return dx * dx + dy * dy >= 0.55 * 0.55;
+            }
             return false;
         }
 

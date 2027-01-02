@@ -450,33 +450,99 @@ namespace Metro.View {
 
     internal sealed class MeshPlanIndex {
         readonly Dictionary<StationCellKey, StationMeshCell> planByKey;
+        readonly Dictionary<StationCellKey, MeshPlanEntry> entryByKey;
         readonly Dictionary<StationCellKey, List<MeshPlanEntry>> buckets;
-        readonly HashSet<StationCellKey> planChunks;
+        readonly Dictionary<StationCellKey, int> planChunkCounts;
+        readonly int chunkSize;
+        readonly MeshPlanIndex primary;
+        readonly MeshPlanIndex overlay;
 
-        public bool HasPlans => planByKey.Count > 0 || buckets.Count > 0;
+        public bool HasPlans => primary != null
+            ? (primary.HasPlans || (overlay != null && overlay.HasPlans))
+            : (planByKey.Count > 0 || buckets.Count > 0);
 
-        MeshPlanIndex(
-            Dictionary<StationCellKey, StationMeshCell> planByKey,
-            Dictionary<StationCellKey, List<MeshPlanEntry>> buckets,
-            HashSet<StationCellKey> planChunks) {
-            this.planByKey = planByKey;
-            this.buckets = buckets;
-            this.planChunks = planChunks;
+        public MeshPlanIndex(int chunkSize = StationCellMesher.ChunkSize) {
+            this.chunkSize = chunkSize;
+            planByKey = new Dictionary<StationCellKey, StationMeshCell>();
+            entryByKey = new Dictionary<StationCellKey, MeshPlanEntry>();
+            buckets = new Dictionary<StationCellKey, List<MeshPlanEntry>>();
+            planChunkCounts = new Dictionary<StationCellKey, int>();
         }
 
-        public bool HasPlanAt(StationCellKey key) => planByKey.ContainsKey(key);
-        public bool TryGetPlan(StationCellKey key, out StationMeshCell cell) => planByKey.TryGetValue(key, out cell);
-        public bool HasPlanNear(int x, int y, int z) => buckets.ContainsKey(new StationCellKey(x, y, z));
-        public bool HasPlanNearChunk(int cx, int cy, int z) => planChunks.Contains(new StationCellKey(cx, cy, z));
+        MeshPlanIndex(MeshPlanIndex primary, MeshPlanIndex overlay) {
+            this.primary = primary;
+            this.overlay = overlay;
+            chunkSize = primary?.chunkSize ?? overlay?.chunkSize ?? StationCellMesher.ChunkSize;
+        }
 
-        public List<MeshPlanEntry> BucketAt(int bx, int by, int z) =>
-            buckets.TryGetValue(new StationCellKey(bx, by, z), out var list) ? list : null;
+        public static MeshPlanIndex WithOverlay(MeshPlanIndex primary, MeshPlanIndex overlay) {
+            if (overlay == null || !overlay.HasPlans) return primary;
+            if (primary == null || !primary.HasPlans) return overlay;
+            return new MeshPlanIndex(primary, overlay);
+        }
+
+        public bool HasPlanAt(StationCellKey key) =>
+            primary != null
+                ? (primary.HasPlanAt(key) || (overlay != null && overlay.HasPlanAt(key)))
+                : planByKey.ContainsKey(key);
+
+        public bool TryGetPlan(StationCellKey key, out StationMeshCell cell) {
+            if (primary != null) {
+                if (primary.TryGetPlan(key, out cell)) return true;
+                if (overlay != null) return overlay.TryGetPlan(key, out cell);
+                cell = default;
+                return false;
+            }
+            return planByKey.TryGetValue(key, out cell);
+        }
+
+        public bool HasPlanNear(int x, int y, int z) =>
+            primary != null
+                ? (primary.HasPlanNear(x, y, z) || (overlay != null && overlay.HasPlanNear(x, y, z)))
+                : buckets.ContainsKey(new StationCellKey(x, y, z));
+
+        public bool HasPlanNearChunk(int cx, int cy, int z) =>
+            primary != null
+                ? (primary.HasPlanNearChunk(cx, cy, z) || (overlay != null && overlay.HasPlanNearChunk(cx, cy, z)))
+                : planChunkCounts.ContainsKey(new StationCellKey(cx, cy, z));
+
+        public List<MeshPlanEntry> BucketAt(int bx, int by, int z) {
+            if (primary != null) return primary.BucketAt(bx, by, z) ?? overlay?.BucketAt(bx, by, z);
+            return buckets.TryGetValue(new StationCellKey(bx, by, z), out var list) ? list : null;
+        }
+
+        public bool ContainsSolidPointInBucket(int bx, int by, int wz, double wx, double wy, Func<int, int, int, bool> isSolid) {
+            if (primary != null) {
+                return primary.ContainsSolidPointInBucket(bx, by, wz, wx, wy, isSolid) ||
+                       (overlay != null && overlay.ContainsSolidPointInBucket(bx, by, wz, wx, wy, isSolid));
+            }
+            if (!buckets.TryGetValue(new StationCellKey(bx, by, wz), out var list)) return false;
+            for (int i = 0; i < list.Count; i++) {
+                var e = list[i];
+                if (!e.Cell.DefaultFinish && !isSolid(e.Cell.X, e.Cell.Y, wz)) continue;
+                if (wx < e.X0 - 1e-6 || wx > e.X1 + 1e-6 || wy < e.Y0 - 1e-6 || wy > e.Y1 + 1e-6) continue;
+                for (int p = 0; p < e.Polys.Length; p++) {
+                    if (StationBlockPlans.PointInPolygon(wx, wy, e.Polys[p])) return true;
+                }
+            }
+            return false;
+        }
 
         public void EntriesInBox(double x0, double y0, double x1, double y1, int z, List<MeshPlanEntry> outList) {
             outList.Clear();
+            if (primary != null) {
+                HashSet<MeshPlanEntry> seenComp = null;
+                primary.CollectEntriesInBox(x0, y0, x1, y1, z, outList, ref seenComp);
+                if (overlay != null) overlay.CollectEntriesInBox(x0, y0, x1, y1, z, outList, ref seenComp);
+                return;
+            }
+            HashSet<MeshPlanEntry> seen = null;
+            CollectEntriesInBox(x0, y0, x1, y1, z, outList, ref seen);
+        }
+
+        void CollectEntriesInBox(double x0, double y0, double x1, double y1, int z, List<MeshPlanEntry> outList, ref HashSet<MeshPlanEntry> seen) {
             int bx0 = (int)Math.Floor(x0 - 0.05), bx1 = (int)Math.Floor(x1 + 0.05);
             int by0 = (int)Math.Floor(y0 - 0.05), by1 = (int)Math.Floor(y1 + 0.05);
-            HashSet<MeshPlanEntry> seen = null;
             for (int bx = bx0; bx <= bx1; bx++) {
                 for (int by = by0; by <= by1; by++) {
                     if (!buckets.TryGetValue(new StationCellKey(bx, by, z), out var list)) continue;
@@ -492,6 +558,65 @@ namespace Metro.View {
                         if (!seen.Add(e)) continue;
                         outList.Add(e);
                     }
+                }
+            }
+        }
+
+        public void Remove(StationCellKey key) {
+            planByKey.Remove(key);
+            if (!entryByKey.TryGetValue(key, out var entry)) return;
+            entryByKey.Remove(key);
+            int bx0 = (int)Math.Floor(entry.X0 - 0.05), bx1 = (int)Math.Floor(entry.X1 + 0.05);
+            int by0 = (int)Math.Floor(entry.Y0 - 0.05), by1 = (int)Math.Floor(entry.Y1 + 0.05);
+            for (int bx = bx0; bx <= bx1; bx++) {
+                for (int by = by0; by <= by1; by++) {
+                    var bk = new StationCellKey(bx, by, entry.Key.Z);
+                    if (buckets.TryGetValue(bk, out var list)) {
+                        for (int i = list.Count - 1; i >= 0; i--) {
+                            if (ReferenceEquals(list[i], entry)) { list.RemoveAt(i); break; }
+                        }
+                        if (list.Count == 0) buckets.Remove(bk);
+                    }
+                    int cx = MeshSession.FloorDiv(bx, chunkSize) * chunkSize;
+                    int cy = MeshSession.FloorDiv(by, chunkSize) * chunkSize;
+                    var ck = new StationCellKey(cx, cy, entry.Key.Z);
+                    if (planChunkCounts.TryGetValue(ck, out int cnt)) {
+                        if (cnt <= 1) planChunkCounts.Remove(ck);
+                        else planChunkCounts[ck] = cnt - 1;
+                    }
+                }
+            }
+        }
+
+        public void Upsert(in StationMeshCell c) {
+            var key = c.Key;
+            Remove(key);
+            if (!c.Solid || !c.HasPlan) return;
+            planByKey[key] = c;
+            var polys = MeshCellWorldPolygons(c);
+            if (polys.Length == 0) return;
+            double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
+            double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
+            for (int p = 0; p < polys.Length; p++) {
+                StationBlockPlans.PolygonBounds(polys[p], out double px0, out double py0, out double px1, out double py1);
+                if (px0 < x0) x0 = px0;
+                if (py0 < y0) y0 = py0;
+                if (px1 > x1) x1 = px1;
+                if (py1 > y1) y1 = py1;
+            }
+            var entry = new MeshPlanEntry(c, polys, x0, y0, x1, y1);
+            entryByKey[key] = entry;
+            int bx0 = (int)Math.Floor(x0 - 0.05), bx1 = (int)Math.Floor(x1 + 0.05);
+            int by0 = (int)Math.Floor(y0 - 0.05), by1 = (int)Math.Floor(y1 + 0.05);
+            for (int bx = bx0; bx <= bx1; bx++) {
+                for (int by = by0; by <= by1; by++) {
+                    var bk = new StationCellKey(bx, by, c.Z);
+                    if (!buckets.TryGetValue(bk, out var list)) buckets[bk] = list = new List<MeshPlanEntry>(2);
+                    list.Add(entry);
+                    int cx = MeshSession.FloorDiv(bx, chunkSize) * chunkSize;
+                    int cy = MeshSession.FloorDiv(by, chunkSize) * chunkSize;
+                    var ck = new StationCellKey(cx, cy, c.Z);
+                    planChunkCounts[ck] = planChunkCounts.TryGetValue(ck, out int cnt) ? cnt + 1 : 1;
                 }
             }
         }
@@ -517,54 +642,100 @@ namespace Metro.View {
             IEnumerable<StationMeshCell> authoredCells,
             IEnumerable<StationMeshCell> extraFillers = null,
             int chunkSize = StationCellMesher.ChunkSize) {
-            Dictionary<StationCellKey, StationMeshCell> planByKey = null;
-            Dictionary<StationCellKey, List<MeshPlanEntry>> buckets = null;
-            HashSet<StationCellKey> planChunks = null;
+            MeshPlanIndex primaryIdx = null;
+            if (authoredCells != null) {
+                foreach (var c in authoredCells) {
+                    if (!c.Solid || !c.HasPlan) continue;
+                    primaryIdx ??= new MeshPlanIndex(chunkSize);
+                    primaryIdx.Upsert(c);
+                }
+            }
+            MeshPlanIndex extraIdx = null;
+            if (extraFillers != null) {
+                foreach (var f in extraFillers) {
+                    if (!f.Solid || !f.HasPlan) continue;
+                    extraIdx ??= new MeshPlanIndex(chunkSize);
+                    extraIdx.Upsert(f);
+                }
+            }
+            return WithOverlay(primaryIdx, extraIdx);
+        }
 
-            void Add(in StationMeshCell c) {
-                if (!c.Solid || !c.HasPlan) return;
-                if (planByKey == null) {
-                    planByKey = new Dictionary<StationCellKey, StationMeshCell>();
-                    buckets = new Dictionary<StationCellKey, List<MeshPlanEntry>>();
-                    planChunks = new HashSet<StationCellKey>();
+        public static void BuildClippedGroundFromPlanKeys(
+            HashSet<StationCellKey> groundPlanKeys,
+            Dictionary<StationCellKey, StationMeshCell> authoredCells,
+            HashSet<StationCellKey> voids,
+            IReadOnlyList<PlanPoint[]> trackGroundCuts,
+            int groundZ,
+            bool hasWindow, int gx0, int gx1, int gy0, int gy1,
+            Dictionary<StationCellKey, StationMeshCell> outFillers,
+            HashSet<StationCellKey> outFullyClipped) {
+            outFillers.Clear();
+            outFullyClipped.Clear();
+            if (!hasWindow) return;
+
+            var groundCuts = new List<PlanPoint[]>();
+            if (groundPlanKeys != null && groundPlanKeys.Count > 0) {
+                foreach (var k in groundPlanKeys) {
+                    if (authoredCells.TryGetValue(k, out var c) && c.Solid && c.HasPlan) {
+                        var polys = MeshCellWorldPolygons(c);
+                        for (int p = 0; p < polys.Length; p++) groundCuts.Add(polys[p]);
+                    }
                 }
-                if (!c.DefaultFinish || !planByKey.ContainsKey(c.Key)) {
-                    planByKey[c.Key] = c;
+            }
+            if (trackGroundCuts != null) {
+                for (int i = 0; i < trackGroundCuts.Count; i++) {
+                    var poly = trackGroundCuts[i];
+                    if (poly != null && poly.Length >= 3) groundCuts.Add(poly);
                 }
-                var polys = MeshCellWorldPolygons(c);
-                if (polys.Length == 0) return;
-                double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
-                double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
-                for (int p = 0; p < polys.Length; p++) {
-                    StationBlockPlans.PolygonBounds(polys[p], out double px0, out double py0, out double px1, out double py1);
-                    if (px0 < x0) x0 = px0;
-                    if (py0 < y0) y0 = py0;
-                    if (px1 > x1) x1 = px1;
-                    if (py1 > y1) y1 = py1;
-                }
-                var entry = new MeshPlanEntry(c, polys, x0, y0, x1, y1);
-                int bx0 = (int)Math.Floor(x0 - 0.05), bx1 = (int)Math.Floor(x1 + 0.05);
-                int by0 = (int)Math.Floor(y0 - 0.05), by1 = (int)Math.Floor(y1 + 0.05);
+            }
+            if (groundCuts.Count == 0) return;
+
+            var cutBuckets = new Dictionary<StationCellKey, List<PlanPoint[]>>();
+            for (int i = 0; i < groundCuts.Count; i++) {
+                var poly = groundCuts[i];
+                StationBlockPlans.PolygonBounds(poly, out double px0, out double py0, out double px1, out double py1);
+                int bx0 = Math.Max(gx0, (int)Math.Floor(px0 - 0.05));
+                int bx1 = Math.Min(gx1, (int)Math.Floor(px1 + 0.05));
+                int by0 = Math.Max(gy0, (int)Math.Floor(py0 - 0.05));
+                int by1 = Math.Min(gy1, (int)Math.Floor(py1 + 0.05));
                 for (int bx = bx0; bx <= bx1; bx++) {
                     for (int by = by0; by <= by1; by++) {
-                        var bk = new StationCellKey(bx, by, c.Z);
-                        if (!buckets.TryGetValue(bk, out var list)) buckets[bk] = list = new List<MeshPlanEntry>(2);
-                        list.Add(entry);
-                        int cx = MeshSession.FloorDiv(bx, chunkSize) * chunkSize;
-                        int cy = MeshSession.FloorDiv(by, chunkSize) * chunkSize;
-                        planChunks.Add(new StationCellKey(cx, cy, c.Z));
+                        var bk = new StationCellKey(bx, by, groundZ);
+                        if (!cutBuckets.TryGetValue(bk, out var list)) cutBuckets[bk] = list = new List<PlanPoint[]>(2);
+                        list.Add(poly);
                     }
                 }
             }
 
-            if (authoredCells != null) {
-                foreach (var c in authoredCells) Add(c);
+            foreach (var kv in cutBuckets) {
+                var bk = kv.Key;
+                if (voids != null && voids.Contains(bk)) continue;
+                if (authoredCells.TryGetValue(bk, out var ac) && ac.Solid && !ac.HasPlan) continue;
+                int bx = bk.X, by = bk.Y;
+                var sq = new[] {
+                    new PlanPoint(bx, by),
+                    new PlanPoint(bx + 1, by),
+                    new PlanPoint(bx + 1, by + 1),
+                    new PlanPoint(bx, by + 1),
+                };
+                var rem = StationBlockPlans.SubtractPolygons(new[] { sq }, kv.Value);
+                if (rem.Count == 0) {
+                    outFullyClipped.Add(bk);
+                    continue;
+                }
+                var patches = new double[rem.Count][];
+                for (int p = 0; p < rem.Count; p++) {
+                    patches[p] = StationBlockPlans.RelativeFlat(bx, by, rem[p]);
+                }
+                outFillers[bk] = new StationMeshCell {
+                    X = bx, Y = by, Z = groundZ, Solid = true,
+                    Shape = StationCellShape.Full,
+                    Plan = StationBlockPlans.UnitSquare,
+                    Patches = patches,
+                    DefaultFinish = true,
+                };
             }
-            if (extraFillers != null) {
-                foreach (var f in extraFillers) Add(f);
-            }
-            if (planByKey == null) return null;
-            return new MeshPlanIndex(planByKey, buckets, planChunks);
         }
 
         public static void BuildClippedGround(
@@ -1185,7 +1356,11 @@ namespace Metro.View {
             readonly StationSurfaceRole role;
             readonly bool hasNonOccluding;
             readonly MeshPlanIndex plans;
+            readonly Func<int, int, int, bool> isSolidFn;
             readonly List<MeshPlanEntry> planQueryScratch = new List<MeshPlanEntry>(16);
+            readonly List<PlanPoint[]> clipTopScratch = new List<PlanPoint[]>(8);
+            readonly List<PlanPoint[]> clipBottomScratch = new List<PlanPoint[]>(8);
+            readonly List<PlanPoint[]> sideOccScratch = new List<PlanPoint[]>(12);
             // A finish can be split across roles (a wall finish on a wall, the same finish
             // on a floor), so one builder per finish **and role**. The key is a packed
             // (role, finish) long rather than a ValueTuple: it keeps this hot dictionary
@@ -1201,6 +1376,7 @@ namespace Metro.View {
                 this.role = role;
                 hasNonOccluding = role != StationSurfaceRole.Ceiling;
                 plans = session.ActivePlanIndex(role);
+                isSolidFn = IsSolid;
             }
 
             static long BuilderKey(StationSurfaceRole builtRole, int finishIndex, bool streetCap = false) =>
@@ -1237,16 +1413,18 @@ namespace Metro.View {
 
             bool IsSolid(int x, int y, int z) {
                 var key = new StationCellKey(x, y, z);
-                if (hasNonOccluding && session.IsSuspended(key)) return false;
+                if (!session.IsPassSolid(key, band, role)) return false;
                 if (session.IsHidden(key)) return false;
                 if (session.IsFilled(key)) return false;
-                return session.IsPassSolid(key, band, role);
+                if (hasNonOccluding && session.IsSuspended(key)) return false;
+                return true;
             }
 
             bool Draws(int x, int y, int z) {
                 var key = new StationCellKey(x, y, z);
+                if (!session.IsPassSolid(key, band, role) && !session.IsFilled(key)) return false;
                 if (hasNonOccluding && session.IsSuspended(key)) return false;
-                return session.IsPassSolid(key, band, role) || session.IsFilled(key);
+                return true;
             }
 
             StationSlopeCut CutAt(int x, int y, int z) => session.CutAt(new StationCellKey(x, y, z));
@@ -1296,7 +1474,6 @@ namespace Metro.View {
 
             bool VerticalOccludes(int nx, int ny, int nz, bool isOver) {
                 var nk = new StationCellKey(nx, ny, nz);
-                if (hasNonOccluding && session.IsSuspended(nk)) return false;
                 if (isOver) {
                     bool present = role == StationSurfaceRole.Plate
                         ? (session.IsBandSolid(nk, band) || session.IsFilled(nk))
@@ -1305,6 +1482,7 @@ namespace Metro.View {
                 } else if (!Draws(nx, ny, nz)) {
                     return false;
                 }
+                if (hasNonOccluding && session.IsSuspended(nk)) return false;
                 var s = session.ShapeAt(nk);
                 if (s.IsTriangle && s.Triangle != StationTriangleKind.Plan) {
                     return isOver ? s.Triangle == StationTriangleKind.Upper : s.Triangle == StationTriangleKind.Lower;
@@ -1312,9 +1490,9 @@ namespace Metro.View {
                 return true;
             }
 
-            List<PlanPoint[]> GatherPolysInBox(double x0, double y0, double x1, double y1, int nz, int mode, StationCellKey? selfKey) {
+            List<PlanPoint[]> GatherPolysInBox(double x0, double y0, double x1, double y1, int nz, int mode, StationCellKey? selfKey, List<PlanPoint[]> outPolys) {
                 // mode: 0 = side, 1 = top, 2 = bottom
-                var outPolys = new List<PlanPoint[]>(8);
+                outPolys.Clear();
                 if (plans != null) {
                     plans.EntriesInBox(x0, y0, x1, y1, nz, planQueryScratch);
                     for (int i = 0; i < planQueryScratch.Count; i++) {
@@ -1348,16 +1526,17 @@ namespace Metro.View {
                 for (int bx = bx0; bx <= bx1; bx++) {
                     for (int by = by0; by <= by1; by++) {
                         var bk = new StationCellKey(bx, by, nz);
-                        if (mode == 0 && selfKey.HasValue && bk == selfKey.Value) continue;
-                        if (plans != null && plans.HasPlanAt(bk)) continue;
                         if (mode == 0) {
+                            if (selfKey.HasValue && bk == selfKey.Value) continue;
                             if (!IsSolid(bx, by, nz) || session.HasSlope(bk)) continue;
+                            if (plans != null && plans.HasPlanAt(bk)) continue;
                             var s = session.ShapeAt(bk);
                             if (s.IsTriangle && s.Triangle != StationTriangleKind.Plan) continue;
                             var polys = ShapePolysAt(bx, by, nz, null, null, s);
                             for (int p = 0; p < polys.Count; p++) outPolys.Add(polys[p]);
                         } else {
                             if (!VerticalOccludes(bx, by, nz, mode == 1)) continue;
+                            if (plans != null && plans.HasPlanAt(bk)) continue;
                             var s = session.ShapeAt(bk);
                             var polys = ShapePolysAt(bx, by, nz, null, null, s);
                             for (int p = 0; p < polys.Count; p++) outPolys.Add(polys[p]);
@@ -1369,22 +1548,12 @@ namespace Metro.View {
 
             bool SolidAtWorld(double wx, double wy, int wz) {
                 int bx = (int)Math.Floor(wx), by = (int)Math.Floor(wy);
-                if (plans != null) {
-                    var list = plans.BucketAt(bx, by, wz);
-                    if (list != null) {
-                        for (int i = 0; i < list.Count; i++) {
-                            var e = list[i];
-                            if (!e.Cell.DefaultFinish && !IsSolid(e.Cell.X, e.Cell.Y, wz)) continue;
-                            if (wx < e.X0 - 1e-6 || wx > e.X1 + 1e-6 || wy < e.Y0 - 1e-6 || wy > e.Y1 + 1e-6) continue;
-                            for (int p = 0; p < e.Polys.Length; p++) {
-                                if (StationBlockPlans.PointInPolygon(wx, wy, e.Polys[p])) return true;
-                            }
-                        }
-                    }
+                if (plans != null && plans.ContainsSolidPointInBucket(bx, by, wz, wx, wy, isSolidFn)) {
+                    return true;
                 }
-                var bk = new StationCellKey(bx, by, wz);
-                if (plans != null && plans.HasPlanAt(bk)) return false;
-                return IsSolid(bx, by, wz);
+                if (!IsSolid(bx, by, wz)) return false;
+                if (plans != null && plans.HasPlanAt(new StationCellKey(bx, by, wz))) return false;
+                return true;
             }
 
             double PlanTopAo(double cxm, double cym, int z, double cos, double sin) {
@@ -1472,13 +1641,52 @@ namespace Metro.View {
                 }
 
                 bool clipTopAll = SameFootprintVertical(z + 1, isOver: true);
-                var clipTop = clipTopAll ? null : GatherPolysInBox(x0, y0, x1, y1, z + 1, 1, null);
+                var clipTop = clipTopAll ? null : GatherPolysInBox(x0, y0, x1, y1, z + 1, 1, null, clipTopScratch);
                 bool clipBottomAll = SameFootprintVertical(z - 1, isOver: false);
-                var clipBottom = clipBottomAll ? null : GatherPolysInBox(x0, y0, x1, y1, z - 1, 2, null);
-                var sideOccluders = GatherPolysInBox(x0, y0, x1, y1, z, 0, usePlanAxis ? (StationCellKey?)null : k);
+                var clipBottom = clipBottomAll ? null : GatherPolysInBox(x0, y0, x1, y1, z - 1, 2, null, clipBottomScratch);
+
+                bool isWedgeCell = ownShape.IsTriangle && ownShape.Triangle != StationTriangleKind.Plan;
+                var planCut = !isWedgeCell && !tile.DefaultFinish && !tile.HasPatches ? CutAt(x, y, z) : null;
+
+                // Fast interior check: for an unpatched full oriented quad, if all 4 same-axis
+                // grid neighbors share exact opposite edges, all 4 side walls are 100% occluded
+                // and we skip side gathering + UncoveredEdgeIntervals completely.
+                bool allSidesOccluded = false;
+                if (usePlanAxis && !isWedgeCell && planCut == null && tile.Patches == null &&
+                    ownShape.IsFull && tile.Axis != 0 && selfPolys.Count == 1 && selfPolys[0].Length == 4 && plans != null) {
+                    var quad = selfPolys[0];
+                    allSidesOccluded = true;
+                    for (int e = 0; e < 4; e++) {
+                        int du = e == 1 ? 1 : e == 3 ? -1 : 0;
+                        int dv = e == 2 ? 1 : e == 0 ? -1 : 0;
+                        StationBlockAxis.AxisStep(x, y, z, tile.Axis, du, dv, out int nx, out int ny);
+                        var nk = new StationCellKey(nx, ny, z);
+                        if (!IsSolid(nx, ny, z) || session.HasSlope(nk) ||
+                            !plans.TryGetPlan(nk, out var nc) || nc.DefaultFinish ||
+                            nc.Patches != null || !nc.Shape.IsFull || nc.Axis != tile.Axis ||
+                            nc.Plan == null || nc.Plan.Length < 8) {
+                            allSidesOccluded = false;
+                            break;
+                        }
+                        var vA = quad[e];
+                        var vB = quad[(e + 1) & 3];
+                        int oe = (e + 2) & 3;
+                        int oeNext = (oe + 1) & 3;
+                        double oAx = nx + nc.Plan[oe * 2], oAy = ny + nc.Plan[oe * 2 + 1];
+                        double oBx = nx + nc.Plan[oeNext * 2], oBy = ny + nc.Plan[oeNext * 2 + 1];
+                        if (Math.Abs(oAx - vB.X) > 1e-5 || Math.Abs(oAy - vB.Y) > 1e-5 ||
+                            Math.Abs(oBx - vA.X) > 1e-5 || Math.Abs(oBy - vA.Y) > 1e-5) {
+                            allSidesOccluded = false;
+                            break;
+                        }
+                    }
+                }
+
+                var sideOccluders = allSidesOccluded
+                    ? null
+                    : GatherPolysInBox(x0, y0, x1, y1, z, 0, usePlanAxis ? (StationCellKey?)null : k, sideOccScratch);
 
                 double? cachedTopAo = null;
-                bool isWedgeCell = ownShape.IsTriangle && ownShape.Triangle != StationTriangleKind.Plan;
 
                 void EmitTri(StationFace face, PlanVertex a, PlanVertex b, PlanVertex c, PlanVertex normal, PlanStep step) {
                     int finishIdx = face switch {
@@ -1581,7 +1789,6 @@ namespace Metro.View {
                     return;
                 }
 
-                var planCut = !tile.DefaultFinish && !tile.HasPatches ? CutAt(x, y, z) : null;
                 if (planCut != null) {
                     int axisDeg = tile.Axis;
                     var unitSquare = new[] {
@@ -1679,6 +1886,33 @@ namespace Metro.View {
                     return;
                 }
 
+                if (allSidesOccluded &&
+                    (clipTopAll || clipTop == null || clipTop.Count == 0) &&
+                    (clipBottomAll || clipBottom == null || clipBottom.Count == 0)) {
+                    var quad = selfPolys[0];
+                    if (!clipTopAll) {
+                        var topN = new PlanVertex(0, 0, 1);
+                        var topS = new PlanStep(0, 0, 1);
+                        var p0 = new PlanVertex(quad[0].X, quad[0].Y, z + 1);
+                        var p1 = new PlanVertex(quad[1].X, quad[1].Y, z + 1);
+                        var p2 = new PlanVertex(quad[2].X, quad[2].Y, z + 1);
+                        var p3 = new PlanVertex(quad[3].X, quad[3].Y, z + 1);
+                        EmitTri(StationFace.Top, p0, p1, p2, topN, topS);
+                        EmitTri(StationFace.Top, p0, p2, p3, topN, topS);
+                    }
+                    if (!clipBottomAll) {
+                        var botN = new PlanVertex(0, 0, -1);
+                        var botS = new PlanStep(0, 0, -1);
+                        var p0 = new PlanVertex(quad[0].X, quad[0].Y, z);
+                        var p1 = new PlanVertex(quad[1].X, quad[1].Y, z);
+                        var p2 = new PlanVertex(quad[2].X, quad[2].Y, z);
+                        var p3 = new PlanVertex(quad[3].X, quad[3].Y, z);
+                        EmitTri(StationFace.Bottom, p0, p2, p1, botN, botS);
+                        EmitTri(StationFace.Bottom, p0, p3, p2, botN, botS);
+                    }
+                    return;
+                }
+
                 StationPlanFaces.EmitFacesCore(x, y, z, p, tile.Patches, ownShape, EmitTri, null, null,
                     new PlanFaceOptions {
                         ClipTopAll = clipTopAll,
@@ -1686,6 +1920,7 @@ namespace Metro.View {
                         ClipBottomAll = clipBottomAll,
                         ClipBottom = clipBottom,
                         SideOccluders = sideOccluders,
+                        SkipSides = allSidesOccluded,
                     });
             }
 

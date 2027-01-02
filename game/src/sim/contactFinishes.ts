@@ -1,4 +1,5 @@
 import { slopePatchesExposeFace, type RampSurfacePatch } from './rampSurface.ts'
+import { solidCellsInBounds } from './solidCellIndex.ts'
 import {
   cutInnerFaces,
   cutRectangles,
@@ -206,9 +207,8 @@ export function clearContactFinishes(cells: Cell[], previousCells?: readonly Cel
           }
         }
         const solids = new Map<number, CellShape | null>()
-        const checkIndices: number[] = []
-        for (let i = 0; i < cells.length; i++) {
-          const c = cells[i]
+        const checkCells: Cell[] = []
+        for (const c of solidCellsInBounds(cells, { x0: minX, x1: maxX, y0: minY, y1: maxY, z0: minZ, z1: maxZ + 1 })) {
           if (c.x < minX || c.x > maxX || c.y < minY || c.y > maxY || c.z < minZ || c.z > maxZ) continue
           // A planned face follows its polygon. Grid adjacency alone cannot
           // establish contact on either side of a rotated or clipped block.
@@ -216,11 +216,10 @@ export function clearContactFinishes(cells: Cell[], previousCells?: readonly Cel
           const k = packKey(c.x, c.y, c.z)
           if (!probes.has(k)) continue
           solids.set(k, shapeOf(c))
-          if (c.finish && candidates.has(k)) checkIndices.push(i)
+          if (c.finish && candidates.has(k)) checkCells.push(c)
         }
-        let out: Cell[] | undefined
-        for (const idx of checkIndices) {
-          const c = cells[idx]
+        const replacements = new Map<Cell, Cell>()
+        for (const c of checkCells) {
           const shape = solids.get(packKey(c.x, c.y, c.z))!
           let finish = c.finish!
           for (const [face, dx, dy, dz] of neighbours) {
@@ -233,11 +232,22 @@ export function clearContactFinishes(cells: Cell[], previousCells?: readonly Cel
             delete finish[face]
           }
           if (finish === c.finish) continue
-          out ??= cells.slice()
-          if (Object.keys(finish).length) out[idx] = { ...c, finish }
+          if (Object.keys(finish).length) replacements.set(c, { ...c, finish })
           else {
             const { finish: _removed, ...withoutFinish } = c
-            out[idx] = withoutFinish
+            replacements.set(c, withoutFinish)
+          }
+        }
+        let out: Cell[] | undefined
+        if (replacements.size > 0) {
+          out = cells.slice()
+          let left = replacements.size
+          for (let i = 0; i < out.length && left > 0; i++) {
+            const rep = replacements.get(out[i])
+            if (rep !== undefined) {
+              out[i] = rep
+              left--
+            }
           }
         }
         const final = out ?? cells

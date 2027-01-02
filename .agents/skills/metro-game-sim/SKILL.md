@@ -69,9 +69,14 @@ npm test           # node --test "test/**/*.test.mjs"
   Cells built at a custom `buildAxis` (`0°..89°`) pivot around the `(0, 0)` tile corner
   (`gridPoint(u, v)`), map into integer coordinates via reversible 3-shear addressing
   (`axisAddress`), and persist exact rotated world footprints on `Cell.plan` plus trimmed
-  intersection fragments on `Cell.patches` (`joinBlockPlans`), indexed spatially by
-  `stationPlanIndex` (`planEntryAt`) and queried with a `±2.5 m` bucket margin in
-  `solidCellIndex.ts`. `stationDirections` / `nextDirection` (`sim/buildDirections.ts`)
+  intersection fragments on `Cell.patches` (`joinBlockPlans`, bounding candidate scans via
+  `solidCellsInBounds`). `stationPlanIndex` (`sim/blockPlans.ts`) maintains a 64-shard COW
+  spatial index (`ShardedReadonlyMap`, `applyPlanIndexDelta` via `diffCellArrays`,
+  refcounted `planChunks`, `hasPlansOnLevel`, `overlayPlanIndex` for ghost/ground overlays,
+  `registerDocumentCache` cleanup), paired with numeric `packKey` chunk buckets in
+  `solidCellIndex.ts` (`±2.5 m` query margin, COW bucket deltas for `<= 512`-cell edits) and
+  cached incremental `Int32Array(90)` axis counts in `sim/buildDirections.ts` (bypassed for
+  `< 256` arrays to tolerate in-place test `.push()`). `stationDirections` / `nextDirection`
   enumerate and cycle the native grid angles present in a station. Exact 2D polygon helpers
   (`subtractConvex` with optional overlap collection, `subtractPolygons`,
   `uncoveredEdgeIntervals` with configurable probe, `polygonsTouchEdge` with configurable
@@ -82,10 +87,17 @@ npm test           # node --test "test/**/*.test.mjs"
   `rotateAxisVector`, `orientedModulePoint`, `inverseOrientedModulePoint`), including oriented
   vertical equipment (`escalator`, `walkway`, `stair`, `lift`, `booth` across `lifts.ts`,
   `stairs.ts`, `booths.ts`, `openings.ts`, `station.ts`, `world/World.ts`, `walkMode.ts`, and
-  `placement.ts`), and wall-mounted families resolve exact rotated wall planes on `plan` cells
-  via `sim/bracketFaces.ts`. `clearTrackBedCells` (`build/model/State.ts`) and `commitTrackRaw`
-  (`build/rail.ts`) test oriented cells by true world center (`orientedCellCenter` →
-  `trackCellAt`) so angled tracks never dig adjacent oriented platform-edge blocks.
+  `placement.ts`), cross-angle auto-connecting `tactile` (`sim/floorDecor.ts`), `fence` /
+  `fence ↔ gate` / `noise-barrier` (`sim/fences.ts`), and floor-standing `glass` curtains
+  (`sim/placement.ts`), and wall-mounted families resolving exact rotated wall planes on `plan`
+  cells via `sim/bracketFaces.ts`. `clearTrackBedCells` (`build/model/State.ts`) and
+  `commitTrackRaw` (`build/rail.ts`) test oriented cells by true world center
+  (`orientedCellCenter` → `trackCellAt`) so angled tracks never dig adjacent oriented
+  platform-edge blocks. `generatedGround` (`sim/ground.ts`) reuses a 1-slot `lastGeneratedTail`
+  across non-grade edits, `cosmeticEdit.ts` (`modulesIdentical`) and `decorInert.ts` avoid
+  full-document serialization, and `placement.ts` (`staffBodyCache`) + `stationStaff.ts` /
+  `worker.ts` (`staffAffectedByEdit`) skip 70k outdoor surface tiles and unchanged staff
+  rebuilds during rotated-station edits.
 - **Block shapes and contact finishes (`sim/types.ts`, `sim/contactFinishes.ts`)** — Non-full
   blocks normalize to `CellShape`: `half` (`half-wall:<side>`), `corner` (`half-corner:<side>`),
   compound `cuts` (4-bit quarter mask `NW/NE/SE/SW`), or `triangle` (`tri-upper:<side>` /
@@ -117,11 +129,15 @@ npm test           # node --test "test/**/*.test.mjs"
 ### 1. Walking Graph and Sparse Hierarchical Routing
 `buildGraph` (`sim/station.ts`) turns exposed walkable cells (including rotated `plan` cells
 connected across same-angle and cross-angle seams via `polygonsTouchEdge` and resolved by
-`walkNodeAtWorld` / `planNodeIndex`, plus virtual head-house exit pads
+`walkNodeAtWorld` / `planNodeIndex`, using `overlayPlanIndex(stationPlanIndex(data.cells), ...)`,
+dense per-`z` `Int32Array` node grids, flat typed-array edge buffers, per-`z` `exitWallsByZ` +
+8 m `wallNearByZ` bitmaps, and a 4-neighbor same-axis interior `plan` fast path, plus virtual
+head-house exit pads
 and turning-stair landings, minus fences, booth/counter/shelf/cabinet/pillar/post/road/lift and
 walkway-interior cells) into a CSR graph with diagonal open-floor walks, storey-scoped ramp and
 exit barriers, and capacity servers. `routingMode` defaults to `'sparse'`
-(`sim/sparse{Constants,Policy,Graph,Router}.ts`): 16×16-cell regions, lazy exact `canReach`,
+(`sim/sparse{Constants,Policy,Graph,Router}.ts`): 16×16-cell regions (sorted with reusable
+typed-array insertion sort in `buildSparseTopology`), lazy exact `canReach`,
 shared field-free `ReverseCoarseTree` reverse Dijkstra trees, LRU 16 MiB reverse distance
 fields, rolling 16-step local walking (`SPARSE_REFILL_THRESHOLD = 7`) with standing occupancy, 2-step soft claims, and 3-pass
 refill priority, plus `'legacy'` A* rollback and optional WASM search hooks. `World.stepWalk`

@@ -5,7 +5,7 @@ import type { FenceArms } from '../../../sim/fences.ts'
 import { isHighDetail, isLowDetail, tierBoxGeometry, tierPanelGeometry } from '../tierGeometry.ts'
 
 /** Powder-coated steel construction fencing: framed mesh above a solid kick panel. */
-export function drawBlueSteelFence(g: THREE.Group, ctx: ModuleContext, arms: FenceArms): void {
+export function drawBlueSteelFence(g: THREE.Group, ctx: ModuleContext, arms: FenceArms, centrePost = true): void {
   const blue = ownedMaterial(ctx, new THREE.MeshStandardMaterial({ color: 0x175585, metalness: 0.7, roughness: 0.43 }))
   const { x0, x1, y0, y1, capE, capW, capN, capS } = arms
   const rail = (a: number, b: number, alongY: boolean): void => {
@@ -42,7 +42,7 @@ export function drawBlueSteelFence(g: THREE.Group, ctx: ModuleContext, arms: Fen
     foot.position.set(x, y, 0.015)
     g.add(foot)
   }
-  post(0, 0)
+  if (centrePost) post(0, 0)
   if (capE) post(arms.postE ?? 0.46, 0)
   if (capW) post(-(arms.postW ?? 0.46), 0)
   if (capN) post(0, arms.postN ?? 0.46)

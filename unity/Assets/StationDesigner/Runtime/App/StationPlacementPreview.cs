@@ -240,8 +240,7 @@ namespace Metro.App {
                 if (!TryBuildPrefabGhost(plan.Candidate, colour, fenceConns)) BuildBoxGhost(plan.Candidate, colour);
                 if (!plan.Ok) {
                     foreach (var id in plan.ColliderIds) {
-                        if (!TryBlockerBounds(id, out var blocker)) continue;
-                        BuildLineBox(blocker, RefusalOutlineMaterial(), owned);
+                        BuildModuleOutline(id, RefusalOutlineMaterial(), owned);
                     }
                 }
                 lastGhostKey = ghostKey;
@@ -274,15 +273,16 @@ namespace Metro.App {
                 ClearGhostObjects();
                 ClearCells();
                 if (!bound || runPlan == null) return;
+                int runAxis = StationToolSelection.BuildAxis;
                 if (overLimit) {
                     var red = CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f));
                     if (overLimitCells != null) {
                         int limit = Math.Min(overLimitCells.Count, 256);
                         for (int i = 0; i < limit; i++) {
-                            BuildBox(CellBounds(overLimitCells[i], StationCellShape.Full), red, cellOwned);
+                            BuildOrientedCellGhost(overLimitCells[i], StationCellShape.Full, runAxis, red, cellOwned);
                         }
                     }
-                    if (showCursor) BuildCursorRing(cursorFloor, false);
+                    if (showCursor) BuildCursorRing(cursorFloor, false, runAxis);
                     StationEditSession.Ghost = Summary("modules");
                     return;
                 }
@@ -322,17 +322,15 @@ namespace Metro.App {
                 if (runPlan.Blocked.Count > 0) {
                     var red = CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f));
                     for (int i = 0; i < runPlan.Blocked.Count; i++) {
-                        BuildBox(CellBounds(runPlan.Blocked[i], StationCellShape.Full), red, cellOwned);
+                        BuildOrientedCellGhost(runPlan.Blocked[i], StationCellShape.Full, runAxis, red, cellOwned);
                     }
                 }
                 for (int i = 0; i < runPlan.ColliderIds.Count; i++) {
-                    if (TryBlockerBounds(runPlan.ColliderIds[i], out var blocker)) {
-                        BuildLineBox(blocker, RefusalOutlineMaterial(), cellOwned);
-                    }
+                    BuildModuleOutline(runPlan.ColliderIds[i], RefusalOutlineMaterial(), cellOwned);
                 }
                 if (showCursor) {
                     bool cursorOk = runPlan.Blocked.Count == 0 && runPlan.Accepted.Count > 0;
-                    BuildCursorRing(cursorFloor, cursorOk);
+                    BuildCursorRing(cursorFloor, cursorOk, runAxis);
                 }
                 StationEditSession.Ghost = Summary("modules");
             } finally {
@@ -377,11 +375,17 @@ namespace Metro.App {
                 ClearGhostObjects();
                 ClearCells();
                 if (!bound || documentBox.IsEmpty) return;
-                var worldBox = WorldFromDocument(documentBox);
-                BuildBox(worldBox, RemoveFillMaterial(), owned);
-                var padded = worldBox;
-                padded.Expand(SelectionPad * 2f);
-                BuildLineBox(padded, RefusalOutlineMaterial(), owned);
+                if (TryObbFromDocumentBox(documentBox, out var obbCenter, out var obbSize, out var obbRot)) {
+                    BuildOrientedBox(obbCenter, obbSize, obbRot, RemoveFillMaterial(), owned);
+                    var paddedSize = obbSize + Vector3.one * (SelectionPad * 2f);
+                    BuildOrientedLineBox(obbCenter, paddedSize, obbRot, RefusalOutlineMaterial(), owned);
+                } else {
+                    var worldBox = WorldFromDocument(documentBox);
+                    BuildBox(worldBox, RemoveFillMaterial(), owned);
+                    var padded = worldBox;
+                    padded.Expand(SelectionPad * 2f);
+                    BuildLineBox(padded, RefusalOutlineMaterial(), owned);
+                }
                 StationEditSession.Ghost = Summary(summaryKind);
             } finally {
                 ReleaseSignBindings(previousBindings);
@@ -443,8 +447,7 @@ namespace Metro.App {
                             if (!TryBuildPrefabGhost(plan.Candidate, bad)) BuildBoxGhost(plan.Candidate, bad);
                             // The pieces in the way are boxed beside it, so a refusal names its blocker.
                             foreach (var id in plan.ColliderIds) {
-                                if (!TryBlockerBounds(id, out var blocker)) continue;
-                                BuildLineBox(blocker, RefusalOutlineMaterial(), owned);
+                                BuildModuleOutline(id, RefusalOutlineMaterial(), owned);
                             }
                         }
                     }
@@ -560,9 +563,18 @@ namespace Metro.App {
             if (string.Equals(snap, "lower", StringComparison.Ordinal)) z0 = c.Z;
             else if (string.Equals(snap, "upper", StringComparison.Ordinal)) z0 = c.Z + 0.75f;
             else z0 = c.Z + 6.0f;
-            var center = new Vector3(c.X + 0.5f, z0 + 0.125f, c.Y + 0.5f);
             var size = new Vector3(1f, 0.25f, 1f);
-            BoxFaces.AppendAxisAligned(verts, tris, center, size);
+            if (c.Axis != 0) {
+                Metro.Sim.StationBlockAxis.OrientedCellCenter(c.X, c.Y, c.Axis, out double cx, out double cy);
+                var center = new Vector3((float)cx, z0 + 0.125f, (float)cy);
+                var rot = Quaternion.Euler(0f, -c.Axis, 0f);
+                int vStart = verts.Count;
+                BoxFaces.AppendAxisAligned(verts, tris, Vector3.zero, size);
+                for (int i = vStart; i < verts.Count; i++) verts[i] = center + rot * verts[i];
+                return;
+            }
+            var axisCenter = new Vector3(c.X + 0.5f, z0 + 0.125f, c.Y + 0.5f);
+            BoxFaces.AppendAxisAligned(verts, tris, axisCenter, size);
         }
 
         void ShowThinRoofBatch(IReadOnlyList<StationPlacementPlan> accepted, IReadOnlyList<StationPlacementPlan> refused,
@@ -591,8 +603,7 @@ namespace Metro.App {
                         for (int j = 0; j < plan.ColliderIds.Count; j++) {
                             var id = plan.ColliderIds[j];
                             if (!boxedBlockers.Add(id)) continue;
-                            if (!TryBlockerBounds(id, out var blocker)) continue;
-                            BuildLineBox(blocker, RefusalOutlineMaterial(), owned);
+                            BuildModuleOutline(id, RefusalOutlineMaterial(), owned);
                         }
                     }
                 }
@@ -738,6 +749,46 @@ namespace Metro.App {
             var baseConns = StationFenceConnections.ForDocument(index.Document);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             int[,] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+
+            void RebuildOneAdjacent(ModuleFacts adj, bool adjIsBarrier) {
+                if (adj == null || string.IsNullOrEmpty(adj.Id)) return;
+                if (!seen.Add(adj.Id)) return;
+                if (string.Equals(adj.Id, carriedId, StringComparison.Ordinal)) return;
+                var key = OutdoorModuleViews.ExpectedKey("fence", adj.Config.Text("variant")) ?? OutdoorModuleViews.GlassFenceKey;
+                if (!world.Catalogue.TryGet(key, out var entry) || entry.prefab == null) return;
+                HidePreviewModule(world, adj.Id);
+                var holder = new GameObject("preview adj fence " + adj.Id);
+                holder.transform.SetParent(transform, false);
+                var pos = ModulePlacement.Position(adj, entry);
+                pos.y += StationOutdoorSurfaceLift.ForIndex(index).LiftOf(adj);
+                holder.transform.SetPositionAndRotation(pos, ModulePlacement.Rotation(adj));
+                var req = new OutdoorModuleRequest {
+                    ModuleId = adj.Id,
+                    Type = "fence",
+                    ViewKey = key,
+                    Variant = adj.Config.Text("variant"),
+                    X = adj.X, Y = adj.Y, Z = adj.Z,
+                    Rotation = adj.Rotation,
+                    Axis = adj.Axis,
+                    Width = 1, Depth = 1,
+                    Prefab = entry.prefab,
+                    Catalogue = world.Catalogue,
+                    Placement = OutdoorPlacement.ParentPlaced,
+                    Neighbours = OutdoorModuleViews.Neighbours(adj, merged),
+                };
+                if (OutdoorModuleViews.TryBuild(req, holder.transform, null, out var built) && built.Instance != null) {
+                    foreach (var r in built.Instance.GetComponentsInChildren<Renderer>(true)) {
+                        if (r == null) continue;
+                        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        r.receiveShadows = false;
+                    }
+                    if (built.ComposedArms > 0 || (adjIsBarrier && req.Neighbours.HasBarrierCaps)) TrackOwnedMeshes(built.Instance);
+                    owned.Add(holder);
+                } else {
+                    Destroy(holder);
+                }
+            }
+
             for (int i = 0; i < previewFences.Count; i++) {
                 var pf = previewFences[i];
                 bool pfIsBarrier = OutdoorModuleViews.IsNoiseBarrier(pf.Config.Text("variant"));
@@ -760,40 +811,19 @@ namespace Metro.App {
                         } else {
                             if (adjIsBarrier || adj.Axis != pfAxis) continue;
                         }
-                        if (!seen.Add(adj.Id)) continue;
-                        if (string.Equals(adj.Id, carriedId, StringComparison.Ordinal)) continue;
-                        var key = OutdoorModuleViews.ExpectedKey("fence", adj.Config.Text("variant")) ?? OutdoorModuleViews.GlassFenceKey;
-                        if (!world.Catalogue.TryGet(key, out var entry) || entry.prefab == null) continue;
-                        HidePreviewModule(world, adj.Id);
-                        var holder = new GameObject("preview adj fence " + adj.Id);
-                        holder.transform.SetParent(transform, false);
-                        var pos = ModulePlacement.Position(adj, entry);
-                        pos.y += StationOutdoorSurfaceLift.ForIndex(index).LiftOf(adj);
-                        holder.transform.SetPositionAndRotation(pos, ModulePlacement.Rotation(adj));
-                        var req = new OutdoorModuleRequest {
-                            ModuleId = adj.Id,
-                            Type = "fence",
-                            ViewKey = key,
-                            Variant = adj.Config.Text("variant"),
-                            X = adj.X, Y = adj.Y, Z = adj.Z,
-                            Rotation = adj.Rotation,
-                            Axis = adj.Axis,
-                            Width = 1, Depth = 1,
-                            Prefab = entry.prefab,
-                            Catalogue = world.Catalogue,
-                            Placement = OutdoorPlacement.ParentPlaced,
-                            Neighbours = OutdoorModuleViews.Neighbours(adj, merged),
-                        };
-                        if (OutdoorModuleViews.TryBuild(req, holder.transform, null, out var built) && built.Instance != null) {
-                            foreach (var r in built.Instance.GetComponentsInChildren<Renderer>(true)) {
-                                if (r == null) continue;
-                                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                                r.receiveShadows = false;
+                        RebuildOneAdjacent(adj, adjIsBarrier);
+                    }
+                }
+                if (!pfIsBarrier) {
+                    for (int dx = -2; dx <= 2; dx++) {
+                        for (int dy = -2; dy <= 2; dy++) {
+                            var neighbours = baseConns.FencesAt(pf.X + dx, pf.Y + dy, pf.Z);
+                            for (int j = 0; j < neighbours.Count; j++) {
+                                var adj = neighbours[j];
+                                if (adj == null || string.IsNullOrEmpty(adj.Id) || adj.Axis == pfAxis) continue;
+                                if (OutdoorModuleViews.IsNoiseBarrier(adj.Config.Text("variant"))) continue;
+                                RebuildOneAdjacent(adj, false);
                             }
-                            if (built.ComposedArms > 0 || (adjIsBarrier && req.Neighbours.HasBarrierCaps)) TrackOwnedMeshes(built.Instance);
-                            owned.Add(holder);
-                        } else {
-                            Destroy(holder);
                         }
                     }
                 }
@@ -907,8 +937,7 @@ namespace Metro.App {
                 BuildOrientedCellGhost(cell, shape, previewAxis, CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f)), cellOwned);
             }
             foreach (var id in preview.Check.ColliderIds) {
-                if (!TryBlockerBounds(id, out var bounds)) continue;
-                BuildLineBox(bounds, RefusalOutlineMaterial(), cellOwned);
+                BuildModuleOutline(id, RefusalOutlineMaterial(), cellOwned);
             }
             // A delete/erase gesture's pending pieces: the exact same red surface overlay +
             // padded red wireframe bounding box used by right-click module removal. When a
@@ -998,7 +1027,7 @@ namespace Metro.App {
                 BuildPlanCursorRing(explicitShape.Key.X, explicitShape.Key.Y, explicitShape.Key.Z, explicitShape.Plan, explicitShape.Patches, mat);
                 return;
             }
-            if (matchShape && index?.PlanIndex != null && index.PlanIndex.PlanByKey.TryGetValue(cell, out var planCell) && planCell.HasPlan) {
+            if (matchShape && index?.PlanIndex != null && index.PlanIndex.TryGetPlanCell(cell, out var planCell) && planCell.HasPlan) {
                 BuildPlanCursorRing(planCell.X, planCell.Y, planCell.Z, planCell.Plan, planCell.Patches, mat);
                 return;
             }
@@ -1223,14 +1252,14 @@ namespace Metro.App {
                     StationEditSession.Ghost = Summary("faces");
                     return;
                 }
-                if (TryTrackPaintBounds(preview.TunnelId, out var casing)) {
+                if (TryOrientedTrackPaintBox(preview.TunnelId, out var tCenter, out var tSize, out var tRot)) {
                     var faceMat = PaintFaceMaterial(preview);
                     if (preview.Mode == "volume") {
                         foreach (var f in new[] { StationFace.Top, StationFace.Bottom, StationFace.E, StationFace.W, StationFace.N, StationFace.S }) {
-                            BuildBox(BoxFaceBounds(casing, f), faceMat, cellOwned);
+                            BuildOrientedBoxFace(tCenter, tSize, tRot, f, faceMat, cellOwned);
                         }
                     } else {
-                        BuildBox(BoxFaceBounds(casing, preview.Face), faceMat, cellOwned);
+                        BuildOrientedBoxFace(tCenter, tSize, tRot, MapWorldFaceToLocal(preview.Face, tRot), faceMat, cellOwned);
                     }
                     StationEditSession.Ghost = Summary("faces");
                     return;
@@ -1248,27 +1277,27 @@ namespace Metro.App {
                     StationEditSession.Ghost = Summary("faces");
                     return;
                 }
-                if (TryBlockerBounds(preview.PillarId, out var pillarBounds)) {
-                    pillarBounds.Expand(0.01f);
-                    BuildBox(pillarBounds, pillarMat, cellOwned);
+                if (TryOrientedSelectionBounds(CurrentWorld(), pillar, out var pCenter, out var pSize, out var pRot, pad: 0.005f)) {
+                    BuildOrientedBox(pCenter, pSize, pRot, pillarMat, cellOwned);
                     StationEditSession.Ghost = Summary("faces");
                     return;
                 }
             }
             if (preview.RoofIds.Count > 0) {
                 var roofMat = PaintFaceMaterial(preview);
+                var roofWorld = CurrentWorld();
                 if (preview.RoofIds.Count == 1) {
-                    if (TryBlockerBounds(preview.RoofIds[0], out var roofBounds)) {
-                        roofBounds.Expand(0.01f);
-                        BuildBox(roofBounds, roofMat, cellOwned);
+                    if (TryOrientedSelectionBounds(roofWorld, FindModule(preview.RoofIds[0]), out var rCenter, out var rSize, out var rRot, pad: 0.005f)) {
+                        BuildOrientedBox(rCenter, rSize, rRot, roofMat, cellOwned);
                     }
                 } else {
                     var vertices = new List<Vector3>(preview.RoofIds.Count * 24);
                     var triangles = new List<int>(preview.RoofIds.Count * 36);
                     for (int i = 0; i < preview.RoofIds.Count; i++) {
-                        if (!TryBlockerBounds(preview.RoofIds[i], out var roofBounds)) continue;
-                        roofBounds.Expand(0.01f);
-                        BoxFaces.AppendAxisAligned(vertices, triangles, roofBounds.center, roofBounds.size);
+                        if (!TryOrientedSelectionBounds(roofWorld, FindModule(preview.RoofIds[i]), out var rCenter, out var rSize, out var rRot, pad: 0.005f)) continue;
+                        int vStart = vertices.Count;
+                        BoxFaces.AppendAxisAligned(vertices, triangles, Vector3.zero, rSize);
+                        for (int vi = vStart; vi < vertices.Count; vi++) vertices[vi] = rCenter + rRot * vertices[vi];
                     }
                     if (triangles.Count > 0) {
                         var mesh = new Mesh { name = "paint roof batch", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
@@ -1285,7 +1314,7 @@ namespace Metro.App {
                 var volMat = PaintFaceMaterial(preview);
                 if (preview.FaceTargets.Count == 1) {
                     var target = preview.FaceTargets[0];
-                    if (index?.PlanIndex != null && index.PlanIndex.PlanByKey.TryGetValue(target.Cell, out var planTarget) && planTarget.HasPlan) {
+                    if (index?.PlanIndex != null && index.PlanIndex.TryGetPlanCell(target.Cell, out var planTarget) && planTarget.HasPlan) {
                         BuildBatchedFaceTargets(preview.FaceTargets, volMat);
                     } else {
                         BuildBox(FaceBounds(target.Cell, target.Face), volMat, cellOwned);
@@ -1298,7 +1327,7 @@ namespace Metro.App {
             }
             if (preview.Cells.Count == 0) return;
             var material = PaintFaceMaterial(preview);
-            if (preview.Cells.Count > 1 || (index?.PlanIndex != null && index.PlanIndex.PlanByKey.ContainsKey(preview.Cells[0]))) {
+            if (preview.Cells.Count > 1 || (index?.PlanIndex != null && index.PlanIndex.HasPlanAt(preview.Cells[0]))) {
                 BuildBatchedFaceCells(preview.Cells, preview.Face, material);
                 StationEditSession.Ghost = Summary("faces");
                 return;
@@ -1447,7 +1476,7 @@ namespace Metro.App {
             var planIndex = index?.PlanIndex;
             for (int i = 0; i < targets.Count; i++) {
                 var t = targets[i];
-                if (planIndex != null && planIndex.PlanByKey.TryGetValue(t.Cell, out var planRec) && planRec.HasPlan) {
+                if (planIndex != null && planIndex.TryGetPlanCell(t.Cell, out var planRec) && planRec.HasPlan) {
                     AppendPlanFacePreview(planRec, t.Face, 0f, vertices, triangles);
                     continue;
                 }
@@ -1469,7 +1498,7 @@ namespace Metro.App {
             var planIndex = index?.PlanIndex;
             for (int i = 0; i < cells.Count; i++) {
                 var cell = cells[i];
-                if (planIndex != null && planIndex.PlanByKey.TryGetValue(cell, out var planRec) && planRec.HasPlan) {
+                if (planIndex != null && planIndex.TryGetPlanCell(cell, out var planRec) && planRec.HasPlan) {
                     AppendPlanFacePreview(planRec, face, 0f, vertices, triangles);
                     continue;
                 }
@@ -1712,8 +1741,8 @@ namespace Metro.App {
                     benchDraft.SetJson("seatOffset", spot.SeatOffsetJson);
                     if (!TryBuildPrefabGhost(benchDraft, tint)) BuildBoxGhost(benchDraft, tint);
                 }
-                if (!string.IsNullOrEmpty(preview.BlockedBy) && TryBlockerBounds(preview.BlockedBy, out var blocker)) {
-                    BuildLineBox(blocker, RefusalOutlineMaterial(), cellOwned);
+                if (!string.IsNullOrEmpty(preview.BlockedBy)) {
+                    BuildModuleOutline(preview.BlockedBy, RefusalOutlineMaterial(), cellOwned);
                 }
                 if (preview.HasCursor) {
                     BuildCursorRing(preview.Cursor, ok);
@@ -1732,7 +1761,7 @@ namespace Metro.App {
                 List<int> planTris = null;
                 foreach (var cell in tintCells) {
                     float lift = (float)surfaceLift.LiftAt(cell.X, cell.Y, cell.Z);
-                    if (planIndex != null && planIndex.PlanByKey.TryGetValue(cell, out var planRec) && planRec.HasPlan) {
+                    if (planIndex != null && planIndex.TryGetPlanCell(cell, out var planRec) && planRec.HasPlan) {
                         planVerts ??= new List<Vector3>();
                         planTris ??= new List<int>();
                         AppendPlanFacePreview(planRec, StationFace.Top, lift + 0.012f, planVerts, planTris);
@@ -1889,8 +1918,7 @@ namespace Metro.App {
                 }
             }
             foreach (var id in plan.ColliderIds) {
-                if (!TryBlockerBounds(id, out var bounds)) continue;
-                BuildLineBox(bounds, RefusalOutlineMaterial(), cellOwned);
+                BuildModuleOutline(id, RefusalOutlineMaterial(), cellOwned);
             }
             StationEditSession.Ghost = Summary("rail");
         }
@@ -1988,11 +2016,10 @@ namespace Metro.App {
 
             // 4. Hovered anchor cell cursor ring and red outlines on any colliding placed modules.
             if (plan.HasAnchor) {
-                BuildCursorRing(new StationCellKey(plan.AnchorX, plan.AnchorY, plan.AnchorZ), ok);
+                BuildCursorRing(new StationCellKey(plan.AnchorX, plan.AnchorY, plan.AnchorZ), ok, StationToolSelection.BuildAxis);
             }
             foreach (var id in plan.ColliderIds) {
-                if (!TryBlockerBounds(id, out var bounds)) continue;
-                BuildLineBox(bounds, RefusalOutlineMaterial(), cellOwned);
+                BuildModuleOutline(id, RefusalOutlineMaterial(), cellOwned);
             }
             StationEditSession.Ghost = Summary("rail");
         }
@@ -2784,22 +2811,107 @@ namespace Metro.App {
             var world = CurrentWorld();
             bool isTrack = string.Equals(module.Type, "track", StringComparison.Ordinal);
             var outlineMat = isTrack ? TrackSelectionMaterial() : SelectionMaterial();
-            if (isTrack && module.Diversion.HasValue && TryOrientedSelectionBounds(world, module, out var curveCenter, out var curveSize, out var curveRot)) {
-                BuildTurnoutSelectionOutline(module, curveCenter, curveSize, curveRot, outlineMat, selectedOwned);
-            } else if (HasNonCardinalOutlineYaw(module) && TryOrientedSelectionBounds(world, module, out var obbCenter, out var obbSize, out var obbRot)) {
-                BuildOrientedLineBox(obbCenter, obbSize, obbRot, outlineMat, selectedOwned);
-            } else if (TrySelectionBounds(world, module, out var bounds)) {
-                BuildLineBox(bounds, outlineMat, selectedOwned);
-            }
+            BuildModuleOutline(module, outlineMat, selectedOwned);
             BuildDirectionArrowOverlay(module, selectedOwned, selected: true);
             if (world != null) BuildSurfaceOverlay(module.Id, selectedOwned, FillMaterial(false));
             if (hoveredId == selectedId) ClearLayer(hoverOwned);
         }
 
-        static bool HasNonCardinalOutlineYaw(StationModuleRecord module) {
-            if (module == null) return false;
-            if (module.Axis != 0 || module.Diversion.HasValue) return true;
-            return !Metro.Sim.StationBlockAxis.IsInteger(module.ExactRotation);
+        void BuildModuleOutline(string moduleId, Material material, List<GameObject> into, float pad = SelectionPad) {
+            if (string.IsNullOrEmpty(moduleId)) return;
+            BuildModuleOutline(FindModule(moduleId), material, into, pad);
+        }
+
+        void BuildModuleOutline(StationModuleRecord module, Material material, List<GameObject> into, float pad = SelectionPad) {
+            if (module == null) return;
+            var world = CurrentWorld();
+            bool isTrack = string.Equals(module.Type, "track", StringComparison.Ordinal);
+            if (isTrack && module.Diversion.HasValue &&
+                TryOrientedSelectionBounds(world, module, out var curveCenter, out var curveSize, out var curveRot, pad)) {
+                BuildTurnoutSelectionOutline(module, curveCenter, curveSize, curveRot, material, into);
+            } else if (TryOrientedSelectionBounds(world, module, out var obbCenter, out var obbSize, out var obbRot, pad)) {
+                BuildOrientedLineBox(obbCenter, obbSize, obbRot, material, into);
+            } else if (TrySelectionBounds(world, module, out var bounds)) {
+                BuildLineBox(bounds, material, into);
+            }
+        }
+
+        static Quaternion ObbRotation(double ux, double uy) =>
+            Quaternion.Euler(0f, -(float)(Math.Atan2(uy, ux) * Metro.Sim.StationBlockAxis.RadToDeg), 0f);
+
+        static bool TryObbFromDocumentBox(StationBox box, out Vector3 worldCenter, out Vector3 size, out Quaternion yawRotation) {
+            worldCenter = default;
+            size = default;
+            yawRotation = Quaternion.identity;
+            if (!box.HasObb) return false;
+            worldCenter = StationCoordinates.Point(new Vector3(
+                (float)box.ObbCx, (float)box.ObbCy, (float)((box.Z0 + box.Z1) * 0.5)));
+            size = new Vector3(
+                (float)(box.ObbHw * 2.0),
+                (float)(box.Z1 - box.Z0),
+                (float)(box.ObbHd * 2.0));
+            yawRotation = ObbRotation(box.ObbUx, box.ObbUy);
+            return true;
+        }
+
+        /// <summary>Native horizontal orientation of a placed module, including wall/bracket faces and custom axes.</summary>
+        public static Quaternion ModuleOutlineRotation(StationModuleRecord module) {
+            if (module == null) return Quaternion.identity;
+            if (StationBracketFaces.TryPose(module.Config, out var face) ||
+                StationBracketFaces.TryWallFace(module.Config, out face)) {
+                return Quaternion.Euler(0f, -90f * (float)face.Turn, 0f);
+            }
+            if ((string.Equals(module.Type, "escalator", StringComparison.Ordinal) ||
+                 string.Equals(module.Type, "walkway", StringComparison.Ordinal) ||
+                 string.Equals(module.Type, "stair", StringComparison.Ordinal)) &&
+                module.Axis == 0 && module.From.HasValue && module.To.HasValue) {
+                double dx = module.To.Value.X - module.From.Value.X;
+                double dy = module.To.Value.Y - module.From.Value.Y;
+                if (dx * dx + dy * dy > 1e-8) {
+                    return Quaternion.Euler(0f, -(float)(Math.Atan2(dy, dx) * Metro.Sim.StationBlockAxis.RadToDeg), 0f);
+                }
+            }
+            return ModulePlacement.Rotation(module.Facts);
+        }
+
+        static bool IsAxisAlignedMatrix3x3(Matrix4x4 m) {
+            for (int col = 0; col < 3; col++) {
+                int nonZero = 0;
+                if (Mathf.Abs(m[0, col]) > 1e-4f) nonZero++;
+                if (Mathf.Abs(m[1, col]) > 1e-4f) nonZero++;
+                if (Mathf.Abs(m[2, col]) > 1e-4f) nonZero++;
+                if (nonZero > 1) return false;
+            }
+            return true;
+        }
+
+        static void EncapsulateMeshInFrame(Mesh mesh, Matrix4x4 toFrame, ref bool any, ref Bounds localBounds) {
+            if (!mesh) return;
+            if (!IsAxisAlignedMatrix3x3(toFrame) && mesh.isReadable) {
+                var verts = mesh.vertices;
+                if (verts != null && verts.Length > 0) {
+                    for (int i = 0; i < verts.Length; i++) {
+                        var lp = toFrame.MultiplyPoint3x4(verts[i]);
+                        if (!any) { localBounds = new Bounds(lp, Vector3.zero); any = true; }
+                        else localBounds.Encapsulate(lp);
+                    }
+                    return;
+                }
+            }
+            var lb = mesh.bounds;
+            for (int c = 0; c < 8; c++) {
+                var lp = toFrame.MultiplyPoint3x4(new Vector3(
+                    (c & 1) == 0 ? lb.min.x : lb.max.x,
+                    (c & 2) == 0 ? lb.min.y : lb.max.y,
+                    (c & 4) == 0 ? lb.min.z : lb.max.z));
+                if (!any) { localBounds = new Bounds(lp, Vector3.zero); any = true; }
+                else localBounds.Encapsulate(lp);
+            }
+        }
+
+        static bool IsNonCardinalYaw(Quaternion rotation) {
+            float yawRad = rotation.eulerAngles.y * Mathf.Deg2Rad;
+            return Mathf.Abs(Mathf.Sin(2f * yawRad)) > 1e-4f;
         }
 
         Material TrackSelectionMaterial() {
@@ -2811,30 +2923,31 @@ namespace Metro.App {
             return trackSelectMaterial;
         }
 
-        static bool TryOrientedSelectionBounds(StationWorldView world, StationModuleRecord module,
-            out Vector3 worldCenter, out Vector3 size, out Quaternion yawRotation) {
+        /// <summary>
+        /// Measure the tight oriented bounding box of a placed module in its native orientation
+        /// (exact vertices whenever a child mesh or batched span is non-axis-aligned relative to the
+        /// module's yaw frame, and exact 8-corner bounds otherwise).
+        /// </summary>
+        public static bool TryOrientedSelectionBounds(StationWorldView world, StationModuleRecord module,
+            out Vector3 worldCenter, out Vector3 size, out Quaternion yawRotation, float pad = SelectionPad) {
             worldCenter = default;
             size = default;
             if (module == null) { yawRotation = Quaternion.identity; return false; }
-            yawRotation = ModulePlacement.Rotation(module.Facts);
+            yawRotation = ModuleOutlineRotation(module);
+            if (!IsNonCardinalYaw(yawRotation) && !module.Diversion.HasValue) {
+                yawRotation = Quaternion.identity;
+            }
             var invRot = Quaternion.Inverse(yawRotation);
+            var invRotMatrix = Matrix4x4.Rotate(invRot);
             bool isExit = string.Equals(module.Type, "exit", StringComparison.Ordinal);
             bool any = false;
             var localBounds = default(Bounds);
-            void EncapsulateLocal(MeshFilter filter) {
+            void EncapsulateFilter(MeshFilter filter) {
                 var mesh = filter ? filter.sharedMesh : null;
                 if (!mesh) return;
-                var lb = mesh.bounds;
-                var mat = filter.transform.localToWorldMatrix;
-                for (int c = 0; c < 8; c++) {
-                    var wp = mat.MultiplyPoint3x4(new Vector3(
-                        (c & 1) == 0 ? lb.min.x : lb.max.x,
-                        (c & 2) == 0 ? lb.min.y : lb.max.y,
-                        (c & 4) == 0 ? lb.min.z : lb.max.z));
-                    var lp = invRot * wp;
-                    if (!any) { localBounds = new Bounds(lp, Vector3.zero); any = true; }
-                    else localBounds.Encapsulate(lp);
-                }
+                if (filter.TryGetComponent<MeshRenderer>(out var mr) && mr.forceRenderingOff) return;
+                if (string.Equals(filter.gameObject.name, "preview-direction-arrow", StringComparison.Ordinal)) return;
+                EncapsulateMeshInFrame(mesh, invRotMatrix * filter.transform.localToWorldMatrix, ref any, ref localBounds);
             }
             if (world != null && !string.IsNullOrEmpty(module.Id)) {
                 foreach (var record in world.Records) {
@@ -2842,7 +2955,7 @@ namespace Metro.App {
                     if (string.Equals(record.ModuleId, module.Id, StringComparison.Ordinal)) {
                         foreach (var filter in record.View.GetComponentsInChildren<MeshFilter>(true)) {
                             if (isExit && IsInExitLiftShell(filter.transform, record.View.transform)) continue;
-                            EncapsulateLocal(filter);
+                            EncapsulateFilter(filter);
                         }
                         continue;
                     }
@@ -2852,19 +2965,61 @@ namespace Metro.App {
                         if (record.View.TryGetComponent<Views.StationInstancedSurfaceBatch>(out var batch) &&
                             batch.SharedMesh != null &&
                             batch.TryGetSourceRange(sourceIndex, out int instStart, out int instCount)) {
-                            var lb = batch.SharedMesh.bounds;
                             for (int k = 0; k < instCount; k++) {
-                                var mat = batch.Matrices[instStart + k];
+                                EncapsulateMeshInFrame(batch.SharedMesh, invRotMatrix * batch.Matrices[instStart + k], ref any, ref localBounds);
+                            }
+                        } else if (record.SourceSpans != null && record.SourceSpans.Length > 0) {
+                            foreach (var filter in record.View.GetComponentsInChildren<MeshFilter>(true)) {
+                                var mesh = filter ? filter.sharedMesh : null;
+                                if (!mesh || !mesh.isReadable || mesh.subMeshCount != 1 || mesh.GetTopology(0) != MeshTopology.Triangles) continue;
+                                var verts = mesh.vertices;
+                                var tris = mesh.GetTriangles(0);
+                                var toFrame = invRotMatrix * filter.transform.localToWorldMatrix;
+                                for (int s = 0; s < record.SourceSpans.Length; s++) {
+                                    var span = record.SourceSpans[s];
+                                    if (span.SourceIndex != sourceIndex) continue;
+                                    int end = Math.Min(tris.Length, (span.StartTriangle + span.TriangleCount) * 3);
+                                    for (int ti = span.StartTriangle * 3; ti < end; ti++) {
+                                        int vi = tris[ti];
+                                        if ((uint)vi >= (uint)verts.Length) continue;
+                                        var lp = toFrame.MultiplyPoint3x4(verts[vi]);
+                                        if (!any) { localBounds = new Bounds(lp, Vector3.zero); any = true; }
+                                        else localBounds.Encapsulate(lp);
+                                    }
+                                }
+                            }
+                        } else if (record.SourceBounds != null && sourceIndex < record.SourceBounds.Length &&
+                                   !record.SourceBounds[sourceIndex].IsEmpty) {
+                            var sb = record.SourceBounds[sourceIndex];
+                            if (TryObbFromDocumentBox(sb, out var sbCenter, out var sbSize, out var sbRot)) {
+                                var toFrame = invRotMatrix * Matrix4x4.TRS(sbCenter, sbRot, Vector3.one);
+                                var half = sbSize * 0.5f;
                                 for (int c = 0; c < 8; c++) {
-                                    var lp = invRot * mat.MultiplyPoint3x4(new Vector3(
-                                        (c & 1) == 0 ? lb.min.x : lb.max.x,
-                                        (c & 2) == 0 ? lb.min.y : lb.max.y,
-                                        (c & 4) == 0 ? lb.min.z : lb.max.z));
+                                    var lp = toFrame.MultiplyPoint3x4(new Vector3(
+                                        (c & 1) == 0 ? -half.x : half.x,
+                                        (c & 2) == 0 ? -half.y : half.y,
+                                        (c & 4) == 0 ? -half.z : half.z));
+                                    if (!any) { localBounds = new Bounds(lp, Vector3.zero); any = true; }
+                                    else localBounds.Encapsulate(lp);
+                                }
+                            } else {
+                                var wb = WorldFromDocument(sb);
+                                for (int c = 0; c < 8; c++) {
+                                    var lp = invRot * new Vector3(
+                                        (c & 1) == 0 ? wb.min.x : wb.max.x,
+                                        (c & 2) == 0 ? wb.min.y : wb.max.y,
+                                        (c & 4) == 0 ? wb.min.z : wb.max.z);
                                     if (!any) { localBounds = new Bounds(lp, Vector3.zero); any = true; }
                                     else localBounds.Encapsulate(lp);
                                 }
                             }
                         }
+                    }
+                }
+                var attachedBay = FindAttachedExitLiftShell(world, world.Index, module);
+                if (attachedBay != null) {
+                    foreach (var filter in attachedBay.GetComponentsInChildren<MeshFilter>(true)) {
+                        EncapsulateFilter(filter);
                     }
                 }
             }
@@ -2875,19 +3030,17 @@ namespace Metro.App {
                     Metro.Sim.StationBlockAxis.RailPoint(module.X, module.Y, module.EffectiveRotation,
                         module.RailOffsetX, module.RailOffsetY, (w - 1) * 0.5, (d - 1) * 0.5, out double cx, out double cy);
                     worldCenter = StationCoordinates.Point(new Vector3((float)(cx + 0.5), (float)(cy + 0.5), module.Z + 0.5f));
-                    size = new Vector3(w + SelectionPad * 2f, 1f + SelectionPad * 2f, d + SelectionPad * 2f);
+                    size = new Vector3(w + pad * 2f, 1f + pad * 2f, d + pad * 2f);
+                    yawRotation = ModulePlacement.Rotation(module.Facts);
                     return true;
                 }
                 if (StationFootprints.TryClearance(module, out var box, out _) && !box.IsEmpty) {
-                    if (box.HasObb) {
-                        worldCenter = StationCoordinates.Point(new Vector3((float)box.ObbCx, (float)box.ObbCy, (float)((box.Z0 + box.Z1) * 0.5)));
-                        size = new Vector3((float)(box.ObbHw * 2.0) + SelectionPad * 2f,
-                            (float)(box.Z1 - box.Z0) + SelectionPad * 2f,
-                            (float)(box.ObbHd * 2.0) + SelectionPad * 2f);
+                    if (TryObbFromDocumentBox(box, out worldCenter, out size, out yawRotation)) {
+                        size += Vector3.one * (pad * 2f);
                         return true;
                     }
                     var fallback = WorldFromDocument(box);
-                    fallback.Expand(SelectionPad * 2f);
+                    fallback.Expand(pad * 2f);
                     worldCenter = fallback.center;
                     size = fallback.size;
                     yawRotation = Quaternion.identity;
@@ -2895,7 +3048,7 @@ namespace Metro.App {
                 }
                 return false;
             }
-            localBounds.Expand(SelectionPad * 2f);
+            localBounds.Expand(pad * 2f);
             worldCenter = yawRotation * localBounds.center;
             size = localBounds.size;
             return true;
@@ -2989,19 +3142,21 @@ namespace Metro.App {
             ClearGhost();
             ClearCells();
             if (target == null) return;
-            var bounds = new Bounds();
+            var yawRot = Quaternion.Euler(0f, target.eulerAngles.y, 0f);
+            if (!IsNonCardinalYaw(yawRot)) yawRot = Quaternion.identity;
+            var invRotMatrix = Matrix4x4.Rotate(Quaternion.Inverse(yawRot));
+            var localBounds = default(Bounds);
             bool hasBounds = false;
             foreach (var filter in target.GetComponentsInChildren<MeshFilter>(true)) {
                 var source = filter.GetComponent<MeshRenderer>();
                 var mesh = filter.sharedMesh;
                 if (!source || !mesh) continue;
                 AddSurfaceOverlayMesh(key ?? "road-fixture", source, mesh, cellOwned, RemoveFillMaterial());
-                if (!hasBounds) { bounds = source.bounds; hasBounds = true; }
-                else bounds.Encapsulate(source.bounds);
+                EncapsulateMeshInFrame(mesh, invRotMatrix * filter.transform.localToWorldMatrix, ref hasBounds, ref localBounds);
             }
             if (hasBounds) {
-                bounds.Expand(SelectionPad * 2f);
-                BuildLineBox(bounds, RefusalOutlineMaterial(), cellOwned);
+                localBounds.Expand(SelectionPad * 2f);
+                BuildOrientedLineBox(yawRot * localBounds.center, localBounds.size, yawRot, RefusalOutlineMaterial(), cellOwned);
             }
             RefreshSurfaceLinks();
         }
@@ -3121,19 +3276,16 @@ namespace Metro.App {
         void BuildModuleRemoveHighlight(string id, List<GameObject> into) {
             if (string.IsNullOrEmpty(id)) return;
             var world = CurrentWorld();
-            var module = world?.Index?.GetModule(id);
-            if (module?.Type == "track" && StationTunnelRules.IsRound(module.Config) &&
-                world.TryGetModule(id, out var trackView) && trackView.HasBounds) {
-                var tunnelBounds = WorldFromDocument(trackView.Bounds);
-                BuildBox(tunnelBounds, RemoveFillMaterial(), into);
-                tunnelBounds.Expand(SelectionPad * 2f);
-                BuildLineBox(tunnelBounds, RefusalOutlineMaterial(), into);
-                return;
+            var module = world?.Index?.GetModule(id) ?? FindModule(id);
+            if (module?.Type == "track" && StationTunnelRules.IsRound(module.Config)) {
+                if (TryOrientedSelectionBounds(world, module, out var tCenter, out var tSize, out var tRot, pad: 0f)) {
+                    BuildOrientedBox(tCenter, tSize, tRot, RemoveFillMaterial(), into);
+                    BuildOrientedLineBox(tCenter, tSize + Vector3.one * (SelectionPad * 2f), tRot, RefusalOutlineMaterial(), into);
+                    return;
+                }
             }
             BuildSurfaceOverlay(id, into, RemoveFillMaterial());
-            if (TryBlockerBounds(id, out var bounds)) {
-                BuildLineBox(bounds, RefusalOutlineMaterial(), into);
-            }
+            BuildModuleOutline(module, RefusalOutlineMaterial(), into);
         }
 
         void BuildLiftTrimRemoveHighlight(StationEditDraft segmentDraft, List<GameObject> into) {
@@ -3143,20 +3295,29 @@ namespace Metro.App {
             int size = StationFootprints.LiftSize(record);
             double lo = Math.Min(segmentDraft.From.Value.Z, segmentDraft.To.Value.Z);
             double hi = Math.Max(segmentDraft.From.Value.Z, segmentDraft.To.Value.Z);
-            var segBox = new StationBox(
-                segmentDraft.X, segmentDraft.Y, lo + 1.0 - 0.01,
-                segmentDraft.X + size, segmentDraft.Y + size, hi + 1.0 - 0.01);
-            var bounds = WorldFromDocument(segBox);
+            double z0 = lo + 1.0 - 0.01;
+            double z1 = hi + 1.0 - 0.01;
+            Quaternion yawRot = segmentDraft.Axis != 0
+                ? Quaternion.Euler(0f, -segmentDraft.Axis, 0f)
+                : Quaternion.identity;
+            double halfSpan = (size - 1) * 0.5;
+            double ox = halfSpan, oy = halfSpan;
+            if (segmentDraft.Axis != 0) {
+                Metro.Sim.StationBlockAxis.RotateLocal(segmentDraft.Axis / 90.0, halfSpan, halfSpan, out ox, out oy);
+            }
+            double baseX = segmentDraft.X + 0.5 + (segmentDraft.HasRailOffset ? segmentDraft.RailOffsetX : 0.0) + ox;
+            double baseY = segmentDraft.Y + 0.5 + (segmentDraft.HasRailOffset ? segmentDraft.RailOffsetY : 0.0) + oy;
+            var worldCenter = StationCoordinates.Point(new Vector3((float)baseX, (float)baseY, (float)((z0 + z1) * 0.5)));
+            var boxSize = new Vector3(size, (float)(z1 - z0), size);
             if (Views.VerticalModuleViews.TryBuildPreview(record, index, world?.Catalogue, transform,
                     RemoveFillMaterial(), out var vertGo, out var vertMeshes, null)) {
                 vertGo.name = "surface highlight " + segmentDraft.Id;
                 TrackOwnedMeshes(vertMeshes, into);
                 into.Add(vertGo);
             } else {
-                BuildBox(bounds, RemoveFillMaterial(), into);
+                BuildOrientedBox(worldCenter, boxSize, yawRot, RemoveFillMaterial(), into);
             }
-            bounds.Expand(SelectionPad * 2f);
-            BuildLineBox(bounds, RefusalOutlineMaterial(), into);
+            BuildOrientedLineBox(worldCenter, boxSize + Vector3.one * (SelectionPad * 2f), yawRot, RefusalOutlineMaterial(), into);
         }
 
         void ClearLayer(List<GameObject> layer) {
@@ -4103,7 +4264,12 @@ namespace Metro.App {
             if (!StationFootprints.TryClearance(record, out var box, out _)) {
                 box = new StationBox(draft.X, draft.Y, draft.Z + 1, draft.X + 1, draft.Y + 1, draft.Z + 2);
             }
-            BuildBox(WorldFromDocument(box), Tinted(colour.r < 0.5f, colour), into ?? owned);
+            var mat = Tinted(colour.r < 0.5f, colour);
+            if (TryObbFromDocumentBox(box, out var obbCenter, out var obbSize, out var obbRot)) {
+                BuildOrientedBox(obbCenter, obbSize, obbRot, mat, into ?? owned);
+                return;
+            }
+            BuildBox(WorldFromDocument(box), mat, into ?? owned);
         }
 
         /// <summary>
@@ -4442,28 +4608,66 @@ namespace Metro.App {
             return material;
         }
 
-        static Bounds BoxFaceBounds(Bounds box, StationFace face) {
+        void BuildOrientedBoxFace(Vector3 center, Vector3 size, Quaternion rotation, StationFace localFace,
+            Material material, List<GameObject> into) {
             const float pad = 0.01f;
             const float thin = 0.015f;
-            var min = box.min;
-            var max = box.max;
-            return face switch {
-                StationFace.Top => new Bounds(new Vector3(box.center.x, max.y + pad, box.center.z), new Vector3(box.size.x, thin, box.size.z)),
-                StationFace.Bottom => new Bounds(new Vector3(box.center.x, min.y - pad, box.center.z), new Vector3(box.size.x, thin, box.size.z)),
-                StationFace.E => new Bounds(new Vector3(max.x + pad, box.center.y, box.center.z), new Vector3(thin, box.size.y, box.size.z)),
-                StationFace.W => new Bounds(new Vector3(min.x - pad, box.center.y, box.center.z), new Vector3(thin, box.size.y, box.size.z)),
-                StationFace.N => new Bounds(new Vector3(box.center.x, box.center.y, max.z + pad), new Vector3(box.size.x, box.size.y, thin)),
-                _ => new Bounds(new Vector3(box.center.x, box.center.y, min.z - pad), new Vector3(box.size.x, box.size.y, thin)),
-            };
+            Vector3 localOffset;
+            Vector3 faceSize;
+            switch (localFace) {
+                case StationFace.Top:
+                    localOffset = new Vector3(0f, size.y * 0.5f + pad, 0f);
+                    faceSize = new Vector3(size.x, thin, size.z);
+                    break;
+                case StationFace.Bottom:
+                    localOffset = new Vector3(0f, -(size.y * 0.5f + pad), 0f);
+                    faceSize = new Vector3(size.x, thin, size.z);
+                    break;
+                case StationFace.E:
+                    localOffset = new Vector3(size.x * 0.5f + pad, 0f, 0f);
+                    faceSize = new Vector3(thin, size.y, size.z);
+                    break;
+                case StationFace.W:
+                    localOffset = new Vector3(-(size.x * 0.5f + pad), 0f, 0f);
+                    faceSize = new Vector3(thin, size.y, size.z);
+                    break;
+                case StationFace.N:
+                    localOffset = new Vector3(0f, 0f, size.z * 0.5f + pad);
+                    faceSize = new Vector3(size.x, size.y, thin);
+                    break;
+                default:
+                    localOffset = new Vector3(0f, 0f, -(size.z * 0.5f + pad));
+                    faceSize = new Vector3(size.x, size.y, thin);
+                    break;
+            }
+            BuildOrientedBox(center + rotation * localOffset, faceSize, rotation, material, into);
         }
 
-        /// <summary>Exact exterior paint bounds for a round tunnel casing or non-bridge track bed.</summary>
-        bool TryTrackPaintBounds(string moduleId, out Bounds bounds) {
-            bounds = default;
+        static StationFace MapWorldFaceToLocal(StationFace worldFace, Quaternion rotation) {
+            if (worldFace == StationFace.Top || worldFace == StationFace.Bottom) return worldFace;
+            Vector3 worldNormal = worldFace switch {
+                StationFace.E => Vector3.right,
+                StationFace.W => Vector3.left,
+                StationFace.N => Vector3.forward,
+                _ => Vector3.back,
+            };
+            Vector3 localNormal = Quaternion.Inverse(rotation) * worldNormal;
+            if (Mathf.Abs(localNormal.x) >= Mathf.Abs(localNormal.z)) {
+                return localNormal.x >= 0f ? StationFace.E : StationFace.W;
+            }
+            return localNormal.z >= 0f ? StationFace.N : StationFace.S;
+        }
+
+        /// <summary>Exact oriented exterior paint box for a round tunnel casing or non-bridge track bed.</summary>
+        bool TryOrientedTrackPaintBox(string moduleId, out Vector3 worldCenter, out Vector3 size, out Quaternion rotation) {
+            worldCenter = default;
+            size = default;
+            rotation = Quaternion.identity;
             var mod = FindModule(moduleId);
             if (mod == null || !string.Equals(mod.Type, "track", StringComparison.Ordinal)) {
-                return TryBlockerBounds(moduleId, out bounds);
+                return TryOrientedSelectionBounds(CurrentWorld(), mod, out worldCenter, out size, out rotation, pad: 0f);
             }
+            rotation = ModulePlacement.Rotation(mod.Facts);
             if (StationTunnelRules.IsRound(mod.Config)) {
                 var host = StationGameHost.ResolveActive();
                 var activeIndex = host?.Index ?? index;
@@ -4473,21 +4677,25 @@ namespace Metro.App {
                     for (int i = 0; i < all.Count; i++) neighbors.Add(all[i].Facts);
                 }
                 var casing = StationTunnelRules.Casing(mod.Facts, neighbors);
-                float centre = (mod.Depth - 1) * 0.5f;
-                StationFootprints.RotateLocal(mod.Rotation, -0.5, centre - casing.Negative, out double ax, out double ay);
-                StationFootprints.RotateLocal(mod.Rotation, mod.Width - 0.5, centre + casing.Positive, out double bx, out double by);
-                var minDoc = new Vector3(mod.X + 0.5f + (float)Math.Min(ax, bx), mod.Y + 0.5f + (float)Math.Min(ay, by), mod.Z + casing.Bottom);
-                var maxDoc = new Vector3(mod.X + 0.5f + (float)Math.Max(ax, bx), mod.Y + 0.5f + (float)Math.Max(ay, by), mod.Z + casing.Top);
-                bounds = new Bounds();
-                bounds.SetMinMax(StationCoordinates.Point(minDoc), StationCoordinates.Point(maxDoc));
+                double centreY = (mod.Depth - 1) * 0.5;
+                double localCx = (mod.Width - 1) * 0.5;
+                double localCy = centreY + (casing.Positive - casing.Negative) * 0.5;
+                Metro.Sim.StationBlockAxis.RailPoint(mod.X, mod.Y, mod.EffectiveRotation,
+                    mod.RailOffsetX, mod.RailOffsetY, localCx, localCy, out double wx, out double wy);
+                worldCenter = StationCoordinates.Point(new Vector3(
+                    (float)(wx + 0.5),
+                    (float)(wy + 0.5),
+                    mod.Z + (casing.Bottom + casing.Top) * 0.5f));
+                size = new Vector3(
+                    Math.Max(1, mod.Width),
+                    Math.Max(0.05f, casing.Top - casing.Bottom),
+                    Math.Max(0.05f, casing.Positive + casing.Negative));
                 return true;
             }
-            StationFootprints.RotateLocal(mod.Rotation, -0.5, -0.5, out double p0x, out double p0y);
-            StationFootprints.RotateLocal(mod.Rotation, mod.Width - 0.5, mod.Depth - 0.5, out double p1x, out double p1y);
-            var bedMin = new Vector3(mod.X + 0.5f + (float)Math.Min(p0x, p1x), mod.Y + 0.5f + (float)Math.Min(p0y, p1y), mod.Z - 1f);
-            var bedMax = new Vector3(mod.X + 0.5f + (float)Math.Max(p0x, p1x), mod.Y + 0.5f + (float)Math.Max(p0y, p1y), mod.Z);
-            bounds = new Bounds();
-            bounds.SetMinMax(StationCoordinates.Point(bedMin), StationCoordinates.Point(bedMax));
+            Metro.Sim.StationBlockAxis.RailPoint(mod.X, mod.Y, mod.EffectiveRotation,
+                mod.RailOffsetX, mod.RailOffsetY, (mod.Width - 1) * 0.5, (mod.Depth - 1) * 0.5, out double bx, out double by);
+            worldCenter = StationCoordinates.Point(new Vector3((float)(bx + 0.5), (float)(by + 0.5), mod.Z - 0.5f));
+            size = new Vector3(Math.Max(1, mod.Width), 1f, Math.Max(1, mod.Depth));
             return true;
         }
 

@@ -20,35 +20,64 @@ namespace Metro.Build {
     }
 
     /// <summary>
-    /// Spatial index over all solid cells with custom `Plan` geometry, shared by meshing,
-    /// face painting, picking, and walking. Exact C# port of <c>PlanIndex</c> in <c>blockPlans.ts</c>.
+    /// Sharded copy-on-write spatial index over all solid cells with custom `Plan` geometry,
+    /// shared by meshing, face painting, picking, and walking. Exact C# port of <c>PlanIndex</c>
+    /// in <c>blockPlans.ts</c>.
     /// </summary>
     public sealed class StationPlanIndex {
-        readonly Dictionary<StationCellKey, StationCellRecord> planByKey;
-        readonly Dictionary<StationCellKey, List<StationPlanEntry>> buckets;
-        readonly HashSet<StationCellKey> planChunks;
+        const int ShardCount = 64;
+        const int ShardMask = ShardCount - 1;
 
-        public bool HasPlans => planByKey.Count > 0;
-        public IReadOnlyDictionary<StationCellKey, StationCellRecord> PlanByKey => planByKey;
+        readonly Dictionary<StationCellKey, StationPlanEntry>[] planShards;
+        readonly Dictionary<StationCellKey, List<StationPlanEntry>>[] bucketShards;
+        readonly Dictionary<StationCellKey, int> planChunkCounts;
+        readonly Dictionary<int, int> levelPlanCounts;
+        readonly int chunkSize;
+        readonly int planCount;
+
+        public bool HasPlans => planCount > 0;
+        public int PlanCount => planCount;
 
         StationPlanIndex(
-            Dictionary<StationCellKey, StationCellRecord> planByKey,
-            Dictionary<StationCellKey, List<StationPlanEntry>> buckets,
-            HashSet<StationCellKey> planChunks) {
-            this.planByKey = planByKey;
-            this.buckets = buckets;
-            this.planChunks = planChunks;
+            Dictionary<StationCellKey, StationPlanEntry>[] planShards,
+            Dictionary<StationCellKey, List<StationPlanEntry>>[] bucketShards,
+            Dictionary<StationCellKey, int> planChunkCounts,
+            Dictionary<int, int> levelPlanCounts,
+            int chunkSize,
+            int planCount) {
+            this.planShards = planShards;
+            this.bucketShards = bucketShards;
+            this.planChunkCounts = planChunkCounts;
+            this.levelPlanCounts = levelPlanCounts;
+            this.chunkSize = chunkSize;
+            this.planCount = planCount;
         }
 
-        public bool HasPlanAt(StationCellKey key) => planByKey.ContainsKey(key);
+        static int ShardOf(StationCellKey key) => (key.GetHashCode() & 0x7FFFFFFF) & ShardMask;
 
-        public bool HasPlanAt(int x, int y, int z) => planByKey.ContainsKey(new StationCellKey(x, y, z));
+        public bool HasPlanAt(StationCellKey key) => planShards[ShardOf(key)].ContainsKey(key);
 
-        public bool TryGetPlanCell(StationCellKey key, out StationCellRecord cell) => planByKey.TryGetValue(key, out cell);
+        public bool HasPlanAt(int x, int y, int z) => HasPlanAt(new StationCellKey(x, y, z));
 
-        public bool HasPlanNear(int x, int y, int z) => buckets.ContainsKey(new StationCellKey(x, y, z));
+        public bool HasPlanOnLevel(int z) => levelPlanCounts.TryGetValue(z, out int cnt) && cnt > 0;
 
-        public bool HasPlanNearChunk(int cx, int cy, int z) => planChunks.Contains(new StationCellKey(cx, cy, z));
+        public int PlanCountOnLevel(int z) => levelPlanCounts.TryGetValue(z, out int cnt) ? cnt : 0;
+
+        public bool TryGetPlanCell(StationCellKey key, out StationCellRecord cell) {
+            if (planShards[ShardOf(key)].TryGetValue(key, out var entry)) {
+                cell = entry.Cell;
+                return true;
+            }
+            cell = null;
+            return false;
+        }
+
+        public bool HasPlanNear(int x, int y, int z) {
+            var bk = new StationCellKey(x, y, z);
+            return bucketShards[ShardOf(bk)].ContainsKey(bk);
+        }
+
+        public bool HasPlanNearChunk(int cx, int cy, int z) => planChunkCounts.ContainsKey(new StationCellKey(cx, cy, z));
 
         public List<StationPlanEntry> EntriesInBox(double x0, double y0, double x1, double y1, int z) {
             var outList = new List<StationPlanEntry>();
@@ -57,7 +86,8 @@ namespace Metro.Build {
             HashSet<StationCellKey> seen = null;
             for (int bx = bx0; bx <= bx1; bx++) {
                 for (int by = by0; by <= by1; by++) {
-                    if (!buckets.TryGetValue(new StationCellKey(bx, by, z), out var list)) continue;
+                    var bk = new StationCellKey(bx, by, z);
+                    if (!bucketShards[ShardOf(bk)].TryGetValue(bk, out var list)) continue;
                     for (int i = 0; i < list.Count; i++) {
                         var e = list[i];
                         if (e.X1 < x0 - 0.05 || e.X0 > x1 + 0.05 || e.Y1 < y0 - 0.05 || e.Y0 > y1 + 0.05) continue;
@@ -86,49 +116,239 @@ namespace Metro.Build {
             return null;
         }
 
+        static StationPlanEntry CreateEntry(StationCellRecord c) {
+            var polys = StationCellPlans.CellWorldPolygons(c);
+            double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
+            double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
+            for (int p = 0; p < polys.Length; p++) {
+                StationBlockPlans.PolygonBounds(polys[p], out double px0, out double py0, out double px1, out double py1);
+                if (px0 < x0) x0 = px0;
+                if (py0 < y0) y0 = py0;
+                if (px1 > x1) x1 = px1;
+                if (py1 > y1) y1 = py1;
+            }
+            return new StationPlanEntry(c, polys, x0, y0, x1, y1);
+        }
+
+        static void InsertEntryBuckets(
+            StationPlanEntry entry,
+            Dictionary<StationCellKey, List<StationPlanEntry>>[] bShards,
+            Func<int, Dictionary<StationCellKey, List<StationPlanEntry>>> writableBucketShard,
+            Dictionary<StationCellKey, int> chunkCounts,
+            int chunkSize) {
+            if (entry.Polys == null || entry.Polys.Length == 0 || !double.IsFinite(entry.X0)) return;
+            int bx0 = (int)Math.Floor(entry.X0 - 0.05), bx1 = (int)Math.Floor(entry.X1 + 0.05);
+            int by0 = (int)Math.Floor(entry.Y0 - 0.05), by1 = (int)Math.Floor(entry.Y1 + 0.05);
+            int z = entry.Key.Z;
+            for (int bx = bx0; bx <= bx1; bx++) {
+                for (int by = by0; by <= by1; by++) {
+                    var bk = new StationCellKey(bx, by, z);
+                    int sh = ShardOf(bk);
+                    var shard = writableBucketShard != null ? writableBucketShard(sh) : bShards[sh];
+                    if (!shard.TryGetValue(bk, out var list)) {
+                        list = new List<StationPlanEntry>(2);
+                        shard[bk] = list;
+                    } else if (writableBucketShard != null) {
+                        list = new List<StationPlanEntry>(list);
+                        shard[bk] = list;
+                    }
+                    list.Add(entry);
+                    int cx = FloorDiv(bx, chunkSize) * chunkSize;
+                    int cy = FloorDiv(by, chunkSize) * chunkSize;
+                    var ck = new StationCellKey(cx, cy, z);
+                    chunkCounts[ck] = chunkCounts.TryGetValue(ck, out int cnt) ? cnt + 1 : 1;
+                }
+            }
+        }
+
+        static void RemoveEntryBuckets(
+            StationPlanEntry entry,
+            Dictionary<StationCellKey, List<StationPlanEntry>>[] bShards,
+            Func<int, Dictionary<StationCellKey, List<StationPlanEntry>>> writableBucketShard,
+            Dictionary<StationCellKey, int> chunkCounts,
+            int chunkSize) {
+            if (entry.Polys == null || entry.Polys.Length == 0 || !double.IsFinite(entry.X0)) return;
+            int bx0 = (int)Math.Floor(entry.X0 - 0.05), bx1 = (int)Math.Floor(entry.X1 + 0.05);
+            int by0 = (int)Math.Floor(entry.Y0 - 0.05), by1 = (int)Math.Floor(entry.Y1 + 0.05);
+            int z = entry.Key.Z;
+            for (int bx = bx0; bx <= bx1; bx++) {
+                for (int by = by0; by <= by1; by++) {
+                    var bk = new StationCellKey(bx, by, z);
+                    int sh = ShardOf(bk);
+                    if (!bShards[sh].TryGetValue(bk, out var _)) continue;
+                    var shard = writableBucketShard != null ? writableBucketShard(sh) : bShards[sh];
+                    if (!shard.TryGetValue(bk, out var list)) continue;
+                    int found = -1;
+                    for (int k = 0; k < list.Count; k++) {
+                        if (list[k].Key == entry.Key) { found = k; break; }
+                    }
+                    if (found < 0) continue;
+                    if (list.Count == 1) {
+                        shard.Remove(bk);
+                    } else {
+                        if (writableBucketShard != null) {
+                            list = new List<StationPlanEntry>(list);
+                            shard[bk] = list;
+                        }
+                        list.RemoveAt(found);
+                    }
+                    int cx = FloorDiv(bx, chunkSize) * chunkSize;
+                    int cy = FloorDiv(by, chunkSize) * chunkSize;
+                    var ck = new StationCellKey(cx, cy, z);
+                    if (chunkCounts.TryGetValue(ck, out int cnt)) {
+                        if (cnt <= 1) chunkCounts.Remove(ck);
+                        else chunkCounts[ck] = cnt - 1;
+                    }
+                }
+            }
+        }
+
         public static StationPlanIndex Build(IReadOnlyList<StationCellRecord> cells, int chunkSize = 16) {
             if (cells == null || cells.Count == 0) return null;
-            Dictionary<StationCellKey, StationCellRecord> planByKey = null;
-            Dictionary<StationCellKey, List<StationPlanEntry>> buckets = null;
-            HashSet<StationCellKey> planChunks = null;
+            bool any = false;
+            for (int i = 0; i < cells.Count; i++) {
+                var c = cells[i];
+                if (c != null && c.IsSolid && c.HasPlan) { any = true; break; }
+            }
+            if (!any) return null;
+
+            var planShards = new Dictionary<StationCellKey, StationPlanEntry>[ShardCount];
+            var bucketShards = new Dictionary<StationCellKey, List<StationPlanEntry>>[ShardCount];
+            for (int s = 0; s < ShardCount; s++) {
+                planShards[s] = new Dictionary<StationCellKey, StationPlanEntry>();
+                bucketShards[s] = new Dictionary<StationCellKey, List<StationPlanEntry>>();
+            }
+            var planChunkCounts = new Dictionary<StationCellKey, int>();
+            var levelPlanCounts = new Dictionary<int, int>();
+            int count = 0;
 
             for (int i = 0; i < cells.Count; i++) {
                 var c = cells[i];
                 if (c == null || !c.IsSolid || !c.HasPlan) continue;
-                if (planByKey == null) {
-                    planByKey = new Dictionary<StationCellKey, StationCellRecord>();
-                    buckets = new Dictionary<StationCellKey, List<StationPlanEntry>>();
-                    planChunks = new HashSet<StationCellKey>();
-                }
                 var k = c.Key;
-                planByKey[k] = c;
-                var polys = StationCellPlans.CellWorldPolygons(c);
-                if (polys.Length == 0) continue;
-                double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
-                double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
-                for (int p = 0; p < polys.Length; p++) {
-                    StationBlockPlans.PolygonBounds(polys[p], out double px0, out double py0, out double px1, out double py1);
-                    if (px0 < x0) x0 = px0;
-                    if (py0 < y0) y0 = py0;
-                    if (px1 > x1) x1 = px1;
-                    if (py1 > y1) y1 = py1;
+                int sh = ShardOf(k);
+                if (planShards[sh].TryGetValue(k, out var existing)) {
+                    RemoveEntryBuckets(existing, bucketShards, null, planChunkCounts, chunkSize);
+                } else {
+                    count++;
+                    levelPlanCounts[k.Z] = levelPlanCounts.TryGetValue(k.Z, out int lc) ? lc + 1 : 1;
                 }
-                var entry = new StationPlanEntry(c, polys, x0, y0, x1, y1);
-                int bx0 = (int)Math.Floor(x0 - 0.05), bx1 = (int)Math.Floor(x1 + 0.05);
-                int by0 = (int)Math.Floor(y0 - 0.05), by1 = (int)Math.Floor(y1 + 0.05);
-                for (int bx = bx0; bx <= bx1; bx++) {
-                    for (int by = by0; by <= by1; by++) {
-                        var bk = new StationCellKey(bx, by, c.Z);
-                        if (!buckets.TryGetValue(bk, out var list)) buckets[bk] = list = new List<StationPlanEntry>(2);
-                        list.Add(entry);
-                        int cx = FloorDiv(bx, chunkSize) * chunkSize;
-                        int cy = FloorDiv(by, chunkSize) * chunkSize;
-                        planChunks.Add(new StationCellKey(cx, cy, c.Z));
+                var entry = CreateEntry(c);
+                planShards[sh][k] = entry;
+                InsertEntryBuckets(entry, bucketShards, null, planChunkCounts, chunkSize);
+            }
+            if (count == 0) return null;
+            return new StationPlanIndex(planShards, bucketShards, planChunkCounts, levelPlanCounts, chunkSize, count);
+        }
+
+        /// <summary>
+        /// Copy-on-write incremental update for a <see cref="StationIndexDelta"/>.
+        /// Returns <paramref name="prev"/> unchanged with zero allocations when no plan cells changed.
+        /// </summary>
+        public static StationPlanIndex ApplyDelta(StationPlanIndex prev, StationIndexDelta delta, int chunkSize = 16) {
+            if (delta == null || (delta.RemovedCells.Count == 0 && delta.ChangedCells.Count == 0)) return prev;
+            bool anyPlanTouch = false;
+            if (prev != null) {
+                for (int i = 0; i < delta.RemovedCells.Count; i++) {
+                    if (prev.HasPlanAt(delta.RemovedCells[i])) { anyPlanTouch = true; break; }
+                }
+            }
+            if (!anyPlanTouch) {
+                for (int i = 0; i < delta.ChangedCells.Count; i++) {
+                    var c = delta.ChangedCells[i];
+                    if (c != null && ((c.IsSolid && c.HasPlan) || (prev != null && prev.HasPlanAt(c.Key)))) {
+                        anyPlanTouch = true;
+                        break;
                     }
                 }
             }
-            if (planByKey == null) return null;
-            return new StationPlanIndex(planByKey, buckets, planChunks);
+            if (!anyPlanTouch) return prev;
+
+            int cs = prev != null ? prev.chunkSize : chunkSize;
+            Dictionary<StationCellKey, StationPlanEntry>[] nextPlanShards;
+            Dictionary<StationCellKey, List<StationPlanEntry>>[] nextBucketShards;
+            Dictionary<StationCellKey, int> nextChunkCounts;
+            Dictionary<int, int> nextLevelCounts;
+            int nextCount;
+            bool[] clonedPlanShard = new bool[ShardCount];
+            bool[] clonedBucketShard = new bool[ShardCount];
+
+            if (prev != null) {
+                nextPlanShards = (Dictionary<StationCellKey, StationPlanEntry>[])prev.planShards.Clone();
+                nextBucketShards = (Dictionary<StationCellKey, List<StationPlanEntry>>[])prev.bucketShards.Clone();
+                nextChunkCounts = new Dictionary<StationCellKey, int>(prev.planChunkCounts);
+                nextLevelCounts = new Dictionary<int, int>(prev.levelPlanCounts);
+                nextCount = prev.planCount;
+            } else {
+                nextPlanShards = new Dictionary<StationCellKey, StationPlanEntry>[ShardCount];
+                nextBucketShards = new Dictionary<StationCellKey, List<StationPlanEntry>>[ShardCount];
+                for (int s = 0; s < ShardCount; s++) {
+                    nextPlanShards[s] = new Dictionary<StationCellKey, StationPlanEntry>();
+                    nextBucketShards[s] = new Dictionary<StationCellKey, List<StationPlanEntry>>();
+                    clonedPlanShard[s] = true;
+                    clonedBucketShard[s] = true;
+                }
+                nextChunkCounts = new Dictionary<StationCellKey, int>();
+                nextLevelCounts = new Dictionary<int, int>();
+                nextCount = 0;
+            }
+
+            Dictionary<StationCellKey, StationPlanEntry> WritablePlanShard(int sh) {
+                if (!clonedPlanShard[sh]) {
+                    nextPlanShards[sh] = new Dictionary<StationCellKey, StationPlanEntry>(nextPlanShards[sh]);
+                    clonedPlanShard[sh] = true;
+                }
+                return nextPlanShards[sh];
+            }
+
+            Func<int, Dictionary<StationCellKey, List<StationPlanEntry>>> writableBucketShard = sh => {
+                if (!clonedBucketShard[sh]) {
+                    nextBucketShards[sh] = new Dictionary<StationCellKey, List<StationPlanEntry>>(nextBucketShards[sh]);
+                    clonedBucketShard[sh] = true;
+                }
+                return nextBucketShards[sh];
+            };
+
+            for (int i = 0; i < delta.RemovedCells.Count; i++) {
+                var k = delta.RemovedCells[i];
+                int sh = ShardOf(k);
+                if (nextPlanShards[sh].TryGetValue(k, out var oldEntry)) {
+                    WritablePlanShard(sh).Remove(k);
+                    RemoveEntryBuckets(oldEntry, nextBucketShards, writableBucketShard, nextChunkCounts, cs);
+                    nextCount--;
+                    if (nextLevelCounts.TryGetValue(k.Z, out int lc)) {
+                        if (lc <= 1) nextLevelCounts.Remove(k.Z);
+                        else nextLevelCounts[k.Z] = lc - 1;
+                    }
+                }
+            }
+
+            for (int i = 0; i < delta.ChangedCells.Count; i++) {
+                var c = delta.ChangedCells[i];
+                if (c == null) continue;
+                var k = c.Key;
+                int sh = ShardOf(k);
+                if (nextPlanShards[sh].TryGetValue(k, out var oldEntry)) {
+                    WritablePlanShard(sh).Remove(k);
+                    RemoveEntryBuckets(oldEntry, nextBucketShards, writableBucketShard, nextChunkCounts, cs);
+                    nextCount--;
+                    if (nextLevelCounts.TryGetValue(k.Z, out int lc)) {
+                        if (lc <= 1) nextLevelCounts.Remove(k.Z);
+                        else nextLevelCounts[k.Z] = lc - 1;
+                    }
+                }
+                if (c.IsSolid && c.HasPlan) {
+                    var entry = CreateEntry(c);
+                    WritablePlanShard(sh)[k] = entry;
+                    InsertEntryBuckets(entry, nextBucketShards, writableBucketShard, nextChunkCounts, cs);
+                    nextCount++;
+                    nextLevelCounts[k.Z] = nextLevelCounts.TryGetValue(k.Z, out int lc) ? lc + 1 : 1;
+                }
+            }
+
+            return nextCount > 0
+                ? new StationPlanIndex(nextPlanShards, nextBucketShards, nextChunkCounts, nextLevelCounts, cs, nextCount)
+                : null;
         }
 
         static int FloorDiv(int a, int b) => a >= 0 ? a / b : (a - b + 1) / b;
@@ -214,16 +434,7 @@ namespace Metro.Build {
     /// `stationPlanIndex`).
     /// </summary>
     public static class StationCellPlans {
-        static readonly ConditionalWeakTable<StationIndex, Box> IndexCache = new ConditionalWeakTable<StationIndex, Box>();
-        sealed class Box { public StationPlanIndex Value; }
-
-        public static StationPlanIndex ForIndex(StationIndex index) {
-            if (index == null) return null;
-            if (IndexCache.TryGetValue(index, out var box)) return box.Value;
-            var built = StationPlanIndex.Build(index.Document?.Cells);
-            IndexCache.Add(index, new Box { Value = built });
-            return built;
-        }
+        public static StationPlanIndex ForIndex(StationIndex index) => index?.PlanIndex;
 
         /// <summary>Cell-relative 2D footprint polygons for any shape, mapped into `plan` when present.</summary>
         public static double[][] ShapeFootprints(double[] plan, StationCellShape shape) {
@@ -351,12 +562,17 @@ namespace Metro.Build {
             IReadOnlyList<StationCellKey> stroke,
             int axis,
             IReadOnlyDictionary<StationCellKey, StationCellPlanDraft> templates = null,
-            IReadOnlyDictionary<StationCellKey, StationCellPlanDraft> previousOverrides = null) {
+            IReadOnlyDictionary<StationCellKey, StationCellPlanDraft> previousOverrides = null,
+            StationIndex index = null) {
             if (added == null || added.Count == 0 || previous == null || previous.Count == 0 || stroke == null || stroke.Count == 0) return;
             bool anyPreviousPlan = previousOverrides != null && previousOverrides.Count > 0;
             if (!anyPreviousPlan && axis == 0 && templates == null) {
-                for (int i = 0; i < previous.Count; i++) {
-                    if (previous[i] != null && previous[i].IsSolid && previous[i].HasPlan) { anyPreviousPlan = true; break; }
+                if (index != null) {
+                    anyPreviousPlan = index.PlanIndex != null && index.PlanIndex.HasPlans;
+                } else {
+                    for (int i = 0; i < previous.Count; i++) {
+                        if (previous[i] != null && previous[i].IsSolid && previous[i].HasPlan) { anyPreviousPlan = true; break; }
+                    }
                 }
                 if (!anyPreviousPlan) return;
             }
@@ -391,15 +607,12 @@ namespace Metro.Build {
                 }
             }
 
-            for (int i = 0; i < previous.Count; i++) {
-                var c = previous[i];
-                if (c == null || !c.IsSolid) continue;
-                if (!zBounds.TryGetValue(c.Z, out var b)) continue;
-                if (c.X < b.X0 || c.X > b.X1 || c.Y < b.Y0 || c.Y > b.Y1) continue;
+            void VisitPreviousCell(StationCellRecord c) {
+                if (c == null || !c.IsSolid) return;
                 var key = c.Key;
                 if (wanted.Contains(key)) occupied.Add(key);
                 var shape = c.Tags.Count > 0 ? StationCellRules.ShapeOf(c.Tags) : StationCellShape.Full;
-                if (shape.Kind == StationShapeKind.Triangle && shape.Triangle != StationTriangleKind.Plan) continue;
+                if (shape.Kind == StationShapeKind.Triangle && shape.Triangle != StationTriangleKind.Plan) return;
                 PlanPoint[][] polys;
                 if (previousOverrides != null && previousOverrides.TryGetValue(key, out var ov)) {
                     polys = CellWorldPolygons(ov);
@@ -413,6 +626,36 @@ namespace Metro.Build {
                         if (!cuts.TryGetValue(bk, out var list)) cuts[bk] = list = new List<PlanPoint[]>(2);
                         list.Add(poly);
                     });
+                }
+            }
+
+            bool useSpatialProbe = false;
+            if (index != null) {
+                long probeArea = 0;
+                foreach (var b in zBounds.Values) {
+                    probeArea += (long)(b.X1 - b.X0 + 1) * (b.Y1 - b.Y0 + 1);
+                }
+                useSpatialProbe = probeArea < previous.Count;
+            }
+
+            if (useSpatialProbe) {
+                foreach (var kv in zBounds) {
+                    int z = kv.Key;
+                    var b = kv.Value;
+                    for (int x = b.X0; x <= b.X1; x++) {
+                        for (int y = b.Y0; y <= b.Y1; y++) {
+                            var c = index.GetCell(x, y, z);
+                            if (c != null) VisitPreviousCell(c);
+                        }
+                    }
+                }
+            } else {
+                for (int i = 0; i < previous.Count; i++) {
+                    var c = previous[i];
+                    if (c == null || !c.IsSolid) continue;
+                    if (!zBounds.TryGetValue(c.Z, out var b)) continue;
+                    if (c.X < b.X0 || c.X > b.X1 || c.Y < b.Y0 || c.Y > b.Y1) continue;
+                    VisitPreviousCell(c);
                 }
             }
             if (cuts.Count == 0) return;

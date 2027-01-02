@@ -39,7 +39,7 @@ public class StationExplodedConnectionTests {
         string id = (string)row["id"];
         var doc = LoadCaseDocument(row);
         var plan = StationExplodedLayoutPlan.Build(doc);
-        var actual = StationExplodedConnections.Build(plan.RetainedSourceModules, plan.Levels, plan.StoreyHeight);
+        var actual = StationExplodedConnections.Build(plan.RetainedSourceModules, plan.Levels, plan.StoreyHeight, plan.Floors);
 
         var expectedCounts = (JObject)row["guideCounts"];
         Assert.AreEqual((int)expectedCounts["total"], actual.Length, $"{id}: total guide count mismatch");

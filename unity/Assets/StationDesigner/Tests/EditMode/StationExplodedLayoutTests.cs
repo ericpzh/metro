@@ -82,9 +82,11 @@ public class StationExplodedLayoutTests {
         Assert.AreEqual(new Vector2Int((int)expectedDir[0], (int)expectedDir[1]), plan.Direction, $"{id}: direction mismatch");
 
         var expectedOffsets = ((JArray)expected["packedOffsets"]).Select(t => (int)t).ToArray();
-        CollectionAssert.AreEqual(expectedOffsets, plan.PackedOffsets, $"{id}: packedOffsets mismatch");
+        var expectedTraysForMsg = (JArray)expected["trays"];
+        string traySummary = string.Join(", ", plan.Trays.Select((t, idx) => $"{t.Level}:{t.Cells.Count}(exp={(idx < expectedTraysForMsg.Count ? (int)expectedTraysForMsg[idx]["cellCount"] : -1)})"));
+        CollectionAssert.AreEqual(expectedOffsets, plan.PackedOffsets, $"{id}: packedOffsets mismatch actual=[{string.Join(",", plan.PackedOffsets)}] exp=[{string.Join(",", expectedOffsets)}] trays=[{traySummary}]");
 
-        Assert.AreEqual((int)expected["totalRetainedCells"], plan.TotalRetainedCells, $"{id}: totalRetainedCells mismatch");
+        Assert.AreEqual((int)expected["totalRetainedCells"], plan.TotalRetainedCells, $"{id}: totalRetainedCells mismatch trays=[{traySummary}]");
         Assert.AreEqual((int)expected["totalFrontWalls"], plan.TotalFrontWalls, $"{id}: totalFrontWalls mismatch");
 
         var expectedRetainedModules = ((JArray)expected["retainedSourceModuleIds"]).Select(t => (string)t).ToArray();

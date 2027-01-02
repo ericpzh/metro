@@ -1,6 +1,15 @@
-import type { StationData } from './types.ts'
+import type { Module, StationData } from './types.ts'
 import { finishDef, finishOf } from './finishes.ts'
 import { isSimInertDecorEdit } from './decorInert.ts'
+
+export function modulesIdentical(a: readonly Module[], b: readonly Module[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i] && JSON.stringify(a[i]) !== JSON.stringify(b[i])) return false
+  }
+  return true
+}
 
 /** §4.3: appearance may change without changing the walk graph. Fail closed for
  * metadata, topology, zones, tags and functional module changes, including
@@ -11,7 +20,8 @@ export function isCosmeticStationEdit(before: StationData, after: StationData): 
   if (before.cells.length !== after.cells.length) return false
   const { cells: _a, modules: _am, ...a } = before, { cells: _b, modules: _bm, ...b } = after
   if (JSON.stringify(a) !== JSON.stringify(b)) return false
-  if (JSON.stringify(_am) !== JSON.stringify(_bm)) return isSimInertDecorEdit(before, after)
+  if (!modulesIdentical(_am, _bm)) return isSimInertDecorEdit(before, after)
+  if (before.cells === after.cells) return true
   for (let i = 0; i < before.cells.length; i++) {
     const old = before.cells[i], next = after.cells[i]
     if (old === next) continue

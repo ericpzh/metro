@@ -8,6 +8,7 @@ import { ventCeilingZ } from '../sim/vents.ts'
 import { GROUND_Z } from '../sim/ground.ts'
 import { hasRoundTunnel, tunnelCells, TUNNEL_BOTTOM, TUNNEL_TOP } from '../sim/tunnel.ts'
 import { isFullStoreyColumn } from '../sim/wallDef.ts'
+import { axisStep, moduleAxisDegrees, orientedModuleCell, orientedModulePoint } from '../sim/blockAxis.ts'
 
 /**
  * Resolved local ceiling heights for exploded presentation documents.
@@ -29,18 +30,20 @@ export function isExplodedStructure(module: Module): boolean {
 const structureTypes = new Set(['exit', 'stair', 'escalator', 'walkway', 'lift', 'track', 'platform-edge', 'shop', 'retail', 'booth'])
 const ceiling = (c: Cell): boolean => !!c.tags?.some(t => t === 'suspended-ceiling' || t === 'opening-ceiling')
 
-/** Try cardinal and diagonal translations against tiles, including concave plans. */
-function packFloors(plans: ReadonlyArray<ReadonlyArray<{x:number;y:number}>>, preferred: readonly [number,number]):
+/** Try cardinal and diagonal translations against tiles, including concave and oriented plans. */
+function packFloors(plans: ReadonlyArray<ReadonlyArray<{x:number;y:number}>>, preferred: readonly [number,number], allowDiagonal = false):
   {direction: readonly [number,number]; shifts:number[]} {
   let best: {direction: readonly [number,number]; shifts:number[]; score:number} | undefined
-  const concave = plans.some(plan => {
+  const concave = allowDiagonal || plans.some(plan => {
     let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity
     for (const p of plan) {x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y)}
     return plan.length > 0 && plan.length < (x1-x0+1)*(y1-y0+1)*0.7
   })
-  // Rectangular platforms retain their familiar short-axis alignment.
+  // Rectangular platforms retain their familiar short-axis alignment. Under the
+  // +x/-1.2y isometric eye, [-1, 1] stacks higher storeys upward away from the
+  // camera, whereas [1, -1] moves them downward into lower trays.
   const candidates: ReadonlyArray<readonly [number,number]> = concave ?
-    [preferred, [preferred[1],preferred[0]], [1,1], [1,-1]] : [preferred]
+    [preferred, [preferred[1],preferred[0]], [1,1], [-1,1]] : [preferred]
   for (const direction of candidates) {
     // Pair integer coordinates without allocating a string for every collision probe.
     // Station coordinates and their tray shifts are far inside the exact integer range.
@@ -87,12 +90,14 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
   // from separate floor/ceiling plates and thin walls (including untagged ones).
   // A storey through concrete must not be hollowed by the room cutaway.
   const plainCourses = new Map<number, Set<number>>()
+  const plainAxis = new Map<number, number>()
   const columns: Cell[] = []
   for (const c of data.cells) if (c.fill === 'solid' && c.z < GROUND_Z && !ceiling(c) && !isWallBlock(c) && !shapeOf(c)) {
     const z = band(c.z), key = packKey(c.x,c.y,z)
     let set = plainCourses.get(key)
     if (!set) { set = new Set<number>(); plainCourses.set(key, set); columns.push(c) }
     set.add(c.z - z)
+    if (c.axis && !plainAxis.has(key)) plainAxis.set(key, c.axis)
   }
   const hasThreeShared = (sets: ReadonlyArray<Set<number> | undefined>): boolean => {
     const first = sets[0]
@@ -116,10 +121,23 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
     infillColumns.add(key)
     infillQueue.push({x,y,z})
   }
+  const step4 = (x: number, y: number, z: number, axis: number | undefined): Array<[number, number]> =>
+    axis
+      ? [
+          axisStep(x, y, z, axis, 1, 0),
+          axisStep(x, y, z, axis, -1, 0),
+          axisStep(x, y, z, axis, 0, 1),
+          axisStep(x, y, z, axis, 0, -1),
+        ]
+      : [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]
   for (const c of columns) {
-    const z = band(c.z), keys = [packKey(c.x,c.y,z),packKey(c.x+1,c.y,z),packKey(c.x,c.y+1,z),packKey(c.x+1,c.y+1,z)]
-    if (hasThreeShared(keys.map(k => plainCourses.get(k)))) {
-      for (let x=c.x;x<=c.x+1;x++) for (let y=c.y;y<=c.y+1;y++) retainInfill(x,y,z)
+    const z = band(c.z), axis = plainAxis.get(packKey(c.x, c.y, z)) ?? 0
+    const [x10, y10] = axis ? axisStep(c.x, c.y, z, axis, 1, 0) : [c.x + 1, c.y]
+    const [x01, y01] = axis ? axisStep(c.x, c.y, z, axis, 0, 1) : [c.x, c.y + 1]
+    const [x11, y11] = axis ? axisStep(c.x, c.y, z, axis, 1, 1) : [c.x + 1, c.y + 1]
+    const coords: Array<[number, number]> = [[c.x, c.y], [x10, y10], [x01, y01], [x11, y11]]
+    if (hasThreeShared(coords.map(([cx, cy]) => plainCourses.get(packKey(cx, cy, z))))) {
+      for (const [cx, cy] of coords) retainInfill(cx, cy, z)
     }
   }
   // Keep thin remnants between cores around shaft notches. Requiring two
@@ -127,13 +145,14 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
   // ring attached at its corner) from inheriting the infill exemption.
   for (let i=0;i<infillQueue.length;i++) {
     const c = infillQueue[i]
-    for (const [x,y] of [[c.x+1,c.y],[c.x-1,c.y],[c.x,c.y+1],[c.x,c.y-1]]) {
+    const cAxis = plainAxis.get(packKey(c.x, c.y, c.z)) ?? 0
+    for (const [x,y] of step4(c.x, c.y, c.z, cAxis)) {
       const key = packKey(x,y,c.z)
       if (infillColumns.has(key)) continue
       const own = plainCourses.get(key)
       if (!own || own.size < 3) continue
       let neighbours = 0
-      for (const [nx,ny] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]) {
+      for (const [nx,ny] of step4(x, y, c.z, plainAxis.get(key) ?? cAxis)) {
         const neighbour = packKey(nx,ny,c.z)
         if (infillColumns.has(neighbour) && hasThreeShared([own, plainCourses.get(neighbour)])) neighbours++
       }
@@ -150,7 +169,10 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
   const tunnelCaps = new Set(data.modules.filter(m => m.type === 'track' && m.cfg.tunnel).map(m => m.z + STOREY_HEIGHT))
   const landings = new Set<number>()
   for (const m of data.modules) if (m.type === 'stair' || m.type === 'escalator' || m.type === 'walkway' || m.type === 'lift') {
-    for (const end of [m.from,m.to]) for (let x=-2;x<=2;x++) for(let y=-2;y<=2;y++) landings.add(packKey(end.x+x,end.y+y,end.z))
+    for (const end of [m.from,m.to]) {
+      const [ex, ey, ez] = orientedModuleCell(m, end.x, end.y, end.z)
+      for (let x=-2;x<=2;x++) for(let y=-2;y<=2;y++) landings.add(packKey(ex+x,ey+y,ez))
+    }
   }
   const capRooms = new Map<number, Set<number>>()
   const enclosedCapFloors = new Set<number>()
@@ -158,20 +180,22 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
   // A tunnel roof can share its elevation with an unlabelled transfer room.
   // Clear headroom beneath the next ceiling is physical evidence of that room;
   // the mere presence of a wall on the roof is not.
-  const clearCapFloors = new Set<number>(), roomSeeds: Cell[] = []
+  const clearCapFloors = new Map<number, number>(), roomSeeds: Cell[] = []
   for (const c of data.cells) if (capRooms.has(c.z) && c.fill === 'solid' && !ceiling(c) && !isWallBlock(c) &&
     ![1,2,3].some(dz => solidKeys.has(packKey(c.x,c.y,c.z + dz)))) {
-    clearCapFloors.add(packKey(c.x,c.y,c.z))
+    clearCapFloors.set(packKey(c.x,c.y,c.z), c.axis ?? 0)
     if (solidKeys.has(packKey(c.x,c.y,c.z + bandH(c.z) - 1))) roomSeeds.push(c)
   }
   // Follow the room's clear floor through ceiling openings. Walls and solid
   // tunnel shells stop the search; an isolated roof ring never seeds it.
   for (let i=0;i<roomSeeds.length;i++) {
     const c=roomSeeds[i], key=packKey(c.x,c.y,c.z)
-    if (!clearCapFloors.delete(key)) continue
+    const axis = clearCapFloors.get(key)
+    if (axis === undefined) continue
+    clearCapFloors.delete(key)
     enclosedCapFloors.add(key)
-    for (const [x,y] of [[c.x+1,c.y],[c.x-1,c.y],[c.x,c.y+1],[c.x,c.y-1]]) {
-      if (clearCapFloors.has(packKey(x,y,c.z))) roomSeeds.push({...c,x,y})
+    for (const [x,y] of step4(c.x, c.y, c.z, axis)) {
+      if (clearCapFloors.has(packKey(x,y,c.z))) roomSeeds.push({...c,x,y,axis:clearCapFloors.get(packKey(x,y,c.z))})
     }
   }
   for (const c of data.cells) {
@@ -224,23 +248,39 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
   const atRoom = (x:number,y:number,z:number): boolean => !classifyAboveGround || z < GROUND_Z || !!roomPlans.get(band(z))?.has(packKey(x,y,band(z)))
   const connectsRoom = (m: Module): boolean => {
     if (m.type === 'stair' || m.type === 'escalator' || m.type === 'walkway' || m.type === 'lift') {
-      return [m.from,m.to].some(p => atRoom(p.x,p.y,p.z))
+      return [m.from,m.to].some(p => {
+        const [px, py, pz] = orientedModuleCell(m, p.x, p.y, p.z)
+        return atRoom(px, py, pz)
+      })
     }
     return moduleFootprint(m).some(([x,y]) => atRoom(x,y,m.z))
   }
   const retainedRamps = data.modules.filter(m => ['stair','escalator','walkway'].includes(m.type) && connectsRoom(m))
   const modules = data.modules.filter(m => !hiddenTypes.has(m.type) &&
     (m.type === 'track' || m.type === 'platform-edge' || connectsRoom(m) ||
-      (m.type === 'exit' && retainedRamps.some(r => 'from' in r && [r.from,r.to].some(p => p.z===m.z && Math.abs(p.x-m.x)<=3 && Math.abs(p.y-m.y)<=3)))) &&
+      (m.type === 'exit' && retainedRamps.some(r => 'from' in r && [r.from,r.to].some(p => {
+        if (p.z !== m.z) return false
+        const [rx, ry] = orientedModulePoint(r, p.x + 0.5, p.y + 0.5)
+        const [ex, ey] = orientedModulePoint(m, m.x + 0.5, m.y + 0.5)
+        return Math.abs(rx - ex) <= 3 && Math.abs(ry - ey) <= 3
+      })))) &&
     (structureTypes.has(m.type) || moduleFootprint(m).some(([x,y]) => withinCapRoom(x,y,m.z))) &&
     (structureTypes.has(m.type) || m.z !== GROUND_Z ||
       moduleFootprint(m).some(([x,y]) => groundRooms.has(packKey(x,y,GROUND_Z)))))
   const modulePoints = new Map<number, Array<{ x: number; y: number }>>()
   const structuralModules = modules.filter(isExplodedStructure)
+  const moduleLevel = (m: Module): number =>
+    (m.type === 'stair' || m.type === 'escalator' || m.type === 'walkway')
+      ? band(Math.min(m.from.z, m.to.z) + 1)
+      : band(m.z)
   for (const m of structuralModules) {
-    const points = modulePoints.get(band(m.z)) ?? []
+    const z = moduleLevel(m)
+    const points = modulePoints.get(z) ?? []
     for (const [x, y] of moduleFootprint(m)) points.push({ x, y })
-    modulePoints.set(band(m.z), points)
+    if (m.type === 'track' && hasRoundTunnel(m)) {
+      for (const [x, y] of tunnelCells(m)) points.push({ x, y })
+    }
+    modulePoints.set(z, points)
   }
   const byLevel = new Map<number, Cell[]>()
   for (const cell of solids) {
@@ -251,9 +291,9 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
   }
   // A top slab without walls or equipment is the cap of the room below.
   const top = Math.max(...byLevel.keys())
-  if (byLevel.size > 1 && !structuralModules.some(m => band(m.z) === top) &&
+  if (byLevel.size > 1 && !structuralModules.some(m => moduleLevel(m) === top) &&
     byLevel.get(top)?.every(c => c.z === top && c.tags?.some(t => t.startsWith('tunnel-shell:')))) byLevel.delete(top)
-  for (const m of structuralModules) if (!byLevel.has(band(m.z))) byLevel.set(band(m.z), [])
+  for (const m of structuralModules) if (!byLevel.has(moduleLevel(m))) byLevel.set(moduleLevel(m), [])
   const levels = [...byLevel.keys()].sort((a, b) => a - b)
   const floorsByLevel = new Map<number, Cell[]>()
   for (const z of levels) {
@@ -281,14 +321,45 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
     x0 = Math.min(x0, point.x); x1 = Math.max(x1, point.x)
     y0 = Math.min(y0, point.y); y1 = Math.max(y1, point.y)
   }
+  const hasOriented = solids.some(c => !!c.axis || !!c.plan) || structuralModules.some(m => moduleAxisDegrees(m) !== 0)
   const footprints = levels.map(z => {
-    const floor = floorsByLevel.get(z)!, own = byLevel.get(z)!
-    const points = floor.length ? floor : own.length ? own : modulePoints.get(z) ?? []
-    // Reserve retained concrete as well as usable floors, so another tray cannot
-    // nest inside a mass that used to be incorrectly discarded as a roof.
-    return [...new Map([...points,...own.filter(infill)].map(p => [`${p.x},${p.y}`, p])).values()]
+    const own = byLevel.get(z)!
+    const mods = modulePoints.get(z) ?? []
+    const dedup = new Map<string, { x: number; y: number }>()
+    const add = (x: number, y: number): void => {
+      const rx = Math.round(x), ry = Math.round(y)
+      const k = `${rx},${ry}`
+      if (!dedup.has(k)) dedup.set(k, { x: rx, y: ry })
+    }
+    // Reserve every retained cell (walls, infill, sub-floors, and rotated plan
+    // coverage) plus structural module footprints (tracks, tunnels, exits) so
+    // trays never collide across levels or axes.
+    for (const c of own) {
+      const polys = c.patches ?? (c.plan ? [c.plan] : null)
+      if (polys) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+        for (const poly of polys) {
+          for (let i = 0; i + 1 < poly.length; i += 2) {
+            const wx = c.x + poly[i], wy = c.y + poly[i + 1]
+            if (wx < minX) minX = wx
+            if (wx > maxX) maxX = wx
+            if (wy < minY) minY = wy
+            if (wy > maxY) maxY = wy
+          }
+        }
+        if (minX <= maxX && minY <= maxY) {
+          const x0 = Math.floor(minX + 1e-4), x1 = Math.floor(maxX - 1e-4)
+          const y0 = Math.floor(minY + 1e-4), y1 = Math.floor(maxY - 1e-4)
+          for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) add(gx, gy)
+          continue
+        }
+      }
+      add(c.x, c.y)
+    }
+    for (const p of mods) add(p.x, p.y)
+    return [...dedup.values()]
   })
-  const packed = packFloors(footprints, x1-x0 >= y1-y0 ? [0,1] : [1,0])
+  const packed = packFloors(footprints, x1-x0 >= y1-y0 ? [0,1] : [1,0], hasOriented)
   const direction = packed.direction
   const [dx, dy] = direction
   const cells: Cell[] = []
@@ -320,13 +391,15 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
       // The shared wall definition (`sim/wallDef.ts`): a bored tunnel's shell blocks are
       // walls wherever they stand, not only on the viewer-facing side.
       const tunnelShell = !!cell.tags?.some(t => t.startsWith('tunnel-shell:'))
+      const [ex1, ey1] = cell.axis ? axisStep(cell.x, cell.y, cell.z, cell.axis, 1, 0) : [cell.x + 1, cell.y]
+      const [ex2, ey2] = cell.axis ? axisStep(cell.x, cell.y, cell.z, cell.axis, 0, -1) : [cell.x, cell.y - 1]
       const frontWall = tunnelShell && !infill(cell) && !floorKeys.has(packKey(cell.x,cell.y,cell.z)) || wallCourse && !infill(cell) && !floorKeys.has(packKey(cell.x,cell.y,cell.z)) && (
         (frontX.has(cell.y) && cell.x > frontX.get(cell.y)!) ||
         (frontY.has(cell.x) && cell.y < frontY.get(cell.x)!) ||
         (frontX.size > 0 && !frontX.has(cell.y) && !frontY.has(cell.x) &&
           (cell.x > openMaxX || cell.y < openMinY)) ||
         (floor.has(`${cell.x},${cell.y}`) &&
-          (!floor.has(`${cell.x + 1},${cell.y}`) || !floor.has(`${cell.x},${cell.y - 1}`)))
+          (!floor.has(`${ex1},${ey1}`) || !floor.has(`${ex2},${ey2}`)))
       )
       const translated = { ...cell, x: cell.x + dx * offset, y: cell.y + dy * offset }
       if (frontWall) frontWalls.push(translated)

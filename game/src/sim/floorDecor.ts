@@ -114,7 +114,174 @@ export interface TactileArmBox {
   sy: number
 }
 
+/** An angled tactile bridge arm connecting across a construction-axis transition, in the tile's local frame. */
+export interface TactileAngledArm {
+  /** Local CCW angle in radians from the tile's local `+x` axis. */
+  angle: number
+  /** Slab length in metres from `(0, 0)` along `angle`. */
+  reach: number
+  /** Maximum radial distance for warning blister dots along `angle` (`0` for guide strips). */
+  dotLimit: number
+  /** True for warning/warning-strip blister arms; false for guide-to-guide ribbed transitions. */
+  blister: boolean
+}
+
 const TACTILE_EDGE_OFFSET = 0.275
+const TACTILE_CROSS_MIN_DIST = 0.40
+const TACTILE_CROSS_MAX_DIST = 1.35
+
+export function tactileWorldCentre(m: Extract<Module, { type: 'tactile' }>): [number, number] {
+  const cx = m.x + 0.5 + (m.railOffset?.[0] ?? 0)
+  const cy = m.y + 0.5 + (m.railOffset?.[1] ?? 0)
+  const align = effectiveModuleAlign(m)
+  if (align === 'center') return [cx, cy]
+  const off = (align === 'front' ? -1 : 1) * TACTILE_EDGE_OFFSET
+  const headingRad = (normRot(Math.floor(m.rot ?? 0)) * 90 + moduleAxisDegrees(m)) * Math.PI / 180
+  return [cx - Math.sin(headingRad) * off, cy + Math.cos(headingRad) * off]
+}
+
+function tactileListAt(modules: readonly Module[], x: number, y: number, z: number): readonly Extract<Module, { type: 'tactile' }>[] {
+  let index = tactileIndexes.get(modules)
+  if (!index) {
+    index = new Map()
+    for (const module of modules) {
+      if (module.type !== 'tactile') continue
+      const key = `${module.x},${module.y},${module.z}`
+      const entries = index.get(key) ?? []
+      entries.push(module); index.set(key, entries)
+    }
+    tactileIndexes.set(modules, index)
+  }
+  return index.get(`${x},${y},${z}`) ?? []
+}
+
+function sameAxisTactileNeighbours(
+  modules: readonly Module[],
+  m: Extract<Module, { type: 'tactile' }>,
+): Extract<Module, { type: 'tactile' }>[] {
+  const axis = moduleAxisDegrees(m)
+  const mIsCenter = effectiveModuleAlign(m) === 'center'
+  const [mu, mv] = axis ? axisAddress(axis, [m.x, m.y, m.z], true) : [m.x, m.y]
+  const out: Extract<Module, { type: 'tactile' }>[] = []
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const [nx, ny] = axis ? axisAddress(axis, [mu + dx, mv + dy, m.z]) : [m.x + dx, m.y + dy]
+    for (const nb of tactileListAt(modules, nx, ny, m.z)) {
+      if (nb.id !== m.id && moduleAxisDegrees(nb) === axis && (effectiveModuleAlign(nb) === 'center') === mIsCenter) {
+        out.push(nb)
+      }
+    }
+  }
+  return out
+}
+
+function tactilePairId(m: Extract<Module, { type: 'tactile' }>): string {
+  return m.id || `${moduleAxisDegrees(m)}:${m.x},${m.y}`
+}
+
+/**
+ * Resolve angled bridge arms connecting `m` to cross-axis tactile tiles (e.g. a 0° tactile
+ * run meeting a 29° warning square or guide strip across an angle transition).
+ */
+export function tactileAngledArms(
+  m: Extract<Module, { type: 'tactile' }>,
+  modules: readonly Module[],
+): TactileAngledArm[] {
+  const axisA = moduleAxisDegrees(m)
+  const mIsCenter = effectiveModuleAlign(m) === 'center'
+  const mIsWarning = m.cfg.variant === 'warning'
+  const mIsStrip = m.cfg.variant === 'warning-strip'
+  const mIsGuide = !mIsWarning && !mIsStrip
+  const headingA = (normRot(Math.floor(m.rot ?? 0)) * 90 + axisA) * Math.PI / 180
+  const cosA = Math.cos(headingA), sinA = Math.sin(headingA)
+  const [ax, ay] = tactileWorldCentre(m)
+
+  const nearByAxis = new Map<number, Extract<Module, { type: 'tactile' }>[]>()
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dy = -2; dy <= 2; dy++) {
+      for (const nb of tactileListAt(modules, m.x + dx, m.y + dy, m.z)) {
+        if (nb.id === m.id) continue
+        const axisB = moduleAxisDegrees(nb)
+        if (axisB === axisA) continue
+        if ((effectiveModuleAlign(nb) === 'center') !== mIsCenter) continue
+        const list = nearByAxis.get(axisB)
+        if (list) list.push(nb)
+        else nearByAxis.set(axisB, [nb])
+      }
+    }
+  }
+  if (nearByAxis.size === 0) return []
+
+  const aGroup = [m, ...sameAxisTactileNeighbours(modules, m)]
+  const out: TactileAngledArm[] = []
+  for (const [, candidates] of nearByAxis) {
+    for (const b of candidates) {
+      const [bx, by] = tactileWorldCentre(b)
+      const wx = bx - ax, wy = by - ay
+      const d = Math.hypot(wx, wy)
+      if (d < TACTILE_CROSS_MIN_DIST || d > TACTILE_CROSS_MAX_DIST) continue
+      const bIsWarning = b.cfg.variant === 'warning'
+      const bIsStrip = b.cfg.variant === 'warning-strip'
+      const bIsGuide = !bIsWarning && !bIsStrip
+
+      // Direction checks: a guide strip only connects along its spine (never sideways);
+      // a warning junction connects from any angle; a warning-strip connects to guides pointing into it.
+      const ux = wx / d, uy = wy / d
+      if (mIsGuide) {
+        // Guide only emits a bridge when meeting another guide across an angle;
+        // when meeting a warning/warning-strip, the warning tile emits the blister bridge.
+        if (!bIsGuide) continue
+        if (Math.abs(ux * cosA + uy * sinA) < 0.65) continue
+      }
+      if (bIsGuide || bIsStrip) {
+        const headingB = (normRot(Math.floor(b.rot ?? 0)) * 90 + moduleAxisDegrees(b)) * Math.PI / 180
+        const dotB = Math.abs(ux * Math.cos(headingB) + uy * Math.sin(headingB))
+        if (bIsGuide && dotB < 0.65) continue
+        if (mIsStrip && bIsStrip && dotB < 0.65 && Math.abs(ux * cosA + uy * sinA) < 0.65) continue
+      }
+
+      // Symmetric local-minimum pair check over same-axis neighbours so only the true
+      // transition pair connects (no triangles or ladder rungs on acute bends).
+      const bGroup = [b, ...sameAxisTactileNeighbours(modules, b)]
+      let isLocalMin = true
+      const idAB = `${tactilePairId(m)}|${tactilePairId(b)}`
+      const idBA = `${tactilePairId(b)}|${tactilePairId(m)}`
+      const pairKey = idAB < idBA ? idAB : idBA
+      for (const a2 of aGroup) {
+        const [a2x, a2y] = tactileWorldCentre(a2)
+        for (const b2 of bGroup) {
+          if (a2 === m && b2 === b) continue
+          const [b2x, b2y] = tactileWorldCentre(b2)
+          const d2 = Math.hypot(b2x - a2x, b2y - a2y)
+          if (d2 < d - 1e-4) { isLocalMin = false; break }
+          if (Math.abs(d2 - d) <= 1e-4) {
+            const k1 = `${tactilePairId(a2)}|${tactilePairId(b2)}`
+            const k2 = `${tactilePairId(b2)}|${tactilePairId(a2)}`
+            if ((k1 < k2 ? k1 : k2) < pairKey) { isLocalMin = false; break }
+          }
+        }
+        if (!isLocalMin) break
+      }
+      if (!isLocalMin) continue
+
+      const lx = wx * cosA + wy * sinA
+      const ly = -wx * sinA + wy * cosA
+      const angle = Math.atan2(ly, lx)
+      if (mIsGuide) {
+        out.push({ angle, reach: d * 0.5 + 0.08, dotLimit: 0, blister: false })
+      } else if (bIsWarning) {
+        out.push({ angle, reach: d * 0.5 + 0.04, dotLimit: d * 0.5, blister: true })
+      } else {
+        out.push({
+          angle,
+          reach: Math.min(d, Math.max(0.28, d - 0.34)),
+          dotLimit: Math.max(0.20, d - 0.54),
+          blister: true,
+        })
+      }
+    }
+  }
+  return out
+}
 
 /**
  * Resolve exact local arm rectangles for a tactile `warning` or `warning-strip` tile.
@@ -133,9 +300,8 @@ export function tactileArmBoxes(m: Extract<Module, { type: 'tactile' }>, modules
   const [mu, mv] = mAxis ? axisAddress(mAxis, [m.x, m.y, m.z], true) : [m.x, m.y]
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const [nxCell, nyCell] = mAxis ? axisAddress(mAxis, [mu + dx, mv + dy, m.z]) : [m.x + dx, m.y + dy]
-    const neighbor = tactileAt(modules, nxCell, nyCell, m.z)
+    const neighbor = tactileListAt(modules, nxCell, nyCell, m.z).find((t) => t.id !== m.id && moduleAxisDegrees(t) === mAxis)
     if (neighbor?.type !== 'tactile') continue
-    if (moduleAxisDegrees(neighbor) !== mAxis) continue
     const nAlign = effectiveModuleAlign(neighbor)
     if ((nAlign === 'center') !== mIsCenter) continue
     const junction = neighbor.cfg.variant === 'warning'

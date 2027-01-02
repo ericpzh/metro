@@ -35,11 +35,16 @@ and per-model triangle counts, see
   `StationRoadRenderer` via `TryApplyRoadSet` + `TryStageLocalDelta`,
   `StationContactShadowRenderer` 64 m chunk deltas, and cached zone overlay bands),
   and `StationScenePicker.ApplyLocalCommit`, while
-  `StationWalkGraphWorkspace.StageCellDelta`, `StationSparseTopology.TryUpdateIncremental`
+  `SimPlanIndex.ApplyDelta` (64-shard COW), `StationWalkGraphWorkspace.StageCellDelta`
+  (incremental plan-delta + dense per-`z` grids), `StationSparseTopology.TryUpdateIncremental`
   (jagged `int[][]` adjacency + `OldToNewNode` claim remapping), and
   `StationSimulationSession` `AppendOnlyModules`/`InPlaceUpdateOnly` fast paths
   repair simulation topology incrementally (0 fallbacks across all 99/99 Unity
-  objects on Tianhe Park). `StationEditSession.ClearHistory()` unconditionally clears
+  objects on Tianhe Park, cutting rotated-station edits from ~1.5 s to ~45 ms;
+  see [performance.md](../../metro-repo/references/performance.md)).
+  `StationManualWall` bounds existing-wall probes to `±10` XY and `StationCellMesher`
+  uses a 4-neighbor same-axis interior occlusion fast path for rotated `plan` cells.
+  `StationEditSession.ClearHistory()` unconditionally clears
   undo/redo on every non-edit station load (`stationEpoch` bumps monotonically).
   Any stage failure rolls back document, view, and simulation together
   (`StationPlan32EquivalenceAndRollbackTests`, `StationShellAndRoadDeltaTests`).
@@ -160,10 +165,12 @@ and per-model triangle counts, see
       transformed-vertex cases plus `--demos` over `90,395` shipped demo modules)
       by `StationModulePlacementParityTests` (committed geometry, preview ghosts,
       GPU-instanced batches, and live local-delta sidewalk add/erase).
-- **Fence composition & integral escalator/walkway/stair receiver pillars
-  (`StationOutdoorConnections`, `OutdoorModuleViews`, `VerticalModuleViews`):**
-  Connected one-axis and two-axis fences (`glass`, `iron`, `gate`, `steel-blue`)
-  compose directly from `FenceArms` without doubled end posts. Fare gates seal
+- **Fence, tactile & curtain-wall composition (`StationOutdoorConnections`, `OutdoorModuleViews`, `VerticalModuleViews`, `StationConnectionDependencies`):**
+  Connected one-axis, two-axis, and cross-angle fences (all 6 ordinary variants, `fence ↔ gate`,
+  `noise-barrier` corners), cross-angle `tactile` (`guide`, `warning`, `warning-strip`), and
+  floor-standing `glass` curtains bridge smoothly across multi-angle transitions (in both
+  committed builds and live drag previews via `StationPlacementPreview`), composing
+  directly from `FenceArms` without doubled end posts. Fare gates seal
   via `SealExtension` (`0.012 m` machine `-x`, `0.50 m` doorless `±y`), whereas
   escalators, walkways, and stairs (both promoted prefabs and procedural builds)
   emit an integral brushed-steel receiver pillar (`fence-pillar`, `1.015 m` or
@@ -173,7 +180,11 @@ and per-model triangle counts, see
   (`PillarSides`) with glass and clamps bolted flush into the pillar and zero
   handrail clipping. `VerticalModuleRenderer.TryStageLocalDelta` (`FenceSearchEnvelope`)
   and `OutdoorModuleRenderer.MarkAdjacentFences` keep pillars and adjacent fences
-  synchronized on live local edits (`StationFenceAndDragPlacementTests`).
+  synchronized on live local edits (`StationFenceAndDragPlacementTests`,
+  `StationCustomOrientationTests`). Selection, hover, removal, batching, and contact-shadow
+  bounding boxes (`StationPlacementPreview`, `StationCellTool`, `StationPrefabBatch`,
+  `StationContactShadows`) stay tightly confined to native-orientation OBB geometry
+  across rotated courts, escalators, `wallFace`/`bracketFace` signs, and world-baked meshes.
 
 ## 2. Pointer picking, previews & highlights
 

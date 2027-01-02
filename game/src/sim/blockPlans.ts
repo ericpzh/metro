@@ -1,5 +1,7 @@
 import { packKey, shapeOf, type Cell } from './types.ts'
 import { cellShapeContours, orientedCell, type Tile } from './blockAxis.ts'
+import { registerDocumentCache } from './documentCaches.ts'
+import { diffCellArrays, solidCellsInBounds } from './solidCellIndex.ts'
 
 export type PlanPoint = [number, number]
 export type PlanPolygon = PlanPoint[]
@@ -10,18 +12,13 @@ export function contours(cell: Pick<Cell, 'plan' | 'patches' | 'tags'>): readonl
   return cellShapeContours(cell)
 }
 
-const index = new WeakMap<readonly Cell[], Map<number, Cell>>()
 /** Keep UI lookup independent of which grid is currently active. */
-export function plannedCells(cells?: readonly Cell[]) {
+export function plannedCells(cells?: readonly Cell[]): ReadonlyMap<number, Cell> | undefined {
   if (!cells) return undefined
-  let plans = index.get(cells)
-  if (!plans) {
-    plans = new Map()
-    for (const c of cells) if (c.plan) plans.set(packKey(c.x, c.y, c.z), c)
-    index.set(cells, plans)
-  }
-  return plans
+  return stationPlanIndex(cells)?.planByKey ?? EMPTY_PLAN_MAP
 }
+
+const EMPTY_PLAN_MAP: ReadonlyMap<number, Cell> = new Map()
 
 export function absolutePolygon(c: Pick<Cell, 'x' | 'y'>, path: readonly number[]): PlanPolygon {
   const result: PlanPolygon = []
@@ -337,23 +334,23 @@ export function joinBlockPlans(previous: readonly Cell[], added: Cell[], stroke:
       if (y + 5 > b[3]) b[3] = y + 5
     }
   }
-  for (const c of previous) {
-    if (c.fill !== 'solid') continue
-    const b = zBounds.get(c.z)
-    if (!b || c.x < b[0] || c.x > b[1] || c.y < b[2] || c.y > b[3]) continue
-    const key = packKey(c.x, c.y, c.z)
-    if (wanted.has(key)) occupied.add(key)
-    // Sloped elevation wedges (`tri-upper`, `tri-lower`) do not occupy full
-    // height across their plan square, so keep adjacent full blocks intact.
-    const shape = c.tags?.length ? shapeOf(c) : null
-    if (shape?.kind === 'triangle' && shape.triangle !== 'plan') continue
-    for (const path of contours(c)) {
-      const poly = absolutePolygon(c, path)
-      buckets(poly, c.z, k => {
-        const list = cuts.get(k)
-        if (list) list.push(poly)
-        else cuts.set(k, [poly])
-      })
+  for (const [z, b] of zBounds) {
+    for (const c of solidCellsInBounds(previous, { x0: b[0], x1: b[1], y0: b[2], y1: b[3], z0: z, z1: z + 1 })) {
+      if (c.z !== z || c.x < b[0] || c.x > b[1] || c.y < b[2] || c.y > b[3]) continue
+      const key = packKey(c.x, c.y, c.z)
+      if (wanted.has(key)) occupied.add(key)
+      // Sloped elevation wedges (`tri-upper`, `tri-lower`) do not occupy full
+      // height across their plan square, so keep adjacent full blocks intact.
+      const shape = c.tags?.length ? shapeOf(c) : null
+      if (shape?.kind === 'triangle' && shape.triangle !== 'plan') continue
+      for (const path of contours(c)) {
+        const poly = absolutePolygon(c, path)
+        buckets(poly, c.z, k => {
+          const list = cuts.get(k)
+          if (list) list.push(poly)
+          else cuts.set(k, [poly])
+        })
+      }
     }
   }
   if (!cuts.size) return
@@ -420,62 +417,133 @@ export interface PlanIndex {
   readonly planByKey: ReadonlyMap<number, Cell>
   readonly buckets: ReadonlyMap<number, readonly PlanEntry[]>
   readonly planChunks: ReadonlySet<number>
+  hasPlansOnLevel(z: number): boolean
   hasPlanNear(x: number, y: number, z: number): boolean
   hasPlanNearChunk(cx: number, cy: number, z: number, chunkSize?: number): boolean
   entriesInBox(x0: number, y0: number, x1: number, y1: number, z: number): PlanEntry[]
 }
 
-/** Spatial index over all solid cells with custom `plan` geometry, shared by meshing, paint, and walking. */
-export function buildPlanIndex(cells: readonly Cell[], chunkSize = 16): PlanIndex | undefined {
-  let planByKey: Map<number, Cell> | null = null
-  let buckets: Map<number, PlanEntry[]> | null = null
-  let planChunks: Set<number> | null = null
-  for (const c of cells) {
-    if (c.fill !== 'solid' || !c.plan) continue
-    if (!planByKey) {
-      planByKey = new Map()
-      buckets = new Map()
-      planChunks = new Set()
-    }
-    const k = packKey(c.x, c.y, c.z)
-    planByKey.set(k, c)
-    const polys = cellWorldPolygons(c)
-    if (polys.length === 0) continue
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-    for (const poly of polys) {
-      const [px0, py0, px1, py1] = polygonBounds(poly)
-      if (px0 < x0) x0 = px0
-      if (py0 < y0) y0 = py0
-      if (px1 > x1) x1 = px1
-      if (py1 > y1) y1 = py1
-    }
-    const entry: PlanEntry = { cell: c, key: k, polys, x0, y0, x1, y1 }
-    const bx0 = Math.floor(x0 - 0.05), bx1 = Math.floor(x1 + 0.05)
-    const by0 = Math.floor(y0 - 0.05), by1 = Math.floor(y1 + 0.05)
-    for (let bx = bx0; bx <= bx1; bx++) {
-      for (let by = by0; by <= by1; by++) {
-        const bk = packKey(bx, by, c.z)
-        const list = buckets!.get(bk)
-        if (list) list.push(entry)
-        else buckets!.set(bk, [entry])
-        planChunks!.add(packKey(Math.floor(bx / chunkSize) * chunkSize, Math.floor(by / chunkSize) * chunkSize, c.z))
-      }
+const PLAN_SHARDS = 64
+
+function planShardOf(k: number): number {
+  const xy = (k * 0.0001220703125) | 0
+  return (xy ^ (xy >> 13) ^ (k | 0)) & (PLAN_SHARDS - 1)
+}
+
+class ShardedReadonlyMap<V> implements ReadonlyMap<number, V> {
+  readonly shards: Array<Map<number, V>>
+  private _size: number
+  constructor(shards: Array<Map<number, V>>, size: number) {
+    this.shards = shards
+    this._size = size
+  }
+  get size(): number { return this._size }
+  has(k: number): boolean { return this.shards[planShardOf(k)].has(k) }
+  get(k: number): V | undefined { return this.shards[planShardOf(k)].get(k) }
+  forEach(cb: (value: V, key: number, map: ReadonlyMap<number, V>) => void, thisArg?: unknown): void {
+    for (let i = 0; i < PLAN_SHARDS; i++) {
+      for (const [k, v] of this.shards[i]) cb.call(thisArg, v, k, this)
     }
   }
-  if (!planByKey || !buckets || !planChunks) return undefined
-  const byKey = planByKey
-  const bMap = buckets
-  const cSet = planChunks
+  *entries(): MapIterator<[number, V]> {
+    for (let i = 0; i < PLAN_SHARDS; i++) yield* this.shards[i].entries()
+  }
+  *keys(): MapIterator<number> {
+    for (let i = 0; i < PLAN_SHARDS; i++) yield* this.shards[i].keys()
+  }
+  *values(): MapIterator<V> {
+    for (let i = 0; i < PLAN_SHARDS; i++) yield* this.shards[i].values()
+  }
+  [Symbol.iterator](): MapIterator<[number, V]> { return this.entries() }
+}
+
+class PlanCellViewMap implements ReadonlyMap<number, Cell> {
+  private readonly entriesMap: ShardedReadonlyMap<PlanEntry>
+  constructor(entriesMap: ShardedReadonlyMap<PlanEntry>) {
+    this.entriesMap = entriesMap
+  }
+  get size(): number { return this.entriesMap.size }
+  has(k: number): boolean { return this.entriesMap.has(k) }
+  get(k: number): Cell | undefined { return this.entriesMap.get(k)?.cell }
+  forEach(cb: (value: Cell, key: number, map: ReadonlyMap<number, Cell>) => void, thisArg?: unknown): void {
+    for (const [k, e] of this.entriesMap) cb.call(thisArg, e.cell, k, this)
+  }
+  *entries(): MapIterator<[number, Cell]> {
+    for (const [k, e] of this.entriesMap) yield [k, e.cell]
+  }
+  *keys(): MapIterator<number> { yield* this.entriesMap.keys() }
+  *values(): MapIterator<Cell> {
+    for (const e of this.entriesMap.values()) yield e.cell
+  }
+  [Symbol.iterator](): MapIterator<[number, Cell]> { return this.entries() }
+}
+
+class MapKeySetView implements ReadonlySet<number> {
+  private readonly counts: ReadonlyMap<number, number>
+  constructor(counts: ReadonlyMap<number, number>) {
+    this.counts = counts
+  }
+  get size(): number { return this.counts.size }
+  has(k: number): boolean { return this.counts.has(k) }
+  forEach(cb: (value: number, value2: number, set: ReadonlySet<number>) => void, thisArg?: unknown): void {
+    for (const k of this.counts.keys()) cb.call(thisArg, k, k, this)
+  }
+  *entries(): SetIterator<[number, number]> {
+    for (const k of this.counts.keys()) yield [k, k]
+  }
+  keys(): SetIterator<number> { return this.counts.keys() }
+  values(): SetIterator<number> { return this.counts.keys() }
+  [Symbol.iterator](): SetIterator<number> { return this.counts.keys() }
+}
+
+interface ShardedPlanIndexInternal extends PlanIndex {
+  readonly _chunkSize: number
+  readonly _entries: ShardedReadonlyMap<PlanEntry>
+  readonly _buckets: ShardedReadonlyMap<PlanEntry[]>
+  readonly _chunkCounts: Map<number, number>
+  readonly _levelCounts: Map<number, number>
+}
+
+function makePlanEntry(c: Cell, k: number): PlanEntry {
+  const polys = cellWorldPolygons(c)
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const poly of polys) {
+    const [px0, py0, px1, py1] = polygonBounds(poly)
+    if (px0 < x0) x0 = px0
+    if (py0 < y0) y0 = py0
+    if (px1 > x1) x1 = px1
+    if (py1 > y1) y1 = py1
+  }
+  return { cell: c, key: k, polys, x0, y0, x1, y1 }
+}
+
+function wrapShardedPlanIndex(
+  chunkSize: number,
+  entries: ShardedReadonlyMap<PlanEntry>,
+  buckets: ShardedReadonlyMap<PlanEntry[]>,
+  chunkCounts: Map<number, number>,
+  levelCounts: Map<number, number>,
+): ShardedPlanIndexInternal {
+  const planByKey = new PlanCellViewMap(entries)
+  const planChunks = new MapKeySetView(chunkCounts)
   return {
     hasPlans: true,
-    planByKey: byKey,
-    buckets: bMap,
-    planChunks: cSet,
+    planByKey,
+    buckets,
+    planChunks,
+    _chunkSize: chunkSize,
+    _entries: entries,
+    _buckets: buckets,
+    _chunkCounts: chunkCounts,
+    _levelCounts: levelCounts,
+    hasPlansOnLevel(z: number): boolean {
+      return (levelCounts.get(z) ?? 0) > 0
+    },
     hasPlanNear(x: number, y: number, z: number): boolean {
-      return bMap.has(packKey(x, y, z))
+      return buckets.has(packKey(x, y, z))
     },
     hasPlanNearChunk(cx: number, cy: number, z: number): boolean {
-      return cSet.has(packKey(cx, cy, z))
+      return chunkCounts.has(packKey(cx, cy, z))
     },
     entriesInBox(x0: number, y0: number, x1: number, y1: number, z: number): PlanEntry[] {
       const bx0 = Math.floor(x0 - 0.05), bx1 = Math.floor(x1 + 0.05)
@@ -484,7 +552,7 @@ export function buildPlanIndex(cells: readonly Cell[], chunkSize = 16): PlanInde
       const out: PlanEntry[] = []
       for (let bx = bx0; bx <= bx1; bx++) {
         for (let by = by0; by <= by1; by++) {
-          const list = bMap.get(packKey(bx, by, z))
+          const list = buckets.get(packKey(bx, by, z))
           if (!list) continue
           for (const e of list) {
             if (e.x1 < x0 - 0.05 || e.x0 > x1 + 0.05 || e.y1 < y0 - 0.05 || e.y0 > y1 + 0.05) continue
@@ -504,21 +572,367 @@ export function buildPlanIndex(cells: readonly Cell[], chunkSize = 16): PlanInde
   }
 }
 
-const planIndexCache = new WeakMap<readonly Cell[], PlanIndex | null>()
+/** Spatial index over all solid cells with custom `plan` geometry, shared by meshing, paint, and walking. */
+export function buildPlanIndex(cells: readonly Cell[], chunkSize = 16): PlanIndex | undefined {
+  let entryShards: Array<Map<number, PlanEntry>> | null = null
+  let bucketShards: Array<Map<number, PlanEntry[]>> | null = null
+  let chunkCounts: Map<number, number> | null = null
+  let levelCounts: Map<number, number> | null = null
+  let entryCount = 0
+  let bucketCount = 0
+  for (const c of cells) {
+    if (c.fill !== 'solid' || !c.plan) continue
+    if (!entryShards) {
+      entryShards = Array.from({ length: PLAN_SHARDS }, () => new Map<number, PlanEntry>())
+      bucketShards = Array.from({ length: PLAN_SHARDS }, () => new Map<number, PlanEntry[]>())
+      chunkCounts = new Map()
+      levelCounts = new Map()
+    }
+    const k = packKey(c.x, c.y, c.z)
+    const es = entryShards[planShardOf(k)]
+    const prev = es.get(k)
+    if (prev) {
+      // Duplicate key: overwrite in place by removing old bucket entries first.
+      if (prev.polys.length > 0) {
+        const bx0 = Math.floor(prev.x0 - 0.05), bx1 = Math.floor(prev.x1 + 0.05)
+        const by0 = Math.floor(prev.y0 - 0.05), by1 = Math.floor(prev.y1 + 0.05)
+        for (let bx = bx0; bx <= bx1; bx++) for (let by = by0; by <= by1; by++) {
+          const bk = packKey(bx, by, prev.cell.z)
+          const bs = bucketShards![planShardOf(bk)]
+          const list = bs.get(bk)
+          if (list) {
+            const idx = list.indexOf(prev)
+            if (idx >= 0) {
+              list.splice(idx, 1)
+              if (list.length === 0) { bs.delete(bk); bucketCount-- }
+            }
+          }
+          const ck = packKey(Math.floor(bx / chunkSize) * chunkSize, Math.floor(by / chunkSize) * chunkSize, prev.cell.z)
+          const cc = (chunkCounts!.get(ck) ?? 0) - 1
+          if (cc <= 0) chunkCounts!.delete(ck)
+          else chunkCounts!.set(ck, cc)
+        }
+      }
+      entryCount--
+      const lc = (levelCounts!.get(prev.cell.z) ?? 0) - 1
+      if (lc <= 0) levelCounts!.delete(prev.cell.z)
+      else levelCounts!.set(prev.cell.z, lc)
+    }
+    const entry = makePlanEntry(c, k)
+    es.set(k, entry)
+    entryCount++
+    levelCounts!.set(c.z, (levelCounts!.get(c.z) ?? 0) + 1)
+    if (entry.polys.length === 0) continue
+    const bx0 = Math.floor(entry.x0 - 0.05), bx1 = Math.floor(entry.x1 + 0.05)
+    const by0 = Math.floor(entry.y0 - 0.05), by1 = Math.floor(entry.y1 + 0.05)
+    for (let bx = bx0; bx <= bx1; bx++) {
+      for (let by = by0; by <= by1; by++) {
+        const bk = packKey(bx, by, c.z)
+        const bs = bucketShards![planShardOf(bk)]
+        const list = bs.get(bk)
+        if (list) list.push(entry)
+        else { bs.set(bk, [entry]); bucketCount++ }
+        const ck = packKey(Math.floor(bx / chunkSize) * chunkSize, Math.floor(by / chunkSize) * chunkSize, c.z)
+        chunkCounts!.set(ck, (chunkCounts!.get(ck) ?? 0) + 1)
+      }
+    }
+  }
+  if (!entryShards || !bucketShards || !chunkCounts || !levelCounts || entryCount === 0) return undefined
+  return wrapShardedPlanIndex(
+    chunkSize,
+    new ShardedReadonlyMap(entryShards, entryCount),
+    new ShardedReadonlyMap(bucketShards, bucketCount),
+    chunkCounts,
+    levelCounts,
+  )
+}
+
+/** 64-shard copy-on-write delta update for an existing `PlanIndex`. */
+function applyPlanIndexDelta(
+  base: ShardedPlanIndexInternal,
+  removed: readonly Cell[],
+  added: readonly Cell[],
+): ShardedPlanIndexInternal | undefined {
+  let hasPlanDelta = false
+  for (const c of removed) if (c.fill === 'solid' && c.plan) { hasPlanDelta = true; break }
+  if (!hasPlanDelta) for (const c of added) if (c.fill === 'solid' && c.plan) { hasPlanDelta = true; break }
+  if (!hasPlanDelta) return base
+
+  const chunkSize = base._chunkSize
+  const entryShards = base._entries.shards.slice()
+  const bucketShards = base._buckets.shards.slice()
+  const ownedEntryShards = new Uint8Array(PLAN_SHARDS)
+  const ownedBucketShards = new Uint8Array(PLAN_SHARDS)
+  const ownedBuckets = new Set<number>()
+  const chunkCounts = new Map(base._chunkCounts)
+  const levelCounts = new Map(base._levelCounts)
+  let entryCount = base._entries.size
+  let bucketCount = base._buckets.size
+
+  const writableEntryShard = (s: number): Map<number, PlanEntry> => {
+    if (!ownedEntryShards[s]) {
+      entryShards[s] = new Map(entryShards[s])
+      ownedEntryShards[s] = 1
+    }
+    return entryShards[s]
+  }
+  const writableBucketShard = (s: number): Map<number, PlanEntry[]> => {
+    if (!ownedBucketShards[s]) {
+      bucketShards[s] = new Map(bucketShards[s])
+      ownedBucketShards[s] = 1
+    }
+    return bucketShards[s]
+  }
+
+  const removeEntry = (k: number): void => {
+    const s = planShardOf(k)
+    const prev = entryShards[s].get(k)
+    if (!prev) return
+    writableEntryShard(s).delete(k)
+    entryCount--
+    const lc = (levelCounts.get(prev.cell.z) ?? 0) - 1
+    if (lc <= 0) levelCounts.delete(prev.cell.z)
+    else levelCounts.set(prev.cell.z, lc)
+    if (prev.polys.length === 0) return
+    const bx0 = Math.floor(prev.x0 - 0.05), bx1 = Math.floor(prev.x1 + 0.05)
+    const by0 = Math.floor(prev.y0 - 0.05), by1 = Math.floor(prev.y1 + 0.05)
+    for (let bx = bx0; bx <= bx1; bx++) for (let by = by0; by <= by1; by++) {
+      const bk = packKey(bx, by, prev.cell.z)
+      const bs = writableBucketShard(planShardOf(bk))
+      let list = bs.get(bk)
+      if (list) {
+        if (!ownedBuckets.has(bk)) {
+          list = list.slice()
+          bs.set(bk, list)
+          ownedBuckets.add(bk)
+        }
+        const idx = list.indexOf(prev)
+        if (idx >= 0) {
+          list.splice(idx, 1)
+          if (list.length === 0) { bs.delete(bk); bucketCount-- }
+        }
+      }
+      const ck = packKey(Math.floor(bx / chunkSize) * chunkSize, Math.floor(by / chunkSize) * chunkSize, prev.cell.z)
+      const cc = (chunkCounts.get(ck) ?? 0) - 1
+      if (cc <= 0) chunkCounts.delete(ck)
+      else chunkCounts.set(ck, cc)
+    }
+  }
+
+  const insertCell = (c: Cell): void => {
+    const k = packKey(c.x, c.y, c.z)
+    if (entryShards[planShardOf(k)].has(k)) removeEntry(k)
+    const entry = makePlanEntry(c, k)
+    writableEntryShard(planShardOf(k)).set(k, entry)
+    entryCount++
+    levelCounts.set(c.z, (levelCounts.get(c.z) ?? 0) + 1)
+    if (entry.polys.length === 0) return
+    const bx0 = Math.floor(entry.x0 - 0.05), bx1 = Math.floor(entry.x1 + 0.05)
+    const by0 = Math.floor(entry.y0 - 0.05), by1 = Math.floor(entry.y1 + 0.05)
+    for (let bx = bx0; bx <= bx1; bx++) for (let by = by0; by <= by1; by++) {
+      const bk = packKey(bx, by, c.z)
+      const bs = writableBucketShard(planShardOf(bk))
+      let list = bs.get(bk)
+      if (!list) {
+        bs.set(bk, [entry])
+        ownedBuckets.add(bk)
+        bucketCount++
+      } else {
+        if (!ownedBuckets.has(bk)) {
+          list = list.slice()
+          bs.set(bk, list)
+          ownedBuckets.add(bk)
+        }
+        list.push(entry)
+      }
+      const ck = packKey(Math.floor(bx / chunkSize) * chunkSize, Math.floor(by / chunkSize) * chunkSize, c.z)
+      chunkCounts.set(ck, (chunkCounts.get(ck) ?? 0) + 1)
+    }
+  }
+
+  for (const c of removed) {
+    if (c.fill === 'solid' && c.plan) removeEntry(packKey(c.x, c.y, c.z))
+  }
+  for (const c of added) {
+    if (c.fill === 'solid' && c.plan) insertCell(c)
+  }
+  if (entryCount === 0) return undefined
+  return wrapShardedPlanIndex(
+    chunkSize,
+    new ShardedReadonlyMap(entryShards, entryCount),
+    new ShardedReadonlyMap(bucketShards, bucketCount),
+    chunkCounts,
+    levelCounts,
+  )
+}
+
+/** Lightweight overlay combining an existing `PlanIndex` with a small set of extra/replacement plan cells
+ * (e.g., hover ghosts or clipped ground slivers) in O(overlayCells) without copying the full station index. */
+export function overlayPlanIndex(
+  base: PlanIndex | undefined | null,
+  overlayCells: readonly Cell[],
+  chunkSize = 16,
+): PlanIndex | undefined {
+  const overlay = buildPlanIndex(overlayCells, chunkSize)
+  if (!overlay) return base ?? undefined
+  if (!base) return overlay
+  const planByKey: ReadonlyMap<number, Cell> = {
+    get size(): number {
+      let n = base.planByKey.size
+      for (const k of overlay.planByKey.keys()) if (!base.planByKey.has(k)) n++
+      return n
+    },
+    has(k: number): boolean { return overlay.planByKey.has(k) || base.planByKey.has(k) },
+    get(k: number): Cell | undefined { return overlay.planByKey.get(k) ?? base.planByKey.get(k) },
+    forEach(cb, thisArg) {
+      for (const [k, v] of this.entries()) cb.call(thisArg, v, k, this)
+    },
+    *entries(): MapIterator<[number, Cell]> {
+      for (const [k, v] of base.planByKey) if (!overlay.planByKey.has(k)) yield [k, v]
+      yield* overlay.planByKey.entries()
+    },
+    *keys(): MapIterator<number> {
+      for (const k of base.planByKey.keys()) if (!overlay.planByKey.has(k)) yield k
+      yield* overlay.planByKey.keys()
+    },
+    *values(): MapIterator<Cell> {
+      for (const [k, v] of base.planByKey) if (!overlay.planByKey.has(k)) yield v
+      yield* overlay.planByKey.values()
+    },
+    [Symbol.iterator](): MapIterator<[number, Cell]> { return this.entries() },
+  }
+  const buckets: ReadonlyMap<number, readonly PlanEntry[]> = {
+    get size(): number {
+      let n = base.buckets.size
+      for (const k of overlay.buckets.keys()) if (!base.buckets.has(k)) n++
+      return n
+    },
+    has(k: number): boolean { return overlay.buckets.has(k) || base.buckets.has(k) },
+    get(k: number): readonly PlanEntry[] | undefined {
+      const ov = overlay.buckets.get(k)
+      const bv = base.buckets.get(k)
+      if (!ov) return bv
+      if (!bv) return ov
+      const merged: PlanEntry[] = []
+      for (const e of bv) if (!overlay.planByKey.has(e.key)) merged.push(e)
+      for (const e of ov) merged.push(e)
+      return merged
+    },
+    forEach(cb, thisArg) {
+      for (const [k, v] of this.entries()) cb.call(thisArg, v, k, this)
+    },
+    *entries(): MapIterator<[number, readonly PlanEntry[]]> {
+      for (const k of base.buckets.keys()) yield [k, this.get(k)!]
+      for (const [k, v] of overlay.buckets) if (!base.buckets.has(k)) yield [k, v]
+    },
+    *keys(): MapIterator<number> {
+      yield* base.buckets.keys()
+      for (const k of overlay.buckets.keys()) if (!base.buckets.has(k)) yield k
+    },
+    *values(): MapIterator<readonly PlanEntry[]> {
+      for (const [, v] of this.entries()) yield v
+    },
+    [Symbol.iterator](): MapIterator<[number, readonly PlanEntry[]]> { return this.entries() },
+  }
+  const planChunks: ReadonlySet<number> = {
+    get size(): number {
+      let n = base.planChunks.size
+      for (const k of overlay.planChunks) if (!base.planChunks.has(k)) n++
+      return n
+    },
+    has(k: number): boolean { return overlay.planChunks.has(k) || base.planChunks.has(k) },
+    forEach(cb, thisArg) {
+      for (const k of this.values()) cb.call(thisArg, k, k, this)
+    },
+    *entries(): SetIterator<[number, number]> {
+      for (const k of this.values()) yield [k, k]
+    },
+    keys(): SetIterator<number> { return this.values() },
+    *values(): SetIterator<number> {
+      yield* base.planChunks.values()
+      for (const k of overlay.planChunks) if (!base.planChunks.has(k)) yield k
+    },
+    [Symbol.iterator](): SetIterator<number> { return this.values() },
+  }
+  return {
+    hasPlans: true,
+    planByKey,
+    buckets,
+    planChunks,
+    hasPlansOnLevel(z: number): boolean {
+      return overlay.hasPlansOnLevel(z) || base.hasPlansOnLevel(z)
+    },
+    hasPlanNear(x: number, y: number, z: number): boolean {
+      return overlay.hasPlanNear(x, y, z) || base.hasPlanNear(x, y, z)
+    },
+    hasPlanNearChunk(cx: number, cy: number, z: number): boolean {
+      return overlay.hasPlanNearChunk(cx, cy, z) || base.hasPlanNearChunk(cx, cy, z)
+    },
+    entriesInBox(x0: number, y0: number, x1: number, y1: number, z: number): PlanEntry[] {
+      const ov = overlay.entriesInBox(x0, y0, x1, y1, z)
+      const bv = base.entriesInBox(x0, y0, x1, y1, z)
+      if (ov.length === 0) return bv
+      if (bv.length === 0) return ov
+      const out: PlanEntry[] = []
+      for (const e of bv) if (!overlay.planByKey.has(e.key)) out.push(e)
+      for (const e of ov) out.push(e)
+      return out
+    },
+  }
+}
+
+const planIndexCache = new WeakMap<readonly Cell[], ShardedPlanIndexInternal | null>()
+let lastPlanSnapshot: { cells: readonly Cell[]; index: ShardedPlanIndexInternal | null } | null = null
+
 /** Cached full-station spatial index over oriented `plan` cells (undefined when none exist). */
 export function stationPlanIndex(cells?: readonly Cell[]): PlanIndex | undefined {
   if (!cells || cells.length === 0) return undefined
   let cached = planIndexCache.get(cells)
-  if (cached === undefined) {
-    cached = buildPlanIndex(cells) ?? null
-    planIndexCache.set(cells, cached)
+  if (cached !== undefined) return cached ?? undefined
+  if (lastPlanSnapshot && lastPlanSnapshot.cells.length > 0) {
+    const diff = diffCellArrays(lastPlanSnapshot.cells, cells)
+    if (diff) {
+      if (lastPlanSnapshot.index) {
+        cached = applyPlanIndexDelta(lastPlanSnapshot.index, diff.removed, diff.added) ?? null
+      } else {
+        let addedPlan = false
+        for (const c of diff.added) if (c.fill === 'solid' && c.plan) { addedPlan = true; break }
+        cached = addedPlan ? (buildPlanIndex(cells) as ShardedPlanIndexInternal | undefined) ?? null : null
+      }
+      planIndexCache.set(cells, cached)
+      lastPlanSnapshot = { cells, index: cached }
+      return cached ?? undefined
+    }
   }
+  cached = (buildPlanIndex(cells) as ShardedPlanIndexInternal | undefined) ?? null
+  planIndexCache.set(cells, cached)
+  lastPlanSnapshot = { cells, index: cached }
   return cached ?? undefined
 }
+
+registerDocumentCache((cells, _modules, liveCells) => {
+  if (cells !== liveCells) planIndexCache.delete(cells)
+})
 
 /** Apply the frame only to the new records of a compound floor or wall edit. */
 export function orientAdded<T extends { cells: Cell[] }>(previous: T, next: T, axis: number, stroke: Tile[]): T {
   if (previous === next || (!axis && !plannedCells(previous.cells)?.size)) return next
+  const diff = diffCellArrays(previous.cells, next.cells)
+  if (diff) {
+    const removedSolid = new Set<number>()
+    for (const c of diff.removed) if (c.fill === 'solid') removedSolid.add(packKey(c.x, c.y, c.z))
+    const addedSet = new Set<Cell>(diff.added)
+    const fresh: Cell[] = []
+    const cells = next.cells.map(c => {
+      if (!addedSet.has(c) || c.fill !== 'solid' || removedSolid.has(packKey(c.x, c.y, c.z))) return c
+      const tile = { ...c, ...orientedCell(c.x, c.y, c.z, axis) }
+      fresh.push(tile)
+      return tile
+    })
+    joinBlockPlans(previous.cells, fresh, stroke, axis)
+    const pruned = fresh.some(c => c.patches && c.patches.length === 0)
+    return { ...next, cells: pruned ? cells.filter(c => !(c.patches && c.patches.length === 0)) : cells }
+  }
   const before = new Set(previous.cells.filter(c => c.fill === 'solid').map(c => packKey(c.x, c.y, c.z)))
   const fresh: Cell[] = []
   const cells = next.cells.map(c => {

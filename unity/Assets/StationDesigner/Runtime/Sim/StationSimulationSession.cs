@@ -1549,12 +1549,12 @@ namespace Metro.Sim {
                 stagedEdit = new StagedStationDocumentEdit(nonStructDoc, normalizedDay, kind, walkGraph, null, walkWorkspace, null, true);
                 return stagedEdit;
             }
-            if (walkWorkspace == null || delta == null || walkWorkspace.HasPlanCells || DeltaNeedsFullWalkRebuild(delta)) {
+            if (walkWorkspace == null || delta == null) {
                 var fullDoc = baseDoc.ApplyDelta(stationId, levelBase, delta);
                 var fallback = StageDocumentEdit(fullDoc, normalizedDay, StationDocumentEditKind.Structural);
                 stagedEdit = new StagedStationDocumentEdit(
                     fallback.Document, fallback.Day, fallback.Kind, fallback.WalkGraph, fallback.ServiceFacts,
-                    fallback.WalkWorkspace, null, false, walkWorkspace == null ? "no-walk-workspace" : delta == null ? "null-delta" : "oriented-plan");
+                    fallback.WalkWorkspace, null, false, walkWorkspace == null ? "no-walk-workspace" : "null-delta");
                 return stagedEdit;
             }
             var nextDoc = baseDoc.ApplyDelta(stationId, levelBase, delta);
@@ -1565,22 +1565,6 @@ namespace Metro.Sim {
                 nextDoc, normalizedDay, StationDocumentEditKind.Structural,
                 stagedGraph.Graph, candidateFacts, stagedGraph.Workspace, stagedGraph.Delta, true);
             return stagedEdit;
-        }
-
-        static bool DeltaNeedsFullWalkRebuild(StationSessionDelta delta) {
-            if (delta == null) return false;
-            if (delta.ChangedCells != null) {
-                for (int i = 0; i < delta.ChangedCells.Count; i++) {
-                    if (delta.ChangedCells[i].HasPlan || delta.ChangedCells[i].HasPatches || delta.ChangedCells[i].Axis != 0) return true;
-                }
-            }
-            if (delta.ChangedModules != null) {
-                for (int i = 0; i < delta.ChangedModules.Count; i++) {
-                    var m = delta.ChangedModules[i];
-                    if (m.Axis != 0 || m.HasExactRot || m.Diversion.HasValue || m.HasRailOffset) return true;
-                }
-            }
-            return false;
         }
 
         public static bool IsSimRelevantModuleType(string t) =>

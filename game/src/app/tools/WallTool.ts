@@ -1,6 +1,6 @@
 import { eraseSelection } from './geometry/erase.ts'
 import { orientAdded, plannedCells } from '../../sim/blockPlans.ts'
-import { manualWall } from '../../build/model/ManualWall.ts'
+import { manualWall, manualWallPreview } from '../../build/model/ManualWall.ts'
 import { removalAxis } from '../../build/model/Cells.ts'
 import { editFrame } from './geometry/editFrame.ts'
 import { axisAddress, axisTile, type Tile } from '../../sim/blockAxis.ts'
@@ -79,9 +79,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
     // the offending piece highlighted (`checkBlockCells` keeps both lists).
     const check = shape ? checkCutCells(st.station, cells, shape) : checkBlockCells(st.station, cells)
     if (!shape && (st.buildAxis || plannedCells(st.station.cells)?.size)) {
-      const next = manualWall(st.station,bases,st.buildAxis).state
-      const hidden = new Set(st.station.cells)
-      const tiles = next.cells.filter(c=>!hidden.delete(c) && c.fill==='solid')
+      const { tiles, hidden } = manualWallPreview(st.station, bases, st.buildAxis)
       scene.setGhost(tiles.map(c=>[c.x,c.y,c.z]),'add',undefined,undefined,check.blockedCells,st.buildAxis,cells,{tiles,hidden})
     } else {
       scene.setGhost(check.acceptedCells, 'add', undefined, thinGhost(check.acceptedCells, shape, st.station.cells), check.blockedCells, st.buildAxis, cells)

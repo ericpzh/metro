@@ -820,24 +820,36 @@ export function meshChunk(
     nz: number,
     mode: 'side' | 'top' | 'bottom',
     selfKey?: number,
-  ): PlanPolygon[] => {
-    const out: PlanPolygon[] = []
-    if (plans) {
-      for (const e of plans.entriesInBox(x0, y0, x1, y1, nz)) {
-        if (mode === 'side') {
-          if (!isSolid(e.cell.x, e.cell.y, nz) || slope?.has(e.key)) continue
-          const s = thin?.get(e.key) ?? (e.cell.tags?.length ? shapeOf(e.cell) : null)
-          if (s?.kind === 'triangle' && s.triangle !== 'plan') continue
-          const polys = thin?.has(e.key)
-            ? shapePolysAt(e.cell.x, e.cell.y, nz, e.cell.plan, e.cell.patches, e.cell.tags)
-            : e.polys
-          for (const poly of polys) out.push(poly)
-        } else {
-          if (!verticalOccludes(e.cell.x, e.cell.y, nz, mode === 'top')) continue
-          const polys = thin?.has(e.key)
-            ? shapePolysAt(e.cell.x, e.cell.y, nz, e.cell.plan, e.cell.patches, e.cell.tags)
-            : e.polys
-          for (const poly of polys) out.push(poly)
+  ): PlanPolygon[] | undefined => {
+    let out: PlanPolygon[] | undefined
+    if (plans && plans.hasPlansOnLevel(nz)) {
+      const bx0p = Math.floor(x0 - 0.05), bx1p = Math.floor(x1 + 0.05)
+      const by0p = Math.floor(y0 - 0.05), by1p = Math.floor(y1 + 0.05)
+      let hasAnyPlan = false
+      for (let bx = bx0p; bx <= bx1p && !hasAnyPlan; bx++) {
+        for (let by = by0p; by <= by1p; by++) {
+          if (plans.hasPlanNear(bx, by, nz)) { hasAnyPlan = true; break }
+        }
+      }
+      if (hasAnyPlan) {
+        for (const e of plans.entriesInBox(x0, y0, x1, y1, nz)) {
+          if (mode === 'side') {
+            if (!isSolid(e.cell.x, e.cell.y, nz) || slope?.has(e.key)) continue
+            const s = thin?.get(e.key) ?? (e.cell.tags?.length ? shapeOf(e.cell) : null)
+            if (s?.kind === 'triangle' && s.triangle !== 'plan') continue
+            const polys = thin?.has(e.key)
+              ? shapePolysAt(e.cell.x, e.cell.y, nz, e.cell.plan, e.cell.patches, e.cell.tags)
+              : e.polys
+            out ??= []
+            for (const poly of polys) out.push(poly)
+          } else {
+            if (!verticalOccludes(e.cell.x, e.cell.y, nz, mode === 'top')) continue
+            const polys = thin?.has(e.key)
+              ? shapePolysAt(e.cell.x, e.cell.y, nz, e.cell.plan, e.cell.patches, e.cell.tags)
+              : e.polys
+            out ??= []
+            for (const poly of polys) out.push(poly)
+          }
         }
       }
     }
@@ -847,14 +859,16 @@ export function meshChunk(
       for (let by = by0; by <= by1; by++) {
         const bk = key(bx, by, nz)
         if (mode === 'side' && bk === selfKey) continue
-        if (plans?.planByKey.has(bk)) continue
         if (mode === 'side') {
           if (!isSolid(bx, by, nz) || slope?.has(bk)) continue
+          if (plans?.planByKey.has(bk)) continue
           const s = thin?.get(bk)
           if (s?.kind === 'triangle' && s.triangle !== 'plan') continue
         } else {
           if (!verticalOccludes(bx, by, nz, mode === 'top')) continue
+          if (plans?.planByKey.has(bk)) continue
         }
+        out ??= []
         for (const poly of shapePolysAt(bx, by, nz)) out.push(poly)
       }
     }
@@ -863,18 +877,20 @@ export function meshChunk(
 
   const solidAtWorld = (wx: number, wy: number, wz: number): boolean => {
     const bx = Math.floor(wx), by = Math.floor(wy)
-    if (plans) {
-      const list = plans.buckets.get(key(bx, by, wz))
+    const bk = key(bx, by, wz)
+    if (plans && plans.hasPlansOnLevel(wz)) {
+      const list = plans.buckets.get(bk)
       if (list) {
-        for (const e of list) {
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i]
           if (!isSolid(e.cell.x, e.cell.y, wz)) continue
           if (wx < e.x0 - 1e-6 || wx > e.x1 + 1e-6 || wy < e.y0 - 1e-6 || wy > e.y1 + 1e-6) continue
-          for (const poly of e.polys) if (pointInPolygon(wx, wy, poly)) return true
+          for (let p = 0; p < e.polys.length; p++) if (pointInPolygon(wx, wy, e.polys[p])) return true
         }
       }
+      if (!isSolid(bx, by, wz)) return false
+      return !plans.planByKey.has(bk)
     }
-    const bk = key(bx, by, wz)
-    if (plans?.planByKey.has(bk)) return false
     return isSolid(bx, by, wz)
   }
 
@@ -904,14 +920,78 @@ export function meshChunk(
     return Math.max(0.4, 1 - 0.09 * occl)
   }
 
+  const sameCellShape = (a: CellShape | null | undefined, b: CellShape | null | undefined): boolean => {
+    if (a === b) return true
+    if (!a || !b || a.kind !== b.kind) return false
+    if (a.kind === 'cuts' && b.kind === 'cuts') return a.mask === b.mask
+    if (a.kind === 'center-half' && b.kind === 'center-half') return a.axis === b.axis
+    if (a.kind === 'center-corner') return true
+    if (a.kind === 'triangle' && b.kind === 'triangle') return a.triangle === b.triangle && a.side === b.side
+    if ((a.kind === 'half' && b.kind === 'half') || (a.kind === 'corner' && b.kind === 'corner')) return a.side === b.side
+    return false
+  }
+
   const emitPlanCell = (tile: PlanCell, usePlanAxis: boolean): void => {
     const x = tile.x, y = tile.y, z = tile.z
     const k = key(x, y, z)
     const p = tile.plan!
+    const ownShape = tile.defaultFinish ? null : (thin?.get(k) ?? (tile.tags?.length ? shapeOf(tile as Cell) : null))
+
+    const sameFootprintVertical = (nz: number, isOver: boolean): boolean => {
+      if (!verticalOccludes(x, y, nz, isOver)) return false
+      const nk = key(x, y, nz)
+      const other = plans?.planByKey.get(nk)
+      if (other) {
+        if (thin?.has(nk) || thin?.has(k)) {
+          const os = thin?.get(nk) ?? (other.tags?.length ? shapeOf(other) : null)
+          if (os?.kind === 'triangle' && os.triangle !== 'plan') return isOver ? os.triangle === 'upper' : os.triangle === 'lower'
+          if (!sameCellShape(os, ownShape)) return false
+        }
+        return sameCellFootprint(tile as Cell, other)
+      }
+      if (usePlanAxis) return false
+      // Both 0° cells without plans at same (x, y)
+      const os = thin?.get(nk)
+      if (!os && !ownShape && !insets?.has(nk) && !insets?.has(k)) return true
+      return false
+    }
+
+    const cut = !tile.defaultFinish && !tile.patches ? slope?.get(k) : undefined
+    const topAll = sameFootprintVertical(z + 1, true)
+    const bottomAll = sameFootprintVertical(z - 1, false)
+    // 4-neighbor same-axis interior occlusion fast path: when all 4 same-axis
+    // neighbors are full unpatched solid plan cells at the same axis, all 4
+    // vertical side edges are 100% occluded without polygon/interval clipping.
+    let skipSides = false
+    if (usePlanAxis && !previewBoundary && !tile.patches && !ownShape && cut === undefined && plans) {
+      const axisDeg = tile.axis ?? 0
+      skipSides = true
+      const ux = p[2] - p[0], uy = p[3] - p[1]
+      const vx = p[6] - p[0], vy = p[7] - p[1]
+      const ox = x + p[0], oy = y + p[1]
+      const dirs: ReadonlyArray<readonly [number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+      for (let d = 0; d < 4; d++) {
+        const du = dirs[d][0], dv = dirs[d][1]
+        const [nx, ny] = axisStep(x, y, z, axisDeg, du, dv)
+        const nk = key(nx, ny, z)
+        if (!isSolid(nx, ny, z) || slope?.has(nk)) { skipSides = false; break }
+        const nb = plans.planByKey.get(nk)
+        if (!nb || !nb.plan || (nb.axis ?? 0) !== axisDeg || nb.patches || thin?.has(nk) || (nb.tags?.length && shapeOf(nb))) {
+          skipSides = false; break
+        }
+        // Verify world adjacency so shifted presentation copies (exploded trays)
+        // never misidentify a sheared address after tray translation.
+        if (Math.abs((nx + nb.plan[0]) - (ox + du * ux + dv * vx)) > 1e-4 ||
+            Math.abs((ny + nb.plan[1]) - (oy + du * uy + dv * vy)) > 1e-4) {
+          skipSides = false; break
+        }
+      }
+    }
+    if (topAll && bottomAll && skipSides) return
+
     const finish = tile.defaultFinish ? undefined : finishes.get(k)
     const angle = Math.atan2(p[3] - p[1], p[2] - p[0])
     const cos = Math.cos(angle), sin = Math.sin(angle)
-    const ownShape = tile.defaultFinish ? null : (thin?.get(k) ?? (tile.tags?.length ? shapeOf(tile as Cell) : null))
     const selfPolys = shapePolysAt(x, y, z, p, tile.patches, tile.tags)
     if (selfPolys.length === 0) return
 
@@ -928,32 +1008,13 @@ export function meshChunk(
     const centerX = sCount > 0 ? sx / sCount : x + 0.5
     const centerY = sCount > 0 ? sy / sCount : y + 0.5
 
-    const sameFootprintVertical = (nz: number, isOver: boolean): boolean => {
-      if (!verticalOccludes(x, y, nz, isOver)) return false
-      const nk = key(x, y, nz)
-      const other = plans?.planByKey.get(nk)
-      if (other) {
-        if (thin?.has(nk) || thin?.has(k)) {
-          const os = thin?.get(nk) ?? (other.tags?.length ? shapeOf(other) : null)
-          if (os?.kind === 'triangle' && os.triangle !== 'plan') return isOver ? os.triangle === 'upper' : os.triangle === 'lower'
-          if (JSON.stringify(os) !== JSON.stringify(ownShape)) return false
-        }
-        return sameCellFootprint(tile as Cell, other)
-      }
-      if (usePlanAxis) return false
-      // Both 0° cells without plans at same (x, y)
-      const os = thin?.get(nk)
-      if (!os && !ownShape && !insets?.has(nk) && !insets?.has(k)) return true
-      return false
-    }
-
-    const clipTop: readonly PlanPolygon[] | 'all' | undefined = sameFootprintVertical(z + 1, true)
+    const clipTop: readonly PlanPolygon[] | 'all' | undefined = topAll
       ? 'all'
       : gatherPolysInBox(x0, y0, x1, y1, z + 1, 'top')
-    const clipBottom: readonly PlanPolygon[] | 'all' | undefined = sameFootprintVertical(z - 1, false)
+    const clipBottom: readonly PlanPolygon[] | 'all' | undefined = bottomAll
       ? 'all'
       : gatherPolysInBox(x0, y0, x1, y1, z - 1, 'bottom')
-    const sideOccluders = previewBoundary
+    const sideOccluders = previewBoundary || skipSides
       ? undefined
       : gatherPolysInBox(x0, y0, x1, y1, z, 'side', usePlanAxis ? undefined : k)
 
@@ -1031,7 +1092,6 @@ export function meshChunk(
       return
     }
 
-    const cut = !tile.defaultFinish && !tile.patches ? slope?.get(k) : undefined
     if (cut !== undefined) {
       const axisDeg = tile.axis ?? 0
       const unitSquare = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
@@ -1115,6 +1175,8 @@ export function meshChunk(
       clipTop,
       clipBottom,
       sideOccluders,
+      skipSides,
+      worldPolys: selfPolys,
     })
   }
 

@@ -73,8 +73,10 @@ namespace Metro.Build {
             int totalD = depth + 2 * shoulder;
             double rot = track.EffectiveRotation;
             StationBlockAxis.RailPoint(track.X, track.Y, rot, track.RailOffsetX, track.RailOffsetY, 0, -shoulder, out double ox, out double oy);
+            int ix = (int)StationBlockAxis.JsRound(ox);
+            int iy = (int)StationBlockAxis.JsRound(oy);
             var tiles = new List<AxisGridTile>(track.Width * totalD);
-            StationBlockAxis.TrackCells(0, 0, track.Z, track.Width, totalD, rot, ox, oy, default, tiles);
+            StationBlockAxis.TrackCells(ix, iy, track.Z, track.Width, totalD, rot, ox - ix, oy - iy, default, tiles);
             var cells = new StationPoint[tiles.Count];
             for (int i = 0; i < tiles.Count; i++) cells[i] = new StationPoint(tiles[i].X, tiles[i].Y, tiles[i].Z);
             return cells;

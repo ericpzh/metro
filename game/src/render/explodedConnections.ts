@@ -5,6 +5,7 @@ import {floorHeightAt, type FloorDef} from '../sim/floors.ts'
 import {stairFlights,stairFlightSlides} from '../sim/stairs.ts'
 import {escalatorInclineRun} from '../sim/escalators.ts'
 import {liftSizeOf} from '../sim/lifts.ts'
+import {orientedModulePoint} from '../sim/blockAxis.ts'
 
 interface Connection {
   moduleId:string
@@ -38,17 +39,22 @@ export class ExplodedConnections {
         let point:THREE.Vector3|undefined
         if(module.type==='lift') {
           const center=liftSizeOf(module)/2
-          point=new THREE.Vector3(module.x+center,module.y+center,z)
+          const [wx,wy]=orientedModulePoint(module,module.x+center,module.y+center)
+          point=new THREE.Vector3(wx,wy,z)
         } else {
           const flights=module.type==='stair'?stairFlights(module):[escalatorInclineRun(module)]
           const slides=module.type==='stair'?stairFlightSlides(module):[]
           for(const [i,flight]of flights.entries()) {
             const {from,to}=flight
             // Models stand one metre above their floor-cell anchors. Intersect
-            // the walking line with the same world-height plane used by tray cuts.
-            if(z<Math.min(from.z,to.z)+1 || z>Math.max(from.z,to.z)+1 || from.z===to.z)continue
+            // the walking line strictly inside the cut plane so single-storey
+            // 1 m block steps sitting on z - 1 never emit phantom cross-band guides.
+            if(z<=Math.min(from.z,to.z)+1 || z>=Math.max(from.z,to.z)+1 || from.z===to.z)continue
             const t=(z-1-from.z)/(to.z-from.z),slide=slides[i]
-            point=new THREE.Vector3(from.x+(to.x-from.x)*t+.5+(slide?.dx??0),from.y+(to.y-from.y)*t+.5+(slide?.dy??0),z)
+            const lx=from.x+(to.x-from.x)*t+.5+(slide?.dx??0)
+            const ly=from.y+(to.y-from.y)*t+.5+(slide?.dy??0)
+            const [wx,wy]=orientedModulePoint(module,lx,ly)
+            point=new THREE.Vector3(wx,wy,z)
             break
           }
         }

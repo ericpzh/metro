@@ -138,7 +138,9 @@ namespace Metro.View {
         readonly Dictionary<StationCellKey, StationMeshCell> clippedGroundFillers = new Dictionary<StationCellKey, StationMeshCell>();
         readonly HashSet<StationCellKey> fullyClippedGround = new HashSet<StationCellKey>();
         List<PlanPoint[]> trackGroundCuts;
+        readonly HashSet<StationCellKey> groundPlanKeys = new HashSet<StationCellKey>();
         MeshPlanIndex stationPlanIndex;
+        MeshPlanIndex fillerPlanIndex;
         MeshPlanIndex groundPlanIndex;
         int planCellCount;
 
@@ -252,30 +254,32 @@ namespace Metro.View {
             if (input.GroundCuts != null && input.GroundCuts.Count > 0) {
                 ws.trackGroundCuts = new List<PlanPoint[]>(input.GroundCuts);
             }
-            ws.RebuildPlanIndices();
+            ws.RebuildGroundClippedIndices();
             return ws;
         }
 
-        void RebuildPlanIndices() {
+        void RefreshGroundPlanIndex() {
+            groundPlanIndex = MeshPlanIndex.WithOverlay(
+                stationPlanIndex != null && stationPlanIndex.HasPlans ? stationPlanIndex : null,
+                fillerPlanIndex);
+        }
+
+        void RebuildGroundClippedIndices() {
             clippedGroundFillers.Clear();
             fullyClippedGround.Clear();
-            bool hasGroundPlanOrCuts = (trackGroundCuts != null && trackGroundCuts.Count > 0);
-            if (!hasGroundPlanOrCuts && planCellCount > 0) {
-                foreach (var c in authoredCells.Values) {
-                    if (c.Solid && c.Z == groundZ && c.HasPlan) { hasGroundPlanOrCuts = true; break; }
-                }
-            }
+            fillerPlanIndex = null;
+            bool hasGroundPlanOrCuts = groundPlanKeys.Count > 0 || (trackGroundCuts != null && trackGroundCuts.Count > 0);
             if (virtualGround && hasGroundPlanOrCuts) {
                 GetGroundWindow(out bool hasWin, out int gx0, out int gx1, out int gy0, out int gy1);
-                MeshPlanIndex.BuildClippedGround(
-                    authoredCells.Values, voids, trackGroundCuts, groundZ,
+                MeshPlanIndex.BuildClippedGroundFromPlanKeys(
+                    groundPlanKeys, authoredCells, voids, trackGroundCuts, groundZ,
                     hasWin, gx0, gx1, gy0, gy1,
                     clippedGroundFillers, fullyClippedGround);
+                if (clippedGroundFillers.Count > 0) {
+                    fillerPlanIndex = MeshPlanIndex.Build(clippedGroundFillers.Values);
+                }
             }
-            stationPlanIndex = planCellCount > 0 ? MeshPlanIndex.Build(authoredCells.Values) : null;
-            groundPlanIndex = clippedGroundFillers.Count > 0
-                ? MeshPlanIndex.Build(authoredCells.Values, clippedGroundFillers.Values)
-                : stationPlanIndex;
+            RefreshGroundPlanIndex();
         }
 
         public void GetGroundWindow(out bool hasWindow, out int x0, out int x1, out int y0, out int y1) {
@@ -697,6 +701,7 @@ namespace Metro.View {
             HashSet<StationCellKey> prevSlopeFills = null;
             HashSet<StationCellKey> prevGroundHoles = null;
             Dictionary<StationCellKey, StationCellInset> prevInsets = null;
+            bool groundClipRebuilt = false;
 
             void RecordCellUndo(StationCellKey key) {
                 if (!prevAuthored.ContainsKey(key)) {
@@ -743,7 +748,8 @@ namespace Metro.View {
                     foreach (var kv in prevInsets) insets[kv.Key] = kv.Value;
                 }
                 trackGroundCuts = prevTrackGroundCuts;
-                RebuildPlanIndices();
+                if (groundClipRebuilt) RebuildGroundClippedIndices();
+                else RefreshGroundPlanIndex();
             }
 
             try {
@@ -1042,10 +1048,26 @@ namespace Metro.View {
                                        (trackGroundCuts != null && trackGroundCuts.Count > 0);
                 }
                 bool anyPlanCellsNow = planCellCount > 0 || (trackGroundCuts != null && trackGroundCuts.Count > 0);
-                if (prevHadPlanCells || anyPlanCellsNow || trackCutsChanged) {
+                bool groundWindowChanged = virtualGround &&
+                    (oldHasWin != newHasWin || oldGx0 != newGx0 || oldGx1 != newGx1 || oldGy0 != newGy0 || oldGy1 != newGy1);
+                bool groundCellTouched = false;
+                if (prevAuthored.Count > 0) {
+                    foreach (var kv in prevAuthored) {
+                        if (kv.Key.Z == groundZ) { groundCellTouched = true; break; }
+                    }
+                }
+                if (!groundCellTouched && prevVoids.Count > 0) {
+                    foreach (var kv in prevVoids) {
+                        if (kv.Key.Z == groundZ) { groundCellTouched = true; break; }
+                    }
+                }
+                bool hadGroundClip = clippedGroundFillers.Count > 0 || fullyClippedGround.Count > 0;
+                bool hasGroundClipInput = groundPlanKeys.Count > 0 || (trackGroundCuts != null && trackGroundCuts.Count > 0);
+                if ((groundCellTouched || trackCutsChanged || groundWindowChanged) && (hadGroundClip || hasGroundClipInput)) {
                     var oldFillerKeys = clippedGroundFillers.Count > 0 ? new HashSet<StationCellKey>(clippedGroundFillers.Keys) : null;
                     var oldClippedKeys = fullyClippedGround.Count > 0 ? new HashSet<StationCellKey>(fullyClippedGround) : null;
-                    RebuildPlanIndices();
+                    groundClipRebuilt = true;
+                    RebuildGroundClippedIndices();
                     if (oldFillerKeys != null) {
                         foreach (var k in oldFillerKeys) if (!clippedGroundFillers.ContainsKey(k)) NoteDirtyCoord(k);
                     }
@@ -1058,6 +1080,8 @@ namespace Metro.View {
                     foreach (var k in fullyClippedGround) {
                         if (oldClippedKeys == null || !oldClippedKeys.Contains(k)) NoteDirtyCoord(k);
                     }
+                } else {
+                    RefreshGroundPlanIndex();
                 }
 
                 // 3. Expand dirty coordinates into dirty ChunkBandKeys.
@@ -1091,8 +1115,14 @@ namespace Metro.View {
                         // Ceiling classification reads one horizontal neighbour, then that
                         // cell's visibility can expose faces one more cell out. A roof
                         // cap reads a one-cell halo and never changes neighbour occlusion.
-                        int xyRadius = (prevHadPlanCells || anyPlanCellsNow)
-                            ? 4
+                        bool nearPlan = (prevHadPlanCells || anyPlanCellsNow) &&
+                            ((prevAuthored.TryGetValue(p, out var prevInfo) && prevInfo.Existed && prevInfo.Cell.HasPlan) ||
+                             (stationPlanIndex != null && (stationPlanIndex.HasPlanNear(p.X, p.Y, p.Z) ||
+                                 stationPlanIndex.HasPlanNear(p.X, p.Y, p.Z + 1) ||
+                                 stationPlanIndex.HasPlanNear(p.X, p.Y, p.Z - 1))) ||
+                             (p.Z == groundZ && fillerPlanIndex != null && fillerPlanIndex.HasPlanNear(p.X, p.Y, p.Z)));
+                        int xyRadius = nearPlan
+                            ? 3
                             : ((buildCeilings && (rise >= 3 || rise == 0)) ? 2 : 1);
                         int cxMin = FloorChunk(p.X - xyRadius), cxMax = FloorChunk(p.X + xyRadius);
                         int cyMin = FloorChunk(p.Y - xyRadius), cyMax = FloorChunk(p.Y + xyRadius);
@@ -1286,7 +1316,12 @@ namespace Metro.View {
             authoredCells[key] = cell;
             rawShapes[key] = rawShape;
             if (!existed) {
-                if (cell.HasPlan) planCellCount++;
+                if (cell.HasPlan) {
+                    planCellCount++;
+                    if (key.Z == groundZ) groundPlanKeys.Add(key);
+                    stationPlanIndex ??= new MeshPlanIndex();
+                    stationPlanIndex.Upsert(cell);
+                }
                 if (nowPainted) {
                     paintedXSpan.Add(key.X);
                     paintedYSpan.Add(key.Y);
@@ -1306,6 +1341,16 @@ namespace Metro.View {
                 set.Add(key);
             } else {
                 if (previous.HasPlan != cell.HasPlan) planCellCount += cell.HasPlan ? 1 : -1;
+                if (key.Z == groundZ) {
+                    if (cell.HasPlan) groundPlanKeys.Add(key);
+                    else groundPlanKeys.Remove(key);
+                }
+                if (cell.HasPlan) {
+                    stationPlanIndex ??= new MeshPlanIndex();
+                    stationPlanIndex.Upsert(cell);
+                } else if (previous.HasPlan) {
+                    stationPlanIndex?.Remove(key);
+                }
                 bool wasPainted = IsPaintedGroundCell(previous);
                 if (wasPainted != nowPainted) {
                     if (wasPainted) {
@@ -1325,7 +1370,11 @@ namespace Metro.View {
 
         void RemoveAuthoredCellInternal(StationCellKey key) {
             if (!authoredCells.TryGetValue(key, out var existing)) return;
-            if (existing.HasPlan) planCellCount--;
+            if (existing.HasPlan) {
+                planCellCount--;
+                if (key.Z == groundZ) groundPlanKeys.Remove(key);
+                stationPlanIndex?.Remove(key);
+            }
             authoredCells.Remove(key);
             rawShapes.Remove(key);
             if (IsPaintedGroundCell(existing)) {
@@ -1454,10 +1503,10 @@ namespace Metro.View {
                 StationWallRules.IsFullStoreyColumn(authoredCells, key.X, key.Y, b, BandHeight(b));
         }
 
-        public bool IsHidden(StationCellKey key) => hiddenCells.Contains(key);
-        public bool IsFilled(StationCellKey key) => slopeFills.Contains(key);
-        public bool HasSlope(StationCellKey key) => slopeCuts.ContainsKey(key);
-        public StationSlopeCut CutAt(StationCellKey key) => slopeCuts.TryGetValue(key, out var cut) ? cut : null;
+        public bool IsHidden(StationCellKey key) => hiddenCells.Count > 0 && hiddenCells.Contains(key);
+        public bool IsFilled(StationCellKey key) => slopeFills.Count > 0 && slopeFills.Contains(key);
+        public bool HasSlope(StationCellKey key) => slopeCuts.Count > 0 && slopeCuts.ContainsKey(key);
+        public StationSlopeCut CutAt(StationCellKey key) => slopeCuts.Count > 0 && slopeCuts.TryGetValue(key, out var cut) ? cut : null;
 
         public StationCellShape ShapeAt(StationCellKey key) =>
             authoredCells.TryGetValue(key, out var c) ? c.Shape : StationCellShape.Full;
@@ -1486,7 +1535,9 @@ namespace Metro.View {
 
         public bool TryGetMeshCell(StationCellKey key, out StationMeshCell cell) => authoredCells.TryGetValue(key, out cell);
         MeshPlanIndex IMeshCellSource.ActivePlanIndex(StationSurfaceRole passRole) =>
-            passRole == StationSurfaceRole.Ground ? groundPlanIndex : stationPlanIndex;
+            passRole == StationSurfaceRole.Ground
+                ? groundPlanIndex
+                : (stationPlanIndex != null && stationPlanIndex.HasPlans ? stationPlanIndex : null);
         public int DefaultFinishIndex() => FinishIndex(defaultFinish);
 
         bool IsBandEmitted(StationCellKey key, int band) {

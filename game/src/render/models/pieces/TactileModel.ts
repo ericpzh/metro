@@ -2,12 +2,12 @@ import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import type { Module } from '../../../sim/types.ts'
 import { PieceBuilder } from '../PieceBuilder.ts'
-import { tactileArmBoxes, tactileColourOf } from '../../../sim/floorDecor.ts'
+import { tactileAngledArms, tactileArmBoxes, tactileColourOf } from '../../../sim/floorDecor.ts'
 import { isHighDetail, isLowDetail, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
 
 /** One instanced dot field, shared by the square junction and the full-width strip. */
 function dotField(parent: THREE.Object3D, material: THREE.Material, positions: Array<[number, number]>): void {
-  if (isLowDetail()) return
+  if (isLowDetail() || positions.length === 0) return
   const dots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.025, 0.006, tierSegments(8, 4, 3)), material, positions.length)
   const pose = new THREE.Object3D()
   pose.rotation.x = Math.PI / 2
@@ -31,24 +31,34 @@ export class TactileModel extends PieceBuilder {
       : colour === 'grey'
         ? (this.ctx.mats.tactileGrey ?? this.ctx.mats.tactile ?? this.ctx.mats.psu)
         : (this.ctx.mats.tactile ?? this.ctx.mats.psu)
-    const topSlab = (x: number, y: number, z: number, sx: number, sy: number, sz: number, detail = this.detail, sign: 1 | undefined = 1): void => {
+    const topSlab = (parent: THREE.Object3D, x: number, y: number, z: number, sx: number, sy: number, sz: number, detail = this.detail, sign: 1 | undefined = 1): void => {
       const m = new THREE.Mesh(tierPanelGeometry(sx, sy, sz, 'z', detail, sign), tactile)
       m.position.set(x, y, z)
-      g.add(m)
+      parent.add(m)
     }
+    const neighbours = modelNeighbours(this.ctx, 'tactile')
+    const angledArms = tactileAngledArms(mod, neighbours)
     if (mod.cfg.variant === 'guide') {
-      topSlab(0, 0, 0.003, 1, 0.45, 0.006)
+      topSlab(g, 0, 0, 0.003, 1, 0.45, 0.006)
       // In Balanced keep double-sided rib strips (4 tris each); in Low keep single top face (2 tris each).
       const ribDetail = isHighDetail(this.detail) ? 'high' : 'low'
       const ribSign = this.isBalanced ? undefined : 1
-      for (const y of [-0.15, -0.05, 0.05, 0.15]) topSlab(0, y, 0.009, 0.9, 0.028, 0.006, ribDetail, ribSign)
+      for (const y of [-0.15, -0.05, 0.05, 0.15]) topSlab(g, 0, y, 0.009, 0.9, 0.028, 0.006, ribDetail, ribSign)
+      for (const arm of angledArms) {
+        const sub = new THREE.Group()
+        sub.rotation.z = arm.angle
+        topSlab(sub, arm.reach / 2, 0, 0.0028, arm.reach, 0.45, 0.0056)
+        const ribLen = Math.max(0.1, arm.reach - 0.08)
+        for (const y of [-0.15, -0.05, 0.05, 0.15]) topSlab(sub, arm.reach / 2, y, 0.0086, ribLen, 0.028, 0.0056, ribDetail, ribSign)
+        g.add(sub)
+      }
     } else {
-      const arms = tactileArmBoxes(mod, modelNeighbours(this.ctx, 'tactile'))
+      const arms = tactileArmBoxes(mod, neighbours)
       const strip = mod.cfg.variant === 'warning-strip'
       // A full one-metre tile top meets its run neighbours at both cell ends;
       // only a crosswise connection grows an arm to the adjoining band.
-      topSlab(0, 0, 0.003, strip ? 1 : 0.45, 0.45, 0.006)
-      for (const arm of arms) topSlab(arm.cx, arm.cy, 0.003, arm.sx, arm.sy, 0.006)
+      topSlab(g, 0, 0, 0.003, strip ? 1 : 0.45, 0.45, 0.006)
+      for (const arm of arms) topSlab(g, arm.cx, arm.cy, 0.003, arm.sx, arm.sy, 0.006)
       if (!this.isLow) {
         const positions: Array<[number, number]> = []
         const inBase = (x: number, y: number): boolean =>
@@ -81,6 +91,19 @@ export class TactileModel extends PieceBuilder {
           }
         }
         dotField(g, tactile, positions)
+      }
+      for (const arm of angledArms) {
+        const sub = new THREE.Group()
+        sub.rotation.z = arm.angle
+        topSlab(sub, arm.reach / 2, 0, 0.0028, arm.reach, 0.45, 0.0056)
+        if (!this.isLow && arm.dotLimit >= 0.22) {
+          const armDots: Array<[number, number]> = []
+          for (let x = 0.24; x <= arm.dotLimit + 1e-4; x += 0.08) {
+            for (const y of [-0.16, -0.08, 0, 0.08, 0.16]) armDots.push([x, y])
+          }
+          dotField(sub, tactile, armDots)
+        }
+        g.add(sub)
       }
     }
     return this.placeLocal(g, mod)

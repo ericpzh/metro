@@ -354,9 +354,17 @@
 - **Standalone Exploded View (`StationExplodedView`, `StationExplodedTrayBuilder`):**
   Mounts an isolated hierarchy and orthographic `ExplodedViewerCamera` on User
   Layer 8 (`ExplodedPresentation` in `TagManager.asset`, stripped from the editor
-  camera). Builds concave-packed trays (`StationExplodedLayoutPlan`), deferred
-  props/connectors (`PropsBatchBudget = 96`/frame), dashed guides
-  (`Metro/Station Exploded Guide`, `StationExplodedGuide.shader`), and live
+  camera). Builds concave/double-axis-packed trays (`StationExplodedLayoutPlan` /
+  `StationExplodedPlan.Compute`, testing `[preferred, alt, (1, 1), (-1, 1)]` —
+  never anti-camera `(1, -1)` — over all retained cells, rotated `Plan`/`Patches`
+  world-AABB tiles, and structural module/round-tunnel footprints via
+  `StationTunnelRules.Footprint`, with `AxisStep`-aware `HasThreeShared4`/`HasThreeShared2`
+  infill, `half-wall:cx`/`cy` `HasShape`, `OrientedModulePoint` ramp passenger support,
+  and strict interior `z > minZ + 1 && z < maxZ + 1` `OrientedModulePoint` cut guides in
+  `StationExplodedConnections`, pinned against `station-exploded-view-oracle.json` by
+  `StationExplodedLayoutTests`, `StationExplodedConnectionTests`, and
+  `StationCustomOrientationTests`), deferred props/connectors (`PropsBatchBudget = 96`/frame),
+  dashed guides (`Metro/Station Exploded Guide`, `StationExplodedGuide.shader`), and live
   tray-owned crowd/train/lift/escalator animation without mutating the document.
   Saves and restores the editor camera and `HideUi` skybox/fog baseline across
   open/close, closes cleanly on `Coordinator.BeforePreviousDispose`, pauses

@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import {ExplodedConnections} from '../src/render/explodedConnections.ts'
+import {orientedModuleAnchor, orientedModulePoint} from '../src/sim/blockAxis.ts'
+import {escalatorInclineRun} from '../src/sim/escalators.ts'
 
 const levels=[-10,-5,0],offsets=new Map([[-10,0],[-5,20],[0,40]])
 const ramp=(type,id=type)=>({id,type,x:0,y:0,z:-10,from:{x:0,y:0,z:-10},to:{x:10,y:0,z:-5},cfg:type==='stair'?{style:'straight',width:2}:{dir:'up'}})
@@ -62,5 +64,30 @@ test('guides disappear when either endpoint floor is hidden and restore with the
  assert.equal(guide.lines.geometry.attributes.position,position);assert.equal(guide.lines.geometry.attributes.lineDistance,distance)
  assert.deepEqual(position.array,initial)
  visible[0]=false;guide.update();assert.equal(guide.lines.geometry.drawRange.count,0)
+ guide.dispose()
+})
+
+test('rotated vertical guides align with orientedModulePoint and 1m block steps emit no phantom cross-band guides',()=>{
+ const anchor=orientedModuleAnchor(163,-4,29)
+ const esc={id:'esc-29',type:'escalator',...anchor,z:-20,rot:3,from:{x:163,y:-4,z:-20},to:{x:137,y:-4,z:-5},cfg:{incline:30,dir:'up',width:2}}
+ const liftAnchor=orientedModuleAnchor(40,-20,29)
+ const lift={id:'lift-29',type:'lift',...liftAnchor,z:-10,rot:0,from:{x:40,y:-20,z:-10},to:{x:40,y:-20,z:0},cfg:{size:3}}
+ // 1m block stair sitting on floor z=-11 rising to z=-10 lives strictly inside [-10,-9] and never crosses into -15.
+ const step={id:'step-1m',type:'stair',x:4,y:52,z:-11,rot:3,from:{x:4,y:53,z:-11},to:{x:4,y:51,z:-10},cfg:{width:1,block:true,blockHeight:1}}
+ const lvls=[-20,-15,-10,-5,0], offs=new Map([[-20,0],[-15,20],[-10,40],[-5,60],[0,80]])
+ const guide=new ExplodedConnections([esc,lift,step],lvls,offs,[0,1],lvls.map(()=>new THREE.Vector3()))
+ assert.equal(guide.connections.filter(c=>c.moduleId==='step-1m').length,0,'1m boundary step emits no phantom guide')
+ const escConns=guide.connections.filter(c=>c.moduleId==='esc-29')
+ assert.equal(escConns.length,3)
+ const inc=escalatorInclineRun(esc)
+ for(const c of escConns) {
+  const z=lvls[c.upper], t=(z-1-inc.from.z)/(inc.to.z-inc.from.z)
+  const [ex,ey]=orientedModulePoint(esc,inc.from.x+(inc.to.x-inc.from.x)*t+.5,inc.from.y+(inc.to.y-inc.from.y)*t+.5)
+  assert.ok(Math.abs(c.point.x-ex)<1e-6 && Math.abs(c.point.y-ey)<1e-6,'escalator guide uses oriented world point')
+ }
+ const liftConns=guide.connections.filter(c=>c.moduleId==='lift-29')
+ assert.equal(liftConns.length,2)
+ const [lx,ly]=orientedModulePoint(lift,lift.x+1.5,lift.y+1.5)
+ assert.ok(Math.abs(liftConns[0].point.x-lx)<1e-6 && Math.abs(liftConns[0].point.y-ly)<1e-6,'lift guide uses oriented world point')
  guide.dispose()
 })

@@ -31,6 +31,10 @@ export interface PlanFaceOptions {
   clipBottom?: readonly PlanPolygon[] | 'all'
   /** Same-z solid polygons occluding vertical side edges. */
   sideOccluders?: readonly PlanPolygon[]
+  /** True when all vertical sides are proven occluded (skips side edge loops). */
+  skipSides?: boolean
+  /** Precomputed world polygons when the caller already built them. */
+  worldPolys?: readonly PlanPolygon[]
   /** Override height range `[zLo, zHi]` relative to `cell.z` (defaults to `[0, 1]`). */
   zLo?: number
   zHi?: number
@@ -79,15 +83,22 @@ export function planFaces(
   const zLo = z + (options?.zLo ?? 0)
   const zHi = z + (options?.zHi ?? 1)
 
-  const shape = options?.shape !== undefined ? options.shape : (cell.tags?.length ? shapeOf(cell as Cell) : null)
-  const paths = cell.patches
-    ? cell.patches
-    : (shape && !(shape.kind === 'triangle' && shape.triangle !== 'plan')
-      ? shapeFootprints(plan, shape)
-      : contours(cell))
-  const worldPolys: PlanPolygon[] = []
-  for (const path of paths) {
-    if (path.length >= 6) worldPolys.push(absolutePolygon(cell, path))
+  if (!only && options?.clipTop === 'all' && options?.clipBottom === 'all' && options?.skipSides) return
+  let worldPolys: readonly PlanPolygon[]
+  if (options?.worldPolys) {
+    worldPolys = options.worldPolys
+  } else {
+    const shape = options?.shape !== undefined ? options.shape : (cell.tags?.length ? shapeOf(cell as Cell) : null)
+    const paths = cell.patches
+      ? cell.patches
+      : (shape && !(shape.kind === 'triangle' && shape.triangle !== 'plan')
+        ? shapeFootprints(plan, shape)
+        : contours(cell))
+    const built: PlanPolygon[] = []
+    for (const path of paths) {
+      if (path.length >= 6) built.push(absolutePolygon(cell, path))
+    }
+    worldPolys = built
   }
   if (worldPolys.length === 0) return
 
@@ -103,7 +114,7 @@ export function planFaces(
       emitCapPolys(bottoms, zLo, 'bottom', emit)
     }
   }
-  if (only === 'top' || only === 'bottom') return
+  if (only === 'top' || only === 'bottom' || options?.skipSides) return
 
   const sideOccluders = options?.sideOccluders
   for (const poly of worldPolys) {

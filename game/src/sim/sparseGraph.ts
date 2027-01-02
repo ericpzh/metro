@@ -406,6 +406,12 @@ export function buildSparseTopology(
     sig = hash32Mix(sig, tz2)
     sig = hash32Mix(sig, nodes.length)
 
+    const outCapInit = 16
+    let oeToKey = new Float64Array(outCapInit)
+    let oeKind = new Uint8Array(outCapInit)
+    let oeCostMs = new Int32Array(outCapInit)
+    let oePlain = new Uint8Array(outCapInit)
+    let oeSrvKind = new Uint8Array(outCapInit)
     for (let i = 0; i < nodes.length; i++) {
       const u = nodes[i]
       nodeSector[u] = sk
@@ -423,27 +429,61 @@ export function buildSparseTopology(
         sig = hash32Mix(sig, 0)
       }
       // Include outgoing edges sorted by destination TileKey & kind so signatures are index-independent.
-      const outEdges: Array<{ toKey: number; kind: number; costMs: number; plain: number; srvKind: number }> = []
-      for (let e = adjStart[u]; e < adjStart[u + 1]; e++) {
+      const e0 = adjStart[u], e1 = adjStart[u + 1]
+      const deg = e1 - e0
+      if (deg > oeToKey.length) {
+        let nc = oeToKey.length
+        while (nc < deg) nc *= 2
+        oeToKey = new Float64Array(nc)
+        oeKind = new Uint8Array(nc)
+        oeCostMs = new Int32Array(nc)
+        oePlain = new Uint8Array(nc)
+        oeSrvKind = new Uint8Array(nc)
+      }
+      for (let k = 0; k < deg; k++) {
+        const e = e0 + k
         const v = adjTo[e]
         const sv = adjServer[e]
-        const srvKind = sv >= 0 ? serverKindCode(graph.servers[sv].kind) : 0
-        outEdges.push({
-          toKey: topo.nodeTileKey[v],
-          kind: adjKind[e],
-          costMs: toMs(adjCost[e]),
-          plain: isPlainEdge[e],
-          srvKind,
-        })
+        const tk = topo.nodeTileKey[v]
+        const kd = adjKind[e]
+        const cm = toMs(adjCost[e])
+        const pl = isPlainEdge[e]
+        const skc = sv >= 0 ? serverKindCode(graph.servers[sv].kind) : 0
+        // Insertion sort into reusable typed arrays (typical degree <= 8).
+        let pos = k
+        while (pos > 0) {
+          const p = pos - 1
+          const ptk = oeToKey[p]
+          if (ptk < tk) break
+          if (ptk === tk) {
+            const pkd = oeKind[p]
+            if (pkd < kd) break
+            if (pkd === kd) {
+              const pcm = oeCostMs[p]
+              if (pcm < cm) break
+              if (pcm === cm && oeSrvKind[p] <= skc) break
+            }
+          }
+          oeToKey[pos] = ptk
+          oeKind[pos] = oeKind[p]
+          oeCostMs[pos] = oeCostMs[p]
+          oePlain[pos] = oePlain[p]
+          oeSrvKind[pos] = oeSrvKind[p]
+          pos = p
+        }
+        oeToKey[pos] = tk
+        oeKind[pos] = kd
+        oeCostMs[pos] = cm
+        oePlain[pos] = pl
+        oeSrvKind[pos] = skc
       }
-      outEdges.sort((a, b) => a.toKey - b.toKey || a.kind - b.kind || a.costMs - b.costMs || a.srvKind - b.srvKind)
-      sig = hash32Mix(sig, outEdges.length)
-      for (let j = 0; j < outEdges.length; j++) {
-        const oe = outEdges[j]
-        sig = hash32Mix(sig, oe.toKey & 0x7fffffff)
-        sig = hash32Mix(sig, Math.floor(oe.toKey / 0x80000000))
-        sig = hash32Mix(sig, (oe.kind << 8) | (oe.srvKind << 2) | oe.plain)
-        sig = hash32Mix(sig, oe.costMs)
+      sig = hash32Mix(sig, deg)
+      for (let j = 0; j < deg; j++) {
+        const tk = oeToKey[j]
+        sig = hash32Mix(sig, tk & 0x7fffffff)
+        sig = hash32Mix(sig, Math.floor(tk / 0x80000000))
+        sig = hash32Mix(sig, (oeKind[j] << 8) | (oeSrvKind[j] << 2) | oePlain[j])
+        sig = hash32Mix(sig, oeCostMs[j])
       }
     }
     sectorSignature.set(sk, sig)

@@ -167,6 +167,33 @@ export interface RampBox {
   x1: number
   y1: number
   z1: number
+  obb?: { cx: number; cy: number; hw: number; hd: number; ux: number; uy: number }
+}
+
+function orientRampBox(m: Module, box: RampBox): RampBox {
+  if (!m.axis && !m.railOffset) return box
+  const lcx = (box.x0 + box.x1) * 0.5
+  const lcy = (box.y0 + box.y1) * 0.5
+  const hw = (box.x1 - box.x0) * 0.5
+  const hd = (box.y1 - box.y0) * 0.5
+  const [cx, cy] = orientedModulePoint(m, lcx, lcy)
+  if (!m.axis) {
+    return { x0: cx - hw, y0: cy - hd, z0: box.z0, x1: cx + hw, y1: cy + hd, z1: box.z1 }
+  }
+  const a = m.axis * Math.PI / 180
+  const ux = Math.cos(a), uy = Math.sin(a)
+  const rx = hw * Math.abs(ux) + hd * Math.abs(uy)
+  const ry = hw * Math.abs(uy) + hd * Math.abs(ux)
+  const angled = Math.abs(Math.sin(a * 2)) > 1e-4
+  return {
+    x0: cx - rx,
+    y0: cy - ry,
+    z0: box.z0,
+    x1: cx + rx,
+    y1: cy + ry,
+    z1: box.z1,
+    ...(angled ? { obb: { cx, cy, hw, hd, ux, uy } } : {}),
+  }
 }
 
 /**
@@ -203,18 +230,35 @@ export function rampEnvelope(m: Module): RampBox | null {
   const wide = (m.type === 'escalator' || m.type === 'walkway') && width > 1
   const hx = wide && m.from.x !== m.to.x ? RAMP_TILE_HALF : half
   const hy = wide && m.from.y !== m.to.y ? RAMP_TILE_HALF : half
-  return {
+  return orientRampBox(m, {
     x0: x0 - hx,
     x1: x1 + hx,
     y0: y0 - hy,
     y1: y1 + hy,
     z0: lo + 1 - RAMP_FOOT - RAMP_CLEAR,
     z1: hi + 1 + RAMP_HEADROOM + RAMP_CLEAR,
-  }
+  })
 }
 
 function boxesOverlap(a: RampBox, b: RampBox): boolean {
-  return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0 && a.z0 < b.z1 && a.z1 > b.z0
+  if (!(a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0 && a.z0 < b.z1 && a.z1 > b.z0)) return false
+  if (!a.obb && !b.obb) return true
+  const oa = a.obb ?? { cx: (a.x0 + a.x1) * 0.5, cy: (a.y0 + a.y1) * 0.5, hw: (a.x1 - a.x0) * 0.5, hd: (a.y1 - a.y0) * 0.5, ux: 1, uy: 0 }
+  const ob = b.obb ?? { cx: (b.x0 + b.x1) * 0.5, cy: (b.y0 + b.y1) * 0.5, hw: (b.x1 - b.x0) * 0.5, hd: (b.y1 - b.y0) * 0.5, ux: 1, uy: 0 }
+  const dx = ob.cx - oa.cx, dy = ob.cy - oa.cy
+  const axes: readonly [number, number][] = [
+    [oa.ux, oa.uy],
+    [-oa.uy, oa.ux],
+    [ob.ux, ob.uy],
+    [-ob.uy, ob.ux],
+  ]
+  for (const [ax, ay] of axes) {
+    const dist = Math.abs(dx * ax + dy * ay)
+    const ra = oa.hw * Math.abs(oa.ux * ax + oa.uy * ay) + oa.hd * Math.abs(-oa.uy * ax + oa.ux * ay)
+    const rb = ob.hw * Math.abs(ob.ux * ax + ob.uy * ay) + ob.hd * Math.abs(-ob.uy * ax + ob.ux * ay)
+    if (dist >= ra + rb - 1e-4) return false
+  }
+  return true
 }
 
 /* ------------------------------------------- the volume a run takes out */
@@ -611,7 +655,7 @@ export function rampBodyBoxes(m: Module): RampBox[] {
   for (const s of segs) {
     const boxes = flightBodyBoxes(s, m.type === 'stair', extra, drop)
     if (!boxes) return []
-    out.push(...boxes)
+    for (const b of boxes) out.push(orientRampBox(m, b))
   }
   return out
 }

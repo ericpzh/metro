@@ -196,6 +196,10 @@ namespace Metro.Build {
         readonly List<StationDiagnostic> baseDiagnostics;
         readonly List<StationDiagnostic> diagnostics;
         readonly StationBounds bounds;
+        readonly int[] axisCounts;
+        int[] cachedDirections;
+        StationPlanIndex cachedPlanIndex;
+        bool planIndexReady;
 
         public StationIndex(StationDocument document) : this(document, true) { }
 
@@ -218,11 +222,13 @@ namespace Metro.Build {
             var pgyAcc = new Dictionary<int, int>();
 
             var cellPages = document.CellPages;
+            var axisAcc = new int[90];
             int indexedCells = 0;
             for (int p = 0; p < cellPages.PageCount; p++) {
                 var page = cellPages.RawPage(p);
                 for (int j = 0; j < page.Length; j++) {
                     var cell = page[j];
+                    if (cell.IsSolid) axisAcc[Metro.Sim.StationBlockAxis.AxisDegrees(cell.Axis)]++;
                     AddCount(xAcc, cell.X, 1);
                     AddCount(yAcc, cell.Y, 1);
                     AddCount(zAcc, cell.Z, 1);
@@ -286,9 +292,11 @@ namespace Metro.Build {
                     AccumulateModuleCoords(module, xAcc, yAcc, zAcc, 1);
                     AccumulateContentGroundModuleCoords(module, cgxAcc, cgyAcc, 1);
                     IndexModuleReferences(reverseReferences, module, add: true);
+                    axisAcc[module.EffectiveAxisDegrees]++;
                 }
             }
             moduleCount = indexedModules;
+            axisCounts = axisAcc;
 
             modulesByType = new Dictionary<string, StationModuleRecord[]>(byType.Count, StringComparer.Ordinal);
             foreach (var pair in byType) modulesByType[pair.Key] = pair.Value.ToArray();
@@ -342,6 +350,11 @@ namespace Metro.Build {
             var pgyDelta = new Dictionary<int, int>();
 
             bool hasCellChanges = delta.RemovedCells.Count > 0 || delta.ChangedCells.Count > 0;
+            bool hasModuleChanges = delta.RemovedModules.Count > 0 || delta.ChangedModules.Count > 0;
+            int[] nextAxisCounts = (hasCellChanges || hasModuleChanges) && previous.axisCounts != null
+                ? (int[])previous.axisCounts.Clone()
+                : previous.axisCounts;
+
             if (!hasCellChanges) {
                 cellShards = previous.cellShards;
                 cellCount = previous.cellCount;
@@ -365,6 +378,7 @@ namespace Metro.Build {
                     }
                     shard.Remove(key);
                     nextCells--;
+                    if (nextAxisCounts != null && oldSlot.Record.IsSolid) nextAxisCounts[Metro.Sim.StationBlockAxis.AxisDegrees(oldSlot.Record.Axis)]--;
                     AddCount(xDelta, key.X, -1);
                     AddCount(yDelta, key.Y, -1);
                     AddCount(zDelta, key.Z, -1);
@@ -399,6 +413,10 @@ namespace Metro.Build {
                         nextCellShards[s] = shard;
                     }
                     shard[key] = new CellSlot(cell, pageId);
+                    if (nextAxisCounts != null) {
+                        if (existed && oldSlot.Record.IsSolid) nextAxisCounts[Metro.Sim.StationBlockAxis.AxisDegrees(oldSlot.Record.Axis)]--;
+                        if (cell.IsSolid) nextAxisCounts[Metro.Sim.StationBlockAxis.AxisDegrees(cell.Axis)]++;
+                    }
                     if (!existed) {
                         nextCells++;
                         AddCount(xDelta, cell.X, 1);
@@ -433,7 +451,6 @@ namespace Metro.Build {
                 cellCount = nextCells;
             }
 
-            bool hasModuleChanges = delta.RemovedModules.Count > 0 || delta.ChangedModules.Count > 0;
             if (!hasModuleChanges) {
                 moduleShards = previous.moduleShards;
                 moduleCount = previous.moduleCount;
@@ -473,6 +490,7 @@ namespace Metro.Build {
                     }
                     shard.Remove(id);
                     nextMods--;
+                    if (nextAxisCounts != null) nextAxisCounts[oldSlot.Record.EffectiveAxisDegrees]--;
                     removedSet.Add(id);
                     dirtyTypes.Add(oldSlot.Record.Type);
                     AccumulateModuleCoords(oldSlot.Record, xDelta, yDelta, zDelta, -1);
@@ -502,6 +520,7 @@ namespace Metro.Build {
                     }
 
                     if (existed) {
+                        if (nextAxisCounts != null) nextAxisCounts[oldSlot.Record.EffectiveAxisDegrees]--;
                         AccumulateModuleCoords(oldSlot.Record, xDelta, yDelta, zDelta, -1);
                         AccumulateContentGroundModuleCoords(oldSlot.Record, cgxDelta, cgyDelta, -1);
                         UpdateModuleReferencesCopyOnWrite(nextRevRefs, clonedRevTargets, oldSlot.Record, add: false);
@@ -517,6 +536,7 @@ namespace Metro.Build {
                     }
 
                     shard[module.Id] = new ModuleSlot(module, pageId);
+                    if (nextAxisCounts != null) nextAxisCounts[module.EffectiveAxisDegrees]++;
                     dirtyTypes.Add(module.Type);
                     AccumulateModuleCoords(module, xDelta, yDelta, zDelta, 1);
                     AccumulateContentGroundModuleCoords(module, cgxDelta, cgyDelta, 1);
@@ -590,6 +610,12 @@ namespace Metro.Build {
 
             bounds = ComputeBounds(axisX, axisY, axisZ);
             Levels = axisZ.IsEmpty ? EmptyLevels : axisZ.Values;
+            axisCounts = nextAxisCounts;
+            if (!hasCellChanges && !hasModuleChanges) cachedDirections = previous.cachedDirections;
+            if (previous.planIndexReady) {
+                cachedPlanIndex = StationPlanIndex.ApplyDelta(previous.cachedPlanIndex, delta);
+                planIndexReady = true;
+            }
         }
 
         StationIndex(StationIndex template, StationDocument reboundDocument) {
@@ -614,6 +640,10 @@ namespace Metro.Build {
             baseDiagnostics = template.baseDiagnostics;
             diagnostics = template.diagnostics;
             bounds = template.bounds;
+            axisCounts = template.axisCounts;
+            cachedDirections = template.cachedDirections;
+            cachedPlanIndex = template.cachedPlanIndex;
+            planIndexReady = template.planIndexReady;
             Lines = reboundDocument.Lines ?? Array.Empty<StationLineRecord>();
             Levels = template.Levels;
         }
@@ -964,9 +994,33 @@ namespace Metro.Build {
         public int CellCount => cellCount;
         public int ModuleCount => moduleCount;
         /// <summary>Cached spatial index over solid oriented `Plan` cells, or null when none exist.</summary>
-        public StationPlanIndex PlanIndex => StationCellPlans.ForIndex(this);
+        public StationPlanIndex PlanIndex {
+            get {
+                if (!planIndexReady) {
+                    cachedPlanIndex = StationPlanIndex.Build(Document?.Cells);
+                    planIndexReady = true;
+                }
+                return cachedPlanIndex;
+            }
+        }
         /// <summary>Sorted unique construction grid directions `[0, 89]` present in this station.</summary>
-        public int[] Directions => StationBuildDirections.Directions(Document);
+        public int[] Directions {
+            get {
+                if (cachedDirections != null) return cachedDirections;
+                if (axisCounts != null) {
+                    int n = 0;
+                    for (int a = 0; a < 90; a++) if (axisCounts[a] > 0) n++;
+                    if (n == 0) { cachedDirections = Array.Empty<int>(); return cachedDirections; }
+                    var arr = new int[n];
+                    int k = 0;
+                    for (int a = 0; a < 90; a++) if (axisCounts[a] > 0) arr[k++] = a;
+                    cachedDirections = arr;
+                    return cachedDirections;
+                }
+                cachedDirections = StationBuildDirections.Directions(Document);
+                return cachedDirections;
+            }
+        }
 
         public bool IsValid {
             get {

@@ -28,6 +28,7 @@ import { rotateLocal, type TrackModule } from './track.ts'
 import { hasRoundTunnel, tunnelCellAt, tunnelCells, tunnelLining, TUNNEL_BOTTOM, TUNNEL_TOP } from './tunnel.ts'
 import type { Cell, Module } from './types.ts'
 import { registerDocumentCache } from './documentCaches.ts'
+import { diffCellArrays } from './solidCellIndex.ts'
 
 /** The street storey: the one plane the document stores inverted. */
 export const GROUND_Z = 0
@@ -201,6 +202,28 @@ interface GroundInputs { next:WeakMap<Module,GroundInputs>; windows:Map<string,C
 const groundInputs=new WeakMap<readonly Cell[],GroundInputs>()
 const groundStructuralTypes=new Set(['stair','escalator','lift','exit','track'])
 const windowKey=(w:ReturnType<typeof groundWindow>)=>`${w.x0},${w.x1},${w.y0},${w.y1}`
+let lastGeneratedTail: {
+  cells: readonly Cell[]
+  modules: readonly Module[]
+  window: string
+  tail: Cell[]
+} | null = null
+
+function groundStructuralModulesSame(a: readonly Module[], b: readonly Module[]): boolean {
+  if (a === b) return true
+  const common = Math.min(a.length, b.length)
+  let prefix = 0, suffix = 0
+  while (prefix < common && a[prefix] === b[prefix]) prefix++
+  while (suffix < common - prefix && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) suffix++
+  for (let i = prefix; i < a.length - suffix; i++) {
+    if (groundStructuralTypes.has(a[i].type)) return false
+  }
+  for (let i = prefix; i < b.length - suffix; i++) {
+    if (groundStructuralTypes.has(b[i].type)) return false
+  }
+  return true
+}
+
 function preparedGround(cells:readonly Cell[],modules:readonly Module[]):GroundInputs{
   let inputs:GroundInputs=groundInputs.get(cells)??{next:new WeakMap(),windows:new Map()}
   groundInputs.set(cells,inputs)
@@ -466,8 +489,25 @@ export function primeGroundResize(cells:readonly Cell[],before:readonly Module[]
 }
 
 function generatedGround(cells: readonly Cell[],modules: readonly Module[],w: ReturnType<typeof groundWindow>,exclude?: ReturnType<typeof groundWindow>): Cell[] {
-  const inputs=preparedGround(cells,modules),cached=inputs.windows.get(windowKey(w))
+  const inputs=preparedGround(cells,modules),wKey=windowKey(w),cached=inputs.windows.get(wKey)
   if(cached)return exclude?cached.filter(c=>c.x<exclude.x0||c.x>exclude.x1||c.y<exclude.y0||c.y>exclude.y1):cached
+  // Fast reuse across underground / above-ground edits that leave z = 0 cells,
+  // ground-carving modules, and the window bounds untouched.
+  if (!exclude && lastGeneratedTail && lastGeneratedTail.window === wKey &&
+      groundStructuralModulesSame(lastGeneratedTail.modules, modules)) {
+    const diff = diffCellArrays(lastGeneratedTail.cells, cells)
+    if (diff) {
+      let z0Changed = false
+      for (const c of diff.removed) if (c.z === GROUND_Z) { z0Changed = true; break }
+      if (!z0Changed) for (const c of diff.added) if (c.z === GROUND_Z) { z0Changed = true; break }
+      if (!z0Changed) {
+        const tail = lastGeneratedTail.tail
+        rememberGround(inputs, w, tail)
+        lastGeneratedTail = { cells, modules, window: wKey, tail }
+        return tail
+      }
+    }
+  }
   const holes = new Map<number, Set<number>>()
   const omit = (x: number, y: number): void => {
     if (x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1) return
@@ -513,7 +553,7 @@ function generatedGround(cells: readonly Cell[],modules: readonly Module[],w: Re
       out.push({ x, y, z: GROUND_Z, fill: 'solid', zone: 'outside' })
     }
   }
-  if(!exclude)rememberGround(inputs,w,out)
+  if(!exclude){rememberGround(inputs,w,out);lastGeneratedTail={cells,modules,window:wKey,tail:out}}
   return out
 }
 

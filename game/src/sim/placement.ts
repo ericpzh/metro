@@ -39,9 +39,9 @@ import { vendingCells, vendingSpec } from './vendingMachines.ts'
 import { treeSpec } from './trees.ts'
 import { extinguisherCells, extinguisherSpec } from './extinguishers.ts'
 import { hangerBoxes, hangerCells, hangerConflictBoxes, hangerPostCells, hangerRoofMissing, hangerSupports, HANGER_BAR_DEPTH, HANGER_BAR_TOP, HANGER_POST_BAR_TOP } from './hangers.ts'
-import { fenceArms, fenceConnectionIndex, type FenceNeighbours } from './fences.ts'
+import { fenceArms, fenceConnectionIndex, fenceWorldCentre, type FenceNeighbours } from './fences.ts'
 import { isPsdCornerPair, isPsdEndCover, isPsdEndCoverAt, isPsdEndCoverSupport, isPsdEndJoin, psdEndCoverRect, psdEndOffset, psdEndSpan, snapPsdEnd, snapPsdEndCover } from './psdEnds.ts'
-import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snapBoardingMark } from './floorDecor.ts'
+import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snapBoardingMark, tactileWorldCentre } from './floorDecor.ts'
 import { VENT_WIDTH, VENT_DEPTH, ventCeilingZ } from './vents.ts'
 import { isWallLight, LIGHT_DEPTH, lightCeilingZ, lightOffset, lightSpec } from './lights.ts'
 import { EXIT_LIGHT_FLOOR, EXIT_LIGHT_WALL, isWallExitLight } from './exitLights.ts'
@@ -63,7 +63,7 @@ import { PANEL_MIN_H, mountedSignBoards, signBoardsOf, signBoardsPanel, signMoun
 import { BOOTH_SIGN_PANEL_Z, WALL_SIGN_STAND_OFF, boothHoldsSign, boothSignFits, boothSupportsSign, snapSignToBooth } from './boothSigns.ts'
 import { PSD_FULL_HEIGHT, psdFullHeight, PSD_HALF_HEIGHT } from './constants.ts'
 import { edgeCells, normRot, rotateLocal, trackCellAt, trackCells } from './track.ts'
-import { axisStep, moduleRot, orientedCellCenter, orientedModuleAnchor, orientedModuleCell } from './blockAxis.ts'
+import { axisStep, moduleAxisDegrees, moduleRot, orientedCellCenter, orientedModuleAnchor, orientedModuleCell } from './blockAxis.ts'
 import { pointInPolygon, stationPlanIndex } from './blockPlans.ts'
 import { monitorCells } from './monitors.ts'
 import { RAIL_SIGNAL_HEIGHT, RAIL_SIGNAL_SCALE, STREET_LAMP_HEIGHT } from './constants.ts'
@@ -380,11 +380,13 @@ export function curtainShareCrossTile(
   a: Extract<Module, { type: 'glass' }>,
   b: Extract<Module, { type: 'glass' }>,
 ): boolean {
-  const aRot = normRot(a.rot)
-  const bRot = normRot(b.rot)
-  if (a.z !== b.z || aRot === bRot || (a.axis ?? 0) !== (b.axis ?? 0)) return false
+  if (a.z !== b.z) return false
   if (!glassStandsOnFloor(glassModuleSpec(a.cfg?.variant, a.cfg?.curtainHeight))
     || !glassStandsOnFloor(glassModuleSpec(b.cfg?.variant, b.cfg?.curtainHeight))) return false
+  if ((a.axis ?? 0) !== (b.axis ?? 0)) return true
+  const aRot = normRot(a.rot)
+  const bRot = normRot(b.rot)
+  if (aRot === bRot) return false
   const bCells = glassCells(b)
   return glassCells(a).some(([x, y]) => bCells.some(([bx, by]) => x === bx && y === by))
 }
@@ -1007,11 +1009,23 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       return { x0: m.x, y0: m.y + 0.45, z0, x1: m.x + 1, y1: m.y + 0.55, z1 }
     }
     case 'pillar': {
-      const half = pillarWidth(m) / 2
+      const w = pillarWidth(m)
       const offset = pillarOffset(m)
       const [ox, oy] = m.axis ? rotateLocal(m.axis / 90, offset.x, offset.y) : [offset.x, offset.y]
       const rx = m.railOffset?.[0] ?? 0, ry = m.railOffset?.[1] ?? 0
       const height = m.cfg.height - (m.cfg.bridgeId ? BRIDGE_DECK_DEPTH + 1 : 0)
+      if (m.axis) {
+        return orientedRectBox(
+          { x: m.x, y: m.y, axis: m.axis, railOffset: [rx + ox, ry + oy] },
+          w,
+          w,
+          z0,
+          z0 + height,
+          0,
+          0,
+        )
+      }
+      const half = w / 2
       return { x0: m.x + 0.5 + rx + ox - half, y0: m.y + 0.5 + ry + oy - half, x1: m.x + 0.5 + rx + ox + half, y1: m.y + 0.5 + ry + oy + half, z0, z1: z0 + height }
     }
     case 'roof': {
@@ -2575,12 +2589,15 @@ export function ceilingMountHeight(cells: readonly Cell[], candidate: Module, mo
 }
 
 /** Strict overlap, so modules in adjacent cells (a gate line) do not collide. */
-export function boxesOverlap(a: ModuleBox, b: ModuleBox): boolean {
-  if (!(a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0 && a.z0 < b.z1 && a.z1 > b.z0)) return false
+export function boxesOverlap(a: ModuleBox, b: ModuleBox, epsilon = 0): boolean {
+  if (!(a.x0 < b.x1 - epsilon && a.x1 > b.x0 + epsilon &&
+        a.y0 < b.y1 - epsilon && a.y1 > b.y0 + epsilon &&
+        a.z0 < b.z1 - epsilon && a.z1 > b.z0 + epsilon)) return false
   if (!a.obb && !b.obb) return true
   const oa = a.obb ?? { cx: (a.x0 + a.x1) * 0.5, cy: (a.y0 + a.y1) * 0.5, hw: (a.x1 - a.x0) * 0.5, hd: (a.y1 - a.y0) * 0.5, ux: 1, uy: 0 }
   const ob = b.obb ?? { cx: (b.x0 + b.x1) * 0.5, cy: (b.y0 + b.y1) * 0.5, hw: (b.x1 - b.x0) * 0.5, hd: (b.y1 - b.y0) * 0.5, ux: 1, uy: 0 }
   const dx = ob.cx - oa.cx, dy = ob.cy - oa.cy
+  const tol = Math.max(1e-4, epsilon)
   const axes: readonly [number, number][] = [
     [oa.ux, oa.uy],
     [-oa.uy, oa.ux],
@@ -2591,7 +2608,7 @@ export function boxesOverlap(a: ModuleBox, b: ModuleBox): boolean {
     const dist = Math.abs(dx * ax + dy * ay)
     const ra = oa.hw * Math.abs(oa.ux * ax + oa.uy * ay) + oa.hd * Math.abs(-oa.uy * ax + oa.ux * ay)
     const rb = ob.hw * Math.abs(ob.ux * ax + ob.uy * ay) + ob.hd * Math.abs(-ob.uy * ax + ob.ux * ay)
-    if (dist >= ra + rb - 1e-4) return false
+    if (dist >= ra + rb - tol) return false
   }
   return true
 }
@@ -2985,15 +3002,72 @@ export function equipmentBlockingCell(modules: readonly Module[], x: number, y: 
   return out
 }
 
+const staffBodyCache = new WeakMap<readonly Module[], { bodies: BlockBody[]; levels: Map<number, { buckets: Map<number, BlockBody[]>; broad: BlockBody[] }> }>()
+
+function staffBodiesAt(modules: readonly Module[], x: number, y: number, z: number): BlockBody[] {
+  let index = staffBodyCache.get(modules)
+  if (!index) {
+    const bodies: BlockBody[] = []
+    for (const module of modules) {
+      if (module.type === 'sidewalk' || module.type === 'lawn' || module.type === 'shop' || module.type === 'retail' ||
+        isFloorSticker(module) || isCeilingHung(module)) continue
+      let boxes: ModuleBox[]
+      if (module.type === 'hanger') boxes = hangerConflictBoxes(module)
+      else if (module.type === 'roof' && module.cfg.variant === 'canopy') boxes = canopyBodyBoxes(module)
+      else if (module.type === 'stair' && !module.cfg.block) boxes = rampBodyBoxes(module)
+      else {
+        const envelope = blockEnvelope(module, modules)
+        boxes = envelope ? [envelope] : []
+      }
+      const bounds = collisionBounds(boxes)
+      if (bounds) bodies.push({ module, boxes, bounds, order: bodies.length })
+    }
+    index = { bodies, levels: new Map() }
+    staffBodyCache.set(modules, index)
+  }
+  let level = index.levels.get(z)
+  if (!level) {
+    level = { buckets: new Map(), broad: [] }
+    for (const body of index.bodies) {
+      const box = body.bounds
+      if (box.z1 <= z || box.z0 >= z + 1) continue
+      const x0 = Math.floor(box.x0 / BLOCK_BODY_BUCKET), x1 = Math.ceil(box.x1 / BLOCK_BODY_BUCKET) - 1
+      const y0 = Math.floor(box.y0 / BLOCK_BODY_BUCKET), y1 = Math.ceil(box.y1 / BLOCK_BODY_BUCKET) - 1
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 4096) { level.broad.push(body); continue }
+      for (let by = y0; by <= y1; by++) for (let bx = x0; bx <= x1; bx++) {
+        const key = packKey(bx, by, 0)
+        let bucket = level.buckets.get(key)
+        if (!bucket) level.buckets.set(key, bucket = [])
+        bucket.push(body)
+      }
+    }
+    index.levels.set(z, level)
+  }
+  const bucket = level.buckets.get(packKey(Math.floor(x / BLOCK_BODY_BUCKET), Math.floor(y / BLOCK_BODY_BUCKET), 0)) ?? []
+  if (!level.broad.length) return bucket
+  return [...bucket, ...level.broad]
+}
+
 /** Test a person's occupied volume against nearby equipment bodies. Rooms own their perimeter in the walk graph. */
 export function equipmentIntersectsStaff(modules: readonly Module[], box: ModuleBox, own?: string, allowAutoChair = false): boolean {
-  for (let z = Math.floor(box.z0); z < box.z1; z++) {
-    for (let y = Math.floor(box.y0); y < box.y1; y++) for (let x = Math.floor(box.x0); x < box.x1; x++) {
-      if (blockBodiesAt(modules, x, y, z).some(({ module, boxes }) =>
-        module.id !== own && module.type !== 'shop' && module.type !== 'retail' &&
-        module.type !== 'sidewalk' && module.type !== 'lawn' && !isFloorSticker(module) &&
-        !(allowAutoChair && module.type === 'bench' && module.cfg.auto) &&
-        !isCeilingHung(module) && boxes.some(part => boxesOverlap(part, box)))) return true
+  const z0 = Math.floor(box.z0), z1 = box.z1
+  const y0 = Math.floor(box.y0), y1 = box.y1
+  const x0 = Math.floor(box.x0), x1 = box.x1
+  for (let z = z0; z < z1; z++) {
+    const bx0 = Math.floor(x0 / BLOCK_BODY_BUCKET), bx1 = Math.floor((Math.ceil(x1) - 1) / BLOCK_BODY_BUCKET)
+    const by0 = Math.floor(y0 / BLOCK_BODY_BUCKET), by1 = Math.floor((Math.ceil(y1) - 1) / BLOCK_BODY_BUCKET)
+    for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) {
+      const list = staffBodiesAt(modules, bx * BLOCK_BODY_BUCKET, by * BLOCK_BODY_BUCKET, z)
+      for (let i = 0; i < list.length; i++) {
+        const body = list[i]
+        const module = body.module
+        if (module.id === own) continue
+        if (allowAutoChair && module.type === 'bench' && module.cfg.auto) continue
+        if (!boxesOverlap(body.bounds, box)) continue
+        for (let j = 0; j < body.boxes.length; j++) {
+          if (boxesOverlap(body.boxes[j], box)) return true
+        }
+      }
     }
   }
   return false
@@ -3065,8 +3139,13 @@ interface PlacedCollision { module: Module; boxes: ModuleBox[]; bounds: ModuleBo
 
 function collisionBounds(boxes: ModuleBox[]): ModuleBox | null {
   if (!boxes.length) return null
-  const bounds = { ...boxes[0] }
-  for (const box of boxes) {
+  if (boxes.length === 1) return boxes[0]
+  const bounds: ModuleBox = {
+    x0: boxes[0].x0, y0: boxes[0].y0, z0: boxes[0].z0,
+    x1: boxes[0].x1, y1: boxes[0].y1, z1: boxes[0].z1,
+  }
+  for (let i = 1; i < boxes.length; i++) {
+    const box = boxes[i]
     bounds.x0 = Math.min(bounds.x0, box.x0); bounds.x1 = Math.max(bounds.x1, box.x1)
     bounds.y0 = Math.min(bounds.y0, box.y0); bounds.y1 = Math.max(bounds.y1, box.y1)
     bounds.z0 = Math.min(bounds.z0, box.z0); bounds.z1 = Math.max(bounds.z1, box.z1)
@@ -3220,6 +3299,23 @@ export function placementColliders(modules: readonly Module[], candidate: Module
     if (curtainDoorShare(m, candidate)) continue
     if (edgeDecorCurtainShare(m, candidate)) continue
     if (m.type === 'glass' && candidate.type === 'glass' && curtainShareCrossTile(m, candidate)) continue
+    // Auto-connected parts (tactile, fence, gate, noise barrier) meeting across a
+    // construction-axis transition are allowed to overlap slightly at the seam as long
+    // as their centres are distinct, so they connect cleanly as one continuous run.
+    if (m.z === candidate.z && moduleAxisDegrees(m) !== moduleAxisDegrees(candidate)) {
+      if (m.type === 'tactile' && candidate.type === 'tactile') {
+        const [ax, ay] = tactileWorldCentre(m), [bx, by] = tactileWorldCentre(candidate)
+        if (Math.hypot(ax - bx, ay - by) >= 0.45) continue
+      } else if (m.type === 'fence' && candidate.type === 'fence' &&
+        Boolean(noiseBarrierVariant(m)) === Boolean(noiseBarrierVariant(candidate))) {
+        const [ax, ay] = fenceWorldCentre(m), [bx, by] = fenceWorldCentre(candidate)
+        if (Math.hypot(ax - bx, ay - by) >= 0.45) continue
+      } else if ((m.type === 'fence' && !noiseBarrierVariant(m) && candidate.type === 'gate')
+        || (candidate.type === 'fence' && !noiseBarrierVariant(candidate) && m.type === 'gate')) {
+        const [ax, ay] = fenceWorldCentre(m), [bx, by] = fenceWorldCentre(candidate)
+        if (Math.hypot(ax - bx, ay - by) >= 0.55) continue
+      }
+    }
     // A station-side 广告牌 can sit on the wall behind the platform screen doors.
     // Their coarse envelopes overlap in height, but the poster is mounted at the
     // back wall while the doors occupy the track edge; they are separated across
@@ -3245,9 +3341,7 @@ export function placementColliders(modules: readonly Module[], candidate: Module
         const rampPair = isRampRun(m) || isRampRun(candidate)
         const coverWallPair = (isPsdEndCover(m) && isWallMounted(candidate)) || (isPsdEndCover(candidate) && isWallMounted(m))
         const epsilon = coverWallPair ? 1e-7 : rampPair ? 1e-9 : 0
-        if (a.x0 < b.x1 - epsilon && a.x1 > b.x0 + epsilon &&
-            a.y0 < b.y1 - epsilon && a.y1 > b.y0 + epsilon &&
-            a.z0 < b.z1 - epsilon && a.z1 > b.z0 + epsilon) {
+        if (boxesOverlap(a, b, epsilon)) {
           hit = true
           break
         }
@@ -4229,6 +4323,7 @@ registerDocumentCache((cells, modules, liveCells, liveModules) => {
   if (modules !== liveModules) {
     blockedLevelCache.delete(modules)
     blockBodyCache.delete(modules)
+    staffBodyCache.delete(modules)
     collisionSpatialCache.delete(modules)
     pavingCollisionCache.delete(modules)
     ceilingModules.delete(modules)

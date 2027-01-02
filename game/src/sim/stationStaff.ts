@@ -11,6 +11,8 @@ import { moduleRot } from './blockAxis.ts'
 import { circleIntersectsPolygon, planEntryAt, stationPlanIndex } from './blockPlans.ts'
 import { moduleAlignWorldOffset } from './moduleAlign.ts'
 import { hasRoundTunnel, tunnelCells } from './tunnel.ts'
+import { modulesIdentical } from './cosmeticEdit.ts'
+import { diffCellArrays, firstAuthoredCell } from './solidCellIndex.ts'
 import { shapeOf, shapeRectangles, type Module, type StationData } from './types.ts'
 import { ZONE_INDEX } from './zones.ts'
 
@@ -61,13 +63,77 @@ function byLocation(a: Module, b: Module): number {
 
 /** Cosmetic equipment can still occupy a work post or aisle. */
 export function staffChangedOnCosmeticEdit(before: StationData, after: StationData): boolean {
-  return JSON.stringify(before.modules) !== JSON.stringify(after.modules)
+  return !modulesIdentical(before.modules, after.modules)
+}
+
+const STAFF_RELEVANT_TYPES: ReadonlySet<Module['type']> = new Set([
+  'desk', 'booth', 'checkout', 'bin', 'xray-scanner', 'metal-detector',
+  'electrical-cabinet', 'ac-unit', 'door', 'shop', 'track', 'gate',
+  'escalator', 'stair', 'walkway', 'lift', 'exit', 'platform-edge',
+])
+
+/**
+ * True when an edit could plausibly change any staff post or patrol route.
+ * Skips the full `stationStaff` BFS rebuild when a small edit touches neither
+ * staff-relevant modules/zones nor any coordinate within 3 m of existing staff
+ * posts or patrol waypoints (mirroring Unity `StagedStaffSkip`).
+ */
+export function staffAffectedByEdit(
+  before: StationData,
+  after: StationData,
+  existing: readonly StaffPost[] | undefined,
+): boolean {
+  if (!existing) return true
+  if (before.levelBase !== after.levelBase || before.storeyHeight !== after.storeyHeight || before.floors !== after.floors) {
+    return true
+  }
+  const nearStaffPoint = (x: number, y: number, z: number): boolean => {
+    for (let i = 0; i < existing.length; i++) {
+      const p = existing[i]
+      if (Math.abs((p.z - 1) - z) <= 2 && Math.abs(p.x - (x + 0.5)) <= 3 && Math.abs(p.y - (y + 0.5)) <= 3) return true
+      const patrol = p.patrol
+      if (patrol) {
+        for (let j = 0; j < patrol.length; j++) {
+          const wp = patrol[j]
+          if (Math.abs((wp.z - 1) - z) <= 2 && Math.abs(wp.x - (x + 0.5)) <= 3 && Math.abs(wp.y - (y + 0.5)) <= 3) return true
+        }
+      }
+    }
+    return false
+  }
+  if (before.modules !== after.modules) {
+    const bm = before.modules, am = after.modules
+    const common = Math.min(bm.length, am.length)
+    let prefix = 0, suffix = 0
+    while (prefix < common && bm[prefix] === am[prefix]) prefix++
+    while (suffix < common - prefix && bm[bm.length - 1 - suffix] === am[am.length - 1 - suffix]) suffix++
+    const bEnd = bm.length - suffix, aEnd = am.length - suffix
+    if (bEnd - prefix + (aEnd - prefix) > 64) return true
+    for (let i = prefix; i < bEnd; i++) {
+      const m = bm[i]
+      if (STAFF_RELEVANT_TYPES.has(m.type) || nearStaffPoint(m.x, m.y, m.z)) return true
+    }
+    for (let i = prefix; i < aEnd; i++) {
+      const m = am[i]
+      if (STAFF_RELEVANT_TYPES.has(m.type) || nearStaffPoint(m.x, m.y, m.z)) return true
+    }
+  }
+  if (before.cells !== after.cells) {
+    const diff = diffCellArrays(before.cells, after.cells)
+    if (!diff) return true
+    for (const c of diff.removed) {
+      if (c.room === 'office' || c.zone === 'restricted' || c.finish?.top === 'floor.track' || nearStaffPoint(c.x, c.y, c.z)) return true
+    }
+    for (const c of diff.added) {
+      if (c.room === 'office' || c.zone === 'restricted' || c.finish?.top === 'floor.track' || nearStaffPoint(c.x, c.y, c.z)) return true
+    }
+  }
+  return false
 }
 
 /** Build fixed jobs from committed equipment. Passenger trips and RNG are independent. */
 export function stationStaff(data: StationData, graph: StationGraph): StaffPost[] {
   const posts: StaffPost[] = []
-  const cells = new Map(data.cells.map(cell => [cellKey(cell.x, cell.y, cell.z), cell]))
   const planIdx = stationPlanIndex(data.cells)
   const hasClearance = (point: StaffPoint, own?: string, seated = false, end = point, allowAutoChair = false): boolean => {
     const radius = .21, height = seated ? 1.38 : 1.75
@@ -76,7 +142,7 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
       z0: point.z + .04, z1: point.z + height }
     for (let y = Math.floor(box.y0); y < box.y1; y++) for (let x = Math.floor(box.x0); x < box.x1; x++) {
       for (let z = Math.floor(box.z0); z < box.z1; z++) {
-        const cell = cells.get(cellKey(x, y, z))
+        const cell = firstAuthoredCell(data.cells, x, y, z)
         if (cell?.fill === 'solid') {
           if (cell.plan) continue
           const shape = shapeOf(cell)
@@ -87,7 +153,17 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
     }
     if (planIdx) {
       const mx = (point.x + end.x) * 0.5, my = (point.y + end.y) * 0.5
+      const pbx0 = Math.floor(box.x0 - 0.05), pbx1 = Math.floor(box.x1 + 0.05)
+      const pby0 = Math.floor(box.y0 - 0.05), pby1 = Math.floor(box.y1 + 0.05)
       for (let z = Math.floor(box.z0); z < box.z1; z++) {
+        if (!planIdx.hasPlansOnLevel(z)) continue
+        let anyBucket = false
+        for (let bx = pbx0; bx <= pbx1 && !anyBucket; bx++) {
+          for (let by = pby0; by <= pby1; by++) {
+            if (planIdx.hasPlanNear(bx, by, z)) { anyBucket = true; break }
+          }
+        }
+        if (!anyBucket) continue
         for (const entry of planIdx.entriesInBox(box.x0, box.y0, box.x1, box.y1, z)) {
           const shape = shapeOf(entry.cell)
           if (shape?.kind === 'triangle' && shape.triangle !== 'plan') continue
@@ -106,7 +182,7 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
       const hit = planEntryAt(planIdx, point.x, point.y, point.z - 1, 1e-4)
       if (hit) return hit.cell.fill === 'solid' && floorSpeed(hit.cell) > 0
     }
-    const floor = cells.get(pointKey(point))
+    const floor = firstAuthoredCell(data.cells, Math.floor(point.x), Math.floor(point.y), point.z - 1)
     if (floor && !floor.plan) return floor.fill === 'solid' && floorSpeed(floor) > 0
     return virtualSolidAt(data.cells, data.modules, Math.floor(point.x), Math.floor(point.y), point.z - 1)
   }

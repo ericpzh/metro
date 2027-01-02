@@ -30,7 +30,7 @@ namespace Metro.Build {
                 for (int i = 0; i < tiles.Count; i++) {
                     var tile = tiles[i];
                     if (tile.X != anchor.X || tile.Y != anchor.Y) continue;
-                    if (!planIndex.PlanByKey.TryGetValue(tile, out var c)) continue;
+                    if (!planIndex.TryGetPlanCell(tile, out var c)) continue;
                     if (c.Patches == null || c.Patches.Length < 2 || (!c.HasTag("wall") && !c.HasTag("auto-wall"))) continue;
                     var parts = StationCellPlans.CellWorldPolygons(c);
                     int start = -1;
@@ -163,7 +163,7 @@ namespace Metro.Build {
         public static StationEditFrame Create(StationPlanIndex plans, IReadOnlyList<StationCellRecord> allCells,
             StationCellKey anchor, StationCellKey target) {
             StationCellRecord host = null;
-            plans?.PlanByKey.TryGetValue(anchor, out host);
+            plans?.TryGetPlanCell(anchor, out host);
             int axis = host?.Axis ?? 0;
             if (host != null && host.HasPlan && plans != null && allCells != null) {
                 var manual = StationBlockAxis.OrientedCellPlan(anchor.X, anchor.Y, anchor.Z, axis) ?? StationBlockPlans.UnitSquare;
@@ -178,7 +178,7 @@ namespace Metro.Build {
                     double ox = anchor.X + (p[0] + p[4]) * 0.5;
                     double oy = anchor.Y + (p[1] + p[5]) * 0.5;
                     StationCellKey Local(StationCellKey k) {
-                        double[] shape = plans.PlanByKey.TryGetValue(k, out var rec) ? rec.Plan : null;
+                        double[] shape = plans.TryGetPlanCell(k, out var rec) ? rec.Plan : null;
                         double dx = k.X + (shape != null ? (shape[0] + shape[4]) * 0.5 : 0.5) - ox;
                         double dy = k.Y + (shape != null ? (shape[1] + shape[5]) * 0.5 : 0.5) - oy;
                         return new StationCellKey(
@@ -222,7 +222,7 @@ namespace Metro.Build {
 
         /// <summary>Port of `removalAxis` in `Cells.ts`.</summary>
         public static int RemovalAxis(StationIndex index, StationCellKey anchor) {
-            if (index?.PlanIndex != null && index.PlanIndex.PlanByKey.TryGetValue(anchor, out var cell)) {
+            if (index?.PlanIndex != null && index.PlanIndex.TryGetPlanCell(anchor, out var cell)) {
                 return StationBlockAxis.AxisDegrees(cell.Axis);
             }
             return 0;

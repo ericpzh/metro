@@ -289,7 +289,9 @@ function equipmentRetainedIds(before: StationData, after: StationData): Set<stri
   const adjacent = (a: Module, b: Module): boolean => {
     if (a.z !== b.z) return false
     if (!a.axis && !b.axis) return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) <= 1
-    if ((a.axis ?? 0) !== (b.axis ?? 0)) return false
+    if ((a.axis ?? 0) !== (b.axis ?? 0)) {
+      return Math.abs(a.x - b.x) <= 2 && Math.abs(a.y - b.y) <= 2
+    }
     const axis = a.axis ?? 0
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const [nx, ny] = axisStep(a.x, a.y, a.z, axis, dx, dy)
@@ -515,7 +517,9 @@ export function moduleEditDelta(
   const adjacent = (x: Module, y: Module): boolean => {
     if (x.z !== y.z) return false
     if (!x.axis && !y.axis) return Math.abs(x.x - y.x) + Math.abs(x.y - y.y) <= 1
-    if ((x.axis ?? 0) !== (y.axis ?? 0)) return false
+    if ((x.axis ?? 0) !== (y.axis ?? 0)) {
+      return Math.abs(x.x - y.x) <= 2 && Math.abs(x.y - y.y) <= 2
+    }
     const axis = x.axis ?? 0
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const [nx, ny] = axisStep(x.x, x.y, x.z, axis, dx, dy)

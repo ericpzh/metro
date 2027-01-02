@@ -958,7 +958,7 @@ namespace Metro.Build {
                         var wk = new StationCellKey(c.Key.X + placeX, c.Key.Y + placeY, c.Key.Z);
                         tileLookup[wk] = new StationCellPlanDraft { X = wk.X, Y = wk.Y, Z = wk.Z, Axis = c.Axis, Plan = c.Plan, PlanUv = c.PlanUv };
                     }
-                    StationCellPlans.JoinBlockPlans(index.Document.Cells, allDrafts, strokeKeys, StationBlockAxis.AxisDegrees(p.Angle), tileLookup);
+                    StationCellPlans.JoinBlockPlans(index.Document.Cells, allDrafts, strokeKeys, StationBlockAxis.AxisDegrees(p.Angle), tileLookup, index: index);
                     cells.Clear();
                     for (int i = 0; i < filtered.Count; i++) {
                         var d = allDrafts[i];

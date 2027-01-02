@@ -48,12 +48,28 @@ function buildFence(ctx: ModuleContext, mod: Extract<Module, { type: 'fence' }>)
   const w = joined(-1, 0)
   const n = joined(0, 1)
   const s = joined(0, -1)
+  const extraLinks = connections.crossAngleLinks(mod, mod.id)
   // A fence standing on a stair landing stops against the flight's own balustrade
   // (`railSides`) instead of running its rail, glass and end post through it.
-  const arms = fenceArmsAgainstRails(fenceArms(mod.rot, { e, w, n, s }), axis ? undefined : connections.railSides(mod.x, mod.y, mod.z))
-  if (mod.cfg.variant === 'steel-blue') drawBlueSteelFence(g, ctx, arms)
-  else if (mod.cfg.variant === 'road-hoop' || mod.cfg.variant === 'street-picket') drawRoadsideFence(g, ctx, arms, mod.cfg.variant)
-  else drawFence(g, mats, arms, true, mod.cfg.variant === 'gate' || mod.cfg.variant === 'iron' ? mod.cfg.variant : 'glass')
+  const arms = fenceArmsAgainstRails(fenceArms(mod.rot, { e, w, n, s }, extraLinks), axis ? undefined : connections.railSides(mod.x, mod.y, mod.z))
+  const drawVariant = (target: THREE.Group, armSet: typeof arms, centrePost: boolean): void => {
+    if (mod.cfg.variant === 'steel-blue') drawBlueSteelFence(target, ctx, armSet, centrePost)
+    else if (mod.cfg.variant === 'road-hoop' || mod.cfg.variant === 'street-picket') drawRoadsideFence(target, ctx, armSet, mod.cfg.variant, centrePost)
+    else drawFence(target, mats, armSet, centrePost, mod.cfg.variant === 'gate' || mod.cfg.variant === 'iron' ? mod.cfg.variant : 'glass')
+  }
+  drawVariant(g, arms, true)
+  if (arms.extraLinks && arms.extraLinks.length > 0) {
+    for (const link of arms.extraLinks) {
+      if (link.reach <= 1e-4) continue
+      const sub = new THREE.Group()
+      sub.rotation.z = link.angle
+      drawVariant(sub, {
+        x0: 0, x1: link.reach, y0: 0, y1: 0,
+        capE: false, capW: false, capN: false, capS: false,
+      }, false)
+      g.add(sub)
+    }
+  }
   // The orientation is baked into the geometry (neighbour arms + caps), so the
   // group is positioned but never rotated — a 180° turn is the same panel.
   g.position.set(mod.x + 0.5, mod.y + 0.5, mod.z + 1)

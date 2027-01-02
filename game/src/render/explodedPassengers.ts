@@ -4,6 +4,7 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { floorBand } from '../sim/floors.ts'
 import { stairFlights } from '../sim/stairs.ts'
 import { moduleFootprint } from '../sim/placement.ts'
+import { orientedModulePoint } from '../sim/blockAxis.ts'
 
 /** Prepared once from the geometry actually retained by the exploded view. */
 export function explodedPassengerSupport(data: StationData, offsets: ReadonlyMap<number,number>, direction: readonly [number,number]): Set<number> {
@@ -24,8 +25,9 @@ export function explodedPassengerSupport(data: StationData, offsets: ReadonlyMap
       for(let i=0;i<=steps;i++) {
         const t=i/steps,z=a.z+(b.z-a.z)*t
         const shift=(offsets.get(band(z+1))??0)-(offsets.get(band(m.z))??0)
-        const x=Math.floor(a.x+.5+(b.x-a.x)*t+direction[0]*shift)
-        const y=Math.floor(a.y+.5+(b.y-a.y)*t+direction[1]*shift)
+        const [wx,wy]=orientedModulePoint(m,a.x+.5+(b.x-a.x)*t,a.y+.5+(b.y-a.y)*t)
+        const x=Math.floor(wx+direction[0]*shift)
+        const y=Math.floor(wy+direction[1]*shift)
         for(let dx=-width;dx<=width;dx++) for(let dy=-width;dy<=width;dy++) support.add(packKey(x+dx,y+dy,Math.floor(z+1e-3)))
       }
     }

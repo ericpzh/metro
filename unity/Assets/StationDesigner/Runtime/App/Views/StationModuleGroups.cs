@@ -2027,6 +2027,16 @@ namespace Metro.App.Views {
                         TactileArmParts++;
                     }
                 }
+                if (string.Equals(module.Type, "tactile", StringComparison.Ordinal)) {
+                    var angledArms = StationTactileArms.AngledArms(module, tactileList);
+                    var armMaterial = parts[0].Material;
+                    for (int a = 0; a < angledArms.Count; a++) {
+                        var armMesh = TactileAngledArmMesh(angledArms[a]);
+                        if (!armMesh || !armMaterial) continue;
+                        parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
+                        TactileArmParts++;
+                    }
+                }
                 var pivot = string.Equals(module.Type, "floor-mark", StringComparison.Ordinal)
                     ? FloorMarkPivot(module, entry)
                     : Pivot(module, entry);
@@ -2242,8 +2252,8 @@ namespace Metro.App.Views {
 
         static void MarkTactileNeighbourChunks(HashSet<(int CX, int CY)> dirtyChunks, StationModuleRecord mod) {
             if (mod == null) return;
-            int x0 = mod.X - 1, x1 = mod.X + Math.Max(1, mod.Width);
-            int y0 = mod.Y - 1, y1 = mod.Y + Math.Max(1, mod.Depth);
+            int x0 = mod.X - 2, x1 = mod.X + Math.Max(1, mod.Width) + 1;
+            int y0 = mod.Y - 2, y1 = mod.Y + Math.Max(1, mod.Depth) + 1;
             for (int cy = ChunkCoord(y0); cy <= ChunkCoord(y1); cy++) {
                 for (int cx = ChunkCoord(x0); cx <= ChunkCoord(x1); cx++) {
                     dirtyChunks.Add((cx, cy));
@@ -2435,11 +2445,13 @@ namespace Metro.App.Views {
                     var tm = allTactile[i];
                     if (tm == null) continue;
                     int tcx = ChunkCoord(tm.X), tcy = ChunkCoord(tm.Y);
-                    if (dirtyChunks.Contains((tcx, tcy)) ||
-                        dirtyChunks.Contains((tcx - 1, tcy)) || dirtyChunks.Contains((tcx + 1, tcy)) ||
-                        dirtyChunks.Contains((tcx, tcy - 1)) || dirtyChunks.Contains((tcx, tcy + 1))) {
-                        tactileNeighbors.Add(tm.Facts);
+                    bool nearDirty = false;
+                    for (int dcy = -1; dcy <= 1 && !nearDirty; dcy++) {
+                        for (int dcx = -1; dcx <= 1; dcx++) {
+                            if (dirtyChunks.Contains((tcx + dcx, tcy + dcy))) { nearDirty = true; break; }
+                        }
                     }
+                    if (nearDirty) tactileNeighbors.Add(tm.Facts);
                 }
             }
 
@@ -2531,6 +2543,15 @@ namespace Metro.App.Views {
                         var armMaterial = parts[0].Material;
                         for (int a = 0; a < arms.Count; a++) {
                             var armMesh = TactileArmMesh(strip, arms[a]);
+                            if (!armMesh || !armMaterial) continue;
+                            parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
+                        }
+                    }
+                    if (string.Equals(module.Type, "tactile", StringComparison.Ordinal)) {
+                        var angledArms = StationTactileArms.AngledArms(module, tactileNeighbors);
+                        var armMaterial = parts[0].Material;
+                        for (int a = 0; a < angledArms.Count; a++) {
+                            var armMesh = TactileAngledArmMesh(angledArms[a]);
                             if (!armMesh || !armMaterial) continue;
                             parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                         }
@@ -2867,6 +2888,53 @@ namespace Metro.App.Views {
 
         static readonly Dictionary<string, Mesh> customTactileArmMeshes = new Dictionary<string, Mesh>(StringComparer.Ordinal);
 
+        /// <summary>
+        /// Angled tactile bridge mesh connecting across a construction-axis transition (blister dots
+        /// for warning/warning-strip, or four lengthwise ribs for guide-to-guide transitions).
+        /// </summary>
+        public static Mesh TactileAngledArmMesh(StationTactileAngledArm arm) {
+            if (arm.Reach <= 1e-4f) return null;
+            string key = (arm.Blister ? "ab:" : "ag:") +
+                Mathf.RoundToInt(arm.AngleRad * 1000f) + ":" +
+                Mathf.RoundToInt(arm.Reach * 1000f) + ":" +
+                Mathf.RoundToInt(arm.DotLimit * 1000f);
+            if (customTactileArmMeshes.TryGetValue(key, out var cached) && cached) return cached;
+            var vertices = new List<Vector3>(192);
+            var triangles = new List<int>(288);
+            BoxFaces.AppendAxisAligned(vertices, triangles,
+                new Vector3(arm.Reach * 0.5f, 0.0028f, 0f),
+                new Vector3(arm.Reach, 0.0056f, 0.45f));
+            if (arm.Blister) {
+                if (arm.DotLimit >= 0.22f) {
+                    for (float x = 0.24f; x <= arm.DotLimit + 1e-4f; x += 0.08f) {
+                        for (int j = 0; j < StripAcross.Length; j++) {
+                            AppendTactileDot(vertices, triangles, new Vector3(x, 0.009f, StripAcross[j]));
+                        }
+                    }
+                }
+            } else {
+                float ribLen = Mathf.Max(0.1f, arm.Reach - 0.08f);
+                float[] ribOffsets = { -0.15f, -0.05f, 0.05f, 0.15f };
+                for (int r = 0; r < ribOffsets.Length; r++) {
+                    BoxFaces.AppendAxisAligned(vertices, triangles,
+                        new Vector3(arm.Reach * 0.5f, 0.0086f, ribOffsets[r]),
+                        new Vector3(ribLen, 0.0056f, 0.028f));
+                }
+            }
+            float c = Mathf.Cos(arm.AngleRad), s = Mathf.Sin(arm.AngleRad);
+            for (int i = 0; i < vertices.Count; i++) {
+                var v = vertices[i];
+                vertices[i] = new Vector3(v.x * c - v.z * s, v.y, v.x * s + v.z * c);
+            }
+            var mesh = new Mesh { name = "tactile angled arm " + key };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            customTactileArmMeshes[key] = mesh;
+            return mesh;
+        }
+
         public static Mesh TactileArmMesh(bool strip, int dx, int dy) {
             if (dx == 0 && dy == 0) return null;
             int slot = (strip ? 4 : 0) + (dx > 0 ? 0 : dx < 0 ? 1 : dy > 0 ? 2 : 3);
@@ -3089,7 +3157,16 @@ namespace Metro.App.Views {
                 bool strip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
                 var armMaterial = parts[0].Material;
                 for (int a = 0; a < arms.Count; a++) {
-                    var armMesh = TactileArmMesh(strip, arms[a].DX, arms[a].DY);
+                    var armMesh = TactileArmMesh(strip, arms[a]);
+                    if (!armMesh || !armMaterial) continue;
+                    parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
+                }
+            }
+            if (string.Equals(module.Type, "tactile", StringComparison.Ordinal)) {
+                var angledArms = StationTactileArms.AngledArms(module, station);
+                var armMaterial = parts[0].Material;
+                for (int a = 0; a < angledArms.Count; a++) {
+                    var armMesh = TactileAngledArmMesh(angledArms[a]);
                     if (!armMesh || !armMaterial) continue;
                     parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                 }

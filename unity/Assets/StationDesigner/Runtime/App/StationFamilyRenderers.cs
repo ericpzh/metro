@@ -58,7 +58,22 @@ namespace Metro.App {
             public StationPrefabTemplateCache Templates = new StationPrefabTemplateCache();
             public StationInstancedSurfaceDrawer Drawer;
             public readonly Dictionary<string, GameObject> HoldersById = new Dictionary<string, GameObject>(StringComparer.Ordinal);
-            public readonly Dictionary<(int X, int Y, int Z), string> FencesByCell = new Dictionary<(int X, int Y, int Z), string>();
+            public readonly Dictionary<(int X, int Y, int Z), List<string>> FencesByCell = new Dictionary<(int X, int Y, int Z), List<string>>();
+
+            public void AddFenceCell(int x, int y, int z, string id) {
+                if (string.IsNullOrEmpty(id)) return;
+                var key = (x, y, z);
+                if (!FencesByCell.TryGetValue(key, out var list)) FencesByCell[key] = list = new List<string>(1);
+                if (!list.Contains(id)) list.Add(id);
+            }
+
+            public void RemoveFenceCell(int x, int y, int z, string id) {
+                if (string.IsNullOrEmpty(id)) return;
+                var key = (x, y, z);
+                if (!FencesByCell.TryGetValue(key, out var list)) return;
+                list.Remove(id);
+                if (list.Count == 0) FencesByCell.Remove(key);
+            }
             public readonly Dictionary<OutdoorChunkKey, StationInstancedPrefabChunk> InstancedChunks =
                 new Dictionary<OutdoorChunkKey, StationInstancedPrefabChunk>();
             public readonly Dictionary<string, OutdoorChunkKey> ModuleToChunk =
@@ -129,11 +144,7 @@ namespace Metro.App {
                     foreach (var id in removedFenceIds) {
                         if (prevIndex != null && prevIndex.TryGetModule(id, out var oldMod) &&
                             oldMod != null && oldMod.Type == "fence") {
-                            var cellKey = (oldMod.X, oldMod.Y, oldMod.Z);
-                            if (state.FencesByCell.TryGetValue(cellKey, out var curId) &&
-                                string.Equals(curId, id, StringComparison.Ordinal)) {
-                                state.FencesByCell.Remove(cellKey);
-                            }
+                            state.RemoveFenceCell(oldMod.X, oldMod.Y, oldMod.Z, id);
                         }
                     }
                 }
@@ -179,7 +190,7 @@ namespace Metro.App {
                 if (addedOrUpdatedFences != null) {
                     for (int i = 0; i < addedOrUpdatedFences.Count; i++) {
                         var m = addedOrUpdatedFences[i];
-                        if (m != null && m.Type == "fence") state.FencesByCell[(m.X, m.Y, m.Z)] = m.Id;
+                        if (m != null && m.Type == "fence") state.AddFenceCell(m.X, m.Y, m.Z, m.Id);
                     }
                 }
             }
@@ -282,7 +293,7 @@ namespace Metro.App {
                     }
                     entryList.Items.Add(new StationStaticPrefabItem(c.Module.Id, c.Matrix, c.DocBox));
                     if (c.Module.Type == "fence" && !string.IsNullOrEmpty(c.Module.Id)) {
-                        state.FencesByCell[(c.Module.X, c.Module.Y, c.Module.Z)] = c.Module.Id;
+                        state.AddFenceCell(c.Module.X, c.Module.Y, c.Module.Z, c.Module.Id);
                     }
                 }
                 foreach (var kv in chunkItems) {
@@ -363,7 +374,7 @@ namespace Metro.App {
             context.World.RegisterModule(Role, module.Id, view.Instance, "", null, module.Z, module.Z + 1);
             if (!string.IsNullOrEmpty(module.Id) && view.Instance != null) {
                 state.HoldersById[module.Id] = holder;
-                if (module.Type == "fence") state.FencesByCell[(module.X, module.Y, module.Z)] = module.Id;
+                if (module.Type == "fence") state.AddFenceCell(module.X, module.Y, module.Z, module.Id);
             }
         }
 
@@ -377,14 +388,18 @@ namespace Metro.App {
             HashSet<string> dirtyIds,
             StationIndex nextIndex) {
             if (module == null) return;
+            void MarkCell(int x, int y, int z) {
+                if (!state.FencesByCell.TryGetValue((x, y, z), out var list)) return;
+                for (int i = 0; i < list.Count; i++) {
+                    var fid = list[i];
+                    if (!removedIds.Contains(fid) && nextIndex.TryGetModule(fid, out _)) dirtyIds.Add(fid);
+                }
+            }
             void MarkNeighbours(int cx, int cy, int cz) {
                 for (int dy = -1; dy <= 1; dy++) {
                     for (int dx = -1; dx <= 1; dx++) {
                         if (Math.Abs(dx) + Math.Abs(dy) > 1) continue;
-                        if (state.FencesByCell.TryGetValue((cx + dx, cy + dy, cz), out var fid) &&
-                            !removedIds.Contains(fid) && nextIndex.TryGetModule(fid, out _)) {
-                            dirtyIds.Add(fid);
-                        }
+                        MarkCell(cx + dx, cy + dy, cz);
                     }
                 }
             }
@@ -429,15 +444,12 @@ namespace Metro.App {
                 }
                 return;
             }
-            int x0 = module.X - 1, x1 = module.X + Math.Max(1, module.Width);
-            int y0 = module.Y - 1, y1 = module.Y + Math.Max(1, module.Depth);
+            int x0 = module.X - 2, x1 = module.X + Math.Max(1, module.Width) + 1;
+            int y0 = module.Y - 2, y1 = module.Y + Math.Max(1, module.Depth) + 1;
             int z0 = module.Z;
             for (int y = y0; y <= y1; y++) {
                 for (int x = x0; x <= x1; x++) {
-                    if (state.FencesByCell.TryGetValue((x, y, z0), out var fid) &&
-                        !removedIds.Contains(fid) && nextIndex.TryGetModule(fid, out _)) {
-                        dirtyIds.Add(fid);
-                    }
+                    MarkCell(x, y, z0);
                 }
             }
         }

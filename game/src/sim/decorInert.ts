@@ -39,16 +39,30 @@ export function isSimInertDecorModule(mod: Module): boolean {
  */
 export function isSimInertDecorEdit(before: StationData, after: StationData): boolean {
   if (before.cells.length !== after.cells.length) return false
-  for (let i = 0; i < before.cells.length; i++) {
-    const old = before.cells[i], next = after.cells[i]
-    if (old !== next && JSON.stringify(old) !== JSON.stringify(next)) return false
+  if (before.cells !== after.cells) {
+    for (let i = 0; i < before.cells.length; i++) {
+      const old = before.cells[i], next = after.cells[i]
+      if (old !== next && JSON.stringify(old) !== JSON.stringify(next)) return false
+    }
   }
   const { cells: _bc, modules: _bm, ...beforeMeta } = before
   const { cells: _ac, modules: _am, ...afterMeta } = after
   if (JSON.stringify(beforeMeta) !== JSON.stringify(afterMeta)) return false
-  const afterById = new Map(after.modules.map((mod) => [mod.id, mod]))
+  if (before.modules === after.modules) return false
+  // Fast prefix/suffix trim so single-module edits skip building a 78k Map.
+  const bm = before.modules, am = after.modules
+  const common = Math.min(bm.length, am.length)
+  let prefix = 0, suffix = 0
+  while (prefix < common && bm[prefix] === am[prefix]) prefix++
+  while (suffix < common - prefix && bm[bm.length - 1 - suffix] === am[am.length - 1 - suffix]) suffix++
+  const bEnd = bm.length - suffix
+  const aEnd = am.length - suffix
+  if (prefix === bEnd && prefix === aEnd) return false
+  const afterById = new Map<string, Module>()
+  for (let i = prefix; i < aEnd; i++) afterById.set(am[i].id, am[i])
   let changed = false
-  for (const old of before.modules) {
+  for (let i = prefix; i < bEnd; i++) {
+    const old = bm[i]
     const next = afterById.get(old.id)
     if (!next) {
       if (!isSimInertDecorModule(old)) return false

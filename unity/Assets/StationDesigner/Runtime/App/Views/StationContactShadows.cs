@@ -1056,16 +1056,33 @@ namespace Metro.App.Views {
                     return true;
                 }
             }
+            bool ReturnBatchedBox(StationBox box, bool fromFoot, out StationBox outBounds,
+                out bool outOriented, out float outYawDeg, out float outCx, out float outCy, out bool outUsedFoot) {
+                outUsedFoot = fromFoot;
+                if (box.HasObb) {
+                    float sx = (float)(box.ObbHw * 2.0);
+                    float sy = (float)(box.ObbHd * 2.0);
+                    outBounds = new StationBox(-sx * .5f, -sy * .5f, (float)box.Z0, sx * .5f, sy * .5f, (float)box.Z1);
+                    outOriented = true;
+                    outYawDeg = (float)(Math.Atan2(box.ObbUy, box.ObbUx) * StationBlockAxis.RadToDeg);
+                    outCx = (float)box.ObbCx;
+                    outCy = (float)box.ObbCy;
+                    return true;
+                }
+                outBounds = box;
+                outOriented = false;
+                outYawDeg = 0f;
+                outCx = 0f;
+                outCy = 0f;
+                return true;
+            }
             // Check batched instanced records: foot overrides first (e.g. cctv-post), then exact template bounds.
             if (batchedFootById != null && batchedFootById.TryGetValue(module.Id, out var footBox) && !footBox.IsEmpty) {
-                bounds = footBox;
-                usedFootBase = true;
-                return true;
+                return ReturnBatchedBox(footBox, true, out bounds, out oriented, out orientedYawDeg, out orientedCx, out orientedCy, out usedFootBase);
             }
             if (batchedBoundsById != null) {
                 if (batchedBoundsById.TryGetValue(module.Id, out var bb) && !bb.IsEmpty) {
-                    bounds = bb;
-                    return true;
+                    return ReturnBatchedBox(bb, false, out bounds, out oriented, out orientedYawDeg, out orientedCx, out orientedCy, out usedFootBase);
                 }
             } else if (world != null) {
                 var records = world.Records;
@@ -1075,14 +1092,11 @@ namespace Metro.App.Views {
                     if (string.Equals(rec2.Role, StationContactShadowRenderer.RoleName, StringComparison.Ordinal)) continue;
                     if (rec2.View != null && TryGetBatchedFootOverrides(rec2.View, out var ov) &&
                         ov.TryGetValue(module.Id, out var ovBox) && !ovBox.IsEmpty) {
-                        bounds = ovBox;
-                        usedFootBase = true;
-                        return true;
+                        return ReturnBatchedBox(ovBox, true, out bounds, out oriented, out orientedYawDeg, out orientedCx, out orientedCy, out usedFootBase);
                     }
                     int idx = Array.IndexOf(rec2.SourceIds, module.Id);
                     if (idx >= 0 && idx < rec2.SourceBounds.Length && !rec2.SourceBounds[idx].IsEmpty) {
-                        bounds = rec2.SourceBounds[idx];
-                        return true;
+                        return ReturnBatchedBox(rec2.SourceBounds[idx], false, out bounds, out oriented, out orientedYawDeg, out orientedCx, out orientedCy, out usedFootBase);
                     }
                 }
             }

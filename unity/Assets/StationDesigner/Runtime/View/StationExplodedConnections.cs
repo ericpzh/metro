@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.Sim;
 using UnityEngine;
 
 namespace Metro.View {
@@ -86,7 +87,10 @@ namespace Metro.View {
 
                     if (isLift) {
                         float center = StationRunGeometry.LiftSize(module.Facts) * 0.5f;
-                        var pt = new Vector3(module.X + center, module.Y + center, z);
+                        StationBlockAxis.OrientedModulePoint(
+                            module.X, module.Y, module.Axis, module.RailOffsetX, module.RailOffsetY,
+                            module.X + center, module.Y + center, out double wx, out double wy);
+                        var pt = new Vector3((float)wx, (float)wy, z);
                         connections.Add(new StationExplodedConnection(module.Id, module.Type, lower, upper, levels[lower], z, pt));
                         continue;
                     }
@@ -98,13 +102,15 @@ namespace Metro.View {
                             var flight = flights[i];
                             double minZ = Math.Min(flight.From.Z, flight.To.Z);
                             double maxZ = Math.Max(flight.From.Z, flight.To.Z);
-                            if (z < minZ + 1.0 || z > maxZ + 1.0 || Math.Abs(flight.From.Z - flight.To.Z) < 1e-9) continue;
+                            if (z <= minZ + 1.0 || z >= maxZ + 1.0 || Math.Abs(flight.From.Z - flight.To.Z) < 1e-9) continue;
                             double t = (z - 1.0 - flight.From.Z) / (flight.To.Z - flight.From.Z);
                             var slide = i < slides.Count ? slides[i] : default;
-                            var pt = new Vector3(
-                                (float)(flight.From.X + (flight.To.X - flight.From.X) * t + 0.5 + slide.X),
-                                (float)(flight.From.Y + (flight.To.Y - flight.From.Y) * t + 0.5 + slide.Y),
-                                z);
+                            double lx = flight.From.X + (flight.To.X - flight.From.X) * t + 0.5 + slide.X;
+                            double ly = flight.From.Y + (flight.To.Y - flight.From.Y) * t + 0.5 + slide.Y;
+                            StationBlockAxis.OrientedModulePoint(
+                                module.X, module.Y, module.Axis, module.RailOffsetX, module.RailOffsetY,
+                                lx, ly, out double wx, out double wy);
+                            var pt = new Vector3((float)wx, (float)wy, z);
                             connections.Add(new StationExplodedConnection(module.Id, module.Type, lower, upper, levels[lower], z, pt));
                             break;
                         }
@@ -112,12 +118,14 @@ namespace Metro.View {
                         StationRunGeometry.EscalatorInclineRun(module.Facts, out var incFrom, out var incTo, out _);
                         double minZ = Math.Min(incFrom.Z, incTo.Z);
                         double maxZ = Math.Max(incFrom.Z, incTo.Z);
-                        if (z < minZ + 1.0 || z > maxZ + 1.0 || Math.Abs(incFrom.Z - incTo.Z) < 1e-9) continue;
+                        if (z <= minZ + 1.0 || z >= maxZ + 1.0 || Math.Abs(incFrom.Z - incTo.Z) < 1e-9) continue;
                         double t = (z - 1.0 - incFrom.Z) / (incTo.Z - incFrom.Z);
-                        var pt = new Vector3(
-                            (float)(incFrom.X + (incTo.X - incFrom.X) * t + 0.5),
-                            (float)(incFrom.Y + (incTo.Y - incFrom.Y) * t + 0.5),
-                            z);
+                        double lx = incFrom.X + (incTo.X - incFrom.X) * t + 0.5;
+                        double ly = incFrom.Y + (incTo.Y - incFrom.Y) * t + 0.5;
+                        StationBlockAxis.OrientedModulePoint(
+                            module.X, module.Y, module.Axis, module.RailOffsetX, module.RailOffsetY,
+                            lx, ly, out double wx, out double wy);
+                        var pt = new Vector3((float)wx, (float)wy, z);
                         connections.Add(new StationExplodedConnection(module.Id, module.Type, lower, upper, levels[lower], z, pt));
                     }
                 }

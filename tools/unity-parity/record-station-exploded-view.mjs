@@ -19,7 +19,8 @@ import * as THREE from '../../game/node_modules/three/build/three.module.js'
 import { parse, serialize } from '../../game/src/persistence/save.ts'
 import { toData, toState } from '../../game/src/build/model.ts'
 import { emptyStation } from '../../game/src/data/reference-station.ts'
-import { STOREY_HEIGHT, storeyBand } from '../../game/src/sim/constants.ts'
+import { STOREY_HEIGHT } from '../../game/src/sim/constants.ts'
+import { floorBand } from '../../game/src/sim/floors.ts'
 import { isWallMounted, moduleEnvelope } from '../../game/src/sim/placement.ts'
 import {
   EXPLODED_LIFT_ABSENT,
@@ -83,7 +84,7 @@ function digestTriples(triples) {
 
 function recordStationCase(id, data, extraMeta = {}, includeFullLists = false) {
   const base = data.levelBase ?? 0
-  const band = (z) => storeyBand(z, base, STOREY_HEIGHT)
+  const band = (z) => floorBand(z, data.floors, base, STOREY_HEIGHT)
   const result = explodedView(data)
   const { levels, offsets, direction } = result
   const [dx, dy] = direction
@@ -178,6 +179,7 @@ function recordStationCase(id, data, extraMeta = {}, includeFullLists = false) {
     direction,
     zeroShifts,
     levels.map(() => true),
+    data.floors,
   )
   const guides = connectionsObj.connections.map((c) => {
     const src = sourceById.get(c.moduleId)
@@ -238,7 +240,7 @@ function recordStationCase(id, data, extraMeta = {}, includeFullLists = false) {
     direction: [direction[0], direction[1]],
     packedOffsets,
     totalRetainedCells: result.data.cells.length,
-    totalFrontWalls: result.frontWalls.length,
+    totalFrontWalls: trays.reduce((sum, tray) => sum + tray.frontWallCount, 0),
     retainedSourceModuleIds: retainedSourceModules.map((m) => m.id).sort(),
     liftSlices: modulePieces
       .filter((p) => p.isLiftSlice)
@@ -252,8 +254,8 @@ function recordStationCase(id, data, extraMeta = {}, includeFullLists = false) {
   }
 }
 
-function exactOwnerLevel(src, base) {
-  const band = (z) => storeyBand(z, base, STOREY_HEIGHT)
+function exactOwnerLevel(src, base, floors) {
+  const band = (z) => floorBand(z, floors, base, STOREY_HEIGHT)
   const box = isWallMounted(src) && ['sign', 'billboard', 'calligraphy', 'linemap', 'glass', 'monitor'].includes(src.type)
     ? moduleEnvelope(src)
     : null
@@ -283,7 +285,7 @@ function recordExactCase(id, data, extraMeta = {}, includeFullLists = false) {
       id: piece.id,
       sourceId: piece.id,
       type: piece.type,
-      ownerLevel: exactOwnerLevel(src, base),
+      ownerLevel: exactOwnerLevel(src, base, data.floors),
       isLiftSlice: false,
       fromZ: piece.from ? round(piece.from.z) : null,
       toZ: piece.to ? round(piece.to.z) : null,

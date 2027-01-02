@@ -12,7 +12,7 @@ import { isCosmeticStationEdit } from './cosmeticEdit.ts'
 import { applyStationEdit } from './stationEdit.ts'
 import type { WasmRouting } from './wasmRouting.ts'
 import type { PathFinder } from './station.ts'
-import { stationStaff, staffChangedOnCosmeticEdit, type StaffPost } from './stationStaff.ts'
+import { stationStaff, staffAffectedByEdit, staffChangedOnCosmeticEdit, type StaffPost } from './stationStaff.ts'
 import type { TrainDriverRun } from './trainSchedule.ts'
 
 const ctx = self as unknown as {
@@ -56,6 +56,7 @@ const NO_DENSITY = new Float32Array(0)
  */
 let dirty = true
 let staff: StaffPost[] | undefined
+let lastStaff: StaffPost[] | undefined
 // Live edits are replaceable snapshots (§9.5). Keep the old document and graph
 // together until a queued task installs the latest edit; never tick a mixed pair.
 let pendingBuild: StationData | null = null
@@ -100,15 +101,20 @@ function applyBuild(): void {
   const data = pendingBuild
   cancelBuild()
   if (!world || !data) return
-  const cosmetic = isCosmeticStationEdit(world.data, data)
-  const updateStaff = !cosmetic || staffChangedOnCosmeticEdit(world.data, data)
+  const previous = world.data
+  const cosmetic = isCosmeticStationEdit(previous, data)
+  const updateStaff = (!cosmetic || staffChangedOnCosmeticEdit(previous, data))
+    && staffAffectedByEdit(previous, data, lastStaff)
   world.data = data
   if (!cosmetic) {
     world.rebuild()
     graphRev++
     postGraph(world)
   }
-  if (updateStaff) staff = stationStaff(data, world.graph)
+  if (updateStaff) {
+    staff = stationStaff(data, world.graph)
+    lastStaff = staff
+  }
   dirty = true
   run(false)
 }
@@ -320,6 +326,7 @@ ctx.addEventListener('message', (e: MessageEvent) => {
       const warm = msg.warmup ?? 0
       for (let i = 0; i < warm; i++) world.tickOnce()
       staff = stationStaff(world.data, world.graph)
+      lastStaff = staff
       postGraph(world)
       schedule()
       dirty = true

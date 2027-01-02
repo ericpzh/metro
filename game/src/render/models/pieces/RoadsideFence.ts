@@ -6,7 +6,7 @@ import { isHighDetail, isLowDetail, tierBeamGeometry, tierPanelGeometry, tierSeg
 
 /** Road median hoops and municipal pickets, mirrored by OutdoorModuleViews in Unity. */
 export function drawRoadsideFence(g: THREE.Group, ctx: ModuleContext, arms: FenceArms,
-  variant: 'road-hoop' | 'street-picket'): void {
+  variant: 'road-hoop' | 'street-picket', centrePost = true): void {
   const hoop = variant === 'road-hoop'
   const low = isLowDetail(), high = isHighDetail()
   const steel = ownedMaterial(ctx, new THREE.MeshStandardMaterial({
@@ -84,7 +84,7 @@ export function drawRoadsideFence(g: THREE.Group, ctx: ModuleContext, arms: Fenc
       g.add(finial)
     }
   }
-  post(0, 0)
+  if (centrePost) post(0, 0)
   const cappedAt = (position: number | undefined, reach: number, footRadius: number): number =>
     hoop && reach < 0.5 ? Math.min(position ?? 0.46, reach - footRadius) : position ?? 0.46
   if (arms.capE) post(cappedAt(arms.postE, arms.x1, 0.075), 0)
