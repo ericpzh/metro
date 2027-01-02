@@ -716,6 +716,23 @@ namespace Metro.Sim {
     /// full document; this is the subset C2/C3 read, so the session never parses
     /// JSON and never holds a live document object.
     /// </summary>
+    /// <summary>One sparse oriented zone override projected into the simulation document.</summary>
+    public readonly struct StationZoneTileFact {
+        public readonly int Axis;
+        public readonly int X;
+        public readonly int Y;
+        public readonly int Z;
+        public readonly int Zone;
+
+        public StationZoneTileFact(int axis, int x, int y, int z, int zone) {
+            Axis = StationBlockAxis.AxisDegrees(axis);
+            X = x;
+            Y = y;
+            Z = z;
+            Zone = zone;
+        }
+    }
+
     public sealed class StationSessionDocument {
         static readonly StationModuleFact[] EmptyModuleFacts = Array.Empty<StationModuleFact>();
 
@@ -724,6 +741,7 @@ namespace Metro.Sim {
         public List<StationCellFact> Cells = new List<StationCellFact>();
         public StationModuleFactList Modules = new StationModuleFactList();
         public List<StationLineFact> Lines = new List<StationLineFact>();
+        public List<StationZoneTileFact> ZoneTiles = new List<StationZoneTileFact>();
 
         internal Func<List<StationCellFact>> LazyCells;
         Dictionary<string, List<StationModuleFact>> cachedByType;
@@ -787,6 +805,7 @@ namespace Metro.Sim {
                 StationId = stationId ?? StationId ?? "",
                 LevelBase = levelBase,
                 Lines = delta?.Lines ?? Lines,
+                ZoneTiles = delta?.ZoneTiles ?? ZoneTiles,
                 LazyCells = lazyCellExport ?? (() => EnsureCells()),
             };
             if (delta == null || !delta.HasModuleChanges) {
@@ -1541,7 +1560,7 @@ namespace Metro.Sim {
                 // cloning the full 78k+ StationModuleFact list (~10 MB per click).
                 if (kind == StationDocumentEditKind.Cosmetic && delta != null &&
                     delta.RemovedCells.Count == 0 && delta.ChangedCells.Count == 0 &&
-                    delta.Lines == null && delta.OrderedModules == null &&
+                    delta.Lines == null && delta.ZoneTiles == null && delta.OrderedModules == null &&
                     delta.OrderedModuleIds == null && IsCosmeticSimInertDelta(delta)) {
                     var reused = baseDoc.ApplyDelta(stationId, levelBase, null,
                         walkWorkspace != null ? (Func<List<StationCellFact>>)walkWorkspace.ExportAuthoredCells : null);

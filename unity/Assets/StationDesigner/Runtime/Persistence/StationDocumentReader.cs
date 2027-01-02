@@ -222,6 +222,9 @@ namespace Metro.Persistence {
             var groundFaceList = projected.GroundFaces != null && projected.GroundFaces.Length > 0
                 ? new ReadOnlyCollection<StationGroundFaceRecord>(projected.GroundFaces)
                 : null;
+            var zoneTileList = projected.ZoneTiles != null && projected.ZoneTiles.Length > 0
+                ? new ReadOnlyCollection<StationZoneTileRecord>(projected.ZoneTiles)
+                : null;
             var rootHeader = projected.RootHeader;
 
             var document = new StationDocument(
@@ -233,7 +236,7 @@ namespace Metro.Persistence {
                 doc => SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => HashEnvelope(rootHeader, doc.SavedAt, doc),
                 projected.RawRootJson, cellPageIds, modulePageIds, projected.SavedLevel, projected.Floors,
-                Str(rootHeader["skyStyle"]), projected.SavedBuildAxis, groundFaceList);
+                Str(rootHeader["skyStyle"]), projected.SavedBuildAxis, groundFaceList, zoneTileList);
             RegisterRootHeader(document, rootHeader);
 
             markLoad?.Invoke("index.begin");
@@ -346,6 +349,14 @@ namespace Metro.Persistence {
                     groundFaces[i].AppendRawJson(sb);
                 }
             }
+            var zoneTiles = document.ZoneTiles;
+            if (zoneTiles != null && zoneTiles.Count > 0) {
+                sb.Append("],\"zoneTiles\":[");
+                for (int i = 0; i < zoneTiles.Count; i++) {
+                    if (i > 0) sb.Append(',');
+                    zoneTiles[i].AppendRawJson(sb);
+                }
+            }
             sb.Append("]}}");
             return sb.ToString();
         }
@@ -417,6 +428,15 @@ namespace Metro.Persistence {
                 for (int i = 0; i < groundFaces.Count; i++) {
                     if (i > 0) sb.Append(',');
                     groundFaces[i].AppendRawJson(sb);
+                    FlushIfFull();
+                }
+            }
+            var zoneTiles = document.ZoneTiles;
+            if (zoneTiles != null && zoneTiles.Count > 0) {
+                sb.Append("],\"zoneTiles\":[");
+                for (int i = 0; i < zoneTiles.Count; i++) {
+                    if (i > 0) sb.Append(',');
+                    zoneTiles[i].AppendRawJson(sb);
                     FlushIfFull();
                 }
             }

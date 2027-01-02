@@ -46,8 +46,40 @@ namespace Metro.Persistence {
             if (!TryProjectCells(committed.Document, committed.Index, patch, delta, out var cellPages, out code)) return null;
             if (!TryProjectPatchModules(committed.Document, committed.Index, patch, delta, out var modulePages, out code)) return null;
             var groundFaces = ProjectGroundFaces(committed.Document, patch, delta);
+            var zoneTiles = ProjectZoneTiles(committed.Document, patch, delta);
 
-            return BuildResult(committed, rootHeader, savedAt, cellPages, modulePages, delta, sourceId, out code, groundFaces);
+            return BuildResult(committed, rootHeader, savedAt, cellPages, modulePages, delta, sourceId, out code, groundFaces, zoneTiles);
+        }
+
+        static IReadOnlyList<StationZoneTileRecord> ProjectZoneTiles(
+            StationDocument previous, StationCellPatch patch, StationIndexDelta delta) {
+            if (patch == null || patch.ZoneTileWrites.Count == 0) return previous.ZoneTiles;
+            var existing = previous.ZoneTiles;
+            var removed = new HashSet<StationZoneTileKey>();
+            var appended = new List<StationZoneTileRecord>(patch.ZoneTileWrites.Count);
+            var touchedZs = new HashSet<int>();
+            for (int i = 0; i < patch.ZoneTileWrites.Count; i++) {
+                var w = patch.ZoneTileWrites[i];
+                removed.Add(w.Key);
+                touchedZs.Add(w.Key.Z);
+                if (!w.Remove) {
+                    var rec = new StationZoneTileRecord(w.Key.Axis, w.Key.X, w.Key.Y, w.Key.Z, w.Zone, w.Room);
+                    if (rec.IsValid) appended.Add(rec);
+                }
+            }
+            var merged = new List<StationZoneTileRecord>((existing?.Count ?? 0) + appended.Count);
+            if (existing != null) {
+                for (int i = 0; i < existing.Count; i++) {
+                    var rec = existing[i];
+                    if (rec == null || !rec.IsValid) continue;
+                    if (!removed.Contains(rec.Key)) merged.Add(rec);
+                }
+            }
+            for (int i = 0; i < appended.Count; i++) merged.Add(appended[i]);
+            var pruned = StationZoneTiles.PruneCovered(merged);
+            delta.ZoneTilesChanged = true;
+            foreach (int z in touchedZs) delta.ChangedZoneTileZs.Add(z);
+            return pruned.Count > 0 ? pruned.AsReadOnly() : Array.Empty<StationZoneTileRecord>();
         }
 
         static IReadOnlyList<StationGroundFaceRecord> ProjectGroundFaces(
@@ -876,11 +908,13 @@ namespace Metro.Persistence {
         static StationReadResult BuildResult(StationReadResult committed, JObject rootHeader, string savedAt,
             StationRecordPages<StationCellRecord> cellPages, StationRecordPages<StationModuleRecord> modulePages,
             StationIndexDelta delta, string sourceId, out string code,
-            IReadOnlyList<StationGroundFaceRecord> nextGroundFaces = null) {
+            IReadOnlyList<StationGroundFaceRecord> nextGroundFaces = null,
+            IReadOnlyList<StationZoneTileRecord> nextZoneTiles = null) {
             using var buildSample = StationEditTrace.Measure("StationEdit.Build");
             code = null;
             var previous = committed.Document;
             var groundFaces = nextGroundFaces ?? previous.GroundFaces;
+            var zoneTiles = nextZoneTiles ?? previous.ZoneTiles;
             var rawRootJson = StationDocumentReader.CanonicalRootJson(rootHeader);
 
             var document = new StationDocument(
@@ -893,7 +927,7 @@ namespace Metro.Persistence {
                 doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
                 rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis,
-                groundFaces: groundFaces);
+                groundFaces: groundFaces, zoneTiles: zoneTiles);
             StationDocumentReader.RegisterRootHeader(document, rootHeader);
 
             if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out var index, out var rejection)) {
@@ -1320,11 +1354,11 @@ namespace Metro.Persistence {
             }
             if (a["static"] is JObject sa && b["static"] is JObject sb) {
                 foreach (var prop in sa.Properties()) {
-                    if (prop.Name == "cells" || prop.Name == "modules" || prop.Name == "lines" || prop.Name == "groundFaces") continue;
+                    if (prop.Name == "cells" || prop.Name == "modules" || prop.Name == "lines" || prop.Name == "groundFaces" || prop.Name == "zoneTiles") continue;
                     if (!JToken.DeepEquals(prop.Value, sb[prop.Name])) return false;
                 }
                 foreach (var prop in sb.Properties()) {
-                    if (prop.Name == "cells" || prop.Name == "modules" || prop.Name == "lines" || prop.Name == "groundFaces") continue;
+                    if (prop.Name == "cells" || prop.Name == "modules" || prop.Name == "lines" || prop.Name == "groundFaces" || prop.Name == "zoneTiles") continue;
                     if (!JToken.DeepEquals(sa[prop.Name], prop.Value)) return false;
                 }
             }
@@ -1377,6 +1411,30 @@ namespace Metro.Persistence {
                     !string.Equals(prior.Finish, kv.Value.Finish, StringComparison.Ordinal)) {
                     delta.ChangedGroundFaces.Add(kv.Value);
                 }
+            }
+            var curZt = current.Document?.ZoneTiles;
+            var tgtZt = target.Document?.ZoneTiles;
+            int curCount = curZt?.Count ?? 0;
+            int tgtCount = tgtZt?.Count ?? 0;
+            bool ztDiff = curCount != tgtCount;
+            if (!ztDiff && curCount > 0) {
+                for (int i = 0; i < curCount; i++) {
+                    var a = curZt[i];
+                    var b = tgtZt[i];
+                    if (a.Key != b.Key ||
+                        !string.Equals(a.Zone, b.Zone, StringComparison.Ordinal) ||
+                        !string.Equals(a.Room, b.Room, StringComparison.Ordinal)) {
+                        ztDiff = true;
+                        break;
+                    }
+                }
+            }
+            if (ztDiff) {
+                delta.ZoneTilesChanged = true;
+                var zs = new HashSet<int>();
+                if (curZt != null) for (int i = 0; i < curZt.Count; i++) zs.Add(curZt[i].Z);
+                if (tgtZt != null) for (int i = 0; i < tgtZt.Count; i++) zs.Add(tgtZt[i].Z);
+                foreach (int z in zs) delta.ChangedZoneTileZs.Add(z);
             }
             return delta;
         }

@@ -256,6 +256,27 @@ namespace Metro.Build {
         public static StationGroundFaceWrite Erase(StationGroundFaceKey key) => new StationGroundFaceWrite(key, "");
     }
 
+    /// <summary>One sparse oriented zone-tile write (set/move to tail) or removal.</summary>
+    public readonly struct StationZoneTileWrite {
+        public readonly StationZoneTileKey Key;
+        public readonly string Zone;
+        public readonly string Room;
+        public readonly bool Remove;
+
+        public StationZoneTileWrite(StationZoneTileKey key, string zone, string room, bool remove = false) {
+            Key = key;
+            Zone = string.IsNullOrEmpty(zone) ? "" : zone;
+            Room = string.IsNullOrEmpty(room) ? "" : room;
+            Remove = remove || (Zone.Length == 0 && Room.Length == 0);
+        }
+
+        public static StationZoneTileWrite Set(StationZoneTileKey key, string zone, string room) =>
+            new StationZoneTileWrite(key, zone, room, false);
+
+        public static StationZoneTileWrite Erase(StationZoneTileKey key) =>
+            new StationZoneTileWrite(key, "", "", true);
+    }
+
     /// <summary>
     /// The complete result of one gesture: the cell writes and the hosted modules it
     /// takes with them. <see cref="Metro.Persistence.StationCellEdits"/> is the only
@@ -265,6 +286,8 @@ namespace Metro.Build {
         public readonly List<StationCellWrite> Writes = new List<StationCellWrite>();
         /// <summary>Sparse finish writes/erases on derived oriented <c>z = 0</c> ground-face tiles.</summary>
         public readonly List<StationGroundFaceWrite> GroundFaceWrites = new List<StationGroundFaceWrite>();
+        /// <summary>Sparse oriented zone-tile writes/erases painted in the active build orientation.</summary>
+        public readonly List<StationZoneTileWrite> ZoneTileWrites = new List<StationZoneTileWrite>();
         /// <summary>Placed modules this patch adds, in candidate order (a run's panels).</summary>
         public readonly List<StationEditDraft> ModuleAdds = new List<StationEditDraft>();
         /// <summary>
@@ -283,8 +306,13 @@ namespace Metro.Build {
         /// <summary>How many records the patch really changes (0 means a no-op).</summary>
         public int Changed;
 
-        public bool HasWork => Writes.Count > 0 || GroundFaceWrites.Count > 0 || ModuleAdds.Count > 0 ||
-                               ModuleReplaces.Count > 0 || RemoveModuleIds.Count > 0 || LineAdds.Count > 0;
+        public bool HasWork => Writes.Count > 0 || GroundFaceWrites.Count > 0 || ZoneTileWrites.Count > 0 ||
+                               ModuleAdds.Count > 0 || ModuleReplaces.Count > 0 || RemoveModuleIds.Count > 0 || LineAdds.Count > 0;
+
+        public void AddZoneTile(StationZoneTileWrite write) {
+            ZoneTileWrites.Add(write);
+            Changed++;
+        }
 
         public void AddGroundFace(StationGroundFaceKey key, string finish) {
             if (!key.IsValid) return;

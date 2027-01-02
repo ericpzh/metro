@@ -1843,6 +1843,42 @@ namespace Metro.App {
                 StationEditSession.Ghost = Summary("zone");
                 return;
             }
+            if (preview.Polygons.Count > 0) {
+                var rgb = preview.Colour;
+                var colour = new Color(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 0.42f);
+                var material = ZoneMaterial(colour);
+                var planVerts = new List<Vector3>(preview.Polygons.Count * 6);
+                var planTris = new List<int>(preview.Polygons.Count * 6);
+                for (int i = 0; i < preview.Polygons.Count; i++) {
+                    var item = preview.Polygons[i];
+                    var poly = item.Poly;
+                    if (poly == null || poly.Length < 3) continue;
+                    float y = (float)(item.Z + 0.025);
+                    int baseIdx = planVerts.Count;
+                    for (int v = 0; v < poly.Length; v++) {
+                        planVerts.Add(new Vector3((float)poly[v].X, y, (float)poly[v].Y));
+                    }
+                    for (int j = 1; j < poly.Length - 1; j++) {
+                        planTris.Add(baseIdx);
+                        planTris.Add(baseIdx + j + 1);
+                        planTris.Add(baseIdx + j);
+                    }
+                }
+                if (planTris.Count > 0) {
+                    var mesh = new Mesh { name = "zone oriented preview batch", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                    mesh.SetVertices(planVerts);
+                    mesh.SetTriangles(planTris, 0);
+                    mesh.RecalculateNormals();
+                    mesh.RecalculateBounds();
+                    AttachBatchedFaceMesh("zone oriented preview batch", mesh, material);
+                }
+                if (preview.HasCursor) {
+                    bool cursorOk = string.IsNullOrEmpty(preview.Notice) && !preview.Erase;
+                    BuildCursorRing(preview.Cursor, cursorOk, StationToolSelection.BuildAxis, matchShape: false);
+                }
+                StationEditSession.Ghost = Summary("zone");
+                return;
+            }
             var tintCells = preview.Floor.Count > 0 ? preview.Floor : preview.Rect;
             if (tintCells.Count > 0) {
                 var rgb = preview.Colour;

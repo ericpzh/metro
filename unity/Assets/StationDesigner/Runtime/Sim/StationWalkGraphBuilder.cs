@@ -641,6 +641,7 @@ namespace Metro.Sim {
             var levelSet = new SortedSet<int>();
             double stationArea = 0;
             int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+            var zoneTileIndex = BuildZoneTileLookup(document.ZoneTiles);
             foreach (var cell in cells) {
                 if (!cell.Solid) continue;
                 if (cell.Patches != null && cell.Patches.Length == 0) continue;
@@ -680,6 +681,10 @@ namespace Metro.Sim {
                 zs.Add(cell.Z2 * 0.5 + 1.0);
                 speeds.Add(cell.Speed);
                 int zone = cell.Zone;
+                if (zoneTileIndex != null && (cell.Z2 & 1) == 0 &&
+                    TryResolveZoneTile(zoneTileIndex, cx, cy, cell.Z2 / 2, out int overrideZone)) {
+                    zone = overrideZone;
+                }
                 zones.Add(zone);
                 if (zone != ZoneOutside) stationArea++;
                 if ((cell.Z2 & 1) == 0) levelSet.Add(cell.Z2 / 2);
@@ -1117,6 +1122,66 @@ namespace Metro.Sim {
             }
             graph.Unported = unported.ToArray();
             return graph;
+        }
+
+        sealed class SimZoneTileEntry {
+            public readonly int Zone;
+            public readonly PlanPoint[] Poly;
+            public readonly double X0, Y0, X1, Y1;
+
+            public SimZoneTileEntry(int zone, PlanPoint[] poly, double x0, double y0, double x1, double y1) {
+                Zone = zone;
+                Poly = poly;
+                X0 = x0; Y0 = y0; X1 = x1; Y1 = y1;
+            }
+        }
+
+        static Dictionary<(int Bx, int By, int Z), List<SimZoneTileEntry>> BuildZoneTileLookup(IReadOnlyList<StationZoneTileFact> tiles) {
+            if (tiles == null || tiles.Count == 0) return null;
+            var buckets = new Dictionary<(int, int, int), List<SimZoneTileEntry>>();
+            for (int i = 0; i < tiles.Count; i++) {
+                var t = tiles[i];
+                PlanPoint[] poly;
+                if (t.Axis == 0) {
+                    poly = new[] {
+                        new PlanPoint(t.X, t.Y),
+                        new PlanPoint(t.X + 1, t.Y),
+                        new PlanPoint(t.X + 1, t.Y + 1),
+                        new PlanPoint(t.X, t.Y + 1),
+                    };
+                } else {
+                    var plan = StationBlockAxis.OrientedCellPlan(t.X, t.Y, t.Z, t.Axis);
+                    poly = StationBlockPlans.AbsolutePolygon(t.X, t.Y, plan);
+                }
+                StationBlockPlans.PolygonBounds(poly, out double x0, out double y0, out double x1, out double y1);
+                var entry = new SimZoneTileEntry(t.Zone, poly, x0, y0, x1, y1);
+                int bx0 = (int)Math.Floor(x0 - 0.05), bx1 = (int)Math.Floor(x1 + 0.05);
+                int by0 = (int)Math.Floor(y0 - 0.05), by1 = (int)Math.Floor(y1 + 0.05);
+                for (int bx = bx0; bx <= bx1; bx++) {
+                    for (int by = by0; by <= by1; by++) {
+                        var bk = (bx, by, t.Z);
+                        if (!buckets.TryGetValue(bk, out var list)) buckets[bk] = list = new List<SimZoneTileEntry>();
+                        list.Add(entry);
+                    }
+                }
+            }
+            return buckets.Count > 0 ? buckets : null;
+        }
+
+        static bool TryResolveZoneTile(
+            Dictionary<(int Bx, int By, int Z), List<SimZoneTileEntry>> buckets,
+            double wx, double wy, int z, out int zone) {
+            zone = 0;
+            if (!buckets.TryGetValue(((int)Math.Floor(wx), (int)Math.Floor(wy), z), out var list)) return false;
+            for (int i = list.Count - 1; i >= 0; i--) {
+                var e = list[i];
+                if (wx < e.X0 - 1e-6 || wx > e.X1 + 1e-6 || wy < e.Y0 - 1e-6 || wy > e.Y1 + 1e-6) continue;
+                if (StationBlockPlans.PointInPolygon(wx, wy, e.Poly, 1e-6)) {
+                    zone = e.Zone;
+                    return true;
+                }
+            }
+            return false;
         }
 
         // ------------------------------------------------------------------ parts

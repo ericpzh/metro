@@ -194,6 +194,8 @@ export interface ZoneDragState {
   /** Latest drag target, retained so a rotation redraws the preview immediately. */
   target: [number, number, number]
   z: number
+  /** Current build orientation (`buildAxis`) captured at the start of the zone drag. */
+  axis: number
   sx: number
   sy: number
   downTime: number

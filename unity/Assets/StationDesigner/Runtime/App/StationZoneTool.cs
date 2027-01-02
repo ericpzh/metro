@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Metro.App.Views;
 using Metro.Build;
+using Metro.Sim;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
@@ -14,6 +15,8 @@ namespace Metro.App {
     public sealed class StationZonePreview {
         /// <summary>Every covered cell that is floor — the tint's own set.</summary>
         public readonly List<StationCellKey> Floor = new List<StationCellKey>();
+        /// <summary>Clipped world-space polygons when painting in an orientation that differs from the floor blocks.</summary>
+        public readonly List<StationZoneBrushPoly> Polygons = new List<StationZoneBrushPoly>();
         /// <summary>The floor cells whose label changes.</summary>
         public readonly List<StationCellKey> Cells = new List<StationCellKey>();
         /// <summary>The covered cells that are not floor (no tint, no write).</summary>
@@ -41,7 +44,7 @@ namespace Metro.App {
         public string BlockedBy = "";
         public int Width, Height;
 
-        public bool HasPlan => Floor.Count > 0 || Cells.Count > 0 || Rect.Count > 0 || Notice.Length > 0;
+        public bool HasPlan => Floor.Count > 0 || Polygons.Count > 0 || Cells.Count > 0 || Rect.Count > 0 || Notice.Length > 0;
 
         public JObject ToJson() {
             if (!HasPlan) return null;
@@ -102,6 +105,7 @@ namespace Metro.App {
             public StationCellKey LastCorner;
             public bool HasLastCorner;
             public int Button;
+            public int Axis;
             public string Paint = "";
             public bool Erase;
             /// <summary>True when the drag builds a counter (`ZoneTool`'s facility branch).</summary>
@@ -167,6 +171,44 @@ namespace Metro.App {
             return false;
         }
 
+        /// <summary>Resolve the pointer hit into a tile in the player's current build orientation (`axis`).</summary>
+        static bool TryResolveOrientedTile(StationSceneHit hit, int axis, int? overrideZ, out StationCellKey tile, out StationCellKey hostCell) {
+            tile = default;
+            hostCell = default;
+            if (!TryResolveCell(hit, false, out hostCell)) return false;
+            int z = overrideZ ?? hostCell.Z;
+            int norm = StationBlockAxis.AxisDegrees(axis);
+            if (hit.HasCell) {
+                var pt = hit.EditCell.HasCell ? hit.EditCell.Point : new StationPoint(hostCell.X + 0.5, hostCell.Y + 0.5, z + 1);
+                var at = StationBlockAxis.AxisTile(norm, pt.X, pt.Y, z);
+                tile = new StationCellKey(at.X, at.Y, z);
+                return true;
+            }
+            if (hit.HasWorkPlane) {
+                var pt = hit.WorkPlane.Point;
+                var at = StationBlockAxis.AxisTile(norm, pt.X, pt.Y, z);
+                tile = new StationCellKey(at.X, at.Y, z);
+                return true;
+            }
+            tile = new StationCellKey(hostCell.X, hostCell.Y, z);
+            return true;
+        }
+
+        /// <summary>Rectangle of tiles in the given build orientation (`axis`).</summary>
+        static List<StationCellKey> OrientedRect(StationCellKey anchor, StationCellKey target, int z, int axis) {
+            int norm = StationBlockAxis.AxisDegrees(axis);
+            if (norm == 0) return StationCellPlanner.RectCells(anchor, target, z, false);
+            var a = StationBlockAxis.AxisAddress(norm, anchor.X, anchor.Y, z, inverse: true);
+            var b = StationBlockAxis.AxisAddress(norm, target.X, target.Y, z, inverse: true);
+            var local = StationCellPlanner.RectCells(new StationCellKey(a.X, a.Y, z), new StationCellKey(b.X, b.Y, z), z, false);
+            var world = new List<StationCellKey>(local.Count);
+            for (int i = 0; i < local.Count; i++) {
+                var c = StationBlockAxis.AxisAddress(norm, local[i].X, local[i].Y, z, inverse: false);
+                world.Add(new StationCellKey(c.X, c.Y, z));
+            }
+            return world;
+        }
+
         /// <summary>
         /// Arm a zone gesture from one press. A press on a cell that is not floor paints nothing
         /// and says why (`ZoneTool.onDown`), rather than opening a drag that would write a label
@@ -205,11 +247,12 @@ namespace Metro.App {
             } else if (IsFacility(brush)) {
                 return BeginFacility(host, world, hit, pointer, button, out reason);
             }
-            if (!TryResolveCell(hit, false, out var cell)) { reason = "no-cell"; return false; }
+            int axis = StationBlockAxis.AxisDegrees(StationToolSelection.BuildAxis);
+            if (!TryResolveOrientedTile(hit, axis, null, out var anchorTile, out var hostCell)) { reason = "no-cell"; return false; }
             bool erase = button == 2 || StationZoneIds.IsErase(brush);
-            if (!world.IsFloor(cell)) {
+            if (!world.IsFloor(hostCell)) {
                 preview = new StationZonePreview {
-                    Anchor = cell, Cursor = cell, HasCursor = true,
+                    Anchor = hostCell, Cursor = hostCell, HasCursor = true,
                     Paint = erase ? StationZoneIds.None : brush, Erase = erase,
                     Colour = ColourFor(brush, erase), Notice = "not-floor",
                 };
@@ -218,10 +261,11 @@ namespace Metro.App {
                 return false;
             }
             gesture = new StationZoneGesture {
-                Anchor = cell,
-                LastCorner = cell,
+                Anchor = anchorTile,
+                LastCorner = anchorTile,
                 HasLastCorner = true,
                 Button = button,
+                Axis = axis,
                 Paint = erase ? StationZoneIds.None : brush,
                 Erase = erase,
                 PressX = pointer.X,
@@ -301,8 +345,11 @@ namespace Metro.App {
                     StationEditSession.Zone = preview;
                     return;
                 }
-                var single = StationZonePlanner.Plan(world, new[] { hovered }, brush);
-                preview = PreviewOf(single, hovered, hovered);
+                int hoverAxis = StationBlockAxis.AxisDegrees(StationToolSelection.BuildAxis);
+                TryResolveOrientedTile(hit, hoverAxis, hovered.Z, out var hoverTile, out _);
+                var singleTiles = new List<StationCellKey> { hoverTile };
+                var single = StationZonePlanner.PlanOriented(world, host.Index, singleTiles, hoverAxis, brush);
+                preview = PreviewOf(single, hoverTile, hoverTile, world, host.Index, hoverAxis, singleTiles);
                 StationEditSession.Zone = preview;
                 return;
             }
@@ -319,15 +366,14 @@ namespace Metro.App {
                 StationEditSession.Zone = preview;
                 return;
             }
-            if (!TryResolveCell(hit, false, out var zoneAim)) return;
-            var target = new StationCellKey(zoneAim.X, zoneAim.Y, gesture.Anchor.Z);
+            if (!TryResolveOrientedTile(hit, gesture.Axis, gesture.Anchor.Z, out var target, out _)) return;
             gesture.LastCorner = target;
             gesture.HasLastCorner = true;
             var cells = gesture.Anchor == target
                 ? new List<StationCellKey> { gesture.Anchor }
-                : StationEditFrame.Create(host.Index, gesture.Anchor, target).Rectangle(gesture.Anchor.Z, false);
-            var plan = StationZonePlanner.Plan(world, cells, gesture.Paint);
-            preview = PreviewOf(plan, gesture.Anchor, target);
+                : OrientedRect(gesture.Anchor, target, gesture.Anchor.Z, gesture.Axis);
+            var plan = StationZonePlanner.PlanOriented(world, host.Index, cells, gesture.Axis, gesture.Paint);
+            preview = PreviewOf(plan, gesture.Anchor, target, world, host.Index, gesture.Axis, cells);
             StationEditSession.Zone = preview;
         }
 
@@ -350,9 +396,16 @@ namespace Metro.App {
                 reason = "stale-revision";
                 return false;
             }
-            var target = TryResolveCell(hit, current.Facility, out var releaseCell)
-                ? new StationCellKey(releaseCell.X, releaseCell.Y, current.Anchor.Z)
-                : (current.HasLastCorner ? current.LastCorner : current.Anchor);
+            StationCellKey target;
+            if (current.Facility) {
+                target = TryResolveCell(hit, true, out var releaseCell)
+                    ? new StationCellKey(releaseCell.X, releaseCell.Y, current.Anchor.Z)
+                    : (current.HasLastCorner ? current.LastCorner : current.Anchor);
+            } else {
+                target = TryResolveOrientedTile(hit, current.Axis, current.Anchor.Z, out var releaseTile, out _)
+                    ? releaseTile
+                    : (current.HasLastCorner ? current.LastCorner : current.Anchor);
+            }
             if (current.Facility) {
                 int front = CurrentFacilityFront(current.Front);
                 var rect = new StationFacilityRect(current.Anchor.X, current.Anchor.Y, target.X, target.Y, current.Anchor.Z);
@@ -379,8 +432,8 @@ namespace Metro.App {
             }
             var cells = target == current.Anchor
                 ? new List<StationCellKey> { current.Anchor }
-                : StationEditFrame.Create(host.Index, current.Anchor, target).Rectangle(current.Anchor.Z, false);
-            var plan = StationZonePlanner.Plan(world, cells, current.Paint);
+                : OrientedRect(current.Anchor, target, current.Anchor.Z, current.Axis);
+            var plan = StationZonePlanner.PlanOriented(world, host.Index, cells, current.Axis, current.Paint);
             if (!plan.HasWork) {
                 reason = plan.Reason.Length > 0 ? plan.Reason : "nothing-to-do";
                 preview = new StationZonePreview();
@@ -413,7 +466,14 @@ namespace Metro.App {
         /// <summary>Publish the aimed patch into the session snapshot.</summary>
         public static void Publish() => StationEditSession.Zone = preview.HasPlan ? preview : null;
 
-        static StationZonePreview PreviewOf(StationZonePlan plan, StationCellKey anchor, StationCellKey cursor) {
+        static StationZonePreview PreviewOf(
+            StationZonePlan plan,
+            StationCellKey anchor,
+            StationCellKey cursor,
+            StationZoneWorld world,
+            StationIndex index,
+            int axis,
+            IReadOnlyList<StationCellKey> tiles) {
             var preview = new StationZonePreview {
                 Anchor = anchor,
                 Cursor = cursor,
@@ -426,6 +486,11 @@ namespace Metro.App {
             preview.Cells.AddRange(plan.Accepted);
             preview.Skipped.AddRange(plan.Ignored);
             if (plan.Reason == "not-floor") preview.Notice = "not-floor";
+            bool hasPlans = index?.PlanIndex != null && index.PlanIndex.HasPlans;
+            if ((axis != 0 || hasPlans) && tiles != null && tiles.Count > 0 && plan.Floor.Count > 0) {
+                var clipped = StationZoneTiles.ClipBrushTilesToFloors(world, index, axis, tiles);
+                if (clipped.Count > 0) preview.Polygons.AddRange(clipped);
+            }
             return preview;
         }
 

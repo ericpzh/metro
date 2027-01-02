@@ -81,6 +81,7 @@ namespace Metro.Persistence {
             public StationModuleRecord[] Modules;
             public StationLineRecord[] Lines;
             public StationGroundFaceRecord[] GroundFaces;
+            public StationZoneTileRecord[] ZoneTiles;
             public JObject RootHeader;
             public string RawRootJson;
             public string Name, NameEn, City, FormattedSavedAt;
@@ -106,6 +107,8 @@ namespace Metro.Persistence {
             JArray rawLines = null;
             Dictionary<StationGroundFaceKey, StationGroundFaceRecord> rawGroundFaces = null;
             List<StationGroundFaceKey> rawGroundFaceOrder = null;
+            List<StationZoneTileRecord> rawZoneTiles = null;
+            Dictionary<StationZoneTileKey, int> rawZoneTileIndex = null;
             bool hasStatic = false;
             bool hasCells = false;
             int droppedCells = 0;
@@ -236,6 +239,65 @@ namespace Metro.Persistence {
                                             if (rec.IsValid) {
                                                 if (!rawGroundFaces.ContainsKey(rec.Key)) rawGroundFaceOrder.Add(rec.Key);
                                                 rawGroundFaces[rec.Key] = rec;
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    reader.Skip();
+                                }
+                            } else if (string.Equals(staticKey, "zoneTiles", StringComparison.Ordinal)) {
+                                if (reader.TokenType == JsonToken.StartArray) {
+                                    rawZoneTiles ??= new List<StationZoneTileRecord>();
+                                    rawZoneTileIndex ??= new Dictionary<StationZoneTileKey, int>();
+                                    while (reader.Read()) {
+                                        if (reader.TokenType == JsonToken.EndArray) break;
+                                        if (reader.TokenType != JsonToken.StartObject) {
+                                            reader.Skip();
+                                            continue;
+                                        }
+                                        int ztAxis = 0, ztX = 0, ztY = 0, ztZ = 0;
+                                        bool hasAxis = false, hasX = false, hasY = false, hasZ = false;
+                                        string ztZone = "", ztRoom = "";
+                                        while (reader.Read()) {
+                                            if (reader.TokenType == JsonToken.EndObject) break;
+                                            if (reader.TokenType != JsonToken.PropertyName) continue;
+                                            var ztProp = (string)reader.Value;
+                                            if (!reader.Read()) break;
+                                            switch (ztProp) {
+                                                case "axis":
+                                                    hasAxis = TryReadInt(reader, out ztAxis, out _);
+                                                    break;
+                                                case "x":
+                                                    hasX = TryReadInt(reader, out ztX, out _);
+                                                    break;
+                                                case "y":
+                                                    hasY = TryReadInt(reader, out ztY, out _);
+                                                    break;
+                                                case "z":
+                                                    hasZ = TryReadInt(reader, out ztZ, out _);
+                                                    break;
+                                                case "zone":
+                                                    if (reader.TokenType == JsonToken.String) ztZone = interner.Intern((string)reader.Value);
+                                                    else reader.Skip();
+                                                    break;
+                                                case "room":
+                                                    if (reader.TokenType == JsonToken.String) ztRoom = interner.Intern((string)reader.Value);
+                                                    else reader.Skip();
+                                                    break;
+                                                default:
+                                                    reader.Skip();
+                                                    break;
+                                            }
+                                        }
+                                        if (hasAxis && hasX && hasY && hasZ) {
+                                            var rec = new StationZoneTileRecord(ztAxis, ztX, ztY, ztZ, ztZone, ztRoom);
+                                            if (rec.IsValid) {
+                                                if (rawZoneTileIndex.TryGetValue(rec.Key, out int existingIdx)) {
+                                                    rawZoneTiles[existingIdx] = rec;
+                                                } else {
+                                                    rawZoneTileIndex[rec.Key] = rawZoneTiles.Count;
+                                                    rawZoneTiles.Add(rec);
+                                                }
                                             }
                                         }
                                     }
@@ -378,12 +440,16 @@ namespace Metro.Persistence {
                 groundFacesArr = new StationGroundFaceRecord[rawGroundFaceOrder.Count];
                 for (int i = 0; i < rawGroundFaceOrder.Count; i++) groundFacesArr[i] = rawGroundFaces[rawGroundFaceOrder[i]];
             }
+            StationZoneTileRecord[] zoneTilesArr = rawZoneTiles != null && rawZoneTiles.Count > 0
+                ? rawZoneTiles.ToArray()
+                : null;
 
             return new StreamedSave {
                 Cells = cells,
                 Modules = modules.ToArray(),
                 Lines = lines,
                 GroundFaces = groundFacesArr,
+                ZoneTiles = zoneTilesArr,
                 RootHeader = rootHeader,
                 RawRootJson = rawRootJson,
                 Name = StationDocumentReader.Str(nameToken),

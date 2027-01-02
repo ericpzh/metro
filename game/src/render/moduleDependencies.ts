@@ -37,8 +37,8 @@ function changesExitLiftBay(exit: ExitModule, changes: readonly Module[]): boole
 
 function equal(a: unknown, b: unknown): boolean { return a === b || JSON.stringify(a) === JSON.stringify(b) }
 function sameStationFields(before: StationData, after: StationData): boolean {
-  const { cells: _bc, modules: _bm, groundFaces: _bgf, ...a } = before
-  const { cells: _ac, modules: _am, groundFaces: _agf, ...b } = after
+  const { cells: _bc, modules: _bm, groundFaces: _bgf, zoneTiles: _bzt, ...a } = before
+  const { cells: _ac, modules: _am, groundFaces: _agf, zoneTiles: _azt, ...b } = after
   return equal(a, b)
 }
 const moduleChanges = new WeakMap<readonly Module[], WeakMap<readonly Module[], Module[]>>()

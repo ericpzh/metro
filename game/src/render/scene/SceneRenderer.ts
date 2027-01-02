@@ -1335,9 +1335,10 @@ export class SceneRenderer {
     zones: Uint8Array,
     labels: Array<{ x: number; y: number; z: number; zone: number; label?: string }>,
     on: boolean,
+    resolvedPolys?: readonly import('../../sim/zoneTiles.ts').ResolvedZonePoly[] | null,
   ): void {
     this.requestRender()
-    this.crowd.setZoneOverlay(quads, zones, labels, on)
+    this.crowd.setZoneOverlay(quads, zones, labels, on, resolvedPolys)
   }
 
   setAgentsVisible(on: boolean): void {
@@ -1458,6 +1459,14 @@ export class SceneRenderer {
   ): void {
     this.requestRender()
     this.ghostSys.setFaceGhost(cells, face, colour, liftAboveSurfaces, groundFaces)
+  }
+
+  setPolygonFaceGhost(
+    polys: ReadonlyArray<{ poly: readonly [number, number][]; z: number }>,
+    colour: number,
+  ): void {
+    this.requestRender()
+    this.ghostSys.setPolygonFaceGhost(polys, colour)
   }
 
   setTrackFaceGhost(track:Extract<Module,{type:'track'}>,face:Face|null,colour:number) {

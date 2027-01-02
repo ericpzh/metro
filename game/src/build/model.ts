@@ -59,7 +59,9 @@ export {
 } from './model/Paint.ts';
 export {
   clearCeilingZoneLabels,
+  eraseOrientedZoneTiles,
   eraseZoneCells,
+  paintOrientedZoneTiles,
   paintZone,
   paintZoneCells,
   zoneAt,

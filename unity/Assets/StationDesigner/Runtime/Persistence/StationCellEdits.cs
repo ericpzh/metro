@@ -58,6 +58,9 @@ namespace Metro.Persistence {
             if (patch.GroundFaceWrites.Count > 0) {
                 ApplyGroundFaceWrites(state, patch.GroundFaceWrites);
             }
+            if (patch.ZoneTileWrites.Count > 0) {
+                ApplyZoneTileWrites(state, patch.ZoneTileWrites);
+            }
             if (patch.ModuleReplaces.Count > 0) {
                 if (!(state["modules"] is JArray placed)) {
                     placed = new JArray();
@@ -150,6 +153,58 @@ namespace Metro.Persistence {
                 });
             }
             state["groundFaces"] = arr;
+        }
+
+        static void ApplyZoneTileWrites(JObject state, List<StationZoneTileWrite> writes) {
+            if (state == null || writes == null || writes.Count == 0) return;
+            var list = new List<StationZoneTileRecord>();
+            if (state["zoneTiles"] is JArray existing) {
+                for (int i = 0; i < existing.Count; i++) {
+                    if (!(existing[i] is JObject obj)) continue;
+                    var rec = new StationZoneTileRecord(
+                        (int?)obj["axis"] ?? 0,
+                        (int?)obj["x"] ?? 0,
+                        (int?)obj["y"] ?? 0,
+                        (int?)obj["z"] ?? 0,
+                        (string)obj["zone"],
+                        (string)obj["room"]);
+                    if (rec.IsValid) list.Add(rec);
+                }
+            }
+            var removed = new HashSet<StationZoneTileKey>();
+            var appended = new List<StationZoneTileRecord>();
+            for (int i = 0; i < writes.Count; i++) {
+                var w = writes[i];
+                removed.Add(w.Key);
+                if (!w.Remove) {
+                    var rec = new StationZoneTileRecord(w.Key.Axis, w.Key.X, w.Key.Y, w.Key.Z, w.Zone, w.Room);
+                    if (rec.IsValid) appended.Add(rec);
+                }
+            }
+            var merged = new List<StationZoneTileRecord>(list.Count + appended.Count);
+            for (int i = 0; i < list.Count; i++) {
+                if (!removed.Contains(list[i].Key)) merged.Add(list[i]);
+            }
+            for (int i = 0; i < appended.Count; i++) merged.Add(appended[i]);
+            var pruned = StationZoneTiles.PruneCovered(merged);
+            if (pruned.Count == 0) {
+                state.Remove("zoneTiles");
+                return;
+            }
+            var arr = new JArray();
+            for (int i = 0; i < pruned.Count; i++) {
+                var rec = pruned[i];
+                var obj = new JObject {
+                    ["axis"] = rec.Axis,
+                    ["x"] = rec.X,
+                    ["y"] = rec.Y,
+                    ["z"] = rec.Z,
+                };
+                if (rec.Zone.Length > 0) obj["zone"] = rec.Zone;
+                if (rec.Room.Length > 0) obj["room"] = rec.Room;
+                arr.Add(obj);
+            }
+            state["zoneTiles"] = arr;
         }
 
         /// <summary>One added line as a saved v1 line record (`defaultLine`'s own fields).</summary>

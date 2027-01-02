@@ -897,6 +897,27 @@ export class GhostSystem extends SceneSystem {
     this.appendFaceGhost(cells, face, colour, liftAboveSurfaces, groundFaces)
   }
 
+  /** Draw arbitrary world-space convex polygons as a flat top-face brush ghost. */
+  setPolygonFaceGhost(
+    polys: ReadonlyArray<{ poly: readonly [number, number][]; z: number }>,
+    colour: number,
+  ): void {
+    this.clearFaceGhost()
+    if (polys.length === 0) return
+    const points: number[] = []
+    for (let i = 0; i < polys.length; i++) {
+      const { poly, z } = polys[i]!
+      if (poly.length < 3) continue
+      const gz = z + 0.025
+      const p0 = poly[0]!
+      for (let j = 1; j < poly.length - 1; j++) {
+        const p1 = poly[j]!, p2 = poly[j + 1]!
+        points.push(p0[0], p0[1], gz, p1[0], p1[1], gz, p2[0], p2[1], gz)
+      }
+    }
+    if (points.length > 0) this.drawPlans(points, colour, this.planPaint)
+  }
+
   /**
    * Highlight one exterior face (or all six faces when `face === null`) of an
    * arbitrary world-space box — used by the 材质 brush on tunnel casings and

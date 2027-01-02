@@ -1132,6 +1132,24 @@ export interface GroundFaceFinish extends GroundFaceTarget {
   finish: FinishId
 }
 
+/**
+ * Sparse oriented zone override painted in a build orientation that differs from
+ * the underlying floor block's orientation (or overlapping an earlier oriented
+ * zone tile). Array order is paint order: later tiles clip earlier ones.
+ */
+export interface ZoneTile {
+  /** Orientation angle in whole degrees [0, 89]. */
+  axis: number
+  /** Integer cell address in `axisAddress(axis, [u, v, z])` coordinates (plain `(x, y, z)` when `axis === 0`). */
+  x: number
+  y: number
+  z: number
+  /** Fare zone override (`'none'` when explicitly erasing a cross-orientation slice). */
+  zone?: Zone
+  /** Optional room-purpose override (`store` / `toilet` / `office`). */
+  room?: RoomKind
+}
+
 export interface StationData {
   skyStyle?: import('./skyStyles.ts').SkyStyle
   /** City field used by authored demo documents. */
@@ -1159,6 +1177,11 @@ export interface StationData {
    * the rotated grid below it and/or its top face follows the rotated grid above it).
    */
   groundFaces?: GroundFaceFinish[]
+  /**
+   * Sparse oriented zone/room overrides painted in a build orientation that differs
+   * from the underlying floor block's orientation. Later entries clip earlier ones.
+   */
+  zoneTiles?: ZoneTile[]
   /**
    * The station's **operating hours** (§9.6C 营业时间). Optional on the wire — a save or
    * a demo file written before the window existed has none, and loads with

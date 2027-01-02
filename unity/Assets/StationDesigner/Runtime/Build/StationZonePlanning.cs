@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Metro.Sim;
 
 namespace Metro.Build {
     /// <summary>
@@ -504,19 +505,22 @@ namespace Metro.Build {
         public readonly List<StationCellKey> Ignored = new List<StationCellKey>();
         /// <summary>The writes the release would make, in the gesture's own order.</summary>
         public readonly List<StationCellWrite> Writes = new List<StationCellWrite>();
+        /// <summary>Sparse oriented zone-tile writes/erases painted in the active build orientation.</summary>
+        public readonly List<StationZoneTileWrite> ZoneTileWrites = new List<StationZoneTileWrite>();
         /// <summary>The armed brush id (`unpaid`, `paid`, `store`, … or `none` for 无分区).</summary>
         public string Paint = "";
         public bool Erase;
         /// <summary>A stable code when the whole gesture is refused (`not-floor`, `nothing-to-do`).</summary>
         public string Reason = "";
 
-        public bool HasWork => Accepted.Count > 0;
-        public int Changed => Writes.Count;
+        public bool HasWork => Accepted.Count > 0 || ZoneTileWrites.Count > 0;
+        public int Changed => Writes.Count + ZoneTileWrites.Count;
 
         /// <summary>The same writes as a patch, for `StationEditSession.TryApplyCells`.</summary>
         public StationCellPatch ToPatch() {
             var patch = new StationCellPatch();
             foreach (var write in Writes) patch.Add(write);
+            foreach (var zt in ZoneTileWrites) patch.AddZoneTile(zt);
             return patch;
         }
     }
@@ -560,6 +564,269 @@ namespace Metro.Build {
                 plan.Writes.Add(write);
             }
             if (plan.Writes.Count == 0 && plan.Reason.Length == 0) {
+                plan.Reason = plan.Floor.Count == 0 ? "not-floor" : "nothing-to-do";
+            }
+            return plan;
+        }
+
+        /// <summary>
+        /// Plan an oriented zone paint/erase gesture in the player's active build orientation (`axis`).
+        /// Tiles matching the underlying floor block 1-to-1 write directly to `Cell`; cross-orientation
+        /// tiles (or tiles overlapping cross-orientation `zoneTiles`) write sparse `ZoneTileWrites`.
+        /// </summary>
+        public static StationZonePlan PlanOriented(
+            StationZoneWorld world,
+            StationIndex index,
+            IEnumerable<StationCellKey> tiles,
+            int axis,
+            string paint) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            var doc = index?.Document;
+            var existingTiles = doc?.ZoneTiles;
+            bool hasExistingTiles = existingTiles != null && existingTiles.Count > 0;
+            bool hasPlans = index?.PlanIndex != null && index.PlanIndex.HasPlans;
+            if (normAxis == 0 && !hasExistingTiles && !hasPlans) {
+                return Plan(world, tiles, paint);
+            }
+
+            var plan = new StationZonePlan { Paint = paint ?? StationZoneIds.None };
+            plan.Erase = StationZoneIds.IsErase(plan.Paint);
+            if (world == null || tiles == null) { plan.Reason = "no-world"; return plan; }
+            bool isRoom = !plan.Erase && StationZoneIds.IsRoom(plan.Paint);
+
+            var uniqueTiles = new List<StationCellKey>();
+            var seenTiles = new HashSet<StationCellKey>();
+            var targetZs = new HashSet<int>();
+            int covered = 0;
+            foreach (var tile in tiles) {
+                if (++covered > MaxCells) {
+                    return new StationZonePlan { Paint = plan.Paint, Erase = plan.Erase, Reason = "over-limit" };
+                }
+                if (seenTiles.Add(tile)) {
+                    uniqueTiles.Add(tile);
+                    targetZs.Add(tile.Z);
+                }
+            }
+
+            var floorBuckets = new Dictionary<(int Bx, int By, int Z), List<(StationCellRecord Cell, List<PlanPoint[]> Polys, double X0, double Y0, double X1, double Y1)>>();
+            var explicitAtGround = new HashSet<(int, int)>();
+            if (doc != null) {
+                var pages = doc.CellPages;
+                for (int p = 0; p < pages.PageCount; p++) {
+                    var span = pages.PageSpan(p);
+                    for (int i = 0; i < span.Length; i++) {
+                        var c = span[i];
+                        if (c == null || !targetZs.Contains(c.Z)) continue;
+                        if (c.Z == world.GroundZ && !c.HasPlan) explicitAtGround.Add((c.X, c.Y));
+                        if (!world.IsFloor(c.Key)) continue;
+                        var polys = StationZoneTiles.CellWorldPolygons(c);
+                        if (polys.Count == 0) continue;
+                        double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
+                        double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
+                        for (int k = 0; k < polys.Count; k++) {
+                            StationBlockPlans.PolygonBounds(polys[k], out double px0, out double py0, out double px1, out double py1);
+                            if (px0 < x0) x0 = px0; if (py0 < y0) y0 = py0;
+                            if (px1 > x1) x1 = px1; if (py1 > y1) y1 = py1;
+                        }
+                        var fe = (c, polys, x0, y0, x1, y1);
+                        int bx0 = (int)Math.Floor(x0 - 0.05), bx1 = (int)Math.Floor(x1 + 0.05);
+                        int by0 = (int)Math.Floor(y0 - 0.05), by1 = (int)Math.Floor(y1 + 0.05);
+                        for (int bx = bx0; bx <= bx1; bx++) {
+                            for (int by = by0; by <= by1; by++) {
+                                var bk = (bx, by, c.Z);
+                                if (!floorBuckets.TryGetValue(bk, out var list)) floorBuckets[bk] = list = new List<(StationCellRecord, List<PlanPoint[]>, double, double, double, double)>();
+                                list.Add(fe);
+                            }
+                        }
+                    }
+                }
+            }
+
+            var tileIdx = StationZoneTiles.TileIndex.Build(existingTiles);
+            var existingByKey = new Dictionary<StationZoneTileKey, (StationZoneTileRecord Rec, int Index)>();
+            if (existingTiles != null) {
+                for (int i = 0; i < existingTiles.Count; i++) {
+                    var t = existingTiles[i];
+                    if (t != null && t.IsValid) existingByKey[t.Key] = (t, i);
+                }
+            }
+
+            var overlapCells = new List<StationCellRecord>();
+            var seenFloorKeys = new HashSet<StationCellKey>();
+            for (int t = 0; t < uniqueTiles.Count; t++) {
+                var tileKey = uniqueTiles[t];
+                var poly = StationZoneTiles.TilePolygon(normAxis, tileKey.X, tileKey.Y, tileKey.Z);
+                StationBlockPlans.PolygonBounds(poly, out double x0, out double y0, out double x1, out double y1);
+                int bx0 = (int)Math.Floor(x0 - 0.05), bx1 = (int)Math.Floor(x1 + 0.05);
+                int by0 = (int)Math.Floor(y0 - 0.05), by1 = (int)Math.Floor(y1 + 0.05);
+                overlapCells.Clear();
+                seenFloorKeys.Clear();
+                for (int bx = bx0; bx <= bx1; bx++) {
+                    for (int by = by0; by <= by1; by++) {
+                        if (!floorBuckets.TryGetValue((bx, by, tileKey.Z), out var list)) continue;
+                        for (int i = 0; i < list.Count; i++) {
+                            var fe = list[i];
+                            if (!seenFloorKeys.Add(fe.Cell.Key)) continue;
+                            if (fe.X1 <= x0 + 1e-8 || x1 <= fe.X0 + 1e-8 || fe.Y1 <= y0 + 1e-8 || y1 <= fe.Y0 + 1e-8) continue;
+                            for (int fp = 0; fp < fe.Polys.Count; fp++) {
+                                if (StationZoneTiles.IntersectConvex(poly, fe.Polys[fp]) != null) {
+                                    overlapCells.Add(fe.Cell);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                bool hasVirginGround = false;
+                if (tileKey.Z == world.GroundZ) {
+                    int gx0 = (int)Math.Floor(x0), gx1 = (int)Math.Floor(x1 - 1e-8);
+                    int gy0 = (int)Math.Floor(y0), gy1 = (int)Math.Floor(y1 - 1e-8);
+                    for (int gx = gx0; gx <= gx1 && !hasVirginGround; gx++) {
+                        for (int gy = gy0; gy <= gy1; gy++) {
+                            if (explicitAtGround.Contains((gx, gy))) continue;
+                            if (!world.IsFloor(gx, gy, tileKey.Z)) continue;
+                            var gPoly = new[] {
+                                new PlanPoint(gx, gy),
+                                new PlanPoint(gx + 1, gy),
+                                new PlanPoint(gx + 1, gy + 1),
+                                new PlanPoint(gx, gy + 1),
+                            };
+                            if (StationZoneTiles.IntersectConvex(poly, gPoly) != null) {
+                                hasVirginGround = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (overlapCells.Count == 0 && !hasVirginGround) {
+                    plan.Ignored.Add(tileKey);
+                    continue;
+                }
+                plan.Floor.Add(tileKey);
+
+                var nearExisting = tileIdx != null ? tileIdx.EntriesInBox(x0, y0, x1, y1, tileKey.Z) : null;
+                bool hasCrossAxisTile = false;
+                if (nearExisting != null) {
+                    for (int i = 0; i < nearExisting.Count; i++) {
+                        if (nearExisting[i].Tile.Axis != normAxis &&
+                            StationZoneTiles.IntersectConvex(poly, nearExisting[i].Poly) != null) {
+                            hasCrossAxisTile = true;
+                            break;
+                        }
+                    }
+                }
+
+                bool sameAxis1To1 = false;
+                if (!hasCrossAxisTile) {
+                    if (normAxis == 0) {
+                        sameAxis1To1 = true;
+                        for (int i = 0; i < overlapCells.Count; i++) {
+                            var c = overlapCells[i];
+                            if (c.HasPlan || c.X != tileKey.X || c.Y != tileKey.Y || c.Z != tileKey.Z) {
+                                sameAxis1To1 = false;
+                                break;
+                            }
+                        }
+                    } else if (!hasVirginGround && overlapCells.Count == 1) {
+                        var c = overlapCells[0];
+                        sameAxis1To1 = c.Axis == normAxis && c.X == tileKey.X && c.Y == tileKey.Y && c.Z == tileKey.Z;
+                    }
+                }
+
+                var ztKey = new StationZoneTileKey(normAxis, tileKey.X, tileKey.Y, tileKey.Z);
+                bool hasPrev = existingByKey.TryGetValue(ztKey, out var prevInfo);
+
+                if (sameAxis1To1) {
+                    var record = world.Find(tileKey);
+                    var write = WriteFor(world, tileKey, record, plan.Paint, plan.Erase, isRoom);
+                    if (write != null) {
+                        plan.Accepted.Add(tileKey);
+                        plan.Writes.Add(write);
+                    }
+                    if (hasPrev) {
+                        plan.ZoneTileWrites.Add(StationZoneTileWrite.Erase(ztKey));
+                    }
+                    continue;
+                }
+
+                if (plan.Erase) {
+                    if (hasPrev && !string.IsNullOrEmpty(prevInfo.Rec.Room)) {
+                        if (!string.IsNullOrEmpty(prevInfo.Rec.Zone)) {
+                            plan.ZoneTileWrites.Add(StationZoneTileWrite.Set(ztKey, prevInfo.Rec.Zone, ""));
+                        } else {
+                            plan.ZoneTileWrites.Add(StationZoneTileWrite.Erase(ztKey));
+                        }
+                        plan.Accepted.Add(tileKey);
+                        continue;
+                    }
+                    bool underlyingPainted = false;
+                    for (int i = 0; i < overlapCells.Count; i++) {
+                        if (!string.IsNullOrEmpty(overlapCells[i].Zone) || !string.IsNullOrEmpty(overlapCells[i].Room)) {
+                            underlyingPainted = true;
+                            break;
+                        }
+                    }
+                    if (!underlyingPainted && nearExisting != null) {
+                        for (int i = 0; i < nearExisting.Count; i++) {
+                            var nt = nearExisting[i].Tile;
+                            if (nt.Key == ztKey) continue;
+                            if ((!string.IsNullOrEmpty(nt.Zone) && !string.Equals(nt.Zone, StationZoneIds.None, StringComparison.Ordinal)) ||
+                                !string.IsNullOrEmpty(nt.Room)) {
+                                if (StationZoneTiles.IntersectConvex(poly, nearExisting[i].Poly) != null) {
+                                    underlyingPainted = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (underlyingPainted) {
+                        bool coveredByLater = false;
+                        if (hasPrev && nearExisting != null) {
+                            for (int i = 0; i < nearExisting.Count; i++) {
+                                if (nearExisting[i].Index > prevInfo.Index &&
+                                    StationZoneTiles.IntersectConvex(poly, nearExisting[i].Poly) != null) {
+                                    coveredByLater = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!(hasPrev && string.Equals(prevInfo.Rec.Zone, StationZoneIds.None, StringComparison.Ordinal) &&
+                              string.IsNullOrEmpty(prevInfo.Rec.Room) && !coveredByLater)) {
+                            plan.ZoneTileWrites.Add(StationZoneTileWrite.Set(ztKey, StationZoneIds.None, ""));
+                            plan.Accepted.Add(tileKey);
+                        }
+                    } else if (hasPrev) {
+                        plan.ZoneTileWrites.Add(StationZoneTileWrite.Erase(ztKey));
+                        plan.Accepted.Add(tileKey);
+                    }
+                    continue;
+                }
+
+                string nextZone = isRoom ? (hasPrev ? prevInfo.Rec.Zone : "") : plan.Paint;
+                string nextRoom = isRoom ? plan.Paint : "";
+                bool coveredByLaterPaint = false;
+                if (hasPrev && nearExisting != null) {
+                    for (int i = 0; i < nearExisting.Count; i++) {
+                        if (nearExisting[i].Index > prevInfo.Index &&
+                            StationZoneTiles.IntersectConvex(poly, nearExisting[i].Poly) != null) {
+                            coveredByLaterPaint = true;
+                            break;
+                        }
+                    }
+                }
+                if (hasPrev &&
+                    string.Equals(prevInfo.Rec.Zone, nextZone, StringComparison.Ordinal) &&
+                    string.Equals(prevInfo.Rec.Room, nextRoom, StringComparison.Ordinal) &&
+                    !coveredByLaterPaint) {
+                    continue;
+                }
+                plan.ZoneTileWrites.Add(StationZoneTileWrite.Set(ztKey, nextZone, nextRoom));
+                plan.Accepted.Add(tileKey);
+            }
+
+            if (!plan.HasWork && plan.Reason.Length == 0) {
                 plan.Reason = plan.Floor.Count == 0 ? "not-floor" : "nothing-to-do";
             }
             return plan;

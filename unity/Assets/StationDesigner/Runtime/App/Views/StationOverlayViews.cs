@@ -322,6 +322,9 @@ namespace Metro.App.Views {
                 var delta = context.Delta;
                 for (int i = 0; i < delta.RemovedCells.Count; i++) TouchZ(delta.RemovedCells[i].Z);
                 for (int i = 0; i < delta.ChangedCells.Count; i++) TouchZ(delta.ChangedCells[i].Z);
+                if (delta.ZoneTilesChanged) {
+                    for (int i = 0; i < delta.ChangedZoneTileZs.Count; i++) TouchZ(delta.ChangedZoneTileZs[i]);
+                }
                 static bool AffectsZoneOverlay(string type) =>
                     string.Equals(type, "track", StringComparison.Ordinal) ||
                     string.Equals(type, "sidewalk", StringComparison.Ordinal) ||
@@ -344,7 +347,9 @@ namespace Metro.App.Views {
                 }
 
                 List<StationCellRecord> zoneOnlyCells = null;
-                if (!anyOverlayModuleChanged && delta.RemovedCells.Count == 0 &&
+                if (!anyOverlayModuleChanged && !delta.ZoneTilesChanged &&
+                    (context.NextDocument.ZoneTiles == null || context.NextDocument.ZoneTiles.Count == 0) &&
+                    delta.RemovedCells.Count == 0 &&
                     delta.ChangedCells.Count > 0 && context.PrevIndex != null) {
                     bool allZoneOnly = true;
                     for (int i = 0; i < delta.ChangedCells.Count; i++) {
@@ -573,9 +578,14 @@ namespace Metro.App.Views {
                 chunk.FloorIndices.Add(floorIdx);
             }
             built.ZoneCells = built.Floors.Count;
-            var scratchVerts = new List<Vector3>[StationZoneMap.CategoryCount];
-            foreach (var pair in built.Chunks) {
-                RebuildZoneChunk(state, built, pair.Key, pair.Value, surfaceLift, scratchVerts);
+            var resolvedPolys = StationZoneMap.ResolveOverlayPolygons(built.Floors, state.Document?.ZoneTiles, state.Index);
+            if (resolvedPolys != null) {
+                BuildResolvedZonePolys(state, built, resolvedPolys);
+            } else {
+                var scratchVerts = new List<Vector3>[StationZoneMap.CategoryCount];
+                foreach (var pair in built.Chunks) {
+                    RebuildZoneChunk(state, built, pair.Key, pair.Value, surfaceLift, scratchVerts);
+                }
             }
             RebuildZoneBandLabels(state, built, clipping, plane);
             state.CachedZoneBands[band] = built;
@@ -622,6 +632,68 @@ namespace Metro.App.Views {
                 state.LabelPlates.AddRange(band.LabelPlates);
                 state.LabelInk = band.LabelInk;
                 state.PainterNote = band.PainterNote;
+            }
+        }
+
+        void BuildResolvedZonePolys(OverlayState state, CachedZoneBand band, List<StationResolvedZonePoly> resolvedPolys) {
+            var catVerts = new List<Vector3>[StationZoneMap.CategoryCount];
+            var catTris = new List<int>[StationZoneMap.CategoryCount];
+            for (int i = 0; i < resolvedPolys.Count; i++) {
+                var item = resolvedPolys[i];
+                var poly = item.Poly;
+                if (poly == null || poly.Length < 3) continue;
+                int cat = item.Display;
+                if (cat < 0 || cat >= StationZoneMap.CategoryCount) cat = 0;
+                var verts = catVerts[cat];
+                var tris = catTris[cat];
+                if (verts == null) {
+                    catVerts[cat] = verts = new List<Vector3>(128);
+                    catTris[cat] = tris = new List<int>(192);
+                }
+                float elev = (float)item.Z;
+                int baseIdx = verts.Count;
+                for (int v = 0; v < poly.Length; v++) {
+                    verts.Add(new Vector3((float)poly[v].X, elev, (float)poly[v].Y));
+                }
+                for (int j = 1; j < poly.Length - 1; j++) {
+                    tris.Add(baseIdx);
+                    tris.Add(baseIdx + j + 1);
+                    tris.Add(baseIdx + j);
+                }
+            }
+            for (int cat = 0; cat < StationZoneMap.CategoryCount; cat++) {
+                var verts = catVerts[cat];
+                var tris = catTris[cat];
+                if (verts == null || tris == null || tris.Count == 0) continue;
+                string name = "zone oriented " + cat;
+                var mesh = new Mesh { name = name };
+                if (verts.Count > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                mesh.SetVertices(verts);
+                mesh.SetTriangles(tris, 0);
+                mesh.RecalculateBounds();
+                var go = new GameObject(name);
+                go.transform.SetParent(band.ZoneSubRoot, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = go.AddComponent<MeshRenderer>();
+                var tint = StationZoneMap.Category(cat).Tint;
+                int colorKey = (tint.r << 24) | (tint.g << 16) | (tint.b << 8) | tint.a;
+                if (!state.SharedZoneMaterials.TryGetValue(colorKey, out var material) || !material) {
+                    material = CreateMaterial(tint, false);
+                    state.SharedZoneMaterials[colorKey] = material;
+                    state.Materials.Add(material);
+                }
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                renderer.sortingOrder = ZoneSortingOrder;
+                band.ZoneMeshes.Add(mesh);
+                band.ZoneObjects.Add(go);
+                if (ReferenceEquals(state.ActiveZoneBand, band)) {
+                    state.ZoneMeshes.Add(mesh);
+                    state.Meshes.Add(mesh);
+                    state.ZoneObjects.Add(go);
+                }
+                Register(state, go, name);
             }
         }
 

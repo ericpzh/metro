@@ -1976,6 +1976,9 @@ namespace Metro.App {
                 result.RemovedModulesSimInert = allInert;
             }
 
+            if (delta.ZoneTilesChanged && nextDocument != null) {
+                result.ZoneTiles = ZoneTileFacts(nextDocument);
+            }
             bool hasModuleDelta = delta.ChangedModules.Count > 0 || delta.RemovedModules.Count > 0;
             bool exitChanged = false;
             if (hasModuleDelta) {
@@ -2160,7 +2163,20 @@ namespace Metro.App {
                 projected.Modules.Add(ModuleFact(module, exits));
             }
             projected.Lines.AddRange(Lines(document));
+            projected.ZoneTiles = ZoneTileFacts(document);
             return projected;
+        }
+
+        public static List<StationZoneTileFact> ZoneTileFacts(StationDocument document) {
+            var list = new List<StationZoneTileFact>();
+            var tiles = document?.ZoneTiles;
+            if (tiles == null || tiles.Count == 0) return list;
+            for (int i = 0; i < tiles.Count; i++) {
+                var t = tiles[i];
+                if (t == null || string.IsNullOrEmpty(t.Zone)) continue;
+                list.Add(new StationZoneTileFact(t.Axis, t.X, t.Y, t.Z, ZoneIndex(t.Zone)));
+            }
+            return list;
         }
 
         /// <summary>

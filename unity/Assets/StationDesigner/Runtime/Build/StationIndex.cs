@@ -41,6 +41,10 @@ namespace Metro.Build {
         public readonly List<StationGroundFaceKey> RemovedGroundFaces = new List<StationGroundFaceKey>();
         /// <summary>Every derived <c>z = 0</c> ground-face finish record the edit added or updated.</summary>
         public readonly List<StationGroundFaceRecord> ChangedGroundFaces = new List<StationGroundFaceRecord>();
+        /// <summary>True when sparse oriented <c>zoneTiles</c> changed on this edit.</summary>
+        public bool ZoneTilesChanged;
+        /// <summary>Elevation <c>z</c> levels whose oriented <c>zoneTiles</c> changed on this edit.</summary>
+        public readonly List<int> ChangedZoneTileZs = new List<int>();
 
         public readonly Dictionary<StationCellKey, int> CellPageIds = new Dictionary<StationCellKey, int>();
         public readonly Dictionary<string, int> ModulePageIds = new Dictionary<string, int>(StringComparer.Ordinal);

@@ -33,6 +33,7 @@ import { StationGeometry } from './stationGeometry.ts'
 import { trussRoofTop } from '../sim/structures.ts'
 import type { CellShape } from '../sim/types.ts'
 import { zoneDisplayIndexOf, zoneSurfaceLift } from '../sim/zones.ts'
+import { resolveZoneOverlayPolygons } from '../sim/zoneTiles.ts'
 import { dragOffset, snapOffset, walkAlong } from '../render/section.ts'
 import { placementPreviewKey, selectSimAgent, setFrameHandler, setRouteHandler, signModuleWithPreview, useStore, type Tool } from './store.ts'
 import { ViewCube } from './ViewCube.tsx'
@@ -348,19 +349,33 @@ export function Viewport(): React.ReactElement {
       h = Math.imul(h ^ zone, 16777619)
       if (c.plan) for(const p of c.patches ?? [c.plan]) for(const v of p) h=Math.imul(h^Math.round(v*1e6),16777619)
     })
-    const labels = zoneRegionLabels(floors, station.modules)
+    const labels = zoneRegionLabels(floors, station.modules, station.zoneTiles)
     for (const l of labels) {
       h = Math.imul(h ^ Math.round(l.x * 100), 16777619)
       h = Math.imul(h ^ Math.round(l.y * 100), 16777619)
       for (const ch of l.label ?? '') h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
     }
-    const key = `${z}:${floors.length}:${h >>> 0}`
+    const zoneTiles = station.zoneTiles
+    if (zoneTiles && zoneTiles.length > 0) {
+      h = Math.imul(h ^ zoneTiles.length, 16777619)
+      for (let i = 0; i < zoneTiles.length; i++) {
+        const zt = zoneTiles[i]!
+        h = Math.imul(h ^ zt.axis, 16777619)
+        h = Math.imul(h ^ (zt.x + 4096), 16777619)
+        h = Math.imul(h ^ (zt.y + 4096), 16777619)
+        h = Math.imul(h ^ (zt.z + 4096), 16777619)
+        const disp = zoneDisplayIndexOf({ zone: zt.zone, room: zt.room })
+        h = Math.imul(h ^ disp, 16777619)
+      }
+    }
+    const key = `${z}:${floors.length}:${zoneTiles?.length ?? 0}:${h >>> 0}`
     if (key === zoneKeyRef.current) {
       scene.setZoneOverlayVisible(true)
       return
     }
     zoneKeyRef.current = key
-    scene.setZoneOverlay(quads, zones, labels, true)
+    const resolvedPolys = resolveZoneOverlayPolygons(floors, zoneTiles, station.modules)
+    scene.setZoneOverlay(quads, zones, labels, true, resolvedPolys)
   }
 
   useEffect(() => {

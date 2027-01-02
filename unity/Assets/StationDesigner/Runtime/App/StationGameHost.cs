@@ -1456,6 +1456,7 @@ namespace Metro.App {
                    !committedRead.LocalDelta.HasReorderedRecords &&
                    committedRead.LocalDelta.ChangedGroundFaces.Count == 0 &&
                    committedRead.LocalDelta.RemovedGroundFaces.Count == 0 &&
+                   !committedRead.LocalDelta.ZoneTilesChanged &&
                    coordinator.PreviousCommittedRevision >= 0 &&
                    coordinator.PreviousCommittedRevision < CurrentRevision &&
                    StationLocalEdit.CanRepresentHeaderInDelta(previousRead.Envelope, committedRead.Envelope);

@@ -41,6 +41,7 @@ import { AgentRenderState, AgentState } from '../../../sim/types.ts'
 import { PASSENGER_CULL_RADIUS_SCALE, PASSENGER_INSTANCE_CAPACITY } from '../../../sim/constants.ts'
 import { floorBand, floorsKey, groundDisplayBand, hasGroundFloor } from '../../../sim/floors.ts'
 import { ZONE_PAINT_LIST } from '../../../sim/zones.ts'
+import type { ResolvedZonePoly } from '../../../sim/zoneTiles.ts'
 import { contactShadowVisible, crowdVisible, densityLevelVisible, sliceOptions, type SliceOptions } from '../../levelSlicing.ts'
 import {
   ROUTE_MAX_POINTS,
@@ -907,9 +908,44 @@ export class CrowdSystem extends SceneSystem {
     zones: Uint8Array,
     labels: Array<{ x: number; y: number; z: number; zone: number; label?: string }>,
     on: boolean,
+    resolvedPolys?: readonly ResolvedZonePoly[] | null,
   ): void {
-    const n = zones.length
     this.dropZonePlans()
+    if (resolvedPolys) {
+      if (this.zoneOverlay) {
+        this.zoneOverlay.count = 0
+        this.zoneOverlay.visible = false
+      }
+      const vertices: number[] = []
+      const colours: number[] = []
+      const col = new THREE.Color()
+      for (let i = 0; i < resolvedPolys.length; i++) {
+        const { poly, z, display } = resolvedPolys[i]!
+        if (poly.length < 3) continue
+        col.setHex(ZONE_PAINT_LIST[display]?.colour ?? 0x888888)
+        const p0 = poly[0]!
+        for (let j = 1; j < poly.length - 1; j++) {
+          const p1 = poly[j]!, p2 = poly[j + 1]!
+          vertices.push(p0[0], p0[1], z, p1[0], p1[1], z, p2[0], p2[1], z)
+          colours.push(col.r, col.g, col.b, col.r, col.g, col.b, col.r, col.g, col.b)
+        }
+      }
+      if (vertices.length) {
+        const geo = new THREE.BufferGeometry()
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3))
+        this.zonePlans = new THREE.Mesh(
+          geo,
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false, vertexColors: true, side: THREE.DoubleSide }),
+        )
+        this.zonePlans.visible = on
+        this.zonePlans.renderOrder = 1
+        this.ctx.scene.add(this.zonePlans)
+      }
+      this.buildZoneLabels(labels, on)
+      return
+    }
+    const n = zones.length
     const plans=plannedCells(this.ctx.stationData?.cells)
     const vertices:number[]=[], colours:number[]=[]
     if (!this.zoneOverlay || this.zoneOverlay.count !== n) {

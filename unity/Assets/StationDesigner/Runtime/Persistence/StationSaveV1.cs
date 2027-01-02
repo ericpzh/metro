@@ -156,6 +156,9 @@ namespace Metro.Persistence {
             if (document["groundFaces"] is JArray gf && gf.Count > 0) {
                 stat["groundFaces"] = gf.DeepClone();
             }
+            if (document["zoneTiles"] is JArray zt && zt.Count > 0) {
+                stat["zoneTiles"] = zt.DeepClone();
+            }
             data["static"] = stat;
             return data;
         }

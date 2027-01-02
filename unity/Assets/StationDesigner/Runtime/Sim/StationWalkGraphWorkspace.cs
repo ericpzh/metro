@@ -24,6 +24,8 @@ namespace Metro.Sim {
         public bool RemovedModulesSimInert;
         /// <summary>Optional projected line list when <c>static.lines</c> changed (headwayProfile, alightPerTrain, direction, add/remove).</summary>
         public List<StationLineFact> Lines;
+        /// <summary>Optional projected oriented zone-tile list when <c>static.zoneTiles</c> changed.</summary>
+        public List<StationZoneTileFact> ZoneTiles;
 
         public bool HasModuleChanges => RemovedModules.Count > 0 || ChangedModules.Count > 0;
     }

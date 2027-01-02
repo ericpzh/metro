@@ -52,7 +52,8 @@ import { stairLanes, stairTreadTrim, stairTreadWidth, stairFlightSlides, stairFl
 import { liftFootprintCells, liftLandingRows, liftLevels, liftSizeOf, type LiftDoorConfig } from './lifts.ts'
 import { rampMoveClear, rampSegmentCrosses, type RampWall } from './rampCollision.ts'
 import { packKey, shapeOf, ZONES, type Cell, type GateDir, type GateMode, type Module, type StationData } from './types.ts'
-import { crossingDir, zoneIndexOf } from './zones.ts'
+import { crossingDir, zoneIndex, zoneIndexOf } from './zones.ts'
+import { buildZoneTileIndex, effectiveZoneAtPoint } from './zoneTiles.ts'
 import { activityStopPlaces, type ActivityStop } from './activityStops.ts'
 import { benchSpec } from './benches.ts'
 import { roomDoorways, standingDoorway } from './staffDoorways.ts'
@@ -355,6 +356,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   const orientedVirtual = virtualLandings.filter((c) => c.plan !== undefined)
   const basePlanIdx = stationPlanIndex(data.cells)
   const planIdx = orientedVirtual.length > 0 ? overlayPlanIndex(basePlanIdx, orientedVirtual) : basePlanIdx
+  const zoneTileIdx = buildZoneTileIndex(data.zoneTiles)
   // Cells that host a gate, and the direction each gate passes. Only a gate
   // whose policy allows the crossing force can cross the zone line here, so a
   // one-way gate is a barrier to the other direction (§4.5). A **doorless**
@@ -583,7 +585,9 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     ys.push(cy)
     zs.push(c.z + 1)
     sps.push(speed)
-    const zone = zoneIndexOf(c)
+    const zone = zoneTileIdx
+      ? zoneIndex(effectiveZoneAtPoint(zoneTileIdx, cx, cy, c.z, c.zone))
+      : zoneIndexOf(c)
     zns.push(zone)
     if (ZONES[zone] !== 'outside') stationArea++
     levelSet.add(c.z)

@@ -7,7 +7,17 @@ import { STOREY_HEIGHT } from '../../sim/constants.ts';
 import { floorBand, floorHeightAt, type FloorDef } from '../../sim/floors.ts';
 import { GROUND_Z, PAINTED_GROUND, groundHoleReader } from '../../sim/ground.ts';
 import { zoneDisplayIndexOf, zoneOf, zoneSurfaceLift, type ZonePaint } from '../../sim/zones.ts';
-import { DEFAULT_ZONE, packKey, shapeOf, type Cell, type CellShape, type Module, type RoomKind, type Zone } from '../../sim/types.ts';
+import { axisDegrees } from '../../sim/blockAxis.ts';
+import { cellWorldCentroid, cellWorldPolygons, polygonBounds, type PlanPolygon } from '../../sim/blockPlans.ts';
+import {
+  buildZoneTileIndex,
+  effectiveDisplayIndexAtPoint,
+  intersectConvex,
+  pruneCoveredZoneTiles,
+  zoneTileKey,
+  zoneTilePolygon,
+} from '../../sim/zoneTiles.ts';
+import { DEFAULT_ZONE, packKey, shapeOf, type Cell, type CellShape, type Module, type RoomKind, type Zone, type ZoneTile } from '../../sim/types.ts';
 import { trackCells } from '../../sim/track.ts';
 import { OPENING_CEILING, thinWallCells } from '../../sim/openings.ts';
 import { SUSPENDED_CEILING } from './Ceilings.ts';
@@ -721,7 +731,17 @@ const LABEL_MIN_CELLS = 6;
  * zone map then names each area (付费区, 站台 …) instead of leaving the player to
  * read colours — the text is what makes it a map.
  */
-export function zoneRegionLabels(floors: readonly Cell[], modules: readonly Module[] = []): ZoneLabel[] {
+export function zoneRegionLabels(
+  floors: readonly Cell[],
+  modules: readonly Module[] = [],
+  zoneTiles?: readonly ZoneTile[],
+): ZoneLabel[] {
+  const tileIdx = buildZoneTileIndex(zoneTiles);
+  const displayOf = (c: Cell): number => {
+    if (!tileIdx) return zoneDisplayIndexOf(c);
+    const [cx, cy] = cellWorldCentroid(c);
+    return effectiveDisplayIndexAtPoint(tileIdx, cx, cy, c.z, c);
+  };
   let allPackable = true;
   for (let i = 0; i < floors.length; i++) {
     if (!packableCell(floors[i])) { allPackable = false; break; }
@@ -738,7 +758,7 @@ export function zoneRegionLabels(floors: readonly Cell[], modules: readonly Modu
       const start = floors[i];
       const startKey = packKey(start.x, start.y, start.z);
       if (seen.has(startKey)) continue;
-      const zone = zoneDisplayIndexOf(start);
+      const zone = displayOf(start);
       const stack: Cell[] = [start];
       seen.add(startKey);
       const region: Cell[] = [];
@@ -747,12 +767,13 @@ export function zoneRegionLabels(floors: readonly Cell[], modules: readonly Modu
       while (stack.length > 0) {
         const cur = stack.pop() as Cell;
         region.push(cur);
-        sx += cur.x + 0.5;
-        sy += cur.y + 0.5;
+        const [wx, wy] = cellWorldCentroid(cur);
+        sx += wx;
+        sy += wy;
         for (const [dx, dy] of NEIGH4) {
           const k = packKey(cur.x + dx, cur.y + dy, cur.z);
           const nb = byKey.get(k);
-          if (!nb || seen.has(k) || zoneDisplayIndexOf(nb) !== zone) continue;
+          if (!nb || seen.has(k) || displayOf(nb) !== zone) continue;
           seen.add(k);
           stack.push(nb);
         }
@@ -762,14 +783,17 @@ export function zoneRegionLabels(floors: readonly Cell[], modules: readonly Modu
       const cy = sy / region.length;
       let best = region[0];
       let bestD = Infinity;
+      let bestPt: [number, number] = [best.x + 0.5, best.y + 0.5];
       for (const c of region) {
-        const d = (c.x + 0.5 - cx) ** 2 + (c.y + 0.5 - cy) ** 2;
+        const pt = cellWorldCentroid(c);
+        const d = (pt[0] - cx) ** 2 + (pt[1] - cy) ** 2;
         if (d < bestD) {
           bestD = d;
           best = c;
+          bestPt = pt;
         }
       }
-      labels.push({ x: best.x + 0.5, y: best.y + 0.5, z: best.z + 1.06 + zoneSurfaceLift(modules, best.x, best.y, best.z), zone });
+      labels.push({ x: bestPt[0], y: bestPt[1], z: best.z + 1.06 + zoneSurfaceLift(modules, best.x, best.y, best.z), zone });
     }
     return labels;
   }
@@ -780,7 +804,7 @@ export function zoneRegionLabels(floors: readonly Cell[], modules: readonly Modu
   for (const start of floors) {
     const startKey = cellKey(start.x, start.y, start.z);
     if (seen.has(startKey)) continue;
-    const zone = zoneDisplayIndexOf(start);
+    const zone = displayOf(start);
     const stack: Cell[] = [start];
     seen.add(startKey);
     const region: Cell[] = [];
@@ -789,12 +813,13 @@ export function zoneRegionLabels(floors: readonly Cell[], modules: readonly Modu
     while (stack.length > 0) {
       const cur = stack.pop() as Cell;
       region.push(cur);
-      sx += cur.x + 0.5;
-      sy += cur.y + 0.5;
+      const [wx, wy] = cellWorldCentroid(cur);
+      sx += wx;
+      sy += wy;
       for (const [dx, dy] of NEIGH4) {
         const k = cellKey(cur.x + dx, cur.y + dy, cur.z);
         const nb = byKey.get(k);
-        if (!nb || seen.has(k) || zoneDisplayIndexOf(nb) !== zone) continue;
+        if (!nb || seen.has(k) || displayOf(nb) !== zone) continue;
         seen.add(k);
         stack.push(nb);
       }
@@ -804,14 +829,360 @@ export function zoneRegionLabels(floors: readonly Cell[], modules: readonly Modu
     const cy = sy / region.length;
     let best = region[0];
     let bestD = Infinity;
+    let bestPt: [number, number] = [best.x + 0.5, best.y + 0.5];
     for (const c of region) {
-      const d = (c.x + 0.5 - cx) ** 2 + (c.y + 0.5 - cy) ** 2;
+      const pt = cellWorldCentroid(c);
+      const d = (pt[0] - cx) ** 2 + (pt[1] - cy) ** 2;
       if (d < bestD) {
         bestD = d;
         best = c;
+        bestPt = pt;
       }
     }
-    labels.push({ x: best.x + 0.5, y: best.y + 0.5, z: best.z + 1.06 + zoneSurfaceLift(modules, best.x, best.y, best.z), zone });
+    labels.push({ x: bestPt[0], y: bestPt[1], z: best.z + 1.06 + zoneSurfaceLift(modules, best.x, best.y, best.z), zone });
   }
   return labels;
+}
+
+interface FloorBucketEntry {
+  readonly cell: Cell;
+  readonly polys: PlanPolygon[];
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
+function buildFloorLookupAtZ(
+  state: StationState,
+  targetZs: ReadonlySet<number>,
+): {
+  buckets: Map<string, FloorBucketEntry[]>;
+  groundHole: (x: number, y: number) => boolean;
+  solid: Set<string>;
+  shapes: Map<string, CellShape>;
+  explicitAtGround: Set<string>;
+} {
+  const solid = solidKeys(state.cells);
+  const shapes = thinWallSideMap(state.cells, state.modules);
+  const groundHole = groundHoleReader(state.cells, state.modules);
+  const buckets = new Map<string, FloorBucketEntry[]>();
+  const explicitAtGround = new Set<string>();
+  for (let i = 0; i < state.cells.length; i++) {
+    const c = state.cells[i]!;
+    if (!targetZs.has(c.z)) continue;
+    if (c.z === GROUND_Z && !c.plan) explicitAtGround.add(`${c.x},${c.y}`);
+    if (!isFloorCell(c, solid, shapes, state.levelBase, state.storeyHeight, groundHole, state.floors)) continue;
+    const polys = cellWorldPolygons(c);
+    if (polys.length === 0) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of polys) {
+      const [px0, py0, px1, py1] = polygonBounds(p);
+      if (px0 < x0) x0 = px0;
+      if (py0 < y0) y0 = py0;
+      if (px1 > x1) x1 = px1;
+      if (py1 > y1) y1 = py1;
+    }
+    const entry: FloorBucketEntry = { cell: c, polys, x0, y0, x1, y1 };
+    const bx0 = Math.floor(x0 - 0.05), bx1 = Math.floor(x1 + 0.05);
+    const by0 = Math.floor(y0 - 0.05), by1 = Math.floor(y1 + 0.05);
+    for (let bx = bx0; bx <= bx1; bx++) {
+      for (let by = by0; by <= by1; by++) {
+        const bk = `${bx},${by},${c.z}`;
+        let list = buckets.get(bk);
+        if (!list) { list = []; buckets.set(bk, list); }
+        list.push(entry);
+      }
+    }
+  }
+  return { buckets, groundHole, solid, shapes, explicitAtGround };
+}
+
+function overlappingFloorsForTile(
+  lookup: ReturnType<typeof buildFloorLookupAtZ>,
+  poly: PlanPolygon,
+  tz: number,
+): { cells: Cell[]; hasVirginGround: boolean } {
+  const [x0, y0, x1, y1] = polygonBounds(poly);
+  const bx0 = Math.floor(x0 - 0.05), bx1 = Math.floor(x1 + 0.05);
+  const by0 = Math.floor(y0 - 0.05), by1 = Math.floor(y1 + 0.05);
+  const seen = new Set<FloorBucketEntry>();
+  const cells: Cell[] = [];
+  for (let bx = bx0; bx <= bx1; bx++) {
+    for (let by = by0; by <= by1; by++) {
+      const list = lookup.buckets.get(`${bx},${by},${tz}`);
+      if (!list) continue;
+      for (let i = 0; i < list.length; i++) {
+        const fe = list[i]!;
+        if (seen.has(fe)) continue;
+        if (fe.x1 <= x0 + 1e-8 || x1 <= fe.x0 + 1e-8 || fe.y1 <= y0 + 1e-8 || y1 <= fe.y0 + 1e-8) continue;
+        seen.add(fe);
+        for (let p = 0; p < fe.polys.length; p++) {
+          if (intersectConvex(poly, fe.polys[p]!) !== null) {
+            cells.push(fe.cell);
+            break;
+          }
+        }
+      }
+    }
+  }
+  let hasVirginGround = false;
+  if (tz === GROUND_Z) {
+    const gx0 = Math.floor(x0), gx1 = Math.floor(x1 - 1e-8);
+    const gy0 = Math.floor(y0), gy1 = Math.floor(y1 - 1e-8);
+    for (let gx = gx0; gx <= gx1 && !hasVirginGround; gx++) {
+      for (let gy = gy0; gy <= gy1; gy++) {
+        if (lookup.explicitAtGround.has(`${gx},${gy}`)) continue;
+        if (lookup.groundHole(gx, gy)) continue;
+        if (!openAbove(gx, gy, GROUND_Z, lookup.solid, lookup.shapes, lookup.groundHole)) continue;
+        const gPoly: PlanPolygon = [[gx, gy], [gx + 1, gy], [gx + 1, gy + 1], [gx, gy + 1]];
+        if (intersectConvex(poly, gPoly) !== null) {
+          hasVirginGround = true;
+          break;
+        }
+      }
+    }
+  }
+  return { cells, hasVirginGround };
+}
+
+/**
+ * Paint a fare zone or room purpose in the player's current build orientation (`axis`).
+ * Tiles that match the underlying floor's orientation 1-to-1 write directly to `Cell`
+ * (zero overhead for single-orientation stations); tiles that cross a different-orientation
+ * floor or existing cross-orientation `zoneTiles` are stored as sparse `ZoneTile` overlays.
+ */
+export function paintOrientedZoneTiles(
+  state: StationState,
+  tiles: ReadonlyArray<[number, number, number]>,
+  axis: number,
+  zone: ZonePaint,
+): StationState {
+  if (tiles.length === 0 || zone === DEFAULT_ZONE) return state;
+  const normAxis = axisDegrees(axis);
+  const isRoom = zone === 'store' || zone === 'toilet' || zone === 'office';
+  const targetZs = new Set<number>();
+  const uniqueTiles: Array<[number, number, number]> = [];
+  const seenTileKeys = new Set<string>();
+  for (let i = 0; i < tiles.length; i++) {
+    const [tx, ty, tz] = tiles[i]!;
+    const k = `${tx},${ty},${tz}`;
+    if (seenTileKeys.has(k)) continue;
+    seenTileKeys.add(k);
+    uniqueTiles.push([tx, ty, tz]);
+    targetZs.add(tz);
+  }
+  const lookup = buildFloorLookupAtZ(state, targetZs);
+  const existingTiles = state.zoneTiles ?? [];
+  const existingIdx = buildZoneTileIndex(existingTiles);
+  const existingByKey = new Map<string, ZoneTile>();
+  for (let i = 0; i < existingTiles.length; i++) {
+    const t = existingTiles[i]!;
+    existingByKey.set(zoneTileKey(t.axis, t.x, t.y, t.z), t);
+  }
+
+  const directCells: Array<[number, number, number]> = [];
+  const removedKeys = new Set<string>();
+  const appendedTiles: ZoneTile[] = [];
+  let zoneTilesChanged = false;
+
+  for (let i = 0; i < uniqueTiles.length; i++) {
+    const [tx, ty, tz] = uniqueTiles[i]!;
+    const poly = zoneTilePolygon(normAxis, tx, ty, tz);
+    const { cells, hasVirginGround } = overlappingFloorsForTile(lookup, poly, tz);
+    if (cells.length === 0 && !hasVirginGround) continue;
+
+    const [x0, y0, x1, y1] = polygonBounds(poly);
+    const nearExisting = existingIdx ? existingIdx.entriesInBox(x0, y0, x1, y1, tz) : [];
+    const hasCrossAxisTile = nearExisting.some(
+      (e) => e.tile.axis !== normAxis && intersectConvex(poly, e.poly) !== null,
+    );
+    const sameAxis1To1 =
+      !hasCrossAxisTile &&
+      (normAxis === 0
+        ? cells.every((c) => !c.plan && c.x === tx && c.y === ty && c.z === tz)
+        : !hasVirginGround &&
+          cells.length === 1 &&
+          (cells[0]!.axis ?? 0) === normAxis &&
+          cells[0]!.x === tx &&
+          cells[0]!.y === ty &&
+          cells[0]!.z === tz);
+
+    const tKey = zoneTileKey(normAxis, tx, ty, tz);
+    if (sameAxis1To1) {
+      directCells.push([tx, ty, tz]);
+      if (existingByKey.has(tKey)) {
+        removedKeys.add(tKey);
+        zoneTilesChanged = true;
+      }
+      continue;
+    }
+
+    const prev = existingByKey.get(tKey);
+    const nextTile: ZoneTile = isRoom
+      ? {
+          axis: normAxis,
+          x: tx,
+          y: ty,
+          z: tz,
+          ...(prev?.zone !== undefined ? { zone: prev.zone } : {}),
+          room: zone as RoomKind,
+        }
+      : {
+          axis: normAxis,
+          x: tx,
+          y: ty,
+          z: tz,
+          zone: zone as Zone,
+        };
+    if (
+      prev &&
+      prev.zone === nextTile.zone &&
+      prev.room === nextTile.room &&
+      !nearExisting.some((e) => e.index > existingTiles.indexOf(prev) && intersectConvex(poly, e.poly) !== null)
+    ) {
+      continue;
+    }
+    if (prev) removedKeys.add(tKey);
+    appendedTiles.push(nextTile);
+    zoneTilesChanged = true;
+  }
+
+  let nextState = directCells.length > 0 ? paintZoneCells(state, directCells, zone) : state;
+  if (zoneTilesChanged) {
+    const merged: ZoneTile[] = [];
+    for (let i = 0; i < existingTiles.length; i++) {
+      const t = existingTiles[i]!;
+      if (!removedKeys.has(zoneTileKey(t.axis, t.x, t.y, t.z))) merged.push(t);
+    }
+    for (let i = 0; i < appendedTiles.length; i++) merged.push(appendedTiles[i]!);
+    const pruned = pruneCoveredZoneTiles(merged);
+    if (pruned.length > 0) {
+      nextState = { ...nextState, zoneTiles: pruned };
+    } else if (nextState.zoneTiles !== undefined) {
+      const { zoneTiles: _drop, ...rest } = nextState;
+      nextState = rest;
+    }
+  }
+  return nextState;
+}
+
+/**
+ * Erase fare-zone / room labels in the player's current build orientation (`axis`).
+ */
+export function eraseOrientedZoneTiles(
+  state: StationState,
+  tiles: ReadonlyArray<[number, number, number]>,
+  axis: number,
+): StationState {
+  if (tiles.length === 0) return state;
+  const normAxis = axisDegrees(axis);
+  const targetZs = new Set<number>();
+  const uniqueTiles: Array<[number, number, number]> = [];
+  const seenTileKeys = new Set<string>();
+  for (let i = 0; i < tiles.length; i++) {
+    const [tx, ty, tz] = tiles[i]!;
+    const k = `${tx},${ty},${tz}`;
+    if (seenTileKeys.has(k)) continue;
+    seenTileKeys.add(k);
+    uniqueTiles.push([tx, ty, tz]);
+    targetZs.add(tz);
+  }
+  const lookup = buildFloorLookupAtZ(state, targetZs);
+  const existingTiles = state.zoneTiles ?? [];
+  const existingIdx = buildZoneTileIndex(existingTiles);
+  const existingByKey = new Map<string, ZoneTile>();
+  for (let i = 0; i < existingTiles.length; i++) {
+    const t = existingTiles[i]!;
+    existingByKey.set(zoneTileKey(t.axis, t.x, t.y, t.z), t);
+  }
+
+  const directEraseCells: Array<[number, number, number]> = [];
+  const removedKeys = new Set<string>();
+  const appendedTiles: ZoneTile[] = [];
+  let zoneTilesChanged = false;
+
+  for (let i = 0; i < uniqueTiles.length; i++) {
+    const [tx, ty, tz] = uniqueTiles[i]!;
+    const poly = zoneTilePolygon(normAxis, tx, ty, tz);
+    const { cells, hasVirginGround } = overlappingFloorsForTile(lookup, poly, tz);
+    if (cells.length === 0 && !hasVirginGround) continue;
+    const [x0, y0, x1, y1] = polygonBounds(poly);
+    const nearExisting = existingIdx ? existingIdx.entriesInBox(x0, y0, x1, y1, tz) : [];
+    const hasCrossAxisTile = nearExisting.some(
+      (e) => e.tile.axis !== normAxis && intersectConvex(poly, e.poly) !== null,
+    );
+    const sameAxis1To1 =
+      !hasCrossAxisTile &&
+      (normAxis === 0
+        ? cells.every((c) => !c.plan && c.x === tx && c.y === ty && c.z === tz)
+        : !hasVirginGround &&
+          cells.length <= 1 &&
+          (cells.length === 0 ||
+            ((cells[0]!.axis ?? 0) === normAxis &&
+              cells[0]!.x === tx &&
+              cells[0]!.y === ty &&
+              cells[0]!.z === tz)));
+
+    const tKey = zoneTileKey(normAxis, tx, ty, tz);
+    const prev = existingByKey.get(tKey);
+
+    if (sameAxis1To1) {
+      directEraseCells.push([tx, ty, tz]);
+      if (prev) {
+        removedKeys.add(tKey);
+        zoneTilesChanged = true;
+      }
+      continue;
+    }
+
+    if (prev && prev.room !== undefined) {
+      removedKeys.add(tKey);
+      if (prev.zone !== undefined) {
+        appendedTiles.push({ axis: normAxis, x: tx, y: ty, z: tz, zone: prev.zone });
+      }
+      zoneTilesChanged = true;
+      continue;
+    }
+
+    const underlyingPainted =
+      cells.some((c) => c.zone !== undefined || c.room !== undefined) ||
+      nearExisting.some(
+        (e) =>
+          (e.tile.axis !== normAxis || e.tile.x !== tx || e.tile.y !== ty) &&
+          (e.tile.zone !== DEFAULT_ZONE || e.tile.room !== undefined) &&
+          intersectConvex(poly, e.poly) !== null,
+      );
+
+    if (underlyingPainted) {
+      if (prev && prev.zone === DEFAULT_ZONE && prev.room === undefined &&
+          !nearExisting.some((e) => e.index > existingTiles.indexOf(prev) && intersectConvex(poly, e.poly) !== null)) {
+        continue;
+      }
+      if (prev) removedKeys.add(tKey);
+      appendedTiles.push({ axis: normAxis, x: tx, y: ty, z: tz, zone: DEFAULT_ZONE });
+      zoneTilesChanged = true;
+    } else if (prev) {
+      removedKeys.add(tKey);
+      zoneTilesChanged = true;
+    }
+  }
+
+  let nextState = directEraseCells.length > 0 ? eraseZoneCells(state, directEraseCells) : state;
+  if (zoneTilesChanged) {
+    const merged: ZoneTile[] = [];
+    for (let i = 0; i < existingTiles.length; i++) {
+      const t = existingTiles[i]!;
+      if (!removedKeys.has(zoneTileKey(t.axis, t.x, t.y, t.z))) merged.push(t);
+    }
+    for (let i = 0; i < appendedTiles.length; i++) merged.push(appendedTiles[i]!);
+    const pruned = pruneCoveredZoneTiles(merged);
+    if (pruned.length > 0) {
+      nextState = { ...nextState, zoneTiles: pruned };
+    } else if (nextState.zoneTiles !== undefined) {
+      const { zoneTiles: _drop, ...rest } = nextState;
+      nextState = rest;
+    }
+  }
+  return nextState;
 }

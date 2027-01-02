@@ -17,7 +17,7 @@ import { repairGrid, toData, toStateRepairing, type StationState } from '../buil
 import { STOREY_HEIGHT, type PeakWindows, type TimeSpan } from '../sim/constants.ts'
 import type { DayDemand } from '../sim/demand.ts'
 import type { SimCalendar } from '../sim/clock.ts'
-import type { Cell, GroundFaceFinish, LineDef, Module, StationData } from '../sim/types.ts'
+import type { Cell, GroundFaceFinish, LineDef, Module, StationData, ZoneTile } from '../sim/types.ts'
 import type { FloorDef } from '../sim/floors.ts'
 
 export const SAVE_FORMAT = 'metro-save' as const
@@ -62,6 +62,7 @@ export interface SaveFileV1 {
     modules: Module[]
     lines: LineDef[]
     groundFaces?: GroundFaceFinish[]
+    zoneTiles?: ZoneTile[]
   }
 }
 
@@ -114,6 +115,7 @@ export function serialize(state: StationState, now: Date = new Date(), activeLev
       modules: repaired.modules,
       lines: data.lines,
       ...(data.groundFaces && data.groundFaces.length > 0 ? { groundFaces: data.groundFaces } : {}),
+      ...(data.zoneTiles && data.zoneTiles.length > 0 ? { zoneTiles: data.zoneTiles } : {}),
     },
   }
   return JSON.stringify(doc)
@@ -149,6 +151,7 @@ export function parse(text: string): ParseResult {
     modules: d.static.modules ?? [],
     lines: d.static.lines ?? [],
     ...(Array.isArray(d.static.groundFaces) ? { groundFaces: d.static.groundFaces } : {}),
+    ...(Array.isArray(d.static.zoneTiles) ? { zoneTiles: d.static.zoneTiles } : {}),
     // Left off the document entirely when the file carries none of them: `toState`
     // supplies the defaults, so "absent" and "the default" stay one code path rather than
     // two. Only the *shape* is checked here — a window the day cannot hold, a knob past

@@ -1,4 +1,6 @@
-import { editFrame } from './geometry/editFrame.ts'
+import { axisAddress, axisDegrees, axisTile } from '../../sim/blockAxis.ts'
+import { GROUND_Z, groundHoleReader } from '../../sim/ground.ts'
+import { clipBrushTilesToFloors } from '../../sim/zoneTiles.ts'
 import { msg } from '../../sim/i18n.ts'
 // The 分区 tool paints floor labels; ticket and information counters remain
 // buildable room modules. Moved verbatim from app/Viewport.tsx (GAME-SPEC §10).
@@ -10,16 +12,17 @@ import { msg } from '../../sim/i18n.ts'
 
 import {
   cellKey,
-  eraseZoneCells,
+  eraseOrientedZoneTiles,
   facilityAt,
   facilityPlan,
   facilityRect,
   facilityStandZ,
   boothBenchSpots,
   FACILITY_MIN,
-  paintZoneCells,
+  paintOrientedZoneTiles,
   placeFacility,
   removeFacility,
+  zoneMapFloorsAt,
   type FacilityKind,
 } from '../../build/model.ts'
 import { isTrackCell } from '../../sim/placement.ts'
@@ -48,6 +51,36 @@ function brushColour(brush: ZoneBrush): number {
   if (isEraseBrush(brush)) return ERASE_PREVIEW
   if (isFacilityBrush(brush)) return facilityColour(brush)
   return ZONE_PAINT_LIST.find((z) => z.id === brush)?.colour ?? 0x7fe4ff
+}
+
+/** Resolve the pointer hit into the player's current build orientation (`axis`). */
+function orientedZoneTile(
+  hit: NonNullable<PointerInfo['hit']>,
+  axis: number,
+  overrideZ?: number,
+): [number, number, number] {
+  const z = overrideZ ?? hit.cell[2]
+  const norm = axisDegrees(axis)
+  if (hit.point) {
+    return norm
+      ? axisTile(norm, hit.point[0], hit.point[1], z)
+      : [Math.floor(hit.point[0]), Math.floor(hit.point[1]), z]
+  }
+  return [hit.cell[0], hit.cell[1], z]
+}
+
+/** Rectangle of tiles in the given build orientation (`axis`). */
+function orientedZoneRect(
+  anchor: [number, number, number],
+  target: [number, number, number],
+  z: number,
+  axis: number,
+): Array<[number, number, number]> {
+  const norm = axisDegrees(axis)
+  if (!norm) return rectCells(anchor, target, z, false)
+  const a = axisAddress(norm, anchor, true)
+  const b = axisAddress(norm, target, true)
+  return rectCells(a, b, z, false).map((c) => axisAddress(norm, c))
 }
 
 export class ZoneTool extends ToolController {
@@ -87,7 +120,10 @@ export class ZoneTool extends ToolController {
     // the player is editing — a counter drawn on a raised slab belongs to that
     // slab, and one drawn on open ground still reads the work plane's own level.
     const z = isFacilityBrush(brush) ? facilityStandZ(st.station.cells, hit) : hit.cell[2]
-    const anchor: [number, number, number] = [hit.cell[0], hit.cell[1], z]
+    const axis = axisDegrees(st.buildAxis)
+    const anchor: [number, number, number] = isFacilityBrush(brush)
+      ? [hit.cell[0], hit.cell[1], z]
+      : orientedZoneTile(hit, axis, z)
     this.ctx.zoneDrag.current = {
       active: true,
       button: info.button,
@@ -95,11 +131,16 @@ export class ZoneTool extends ToolController {
       anchor,
       target: anchor,
       z,
+      axis,
       sx: info.clientX,
       sy: info.clientY,
       downTime: performance.now(),
     }
-    scene.setFaceGhost([anchor], 'top', brushColour(brush), true)
+    if (isFacilityBrush(brush)) {
+      scene.setFaceGhost([anchor], 'top', brushColour(brush), true)
+    } else {
+      this.showOrientedZoneGhost(scene, st, [anchor], axis, brushColour(brush))
+    }
     scene.setCursor(anchor, true)
   }
 
@@ -110,9 +151,11 @@ export class ZoneTool extends ToolController {
     const st = useStore.getState()
     const zd = this.ctx.zoneDrag.current
     if (zd?.active) {
-      const target: [number, number, number] = [hit.cell[0], hit.cell[1], zd.z]
+      const target: [number, number, number] = isFacilityBrush(zd.brush)
+        ? [hit.cell[0], hit.cell[1], zd.z]
+        : orientedZoneTile(hit, zd.axis, zd.z)
       zd.target = target
-      const key = [...zd.anchor, ...target, zd.brush, st.facilityRot].join(':')
+      const key = [...zd.anchor, ...target, zd.brush, zd.axis, st.facilityRot].join(':')
       if (isFacilityBrush(zd.brush)) {
         // Live highlight of the area about to become a room: the rectangle
         // between the pressed cell and the pointer, merged with any same-type
@@ -122,28 +165,75 @@ export class ZoneTool extends ToolController {
         })
         return
       }
-      // Tint exactly the floor the rectangle covers. The
-      // brush's own floor set is the filter — a rectangle dragged across a wall
-      // row tints the floor it crosses and drops the copings it also swept.
+      // Tint exactly the walkable floor covered by the rectangle in the current
+      // build orientation (`zd.axis`), clipped so it never hangs over walls or void.
       this.multiPlace.deferPreview(scene, key, () => {
         if (this.ctx.zoneDrag.current !== zd) return
-        const cells = editFrame(st.station.cells,zd.anchor,target).rectangle(zd.z,false)
-        const floor = cells.filter(([x, y, z]) => this.ctx.floors().has(cellKey(x, y, z)))
+        const tiles = orientedZoneRect(zd.anchor, target, zd.z, zd.axis)
         scene.setGhost([], 'remove')
-        scene.setFaceGhost(floor, 'top', brushColour(zd.brush), true)
+        this.showOrientedZoneGhost(scene, st, tiles, zd.axis, brushColour(zd.brush))
       })
       scene.setCursor(target, true)
       return
     }
     scene.setModulePreview(null)
-    // A fare-zone brush hovers as a single tinted floor cell, ready to drag — and
-    // only on floor: over a wall coping or a ceiling there is nothing a zone
-    // could be painted on, so the ghost goes and the cursor reads refused.
+    // A fare-zone brush hovers as a single tinted floor tile in the current build
+    // orientation (`st.buildAxis`) — and only on floor: over a wall coping or a
+    // ceiling there is nothing a zone could be painted on, so the ghost goes and
+    // the cursor reads refused.
     scene.setGhost([], 'remove')
     const onFloor = hit.solid && this.ctx.floors().has(cellKey(hit.cell[0], hit.cell[1], hit.cell[2]))
-    if (onFloor) scene.setFaceGhost([hit.cell], 'top', brushColour(st.zoneBrush), true)
-    else scene.clearFaceGhost()
-    scene.setCursor(hit.cell, onFloor)
+    if (onFloor) {
+      if (isFacilityBrush(st.zoneBrush)) {
+        scene.setFaceGhost([hit.cell], 'top', brushColour(st.zoneBrush), true)
+        scene.setCursor(hit.cell, true)
+      } else {
+        const axis = axisDegrees(st.buildAxis)
+        const tile = orientedZoneTile(hit, axis)
+        this.showOrientedZoneGhost(scene, st, [tile], axis, brushColour(st.zoneBrush))
+        scene.setCursor(tile, true)
+      }
+    } else {
+      scene.clearFaceGhost()
+      scene.setCursor(hit.cell, false)
+    }
+  }
+
+  private showOrientedZoneGhost(
+    scene: NonNullable<ReturnType<ZoneTool['ctx']['scene']>>,
+    st: ReturnType<typeof useStore.getState>,
+    tiles: Array<[number, number, number]>,
+    axis: number,
+    colour: number,
+  ): void {
+    if (tiles.length === 0) {
+      scene.clearFaceGhost()
+      return
+    }
+    const z = tiles[0]![2]
+    const floorKeys = this.ctx.floors()
+    const hasOrientedFloor = st.station.cells.some((c) => c.z === z && c.plan !== undefined)
+    if ((axis === 0 && !hasOrientedFloor) || typeof scene.setPolygonFaceGhost !== 'function') {
+      const floor = tiles.filter(([x, y, tz]) => floorKeys.has(cellKey(x, y, tz)))
+      if (floor.length === 0) scene.clearFaceGhost()
+      else scene.setFaceGhost(floor, 'top', colour, true)
+      return
+    }
+    const floors = zoneMapFloorsAt(
+      st.station.cells,
+      z,
+      st.station.modules,
+      st.station.levelBase,
+      st.station.storeyHeight,
+      st.station.floors,
+    )
+    const groundHole = z === GROUND_Z ? groundHoleReader(st.station.cells, st.station.modules) : null
+    const virginGround = groundHole
+      ? (gx: number, gy: number) => !groundHole(gx, gy) && floorKeys.has(cellKey(gx, gy, GROUND_Z))
+      : undefined
+    const polys = clipBrushTilesToFloors(floors, axis, tiles, st.station.modules, virginGround, GROUND_Z)
+    if (polys.length === 0) scene.clearFaceGhost()
+    else scene.setPolygonFaceGhost(polys, colour)
   }
 
   /** Rebuild the room ghost when R changes its front during a held drag. */
@@ -188,24 +278,22 @@ export class ZoneTool extends ToolController {
       this.ctx.scene()?.setModulePreview(null)
       const st = useStore.getState()
       const hit = info.hit
-      const target: [number, number, number] = hit ? [hit.cell[0], hit.cell[1], zd.z] : zd.anchor
+      const target: [number, number, number] = hit
+        ? isFacilityBrush(zd.brush)
+          ? [hit.cell[0], hit.cell[1], zd.z]
+          : orientedZoneTile(hit, zd.axis, zd.z)
+        : zd.anchor
       // A deliberate press becomes a rectangle; a quick tap stays one cell.
       const wasRect = performance.now() - zd.downTime >= LONG_PRESS_MS && isMoved(zd, info)
       if (!isFacilityBrush(zd.brush)) {
-        // A zone patch: a quick tap is one cell and a deliberate drag a rectangle of
-        // the chosen zone — or, with the folder's **无分区** armed, the very same
-        // rectangle with the labels taken *off* it. Either way only the floor is
-        // asked about (§4.5), by the same rule the 分区 map draws with.
+        // A zone patch in the current build orientation (`zd.axis`): a quick tap is
+        // one tile and a deliberate drag a rectangle — or, with **无分区** armed,
+        // the very same rectangle erased.
         const erasing = isEraseBrush(zd.brush)
-        const rect = editFrame(st.station.cells,zd.anchor,wasRect ? target : zd.anchor).rectangle(zd.z,false)
-        const floor = rect.filter(([x, y, z]) => this.ctx.floors().has(cellKey(x, y, z)))
-        if (floor.length === 0) {
-          st.setNotice(erasing ? msg('zones_can_only_be_erased_on_floors') : msg('zones_can_only_be_painted_on_floors'))
-          return
-        }
-        // The cells go back to **reading** their storey's default rather than being
-        // handed one (`eraseZoneCells`), which is the whole of what 无分区 does.
-        const next = isEraseBrush(zd.brush) ? eraseZoneCells(st.station, floor) : paintZoneCells(st.station, floor, zd.brush)
+        const tiles = orientedZoneRect(zd.anchor, wasRect ? target : zd.anchor, zd.z, zd.axis)
+        const next = erasing
+          ? eraseOrientedZoneTiles(st.station, tiles, zd.axis)
+          : paintOrientedZoneTiles(st.station, tiles, zd.axis, zd.brush)
         if (next === st.station) {
           if (erasing) st.setNotice(msg('these_cells_have_no_zone'))
           return

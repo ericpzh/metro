@@ -5,8 +5,9 @@
 import { normalizeCityStyle, type CityStyle } from '../../sim/cityStyles.ts';
 import { normalizeSkyStyle, type SkyStyle } from '../../sim/skyStyles.ts';
 import { trainScaleForStorey } from '../../sim/stock.ts';
-import type { Cell, GroundFaceFinish, Module, StationData } from '../../sim/types.ts';
+import type { Cell, GroundFaceFinish, Module, StationData, ZoneTile } from '../../sim/types.ts';
 import { normalizeGroundFaces } from '../../sim/groundFaces.ts';
+import { normalizeZoneTiles } from '../../sim/zoneTiles.ts';
 import { normalizeLevelBase, STOREY_HEIGHT, type PeakWindows, type TimeSpan } from '../../sim/constants.ts';
 import { collectBuiltZs, normalizeFloors, type FloorDef } from '../../sim/floors.ts';
 import { normalizeCalendar, normalizePeaks, normalizeService, type SimCalendar } from '../../sim/clock.ts';
@@ -36,6 +37,7 @@ export interface StationState {
   modules: Module[];
   lines: StationData['lines'];
   groundFaces?: GroundFaceFinish[];
+  zoneTiles?: ZoneTile[];
   /**
    * The station's authored day (§9.6C 时刻): its operating hours, its two peak windows and
    * its two demand curves' knobs (工作日 and 非工作日). Always present here, where a save
@@ -201,6 +203,7 @@ function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>)
     // headway, so snap both here where every load path passes.
     lines,
     ...(normalizeGroundFaces(data.groundFaces) ? { groundFaces: normalizeGroundFaces(data.groundFaces) } : {}),
+    ...(normalizeZoneTiles(data.zoneTiles) ? { zoneTiles: normalizeZoneTiles(data.zoneTiles) } : {}),
     // Same for the authored day (§9.6C): a file that never carried one opens on the
     // defaults, and one that carries a window the day cannot hold (an inverted pair, a
     // stray second, a knob past its slider) is bent into range here, where every load
@@ -231,6 +234,7 @@ export function toData(s: StationState): StationData {
     modules: s.modules,
     lines: s.lines.map(line => ({...line,modelScale:trainScaleForStorey()})),
     ...(s.groundFaces && s.groundFaces.length > 0 ? { groundFaces: s.groundFaces } : {}),
+    ...(s.zoneTiles && s.zoneTiles.length > 0 ? { zoneTiles: s.zoneTiles } : {}),
     service: s.service,
     peaks: s.peaks,
     demand: s.demand,
@@ -265,6 +269,7 @@ export function cloneState(s: StationState): StationState {
     modules: s.modules.map((m) => deepCopy(m)),
     lines: s.lines.map((l) => deepCopy(l)),
     ...(s.groundFaces && s.groundFaces.length > 0 ? { groundFaces: s.groundFaces.map((gf) => ({ ...gf })) } : {}),
+    ...(s.zoneTiles && s.zoneTiles.length > 0 ? { zoneTiles: s.zoneTiles.map((zt) => ({ ...zt })) } : {}),
     service: { ...s.service },
     peaks: [{ ...s.peaks[0] }, { ...s.peaks[1] }],
     demand: { workday: { ...s.demand.workday }, offday: { ...s.demand.offday } },

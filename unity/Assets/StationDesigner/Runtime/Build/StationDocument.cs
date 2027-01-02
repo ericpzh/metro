@@ -212,6 +212,88 @@ namespace Metro.Build {
         public override string ToString() => Key + "=" + Finish;
     }
 
+    /// <summary>Composite key for a sparse oriented zone tile: `(axis, x, y, z)`.</summary>
+    public readonly struct StationZoneTileKey : IEquatable<StationZoneTileKey> {
+        public readonly int Axis;
+        public readonly int X;
+        public readonly int Y;
+        public readonly int Z;
+
+        public StationZoneTileKey(int axis, int x, int y, int z) {
+            Axis = StationBlockAxis.AxisDegrees(axis);
+            X = x;
+            Y = y;
+            Z = z;
+        }
+
+        public bool Equals(StationZoneTileKey other) =>
+            Axis == other.Axis && X == other.X && Y == other.Y && Z == other.Z;
+
+        public override bool Equals(object obj) => obj is StationZoneTileKey other && Equals(other);
+
+        public override int GetHashCode() {
+            unchecked {
+                int h = Axis;
+                h = (h * 397) ^ X;
+                h = (h * 397) ^ Y;
+                h = (h * 397) ^ Z;
+                return h;
+            }
+        }
+
+        public static bool operator ==(StationZoneTileKey a, StationZoneTileKey b) => a.Equals(b);
+        public static bool operator !=(StationZoneTileKey a, StationZoneTileKey b) => !a.Equals(b);
+        public override string ToString() => Axis + ":" + X + "," + Y + "," + Z;
+    }
+
+    /// <summary>
+    /// One sparse oriented zone/room override painted in a build orientation that differs from
+    /// the underlying floor block's orientation. Array order is paint order: later tiles clip earlier ones.
+    /// </summary>
+    public sealed class StationZoneTileRecord {
+        public StationZoneTileRecord(int axis, int x, int y, int z, string zone, string room) {
+            Axis = StationBlockAxis.AxisDegrees(axis);
+            X = x;
+            Y = y;
+            Z = z;
+            Zone = string.IsNullOrEmpty(zone) ? "" : zone;
+            Room = string.IsNullOrEmpty(room) ? "" : room;
+        }
+
+        public int Axis { get; }
+        public int X { get; }
+        public int Y { get; }
+        public int Z { get; }
+        public string Zone { get; }
+        public string Room { get; }
+        public StationZoneTileKey Key => new StationZoneTileKey(Axis, X, Y, Z);
+        public bool IsValid => Zone.Length > 0 || Room.Length > 0;
+
+        public void AppendRawJson(StringBuilder sb) {
+            sb.Append("{\"axis\":");
+            sb.Append(Axis.ToString(CultureInfo.InvariantCulture));
+            sb.Append(",\"x\":");
+            sb.Append(X.ToString(CultureInfo.InvariantCulture));
+            sb.Append(",\"y\":");
+            sb.Append(Y.ToString(CultureInfo.InvariantCulture));
+            sb.Append(",\"z\":");
+            sb.Append(Z.ToString(CultureInfo.InvariantCulture));
+            if (Zone.Length > 0) {
+                sb.Append(",\"zone\":\"");
+                StationCellRecord.AppendJsonEscaped(sb, Zone);
+                sb.Append('"');
+            }
+            if (Room.Length > 0) {
+                sb.Append(",\"room\":\"");
+                StationCellRecord.AppendJsonEscaped(sb, Room);
+                sb.Append('"');
+            }
+            sb.Append('}');
+        }
+
+        public override string ToString() => Key + " zone=" + Zone + " room=" + Room;
+    }
+
     /// <summary>
     /// Compact insertion-ordered finish map (typically 1-6 faces) that is shared across
     /// cells with identical face finishes, avoiding 150k+ Dictionary instances on large saves.
@@ -680,10 +762,12 @@ namespace Metro.Build {
     public sealed class StationDocument {
         static readonly StationLineRecord[] NoLines = Array.Empty<StationLineRecord>();
         static readonly StationGroundFaceRecord[] NoGroundFaces = Array.Empty<StationGroundFaceRecord>();
+        static readonly StationZoneTileRecord[] NoZoneTiles = Array.Empty<StationZoneTileRecord>();
         readonly StationRecordPages<StationCellRecord> cellPages;
         readonly StationRecordPages<StationModuleRecord> modulePages;
         readonly IReadOnlyList<StationLineRecord> lines;
         readonly IReadOnlyList<StationGroundFaceRecord> groundFaces;
+        readonly IReadOnlyList<StationZoneTileRecord> zoneTiles;
         readonly Func<StationDocument, string> jsonMaterializer;
         readonly Func<StationDocument, string> hashMaterializer;
         string cachedNormalizedJson;
@@ -696,7 +780,7 @@ namespace Metro.Build {
             string name, string nameEn, string city, long seed, int levelBase, int storeyHeight,
             StationDay day, StationCellRecord[] cells, StationModuleRecord[] modules, StationLineRecord[] lines,
             int droppedCells, int droppedModules, StationSource source, string savedAt, string normalizedJson,
-            StationGroundFaceRecord[] groundFaces = null)
+            StationGroundFaceRecord[] groundFaces = null, StationZoneTileRecord[] zoneTiles = null)
             : this(name, nameEn, city, seed, levelBase, storeyHeight, day,
                   StationRecordPages<StationCellRecord>.FromArray(cells, out var cellPageIds),
                   StationRecordPages<StationModuleRecord>.FromArray(modules, out var modulePageIds),
@@ -704,6 +788,9 @@ namespace Metro.Build {
                   droppedCells, droppedModules, source, savedAt, normalizedJson ?? "", null, null, null,
                   groundFaces: groundFaces != null && groundFaces.Length > 0
                       ? new ReadOnlyCollection<StationGroundFaceRecord>(groundFaces)
+                      : null,
+                  zoneTiles: zoneTiles != null && zoneTiles.Length > 0
+                      ? new ReadOnlyCollection<StationZoneTileRecord>(zoneTiles)
                       : null) {
             InitialCellPageIds = cellPageIds;
             InitialModulePageIds = modulePageIds;
@@ -717,7 +804,8 @@ namespace Metro.Build {
             Func<StationDocument, string> hashMaterializer = null, string rawRootJson = null,
             int[] initialCellPageIds = null, int[] initialModulePageIds = null, int? savedLevel = null,
             IReadOnlyList<StationFloorDef> floors = null, string skyStyle = null, int? savedBuildAxis = null,
-            IReadOnlyList<StationGroundFaceRecord> groundFaces = null) {
+            IReadOnlyList<StationGroundFaceRecord> groundFaces = null,
+            IReadOnlyList<StationZoneTileRecord> zoneTiles = null) {
             Name = name ?? "";
             NameEn = nameEn ?? "";
             City = string.IsNullOrEmpty(city) ? "guangzhou" : city;
@@ -735,6 +823,9 @@ namespace Metro.Build {
             this.groundFaces = groundFaces != null && groundFaces.Count > 0
                 ? groundFaces
                 : new ReadOnlyCollection<StationGroundFaceRecord>(NoGroundFaces);
+            this.zoneTiles = zoneTiles != null && zoneTiles.Count > 0
+                ? zoneTiles
+                : new ReadOnlyCollection<StationZoneTileRecord>(NoZoneTiles);
             Floors = floors != null && floors.Count > 0
                 ? StationFloors.Normalize(floors, LevelBase, null, StoreyHeight)
                 : StationFloors.LegacyForDocument(LevelBase, this.cellPages, this.modulePages, StoreyHeight);
@@ -760,7 +851,7 @@ namespace Metro.Build {
                 source, savedAt, null, nextJsonMaterializer ?? jsonMaterializer,
                 nextHashMaterializer ?? hashMaterializer, nextRawRootJson ?? RawRootJson,
                 savedLevel: SavedLevel, floors: Floors, skyStyle: SkyStyle, savedBuildAxis: SavedBuildAxis,
-                groundFaces: groundFaces);
+                groundFaces: groundFaces, zoneTiles: zoneTiles);
         }
 
         public static int ClampLevel(int level) => level < -100 ? -100 : (level > 100 ? 100 : level);
@@ -788,6 +879,8 @@ namespace Metro.Build {
         public IReadOnlyList<StationLineRecord> Lines => lines;
         /// <summary>Sparse finish overrides on derived oriented <c>z = 0</c> ground-face tiles.</summary>
         public IReadOnlyList<StationGroundFaceRecord> GroundFaces => groundFaces;
+        /// <summary>Sparse oriented zone/room overrides painted across different-orientation floor blocks.</summary>
+        public IReadOnlyList<StationZoneTileRecord> ZoneTiles => zoneTiles;
         /// <summary>Cells the grid repair dropped on the way in (reported, never hidden).</summary>
         public int DroppedCells { get; }
         public int DroppedModules { get; }

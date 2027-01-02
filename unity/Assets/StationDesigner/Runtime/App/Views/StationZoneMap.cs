@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.Sim;
 using UnityEngine;
 
 namespace Metro.App.Views {
@@ -470,15 +471,38 @@ namespace Metro.App.Views {
             var labels = new List<StationZoneLabel>();
             if (floors == null || floors.Count == 0) return labels;
             var surfaceLift = StationZoneSurfaceLiftIndex.Build(index);
+            var tileIdx = StationZoneTiles.TileIndex.Build(index?.Document?.ZoneTiles);
             var byKey = new Dictionary<StationCellKey, StationZoneFloor>();
-            for (int i = 0; i < floors.Count; i++) byKey[floors[i].Key] = floors[i];
+            var displayByKey = new Dictionary<StationCellKey, int>(floors.Count);
+            var centroidByKey = new Dictionary<StationCellKey, PlanPoint>(floors.Count);
+            for (int i = 0; i < floors.Count; i++) {
+                var f = floors[i];
+                byKey[f.Key] = f;
+                var cellRec = !f.FromTrack && index != null ? index.GetCell(f.Key) : null;
+                PlanPoint pt;
+                if (cellRec != null && (cellRec.HasPlan || cellRec.HasPatches)) {
+                    var polys = StationZoneTiles.CellWorldPolygons(cellRec);
+                    pt = StationBlockPlans.PolygonsCentroid(polys, f.X + 0.5, f.Y + 0.5);
+                } else {
+                    pt = new PlanPoint(f.X + 0.5, f.Y + 0.5);
+                }
+                centroidByKey[f.Key] = pt;
+                int disp = f.Display;
+                if (tileIdx != null) {
+                    var zt = tileIdx.TopAt(pt.X, pt.Y, f.Z);
+                    if (zt != null) {
+                        disp = DisplayZoneIndex(!string.IsNullOrEmpty(zt.Zone) ? zt.Zone : f.Zone, zt.Room);
+                    }
+                }
+                displayByKey[f.Key] = disp;
+            }
             var seen = new HashSet<StationCellKey>();
             var stack = new List<StationZoneFloor>();
             var region = new List<StationZoneFloor>();
             for (int start = 0; start < floors.Count; start++) {
                 var first = floors[start];
                 if (!seen.Add(first.Key)) continue;
-                int display = first.Display;
+                int display = displayByKey[first.Key];
                 stack.Clear();
                 region.Clear();
                 stack.Add(first);
@@ -488,12 +512,13 @@ namespace Metro.App.Views {
                     var current = stack[last];
                     stack.RemoveAt(last);
                     region.Add(current);
-                    sumX += current.X + 0.5;
-                    sumY += current.Y + 0.5;
+                    var cp = centroidByKey[current.Key];
+                    sumX += cp.X;
+                    sumY += cp.Y;
                     for (int n = 0; n < Neigh4X.Length; n++) {
                         var key = new StationCellKey(current.X + Neigh4X[n], current.Y + Neigh4Y[n], current.Z);
                         if (!byKey.TryGetValue(key, out var neighbour)) continue;
-                        if (seen.Contains(key) || neighbour.Display != display) continue;
+                        if (seen.Contains(key) || displayByKey[key] != display) continue;
                         seen.Add(key);
                         stack.Add(neighbour);
                     }
@@ -504,24 +529,145 @@ namespace Metro.App.Views {
                 double cx = sumX / region.Count;
                 double cy = sumY / region.Count;
                 var best = region[0];
+                var bestPt = centroidByKey[best.Key];
                 double bestDistance = double.PositiveInfinity;
                 for (int i = 0; i < region.Count; i++) {
                     var cell = region[i];
-                    double dx = cell.X + 0.5 - cx;
-                    double dy = cell.Y + 0.5 - cy;
+                    var pt = centroidByKey[cell.Key];
+                    double dx = pt.X - cx;
+                    double dy = pt.Y - cy;
                     double distance = dx * dx + dy * dy;
                     if (distance < bestDistance) {
                         bestDistance = distance;
                         best = cell;
+                        bestPt = pt;
                     }
                 }
                 var category = Category(display);
                 double lift = surfaceLift.LiftAt(best.X, best.Y, best.Z);
                 labels.Add(new StationZoneLabel(
-                    best.X + 0.5, best.Y + 0.5, best.Z + 1 + LabelLift + lift, display, region.Count,
+                    bestPt.X, bestPt.Y, best.Z + 1 + LabelLift + lift, display, region.Count,
                     category.Label(locale), category.Colour, category.Id, best.X, best.Y, best.Z));
             }
             return labels;
+        }
+
+        /// <summary>
+        /// Partition walkable <paramref name="floors"/> with oriented <paramref name="zoneTiles"/>
+        /// into a watertight, non-overlapping set of convex polygons for the zone overlay.
+        /// Returns null when no zone tiles touch any <c>z</c> level present in <paramref name="floors"/>.
+        /// </summary>
+        public static List<StationResolvedZonePoly> ResolveOverlayPolygons(
+            IReadOnlyList<StationZoneFloor> floors,
+            IReadOnlyList<StationZoneTileRecord> zoneTiles,
+            StationIndex index) {
+            var tileIdx = StationZoneTiles.TileIndex.Build(zoneTiles);
+            if (tileIdx == null || floors == null || floors.Count == 0) return null;
+            bool anyLevel = false;
+            for (int i = 0; i < floors.Count; i++) {
+                if (tileIdx.ByZ.ContainsKey(floors[i].Z)) { anyLevel = true; break; }
+            }
+            if (!anyLevel) return null;
+
+            const double eps = 1e-8;
+            var surfaceLift = StationZoneSurfaceLiftIndex.Build(index);
+            var floorBuckets = new Dictionary<(int Bx, int By, int Z), List<(StationZoneFloor Floor, List<PlanPoint[]> Polys, double X0, double Y0, double X1, double Y1, double Lift)>>();
+            var activeZs = new HashSet<int>();
+            var outList = new List<StationResolvedZonePoly>(floors.Count * 2);
+
+            for (int i = 0; i < floors.Count; i++) {
+                var f = floors[i];
+                var cellRec = !f.FromTrack && index != null ? index.GetCell(f.Key) : null;
+                List<PlanPoint[]> polys;
+                if (cellRec != null && (cellRec.HasPlan || cellRec.HasPatches)) {
+                    polys = StationZoneTiles.CellWorldPolygons(cellRec);
+                } else {
+                    polys = new List<PlanPoint[]>(1) {
+                        new[] {
+                            new PlanPoint(f.X, f.Y),
+                            new PlanPoint(f.X + 1, f.Y),
+                            new PlanPoint(f.X + 1, f.Y + 1),
+                            new PlanPoint(f.X, f.Y + 1),
+                        }
+                    };
+                }
+                if (polys.Count == 0) continue;
+                double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
+                double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
+                for (int k = 0; k < polys.Count; k++) {
+                    StationBlockPlans.PolygonBounds(polys[k], out double px0, out double py0, out double px1, out double py1);
+                    if (px0 < x0) x0 = px0; if (py0 < y0) y0 = py0;
+                    if (px1 > x1) x1 = px1; if (py1 > y1) y1 = py1;
+                }
+                double lift = surfaceLift.LiftAt(f.X, f.Y, f.Z);
+                double overlayZ = f.Z + 1.0 + QuadLift + lift;
+
+                var overlapping = tileIdx.EntriesInBox(x0, y0, x1, y1, f.Z);
+                if (overlapping.Count == 0) {
+                    for (int k = 0; k < polys.Count; k++) outList.Add(new StationResolvedZonePoly(polys[k], overlayZ, f.Display));
+                    continue;
+                }
+
+                activeZs.Add(f.Z);
+                var fe = (f, polys, x0, y0, x1, y1, lift);
+                int bx0 = (int)Math.Floor(x0 - 0.05), bx1 = (int)Math.Floor(x1 + 0.05);
+                int by0 = (int)Math.Floor(y0 - 0.05), by1 = (int)Math.Floor(y1 + 0.05);
+                for (int bx = bx0; bx <= bx1; bx++) {
+                    for (int by = by0; by <= by1; by++) {
+                        var bk = (bx, by, f.Z);
+                        if (!floorBuckets.TryGetValue(bk, out var list)) floorBuckets[bk] = list = new List<(StationZoneFloor, List<PlanPoint[]>, double, double, double, double, double)>();
+                        list.Add(fe);
+                    }
+                }
+
+                var cutters = new PlanPoint[overlapping.Count][];
+                for (int k = 0; k < overlapping.Count; k++) cutters[k] = overlapping[k].Poly;
+                var remainder = StationBlockPlans.SubtractPolygons(polys, cutters);
+                for (int k = 0; k < remainder.Count; k++) outList.Add(new StationResolvedZonePoly(remainder[k], overlayZ, f.Display));
+            }
+
+            var laterCutters = new List<PlanPoint[]>();
+            var seenFloors = new HashSet<StationCellKey>();
+            foreach (int z in activeZs) {
+                if (!tileIdx.ByZ.TryGetValue(z, out var zTiles)) continue;
+                for (int i = 0; i < zTiles.Count; i++) {
+                    var entry = zTiles[i];
+                    laterCutters.Clear();
+                    var near = tileIdx.EntriesInBox(entry.X0, entry.Y0, entry.X1, entry.Y1, z);
+                    for (int j = 0; j < near.Count; j++) {
+                        if (near[j].Index > entry.Index) laterCutters.Add(near[j].Poly);
+                    }
+                    IReadOnlyList<PlanPoint[]> visible = laterCutters.Count > 0
+                        ? (IReadOnlyList<PlanPoint[]>)StationBlockPlans.SubtractPolygons(new[] { entry.Poly }, laterCutters)
+                        : new[] { entry.Poly };
+                    if (visible.Count == 0) continue;
+
+                    int bx0 = (int)Math.Floor(entry.X0 - 0.05), bx1 = (int)Math.Floor(entry.X1 + 0.05);
+                    int by0 = (int)Math.Floor(entry.Y0 - 0.05), by1 = (int)Math.Floor(entry.Y1 + 0.05);
+                    seenFloors.Clear();
+                    for (int bx = bx0; bx <= bx1; bx++) {
+                        for (int by = by0; by <= by1; by++) {
+                            if (!floorBuckets.TryGetValue((bx, by, z), out var list)) continue;
+                            for (int fIdx = 0; fIdx < list.Count; fIdx++) {
+                                var fe = list[fIdx];
+                                if (!seenFloors.Add(fe.Floor.Key)) continue;
+                                if (fe.X1 <= entry.X0 + eps || entry.X1 <= fe.X0 + eps || fe.Y1 <= entry.Y0 + eps || entry.Y1 <= fe.Y0 + eps) continue;
+                                int display = DisplayZoneIndex(
+                                    !string.IsNullOrEmpty(entry.Tile.Zone) ? entry.Tile.Zone : fe.Floor.Zone,
+                                    entry.Tile.Room);
+                                double overlayZ = z + 1.0 + QuadLift + fe.Lift;
+                                for (int vp = 0; vp < visible.Count; vp++) {
+                                    for (int fp = 0; fp < fe.Polys.Count; fp++) {
+                                        var inter = StationZoneTiles.IntersectConvex(visible[vp], fe.Polys[fp]);
+                                        if (inter != null) outList.Add(new StationResolvedZonePoly(inter, overlayZ, display));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return outList;
         }
     }
 }
