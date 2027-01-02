@@ -193,6 +193,7 @@ export class PaintTool extends ToolController {
     colour: number,
     initialCells: Array<[number, number, number]>,
     initialTargets: VolumeFaceTarget[],
+    hitPoint?: [number, number],
   ): void {
     this.cancelProgressiveJob()
     const job: ProgressivePaintJob = {
@@ -231,6 +232,7 @@ export class PaintTool extends ToolController {
         mode,
         cell,
         face,
+        ...(hitPoint ? { hitPoint } : {}),
       }
       worker.postMessage(searchMsg)
       return
@@ -253,6 +255,8 @@ export class PaintTool extends ToolController {
             }
           },
           () => job.cancelled,
+          undefined,
+          hitPoint,
         )
         this.handleWorkerMessage({
           type: 'done',
@@ -415,7 +419,7 @@ export class PaintTool extends ToolController {
     }
   }
 
-  private cachedSurface(station: StationState, cell: [number, number, number], face: Face): SurfaceRegionResult {
+  private cachedSurface(station: StationState, cell: [number, number, number], face: Face, hitPoint?: [number, number]): SurfaceRegionResult {
     const ck = cellKey(cell[0], cell[1], cell[2])
     if (
       this.surfaceCache
@@ -425,7 +429,7 @@ export class PaintTool extends ToolController {
     ) {
       return this.surfaceCache.result
     }
-    const result = surfaceRegion(station, cell[0], cell[1], cell[2], face)
+    const result = surfaceRegion(station, cell[0], cell[1], cell[2], face, undefined, hitPoint)
     const cellSet = new Set<string>()
     for (const [cx, cy, cz] of result.cells) cellSet.add(cellKey(cx, cy, cz))
     this.surfaceCache = { station, face, anchorKey: ck, cellSet, result }
@@ -595,7 +599,8 @@ export class PaintTool extends ToolController {
       const initial = faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells))
       scene.setFaceGhost(initial, face, colour)
       if (initial.length > 0) {
-        this.startProgressiveJob(scene, st.station, 'surface', hit.cell, face, key, colour, initial, [])
+        const hp: [number, number] | undefined = hit.point ? [hit.point[0], hit.point[1]] : undefined
+        this.startProgressiveJob(scene, st.station, 'surface', hit.cell, face, key, colour, initial, [], hp)
       } else {
         this.cancelProgressiveJob()
       }
@@ -829,6 +834,7 @@ export class PaintTool extends ToolController {
       button: info.button,
       face,
       anchor: hit.cell,
+      ...(hit.point ? { anchorPoint: [hit.point[0], hit.point[1]] as [number, number] } : {}),
       sx: info.clientX,
       sy: info.clientY,
       downTime: performance.now(),
@@ -841,7 +847,8 @@ export class PaintTool extends ToolController {
         scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), face, paintColour(2, st.paintFinish))
       }
     } else if (info.button !== 2 && st.paintMode === 'surface') {
-      const { cells, overLimit } = this.cachedSurface(st.station, hit.cell, face)
+      const hp: [number, number] | undefined = hit.point ? [hit.point[0], hit.point[1]] : undefined
+      const { cells, overLimit } = this.cachedSurface(st.station, hit.cell, face, hp)
       if (overLimit) {
         this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
         const exploredCells = cells.length > 0
@@ -1000,7 +1007,7 @@ export class PaintTool extends ToolController {
       }
       const st = useStore.getState()
       if (p.button !== 2 && !rect && st.paintMode === 'surface') {
-        const { cells: flood, overLimit } = this.cachedSurface(st.station, p.anchor, p.face)
+        const { cells: flood, overLimit } = this.cachedSurface(st.station, p.anchor, p.face, p.anchorPoint)
         if (overLimit) {
           this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
           return

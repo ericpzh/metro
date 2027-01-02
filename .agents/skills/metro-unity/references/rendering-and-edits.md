@@ -183,8 +183,16 @@ and per-model triangle counts, see
   synchronized on live local edits (`StationFenceAndDragPlacementTests`,
   `StationCustomOrientationTests`). Selection, hover, removal, batching, and contact-shadow
   bounding boxes (`StationPlacementPreview`, `StationCellTool`, `StationPrefabBatch`,
-  `StationContactShadows`) stay tightly confined to native-orientation OBB geometry
-  across rotated courts, escalators, `wallFace`/`bracketFace` signs, and world-baked meshes.
+  `StationContactShadows`) and placement collision boxes (`StationRampRules.OrientRampBox`
+  for `BodyBoxes`/`TryEnvelope`/`TryFlightUnion` in `StationRampPlanning.cs`, rotated
+  `pillar` `OrientedBox` + single-box `CollisionBounds` in `StationFootprints.cs`) stay
+  tightly confined to native-orientation OBB geometry across rotated courts, escalators,
+  thick pillars, `wallFace`/`bracketFace` signs, and world-baked meshes. Horizontal
+  `整面` floods (`StationFinishEdits.FloodRegion`/`FloodRegionProgressive`, wired with
+  `StationPaintTool.ResolveHitXY`) track clipped exposed polygon fragments whenever
+  rotated `plan` cells exist on `cz` or the occluding course `cz + stepZ` so `0 m`
+  street ceilings stay bounded inside 1 m-thick angled underground walls and straddling-wall
+  clicks seed only the pointed fragment (`StationCustomOrientationTests`).
 
 ## 2. Pointer picking, previews & highlights
 

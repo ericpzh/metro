@@ -28,6 +28,7 @@ import {
   overlayPlanIndex,
   polygonArea,
   stationPlanIndex,
+  subtractPolygons,
 } from '../src/sim/blockPlans.ts'
 import { stationDirections } from '../src/sim/buildDirections.ts'
 import { isCosmeticStationEdit } from '../src/sim/cosmeticEdit.ts'
@@ -1261,4 +1262,18 @@ test('z=0 ceiling flood stays bounded inside 29-deg underground walls, includes 
   const painted = fillSurface(state, sx, sy, 0, 'bottom', 'ceil.baffle#88aacc')
   assert.notEqual(painted, state)
   assert.equal(painted.cells.find((c) => c.x === sx && c.y === sy && c.z === 0)?.finish?.bottom, 'ceil.baffle#88aacc')
+
+  // Clicking the interior fragment of a z=0 cell straddling the outer 29° wall
+  // must stay bounded inside the room and never leak to exterior ground.
+  const planIdx = stationPlanIndex(state.cells)
+  const straddleSquare = [[[7, 3], [8, 3], [8, 4], [7, 4]]]
+  const straddleOcc = planIdx.entriesInBox(7, 3, 8, 4, -1).flatMap((e) => e.polys)
+  const straddleFrags = subtractPolygons(straddleSquare, straddleOcc)
+  assert.ok(straddleFrags.length >= 2, 'cell (7,3,0) straddles the 1 m 29° outer wall')
+  const fragCounts = straddleFrags.map((poly) => {
+    let fx = 0, fy = 0
+    for (const [px, py] of poly) { fx += px; fy += py }
+    return surfaceRegion(state, 7, 3, 0, 'bottom', undefined, [fx / poly.length, fy / poly.length]).cells.length
+  })
+  assert.ok(fragCounts.includes(region.cells.length), `interior fragment of straddling cell (7,3,0) should match room count ${region.cells.length}, got ${fragCounts.join(',')}`)
 })

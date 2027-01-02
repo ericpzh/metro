@@ -1489,5 +1489,148 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(plan.PassengerSupport.Contains(new StationCellKey(supX, supY, -13)),
                 "rotated escalator midpoint must be included in packed passenger support");
         }
+
+        [Test]
+        public void AngledEscalatorAndPillarUseOrientedCollisionBoxes() {
+            const int z = -5;
+            var floor = new List<StationCellKey>(SlabRun(6, -76, 28, -62, z, 29));
+            // Add floor around the real rotated upper landing near (46,-69,-5) too.
+            for (int x = 44; x <= 49; x++) {
+                for (int y = -71; y <= -66; y++) floor.Add(new StationCellKey(x, y, z));
+            }
+            var empty = Blank();
+            var withFloor = Apply(empty, StationCellPlanner.PlanAddCells(StationCellEditWorld.Build(empty.Index), floor, 29));
+            var floorCells = (JArray)JObject.Parse(withFloor.Document.NormalizedJson)["static"]["cells"];
+
+            var escJson = new JObject {
+                ["id"] = "esc-594",
+                ["type"] = "escalator",
+                ["storeyHeight"] = 5,
+                ["x"] = 69,
+                ["y"] = -57,
+                ["z"] = -20,
+                ["rot"] = 3,
+                ["axis"] = 29,
+                ["railOffset"] = new JArray(-0.20344614050743814, 0.5849964392521372),
+                ["from"] = new JObject { ["x"] = 69, ["y"] = -57, ["z"] = -20 },
+                ["to"] = new JObject { ["x"] = 43, ["y"] = -57, ["z"] = -5 },
+                ["cfg"] = new JObject { ["incline"] = 30, ["dir"] = "up", ["width"] = 2 },
+            };
+            var pillarJson = OrientedModJson("p-2291", "pillar", 51, -52, z, 29, 1, 1, 1,
+                new JObject { ["size"] = "thick", ["height"] = 4 });
+            var loaded = Blank(cells: floorCells, modules: new JArray { escJson, pillarJson });
+
+            // 1. Unrotated local escalator end (43,-56,-5) must NOT have a phantom collision box.
+            StationBlockAxis.OrientedCellCenter(43, -56, 29, out double px, out double py);
+            var phantomFence = StationModulePlacement.Resolve(loaded.Index, new StationPlacementRequest {
+                ToolType = "fence-steel-blue",
+                Axis = 29,
+                Rotation = 0,
+                Hit = new StationPlacementHit(43, -56, z, 43, -56, z + 1, true, new StationPoint(px, py, z + 1), z + 1),
+            });
+            Assert.IsTrue(phantomFence.Ok, "unrotated local escalator end (43,-56,-5) must not block fence: " + phantomFence.Reason);
+
+            // 2. Real rotated upper landing near (46,-69,-5) still blocks placement.
+            var realLanding = StationModulePlacement.Resolve(loaded.Index, new StationPlacementRequest {
+                ToolType = "fence-steel-blue",
+                Axis = 0,
+                Rotation = 0,
+                Hit = new StationPlacementHit(46, -69, z, 46, -69, z + 1, true, new StationPoint(46.5, -68.5, z + 1), z + 1),
+            });
+            Assert.IsFalse(realLanding.Ok, "rotated escalator upper landing near (46,-69,-5) must still block equipment");
+
+            // 3. Thick 29° pillar at (51,-52,-5) blocks its own tile and allows fences on all 4 adjacent 29° tiles (including (51,-51,-5)).
+            StationBlockAxis.OrientedCellCenter(51, -52, 29, out double pwx, out double pwy);
+            var onPillar = StationModulePlacement.Resolve(loaded.Index, new StationPlacementRequest {
+                ToolType = "fence-steel-blue",
+                Axis = 29,
+                Rotation = 1,
+                Hit = new StationPlacementHit(51, -52, z, 51, -52, z + 1, true, new StationPoint(pwx, pwy, z + 1), z + 1),
+            });
+            Assert.IsFalse(onPillar.Ok, "fence on the pillar tile itself must be blocked");
+
+            int[,] steps = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 1 }, { 0, -1, 1 } };
+            for (int i = 0; i < 4; i++) {
+                StationBlockAxis.AxisStep(51, -52, z, 29, steps[i, 0], steps[i, 1], out int nx, out int ny);
+                StationBlockAxis.OrientedCellCenter(nx, ny, 29, out double awx, out double awy);
+                var adjFence = StationModulePlacement.Resolve(loaded.Index, new StationPlacementRequest {
+                    ToolType = "fence-steel-blue",
+                    Axis = 29,
+                    Rotation = steps[i, 2],
+                    Hit = new StationPlacementHit(nx, ny, z, nx, ny, z + 1, true, new StationPoint(awx, awy, z + 1), z + 1),
+                });
+                Assert.IsTrue(adjFence.Ok, $"adjacent 29° fence at ({nx},{ny},{z}) must not collide with rotated pillar: {adjFence.Reason}");
+            }
+        }
+
+        [Test]
+        public void ZeroMetreCeilingFloodStaysBoundedInside29DegWallsAndSupportsStraddlingHitPoint() {
+            const int axis = 29;
+            var roomFloor = SlabRun(0, 0, 9, 5, -5, axis);
+            var wallCoords = new List<StationCellKey>();
+            for (int z = -4; z <= -1; z++) {
+                wallCoords.AddRange(SlabRun(-1, -1, 10, -1, z, axis));
+                wallCoords.AddRange(SlabRun(-1, 6, 10, 6, z, axis));
+                wallCoords.AddRange(SlabRun(-1, 0, -1, 5, z, axis));
+                wallCoords.AddRange(SlabRun(10, 0, 10, 5, z, axis));
+            }
+            var state = Blank();
+            state = Apply(state, StationCellPlanner.PlanAddCells(StationCellEditWorld.Build(state.Index), roomFloor, axis));
+            state = Apply(state, StationCellPlanner.PlanAddCells(StationCellEditWorld.Build(state.Index), wallCoords, axis));
+
+            var snapshot = StationPaintSnapshot.FromIndex(state.Index);
+            var anchorFloor = StationBlockAxis.AxisAddress(axis, 5, 3, -5);
+            StationBlockAxis.OrientedCellCenter(anchorFloor.X, anchorFloor.Y, axis, out double cx, out double cy);
+            var seed = new StationCellKey((int)Math.Floor(cx), (int)Math.Floor(cy), 0);
+
+            var region = StationFinishEdits.FloodRegion(snapshot, seed, StationFace.Bottom, out var overLimit);
+            Assert.IsFalse(overLimit, "z=0 ceiling flood must not leak through 1 m-thick 29° walls");
+            Assert.That(region.Count, Is.InRange(60, 120), $"expected bounded room ceiling, got {region.Count}");
+
+            var covered = new HashSet<StationCellKey>(region);
+            for (int u = 0; u < 10; u++) {
+                for (int v = 0; v < 6; v++) {
+                    var rc = StationBlockAxis.AxisAddress(axis, u, v, -5);
+                    StationBlockAxis.OrientedCellCenter(rc.X, rc.Y, axis, out double wx, out double wy);
+                    Assert.IsTrue(covered.Contains(new StationCellKey((int)Math.Floor(wx), (int)Math.Floor(wy), 0)),
+                        $"interior room cell ({u},{v}) ceiling must be covered");
+                }
+            }
+
+            var outside = StationBlockAxis.AxisAddress(axis, 5, 8, -5);
+            StationBlockAxis.OrientedCellCenter(outside.X, outside.Y, axis, out double owx, out double owy);
+            Assert.IsFalse(covered.Contains(new StationCellKey((int)Math.Floor(owx), (int)Math.Floor(owy), 0)),
+                "exterior z=0 ground must not be flooded");
+
+            var streamed = new List<StationCellKey> { seed };
+            StationFinishEdits.FloodRegionProgressive(
+                snapshot, seed, StationFace.Bottom,
+                batch => streamed.AddRange(batch),
+                null,
+                out var progOverLimit,
+                out var anchorExposed);
+            Assert.IsFalse(progOverLimit);
+            Assert.IsTrue(anchorExposed);
+            CollectionAssert.AreEquivalent(region, streamed, "FloodRegionProgressive must match FloodRegion");
+
+            // Clicking the interior fragment of straddling cell (7,3,0) must stay bounded inside the room.
+            var planIdx = snapshot.PlanIndex;
+            var straddleSq = new List<PlanPoint[]> {
+                new[] { new PlanPoint(7, 3), new PlanPoint(8, 3), new PlanPoint(8, 4), new PlanPoint(7, 4) }
+            };
+            var occ = new List<PlanPoint[]>();
+            foreach (var e in planIdx.EntriesInBox(7, 3, 8, 4, -1)) occ.AddRange(e.Polys);
+            var frags = StationBlockPlans.SubtractPolygons(straddleSq, occ);
+            Assert.GreaterOrEqual(frags.Count, 2, "cell (7,3,0) must straddle the 29° wall");
+            bool matchedRoom = false;
+            for (int fi = 0; fi < frags.Count; fi++) {
+                double fx = 0, fy = 0;
+                for (int pi = 0; pi < frags[fi].Length; pi++) { fx += frags[fi][pi].X; fy += frags[fi][pi].Y; }
+                fx /= frags[fi].Length; fy /= frags[fi].Length;
+                var fragRegion = StationFinishEdits.FloodRegion(snapshot, new StationCellKey(7, 3, 0), StationFace.Bottom, out var fOver, 0, fx, fy);
+                if (!fOver && fragRegion.Count == region.Count) matchedRoom = true;
+            }
+            Assert.IsTrue(matchedRoom, "interior fragment of straddling cell (7,3,0) must match exact room ceiling count");
+        }
     }
 }

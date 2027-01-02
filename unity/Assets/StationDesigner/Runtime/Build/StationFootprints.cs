@@ -2147,12 +2147,17 @@ namespace Metro.Build {
                     return true;
                 }
                 case "pillar": {
-                    double half = PillarWidth(m) / 2;
+                    double width = PillarWidth(m);
                     PillarOffset(m, out var ox, out var oy);
                     if (m.Axis != 0) StationBlockAxis.RotateLocal(m.Axis / 90.0, ox, oy, out ox, out oy);
                     double height = m.Config.Number("height", 0) - (m.Config.Has("bridgeId") ? 1 + 1 : 0);
                     double cx = m.X + 0.5 + m.RailOffsetX + ox;
                     double cy = m.Y + 0.5 + m.RailOffsetY + oy;
+                    if (m.Axis != 0) {
+                        box = OrientedBox(cx, cy, width * 0.5, width * 0.5, z0, z0 + height, m.Axis / 90.0);
+                        return true;
+                    }
+                    double half = width * 0.5;
                     box = new StationBox(cx - half, cy - half, z0, cx + half, cy + half, z0 + height);
                     return true;
                 }
@@ -2320,6 +2325,7 @@ namespace Metro.Build {
         /// <summary>Union AABB of a non-empty collision box list (<c>collisionBounds</c>).</summary>
         public static StationBox CollisionBounds(IReadOnlyList<StationBox> boxes) {
             if (boxes == null || boxes.Count == 0) return default;
+            if (boxes.Count == 1) return boxes[0];
             double x0 = boxes[0].X0, y0 = boxes[0].Y0, z0 = boxes[0].Z0;
             double x1 = boxes[0].X1, y1 = boxes[0].Y1, z1 = boxes[0].Z1;
             for (int i = 1; i < boxes.Count; i++) {

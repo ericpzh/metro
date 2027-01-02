@@ -120,6 +120,19 @@ namespace Metro.Build {
         /// equipment beneath the upper slope do not collide). Returns an empty list for oblique or
         /// degenerate runs so callers fall back to <see cref="TryEnvelope"/>.
         /// </summary>
+        static StationBox OrientRampBox(StationModuleRecord m, StationBox box) {
+            if (m == null || (m.Axis == 0 && !m.HasRailOffset)) return box;
+            double lcx = (box.X0 + box.X1) * 0.5;
+            double lcy = (box.Y0 + box.Y1) * 0.5;
+            double hw = (box.X1 - box.X0) * 0.5;
+            double hd = (box.Y1 - box.Y0) * 0.5;
+            Metro.Sim.StationBlockAxis.OrientedModulePoint(m.X, m.Y, m.Axis, m.RailOffsetX, m.RailOffsetY, lcx, lcy, out double cx, out double cy);
+            if (m.Axis == 0) {
+                return new StationBox(cx - hw, cy - hd, box.Z0, cx + hw, cy + hd, box.Z1);
+            }
+            return StationFootprints.OrientedBox(cx, cy, hw, hd, box.Z0, box.Z1, m.Axis / 90.0);
+        }
+
         public static List<StationBox> BodyBoxes(StationModuleRecord m) {
             var boxes = new List<StationBox>();
             if (!IsRun(m)) return boxes;
@@ -138,6 +151,9 @@ namespace Metro.Build {
                         boxes.Clear();
                         return boxes;
                     }
+                }
+                if (m.Axis != 0 || m.HasRailOffset) {
+                    for (int i = 0; i < boxes.Count; i++) boxes[i] = OrientRampBox(m, boxes[i]);
                 }
                 return boxes;
             }
@@ -166,6 +182,8 @@ namespace Metro.Build {
             }
             if (!AppendFlightBodyBoxes(from, to, 0.0, 0.0, trimLandings: false, extra, drop, boxes)) {
                 boxes.Clear();
+            } else if (m.Axis != 0 || m.HasRailOffset) {
+                for (int i = 0; i < boxes.Count; i++) boxes[i] = OrientRampBox(m, boxes[i]);
             }
             return boxes;
         }
@@ -304,9 +322,9 @@ namespace Metro.Build {
             double hy = diagonal ? half : (wide && m.From.Value.Y != m.To.Value.Y ? 0.5 : half);
             double lo = Math.Min(m.From.Value.Z, m.To.Value.Z);
             double hi = Math.Max(m.From.Value.Z, m.To.Value.Z);
-            box = new StationBox(
+            box = OrientRampBox(m, new StationBox(
                 Math.Min(ax, bx) - hx, Math.Min(ay, by) - hy, lo + 1 - Foot - Clear,
-                Math.Max(ax, bx) + hx, Math.Max(ay, by) + hy, hi + 1 + Headroom + Clear);
+                Math.Max(ax, bx) + hx, Math.Max(ay, by) + hy, hi + 1 + Headroom + Clear));
             return true;
         }
 
@@ -344,7 +362,7 @@ namespace Metro.Build {
                 }
             }
             if (!any) { unsupported = "stair has no flights"; return false; }
-            box = new StationBox(x0, y0, lo, x1, y1, hi);
+            box = OrientRampBox(m, new StationBox(x0, y0, lo, x1, y1, hi));
             return true;
         }
 

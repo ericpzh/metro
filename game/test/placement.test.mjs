@@ -10,6 +10,7 @@ import { sortedExits } from '../src/sim/exits.ts'
 import { billboardSpec, postersFor } from '../src/sim/billboards.ts'
 import { referenceStation } from '../src/data/reference-station.ts'
 import { stairTurnCells } from '../src/sim/stairs.ts'
+import { axisStep, orientedModuleAnchor } from '../src/sim/blockAxis.ts'
 
 const gate = (x, y, z, id = 'gate') => ({ id, type: 'gate', x, y, z, cfg: { dir: 'both' } })
 const tvm = (x, y, z, id = 'tvm') => ({ id, type: 'tvm', x, y, z, cfg: {} })
@@ -757,5 +758,86 @@ test('a floor patch carries on around a piece instead of burying it', () => {
   for (const c of st.cells) {
     if (c.z === 0) continue
     assert.equal(c.x === 1 && c.y === 1, false, 'the ring rose through the 闸机')
+  }
+})
+
+test('an angled escalator collides at its rotated landing, not its unrotated local end', () => {
+  const angledEsc = {
+    id: 'esc-angled',
+    type: 'escalator',
+    storeyHeight: 5,
+    x: 69,
+    y: -57,
+    z: -20,
+    rot: 3,
+    from: { x: 69, y: -57, z: -20 },
+    to: { x: 43, y: -57, z: -5 },
+    cfg: { incline: 30, dir: 'up', width: 2 },
+    axis: 29,
+    railOffset: [-0.20344614050743814, 0.5849964392521372],
+  }
+  const phantomFence = {
+    id: 'f-phantom',
+    type: 'fence',
+    ...orientedModuleAnchor(43, -56, 29),
+    z: -5,
+    rot: 0,
+    cfg: { variant: 'steel-blue' },
+  }
+  assert.equal(
+    placementBlocked([angledEsc], phantomFence),
+    false,
+    'unrotated local end (43,-56,-5) must not hold a phantom escalator collider',
+  )
+  const realLandingFence = {
+    id: 'f-real',
+    type: 'fence',
+    x: 46,
+    y: -69,
+    z: -5,
+    rot: 0,
+    cfg: { variant: 'steel-blue' },
+  }
+  assert.equal(
+    placementBlocked([angledEsc], realLandingFence),
+    true,
+    'the rotated upper landing near (46,-69,-5) still blocks equipment',
+  )
+})
+
+test('an angled thick pillar allows fences on adjacent rotated tiles and blocks its own tile', () => {
+  const pillar = {
+    id: 'p-29',
+    type: 'pillar',
+    ...orientedModuleAnchor(39, -58, 29),
+    z: -5,
+    rot: 1,
+    storeyHeight: 5,
+    cfg: { size: 'thick', height: 4 },
+  }
+  const sameTile = {
+    id: 'f-same',
+    type: 'fence',
+    ...orientedModuleAnchor(39, -58, 29),
+    z: -5,
+    rot: 0,
+    cfg: { variant: 'steel-blue' },
+  }
+  assert.equal(placementBlocked([pillar], sameTile), true, 'a fence on the pillar tile itself is blocked')
+  for (const [du, dv, rot] of [[1, 0, 0], [-1, 0, 0], [0, 1, 1], [0, -1, 1]]) {
+    const [nx, ny] = axisStep(39, -58, -5, 29, du, dv)
+    const adj = {
+      id: `f-${du}-${dv}`,
+      type: 'fence',
+      ...orientedModuleAnchor(nx, ny, 29),
+      z: -5,
+      rot,
+      cfg: { variant: 'steel-blue' },
+    }
+    assert.equal(
+      placementBlocked([pillar], adj),
+      false,
+      `adjacent 29° fence at step (${du},${dv}) should not collide with rotated pillar`,
+    )
   }
 })

@@ -825,6 +825,7 @@ export function surfaceRegion(
   z: number,
   face: Face,
   maxCells = MAX_PAINT_CELLS,
+  hitPoint?: readonly [number, number],
 ): SurfaceRegionResult {
   const result: Array<[number, number, number]> = [[x, y, z]];
   const { overLimit, anchorExposed } = surfaceRegionProgressive(
@@ -838,6 +839,7 @@ export function surfaceRegion(
     },
     undefined,
     maxCells,
+    hitPoint,
   );
   return anchorExposed ? { cells: result, overLimit } : { cells: [], overLimit: false };
 }
@@ -857,6 +859,7 @@ export function surfaceRegionProgressive(
   onBatch: (cells: Array<[number, number, number]>) => void,
   isCancelled?: () => boolean,
   maxCells = MAX_PAINT_CELLS,
+  hitPoint?: readonly [number, number],
 ): { overLimit: boolean; anchorExposed: boolean } {
   const index = blockIndex(state.cells, state.modules);
   const planIdx = stationPlanIndex(state.cells);
@@ -975,9 +978,33 @@ export function surfaceRegionProgressive(
   const queue: Array<[number, number, number, number]> = [];
   if (nearHorizontalPlan(x, y, z)) {
     const startFrags = exposedHorizontalFrags(x, y, z);
-    for (let fi = 0; fi < startFrags.length; fi++) {
-      markFrag(anchorKey, fi);
-      queue.push([x, y, z, fi]);
+    if (hitPoint && startFrags.length > 1) {
+      let picked = -1;
+      for (let fi = 0; fi < startFrags.length; fi++) {
+        if (pointInPolygon(hitPoint[0], hitPoint[1], startFrags[fi].poly, 1e-3)) {
+          picked = fi;
+          break;
+        }
+      }
+      if (picked < 0) {
+        let bestDist = Infinity;
+        for (let fi = 0; fi < startFrags.length; fi++) {
+          const poly = startFrags[fi].poly;
+          let sx = 0, sy = 0;
+          for (const [px, py] of poly) { sx += px; sy += py; }
+          const d = Math.hypot(hitPoint[0] - sx / poly.length, hitPoint[1] - sy / poly.length);
+          if (d < bestDist) { bestDist = d; picked = fi; }
+        }
+      }
+      if (picked >= 0) {
+        markFrag(anchorKey, picked);
+        queue.push([x, y, z, picked]);
+      }
+    } else {
+      for (let fi = 0; fi < startFrags.length; fi++) {
+        markFrag(anchorKey, fi);
+        queue.push([x, y, z, fi]);
+      }
     }
   } else {
     queue.push([x, y, z, 0]);

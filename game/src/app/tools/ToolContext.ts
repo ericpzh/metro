@@ -168,6 +168,7 @@ export interface PaintDrag {
   button: number
   face: Face
   anchor: [number, number, number]
+  anchorPoint?: [number, number]
   /** Set when dragging across roof modules instead of cell faces. */
   roofId?: string
   roofVariant?: string

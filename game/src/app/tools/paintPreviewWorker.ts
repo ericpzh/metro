@@ -20,6 +20,7 @@ export type ToPaintPreviewWorker =
       mode: 'surface' | 'volume'
       cell: [number, number, number]
       face: Face
+      hitPoint?: [number, number]
     }
 
 export type FromPaintPreviewWorker =
@@ -62,6 +63,9 @@ scope.onmessage = (ev: MessageEvent<ToPaintPreviewWorker>) => {
       (cells) => {
         scope.postMessage({ type: 'batch', jobId: msg.jobId, mode: 'surface', cells })
       },
+      undefined,
+      undefined,
+      msg.hitPoint,
     )
     scope.postMessage({ type: 'done', jobId: msg.jobId, mode: 'surface', overLimit, anchorExposed })
   } else {

@@ -102,6 +102,8 @@ namespace Metro.App {
             public readonly StationCellKey Anchor;
             public readonly StationFace Face;
             public readonly string Mode;
+            public readonly double? HitWorldX;
+            public readonly double? HitWorldY;
             public volatile bool Cancelled;
             public volatile bool Completed;
             public volatile bool OverLimit;
@@ -111,12 +113,15 @@ namespace Metro.App {
             public readonly ConcurrentQueue<List<StationCellKey>> SurfaceBatches = new ConcurrentQueue<List<StationCellKey>>();
             public readonly ConcurrentQueue<List<StationFaceTarget>> VolumeBatches = new ConcurrentQueue<List<StationFaceTarget>>();
 
-            public ProgressivePreviewJob(StationPaintSnapshot snapshot, int revision, StationCellKey anchor, StationFace face, string mode) {
+            public ProgressivePreviewJob(StationPaintSnapshot snapshot, int revision, StationCellKey anchor, StationFace face, string mode,
+                double? hitWorldX = null, double? hitWorldY = null) {
                 Snapshot = snapshot;
                 Revision = revision;
                 Anchor = anchor;
                 Face = face;
                 Mode = mode;
+                HitWorldX = hitWorldX;
+                HitWorldY = hitWorldY;
                 LoadedCells.Add(anchor);
             }
         }
@@ -196,9 +201,22 @@ namespace Metro.App {
             }
         }
 
-        static void StartProgressiveJob(StationPaintSnapshot snapshot, int revision, StationCellKey anchor, StationFace face, string mode) {
+        static void ResolveHitXY(StationSceneHit hit, StationCellKey cell, out double? hitWorldX, out double? hitWorldY) {
+            if (hit != null && hit.HasCell &&
+                Math.Abs(hit.Point.X - (cell.X + 0.5)) <= 2.0 &&
+                Math.Abs(hit.Point.Y - (cell.Y + 0.5)) <= 2.0) {
+                hitWorldX = hit.Point.X;
+                hitWorldY = hit.Point.Y;
+            } else {
+                hitWorldX = null;
+                hitWorldY = null;
+            }
+        }
+
+        static void StartProgressiveJob(StationPaintSnapshot snapshot, int revision, StationCellKey anchor, StationFace face, string mode,
+            double? hitWorldX = null, double? hitWorldY = null) {
             CancelProgressiveJob();
-            var job = new ProgressivePreviewJob(snapshot, revision, anchor, face, mode);
+            var job = new ProgressivePreviewJob(snapshot, revision, anchor, face, mode, hitWorldX, hitWorldY);
             activeJob = job;
             Task.Run(() => RunProgressiveJob(job));
         }
@@ -219,7 +237,9 @@ namespace Metro.App {
                         () => job.Cancelled,
                         out var overLimit,
                         out var anchorExposed,
-                        StationFinishEdits.DefaultMaxRegionCells);
+                        StationFinishEdits.DefaultMaxRegionCells,
+                        job.HitWorldX,
+                        job.HitWorldY);
                     job.OverLimit = overLimit;
                     job.AnchorExposed = anchorExposed;
                 } else if (job.Mode == "volume") {
@@ -370,11 +390,12 @@ namespace Metro.App {
             return false;
         }
 
-        static List<StationCellKey> CachedSurfaceRegion(StationPaintSnapshot snapshot, int revision, StationCellKey cell, StationFace face, out bool overLimit) {
+        static List<StationCellKey> CachedSurfaceRegion(StationPaintSnapshot snapshot, int revision, StationCellKey cell, StationFace face, out bool overLimit,
+            double? hitWorldX = null, double? hitWorldY = null) {
             if (TryGetCachedSurfaceRegion(snapshot, revision, cell, face, out var cached, out overLimit)) {
                 return cached;
             }
-            var region = StationFinishEdits.FloodRegion(snapshot, cell, face, out overLimit, StationFinishEdits.DefaultMaxRegionCells);
+            var region = StationFinishEdits.FloodRegion(snapshot, cell, face, out overLimit, StationFinishEdits.DefaultMaxRegionCells, hitWorldX, hitWorldY);
             hoverSurfaceSnapshot = snapshot;
             hoverSurfaceRevision = revision;
             hoverSurfaceCell = cell;
@@ -534,7 +555,8 @@ namespace Metro.App {
             if (mode == "surface") {
                 // The connected region is resolved once: a flood is the expensive half of the
                 // gesture, and neither the preview nor the release can change during the drag.
-                gesture.Region = CachedSurfaceRegion(game.Snapshot, host.CurrentRevision, cell, face, out gesture.RegionOverLimit);
+                ResolveHitXY(hit, cell, out var hx, out var hy);
+                gesture.Region = CachedSurfaceRegion(game.Snapshot, host.CurrentRevision, cell, face, out gesture.RegionOverLimit, hx, hy);
                 if (gesture.RegionOverLimit || gesture.Region.Count == 0) {
                     preview = new StationPaintPreview {
                         Anchor = cell, Face = face, Mode = mode, Finish = finish,
@@ -754,7 +776,8 @@ namespace Metro.App {
                     };
                     if (StationFinishEdits.FacePresent(game.Snapshot, cell, face)) {
                         preview.Cells.Add(cell);
-                        StartProgressiveJob(game.Snapshot, rev, cell, face, "surface");
+                        ResolveHitXY(hit, cell, out var hx, out var hy);
+                        StartProgressiveJob(game.Snapshot, rev, cell, face, "surface", hx, hy);
                     } else {
                         CancelProgressiveJob();
                     }

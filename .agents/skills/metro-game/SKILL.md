@@ -158,7 +158,15 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     `FloodRegionProgressive` (`SharedFaceEdgeOpen`) require an open shared cell edge
     (`shapeContains` / `StationCellRules.Contains`, honoring stair/escalator slope cuts and
     inset thin-wall T-junctions) so ceiling, floor, and wall floods never cross sealed 45°
-    `tri-plan`, `half-wall`, corner, or compound-cut partitions. `volumeFaces` /
+    `tri-plan`, `half-wall`, corner, or compound-cut partitions; when rotated `plan` cells
+    exist on `cz` or the occluding course `cz + step[2]` (e.g., `z = 0` virtual street
+    ceilings over 1 m-thick angled `z = -1` underground walls), horizontal floods track
+    clipped exposed polygon fragments (`HorizontalFragment` / `horizontalFragmentsShareEdge`)
+    per cell and accept optional `hitPoint` (`hitWorldX`/`hitWorldY` via `PaintTool`,
+    `paintPreviewWorker`, and Unity `StationPaintTool.ResolveHitXY`) so straddling-wall
+    anchors seed only the pointed side without leaking across angled walls (`custom-orientation.test.mjs`,
+    `StationCustomOrientationTests`). `EquipmentTool` forwards `st.buildAxis`/`axis` to
+    `scene.setGhost` so blocked-cell red ghosts rotate with angled fence drags. `volumeFaces` /
     `fillVolume` (Unity `VolumeFaces` / `StationPaintMode.Volume`) greedily extrude the
     nearest full-block rectangular cuboid vertically (stopping at air, slabs, or stepped
     layers), painting only exposed exterior faces and refusing non-rectangular XY

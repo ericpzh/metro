@@ -228,7 +228,7 @@ export class EquipmentTool extends ToolController {
       }
       if (mode === 'add') {
         const { mods, blockedCells, colliderIds } = this.fenceRunPreview([anchor], st.moduleRot)
-        scene.setGhost([], 'add', undefined, undefined, blockedCells)
+        scene.setGhost([], 'add', undefined, undefined, blockedCells, st.buildAxis)
         scene.setModulePreview(null)
         scene.setFencePreview(mods)
         scene.setCollisionHighlight(colliderIds.length ? colliderIds : null)
@@ -419,7 +419,7 @@ export class EquipmentTool extends ToolController {
             const rot = this.fenceRunRotation(anchors)
             const { mods, blockedCells, colliderIds } = this.fenceRunPreview(anchors, rot)
             const sceneNow = this.ctx.scene()
-            sceneNow?.setGhost([], 'add', undefined, undefined, blockedCells)
+            sceneNow?.setGhost([], 'add', undefined, undefined, blockedCells, axis)
             sceneNow?.setFencePreview(mods)
             sceneNow?.setCollisionHighlight(colliderIds.length ? colliderIds : null)
             sceneNow?.setCursor(anchors[anchors.length - 1] ?? cursor, blockedCells.length === 0)
@@ -429,7 +429,7 @@ export class EquipmentTool extends ToolController {
         this.cancelPreview()
         const rot = this.fenceRunRotation(anchors)
         const { mods, blockedCells, colliderIds } = this.fenceRunPreview(anchors, rot)
-        scene.setGhost([], 'add', undefined, undefined, blockedCells)
+        scene.setGhost([], 'add', undefined, undefined, blockedCells, axis)
         scene.setModulePreview(null)
         scene.setFencePreview(mods)
         scene.setCollisionHighlight(colliderIds.length ? colliderIds : null)
