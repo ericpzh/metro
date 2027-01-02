@@ -457,6 +457,26 @@ test('blue steel fence keeps its full two-metre height and saved variant', () =>
   owned.forEach(mat => mat.dispose())
 })
 
+test('ordinary fences of different sub-variants do not snap to connect on the same axis', () => {
+  const variants = ['fence', 'fence-gate', 'fence-iron', 'fence-steel-blue', 'fence-road-hoop', 'fence-street-picket']
+  for (const aId of variants) {
+    for (const bId of variants) {
+      const a = createModule(aId, 0, 0, 0, 'a', 0)
+      const b = createModule(bId, 1, 0, 0, 'b', 0)
+      const index = fenceConnectionIndex([a, b])
+      const expected = aId === bId
+      assert.equal(index.connects(1, 0, 0, -1, 0, a.id, 0, a.cfg.variant), expected, `${aId} -> ${bId}`)
+      assert.equal(index.connects(0, 0, 0, 1, 0, b.id, 0, b.cfg.variant), expected, `${bId} -> ${aId}`)
+    }
+  }
+  // Legacy glass fence with omitted variant still connects to explicit 'glass'.
+  const legacy = fence(0, 0, 0, 0, 'legacy')
+  const explicit = createModule('fence', 1, 0, 0, 'explicit', 0)
+  const idx = fenceConnectionIndex([legacy, explicit])
+  assert.equal(idx.connects(1, 0, 0, -1, 0, legacy.id, 0, legacy.cfg.variant), true)
+  assert.equal(idx.connects(0, 0, 0, 1, 0, explicit.id, 0, explicit.cfg.variant), true)
+})
+
 test('ordinary fences do not snap to edge-offset sound barriers in any rotation', () => {
   for (const barrierId of ['noise-barrier', 'noise-barrier-half', 'noise-barrier-railing']) {
     for (const rot of [0, 1, 2, 3]) {

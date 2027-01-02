@@ -1198,9 +1198,49 @@ namespace Metro.EditModeTests {
             var warnArms = StationTactileArms.AngledArms(tactileList[0], tactileList);
             Assert.AreEqual(1, warnArms.Count, "29° warning square must emit 1 angled blister bridge arm");
             Assert.IsTrue(warnArms[0].Blister);
-            var angledMesh = Metro.App.Views.StationSurfaceModuleRenderer.TactileAngledArmMesh(warnArms[0]);
+            StationTactileArms.TactileWorldCentre(tactileList[2], out var g0x, out var g0y);
+            double dTactile = Math.Sqrt((g0x - wx) * (g0x - wx) + (g0y - wy) * (g0y - wy));
+            Assert.LessOrEqual(warnArms[0].Reach, (float)(dTactile - 0.46) + 1e-4f,
+                "warning angled bridge reach must stop before the guide tile's ribs");
+            Assert.LessOrEqual(warnArms[0].DotLimit, warnArms[0].Reach - 0.04f + 1e-4f,
+                "warning angled dots must stay inside the clipped arm slab");
+            var angledMesh = Metro.App.Views.StationSurfaceModuleRenderer.TactileAngledArmMesh(warnArms[0], false, StationTactileArms.Arms(tactileList[0], tactileList));
             Assert.IsNotNull(angledMesh);
             Assert.Greater(angledMesh.vertexCount, 24);
+
+            // Unified custom-shaped dotted junction polygon connects 2-way, 3-way, and 4-way angled segments cleanly.
+            var poly2 = StationTactileArms.AngledJunctionPolygon(tactileList[0], tactileList);
+            Assert.IsNotNull(poly2, "2-way angled warning junction must build a custom polygon");
+            Assert.GreaterOrEqual(poly2.Count, 4);
+            var tris2 = StationTactileArms.TriangulateSimplePolygon(poly2);
+            Assert.GreaterOrEqual(tris2.Count, 6);
+            var dots2 = StationTactileArms.JunctionDots(poly2);
+            Assert.Greater(dots2.Count, 8, "custom junction polygon must populate interior blister dots");
+            var junctionMesh2 = Metro.App.Views.StationSurfaceModuleRenderer.TactileAngledJunctionMesh(poly2);
+            Assert.IsNotNull(junctionMesh2);
+            Assert.Greater(junctionMesh2.vertexCount, 24);
+
+            // 3-way T/Y junction (two 29° guides + one 0° guide) and 4-way X junction (+ second 0° guide south).
+            var guide29East = MakeDraft("t-guide-29-e", "tactile", 6, 5, 0, angle, d => d.Set("variant", "guide"));
+            var tactile3 = new[] {
+                tactileList[0], tactileList[1], StationModulePlacement.ToRecord(guide29East).Facts, tactileList[2], tactileList[3],
+            };
+            var poly3 = StationTactileArms.AngledJunctionPolygon(tactile3[0], tactile3);
+            Assert.IsNotNull(poly3, "3-way angled warning junction must build a custom polygon");
+            Assert.GreaterOrEqual(poly3.Count, 6);
+            Assert.Greater(StationTactileArms.TriangulateSimplePolygon(poly3).Count, 0);
+            Assert.Greater(StationTactileArms.JunctionDots(poly3).Count, 12);
+
+            int gy0South = (int)Math.Floor(wy - 0.9);
+            var guide0South = MakeDraft("t-guide-0-s", "tactile", gx0, gy0South, 1, 0, d => d.Set("variant", "guide"));
+            var tactile4 = new[] {
+                tactile3[0], tactile3[1], tactile3[2], tactile3[3], tactile3[4], StationModulePlacement.ToRecord(guide0South).Facts,
+            };
+            var poly4 = StationTactileArms.AngledJunctionPolygon(tactile4[0], tactile4);
+            Assert.IsNotNull(poly4, "4-way angled warning junction must build a custom polygon");
+            Assert.GreaterOrEqual(poly4.Count, 8);
+            Assert.Greater(StationTactileArms.TriangulateSimplePolygon(poly4).Count, 0);
+            Assert.Greater(StationTactileArms.JunctionDots(poly4).Count, 16);
 
             // Guide-to-guide across 0° <-> 29° emits symmetric ribbed bridges.
             var gA = StationModulePlacement.ToRecord(MakeDraft("gg-29", "tactile", 8, 5, 0, angle, d => d.Set("variant", "guide"))).Facts;
@@ -1244,6 +1284,21 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(1, links0.Length, "0° corner fence emits 1 cross-angle half-span");
             Assert.AreEqual(0, fConns.CrossAngleLinks(f29PrevFacts, f29PrevFacts.Id).Length, "non-corner 29° neighbour must not emit triangle link");
             Assert.AreEqual(0, fConns.CrossAngleLinks(f0NextFacts, f0NextFacts.Id).Length, "non-corner 0° neighbour must not emit triangle link");
+
+            // Different fence sub-variants must NOT snap across an angle transition or on the same axis.
+            var f0Glass = MakeDraft("f-0-glass", "fence", f0x, f0y, 0, 0, d => d.Set("variant", "glass"));
+            var f0GlassFacts = StationModulePlacement.ToRecord(f0Glass).Facts;
+            var mixedFenceConns = StationFenceConnections.For(new[] { f29EndFacts, f29PrevFacts, f0GlassFacts });
+            Assert.AreEqual(0, mixedFenceConns.CrossAngleLinks(f29EndFacts, f29EndFacts.Id).Length, "29° steel-blue fence must not link to 0° glass fence");
+            Assert.AreEqual(0, mixedFenceConns.CrossAngleLinks(f0GlassFacts, f0GlassFacts.Id).Length, "0° glass fence must not link to 29° steel-blue fence");
+            var sameAxisGlass = MakeDraft("f-0-glass-adj", "fence", f0x + 1, f0y, 0, 0, d => d.Set("variant", "glass"));
+            var sameAxisIron = MakeDraft("f-0-iron-adj", "fence", f0x + 2, f0y, 0, 0, d => d.Set("variant", "iron"));
+            var sameAxisConns = StationFenceConnections.For(new[] {
+                StationModulePlacement.ToRecord(sameAxisGlass).Facts,
+                StationModulePlacement.ToRecord(sameAxisIron).Facts,
+            });
+            sameAxisConns.Sides(StationModulePlacement.ToRecord(sameAxisGlass).Facts, out var sE, out var sW, out var sN, out var sS);
+            Assert.IsFalse(sE || sW || sN || sS, "same-axis glass and iron fences must not snap");
 
             // Exact midpoint agreement in world space.
             StationFenceConnections.FenceWorldCentre(f0EndFacts, out var p0x, out var p0y);
@@ -1638,6 +1693,122 @@ namespace Metro.EditModeTests {
                 if (!fOver && fragRegion.Count == 0 && fGfRegion.Count == gfRegion.Count) matchedRoom = true;
             }
             Assert.IsTrue(matchedRoom, "interior fragment of straddling cell (7,3,0) must match exact 60 oriented room ceiling tiles");
+        }
+
+        [Test]
+        public void OrientedEscalatorStairWalkwayAndLiftFollowBuildAxisPlusQuarterTurns() {
+            const int axis = 29;
+            const int z = -10;
+            var floor = new List<StationCellKey>(SlabRun(-15, -15, 25, 25, z, axis));
+            var empty = Blank();
+            var loaded = Apply(empty, StationCellPlanner.PlanAddCells(StationCellEditWorld.Build(empty.Index), floor, axis));
+            var anchor = StationBlockAxis.AxisAddress(axis, 5, 5, z);
+            StationBlockAxis.OrientedCellCenter(anchor.X, anchor.Y, axis, out double wx, out double wy);
+            StationBlockAxis.OrientedModuleAnchor(anchor.X, anchor.Y, axis, out bool expOff, out double expOx, out double expOy, out int expAxis);
+            Assert.AreEqual(axis, expAxis);
+
+            string[] tools = { "escalator", "stair-straight", "stair-centerForward", "walkway", "lift", "bench-steel-1" };
+            foreach (var tool in tools) {
+                for (int rot = 0; rot < 4; rot++) {
+                    var req = new StationPlacementRequest {
+                        ToolType = tool,
+                        Axis = axis,
+                        Rotation = rot,
+                        WalkwayRun = 8,
+                        Hit = new StationPlacementHit(anchor.X, anchor.Y, z, anchor.X, anchor.Y, z + 1, true, new StationPoint(wx, wy, z + 1), z + 1),
+                    };
+                    var plan = StationModulePlacement.Resolve(loaded.Index, req);
+                    Assert.IsTrue(plan.Ok, $"{tool} at axis={axis} rot={rot} should resolve ok, got '{plan.Reason}'");
+                    Assert.AreEqual(axis, plan.Candidate.Axis, $"{tool} rot={rot} must inherit buildAxis={axis}");
+                    Assert.AreEqual(rot, plan.Candidate.Rotation, $"{tool} must preserve quarter-turn rot={rot}");
+                    Assert.AreEqual(expOff, plan.Candidate.HasRailOffset, $"{tool} rot={rot} railOffset presence");
+                    Assert.Less(Math.Abs(plan.Candidate.RailOffsetX - expOx), 1e-6, $"{tool} rot={rot} RailOffsetX");
+                    Assert.Less(Math.Abs(plan.Candidate.RailOffsetY - expOy), 1e-6, $"{tool} rot={rot} RailOffsetY");
+                    var rec = StationModulePlacement.ToRecord(plan.Candidate);
+                    Assert.Less(Math.Abs(rec.EffectiveRotation - (rot + axis / 90.0)), 1e-6, $"{tool} rot={rot} EffectiveRotation must be rot + 29/90");
+                }
+            }
+        }
+
+        [Test]
+        public void WallBeside29DegStairAndEscalatorIsNotFalselyBlocked() {
+            const int axis = 29;
+            var floor = new List<StationCellKey>(SlabRun(-4, -8, 30, 8, -20, axis));
+            var empty = Blank();
+            var withFloor = Apply(empty, StationCellPlanner.PlanAddCells(StationCellEditWorld.Build(empty.Index), floor, axis));
+            var floorCells = (JArray)JObject.Parse(withFloor.Document.NormalizedJson)["static"]["cells"];
+
+            var sA = StationBlockAxis.AxisAddress(axis, 26, 0, -20);
+            var eA = StationBlockAxis.AxisAddress(axis, 28, -2, -20);
+            StationBlockAxis.OrientedModuleAnchor(sA.X, sA.Y, axis, out _, out double sox, out double soy, out _);
+            StationBlockAxis.OrientedModuleAnchor(eA.X, eA.Y, axis, out _, out double eox, out double eoy, out _);
+            var stairFlights = new JArray();
+            for (int f = 0; f < 6; f++) {
+                stairFlights.Add(new JObject {
+                    ["from"] = new JObject { ["x"] = sA.X - f * 4, ["y"] = sA.Y, ["z"] = -20.0 + f * 2.5 },
+                    ["to"] = new JObject { ["x"] = sA.X - (f + 1) * 4, ["y"] = sA.Y, ["z"] = -20.0 + (f + 1) * 2.5 },
+                });
+            }
+            var stairJson = new JObject {
+                ["id"] = "stair-29-side",
+                ["type"] = "stair",
+                ["x"] = sA.X,
+                ["y"] = sA.Y,
+                ["z"] = -20,
+                ["rot"] = 3,
+                ["axis"] = axis,
+                ["railOffset"] = new JArray(sox, soy),
+                ["from"] = new JObject { ["x"] = sA.X, ["y"] = sA.Y, ["z"] = -20 },
+                ["to"] = new JObject { ["x"] = sA.X - 24, ["y"] = sA.Y, ["z"] = -5 },
+                ["cfg"] = new JObject { ["style"] = "centerForward", ["width"] = 2.79, ["flights"] = stairFlights },
+            };
+            var escJson = new JObject {
+                ["id"] = "esc-29-side",
+                ["type"] = "escalator",
+                ["storeyHeight"] = 5,
+                ["x"] = eA.X,
+                ["y"] = eA.Y,
+                ["z"] = -20,
+                ["rot"] = 3,
+                ["axis"] = axis,
+                ["railOffset"] = new JArray(eox, eoy),
+                ["from"] = new JObject { ["x"] = eA.X, ["y"] = eA.Y, ["z"] = -20 },
+                ["to"] = new JObject { ["x"] = eA.X - 26, ["y"] = eA.Y, ["z"] = -5 },
+                ["cfg"] = new JObject { ["incline"] = 30, ["dir"] = "up", ["width"] = 2 },
+            };
+            var pA = StationBlockAxis.AxisAddress(axis, 30, 6, -20);
+            var psdJson = new JObject {
+                ["id"] = "edge-29-side",
+                ["type"] = "platform-edge",
+                ["x"] = pA.X,
+                ["y"] = pA.Y,
+                ["z"] = -20,
+                ["w"] = 40,
+                ["rot"] = 2.0 + axis / 90.0,
+                ["cfg"] = new JObject { ["name"] = "站台门", ["line"] = "13", ["dir"] = "down", ["side"] = "right", ["psd"] = "full", ["from"] = "track-13" },
+            };
+            var loaded = Blank(cells: floorCells, modules: new JArray { stairJson, escJson, psdJson });
+            var editWorld = StationCellEditWorld.Build(loaded.Index, new StationCellReservations(loaded.Index));
+
+            var outerWalls = new List<StationCellKey>();
+            for (int z = -14; z <= -6; z++) {
+                for (int dx = -24; dx <= 0; dx++) {
+                    StationBlockAxis.AxisStep(sA.X, sA.Y, z, axis, dx, 3, out int nsx, out int nsy);
+                    outerWalls.Add(new StationCellKey(nsx, nsy, z));
+                    StationBlockAxis.AxisStep(eA.X, eA.Y, z, axis, dx, -1, out int sex, out int sey);
+                    outerWalls.Add(new StationCellKey(sex, sey, z));
+                }
+            }
+            var outerCheck = StationCellPlanner.CheckBlockCells(editWorld, outerWalls, axis);
+            Assert.AreEqual(0, outerCheck.Blocked.Count, $"expected 0 blocked cells on outer 29° walls, got {outerCheck.Blocked.Count} ({outerCheck.Reason})");
+
+            StationBlockAxis.AxisStep(sA.X, sA.Y, -14, axis, -6, 1, out int inSx, out int inSy);
+            StationBlockAxis.AxisStep(eA.X, eA.Y, -14, axis, -8, 0, out int inEx, out int inEy);
+            var innerCheck = StationCellPlanner.CheckBlockCells(editWorld, new[] {
+                new StationCellKey(inSx, inSy, -14),
+                new StationCellKey(inEx, inEy, -14),
+            }, axis);
+            Assert.AreEqual(2, innerCheck.Blocked.Count, "cells inside 29° stair/escalator openings must stay blocked");
         }
     }
 }

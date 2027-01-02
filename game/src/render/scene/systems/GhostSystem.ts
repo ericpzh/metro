@@ -37,7 +37,7 @@ import type { PlateSystem } from './PlateSystem.ts'
 import type { ModuleSystem } from './ModuleSystem.ts'
 import type { ClockSystem } from './ClockSystem.ts'
 import type { LevelSystem } from './LevelSystem.ts'
-import { fenceConnectionIndex, mergeFenceConnectionIndex } from '../../../sim/fences.ts'
+import { fenceConnectionIndex, fenceSubVariant, mergeFenceConnectionIndex } from '../../../sim/fences.ts'
 import { isOutdoorSurface, outdoorSurfaceIndex, sameOutdoorSurface, surfaceAxisKey } from '../../../sim/outdoorSurfaces.ts'
 import { noiseBarrierAligned, noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
 import { instanceRoofPreview } from '../../roofPreview.ts'
@@ -1582,13 +1582,14 @@ export class GhostSystem extends SceneSystem {
       if (mod.type !== 'fence') continue
       const isBarrier = !!noiseBarrierVariant(mod)
       const axis = mod.axis ?? 0
+      const modVariant = isBarrier ? '' : fenceSubVariant(mod)
       const [mu, mv] = axis ? axisAddress(axis, [mod.x, mod.y, mod.z], true) : [mod.x, mod.y]
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const [nx, ny] = axis ? axisAddress(axis, [mu + dx, mv + dy, mod.z]) : [mod.x + dx, mod.y + dy]
         for (const neighbour of placed.fencesAt(nx, ny, mod.z)) {
-          // Ordinary fences only snap to ordinary fences; sound barriers only
-          // update adjacent collinear barriers standing on the same block edge.
-          if (isBarrier ? noiseBarrierAligned(mod, neighbour) : (!noiseBarrierVariant(neighbour) && (neighbour.axis ?? 0) === axis)) {
+          // Ordinary fences only snap to ordinary fences of the exact same sub-variant;
+          // sound barriers only update adjacent collinear barriers standing on the same block edge.
+          if (isBarrier ? noiseBarrierAligned(mod, neighbour) : (!noiseBarrierVariant(neighbour) && (neighbour.axis ?? 0) === axis && fenceSubVariant(neighbour) === modVariant)) {
             neighbours.add(neighbour)
           }
         }
@@ -1597,7 +1598,7 @@ export class GhostSystem extends SceneSystem {
         for (let dx = -2; dx <= 2; dx++) {
           for (let dy = -2; dy <= 2; dy++) {
             for (const neighbour of placed.fencesAt(mod.x + dx, mod.y + dy, mod.z)) {
-              if (!noiseBarrierVariant(neighbour) && (neighbour.axis ?? 0) !== axis) {
+              if (!noiseBarrierVariant(neighbour) && (neighbour.axis ?? 0) !== axis && fenceSubVariant(neighbour) === modVariant) {
                 neighbours.add(neighbour)
               }
             }

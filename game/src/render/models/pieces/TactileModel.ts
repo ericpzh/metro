@@ -2,8 +2,38 @@ import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import type { Module } from '../../../sim/types.ts'
 import { PieceBuilder } from '../PieceBuilder.ts'
-import { tactileAngledArms, tactileArmBoxes, tactileColourOf } from '../../../sim/floorDecor.ts'
+import { tactileAngledArms, tactileAngledJunctionPolygon, tactileArmBoxes, tactileColourOf, tactileGuideTrim, tactileJunctionDots, triangulateSimplePolygon } from '../../../sim/floorDecor.ts'
 import { isHighDetail, isLowDetail, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
+
+function customJunctionSlabGeometry(poly: readonly [number, number][], includeSides: boolean, zTop = 0.006): THREE.BufferGeometry | null {
+  const tris = triangulateSimplePolygon(poly)
+  if (tris.length === 0) return null
+  const positions: number[] = []
+  const normals: number[] = []
+  const pushTri = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, nx: number, ny: number, nz: number): void => {
+    positions.push(ax, ay, az, bx, by, bz, cx, cy, cz)
+    normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz)
+  }
+  for (let i = 0; i < tris.length; i += 3) {
+    const a = poly[tris[i]], b = poly[tris[i + 1]], c = poly[tris[i + 2]]
+    pushTri(a[0], a[1], zTop, b[0], b[1], zTop, c[0], c[1], zTop, 0, 0, 1)
+  }
+  if (includeSides) {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length]
+      const ex = b[0] - a[0], ey = b[1] - a[1]
+      const len = Math.hypot(ex, ey)
+      if (len < 1e-5) continue
+      const nx = ey / len, ny = -ex / len
+      pushTri(a[0], a[1], 0, b[0], b[1], 0, b[0], b[1], zTop, nx, ny, 0)
+      pushTri(a[0], a[1], 0, b[0], b[1], zTop, a[0], a[1], zTop, nx, ny, 0)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  return geo
+}
 
 /** One instanced dot field, shared by the square junction and the full-width strip. */
 function dotField(parent: THREE.Object3D, material: THREE.Material, positions: Array<[number, number]>): void {
@@ -39,11 +69,17 @@ export class TactileModel extends PieceBuilder {
     const neighbours = modelNeighbours(this.ctx, 'tactile')
     const angledArms = tactileAngledArms(mod, neighbours)
     if (mod.cfg.variant === 'guide') {
-      topSlab(g, 0, 0, 0.003, 1, 0.45, 0.006)
+      const trim = tactileGuideTrim(mod, neighbours)
+      const x0 = trim ? trim.x0 : -0.5
+      const x1 = trim ? trim.x1 : 0.5
+      const len = x1 - x0
+      const cx = (x0 + x1) * 0.5
+      topSlab(g, cx, 0, 0.003, len, 0.45, 0.006)
       // In Balanced keep double-sided rib strips (4 tris each); in Low keep single top face (2 tris each).
       const ribDetail = isHighDetail(this.detail) ? 'high' : 'low'
       const ribSign = this.isBalanced ? undefined : 1
-      for (const y of [-0.15, -0.05, 0.05, 0.15]) topSlab(g, 0, y, 0.009, 0.9, 0.028, 0.006, ribDetail, ribSign)
+      const ribLen = Math.max(0.04, len - 0.1)
+      for (const y of [-0.15, -0.05, 0.05, 0.15]) topSlab(g, cx, y, 0.009, ribLen, 0.028, 0.006, ribDetail, ribSign)
       for (const arm of angledArms) {
         const sub = new THREE.Group()
         sub.rotation.z = arm.angle
@@ -53,6 +89,13 @@ export class TactileModel extends PieceBuilder {
         g.add(sub)
       }
     } else {
+      const junctionPoly = tactileAngledJunctionPolygon(mod, neighbours)
+      if (junctionPoly) {
+        const slabGeo = customJunctionSlabGeometry(junctionPoly, !this.isLow, 0.006)
+        if (slabGeo) g.add(new THREE.Mesh(slabGeo, tactile))
+        if (!this.isLow) dotField(g, tactile, tactileJunctionDots(junctionPoly))
+        return this.placeLocal(g, mod)
+      }
       const arms = tactileArmBoxes(mod, neighbours)
       const strip = mod.cfg.variant === 'warning-strip'
       // A full one-metre tile top meets its run neighbours at both cell ends;
@@ -91,19 +134,6 @@ export class TactileModel extends PieceBuilder {
           }
         }
         dotField(g, tactile, positions)
-      }
-      for (const arm of angledArms) {
-        const sub = new THREE.Group()
-        sub.rotation.z = arm.angle
-        topSlab(sub, arm.reach / 2, 0, 0.0028, arm.reach, 0.45, 0.0056)
-        if (!this.isLow && arm.dotLimit >= 0.22) {
-          const armDots: Array<[number, number]> = []
-          for (let x = 0.24; x <= arm.dotLimit + 1e-4; x += 0.08) {
-            for (const y of [-0.16, -0.08, 0, 0.08, 0.16]) armDots.push([x, y])
-          }
-          dotField(sub, tactile, armDots)
-        }
-        g.add(sub)
       }
     }
     return this.placeLocal(g, mod)

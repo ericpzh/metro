@@ -2023,24 +2023,39 @@ namespace Metro.App.Views {
                             : part.Material;
                     parts.Add(mat == part.Material ? part : new SurfacePart(part.Mesh, part.Submesh, mat, part.Local));
                 }
-                List<StationTactileArm> straightArms = null;
-                bool isStrip = false;
                 if (StationTactileArms.Applies(module)) {
-                    straightArms = StationTactileArms.Arms(module, tactileList);
-                    isStrip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
+                    var junctionPoly = StationTactileArms.AngledJunctionPolygon(module, tactileList);
                     var armMaterial = parts[0].Material;
-                    for (int a = 0; a < straightArms.Count; a++) {
-                        var armMesh = TactileArmMesh(isStrip, straightArms[a]);
-                        if (!armMesh || !armMaterial) continue;
-                        parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
-                        TactileArmParts++;
+                    if (junctionPoly != null && armMaterial) {
+                        var junctionMesh = TactileAngledJunctionMesh(junctionPoly);
+                        if (junctionMesh) {
+                            parts.Clear();
+                            parts.Add(new SurfacePart(junctionMesh, 0, armMaterial, Matrix4x4.identity));
+                            TactileArmParts++;
+                        }
+                    } else {
+                        var straightArms = StationTactileArms.Arms(module, tactileList);
+                        bool isStrip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
+                        for (int a = 0; a < straightArms.Count; a++) {
+                            var armMesh = TactileArmMesh(isStrip, straightArms[a]);
+                            if (!armMesh || !armMaterial) continue;
+                            parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
+                            TactileArmParts++;
+                        }
                     }
-                }
-                if (string.Equals(module.Type, "tactile", StringComparison.Ordinal)) {
-                    var angledArms = StationTactileArms.AngledArms(module, tactileList);
+                } else if (string.Equals(module.Type, "tactile", StringComparison.Ordinal)) {
                     var armMaterial = parts[0].Material;
+                    if (armMaterial && StationTactileArms.TryGuideTrim(module, tactileList, out float gx0, out float gx1)) {
+                        var trimMesh = TactileTrimmedGuideMesh(gx0, gx1);
+                        if (trimMesh) {
+                            parts.Clear();
+                            parts.Add(new SurfacePart(trimMesh, 0, armMaterial, Matrix4x4.identity));
+                            TactileArmParts++;
+                        }
+                    }
+                    var angledArms = StationTactileArms.AngledArms(module, tactileList);
                     for (int a = 0; a < angledArms.Count; a++) {
-                        var armMesh = TactileAngledArmMesh(angledArms[a], isStrip, straightArms);
+                        var armMesh = TactileAngledArmMesh(angledArms[a]);
                         if (!armMesh || !armMaterial) continue;
                         parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                         TactileArmParts++;
@@ -2577,23 +2592,36 @@ namespace Metro.App.Views {
                         parts.Add(mat == part.Material ? part : new SurfacePart(part.Mesh, part.Submesh, mat, part.Local));
                     }
 
-                    List<StationTactileArm> straightArms = null;
-                    bool isStrip = false;
                     if (StationTactileArms.Applies(module)) {
-                        straightArms = StationTactileArms.Arms(module, tactileNeighbors);
-                        isStrip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
+                        var junctionPoly = StationTactileArms.AngledJunctionPolygon(module, tactileNeighbors);
                         var armMaterial = parts[0].Material;
-                        for (int a = 0; a < straightArms.Count; a++) {
-                            var armMesh = TactileArmMesh(isStrip, straightArms[a]);
-                            if (!armMesh || !armMaterial) continue;
-                            parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
+                        if (junctionPoly != null && armMaterial) {
+                            var junctionMesh = TactileAngledJunctionMesh(junctionPoly);
+                            if (junctionMesh) {
+                                parts.Clear();
+                                parts.Add(new SurfacePart(junctionMesh, 0, armMaterial, Matrix4x4.identity));
+                            }
+                        } else {
+                            var straightArms = StationTactileArms.Arms(module, tactileNeighbors);
+                            bool isStrip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
+                            for (int a = 0; a < straightArms.Count; a++) {
+                                var armMesh = TactileArmMesh(isStrip, straightArms[a]);
+                                if (!armMesh || !armMaterial) continue;
+                                parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
+                            }
                         }
-                    }
-                    if (string.Equals(module.Type, "tactile", StringComparison.Ordinal)) {
-                        var angledArms = StationTactileArms.AngledArms(module, tactileNeighbors);
+                    } else if (string.Equals(module.Type, "tactile", StringComparison.Ordinal)) {
                         var armMaterial = parts[0].Material;
+                        if (armMaterial && StationTactileArms.TryGuideTrim(module, tactileNeighbors, out float gx0, out float gx1)) {
+                            var trimMesh = TactileTrimmedGuideMesh(gx0, gx1);
+                            if (trimMesh) {
+                                parts.Clear();
+                                parts.Add(new SurfacePart(trimMesh, 0, armMaterial, Matrix4x4.identity));
+                            }
+                        }
+                        var angledArms = StationTactileArms.AngledArms(module, tactileNeighbors);
                         for (int a = 0; a < angledArms.Count; a++) {
-                            var armMesh = TactileAngledArmMesh(angledArms[a], isStrip, straightArms);
+                            var armMesh = TactileAngledArmMesh(angledArms[a]);
                             if (!armMesh || !armMaterial) continue;
                             parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                         }
@@ -2964,6 +2992,81 @@ namespace Metro.App.Views {
         /// Angled tactile bridge mesh connecting across a construction-axis transition (blister dots
         /// for warning/warning-strip, or four lengthwise ribs for guide-to-guide transitions).
         /// </summary>
+        /// <summary>Trimmed ribbed guide tile mesh over `[x0, x1]` when meeting a close cross-angle dotted junction.</summary>
+        public static Mesh TactileTrimmedGuideMesh(float x0, float x1) {
+            float len = x1 - x0;
+            if (len < 0.05f) return null;
+            string key = "tg:" + Mathf.RoundToInt(x0 * 1000f) + ":" + Mathf.RoundToInt(x1 * 1000f);
+            if (customTactileArmMeshes.TryGetValue(key, out var cached) && cached) return cached;
+            var vertices = new List<Vector3>(120);
+            var triangles = new List<int>(180);
+            float cx = (x0 + x1) * 0.5f;
+            BoxFaces.AppendAxisAligned(vertices, triangles,
+                new Vector3(cx, 0.003f, 0f),
+                new Vector3(len, 0.006f, 0.45f));
+            float ribLen = Mathf.Max(0.04f, len - 0.10f);
+            float[] ribOffsets = { -0.15f, -0.05f, 0.05f, 0.15f };
+            for (int r = 0; r < ribOffsets.Length; r++) {
+                BoxFaces.AppendAxisAligned(vertices, triangles,
+                    new Vector3(cx, 0.009f, ribOffsets[r]),
+                    new Vector3(ribLen, 0.006f, 0.028f));
+            }
+            var mesh = new Mesh { name = "tactile trimmed guide " + key };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            customTactileArmMeshes[key] = mesh;
+            return mesh;
+        }
+
+        /// <summary>
+        /// Unified custom-shaped dotted tactile junction mesh for 2, 3, 4+ segments meeting across
+        /// a construction-axis transition: flush 0.45 m port edges, mitered corners, 6 mm side walls,
+        /// and a uniform 0.08 m interior blister dot grid.
+        /// </summary>
+        public static Mesh TactileAngledJunctionMesh(IReadOnlyList<Vector2> poly) {
+            if (poly == null || poly.Count < 3) return null;
+            var tris = StationTactileArms.TriangulateSimplePolygon(poly);
+            if (tris.Count == 0) return null;
+            var dots = StationTactileArms.JunctionDots(poly);
+            const float yTop = 0.006f;
+            var vertices = new List<Vector3>(poly.Count * 5 + dots.Count * 18);
+            var triangles = new List<int>(tris.Count + poly.Count * 6 + dots.Count * 96);
+            // Top face (+Y normal: reverse CCW 2D winding for left-handed Unity +Y).
+            for (int i = 0; i < poly.Count; i++) {
+                vertices.Add(new Vector3(poly[i].x, yTop, poly[i].y));
+            }
+            for (int i = 0; i < tris.Count; i += 3) {
+                triangles.Add(tris[i]);
+                triangles.Add(tris[i + 2]);
+                triangles.Add(tris[i + 1]);
+            }
+            // Side walls around perimeter.
+            for (int i = 0; i < poly.Count; i++) {
+                var a = poly[i];
+                var b = poly[(i + 1) % poly.Count];
+                if ((b - a).sqrMagnitude < 1e-8f) continue;
+                int s = vertices.Count;
+                vertices.Add(new Vector3(a.x, 0f, a.y));
+                vertices.Add(new Vector3(b.x, 0f, b.y));
+                vertices.Add(new Vector3(b.x, yTop, b.y));
+                vertices.Add(new Vector3(a.x, yTop, a.y));
+                triangles.Add(s); triangles.Add(s + 2); triangles.Add(s + 1);
+                triangles.Add(s); triangles.Add(s + 3); triangles.Add(s + 2);
+            }
+            // Uniform interior blister dots.
+            for (int i = 0; i < dots.Count; i++) {
+                AppendTactileDot(vertices, triangles, new Vector3(dots[i].x, 0.009f, dots[i].y));
+            }
+            var mesh = new Mesh { name = "tactile angled junction" };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         public static Mesh TactileAngledArmMesh(StationTactileAngledArm arm, bool strip = false, IReadOnlyList<StationTactileArm> straightArms = null) {
             if (arm.Reach <= 1e-4f) return null;
             bool cacheable = !arm.Blister || straightArms == null || straightArms.Count == 0;
@@ -3270,23 +3373,36 @@ namespace Metro.App.Views {
                     if (mat != part.Material) parts[p] = new SurfacePart(part.Mesh, part.Submesh, mat, part.Local);
                 }
             }
-            List<StationTactileArm> straightArms = null;
-            bool isStrip = false;
             if (StationTactileArms.Applies(module)) {
-                straightArms = StationTactileArms.Arms(module, station);
-                isStrip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
+                var junctionPoly = StationTactileArms.AngledJunctionPolygon(module, station);
                 var armMaterial = parts[0].Material;
-                for (int a = 0; a < straightArms.Count; a++) {
-                    var armMesh = TactileArmMesh(isStrip, straightArms[a]);
-                    if (!armMesh || !armMaterial) continue;
-                    parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
+                if (junctionPoly != null && armMaterial) {
+                    var junctionMesh = TactileAngledJunctionMesh(junctionPoly);
+                    if (junctionMesh) {
+                        parts.Clear();
+                        parts.Add(new SurfacePart(junctionMesh, 0, armMaterial, Matrix4x4.identity));
+                    }
+                } else {
+                    var straightArms = StationTactileArms.Arms(module, station);
+                    bool isStrip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
+                    for (int a = 0; a < straightArms.Count; a++) {
+                        var armMesh = TactileArmMesh(isStrip, straightArms[a]);
+                        if (!armMesh || !armMaterial) continue;
+                        parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
+                    }
                 }
-            }
-            if (string.Equals(module.Type, "tactile", StringComparison.Ordinal)) {
-                var angledArms = StationTactileArms.AngledArms(module, station);
+            } else if (string.Equals(module.Type, "tactile", StringComparison.Ordinal)) {
                 var armMaterial = parts[0].Material;
+                if (armMaterial && StationTactileArms.TryGuideTrim(module, station, out float gx0, out float gx1)) {
+                    var trimMesh = TactileTrimmedGuideMesh(gx0, gx1);
+                    if (trimMesh) {
+                        parts.Clear();
+                        parts.Add(new SurfacePart(trimMesh, 0, armMaterial, Matrix4x4.identity));
+                    }
+                }
+                var angledArms = StationTactileArms.AngledArms(module, station);
                 for (int a = 0; a < angledArms.Count; a++) {
-                    var armMesh = TactileAngledArmMesh(angledArms[a], isStrip, straightArms);
+                    var armMesh = TactileAngledArmMesh(angledArms[a]);
                     if (!armMesh || !armMaterial) continue;
                     parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                 }

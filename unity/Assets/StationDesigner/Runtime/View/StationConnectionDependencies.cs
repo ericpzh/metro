@@ -161,6 +161,7 @@ namespace Metro.View {
                 if (candidate == null) continue;
                 bool isBarrier = string.Equals(candidate.Type, "fence", StringComparison.Ordinal) &&
                     NoiseBarriers.Contains(candidate.Config.Text("variant"));
+                string candidateVariant = isBarrier ? "" : StationFenceConnections.FenceSubVariant(candidate.Config.Text("variant"));
                 int axis = candidate.Axis;
                 for (int step = 0; step < Steps.GetLength(0); step++) {
                     StationBlockAxis.AxisStep(candidate.X, candidate.Y, candidate.Z, axis, Steps[step, 0], Steps[step, 1], out int nx, out int ny);
@@ -173,6 +174,7 @@ namespace Metro.View {
                             if (!neighbourIsBarrier || !StationFenceConnections.IsNoiseBarrierAligned(candidate, fence)) continue;
                         } else {
                             if (neighbourIsBarrier) continue;
+                            if (!string.Equals(StationFenceConnections.FenceSubVariant(fence.Config.Text("variant")), candidateVariant, StringComparison.Ordinal)) continue;
                         }
                         Add(affected, seen, fence.Id);
                     }
@@ -185,6 +187,7 @@ namespace Metro.View {
                                 var fence = fences[f];
                                 if (fence == null || fence.Axis == axis) continue;
                                 if (NoiseBarriers.Contains(fence.Config.Text("variant"))) continue;
+                                if (!string.Equals(StationFenceConnections.FenceSubVariant(fence.Config.Text("variant")), candidateVariant, StringComparison.Ordinal)) continue;
                                 Add(affected, seen, fence.Id);
                             }
                         }
@@ -240,12 +243,13 @@ namespace Metro.View {
             if (fence.Axis == 0 && before.StairRailsAt(fence.X, fence.Y, fence.Z) != after.StairRailsAt(fence.X, fence.Y, fence.Z))
                 return true;
             int axis = fence.Axis;
+            string variant = StationFenceConnections.FenceSubVariant(fence.Config.Text("variant"));
             for (int step = 0; step < Steps.GetLength(0); step++) {
                 int dx = Steps[step, 0], dy = Steps[step, 1];
                 StationBlockAxis.AxisStep(fence.X, fence.Y, fence.Z, axis, dx, dy, out int nx, out int ny);
                 // The index reads the step from the neighbour back to the fence.
-                if (before.Connects(nx, ny, fence.Z, -dx, -dy, null, axis) !=
-                    after.Connects(nx, ny, fence.Z, -dx, -dy, null, axis)) return true;
+                if (before.Connects(nx, ny, fence.Z, -dx, -dy, null, axis, variant) !=
+                    after.Connects(nx, ny, fence.Z, -dx, -dy, null, axis, variant)) return true;
             }
             return false;
         }

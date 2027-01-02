@@ -23,6 +23,13 @@ import { registerDocumentCache } from './documentCaches.ts'
 type Fence = Extract<Module, { type: 'fence' }>
 type Gate = Extract<Module, { type: 'gate' }>
 
+/** Canonical sub-variant key for an ordinary (non-noise-barrier) fence; legacy unset/`glass` normalizes to `'glass'`. */
+export function fenceSubVariant(m: { cfg?: { variant?: string } } | string | undefined): string {
+  const v = typeof m === 'string' || m === undefined ? m : m.cfg?.variant
+  if (v === 'gate' || v === 'iron' || v === 'steel-blue' || v === 'road-hoop' || v === 'street-picket') return v
+  return 'glass'
+}
+
 /** An angled fence arm bridging from a fence's centre post `(0, 0)` across an axis transition. */
 export interface AngledFenceLink {
   /** Local CCW angle in radians from the fence's axis `+x` direction. */
@@ -44,7 +51,7 @@ export interface FenceConnectionIndex {
    */
   railSides(x: number, y: number, z: number): FenceNeighbours | undefined
   /** Direction from the neighbouring cell back to the fence being drawn. */
-  connects(x: number, y: number, z: number, dx: number, dy: number, excludeId?: string, axis?: number): boolean
+  connects(x: number, y: number, z: number, dx: number, dy: number, excludeId?: string, axis?: number, variant?: string): boolean
   /** Cross-angle fence/gate links from `mod` to nearby neighbours on a different construction axis. */
   crossAngleLinks(mod: Fence, excludeId?: string): AngledFenceLink[]
 }
@@ -64,11 +71,12 @@ function sameAxisFenceNeighbours(
   excludeId?: string,
 ): Fence[] {
   const axis = m.axis ?? 0
+  const variant = fenceSubVariant(m)
   const out: Fence[] = []
   for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
     const [nx, ny] = axis ? axisStep(m.x, m.y, m.z, axis, du, dv) : [m.x + du, m.y + dv]
     for (const f of index.fencesAt(nx, ny, m.z)) {
-      if ((excludeId === undefined || f.id !== excludeId) && f.id !== m.id && !noiseBarrierVariant(f) && (f.axis ?? 0) === axis) {
+      if ((excludeId === undefined || f.id !== excludeId) && f.id !== m.id && !noiseBarrierVariant(f) && (f.axis ?? 0) === axis && fenceSubVariant(f) === variant) {
         out.push(f)
       }
     }
@@ -87,18 +95,19 @@ function computeCrossAngleFenceLinks(
 ): AngledFenceLink[] {
   if (noiseBarrierVariant(mod)) return []
   const axisA = mod.axis ?? 0
+  const variantA = fenceSubVariant(mod)
   const [ax, ay] = fenceWorldCentre(mod)
   const radA = (axisA * Math.PI) / 180
   const cosA = Math.cos(radA), sinA = Math.sin(radA)
   const kept = (m: Module): boolean => (excludeId === undefined || m.id !== excludeId) && m.id !== mod.id
 
-  // Collect nearby cross-angle ordinary fences grouped by their axis.
+  // Collect nearby cross-angle ordinary fences of the same sub-variant grouped by their axis.
   const nearByAxis = new Map<number, Fence[]>()
   const nearGates: Gate[] = []
   for (let dx = -2; dx <= 2; dx++) {
     for (let dy = -2; dy <= 2; dy++) {
       for (const f of index.fencesAt(mod.x + dx, mod.y + dy, mod.z)) {
-        if (!kept(f) || noiseBarrierVariant(f)) continue
+        if (!kept(f) || noiseBarrierVariant(f) || fenceSubVariant(f) !== variantA) continue
         const fbAxis = f.axis ?? 0
         if (fbAxis === axisA) continue
         const list = nearByAxis.get(fbAxis)
@@ -281,14 +290,17 @@ export function fenceConnectionIndex(modules: readonly Module[]): FenceConnectio
     gatesAt: (x, y, z) => gates.get(key(x, y, z)) ?? [],
     hasRailLanding: (x, y, z) => landings.has(key(x, y, z)),
     railSides: (x, y, z) => rails.get(key(x, y, z)),
-    connects: (x, y, z, dx, dy, excludeId, axis = 0) => {
+    connects: (x, y, z, dx, dy, excludeId, axis = 0, variant) => {
       const k = key(x, y, z)
       // `excludeId` is the caller's own piece (a hover being extended); unset means
       // nothing is excluded, so an imported module with no id still joins a run.
       const kept = (m: Module): boolean => excludeId === undefined || m.id !== excludeId
+      const targetVariant = variant === undefined ? undefined : fenceSubVariant(variant)
       // Ground sound barriers stand at a block edge (`±0.34 m`), not the block
-      // centre, so ordinary centre-line fences never snap to them.
-      return (fences.get(k)?.some(m => kept(m) && !noiseBarrierVariant(m) && (m.axis ?? 0) === axis) ?? false)
+      // centre, so ordinary centre-line fences never snap to them. Ordinary fences
+      // only snap to fences of the exact same sub-variant.
+      return (fences.get(k)?.some(m => kept(m) && !noiseBarrierVariant(m) && (m.axis ?? 0) === axis
+        && (targetVariant === undefined || fenceSubVariant(m) === targetVariant)) ?? false)
         || (axis === 0 && landings.has(k))
         || (gates.get(k)?.some(m => kept(m) && (m.axis ?? 0) === axis && gateSolidFaces(m, dx, dy)) ?? false)
     },

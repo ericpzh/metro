@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { PieceBuilder, drawFence } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
-import { fenceArms, fenceArmsAgainstRails, fenceConnectionIndex } from '../../../sim/fences.ts'
+import { fenceArms, fenceArmsAgainstRails, fenceConnectionIndex, fenceSubVariant } from '../../../sim/fences.ts'
 import { axisAddress } from '../../../sim/blockAxis.ts'
 import type { Module } from '../../../sim/types.ts'
 import { noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
@@ -38,11 +38,12 @@ function buildFence(ctx: ModuleContext, mod: Extract<Module, { type: 'fence' }>)
   // is solid all round, its own half of the block being fence.
   const connections = ctx.fenceConnections ?? fenceConnectionIndex(ctx.data.modules)
   const axis = mod.axis ?? 0
+  const variant = fenceSubVariant(mod)
   const joined = (du: number, dv: number): boolean => {
-    if (!axis) return connections.connects(mod.x + du, mod.y + dv, mod.z, -du, -dv, mod.id, 0)
+    if (!axis) return connections.connects(mod.x + du, mod.y + dv, mod.z, -du, -dv, mod.id, 0, variant)
     const [u, v] = axisAddress(axis, [mod.x, mod.y, mod.z], true)
     const [nx, ny] = axisAddress(axis, [u + du, v + dv, mod.z])
-    return connections.connects(nx, ny, mod.z, -du, -dv, mod.id, axis)
+    return connections.connects(nx, ny, mod.z, -du, -dv, mod.id, axis, variant)
   }
   const e = joined(1, 0)
   const w = joined(-1, 0)

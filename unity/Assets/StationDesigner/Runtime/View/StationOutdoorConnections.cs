@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using Metro.Build;
 using Metro.Sim;
+using UnityEngine;
 
 namespace Metro.View {
     /// <summary>A run point in document metres. A stair flight's half landing is at `z = -7.5`, so
@@ -879,6 +880,7 @@ namespace Metro.View {
         void CollectSameAxisFenceNeighbours(ModuleFacts m, string excludeId, List<ModuleFacts> into) {
             into.Clear();
             int axis = m.Axis;
+            string variant = FenceSubVariant(m.Config.Text("variant"));
             for (int s = 0; s < 4; s++) {
                 StationBlockAxis.AxisStep(m.X, m.Y, m.Z, axis, CrossStepDirs[s, 0], CrossStepDirs[s, 1], out int nx, out int ny);
                 var list = FencesAt(nx, ny, m.Z);
@@ -886,6 +888,7 @@ namespace Metro.View {
                     var f = list[i];
                     if (f == null || f.Axis != axis || string.Equals(f.Id, m.Id, StringComparison.Ordinal)) continue;
                     if (!Kept(f, excludeId) || IsNoiseBarrierVariant(f.Config.Text("variant"))) continue;
+                    if (!string.Equals(FenceSubVariant(f.Config.Text("variant")), variant, StringComparison.Ordinal)) continue;
                     into.Add(f);
                 }
             }
@@ -893,8 +896,8 @@ namespace Metro.View {
 
         /// <summary>
         /// Port of <c>computeCrossAngleFenceLinks</c> (<c>game/src/sim/fences.ts</c>): resolves symmetric
-        /// half-span arms connecting an ordinary fence to nearby fences or solid gate faces on a
-        /// different construction axis without creating triangles or acute-angle ladder rungs.
+        /// half-span arms connecting an ordinary fence to nearby fences of the same sub-variant or solid
+        /// gate faces on a different construction axis without creating triangles or acute-angle ladder rungs.
         /// </summary>
         public StationAngledFenceLink[] CrossAngleLinks(ModuleFacts mod, string excludeId = null) {
             if (mod == null || !string.Equals(mod.Type, "fence", StringComparison.Ordinal))
@@ -902,6 +905,7 @@ namespace Metro.View {
             if (IsNoiseBarrierVariant(mod.Config.Text("variant")))
                 return Array.Empty<StationAngledFenceLink>();
             int axisA = mod.Axis;
+            string variantA = FenceSubVariant(mod.Config.Text("variant"));
             FenceWorldCentre(mod, out var ax, out var ay);
             double radA = axisA * Math.PI / 180.0;
             double cosA = Math.Cos(radA), sinA = Math.Sin(radA);
@@ -915,6 +919,7 @@ namespace Metro.View {
                         var f = flist[i];
                         if (f == null || f.Axis == axisA || string.Equals(f.Id, mod.Id, StringComparison.Ordinal)) continue;
                         if (!Kept(f, excludeId) || IsNoiseBarrierVariant(f.Config.Text("variant"))) continue;
+                        if (!string.Equals(FenceSubVariant(f.Config.Text("variant")), variantA, StringComparison.Ordinal)) continue;
                         nearByAxis ??= new Dictionary<int, List<ModuleFacts>>();
                         if (!nearByAxis.TryGetValue(f.Axis, out var bucket)) nearByAxis[f.Axis] = bucket = new List<ModuleFacts>();
                         bucket.Add(f);
@@ -1020,6 +1025,20 @@ namespace Metro.View {
         public RailSides StairRailsAt(int x, int y, int z) =>
             stairRails.TryGetValue(Key(x, y, z), out var sides) ? sides : 0;
 
+        /// <summary>Canonical sub-variant key for an ordinary (non-noise-barrier) fence; legacy unset/`glass` normalizes to `"glass"`.</summary>
+        public static string FenceSubVariant(string variant) {
+            switch (variant ?? "") {
+                case "gate":
+                case "iron":
+                case "steel-blue":
+                case "road-hoop":
+                case "street-picket":
+                    return variant;
+                default:
+                    return "glass";
+            }
+        }
+
         /// <summary>True for the three ground sound-barrier variants that stand on a block edge (`±0.34 m`).</summary>
         public static bool IsNoiseBarrierVariant(string variant) {
             switch (variant ?? "") {
@@ -1105,11 +1124,13 @@ namespace Metro.View {
         /// from the **fence's** side. `dx, dy` is the direction from the neighbour back to the fence
         /// being drawn, which is the step `gateSolidFaces` reads.
         /// </summary>
-        public bool Connects(int x, int y, int z, int dx, int dy, string excludeId = null, int axis = 0) {
+        public bool Connects(int x, int y, int z, int dx, int dy, string excludeId = null, int axis = 0, string variant = null) {
             long k = Key(x, y, z);
+            string targetVariant = variant != null ? FenceSubVariant(variant) : null;
             if (fences.TryGetValue(k, out var at)) {
                 for (int i = 0; i < at.Count; i++) {
-                    if (at[i].Axis == axis && Kept(at[i], excludeId) && !IsNoiseBarrierVariant(at[i].Config.Text("variant"))) return true;
+                    if (at[i].Axis == axis && Kept(at[i], excludeId) && !IsNoiseBarrierVariant(at[i].Config.Text("variant")) &&
+                        (targetVariant == null || string.Equals(FenceSubVariant(at[i].Config.Text("variant")), targetVariant, StringComparison.Ordinal))) return true;
                 }
             }
             if (axis == 0 && landings.Contains(k)) return true;
@@ -1128,9 +1149,10 @@ namespace Metro.View {
             east = west = north = south = false;
             if (fence == null) return;
             int axis = fence.Axis;
+            string variant = FenceSubVariant(fence.Config.Text("variant"));
             bool Joined(int du, int dv) {
                 StationBlockAxis.AxisStep(fence.X, fence.Y, fence.Z, axis, du, dv, out int nx, out int ny);
-                return Connects(nx, ny, fence.Z, -du, -dv, fence.Id, axis);
+                return Connects(nx, ny, fence.Z, -du, -dv, fence.Id, axis, variant);
             }
             east = Joined(1, 0);
             west = Joined(-1, 0);
@@ -1149,11 +1171,13 @@ namespace Metro.View {
         ///   flush against the pillar instead of extending past the cell edge.
         /// * Another fence meets flush at the shared cell edge (0 m).
         /// </summary>
-        public float SealExtension(int x, int y, int z, int dx, int dy, string excludeId = null, int axis = 0) {
+        public float SealExtension(int x, int y, int z, int dx, int dy, string excludeId = null, int axis = 0, string variant = null) {
             long k = Key(x, y, z);
+            string targetVariant = variant != null ? FenceSubVariant(variant) : null;
             if (fences.TryGetValue(k, out var at)) {
                 for (int i = 0; i < at.Count; i++) {
-                    if (at[i].Axis == axis && Kept(at[i], excludeId) && !IsNoiseBarrierVariant(at[i].Config.Text("variant"))) return 0f;
+                    if (at[i].Axis == axis && Kept(at[i], excludeId) && !IsNoiseBarrierVariant(at[i].Config.Text("variant")) &&
+                        (targetVariant == null || string.Equals(FenceSubVariant(at[i].Config.Text("variant")), targetVariant, StringComparison.Ordinal))) return 0f;
                 }
             }
             float best = 0f;
@@ -1176,9 +1200,10 @@ namespace Metro.View {
             east = west = north = south = 0f;
             if (fence == null) return;
             int axis = fence.Axis;
+            string variant = FenceSubVariant(fence.Config.Text("variant"));
             float Seal(int du, int dv) {
                 StationBlockAxis.AxisStep(fence.X, fence.Y, fence.Z, axis, du, dv, out int nx, out int ny);
-                return SealExtension(nx, ny, fence.Z, -du, -dv, fence.Id, axis);
+                return SealExtension(nx, ny, fence.Z, -du, -dv, fence.Id, axis, variant);
             }
             east = Seal(1, 0);
             west = Seal(-1, 0);
@@ -1485,8 +1510,9 @@ namespace Metro.View {
             return arms;
         }
 
-        const double TactileCrossMinDist = 0.40;
+        const double TactileCrossMinDist = 0.25;
         const double TactileCrossMaxDist = 1.35;
+        const double TactileJunctionMaxDist = 1.75;
 
         public static void TactileWorldCentre(ModuleFacts m, out double cx, out double cy) {
             cx = m.OriginX + 0.5;
@@ -1519,14 +1545,14 @@ namespace Metro.View {
             }
         }
 
-        /// <summary>
-        /// Port of <c>tactileAngledArms</c> (<c>game/src/sim/floorDecor.ts</c>): resolves angled
-        /// bridge slabs connecting a tactile tile (guide, warning, or warning-strip) across a
-        /// construction-axis transition.
-        /// </summary>
-        public static List<StationTactileAngledArm> AngledArms(ModuleFacts m, IReadOnlyList<ModuleFacts> station) {
-            var arms = new List<StationTactileAngledArm>();
-            if (m == null || station == null || !string.Equals(m.Type, "tactile", StringComparison.Ordinal)) return arms;
+        struct CrossTactileMatch {
+            public ModuleFacts Nb;
+            public double Wx, Wy, Dist, DotB;
+        }
+
+        static List<CrossTactileMatch> CrossAngleNeighbours(ModuleFacts m, IReadOnlyList<ModuleFacts> station) {
+            var matches = new List<CrossTactileMatch>();
+            if (m == null || station == null || !string.Equals(m.Type, "tactile", StringComparison.Ordinal)) return matches;
             int axisA = m.Axis;
             bool mIsCenter = string.Equals(ModulePlacement.EffectiveAlign(m), Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal);
             string variantA = m.Config.Text("variant") ?? "";
@@ -1549,8 +1575,9 @@ namespace Metro.View {
                 if (!nearByAxis.TryGetValue(nb.Axis, out var bucket)) nearByAxis[nb.Axis] = bucket = new List<ModuleFacts>();
                 bucket.Add(nb);
             }
-            if (nearByAxis == null) return arms;
+            if (nearByAxis == null) return matches;
 
+            double maxDist = mIsGuide ? TactileCrossMaxDist : TactileJunctionMaxDist;
             var aNbs = new List<ModuleFacts>(4);
             CollectSameAxisTactileNeighbours(station, m, aNbs);
             var aGroup = new List<ModuleFacts>(aNbs.Count + 1) { m };
@@ -1565,7 +1592,7 @@ namespace Metro.View {
                     TactileWorldCentre(b, out var bx, out var by);
                     double wx = bx - ax, wy = by - ay;
                     double d = Math.Sqrt(wx * wx + wy * wy);
-                    if (d < TactileCrossMinDist || d > TactileCrossMaxDist) continue;
+                    if (d < TactileCrossMinDist || d > maxDist) continue;
                     string variantB = b.Config.Text("variant") ?? "";
                     bool bIsWarning = string.Equals(variantB, "warning", StringComparison.Ordinal);
                     bool bIsStrip = string.Equals(variantB, "warning-strip", StringComparison.Ordinal);
@@ -1576,9 +1603,10 @@ namespace Metro.View {
                         if (!bIsGuide) continue;
                         if (Math.Abs(ux * cosA + uy * sinA) < 0.65) continue;
                     }
+                    double dotB = 1.0;
                     if (bIsGuide || bIsStrip) {
                         double headingB = (StationRunGeometry.NormRot(b.Rotation) * 90 + b.Axis) * Math.PI / 180.0;
-                        double dotB = Math.Abs(ux * Math.Cos(headingB) + uy * Math.Sin(headingB));
+                        dotB = Math.Abs(ux * Math.Cos(headingB) + uy * Math.Sin(headingB));
                         if (bIsGuide && dotB < 0.65) continue;
                         if (mIsStrip && bIsStrip && dotB < 0.65 && Math.Abs(ux * cosA + uy * sinA) < 0.65) continue;
                     }
@@ -1592,10 +1620,18 @@ namespace Metro.View {
                     string pairKey = string.CompareOrdinal(idA, idB) <= 0 ? (idA + "|" + idB) : (idB + "|" + idA);
                     for (int ai = 0; ai < aGroup.Count && isLocalMin; ai++) {
                         var a2 = aGroup[ai];
+                        string a2v = a2.Config.Text("variant") ?? "";
+                        bool a2IsWarning = string.Equals(a2v, "warning", StringComparison.Ordinal) ||
+                                           string.Equals(a2v, "warning-strip", StringComparison.Ordinal);
+                        if (!mIsGuide && !a2IsWarning) continue;
                         TactileWorldCentre(a2, out var a2x, out var a2y);
                         for (int bi = 0; bi < bGroup.Count; bi++) {
                             var b2 = bGroup[bi];
                             if (ReferenceEquals(a2, m) && ReferenceEquals(b2, b)) continue;
+                            string b2v = b2.Config.Text("variant") ?? "";
+                            bool b2IsWarning = string.Equals(b2v, "warning", StringComparison.Ordinal) ||
+                                               string.Equals(b2v, "warning-strip", StringComparison.Ordinal);
+                            if (bIsWarning && !b2IsWarning) continue;
                             TactileWorldCentre(b2, out var b2x, out var b2y);
                             double dx2 = b2x - a2x, dy2 = b2y - a2y;
                             double d2 = Math.Sqrt(dx2 * dx2 + dy2 * dy2);
@@ -1608,24 +1644,278 @@ namespace Metro.View {
                         }
                     }
                     if (!isLocalMin) continue;
+                    matches.Add(new CrossTactileMatch { Nb = b, Wx = wx, Wy = wy, Dist = d, DotB = dotB });
+                }
+            }
+            return matches;
+        }
 
-                    double lx = wx * cosA + wy * sinA;
-                    double ly = -wx * sinA + wy * cosA;
-                    float angle = (float)Math.Atan2(ly, lx);
-                    if (mIsGuide) {
-                        arms.Add(new StationTactileAngledArm(angle, (float)(d * 0.5 + 0.08), 0f, false));
-                    } else if (bIsWarning) {
-                        arms.Add(new StationTactileAngledArm(angle, (float)(d * 0.5 + 0.04), (float)(d * 0.5), true));
-                    } else {
-                        arms.Add(new StationTactileAngledArm(
-                            angle,
-                            (float)Math.Min(d, Math.Max(0.28, d - 0.34)),
-                            (float)Math.Max(0.20, d - 0.54),
-                            true));
-                    }
+        /// <summary>
+        /// Port of <c>tactileAngledArms</c> (<c>game/src/sim/floorDecor.ts</c>): resolves angled
+        /// bridge slabs connecting a tactile tile (guide, warning, or warning-strip) across a
+        /// construction-axis transition.
+        /// </summary>
+        public static List<StationTactileAngledArm> AngledArms(ModuleFacts m, IReadOnlyList<ModuleFacts> station) {
+            var arms = new List<StationTactileAngledArm>();
+            var matches = CrossAngleNeighbours(m, station);
+            if (matches.Count == 0) return arms;
+            string variantA = m.Config.Text("variant") ?? "";
+            bool mIsGuide = !string.Equals(variantA, "warning", StringComparison.Ordinal) &&
+                            !string.Equals(variantA, "warning-strip", StringComparison.Ordinal);
+            double headingA = (StationRunGeometry.NormRot(m.Rotation) * 90 + m.Axis) * Math.PI / 180.0;
+            double cosA = Math.Cos(headingA), sinA = Math.Sin(headingA);
+
+            for (int i = 0; i < matches.Count; i++) {
+                var hit = matches[i];
+                double lx = hit.Wx * cosA + hit.Wy * sinA;
+                double ly = -hit.Wx * sinA + hit.Wy * cosA;
+                float angle = (float)Math.Atan2(ly, lx);
+                bool bIsWarning = string.Equals(hit.Nb.Config.Text("variant"), "warning", StringComparison.Ordinal);
+                if (mIsGuide) {
+                    arms.Add(new StationTactileAngledArm(angle, (float)(hit.Dist * 0.5 + 0.08), 0f, false));
+                } else if (bIsWarning) {
+                    arms.Add(new StationTactileAngledArm(angle, (float)(hit.Dist * 0.5 + 0.04), (float)(hit.Dist * 0.5), true));
+                } else {
+                    double reach = Math.Min(hit.Dist - 0.46, hit.Dist - 0.465 / Math.Max(0.65, hit.DotB));
+                    if (reach <= 0.12) continue;
+                    arms.Add(new StationTactileAngledArm(
+                        angle,
+                        (float)reach,
+                        (float)Math.Max(0.0, reach - 0.045),
+                        true));
                 }
             }
             return arms;
+        }
+
+        struct JunctionPort {
+            public double Cx, Cy, Ox, Oy;
+        }
+
+        /// <summary>
+        /// Port of <c>tactileAngledJunctionPolygon</c> (<c>game/src/sim/floorDecor.ts</c>): builds a
+        /// unified custom-shaped CCW polygon (in <paramref name="m"/>'s local 2D frame) for a dotted
+        /// tactile tile (`warning` / `warning-strip`) connecting 2, 3, 4+ segments across an axis
+        /// transition. Returns null when <paramref name="m"/> has no cross-angle neighbours.
+        /// </summary>
+        public static List<Vector2> AngledJunctionPolygon(ModuleFacts m, IReadOnlyList<ModuleFacts> station) {
+            if (!Applies(m) || station == null) return null;
+            var cross = CrossAngleNeighbours(m, station);
+            if (cross.Count == 0) return null;
+
+            int axisA = m.Axis;
+            bool mIsCenter = string.Equals(ModulePlacement.EffectiveAlign(m), Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal);
+            int mRot = StationRunGeometry.NormRot(m.Rotation);
+            double headingA = (mRot * 90 + axisA) * Math.PI / 180.0;
+            double cosA = Math.Cos(headingA), sinA = Math.Sin(headingA);
+            TactileWorldCentre(m, out var ax, out var ay);
+
+            var ports = new List<JunctionPort>(6);
+            void AddPort(ModuleFacts nb) {
+                TactileWorldCentre(nb, out var bx, out var by);
+                double wx = bx - ax, wy = by - ay;
+                double px = wx * cosA + wy * sinA;
+                double py = -wx * sinA + wy * cosA;
+                double dist = Math.Sqrt(px * px + py * py);
+                if (dist < 1e-4) return;
+                if (string.Equals(nb.Config.Text("variant"), "warning", StringComparison.Ordinal)) {
+                    ports.Add(new JunctionPort { Cx = px * 0.5, Cy = py * 0.5, Ox = px / dist, Oy = py / dist });
+                    return;
+                }
+                double headingB = (StationRunGeometry.NormRot(nb.Rotation) * 90 + nb.Axis) * Math.PI / 180.0;
+                double rel = headingB - headingA;
+                double ox = Math.Cos(rel), oy = Math.Sin(rel);
+                if (ox * px + oy * py < 0.0) { ox = -ox; oy = -oy; }
+                double along = px * ox + py * oy;
+                double shift = Math.Min(0.5, Math.Max(0.0, along - 0.225));
+                ports.Add(new JunctionPort { Cx = px - shift * ox, Cy = py - shift * oy, Ox = ox, Oy = oy });
+            }
+
+            // Same-axis connected neighbours.
+            for (int i = 0; i < Steps.GetLength(0); i++) {
+                int dx = Steps[i, 0], dy = Steps[i, 1];
+                StationBlockAxis.AxisStep(m.X, m.Y, m.Z, axisA, dx, dy, out int qx, out int qy);
+                var nb = TactileAt(station, qx, qy, m.Z, axisA);
+                if (nb == null || string.Equals(nb.Id, m.Id, StringComparison.Ordinal)) continue;
+                bool nbIsCenter = string.Equals(ModulePlacement.EffectiveAlign(nb), Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal);
+                if (nbIsCenter != mIsCenter) continue;
+                bool junction = string.Equals(nb.Config.Text("variant"), "warning", StringComparison.Ordinal);
+                bool continues = StationRunGeometry.NormRot(nb.Rotation) % 2 == 0 ? dy == 0 : dx == 0;
+                if (!junction && !continues) continue;
+                AddPort(nb);
+            }
+
+            // Cross-angle connected neighbours.
+            for (int i = 0; i < cross.Count; i++) AddPort(cross[i].Nb);
+            if (ports.Count == 0) return null;
+
+            if (ports.Count == 1) {
+                var p = ports[0];
+                ports.Add(new JunctionPort { Cx = -0.225 * p.Ox, Cy = -0.225 * p.Oy, Ox = -p.Ox, Oy = -p.Oy });
+            }
+
+            ports.Sort((a, b) => Math.Atan2(a.Oy, a.Ox).CompareTo(Math.Atan2(b.Oy, b.Ox)));
+
+            const double hw = 0.225;
+            var raw = new List<Vector2>(ports.Count * 3);
+            int n = ports.Count;
+            for (int i = 0; i < n; i++) {
+                var p = ports[i];
+                var q = ports[(i + 1) % n];
+                double rx = p.Cx + hw * p.Oy, ry = p.Cy - hw * p.Ox;
+                double lx = p.Cx - hw * p.Oy, ly = p.Cy + hw * p.Ox;
+                double qrx = q.Cx + hw * q.Oy, qry = q.Cy - hw * q.Ox;
+                raw.Add(new Vector2((float)rx, (float)ry));
+                raw.Add(new Vector2((float)lx, (float)ly));
+                double dix = -p.Ox, diy = -p.Oy;
+                double djx = -q.Ox, djy = -q.Oy;
+                double det = dix * djy - diy * djx;
+                if (Math.Abs(det) > 0.08) {
+                    double dx = qrx - lx, dy = qry - ly;
+                    double t1 = (dx * djy - dy * djx) / det;
+                    double t2 = (dx * diy - dy * dix) / det;
+                    if (t1 > 0.005 && t2 > 0.005) {
+                        if (t1 <= 1.65 && t2 <= 1.65) {
+                            raw.Add(new Vector2((float)(lx + t1 * dix), (float)(ly + t1 * diy)));
+                        } else {
+                            double b1 = Math.Min(t1, 1.15), b2 = Math.Min(t2, 1.15);
+                            raw.Add(new Vector2((float)(lx + b1 * dix), (float)(ly + b1 * diy)));
+                            raw.Add(new Vector2((float)(qrx + b2 * djx), (float)(qry + b2 * djy)));
+                        }
+                    }
+                }
+            }
+
+            var poly = new List<Vector2>(raw.Count);
+            for (int i = 0; i < raw.Count; i++) {
+                var pt = raw[i];
+                if (poly.Count == 0 || (pt - poly[poly.Count - 1]).sqrMagnitude > 1e-8f) poly.Add(pt);
+            }
+            while (poly.Count > 1 && (poly[0] - poly[poly.Count - 1]).sqrMagnitude <= 1e-8f) {
+                poly.RemoveAt(poly.Count - 1);
+            }
+            return poly.Count >= 3 ? poly : null;
+        }
+
+        /// <summary>Ear-clipping triangulation for a simple CCW 2D polygon; returns flat vertex index triples.</summary>
+        public static List<int> TriangulateSimplePolygon(IReadOnlyList<Vector2> poly) {
+            var tris = new List<int>();
+            if (poly == null || poly.Count < 3) return tris;
+            var idx = new List<int>(poly.Count);
+            for (int i = 0; i < poly.Count; i++) idx.Add(i);
+            static float Cross(Vector2 a, Vector2 b, Vector2 c) =>
+                (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+            static bool InTri(Vector2 p, Vector2 a, Vector2 b, Vector2 c) =>
+                Cross(a, b, p) >= -1e-6f && Cross(b, c, p) >= -1e-6f && Cross(c, a, p) >= -1e-6f;
+            int guard = poly.Count * poly.Count + 8;
+            while (idx.Count > 3 && guard-- > 0) {
+                bool clipped = false;
+                for (int i = 0; i < idx.Count; i++) {
+                    int ia = idx[(i + idx.Count - 1) % idx.Count];
+                    int ib = idx[i];
+                    int ic = idx[(i + 1) % idx.Count];
+                    var a = poly[ia]; var b = poly[ib]; var c = poly[ic];
+                    if (Cross(a, b, c) <= 1e-6f) continue;
+                    bool blocked = false;
+                    for (int j = 0; j < idx.Count; j++) {
+                        int k = idx[j];
+                        if (k == ia || k == ib || k == ic) continue;
+                        if (InTri(poly[k], a, b, c)) { blocked = true; break; }
+                    }
+                    if (blocked) continue;
+                    tris.Add(ia); tris.Add(ib); tris.Add(ic);
+                    idx.RemoveAt(i);
+                    clipped = true;
+                    break;
+                }
+                if (!clipped) break;
+            }
+            if (idx.Count == 3) { tris.Add(idx[0]); tris.Add(idx[1]); tris.Add(idx[2]); }
+            return tris;
+        }
+
+        /// <summary>Uniform 0.08 m blister dot grid strictly inside a custom tactile junction polygon.</summary>
+        public static List<Vector2> JunctionDots(IReadOnlyList<Vector2> poly, float edgeMargin = 0.042f) {
+            var dots = new List<Vector2>();
+            if (poly == null || poly.Count < 3) return dots;
+            float minX = float.PositiveInfinity, maxX = float.NegativeInfinity;
+            float minY = float.PositiveInfinity, maxY = float.NegativeInfinity;
+            for (int i = 0; i < poly.Count; i++) {
+                var p = poly[i];
+                if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+                if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+            }
+            float marginSq = edgeMargin * edgeMargin;
+            bool Inside(float px, float py) {
+                bool hit = false;
+                for (int i = 0, j = poly.Count - 1; i < poly.Count; j = i++) {
+                    float xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+                    if (((yi > py) != (yj > py)) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) hit = !hit;
+                    float dx = xj - xi, dy = yj - yi;
+                    float lenSq = dx * dx + dy * dy;
+                    float t = lenSq > 1e-10f ? Mathf.Clamp01(((px - xi) * dx + (py - yi) * dy) / lenSq) : 0f;
+                    float sx = xi + t * dx - px, sy = yi + t * dy - py;
+                    if (sx * sx + sy * sy < marginSq) return false;
+                }
+                return hit;
+            }
+            int ix0 = Mathf.FloorToInt((minX - 0.04f) / 0.08f);
+            int ix1 = Mathf.CeilToInt((maxX - 0.04f) / 0.08f);
+            int iy0 = Mathf.FloorToInt((minY - 0.04f) / 0.08f);
+            int iy1 = Mathf.CeilToInt((maxY - 0.04f) / 0.08f);
+            for (int ix = ix0; ix <= ix1; ix++) {
+                float x = 0.04f + ix * 0.08f;
+                for (int iy = iy0; iy <= iy1; iy++) {
+                    float y = 0.04f + iy * 0.08f;
+                    if (Inside(x, y)) dots.Add(new Vector2(x, y));
+                }
+            }
+            return dots;
+        }
+
+        /// <summary>
+        /// Port of <c>tactileGuideTrim</c> (<c>game/src/sim/floorDecor.ts</c>): trims a `guide` tile's
+        /// near end flush against a close cross-angle `warning` / `warning-strip` junction (`d < 0.725 m`).
+        /// </summary>
+        public static bool TryGuideTrim(ModuleFacts m, IReadOnlyList<ModuleFacts> station, out float x0, out float x1) {
+            x0 = -0.5f; x1 = 0.5f;
+            if (m == null || station == null || !string.Equals(m.Type, "tactile", StringComparison.Ordinal) || Applies(m))
+                return false;
+            int axisA = m.Axis;
+            bool mIsCenter = string.Equals(ModulePlacement.EffectiveAlign(m), Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal);
+            double headingA = (StationRunGeometry.NormRot(m.Rotation) * 90 + axisA) * Math.PI / 180.0;
+            double cosA = Math.Cos(headingA), sinA = Math.Sin(headingA);
+            TactileWorldCentre(m, out var ax, out var ay);
+            for (int i = 0; i < station.Count; i++) {
+                var nb = station[i];
+                if (nb == null || !Applies(nb)) continue;
+                if (nb.Z != m.Z || nb.Axis == axisA || string.Equals(nb.Id, m.Id, StringComparison.Ordinal)) continue;
+                if (Math.Abs(nb.X - m.X) > 2 || Math.Abs(nb.Y - m.Y) > 2) continue;
+                bool nbIsCenter = string.Equals(ModulePlacement.EffectiveAlign(nb), Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal);
+                if (nbIsCenter != mIsCenter) continue;
+                TactileWorldCentre(nb, out var bx, out var by);
+                double wx = bx - ax, wy = by - ay;
+                if (wx * wx + wy * wy >= 0.725 * 0.725) continue;
+                double lx = wx * cosA + wy * sinA;
+                double ly = -wx * sinA + wy * cosA;
+                if (Math.Abs(ly) > 0.42) continue;
+                if (lx > 0.0) x1 = Mathf.Min(x1, Mathf.Max(-0.2f, (float)(lx - 0.225)));
+                else if (lx < 0.0) x0 = Mathf.Max(x0, Mathf.Min(0.2f, (float)(lx + 0.225)));
+            }
+            if (x0 <= -0.5f + 1e-4f && x1 >= 0.5f - 1e-4f) return false;
+            return x1 - x0 >= 0.08f;
+        }
+
+        /// <summary>
+        /// Port of <c>tactileAngledArmExitX</c> (<c>game/src/sim/floorDecor.ts</c>): distance along an
+        /// angled arm (rotated by <paramref name="angleRad"/> from local `+x`) at lateral offset
+        /// <paramref name="y"/> where the arm exits the base rectangle `[-hx, +hx] × [-hy, +hy]`.
+        /// </summary>
+        public static float AngledArmExitX(float angleRad, float y, float hx, float hy) {
+            float c = (float)Math.Cos(angleRad), s = (float)Math.Sin(angleRad);
+            float tx = Math.Abs(c) > 1e-6f ? ((c > 0f ? hx : -hx) + y * s) / c : float.PositiveInfinity;
+            float ty = Math.Abs(s) > 1e-6f ? ((s > 0f ? hy : -hy) - y * c) / s : float.PositiveInfinity;
+            return Math.Max(0f, Math.Min(tx, ty));
         }
 
         /// <summary>The first saved tactile on the cell — the source's `find`, in document order.</summary>

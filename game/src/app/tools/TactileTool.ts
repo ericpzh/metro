@@ -22,7 +22,9 @@ export class TactileTool extends ToolController {
     const removing = st.tool === 'delete' || info.button === 2
     const pickedId = pickedModuleId ?? this.pickModuleAt(info)
     const picked = st.station.modules.find((m) => m.id === pickedId)
-    const old = picked?.type === 'tactile' ? picked : tactileAt(st.station.modules, ...info.hit.cell)
+    const old = picked?.type === 'tactile' ? picked
+      : (tactileAt(st.station.modules, info.hit.cell[0], info.hit.cell[1], info.hit.cell[2], undefined, st.buildAxis)
+        ?? tactileAt(st.station.modules, ...info.hit.cell))
     if (removing && old?.type !== 'tactile') {
       st.setNotice(msg('no_tactile_paving_to_remove_here'))
       return
@@ -112,10 +114,10 @@ export class TactileTool extends ToolController {
     const moduleAlign = resolveToolModuleAlign(type, st.moduleAlign)
     return cells.flatMap(([x, y, z]) => {
       if (d?.mode === 'remove') {
-        const old = tactileAt(st.station.modules, x, y, z, variant)
-        return old && moduleAxisDegrees(old)===axis ? [old] : []
+        const old = tactileAt(st.station.modules, x, y, z, variant, axis)
+        return old ? [old] : []
       }
-      if (tactileAt(st.station.modules, x, y, z)) return []
+      if (tactileAt(st.station.modules, x, y, z, undefined, axis)) return []
       const m = createModule(type, x, y, z, `tactile-preview-${x}-${y}`, rot, undefined, 'up', 'lane', [], undefined, { tactileColour: st.tactileColour, moduleAlign })
       if (!m) return []
       return [axis ? { ...m, ...orientedModuleAnchor(x, y, axis) } : m]

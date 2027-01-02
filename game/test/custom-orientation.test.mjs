@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { addCells, addFloor, removeFloor, toData, toState } from '../src/build/model.ts'
 import { manualWall, manualWallPreview } from '../src/build/model/ManualWall.ts'
+import { checkBlockCells } from '../src/build/validation.ts'
 import { cloneCell } from '../src/build/model/Cells.ts'
 import { editOutdoorSurfaces } from '../src/build/model/OutdoorSurfaces.ts'
 import { plannedAutoWalls } from '../src/build/model/Floors.ts'
@@ -36,7 +37,7 @@ import { withGround } from '../src/sim/ground.ts'
 import { activityStopPlaces } from '../src/sim/activityStops.ts'
 import { bracketFaceSupported, snapBracketFace, snapWallFace } from '../src/sim/bracketFaces.ts'
 import { fenceArms, fenceConnectionIndex, fenceWorldCentre, mergeFenceConnectionIndex } from '../src/sim/fences.ts'
-import { snapBoardingMark, tactileAngledArms, tactileArmBoxes, tactileWorldCentre } from '../src/sim/floorDecor.ts'
+import { snapBoardingMark, tactileAngledArms, tactileAngledJunctionPolygon, tactileArmBoxes, tactileJunctionDots, tactileWorldCentre, triangulateSimplePolygon } from '../src/sim/floorDecor.ts'
 import { buildGateField, gateWaitingSlots } from '../src/sim/gateQueue.ts'
 import { gateTravelDir } from '../src/sim/gates.ts'
 import { hangerSupports } from '../src/sim/hangers.ts'
@@ -1020,6 +1021,32 @@ test('cross-angle tactile, fence, gate, noise-barrier, and floor-standing glass 
   const actualWorldAngle = (angle * Math.PI) / 180 + warnArms[0].angle
   assert.ok(Math.abs(Math.atan2(Math.sin(actualWorldAngle - expectedWorldAngle), Math.cos(actualWorldAngle - expectedWorldAngle))) < 1e-4,
     'warning angled bridge must point directly at the 0-deg guide centre')
+  assert.ok(warnArms[0].reach <= dTactile - 0.46 + 1e-6,
+    `warning angled bridge reach (${warnArms[0].reach.toFixed(3)}) must stop before guide ribs (d - 0.46 = ${(dTactile - 0.46).toFixed(3)})`)
+  assert.ok(warnArms[0].dotLimit <= warnArms[0].reach - 0.04 + 1e-6,
+    'warning angled dots must stay inside the clipped arm slab')
+
+  // Unified custom-shaped dotted junction polygon connects 2-way, 3-way, and 4-way angled segments cleanly.
+  const poly2 = tactileAngledJunctionPolygon(warn29, tactileModules)
+  assert.ok(poly2 && poly2.length >= 4, '2-way angled warning junction must build a custom polygon')
+  assert.ok(triangulateSimplePolygon(poly2).length >= 6, '2-way custom junction polygon triangulates cleanly')
+  assert.ok(tactileJunctionDots(poly2).length > 8, '2-way custom junction polygon populates interior blister dots')
+
+  // 3-way T/Y junction (two 29-deg guides + one 0-deg guide) and 4-way X junction (+ second 0-deg guide south).
+  const guide29East = makeOriented('t-guide-29-e', 'tactile', 6, 5, 0, { variant: 'guide' })
+  const tactile3 = [warn29, guide29, guide29East, guide0, guide0Far]
+  const poly3 = tactileAngledJunctionPolygon(warn29, tactile3)
+  assert.ok(poly3 && poly3.length >= 6, '3-way angled warning junction must build a custom polygon')
+  assert.ok(triangulateSimplePolygon(poly3).length > 0)
+  assert.ok(tactileJunctionDots(poly3).length > 12)
+
+  const gy0South = Math.floor(wy - 0.9)
+  const guide0South = makeOriented('t-guide-0-s', 'tactile', gx0, gy0South, 1, { variant: 'guide' }, 0)
+  const tactile4 = [...tactile3, guide0South]
+  const poly4 = tactileAngledJunctionPolygon(warn29, tactile4)
+  assert.ok(poly4 && poly4.length >= 8, '4-way angled warning junction must build a custom polygon')
+  assert.ok(triangulateSimplePolygon(poly4).length > 0)
+  assert.ok(tactileJunctionDots(poly4).length > 16)
 
   // Guide-to-guide across 0-deg <-> 29-deg emits symmetric ribbed bridges on both ends.
   const gA = makeOriented('gg-29', 'tactile', 8, 5, 0, { variant: 'guide' })
@@ -1050,6 +1077,12 @@ test('cross-angle tactile, fence, gate, noise-barrier, and floor-standing glass 
   // Non-corner run neighbours must NOT form triangles or ladder rungs.
   assert.equal(fIdx.crossAngleLinks(f29Prev, f29Prev.id).length, 0, '29-deg non-corner neighbour must not emit triangle link')
   assert.equal(fIdx.crossAngleLinks(f0Next, f0Next.id).length, 0, '0-deg non-corner neighbour must not emit triangle link')
+
+  // Different fence sub-variants must NOT snap across an angle transition either (e.g. 29-deg steel-blue vs 0-deg glass).
+  const f0Glass = makeOriented('f-0-glass', 'fence', f0x, f0y, 0, { variant: 'glass' }, 0)
+  const mixedFenceIdx = fenceConnectionIndex([f29End, f29Prev, f0Glass])
+  assert.equal(mixedFenceIdx.crossAngleLinks(f29End, f29End.id).length, 0, '29-deg steel-blue fence must not link to 0-deg glass fence')
+  assert.equal(mixedFenceIdx.crossAngleLinks(f0Glass, f0Glass.id).length, 0, '0-deg glass fence must not link to 29-deg steel-blue fence')
 
   // Endpoints of both half-spans must meet at the exact same world midpoint!
   const [p0x, p0y] = fenceWorldCentre(f0End)
@@ -1294,4 +1327,104 @@ test('z=0 ceiling flood stays bounded inside 29-deg underground walls, includes 
     return res.cells.length + (res.groundFaces?.length ?? 0)
   })
   assert.ok(fragCounts.includes(60), `interior fragment of straddling cell (7,3,0) should match room count 60, got ${fragCounts.join(',')}`)
+})
+
+test('29-deg wall beside 29-deg stair, escalator, and angled PSD is not falsely blocked, and moved ramps follow 29 + 0/90/180/270 deg', () => {
+  const axis = 29
+  // Build Tianhe Park's Line 13 configuration: 3-lane centerForward stair + 2-lane escalator + angled PSD.
+  const floor = []
+  for (let u = -4; u <= 30; u++) {
+    for (let v = -8; v <= 8; v++) {
+      floor.push(axisAddress(axis, [u, v, -20]))
+    }
+  }
+  let state = toState({ name: 'TianheWallSide29', seed: 1, cells: [], modules: [], lines: [] })
+  state = { ...state, cells: addCells(state.cells, floor, [], axis).cells }
+
+  const [sx, sy] = axisAddress(axis, [26, 0, -20])
+  const [ex, ey] = axisAddress(axis, [28, -2, -20])
+  const stairAnchor = orientedModuleAnchor(sx, sy, axis)
+  const escAnchor = orientedModuleAnchor(ex, ey, axis)
+  const stair = {
+    id: 'stair-29-side',
+    type: 'stair',
+    ...stairAnchor,
+    z: -20,
+    rot: 3,
+    from: { x: sx, y: sy, z: -20 },
+    to: { x: sx - 24, y: sy, z: -5 },
+    cfg: {
+      style: 'centerForward',
+      width: 2.79,
+      flights: [
+        { from: { x: sx, y: sy, z: -20 }, to: { x: sx - 4, y: sy, z: -17.5 } },
+        { from: { x: sx - 4, y: sy, z: -17.5 }, to: { x: sx - 8, y: sy, z: -15 } },
+        { from: { x: sx - 8, y: sy, z: -15 }, to: { x: sx - 12, y: sy, z: -12.5 } },
+        { from: { x: sx - 12, y: sy, z: -12.5 }, to: { x: sx - 16, y: sy, z: -10 } },
+        { from: { x: sx - 16, y: sy, z: -10 }, to: { x: sx - 20, y: sy, z: -7.5 } },
+        { from: { x: sx - 20, y: sy, z: -7.5 }, to: { x: sx - 24, y: sy, z: -5 } },
+      ],
+    },
+  }
+  const esc = {
+    id: 'esc-29-side',
+    type: 'escalator',
+    ...escAnchor,
+    z: -20,
+    rot: 3,
+    from: { x: ex, y: ey, z: -20 },
+    to: { x: ex - 26, y: ey, z: -5 },
+    cfg: { incline: 30, dir: 'up', width: 2 },
+  }
+  const [px, py] = axisAddress(axis, [30, 6, -20])
+  const psd = {
+    id: 'edge-29-side',
+    type: 'platform-edge',
+    x: px,
+    y: py,
+    z: -20,
+    w: 40,
+    rot: 2 + axis / 90,
+    cfg: { name: '站台门', line: '13', dir: 'down', side: 'right', psd: 'full', from: 'track-13' },
+  }
+  state = { ...state, modules: [stair, esc, psd] }
+
+  // 1. Walls directly alongside outer north of stair (dy=+3) and outer south of escalator (dy=-1)
+  //    must have ZERO blocked cells across z=-14..-6 when checked with axis=29.
+  const outerWallCells = []
+  for (let z = -14; z <= -6; z++) {
+    for (let dx = -24; dx <= 0; dx++) {
+      const [nsx, nsy] = axisStep(sx, sy, z, axis, dx, 3)
+      outerWallCells.push([nsx, nsy, z])
+      const [sex, sey] = axisStep(ex, ey, z, axis, dx, -1)
+      outerWallCells.push([sex, sey, z])
+    }
+  }
+  const outerCheck = checkBlockCells(state, outerWallCells, axis)
+  assert.equal(outerCheck.blockedCells.length, 0, `expected 0 blocked cells on outer 29° walls, got ${outerCheck.blockedCells.length}`)
+
+  // 2. Cells inside the 29° stair and escalator openings must still be blocked.
+  const [inStairX, inStairY] = axisStep(sx, sy, -14, axis, -6, 1)
+  const [inEscX, inEscY] = axisStep(ex, ey, -14, axis, -8, 0)
+  const innerCheck = checkBlockCells(state, [[inStairX, inStairY, -14], [inEscX, inEscY, -14]], axis)
+  assert.equal(innerCheck.blockedCells.length, 2, 'cells inside 29° stair/escalator corridors must stay blocked')
+
+  // 3. Moving an oriented escalator/stair recomputes railOffset and supports 29 + 0/90/180/270 deg;
+  //    moving an axis-0 escalator with buildAxis=29 adopts axis=29.
+  const [mx, my] = axisAddress(axis, [12, 4, -20])
+  for (const rot of [0, 1, 2, 3]) {
+    const movedEsc = movedModule(esc, { x: mx, y: my, z: -20 }, rot)
+    assert.equal(movedEsc.axis, 29)
+    assert.equal(movedEsc.rot, rot)
+    assert.deepEqual(movedEsc.railOffset, orientedModuleAnchor(mx, my, 29).railOffset)
+    const movedStair = movedModule(stair, { x: mx, y: my, z: -20 }, rot)
+    assert.equal(movedStair.axis, 29)
+    assert.equal(movedStair.rot, rot)
+    assert.deepEqual(movedStair.railOffset, orientedModuleAnchor(mx, my, 29).railOffset)
+  }
+  const plainEsc = { id: 'esc-plain', type: 'escalator', x: 0, y: 0, z: -20, rot: 0, from: { x: 0, y: 0, z: -20 }, to: { x: 0, y: 8, z: -15 }, cfg: { incline: 30, dir: 'up' } }
+  const adopted = movedModule(plainEsc, { x: mx, y: my, z: -20 }, 2, 29)
+  assert.equal(adopted.axis, 29)
+  assert.equal(adopted.rot, 2)
+  assert.deepEqual(adopted.railOffset, orientedModuleAnchor(mx, my, 29).railOffset)
 })

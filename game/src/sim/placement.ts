@@ -42,7 +42,7 @@ import { vendingCells, vendingSpec } from './vendingMachines.ts'
 import { treeSpec } from './trees.ts'
 import { extinguisherCells, extinguisherSpec } from './extinguishers.ts'
 import { hangerBoxes, hangerCells, hangerConflictBoxes, hangerPostCells, hangerRoofMissing, hangerSupports, HANGER_BAR_DEPTH, HANGER_BAR_TOP, HANGER_POST_BAR_TOP } from './hangers.ts'
-import { fenceArms, fenceConnectionIndex, fenceWorldCentre, type FenceNeighbours } from './fences.ts'
+import { fenceArms, fenceConnectionIndex, fenceSubVariant, fenceWorldCentre, type FenceNeighbours } from './fences.ts'
 import { isPsdCornerPair, isPsdEndCover, isPsdEndCoverAt, isPsdEndCoverSupport, isPsdEndJoin, psdEndCoverRect, psdEndOffset, psdEndSpan, snapPsdEnd, snapPsdEndCover } from './psdEnds.ts'
 import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snapBoardingMark, tactileWorldCentre } from './floorDecor.ts'
 import { VENT_WIDTH, VENT_DEPTH, ventCeilingZ } from './vents.ts'
@@ -66,7 +66,7 @@ import { PANEL_MIN_H, mountedSignBoards, signBoardsOf, signBoardsPanel, signMoun
 import { BOOTH_SIGN_PANEL_Z, WALL_SIGN_STAND_OFF, boothHoldsSign, boothSignFits, boothSupportsSign, snapSignToBooth } from './boothSigns.ts'
 import { PSD_FULL_HEIGHT, psdFullHeight, PSD_HALF_HEIGHT } from './constants.ts'
 import { edgeCells, normRot, rotateLocal, trackCellAt, trackCells } from './track.ts'
-import { axisStep, moduleAxisDegrees, moduleRot, orientedCellCenter, orientedModuleAnchor, orientedModuleCell } from './blockAxis.ts'
+import { axisDegrees, axisStep, moduleAxisDegrees, moduleRot, orientedCellCenter, orientedModuleAnchor, orientedModuleCell } from './blockAxis.ts'
 import { pointInPolygon, stationPlanIndex } from './blockPlans.ts'
 import { monitorCells } from './monitors.ts'
 import { RAIL_SIGNAL_HEIGHT, RAIL_SIGNAL_SCALE, STREET_LAMP_HEIGHT } from './constants.ts'
@@ -1101,6 +1101,9 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       // A half-height (半高) screen reserves only its actual height, so something
       // may stand in the headroom the full screen would have filled.
       const h = m.cfg.psd === 'half' ? PSD_HALF_HEIGHT : psdFullHeight(m.storeyHeight)
+      if (!Number.isInteger(moduleRot(m))) {
+        return orientedRectBox(m, m.w, 1 - 0.32, z0, z0 + h, (m.w - 1) / 2, 0)
+      }
       const box = cellsAabb(edgeCells(m), z0, z0 + h)
       return box.x1 - box.x0 <= 1.0001
         ? { ...box, x0: box.x0 + 0.16, x1: box.x1 - 0.16 }
@@ -1540,7 +1543,12 @@ export function placementOnTrack(cells: readonly Cell[], candidate: Module, modu
  * spaces through `placementBlocked` / `placementOnTrack`; the block brush needs
  * the same guard, or a hand-built cell seals a run the player can see through.
  */
-export function reservedOpening(modules: readonly Module[], x: number, y: number, z: number): boolean {
+export function reservedOpening(modules: readonly Module[], x: number, y: number, z: number, axis = 0): boolean {
+  const normAxis = axis ? axisDegrees(axis) : 0
+  if (normAxis) {
+    const [wx, wy] = orientedCellCenter(x, y, normAxis)
+    return rampOpeningAt(modules, x, y, z, normAxis) || exitFloorAt(modules, Math.floor(wx), Math.floor(wy), z)
+  }
   return rampOpeningAt(modules, x, y, z) || exitFloorAt(modules, x, y, z)
 }
 
@@ -2748,8 +2756,9 @@ export function boxesOverlap(a: ModuleBox, b: ModuleBox, epsilon = 0): boolean {
  */
 function fenceNeighbourFlags(modules: readonly Module[], fence: Module, excludeId?: string, proposed?: Module): FenceNeighbours {
   const index = fenceConnectionIndex(modules)
-  const joined = (x: number, y: number): boolean => index.connects(x, y, fence.z, fence.x - x, fence.y - y, excludeId)
-    || (proposed?.type === 'fence' && !noiseBarrierVariant(proposed) && proposed.x === x && proposed.y === y && proposed.z === fence.z)
+  const variant = fenceSubVariant(fence as Extract<Module, { type: 'fence' }>)
+  const joined = (x: number, y: number): boolean => index.connects(x, y, fence.z, fence.x - x, fence.y - y, excludeId, 0, variant)
+    || (proposed?.type === 'fence' && !noiseBarrierVariant(proposed) && fenceSubVariant(proposed) === variant && proposed.x === x && proposed.y === y && proposed.z === fence.z)
   return { e: joined(fence.x + 1, fence.y), w: joined(fence.x - 1, fence.y), n: joined(fence.x, fence.y + 1), s: joined(fence.x, fence.y - 1) }
 }
 
@@ -2955,6 +2964,21 @@ export interface BlockCheck {
  * footprint rather than by its reservation, so a stair over the cell is in the way
  * and the ground under its slope is not.
  */
+function orientedCellBox(x: number, y: number, z: number, axis: number): ModuleBox {
+  const normAxis = axis ? axisDegrees(axis) : 0
+  if (!normAxis) return { x0: x, y0: y, z0: z, x1: x + 1, y1: y + 1, z1: z + 1 }
+  const [cx, cy] = orientedCellCenter(x, y, normAxis)
+  return orientedRectBox(
+    { x, y, axis: normAxis, railOffset: [cx - (x + 0.5), cy - (y + 0.5)] },
+    1,
+    1,
+    z,
+    z + 1,
+    0,
+    0,
+  )
+}
+
 export function blockReason(
   cells: readonly Cell[],
   modules: readonly Module[],
@@ -2962,23 +2986,46 @@ export function blockReason(
   y: number,
   z: number,
   level?: ((z: number) => Set<string>) | BlockIndex,
+  axis = 0,
 ): BlockCheck {
+  const normAxis = axis ? axisDegrees(axis) : 0
   const key = `${x},${y},${z}`
+  const cacheKey = normAxis ? `${key}@${normAxis}` : key
   const index = level && 'opening' in level ? level : undefined
-  const held = index?.checks.get(key)
+  const held = index?.checks.get(cacheKey)
   if (held) return held
   const cell: [number, number, number] = [x, y, z]
   let check: BlockCheck
-  if (index ? index.opening(x, y, z) : reservedOpening(modules, x, y, z)) check = { cell, ok: false, reason: 'opening', blockers: [] }
-  else if ((level ?? blockedCellsByLevel(modules, cells))(z).has(key)) check = { cell, ok: false, reason: 'equipment', blockers: equipmentBlockingCell(modules, x, y, z, cells) }
-  else if ((index ? index.track.has(key) : isTrackCell(cells, modules, x, y, z)) ||
-    roundTunnels(modules).some(track => roundTunnelContains(track, x, y, z))) check = { cell, ok: false, reason: 'track', blockers: [] }
-  else check = { cell, ok: true, reason: '', blockers: [] }
+  if (index ? index.opening(x, y, z, normAxis) : reservedOpening(modules, x, y, z, normAxis)) {
+    check = { cell, ok: false, reason: 'opening', blockers: [] }
+  } else if (normAxis) {
+    const blockers = equipmentBlockingOrientedCell(modules, x, y, z, normAxis, cells)
+    if (blockers.length > 0) {
+      check = { cell, ok: false, reason: 'equipment', blockers }
+    } else {
+      const [wx, wy] = orientedCellCenter(x, y, normAxis)
+      const fx = Math.floor(wx), fy = Math.floor(wy)
+      const fKey = `${fx},${fy},${z}`
+      if ((index ? index.track.has(fKey) : isTrackCell(cells, modules, fx, fy, z)) ||
+        roundTunnels(modules).some(track => roundTunnelContains(track, fx, fy, z))) {
+        check = { cell, ok: false, reason: 'track', blockers: [] }
+      } else {
+        check = { cell, ok: true, reason: '', blockers: [] }
+      }
+    }
+  } else if ((level ?? blockedCellsByLevel(modules, cells))(z).has(key)) {
+    check = { cell, ok: false, reason: 'equipment', blockers: equipmentBlockingCell(modules, x, y, z, cells) }
+  } else if ((index ? index.track.has(key) : isTrackCell(cells, modules, x, y, z)) ||
+    roundTunnels(modules).some(track => roundTunnelContains(track, x, y, z))) {
+    check = { cell, ok: false, reason: 'track', blockers: [] }
+  } else {
+    check = { cell, ok: true, reason: '', blockers: [] }
+  }
   if (index) {
     // The immutable snapshot keeps exact witnesses, including refused cells,
     // across growing/shrinking drags. Bound retained verdicts on a long-lived save.
     if (index.checks.size >= 2 * MAX_DRAG_CELLS) index.checks.delete(index.checks.keys().next().value!)
-    index.checks.set(key, check)
+    index.checks.set(cacheKey, check)
   }
   return check
 }
@@ -3043,9 +3090,10 @@ export function cutCourseReason(
   z: number,
   shape: CellShape,
   level?: ((z: number) => Set<string>) | BlockIndex,
+  axis = 0,
 ): CutCourseCheck {
   const cell: [number, number, number] = [x, y, z]
-  const base = blockReason(cells, modules, x, y, z, level)
+  const base = blockReason(cells, modules, x, y, z, level, axis)
   if (!base.ok) return { cell, verdict: 'refuse', reason: base.reason, blockers: base.blockers }
   const key = `${x},${y},${z}`
   const index = level && 'opening' in level ? level : undefined
@@ -3073,7 +3121,7 @@ const BLOCK_BODY_BUCKET = 16
 const blockBodyCache = new WeakMap<readonly Module[], { cells: readonly Cell[] | undefined; bodies: BlockBody[]; levels: Map<number, { buckets: Map<string, BlockBody[]>; broad: BlockBody[] }> }>()
 
 /** Exact block blockers, prepared once per immutable module snapshot (§5/§9.5). */
-function blockBodiesAt(modules: readonly Module[], x: number, y: number, z: number, cells?: readonly Cell[]): BlockBody[] {
+function blockBodyLevel(modules: readonly Module[], z: number, cells?: readonly Cell[]) {
   let index = blockBodyCache.get(modules)
   if (index && index.cells !== cells) index = undefined
   if (!index) {
@@ -3112,10 +3160,47 @@ function blockBodiesAt(modules: readonly Module[], x: number, y: number, z: numb
     }
     index.levels.set(z, level)
   }
+  return level
+}
+
+function blockBodiesAt(modules: readonly Module[], x: number, y: number, z: number, cells?: readonly Cell[]): BlockBody[] {
+  const level = blockBodyLevel(modules, z, cells)
   const bucket = level.buckets.get(`${Math.floor(x / BLOCK_BODY_BUCKET)},${Math.floor(y / BLOCK_BODY_BUCKET)}`) ?? []
   if (!level.broad.length) return bucket
   // Preserve document order even for broad imported bodies.
   return [...bucket, ...level.broad].sort((a, b) => a.order - b.order)
+}
+
+function equipmentBlockingOrientedCell(
+  modules: readonly Module[],
+  x: number,
+  y: number,
+  z: number,
+  axis: number,
+  cells?: readonly Cell[],
+): Module[] {
+  const box = orientedCellBox(x, y, z, axis)
+  const level = blockBodyLevel(modules, z, cells)
+  const bx0 = Math.floor(box.x0 / BLOCK_BODY_BUCKET), bx1 = Math.ceil(box.x1 / BLOCK_BODY_BUCKET) - 1
+  const by0 = Math.floor(box.y0 / BLOCK_BODY_BUCKET), by1 = Math.ceil(box.y1 / BLOCK_BODY_BUCKET) - 1
+  const seen = new Set<number>()
+  const hits: BlockBody[] = []
+  const test = (body: BlockBody) => {
+    if (seen.has(body.order)) return
+    seen.add(body.order)
+    const m = body.module
+    if (RUN_OR_RAIL.has(m.type) && !(m.type === 'stair' && m.cfg.block)) return
+    if (boxesOverlap(body.bounds, box) && body.boxes.some(part => boxesOverlap(part, box))) hits.push(body)
+  }
+  for (let by = by0; by <= by1; by++) {
+    for (let bx = bx0; bx <= bx1; bx++) {
+      const bucket = level.buckets.get(`${bx},${by}`)
+      if (bucket) for (const body of bucket) test(body)
+    }
+  }
+  for (const body of level.broad) test(body)
+  if (hits.length > 1) hits.sort((a, b) => a.order - b.order)
+  return hits.map(h => h.module)
 }
 
 export function equipmentBlockingCell(modules: readonly Module[], x: number, y: number, z: number, cells?: readonly Cell[]): Module[] {
@@ -3441,9 +3526,10 @@ export function placementColliders(modules: readonly Module[], candidate: Module
     if (m.z === candidate.z && moduleAxisDegrees(m) !== moduleAxisDegrees(candidate)) {
       if (m.type === 'tactile' && candidate.type === 'tactile') {
         const [ax, ay] = tactileWorldCentre(m), [bx, by] = tactileWorldCentre(candidate)
-        if (Math.hypot(ax - bx, ay - by) >= 0.45) continue
+        if (Math.hypot(ax - bx, ay - by) >= 0.25) continue
       } else if (m.type === 'fence' && candidate.type === 'fence' &&
-        Boolean(noiseBarrierVariant(m)) === Boolean(noiseBarrierVariant(candidate))) {
+        Boolean(noiseBarrierVariant(m)) === Boolean(noiseBarrierVariant(candidate)) &&
+        (Boolean(noiseBarrierVariant(m)) || fenceSubVariant(m) === fenceSubVariant(candidate))) {
         const [ax, ay] = fenceWorldCentre(m), [bx, by] = fenceWorldCentre(candidate)
         if (Math.hypot(ax - bx, ay - by) >= 0.45) continue
       } else if ((m.type === 'fence' && !noiseBarrierVariant(m) && candidate.type === 'gate')
@@ -3491,9 +3577,10 @@ export function placementColliders(modules: readonly Module[], candidate: Module
   // the candidate included) so both build orders answer alike.
   if (candidate.type === 'fence' && !noiseBarrierVariant(candidate)) {
     const connections = fenceConnectionIndex(modules), neighbours = new Set<Module>()
+    const candidateVariant = fenceSubVariant(candidate)
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       for (const fence of connections.fencesAt(candidate.x + dx, candidate.y + dy, candidate.z)) {
-        if (!noiseBarrierVariant(fence)) neighbours.add(fence)
+        if (!noiseBarrierVariant(fence) && fenceSubVariant(fence) === candidateVariant) neighbours.add(fence)
       }
     }
     const order = collisionSpatialCache.get(modules)!.order
@@ -3824,7 +3911,17 @@ export function moveRebuilds(m: Module): boolean {
  * settings — keeps a piece that was never on the grid (an older, off-grid 双跑楼梯) exactly
  * as wide and as slid as it was placed.
  */
-export function movedModule(m: Module, at: Vec3i, rot: number): Module {
+export function movedModule(m: Module, at: Vec3i, rot: number, buildAxis?: number): Module {
+  const canOrient = m.type !== 'road' && m.type !== 'track' && m.type !== 'platform-edge' &&
+    m.type !== 'shop' && m.type !== 'retail' &&
+    !(m.type === 'exit' && isExitHeadHouse(m)) && !isWallMounted(m)
+  const targetAxis = m.axis ? m.axis : (canOrient && buildAxis ? buildAxis : 0)
+  const withAnchor = <T extends Module>(next: T): T => {
+    if (!targetAxis) return next
+    const anchor = orientedModuleAnchor(at.x, at.y, targetAxis)
+    const { railOffset: _oldOff, axis: _oldAxis, ...rest } = next
+    return { ...rest, ...anchor } as T
+  }
   if (m.type === 'exit' && m.cfg.style === 'doorway' && m.cfg.mountZ !== undefined) {
     return {
       ...m,
@@ -3850,9 +3947,9 @@ export function movedModule(m: Module, at: Vec3i, rot: number): Module {
       return { x: at.x + dx, y: at.y + dy, z: at.z + (p.z - m.z) }
     }
     if (m.type === 'escalator' || m.type === 'walkway') {
-      return { ...m, x: at.x, y: at.y, z: at.z, rot, from: shift(m.from), to: shift(m.to) }
+      return withAnchor({ ...m, x: at.x, y: at.y, z: at.z, rot, from: shift(m.from), to: shift(m.to) })
     }
-    return {
+    return withAnchor({
       ...m,
       x: at.x,
       y: at.y,
@@ -3863,14 +3960,9 @@ export function movedModule(m: Module, at: Vec3i, rot: number): Module {
       cfg: m.cfg.flights
         ? { ...m.cfg, flights: m.cfg.flights.map((f) => ({ from: shift(f.from), to: shift(f.to) })) }
         : m.cfg,
-    }
+    })
   }
-  if (m.axis) {
-    const anchor = orientedModuleAnchor(at.x, at.y, m.axis)
-    const { railOffset: _oldOff, axis: _oldAxis, ...rest } = m
-    return { ...rest, ...anchor, z: at.z, rot } as Module
-  }
-  return { ...m, x: at.x, y: at.y, z: at.z, rot }
+  return withAnchor({ ...m, x: at.x, y: at.y, z: at.z, rot })
 }
 
 /** True when every cell of a module's footprint is solid floor or an exit's floor. */
@@ -3885,7 +3977,10 @@ export function moduleFloorOk(cells: readonly Cell[], modules: readonly Module[]
       // A 自动步道 lies on the ground for its whole length: the belt covers every
       // cell between its landings, so all of them need floor, not just the two ends.
       : candidate.type === 'walkway'
-        ? [...walkwayLandings(candidate), ...walkwayCoveredCells(candidate)].map((p) => [p.x, p.y] as [number, number])
+        ? [...walkwayLandings(candidate), ...walkwayCoveredCells(candidate)].map((p) => {
+          const [ox, oy] = orientedModuleCell(candidate, p.x, p.y, p.z)
+          return [ox, oy] as [number, number]
+        })
         : moduleFootprint(candidate)
   const floorCurtain = isFloorCurtain(candidate)
   const planIdx = stationPlanIndex(cells)
@@ -3908,7 +4003,7 @@ export function moduleFloorOk(cells: readonly Cell[], modules: readonly Module[]
         : virtualSolidAt(cells, modules, fx, fy, candidate.z)))
   }
   const floorAt = (bx: number, by: number): boolean => {
-    if (planIdx) {
+    if (planIdx || candidate.axis) {
       const [wx, wy] = candidate.axis
         ? orientedCellCenter(bx, by, candidate.axis)
         : [bx + 0.5 + (candidate.railOffset?.[0] ?? 0), by + 0.5 + (candidate.railOffset?.[1] ?? 0)]
@@ -4379,8 +4474,9 @@ export function moveCandidate(
   near?: readonly [number, number],
   facing?: readonly [number, number],
   lines: readonly LineDef[] = [],
+  buildAxis?: number,
 ): { module: Module; reason: string } {
-  let moved = stripWallFace(movedModule(mod, at, rot))
+  let moved = stripWallFace(movedModule(mod, at, rot, buildAxis))
   if (moved.type !== 'hanger' && isCeilingHung(moved)) {
     const { ceilingAnchored: _drop, ...bare } = moved
     moved = reconcileCeilingModule(bare as Module, cells, modules)

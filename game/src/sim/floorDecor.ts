@@ -127,8 +127,9 @@ export interface TactileAngledArm {
 }
 
 const TACTILE_EDGE_OFFSET = 0.275
-const TACTILE_CROSS_MIN_DIST = 0.40
+const TACTILE_CROSS_MIN_DIST = 0.25
 const TACTILE_CROSS_MAX_DIST = 1.35
+const TACTILE_JUNCTION_MAX_DIST = 1.75
 
 export function tactileWorldCentre(m: Extract<Module, { type: 'tactile' }>): [number, number] {
   const cx = m.x + 0.5 + (m.railOffset?.[0] ?? 0)
@@ -178,14 +179,10 @@ function tactilePairId(m: Extract<Module, { type: 'tactile' }>): string {
   return m.id || `${moduleAxisDegrees(m)}:${m.x},${m.y}`
 }
 
-/**
- * Resolve angled bridge arms connecting `m` to cross-axis tactile tiles (e.g. a 0° tactile
- * run meeting a 29° warning square or guide strip across an angle transition).
- */
-export function tactileAngledArms(
+function crossAngleTactileNeighbours(
   m: Extract<Module, { type: 'tactile' }>,
   modules: readonly Module[],
-): TactileAngledArm[] {
+): Array<{ nb: Extract<Module, { type: 'tactile' }>; wx: number; wy: number; d: number; dotB: number }> {
   const axisA = moduleAxisDegrees(m)
   const mIsCenter = effectiveModuleAlign(m) === 'center'
   const mIsWarning = m.cfg.variant === 'warning'
@@ -211,14 +208,15 @@ export function tactileAngledArms(
   }
   if (nearByAxis.size === 0) return []
 
+  const maxDist = mIsGuide ? TACTILE_CROSS_MAX_DIST : TACTILE_JUNCTION_MAX_DIST
   const aGroup = [m, ...sameAxisTactileNeighbours(modules, m)]
-  const out: TactileAngledArm[] = []
+  const out: Array<{ nb: Extract<Module, { type: 'tactile' }>; wx: number; wy: number; d: number; dotB: number }> = []
   for (const [, candidates] of nearByAxis) {
     for (const b of candidates) {
       const [bx, by] = tactileWorldCentre(b)
       const wx = bx - ax, wy = by - ay
       const d = Math.hypot(wx, wy)
-      if (d < TACTILE_CROSS_MIN_DIST || d > TACTILE_CROSS_MAX_DIST) continue
+      if (d < TACTILE_CROSS_MIN_DIST || d > maxDist) continue
       const bIsWarning = b.cfg.variant === 'warning'
       const bIsStrip = b.cfg.variant === 'warning-strip'
       const bIsGuide = !bIsWarning && !bIsStrip
@@ -228,28 +226,34 @@ export function tactileAngledArms(
       const ux = wx / d, uy = wy / d
       if (mIsGuide) {
         // Guide only emits a bridge when meeting another guide across an angle;
-        // when meeting a warning/warning-strip, the warning tile emits the blister bridge.
+        // when meeting a warning/warning-strip, the warning tile emits the blister junction.
         if (!bIsGuide) continue
         if (Math.abs(ux * cosA + uy * sinA) < 0.65) continue
       }
+      let dotB = 1
       if (bIsGuide || bIsStrip) {
         const headingB = (normRot(Math.floor(b.rot ?? 0)) * 90 + moduleAxisDegrees(b)) * Math.PI / 180
-        const dotB = Math.abs(ux * Math.cos(headingB) + uy * Math.sin(headingB))
+        dotB = Math.abs(ux * Math.cos(headingB) + uy * Math.sin(headingB))
         if (bIsGuide && dotB < 0.65) continue
         if (mIsStrip && bIsStrip && dotB < 0.65 && Math.abs(ux * cosA + uy * sinA) < 0.65) continue
       }
 
-      // Symmetric local-minimum pair check over same-axis neighbours so only the true
-      // transition pair connects (no triangles or ladder rungs on acute bends).
+      // Symmetric local-minimum pair check over compatible same-axis neighbours so only the true
+      // transition pair connects (no triangles or ladder rungs on acute bends), without letting
+      // an incompatible guide neighbour steal a connection from a warning junction tile.
       const bGroup = [b, ...sameAxisTactileNeighbours(modules, b)]
       let isLocalMin = true
       const idAB = `${tactilePairId(m)}|${tactilePairId(b)}`
       const idBA = `${tactilePairId(b)}|${tactilePairId(m)}`
       const pairKey = idAB < idBA ? idAB : idBA
       for (const a2 of aGroup) {
+        const a2IsWarning = a2.cfg.variant === 'warning' || a2.cfg.variant === 'warning-strip'
+        if (!mIsGuide && !a2IsWarning) continue
         const [a2x, a2y] = tactileWorldCentre(a2)
         for (const b2 of bGroup) {
           if (a2 === m && b2 === b) continue
+          const b2IsWarning = b2.cfg.variant === 'warning' || b2.cfg.variant === 'warning-strip'
+          if (bIsWarning && !b2IsWarning) continue
           const [b2x, b2y] = tactileWorldCentre(b2)
           const d2 = Math.hypot(b2x - a2x, b2y - a2y)
           if (d2 < d - 1e-4) { isLocalMin = false; break }
@@ -262,25 +266,282 @@ export function tactileAngledArms(
         if (!isLocalMin) break
       }
       if (!isLocalMin) continue
-
-      const lx = wx * cosA + wy * sinA
-      const ly = -wx * sinA + wy * cosA
-      const angle = Math.atan2(ly, lx)
-      if (mIsGuide) {
-        out.push({ angle, reach: d * 0.5 + 0.08, dotLimit: 0, blister: false })
-      } else if (bIsWarning) {
-        out.push({ angle, reach: d * 0.5 + 0.04, dotLimit: d * 0.5, blister: true })
-      } else {
-        out.push({
-          angle,
-          reach: Math.min(d, Math.max(0.28, d - 0.34)),
-          dotLimit: Math.max(0.20, d - 0.54),
-          blister: true,
-        })
-      }
+      out.push({ nb: b, wx, wy, d, dotB })
     }
   }
   return out
+}
+
+/**
+ * Resolve angled bridge arms connecting `m` to cross-axis tactile tiles (e.g. a 0° tactile
+ * run meeting a 29° warning square or guide strip across an angle transition).
+ */
+export function tactileAngledArms(
+  m: Extract<Module, { type: 'tactile' }>,
+  modules: readonly Module[],
+): TactileAngledArm[] {
+  const axisA = moduleAxisDegrees(m)
+  const mIsWarning = m.cfg.variant === 'warning'
+  const mIsStrip = m.cfg.variant === 'warning-strip'
+  const mIsGuide = !mIsWarning && !mIsStrip
+  const headingA = (normRot(Math.floor(m.rot ?? 0)) * 90 + axisA) * Math.PI / 180
+  const cosA = Math.cos(headingA), sinA = Math.sin(headingA)
+  const out: TactileAngledArm[] = []
+  for (const { nb: b, wx, wy, d, dotB } of crossAngleTactileNeighbours(m, modules)) {
+    const lx = wx * cosA + wy * sinA
+    const ly = -wx * sinA + wy * cosA
+    const angle = Math.atan2(ly, lx)
+    if (mIsGuide) {
+      out.push({ angle, reach: d * 0.5 + 0.08, dotLimit: 0, blister: false })
+    } else if (b.cfg.variant === 'warning') {
+      out.push({ angle, reach: d * 0.5 + 0.04, dotLimit: d * 0.5, blister: true })
+    } else {
+      const reach = Math.min(d - 0.46, d - 0.465 / Math.max(0.65, dotB))
+      if (reach <= 0.12) continue
+      out.push({
+        angle,
+        reach,
+        dotLimit: Math.max(0, reach - 0.045),
+        blister: true,
+      })
+    }
+  }
+  return out
+}
+
+/**
+ * Build a unified custom-shaped CCW polygon (in `m`'s local 2D frame) for a dotted
+ * tactile tile (`warning` / `warning-strip`) that connects to 2, 3, 4+ segments across
+ * a construction-axis transition. Each incoming segment gets a flush 0.45 m port edge
+ * and adjacent ports are joined by clean mitered corners (beveled on sharp acute bends).
+ * Returns `null` when `m` has no cross-angle neighbours so single-axis tiles keep their
+ * standard square/strip geometry.
+ */
+export function tactileAngledJunctionPolygon(
+  m: Extract<Module, { type: 'tactile' }>,
+  modules: readonly Module[],
+): Array<[number, number]> | null {
+  if (m.cfg.variant !== 'warning' && m.cfg.variant !== 'warning-strip') return null
+  const cross = crossAngleTactileNeighbours(m, modules)
+  if (cross.length === 0) return null
+
+  const axisA = moduleAxisDegrees(m)
+  const mIsCenter = effectiveModuleAlign(m) === 'center'
+  const mRot = normRot(Math.floor(m.rot ?? 0))
+  const headingA = (mRot * 90 + axisA) * Math.PI / 180
+  const cosA = Math.cos(headingA), sinA = Math.sin(headingA)
+  const [ax, ay] = tactileWorldCentre(m)
+
+  interface Port { cx: number; cy: number; ox: number; oy: number }
+  const ports: Port[] = []
+  const addPort = (nb: Extract<Module, { type: 'tactile' }>): void => {
+    const [bx, by] = tactileWorldCentre(nb)
+    const wx = bx - ax, wy = by - ay
+    const px = wx * cosA + wy * sinA
+    const py = -wx * sinA + wy * cosA
+    const dist = Math.hypot(px, py)
+    if (dist < 1e-4) return
+    if (nb.cfg.variant === 'warning') {
+      ports.push({ cx: px * 0.5, cy: py * 0.5, ox: px / dist, oy: py / dist })
+      return
+    }
+    const headingB = (normRot(Math.floor(nb.rot ?? 0)) * 90 + moduleAxisDegrees(nb)) * Math.PI / 180
+    const rel = headingB - headingA
+    let ox = Math.cos(rel), oy = Math.sin(rel)
+    if (ox * px + oy * py < 0) { ox = -ox; oy = -oy }
+    const along = px * ox + py * oy
+    const shift = Math.min(0.5, Math.max(0, along - 0.225))
+    ports.push({ cx: px - shift * ox, cy: py - shift * oy, ox, oy })
+  }
+
+  // Same-axis connected neighbours.
+  const [mu, mv] = axisA ? axisAddress(axisA, [m.x, m.y, m.z], true) : [m.x, m.y]
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const [nxCell, nyCell] = axisA ? axisAddress(axisA, [mu + dx, mv + dy, m.z]) : [m.x + dx, m.y + dy]
+    const nb = tactileListAt(modules, nxCell, nyCell, m.z).find((t) => t.id !== m.id && moduleAxisDegrees(t) === axisA)
+    if (!nb) continue
+    if ((effectiveModuleAlign(nb) === 'center') !== mIsCenter) continue
+    const junction = nb.cfg.variant === 'warning'
+    const nRot = normRot(Math.floor(nb.rot ?? 0))
+    const continues = nRot % 2 === 0 ? dy === 0 : dx === 0
+    if (!junction && !continues) continue
+    addPort(nb)
+  }
+
+  // Cross-angle connected neighbours.
+  for (const { nb } of cross) addPort(nb)
+  if (ports.length === 0) return null
+
+  // Single incoming segment: add a clean flat cap 0.225 m past centre.
+  if (ports.length === 1) {
+    const p = ports[0]
+    ports.push({ cx: -0.225 * p.ox, cy: -0.225 * p.oy, ox: -p.ox, oy: -p.oy })
+  }
+
+  ports.sort((a, b) => Math.atan2(a.oy, a.ox) - Math.atan2(b.oy, b.ox))
+
+  const hw = 0.225
+  const raw: Array<[number, number]> = []
+  const n = ports.length
+  for (let i = 0; i < n; i++) {
+    const p = ports[i]
+    const q = ports[(i + 1) % n]
+    const rx = p.cx + hw * p.oy, ry = p.cy - hw * p.ox
+    const lx = p.cx - hw * p.oy, ly = p.cy + hw * p.ox
+    const qrx = q.cx + hw * q.oy, qry = q.cy - hw * q.ox
+    raw.push([rx, ry], [lx, ly])
+    const dix = -p.ox, diy = -p.oy
+    const djx = -q.ox, djy = -q.oy
+    const det = dix * djy - diy * djx
+    if (Math.abs(det) > 0.08) {
+      const dx = qrx - lx, dy = qry - ly
+      const t1 = (dx * djy - dy * djx) / det
+      const t2 = (dx * diy - dy * dix) / det
+      if (t1 > 0.005 && t2 > 0.005) {
+        if (t1 <= 1.65 && t2 <= 1.65) {
+          raw.push([lx + t1 * dix, ly + t1 * diy])
+        } else {
+          const b1 = Math.min(t1, 1.15), b2 = Math.min(t2, 1.15)
+          raw.push([lx + b1 * dix, ly + b1 * diy], [qrx + b2 * djx, qry + b2 * djy])
+        }
+      }
+    }
+  }
+
+  const poly: Array<[number, number]> = []
+  for (const pt of raw) {
+    const prev = poly[poly.length - 1]
+    if (!prev || Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) > 1e-4) poly.push(pt)
+  }
+  while (poly.length > 1 && Math.hypot(poly[0][0] - poly[poly.length - 1][0], poly[0][1] - poly[poly.length - 1][1]) <= 1e-4) {
+    poly.pop()
+  }
+  return poly.length >= 3 ? poly : null
+}
+
+/** Ear-clipping triangulation for a simple CCW 2D polygon; returns flat vertex index triples. */
+export function triangulateSimplePolygon(poly: readonly [number, number][]): number[] {
+  const n = poly.length
+  if (n < 3) return []
+  const idx = Array.from({ length: n }, (_, i) => i)
+  const cross = (a: [number, number], b: [number, number], c: [number, number]): number =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+  const inTri = (p: [number, number], a: [number, number], b: [number, number], c: [number, number]): boolean =>
+    cross(a, b, p) >= -1e-7 && cross(b, c, p) >= -1e-7 && cross(c, a, p) >= -1e-7
+  const tris: number[] = []
+  let guard = n * n + 8
+  while (idx.length > 3 && guard-- > 0) {
+    let clipped = false
+    for (let i = 0; i < idx.length; i++) {
+      const ia = idx[(i + idx.length - 1) % idx.length]
+      const ib = idx[i]
+      const ic = idx[(i + 1) % idx.length]
+      const a = poly[ia], b = poly[ib], c = poly[ic]
+      if (cross(a, b, c) <= 1e-7) continue
+      let blocked = false
+      for (let j = 0; j < idx.length; j++) {
+        const k = idx[j]
+        if (k === ia || k === ib || k === ic) continue
+        if (inTri(poly[k], a, b, c)) { blocked = true; break }
+      }
+      if (blocked) continue
+      tris.push(ia, ib, ic)
+      idx.splice(i, 1)
+      clipped = true
+      break
+    }
+    if (!clipped) break
+  }
+  if (idx.length === 3) tris.push(idx[0], idx[1], idx[2])
+  return tris
+}
+
+/** Uniform 0.08 m blister dot grid strictly inside a custom tactile junction polygon. */
+export function tactileJunctionDots(poly: readonly [number, number][], edgeMargin = 0.042): Array<[number, number]> {
+  if (poly.length < 3) return []
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (const [x, y] of poly) {
+    if (x < minX) minX = x; if (x > maxX) maxX = x
+    if (y < minY) minY = y; if (y > maxY) maxY = y
+  }
+  const marginSq = edgeMargin * edgeMargin
+  const inside = (px: number, py: number): boolean => {
+    let hit = false
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j]
+      if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) hit = !hit
+      // Distance squared to segment [i, j].
+      const dx = xj - xi, dy = yj - yi
+      const lenSq = dx * dx + dy * dy
+      const t = lenSq > 1e-12 ? Math.max(0, Math.min(1, ((px - xi) * dx + (py - yi) * dy) / lenSq)) : 0
+      const sx = xi + t * dx - px, sy = yi + t * dy - py
+      if (sx * sx + sy * sy < marginSq) return false
+    }
+    return hit
+  }
+  const out: Array<[number, number]> = []
+  const ix0 = Math.floor((minX - 0.04) / 0.08)
+  const ix1 = Math.ceil((maxX - 0.04) / 0.08)
+  const iy0 = Math.floor((minY - 0.04) / 0.08)
+  const iy1 = Math.ceil((maxY - 0.04) / 0.08)
+  for (let ix = ix0; ix <= ix1; ix++) {
+    const x = 0.04 + ix * 0.08
+    for (let iy = iy0; iy <= iy1; iy++) {
+      const y = 0.04 + iy * 0.08
+      if (inside(x, y)) out.push([x, y])
+    }
+  }
+  return out
+}
+
+/**
+ * When a `guide` tile is placed closely beside a cross-angle `warning` / `warning-strip`
+ * junction (`d < 0.725 m`), trim its near end flush against the junction's `0.225 m` boundary
+ * so its ribs never pierce the dotted junction. Returns `null` when no trimming is needed.
+ */
+export function tactileGuideTrim(
+  m: Extract<Module, { type: 'tactile' }>,
+  modules: readonly Module[],
+): { x0: number; x1: number } | null {
+  if (m.cfg.variant === 'warning' || m.cfg.variant === 'warning-strip') return null
+  const axisA = moduleAxisDegrees(m)
+  const mIsCenter = effectiveModuleAlign(m) === 'center'
+  const headingA = (normRot(Math.floor(m.rot ?? 0)) * 90 + axisA) * Math.PI / 180
+  const cosA = Math.cos(headingA), sinA = Math.sin(headingA)
+  const [ax, ay] = tactileWorldCentre(m)
+  let x0 = -0.5, x1 = 0.5
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dy = -2; dy <= 2; dy++) {
+      for (const nb of tactileListAt(modules, m.x + dx, m.y + dy, m.z)) {
+        if (nb.id === m.id) continue
+        if (nb.cfg.variant !== 'warning' && nb.cfg.variant !== 'warning-strip') continue
+        if (moduleAxisDegrees(nb) === axisA) continue
+        if ((effectiveModuleAlign(nb) === 'center') !== mIsCenter) continue
+        const [bx, by] = tactileWorldCentre(nb)
+        const wx = bx - ax, wy = by - ay
+        if (Math.hypot(wx, wy) >= 0.725) continue
+        const lx = wx * cosA + wy * sinA
+        const ly = -wx * sinA + wy * cosA
+        if (Math.abs(ly) > 0.42) continue
+        if (lx > 0) x1 = Math.min(x1, Math.max(-0.2, lx - 0.225))
+        else if (lx < 0) x0 = Math.max(x0, Math.min(0.2, lx + 0.225))
+      }
+    }
+  }
+  if (x0 <= -0.5 + 1e-4 && x1 >= 0.5 - 1e-4) return null
+  if (x1 - x0 < 0.08) return null
+  return { x0, x1 }
+}
+
+/**
+ * Distance along an angled tactile arm (rotated by `angle` from local `+x`) at lateral
+ * offset `y` where the arm exits the tile's base rectangle `[-hx, +hx] × [-hy, +hy]`.
+ */
+export function tactileAngledArmExitX(angle: number, y: number, hx: number, hy: number): number {
+  const c = Math.cos(angle), s = Math.sin(angle)
+  const tx = Math.abs(c) > 1e-6 ? ((c > 0 ? hx : -hx) + y * s) / c : Infinity
+  const ty = Math.abs(s) > 1e-6 ? ((s > 0 ? hy : -hy) - y * c) / s : Infinity
+  return Math.max(0, Math.min(tx, ty))
 }
 
 /**
@@ -627,7 +888,7 @@ export function realignSavedFloorMarks(
 
 const tactileIndexes = new WeakMap<readonly Module[], Map<string, Extract<Module, { type: 'tactile' }>[]>>()
 
-export function tactileAt(modules: readonly Module[], x: number, y: number, z: number, variant?: TactileVariant): Module | undefined {
+export function tactileAt(modules: readonly Module[], x: number, y: number, z: number, variant?: TactileVariant, axis?: number): Module | undefined {
   let index = tactileIndexes.get(modules)
   if (!index) {
     index = new Map()
@@ -639,7 +900,9 @@ export function tactileAt(modules: readonly Module[], x: number, y: number, z: n
     }
     tactileIndexes.set(modules, index)
   }
-  return index.get(`${x},${y},${z}`)?.find(module => !variant || module.cfg.variant === variant)
+  return index.get(`${x},${y},${z}`)?.find(module =>
+    (!variant || module.cfg.variant === variant)
+    && (axis === undefined || moduleAxisDegrees(module) === axis))
 }
 
 registerDocumentCache((_cells, modules, _liveCells, liveModules) => {

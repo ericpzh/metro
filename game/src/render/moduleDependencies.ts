@@ -7,7 +7,7 @@ import { isSimInertDecorModule } from '../sim/decorInert.ts'
 import { stairFlights } from '../sim/stairs.ts'
 import { trackCatenaryStyle, trackCellAt, trackHeadroom } from '../sim/track.ts'
 import { groundWindow } from '../sim/ground.ts'
-import { fenceConnectionIndex, fenceRailKey } from '../sim/fences.ts'
+import { fenceConnectionIndex, fenceRailKey, fenceSubVariant } from '../sim/fences.ts'
 import { axisStep, moduleAxisDegrees } from '../sim/blockAxis.ts'
 import { localCellEdit } from './localCellEdit.ts'
 import { changedCellRecords } from './cellChanges.ts'
@@ -354,8 +354,9 @@ function equipmentRetainedIds(before: StationData, after: StationData): Set<stri
     if ((mod.type === 'fence' || mod.type === 'gate') && changes.some(m => (m.type === 'fence' || m.type === 'gate') && adjacent(m, mod))) continue
     if (mod.type === 'fence' && fenceBefore && fenceAfter && ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
       const [nx, ny] = axisStep(mod.x, mod.y, mod.z, mod.axis, dx, dy)
-      return fenceBefore.connects(nx, ny, mod.z, -dx, -dy, undefined, mod.axis) !==
-        fenceAfter.connects(nx, ny, mod.z, -dx, -dy, undefined, mod.axis)
+      const v = fenceSubVariant(mod)
+      return fenceBefore.connects(nx, ny, mod.z, -dx, -dy, undefined, mod.axis, v) !==
+        fenceAfter.connects(nx, ny, mod.z, -dx, -dy, undefined, mod.axis, v)
     }) ||
       fenceRailKey(fenceBefore, mod.x, mod.y, mod.z) !== fenceRailKey(fenceAfter, mod.x, mod.y, mod.z))) continue
     if (mod.type === 'cubicle' && changes.some(m => m.type === 'cubicle' && adjacent(m, mod))) continue

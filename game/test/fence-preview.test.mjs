@@ -199,15 +199,17 @@ test('a local replacement masks its equipment bucket while its neighbour keeps d
   } finally { f.close() }
 })
 
-test('only orthogonal same-height ordinary fences need a live joint replacement', () => {
-  const mods = [createModule('fence', 0, 0, 0, 'west'), createModule('fence-iron', 1, 1, 0, 'north'),
+test('only orthogonal same-variant ordinary fences need a live joint replacement', () => {
+  const mods = [createModule('fence', 0, 0, 0, 'west'), createModule('fence', 1, 1, 0, 'north'),
+    createModule('fence-iron', 1, -1, 0, 'south-iron'),
     createModule('fence', 2, 1, 0, 'diagonal'), createModule('fence', 1, 0, -5, 'lower'),
     createModule('noise-barrier', 2, 0, 0, 'barrier')]
   const f = fixture(mods)
   try {
     f.ghost.setFencePreview([createModule('fence', 1, 0, 0, 'preview')], true)
-    assert.equal(f.ghost.fencePreviewGroup.children.length, 3, 'two adjacent joints plus the refused-colour candidate')
+    assert.equal(f.ghost.fencePreviewGroup.children.length, 3, 'two same-variant adjacent joints plus the refused-colour candidate')
     assert.equal(f.root('west').visible, false); assert.equal(f.root('north').visible, false)
+    assert.equal(f.root('south-iron').visible, true, 'different fence sub-variant must not snap or rebuild')
     assert.equal(f.root('diagonal').visible, true); assert.equal(f.root('barrier').visible, true)
     assert.equal(f.root('lower').visible, false)
     const previews = [...f.ghost.fencePreviewGroup.children]

@@ -915,6 +915,10 @@ namespace Metro.Build {
                 if (virtualExit && exitAxis != 0 && StationModulePlacement.CanOrientCandidate(candidate)) {
                     candidate.ApplyOrientedAnchor(candidate.X, candidate.Y, exitAxis);
                 }
+                int rampAxis = StationBlockAxis.AxisDegrees(request.Axis);
+                if (!baySnap.HasValue && rampAxis != 0 && StationModulePlacement.CanOrientCandidate(candidate)) {
+                    candidate.ApplyOrientedAnchor(candidate.X, candidate.Y, rampAxis);
+                }
                 draft = candidate;
                 return true;
             }
@@ -957,6 +961,10 @@ namespace Metro.Build {
                     if (escWidth > 1) candidate.Set(escWidth, "width");
                     if (request.BalustradeStyle == "steel" || request.BalustradeStyle == "glass")
                         candidate.Set("style", request.BalustradeStyle);
+                }
+                int rampAxis = StationBlockAxis.AxisDegrees(request.Axis);
+                if (!baySnap.HasValue && rampAxis != 0 && StationModulePlacement.CanOrientCandidate(candidate)) {
+                    candidate.ApplyOrientedAnchor(candidate.X, candidate.Y, rampAxis);
                 }
                 draft = candidate;
                 return true;
@@ -2116,10 +2124,36 @@ namespace Metro.Build {
             if (colliders.Count > 0) return "occupied";
             if (draft.Type == "escalator" && record.From.HasValue && record.To.HasValue) {
                 double lower = Math.Min(record.From.Value.Z, record.To.Value.Z);
+                var planIdx = index.PlanIndex;
                 foreach (var landing in StationRampRules.EscalatorLandings(record)) {
-                    if (landing.Z == lower && !StationFootprints.IsSolidAt(index, landing.X, landing.Y, landing.Z) &&
-                        !StationFootprints.IsExitFloorAt(index, landing.X, landing.Y, landing.Z) &&
-                        !StationFootprints.IsFlatRoofFloorAt(index, landing.X, landing.Y, landing.Z)) return "escalator-bases";
+                    if (landing.Z != lower) continue;
+                    int lx = landing.X, ly = landing.Y;
+                    if (record.Axis != 0) {
+                        StationBlockAxis.OrientedModuleCell(record.X, record.Y, record.Axis, lx, ly, landing.Z, out lx, out ly);
+                    }
+                    bool supported = StationFootprints.IsSolidAt(index, lx, ly, landing.Z) ||
+                        StationFootprints.IsExitFloorAt(index, lx, ly, landing.Z) ||
+                        StationFootprints.IsFlatRoofFloorAt(index, lx, ly, landing.Z);
+                    if (!supported && (record.Axis != 0 || (planIdx != null && planIdx.HasPlans))) {
+                        double wx, wy;
+                        if (record.Axis != 0) {
+                            StationBlockAxis.OrientedCellCenter(lx, ly, record.Axis, out wx, out wy);
+                        } else {
+                            wx = lx + 0.5 + record.RailOffsetX;
+                            wy = ly + 0.5 + record.RailOffsetY;
+                        }
+                        if (planIdx != null && planIdx.HasPlans && planIdx.EntryAt(wx, wy, landing.Z, 1e-4) != null) {
+                            supported = true;
+                        } else {
+                            int fx = (int)Math.Floor(wx), fy = (int)Math.Floor(wy);
+                            if (planIdx == null || !planIdx.HasPlanAt(fx, fy, landing.Z)) {
+                                supported = StationFootprints.IsSolidAt(index, fx, fy, landing.Z) ||
+                                    StationFootprints.IsExitFloorAt(index, fx, fy, landing.Z) ||
+                                    StationFootprints.IsFlatRoofFloorAt(index, fx, fy, landing.Z);
+                            }
+                        }
+                    }
+                    if (!supported) return "escalator-bases";
                 }
             }
             if (hung && !CeilingSupport(index, record, draft)) return "ceiling";
@@ -2540,9 +2574,12 @@ namespace Metro.Build {
                 }
             }
 
-            if (candidate.Type == "fence") {
+            if (candidate.Type == "fence" && !IsNoiseBarrierRecord(candidate)) {
+                string candidateVariant = FenceSubVariantOf(candidate);
                 foreach (var fence in index.ModulesOfType("fence")) {
                     if (fence.Id == candidate.Id || fence.Z != candidate.Z ||
+                        IsNoiseBarrierRecord(fence) ||
+                        !string.Equals(FenceSubVariantOf(fence), candidateVariant, StringComparison.Ordinal) ||
                         Math.Abs(fence.X - candidate.X) + Math.Abs(fence.Y - candidate.Y) != 1 ||
                         colliders.Contains(fence.Id)) continue;
                     foreach (var glass in index.ModulesOfType("glass")) {
@@ -2590,12 +2627,17 @@ namespace Metro.Build {
                 return false;
             if (FenceSharesCurtain(fence, glass)) return false;
             string excluded = proposed?.Id ?? ignoreId;
+            string fenceVariant = FenceSubVariantOf(fence);
             bool Connects(int dx, int dy) {
                 int nx = fence.X + dx, ny = fence.Y + dy;
-                if (proposed?.Type == "fence" && proposed.X == nx && proposed.Y == ny && proposed.Z == fence.Z)
+                if (proposed?.Type == "fence" && !IsNoiseBarrierRecord(proposed) &&
+                    string.Equals(FenceSubVariantOf(proposed), fenceVariant, StringComparison.Ordinal) &&
+                    proposed.X == nx && proposed.Y == ny && proposed.Z == fence.Z)
                     return true;
                 foreach (var other in index.ModulesOfType("fence"))
-                    if (other.Id != excluded && other.X == nx && other.Y == ny && other.Z == fence.Z) return true;
+                    if (other.Id != excluded && !IsNoiseBarrierRecord(other) &&
+                        string.Equals(FenceSubVariantOf(other), fenceVariant, StringComparison.Ordinal) &&
+                        other.X == nx && other.Y == ny && other.Z == fence.Z) return true;
                 foreach (var gate in index.ModulesOfType("gate")) {
                     if (gate.X != nx || gate.Y != ny || gate.Z != fence.Z) continue;
                     if (gate.Config.Text("door") == "fence") return true;
@@ -2821,18 +2863,32 @@ namespace Metro.Build {
         /// transition may slightly overlap at the seam as long as their centres are distinct, so they
         /// connect seamlessly as one continuous object without red placement refusals.
         /// </summary>
+        static string FenceSubVariantOf(StationModuleRecord m) {
+            switch (m?.Config.Text("variant") ?? "") {
+                case "gate":
+                case "iron":
+                case "steel-blue":
+                case "road-hoop":
+                case "street-picket":
+                    return m.Config.Text("variant");
+                default:
+                    return "glass";
+            }
+        }
+
         static bool CrossAngleAutoConnectAllowed(StationModuleRecord a, StationModuleRecord b) {
-            if (a == null || b == null || a.Z != b.Z || a.Axis == b.Axis) return false;
+            if (a == null || b == null || a.Z != b.Z || a.EffectiveAxisDegrees == b.EffectiveAxisDegrees) return false;
             if (string.Equals(a.Type, "tactile", StringComparison.Ordinal) &&
                 string.Equals(b.Type, "tactile", StringComparison.Ordinal)) {
                 CrossAngleModuleCentre(a, out var ax, out var ay);
                 CrossAngleModuleCentre(b, out var bx, out var by);
                 double dx = ax - bx, dy = ay - by;
-                return dx * dx + dy * dy >= 0.45 * 0.45;
+                return dx * dx + dy * dy >= 0.25 * 0.25;
             }
             if (string.Equals(a.Type, "fence", StringComparison.Ordinal) &&
                 string.Equals(b.Type, "fence", StringComparison.Ordinal) &&
-                IsNoiseBarrierRecord(a) == IsNoiseBarrierRecord(b)) {
+                IsNoiseBarrierRecord(a) == IsNoiseBarrierRecord(b) &&
+                (IsNoiseBarrierRecord(a) || string.Equals(FenceSubVariantOf(a), FenceSubVariantOf(b), StringComparison.Ordinal))) {
                 CrossAngleModuleCentre(a, out var ax, out var ay);
                 CrossAngleModuleCentre(b, out var bx, out var by);
                 double dx = ax - bx, dy = ay - by;
