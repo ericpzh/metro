@@ -1918,9 +1918,16 @@ export function topBlockZ(cells: readonly Cell[], x: number, y: number, from: nu
  */
 function directOverheadCeiling(cells: readonly Cell[], m: { x: number; y: number; z: number }, modules: readonly Module[] = []): number | null {
   const index = ceilingCellIndex(cells)
+  if (index.solid.has(surfaceKey(m.x, m.y, m.z))) return null
+  if (m.z === GROUND_Z) {
+    const isGround = Number.isInteger(m.x) && Number.isInteger(m.y)
+      ? blockIndex(cells, modules).ground(m.x, m.y, m.z)
+      : virtualSolidAt(cells, modules, m.x, m.y, m.z)
+    if (isGround) return null
+  }
   const supports = ceilingModuleSupports(modules)
   const upperRoof = m.z + 0.75
-  if (!index.solid.has(surfaceKey(m.x, m.y, m.z)) && flatRoofCeilingAt(supports.flatRoofsByUnderside.get(upperRoof), m.x, m.y)) {
+  if (flatRoofCeilingAt(supports.flatRoofsByUnderside.get(upperRoof), m.x, m.y)) {
     return upperRoof
   }
   const over = m.z + 1
@@ -1932,7 +1939,7 @@ function directOverheadCeiling(cells: readonly Cell[], m: { x: number; y: number
     if (isGround) return over
   }
   if (trackCeilingAt(supports.tracksByUnderside.get(over), m.x, m.y, over)) return over
-  if (!index.solid.has(surfaceKey(m.x, m.y, m.z)) && flatRoofCeilingAt(supports.flatRoofsByUnderside.get(over), m.x, m.y)) {
+  if (flatRoofCeilingAt(supports.flatRoofsByUnderside.get(over), m.x, m.y)) {
     return over
   }
   return null
@@ -4135,6 +4142,15 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
   // that space against blocks as well as other modules, for both new pieces
   // and moved ones. Wall and ceiling mounts have their own support rules.
   if (!isCeilingHung(candidate) && FLOOR_EQUIPMENT_BLOCK_CHECK.has(candidate.type)) {
+    const box = moduleEnvelope(candidate, modules, cells)
+    if (box) for (const c of solidCellsInBounds(cells, box)) {
+      if (boxesOverlap(box, cellCollisionBox(c))) return 'occupied'
+    }
+  }
+  // Ceiling-hung fixtures (lights, vents, hanging signs, clocks, TVs, CCTVs,
+  // ceiling monitors) hang below an exposed underside and must never embed into
+  // a solid block such as a suspended ceiling.
+  if (isCeilingHung(candidate)) {
     const box = moduleEnvelope(candidate, modules, cells)
     if (box) for (const c of solidCellsInBounds(cells, box)) {
       if (boxesOverlap(box, cellCollisionBox(c))) return 'occupied'

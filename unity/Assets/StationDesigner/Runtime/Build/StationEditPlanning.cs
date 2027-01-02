@@ -1997,7 +1997,8 @@ namespace Metro.Build {
             // the cut keeps the floor its base stands on, so the run is not refused for the
             // ground it is about to open. A 楼梯块 is a solid box and keeps the block test.
             bool run = StationModuleFamilies.IsRamp(draft.Type) && !draft.Bool("block");
-            if (!hung && !wall && !run && BlockChecked.Contains(draft.Type) && !box.IsEmpty) {
+            bool ceilingBlockCheck = hung && !string.Equals(draft.Type, "hanger", StringComparison.Ordinal);
+            if (((!hung && !wall && !run && BlockChecked.Contains(draft.Type)) || ceilingBlockCheck) && !box.IsEmpty) {
                 const double eps = 1e-9;
                 int pad = box.HasObb || (index.PlanIndex != null && index.PlanIndex.HasPlans) ? 3 : 0;
                 int minX = (int)Math.Floor(box.X0 + eps) - pad, maxX = (int)Math.Ceiling(box.X1 - eps) - 1 + pad;
