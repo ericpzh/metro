@@ -882,5 +882,72 @@ namespace Metro.Tests {
             Assert.IsFalse(lowPlan.Ok, "low ceiling sign must still collide with escalator headroom");
             Assert.AreEqual("occupied", lowPlan.Reason);
         }
+
+        [Test]
+        public void CeilingHungFixturesCannotBePlacedIntoSuspendedCeilingButHangBelowUnderside() {
+            var b1Read = StationDocumentReader.Read(new JObject {
+                ["format"] = "metro-save",
+                ["formatVersion"] = 1,
+                ["name"] = "suspended ceiling guard b1",
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray {
+                        Cell(4, 4, -5),
+                        new JObject { ["x"] = 4, ["y"] = 4, ["z"] = -1, ["fill"] = "solid", ["tags"] = new JArray("suspended-ceiling") },
+                    },
+                    ["modules"] = new JArray(),
+                    ["lines"] = new JArray(),
+                },
+            }.ToString(Newtonsoft.Json.Formatting.None), new StationSource("suspended ceiling guard b1", ""));
+
+            var upperRead = StationDocumentReader.Read(new JObject {
+                ["format"] = "metro-save",
+                ["formatVersion"] = 1,
+                ["name"] = "suspended ceiling guard 1f",
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray {
+                        Cell(4, 4, 0),
+                        new JObject { ["x"] = 4, ["y"] = 4, ["z"] = 4, ["fill"] = "solid", ["tags"] = new JArray("suspended-ceiling") },
+                        Cell(4, 4, 5),
+                    },
+                    ["modules"] = new JArray(),
+                    ["lines"] = new JArray(),
+                },
+            }.ToString(Newtonsoft.Json.Formatting.None), new StationSource("suspended ceiling guard 1f", ""));
+
+            var tools = new[] { "light-rectangular", "light-circular", "vent", "sign-ceiling", "clock", "tv", "cctv-ptz", "monitor-ceiling" };
+            foreach (var scenario in new[] {
+                (Label: "B1 under virtual ground", Index: b1Read.Index, CeilingZ: -1, FloorZ: -5),
+                (Label: "1F under 2F slab", Index: upperRead.Index, CeilingZ: 4, FloorZ: 0),
+            }) {
+                Assert.IsFalse(StationCeilingAim.TopBlockOver(scenario.Index, 4, 4, scenario.CeilingZ),
+                    scenario.Label + ": solid suspended ceiling cell must not report an overhead ceiling");
+
+                var topHit = new StationPlacementHit(4, 4, scenario.CeilingZ, 4, 4, scenario.CeilingZ + 1, true,
+                    new StationPoint(4.5, 4.5, scenario.CeilingZ + 1), 1);
+                var floorHit = new StationPlacementHit(4, 4, scenario.FloorZ, 4, 4, scenario.FloorZ + 1, true,
+                    new StationPoint(4.5, 4.5, scenario.FloorZ + 1), 1);
+
+                foreach (var tool in tools) {
+                    var blocked = StationModulePlacement.Resolve(scenario.Index, new StationPlacementRequest {
+                        ToolType = tool,
+                        Rotation = 0,
+                        Hit = topHit,
+                    });
+                    Assert.IsFalse(blocked.Ok, $"{scenario.Label}: {tool} must be refused when aimed onto top of suspended ceiling");
+
+                    var allowed = StationModulePlacement.Resolve(scenario.Index, new StationPlacementRequest {
+                        ToolType = tool,
+                        Rotation = 0,
+                        Hit = floorHit,
+                    });
+                    Assert.IsTrue(allowed.Ok, $"{scenario.Label}: {tool} should hang below suspended ceiling underside: {allowed.Reason}");
+                    Assert.AreEqual(scenario.CeilingZ - 1, allowed.Candidate.Z, $"{scenario.Label}: {tool} hangs at ceilingZ - 1");
+                }
+            }
+        }
     }
 }

@@ -792,6 +792,7 @@ namespace Metro.App {
             for (int i = 0; i < previewFences.Count; i++) {
                 var pf = previewFences[i];
                 bool pfIsBarrier = OutdoorModuleViews.IsNoiseBarrier(pf.Config.Text("variant"));
+                string pfVariant = pfIsBarrier ? "" : StationFenceConnections.FenceSubVariant(pf.Config.Text("variant"));
                 int pfAxis = pf.Axis;
                 for (int s = 0; s < 4; s++) {
                     int nx, ny;
@@ -810,6 +811,7 @@ namespace Metro.App {
                             if (!adjIsBarrier || !StationFenceConnections.IsNoiseBarrierAligned(pf, adj)) continue;
                         } else {
                             if (adjIsBarrier || adj.Axis != pfAxis) continue;
+                            if (!string.Equals(StationFenceConnections.FenceSubVariant(adj.Config.Text("variant")), pfVariant, StringComparison.Ordinal)) continue;
                         }
                         RebuildOneAdjacent(adj, adjIsBarrier);
                     }
@@ -822,6 +824,7 @@ namespace Metro.App {
                                 var adj = neighbours[j];
                                 if (adj == null || string.IsNullOrEmpty(adj.Id) || adj.Axis == pfAxis) continue;
                                 if (OutdoorModuleViews.IsNoiseBarrier(adj.Config.Text("variant"))) continue;
+                                if (!string.Equals(StationFenceConnections.FenceSubVariant(adj.Config.Text("variant")), pfVariant, StringComparison.Ordinal)) continue;
                                 RebuildOneAdjacent(adj, false);
                             }
                         }
@@ -2627,7 +2630,12 @@ namespace Metro.App {
                         if (mod == null) continue;
                         bool modFlat = StationSurfaceRules.IsFlat(mod);
                         var bounds = SurfaceTileBounds(new StationCellKey(mod.X, mod.Y, mod.Z), modFlat);
-                        if (mod.Axis != 0) {
+                        if (StationSurfaceRules.TryReadPatches(mod.Config, out var modPatches) && modPatches.Length > 0) {
+                            var polys = StationSurfacePlanner.SurfaceWorldPolygons(
+                                mod.X, mod.Y, mod.HasRailOffset, mod.RailOffsetX, mod.RailOffsetY, mod.EffectiveRotation, modPatches);
+                            AppendPatchedSurfaceTile(surfaceFillVerts, surfaceFillTris, surfaceOutlineVerts, surfaceOutlineIndices,
+                                mod.Z, modFlat, polys, includeOutline: true);
+                        } else if (mod.Axis != 0) {
                             AppendOrientedSurfaceTile(surfaceFillVerts, surfaceFillTris, surfaceOutlineVerts, surfaceOutlineIndices,
                                 new StationCellKey(mod.X, mod.Y, mod.Z), modFlat, mod.Axis, includeOutline: true);
                         } else {
@@ -2681,7 +2689,13 @@ namespace Metro.App {
                 surfaceFillVerts.Clear();
                 surfaceFillTris.Clear();
                 for (int i = 0; i < preview.Cells.Count; i++) {
-                    if (addSurfaceAxis != 0) {
+                    StationEditDraft draft = i < preview.Adds.Count ? preview.Adds[i] : null;
+                    if (draft != null && StationSurfaceRules.TryReadPatches(draft, out var draftPatches) && draftPatches.Length > 0) {
+                        var polys = StationSurfacePlanner.SurfaceWorldPolygons(
+                            draft.X, draft.Y, draft.HasRailOffset, draft.RailOffsetX, draft.RailOffsetY, draft.EffectiveRotation, draftPatches);
+                        AppendPatchedSurfaceTile(surfaceFillVerts, surfaceFillTris, null, null,
+                            draft.Z, preview.Flat, polys, includeOutline: false);
+                    } else if (addSurfaceAxis != 0) {
                         AppendOrientedSurfaceTile(surfaceFillVerts, surfaceFillTris, null, null,
                             preview.Cells[i], preview.Flat, addSurfaceAxis, includeOutline: false);
                     } else {
@@ -2767,6 +2781,58 @@ namespace Metro.App {
             indices.Add(b + 1); indices.Add(b + 5);
             indices.Add(b + 2); indices.Add(b + 6);
             indices.Add(b + 3); indices.Add(b + 7);
+        }
+
+        static void AppendPatchedSurfaceTile(List<Vector3> fillVerts, List<int> fillTris,
+            List<Vector3> lineVerts, List<int> lineIndices, int z, bool flat,
+            List<Metro.Sim.PlanPoint[]> polys, bool includeOutline) {
+            float h = (float)(flat ? StationFootprints.OutdoorSurfaceFlatHeight : StationFootprints.OutdoorSurfaceHeight);
+            float y0 = z + 1f;
+            float y1 = y0 + h;
+            for (int p = 0; p < polys.Count; p++) {
+                var poly = polys[p];
+                int n = poly.Length;
+                if (n < 3) continue;
+                // Top cap (+Y in Unity; CCW in doc XY -> CW in Unity XZ viewed from +Y => (0, i+1, i))
+                int topBase = fillVerts.Count;
+                for (int i = 0; i < n; i++) fillVerts.Add(new Vector3((float)poly[i].X, y1, (float)poly[i].Y));
+                for (int i = 1; i + 1 < n; i++) {
+                    fillTris.Add(topBase);
+                    fillTris.Add(topBase + i + 1);
+                    fillTris.Add(topBase + i);
+                }
+                // Bottom cap (-Y)
+                int botBase = fillVerts.Count;
+                for (int i = 0; i < n; i++) fillVerts.Add(new Vector3((float)poly[i].X, y0, (float)poly[i].Y));
+                for (int i = 1; i + 1 < n; i++) {
+                    fillTris.Add(botBase);
+                    fillTris.Add(botBase + i);
+                    fillTris.Add(botBase + i + 1);
+                }
+                // Side walls
+                for (int i = 0; i < n; i++) {
+                    var a = poly[i];
+                    var b = poly[(i + 1) % n];
+                    int s = fillVerts.Count;
+                    fillVerts.Add(new Vector3((float)a.X, y0, (float)a.Y));
+                    fillVerts.Add(new Vector3((float)b.X, y0, (float)b.Y));
+                    fillVerts.Add(new Vector3((float)b.X, y1, (float)b.Y));
+                    fillVerts.Add(new Vector3((float)a.X, y1, (float)a.Y));
+                    fillTris.Add(s); fillTris.Add(s + 2); fillTris.Add(s + 1);
+                    fillTris.Add(s); fillTris.Add(s + 3); fillTris.Add(s + 2);
+                }
+                if (!includeOutline || lineVerts == null || lineIndices == null) continue;
+                int lb = lineVerts.Count;
+                float oy0 = y0 - SelectionPad, oy1 = y1 + SelectionPad;
+                for (int i = 0; i < n; i++) lineVerts.Add(new Vector3((float)poly[i].X, oy0, (float)poly[i].Y));
+                for (int i = 0; i < n; i++) lineVerts.Add(new Vector3((float)poly[i].X, oy1, (float)poly[i].Y));
+                for (int i = 0; i < n; i++) {
+                    int next = (i + 1) % n;
+                    lineIndices.Add(lb + i); lineIndices.Add(lb + next);
+                    lineIndices.Add(lb + n + i); lineIndices.Add(lb + n + next);
+                    lineIndices.Add(lb + i); lineIndices.Add(lb + n + i);
+                }
+            }
         }
 
         static void AppendOrientedSurfaceTile(List<Vector3> fillVerts, List<int> fillTris,

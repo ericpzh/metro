@@ -98,6 +98,93 @@ namespace Metro.App.Views {
             return (mesh, null);
         }
 
+        /// <summary>
+        /// Build a clipped 3D grass mesh for a patched lawn tile, keeping only triangles whose
+        /// centroid lies strictly inside <paramref name="patches"/> (in tile-local XZ coordinates).
+        /// Returns null on Low detail or if no blades fit inside the clipped footprint.
+        /// </summary>
+        public static Mesh BuildClippedMesh(string rawVariant, double[][] patches, ModelDetailTier? tier = null) {
+            if (patches == null || patches.Length == 0) return null;
+            var source = GetMesh(rawVariant, tier);
+            if (source == null) return null;
+            var polys = new List<Metro.Sim.PlanPoint[]>(patches.Length);
+            double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+            double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+            for (int p = 0; p < patches.Length; p++) {
+                var path = patches[p];
+                if (path == null || path.Length < 6) continue;
+                int n = path.Length / 2;
+                var poly = new Metro.Sim.PlanPoint[n];
+                for (int i = 0; i < n; i++) {
+                    double x = path[i * 2], y = path[i * 2 + 1];
+                    poly[i] = new Metro.Sim.PlanPoint(x, y);
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+                polys.Add(poly);
+            }
+            if (polys.Count == 0) return null;
+
+            bool Inside(double x, double y) {
+                for (int p = 0; p < polys.Count; p++) {
+                    if (Metro.Sim.StationBlockPlans.PointInPolygon(x, y, polys[p], -0.015)) return true;
+                }
+                return false;
+            }
+
+            var srcVerts = source.vertices;
+            var srcNorms = source.normals;
+            var srcCols = source.colors;
+            var srcUvs = source.uv;
+            var srcTris = source.triangles;
+            int tx0 = Mathf.FloorToInt((float)minX + 0.5f - 1e-5f);
+            int tx1 = Mathf.FloorToInt((float)maxX + 0.5f - 1e-5f);
+            int ty0 = Mathf.FloorToInt((float)minY + 0.5f - 1e-5f);
+            int ty1 = Mathf.FloorToInt((float)maxY + 0.5f - 1e-5f);
+
+            var outVerts = new List<Vector3>();
+            var outNorms = new List<Vector3>();
+            var outCols = new List<Color>();
+            var outUvs = new List<Vector2>();
+            var outTris = new List<int>();
+            bool hasNorms = srcNorms != null && srcNorms.Length == srcVerts.Length;
+            bool hasCols = srcCols != null && srcCols.Length == srcVerts.Length;
+            bool hasUvs = srcUvs != null && srcUvs.Length == srcVerts.Length;
+
+            for (int tx = tx0; tx <= tx1; tx++) {
+                for (int ty = ty0; ty <= ty1; ty++) {
+                    var offset = new Vector3(tx, 0f, ty);
+                    for (int t = 0; t + 2 < srcTris.Length; t += 3) {
+                        int i0 = srcTris[t], i1 = srcTris[t + 1], i2 = srcTris[t + 2];
+                        var v0 = srcVerts[i0] + offset;
+                        var v1 = srcVerts[i1] + offset;
+                        var v2 = srcVerts[i2] + offset;
+                        double cx = (v0.x + v1.x + v2.x) / 3.0;
+                        double cz = (v0.z + v1.z + v2.z) / 3.0;
+                        if (!Inside(cx, cz)) continue;
+                        int b = outVerts.Count;
+                        outVerts.Add(v0); outVerts.Add(v1); outVerts.Add(v2);
+                        if (hasNorms) { outNorms.Add(srcNorms[i0]); outNorms.Add(srcNorms[i1]); outNorms.Add(srcNorms[i2]); }
+                        if (hasCols) { outCols.Add(srcCols[i0]); outCols.Add(srcCols[i1]); outCols.Add(srcCols[i2]); }
+                        if (hasUvs) { outUvs.Add(srcUvs[i0]); outUvs.Add(srcUvs[i1]); outUvs.Add(srcUvs[i2]); }
+                        outTris.Add(b); outTris.Add(b + 1); outTris.Add(b + 2);
+                    }
+                }
+            }
+            if (outTris.Count == 0) return null;
+            var mesh = new Mesh { name = source.name + "-clipped" };
+            if (outVerts.Count > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(outVerts);
+            if (hasNorms) mesh.SetNormals(outNorms);
+            if (hasCols) mesh.SetColors(outCols);
+            if (hasUvs) mesh.SetUVs(0, outUvs);
+            mesh.SetTriangles(outTris, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         /// <summary>True when local Unity (x, z) lies inside either granite stepping stone (plus margin).</summary>
         public static bool IsInsideSteppingStone(float x, float z, float margin = StoneClearance) {
             // Matches OutdoorSurfaceModel.ts:

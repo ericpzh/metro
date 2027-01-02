@@ -161,13 +161,18 @@ namespace Metro.Build {
         public static bool TryDirectOverheadCeiling(StationIndex index, int x, int y, int z, int axis, out double ceiling) {
             ceiling = 0;
             if (index == null) return false;
-            bool cellSolid = index.GetCell(x, y, z)?.IsSolid == true;
-            if (!cellSolid && HasFlatRoofUndersideAt(index, x, y, z + 0.75)) {
+            if (StationFootprints.IsSolidAt(index, x, y, z)) return false;
+            var planIdx = index.PlanIndex;
+            if (planIdx != null && planIdx.HasPlans) {
+                double wx = x + 0.5, wy = y + 0.5;
+                if (axis != 0) StationBlockAxis.OrientedCellCenter(x, y, axis, out wx, out wy);
+                if (planIdx.EntryAt(wx, wy, z, 1e-4) != null) return false;
+            }
+            if (HasFlatRoofUndersideAt(index, x, y, z + 0.75)) {
                 ceiling = z + 0.75;
                 return true;
             }
             int over = z + 1;
-            var planIdx = index.PlanIndex;
             if (planIdx != null && planIdx.HasPlans) {
                 double wx = x + 0.5, wy = y + 0.5;
                 if (axis != 0) StationBlockAxis.OrientedCellCenter(x, y, axis, out wx, out wy);
@@ -189,7 +194,7 @@ namespace Metro.Build {
                     return true;
                 }
             }
-            if (!cellSolid && HasFlatRoofUndersideAt(index, x, y, over)) {
+            if (HasFlatRoofUndersideAt(index, x, y, over)) {
                 ceiling = over;
                 return true;
             }

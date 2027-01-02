@@ -281,8 +281,8 @@ namespace Metro.View {
             local = 0;
             kind = SupportKind.OverheadSolid;
             if (module == null) return false;
-            bool cellSolid = SolidAt(module.X, module.Y, module.Z);
-            if (!cellSolid && FlatRoofCeilingAt(module.X, module.Y, module.Z + 0.75)) {
+            if (SolidOrStreet(module.X, module.Y, module.Z)) return false;
+            if (FlatRoofCeilingAt(module.X, module.Y, module.Z + 0.75)) {
                 local = -0.25;
                 kind = SupportKind.OverheadRoof;
                 return true;
@@ -299,7 +299,7 @@ namespace Metro.View {
                 kind = SupportKind.OverheadTrackDeck;
                 return true;
             }
-            if (!cellSolid && FlatRoofCeilingAt(module.X, module.Y, module.Z + 1)) {
+            if (FlatRoofCeilingAt(module.X, module.Y, module.Z + 1)) {
                 kind = SupportKind.OverheadRoof;
                 return true;
             }

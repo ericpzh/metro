@@ -408,3 +408,54 @@ test('ceiling-hung props clear an escalator upper landing under a full storey ce
   assert.deepEqual(placementColliders([escalator], lowSign, lowCeiling).map((m) => m.id), ['esc-1'])
   assert.equal(equipmentReason(lowCeiling, [escalator], lowSign), 'occupied')
 })
+
+test('lights and ceiling-hung decor cannot be placed into a suspended ceiling, but still hang below its underside', () => {
+  // B1 floor at z = -5, suspended ceiling at z = -1 directly under virtual ground z = 0;
+  // plus 1F floor at z = 0, suspended ceiling at z = 4 directly under 2F floor slab at z = 5.
+  const b1Cells = [solid(4, 4, -5), solid(4, 4, -1, ['suspended-ceiling'])]
+  const upperCells = [solid(4, 4, 0), solid(4, 4, 4, ['suspended-ceiling']), solid(4, 4, 5)]
+
+  const families = [
+    { id: 'light-rect', type: 'light', cfg: { variant: 'rectangular', position: 0 } },
+    { id: 'light-circ', type: 'light', cfg: { variant: 'circular' } },
+    { id: 'vent-1', type: 'vent', cfg: {} },
+    { id: 'sign-1', type: 'sign', cfg: { mount: 'ceiling', front: [], back: [] } },
+    { id: 'clock-1', type: 'clock', cfg: {} },
+    { id: 'tv-1', type: 'tv', cfg: {} },
+    { id: 'cctv-1', type: 'cctv', cfg: { variant: 'ptz' } },
+    { id: 'mon-1', type: 'monitor', w: 1, cfg: { mount: 'ceiling' } },
+  ]
+
+  for (const [label, cells, ceilingZ, floorZ] of [
+    ['B1 suspended ceiling under virtual ground', b1Cells, -1, -5],
+    ['1F suspended ceiling under 2F slab', upperCells, 4, 0],
+  ]) {
+    const station = { cells, modules: [], levelBase: 0, storeyHeight: 5 }
+    for (const spec of families) {
+      // Aiming at the top of the suspended ceiling must never validate inside it.
+      const topAim = moduleAim(station, spec.type === 'sign' ? 'sign-ceiling' : spec.type === 'monitor' ? 'monitor-ceiling' : spec.type, {
+        cell: [4, 4, ceilingZ],
+        place: [4, 4, ceilingZ + 1],
+        solid: true,
+      })
+      assert.deepEqual(topAim, [4, 4, ceilingZ], `${label}: ${spec.id} top aim falls back to suspended-ceiling cell`)
+
+      const embedded = { ...spec, x: 4, y: 4, z: ceilingZ, rot: 0 }
+      const embeddedAnchored = { ...embedded, ceilingAnchored: true }
+      assert.equal(topBlockOver(cells, embedded, []), false, `${label}: ${spec.id} must not see overhead ceiling through solid suspended ceiling`)
+      assert.notEqual(equipmentReason(cells, [], embedded), '', `${label}: ${spec.id} refused inside suspended ceiling`)
+      assert.equal(equipmentReason(cells, [], embeddedAnchored), 'occupied', `${label}: ${spec.id} anchored inside suspended ceiling is occupied`)
+
+      // Aiming at the floor below or the underside of the suspended ceiling still hangs cleanly below it.
+      const underAim = moduleAim(station, spec.type === 'sign' ? 'sign-ceiling' : spec.type === 'monitor' ? 'monitor-ceiling' : spec.type, {
+        cell: [4, 4, floorZ],
+        place: [4, 4, floorZ + 1],
+        solid: true,
+      })
+      assert.deepEqual(underAim, [4, 4, ceilingZ - 1], `${label}: ${spec.id} aims below suspended ceiling underside`)
+      const hangingBelow = { ...spec, x: 4, y: 4, z: ceilingZ - 1, rot: 0, ceilingAnchored: true }
+      assert.equal(topBlockOver(cells, hangingBelow, []), true, `${label}: ${spec.id} sees suspended ceiling underside`)
+      assert.equal(equipmentReason(cells, [], hangingBelow), '', `${label}: ${spec.id} allowed hanging under suspended ceiling`)
+    }
+  }
+})

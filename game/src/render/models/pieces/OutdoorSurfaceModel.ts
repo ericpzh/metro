@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { LawnVariant, Module, SidewalkVariant } from '../../../sim/types.ts'
+import type { PlanPoint, PlanPolygon } from '../../../sim/blockPlans.ts'
 import { isFlatOutdoorSurface, lawnVariant, sidewalkVariant } from '../../../sim/outdoorSurfaces.ts'
 import { outdoorSurfaceHidden } from '../../../sim/placement.ts'
 import { OUTDOOR_SURFACE_FLAT_HEIGHT, OUTDOOR_SURFACE_HEIGHT } from '../../../sim/constants.ts'
@@ -11,6 +12,17 @@ type Surface = Extract<Module, { type: 'sidewalk' | 'lawn' }>
 const geometryCache = new Map<string, THREE.BufferGeometry>()
 const coarseCache = new Map<string, THREE.BufferGeometry>()
 const lowLawnCache = new Map<string, THREE.BufferGeometry>()
+
+interface SurfaceBox {
+  colour: number
+  x0: number
+  x1: number
+  y0: number
+  y1: number
+  z0: number
+  z1: number
+}
+const boxListCache = new Map<string, SurfaceBox[]>()
 
 const COARSE_SIDEWALK_PALETTE: Record<SidewalkVariant, { top: number; side: number }> = {
   standard: { top: 0xaeb5b7, side: 0x8f9699 },
@@ -74,23 +86,27 @@ function outdoorLawnLowGeometry(variant?: string, flat = false): THREE.BufferGeo
   return geometry
 }
 
-/** Immutable shared meshes, one per surface finish / variant / thickness profile. §4.3. */
-export function outdoorSurfaceGeometry(type: Surface['type'], variant?: string, flat = false): THREE.BufferGeometry {
+/** Canonical local-space box list `[-0.5, 0.5]² × [0, h]` for one surface finish/variant/thickness. */
+function outdoorSurfaceBoxes(type: Surface['type'], variant?: string, flat = false): SurfaceBox[] {
   const isFlat = flat === true
   const key = surfaceCacheKey(type, variant, isFlat)
-  const held = geometryCache.get(key)
-  if (held) return held
+  const cached = boxListCache.get(key)
+  if (cached) return cached
   const h = isFlat ? OUTDOOR_SURFACE_FLAT_HEIGHT : OUTDOOR_SURFACE_HEIGHT
   const baseH = isFlat ? h * .5 : h - .02
   const paverH = isFlat ? h * .5 : .018
   const paverZ = h - paverH / 2
-  const parts: THREE.BufferGeometry[] = []
+  const boxes: SurfaceBox[] = []
   const slab = (colour: number, x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
-    const geometry = new THREE.BoxGeometry(sx, sy, sz)
-    geometry.translate(x, y, z)
-    const color = new THREE.Color(colour), values = new Float32Array(geometry.getAttribute('position').count * 3)
-    for (let i = 0; i < values.length; i += 3) { values[i] = color.r; values[i + 1] = color.g; values[i + 2] = color.b }
-    geometry.setAttribute('color', new THREE.BufferAttribute(values, 3)); parts.push(geometry)
+    boxes.push({
+      colour,
+      x0: x - sx / 2,
+      x1: x + sx / 2,
+      y0: y - sy / 2,
+      y1: y + sy / 2,
+      z0: z - sz / 2,
+      z1: z + sz / 2,
+    })
   }
   const paver = (
     colour: number,
@@ -316,9 +332,174 @@ export function outdoorSurfaceGeometry(type: Surface['type'], variant?: string, 
       }
     }
   }
+  boxListCache.set(key, boxes)
+  return boxes
+}
+
+/** Immutable shared meshes, one per surface finish / variant / thickness profile. §4.3. */
+export function outdoorSurfaceGeometry(type: Surface['type'], variant?: string, flat = false): THREE.BufferGeometry {
+  const isFlat = flat === true
+  const key = surfaceCacheKey(type, variant, isFlat)
+  const held = geometryCache.get(key)
+  if (held) return held
+  const boxes = outdoorSurfaceBoxes(type, variant, isFlat)
+  const parts: THREE.BufferGeometry[] = []
+  for (const b of boxes) {
+    const geometry = new THREE.BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0)
+    geometry.translate((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2)
+    const color = new THREE.Color(b.colour)
+    const values = new Float32Array(geometry.getAttribute('position').count * 3)
+    for (let i = 0; i < values.length; i += 3) { values[i] = color.r; values[i + 1] = color.g; values[i + 2] = color.b }
+    geometry.setAttribute('color', new THREE.BufferAttribute(values, 3))
+    parts.push(geometry)
+  }
   const geometry = mergeGeometries(parts)!
   for (const part of parts) part.dispose()
   geometryCache.set(key, geometry)
+  return geometry
+}
+
+function clipHalfPlane(poly: PlanPolygon, inside: (p: PlanPoint) => number): PlanPolygon {
+  if (poly.length < 3) return []
+  const out: PlanPolygon = []
+  let prev = poly[poly.length - 1]
+  let dp = inside(prev)
+  for (const cur of poly) {
+    const dc = inside(cur)
+    if ((dp > 1e-9 && dc < -1e-9) || (dc > 1e-9 && dp < -1e-9)) {
+      const t = dp / (dp - dc)
+      out.push([prev[0] + t * (cur[0] - prev[0]), prev[1] + t * (cur[1] - prev[1])])
+    }
+    if (dc >= -1e-9) out.push(cur)
+    prev = cur
+    dp = dc
+  }
+  return out
+}
+
+/** Intersect a convex CCW polygon with an axis-aligned 2D rectangle `[x0, x1] × [y0, y1]`. */
+function clipPolyToRect(poly: PlanPolygon, x0: number, x1: number, y0: number, y1: number): PlanPolygon {
+  let out = clipHalfPlane(poly, p => p[0] - x0)
+  if (out.length < 3) return []
+  out = clipHalfPlane(out, p => x1 - p[0])
+  if (out.length < 3) return []
+  out = clipHalfPlane(out, p => p[1] - y0)
+  if (out.length < 3) return []
+  out = clipHalfPlane(out, p => y1 - p[1])
+  if (out.length < 3) return []
+  // Reject degenerate slivers.
+  let area = 0
+  const [ox, oy] = out[0]
+  for (let i = 2; i < out.length; i++) {
+    area += (out[i - 1][0] - ox) * (out[i][1] - oy) - (out[i - 1][1] - oy) * (out[i][0] - ox)
+  }
+  return area > 1e-7 ? out : []
+}
+
+/**
+ * Build a clipped 3D mesh for an outdoor surface tile whose footprint was trimmed
+ * against another angle's paving/lawn (`cfg.patches` in tile-local coordinates).
+ * Preserves the exact paver / turf pattern seamlessly across clipped edges.
+ */
+export function outdoorSurfaceClippedGeometry(
+  type: Surface['type'],
+  variant: string | undefined,
+  flat: boolean,
+  patches: readonly (readonly number[])[],
+  coarse = false,
+  topOnly = false,
+): THREE.BufferGeometry {
+  const isFlat = flat === true
+  const h = isFlat ? OUTDOOR_SURFACE_FLAT_HEIGHT : OUTDOOR_SURFACE_HEIGHT
+  const positions: number[] = []
+  const normals: number[] = []
+  const colours: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  const colour = new THREE.Color()
+
+  const emitPrism = (poly: PlanPolygon, z0: number, z1: number, topHex: number, sideHex: number) => {
+    const n = poly.length
+    if (n < 3) return
+    // Top cap (+Z)
+    colour.setHex(topHex)
+    const topBase = positions.length / 3
+    for (let i = 0; i < n; i++) {
+      positions.push(poly[i][0], poly[i][1], z1)
+      normals.push(0, 0, 1)
+      colours.push(colour.r, colour.g, colour.b)
+      uvs.push(poly[i][0] + 0.5, poly[i][1] + 0.5)
+    }
+    for (let i = 1; i + 1 < n; i++) indices.push(topBase, topBase + i, topBase + i + 1)
+    if (topOnly) return
+    // Bottom cap (-Z)
+    colour.setHex(sideHex)
+    const botBase = positions.length / 3
+    for (let i = 0; i < n; i++) {
+      positions.push(poly[i][0], poly[i][1], z0)
+      normals.push(0, 0, -1)
+      colours.push(colour.r, colour.g, colour.b)
+      uvs.push(poly[i][0] + 0.5, poly[i][1] + 0.5)
+    }
+    for (let i = 1; i + 1 < n; i++) indices.push(botBase, botBase + i + 1, botBase + i)
+    // Side walls
+    for (let i = 0; i < n; i++) {
+      const a = poly[i], b = poly[(i + 1) % n]
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy)
+      if (len < 1e-7) continue
+      const nx = dy / len, ny = -dx / len
+      const base = positions.length / 3
+      positions.push(a[0], a[1], z0, b[0], b[1], z0, b[0], b[1], z1, a[0], a[1], z1)
+      normals.push(nx, ny, 0, nx, ny, 0, nx, ny, 0, nx, ny, 0)
+      for (let k = 0; k < 4; k++) colours.push(colour.r, colour.g, colour.b)
+      uvs.push(0, 0, 1, 0, 1, 1, 0, 1)
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
+    }
+  }
+
+  const tone = type === 'lawn'
+    ? COARSE_LAWN_PALETTE[lawnVariant(variant)]
+    : COARSE_SIDEWALK_PALETTE[sidewalkVariant(variant)]
+  const boxes = coarse ? null : outdoorSurfaceBoxes(type, variant, isFlat)
+
+  for (const path of patches) {
+    if (path.length < 6) continue
+    const poly: PlanPolygon = []
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+    for (let i = 0; i < path.length; i += 2) {
+      const x = path[i], y = path[i + 1]
+      poly.push([x, y])
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+    }
+    if (coarse) {
+      emitPrism(poly, 0, h, tone.top, tone.side)
+      continue
+    }
+    const tx0 = Math.floor(minX + 0.5 - 1e-6), tx1 = Math.floor(maxX + 0.5 - 1e-6)
+    const ty0 = Math.floor(minY + 0.5 - 1e-6), ty1 = Math.floor(maxY + 0.5 - 1e-6)
+    for (let tx = tx0; tx <= tx1; tx++) {
+      for (let ty = ty0; ty <= ty1; ty++) {
+        for (const b of boxes!) {
+          const bx0 = b.x0 + tx, bx1 = b.x1 + tx, by0 = b.y0 + ty, by1 = b.y1 + ty
+          if (bx1 <= minX + 1e-7 || bx0 >= maxX - 1e-7 || by1 <= minY + 1e-7 || by0 >= maxY - 1e-7) continue
+          const clipped = clipPolyToRect(poly, bx0, bx1, by0, by1)
+          if (clipped.length >= 3) emitPrism(clipped, b.z0, b.z1, b.colour, b.colour)
+        }
+      }
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(indices)
+  geometry.computeBoundingBox()
+  geometry.computeBoundingSphere()
   return geometry
 }
 
@@ -331,16 +512,23 @@ export class OutdoorSurfaceModel extends PieceBuilder {
     const variant = mod.type === 'sidewalk' ? sidewalkVariant(mod.cfg.variant) : lawnVariant(mod.cfg.variant)
     const flat = isFlatOutdoorSurface(mod)
     const material = this.ctx.mats.outdoorSurface ?? this.ownedMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }))
-    const geometry = isLowDetail()
-      ? (mod.type === 'lawn' ? outdoorLawnLowGeometry(variant, flat) : outdoorSurfaceCoarseGeometry(mod.type, variant, flat))
-      : outdoorSurfaceGeometry(mod.type, variant, flat)
+    const patches = mod.cfg.patches
+    const hasPatches = Boolean(patches && patches.length > 0)
+    const geometry = hasPatches
+      ? outdoorSurfaceClippedGeometry(mod.type, variant, flat, patches!, isLowDetail(), isLowDetail() && mod.type === 'lawn')
+      : isLowDetail()
+        ? (mod.type === 'lawn' ? outdoorLawnLowGeometry(variant, flat) : outdoorSurfaceCoarseGeometry(mod.type, variant, flat))
+        : outdoorSurfaceGeometry(mod.type, variant, flat)
     const mesh = new THREE.Mesh(geometry, material)
-    mesh.name = 'raised-surface'; mesh.userData.sharedGeometry = true
-    mesh.userData.staticInstances = true
+    mesh.name = 'raised-surface'
+    if (!hasPatches) {
+      mesh.userData.sharedGeometry = true
+      mesh.userData.staticInstances = true
+    }
     group.add(mesh)
     const placed = placeLocal(group, mod)
-    // Tiny deterministic elevation tie-break eliminates Z-fighting where rotated and 0° paving meet.
-    if (mod.axis) placed.position.z += mod.axis * 0.000015
+    // Tiny deterministic elevation tie-break eliminates Z-fighting on legacy unclipped overlapping paving.
+    if (mod.axis && !hasPatches) placed.position.z += mod.axis * 0.000015
     return placed
   }
 }

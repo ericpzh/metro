@@ -8,7 +8,11 @@ import { MODULE_OPTIONS, folderForModule, familyFor, isDecorType, moduleLabel, s
 import { useStore } from '../src/app/store.ts'
 import { TileEquipmentTool } from '../src/app/tools/TileEquipmentTool.ts'
 import { paletteIdForModule } from '../src/app/tools/PickTool.ts'
-import { OutdoorSurfaceModel, outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from '../src/render/models/pieces/OutdoorSurfaceModel.ts'
+import { OutdoorSurfaceModel, outdoorSurfaceClippedGeometry, outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from '../src/render/models/pieces/OutdoorSurfaceModel.ts'
+import { outdoorClippedGrassGeometry } from '../src/render/models/pieces/OutdoorGrassGeometry.ts'
+import { polygonArea, subtractConvex } from '../src/sim/blockPlans.ts'
+import { axisAddress, moduleYaw } from '../src/sim/blockAxis.ts'
+import { LAWN_VARIANTS, SIDEWALK_VARIANTS, lawnPaletteId, lawnSpec, outdoorSurfaceIndex, outdoorSurfaceWorldPolygons, sidewalkPaletteId, sidewalkSpec } from '../src/sim/outdoorSurfaces.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { SurfaceBatches, surfaceBuckets } from '../src/render/surfaceBatches.ts'
 import { GhostSystem } from '../src/render/scene/systems/GhostSystem.ts'
@@ -21,7 +25,6 @@ import { checkModulePlacements } from '../src/build/validation.ts'
 import { blockIndex } from '../src/sim/blockIndex.ts'
 import { readFileSync } from 'node:fs'
 import { exitFootprintCells } from '../src/sim/exits.ts'
-import { LAWN_VARIANTS, SIDEWALK_VARIANTS, lawnPaletteId, lawnSpec, outdoorSurfaceIndex, sidewalkPaletteId, sidewalkSpec } from '../src/sim/outdoorSurfaces.ts'
 import { isSimInertDecorEdit } from '../src/sim/decorInert.ts'
 import { buildGraph, PathFinder } from '../src/sim/station.ts'
 import { disposeObject } from '../src/render/models.ts'
@@ -691,4 +694,106 @@ test('flat lawn preview over raised sidewalk cuts out the replaced pavement tile
   ghost.dispose()
   surfaces.dispose()
   mat.dispose()
+})
+
+test('multi-angle sidewalk and lawn joins clip cleanly with zero overlap and valid clipped geometry', () => {
+  // 1. Lay a 30° sidewalk strip (4×3) along an angled corridor.
+  const angledCells = []
+  for (let u = 2; u <= 5; u++) {
+    for (let v = 2; v <= 4; v++) {
+      angledCells.push(axisAddress(30, [u, v, 0]))
+    }
+  }
+  const step1 = editOutdoorSurfaces(emptyStation(), angledCells, 'sidewalk', 0, false, false, 30)
+  assert.equal(step1.state.modules.length, 12, '12 angled sidewalk tiles laid')
+  for (const m of step1.state.modules) {
+    assert.equal(m.cfg.patches, undefined, 'initial angled tiles remain unclipped')
+  }
+
+  // 2. Lay a 0° sidewalk plaza overlapping the 30° strip.
+  const orthoCells = []
+  for (let x = 0; x <= 6; x++) {
+    for (let y = 0; y <= 6; y++) {
+      orthoCells.push([x, y, 0])
+    }
+  }
+  const step2 = editOutdoorSurfaces(step1.state, orthoCells, 'sidewalk', 0, false, false, 0)
+  const orthoTiles = step2.state.modules.filter(m => !m.axis)
+  const angledTiles = step2.state.modules.filter(m => m.axis === 30)
+  assert.equal(angledTiles.length, 12, 'earlier 30° tiles remain intact')
+  assert.ok(orthoTiles.length < orthoCells.length, 'fully covered 0° tiles are dropped')
+  const patchedTiles = orthoTiles.filter(m => m.cfg.patches && m.cfg.patches.length > 0)
+  assert.ok(patchedTiles.length > 0, 'seam 0° tiles carry clipped patches')
+
+  // 3. Verify ZERO pairwise overlap between every pair of tiles (angled vs ortho, ortho vs ortho).
+  const allPolys = step2.state.modules.map(m => ({ id: m.id, polys: outdoorSurfaceWorldPolygons(m) }))
+  for (let i = 0; i < allPolys.length; i++) {
+    for (let j = i + 1; j < allPolys.length; j++) {
+      for (const pa of allPolys[i].polys) {
+        for (const pb of allPolys[j].polys) {
+          const overlap = []
+          subtractConvex(pa, pb, overlap)
+          const area = overlap.reduce((sum, p) => sum + polygonArea(p), 0)
+          assert.ok(area < 1e-4, `tiles ${allPolys[i].id} and ${allPolys[j].id} must not overlap (area=${area})`)
+        }
+      }
+    }
+  }
+
+  // 4. Replace a patched 0° sidewalk tile with a 0° lawn tile — clean seam against 30° sidewalk preserved.
+  const seamTile = patchedTiles[0]
+  const step3 = editOutdoorSurfaces(step2.state, [[seamTile.x, seamTile.y, seamTile.z]], 'lawn-meadow', 0, false, false, 0)
+  const newLawn = step3.state.modules.find(m => m.type === 'lawn' && m.x === seamTile.x && m.y === seamTile.y)
+  assert.ok(newLawn, 'lawn replaces the clipped sidewalk tile')
+  assert.ok(newLawn.cfg.patches && newLawn.cfg.patches.length > 0, 'replacement lawn retains clean clipped seam')
+  for (const ang of step3.state.modules.filter(m => m.axis === 30)) {
+    for (const pa of outdoorSurfaceWorldPolygons(newLawn)) {
+      for (const pb of outdoorSurfaceWorldPolygons(ang)) {
+        const overlap = []
+        subtractConvex(pa, pb, overlap)
+        const area = overlap.reduce((sum, p) => sum + polygonArea(p), 0)
+        assert.ok(area < 1e-4, `replacement lawn must not overlap 30° tile ${ang.id} (area=${area})`)
+      }
+    }
+  }
+
+  // 5. Clipped geometry, clipped grass, ghost key, SurfaceBatches, and save round-trip.
+  const clippedSidewalkGeo = outdoorSurfaceClippedGeometry('sidewalk', 'standard', false, seamTile.cfg.patches, false)
+  assert.ok(clippedSidewalkGeo.getAttribute('position').count > 0, 'clipped sidewalk geometry has vertices')
+  for (const v of clippedSidewalkGeo.getAttribute('position').array) assert.ok(Number.isFinite(v))
+  clippedSidewalkGeo.dispose()
+
+  const clippedLawnSlab = outdoorSurfaceClippedGeometry('lawn', 'meadow', false, newLawn.cfg.patches, false)
+  const clippedLawnGrass = outdoorClippedGrassGeometry(clippedLawnSlab, 'meadow', 'high', newLawn.cfg.patches)
+  assert.ok(clippedLawnGrass.getAttribute('position').count >= clippedLawnSlab.getAttribute('position').count)
+  clippedLawnSlab.dispose()
+  clippedLawnGrass.dispose()
+
+  assert.notEqual(
+    moduleGhostKey({ ...seamTile, cfg: {} }),
+    moduleGhostKey(seamTile),
+    'clipped patches invalidate the hover ghost key',
+  )
+
+  const makeRoot = (mod) => {
+    const root = new THREE.Object3D()
+    root.position.set(mod.x + 0.5 + (mod.railOffset?.[0] ?? 0), mod.y + 0.5 + (mod.railOffset?.[1] ?? 0), mod.z + 1)
+    const yaw = moduleYaw(mod)
+    if (yaw) root.rotation.z = yaw
+    root.userData = { surfaceTile: true, module: mod, levelZs: [mod.z], surfaceHidden: false }
+    return root
+  }
+  const surfaces = new SurfaceBatches()
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })
+  surfaces.sync(step3.state.modules.map(makeRoot), step3.state, mat, 64, 'multi-angle', {
+    activeZ: 0, ghost: false, straight: false, ghostMaterial: (m) => m,
+  })
+  assert.ok(surfaces.meshes().some(m => m.name.startsWith('raised-surface:patched:')), 'patched tiles render in dedicated SurfaceBatches entries')
+  surfaces.dispose()
+  mat.dispose()
+
+  const roundTrip = parse(serialize(toState(step3.state)))
+  assert.equal(roundTrip.ok, true)
+  const loadedLawn = roundTrip.state.modules.find(m => m.id === newLawn.id)
+  assert.deepEqual(loadedLawn?.cfg.patches, newLawn.cfg.patches, 'cfg.patches round-trips through save/load')
 })

@@ -797,5 +797,87 @@ namespace Metro.EditModeTests {
                 UnityEngine.Object.DestroyImmediate(previewGo);
             }
         }
+
+        [Test]
+        public void MultiAngleSidewalkAndLawnJoinsClipCleanlyWithZeroOverlap() {
+            // 1. Lay a 30° sidewalk strip on the fixture floor.
+            var world1 = StationCellEditWorld.Build(host.Index);
+            var angledCells = new List<StationCellKey>();
+            for (int u = 5; u <= 7; u++) {
+                for (int v = 4; v <= 6; v++) {
+                    var tile = Metro.Sim.StationBlockAxis.AxisAddress(30, u, v, 0, inverse: false);
+                    angledCells.Add(new StationCellKey(tile.X, tile.Y, 0));
+                }
+            }
+            var plan1 = StationSurfacePlanner.Plan(host.Index, world1, angledCells, "sidewalk", 0, false, null, false, 30);
+            Assert.Greater(plan1.Adds.Count, 0, "expected angled sidewalk tiles");
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, plan1.ToPatch(), "pave-angled", null, out _, out var code), code);
+            int angledCount = host.Index.ModulesOfType("sidewalk").Count;
+
+            // 2. Lay a 0° lawn rectangle overlapping the 30° sidewalk strip.
+            var world2 = StationCellEditWorld.Build(host.Index);
+            var orthoCells = new List<StationCellKey>();
+            for (int x = 3; x <= 9; x++)
+                for (int y = 3; y <= 9; y++)
+                    orthoCells.Add(new StationCellKey(x, y, 0));
+            var plan2 = StationSurfacePlanner.Plan(host.Index, world2, orthoCells, "lawn", 0, false, null, false, 0);
+            Assert.Greater(plan2.Adds.Count, 0, "expected orthogonal lawn tiles around the angled strip");
+            Assert.Less(plan2.Adds.Count, orthoCells.Count, "fully covered 0° tiles must be dropped");
+            int patchedDrafts = 0;
+            for (int i = 0; i < plan2.Adds.Count; i++) {
+                if (StationSurfaceRules.TryReadPatches(plan2.Adds[i], out var p) && p.Length > 0) patchedDrafts++;
+            }
+            Assert.Greater(patchedDrafts, 0, "seam 0° lawn tiles must carry clipped patches");
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, plan2.ToPatch(), "pave-ortho-lawn", null, out _, out code), code);
+
+            // 3. Earlier 30° sidewalks stay intact and zero pairwise overlap exists between any two tiles.
+            Assert.AreEqual(angledCount, host.Index.ModulesOfType("sidewalk").Count, "earlier 30° sidewalks stay intact");
+            var allSurfaces = new List<StationModuleRecord>();
+            allSurfaces.AddRange(host.Index.ModulesOfType("sidewalk"));
+            allSurfaces.AddRange(host.Index.ModulesOfType("lawn"));
+            var allPolys = new List<List<Metro.Sim.PlanPoint[]>>(allSurfaces.Count);
+            for (int i = 0; i < allSurfaces.Count; i++) {
+                var m = allSurfaces[i];
+                StationSurfaceRules.TryReadPatches(m.Config, out var patches);
+                allPolys.Add(StationSurfacePlanner.SurfaceWorldPolygons(
+                    m.X, m.Y, m.HasRailOffset, m.RailOffsetX, m.RailOffsetY, m.EffectiveRotation, patches));
+            }
+            for (int i = 0; i < allPolys.Count; i++) {
+                for (int j = i + 1; j < allPolys.Count; j++) {
+                    foreach (var pa in allPolys[i]) {
+                        foreach (var pb in allPolys[j]) {
+                            var overlap = new List<Metro.Sim.PlanPoint[]>();
+                            Metro.Sim.StationBlockPlans.SubtractConvex(pa, pb, overlap);
+                            double area = 0;
+                            for (int k = 0; k < overlap.Count; k++) area += Metro.Sim.StationBlockPlans.PolygonArea(overlap[k]);
+                            Assert.Less(area, 1e-4, $"tiles {allSurfaces[i].Id} and {allSurfaces[j].Id} must not overlap");
+                        }
+                    }
+                }
+            }
+
+            // 4. Clipped surface mesh and clipped 3D grass mesh build cleanly for a patched lawn tile.
+            StationModuleRecord patchedLawn = null;
+            foreach (var m in host.Index.ModulesOfType("lawn")) {
+                if (StationSurfaceRules.TryReadPatches(m.Config, out var p) && p.Length > 0) { patchedLawn = m; break; }
+            }
+            Assert.IsNotNull(patchedLawn, "expected at least one patched lawn record");
+            StationSurfaceRules.TryReadPatches(patchedLawn.Config, out var lawnPatches);
+            var clippedMesh = StationClippedSurfaceMesh.Build("lawn", "", false, lawnPatches, false);
+            try {
+                Assert.Greater(clippedMesh.vertexCount, 0, "clipped surface mesh must emit vertices");
+                Assert.Greater(clippedMesh.triangles.Length, 0, "clipped surface mesh must emit triangles");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(clippedMesh);
+            }
+            var clippedGrass = StationLawnGrass.BuildClippedMesh("", lawnPatches, ModelDetailTier.High);
+            if (clippedGrass != null) {
+                try {
+                    Assert.Greater(clippedGrass.vertexCount, 0);
+                } finally {
+                    UnityEngine.Object.DestroyImmediate(clippedGrass);
+                }
+            }
+        }
     }
 }

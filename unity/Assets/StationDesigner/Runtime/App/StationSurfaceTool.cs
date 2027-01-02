@@ -19,6 +19,8 @@ namespace Metro.App {
         public readonly List<StationCellKey> Skipped = new List<StationCellKey>();
         /// <summary>Placed surface module ids the erase gesture would remove.</summary>
         public readonly List<string> RemoveModuleIds = new List<string>();
+        /// <summary>Accepted surface drafts (including any clipped `patches` from multi-angle joins).</summary>
+        public readonly List<StationEditDraft> Adds = new List<StationEditDraft>();
         public StationCellKey Anchor;
         /// <summary>`sidewalk` or `lawn`.</summary>
         public string Type = "";
@@ -419,6 +421,7 @@ namespace Metro.App {
             preview.Refused.AddRange(plan.Refused);
             preview.Skipped.AddRange(plan.Skipped);
             preview.RemoveModuleIds.AddRange(plan.RemoveModuleIds);
+            preview.Adds.AddRange(plan.Adds);
             return preview;
         }
     }

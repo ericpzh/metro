@@ -4,8 +4,8 @@ import { isFlatOutdoorSurface, lawnVariant, sidewalkVariant } from '../sim/outdo
 import type { LawnVariant, Module, SidewalkVariant, StationData } from '../sim/types.ts'
 import type { ModelDetail } from './detailPolicy.ts'
 import { StaticInstances } from './staticInstances.ts'
-import { outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from './models/pieces/OutdoorSurfaceModel.ts'
-import { outdoorGrassGeometry } from './models/pieces/OutdoorGrassGeometry.ts'
+import { outdoorSurfaceClippedGeometry, outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from './models/pieces/OutdoorSurfaceModel.ts'
+import { outdoorClippedGrassGeometry, outdoorGrassGeometry } from './models/pieces/OutdoorGrassGeometry.ts'
 
 // Outdoor paving (草坪 / 人行道) used to be one `Group` + `Mesh` per tile — one
 // source object for the equipment batcher, one pick target, one contact blob.
@@ -26,6 +26,7 @@ export interface SurfaceSource {
   type: SurfaceType
   variant?: SidewalkVariant | LawnVariant
   flat?: boolean
+  patches?: readonly (readonly number[])[]
   /** The storey the tile stands on: 显示其他层 dresses a ghosted storey's paving. */
   level: number
   matrix: THREE.Matrix4
@@ -46,12 +47,18 @@ interface Entry {
   level: number
   material: THREE.Material
   mesh: StaticInstances
+  patchesKey?: string
+  ownedPickSlab?: THREE.BufferGeometry
 }
 
 /** Group visible tiles by finish, storey and bucket width, in document order. */
 export function surfaceBuckets(sources: readonly SurfaceSource[], bucketSize: number): Map<string, SurfaceSource[]> {
   const buckets = new Map<string, SurfaceSource[]>()
   for (const source of sources) {
+    if (source.patches && source.patches.length > 0) {
+      buckets.set(`patched:${source.id}`, [source])
+      continue
+    }
     const x = source.matrix.elements[12], y = source.matrix.elements[13]
     // The storey and variant are part of the key: one bucket wears one geometry
     // and one material, and a ghosted storey's paving needs the 35% ghost.
@@ -94,7 +101,16 @@ export function visibleSurfaceSources(
     root.updateMatrix()
     const variant = mod.type === 'sidewalk' ? sidewalkVariant(mod.cfg?.variant) : lawnVariant(mod.cfg?.variant)
     const flat = isFlatOutdoorSurface(mod)
-    sources.push({ id: mod.id, type: mod.type, ...(variant ? { variant } : {}), ...(flat ? { flat: true } : {}), level: (root.userData.levelZs as number[] | undefined)?.[0] ?? mod.z, matrix: root.matrix })
+    const patches = mod.cfg?.patches
+    sources.push({
+      id: mod.id,
+      type: mod.type,
+      ...(variant ? { variant } : {}),
+      ...(flat ? { flat: true } : {}),
+      ...(patches && patches.length > 0 ? { patches } : {}),
+      level: (root.userData.levelZs as number[] | undefined)?.[0] ?? mod.z,
+      matrix: root.matrix,
+    })
   }
   return sources
 }
@@ -145,19 +161,38 @@ export class SurfaceBatches {
       const level = sources[0].level
       const bucketMaterial = slice.straight || level === slice.activeZ ? material
         : slice.ghost ? slice.ghostMaterial(material) : material
+      const { type, variant, flat, patches } = sources[0]
+      const patchesKey = patches ? JSON.stringify(patches) : undefined
       // A tile edit touches one bucket; an unchanged composition keeps its
       // instance buffers and geometry instead of rebuilding every bucket.
       const old = materialChanged ? undefined : previous.get(bucketKey)
-      if (old && old.level === level && old.material === bucketMaterial && old.ids.length === ids.length && old.ids.every((id, i) => id === ids[i])) {
+      if (old && old.level === level && old.material === bucketMaterial && old.patchesKey === patchesKey && old.ids.length === ids.length && old.ids.every((id, i) => id === ids[i])) {
         next.set(bucketKey, old)
         reused.add(old)
         continue
       }
-      const { type, variant, flat } = sources[0]
       const lawn = type === 'lawn'
       let drawn: THREE.BufferGeometry
       let pickSlab: THREE.BufferGeometry | null = null
-      if (detail === 'low') {
+      let disposeDrawn = false
+      let ownedPickSlab: THREE.BufferGeometry | undefined
+      if (patches && patches.length > 0) {
+        if (detail === 'low') {
+          drawn = outdoorSurfaceClippedGeometry(type, variant, Boolean(flat), patches, true, false)
+          disposeDrawn = true
+        } else {
+          const slab = outdoorSurfaceClippedGeometry(type, variant, Boolean(flat), patches, false, false)
+          if (lawn) {
+            drawn = outdoorClippedGrassGeometry(slab, variant, detail, patches)
+            pickSlab = slab
+            ownedPickSlab = slab
+            disposeDrawn = true
+          } else {
+            drawn = slab
+            disposeDrawn = true
+          }
+        }
+      } else if (detail === 'low') {
         drawn = outdoorSurfaceCoarseGeometry(type, variant, flat)
       } else {
         const slab = outdoorSurfaceGeometry(type, variant, flat)
@@ -173,6 +208,7 @@ export class SurfaceBatches {
         bucketMaterial,
         sources.map(source => source.matrix),
       )
+      if (disposeDrawn) drawn.dispose()
       if (pickSlab) {
         const bladeGeometry = mesh.geometry
         const raycast = mesh.raycast.bind(mesh)
@@ -190,9 +226,9 @@ export class SurfaceBatches {
       mesh.userData.surfaceInstance = true
       mesh.userData.surfaceModuleType = sources[0].type
       mesh.userData.surfaceModuleIds = ids
-      next.set(bucketKey, { ids, level, material: bucketMaterial, mesh })
+      next.set(bucketKey, { ids, level, material: bucketMaterial, mesh, patchesKey, ownedPickSlab })
     }
-    for (const old of previous.values()) if (!reused.has(old)) this.release(old.mesh)
+    for (const old of previous.values()) if (!reused.has(old)) this.release(old)
     this.entries = next
     this.idToEntry.clear()
     this.maskedEntries.clear()
@@ -244,13 +280,14 @@ export class SurfaceBatches {
     for (const entry of this.entries.values()) entry.mesh.updateDetail(camera)
   }
 
-  private release(mesh: StaticInstances): void {
-    this.root.remove(mesh)
-    mesh.dispose()
+  private release(entry: Entry): void {
+    this.root.remove(entry.mesh)
+    entry.mesh.dispose()
+    entry.ownedPickSlab?.dispose()
   }
 
   dispose(): void {
-    for (const entry of this.entries.values()) this.release(entry.mesh)
+    for (const entry of this.entries.values()) this.release(entry)
     this.entries.clear()
     this.idToEntry.clear()
     this.maskedEntries.clear()

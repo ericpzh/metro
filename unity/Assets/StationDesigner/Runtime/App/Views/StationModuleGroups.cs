@@ -1946,6 +1946,7 @@ namespace Metro.App.Views {
             var buckets = new Dictionary<SurfaceBucketKey, SurfaceBucket>();
             var grassMaterial = supportsInstancing ? StationLawnGrass.SharedMaterial() : null;
             Dictionary<GrassBucketKey, GrassBucket> grassBuckets = null;
+            List<Mesh> tempClippedMeshes = null;
             var prefabPartsCache = new Dictionary<GameObject, (SurfacePart[] Parts, bool Readable)>();
             var fallback = new List<(ModuleFacts module, RuntimeCatalogue.Entry entry, string key)>();
             var parts = new List<SurfacePart>(8);
@@ -2022,12 +2023,14 @@ namespace Metro.App.Views {
                             : part.Material;
                     parts.Add(mat == part.Material ? part : new SurfacePart(part.Mesh, part.Submesh, mat, part.Local));
                 }
+                List<StationTactileArm> straightArms = null;
+                bool isStrip = false;
                 if (StationTactileArms.Applies(module)) {
-                    var arms = StationTactileArms.Arms(module, tactileList);
-                    bool strip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
+                    straightArms = StationTactileArms.Arms(module, tactileList);
+                    isStrip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
                     var armMaterial = parts[0].Material;
-                    for (int a = 0; a < arms.Count; a++) {
-                        var armMesh = TactileArmMesh(strip, arms[a]);
+                    for (int a = 0; a < straightArms.Count; a++) {
+                        var armMesh = TactileArmMesh(isStrip, straightArms[a]);
                         if (!armMesh || !armMaterial) continue;
                         parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                         TactileArmParts++;
@@ -2037,7 +2040,7 @@ namespace Metro.App.Views {
                     var angledArms = StationTactileArms.AngledArms(module, tactileList);
                     var armMaterial = parts[0].Material;
                     for (int a = 0; a < angledArms.Count; a++) {
-                        var armMesh = TactileAngledArmMesh(angledArms[a]);
+                        var armMesh = TactileAngledArmMesh(angledArms[a], isStrip, straightArms);
                         if (!armMesh || !armMaterial) continue;
                         parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                         TactileArmParts++;
@@ -2047,20 +2050,41 @@ namespace Metro.App.Views {
                     ? FloorMarkPivot(module, entry)
                     : Pivot(module, entry);
                 pivot.y += StationOutdoorSurfaceLift.ForIndex(context.Index).LiftOf(module);
-                var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module), SurfaceScale(module));
-                if (grassMaterial != null && string.Equals(module.Type, "lawn", StringComparison.Ordinal)) {
+                bool isSurfaceType = string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
+                    string.Equals(module.Type, "lawn", StringComparison.Ordinal);
+                double[][] surfacePatches = null;
+                bool isPatchedSurface = isSurfaceType && StationSurfaceRules.TryReadPatches(module.Config, out surfacePatches) && surfacePatches.Length > 0;
+                if (isPatchedSurface && parts.Count > 0) {
+                    var surfaceMat = parts[0].Material;
+                    bool flat = StationSurfaceRules.IsFlat(module);
+                    string variant = module.Config.Text("variant");
+                    var clippedMesh = StationClippedSurfaceMesh.Build(module.Type, variant, flat, surfacePatches, ModelDetailTiers.IsLow(ModelDetailTiers.Active));
+                    parts.Clear();
+                    parts.Add(new SurfacePart(clippedMesh, 0, surfaceMat, Matrix4x4.identity));
+                    (tempClippedMeshes ??= new List<Mesh>()).Add(clippedMesh);
+                    if (grassMaterial != null && string.Equals(module.Type, "lawn", StringComparison.Ordinal)) {
+                        var clippedGrass = StationLawnGrass.BuildClippedMesh(variant, surfacePatches);
+                        if (clippedGrass != null) {
+                            var grassLocal = Matrix4x4.Translate(new Vector3(0f, StationLawnGrass.GrassRootOffsetY(flat, variant), 0f));
+                            parts.Add(new SurfacePart(clippedGrass, 0, grassMaterial, grassLocal));
+                            tempClippedMeshes.Add(clippedGrass);
+                        }
+                    }
+                }
+                var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module), isPatchedSurface ? Vector3.one : SurfaceScale(module));
+                if (!isPatchedSurface && grassMaterial != null && string.Equals(module.Type, "lawn", StringComparison.Ordinal)) {
                     grassBuckets ??= new Dictionary<GrassBucketKey, GrassBucket>();
                     AddGrassInstance(grassBuckets, chunkX, chunkY, module, pivot);
                 }
                 StationBox tileBox = default;
                 bool hasTileBox = !string.IsNullOrEmpty(module.Id) && TryDocumentBounds(placement, parts, out tileBox);
-                bool canInstanceSurface = string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
-                    string.Equals(module.Type, "lawn", StringComparison.Ordinal);
+                bool canInstanceSurface = isSurfaceType && !isPatchedSurface;
                 bool isGrade = StationViewFeature.IsGradeModule(module);
                 bool willInstance = canInstanceSurface && supportsInstancing && parts.Count == 1;
+                string bucketVisualKey = isPatchedSurface ? key + "|patched" : key;
                 for (int p = 0; p < parts.Count; p++) {
                     var part = parts[p];
-                    var bucketKey = new SurfaceBucketKey(chunkX, chunkY, module.Z, key, part.Material.name);
+                    var bucketKey = new SurfaceBucketKey(chunkX, chunkY, module.Z, bucketVisualKey, part.Material.name);
                     if (!buckets.TryGetValue(bucketKey, out var bucket)) {
                         bucket = new SurfaceBucket {
                             Material = part.Material,
@@ -2242,6 +2266,15 @@ namespace Metro.App.Views {
                 cb.Views.Add(placed.View);
                 cb.BuiltModules.Add(placed);
                 if (!string.IsNullOrEmpty(item.module.Id)) cb.ModuleCount++;
+            }
+
+            if (tempClippedMeshes != null) {
+                for (int i = 0; i < tempClippedMeshes.Count; i++) {
+                    var m = tempClippedMeshes[i];
+                    if (m == null) continue;
+                    if (Application.isPlaying) UnityEngine.Object.Destroy(m);
+                    else UnityEngine.Object.DestroyImmediate(m);
+                }
             }
 
             if (state.Count == 0 && buckets.Count == 0) {
@@ -2464,6 +2497,7 @@ namespace Metro.App.Views {
             var prefabPartsCache = new Dictionary<GameObject, (SurfacePart[] Parts, bool Readable)>();
             var grassMaterial = SystemInfo.supportsInstancing ? StationLawnGrass.SharedMaterial() : null;
             Dictionary<GrassBucketKey, GrassBucket> grassBuckets = null;
+            List<Mesh> tempClippedMeshes = null;
             var buckets = new Dictionary<string, List<CombineInstance>>(StringComparer.Ordinal);
             var bucketChunk = new Dictionary<string, (int CX, int CY)>(StringComparer.Ordinal);
             var bucketMaterial = new Dictionary<string, Material>(StringComparer.Ordinal);
@@ -2543,12 +2577,14 @@ namespace Metro.App.Views {
                         parts.Add(mat == part.Material ? part : new SurfacePart(part.Mesh, part.Submesh, mat, part.Local));
                     }
 
+                    List<StationTactileArm> straightArms = null;
+                    bool isStrip = false;
                     if (StationTactileArms.Applies(module)) {
-                        var arms = StationTactileArms.Arms(module, tactileNeighbors);
-                        bool strip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
+                        straightArms = StationTactileArms.Arms(module, tactileNeighbors);
+                        isStrip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
                         var armMaterial = parts[0].Material;
-                        for (int a = 0; a < arms.Count; a++) {
-                            var armMesh = TactileArmMesh(strip, arms[a]);
+                        for (int a = 0; a < straightArms.Count; a++) {
+                            var armMesh = TactileArmMesh(isStrip, straightArms[a]);
                             if (!armMesh || !armMaterial) continue;
                             parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                         }
@@ -2557,7 +2593,7 @@ namespace Metro.App.Views {
                         var angledArms = StationTactileArms.AngledArms(module, tactileNeighbors);
                         var armMaterial = parts[0].Material;
                         for (int a = 0; a < angledArms.Count; a++) {
-                            var armMesh = TactileAngledArmMesh(angledArms[a]);
+                            var armMesh = TactileAngledArmMesh(angledArms[a], isStrip, straightArms);
                             if (!armMesh || !armMaterial) continue;
                             parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                         }
@@ -2567,16 +2603,38 @@ namespace Metro.App.Views {
                         ? FloorMarkPivot(module, entry)
                         : Pivot(module, entry);
                     pivot.y += StationOutdoorSurfaceLift.ForIndex(context.NextIndex).LiftOf(module);
-                    var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module), SurfaceScale(module));
-                    if (grassMaterial != null && string.Equals(module.Type, "lawn", StringComparison.Ordinal)) {
+                    bool isSurfaceType = string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
+                        string.Equals(module.Type, "lawn", StringComparison.Ordinal);
+                    double[][] surfacePatches = null;
+                    bool isPatchedSurface = isSurfaceType && StationSurfaceRules.TryReadPatches(module.Config, out surfacePatches) && surfacePatches.Length > 0;
+                    if (isPatchedSurface && parts.Count > 0) {
+                        var surfaceMat = parts[0].Material;
+                        bool flat = StationSurfaceRules.IsFlat(module);
+                        string variant = module.Config.Text("variant");
+                        var clippedMesh = StationClippedSurfaceMesh.Build(module.Type, variant, flat, surfacePatches, ModelDetailTiers.IsLow(ModelDetailTiers.Active));
+                        parts.Clear();
+                        parts.Add(new SurfacePart(clippedMesh, 0, surfaceMat, Matrix4x4.identity));
+                        (tempClippedMeshes ??= new List<Mesh>()).Add(clippedMesh);
+                        if (grassMaterial != null && string.Equals(module.Type, "lawn", StringComparison.Ordinal)) {
+                            var clippedGrass = StationLawnGrass.BuildClippedMesh(variant, surfacePatches);
+                            if (clippedGrass != null) {
+                                var grassLocal = Matrix4x4.Translate(new Vector3(0f, StationLawnGrass.GrassRootOffsetY(flat, variant), 0f));
+                                parts.Add(new SurfacePart(clippedGrass, 0, grassMaterial, grassLocal));
+                                tempClippedMeshes.Add(clippedGrass);
+                            }
+                        }
+                    }
+                    var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module), isPatchedSurface ? Vector3.one : SurfaceScale(module));
+                    if (!isPatchedSurface && grassMaterial != null && string.Equals(module.Type, "lawn", StringComparison.Ordinal)) {
                         grassBuckets ??= new Dictionary<GrassBucketKey, GrassBucket>();
                         AddGrassInstance(grassBuckets, chunkX, chunkY, module, pivot);
                     }
                     StationBox tileBox = default;
                     bool hasTileBox = !string.IsNullOrEmpty(module.Id) && TryDocumentBounds(placement, parts, out tileBox);
+                    string bucketVisualKey = isPatchedSurface ? visual.Key + "|patched" : visual.Key;
                     for (int p = 0; p < parts.Count; p++) {
                         var part = parts[p];
-                        var bucketKey = chunkX + "," + chunkY + "|" + module.Z + "|" + visual.Key + "|" + part.Material.name;
+                        var bucketKey = chunkX + "," + chunkY + "|" + module.Z + "|" + bucketVisualKey + "|" + part.Material.name;
                         if (!buckets.TryGetValue(bucketKey, out var list)) {
                             buckets[bucketKey] = list = new List<CombineInstance>();
                             bucketChunk[bucketKey] = (chunkX, chunkY);
@@ -2590,8 +2648,7 @@ namespace Metro.App.Views {
                             bucketTriangles[bucketKey] = 0;
                             bucketItems[bucketKey] = new List<(ModuleFacts, RuntimeCatalogue.Entry, string)>();
                             bucketGrade[bucketKey] = StationViewFeature.IsGradeModule(module);
-                            bucketCanInstance[bucketKey] = string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
-                                string.Equals(module.Type, "lawn", StringComparison.Ordinal);
+                            bucketCanInstance[bucketKey] = isSurfaceType && !isPatchedSurface;
                         }
                         var matrix = placement * part.Local;
                         int startTriangle = bucketTriangles[bucketKey];
@@ -2739,6 +2796,15 @@ namespace Metro.App.Views {
                             GradeOwned = gk.Level == StationViewFeature.GroundZ,
                             GradeNote = "grass z=" + gk.Level.ToString(CultureInfo.InvariantCulture),
                         });
+                    }
+                }
+
+                if (tempClippedMeshes != null) {
+                    for (int i = 0; i < tempClippedMeshes.Count; i++) {
+                        var m = tempClippedMeshes[i];
+                        if (m == null) continue;
+                        if (Application.isPlaying) UnityEngine.Object.Destroy(m);
+                        else UnityEngine.Object.DestroyImmediate(m);
                     }
                 }
 
@@ -2898,27 +2964,74 @@ namespace Metro.App.Views {
         /// Angled tactile bridge mesh connecting across a construction-axis transition (blister dots
         /// for warning/warning-strip, or four lengthwise ribs for guide-to-guide transitions).
         /// </summary>
-        public static Mesh TactileAngledArmMesh(StationTactileAngledArm arm) {
+        public static Mesh TactileAngledArmMesh(StationTactileAngledArm arm, bool strip = false, IReadOnlyList<StationTactileArm> straightArms = null) {
             if (arm.Reach <= 1e-4f) return null;
-            string key = (arm.Blister ? "ab:" : "ag:") +
+            bool cacheable = !arm.Blister || straightArms == null || straightArms.Count == 0;
+            string key = (arm.Blister ? (strip ? "abs:" : "abw:") : "ag:") +
                 Mathf.RoundToInt(arm.AngleRad * 1000f) + ":" +
                 Mathf.RoundToInt(arm.Reach * 1000f) + ":" +
                 Mathf.RoundToInt(arm.DotLimit * 1000f);
-            if (customTactileArmMeshes.TryGetValue(key, out var cached) && cached) return cached;
+            if (cacheable && customTactileArmMeshes.TryGetValue(key, out var cached) && cached) return cached;
             var vertices = new List<Vector3>(192);
             var triangles = new List<int>(288);
-            BoxFaces.AppendAxisAligned(vertices, triangles,
-                new Vector3(arm.Reach * 0.5f, 0.0028f, 0f),
-                new Vector3(arm.Reach, 0.0056f, 0.45f));
+            float c = Mathf.Cos(arm.AngleRad), s = Mathf.Sin(arm.AngleRad);
             if (arm.Blister) {
-                if (arm.DotLimit >= 0.22f) {
-                    for (float x = 0.24f; x <= arm.DotLimit + 1e-4f; x += 0.08f) {
-                        for (int j = 0; j < StripAcross.Length; j++) {
-                            AppendTactileDot(vertices, triangles, new Vector3(x, 0.009f, StripAcross[j]));
+                float hx = strip ? 0.5f : 0.225f;
+                float hy = 0.225f;
+                const float hw = 0.225f;
+                const float yTop = 0.006f;
+                var ys = new List<float>(6) { -hw, hw };
+                void AddY(float y) { if (y > -hw + 1e-5f && y < hw - 1e-5f) ys.Add(y); }
+                AddY(-(c >= 0f ? hx : -hx) * s + (s >= 0f ? hy : -hy) * c);
+                if (Mathf.Abs(s) > 1e-6f) AddY((arm.Reach * c - (c > 0f ? hx : -hx)) / s);
+                if (Mathf.Abs(c) > 1e-6f) AddY(((s > 0f ? hy : -hy) - arm.Reach * s) / c);
+                ys.Sort();
+                var uniq = new List<float>(ys.Count);
+                for (int i = 0; i < ys.Count; i++) {
+                    if (uniq.Count == 0 || ys[i] - uniq[uniq.Count - 1] > 1e-5f) uniq.Add(ys[i]);
+                }
+                for (int i = 0; i + 1 < uniq.Count; i++) {
+                    float z0 = uniq[i], z1 = uniq[i + 1];
+                    float x0 = Mathf.Min(arm.Reach, StationTactileArms.AngledArmExitX(arm.AngleRad, z0, hx, hy));
+                    float x1 = Mathf.Min(arm.Reach, StationTactileArms.AngledArmExitX(arm.AngleRad, z1, hx, hy));
+                    if (arm.Reach - x0 <= 1e-4f && arm.Reach - x1 <= 1e-4f) continue;
+                    int b = vertices.Count;
+                    vertices.Add(new Vector3(x0, yTop, z0));
+                    vertices.Add(new Vector3(x1, yTop, z1));
+                    vertices.Add(new Vector3(arm.Reach, yTop, z1));
+                    vertices.Add(new Vector3(arm.Reach, yTop, z0));
+                    if (arm.Reach - x1 > 1e-4f) { triangles.Add(b); triangles.Add(b + 1); triangles.Add(b + 2); }
+                    if (arm.Reach - x0 > 1e-4f) { triangles.Add(b); triangles.Add(b + 2); triangles.Add(b + 3); }
+                }
+                if (vertices.Count == 0) return null;
+                if (arm.DotLimit >= 0.16f) {
+                    float[] across = strip ? StripAcross : SquareAcross;
+                    for (float x = strip ? 0.16f : 0.12f; x <= arm.DotLimit + 1e-4f; x += 0.08f) {
+                        for (int j = 0; j < across.Length; j++) {
+                            float y = across[j];
+                            if (x < StationTactileArms.AngledArmExitX(arm.AngleRad, y, hx, hy) + 0.035f) continue;
+                            if (straightArms != null && straightArms.Count > 0) {
+                                float lx = x * c - y * s;
+                                float ly = x * s + y * c;
+                                bool hitsStraight = false;
+                                for (int k = 0; k < straightArms.Count; k++) {
+                                    var sa = straightArms[k];
+                                    if (lx >= sa.CX - sa.SX * 0.5f - 0.03f && lx <= sa.CX + sa.SX * 0.5f + 0.03f &&
+                                        ly >= sa.CY - sa.SY * 0.5f - 0.03f && ly <= sa.CY + sa.SY * 0.5f + 0.03f) {
+                                        hitsStraight = true;
+                                        break;
+                                    }
+                                }
+                                if (hitsStraight) continue;
+                            }
+                            AppendTactileDot(vertices, triangles, new Vector3(x, 0.009f, y));
                         }
                     }
                 }
             } else {
+                BoxFaces.AppendAxisAligned(vertices, triangles,
+                    new Vector3(arm.Reach * 0.5f, 0.0028f, 0f),
+                    new Vector3(arm.Reach, 0.0056f, 0.45f));
                 float ribLen = Mathf.Max(0.1f, arm.Reach - 0.08f);
                 float[] ribOffsets = { -0.15f, -0.05f, 0.05f, 0.15f };
                 for (int r = 0; r < ribOffsets.Length; r++) {
@@ -2927,7 +3040,6 @@ namespace Metro.App.Views {
                         new Vector3(ribLen, 0.0056f, 0.028f));
                 }
             }
-            float c = Mathf.Cos(arm.AngleRad), s = Mathf.Sin(arm.AngleRad);
             for (int i = 0; i < vertices.Count; i++) {
                 var v = vertices[i];
                 vertices[i] = new Vector3(v.x * c - v.z * s, v.y, v.x * s + v.z * c);
@@ -2937,7 +3049,7 @@ namespace Metro.App.Views {
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
-            customTactileArmMeshes[key] = mesh;
+            if (cacheable) customTactileArmMeshes[key] = mesh;
             return mesh;
         }
 
@@ -3158,12 +3270,14 @@ namespace Metro.App.Views {
                     if (mat != part.Material) parts[p] = new SurfacePart(part.Mesh, part.Submesh, mat, part.Local);
                 }
             }
+            List<StationTactileArm> straightArms = null;
+            bool isStrip = false;
             if (StationTactileArms.Applies(module)) {
-                var arms = StationTactileArms.Arms(module, station);
-                bool strip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
+                straightArms = StationTactileArms.Arms(module, station);
+                isStrip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
                 var armMaterial = parts[0].Material;
-                for (int a = 0; a < arms.Count; a++) {
-                    var armMesh = TactileArmMesh(strip, arms[a]);
+                for (int a = 0; a < straightArms.Count; a++) {
+                    var armMesh = TactileArmMesh(isStrip, straightArms[a]);
                     if (!armMesh || !armMaterial) continue;
                     parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                 }
@@ -3172,7 +3286,7 @@ namespace Metro.App.Views {
                 var angledArms = StationTactileArms.AngledArms(module, station);
                 var armMaterial = parts[0].Material;
                 for (int a = 0; a < angledArms.Count; a++) {
-                    var armMesh = TactileAngledArmMesh(angledArms[a]);
+                    var armMesh = TactileAngledArmMesh(angledArms[a], isStrip, straightArms);
                     if (!armMesh || !armMaterial) continue;
                     parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                 }
