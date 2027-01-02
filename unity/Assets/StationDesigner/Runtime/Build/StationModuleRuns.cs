@@ -175,14 +175,17 @@ namespace Metro.Build {
         }
 
         /// <summary>
-        /// Palette ids whose model defines an explicit viewing, flow, or door axis along local ±y
-        /// (`rot = 0 / 2` points north–south / Y, `rot = 1 / 3` points east–west / X).
-        /// On drag these auto-align that axis by default — parallel to the drag for signs,
-        /// screens, clocks, and detectors, and perpendicular to the drag for turnstiles
-        /// (`gate`, `gate-new`) and restroom stalls/toilets (`cubicle`, `cubicle-toilet`)
-        /// so a dragged row faces across the row. Pressing R during the
-        /// drag sets <see cref="StationPlacementRequest.ManualRotation"/> and rotates freely by 90°
-        /// (`linePlacement.ts:hasDefinedAxisDirection`).
+        /// Palette ids whose model defines an explicit viewing, flow, door, or driving axis:
+        /// signs, screens, clocks, detectors, turnstiles, and restroom stalls define it along
+        /// local ±y (`rot = 0 / 2` points north–south / Y, `rot = 1 / 3` points east–west / X),
+        /// while parked vehicles (`parked-*`) define their driving/length axis along local ±x
+        /// and their width axis along local ±y.
+        /// On drag these auto-align by default — parallel to the drag for signs, screens,
+        /// clocks, and detectors, and side-by-side (driving/flow/door axis perpendicular to
+        /// the drag) for turnstiles (`gate`, `gate-new`), restroom stalls/toilets
+        /// (`cubicle`, `cubicle-toilet`), and parked vehicles (`parked-*`). Pressing R during
+        /// the drag sets <see cref="StationPlacementRequest.ManualRotation"/> and rotates freely
+        /// through all four 90° orientations (`linePlacement.ts:hasDefinedAxisDirection`).
         /// </summary>
         static readonly HashSet<string> AxisDirectionPalettes = new HashSet<string>(StringComparer.Ordinal) {
             "tv",
@@ -205,6 +208,8 @@ namespace Metro.Build {
         /// Subset of <see cref="AxisDirectionPalettes"/> whose local ±y flow/door arrow stands
         /// perpendicular to a dragged row (a bank of fare gates or a row of toilet
         /// cubicles/toilets stands side-by-side across the passage/door direction).
+        /// Parked vehicles align side-by-side via the default local ±y parity because their
+        /// driving axis is local ±x.
         /// </summary>
         static readonly HashSet<string> PerpendicularAxisDirectionPalettes = new HashSet<string>(StringComparer.Ordinal) {
             "gate",
@@ -213,9 +218,10 @@ namespace Metro.Build {
             "cubicle-toilet",
         };
 
-        /// <summary>True when a dragged palette piece has a defined local ±y axis direction.</summary>
+        /// <summary>True when a dragged palette piece has a defined directional axis.</summary>
         public static bool HasDefinedAxisDirection(string paletteId) =>
-            !string.IsNullOrEmpty(paletteId) && AxisDirectionPalettes.Contains(paletteId);
+            !string.IsNullOrEmpty(paletteId) &&
+            (AxisDirectionPalettes.Contains(paletteId) || ParkedVehicleSpec.TryGet(paletteId, out _, out _, out _));
 
         /// <summary>True when a directional palette piece aligns its local ±y axis perpendicular to the drag.</summary>
         public static bool IsPerpendicularAxisDirection(string paletteId) =>

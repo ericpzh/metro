@@ -369,6 +369,70 @@ test('objects with defined axis directions align with drag and respond cleanly t
   }
 })
 
+test('parked vehicles default side-by-side on drag and cycle all four 90° orientations with R', () => {
+  for (const id of ['parked-sedan', 'parked-mixer', 'parked-bus-orange', 'parked-moped', 'parked-bicycle']) {
+    assert.equal(hasDefinedAxisDirection(id), true, `${id} has a defined directional axis`)
+    assert.equal(lineAxisAlignedRotation(0, 0, id), 1, `${id} X drag defaults side-by-side (+Y)`)
+    assert.equal(lineAxisAlignedRotation(2, 0, id), 3, `${id} X drag preserves half-turn (-Y)`)
+    assert.equal(lineAxisAlignedRotation(0, 1, id), 0, `${id} Y drag defaults side-by-side (+X)`)
+    assert.equal(lineAxisAlignedRotation(2, 1, id), 2, `${id} Y drag preserves half-turn (-X)`)
+  }
+
+  // Wide floor slab so a 9x3 cement mixer fits cleanly at all four orientations along X and Y.
+  const cells = []
+  for (let x = -6; x <= 32; x++) {
+    for (let y = -6; y <= 20; y++) cells.push(solid(x, y, 0))
+  }
+
+  // Dragging parked-mixer (9x3) along X defaults to rot = 1 (side-by-side, pitch = 3).
+  const h = harness({ cells, type: 'parked-mixer', rot: 0, spacing: 0 })
+  h.tool.onDown(h.event(0, 0, 0))
+  h.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+  h.tool.onMove(h.event(18, 0, 0))
+  h.tool.multiPlace.flushPreview()
+  const initial = h.lastPreview()
+  assert.equal(initial.mods.length, 7, 'side-by-side 9x3 mixers across 0..18 step by 3 (7 vehicles)')
+  assert.ok(initial.mods.every((m) => m.rot === 1), 'default X drag aligns mixers side-by-side at rot 1')
+  const initialFootprint = initial.mods.flatMap((m) => moduleFootprint(m).map(([x, y]) => `${x},${y}`))
+  assert.equal(new Set(initialFootprint).size, 7 * 9 * 3, 'side-by-side mixers abut with zero overlap')
+
+  // Pressing R mid-drag cycles cleanly through all four orientations (1 -> 0 -> 3 -> 2 -> 1) and updates pitch (3 vs 9).
+  const expected = [
+    { rot: 0, count: 3 }, // nose-to-tail (+X), pitch 9 -> anchors 0, 9, 18
+    { rot: 3, count: 7 }, // side-by-side (-Y), pitch 3 -> 7 vehicles
+    { rot: 2, count: 3 }, // nose-to-tail (-X), pitch 9 -> anchors 0, 9, 18
+    { rot: 1, count: 7 }, // side-by-side (+Y), pitch 3 -> 7 vehicles
+  ]
+  for (let i = 0; i < expected.length; i++) {
+    useStore.getState().rotateModule()
+    h.tool.refreshHover()
+    const preview = h.lastPreview()
+    assert.equal(preview.mods.length, expected[i].count, `R step ${i + 1} updates parked-mixer count/pitch`)
+    assert.ok(preview.mods.every((m) => m.rot === expected[i].rot), `R step ${i + 1} rotates parked-mixer to rot ${expected[i].rot}`)
+    const footprint = preview.mods.flatMap((m) => moduleFootprint(m).map(([x, y]) => `${x},${y}`))
+    assert.equal(new Set(footprint).size, expected[i].count * 9 * 3, `R step ${i + 1} has zero overlap`)
+  }
+
+  // Rotate once more to rot = 0 (nose-to-tail +X) and release: commits the exact previewed orientation.
+  useStore.getState().rotateModule()
+  h.tool.refreshHover()
+  h.tool.onUp(h.event(18, 0, 0))
+  const placedX = useStore.getState().station.modules
+  assert.equal(placedX.length, 3)
+  assert.ok(placedX.every((m) => m.type === 'parked-vehicle' && m.rot === 0))
+
+  // Dragging along Y defaults side-by-side at rot = 0 (pitch = 3), and preserves half-turn at rot = 2.
+  const alongY = harness({ cells, type: 'parked-mixer', rot: 0, spacing: 0 })
+  alongY.dragTo([0, 0], [0, 9])
+  const placedY = useStore.getState().station.modules
+  assert.equal(placedY.length, 4, 'side-by-side mixers along Y across 0..9 step by 3 (4 vehicles)')
+  assert.ok(placedY.every((m) => m.rot === 0), 'default Y drag aligns mixers side-by-side at rot 0')
+
+  const alongYFlipped = harness({ cells, type: 'parked-mixer', rot: 2, spacing: 0 })
+  alongYFlipped.dragTo([0, 0], [0, 9])
+  assert.ok(useStore.getState().station.modules.every((m) => m.rot === 2), 'Y drag preserves half-turn to rot 2')
+})
+
 test('a right-drag line delete lifts a gapped row whole and restores it in one undo', () => {
   const modules = [0, 3, 6].map((x) => createModule('bench-steel-1', x, 0, 0, `bench-${x}`))
   const h = harness({ modules, type: 'tvm' })

@@ -1064,6 +1064,57 @@ namespace Metro.EditModeTests {
                 Assert.IsTrue(placedYFlipped.All(m => m.Rotation == 3), id + " dragged along Y preserves half-turn to rot 3");
                 Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
             }
+
+            // 4. Parked vehicles (`parked-*`) default side-by-side (90° rotated from nose-to-tail)
+            //    on X and Y drags and step cleanly through all four 90° orientations on R mid-drag.
+            foreach (var id in new[] { "parked-sedan", "parked-mixer", "parked-bus-orange", "parked-moped", "parked-bicycle" }) {
+                Assert.IsTrue(StationModuleRuns.HasDefinedAxisDirection(id), id + " must have defined directional axis");
+                Assert.AreEqual(1, StationModuleRuns.LineAxisAlignedRotation(0, 0, id), id + " X drag defaults side-by-side (+Y)");
+                Assert.AreEqual(3, StationModuleRuns.LineAxisAlignedRotation(2, 0, id), id + " X drag preserves half-turn (-Y)");
+                Assert.AreEqual(0, StationModuleRuns.LineAxisAlignedRotation(0, 1, id), id + " Y drag defaults side-by-side (+X)");
+                Assert.AreEqual(2, StationModuleRuns.LineAxisAlignedRotation(2, 1, id), id + " Y drag preserves half-turn (-X)");
+            }
+
+            int carRot = 0;
+            ArmModule("parked-sedan", new JObject { ["rotation"] = carRot, ["lineSpacing"] = 0 });
+            Assert.IsTrue(Handle("pointer.down", PointerAtFloor(3, 7, -5, 0, 1, timeMs: 2000)));
+            Assert.IsTrue(Handle("pointer.move", PointerAtFloor(11, 7, -5, -1, 1, timeMs: 2300)));
+            run = StationCellTool.Preview?.RunPlan;
+            Assert.IsNotNull(run);
+            Assert.AreEqual(5, run.Accepted.Count, "default X drag places 5 side-by-side sedans (pitch = 2 across 3..11)");
+            Assert.IsTrue(run.Accepted.All(d => d.Rotation == 1), "default X drag aligns parked-sedan side-by-side at rot 1");
+
+            (int Rot, int Count)[] carExpected = {
+                (0, 2), // nose-to-tail (+X), pitch = 5 -> anchors 3, 8
+                (3, 5), // side-by-side (-Y), pitch = 2 -> anchors 3, 5, 7, 9, 11
+                (2, 2), // nose-to-tail (-X), pitch = 5 -> anchors 3, 8
+                (1, 5), // side-by-side (+Y), pitch = 2 -> anchors 3, 5, 7, 9, 11
+            };
+            for (int i = 0; i < carExpected.Length; i++) {
+                carRot = (carRot + 3) % 4;
+                ArmModule("parked-sedan", new JObject { ["rotation"] = carRot, ["lineSpacing"] = 0 });
+                run = StationCellTool.Preview?.RunPlan;
+                Assert.IsNotNull(run);
+                Assert.AreEqual(carExpected[i].Count, run.Accepted.Count, "R step " + (i + 1) + " updates parked-sedan pitch/count");
+                Assert.IsTrue(run.Accepted.All(d => d.Rotation == carExpected[i].Rot),
+                    "R step " + (i + 1) + " rotates parked-sedan to rot " + carExpected[i].Rot);
+            }
+            // One more R -> rot 0 (nose-to-tail +X), release commits exact previewed orientation.
+            carRot = (carRot + 3) % 4;
+            ArmModule("parked-sedan", new JObject { ["rotation"] = carRot, ["lineSpacing"] = 0 });
+            Assert.IsTrue(Handle("pointer.up", PointerAtFloor(11, 7, -5, 0, 0, timeMs: 2350)));
+            var placedCarsX = host.Index.Document.Modules.Where(m => m.Type == "parked-vehicle").ToArray();
+            Assert.AreEqual(2, placedCarsX.Length, "committed nose-to-tail parked-sedan count");
+            Assert.IsTrue(placedCarsX.All(m => m.Rotation == 0), "committed parked-sedan keeps R-rotated rot 0");
+            Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+
+            // Dragging parked-sedan along Y defaults side-by-side at rot 0 (pitch = 2 across 3..7 -> 3 sedans).
+            ArmModule("parked-sedan", new JObject { ["rotation"] = 0, ["lineSpacing"] = 0 });
+            DragFloor(10, 3, -5, 10, 7, -5, button: 0);
+            var placedCarsY = host.Index.Document.Modules.Where(m => m.Type == "parked-vehicle").ToArray();
+            Assert.AreEqual(3, placedCarsY.Length, "default Y drag places 3 side-by-side sedans");
+            Assert.IsTrue(placedCarsY.All(m => m.Rotation == 0), "default Y drag aligns parked-sedan side-by-side at rot 0");
+            Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
         }
 
         // ----------------------- 4. No blue selection highlight after place / right-click

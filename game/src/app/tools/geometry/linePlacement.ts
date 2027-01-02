@@ -1,5 +1,6 @@
 import type { Module } from '../../../sim/types.ts'
 import { moduleFootprint } from '../../../sim/placement.ts'
+import { parkedSpec } from '../../../sim/parkedVehicles.ts'
 import { signBoardsOf, signBoardsPanel } from '../../../sim/sign.ts'
 import { TV_MODEL_WIDTH } from '../../../sim/tvs.ts'
 import { rotateLocal } from '../../../sim/track.ts'
@@ -62,13 +63,17 @@ export function lineSpan(modules: readonly Module[], axis: LineAxis): number {
 }
 
 /**
- * Palette ids whose model defines an explicit viewing, flow, or door axis along
- * local ±y (`rot = 0 / 2` points north–south / y, `rot = 1 / 3` points east–west / x).
- * On drag these auto-align that axis by default — parallel to the drag for signs,
- * screens, clocks, and detectors, and perpendicular to the drag for turnstiles
- * (`gate`, `gate-new`) and restroom stalls/toilets (`cubicle`, `cubicle-toilet`)
- * so a dragged row faces across the row. Pressing R during the drag overrides
- * the alignment and rotates freely by 90°.
+ * Palette ids whose model defines an explicit viewing, flow, door, or driving
+ * axis: signs, screens, clocks, detectors, turnstiles, and restroom stalls define
+ * it along local ±y (`rot = 0 / 2` points north–south / y, `rot = 1 / 3` points
+ * east–west / x), while parked vehicles (`parked-*`) define their driving/length
+ * axis along local ±x and their width axis along local ±y.
+ * On drag these auto-align by default — parallel to the drag for signs, screens,
+ * clocks, and detectors, and side-by-side (driving/flow/door axis perpendicular
+ * to the drag) for turnstiles (`gate`, `gate-new`), restroom stalls/toilets
+ * (`cubicle`, `cubicle-toilet`), and parked vehicles (`parked-*`). Pressing R
+ * during the drag overrides the alignment and rotates freely through all four
+ * 90° orientations.
  *
  * Wall-mounted variants (`monitor-wall`, `sign-wall`, `sign-bracket`) stay on their
  * aimed wall face and are intentionally excluded.
@@ -94,6 +99,8 @@ const AXIS_DIRECTION_PALETTES: ReadonlySet<string> = new Set([
  * Subset of `AXIS_DIRECTION_PALETTES` whose local ±y flow/door arrow stands
  * perpendicular to a dragged row (a bank of fare gates or a row of toilet
  * cubicles/toilets stands side-by-side across the passage/door direction).
+ * Parked vehicles align side-by-side via the default local ±y parity because
+ * their driving axis is local ±x.
  */
 const PERPENDICULAR_AXIS_DIRECTION_PALETTES: ReadonlySet<string> = new Set([
   'gate',
@@ -102,9 +109,9 @@ const PERPENDICULAR_AXIS_DIRECTION_PALETTES: ReadonlySet<string> = new Set([
   'cubicle-toilet',
 ])
 
-/** True when a dragged palette piece has a defined local ±y axis direction. */
+/** True when a dragged palette piece has a defined directional axis. */
 export function hasDefinedAxisDirection(paletteId: string): boolean {
-  return AXIS_DIRECTION_PALETTES.has(paletteId)
+  return AXIS_DIRECTION_PALETTES.has(paletteId) || parkedSpec(paletteId) !== undefined
 }
 
 /** True when a directional palette piece aligns its local ±y axis perpendicular to the drag. */
