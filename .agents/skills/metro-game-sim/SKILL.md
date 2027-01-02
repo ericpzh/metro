@@ -217,8 +217,10 @@ cantilevers, and `pedestrian` `人行横道灯`) and approach-width cantilever m
 `sim/roadDetails.ts` deterministically plans GB 5768.3 urban
 traffic markings (double/single yellow centerlines, 2 m/4 m white dashes transitioning to solid
 approach `导向车道线`, crosswalks, stop lines, repeat arrows, `◇` warning diamonds, wide-junction
-`路口导向线` guide arcs, stop-line vehicle cantilevers, paired crosswalk pedestrian signals, and
-full-box T-junction clipping) plus CJJ 36 / GB/T 23858 municipal
+`路口导向线` guide arcs `< 42 m`, stop-line vehicle cantilevers, paired crosswalk pedestrian signals,
+full-box T-junction clipping, $C^1$ flared `bendJoints`, non-overlapping `taperJoints` for unequal-width
+inner corners/collinear width steps, `lampBlockedByAsphalt` lamp filtering, Liang-Barsky clipped joint
+`curbSegments`/`edgeSegments`, and `nearbyJointFans` straight-curb `jointDeckCuts`) plus CJJ 36 / GB/T 23858 municipal
 street details (granite & yellow-black no-parking curbs, barrier-free crosswalk ramps,
 wheel-track wear, braking pads, concrete/asphalt repair patches, tar cracks, round/rect
 manholes, and gutter drain grates), and `sim/roadTraffic.ts` runs fixed-step (`0.1 s`) metered

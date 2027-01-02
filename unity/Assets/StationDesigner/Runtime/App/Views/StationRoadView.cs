@@ -215,17 +215,18 @@ namespace Metro.App.Views {
                 }
             }
 
-            /// <summary>Upward-facing (+Y) wedge fan around (cx, cz) for watertight outer corner fills.</summary>
+            /// <summary>Upward-facing (+Y) wedge fan around (cx, cz) for watertight outer corner fills (C1 smoothstep radius).</summary>
             public void ArcFan(float cx, float cz, float y, double startAngle, double sweepAngle,
-                double radiusA, double radiusB, float tileMetres, int segments = 10) {
+                double radiusA, double radiusB, float tileMetres, int segments = 12) {
                 if (Math.Abs(sweepAngle) < 1e-4) return;
                 int steps = Math.Max(3, Math.Min(24, Math.Max(segments, (int)Math.Ceiling(Math.Abs(sweepAngle) / 0.14))));
                 var center = new Vector3(cx, y, cz);
                 var uvC = new Vector2(cx / tileMetres, cz / tileMetres);
                 for (int i = 0; i < steps; i++) {
                     double t0 = (double)i / steps, t1 = (double)(i + 1) / steps;
+                    double s0m = t0 * t0 * (3.0 - 2.0 * t0), s1m = t1 * t1 * (3.0 - 2.0 * t1);
                     double a0 = startAngle + sweepAngle * t0, a1 = startAngle + sweepAngle * t1;
-                    double r0 = radiusA + (radiusB - radiusA) * t0, r1 = radiusA + (radiusB - radiusA) * t1;
+                    double r0 = radiusA + (radiusB - radiusA) * s0m, r1 = radiusA + (radiusB - radiusA) * s1m;
                     var p0 = new Vector3((float)(cx + Math.Cos(a0) * r0), y, (float)(cz + Math.Sin(a0) * r0));
                     var p1 = new Vector3((float)(cx + Math.Cos(a1) * r1), y, (float)(cz + Math.Sin(a1) * r1));
                     int idx = Vertices.Count;
@@ -242,17 +243,18 @@ namespace Metro.App.Views {
                 }
             }
 
-            /// <summary>Upward-facing (+Y) curved annular ribbon around (cx, cz).</summary>
+            /// <summary>Upward-facing (+Y) curved annular ribbon around (cx, cz) (C1 smoothstep radius).</summary>
             public void ArcRibbon(float cx, float cz, float y, double startAngle, double sweepAngle,
-                double rInA, double rInB, double rOutA, double rOutB, float tileMetres, int segments = 10) {
+                double rInA, double rInB, double rOutA, double rOutB, float tileMetres, int segments = 12) {
                 if (Math.Abs(sweepAngle) < 1e-4) return;
                 int steps = Math.Max(3, Math.Min(24, Math.Max(segments, (int)Math.Ceiling(Math.Abs(sweepAngle) / 0.14))));
                 for (int i = 0; i < steps; i++) {
                     double t0 = (double)i / steps, t1 = (double)(i + 1) / steps;
+                    double s0m = t0 * t0 * (3.0 - 2.0 * t0), s1m = t1 * t1 * (3.0 - 2.0 * t1);
                     double a0 = startAngle + sweepAngle * t0, a1 = startAngle + sweepAngle * t1;
                     double c0 = Math.Cos(a0), s0 = Math.Sin(a0), c1 = Math.Cos(a1), s1 = Math.Sin(a1);
-                    double ri0 = rInA + (rInB - rInA) * t0, ri1 = rInA + (rInB - rInA) * t1;
-                    double ro0 = rOutA + (rOutB - rOutA) * t0, ro1 = rOutA + (rOutB - rOutA) * t1;
+                    double ri0 = rInA + (rInB - rInA) * s0m, ri1 = rInA + (rInB - rInA) * s1m;
+                    double ro0 = rOutA + (rOutB - rOutA) * s0m, ro1 = rOutA + (rOutB - rOutA) * s1m;
                     var i0 = new Vector3((float)(cx + c0 * ri0), y, (float)(cz + s0 * ri0));
                     var o0 = new Vector3((float)(cx + c0 * ro0), y, (float)(cz + s0 * ro0));
                     var o1 = new Vector3((float)(cx + c1 * ro1), y, (float)(cz + s1 * ro1));
@@ -269,9 +271,9 @@ namespace Metro.App.Views {
                 }
             }
 
-            /// <summary>Curved 3D granite curb band around a bend outer arc.</summary>
+            /// <summary>Curved 3D granite curb band around a bend outer arc (C1 smoothstep radius).</summary>
             public void ArcCurb(float cx, float cz, float y0, float y1, double startAngle, double sweepAngle,
-                double rOutA, double rOutB, double curbWidth, float tileAlong, int segments = 10) {
+                double rOutA, double rOutB, double curbWidth, float tileAlong, int segments = 12) {
                 if (Math.Abs(sweepAngle) < 1e-4) return;
                 double rInA = Math.Max(0.05, rOutA - curbWidth), rInB = Math.Max(0.05, rOutB - curbWidth);
                 ArcRibbon(cx, cz, y1, startAngle, sweepAngle, rInA, rInB, rOutA, rOutB, tileAlong, segments);
@@ -279,10 +281,11 @@ namespace Metro.App.Views {
                 double arcLen = Math.Abs(sweepAngle) * (rOutA + rOutB) * 0.5;
                 for (int i = 0; i < steps; i++) {
                     double t0 = (double)i / steps, t1 = (double)(i + 1) / steps;
+                    double s0m = t0 * t0 * (3.0 - 2.0 * t0), s1m = t1 * t1 * (3.0 - 2.0 * t1);
                     double a0 = startAngle + sweepAngle * t0, a1 = startAngle + sweepAngle * t1;
                     double c0 = Math.Cos(a0), s0 = Math.Sin(a0), c1 = Math.Cos(a1), s1 = Math.Sin(a1);
-                    double ro0 = rOutA + (rOutB - rOutA) * t0, ro1 = rOutA + (rOutB - rOutA) * t1;
-                    double ri0 = rInA + (rInB - rInA) * t0, ri1 = rInA + (rInB - rInA) * t1;
+                    double ro0 = rOutA + (rOutB - rOutA) * s0m, ro1 = rOutA + (rOutB - rOutA) * s1m;
+                    double ri0 = rInA + (rInB - rInA) * s0m, ri1 = rInA + (rInB - rInA) * s1m;
                     float u0 = (float)(arcLen * t0 / tileAlong), u1 = (float)(arcLen * t1 / tileAlong);
                     var nOut = new Vector3((float)(c0 + c1), 0f, (float)(s0 + s1)).normalized;
                     void AddSide(Vector3 aBot, Vector3 bBot, Vector3 aTop, Vector3 bTop, Vector3 n, float ua, float ub) {
@@ -304,6 +307,121 @@ namespace Metro.App.Views {
                         new Vector3((float)(cx + c0 * ri0), y1, (float)(cz + s0 * ri0)),
                         new Vector3((float)(cx + c1 * ri1), y1, (float)(cz + s1 * ri1)),
                         -nOut, u0, u1);
+                }
+            }
+
+            /// <summary>Watertight upward-facing (+Y) triangle fan from (anchorX, anchorZ) across a 2D polyline.</summary>
+            public void PolyFan(float anchorX, float anchorZ, float y, RoadPosition[] points, float tileMetres,
+                bool hasBaseTri = false, RoadPosition baseA = default, RoadPosition baseB = default, RoadPosition baseC = default) {
+                void AddTri(Vector3 a, Vector3 b, Vector3 c) {
+                    var cr = Vector3.Cross(b - a, c - a);
+                    if (Mathf.Abs(cr.y) < 1e-7f) return;
+                    int idx = Vertices.Count;
+                    Vertices.Add(a); Vertices.Add(b); Vertices.Add(c);
+                    Normals.Add(Vector3.up); Normals.Add(Vector3.up); Normals.Add(Vector3.up);
+                    Uvs.Add(new Vector2(a.x / tileMetres, a.z / tileMetres));
+                    Uvs.Add(new Vector2(b.x / tileMetres, b.z / tileMetres));
+                    Uvs.Add(new Vector2(c.x / tileMetres, c.z / tileMetres));
+                    if (cr.y >= 0f) {
+                        Triangles.Add(idx); Triangles.Add(idx + 1); Triangles.Add(idx + 2);
+                    } else {
+                        Triangles.Add(idx); Triangles.Add(idx + 2); Triangles.Add(idx + 1);
+                    }
+                }
+                if (hasBaseTri) {
+                    AddTri(
+                        new Vector3((float)baseA.X, y, (float)baseA.Y),
+                        new Vector3((float)baseB.X, y, (float)baseB.Y),
+                        new Vector3((float)baseC.X, y, (float)baseC.Y));
+                }
+                if (points == null || points.Length < 2) return;
+                var anchor = new Vector3(anchorX, y, anchorZ);
+                for (int i = 0; i + 1 < points.Length; i++) {
+                    AddTri(
+                        anchor,
+                        new Vector3((float)points[i].X, y, (float)points[i].Y),
+                        new Vector3((float)points[i + 1].X, y, (float)points[i + 1].Y));
+                }
+            }
+
+            /// <summary>Continuous mitered flat upward (+Y) ribbon along a 2D polyline.</summary>
+            public void PolyRibbon(RoadPosition[] points, float y, float width, float tileMetres) {
+                if (points == null || points.Length < 2) return;
+                double half = width * 0.5;
+                var leftPts = new Vector3[points.Length];
+                var rightPts = new Vector3[points.Length];
+                for (int i = 0; i < points.Length; i++) {
+                    var p = points[i];
+                    var prev = points[Math.Max(0, i - 1)];
+                    var next = points[Math.Min(points.Length - 1, i + 1)];
+                    double dx = next.X - prev.X, dy = next.Y - prev.Y;
+                    double len = Math.Sqrt(dx * dx + dy * dy);
+                    if (len < 1e-6) len = 1.0;
+                    double nx = (-dy / len) * half, ny = (dx / len) * half;
+                    leftPts[i] = new Vector3((float)(p.X + nx), y, (float)(p.Y + ny));
+                    rightPts[i] = new Vector3((float)(p.X - nx), y, (float)(p.Y - ny));
+                }
+                for (int i = 0; i + 1 < points.Length; i++) {
+                    var r0 = rightPts[i]; var l0 = leftPts[i];
+                    var l1 = leftPts[i + 1]; var r1 = rightPts[i + 1];
+                    var ur0 = new Vector2(r0.x / tileMetres, r0.z / tileMetres);
+                    var ul0 = new Vector2(l0.x / tileMetres, l0.z / tileMetres);
+                    var ul1 = new Vector2(l1.x / tileMetres, l1.z / tileMetres);
+                    var ur1 = new Vector2(r1.x / tileMetres, r1.z / tileMetres);
+                    if (Vector3.Cross(l0 - r0, l1 - r0).y >= 0f) {
+                        Quad(r0, l0, l1, r1, Vector3.up, ur0, ul0, ul1, ur1);
+                    } else {
+                        Quad(r0, r1, l1, l0, Vector3.up, ur0, ur1, ul1, ul0);
+                    }
+                }
+            }
+
+            /// <summary>Watertight 3D granite curb swept between paired outer/inner polylines.</summary>
+            public void PolyCurb(RoadPosition[] outerPoints, RoadPosition[] innerPoints, float y0, float y1, float tileAlong) {
+                if (outerPoints == null || innerPoints == null) return;
+                int n = Math.Min(outerPoints.Length, innerPoints.Length);
+                if (n < 2) return;
+                double acc = 0;
+                void AddSide(Vector3 aBot, Vector3 bBot, Vector3 aTop, Vector3 bTop, Vector3 norm, float ua, float ub) {
+                    if (Vector3.Dot(Vector3.Cross(bBot - aBot, bTop - aBot), norm) >= 0f) {
+                        Quad(aBot, bBot, bTop, aTop, norm, new Vector2(ua, 0f), new Vector2(ub, 0f), new Vector2(ub, 1f), new Vector2(ua, 1f));
+                    } else {
+                        Quad(aBot, aTop, bTop, bBot, norm, new Vector2(ua, 0f), new Vector2(ua, 1f), new Vector2(ub, 1f), new Vector2(ub, 0f));
+                    }
+                }
+                for (int i = 0; i + 1 < n; i++) {
+                    var o0 = outerPoints[i]; var o1 = outerPoints[i + 1];
+                    var i0 = innerPoints[i]; var i1 = innerPoints[i + 1];
+                    var vi0 = new Vector3((float)i0.X, y1, (float)i0.Y);
+                    var vo0 = new Vector3((float)o0.X, y1, (float)o0.Y);
+                    var vo1 = new Vector3((float)o1.X, y1, (float)o1.Y);
+                    var vi1 = new Vector3((float)i1.X, y1, (float)i1.Y);
+                    var ui0 = new Vector2(vi0.x / tileAlong, vi0.z / tileAlong);
+                    var uo0 = new Vector2(vo0.x / tileAlong, vo0.z / tileAlong);
+                    var uo1 = new Vector2(vo1.x / tileAlong, vo1.z / tileAlong);
+                    var ui1 = new Vector2(vi1.x / tileAlong, vi1.z / tileAlong);
+                    if (Vector3.Cross(vo0 - vi0, vo1 - vi0).y >= 0f) {
+                        Quad(vi0, vo0, vo1, vi1, Vector3.up, ui0, uo0, uo1, ui1);
+                    } else {
+                        Quad(vi0, vi1, vo1, vo0, Vector3.up, ui0, ui1, uo1, uo0);
+                    }
+                    double ex = o1.X - o0.X, ey = o1.Y - o0.Y;
+                    double segLen = Math.Sqrt(ex * ex + ey * ey);
+                    float u0 = (float)(acc / tileAlong);
+                    acc += segLen;
+                    float u1 = (float)(acc / tileAlong);
+                    double el = segLen > 1e-6 ? segLen : 1.0;
+                    double nx = ey / el, ny = -ex / el;
+                    if ((o0.X - i0.X) * nx + (o0.Y - i0.Y) * ny < 0) { nx = -nx; ny = -ny; }
+                    var nOut = new Vector3((float)nx, 0f, (float)ny);
+                    AddSide(
+                        new Vector3((float)o0.X, y0, (float)o0.Y),
+                        new Vector3((float)o1.X, y0, (float)o1.Y),
+                        vo0, vo1, nOut, u0, u1);
+                    AddSide(
+                        new Vector3((float)i0.X, y0, (float)i0.Y),
+                        new Vector3((float)i1.X, y0, (float)i1.Y),
+                        vi0, vi1, -nOut, u0, u1);
                 }
             }
 
@@ -806,8 +924,18 @@ namespace Metro.App.Views {
             EmitTopQuad(deck, frame.Width * 0.5, (plan.DeckLo + plan.DeckHi) * 0.5, frame.Width, deckLen, surface, StationRoadTextures.AsphaltTileMetres);
             for (int bi = 0; bi < plan.BendJoints.Count; bi++) {
                 var bend = plan.BendJoints[bi];
-                deck.ArcFan((float)bend.Cx, (float)bend.Cy, surface - 0.00015f, bend.StartAngle, bend.SweepAngle,
-                    bend.RadiusA, bend.RadiusB, StationRoadTextures.AsphaltTileMetres, 10);
+                if (bend.HasCurve && bend.OuterPoints != null) {
+                    deck.PolyFan((float)bend.AnchorX, (float)bend.AnchorY, surface - 0.00015f, bend.OuterPoints,
+                        StationRoadTextures.AsphaltTileMetres, bend.HasBaseTri, bend.BaseA, bend.BaseB, bend.BaseC);
+                } else {
+                    deck.ArcFan((float)bend.Cx, (float)bend.Cy, surface - 0.00015f, bend.StartAngle, bend.SweepAngle,
+                        bend.RadiusA, bend.RadiusB, StationRoadTextures.AsphaltTileMetres, 12);
+                }
+            }
+            for (int ti = 0; ti < plan.TaperJoints.Count; ti++) {
+                var taper = plan.TaperJoints[ti];
+                deck.PolyFan((float)taper.AnchorX, (float)taper.AnchorY, surface - 0.00015f, taper.OuterPoints,
+                    StationRoadTextures.AsphaltTileMetres);
             }
             AddMesh(root, deck, Paint.Deck, record.Id, "deck", comp.OwnedMeshes);
 
@@ -836,10 +964,36 @@ namespace Metro.App.Views {
             }
             for (int bi = 0; bi < plan.BendJoints.Count; bi++) {
                 var bend = plan.BendJoints[bi];
-                curbsGranite.ArcCurb((float)bend.Cx, (float)bend.Cy,
-                    (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
-                    bend.StartAngle, bend.SweepAngle, bend.RadiusA, bend.RadiusB,
-                    StationRoadDetails.CurbWidth, StationRoadTextures.CurbTileMetres, 10);
+                if (bend.CurbSegments != null) {
+                    for (int ci = 0; ci < bend.CurbSegments.Length; ci++) {
+                        curbsGranite.PolyCurb(bend.CurbSegments[ci].Outer, bend.CurbSegments[ci].Inner,
+                            (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
+                            StationRoadTextures.CurbTileMetres);
+                    }
+                } else if (bend.HasCurve && bend.OuterPoints != null && bend.InnerPoints != null) {
+                    curbsGranite.PolyCurb(bend.OuterPoints, bend.InnerPoints,
+                        (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
+                        StationRoadTextures.CurbTileMetres);
+                } else {
+                    curbsGranite.ArcCurb((float)bend.Cx, (float)bend.Cy,
+                        (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
+                        bend.StartAngle, bend.SweepAngle, bend.RadiusA, bend.RadiusB,
+                        StationRoadDetails.CurbWidth, StationRoadTextures.CurbTileMetres, 12);
+                }
+            }
+            for (int ti = 0; ti < plan.TaperJoints.Count; ti++) {
+                var taper = plan.TaperJoints[ti];
+                if (taper.CurbSegments != null) {
+                    for (int ci = 0; ci < taper.CurbSegments.Length; ci++) {
+                        curbsGranite.PolyCurb(taper.CurbSegments[ci].Outer, taper.CurbSegments[ci].Inner,
+                            (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
+                            StationRoadTextures.CurbTileMetres);
+                    }
+                } else {
+                    curbsGranite.PolyCurb(taper.OuterPoints, taper.InnerPoints,
+                        (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
+                        StationRoadTextures.CurbTileMetres);
+                }
             }
             AddMesh(root, curbsGranite, Paint.Curb, record.Id, "curb", comp.OwnedMeshes);
             AddMesh(root, curbsYellow, Paint.CurbYellow, record.Id, "curb-yellow", comp.OwnedMeshes);
@@ -946,12 +1100,30 @@ namespace Metro.App.Views {
             }
             for (int bi = 0; bi < plan.BendJoints.Count; bi++) {
                 var bend = plan.BendJoints[bi];
-                double rOuterA = Math.Max(0.2, bend.RadiusA - bend.EdgeInsetA + StationRoadDetails.LineWidth * 0.5);
-                double rInnerA = Math.Max(0.05, rOuterA - StationRoadDetails.LineWidth);
-                double rOuterB = Math.Max(0.2, bend.RadiusB - bend.EdgeInsetB + StationRoadDetails.LineWidth * 0.5);
-                double rInnerB = Math.Max(0.05, rOuterB - StationRoadDetails.LineWidth);
-                white.ArcRibbon((float)bend.Cx, (float)bend.Cy, whiteY, bend.StartAngle, bend.SweepAngle,
-                    rInnerA, rInnerB, rOuterA, rOuterB, StationRoadTextures.PaintTileMetres, 10);
+                if (bend.EdgeSegments != null) {
+                    for (int ei = 0; ei < bend.EdgeSegments.Length; ei++) {
+                        white.PolyRibbon(bend.EdgeSegments[ei], whiteY, (float)StationRoadDetails.LineWidth, StationRoadTextures.PaintTileMetres);
+                    }
+                } else if (bend.HasCurve && bend.EdgePoints != null) {
+                    white.PolyRibbon(bend.EdgePoints, whiteY, (float)StationRoadDetails.LineWidth, StationRoadTextures.PaintTileMetres);
+                } else {
+                    double rOuterA = Math.Max(0.2, bend.RadiusA - bend.EdgeInsetA + StationRoadDetails.LineWidth * 0.5);
+                    double rInnerA = Math.Max(0.05, rOuterA - StationRoadDetails.LineWidth);
+                    double rOuterB = Math.Max(0.2, bend.RadiusB - bend.EdgeInsetB + StationRoadDetails.LineWidth * 0.5);
+                    double rInnerB = Math.Max(0.05, rOuterB - StationRoadDetails.LineWidth);
+                    white.ArcRibbon((float)bend.Cx, (float)bend.Cy, whiteY, bend.StartAngle, bend.SweepAngle,
+                        rInnerA, rInnerB, rOuterA, rOuterB, StationRoadTextures.PaintTileMetres, 12);
+                }
+            }
+            for (int ti = 0; ti < plan.TaperJoints.Count; ti++) {
+                var taper = plan.TaperJoints[ti];
+                if (taper.EdgeSegments != null) {
+                    for (int ei = 0; ei < taper.EdgeSegments.Length; ei++) {
+                        white.PolyRibbon(taper.EdgeSegments[ei], whiteY, (float)StationRoadDetails.LineWidth, StationRoadTextures.PaintTileMetres);
+                    }
+                } else {
+                    white.PolyRibbon(taper.EdgePoints, whiteY, (float)StationRoadDetails.LineWidth, StationRoadTextures.PaintTileMetres);
+                }
             }
             for (int i = 0; i < plan.GuideArcs.Count; i++) {
                 var arc = plan.GuideArcs[i];
@@ -1509,8 +1681,18 @@ namespace Metro.App.Views {
             EmitTopQuad(deck, frame.Width * 0.5, (plan.DeckLo + plan.DeckHi) * 0.5, frame.Width, deckLen, surface, StationRoadTextures.AsphaltTileMetres);
             for (int bi = 0; bi < plan.BendJoints.Count; bi++) {
                 var bend = plan.BendJoints[bi];
-                deck.ArcFan((float)bend.Cx, (float)bend.Cy, surface - 0.00015f, bend.StartAngle, bend.SweepAngle,
-                    bend.RadiusA, bend.RadiusB, StationRoadTextures.AsphaltTileMetres, 10);
+                if (bend.HasCurve && bend.OuterPoints != null) {
+                    deck.PolyFan((float)bend.AnchorX, (float)bend.AnchorY, surface - 0.00015f, bend.OuterPoints,
+                        StationRoadTextures.AsphaltTileMetres, bend.HasBaseTri, bend.BaseA, bend.BaseB, bend.BaseC);
+                } else {
+                    deck.ArcFan((float)bend.Cx, (float)bend.Cy, surface - 0.00015f, bend.StartAngle, bend.SweepAngle,
+                        bend.RadiusA, bend.RadiusB, StationRoadTextures.AsphaltTileMetres, 12);
+                }
+            }
+            for (int ti = 0; ti < plan.TaperJoints.Count; ti++) {
+                var taper = plan.TaperJoints[ti];
+                deck.PolyFan((float)taper.AnchorX, (float)taper.AnchorY, surface - 0.00015f, taper.OuterPoints,
+                    StationRoadTextures.AsphaltTileMetres);
             }
             AddPreviewMesh(root, deck, PreviewMaterialFor(Paint.Deck, ok, 0), "preview deck");
 
@@ -1539,10 +1721,36 @@ namespace Metro.App.Views {
             }
             for (int bi = 0; bi < plan.BendJoints.Count; bi++) {
                 var bend = plan.BendJoints[bi];
-                curbsGranite.ArcCurb((float)bend.Cx, (float)bend.Cy,
-                    (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
-                    bend.StartAngle, bend.SweepAngle, bend.RadiusA, bend.RadiusB,
-                    StationRoadDetails.CurbWidth, StationRoadTextures.CurbTileMetres, 10);
+                if (bend.CurbSegments != null) {
+                    for (int ci = 0; ci < bend.CurbSegments.Length; ci++) {
+                        curbsGranite.PolyCurb(bend.CurbSegments[ci].Outer, bend.CurbSegments[ci].Inner,
+                            (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
+                            StationRoadTextures.CurbTileMetres);
+                    }
+                } else if (bend.HasCurve && bend.OuterPoints != null && bend.InnerPoints != null) {
+                    curbsGranite.PolyCurb(bend.OuterPoints, bend.InnerPoints,
+                        (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
+                        StationRoadTextures.CurbTileMetres);
+                } else {
+                    curbsGranite.ArcCurb((float)bend.Cx, (float)bend.Cy,
+                        (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
+                        bend.StartAngle, bend.SweepAngle, bend.RadiusA, bend.RadiusB,
+                        StationRoadDetails.CurbWidth, StationRoadTextures.CurbTileMetres, 12);
+                }
+            }
+            for (int ti = 0; ti < plan.TaperJoints.Count; ti++) {
+                var taper = plan.TaperJoints[ti];
+                if (taper.CurbSegments != null) {
+                    for (int ci = 0; ci < taper.CurbSegments.Length; ci++) {
+                        curbsGranite.PolyCurb(taper.CurbSegments[ci].Outer, taper.CurbSegments[ci].Inner,
+                            (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
+                            StationRoadTextures.CurbTileMetres);
+                    }
+                } else {
+                    curbsGranite.PolyCurb(taper.OuterPoints, taper.InnerPoints,
+                        (float)record.Z + 1.0f, (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight),
+                        StationRoadTextures.CurbTileMetres);
+                }
             }
             AddPreviewMesh(root, curbsGranite, PreviewMaterialFor(Paint.Curb, ok, 1), "preview curb");
             AddPreviewMesh(root, curbsYellow, PreviewMaterialFor(Paint.CurbYellow, ok, 1), "preview curb-yellow");
@@ -1572,12 +1780,30 @@ namespace Metro.App.Views {
             }
             for (int bi = 0; bi < plan.BendJoints.Count; bi++) {
                 var bend = plan.BendJoints[bi];
-                double rOuterA = Math.Max(0.2, bend.RadiusA - bend.EdgeInsetA + StationRoadDetails.LineWidth * 0.5);
-                double rInnerA = Math.Max(0.05, rOuterA - StationRoadDetails.LineWidth);
-                double rOuterB = Math.Max(0.2, bend.RadiusB - bend.EdgeInsetB + StationRoadDetails.LineWidth * 0.5);
-                double rInnerB = Math.Max(0.05, rOuterB - StationRoadDetails.LineWidth);
-                white.ArcRibbon((float)bend.Cx, (float)bend.Cy, whiteY, bend.StartAngle, bend.SweepAngle,
-                    rInnerA, rInnerB, rOuterA, rOuterB, StationRoadTextures.PaintTileMetres, 10);
+                if (bend.EdgeSegments != null) {
+                    for (int ei = 0; ei < bend.EdgeSegments.Length; ei++) {
+                        white.PolyRibbon(bend.EdgeSegments[ei], whiteY, (float)StationRoadDetails.LineWidth, StationRoadTextures.PaintTileMetres);
+                    }
+                } else if (bend.HasCurve && bend.EdgePoints != null) {
+                    white.PolyRibbon(bend.EdgePoints, whiteY, (float)StationRoadDetails.LineWidth, StationRoadTextures.PaintTileMetres);
+                } else {
+                    double rOuterA = Math.Max(0.2, bend.RadiusA - bend.EdgeInsetA + StationRoadDetails.LineWidth * 0.5);
+                    double rInnerA = Math.Max(0.05, rOuterA - StationRoadDetails.LineWidth);
+                    double rOuterB = Math.Max(0.2, bend.RadiusB - bend.EdgeInsetB + StationRoadDetails.LineWidth * 0.5);
+                    double rInnerB = Math.Max(0.05, rOuterB - StationRoadDetails.LineWidth);
+                    white.ArcRibbon((float)bend.Cx, (float)bend.Cy, whiteY, bend.StartAngle, bend.SweepAngle,
+                        rInnerA, rInnerB, rOuterA, rOuterB, StationRoadTextures.PaintTileMetres, 12);
+                }
+            }
+            for (int ti = 0; ti < plan.TaperJoints.Count; ti++) {
+                var taper = plan.TaperJoints[ti];
+                if (taper.EdgeSegments != null) {
+                    for (int ei = 0; ei < taper.EdgeSegments.Length; ei++) {
+                        white.PolyRibbon(taper.EdgeSegments[ei], whiteY, (float)StationRoadDetails.LineWidth, StationRoadTextures.PaintTileMetres);
+                    }
+                } else {
+                    white.PolyRibbon(taper.EdgePoints, whiteY, (float)StationRoadDetails.LineWidth, StationRoadTextures.PaintTileMetres);
+                }
             }
             for (int i = 0; i < plan.YellowStrips.Count; i++) {
                 var s = plan.YellowStrips[i];

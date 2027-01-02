@@ -144,7 +144,8 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   adjacent solid `z - 1` blocks (raising railing shoulder bottoms to `z = 0`),
   and rebuild affected bridge tracks on adjacent `z - 1` cell edits;
   `RoadModel.ts` + `RoadSurfaceTextures.ts` + `RoadArrowMarking.ts` render `sim/roadDetails.ts`
-  plans with 7 shared procedural textures (`RoadMaterialKit`, WeakMap-cached per
+  plans (including $C^1$ smoothstep/Bézier `bendJoints`, unequal-width `taperJoints`, and
+  slab-clipped `curbSegments`/`edgeSegments`) with 7 shared procedural textures (`RoadMaterialKit`, WeakMap-cached per
   `ModelMaterials` so per-road disposal never frees shared maps), opaque wheel-track wear,
   CJJ 36 concrete/asphalt patches, hollow `worldTopFrame`/`ring` tar seam cutouts,
   monotonic `polygonOffset` (`factor: -1`, stepped `units` `-1`..`-15`) across coplanar

@@ -376,7 +376,12 @@ namespace Metro.Build {
                     var of = Frame(other);
                     if (f.Aligned && of.Aligned) continue;
                     double cross = Math.Abs(f.AlongX * of.AlongY - f.AlongY * of.AlongX);
-                    if (cross <= 0.03) continue;
+                    if (cross <= 0.03) {
+                        if (Math.Abs(f.Width - of.Width) <= 0.05) continue;
+                        if (NearPt(f.From, of.From) || NearPt(f.From, of.To)) trimFrom = true;
+                        if (NearPt(f.To, of.From) || NearPt(f.To, of.To)) trimTo = true;
+                        continue;
+                    }
                     double oMin = Math.Min(of.FromAlong, of.ToAlong);
                     double oMax = Math.Max(of.FromAlong, of.ToAlong);
                     bool Touches(RoadPosition pt) {
@@ -1091,6 +1096,37 @@ namespace Metro.Build {
 
             var mJunctions = network.Junctions;
             var bendCenters = new List<(double X, double Y, double Z, HashSet<string> ArmIds)>();
+            var trims = new RoadTrimResult[roads.Count];
+            for (int ti = 0; ti < roads.Count; ti++) trims[ti] = TrimBounds(roads[ti], roads);
+
+            static bool PointInConvexPoly(RoadPosition pt, IReadOnlyList<RoadPosition> poly, double pad) {
+                if (poly == null || poly.Count < 3) return false;
+                for (int i = 0; i < poly.Count; i++) {
+                    var a = poly[i];
+                    var b = poly[(i + 1) % poly.Count];
+                    double ex = b.X - a.X, ey = b.Y - a.Y;
+                    double len = Math.Sqrt(ex * ex + ey * ey);
+                    if (len < 1e-9) continue;
+                    double cross = ex * (pt.Y - a.Y) - ey * (pt.X - a.X);
+                    if (cross < -pad * len) return false;
+                }
+                return true;
+            }
+
+            static bool SegmentsIntersect2D(RoadPosition a0, RoadPosition a1, RoadPosition b0, RoadPosition b1, double eps) {
+                double dax = a1.X - a0.X, day = a1.Y - a0.Y;
+                double dbx = b1.X - b0.X, dby = b1.Y - b0.Y;
+                double det = dax * dby - day * dbx;
+                if (Math.Abs(det) < 1e-7) return false;
+                double rx = b0.X - a0.X, ry = b0.Y - a0.Y;
+                double t = (rx * dby - ry * dbx) / det;
+                double u = (rx * day - ry * dax) / det;
+                double lenA = Math.Sqrt(dax * dax + day * day);
+                double lenB = Math.Sqrt(dbx * dbx + dby * dby);
+                double tolA = eps / (lenA > 1e-9 ? lenA : 1.0);
+                double tolB = eps / (lenB > 1e-9 ? lenB : 1.0);
+                return t >= -tolA && t <= 1.0 + tolA && u >= -tolB && u <= 1.0 + tolB;
+            }
 
             // 2. Shared-node bends (2 non-collinear arms meeting at one node) & width merges.
             foreach (var node in graph.Nodes) {
@@ -1115,8 +1151,9 @@ namespace Metro.Build {
                 if (dot < -0.998) {
                     if (Math.Abs(f0.Width - f1.Width) <= 0.05) continue;
                     double half = Math.Max(f0.Width, f1.Width) * 0.5;
+                    double mergeSpan = Math.Min(half, 3.5);
                     mJunctions.Add(new RoadJunction {
-                        X0 = node.X - half, Y0 = node.Y - half, X1 = node.X + half, Y1 = node.Y + half,
+                        X0 = node.X - mergeSpan, Y0 = node.Y - mergeSpan, X1 = node.X + mergeSpan, Y1 = node.Y + mergeSpan,
                         Z = node.Z, Id = "road-merge:" + node.Id, Uncontrolled = true,
                         HasCenter = true, Center = new RoadPosition(node.X, node.Y),
                     });
@@ -1130,8 +1167,9 @@ namespace Metro.Build {
                     double df = Math.Sqrt((fo.From.X - node.X) * (fo.From.X - node.X) + (fo.From.Y - node.Y) * (fo.From.Y - node.Y));
                     double dt = Math.Sqrt((fo.To.X - node.X) * (fo.To.X - node.X) + (fo.To.Y - node.Y) * (fo.To.Y - node.Y));
                     if (df < 0.1 || dt < 0.1) continue;
+                    var oTrim = trims[k];
                     LocalCoords(fo, node.X, node.Y, out double u, out double v);
-                    if (u >= -0.05 && u <= fo.Width + 0.05 && v >= -0.05 && v <= fo.Length + 0.05) { otherHit = true; break; }
+                    if (u >= -0.05 && u <= fo.Width + 0.05 && v >= oTrim.Lo - 0.05 && v <= oTrim.Hi + 0.05) { otherHit = true; break; }
                 }
                 if (otherHit) continue;
                 if (f0.Aligned && f1.Aligned) continue;
@@ -1141,7 +1179,7 @@ namespace Metro.Build {
                 double segLen1 = Math.Sqrt((f1.To.X - f1.From.X) * (f1.To.X - f1.From.X) + (f1.To.Y - f1.From.Y) * (f1.To.Y - f1.From.Y));
                 double minLen = Math.Max(1.0, Math.Min(segLen0, segLen1));
                 double bendCut = Math.Min(Math.Max(maxHalf * Math.Tan(Math.Min(deflect, Math.PI * 0.75) * 0.5) + 0.35, 0.75), Math.Max(0.5, minLen * 0.45));
-                double pad = maxHalf + bendCut;
+                double pad = maxHalf;
                 mJunctions.Add(new RoadJunction {
                     X0 = node.X - pad, Y0 = node.Y - pad, X1 = node.X + pad, Y1 = node.Y + pad,
                     Z = node.Z, Id = "road-bend:" + node.Id, Uncontrolled = true, Bend = true,
@@ -1195,18 +1233,55 @@ namespace Metro.Build {
                         }
                         continue;
                     }
-                    if (!PolygonsOverlap(r, s)) continue;
-                    RoadPosition[] ExtendEnd(StationRoadRecord self, RoadFrame selfF, RoadFrame otherF) {
-                        double lo = 0, hi = selfF.Length;
-                        LocalCoords(otherF, selfF.From.X, selfF.From.Y, out double uFrom, out double vFrom);
-                        LocalCoords(otherF, selfF.To.X, selfF.To.Y, out double uTo, out double vTo);
-                        bool Inside(double u, double v) => u >= -0.2 && u <= otherF.Width + 0.2 && v >= -0.2 && v <= otherF.Length + 0.2;
-                        if (Inside(uFrom, vFrom)) lo = -otherF.Width;
-                        if (Inside(uTo, vTo)) hi = selfF.Length + otherF.Width;
+                    var trimR = trims[a];
+                    var trimS = trims[b];
+                    static bool InsideTrimmed(RoadPosition pt, RoadFrame otherF, RoadTrimResult otherTrim) {
+                        LocalCoords(otherF, pt.X, pt.Y, out double u, out double v);
+                        return u >= -0.15 && u <= otherF.Width + 0.15 && v >= otherTrim.Lo - 0.15 && v <= otherTrim.Hi + 0.15;
+                    }
+                    var rStart = Point(r, fr.Width * 0.5, trimR.Lo);
+                    var rEnd = Point(r, fr.Width * 0.5, trimR.Hi);
+                    var sStart = Point(s, fs.Width * 0.5, trimS.Lo);
+                    var sEnd = Point(s, fs.Width * 0.5, trimS.Hi);
+                    bool rFromInS = InsideTrimmed(fr.From, fs, trimS);
+                    bool rToInS = InsideTrimmed(fr.To, fs, trimS);
+                    bool sFromInR = InsideTrimmed(fs.From, fr, trimR);
+                    bool sToInR = InsideTrimmed(fs.To, fr, trimR);
+                    bool centerlinesCross = SegmentsIntersect2D(rStart, rEnd, sStart, sEnd, 0.15);
+                    if (!centerlinesCross && !rFromInS && !rToInS && !sFromInR && !sToInR) continue;
+
+                    bool IsContinuationAt(RoadPosition pt) {
+                        bool rAtFrom = Math.Sqrt((fr.From.X - pt.X) * (fr.From.X - pt.X) + (fr.From.Y - pt.Y) * (fr.From.Y - pt.Y)) < 0.1;
+                        bool rAtTo = Math.Sqrt((fr.To.X - pt.X) * (fr.To.X - pt.X) + (fr.To.Y - pt.Y) * (fr.To.Y - pt.Y)) < 0.1;
+                        bool sAtFrom = Math.Sqrt((fs.From.X - pt.X) * (fs.From.X - pt.X) + (fs.From.Y - pt.Y) * (fs.From.Y - pt.Y)) < 0.1;
+                        bool sAtTo = Math.Sqrt((fs.To.X - pt.X) * (fs.To.X - pt.X) + (fs.To.Y - pt.Y) * (fs.To.Y - pt.Y)) < 0.1;
+                        if (!(rAtFrom || rAtTo) || !(sAtFrom || sAtTo)) return false;
+                        double rdx = rAtFrom ? fr.To.X - fr.From.X : fr.From.X - fr.To.X;
+                        double rdy = rAtFrom ? fr.To.Y - fr.From.Y : fr.From.Y - fr.To.Y;
+                        double sdx = sAtFrom ? fs.To.X - fs.From.X : fs.From.X - fs.To.X;
+                        double sdy = sAtFrom ? fs.To.Y - fs.From.Y : fs.From.Y - fs.To.Y;
+                        double rl = Math.Sqrt(rdx * rdx + rdy * rdy); if (rl < 1e-9) rl = 1.0;
+                        double sl = Math.Sqrt(sdx * sdx + sdy * sdy); if (sl < 1e-9) sl = 1.0;
+                        return (rdx * sdx + rdy * sdy) / (rl * sl) < -0.5;
+                    }
+
+                    RoadPosition[] ExtendEnd(StationRoadRecord self, RoadFrame selfF, RoadTrimResult selfTrim,
+                        bool fromInside, bool toInside, RoadFrame otherF) {
+                        double lo = selfTrim.Lo, hi = selfTrim.Hi;
+                        bool fromIsLo = selfF.FromAlong <= selfF.ToAlong;
+                        double ext = Math.Min(otherF.Width * 0.5 / Math.Max(crossSin, 0.45), otherF.Width * 0.75 + 1.0);
+                        if (fromInside && !IsContinuationAt(selfF.From)) {
+                            if (fromIsLo) lo = Math.Min(lo, selfTrim.Lo - ext);
+                            else hi = Math.Max(hi, selfTrim.Hi + ext);
+                        }
+                        if (toInside && !IsContinuationAt(selfF.To)) {
+                            if (fromIsLo) hi = Math.Max(hi, selfTrim.Hi + ext);
+                            else lo = Math.Min(lo, selfTrim.Lo - ext);
+                        }
                         return Corners(self, lo, hi);
                     }
-                    var polyR = ExtendEnd(r, fr, fs);
-                    var polyS = ExtendEnd(s, fs, fr);
+                    var polyR = ExtendEnd(r, fr, trimR, rFromInS, rToInS, fs);
+                    var polyS = ExtendEnd(s, fs, trimS, sFromInR, sToInR, fr);
                     var inter = ClipConvexPolygon(polyR, polyS);
                     if (inter.Count < 3) continue;
                     PolyBounds(inter, out double ix0, out double iy0, out double ix1, out double iy1);
@@ -1227,15 +1302,23 @@ namespace Metro.Build {
                     var j = mJunctions[a];
                     var k = mJunctions[b];
                     if (j.Z != k.Z) continue;
-                    if (j.Bend && k.Bend && j.HasCenter && k.HasCenter) {
-                        double ddx = j.Center.X - k.Center.X, ddy = j.Center.Y - k.Center.Y;
-                        if (ddx * ddx + ddy * ddy > 0.25) continue;
-                    }
+                    bool jUnctrlNode = j.Bend || (j.Id != null && j.Id.StartsWith("road-merge:", StringComparison.Ordinal));
+                    bool kUnctrlNode = k.Bend || (k.Id != null && k.Id.StartsWith("road-merge:", StringComparison.Ordinal));
                     var pJ = j.Poly ?? BoxPoly(j.X0, j.Y0, j.X1, j.Y1);
                     var pK = k.Poly ?? BoxPoly(k.X0, k.Y0, k.X1, k.Y1);
-                    bool overlap = j.X0 <= k.X1 && j.X1 >= k.X0 && j.Y0 <= k.Y1 && j.Y1 >= k.Y0 &&
-                        (j.Poly != null || k.Poly != null ? ClipConvexPolygon(pJ, pK).Count >= 3 : true);
-                    if (!overlap) continue;
+                    if (jUnctrlNode && kUnctrlNode) {
+                        if (!j.HasCenter || !k.HasCenter) continue;
+                        double ddx = j.Center.X - k.Center.X, ddy = j.Center.Y - k.Center.Y;
+                        if (ddx * ddx + ddy * ddy > 0.25) continue;
+                    } else if (jUnctrlNode && j.HasCenter) {
+                        if (!PointInConvexPoly(j.Center, pK, 0.5)) continue;
+                    } else if (kUnctrlNode && k.HasCenter) {
+                        if (!PointInConvexPoly(k.Center, pJ, 0.5)) continue;
+                    } else {
+                        bool overlap = j.X0 <= k.X1 && j.X1 >= k.X0 && j.Y0 <= k.Y1 && j.Y1 >= k.Y0 &&
+                            (j.Poly != null || k.Poly != null ? ClipConvexPolygon(pJ, pK).Count >= 3 : true);
+                        if (!overlap) continue;
+                    }
                     var combined = new List<RoadPosition>(pJ.Length + pK.Length);
                     combined.AddRange(pJ);
                     combined.AddRange(pK);

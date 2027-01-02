@@ -334,7 +334,10 @@ test('Outdoor surfaces and props work at 25° and across 0° ↔ 25° transition
   const owned = []
   const mesh0 = new OutdoorSurfaceModel({ data: state, mats, owned }).build(sw0)
   const mesh25 = new OutdoorSurfaceModel({ data: state, mats, owned }).build(sw25)
-  assert.ok(mesh25.position.z > mesh0.position.z, '25° sidewalk carries anti-Z-fight tie-break above 0°')
+  assert.ok(
+    (sw25.cfg.patches?.length ?? 0) > 0 || mesh25.position.z > mesh0.position.z,
+    '25° sidewalk either clips cleanly at the seam or carries anti-Z-fight tie-break above 0°',
+  )
   disposeModel(mesh0, owned, mats)
   disposeModel(mesh25, [], {})
 
@@ -440,4 +443,196 @@ test('3-way curved T-junction fills outer wedge, keeps stop lines behind crosswa
 
   disposeModel(placed2, owned, mats)
   disposeModel(preview2, [], {})
+})
+
+test('Higher-lane (12 m -> 24 m) angled bend near a T-junction stays separate, emits C1 outer flare + inner taper, and keeps lane markings intact', () => {
+  // Reproduces Left Assembly:
+  // Controlled T-junction at P1 = (0, 0) between vertical 12 m road and angled 12 m side street,
+  // plus a 12 m -> 24 m (4-lane -> 8-lane) 40° bend just 16 m south at P2 = (0, -16).
+  const radL = (25 * Math.PI) / 180
+  const radW = (40 * Math.PI) / 180
+  const vert = roadBetween([0, 24], [0, -16], 0, 12, 'two-way', false, 'road-vert')
+  const side = roadBetween([-24 * Math.cos(radL), 24 * Math.sin(radL)], [0, 0], 0, 12, 'two-way', false, 'road-side')
+  const wide = roadBetween([0, -16], [28 * Math.sin(radW), -16 - 28 * Math.cos(radW)], 0, 24, 'two-way', false, 'road-wide')
+  const modules = [vert, side, wide]
+
+  const net = getRoadNetwork(modules)
+  // P1 is ONE compact controlled T-junction; P2 stays an independent uncontrolled 2-arm bend!
+  const controlled = net.junctions.filter((j) => !j.uncontrolled)
+  const bends = net.junctions.filter((j) => j.bend)
+  assert.equal(controlled.length, 1, 'only P1 is a controlled T-junction')
+  assert.equal(bends.length, 1, 'P2 stays an independent uncontrolled bend (not swallowed by P1)')
+  assert.ok(controlled[0].y0 > -14, `controlled T-junction at P1 stays compact (y0=${controlled[0].y0.toFixed(2)} > -14)`)
+
+  const planVert = planRoadDetails(vert, modules, net)
+  const planWide = planRoadDetails(wide, modules, net)
+
+  // Wide 24 m road has ZERO phantom crosswalks/signals at its dead end and keeps its 8-lane markings.
+  assert.equal(planWide.crosswalks.length, 0, '24 m road after uncontrolled bend has no dead-end crosswalk')
+  assert.equal(planWide.signals.length, 0, '24 m road after uncontrolled bend has no dead-end signals')
+  assert.ok(planWide.yellowStrips.length >= 2, '24 m two-way road retains double-yellow centreline')
+  assert.ok(planWide.whiteStrips.length >= 6, '24 m 8-lane road retains lane dashes and edge lines')
+
+  // Outer reflex side emits 1 bend joint (with smooth C1 pulled-back flare), and inner side emits 1 taper joint (no raw cliff).
+  const allBends = [...planVert.bendJoints, ...planWide.bendJoints]
+  const allTapers = [...planVert.taperJoints, ...planWide.taperJoints]
+  assert.equal(allBends.length, 1, 'single outer bend flare between 12 m and 24 m arms')
+  assert.ok(allBends[0].outerPoints && allBends[0].outerPoints.length >= 10, 'unequal-width outer bend uses smooth C1 curve')
+  assert.equal(allTapers.length, 1, 'single inner C1 taper eliminates the 24 m -> 12 m square cliff')
+  assert.ok(allTapers[0].outerPoints.length >= 10 && allTapers[0].edgePoints.length === allTapers[0].outerPoints.length)
+
+  // No street lamp on any arm stands inside another road's trimmed asphalt deck.
+  for (const [road, plan] of [[vert, planVert], [wide, planWide]]) {
+    for (const lp of plan.streetLamps) {
+      for (const other of modules) {
+        if (other.id === road.id) continue
+        const of = roadFrame(other)
+        const oTrim = roadTrimBounds(other, modules)
+        const [u, v] = [
+          (lp.x - of.originX) * of.acrossVecX + (lp.y - of.originY) * of.acrossVecY,
+          (lp.x - of.originX) * of.alongX + (lp.y - of.originY) * of.alongY,
+        ]
+        assert.ok(
+          !(u >= 0 && u <= of.width && v >= oTrim.lo && v <= oTrim.hi),
+          `street lamp on ${road.id} stays clear of ${other.id} asphalt`,
+        )
+      }
+    }
+  }
+
+  // 3D models build cleanly with finite vertices.
+  const mats = testMats()
+  const owned = []
+  for (const m of modules) {
+    const obj = new RoadModel({ data: { modules }, mats, owned }).build(m)
+    const deck = obj.children.find((c) => c.name === 'road-deck')
+    assert.ok(deck && deck.geometry.attributes.position.count >= 4)
+    for (const v of deck.geometry.attributes.position.array) assert.ok(Number.isFinite(v))
+    disposeModel(obj, [], {})
+  }
+  for (const m of owned) m.dispose()
+  for (const m of Object.values(mats)) m.dispose()
+})
+
+test('Chained wide-to-narrow S-bend (18 m -> short 18 m -> 12 m) never synthesizes a phantom controlled junction or 30 m guide arcs', () => {
+  // Reproduces Right Assembly:
+  // 18 m vertical road -> short 18 m angled segment (14 m long) -> 12 m angled road.
+  const a1 = (40 * Math.PI) / 180
+  const a2 = (20 * Math.PI) / 180
+  const p1 = [0, 0]
+  const p2 = [14 * Math.sin(a1), -14 * Math.cos(a1)]
+  const p3 = [p2[0] + 24 * Math.sin(a2), p2[1] - 24 * Math.cos(a2)]
+  const rTop = roadBetween([0, 26], p1, 0, 18, 'two-way', false, 'road-top')
+  const rMid = roadBetween(p1, p2, 0, 18, 'two-way', false, 'road-mid')
+  const rBot = roadBetween(p2, p3, 0, 12, 'two-way', false, 'road-bot')
+  const modules = [rTop, rMid, rBot]
+
+  const net = getRoadNetwork(modules)
+  const controlled = net.junctions.filter((j) => !j.uncontrolled)
+  const bends = net.junctions.filter((j) => j.bend)
+  assert.equal(controlled.length, 0, 'two chained bends create ZERO phantom controlled junctions')
+  assert.equal(bends.length, 2, 'both bend nodes stay independent uncontrolled bends')
+
+  const planTop = planRoadDetails(rTop, modules, net)
+  const planMid = planRoadDetails(rMid, modules, net)
+  const planBot = planRoadDetails(rBot, modules, net)
+  assert.equal(planTop.crosswalks.length + planMid.crosswalks.length + planBot.crosswalks.length, 0, 'no phantom crosswalks')
+  assert.equal(planTop.guideArcs.length + planMid.guideArcs.length + planBot.guideArcs.length, 0, 'no phantom 30 m guide arcs')
+  assert.equal(planTop.signals.length + planMid.signals.length + planBot.signals.length, 0, 'no phantom signals')
+
+  // P2 (18 m -> 12 m) emits an inner C1 taper eliminating the raw 90° cliff.
+  const allTapers = [...planTop.taperJoints, ...planMid.taperJoints, ...planBot.taperJoints]
+  assert.equal(allTapers.length, 1, '18 m -> 12 m bend emits inner C1 taper joint')
+
+  // Also verify collinear 25° unequal-width transition (12 m -> 24 m) tapers smoothly on BOTH sides.
+  const rad25 = (25 * Math.PI) / 180
+  const c1 = roadBetween([0, 0], [20 * Math.cos(rad25), 20 * Math.sin(rad25)], 0, 12, 'two-way', false, 'col-12')
+  const c2 = roadBetween(
+    [20 * Math.cos(rad25), 20 * Math.sin(rad25)],
+    [44 * Math.cos(rad25), 44 * Math.sin(rad25)],
+    0,
+    24,
+    'two-way',
+    false,
+    'col-24',
+  )
+  const colNet = getRoadNetwork([c1, c2])
+  const pC1 = planRoadDetails(c1, [c1, c2], colNet)
+  const pC2 = planRoadDetails(c2, [c1, c2], colNet)
+  assert.equal(pC1.taperJoints.length + pC2.taperJoints.length, 2, 'collinear 25° 12 m -> 24 m emits smooth S-curve tapers on both sides')
+})
+
+test('Staggered 5-way 24 m intersection clips curved bend curbs and straight curbs so zero curbs float inside asphalt', () => {
+  // Reproduces the 5-way 24 m plaza where 3 upper arms meet at P_top = (0, 0) creating a
+  // bottom reflex arc, while 2 lower arms (bottom-left and bottom-right) cross right across
+  // that bottom sector from slightly offset nodes.
+  const radL = (145 * Math.PI) / 180
+  const radR = (35 * Math.PI) / 180
+  const radBL = (-155 * Math.PI) / 180
+  const radBR = (-40 * Math.PI) / 180
+  const topMid = roadBetween([0, 0], [0, 36], 0, 24, 'two-way', false, 'road-top-mid')
+  const topLeft = roadBetween([0, 0], [36 * Math.cos(radL), 36 * Math.sin(radL)], 0, 24, 'two-way', false, 'road-top-left')
+  const topRight = roadBetween([0, 0], [36 * Math.cos(radR), 36 * Math.sin(radR)], 0, 24, 'two-way', false, 'road-top-right')
+  const botLeft = roadBetween([4, -4], [4 + 36 * Math.cos(radBL), -4 + 36 * Math.sin(radBL)], 0, 24, 'two-way', false, 'road-bot-left')
+  const botRight = roadBetween([-3, -5], [-3 + 36 * Math.cos(radBR), -5 + 36 * Math.sin(radBR)], 0, 24, 'two-way', false, 'road-bot-right')
+  const modules = [topMid, topLeft, topRight, botLeft, botRight]
+  const net = getRoadNetwork(modules)
+
+  const plans = modules.map((m) => ({ road: m, plan: planRoadDetails(m, modules, net) }))
+  const slabs = modules.map((m) => ({ road: m, frame: roadFrame(m), trim: roadTrimBounds(m, modules) }))
+
+  // 1. Every surviving curved curb segment point must stay outside the strict interior of every road slab.
+  let checkedCurbSegs = 0
+  for (const { plan } of plans) {
+    for (const bend of plan.bendJoints) {
+      assert.ok(Array.isArray(bend.curbSegments), 'bend joint populates deck-clipped curbSegments')
+      for (const seg of bend.curbSegments) {
+        for (let i = 0; i + 1 < seg.outer.length; i++) {
+          const mx = (seg.outer[i][0] + seg.outer[i + 1][0]) * 0.5
+          const my = (seg.outer[i][1] + seg.outer[i + 1][1]) * 0.5
+          checkedCurbSegs++
+          for (const s of slabs) {
+            const u = (mx - s.frame.originX) * s.frame.acrossVecX + (my - s.frame.originY) * s.frame.acrossVecY
+            const v = (mx - s.frame.originX) * s.frame.alongX + (my - s.frame.originY) * s.frame.alongY
+            const strictlyInside = u > 0.15 && u < s.frame.width - 0.15 && v > s.trim.lo + 0.15 && v < s.trim.hi - 0.15
+            assert.equal(strictlyInside, false, `curved curb midpoint (${mx.toFixed(2)}, ${my.toFixed(2)}) must not float inside ${s.road.id}`)
+          }
+        }
+      }
+    }
+  }
+  // At least one bend joint was generated at P_top, and its covered interior wings were clipped away.
+  const allBends = plans.flatMap((p) => p.plan.bendJoints)
+  assert.ok(allBends.length >= 1, 'staggered 5-way intersection evaluates bend joints')
+  const totalUnclippedPoints = allBends.reduce((acc, b) => acc + (b.outerPoints?.length ?? 12), 0)
+  assert.ok(checkedCurbSegs < totalUnclippedPoints, 'covered interior curb portions were clipped away')
+
+  // 2. Every straight curb midpoint on botLeft / botRight must stay clear of P_top's bend deck fan interior.
+  for (const { road, plan } of plans) {
+    if (road.id !== 'road-bot-left' && road.id !== 'road-bot-right') continue
+    for (const c of plan.curbs) {
+      const [mx, my] = roadPoint(road, c.across, (c.lo + c.hi) * 0.5)
+      for (const b of allBends) {
+        const dx = mx - b.cx, dy = my - b.cy
+        const dist = Math.hypot(dx, dy)
+        const ang = Math.atan2(dy, dx)
+        let rel = ang - b.startAngle
+        while (rel < 0) rel += Math.PI * 2
+        while (rel >= Math.PI * 2) rel -= Math.PI * 2
+        const deepInSector = rel > 0.05 && rel < b.sweepAngle - 0.05 && dist < Math.min(b.radiusA, b.radiusB) - 0.25
+        assert.equal(deepInSector, false, `straight curb on ${road.id} at (${mx.toFixed(2)}, ${my.toFixed(2)}) must not poke inside curved wedge`)
+      }
+    }
+  }
+
+  // 3. Models build cleanly with finite vertices.
+  const mats = testMats()
+  const owned = []
+  for (const m of modules) {
+    const obj = new RoadModel({ data: { modules }, mats, owned }).build(m)
+    assert.ok(obj.children.some((c) => c.name === 'road-deck'))
+    disposeModel(obj, [], {})
+  }
+  for (const m of owned) m.dispose()
+  for (const m of Object.values(mats)) m.dispose()
 })

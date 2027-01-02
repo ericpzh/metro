@@ -358,7 +358,7 @@ class RoadMeshBuilder {
     }
   }
 
-  /** Circular sector asphalt fan filling the outside corner of an angled road bend. */
+  /** Circular sector asphalt fan filling the outside corner of an angled road bend (C1 smoothstep radius). */
   arcFan(
     cx: number,
     cy: number,
@@ -377,8 +377,9 @@ class RoadMeshBuilder {
     this.uv.push(cx / tileMetres, cy / tileMetres)
     for (let i = 0; i <= steps; i++) {
       const t = i / steps
+      const sm = t * t * (3 - 2 * t)
       const a = startAngle + sweepAngle * t
-      const r = radiusA + (radiusB - radiusA) * t
+      const r = radiusA + (radiusB - radiusA) * sm
       const px = cx + Math.cos(a) * r
       const py = cy + Math.sin(a) * r
       this.pos.push(px, py, z)
@@ -392,7 +393,7 @@ class RoadMeshBuilder {
     }
   }
 
-  /** Smooth curved ribbon (white edge line or yellow arc) around an angled road bend. */
+  /** Smooth curved ribbon (white edge line or yellow arc) around an angled road bend (C1 smoothstep radius). */
   arcRibbon(
     cx: number,
     cy: number,
@@ -410,9 +411,10 @@ class RoadMeshBuilder {
     const ccw = sweepAngle >= 0
     for (let i = 0; i < steps; i++) {
       const t0 = i / steps, t1 = (i + 1) / steps
+      const s0m = t0 * t0 * (3 - 2 * t0), s1m = t1 * t1 * (3 - 2 * t1)
       const a0 = startAngle + sweepAngle * t0, a1 = startAngle + sweepAngle * t1
-      const ri0 = rInnerA + (rInnerB - rInnerA) * t0, ri1 = rInnerA + (rInnerB - rInnerA) * t1
-      const ro0 = rOuterA + (rOuterB - rOuterA) * t0, ro1 = rOuterA + (rOuterB - rOuterA) * t1
+      const ri0 = rInnerA + (rInnerB - rInnerA) * s0m, ri1 = rInnerA + (rInnerB - rInnerA) * s1m
+      const ro0 = rOuterA + (rOuterB - rOuterA) * s0m, ro1 = rOuterA + (rOuterB - rOuterA) * s1m
       const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1)
       const p0x = cx + c0 * ri0, p0y = cy + s0 * ri0
       const p1x = cx + c0 * ro0, p1y = cy + s0 * ro0
@@ -431,7 +433,7 @@ class RoadMeshBuilder {
     }
   }
 
-  /** Smooth curved 3D granite curb around the outside of an angled road bend. */
+  /** Smooth curved 3D granite curb around the outside of an angled road bend (C1 smoothstep radius). */
   arcCurb(
     cx: number,
     cy: number,
@@ -463,9 +465,10 @@ class RoadMeshBuilder {
     }
     for (let i = 0; i < steps; i++) {
       const t0 = i / steps, t1 = (i + 1) / steps
+      const s0m = t0 * t0 * (3 - 2 * t0), s1m = t1 * t1 * (3 - 2 * t1)
       const a0 = startAngle + sweepAngle * t0, a1 = startAngle + sweepAngle * t1
-      const ro0 = rOuterA + (rOuterB - rOuterA) * t0, ro1 = rOuterA + (rOuterB - rOuterA) * t1
-      const ri0 = rInnerA + (rInnerB - rInnerA) * t0, ri1 = rInnerA + (rInnerB - rInnerA) * t1
+      const ro0 = rOuterA + (rOuterB - rOuterA) * s0m, ro1 = rOuterA + (rOuterB - rOuterA) * s1m
+      const ri0 = rInnerA + (rInnerB - rInnerA) * s0m, ri1 = rInnerA + (rInnerB - rInnerA) * s1m
       const ox0 = cx + Math.cos(a0) * ro0, oy0 = cy + Math.sin(a0) * ro0
       const ox1 = cx + Math.cos(a1) * ro1, oy1 = cy + Math.sin(a1) * ro1
       const ix0 = cx + Math.cos(a0) * ri0, iy0 = cy + Math.sin(a0) * ri0
@@ -480,6 +483,119 @@ class RoadMeshBuilder {
       } else {
         addSide(ox1, oy1, ox0, oy0, mx, my, u1, u0)
         addSide(ix0, iy0, ix1, iy1, -mx, -my, u0, u1)
+      }
+    }
+  }
+
+  /** Watertight upward-facing (+Z) triangle fan from (anchorX, anchorY) across polyline `points`. */
+  polyFan(
+    anchorX: number,
+    anchorY: number,
+    z: number,
+    points: readonly (readonly [number, number])[],
+    tileMetres: number,
+    baseTri?: readonly [number, number, number, number, number, number],
+  ): void {
+    const addTri = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
+      const cross = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+      if (Math.abs(cross) < 1e-7) return
+      const base = this.pos.length / 3
+      if (cross > 0) {
+        this.pos.push(ax, ay, z, bx, by, z, cx, cy, z)
+        this.uv.push(ax / tileMetres, ay / tileMetres, bx / tileMetres, by / tileMetres, cx / tileMetres, cy / tileMetres)
+      } else {
+        this.pos.push(ax, ay, z, cx, cy, z, bx, by, z)
+        this.uv.push(ax / tileMetres, ay / tileMetres, cx / tileMetres, cy / tileMetres, bx / tileMetres, by / tileMetres)
+      }
+      this.norm.push(0, 0, 1, 0, 0, 1, 0, 0, 1)
+      this.idx.push(base, base + 1, base + 2)
+    }
+    if (baseTri) addTri(baseTri[0], baseTri[1], baseTri[2], baseTri[3], baseTri[4], baseTri[5])
+    for (let i = 0; i + 1 < points.length; i++) {
+      const p0 = points[i]!, p1 = points[i + 1]!
+      addTri(anchorX, anchorY, p0[0], p0[1], p1[0], p1[1])
+    }
+  }
+
+  /** Continuous mitered flat upward ribbon along a 2D polyline (white edge line along tapers/flares). */
+  polyRibbon(
+    points: readonly (readonly [number, number])[],
+    z: number,
+    width: number,
+    tileMetres: number,
+  ): void {
+    if (points.length < 2) return
+    const half = width * 0.5
+    const base = this.pos.length / 3
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i]!
+      const prev = points[Math.max(0, i - 1)]!
+      const next = points[Math.min(points.length - 1, i + 1)]!
+      const dx = next[0] - prev[0], dy = next[1] - prev[1]
+      const len = Math.hypot(dx, dy) || 1
+      const nx = (-dy / len) * half, ny = (dx / len) * half
+      const lx = p[0] + nx, ly = p[1] + ny
+      const rx = p[0] - nx, ry = p[1] - ny
+      this.pos.push(rx, ry, z, lx, ly, z)
+      this.norm.push(0, 0, 1, 0, 0, 1)
+      this.uv.push(rx / tileMetres, ry / tileMetres, lx / tileMetres, ly / tileMetres)
+    }
+    for (let i = 0; i + 1 < points.length; i++) {
+      const k = base + i * 2
+      this.idx.push(k, k + 2, k + 3, k, k + 3, k + 1)
+    }
+  }
+
+  /** Watertight 3D granite curb swept between paired `outerPoints` and `innerPoints`. */
+  polyCurb(
+    outerPoints: readonly (readonly [number, number])[],
+    innerPoints: readonly (readonly [number, number])[],
+    z0: number,
+    z1: number,
+    tileAlong: number,
+  ): void {
+    const n = Math.min(outerPoints.length, innerPoints.length)
+    if (n < 2) return
+    let acc = 0
+    const addSide = (
+      x0: number, y0: number, x1: number, y1: number,
+      nx: number, ny: number, u0: number, u1: number,
+    ) => {
+      const base = this.pos.length / 3
+      this.pos.push(x0, y0, z0, x1, y1, z0, x1, y1, z1, x0, y0, z1)
+      this.norm.push(nx, ny, 0, nx, ny, 0, nx, ny, 0, nx, ny, 0)
+      this.uv.push(u0, 0, u1, 0, u1, 1, u0, 1)
+      this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+    }
+    for (let i = 0; i + 1 < n; i++) {
+      const o0 = outerPoints[i]!, o1 = outerPoints[i + 1]!
+      const i0 = innerPoints[i]!, i1 = innerPoints[i + 1]!
+      const base = this.pos.length / 3
+      const cross = (o0[0] - i0[0]) * (o1[1] - i0[1]) - (o0[1] - i0[1]) * (o1[0] - i0[0])
+      if (cross >= 0) {
+        this.pos.push(i0[0], i0[1], z1, o0[0], o0[1], z1, o1[0], o1[1], z1, i1[0], i1[1], z1)
+        this.uv.push(i0[0] / tileAlong, i0[1] / tileAlong, o0[0] / tileAlong, o0[1] / tileAlong, o1[0] / tileAlong, o1[1] / tileAlong, i1[0] / tileAlong, i1[1] / tileAlong)
+      } else {
+        this.pos.push(i0[0], i0[1], z1, i1[0], i1[1], z1, o1[0], o1[1], z1, o0[0], o0[1], z1)
+        this.uv.push(i0[0] / tileAlong, i0[1] / tileAlong, i1[0] / tileAlong, i1[1] / tileAlong, o1[0] / tileAlong, o1[1] / tileAlong, o0[0] / tileAlong, o0[1] / tileAlong)
+      }
+      this.norm.push(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1)
+      this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+
+      const segLen = Math.hypot(o1[0] - o0[0], o1[1] - o0[1])
+      const u0 = acc / tileAlong, u1 = (acc + segLen) / tileAlong
+      acc += segLen
+      const ex = o1[0] - o0[0], ey = o1[1] - o0[1]
+      const el = Math.hypot(ex, ey) || 1
+      let nx = ey / el, ny = -ex / el
+      const outCheck = (o0[0] - i0[0]) * nx + (o0[1] - i0[1]) * ny
+      if (outCheck < 0) { nx = -nx; ny = -ny }
+      if (outCheck >= 0) {
+        addSide(o0[0], o0[1], o1[0], o1[1], nx, ny, u0, u1)
+        addSide(i1[0], i1[1], i0[0], i0[1], -nx, -ny, u1, u0)
+      } else {
+        addSide(o1[0], o1[1], o0[0], o0[1], nx, ny, u1, u0)
+        addSide(i0[0], i0[1], i1[0], i1[1], -nx, -ny, u0, u1)
       }
     }
   }
@@ -590,7 +706,14 @@ export class RoadModel extends PieceBuilder {
     const deckLen = Math.max(0.05, plan.deckHi - plan.deckLo)
     emitTopQuad(deck, frame.width * 0.5, (plan.deckLo + plan.deckHi) * 0.5, frame.width, deckLen, deckZ, ROAD_ASPHALT_TILE_METRES)
     for (const bend of plan.bendJoints) {
-      deck.arcFan(bend.cx, bend.cy, deckZ - 0.00015, bend.startAngle, bend.sweepAngle, bend.radiusA, bend.radiusB, ROAD_ASPHALT_TILE_METRES, 10)
+      if (bend.outerPoints && bend.anchorX !== undefined && bend.anchorY !== undefined) {
+        deck.polyFan(bend.anchorX, bend.anchorY, deckZ - 0.00015, bend.outerPoints, ROAD_ASPHALT_TILE_METRES, bend.baseTri)
+      } else {
+        deck.arcFan(bend.cx, bend.cy, deckZ - 0.00015, bend.startAngle, bend.sweepAngle, bend.radiusA, bend.radiusB, ROAD_ASPHALT_TILE_METRES, 12)
+      }
+    }
+    for (const taper of plan.taperJoints) {
+      deck.polyFan(taper.anchorX, taper.anchorY, deckZ - 0.00015, taper.outerPoints, ROAD_ASPHALT_TILE_METRES)
     }
     addMesh(deck, kit.asphalt, 'road-deck')
 
@@ -616,11 +739,28 @@ export class RoadModel extends PieceBuilder {
         }
       }
       for (const bend of plan.bendJoints) {
-        curbGranite.arcCurb(
-          bend.cx, bend.cy, r.z + 1.0, r.z + 1.0 + ROAD_CURB_HEIGHT,
-          bend.startAngle, bend.sweepAngle, bend.radiusA, bend.radiusB,
-          ROAD_CURB_WIDTH, ROAD_CURB_TILE_METRES, 10,
-        )
+        if (bend.curbSegments) {
+          for (const seg of bend.curbSegments) {
+            curbGranite.polyCurb(seg.outer, seg.inner, r.z + 1.0, r.z + 1.0 + ROAD_CURB_HEIGHT, ROAD_CURB_TILE_METRES)
+          }
+        } else if (bend.outerPoints && bend.innerPoints) {
+          curbGranite.polyCurb(bend.outerPoints, bend.innerPoints, r.z + 1.0, r.z + 1.0 + ROAD_CURB_HEIGHT, ROAD_CURB_TILE_METRES)
+        } else {
+          curbGranite.arcCurb(
+            bend.cx, bend.cy, r.z + 1.0, r.z + 1.0 + ROAD_CURB_HEIGHT,
+            bend.startAngle, bend.sweepAngle, bend.radiusA, bend.radiusB,
+            ROAD_CURB_WIDTH, ROAD_CURB_TILE_METRES, 12,
+          )
+        }
+      }
+      for (const taper of plan.taperJoints) {
+        if (taper.curbSegments) {
+          for (const seg of taper.curbSegments) {
+            curbGranite.polyCurb(seg.outer, seg.inner, r.z + 1.0, r.z + 1.0 + ROAD_CURB_HEIGHT, ROAD_CURB_TILE_METRES)
+          }
+        } else {
+          curbGranite.polyCurb(taper.outerPoints, taper.innerPoints, r.z + 1.0, r.z + 1.0 + ROAD_CURB_HEIGHT, ROAD_CURB_TILE_METRES)
+        }
       }
       addMesh(curbGranite, kit.curbGranite, 'road-curb')
       addMesh(curbYellow, kit.curbYellow, 'road-curb-yellow')
@@ -648,11 +788,28 @@ export class RoadModel extends PieceBuilder {
       emitTopQuad(whitePaint, s.across, (s.lo + s.hi) * 0.5, s.width, len, whiteZ, ROAD_PAINT_TILE_METRES)
     }
     for (const bend of plan.bendJoints) {
-      const rOuterA = Math.max(0.2, bend.radiusA - bend.edgeInsetA + ROAD_LINE_WIDTH * 0.5)
-      const rInnerA = Math.max(0.05, rOuterA - ROAD_LINE_WIDTH)
-      const rOuterB = Math.max(0.2, bend.radiusB - bend.edgeInsetB + ROAD_LINE_WIDTH * 0.5)
-      const rInnerB = Math.max(0.05, rOuterB - ROAD_LINE_WIDTH)
-      whitePaint.arcRibbon(bend.cx, bend.cy, whiteZ, bend.startAngle, bend.sweepAngle, rInnerA, rInnerB, rOuterA, rOuterB, ROAD_PAINT_TILE_METRES, 10)
+      if (bend.edgeSegments) {
+        for (const seg of bend.edgeSegments) {
+          whitePaint.polyRibbon(seg, whiteZ, ROAD_LINE_WIDTH, ROAD_PAINT_TILE_METRES)
+        }
+      } else if (bend.edgePoints) {
+        whitePaint.polyRibbon(bend.edgePoints, whiteZ, ROAD_LINE_WIDTH, ROAD_PAINT_TILE_METRES)
+      } else {
+        const rOuterA = Math.max(0.2, bend.radiusA - bend.edgeInsetA + ROAD_LINE_WIDTH * 0.5)
+        const rInnerA = Math.max(0.05, rOuterA - ROAD_LINE_WIDTH)
+        const rOuterB = Math.max(0.2, bend.radiusB - bend.edgeInsetB + ROAD_LINE_WIDTH * 0.5)
+        const rInnerB = Math.max(0.05, rOuterB - ROAD_LINE_WIDTH)
+        whitePaint.arcRibbon(bend.cx, bend.cy, whiteZ, bend.startAngle, bend.sweepAngle, rInnerA, rInnerB, rOuterA, rOuterB, ROAD_PAINT_TILE_METRES, 12)
+      }
+    }
+    for (const taper of plan.taperJoints) {
+      if (taper.edgeSegments) {
+        for (const seg of taper.edgeSegments) {
+          whitePaint.polyRibbon(seg, whiteZ, ROAD_LINE_WIDTH, ROAD_PAINT_TILE_METRES)
+        }
+      } else {
+        whitePaint.polyRibbon(taper.edgePoints, whiteZ, ROAD_LINE_WIDTH, ROAD_PAINT_TILE_METRES)
+      }
     }
     for (const arc of plan.guideArcs) {
       whitePaint.ribbon(arc.x0, arc.y0, arc.x1, arc.y1, whiteZ + 0.001, arc.width, ROAD_PAINT_TILE_METRES)

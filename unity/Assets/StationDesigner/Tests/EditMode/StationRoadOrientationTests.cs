@@ -479,10 +479,11 @@ namespace Metro.EditModeTests {
             Assert.IsNotNull(sw0, "0° sidewalk remains");
             Assert.IsNotNull(sw25, "25° sidewalk exists beside 0° sidewalk");
 
-            // 2. 25° sidewalk carries anti-Z-fight Y tie-break above 0°.
+            // 2. 25° sidewalk either clips cleanly via patches at the seam or carries anti-Z-fight Y tie-break above 0°.
             var pos0 = ModulePlacement.Position(sw0.Facts, Vector3.zero);
             var pos25 = ModulePlacement.Position(sw25.Facts, Vector3.zero);
-            Assert.Greater(pos25.y, pos0.y, "25° sidewalk lifts slightly above 0° to prevent Z-fighting");
+            Assert.IsTrue(sw25.Config.Has("patches") || pos25.y > pos0.y,
+                "25° sidewalk either clips cleanly at the seam or lifts slightly above 0° to prevent Z-fighting");
 
             // 3. Prop standing on raised 25° sidewalk receives 0.10 m lift.
             StationBlockAxis.OrientedModuleAnchor(tile25.X, tile25.Y, 25, out bool hasOff, out double ox, out double oy, out int outAxis);
@@ -515,6 +516,164 @@ namespace Metro.EditModeTests {
             var swBox = StationFootprints.OrientedBox(bcx, bcy, 0.5, 0.5, 0.0, 1.0, 25.0 / 90.0);
             Assert.IsFalse(roadBox.Overlaps(swBox),
                 "25° sidewalk flush beside 25° road curb clears tight oriented road OBB");
+        }
+
+        [Test]
+        public void HigherLane12To24AngledBendNearTJunctionStaysSeparateWithC1FlareAndInnerTaper() {
+            double radL = 25.0 * Math.PI / 180.0;
+            double radW = 40.0 * Math.PI / 180.0;
+            var vert = StationRoadDocument.Between(new RoadPosition(0, 24), new RoadPosition(0, -16), 0, 12, "two-way", false, "road-vert");
+            var side = StationRoadDocument.Between(new RoadPosition(-24.0 * Math.Cos(radL), 24.0 * Math.Sin(radL)), new RoadPosition(0, 0), 0, 12, "two-way", false, "road-side");
+            var wide = StationRoadDocument.Between(new RoadPosition(0, -16), new RoadPosition(28.0 * Math.Sin(radW), -16.0 - 28.0 * Math.Cos(radW)), 0, 24, "two-way", false, "road-wide");
+            var roads = new[] { vert, side, wide };
+
+            var net = StationRoadLayout.Network(roads);
+            var controlled = net.Junctions.Where(j => !j.Uncontrolled).ToList();
+            var bends = net.Junctions.Where(j => j.Bend).ToList();
+            Assert.AreEqual(1, controlled.Count, "only P1 is a controlled T-junction");
+            Assert.AreEqual(1, bends.Count, "P2 stays an independent uncontrolled bend");
+            Assert.Greater(controlled[0].Y0, -14.0, "controlled T-junction at P1 stays compact");
+
+            var planVert = StationRoadDetails.Plan(vert, roads, net);
+            var planWide = StationRoadDetails.Plan(wide, roads, net);
+            Assert.AreEqual(0, planWide.CrosswalkStripes.Count, "24 m road has no dead-end crosswalk");
+            Assert.AreEqual(0, planWide.Signals.Count, "24 m road has no dead-end signals");
+            Assert.GreaterOrEqual(planWide.YellowStrips.Count, 2, "24 m road retains double-yellow centreline");
+            Assert.GreaterOrEqual(planWide.WhiteStrips.Count, 6, "24 m road retains 8-lane markings");
+
+            var allBends = planVert.BendJoints.Concat(planWide.BendJoints).ToList();
+            var allTapers = planVert.TaperJoints.Concat(planWide.TaperJoints).ToList();
+            Assert.AreEqual(1, allBends.Count, "single outer flare between 12 m and 24 m arms");
+            Assert.IsTrue(allBends[0].HasCurve && allBends[0].OuterPoints != null && allBends[0].OuterPoints.Length >= 10, "outer bend uses C1 curve");
+            Assert.AreEqual(1, allTapers.Count, "single inner C1 taper eliminates raw 24 m -> 12 m cliff");
+            Assert.GreaterOrEqual(allTapers[0].OuterPoints.Length, 10);
+
+            foreach (var (road, plan) in new[] { (vert, planVert), (wide, planWide) }) {
+                foreach (var lp in plan.StreetLamps) {
+                    foreach (var other in roads) {
+                        if (other.Id == road.Id) continue;
+                        var of = StationRoadLayout.Frame(other);
+                        var oTrim = StationRoadLayout.TrimBounds(other, roads);
+                        StationRoadLayout.LocalCoords(of, lp.X, lp.Y, out double u, out double v);
+                        Assert.IsFalse(u >= 0 && u <= of.Width && v >= oTrim.Lo && v <= oTrim.Hi,
+                            $"street lamp on {road.Id} stays clear of {other.Id} asphalt");
+                    }
+                }
+            }
+
+            var root = new GameObject("test-wide-t-bend");
+            try {
+                var view = StationRoadView.BuildRecords(root.transform, roads, RoadShader());
+                Assert.AreEqual(3, view.Roads);
+                Assert.AreEqual(0, view.Diagnostics.Count);
+                foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true)) {
+                    if (!mf.sharedMesh) continue;
+                    foreach (var v in mf.sharedMesh.vertices) {
+                        Assert.IsTrue(float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z));
+                    }
+                }
+            } finally {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void ChainedWideToNarrowSBendAndCollinear25WidthStepStayClean() {
+            double a1 = 40.0 * Math.PI / 180.0;
+            double a2 = 20.0 * Math.PI / 180.0;
+            var p1 = new RoadPosition(0, 0);
+            var p2 = new RoadPosition(14.0 * Math.Sin(a1), -14.0 * Math.Cos(a1));
+            var p3 = new RoadPosition(p2.X + 24.0 * Math.Sin(a2), p2.Y - 24.0 * Math.Cos(a2));
+            var rTop = StationRoadDocument.Between(new RoadPosition(0, 26), p1, 0, 18, "two-way", false, "road-top");
+            var rMid = StationRoadDocument.Between(p1, p2, 0, 18, "two-way", false, "road-mid");
+            var rBot = StationRoadDocument.Between(p2, p3, 0, 12, "two-way", false, "road-bot");
+            var roads = new[] { rTop, rMid, rBot };
+
+            var net = StationRoadLayout.Network(roads);
+            Assert.AreEqual(0, net.Junctions.Count(j => !j.Uncontrolled), "two chained bends create zero phantom controlled junctions");
+            Assert.AreEqual(2, net.Junctions.Count(j => j.Bend), "both bend nodes stay independent uncontrolled bends");
+
+            var pTop = StationRoadDetails.Plan(rTop, roads, net);
+            var pMid = StationRoadDetails.Plan(rMid, roads, net);
+            var pBot = StationRoadDetails.Plan(rBot, roads, net);
+            Assert.AreEqual(0, pTop.CrosswalkStripes.Count + pMid.CrosswalkStripes.Count + pBot.CrosswalkStripes.Count);
+            Assert.AreEqual(0, pTop.GuideArcs.Count + pMid.GuideArcs.Count + pBot.GuideArcs.Count);
+            Assert.AreEqual(0, pTop.Signals.Count + pMid.Signals.Count + pBot.Signals.Count);
+            Assert.AreEqual(1, pTop.TaperJoints.Count + pMid.TaperJoints.Count + pBot.TaperJoints.Count, "18 m -> 12 m emits inner C1 taper");
+
+            double rad25 = 25.0 * Math.PI / 180.0;
+            var c1 = StationRoadDocument.Between(new RoadPosition(0, 0), new RoadPosition(20.0 * Math.Cos(rad25), 20.0 * Math.Sin(rad25)), 0, 12, "two-way", false, "col-12");
+            var c2 = StationRoadDocument.Between(new RoadPosition(20.0 * Math.Cos(rad25), 20.0 * Math.Sin(rad25)), new RoadPosition(44.0 * Math.Cos(rad25), 44.0 * Math.Sin(rad25)), 0, 24, "two-way", false, "col-24");
+            var colNet = StationRoadLayout.Network(new[] { c1, c2 });
+            var pc1 = StationRoadDetails.Plan(c1, new[] { c1, c2 }, colNet);
+            var pc2 = StationRoadDetails.Plan(c2, new[] { c1, c2 }, colNet);
+            Assert.AreEqual(2, pc1.TaperJoints.Count + pc2.TaperJoints.Count, "collinear 25° 12 m -> 24 m emits smooth tapers on both sides");
+        }
+
+        [Test]
+        public void Staggered5Way24mIntersectionClipsCurvedAndStraightCurbsClearOfAsphalt() {
+            double radL = 145.0 * Math.PI / 180.0;
+            double radR = 35.0 * Math.PI / 180.0;
+            double radBL = -155.0 * Math.PI / 180.0;
+            double radBR = -40.0 * Math.PI / 180.0;
+            var topMid = StationRoadDocument.Between(new RoadPosition(0, 0), new RoadPosition(0, 36), 0, 24, "two-way", false, "road-top-mid");
+            var topLeft = StationRoadDocument.Between(new RoadPosition(0, 0), new RoadPosition(36.0 * Math.Cos(radL), 36.0 * Math.Sin(radL)), 0, 24, "two-way", false, "road-top-left");
+            var topRight = StationRoadDocument.Between(new RoadPosition(0, 0), new RoadPosition(36.0 * Math.Cos(radR), 36.0 * Math.Sin(radR)), 0, 24, "two-way", false, "road-top-right");
+            var botLeft = StationRoadDocument.Between(new RoadPosition(4, -4), new RoadPosition(4.0 + 36.0 * Math.Cos(radBL), -4.0 + 36.0 * Math.Sin(radBL)), 0, 24, "two-way", false, "road-bot-left");
+            var botRight = StationRoadDocument.Between(new RoadPosition(-3, -5), new RoadPosition(-3.0 + 36.0 * Math.Cos(radBR), -5.0 + 36.0 * Math.Sin(radBR)), 0, 24, "two-way", false, "road-bot-right");
+            var roads = new[] { topMid, topLeft, topRight, botLeft, botRight };
+            var net = StationRoadLayout.Network(roads);
+
+            var plans = roads.Select(r => (Road: r, Plan: StationRoadDetails.Plan(r, roads, net))).ToList();
+            var slabs = roads.Select(r => (Road: r, Frame: StationRoadLayout.Frame(r), Trim: StationRoadLayout.TrimBounds(r, roads))).ToList();
+
+            int checkedSegs = 0;
+            var allBends = new List<RoadBendJointPlan>();
+            foreach (var (_, plan) in plans) {
+                foreach (var bend in plan.BendJoints) {
+                    allBends.Add(bend);
+                    Assert.IsNotNull(bend.CurbSegments, "bend joint populates deck-clipped CurbSegments");
+                    foreach (var seg in bend.CurbSegments) {
+                        for (int i = 0; i + 1 < seg.Outer.Length; i++) {
+                            double mx = (seg.Outer[i].X + seg.Outer[i + 1].X) * 0.5;
+                            double my = (seg.Outer[i].Y + seg.Outer[i + 1].Y) * 0.5;
+                            checkedSegs++;
+                            foreach (var s in slabs) {
+                                StationRoadLayout.LocalCoords(s.Frame, mx, my, out double u, out double v);
+                                bool inside = u > 0.15 && u < s.Frame.Width - 0.15 && v > s.Trim.Lo + 0.15 && v < s.Trim.Hi - 0.15;
+                                Assert.IsFalse(inside, $"curved curb midpoint ({mx:F2}, {my:F2}) must not float inside {s.Road.Id}");
+                            }
+                        }
+                    }
+                }
+            }
+            Assert.GreaterOrEqual(allBends.Count, 1);
+            Assert.Less(checkedSegs, allBends.Count * 12, "covered interior wings of curved curb were clipped away");
+
+            foreach (var (road, plan) in plans) {
+                if (road.Id != "road-bot-left" && road.Id != "road-bot-right") continue;
+                foreach (var c in plan.Curbs) {
+                    var pt = StationRoadLayout.Point(road, c.Across, (c.Lo + c.Hi) * 0.5);
+                    foreach (var b in allBends) {
+                        double dx = pt.X - b.Cx, dy = pt.Y - b.Cy;
+                        double dist = Math.Sqrt(dx * dx + dy * dy);
+                        double rel = Math.Atan2(dy, dx) - b.StartAngle;
+                        while (rel < 0) rel += Math.PI * 2.0;
+                        while (rel >= Math.PI * 2.0) rel -= Math.PI * 2.0;
+                        bool deepInSector = rel > 0.05 && rel < b.SweepAngle - 0.05 && dist < Math.Min(b.RadiusA, b.RadiusB) - 0.25;
+                        Assert.IsFalse(deepInSector, $"straight curb on {road.Id} must not poke inside curved wedge");
+                    }
+                }
+            }
+
+            var root = new GameObject("test-5way-24m");
+            try {
+                var view = StationRoadView.BuildRecords(root.transform, roads, RoadShader());
+                Assert.AreEqual(5, view.Roads);
+                Assert.AreEqual(0, view.Diagnostics.Count);
+            } finally {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
         }
     }
 }

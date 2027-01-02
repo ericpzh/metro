@@ -202,6 +202,11 @@ export interface RoadParkingBay {
   sideIdx: 0 | 1
 }
 
+export interface RoadCurbPolyline {
+  outer: Array<[number, number]>
+  inner: Array<[number, number]>
+}
+
 export interface RoadBendJointPlan {
   cx: number
   cy: number
@@ -215,12 +220,37 @@ export interface RoadBendJointPlan {
   edgeInsetB: number
   /** Emit a small double-yellow corner arc when a 4+ lane two-way road bends. */
   doubleYellow: boolean
+  /** Optional smooth pulled-back transition fan when widths differ across the outer bend. */
+  anchorX?: number
+  anchorY?: number
+  baseTri?: [number, number, number, number, number, number]
+  outerPoints?: Array<[number, number]>
+  innerPoints?: Array<[number, number]>
+  edgePoints?: Array<[number, number]>
+  /** Exterior granite curb sub-polylines clipped clear of all overlapping road decks. */
+  curbSegments?: RoadCurbPolyline[]
+  /** Exterior white edge-line sub-polylines clipped clear of all overlapping road decks. */
+  edgeSegments?: Array<Array<[number, number]>>
+}
+
+/** Smooth C1 width-transition fill for unequal-width inner corners and collinear width steps. */
+export interface RoadTaperJointPlan {
+  anchorX: number
+  anchorY: number
+  outerPoints: Array<[number, number]>
+  innerPoints: Array<[number, number]>
+  edgePoints: Array<[number, number]>
+  /** Exterior granite curb sub-polylines clipped clear of all overlapping road decks. */
+  curbSegments?: RoadCurbPolyline[]
+  /** Exterior white edge-line sub-polylines clipped clear of all overlapping road decks. */
+  edgeSegments?: Array<Array<[number, number]>>
 }
 
 export interface RoadPlan {
   deckLo: number
   deckHi: number
   bendJoints: RoadBendJointPlan[]
+  taperJoints: RoadTaperJointPlan[]
   whiteStrips: RoadStrip[]
   yellowStrips: RoadStrip[]
   bikeLanes: RoadStrip[]
@@ -328,6 +358,9 @@ export function planRoadDetails(
     roadInkIntervals(r, neighbours, across, margin, inkTrimLo, inkTrimHi)
 
   const bendJoints: RoadBendJointPlan[] = []
+  const taperJoints: RoadTaperJointPlan[] = []
+  const taperCutLow: Interval[] = []
+  const taperCutHigh: Interval[] = []
   const whiteStrips: RoadStrip[] = []
   const yellowStrips: RoadStrip[] = []
   const bikeLanes: RoadStrip[] = []
@@ -348,20 +381,277 @@ export function planRoadDetails(
   const manholes: RoadManholePlan[] = []
   const drainGrates: RoadDrainGratePlan[] = []
 
-  // Emit smooth circular-arc corner wedges at any trimmed node where two adjacent arms
-  // form a reflex outer sector (Δθ > π) — covers 2-arm bends, 3-arm curved T/Y junctions,
-  // and N-arm oblique intersections in both placed geometry and hover/drag previews.
-  if (trim.trimFrom || trim.trimTo) {
+  // Precompute trimmed slabs of all roads on this elevation for exact curb/edge clipping.
+  const sameLevelSlabs: Array<{
+    road: Road
+    frame: ReturnType<typeof roadFrame>
+    trim: ReturnType<typeof roadTrimBounds>
+  }> = []
+  const seenSlabIds = new Set<string>()
+  sameLevelSlabs.push({ road: r, frame, trim })
+  seenSlabIds.add(r.id)
+  for (const m of neighbours) {
+    if (m.type !== 'road' || m.z !== r.z || seenSlabIds.has(m.id)) continue
+    seenSlabIds.add(m.id)
+    sameLevelSlabs.push({ road: m, frame: roadFrame(m), trim: roadTrimBounds(m, neighbours) })
+  }
+
+  const clipSegToSlab = (
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    slab: (typeof sameLevelSlabs)[number],
+    inset: number,
+  ): [number, number] | null => {
+    const sf = slab.frame
+    const uMin = inset, uMax = sf.width - inset
+    const vMin = slab.trim.lo + inset, vMax = slab.trim.hi - inset
+    if (uMax <= uMin || vMax <= vMin) return null
+    const [u0, v0] = roadLocalCoords(sf, ax, ay)
+    const [u1, v1] = roadLocalCoords(sf, bx, by)
+    let t0 = 0, t1 = 1
+    const axes: ReadonlyArray<[number, number, number, number]> = [
+      [u0, u1, uMin, uMax],
+      [v0, v1, vMin, vMax],
+    ]
+    for (const [s, e, lo, hi] of axes) {
+      const d = e - s
+      if (Math.abs(d) < 1e-12) {
+        if (s < lo || s > hi) return null
+      } else {
+        const a = (lo - s) / d, b = (hi - s) / d
+        t0 = Math.max(t0, Math.min(a, b))
+        t1 = Math.min(t1, Math.max(a, b))
+      }
+    }
+    return t1 > t0 + 1e-5 ? [t0, t1] : null
+  }
+
+  const clipPairedOutsideRoads = (
+    outer: readonly [number, number][],
+    inner: readonly [number, number][],
+    inset = 0.05,
+  ): RoadCurbPolyline[] => {
+    const outSegs: RoadCurbPolyline[] = []
+    const n = Math.min(outer.length, inner.length)
+    for (let i = 0; i + 1 < n; i++) {
+      const oa = outer[i]!, ob = outer[i + 1]!
+      const ia = inner[i]!, ib = inner[i + 1]!
+      let spans: Interval[] = [[0, 1]]
+      for (const slab of sameLevelSlabs) {
+        const cut = clipSegToSlab(oa[0], oa[1], ob[0], ob[1], slab, inset)
+        if (!cut) continue
+        spans = subtractIntervals(spans, [cut])
+        if (!spans.length) break
+      }
+      for (const [t0, t1] of spans) {
+        if (t1 - t0 < 1e-4) continue
+        const po0: [number, number] = [oa[0] + (ob[0] - oa[0]) * t0, oa[1] + (ob[1] - oa[1]) * t0]
+        const po1: [number, number] = [oa[0] + (ob[0] - oa[0]) * t1, oa[1] + (ob[1] - oa[1]) * t1]
+        const pi0: [number, number] = [ia[0] + (ib[0] - ia[0]) * t0, ia[1] + (ib[1] - ia[1]) * t0]
+        const pi1: [number, number] = [ia[0] + (ib[0] - ia[0]) * t1, ia[1] + (ib[1] - ia[1]) * t1]
+        const last = outSegs.length ? outSegs[outSegs.length - 1]! : null
+        if (last && Math.hypot(last.outer[last.outer.length - 1]![0] - po0[0], last.outer[last.outer.length - 1]![1] - po0[1]) < 1e-3) {
+          last.outer.push(po1)
+          last.inner.push(pi1)
+        } else {
+          outSegs.push({ outer: [po0, po1], inner: [pi0, pi1] })
+        }
+      }
+    }
+    return outSegs
+  }
+
+  const clipLineOutsideRoads = (
+    pts: readonly [number, number][],
+    inset = 0.03,
+  ): Array<Array<[number, number]>> => {
+    const outSegs: Array<Array<[number, number]>> = []
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i]!, b = pts[i + 1]!
+      let spans: Interval[] = [[0, 1]]
+      for (const slab of sameLevelSlabs) {
+        const cut = clipSegToSlab(a[0], a[1], b[0], b[1], slab, inset)
+        if (!cut) continue
+        spans = subtractIntervals(spans, [cut])
+        if (!spans.length) break
+      }
+      for (const [t0, t1] of spans) {
+        if (t1 - t0 < 1e-4) continue
+        const p0: [number, number] = [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0]
+        const p1: [number, number] = [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1]
+        const last = outSegs.length ? outSegs[outSegs.length - 1]! : null
+        if (last && Math.hypot(last[last.length - 1]![0] - p0[0], last[last.length - 1]![1] - p0[1]) < 1e-3) {
+          last.push(p1)
+        } else {
+          outSegs.push([p0, p1])
+        }
+      }
+    }
+    return outSegs
+  }
+
+  const sampleSmoothstepArc = (
+    cx: number,
+    cy: number,
+    startAngle: number,
+    sweepAngle: number,
+    rA: number,
+    rB: number,
+    edgeInsetA: number,
+    edgeInsetB: number,
+  ) => {
+    const steps = Math.max(12, Math.min(28, Math.ceil(Math.abs(sweepAngle) / 0.1)))
+    const outerPoints: Array<[number, number]> = []
+    const innerPoints: Array<[number, number]> = []
+    const edgePoints: Array<[number, number]> = []
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps
+      const sm = t * t * (3 - 2 * t)
+      const a = startAngle + sweepAngle * t
+      const ca = Math.cos(a), sa = Math.sin(a)
+      const rad = rA + (rB - rA) * sm
+      const eInset = edgeInsetA + (edgeInsetB - edgeInsetA) * sm
+      outerPoints.push([cx + ca * rad, cy + sa * rad])
+      innerPoints.push([cx + ca * Math.max(0.05, rad - ROAD_CURB_WIDTH), cy + sa * Math.max(0.05, rad - ROAD_CURB_WIDTH)])
+      edgePoints.push([cx + ca * Math.max(0.05, rad - eInset), cy + sa * Math.max(0.05, rad - eInset)])
+    }
+    return { outerPoints, innerPoints, edgePoints }
+  }
+
+  // Track every nearby joint deck fan (from r's nodes AND adjacent crossing nodes) so straight
+  // curbs & edge lines never poke into another road's curved asphalt wedge.
+  const nearbyJointFans: Array<{
+    anchorX: number
+    anchorY: number
+    outerPoints: Array<[number, number]>
+    baseTri?: [number, number, number, number, number, number]
+  }> = []
+
+  // Emit smooth outer corner wedges (reflex Δθ > π) and C1 inner/collinear width tapers
+  // at any trimmed node — covers 2-arm bends, 3-arm curved T/Y junctions, N-arm oblique
+  // intersections, and unequal-width higher-lane transitions (12 m ↔ 18 m / 24 m).
+  const hasAnyAngledSlab = sameLevelSlabs.some(s => !s.frame.aligned)
+  if (hasAnyAngledSlab) {
     const nearNode = (a: readonly [number, number], b: readonly [number, number]) =>
       Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05
     const isPlaced = neighbours.some(m => m.type === 'road' && m.id === r.id)
     const candidateEnds: Array<[number, number]> = []
-    if (trim.trimFrom) candidateEnds.push(frame.from)
-    if (trim.trimTo) candidateEnds.push(frame.to)
+    const seenEndKeys = new Set<string>()
+    const addCandidateEnd = (pt: readonly [number, number]) => {
+      const k = `${Math.round(pt[0] * 20)},${Math.round(pt[1] * 20)}`
+      if (seenEndKeys.has(k)) return
+      seenEndKeys.add(k)
+      candidateEnds.push([pt[0], pt[1]])
+    }
+    if (trim.trimFrom) addCandidateEnd(frame.from)
+    if (trim.trimTo) addCandidateEnd(frame.to)
+    // Also inspect trimmed endpoints of nearby roads overlapping r's padded bounds so straight
+    // curbs on through-roads clip cleanly against adjacent curved wedges.
+    const pad = Math.max(frame.width, 24) + 4
+    for (const slab of sameLevelSlabs) {
+      if (slab.road.id === r.id) continue
+      const sr = slab.road
+      if (sr.x > r.x + r.w + pad || sr.x + sr.w < r.x - pad || sr.y > r.y + r.d + pad || sr.y + sr.d < r.y - pad) continue
+      if (slab.trim.trimFrom) addCandidateEnd(slab.frame.from)
+      if (slab.trim.trimTo) addCandidateEnd(slab.frame.to)
+    }
+
+    // Sample a C1 cubic Bézier outer curb curve along with exact inward-offset inner curb and white edge line.
+    const sampleCubic = (
+      p0: readonly [number, number],
+      p1: readonly [number, number],
+      p2: readonly [number, number],
+      p3: readonly [number, number],
+      t0x: number,
+      t0y: number,
+      t1x: number,
+      t1y: number,
+      edgeInset0: number,
+      edgeInset1: number,
+      segments = 12,
+    ) => {
+      const outerPoints: Array<[number, number]> = []
+      const innerPoints: Array<[number, number]> = []
+      const edgePoints: Array<[number, number]> = []
+      for (let s = 0; s <= segments; s++) {
+        const t = s / segments
+        const u = 1 - t
+        const px = u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0]
+        const py = u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]
+        let tx: number, ty: number
+        if (s === 0) {
+          tx = t0x; ty = t0y
+        } else if (s === segments) {
+          tx = t1x; ty = t1y
+        } else {
+          tx = 3 * u * u * (p1[0] - p0[0]) + 6 * u * t * (p2[0] - p1[0]) + 3 * t * t * (p3[0] - p2[0])
+          ty = 3 * u * u * (p1[1] - p0[1]) + 6 * u * t * (p2[1] - p1[1]) + 3 * t * t * (p3[1] - p2[1])
+          const tl = Math.hypot(tx, ty)
+          if (tl > 1e-6) { tx /= tl; ty /= tl } else { tx = t0x; ty = t0y }
+        }
+        // Curve runs CCW around the road interior, so left normal (-ty, tx) always points inward.
+        const inX = -ty, inY = tx
+        const sm = t * t * (3 - 2 * t)
+        const eInset = edgeInset0 + (edgeInset1 - edgeInset0) * sm
+        outerPoints.push([px, py])
+        innerPoints.push([px + inX * ROAD_CURB_WIDTH, py + inY * ROAD_CURB_WIDTH])
+        edgePoints.push([px + inX * eInset, py + inY * eInset])
+      }
+      return { outerPoints, innerPoints, edgePoints }
+    }
+
+    const recordArmCut = (
+      armRoad: Road,
+      pt: readonly [number, number],
+      dx: number,
+      dy: number,
+      nx: number,
+      ny: number,
+      dist: number,
+    ) => {
+      if (armRoad.id !== r.id || dist <= 0.02) return
+      const [, a0] = roadLocalCoords(frame, pt[0], pt[1])
+      const [, a1] = roadLocalCoords(frame, pt[0] + dx * dist, pt[1] + dy * dist)
+      const lo = Math.min(a0, a1), hi = Math.max(a0, a1)
+      const dot = nx * frame.acrossVecX + ny * frame.acrossVecY
+      if (dot >= 0) taperCutHigh.push([lo, hi])
+      else taperCutLow.push([lo, hi])
+    }
+
+    const armAvailLen = (armRoad: Road, pt: readonly [number, number], dx: number, dy: number): number => {
+      const af = roadFrame(armRoad)
+      const aTrim = roadTrimBounds(armRoad, neighbours)
+      const [, ptAlong] = roadLocalCoords(af, pt[0], pt[1])
+      const dirSign = dx * af.alongX + dy * af.alongY >= 0 ? 1 : -1
+      const endAlong = dirSign > 0 ? aTrim.hi : aTrim.lo
+      let avail = Math.max(0, (endAlong - ptAlong) * dirSign) * 0.65
+      if (network) {
+        const [p0x, p0y] = roadPoint(armRoad, af.width * 0.5, 0)
+        const [p1x, p1y] = roadPoint(armRoad, af.width * 0.5, af.length)
+        for (const j of network.junctions) {
+          if (j.uncontrolled || j.z !== armRoad.z) continue
+          const jPoly = j.poly ?? [[j.x0, j.y0], [j.x1, j.y0], [j.x1, j.y1], [j.x0, j.y1]]
+          const clipped = roadClipSegmentToPolygon(p0x, p0y, p1x, p1y, jPoly)
+          if (!clipped) continue
+          const jLo = clipped[0] * af.length
+          const jHi = clipped[1] * af.length
+          const distToJ = dirSign > 0 ? jLo - ptAlong : ptAlong - jHi
+          if (distToJ > 0.5) {
+            avail = Math.min(avail, Math.max(0, distToJ - (ROAD_JUNCTION_MARGIN + 1.8)))
+          }
+        }
+      }
+      return Math.max(0, avail)
+    }
+
     for (const pt of candidateEnds) {
       interface ArmInfo {
         road: Road
         theta: number
+        dx: number
+        dy: number
         width: number
         edgeInset: number
         lanes: number
@@ -372,9 +662,12 @@ export function planRoadDetails(
         const len = Math.hypot(dx, dy)
         if (len < 1e-6) return
         const l = roadLayout(road)
+        const ux = dx / len, uy = dy / len
         arms.push({
           road,
-          theta: Math.atan2(dy / len, dx / len),
+          theta: Math.atan2(uy, ux),
+          dx: ux,
+          dy: uy,
           width: l.width,
           edgeInset: l.shoulder > 0 ? l.carriageStart : ROAD_EDGE_INSET,
           lanes: l.lanes,
@@ -415,27 +708,233 @@ export function planRoadDetails(
         const armB = arms[(i + 1) % arms.length]!
         let delta = armB.theta - armA.theta
         if (delta <= 0) delta += Math.PI * 2
-        if (delta <= Math.PI + 0.03) continue
         if (roadFrame(armA.road).aligned && roadFrame(armB.road).aligned) continue
-        // Placed roads (and their hover/delete highlights) let armA own the wedge uniquely;
-        // unplaced drag previews draw the wedge if either bounding arm is the preview candidate.
+        const rA = armA.width * 0.5
+        const rB = armB.width * 0.5
+        const nAx = -armA.dy, nAy = armA.dx // left normal of armA (into CCW sector)
+        const nBx = armB.dy, nBy = -armB.dx // right normal of armB (into CW sector)
+        const a0x = pt[0] + nAx * rA, a0y = pt[1] + nAy * rA
+        const b0x = pt[0] + nBx * rB, b0y = pt[1] + nBy * rB
         const owns = isPlaced
           ? armA.road.id === r.id
           : (armA.road.id === r.id || armB.road.id === r.id)
-        if (!owns) continue
-        bendJoints.push({
-          cx: pt[0],
-          cy: pt[1],
-          startAngle: armA.theta + Math.PI * 0.5,
-          sweepAngle: delta - Math.PI,
-          radiusA: armA.width * 0.5,
-          radiusB: armB.width * 0.5,
-          edgeInsetA: armA.edgeInset,
-          edgeInsetB: armB.edgeInset,
-          doubleYellow: arms.length === 2 && armA.twoWay && armA.lanes >= 4 && armB.twoWay && armB.lanes >= 4,
-        })
+
+        if (delta > Math.PI + 0.03) {
+          // Reflex outer sector: smooth circular arc (equal width) or C1 pulled-back flare (unequal width).
+          const sweep = delta - Math.PI
+          const widthDiff = Math.abs(rA - rB)
+          const midArc = (rA + rB) * 0.5 * sweep
+          let sBackA = 0, sBackB = 0
+          if (widthDiff > 0.05) {
+            const wantBack = Math.max(0, widthDiff * 1.6 - midArc * 0.5)
+            if (wantBack > 0.25) {
+              if (rA < rB) {
+                sBackA = Math.min(armAvailLen(armA.road, pt, armA.dx, armA.dy), wantBack)
+                if (sBackA > 0.25) recordArmCut(armA.road, pt, armA.dx, armA.dy, nAx, nAy, sBackA)
+                else sBackA = 0
+              } else {
+                sBackB = Math.min(armAvailLen(armB.road, pt, armB.dx, armB.dy), wantBack)
+                if (sBackB > 0.25) recordArmCut(armB.road, pt, armB.dx, armB.dy, nBx, nBy, sBackB)
+                else sBackB = 0
+              }
+            }
+          }
+          const isNodeOnR = (trim.trimFrom && nearNode(pt, frame.from)) || (trim.trimTo && nearNode(pt, frame.to))
+          const sampledArc = sBackA > 0 || sBackB > 0
+            ? (() => {
+              const p0: [number, number] = [a0x + armA.dx * sBackA, a0y + armA.dy * sBackA]
+              const p3: [number, number] = [b0x + armB.dx * sBackB, b0y + armB.dy * sBackB]
+              const chord = Math.hypot(p3[0] - p0[0], p3[1] - p0[1])
+              const lA = sBackA > 0 ? Math.min(sBackA * 0.9, chord * 0.36) : Math.min(rA * (4 / 3) * Math.tan(sweep * 0.25), chord * 0.36)
+              const lB = sBackB > 0 ? Math.min(sBackB * 0.9, chord * 0.36) : Math.min(rB * (4 / 3) * Math.tan(sweep * 0.25), chord * 0.36)
+              const p1: [number, number] = [p0[0] - armA.dx * lA, p0[1] - armA.dy * lA]
+              const p2: [number, number] = [p3[0] - armB.dx * lB, p3[1] - armB.dy * lB]
+              return sampleCubic(p0, p1, p2, p3, -armA.dx, -armA.dy, armB.dx, armB.dy, armA.edgeInset, armB.edgeInset, 14)
+            })()
+            : sampleSmoothstepArc(pt[0], pt[1], armA.theta + Math.PI * 0.5, sweep, rA, rB, armA.edgeInset, armB.edgeInset)
+          const fanAnchorX = (sBackA > 0 || sBackB > 0) ? (sBackA > 0 ? a0x : b0x) : pt[0]
+          const fanAnchorY = (sBackA > 0 || sBackB > 0) ? (sBackA > 0 ? a0y : b0y) : pt[1]
+          const fanBaseTri: [number, number, number, number, number, number] | undefined =
+            (sBackA > 0 || sBackB > 0) ? [pt[0], pt[1], a0x, a0y, b0x, b0y] : undefined
+          nearbyJointFans.push({
+            anchorX: fanAnchorX,
+            anchorY: fanAnchorY,
+            outerPoints: sampledArc.outerPoints,
+            baseTri: fanBaseTri,
+          })
+          if (!isNodeOnR || !owns) continue
+          const ptInControlled = network ? network.junctions.some(j => {
+            if (j.uncontrolled || j.z !== r.z) return false
+            const jPoly = j.poly ?? [[j.x0, j.y0], [j.x1, j.y0], [j.x1, j.y1], [j.x0, j.y1]]
+            for (let pi = 0; pi < jPoly.length; pi++) {
+              const pa = jPoly[pi]!, pb = jPoly[(pi + 1) % jPoly.length]!
+              if ((pb[0] - pa[0]) * (pt[1] - pa[1]) - (pb[1] - pa[1]) * (pt[0] - pa[0]) < -0.1) return false
+            }
+            return true
+          }) : false
+          const joint: RoadBendJointPlan = {
+            cx: pt[0],
+            cy: pt[1],
+            startAngle: armA.theta + Math.PI * 0.5,
+            sweepAngle: sweep,
+            radiusA: rA,
+            radiusB: rB,
+            edgeInsetA: armA.edgeInset,
+            edgeInsetB: armB.edgeInset,
+            doubleYellow: !ptInControlled && arms.length === 2 && armA.twoWay && armA.lanes >= 4 && armB.twoWay && armB.lanes >= 4,
+            curbSegments: clipPairedOutsideRoads(sampledArc.outerPoints, sampledArc.innerPoints, 0.05),
+            edgeSegments: clipLineOutsideRoads(sampledArc.edgePoints, 0.03),
+          }
+          if (sBackA > 0 || sBackB > 0) {
+            joint.anchorX = fanAnchorX
+            joint.anchorY = fanAnchorY
+            joint.baseTri = fanBaseTri
+            joint.outerPoints = sampledArc.outerPoints
+            joint.innerPoints = sampledArc.innerPoints
+            joint.edgePoints = sampledArc.edgePoints
+          }
+          bendJoints.push(joint)
+          continue
+        }
+
+        // Non-reflex inner sector or collinear width transition: eliminate raw square cliffs when widths differ.
+        if (Math.abs(rA - rB) <= 0.05) continue
+        const isNodeOnRTaper = (trim.trimFrom && nearNode(pt, frame.from)) || (trim.trimTo && nearNode(pt, frame.to))
+        const emitTaper = (anchorX: number, anchorY: number, sampled: ReturnType<typeof sampleCubic>) => {
+          nearbyJointFans.push({ anchorX, anchorY, outerPoints: sampled.outerPoints })
+          if (!isNodeOnRTaper || !owns) return
+          taperJoints.push({
+            anchorX,
+            anchorY,
+            ...sampled,
+            curbSegments: clipPairedOutsideRoads(sampled.outerPoints, sampled.innerPoints, 0.05),
+            edgeSegments: clipLineOutsideRoads(sampled.edgePoints, 0.03),
+          })
+        }
+        const sinD = Math.sin(delta), cosD = Math.cos(delta)
+        const isCollinear = Math.abs(Math.PI - delta) <= 0.05
+        if (isCollinear) {
+          if (rA > rB) {
+            const avail = armAvailLen(armB.road, pt, armB.dx, armB.dy)
+            const tTap = Math.min(avail, Math.max(2.0, (rA - rB) * 2.2))
+            if (tTap < 0.8) continue
+            recordArmCut(armB.road, pt, armB.dx, armB.dy, nBx, nBy, tTap)
+            const p0: [number, number] = [a0x, a0y]
+            const p3: [number, number] = [b0x + armB.dx * tTap, b0y + armB.dy * tTap]
+            const l = tTap * 0.45
+            const p1: [number, number] = [p0[0] - armA.dx * l, p0[1] - armA.dy * l]
+            const p2: [number, number] = [p3[0] - armB.dx * l, p3[1] - armB.dy * l]
+            emitTaper(b0x, b0y, sampleCubic(p0, p1, p2, p3, -armA.dx, -armA.dy, armB.dx, armB.dy, armA.edgeInset, armB.edgeInset, 12))
+          } else {
+            const avail = armAvailLen(armA.road, pt, armA.dx, armA.dy)
+            const sTap = Math.min(avail, Math.max(2.0, (rB - rA) * 2.2))
+            if (sTap < 0.8) continue
+            recordArmCut(armA.road, pt, armA.dx, armA.dy, nAx, nAy, sTap)
+            const p0: [number, number] = [a0x + armA.dx * sTap, a0y + armA.dy * sTap]
+            const p3: [number, number] = [b0x, b0y]
+            const l = sTap * 0.45
+            const p1: [number, number] = [p0[0] - armA.dx * l, p0[1] - armA.dy * l]
+            const p2: [number, number] = [p3[0] - armB.dx * l, p3[1] - armB.dy * l]
+            emitTaper(a0x, a0y, sampleCubic(p0, p1, p2, p3, -armA.dx, -armA.dy, armB.dx, armB.dy, armA.edgeInset, armB.edgeInset, 12))
+          }
+          continue
+        }
+        if (sinD <= 0.05) continue
+        const sStar = (rB + rA * cosD) / sinD
+        const tStar = (rA + rB * cosD) / sinD
+        if (sStar >= -0.02 && tStar >= -0.02) continue // curbs already intersect cleanly inside both decks
+        if (sStar < -0.02) {
+          // Arm A is wider and its cut corner A0 pokes past Arm B's right curb; smoothly taper into Arm B.
+          const avail = armAvailLen(armB.road, pt, armB.dx, armB.dy)
+          const tCut = cosD < -1e-4 ? Math.min(avail * 0.8, -rB * sinD / cosD) : 0
+          const targetT = Math.min(tStar, Math.max(tCut + 2.5, (rA - rB) * 2.8))
+          const tTap = Math.min(avail, Math.max(tCut + 1.2, targetT))
+          if (tTap <= tCut + 0.15) continue
+          recordArmCut(armB.road, pt, armB.dx, armB.dy, nBx, nBy, tTap)
+          const qx = b0x + armB.dx * tCut, qy = b0y + armB.dy * tCut
+          const p0: [number, number] = [a0x, a0y]
+          const p3: [number, number] = [b0x + armB.dx * tTap, b0y + armB.dy * tTap]
+          const vx = p3[0] - p0[0], vy = p3[1] - p0[1]
+          const chord = Math.hypot(vx, vy)
+          const d0 = vx * (-armA.dx) + vy * (-armA.dy)
+          const d1 = vx * armB.dx + vy * armB.dy
+          let p1: [number, number], p2: [number, number]
+          if (d0 > 0.2 && d1 > 0.2) {
+            const l0 = Math.min(chord * 0.40, d0 * 0.65)
+            const l1 = Math.min(chord * 0.40, d1 * 0.65)
+            p1 = [p0[0] - armA.dx * l0, p0[1] - armA.dy * l0]
+            p2 = [p3[0] - armB.dx * l1, p3[1] - armB.dy * l1]
+          } else {
+            p1 = [p0[0] + vx / 3, p0[1] + vy / 3]
+            p2 = [p0[0] + (vx * 2) / 3, p0[1] + (vy * 2) / 3]
+          }
+          emitTaper(qx, qy, sampleCubic(p0, p1, p2, p3, -armA.dx, -armA.dy, armB.dx, armB.dy, armA.edgeInset, armB.edgeInset, 12))
+        } else if (tStar < -0.02) {
+          // Arm B is wider and its cut corner B0 pokes past Arm A's left curb; smoothly taper into Arm A.
+          const avail = armAvailLen(armA.road, pt, armA.dx, armA.dy)
+          const sCut = cosD < -1e-4 ? Math.min(avail * 0.8, -rA * sinD / cosD) : 0
+          const targetS = Math.min(sStar, Math.max(sCut + 2.5, (rB - rA) * 2.8))
+          const sTap = Math.min(avail, Math.max(sCut + 1.2, targetS))
+          if (sTap <= sCut + 0.15) continue
+          recordArmCut(armA.road, pt, armA.dx, armA.dy, nAx, nAy, sTap)
+          const qx = a0x + armA.dx * sCut, qy = a0y + armA.dy * sCut
+          const p0: [number, number] = [a0x + armA.dx * sTap, a0y + armA.dy * sTap]
+          const p3: [number, number] = [b0x, b0y]
+          const vx = p3[0] - p0[0], vy = p3[1] - p0[1]
+          const chord = Math.hypot(vx, vy)
+          const d0 = vx * (-armA.dx) + vy * (-armA.dy)
+          const d1 = vx * armB.dx + vy * armB.dy
+          let p1: [number, number], p2: [number, number]
+          if (d0 > 0.2 && d1 > 0.2) {
+            const l0 = Math.min(chord * 0.40, d0 * 0.65)
+            const l1 = Math.min(chord * 0.40, d1 * 0.65)
+            p1 = [p0[0] - armA.dx * l0, p0[1] - armA.dy * l0]
+            p2 = [p3[0] - armB.dx * l1, p3[1] - armB.dy * l1]
+          } else {
+            p1 = [p0[0] + vx / 3, p0[1] + vy / 3]
+            p2 = [p0[0] + (vx * 2) / 3, p0[1] + (vy * 2) / 3]
+          }
+          emitTaper(qx, qy, sampleCubic(p0, p1, p2, p3, -armA.dx, -armA.dy, armB.dx, armB.dy, armA.edgeInset, armB.edgeInset, 12))
+        }
       }
     }
+  }
+  const mergedTaperCutLow = mergeIntervals(taperCutLow)
+  const mergedTaperCutHigh = mergeIntervals(taperCutHigh)
+
+  // Clip straight road curbs & white edge lines against nearby curved bend/taper asphalt fans
+  // so no straight curb stub pokes inside another road's curved corner deck.
+  const jointDeckCuts = (across: number, shrink = 0.05): Interval[] => {
+    if (!nearbyJointFans.length) return []
+    const [p0x, p0y] = roadPoint(r, across, 0)
+    const [p1x, p1y] = roadPoint(r, across, length)
+    const cuts: Interval[] = []
+    const clipTri = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
+      const cr = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+      if (Math.abs(cr) < 1e-6) return
+      const tri: Array<[number, number]> = cr > 0
+        ? [[ax, ay], [bx, by], [cx, cy]]
+        : [[ax, ay], [cx, cy], [bx, by]]
+      // Shrink slightly toward triangle centroid so curbs flush on the outer edge stay intact.
+      const mx = (ax + bx + cx) / 3, my = (ay + by + cy) / 3
+      const shrunk: Array<[number, number]> = tri.map(([vx, vy]) => {
+        const dx = mx - vx, dy = my - vy
+        const d = Math.hypot(dx, dy)
+        if (d < 1e-6) return [vx, vy]
+        const f = Math.min(0.25, shrink / d)
+        return [vx + dx * f, vy + dy * f]
+      })
+      const hit = roadClipSegmentToPolygon(p0x, p0y, p1x, p1y, shrunk)
+      if (hit) cuts.push([hit[0] * length, hit[1] * length])
+    }
+    for (const fan of nearbyJointFans) {
+      if (fan.baseTri) clipTri(fan.baseTri[0], fan.baseTri[1], fan.baseTri[2], fan.baseTri[3], fan.baseTri[4], fan.baseTri[5])
+      for (let i = 0; i + 1 < fan.outerPoints.length; i++) {
+        const a = fan.outerPoints[i]!, b = fan.outerPoints[i + 1]!
+        clipTri(fan.anchorX, fan.anchorY, a[0], a[1], b[0], b[1])
+      }
+    }
+    return mergeIntervals(cuts)
   }
 
   // Collect controlled junction footprints touching this road so half-depth T-stems
@@ -734,15 +1233,13 @@ export function planRoadDetails(
         // Only draw guide arcs for left turns (classic Chinese 路口左转导向线).
         const exit = e.next.length ? network.edges[e.next[0]] : null
         if (!exit) continue
+        const dIn = e.dir ?? [e.axis ? 0 : e.sign, e.axis ? e.sign : 0]
+        const dOut = exit.dir ?? [exit.axis ? 0 : exit.sign, exit.axis ? exit.sign : 0]
         const isLeft = (e.dir || exit.dir)
-          ? roadTurn2D(
-            (e.dir ?? [e.axis ? 0 : e.sign, e.axis ? e.sign : 0])[0],
-            (e.dir ?? [e.axis ? 0 : e.sign, e.axis ? e.sign : 0])[1],
-            (exit.dir ?? [exit.axis ? 0 : exit.sign, exit.axis ? exit.sign : 0])[0],
-            (exit.dir ?? [exit.axis ? 0 : exit.sign, exit.axis ? exit.sign : 0])[1],
-          ) === 'left'
+          ? (roadTurn2D(dIn[0], dIn[1], dOut[0], dOut[1]) === 'left' && (dIn[0] * dOut[0] + dIn[1] * dOut[1]) < 0.7)
           : (e.axis !== exit.axis && (e.axis ? -1 : 1) * e.sign * exit.sign > 0)
-        if (!isLeft) continue // skip tight right turns
+        if (!isLeft) continue // skip tight right turns & shallow deflections
+        if (Math.hypot(e.end[0] - e.start[0], e.end[1] - e.start[1]) > 42) continue
         const key = `${e.start[0].toFixed(2)},${e.start[1].toFixed(2)}->${e.end[0].toFixed(2)},${e.end[1].toFixed(2)}`
         if (seenConnectors.has(key)) continue
         seenConnectors.add(key)
@@ -812,8 +1309,14 @@ export function planRoadDetails(
 
   const edgeLow = shoulder > 0 ? carriageStart : ROAD_EDGE_INSET
   const edgeHigh = shoulder > 0 ? carriageEnd : width - ROAD_EDGE_INSET
-  for (const [edgeAcross, mouths] of [[edgeLow, parkingMouthsLow], [edgeHigh, parkingMouthsHigh]] as const) {
-    const base = edgeIntervals(edgeAcross)
+  for (const [edgeAcross, mouths, taperCuts] of [
+    [edgeLow, parkingMouthsLow, mergedTaperCutLow],
+    [edgeHigh, parkingMouthsHigh, mergedTaperCutHigh],
+  ] as const) {
+    const base = subtractIntervals(
+      subtractIntervals(edgeIntervals(edgeAcross), taperCuts),
+      jointDeckCuts(edgeAcross, 0.04),
+    )
     for (const [lo, hi] of subtractIntervals(base, mouths)) {
       if (hi - lo > 0.05) whiteStrips.push({ across: edgeAcross, lo, hi, width: ROAD_LINE_WIDTH })
     }
@@ -876,12 +1379,15 @@ export function planRoadDetails(
   }
 
   // 2. Granite curbstones, barrier-free crosswalk ramps, and approach no-parking stripes.
-  const curbSides: Array<{ across: number; noPark: Interval[]; parkingMouths: Interval[] }> = [
-    { across: ROAD_CURB_WIDTH / 2, noPark: mergedNoParkLow, parkingMouths: parkingMouthsLow },
-    { across: width - ROAD_CURB_WIDTH / 2, noPark: mergedNoParkHigh, parkingMouths: parkingMouthsHigh },
+  const curbSides: Array<{ across: number; noPark: Interval[]; parkingMouths: Interval[]; taperCuts: Interval[] }> = [
+    { across: ROAD_CURB_WIDTH / 2, noPark: mergedNoParkLow, parkingMouths: parkingMouthsLow, taperCuts: mergedTaperCutLow },
+    { across: width - ROAD_CURB_WIDTH / 2, noPark: mergedNoParkHigh, parkingMouths: parkingMouthsHigh, taperCuts: mergedTaperCutHigh },
   ]
   for (const side of curbSides) {
-    const rawSpans = subtractIntervals(ink(side.across, 0), side.parkingMouths)
+    const rawSpans = subtractIntervals(
+      subtractIntervals(subtractIntervals(ink(side.across, 0), side.parkingMouths), side.taperCuts),
+      jointDeckCuts(side.across, 0.05),
+    )
     const rampSpans = intersectIntervals(rawSpans, mergedMouths)
     for (const [lo, hi] of rampSpans) {
       curbs.push({ across: side.across, lo, hi, width: ROAD_CURB_WIDTH, kind: 'ramp' })
@@ -994,7 +1500,7 @@ export function planRoadDetails(
 
   if (preview) {
     return {
-      deckLo, deckHi, bendJoints,
+      deckLo, deckHi, bendJoints, taperJoints,
       whiteStrips, yellowStrips, bikeLanes, roadsideParkingBays, guideArcs, curbs, crosswalks, stopLines, arrows, diamonds, signals,
       pedestrianSignals, streetLamps, wheelTracks, brakingPads, patches, cracks, manholes, drainGrates,
     }
@@ -1020,8 +1526,11 @@ export function planRoadDetails(
   for (const sideIdx of [0, 1]) {
     const across = sideIdx === 0 ? ROAD_CURB_WIDTH + 0.22 : width - ROAD_CURB_WIDTH - 0.22
     const spans = subtractIntervals(
-      ink(across, ROAD_JUNCTION_MARGIN + 0.8),
-      sideIdx === 0 ? parkingMouthsLow : parkingMouthsHigh,
+      subtractIntervals(
+        ink(across, ROAD_JUNCTION_MARGIN + 0.8),
+        sideIdx === 0 ? parkingMouthsLow : parkingMouthsHigh,
+      ),
+      sideIdx === 0 ? mergedTaperCutLow : mergedTaperCutHigh,
     )
     const firstBucket = Math.floor((worldOrigin - 4) / grateSpacing)
     const lastBucket = Math.ceil((worldOrigin + length + 4) / grateSpacing)
@@ -1218,14 +1727,47 @@ export function planRoadDetails(
     }
     return false
   }
+  const lampBlockedByAsphalt = (x: number, y: number): boolean => {
+    for (const m of neighbours) {
+      if (m.type !== 'road' || m.id === r.id || m.z !== r.z) continue
+      const of = roadFrame(m)
+      const oTrim = roadTrimBounds(m, neighbours)
+      const [u, v] = roadLocalCoords(of, x, y)
+      if (u >= -0.45 && u <= of.width + 0.45 && v >= oTrim.lo - 0.45 && v <= oTrim.hi + 0.45) return true
+    }
+    if (network) {
+      for (const j of network.junctions) {
+        if (j.uncontrolled || j.z !== r.z) continue
+        const poly = j.poly ?? [[j.x0, j.y0], [j.x1, j.y0], [j.x1, j.y1], [j.x0, j.y1]]
+        let inside = true
+        for (let pi = 0; pi < poly.length; pi++) {
+          const a = poly[pi]!, b = poly[(pi + 1) % poly.length]!
+          const ex = b[0] - a[0], ey = b[1] - a[1]
+          const len = Math.hypot(ex, ey)
+          if (len > 1e-9 && ex * (y - a[1]) - ey * (x - a[0]) < -0.5 * len) { inside = false; break }
+        }
+        if (inside) return true
+      }
+    }
+    return false
+  }
   for (const sideIdx of [0, 1]) {
     const curbAcross = sideIdx === 0 ? ROAD_CURB_WIDTH / 2 : width - ROAD_CURB_WIDTH / 2
+    const taperLampCuts = (sideIdx === 0 ? mergedTaperCutLow : mergedTaperCutHigh).map(
+      ([a, b]): Interval => [Math.max(0, a - 0.8), Math.min(length, b + 0.8)],
+    )
     const curbSpans = subtractIntervals(
       subtractIntervals(
-        ink(curbAcross, ROAD_JUNCTION_MARGIN + 0.8),
-        mergedMouths,
+        subtractIntervals(
+          subtractIntervals(
+            ink(curbAcross, ROAD_JUNCTION_MARGIN + 0.8),
+            mergedMouths,
+          ),
+          sideIdx === 0 ? parkingLampCutsLow : parkingLampCutsHigh,
+        ),
+        taperLampCuts,
       ),
-      sideIdx === 0 ? parkingLampCutsLow : parkingLampCutsHigh,
+      interiorJunctionCuts,
     )
     const poleAcross = sideIdx === 0 ? -ROAD_STREET_LAMP_SETBACK : width + ROAD_STREET_LAMP_SETBACK
     const rot = aligned
@@ -1239,7 +1781,7 @@ export function planRoadDetails(
       if (along < deckLo + 2.0 || along > deckHi - 2.0) continue
       if (!containsInIntervals(curbSpans, along - 1.2, along + 1.2)) continue
       const [x, y] = roadPoint(r, poleAcross, along)
-      if (nearSignal(x, y)) continue
+      if (nearSignal(x, y) || lampBlockedByAsphalt(x, y)) continue
       streetLamps.push({
         key: `lamp:${sideIdx}:${b}`,
         x,
@@ -1262,6 +1804,7 @@ export function planRoadDetails(
     deckLo,
     deckHi,
     bendJoints,
+    taperJoints,
     whiteStrips,
     yellowStrips,
     bikeLanes,

@@ -10,7 +10,6 @@ import {
   roadLayout,
   roadLocalCoords,
   roadPoint,
-  roadPolygonsOverlap,
   roadRoundCoord,
   roadTrimBounds,
   type Road,
