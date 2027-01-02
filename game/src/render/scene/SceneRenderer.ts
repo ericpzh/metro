@@ -38,7 +38,7 @@ import { createAdArt } from '../adArt.ts'
 import { createLineMapArt } from '../lineMapArt.ts'
 import { loadPictograms } from '../pictograms.ts'
 import { addStationLights, applyStationRenderer, STATION_CLEAR } from './lightRig.ts'
-import type { Cell, CellShape, Face, Module, StationData } from '../../sim/types.ts'
+import type { Cell, CellShape, Face, GroundFaceTarget, Module, StationData } from '../../sim/types.ts'
 import { mountedSignBoards, signBoardsOf } from '../../sim/sign.ts'
 import { SceneContextData } from './systems/SceneSystem.ts'
 import type { SceneStats } from './systems/SceneSystem.ts'
@@ -56,6 +56,7 @@ import {
   releaseOtherBlenderExitTiers,
   subscribeBlenderExits,
 } from '../blenderExits.ts'
+import { parkedModelReady, preloadMovingFleet, preloadParkedModel, subscribeBlenderVehicles } from '../blenderVehicles.ts'
 import { LiftSystem } from './systems/LiftSystem.ts'
 import { CrowdSystem } from './systems/CrowdSystem.ts'
 import { GridSystem } from './systems/GridSystem.ts'
@@ -300,8 +301,10 @@ export class SceneRenderer {
   private artReady = false
   private readonly artworkReady: Promise<void>
   private readonly unsubPassengerAssets: () => void
-  private readonly unsubBlenderExits: () => void
-  private blenderExitRefreshQueued = false
+  private readonly unsubBlenderModels: () => void
+  private blenderRefreshQueued = false
+  private readonly refreshBlenderModels: () => void
+  private blenderRefreshPending = false
   private pendingBuildViews: StationData | null = null
   private pendingPrewarm: { data: StationData; levels: number[]; index: number; selectionDone: boolean } | null = null
   private trainPrograms = new WeakMap<THREE.Object3D, boolean>()
@@ -352,6 +355,8 @@ export class SceneRenderer {
   async prepareStandaloneArtwork(data: StationData): Promise<void> {
     await Promise.all([
       this.artworkReady,
+      ...data.modules.flatMap(m => m.type === 'parked-vehicle'
+        ? [preloadParkedModel(m.cfg.variant, this.ctx.graphicsQuality ?? 'high')] : []),
       preloadPassengerAssets(this.ctx.graphicsQuality ?? 'high', data.cityStyle ?? data.city),
       ...(this.ctx.graphicsQuality !== 'low'
         ? [preloadPassengerAssets('low', data.cityStyle ?? data.city)]
@@ -472,10 +477,12 @@ export class SceneRenderer {
     const city = this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city
     const lineStocks = new Set((this.ctx.stationData?.lines ?? []).map(line => line.stock))
     const hasCatenary = (this.ctx.stationData?.lines ?? []).some(line => line.power === 'catenary')
+    const hasRoads = (this.ctx.stationData?.modules ?? []).some(m => m.type === 'road')
     await Promise.all([
       preloadPassengerAssets(quality, city),
       ...(quality !== 'low' ? [preloadPassengerAssets('low', city)] : []),
       ...(lineStocks.size > 0 ? [preloadBlenderTrainsForStocks(quality, lineStocks, hasCatenary)] : []),
+      ...(hasRoads ? [preloadMovingFleet(quality)] : []),
       preloadBlenderExitsForCity(quality, city),
     ])
     await new Promise<void>((resolve) => {
@@ -595,17 +602,22 @@ export class SceneRenderer {
     this.trains.onTrainsUpgraded = () => this.requestRender()
     this.lifts = new LiftSystem(this.ctx)
     this.unsubPassengerAssets = subscribePassengerAssets(() => this.requestRender())
-    this.unsubBlenderExits = subscribeBlenderExits(() => {
-      if (this.ctx.disposed || this.blenderExitRefreshQueued) return
+    const refreshModels = () => {
+      if (this.ctx.disposed || this.blenderRefreshQueued || this.standalonePresentation) return
       const data = this.ctx.stationData
-      if (!data || this.standalonePresentation || this.pendingModuleStages) return
-      if (!data.modules.some(m => m.type === 'exit' && m.cfg.style !== 'doorway' && m.cfg.style !== 'virtual')) return
-      this.blenderExitRefreshQueued = true
+      if (!data) return
+      this.blenderRefreshPending = !!this.pendingModuleStages
+      if (this.blenderRefreshPending) return
+      this.blenderRefreshQueued = true
       queueMicrotask(() => {
-        this.blenderExitRefreshQueued = false
+        this.blenderRefreshQueued = false
         if (this.ctx.disposed || this.ctx.stationData !== data || this.standalonePresentation || this.pendingModuleStages) return
         const upgradeIds = new Set<string>()
         for (const m of data.modules) {
+          if (m.type === 'parked-vehicle' && parkedModelReady(m.cfg.variant, this.ctx.graphicsQuality ?? 'high')) {
+            const root = this.modules.moduleRootsById.get(m.id)
+            if (root && !root.getObjectByName('blender-parked-vehicle')) upgradeIds.add(m.id)
+          }
           if (m.type !== 'exit' || m.cfg.style === 'doorway' || m.cfg.style === 'virtual') continue
           const root = this.modules.moduleRootsById.get(m.id)
           if (root && !root.getObjectByName('blender-exit-shell')) upgradeIds.add(m.id)
@@ -625,7 +637,14 @@ export class SceneRenderer {
         this.ghostSys.clearModulePreview()
         this.requestRender()
       })
+    }
+    this.refreshBlenderModels = refreshModels
+    const exits = subscribeBlenderExits(refreshModels)
+    const vehicles = subscribeBlenderVehicles(() => {
+      this.requestRender()
+      refreshModels()
     })
+    this.unsubBlenderModels = () => { exits(); vehicles() }
     this.crowd = new CrowdSystem(this.ctx)
     this.modules = new ModuleSystem(this.ctx)
     this.ghostSys = new GhostSystem(this.ctx)
@@ -756,6 +775,9 @@ export class SceneRenderer {
           if (moduleHasCustomFinish(m)) { droppedCustom = true; break }
         }
       }
+      if (!droppedCustom && previous.groundFaces !== next.groundFaces) {
+        droppedCustom = true
+      }
       if (!droppedCustom) return
     }
     mats.retain(finishesInUse(next))
@@ -863,6 +885,7 @@ export class SceneRenderer {
   }
 
   private finishStationBuild(data: StationData, clearLevelKey: boolean): void {
+    if (this.blenderRefreshPending) this.refreshBlenderModels()
     if (clearLevelKey) this.ctx.levelKey = ''
     if (!this.standalonePresentation) this.cctvMonitors.syncMonitors(data)
     this.cameraSys.setPickables([...this.chunks.chunkMeshes, ...this.chunks.wallPick.children, ...this.lifts.liftPickMeshes])
@@ -1426,9 +1449,15 @@ export class SceneRenderer {
     this.ghostSys.setGhost(cells, kind, colour, thin, refused, axis, stroke, shape, this.chunks.chunkMeshes)
   }
 
-  setFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
+  setFaceGhost(
+    cells: Array<[number, number, number]>,
+    face: Face,
+    colour: number,
+    liftAboveSurfaces = false,
+    groundFaces?: readonly GroundFaceTarget[],
+  ): void {
     this.requestRender()
-    this.ghostSys.setFaceGhost(cells, face, colour, liftAboveSurfaces)
+    this.ghostSys.setFaceGhost(cells, face, colour, liftAboveSurfaces, groundFaces)
   }
 
   setTrackFaceGhost(track:Extract<Module,{type:'track'}>,face:Face|null,colour:number) {
@@ -1441,9 +1470,15 @@ export class SceneRenderer {
     this.ghostSys.setBoxFaceGhost(bounds, face, colour)
   }
 
-  appendFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
+  appendFaceGhost(
+    cells: Array<[number, number, number]>,
+    face: Face,
+    colour: number,
+    liftAboveSurfaces = false,
+    groundFaces?: readonly GroundFaceTarget[],
+  ): void {
     this.requestRender()
-    this.ghostSys.appendFaceGhost(cells, face, colour, liftAboveSurfaces)
+    this.ghostSys.appendFaceGhost(cells, face, colour, liftAboveSurfaces, groundFaces)
   }
 
   setMultiFaceGhost(targets: ReadonlyArray<{ cell: [number, number, number]; face: Face }>, colour: number): void {
@@ -2083,7 +2118,7 @@ export class SceneRenderer {
     this.roads.dispose()
     this.trains.dispose()
     this.unsubPassengerAssets()
-    this.unsubBlenderExits()
+    this.unsubBlenderModels()
     this.crowd.dispose()
     this.upscaler.dispose()
     this.renderer.dispose()

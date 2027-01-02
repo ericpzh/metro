@@ -17,6 +17,15 @@ import { COUNTER_VARIANTS, counterSpec, counterPaletteId } from '../../sim/count
 import { SHELF_VARIANTS, shelfSpec, shelfWidth } from '../../sim/shelves.ts'
 import { VENDING_MACHINES, vendingSpec } from '../../sim/vendingMachines.ts'
 import { SIGN_MOUNTS, signMountSpec } from '../../sim/sign.ts'
+import { PARKED_VEHICLES } from '../../sim/parkedVehicles.ts'
+import {
+  DEFAULT_PARKING_GATE_WIDTH,
+  isParkingLotType,
+  PARKING_ARRANGEMENTS,
+  PARKING_GATE_DEPTH,
+  parkingArrangementSpec,
+  parkingLotPaletteId,
+} from '../../sim/parkingLot.ts'
 import { TREE_VARIANTS, treePaletteId, treeSpec } from '../../sim/trees.ts'
 import { FOREST_BRUSH_ID } from '../../sim/forestBrush.ts'
 import { LAWN_VARIANTS, SIDEWALK_VARIANTS, isLawnType, isSidewalkType, lawnPaletteId, lawnSpec, sidewalkPaletteId, sidewalkSpec } from '../../sim/outdoorSurfaces.ts'
@@ -56,6 +65,11 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   ...TREE_VARIANTS.map(variant => ({ id: treePaletteId(variant), label: treeSpec(variant).label, type: 'tree', w: 1, h: 1 })),
   { id: FOREST_BRUSH_ID, label: msg('tree_forest'), type: 'tree', w: 1, h: 1 },
   { id: 'road', label: msg('road'), type: 'road', w: 6, h: 12 },
+  ...PARKING_ARRANGEMENTS.map((arrangement) => {
+    const spec = parkingArrangementSpec(arrangement)
+    return { id: parkingLotPaletteId(arrangement), label: spec.label, type: 'parking-lot', w: spec.defaultW, h: spec.defaultD }
+  }),
+  { id: 'parking-gate', label: msg('parking_gate'), type: 'parking-gate', w: DEFAULT_PARKING_GATE_WIDTH, h: PARKING_GATE_DEPTH },
   { id: 'hanger-roof', label: msg('roof_hanger'), type: 'hanger', w: 4, h: 1 },
   { id: 'hanger-post', label: msg('post_hanger'), type: 'hanger', w: 3, h: 1 },
   { id: 'ac-unit', label: msg('ac_unit_large'), type: 'ac-unit', w: 3, h: 2 },
@@ -114,6 +128,7 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'sink', label: msg('sink'), type: 'sink', w: 1, h: 1 },
   { id: 'mirror', label: msg('mirror'), type: 'mirror', w: 1, h: 1 },
   { id: 'guidepost', label: msg('wayfinding_post'), type: 'guidepost', w: 1, h: 1 },
+  ...PARKED_VEHICLES.map(({ variant, label, w, d }) => ({ id: 'parked-' + variant, label, type: 'parked-vehicle', w, h: d })),
   { id: 'busstop-short', label: msg('short'), type: 'busstop', w: 4, h: 2 },
   { id: 'busstop-long', label: msg('long'), type: 'busstop', w: 8, h: 2 },
   { id: 'bin', label: msg('bin'), type: 'bin', w: 1, h: 1 },
@@ -306,7 +321,7 @@ export function isDecorType(type: string): boolean {
     isCounterType(type) ||
     (type === 'cubicle' || type === 'cubicle-toilet') ||
     type === 'sink' || type === 'urinal' || type === 'mirror' ||
-    isSidewalkType(type) || isLawnType(type) || type === 'tree' || type.startsWith('tree-') || isTrafficLightType(type) || type === 'road' || type === 'guidepost' || type === 'busstop' || type.startsWith('busstop-') ||
+    isSidewalkType(type) || isLawnType(type) || type === 'tree' || type.startsWith('tree-') || isTrafficLightType(type) || type === 'road' || isParkingLotType(type) || type === 'parking-gate' || type === 'guidepost' || type.startsWith('parked-') || type === 'busstop' || type.startsWith('busstop-') ||
     type === 'bin' ||
     type === 'extinguisher' || type.startsWith('extinguisher-') ||
     type === 'exit-light' || type.startsWith('exit-light-') ||
@@ -556,7 +571,9 @@ export type ModuleFamilyKey =
   | 'cubicle'
   | 'sidewalk'
   | 'lawn'
+  | 'parking-lot'
   | 'traffic-light'
+  | 'parked-vehicle'
   | 'busstop'
   | 'tree'
   | 'court'
@@ -711,7 +728,9 @@ const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) =>
   { key: 'cubicle', owns: (id) => id === 'cubicle' || id === 'cubicle-toilet' },
   { key: 'sidewalk', owns: isSidewalkType },
   { key: 'lawn', owns: isLawnType },
+  { key: 'parking-lot', owns: isParkingLotType },
   { key: 'traffic-light', owns: isTrafficLightType },
+  { key: 'parked-vehicle', owns: id => id.startsWith('parked-') },
   { key: 'busstop', owns: (id) => id === 'busstop' || id.startsWith('busstop-') },
   { key: 'tree', owns: (id) => id === 'tree' || id.startsWith('tree-') },
   { key: 'court', owns: (id) => id === 'court' || id.startsWith('court-') },
@@ -765,7 +784,9 @@ export const MODULE_FAMILIES: readonly ModuleFamily[] = [
   { key: 'checkout', label: msg('shop_counters'), folder: 'shops', owns: (id) => SHOP_COUNTER_IDS.has(id) },
   { key: 'cubicle', label: msg('toilet_cubicle'), folder: 'restroom', owns: (id) => id === 'cubicle' || id === 'cubicle-toilet' },
   { key: 'sidewalk', label: msg('sidewalk'), folder: 'street', owns: isSidewalkType },
+  { key: 'parking-lot', label: msg('parking_lot'), folder: 'street', owns: isParkingLotType },
   { key: 'traffic-light', label: msg('traffic_light'), folder: 'street', owns: isTrafficLightType },
+  { key: 'parked-vehicle', label: msg('parked_vehicle'), folder: 'street', owns: id => id.startsWith('parked-') },
   { key: 'busstop', label: msg('bus_stop'), folder: 'street', owns: (id) => id === 'busstop' || id.startsWith('busstop-') },
   { key: 'lawn', label: msg('lawn'), folder: 'landscape', owns: isLawnType },
   { key: 'tree', label: msg('tree'), folder: 'landscape', owns: (id) => id === 'tree' || id.startsWith('tree-') },
@@ -839,7 +860,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
   ],
   restroom: [familyAnchor('cubicle'), 'sink', 'urinal', 'mirror'],
   office: ['desk', 'bench-office-1'],
-  street: ['road', familyAnchor('sidewalk'), familyAnchor('traffic-light'), 'street-lamp', familyAnchor('busstop')],
+  street: ['road', familyAnchor('sidewalk'), familyAnchor('parking-lot'), 'parking-gate', familyAnchor('traffic-light'), 'street-lamp', familyAnchor('busstop'), familyAnchor('parked-vehicle')],
   landscape: [familyAnchor('lawn'), familyAnchor('tree'), familyAnchor('court'), familyAnchor('building')],
 }
 
@@ -1071,6 +1092,9 @@ const MODULE_LABELS: Record<string, string> = {
   guidepost: msg('wayfinding_post'),
   sidewalk: msg('sidewalk'), lawn: msg('lawn'), tree: msg('tree'),
   road: msg('road'),
+  'parked-vehicle': msg('parked_vehicle'),
+  'parking-lot': msg('parking_lot'),
+  'parking-gate': msg('parking_gate'),
   busstop: msg('bus_stop'),
   bin: msg('bin'),
   extinguisher: msg('extinguisher'),
@@ -1126,6 +1150,8 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
     if (type.type === 'traffic-light') return MODULE_OPTIONS.find((m) => m.id === trafficLightPaletteId(type.cfg?.variant))?.label ?? msg('traffic_light')
     if (type.type === 'sidewalk') return sidewalkSpec(type.cfg.variant).label
     if (type.type === 'lawn') return lawnSpec(type.cfg.variant).label
+    if (type.type === 'parking-lot') return parkingArrangementSpec(type.cfg.arrangement).label
+    if (type.type === 'parking-gate') return msg('parking_gate')
     if (type.type === 'shelf') return shelfSpec(type.cfg.variant).label
     if (type.type === 'checkout') return counterSpec(type.cfg.variant).label
     if (type.type === 'desk' && type.cfg.variant === 'screening') return msg('desk_screening')
@@ -1155,9 +1181,9 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
 export function placementPreviewKey(
   s: Pick<
     AppState,
-    'roadWidth' | 'roadDirection' | 'roadAutoFixtures' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'exitWidth' | 'curtainWidth' | 'curtainHeight' | 'mirrorWidth' | 'mirrorHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'moduleAlign' | 'moduleSpanAlign' | 'forestDensity' | 'calligraphyAxis' | 'calligraphyEnglish' | 'calligraphyColour' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'gateDir' | 'exitLightArrow' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'doorHeight' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'halfWallAlign' | 'triangles' | 'triKind' | 'wallSnapCycle'
+    'roadWidth' | 'roadDirection' | 'roadAutoFixtures' | 'roadRoadside' | 'parkingLines' | 'parkingVehicleDensity' | 'parkingGateWidth' | 'parkingGateOpen' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'exitWidth' | 'curtainWidth' | 'curtainHeight' | 'mirrorWidth' | 'mirrorHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'moduleAlign' | 'moduleSpanAlign' | 'forestDensity' | 'calligraphyAxis' | 'calligraphyEnglish' | 'calligraphyColour' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'gateDir' | 'exitLightArrow' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'doorHeight' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'halfWallAlign' | 'triangles' | 'triKind' | 'wallSnapCycle'
   >,
 ): string {
-  return `${s.roadWidth}|${s.roadDirection}|${s.roadAutoFixtures}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.exitWidth}|${s.curtainWidth}|${s.curtainHeight}|${s.mirrorWidth}|${s.mirrorHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.moduleAlign}|${s.moduleSpanAlign}|${s.forestDensity}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.calligraphyColour ?? ''}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.gateDir ?? 'both'}|${s.exitLightArrow ?? 'left'}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.doorHeight}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.halfWallAlign}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
+  return `${s.roadWidth}|${s.roadDirection}|${s.roadAutoFixtures}|${s.roadRoadside}|${s.parkingLines}|${s.parkingVehicleDensity}|${s.parkingGateWidth}|${s.parkingGateOpen}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.exitWidth}|${s.curtainWidth}|${s.curtainHeight}|${s.mirrorWidth}|${s.mirrorHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.moduleAlign}|${s.moduleSpanAlign}|${s.forestDensity}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.calligraphyColour ?? ''}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.gateDir ?? 'both'}|${s.exitLightArrow ?? 'left'}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.doorHeight}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.halfWallAlign}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
 }
 import { tunnelFixtureVariant } from '../../sim/tunnel.ts'

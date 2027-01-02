@@ -152,6 +152,8 @@ const TYPE_BUILDERS = {
   lift: 'LiftModel.ts',
   light: 'LightModel.ts',
   'tunnel-fixture': 'TunnelModel.ts',
+  'parking-lot': 'ParkingLotModel.ts',
+  'parking-gate': 'ParkingGateModel.ts',
   linemap: 'LineMapModel.ts',
   mirror: 'MirrorModel.ts',
   monitor: 'MonitorModel.ts',
@@ -402,6 +404,8 @@ const tvPairOf = (context) => (context?.pair === 'double' ? 'double' : 'single')
  */
 const FINGERPRINTS = {
   'tunnel-fixture': (mod) => ({ variant: mod.cfg?.variant }),
+  'parking-lot': (mod) => ({ arrangement: mod.cfg?.arrangement ?? 'perpendicular', lines: mod.cfg?.lines !== false }),
+  'parking-gate': (mod) => ({ open: Boolean(mod.cfg?.open) }),
   mirror: () => ({}),
   'ac-unit': (mod) => ({ variant: acUnitVariant(mod.cfg?.variant), ...(mod.cfg?.mount === 'wall' ? { mount: 'wall' } : {}) }),
   bench: (mod) => ({ variant: benchSpec(mod.cfg?.variant).variant }),
@@ -768,6 +772,12 @@ function resolveVisual(mod, context = {}) {
       const key = palette()
       return key ? generatedResult(key) : unresolvedResult('unknown tunnel fixture')
     }
+    case 'parking-lot': {
+      const arr = cfg.arrangement || 'perpendicular'
+      return generatedResult(`parking-lot-${arr}`)
+    }
+    case 'parking-gate':
+      return generatedResult('parking-gate')
     case 'mirror':
       return generatedResult('mirror')
     case 'desk':

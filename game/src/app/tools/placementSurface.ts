@@ -32,7 +32,7 @@ export function placementSurface(
   if (!host) return hit
   // Only the top face steps a cell above the tile; a side hit keeps the usual
   // neighbour placement so pushing a finish against a wall still works.
-  if (isOutdoorSurface(host) && hit.normal?.[2] === 1) {
+  if ((isOutdoorSurface(host) || host.type === 'parking-lot') && hit.normal?.[2] === 1) {
     const cell: [number, number, number] = [hit.cell[0], hit.cell[1], host.z]
     return { ...hit, cell, place: cell }
   }

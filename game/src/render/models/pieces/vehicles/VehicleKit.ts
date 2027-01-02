@@ -1,26 +1,53 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { ROAD_VEHICLE_OPACITY, ROAD_VEHICLE_LOW_OPACITY } from '../../../../sim/constants.ts'
 import type { ModelDetail } from '../../../detailPolicy.ts'
 
-export const INK = { paint: 0xa5a5a5, pale: 0xe2e2e2, accent: 0x777777, glass: 0x303030, rubber: 0x202020, metal: 0xbcbcbc, lamp: 0xf4f4f4, tail: 0x555555 }
+export const INK = {
+  paint: 0xf47726, pale: 0xf8f4e9, accent: 0x138f92, glass: 0x142432,
+  rubber: 0x171d26, metal: 0xb5c4cf, lamp: 0xfff6da, tail: 0xe32030,
+  skin: 0xd69971, amber: 0xffac26, rotor: 0x68717a,
+}
 export type Point = [number, number, number]
+
+// A Z-up horizon reflected in clearcoat and glazing. The ambient term follows the
+// scene's day/night rig. Studio renders supply their own physical environment.
+export function streetReflections(shader: THREE.WebGLProgramParametersWithUniforms) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    #ifndef USE_ENVMAP
+      vec3 eye = normalize(vViewPosition);
+      vec3 reflected = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+      float horizon = smoothstep(-0.04, 0.09, reflected.z);
+      float skylight = horizon * (1.0 - smoothstep(0.08, 0.90, reflected.z));
+      float glancing = pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 4.0);
+      outgoingLight += ambientLightColor * vec3(0.73, 0.87, 1.0)
+        * (0.065 + 0.32 * glancing) * (skylight + 0.16 * horizon);
+    #endif
+    #include <opaque_fragment>
+  `)
+}
 
 export class VehicleKit {
   readonly detail: ModelDetail
   readonly low: boolean
   readonly balanced: boolean
-  constructor(detail: ModelDetail | boolean = 'high') {
+  private readonly rolling: boolean
+  private readonly paint: number
+  private axle = 0
+  private readonly radii = new Map<number, number>()
+  constructor(detail: ModelDetail | boolean = 'high', paint = INK.paint, rolling = false) {
+    this.paint = paint
+    this.rolling = rolling
     this.detail = typeof detail === 'boolean' ? (detail ? 'low' : 'high') : detail
     this.low = this.detail === 'low'
     this.balanced = this.detail === 'balanced'
   }
-  private bins = new Map<number, THREE.BufferGeometry[]>()
+  private bins = new Map<string, THREE.BufferGeometry[]>()
   add(c: number, geo: THREE.BufferGeometry, p: Point = [0, 0, 0]): void {
     if (!geo.index) geo.setIndex(Array.from({ length: geo.getAttribute('position').count }, (_, i) => i))
     if (!geo.getAttribute('uv')) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count * 2), 2))
     geo.translate(...p)
-    const list = this.bins.get(c) ?? []; list.push(geo); this.bins.set(c, list)
+    const key = c + ':' + this.axle
+    const list = this.bins.get(key) ?? []; list.push(geo); this.bins.set(key, list)
   }
   box(c: number, p: Point, size: Point): void {
     const geometry = new THREE.BoxGeometry(...size)
@@ -94,7 +121,11 @@ export class VehicleKit {
       }
     }
   }
-  wheel(x: number, y: number, radius: number, depth: number, bicycle = false): void {
+  wheel(x: number, y: number, radius: number, depth: number, bicycle = false, sport = false): void {
+    if (this.rolling) {
+      this.axle = y
+      this.radii.set(y, radius)
+    }
     if (bicycle) {
       if (this.low) {
         for (const side of [-1,1]) for (let i=0;i<8;i++) {
@@ -164,6 +195,22 @@ export class VehicleKit {
         const face = x + side * depth * .52
         const hub = (r: number, a: number, offset = 0): Point =>
           [face + side * offset, y + r * radius * Math.sin(a), radius + r * radius * Math.cos(a)]
+        if (sport) {
+          const rim = new THREE.TorusGeometry(.248,.008,6,48)
+          rim.rotateY(Math.PI/2)
+          this.add(INK.metal,rim,[face,y,radius])
+          this.rod(INK.rotor,hub(0,0),hub(0,0,.002),.188,40)
+          this.rod(INK.metal,hub(0,0),hub(0,0,.013),.049,20)
+          this.rod(INK.rubber,hub(0,0,.013),hub(0,0,.016),.027,16)
+          for (let i=0;i<10;i++) {
+            const a=i*Math.PI*.2
+            this.sidePanel(INK.rotor,side,[hub(.155,a+.21,.014),hub(.685,a+.17,.005),
+              hub(.685,a+.28,.005),hub(.155,a+.34,.014)])
+            this.sidePanel(INK.metal,side,[hub(.12,a-.25,.012),hub(.693,a+.013,.003),
+              hub(.693,a+.175,.003),hub(.12,a+.223,.012)])
+          }
+          continue
+        }
         const rim = new THREE.TorusGeometry(radius * .59, radius * .035, 8, 28)
         rim.rotateY(Math.PI / 2)
         this.add(INK.metal, rim, [face, y, radius])
@@ -177,15 +224,29 @@ export class VehicleKit {
         }
       }
     }
+    this.axle = 0
   }
   finish(): Array<{ geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }> {
-    return [...this.bins].map(([color, parts]) => {
+    return [...this.bins].map(([key, parts]) => {
+      const [ink, axle] = key.split(':').map(Number)
+      const color = ink === INK.paint ? this.paint : ink
       const geometry = mergeGeometries(parts)!
       for (const part of parts) part.dispose()
-      const roughness = color === INK.rubber ? .92 : color === INK.glass || color === INK.lamp ? .25 : .48
-      const metalness = color === INK.metal ? .45 : 0
-      return { geometry, material: new THREE.MeshStandardMaterial({ color, roughness, metalness,
-        transparent: true, opacity: this.low ? ROAD_VEHICLE_LOW_OPACITY : ROAD_VEHICLE_OPACITY, depthWrite: false }) }
+      if (axle) {
+        const radius = this.radii.get(axle)!
+        geometry.translate(0, -axle, -radius)
+        geometry.userData.axle = { y: axle, radius }
+      }
+      const polished = ink === INK.paint || ink === INK.pale || ink === INK.accent
+      const lit = ink === INK.lamp || ink === INK.tail || ink === INK.amber
+      const material = new THREE.MeshStandardMaterial({
+        color, roughness: ink === INK.rubber ? .91 : ink === INK.glass ? .115 : polished ? .21 : .38,
+        metalness: ink === INK.metal || ink === INK.rotor ? .64 : polished ? .22 : .04,
+        emissive: lit ? color : 0, emissiveIntensity: !lit ? 1 : ink === INK.lamp ? 1.35 : .55,
+      })
+      if (polished || ink === INK.glass) material.onBeforeCompile = streetReflections
+      material.name = Object.keys(INK).find(k => INK[k as keyof typeof INK] === ink)!
+      return { geometry, material }
     })
   }
 }

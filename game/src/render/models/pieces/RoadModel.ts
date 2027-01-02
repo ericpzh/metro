@@ -2,10 +2,9 @@ import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import { batchStaticParts } from '../../batchStaticModule.ts'
 import { PieceBuilder, ownedMaterial } from '../PieceBuilder.ts'
-import { roadLayout, roadPoint } from '../../../sim/roads.ts'
-import type { Road } from '../../../sim/roads.ts'
+import { roadFrame, roadLayout, roadPoint, type Road, type RoadFrame } from '../../../sim/roads.ts'
 import { getRoadNetwork, roadLaneSign } from '../../../sim/roadNetwork.ts'
-import { planRoadDetails, ROAD_CURB_HEIGHT } from '../../../sim/roadDetails.ts'
+import { planRoadDetails, ROAD_CURB_HEIGHT, ROAD_CURB_WIDTH, ROAD_DOUBLE_YELLOW_OFFSET, ROAD_DOUBLE_YELLOW_WIDTH, ROAD_LINE_WIDTH } from '../../../sim/roadDetails.ts'
 import { TrafficLightModel } from './TrafficLightModel.ts'
 import { StreetLampModel } from './StreetLampModel.ts'
 import { outdoorSurfaceLift } from '../../../sim/placement.ts'
@@ -240,6 +239,251 @@ class RoadMeshBuilder {
     }
   }
 
+  /** Oriented upward-facing (+Z) quad in a road's local (across, along) basis. */
+  orientedTopQuad(
+    cx: number,
+    cy: number,
+    z: number,
+    acrossSize: number,
+    alongSize: number,
+    frame: RoadFrame,
+    tileMetres: number,
+    localUv = false,
+  ): void {
+    const ha = acrossSize * 0.5, hl = alongSize * 0.5
+    const ax = frame.acrossVecX * ha, ay = frame.acrossVecY * ha
+    const lx = frame.alongX * hl, ly = frame.alongY * hl
+    const p0x = cx - ax - lx, p0y = cy - ay - ly
+    const p1x = cx + ax - lx, p1y = cy + ay - ly
+    const p2x = cx + ax + lx, p2y = cy + ay + ly
+    const p3x = cx - ax + lx, p3y = cy - ay + ly
+    const cross = (p1x - p0x) * (p2y - p0y) - (p1y - p0y) * (p2x - p0x)
+    const base = this.pos.length / 3
+    if (cross >= 0) {
+      this.pos.push(p0x, p0y, z, p1x, p1y, z, p2x, p2y, z, p3x, p3y, z)
+      if (localUv) this.uv.push(0, 0, 1, 0, 1, 1, 0, 1)
+      else this.uv.push(p0x / tileMetres, p0y / tileMetres, p1x / tileMetres, p1y / tileMetres, p2x / tileMetres, p2y / tileMetres, p3x / tileMetres, p3y / tileMetres)
+    } else {
+      this.pos.push(p0x, p0y, z, p3x, p3y, z, p2x, p2y, z, p1x, p1y, z)
+      if (localUv) this.uv.push(0, 0, 0, 1, 1, 1, 1, 0)
+      else this.uv.push(p0x / tileMetres, p0y / tileMetres, p3x / tileMetres, p3y / tileMetres, p2x / tileMetres, p2y / tileMetres, p1x / tileMetres, p1y / tileMetres)
+    }
+    this.norm.push(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1)
+    this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+  }
+
+  /** Hollow oriented perimeter frame around an inner (innerAcross × innerAlong) cutout. */
+  orientedTopFrame(
+    cx: number,
+    cy: number,
+    z: number,
+    innerAcross: number,
+    innerAlong: number,
+    border: number,
+    frame: RoadFrame,
+    tileMetres: number,
+  ): void {
+    if (border <= 1e-4) return
+    const outerAcross = innerAcross + border * 2
+    const offL = (innerAlong + border) * 0.5
+    const offA = (innerAcross + border) * 0.5
+    this.orientedTopQuad(cx - frame.alongX * offL, cy - frame.alongY * offL, z, outerAcross, border, frame, tileMetres)
+    this.orientedTopQuad(cx + frame.alongX * offL, cy + frame.alongY * offL, z, outerAcross, border, frame, tileMetres)
+    this.orientedTopQuad(cx - frame.acrossVecX * offA, cy - frame.acrossVecY * offA, z, border, innerAlong, frame, tileMetres)
+    this.orientedTopQuad(cx + frame.acrossVecX * offA, cy + frame.acrossVecY * offA, z, border, innerAlong, frame, tileMetres)
+  }
+
+  /** Oriented closed 3D curb slab with outward normals and metric UVs. */
+  orientedCurbBox(
+    cx: number,
+    cy: number,
+    z0: number,
+    z1: number,
+    acrossSize: number,
+    alongSize: number,
+    frame: RoadFrame,
+    tileAlong: number,
+    tileAcross = tileAlong,
+  ): void {
+    const ha = acrossSize * 0.5, hl = alongSize * 0.5
+    const ax = frame.acrossVecX * ha, ay = frame.acrossVecY * ha
+    const lx = frame.alongX * hl, ly = frame.alongY * hl
+    const c0: [number, number] = [cx - ax - lx, cy - ay - ly]
+    const c1: [number, number] = [cx + ax - lx, cy + ay - ly]
+    const c2: [number, number] = [cx + ax + lx, cy + ay + ly]
+    const c3: [number, number] = [cx - ax + lx, cy - ay + ly]
+    const cross = (c1[0] - c0[0]) * (c2[1] - c0[1]) - (c1[1] - c0[1]) * (c2[0] - c0[0])
+    const ring: Array<[number, number]> = cross >= 0 ? [c0, c1, c2, c3] : [c0, c3, c2, c1]
+    const quad = (
+      a: readonly [number, number, number],
+      b: readonly [number, number, number],
+      c: readonly [number, number, number],
+      d: readonly [number, number, number],
+      nx: number,
+      ny: number,
+      nz: number,
+      ua: readonly [number, number],
+      ub: readonly [number, number],
+      uc: readonly [number, number],
+      ud: readonly [number, number],
+    ) => {
+      const base = this.pos.length / 3
+      this.pos.push(...a, ...b, ...c, ...d)
+      this.norm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz)
+      this.uv.push(...ua, ...ub, ...uc, ...ud)
+      this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+    }
+    const u0 = 0, u1 = alongSize / tileAlong, v0 = 0, v1 = acrossSize / tileAcross
+    quad(
+      [ring[0]![0], ring[0]![1], z1],
+      [ring[1]![0], ring[1]![1], z1],
+      [ring[2]![0], ring[2]![1], z1],
+      [ring[3]![0], ring[3]![1], z1],
+      0, 0, 1,
+      cross >= 0 ? [v0, u0] : [u0, v0],
+      cross >= 0 ? [v1, u0] : [u1, v0],
+      cross >= 0 ? [v1, u1] : [u1, v1],
+      cross >= 0 ? [v0, u1] : [u0, v1],
+    )
+    for (let i = 0; i < 4; i++) {
+      const p = ring[i]!, q = ring[(i + 1) % 4]!
+      const ex = q[0] - p[0], ey = q[1] - p[1]
+      const len = Math.hypot(ex, ey) || 1
+      const nx = ey / len, ny = -ex / len
+      quad(
+        [p[0], p[1], z0], [q[0], q[1], z0], [q[0], q[1], z1], [p[0], p[1], z1],
+        nx, ny, 0,
+        [0, 0], [len / tileAlong, 0], [len / tileAlong, 1], [0, 1],
+      )
+    }
+  }
+
+  /** Circular sector asphalt fan filling the outside corner of an angled road bend. */
+  arcFan(
+    cx: number,
+    cy: number,
+    z: number,
+    startAngle: number,
+    sweepAngle: number,
+    radiusA: number,
+    radiusB: number,
+    tileMetres: number,
+    segments = 10,
+  ): void {
+    const steps = Math.max(2, segments)
+    const center = this.pos.length / 3
+    this.pos.push(cx, cy, z)
+    this.norm.push(0, 0, 1)
+    this.uv.push(cx / tileMetres, cy / tileMetres)
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const a = startAngle + sweepAngle * t
+      const r = radiusA + (radiusB - radiusA) * t
+      const px = cx + Math.cos(a) * r
+      const py = cy + Math.sin(a) * r
+      this.pos.push(px, py, z)
+      this.norm.push(0, 0, 1)
+      this.uv.push(px / tileMetres, py / tileMetres)
+    }
+    const ccw = sweepAngle >= 0
+    for (let i = 0; i < steps; i++) {
+      if (ccw) this.idx.push(center, center + 1 + i, center + 2 + i)
+      else this.idx.push(center, center + 2 + i, center + 1 + i)
+    }
+  }
+
+  /** Smooth curved ribbon (white edge line or yellow arc) around an angled road bend. */
+  arcRibbon(
+    cx: number,
+    cy: number,
+    z: number,
+    startAngle: number,
+    sweepAngle: number,
+    rInnerA: number,
+    rInnerB: number,
+    rOuterA: number,
+    rOuterB: number,
+    tileMetres: number,
+    segments = 10,
+  ): void {
+    const steps = Math.max(2, segments)
+    const ccw = sweepAngle >= 0
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps, t1 = (i + 1) / steps
+      const a0 = startAngle + sweepAngle * t0, a1 = startAngle + sweepAngle * t1
+      const ri0 = rInnerA + (rInnerB - rInnerA) * t0, ri1 = rInnerA + (rInnerB - rInnerA) * t1
+      const ro0 = rOuterA + (rOuterB - rOuterA) * t0, ro1 = rOuterA + (rOuterB - rOuterA) * t1
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1)
+      const p0x = cx + c0 * ri0, p0y = cy + s0 * ri0
+      const p1x = cx + c0 * ro0, p1y = cy + s0 * ro0
+      const p2x = cx + c1 * ro1, p2y = cy + s1 * ro1
+      const p3x = cx + c1 * ri1, p3y = cy + s1 * ri1
+      const base = this.pos.length / 3
+      if (ccw) {
+        this.pos.push(p0x, p0y, z, p1x, p1y, z, p2x, p2y, z, p3x, p3y, z)
+        this.uv.push(p0x / tileMetres, p0y / tileMetres, p1x / tileMetres, p1y / tileMetres, p2x / tileMetres, p2y / tileMetres, p3x / tileMetres, p3y / tileMetres)
+      } else {
+        this.pos.push(p0x, p0y, z, p3x, p3y, z, p2x, p2y, z, p1x, p1y, z)
+        this.uv.push(p0x / tileMetres, p0y / tileMetres, p3x / tileMetres, p3y / tileMetres, p2x / tileMetres, p2y / tileMetres, p1x / tileMetres, p1y / tileMetres)
+      }
+      this.norm.push(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1)
+      this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+    }
+  }
+
+  /** Smooth curved 3D granite curb around the outside of an angled road bend. */
+  arcCurb(
+    cx: number,
+    cy: number,
+    z0: number,
+    z1: number,
+    startAngle: number,
+    sweepAngle: number,
+    rOuterA: number,
+    rOuterB: number,
+    curbWidth: number,
+    tileAlong: number,
+    segments = 10,
+  ): void {
+    const rInnerA = Math.max(0.05, rOuterA - curbWidth)
+    const rInnerB = Math.max(0.05, rOuterB - curbWidth)
+    this.arcRibbon(cx, cy, z1, startAngle, sweepAngle, rInnerA, rInnerB, rOuterA, rOuterB, tileAlong, segments)
+    const steps = Math.max(2, segments)
+    const ccw = sweepAngle >= 0
+    let acc = 0
+    const addSide = (
+      x0: number, y0: number, x1: number, y1: number,
+      nx: number, ny: number, u0: number, u1: number,
+    ) => {
+      const base = this.pos.length / 3
+      this.pos.push(x0, y0, z0, x1, y1, z0, x1, y1, z1, x0, y0, z1)
+      this.norm.push(nx, ny, 0, nx, ny, 0, nx, ny, 0, nx, ny, 0)
+      this.uv.push(u0, 0, u1, 0, u1, 1, u0, 1)
+      this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+    }
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps, t1 = (i + 1) / steps
+      const a0 = startAngle + sweepAngle * t0, a1 = startAngle + sweepAngle * t1
+      const ro0 = rOuterA + (rOuterB - rOuterA) * t0, ro1 = rOuterA + (rOuterB - rOuterA) * t1
+      const ri0 = rInnerA + (rInnerB - rInnerA) * t0, ri1 = rInnerA + (rInnerB - rInnerA) * t1
+      const ox0 = cx + Math.cos(a0) * ro0, oy0 = cy + Math.sin(a0) * ro0
+      const ox1 = cx + Math.cos(a1) * ro1, oy1 = cy + Math.sin(a1) * ro1
+      const ix0 = cx + Math.cos(a0) * ri0, iy0 = cy + Math.sin(a0) * ri0
+      const ix1 = cx + Math.cos(a1) * ri1, iy1 = cy + Math.sin(a1) * ri1
+      const segLen = Math.hypot(ox1 - ox0, oy1 - oy0)
+      const u0 = acc / tileAlong, u1 = (acc + segLen) / tileAlong
+      acc += segLen
+      const mx = Math.cos((a0 + a1) * 0.5), my = Math.sin((a0 + a1) * 0.5)
+      if (ccw) {
+        addSide(ox0, oy0, ox1, oy1, mx, my, u0, u1)
+        addSide(ix1, iy1, ix0, iy0, -mx, -my, u1, u0)
+      } else {
+        addSide(ox1, oy1, ox0, oy0, mx, my, u1, u0)
+        addSide(ix0, iy0, ix1, iy1, -mx, -my, u0, u1)
+      }
+    }
+  }
+
   /** Build geometry (returns null if empty). */
   build(): THREE.BufferGeometry | null {
     if (this.empty) return null
@@ -275,14 +519,16 @@ export class RoadModel extends PieceBuilder {
     )
     tarMat.name = 'roadTarCrack'
 
-    const { lanes, laneWidth, acrossX, length } = roadLayout(r)
+    const frame = roadFrame(r)
+    const { aligned, lanes, laneWidth, acrossX, carriageStart } = roadLayout(r)
     const neighbours = modelNeighbours(this.ctx, 'road')
     const network = this.ctx.preview ? null : getRoadNetwork(this.ctx.data.modules)
     const plan = planRoadDetails(r, neighbours, network, !!this.ctx.preview)
 
     // Tiny elevation tie-break by orientation prevents overlapping intersection decks
     // from Z-fighting while sharing continuous world-space asphalt UVs.
-    const deckZ = r.z + 1.025 + (acrossX ? 0 : 0.0005)
+    const angleTie = aligned ? (acrossX ? 0 : 0.0005) : (0.0002 + ((((frame.angle * 180) / Math.PI) % 90 + 90) % 90) * 0.00001)
+    const deckZ = r.z + 1.025 + angleTie
     const addMesh = (
       builder: RoadMeshBuilder,
       material: THREE.Material,
@@ -296,21 +542,57 @@ export class RoadModel extends PieceBuilder {
       return mesh
     }
 
-    // 1. Textured AC-13 urban asphalt deck with continuous world-metre UVs.
-    const deck = new RoadMeshBuilder()
-    deck.worldTopQuad(r.x + r.w / 2, r.y + r.d / 2, deckZ, r.w, r.d, ROAD_ASPHALT_TILE_METRES)
-    addMesh(deck, kit.asphalt, 'road-deck')
-
-    // Helper mapping local road (across, along, acrossSize, alongSize) -> world quad/slab.
-    const worldBox = (across: number, along: number, acrossSize: number, alongSize: number) => {
+    const emitTopQuad = (
+      builder: RoadMeshBuilder,
+      across: number,
+      along: number,
+      acrossSize: number,
+      alongSize: number,
+      z: number,
+      tileMetres: number,
+      localUv = false,
+    ) => {
       const [cx, cy] = roadPoint(r, across, along)
-      return {
-        cx,
-        cy,
-        sx: acrossX ? acrossSize : alongSize,
-        sy: acrossX ? alongSize : acrossSize,
+      if (aligned) {
+        const sx = acrossX ? acrossSize : alongSize
+        const sy = acrossX ? alongSize : acrossSize
+        if (localUv) {
+          if (acrossX) builder.topQuad(cx, cy, z, sx, sy, 0, 0, 1, 1)
+          else builder.topQuadRotated(cx, cy, z, sx, sy)
+        } else {
+          builder.worldTopQuad(cx, cy, z, sx, sy, tileMetres)
+        }
+      } else {
+        builder.orientedTopQuad(cx, cy, z, acrossSize, alongSize, frame, tileMetres, localUv)
       }
     }
+
+    const emitTopFrame = (
+      builder: RoadMeshBuilder,
+      across: number,
+      along: number,
+      innerAcross: number,
+      innerAlong: number,
+      border: number,
+      z: number,
+      tileMetres: number,
+    ) => {
+      const [cx, cy] = roadPoint(r, across, along)
+      if (aligned) {
+        builder.worldTopFrame(cx, cy, z, acrossX ? innerAcross : innerAlong, acrossX ? innerAlong : innerAcross, border, tileMetres)
+      } else {
+        builder.orientedTopFrame(cx, cy, z, innerAcross, innerAlong, border, frame, tileMetres)
+      }
+    }
+
+    // 1. Textured AC-13 urban asphalt deck with continuous world-metre UVs (trimmed cleanly at angled bends).
+    const deck = new RoadMeshBuilder()
+    const deckLen = Math.max(0.05, plan.deckHi - plan.deckLo)
+    emitTopQuad(deck, frame.width * 0.5, (plan.deckLo + plan.deckHi) * 0.5, frame.width, deckLen, deckZ, ROAD_ASPHALT_TILE_METRES)
+    for (const bend of plan.bendJoints) {
+      deck.arcFan(bend.cx, bend.cy, deckZ - 0.00015, bend.startAngle, bend.sweepAngle, bend.radiusA, bend.radiusB, ROAD_ASPHALT_TILE_METRES, 10)
+    }
+    addMesh(deck, kit.asphalt, 'road-deck')
 
     // 2. Granite curbstones (花岗岩立缘石), barrier-free crosswalk ramps, and
     //    yellow-black no-parking approach curbs.
@@ -321,17 +603,40 @@ export class RoadModel extends PieceBuilder {
       for (const c of plan.curbs) {
         const len = c.hi - c.lo
         if (len < 0.02) continue
-        const { cx, cy, sx, sy } = worldBox(c.across, (c.lo + c.hi) / 2, c.width, len)
+        const [cx, cy] = roadPoint(r, c.across, (c.lo + c.hi) * 0.5)
         const z0 = r.z + 1.0
         const z1 = c.kind === 'ramp' ? deckZ + 0.007 : r.z + 1.0 + ROAD_CURB_HEIGHT
         const target = c.kind === 'no-parking-yellow' ? curbYellow
           : c.kind === 'no-parking-black' ? curbBlack
           : curbGranite
-        target.box(cx, cy, z0, z1, sx, sy, !acrossX, ROAD_CURB_TILE_METRES, 0.25)
+        if (aligned) {
+          target.box(cx, cy, z0, z1, acrossX ? c.width : len, acrossX ? len : c.width, !acrossX, ROAD_CURB_TILE_METRES, 0.25)
+        } else {
+          target.orientedCurbBox(cx, cy, z0, z1, c.width, len, frame, ROAD_CURB_TILE_METRES, 0.25)
+        }
+      }
+      for (const bend of plan.bendJoints) {
+        curbGranite.arcCurb(
+          bend.cx, bend.cy, r.z + 1.0, r.z + 1.0 + ROAD_CURB_HEIGHT,
+          bend.startAngle, bend.sweepAngle, bend.radiusA, bend.radiusB,
+          ROAD_CURB_WIDTH, ROAD_CURB_TILE_METRES, 10,
+        )
       }
       addMesh(curbGranite, kit.curbGranite, 'road-curb')
       addMesh(curbYellow, kit.curbYellow, 'road-curb-yellow')
       addMesh(curbBlack, kit.curbBlack, 'road-curb-black')
+    }
+
+    // 2b. Optional curbside non-motorized lanes (非机动车道).
+    if (plan.bikeLanes.length > 0) {
+      const bikeMesh = new RoadMeshBuilder()
+      const bikeZ = deckZ + 0.0028
+      for (const s of plan.bikeLanes) {
+        const len = s.hi - s.lo
+        if (len < 0.1) continue
+        emitTopQuad(bikeMesh, s.across, (s.lo + s.hi) * 0.5, s.width, len, bikeZ, ROAD_ASPHALT_TILE_METRES)
+      }
+      addMesh(bikeMesh, kit.bikeLane, 'road-bike-lane')
     }
 
     // 3. Longitudinal GB 5768.3 thermoplastic paint markings (white + yellow).
@@ -340,8 +645,14 @@ export class RoadModel extends PieceBuilder {
     for (const s of plan.whiteStrips) {
       const len = s.hi - s.lo
       if (len < 0.04) continue
-      const { cx, cy, sx, sy } = worldBox(s.across, (s.lo + s.hi) / 2, s.width, len)
-      whitePaint.worldTopQuad(cx, cy, whiteZ, sx, sy, ROAD_PAINT_TILE_METRES)
+      emitTopQuad(whitePaint, s.across, (s.lo + s.hi) * 0.5, s.width, len, whiteZ, ROAD_PAINT_TILE_METRES)
+    }
+    for (const bend of plan.bendJoints) {
+      const rOuterA = Math.max(0.2, bend.radiusA - bend.edgeInsetA + ROAD_LINE_WIDTH * 0.5)
+      const rInnerA = Math.max(0.05, rOuterA - ROAD_LINE_WIDTH)
+      const rOuterB = Math.max(0.2, bend.radiusB - bend.edgeInsetB + ROAD_LINE_WIDTH * 0.5)
+      const rInnerB = Math.max(0.05, rOuterB - ROAD_LINE_WIDTH)
+      whitePaint.arcRibbon(bend.cx, bend.cy, whiteZ, bend.startAngle, bend.sweepAngle, rInnerA, rInnerB, rOuterA, rOuterB, ROAD_PAINT_TILE_METRES, 10)
     }
     for (const arc of plan.guideArcs) {
       whitePaint.ribbon(arc.x0, arc.y0, arc.x1, arc.y1, whiteZ + 0.001, arc.width, ROAD_PAINT_TILE_METRES)
@@ -353,8 +664,13 @@ export class RoadModel extends PieceBuilder {
     for (const s of plan.yellowStrips) {
       const len = s.hi - s.lo
       if (len < 0.04) continue
-      const { cx, cy, sx, sy } = worldBox(s.across, (s.lo + s.hi) / 2, s.width, len)
-      yellowPaint.worldTopQuad(cx, cy, yellowZ, sx, sy, ROAD_PAINT_TILE_METRES)
+      emitTopQuad(yellowPaint, s.across, (s.lo + s.hi) * 0.5, s.width, len, yellowZ, ROAD_PAINT_TILE_METRES)
+    }
+    for (const bend of plan.bendJoints) {
+      if (!bend.doubleYellow) continue
+      const rOuter = ROAD_DOUBLE_YELLOW_OFFSET + ROAD_DOUBLE_YELLOW_WIDTH * 0.5
+      const rInner = Math.max(0.02, ROAD_DOUBLE_YELLOW_OFFSET - ROAD_DOUBLE_YELLOW_WIDTH * 0.5)
+      yellowPaint.arcRibbon(bend.cx, bend.cy, yellowZ, bend.startAngle, bend.sweepAngle, rInner, rInner, rOuter, rOuter, ROAD_PAINT_TILE_METRES, 4)
     }
     addMesh(yellowPaint, kit.paintYellow, 'road-markings-yellow')
 
@@ -364,11 +680,9 @@ export class RoadModel extends PieceBuilder {
       const wearCore = new RoadMeshBuilder()
       for (const w of plan.wheelTracks) {
         const len = w.hi - w.lo
-        const { cx, cy, sx, sy } = worldBox(w.across, (w.lo + w.hi) / 2, w.width, len)
-        wearOuter.worldTopQuad(cx, cy, deckZ + 0.0014, sx, sy, ROAD_ASPHALT_TILE_METRES)
+        emitTopQuad(wearOuter, w.across, (w.lo + w.hi) * 0.5, w.width, len, deckZ + 0.0014, ROAD_ASPHALT_TILE_METRES)
         if (this.isHigh) {
-          const core = worldBox(w.across, (w.lo + w.hi) / 2, w.width * 0.54, len)
-          wearCore.worldTopQuad(core.cx, core.cy, deckZ + 0.0020, core.sx, core.sy, ROAD_ASPHALT_TILE_METRES)
+          emitTopQuad(wearCore, w.across, (w.lo + w.hi) * 0.5, w.width * 0.54, len, deckZ + 0.0020, ROAD_ASPHALT_TILE_METRES)
         }
       }
       addMesh(wearOuter, kit.wheelWear, 'road-wheel-wear')
@@ -378,8 +692,7 @@ export class RoadModel extends PieceBuilder {
         const brakeWear = new RoadMeshBuilder()
         for (const b of plan.brakingPads) {
           const len = b.hi - b.lo
-          const { cx, cy, sx, sy } = worldBox(b.across, (b.lo + b.hi) / 2, b.width, len)
-          brakeWear.worldTopQuad(cx, cy, deckZ + 0.0024, sx, sy, ROAD_ASPHALT_TILE_METRES)
+          emitTopQuad(brakeWear, b.across, (b.lo + b.hi) * 0.5, b.width, len, deckZ + 0.0024, ROAD_ASPHALT_TILE_METRES)
         }
         addMesh(brakeWear, kit.brakeWear, 'road-brake-wear')
       }
@@ -388,12 +701,11 @@ export class RoadModel extends PieceBuilder {
       const asphaltPatches = new RoadMeshBuilder()
       const tarSeams = new RoadMeshBuilder()
       for (const p of plan.patches) {
-        const { cx, cy, sx, sy } = worldBox(p.across, p.along, p.acrossSize, p.alongSize)
         const border = p.kind === 'concrete' ? 0.036 : 0.045
         // Dark tar-sealed cut perimeter framing every CJJ 36 square repair patch (hollow cutout).
-        if (this.isHigh) tarSeams.worldTopFrame(cx, cy, deckZ + 0.0034, sx, sy, border, 1)
+        if (this.isHigh) emitTopFrame(tarSeams, p.across, p.along, p.acrossSize, p.alongSize, border, deckZ + 0.0034, 1)
         if (p.kind === 'concrete') {
-          concretePatches.worldTopQuad(cx, cy, deckZ + 0.0035, sx, sy, ROAD_CONCRETE_TILE_METRES)
+          emitTopQuad(concretePatches, p.across, p.along, p.acrossSize, p.alongSize, deckZ + 0.0035, ROAD_CONCRETE_TILE_METRES)
           // Subtle expansion-joint groove across wider utility trench restoration slabs.
           if (this.isHigh && p.acrossSize >= 2.2) {
             const [jx0, jy0] = roadPoint(r, p.across, p.along - p.alongSize / 2)
@@ -401,7 +713,7 @@ export class RoadModel extends PieceBuilder {
             tarSeams.ribbon(jx0, jy0, jx1, jy1, deckZ + 0.0041, 0.024, 1)
           }
         } else {
-          asphaltPatches.worldTopQuad(cx, cy, deckZ + 0.0034, sx, sy, ROAD_ASPHALT_TILE_METRES)
+          emitTopQuad(asphaltPatches, p.across, p.along, p.acrossSize, p.alongSize, deckZ + 0.0034, ROAD_ASPHALT_TILE_METRES)
         }
       }
       if (this.isHigh) {
@@ -415,12 +727,9 @@ export class RoadModel extends PieceBuilder {
       const manholeRect = new RoadMeshBuilder()
       for (const mh of plan.manholes) {
         if (mh.hasConcreteCollar) {
-          const collar = worldBox(mh.across, mh.along, mh.collarAcross, mh.collarAlong)
-          // Dark perimeter tar seam around concrete manhole collar (hollow cutout).
-          if (this.isHigh) tarSeams.worldTopFrame(collar.cx, collar.cy, deckZ + 0.0044, collar.sx, collar.sy, 0.0275, 1)
-          concretePatches.worldTopQuad(collar.cx, collar.cy, deckZ + 0.0044, collar.sx, collar.sy, ROAD_CONCRETE_TILE_METRES)
+          if (this.isHigh) emitTopFrame(tarSeams, mh.across, mh.along, mh.collarAcross, mh.collarAlong, 0.0275, deckZ + 0.0044, 1)
+          emitTopQuad(concretePatches, mh.across, mh.along, mh.collarAcross, mh.collarAlong, deckZ + 0.0044, ROAD_CONCRETE_TILE_METRES)
         } else if (this.isHigh) {
-          // Asphalt-flush heavy ductile cast-iron ring with hollow dark bitumen seal seam.
           tarSeams.ring(mh.x, mh.y, deckZ + 0.0042, mh.coverAcross / 2, mh.coverAcross / 2 + 0.065, 18)
         }
         if (mh.kind === 'round') {
@@ -434,19 +743,15 @@ export class RoadModel extends PieceBuilder {
             this.isHigh ? 18 : 8,
           )
         } else {
-          const lid = worldBox(mh.across, mh.along, mh.coverAcross, mh.coverAlong)
-          if (acrossX) manholeRect.topQuad(lid.cx, lid.cy, deckZ + 0.0080, lid.sx, lid.sy, 0, 0, 1, 1)
-          else manholeRect.topQuadRotated(lid.cx, lid.cy, deckZ + 0.0080, lid.sx, lid.sy)
+          emitTopQuad(manholeRect, mh.across, mh.along, mh.coverAcross, mh.coverAlong, deckZ + 0.0080, 1, true)
         }
       }
 
       // Roadside gutter stormwater drain grates (路边雨水篦子).
       const grates = new RoadMeshBuilder()
       for (const gr of plan.drainGrates) {
-        const box = worldBox(gr.across, gr.along, gr.acrossSize, gr.alongSize)
-        if (this.isHigh) tarSeams.worldTopFrame(box.cx, box.cy, deckZ + 0.0040, box.sx, box.sy, 0.025, 1)
-        if (acrossX) grates.topQuad(box.cx, box.cy, deckZ + 0.0062, box.sx, box.sy, 0, 0, 1, 1)
-        else grates.topQuadRotated(box.cx, box.cy, deckZ + 0.0062, box.sx, box.sy)
+        if (this.isHigh) emitTopFrame(tarSeams, gr.across, gr.along, gr.acrossSize, gr.alongSize, 0.025, deckZ + 0.0040, 1)
+        emitTopQuad(grates, gr.across, gr.along, gr.acrossSize, gr.alongSize, deckZ + 0.0062, 1, true)
       }
 
       addMesh(tarSeams, tarMat, 'road-tar-seams')
@@ -462,11 +767,14 @@ export class RoadModel extends PieceBuilder {
     arrows.name = 'road-direction-arrows'
     g.userData.roadArrows = []
     if (this.ctx.preview) {
+      const midAlong = (plan.deckLo + plan.deckHi) * 0.5
+      const trimmedLen = Math.max(0.1, plan.deckHi - plan.deckLo)
       for (let lane = 0; lane < lanes; lane++) {
         const sign = roadLaneSign(r, lane)
-        const [x, y] = roadPoint(r, (lane + 0.5) * laneWidth, length / 2)
-        const scale = Math.min(1, laneWidth / 3, length / 3.2)
-        arrows.add(roadArrowMarking(kit.paintWhite, ['straight'], x, y, deckZ + 0.022, acrossX, sign, scale))
+        const [x, y] = roadPoint(r, carriageStart + (lane + 0.5) * laneWidth, midAlong)
+        const scale = Math.min(1, laneWidth / 3, trimmedLen / 3.2)
+        const angleRad = aligned ? undefined : Math.atan2(-(frame.alongX * sign), frame.alongY * sign)
+        arrows.add(roadArrowMarking(kit.paintWhite, ['straight'], x, y, deckZ + 0.022, acrossX, sign, scale, angleRad))
         g.userData.roadArrows.push({ lane, sign, axis: acrossX, turns: ['straight'], x, y, scale })
       }
       batchStaticParts(arrows)
@@ -486,8 +794,7 @@ export class RoadModel extends PieceBuilder {
     const crossingZ = deckZ + 0.014
     for (const cw of plan.crosswalks) {
       for (const st of cw.stripes) {
-        const { cx, cy, sx, sy } = worldBox(st.across, st.alongLocal, st.width, st.depth)
-        crossingMeshBuilder.worldTopQuad(cx, cy, crossingZ, sx, sy, ROAD_PAINT_TILE_METRES)
+        emitTopQuad(crossingMeshBuilder, st.across, st.alongLocal, st.width, st.depth, crossingZ, ROAD_PAINT_TILE_METRES)
       }
       g.userData.roadCrosswalks.push({
         axis: cw.axis,
@@ -499,8 +806,7 @@ export class RoadModel extends PieceBuilder {
     }
 
     for (const st of plan.stopLines) {
-      const { cx, cy, sx, sy } = worldBox(st.drawAcrossLocal, st.drawAlongLocal, st.drawWidth, st.drawDepth)
-      crossingMeshBuilder.worldTopQuad(cx, cy, crossingZ + 0.0005, sx, sy, ROAD_PAINT_TILE_METRES)
+      emitTopQuad(crossingMeshBuilder, st.drawAcrossLocal, st.drawAlongLocal, st.drawWidth, st.drawDepth, crossingZ + 0.0005, ROAD_PAINT_TILE_METRES)
       g.userData.roadStopLines.push({
         axis: st.axis,
         sign: st.sign,
@@ -512,7 +818,7 @@ export class RoadModel extends PieceBuilder {
     addMesh(crossingMeshBuilder, kit.paintWhite, 'road-crosswalk')
 
     for (const a of plan.arrows) {
-      arrows.add(roadArrowMarking(kit.paintWhite, a.turns, a.x, a.y, deckZ + 0.017, a.axis, a.sign, a.scale))
+      arrows.add(roadArrowMarking(kit.paintWhite, a.turns, a.x, a.y, deckZ + 0.017, a.axis, a.sign, a.scale, a.angleRad))
       if (a.primary) {
         g.userData.roadArrows.push({
           lane: a.lane,
@@ -526,7 +832,7 @@ export class RoadModel extends PieceBuilder {
       }
     }
     for (const d of plan.diamonds) {
-      arrows.add(roadWarningDiamondMarking(kit.paintWhite, d.x, d.y, deckZ + 0.017, d.axis, d.sign, d.scale))
+      arrows.add(roadWarningDiamondMarking(kit.paintWhite, d.x, d.y, deckZ + 0.017, d.axis, d.sign, d.scale, d.angleRad))
     }
     if (arrows.children.length) {
       batchStaticParts(arrows)

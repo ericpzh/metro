@@ -40,6 +40,7 @@ function isPlainGroundCell(c: Cell): boolean {
  */
 export function isZoneMetadataOnlyEdit(before: StationData, after: StationData): boolean {
   if (before.cells === after.cells || before.cells.length !== after.cells.length) return false
+  if (before.groundFaces !== after.groundFaces) return false
   if (before.modules !== after.modules || !sameModuleMetadata(before, after)) return false
   let changed = false
   for (let i = 0; i < before.cells.length; i++) {
@@ -60,13 +61,16 @@ export function isZoneMetadataOnlyEdit(before: StationData, after: StationData):
  */
 export function canRetainPaintedModules(before: StationData, after: StationData): boolean {
   if (!sameModuleMetadata(before, after)) return false
+  if (before.cells === after.cells && before.groundFaces !== after.groundFaces) return true
   if (before.cells.length !== after.cells.length) {
-    // Painting or erasing zones on virgin street (z === GROUND_Z) materialises
-    // or drops plain solid ground records without altering any module geometry.
+    // Painting or erasing zones on virgin street (z === GROUND_Z), or materialising
+    // painted-ground cells during a mixed ceiling flood, never alters module geometry.
     const edit = localCellEdit(before, after)
     if (!edit) return false
-    for (const c of edit.removed) if (!isPlainGroundCell(c)) return false
-    for (const c of edit.added) if (!isPlainGroundCell(c)) return false
+    const isRetainableGround = (c: Cell): boolean =>
+      isPlainGroundCell(c) || (c.z === GROUND_Z && c.fill === 'solid' && c.tags?.length === 1 && c.tags[0] === 'painted-ground' && !c.finish?.top && !c.finish?.n && !c.finish?.s && !c.finish?.e && !c.finish?.w)
+    for (const c of edit.removed) if (!isRetainableGround(c)) return false
+    for (const c of edit.added) if (!isRetainableGround(c)) return false
     return true
   }
   let stairStarts: Set<string> | null = null

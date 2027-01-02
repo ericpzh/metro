@@ -5,9 +5,16 @@ import {
   pointInPolygon,
   polygonBounds,
   sameCellFootprint,
+  subtractPolygons,
   type PlanIndex,
   type PlanPolygon,
 } from '../sim/blockPlans.ts'
+import { GROUND_Z } from '../sim/ground.ts'
+import {
+  resolveGroundFaceFinish,
+  type GroundFaceField,
+  type GroundFaceTile,
+} from '../sim/groundFaces.ts'
 import { axisAddress, axisStep, mapPlanPoint, shapeFootprints } from '../sim/blockAxis.ts'
 // Chunk mesher — GAME-SPEC.md §4.2, the V1 gate (PLAN.md §4 V1).
 //
@@ -33,7 +40,7 @@ import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishDef } from '../s
 import { rampSurfaceRegions, rampSurfaceHeight } from './rampSurfaceMesh.ts'
 import type { SlopeCut } from '../sim/openings.ts'
 import { isHalfWallShape, isTriangleShape, packKey as key, shapeOf, shapeRectangles, planTriangleCorner } from '../sim/types.ts'
-import type { Cell, CellShape, Face, FinishId, TriangleKind, TriSide, WallSide } from '../sim/types.ts'
+import type { Cell, CellShape, Face, FinishId, GroundFaceTarget, TriangleKind, TriSide, WallSide } from '../sim/types.ts'
 
 /** Finish id -> a small dense index, so a hot loop never does a string Map get. */
 const FINISH_IDS: FinishId[] = FINISH_LIST.map((f) => f.id)
@@ -110,6 +117,13 @@ export function buildSolidSet(cells: readonly Cell[]): Set<number> {
 interface TileHit {
   cell: [number,number,number]
   normal: [number,number,number]
+  groundFace?: GroundFaceTarget
+}
+
+export interface GroundFaceMeshInput {
+  field: GroundFaceField
+  finishes: ReadonlyMap<string, FinishId>
+  tiles?: readonly GroundFaceTile[]
 }
 
 interface VecBuilder {
@@ -669,6 +683,8 @@ export function meshChunk(
   previewBoundary?: ReadonlySet<string>,
   /** Full-station spatial index over oriented `plan` cells (`null` = caller verified none exist). */
   planIndex?: PlanIndex | null,
+  /** Derived oriented `z = 0` ground face tiling + finish map (ground pass only). */
+  groundFaces?: GroundFaceMeshInput | null,
 ): ChunkGeometry {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
   // What a cell *voted* for its neighbours' exposure, and what it *draws*, are not the same
@@ -1008,12 +1024,36 @@ export function meshChunk(
     const centerX = sCount > 0 ? sx / sCount : x + 0.5
     const centerY = sCount > 0 ? sy / sCount : y + 0.5
 
-    const clipTop: readonly PlanPolygon[] | 'all' | undefined = topAll
+    let clipTop: PlanPolygon[] | 'all' | undefined = topAll
       ? 'all'
       : gatherPolysInBox(x0, y0, x1, y1, z + 1, 'top')
-    const clipBottom: readonly PlanPolygon[] | 'all' | undefined = bottomAll
+    let clipBottom: PlanPolygon[] | 'all' | undefined = bottomAll
       ? 'all'
       : gatherPolysInBox(x0, y0, x1, y1, z - 1, 'bottom')
+    if (!usePlanAxis && z === GROUND_Z && groundFaces?.field && !ownShape && cut === undefined && !insets?.has(k)) {
+      const topLayer = groundFaces.field.top
+      if (clipTop !== 'all' && topLayer?.hasTileNear(x, y)) {
+        const gfTiles = topLayer.tilesInBox(x0, y0, x1, y1)
+        if (gfTiles.length > 0) {
+          clipTop ??= []
+          for (let gi = 0; gi < gfTiles.length; gi++) {
+            const gPolys = gfTiles[gi]!.polys
+            for (let pi = 0; pi < gPolys.length; pi++) clipTop.push(gPolys[pi]!)
+          }
+        }
+      }
+      const botLayer = groundFaces.field.bottom
+      if (clipBottom !== 'all' && botLayer?.hasTileNear(x, y)) {
+        const gfTiles = botLayer.tilesInBox(x0, y0, x1, y1)
+        if (gfTiles.length > 0) {
+          clipBottom ??= []
+          for (let gi = 0; gi < gfTiles.length; gi++) {
+            const gPolys = gfTiles[gi]!.polys
+            for (let pi = 0; pi < gPolys.length; pi++) clipBottom.push(gPolys[pi]!)
+          }
+        }
+      }
+    }
     const sideOccluders = previewBoundary || skipSides
       ? undefined
       : gatherPolysInBox(x0, y0, x1, y1, z, 'side', usePlanAxis ? undefined : k)
@@ -1196,15 +1236,17 @@ export function meshChunk(
       continue
     }
     // When a legacy 0° cell meets an oriented `plan` cell horizontally or
-    // vertically, route it through exact polygon subtraction / interval culling
-    // so cross-angle joins never leave gaps, holes under angled walls, or z-fighting.
+    // vertically — or sits at z = 0 where derived oriented top/bottom ground
+    // faces partition its cap — route it through exact polygon subtraction /
+    // interval culling so joins never leave gaps, holes, or z-fighting.
     const k0 = key(x, y, z)
     const ownShape0 = thin?.get(k0)
+    const hasGroundFaceClip = z === GROUND_Z && !!groundFaces?.field && !ownShape0 && !insets?.has(k0) &&
+      (groundFaces.field.bottom?.hasTileNear(x, y) === true || groundFaces.field.top?.hasTileNear(x, y) === true)
     if (
-      plans &&
       !slope?.has(k0) &&
       !(ownShape0?.kind === 'triangle' && ownShape0.triangle !== 'plan') &&
-      (plans.hasPlanNear(x, y, z) || plans.hasPlanNear(x, y, z + 1) || plans.hasPlanNear(x, y, z - 1))
+      (hasGroundFaceClip || (plans && (plans.hasPlanNear(x, y, z) || plans.hasPlanNear(x, y, z + 1) || plans.hasPlanNear(x, y, z - 1))))
     ) {
       const inset = insets?.get(k0)
       const planQuad: NonNullable<Cell['plan']> = inset
@@ -1447,6 +1489,59 @@ export function meshChunk(
         const p = shape[i], q = shape[(i + 1) % shape.length]
         if (up) pushTri(builderForIndex(topI), [x + cxm, y + cym, z + 1], [x + p.x, y + p.y, z + 1], [x + q.x, y + q.y, z + 1], [0, 0, 1], topAo, [[cxm, cym], [p.x, p.y], [q.x, q.y]])
         if (down) pushTri(builderForIndex(bottomI), [x + cxm, y + cym, z], [x + q.x, y + q.y, z], [x + p.x, y + p.y, z], [0, 0, -1], 0.6, [[cxm, cym], [q.x, q.y], [p.x, p.y]])
+      }
+    }
+  }
+
+  // Emit derived oriented z = 0 ground face tiles assigned to this chunk.
+  if (groundFaces?.tiles && groundFaces.tiles.length > 0) {
+    curWall = false
+    const legacyCellFinish = (gx: number, gy: number, face: 'top' | 'bottom'): FinishId | undefined =>
+      finishes.get(key(gx, gy, GROUND_Z))?.[face]
+    for (let ti = 0; ti < groundFaces.tiles.length; ti++) {
+      const t = groundFaces.tiles[ti]!
+      const isTop = t.face === 'top'
+      const nz = isTop ? GROUND_Z + 1 : GROUND_Z - 1
+      const occ = gatherPolysInBox(t.x0, t.y0, t.x1, t.y1, nz, t.face)
+      const visiblePolys = occ && occ.length > 0 ? subtractPolygons(t.polys, occ) : t.polys
+      if (visiblePolys.length === 0) continue
+      const p = t.plan
+      const angle = Math.atan2(p[3] - p[1], p[2] - p[0])
+      const cos = Math.cos(angle), sin = Math.sin(angle)
+      const finishId = resolveGroundFaceFinish(groundFaces.finishes, legacyCellFinish, t)
+      const batch = builderForIndex(finishIdx(finishId))
+      const hits = batch.tileHits ??= new Map<number, TileHit>()
+      const faceZ = isTop ? GROUND_Z + 1 : GROUND_Z
+      const normal: [number, number, number] = isTop ? [0, 0, 1] : [0, 0, -1]
+      const ao = isTop ? planTopAo(t.cx, t.cy, GROUND_Z, cos, sin) : 0.6
+      const hitRecord: TileHit = {
+        cell: [Math.floor(t.cx), Math.floor(t.cy), GROUND_Z],
+        normal,
+        groundFace: { face: t.face, axis: t.axis, x: t.x, y: t.y },
+      }
+      const uvAt = (vx: number, vy: number): [number, number] => {
+        if (!t.planUv) return [vx * cos + vy * sin, vy * cos - vx * sin]
+        const [u0, v0] = t.planUv
+        const du = vx - t.x - p[0], dv = vy - t.y - p[1]
+        return [u0 + du * cos + dv * sin, v0 + dv * cos - du * sin]
+      }
+      for (let pi = 0; pi < visiblePolys.length; pi++) {
+        const poly = visiblePolys[pi]!
+        if (poly.length < 3) continue
+        const p0: [number, number, number] = [poly[0]![0], poly[0]![1], faceZ]
+        const uv0 = uvAt(p0[0], p0[1])
+        for (let i = 1; i + 1 < poly.length; i++) {
+          const p1: [number, number, number] = [poly[i]![0], poly[i]![1], faceZ]
+          const p2: [number, number, number] = [poly[i + 1]![0], poly[i + 1]![1], faceZ]
+          const uv1 = uvAt(p1[0], p1[1])
+          const uv2 = uvAt(p2[0], p2[1])
+          hits.set(batch.idx.length / 3, hitRecord)
+          const axis = batch.finishAxis ??= []
+          while (axis.length < batch.uv.length) axis.push(0)
+          axis.push(cos, sin, cos, sin, cos, sin)
+          if (isTop) pushTri(batch, p0, p1, p2, normal, ao, [uv0, uv1, uv2])
+          else pushTri(batch, p0, p2, p1, normal, ao, [uv0, uv2, uv1])
+        }
       }
     }
   }

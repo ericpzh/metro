@@ -21,9 +21,11 @@ import { zoneSurfaceLift } from '../../../sim/zones.ts'
 import { rampFillKeys, type SlopeCut } from '../../../sim/openings.ts'
 import { tvPairSlot } from '../../../sim/tvs.ts'
 import { cutInnerFaces, cutRectangles, halfWallInnerFace, isHalfWallShape, isTriangleShape, packKey, planTriangleCorner, shapeOf, triangleSlopeFace, wallShapeBounds } from '../../../sim/types.ts'
-import type { Cell, CellShape, Face, Module, StationData } from '../../../sim/types.ts'
-import { axisAddress, orientedCell, type Tile } from '../../../sim/blockAxis.ts'
-import { buildPlanIndex, joinBlockPlans, overlayPlanIndex, plannedCells, stationPlanIndex } from '../../../sim/blockPlans.ts'
+import type { Cell, CellShape, Face, GroundFaceTarget, Module, StationData } from '../../../sim/types.ts'
+import { axisAddress, axisDegrees, orientedCell, shapeFootprints, type Tile } from '../../../sim/blockAxis.ts'
+import { buildPlanIndex, joinBlockPlans, overlayPlanIndex, plannedCells, stationPlanIndex, subtractPolygons, type PlanPolygon } from '../../../sim/blockPlans.ts'
+import { GROUND_Z } from '../../../sim/ground.ts'
+import { buildGroundFaceField, groundFaceKey } from '../../../sim/groundFaces.ts'
 import { planBoundary, planFaces, planWedgeFaces } from '../../planFaces.ts'
 import { normRot, railPoint, turnoutAt, type TrackModule } from '../../../sim/track.ts'
 import { moduleGhostKey } from '../../moduleGhostKey.ts'
@@ -36,7 +38,7 @@ import type { ModuleSystem } from './ModuleSystem.ts'
 import type { ClockSystem } from './ClockSystem.ts'
 import type { LevelSystem } from './LevelSystem.ts'
 import { fenceConnectionIndex, mergeFenceConnectionIndex } from '../../../sim/fences.ts'
-import { isOutdoorSurface, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from '../../../sim/outdoorSurfaces.ts'
+import { isOutdoorSurface, outdoorSurfaceIndex, sameOutdoorSurface, surfaceAxisKey } from '../../../sim/outdoorSurfaces.ts'
 import { noiseBarrierAligned, noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
 import { instanceRoofPreview } from '../../roofPreview.ts'
 import { PreviewMaterialCache } from '../../previewMaterialCache.ts'
@@ -884,9 +886,15 @@ export class GhostSystem extends SceneSystem {
     this.drawPlans(points,colour,this.planPaint)
   }
 
-  setFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
+  setFaceGhost(
+    cells: Array<[number, number, number]>,
+    face: Face,
+    colour: number,
+    liftAboveSurfaces = false,
+    groundFaces?: readonly GroundFaceTarget[],
+  ): void {
     this.clearFaceGhost()
-    this.appendFaceGhost(cells, face, colour, liftAboveSurfaces)
+    this.appendFaceGhost(cells, face, colour, liftAboveSurfaces, groundFaces)
   }
 
   /**
@@ -941,20 +949,117 @@ export class GhostSystem extends SceneSystem {
   }
 
   /**
-   * Append a progressive batch of face-ghost cells onto the active instanced
-   * mesh without clearing or recomputing earlier batches.
+   * Append a progressive batch of face-ghost cells (and optional derived
+   * oriented `z = 0` ground-face tiles) onto the active instanced mesh without
+   * clearing or recomputing earlier batches.
    */
-  appendFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
-    if (cells.length === 0) return
+  appendFaceGhost(
+    cells: Array<[number, number, number]>,
+    face: Face,
+    colour: number,
+    liftAboveSurfaces = false,
+    groundFaces?: readonly GroundFaceTarget[],
+  ): void {
+    if (cells.length === 0 && (!groundFaces || groundFaces.length === 0)) return
     const caps: Array<{ cell: [number, number, number]; corner: [number, number] }> = []
     const entries: Array<{ cell: [number, number, number]; shape: CellShape | undefined; patch: CutPaintPatch | null }> = []
-    const plans=plannedCells(this.ctx.stationData?.cells)
-    const points:number[]=[]
+    const data = this.ctx.stationData
+    const planIdx = data ? stationPlanIndex(data.cells) : undefined
+    const plans = planIdx?.planByKey
+    const gfField = data && (face === 'top' || face === 'bottom')
+      ? buildGroundFaceField(data.cells, data.modules, data.floors, data.levelBase, data.storeyHeight)
+      : null
+    const gfLayer = gfField ? gfField[face as 'top' | 'bottom'] : null
+    const points: number[] = []
+    const pushCapPolys = (polys: readonly PlanPolygon[], zPlane: number, isTop: boolean): void => {
+      for (const poly of polys) {
+        if (poly.length < 3) continue
+        const [x0, y0] = poly[0]!
+        for (let i = 1; i + 1 < poly.length; i++) {
+          const [x1, y1] = poly[i]!, [x2, y2] = poly[i + 1]!
+          if (isTop) points.push(x0, y0, zPlane, x1, y1, zPlane, x2, y2, zPlane)
+          else points.push(x0, y0, zPlane, x2, y2, zPlane, x1, y1, zPlane)
+        }
+      }
+    }
+    const occludersAt = (x0: number, y0: number, x1: number, y1: number, nz: number, isTop: boolean): PlanPolygon[] => {
+      const occ: PlanPolygon[] = []
+      if (planIdx) {
+        for (const e of planIdx.entriesInBox(x0, y0, x1, y1, nz)) {
+          if (!this.ctx.solid.has(e.key)) continue
+          const s = this.ctx.thinSides.get(e.key)
+          if (s?.kind === 'triangle' && s.triangle !== 'plan') {
+            if (isTop && s.triangle !== 'upper') continue
+            if (!isTop && s.triangle !== 'lower') continue
+          }
+          for (const poly of e.polys) occ.push(poly)
+        }
+      }
+      const bx0 = Math.floor(x0 - 0.05), bx1 = Math.floor(x1 + 0.05)
+      const by0 = Math.floor(y0 - 0.05), by1 = Math.floor(y1 + 0.05)
+      for (let bx = bx0; bx <= bx1; bx++) {
+        for (let by = by0; by <= by1; by++) {
+          const bk = packKey(bx, by, nz)
+          if (planIdx?.planByKey.has(bk) || !this.ctx.solid.has(bk)) continue
+          const s = this.ctx.thinSides.get(bk)
+          if (s?.kind === 'triangle' && s.triangle !== 'plan') {
+            if (isTop && s.triangle !== 'upper') continue
+            if (!isTop && s.triangle !== 'lower') continue
+          }
+          if (s && !(s.kind === 'triangle' && s.triangle !== 'plan')) {
+            for (const path of shapeFootprints([0, 0, 1, 0, 1, 1, 0, 1], s)) {
+              const poly: PlanPolygon = []
+              for (let k = 0; k < path.length; k += 2) poly.push([bx + path[k]!, by + path[k + 1]!])
+              occ.push(poly)
+            }
+          } else {
+            occ.push([[bx, by], [bx + 1, by], [bx + 1, by + 1], [bx, by + 1]])
+          }
+        }
+      }
+      return occ
+    }
+    if (groundFaces && groundFaces.length > 0 && gfLayer && (face === 'top' || face === 'bottom')) {
+      const isTop = face === 'top'
+      const nz = GROUND_Z + (isTop ? 1 : -1)
+      for (const target of groundFaces) {
+        if (target.face !== face) continue
+        const tile = gfLayer.byKey.get(groundFaceKey(target.face, axisDegrees(target.axis), target.x, target.y))
+        if (!tile) continue
+        const occ = occludersAt(tile.x0, tile.y0, tile.x1, tile.y1, nz, isTop)
+        const rem = occ.length > 0 ? subtractPolygons(tile.polys, occ) : tile.polys
+        if (rem.length === 0) continue
+        const lift = liftAboveSurfaces && isTop && data
+          ? zoneSurfaceLift(data.modules, Math.floor(tile.cx), Math.floor(tile.cy), GROUND_Z)
+          : 0
+        pushCapPolys(rem, isTop ? GROUND_Z + 1.006 + lift : GROUND_Z - 0.006, isTop)
+      }
+    }
     for (const cell of cells) {
       const tile=plans?.get(packKey(...cell))
       if (tile) {
-        const lift=liftAboveSurfaces && face==='top' && this.ctx.stationData ? zoneSurfaceLift(this.ctx.stationData.modules,...cell) : 0
+        const lift=liftAboveSurfaces && face==='top' && data ? zoneSurfaceLift(data.modules,...cell) : 0
         this.collectPlan(points,tile,face,lift)
+        continue
+      }
+      if (
+        cell[2] === GROUND_Z &&
+        (face === 'top' || face === 'bottom') &&
+        gfLayer &&
+        gfLayer.hasTileNear(cell[0], cell[1])
+      ) {
+        const [gx, gy] = cell
+        const isTop = face === 'top'
+        const basePoly: PlanPolygon = [[gx, gy], [gx + 1, gy], [gx + 1, gy + 1], [gx, gy + 1]]
+        const occ = occludersAt(gx, gy, gx + 1, gy + 1, GROUND_Z + (isTop ? 1 : -1), isTop)
+        for (const t of gfLayer.tilesInBox(gx, gy, gx + 1, gy + 1)) {
+          for (const poly of t.polys) occ.push(poly)
+        }
+        const rem = occ.length > 0 ? subtractPolygons([basePoly], occ) : [basePoly]
+        if (rem.length > 0) {
+          const lift = liftAboveSurfaces && isTop && data ? zoneSurfaceLift(data.modules, gx, gy, GROUND_Z) : 0
+          pushCapPolys(rem, isTop ? GROUND_Z + 1.006 + lift : GROUND_Z - 0.006, isTop)
+        }
         continue
       }
       const shape = this.ctx.thinSides.get(packKey(cell[0], cell[1], cell[2]))
@@ -1191,8 +1296,8 @@ export class GhostSystem extends SceneSystem {
     let surfaceTiles: Map<string, Module> | null = null
     for (const piece of mods) {
       if (isOutdoorSurface(piece)) {
-        surfaceTiles ??= outdoorSurfaceIndex(this.ctx.stationData.modules).tiles
-        const existing = surfaceTiles.get(surfaceKey(piece.x, piece.y, piece.z))
+        surfaceTiles ??= outdoorSurfaceIndex(this.ctx.stationData.modules).tilesByAxis
+        const existing = surfaceTiles.get(surfaceAxisKey(piece.x, piece.y, piece.z, piece.axis ?? 0))
         if (existing && existing.id !== piece.id && !sameOutdoorSurface(existing, piece)) {
           replacedSurfaceIds.add(existing.id)
         }

@@ -276,6 +276,36 @@ namespace Metro.App {
 
         // ------------------------------------------------------------------- press
 
+        /// <summary>Arm a same-family module sweep starting on empty ground (e.g. right-dragging near parked cars).</summary>
+        public static bool BeginEmptySweep(StationGameHost host, StationSceneHit hit, int button,
+            StationPointerEvent pointer, string sweepFamily, out string reason) {
+            reason = null;
+            var worldRef = World(host);
+            if (worldRef == null) { reason = "no-session"; return false; }
+            if (hit == null || !hit.HasCell || string.IsNullOrEmpty(sweepFamily)) { reason = "no-cell"; return false; }
+            var anchor = new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z);
+            gesture = new StationCellGesture {
+                Kind = StationCellGestureKind.Delete,
+                Tool = "delete",
+                Button = button,
+                Remove = true,
+                Anchor = anchor,
+                Target = anchor,
+                Sweep = true,
+                SweepZ = anchor.Z,
+                SweepFamily = sweepFamily,
+                EraseAxis = 0,
+                PressX = pointer.X,
+                PressY = pointer.Y,
+                PressTimeMs = pointer.TimeMs,
+                Shift = (pointer.Modifiers & StationPointerModifiers.Shift) != 0,
+                Revision = host.CurrentRevision,
+                ToolGeneration = StationToolSelection.Generation,
+            };
+            Aim(host, hit, pointer, true);
+            return true;
+        }
+
         /// <summary>
         /// Arm a cell gesture from one press. Returns false when the press names no surface
         /// the tool can act on (the reference then does nothing rather than inventing a
@@ -1252,7 +1282,8 @@ namespace Metro.App {
         static bool MatchesSweep(StationCellGesture current, StationModuleRecord module) {
             if (module == null || current.SweepFamily.Length == 0) return false;
             if (module.Z != current.SweepZ) return false;
-            if (module.EffectiveAxisDegrees != current.EraseAxis) return false;
+            if (!string.Equals(current.SweepFamily, "parked-vehicle", StringComparison.Ordinal) &&
+                module.EffectiveAxisDegrees != current.EraseAxis) return false;
             return string.Equals(StationSweep.FamilyOf(module), current.SweepFamily, StringComparison.Ordinal);
         }
 

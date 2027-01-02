@@ -11,7 +11,7 @@ import type { PickResult, SceneRenderer } from '../../render/scene.ts'
 import type { RoadFixtureHit } from '../../render/scene/systems/CameraSystem.ts'
 import type { WallDir } from '../../build/model.ts'
 import type { SlopeCut } from '../../sim/openings.ts'
-import type { CellShape, Face } from '../../sim/types.ts'
+import type { CellShape, Face, GroundFaceTarget } from '../../sim/types.ts'
 import type { ZoneBrush } from '../store.ts'
 
 /** The tile under the pointer, kept so R and Tab can rebuild a ghost in place. */
@@ -117,6 +117,9 @@ export interface AreaDrag {
   roadStart?: [number,number]
   roadRemoveId?: string
   roadFixture?: RoadFixtureHit
+  parkingLot?: boolean
+  parkingSeed?: number
+  parkingTarget?: [number, number, number]
   roof?: boolean
   /** This roof/stair-block drag was started from 删除. */
   deleteTile?: boolean
@@ -169,6 +172,7 @@ export interface PaintDrag {
   face: Face
   anchor: [number, number, number]
   anchorPoint?: [number, number]
+  anchorGroundFace?: GroundFaceTarget
   /** Set when dragging across roof modules instead of cell faces. */
   roofId?: string
   roofVariant?: string

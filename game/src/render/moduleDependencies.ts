@@ -1,4 +1,4 @@
-import { trackModelInputs, pillarModelInputs, hangerModelInputs, boothModelInputs, ceilingModelInputs, surfaceModelInputs, nearbyOpening, roadModelInputs, rampCellModelInputs } from './structuralModelInputs.ts'
+import { trackModelInputs, pillarModelInputs, hangerModelInputs, boothModelInputs, ceilingModelInputs, surfaceModelInputs, nearbyOpening, roadModelInputs, parkingLotModelInputs, rampCellModelInputs } from './structuralModelInputs.ts'
 import type { Cell, Module, StationData } from '../sim/types.ts'
 import { GROUND_Z } from '../sim/ground.ts'
 import { isEdgeDecor, edgeDecorCurtainShare, curtainCornerJoin, curtainDoorShare, moduleEnvelope, moduleFootprint, outdoorSurfaceLift, isOutdoorSurface, isCeilingHung } from '../sim/placement.ts'
@@ -8,7 +8,7 @@ import { stairFlights } from '../sim/stairs.ts'
 import { trackCatenaryStyle, trackCellAt, trackHeadroom } from '../sim/track.ts'
 import { groundWindow } from '../sim/ground.ts'
 import { fenceConnectionIndex, fenceRailKey } from '../sim/fences.ts'
-import { axisStep } from '../sim/blockAxis.ts'
+import { axisStep, moduleAxisDegrees } from '../sim/blockAxis.ts'
 import { localCellEdit } from './localCellEdit.ts'
 import { changedCellRecords } from './cellChanges.ts'
 import { exitLandingHeight } from '../sim/exitLanding.ts'
@@ -24,7 +24,7 @@ const EQUIPMENT_ONLY = new Set<Module['type']>([
 const STANDALONE = new Set<Module['type']>([
   'bench', 'tvm', 'vending', 'bin', 'extinguisher', 'shelf', 'desk', 'xray-scanner', 'metal-detector', 'checkout', 'sink', 'urinal', 'mirror',
   'court', 'ac-unit', 'electrical-cabinet', 'roof', 'door', 'calligraphy', 'linemap',
-  'billboard', 'busstop', 'floor-mark', 'traffic-light', 'street-lamp', 'rail-signal', 'shop', 'tree', 'tunnel-fixture', 'exit-light',
+  'billboard', 'parked-vehicle', 'parking-lot', 'parking-gate', 'busstop', 'floor-mark', 'traffic-light', 'street-lamp', 'rail-signal', 'shop', 'tree', 'tunnel-fixture', 'exit-light',
 ])
 const RAMPS = new Set<Module['type']>(['stair', 'escalator', 'walkway'])
 const OPENINGS = new Set<Module['type']>(['stair', 'escalator', 'exit', 'track'])
@@ -37,8 +37,8 @@ function changesExitLiftBay(exit: ExitModule, changes: readonly Module[]): boole
 
 function equal(a: unknown, b: unknown): boolean { return a === b || JSON.stringify(a) === JSON.stringify(b) }
 function sameStationFields(before: StationData, after: StationData): boolean {
-  const { cells: _bc, modules: _bm, ...a } = before
-  const { cells: _ac, modules: _am, ...b } = after
+  const { cells: _bc, modules: _bm, groundFaces: _bgf, ...a } = before
+  const { cells: _ac, modules: _am, groundFaces: _agf, ...b } = after
   return equal(a, b)
 }
 const moduleChanges = new WeakMap<readonly Module[], WeakMap<readonly Module[], Module[]>>()
@@ -77,8 +77,10 @@ export function changedModules(before: StationData, after: StationData): readonl
 /** Chunk-only classification. Functional equipment must still reach the worker. */
 export function isEquipmentContentEdit(before: StationData, after: StationData): boolean {
   if (!sameStationFields(before, after) || before.cells.length !== after.cells.length) return false
+  if (before.groundFaces !== after.groundFaces) return false
   const changed = changedModules(before, after)
   if (!changed.length || changed.some(m => !isSimInertDecorModule(m) && !EQUIPMENT_ONLY.has(m.type) && !(m.type==='stair'&&m.cfg.block))) return false
+  if (changed.some(m => moduleAxisDegrees(m) > 0 && ((m.type === 'roof' && m.z >= GROUND_Z) || ((m.type === 'door' || m.type === 'glass') && m.z === GROUND_Z)))) return false
   return before.cells === after.cells || before.cells.every((cell, i) => equal(cell, after.cells[i]))
 }
 
@@ -146,7 +148,7 @@ const CELL_INDEPENDENT = new Set<Module['type']>([
   'sidewalk', 'lawn', 'tree', 'road', 'traffic-light', 'bench', 'fence', 'light', 'vent', 'bin', 'extinguisher', 'shelf', 'desk', 'xray-scanner', 'metal-detector',
   'cubicle', 'sink', 'urinal', 'mirror', 'checkout', 'gate', 'platform-edge', 'billboard', 'tvm', 'vending',
   'door', 'glass', 'calligraphy', 'linemap', 'tactile', 'floor-mark',
-  'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'roof', 'exit', 'guidepost', 'busstop', 'psd-end', 'street-lamp', 'rail-signal',
+  'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'roof', 'exit', 'guidepost', 'parked-vehicle', 'parking-lot', 'parking-gate', 'busstop', 'psd-end', 'street-lamp', 'rail-signal',
   'tunnel-fixture', 'exit-light',
 ])
 
@@ -300,7 +302,7 @@ function equipmentRetainedIds(before: StationData, after: StationData): Set<stri
     return false
   }
   const openingChanged = changes.some(isOpening)
-  const surfaces = changes.filter(isOutdoorSurface)
+  const surfaces = changes.filter(m => isOutdoorSurface(m) || m.type === 'parking-lot' || m.type === 'road')
   const openings = changes.filter(m=>['stair','escalator','lift','exit'].includes(m.type))
   const rampChanged = changes.some(isRamp)
   const boxes = new Map<Module, ReturnType<typeof moduleEnvelope>>()
@@ -346,6 +348,7 @@ function equipmentRetainedIds(before: StationData, after: StationData): Set<stri
     if (isEdgeDecor(mod) && changes.some(c => c.type === 'glass' && edgeDecorCurtainShare(c, mod))) continue
     if (changes.some(h => h.type === 'hanger' && hangerSupports(h, mod))) continue
     if (isCeilingHung(mod) && (openingChanged || types.has('roof')) && changes.some(m=>(isOpening(m) || m.type === 'roof')&&nearby(mod,m)) && !equal(ceilingModelInputs(before, mod), ceilingModelInputs(after, mod))) continue
+    if (mod.type === 'parking-lot' && types.has('road') && !equal(parkingLotModelInputs(before, mod), parkingLotModelInputs(after, mod))) continue
     if (STANDALONE.has(mod.type)) { retained.add(mod.id); continue }
     if (mod.type === 'tactile' && changes.some(m => m.type === 'tactile' && adjacent(m, mod))) continue
     if ((mod.type === 'fence' || mod.type === 'gate') && changes.some(m => (m.type === 'fence' || m.type === 'gate') && adjacent(m, mod))) continue
@@ -360,7 +363,7 @@ function equipmentRetainedIds(before: StationData, after: StationData): Set<stri
     if (mod.type === 'glass' && (changes.some(m => (m.type === 'glass' && curtainCornerJoin(mod, m).length > 0)
       || (m.type === 'door' && curtainDoorShare(mod, m)))
       || (types.has('glass') && outdoorSurfaceLift(before.modules, mod) !== outdoorSurfaceLift(after.modules, mod)))) continue
-    if (mod.type === 'road' && types.has('road') && !equal(roadModelInputs(before, mod), roadModelInputs(after, mod))) continue
+    if (mod.type === 'road' && (types.has('road') || types.has('parking-lot') || types.has('parking-gate')) && !equal(roadModelInputs(before, mod), roadModelInputs(after, mod))) continue
     if (mod.type === 'track' && (types.has('track') || types.has('platform-edge')) && !equal(trackModelInputs(before, mod), trackModelInputs(after, mod))) continue
     if (mod.type === 'platform-edge' && changes.some(m => m.id === mod.cfg.from)) continue
     if (mod.type === 'psd-end' && changes.some(m => m.id === mod.cfg.corner || m.id === mod.cfg.support)) continue
@@ -396,6 +399,7 @@ export function sameModuleMetadata(before: StationData, after: StationData): boo
  */
 export function signBoardsOnlyChange(before: StationData, after: StationData): string | null {
   if (before.cells.length !== after.cells.length || before.modules.length !== after.modules.length) return null
+  if (before.groundFaces !== after.groundFaces) return null
   // Lines included: a shield prints its line's colour and number, so a line
   // edit reprints every board and is not a boards-only change.
   if (!sameStationFields(before, after)) return null
@@ -528,7 +532,7 @@ export function moduleEditDelta(
     return false
   }
   const openingChanged = changes.some(isOpening)
-  const surfaces = changes.filter(isOutdoorSurface)
+  const surfaces = changes.filter(m => isOutdoorSurface(m) || m.type === 'parking-lot' || m.type === 'road')
   const openings = changes.filter(m => m.type === 'stair' || m.type === 'escalator' || m.type === 'lift' || m.type === 'exit')
   const rampChanged = changes.some(isRamp)
   const boxes = new Map<Module, ReturnType<typeof moduleEnvelope>>()
@@ -655,10 +659,16 @@ export function moduleEditDelta(
         if (changes.some(m => m.type === 'tv' && m.x === mod.x && m.y === mod.y && m.z === mod.z)) markRebuild(mod)
       }
     }
-    if (types.has('road')) {
+    if (types.has('road') || types.has('parking-lot') || types.has('parking-gate')) {
       for (const mod of byType.get('road') ?? []) {
         if (mod.type !== 'road' || changedIds.has(mod.id) || rebuildIds.has(mod.id)) continue
         if (!equal(roadModelInputs(before, mod), roadModelInputs(after, mod))) markRebuild(mod)
+      }
+      if (types.has('road')) {
+        for (const mod of byType.get('parking-lot') ?? []) {
+          if (mod.type !== 'parking-lot' || changedIds.has(mod.id) || rebuildIds.has(mod.id)) continue
+          if (!equal(parkingLotModelInputs(before, mod), parkingLotModelInputs(after, mod))) markRebuild(mod)
+        }
       }
     }
     if (types.has('track') || types.has('platform-edge')) {

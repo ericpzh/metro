@@ -85,7 +85,10 @@ namespace Metro.View {
             }
             float ox = module.HasRailOffset ? (float)module.RailOffsetX : 0f;
             float oy = module.HasRailOffset ? (float)module.RailOffsetY : 0f;
-            return new Vector3(module.X + .5f + ox + local.x, (float)module.ExactZ + offset.z, module.Y + .5f + oy + local.z);
+            float surfaceTie = module.Axis != 0 && StationSurfaceRules.IsSurface(module.Type)
+                ? module.Axis * 0.000015f
+                : 0f;
+            return new Vector3(module.X + .5f + ox + local.x, (float)module.ExactZ + offset.z + surfaceTie, module.Y + .5f + oy + local.z);
         }
 
         /// <summary>Canonical pivot plus rotated run, outdoor surface lift, and document-dependent curtain clearance.</summary>

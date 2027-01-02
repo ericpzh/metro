@@ -463,6 +463,37 @@ export const messages = {
   "monitor_ceiling": { "zh": "吊挂式", "en": "Hanging" },
   "monitor_wall": { "zh": "壁挂式", "en": "Wall-mounted" },
   "rail_signal": { "zh": "信号机", "en": "Rail signal" },
+  "parked_sedan": { "zh": "溜背轿车", "en": "Fastback" },
+  "parked_sedan_red": { "zh": "红色轿车", "en": "Ruby fastback" },
+  "parked_suv": { "zh": "跨界车", "en": "Crossover" },
+  "parked_suv_blue": { "zh": "蓝色跨界车", "en": "Blue crossover" },
+  "parked_taxi": { "zh": "绿色出租车", "en": "Green taxi" },
+  "parked_taxi_yellow": { "zh": "黄色出租车", "en": "Yellow taxi" },
+  "parked_mpv": { "zh": "白色商务车", "en": "Pearl MPV" },
+  "parked_mpv_black": { "zh": "黑色商务车", "en": "Midnight MPV" },
+  "parked_offroad": { "zh": "沙色越野车", "en": "Sand 4×4" },
+  "parked_offroad_green": { "zh": "橄榄绿越野车", "en": "Olive 4×4" },
+  "parked_minivan": { "zh": "银色面包车", "en": "Silver minivan" },
+  "parked_minivan_blue": { "zh": "蓝色面包车", "en": "Blue minivan" },
+  "parked_bus_orange": { "zh": "橙白公交", "en": "Orange bus" },
+  "parked_bus_mosaic": { "zh": "彩绘公交", "en": "Mosaic bus" },
+  "parked_bus_red": { "zh": "红黄公交", "en": "Red bus" },
+  "parked_box_truck": { "zh": "厢式货车", "en": "Box truck" },
+  "parked_box_truck_orange": { "zh": "橙色厢式货车", "en": "Orange box truck" },
+  "parked_flatbed": { "zh": "平板货车", "en": "Flatbed truck" },
+  "parked_flatbed_blue": { "zh": "蓝色平板货车", "en": "Blue flatbed" },
+  "parked_mixer": { "zh": "混凝土搅拌车", "en": "Concrete mixer" },
+  "parked_moped": { "zh": "薄荷绿电动车", "en": "Mint moped" },
+  "parked_moped_yellow": { "zh": "黄色电动车", "en": "Yellow moped" },
+  "parked_moped_yellow_rider": { "zh": "黄色电动车骑手", "en": "Yellow moped with rider" },
+  "parked_moped_mint_rider": { "zh": "薄荷绿电动车骑手", "en": "Mint moped with rider" },
+  "parked_moped_rider": { "zh": "红色电动车骑手", "en": "Red moped with rider" },
+  "parked_bicycle": { "zh": "共享单车", "en": "Shared bike" },
+  "parked_bicycle_red": { "zh": "红色单车", "en": "Red bike" },
+  "parked_bicycle_red_rider": { "zh": "红色单车骑手", "en": "Red bike with rider" },
+  "parked_bicycle_yellow_rider": { "zh": "黄色单车骑手", "en": "Yellow bike with rider" },
+  "parked_bicycle_rider": { "zh": "蓝色单车骑手", "en": "Blue bike with rider" },
+  "parked_vehicle": { "zh": "停放车辆", "en": "Parked vehicles" },
   "street_lamp": { "zh": "路灯", "en": "Street lamp" },
   "fire_cabinet_medium": { "zh": "中", "en": "Medium" },
   "fire_cabinet_small": { "zh": "小", "en": "Small" },
@@ -4416,5 +4447,85 @@ export const messages = {
   "walk_riding_train": {
     "zh": "列车车厢内",
     "en": "Inside the train"
+  },
+  "parking_lot": {
+    "zh": "停车场",
+    "en": "Parking lot"
+  },
+  "parking_perpendicular": {
+    "zh": "垂直车位",
+    "en": "Perpendicular bays"
+  },
+  "parking_parallel": {
+    "zh": "平行车位",
+    "en": "Parallel bays"
+  },
+  "parking_angled": {
+    "zh": "斜列车位",
+    "en": "45° angled bays"
+  },
+  "parking_bike": {
+    "zh": "非机动车位",
+    "en": "Bike & moped bays"
+  },
+  "parking_plain": {
+    "zh": "沥青场地",
+    "en": "Plain asphalt lot"
+  },
+  "parking_lines_on": {
+    "zh": "有标线",
+    "en": "Lines on"
+  },
+  "parking_lines_off": {
+    "zh": "无标线",
+    "en": "No lines"
+  },
+  "parking_vehicles_none": {
+    "zh": "无车辆",
+    "en": "No vehicles"
+  },
+  "parking_vehicles_sparse": {
+    "zh": "车辆稀疏",
+    "en": "Sparse vehicles"
+  },
+  "parking_vehicles_medium": {
+    "zh": "车辆适中",
+    "en": "Medium vehicles"
+  },
+  "parking_vehicles_dense": {
+    "zh": "车辆密集",
+    "en": "Dense vehicles"
+  },
+  "parking_gate": {
+    "zh": "停车场道闸",
+    "en": "Parking gate"
+  },
+  "parking_gate_closed": {
+    "zh": "落杆",
+    "en": "Closed"
+  },
+  "parking_gate_open": {
+    "zh": "抬杆",
+    "en": "Open"
+  },
+  "no_parking_lot_to_remove": {
+    "zh": "此处没有可拆除的停车场",
+    "en": "No parking lot to remove here"
+  },
+  "cannot_place_parking_lot_here": {
+    "zh": "此处无法放置停车场",
+    "en": "Cannot place a parking lot here"
+  },
+  "road_roadside_none": {
+    "zh": "无辅道",
+    "en": "Standard curb"
+  },
+  "road_roadside_bike_lane": {
+    "zh": "非机动车道",
+    "en": "Bike lane"
+  },
+  "road_roadside_parking": {
+    "zh": "路边停车",
+    "en": "Street parking"
   }
 } as const

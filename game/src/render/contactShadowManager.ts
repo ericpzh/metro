@@ -12,6 +12,7 @@
 // geometry regardless of size.
 
 import * as THREE from 'three'
+import { isTwoWheelerVariant } from '../sim/parkedVehicles.ts'
 import { isCeilingHung, isWallMounted } from '../sim/placement.ts'
 import type { Module } from '../sim/types.ts'
 
@@ -98,6 +99,7 @@ export function blobRadius(target: Module['type'] | Module): number {
     case 'sidewalk': // Raised paving is a floor finish, never equipment.
     case 'lawn':
     case 'road':
+    case 'parking-lot':
       return 0
     case 'tree': return 0.4
     case 'guidepost': return 0.5
@@ -145,6 +147,7 @@ export function footSubmeshNamesFor(mod: Module): readonly string[] | undefined 
 /** Symmetric feather padding around the projected footprint for this model. */
 export function contactShadowPadding(mod: Module, width: number, depth: number, fromFoot: boolean): number {
   if (TIGHT_SHADOW_TYPES.has(mod.type)) return CONTACT_SHADOW_TIGHT_PAD
+  if (mod.type === 'parked-vehicle' && isTwoWheelerVariant(mod.cfg.variant)) return CONTACT_SHADOW_TIGHT_PAD
   if (fromFoot) return CONTACT_SHADOW_STANDARD_PAD
   return Math.max(width, depth) <= CONTACT_SHADOW_COMPACT_MAX_SPAN
     ? CONTACT_SHADOW_TIGHT_PAD

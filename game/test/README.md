@@ -10,6 +10,8 @@ Fast, deterministic Node test suite importing `game/src/` TypeScript directly vi
 
 `build-directions.test.mjs` verifies corner-pivoted `(0, 0)` grids across all `0°..89°` angles, `G` manual wall mitres and flush through-wall joints, single-column extensions, grid-scoped erasure and equipment sweeps, connected-island partial deletion on split walls, legacy centre-pivot save preservation, and `stationDirections` cycling + save/autosave persistence without undo frames.
 
+`road-orientation.test.mjs` verifies arbitrary-angle (`0°..89°` and node-to-node) roads, watertight `0° ↔ 25°` bends with curved outer arc fills/clipped inner curbs/continuous Bézier traffic, oblique `0° × 25°` and rotated `25° × 115°` controlled crossroads, oriented road OBB collision/walk-graph/elevated slab support, and cross-angle sidewalk/lawn seams and lift.
+
 ## Running Tests
 
 From the repository root:

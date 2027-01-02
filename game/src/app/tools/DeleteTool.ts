@@ -10,6 +10,7 @@ import { msg } from '../../sim/i18n.ts'
 
 import { removeFloor, removeLiftExtension, removeModule, sameCells } from '../../build/model.ts'
 import { moduleFootprint } from '../../sim/placement.ts'
+import { parkedVehiclesOnParkingLots } from '../../sim/parkingLot.ts'
 import { isOutdoorSurface } from '../../sim/outdoorSurfaces.ts'
 import { isLineDeletable } from '../../sim/lineDeletion.ts'
 import { liftRises } from '../../sim/lifts.ts'
@@ -86,15 +87,49 @@ export class DeleteTool extends ToolController {
     }
   }
 
+  /** Expand a preview list so deleting a `parking-lot` also highlights every parked car standing on it. */
+  private expandDeletePreview(modules: readonly Module[], allModules: readonly Module[]): Module[] {
+    const lots = modules.filter((m): m is Extract<Module, { type: 'parking-lot' }> => m.type === 'parking-lot')
+    if (lots.length === 0) return [...modules]
+    const seen = new Set(modules.map((m) => m.id))
+    const extra = parkedVehiclesOnParkingLots(allModules, lots).filter((v) => !seen.has(v.id))
+    return extra.length ? [...modules, ...extra] : [...modules]
+  }
+
   /**
    * Arm the delete tool's same-family module sweep on the pointed piece (shared
-   * with `EquipmentTool` right-drag on `escalator`, `walkway`, and `lift`).
-   * Returns true when a visible module was targeted and armed.
+   * with `EquipmentTool` right-drag on `escalator`, `walkway`, `lift`, and `parked-vehicle`).
+   * Pass `emptyFamily` to start a sweep from empty ground that collects matching pieces as the pointer crosses them.
    */
-  beginModuleSweep(info: PointerInfo): boolean {
+  beginModuleSweep(info: PointerInfo, pickedOverride?: Module, emptyFamily?: string): boolean {
     const scene = this.ctx.scene()
     if (!scene || !info.hit) return false
-    const { module: picked, point } = this.deleteTarget(info)
+    if (!pickedOverride && emptyFamily) {
+      info.preventDefault()
+      this.ctx.drag.current = {
+        active: true,
+        button: info.button,
+        mode: 'remove',
+        anchor: [info.hit.cell[0], info.hit.cell[1], info.hit.cell[2]],
+        z: info.hit.cell[2],
+        shift: true,
+        modules: [],
+        family: emptyFamily,
+        lx: info.clientX,
+        ly: info.clientY,
+        sx: info.clientX,
+        sy: info.clientY,
+        downTime: performance.now(),
+      }
+      scene.setModulePreview(null, true)
+      scene.setCollisionHighlight(null)
+      scene.setGhost([], 'remove')
+      scene.setCursor(null)
+      return true
+    }
+    const resolved = pickedOverride ? { module: pickedOverride, point: undefined } : this.deleteTarget(info)
+    const picked = resolved.module
+    const point = resolved.point
     if (!picked) return false
     info.preventDefault()
     const family = sweepFamily(picked)
@@ -115,7 +150,8 @@ export class DeleteTool extends ToolController {
       sy: info.clientY,
       downTime: performance.now(),
     }
-    scene.setModulePreview(liftExtension && picked.type === 'lift' ? liftExtensionPreview(picked, liftExtension) : picked, true)
+    const previewMod = liftExtension && picked.type === 'lift' ? liftExtensionPreview(picked, liftExtension) : picked
+    scene.setModulePreview(this.expandDeletePreview([previewMod], useStore.getState().station.modules), true)
     scene.setCollisionHighlight(null)
     scene.setGhost([], 'remove')
     scene.setCursor(null)
@@ -209,7 +245,8 @@ export class DeleteTool extends ToolController {
         sy: info.clientY,
         downTime: performance.now(),
       }
-      scene.setModulePreview(liftExtension && picked.type === 'lift' ? liftExtensionPreview(picked, liftExtension) : picked, true)
+      const previewMod = liftExtension && picked.type === 'lift' ? liftExtensionPreview(picked, liftExtension) : picked
+      scene.setModulePreview(this.expandDeletePreview([previewMod], useStore.getState().station.modules), true)
       scene.setCollisionHighlight(null)
       scene.setGhost([], 'remove')
       // The equipment model is the delete preview; a cell cursor underneath it
@@ -346,7 +383,7 @@ export class DeleteTool extends ToolController {
         const preview = mods.map((mod, index) => index === 0 && d.liftExtension && mod.type === 'lift'
           ? liftExtensionPreview(mod, d.liftExtension)
           : mod)
-        scene.setModulePreview(preview, true)
+        scene.setModulePreview(this.expandDeletePreview(preview, st.station.modules), true)
         scene.setCursor(null)
         return
       }
@@ -393,7 +430,8 @@ export class DeleteTool extends ToolController {
       scene.setGhost([], 'remove')
       scene.setCollisionHighlight(null)
       const liftExtension = picked.type === 'lift' && point ? liftExtensionAtPoint(picked, point) : undefined
-      scene.setModulePreview(liftExtension && picked.type === 'lift' ? liftExtensionPreview(picked, liftExtension) : picked, true)
+      const previewMod = liftExtension && picked.type === 'lift' ? liftExtensionPreview(picked, liftExtension) : picked
+      scene.setModulePreview(this.expandDeletePreview([previewMod], st.station.modules), true)
       scene.setCursor(null)
     } else {
       scene.setModulePreview(null)

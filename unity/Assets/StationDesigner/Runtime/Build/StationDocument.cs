@@ -131,6 +131,88 @@ namespace Metro.Build {
     }
 
     /// <summary>
+    /// Sparse key for a derived oriented face finish on the native 0° <c>z = 0</c> ground plane:
+    /// <c>(face: "top" | "bottom", axis: 1..89, x, y)</c> in that axis's reversible integer lattice.
+    /// </summary>
+    public readonly struct StationGroundFaceKey : IEquatable<StationGroundFaceKey> {
+        public readonly string Face;
+        public readonly int Axis;
+        public readonly int X;
+        public readonly int Y;
+
+        public StationGroundFaceKey(string face, int axis, int x, int y) {
+            Face = string.Equals(face, StationFinishFace.Top, StringComparison.Ordinal)
+                ? StationFinishFace.Top
+                : string.Equals(face, StationFinishFace.Bottom, StringComparison.Ordinal)
+                    ? StationFinishFace.Bottom
+                    : "";
+            Axis = StationBlockAxis.AxisDegrees(axis);
+            X = x;
+            Y = y;
+        }
+
+        public bool IsTop => string.Equals(Face, StationFinishFace.Top, StringComparison.Ordinal);
+        public bool IsBottom => string.Equals(Face, StationFinishFace.Bottom, StringComparison.Ordinal);
+        public bool IsValid => (IsTop || IsBottom) && Axis > 0;
+
+        public bool Equals(StationGroundFaceKey other) =>
+            Axis == other.Axis && X == other.X && Y == other.Y &&
+            string.Equals(Face, other.Face, StringComparison.Ordinal);
+
+        public override bool Equals(object obj) => obj is StationGroundFaceKey other && Equals(other);
+
+        public override int GetHashCode() {
+            unchecked {
+                int h = IsTop ? 1 : 2;
+                h = (h * 397) ^ Axis;
+                h = (h * 397) ^ X;
+                h = (h * 397) ^ Y;
+                return h;
+            }
+        }
+
+        public override string ToString() => (IsTop ? "t:" : "b:") + Axis + ":" + X + "," + Y;
+        public static bool operator ==(StationGroundFaceKey left, StationGroundFaceKey right) => left.Equals(right);
+        public static bool operator !=(StationGroundFaceKey left, StationGroundFaceKey right) => !left.Equals(right);
+    }
+
+    /// <summary>One sparse finish override stored on a derived oriented <c>z = 0</c> ground-face tile.</summary>
+    public sealed class StationGroundFaceRecord {
+        public StationGroundFaceRecord(string face, int axis, int x, int y, string finish) {
+            var key = new StationGroundFaceKey(face, axis, x, y);
+            Face = key.Face;
+            Axis = key.Axis;
+            X = key.X;
+            Y = key.Y;
+            Finish = finish ?? "";
+        }
+
+        public string Face { get; }
+        public int Axis { get; }
+        public int X { get; }
+        public int Y { get; }
+        public string Finish { get; }
+        public StationGroundFaceKey Key => new StationGroundFaceKey(Face, Axis, X, Y);
+        public bool IsValid => Key.IsValid && Finish.Length > 0;
+
+        public void AppendRawJson(StringBuilder sb) {
+            sb.Append("{\"face\":\"");
+            StationCellRecord.AppendJsonEscaped(sb, Face);
+            sb.Append("\",\"axis\":");
+            sb.Append(Axis.ToString(CultureInfo.InvariantCulture));
+            sb.Append(",\"x\":");
+            sb.Append(X.ToString(CultureInfo.InvariantCulture));
+            sb.Append(",\"y\":");
+            sb.Append(Y.ToString(CultureInfo.InvariantCulture));
+            sb.Append(",\"finish\":\"");
+            StationCellRecord.AppendJsonEscaped(sb, Finish);
+            sb.Append("\"}");
+        }
+
+        public override string ToString() => Key + "=" + Finish;
+    }
+
+    /// <summary>
     /// Compact insertion-ordered finish map (typically 1-6 faces) that is shared across
     /// cells with identical face finishes, avoiding 150k+ Dictionary instances on large saves.
     /// </summary>
@@ -597,9 +679,11 @@ namespace Metro.Build {
     /// </summary>
     public sealed class StationDocument {
         static readonly StationLineRecord[] NoLines = Array.Empty<StationLineRecord>();
+        static readonly StationGroundFaceRecord[] NoGroundFaces = Array.Empty<StationGroundFaceRecord>();
         readonly StationRecordPages<StationCellRecord> cellPages;
         readonly StationRecordPages<StationModuleRecord> modulePages;
         readonly IReadOnlyList<StationLineRecord> lines;
+        readonly IReadOnlyList<StationGroundFaceRecord> groundFaces;
         readonly Func<StationDocument, string> jsonMaterializer;
         readonly Func<StationDocument, string> hashMaterializer;
         string cachedNormalizedJson;
@@ -611,12 +695,16 @@ namespace Metro.Build {
         public StationDocument(
             string name, string nameEn, string city, long seed, int levelBase, int storeyHeight,
             StationDay day, StationCellRecord[] cells, StationModuleRecord[] modules, StationLineRecord[] lines,
-            int droppedCells, int droppedModules, StationSource source, string savedAt, string normalizedJson)
+            int droppedCells, int droppedModules, StationSource source, string savedAt, string normalizedJson,
+            StationGroundFaceRecord[] groundFaces = null)
             : this(name, nameEn, city, seed, levelBase, storeyHeight, day,
                   StationRecordPages<StationCellRecord>.FromArray(cells, out var cellPageIds),
                   StationRecordPages<StationModuleRecord>.FromArray(modules, out var modulePageIds),
                   new ReadOnlyCollection<StationLineRecord>(lines ?? NoLines),
-                  droppedCells, droppedModules, source, savedAt, normalizedJson ?? "", null, null, null) {
+                  droppedCells, droppedModules, source, savedAt, normalizedJson ?? "", null, null, null,
+                  groundFaces: groundFaces != null && groundFaces.Length > 0
+                      ? new ReadOnlyCollection<StationGroundFaceRecord>(groundFaces)
+                      : null) {
             InitialCellPageIds = cellPageIds;
             InitialModulePageIds = modulePageIds;
         }
@@ -628,7 +716,8 @@ namespace Metro.Build {
             string savedAt, string normalizedJson, Func<StationDocument, string> jsonMaterializer,
             Func<StationDocument, string> hashMaterializer = null, string rawRootJson = null,
             int[] initialCellPageIds = null, int[] initialModulePageIds = null, int? savedLevel = null,
-            IReadOnlyList<StationFloorDef> floors = null, string skyStyle = null, int? savedBuildAxis = null) {
+            IReadOnlyList<StationFloorDef> floors = null, string skyStyle = null, int? savedBuildAxis = null,
+            IReadOnlyList<StationGroundFaceRecord> groundFaces = null) {
             Name = name ?? "";
             NameEn = nameEn ?? "";
             City = string.IsNullOrEmpty(city) ? "guangzhou" : city;
@@ -643,6 +732,9 @@ namespace Metro.Build {
             this.cellPages = cellPages ?? StationRecordPages<StationCellRecord>.Empty;
             this.modulePages = modulePages ?? StationRecordPages<StationModuleRecord>.Empty;
             this.lines = lines ?? new ReadOnlyCollection<StationLineRecord>(NoLines);
+            this.groundFaces = groundFaces != null && groundFaces.Count > 0
+                ? groundFaces
+                : new ReadOnlyCollection<StationGroundFaceRecord>(NoGroundFaces);
             Floors = floors != null && floors.Count > 0
                 ? StationFloors.Normalize(floors, LevelBase, null, StoreyHeight)
                 : StationFloors.LegacyForDocument(LevelBase, this.cellPages, this.modulePages, StoreyHeight);
@@ -667,7 +759,8 @@ namespace Metro.Build {
                 cellPages, modulePages, lines, DroppedCells, DroppedModules,
                 source, savedAt, null, nextJsonMaterializer ?? jsonMaterializer,
                 nextHashMaterializer ?? hashMaterializer, nextRawRootJson ?? RawRootJson,
-                savedLevel: SavedLevel, floors: Floors, skyStyle: SkyStyle, savedBuildAxis: SavedBuildAxis);
+                savedLevel: SavedLevel, floors: Floors, skyStyle: SkyStyle, savedBuildAxis: SavedBuildAxis,
+                groundFaces: groundFaces);
         }
 
         public static int ClampLevel(int level) => level < -100 ? -100 : (level > 100 ? 100 : level);
@@ -693,6 +786,8 @@ namespace Metro.Build {
         public IReadOnlyList<StationCellRecord> Cells => cellPages;
         public IReadOnlyList<StationModuleRecord> Modules => modulePages;
         public IReadOnlyList<StationLineRecord> Lines => lines;
+        /// <summary>Sparse finish overrides on derived oriented <c>z = 0</c> ground-face tiles.</summary>
+        public IReadOnlyList<StationGroundFaceRecord> GroundFaces => groundFaces;
         /// <summary>Cells the grid repair dropped on the way in (reported, never hidden).</summary>
         public int DroppedCells { get; }
         public int DroppedModules { get; }

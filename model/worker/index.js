@@ -8,9 +8,12 @@
  *   /studio              -> 308 /studio/
  *   /studio/             -> /trains.html (Trains is the default tab)
  *   /studio/trains       -> 308 /studio/
+ *   /studio/vehicles     -> 308 /studio/vehicles.html
+ *   /studio/cars         -> 308 /studio/vehicles.html
  *   /studio/people       -> 308 /studio/anime-people.html
  *   /studio/sounds       -> 308 /studio/sounds.html
  *   /studio/anime-people/*       -> R2 bucket `STUDIO_ASSETS` (key: `anime-people/*`)
+ *   /studio/vehicle-models/*     -> R2 bucket `STUDIO_ASSETS` (key: `vehicle-models/*`)
  *   /studio/train-unity-models/* -> R2 bucket `STUDIO_ASSETS` (key: `train-unity-models/*`)
  *   /studio/train-unity-tiers/*  -> R2 bucket `STUDIO_ASSETS` (key: `train-unity-tiers/*`)
  *   /studio/train-previews/*     -> R2 bucket `STUDIO_ASSETS` (key: `train-previews/*`)
@@ -19,7 +22,7 @@
 
 import r2Versions from './r2-versions.json' with { type: 'json' };
 
-const R2_PREFIXES = ['/anime-people/', '/train-unity-models/', '/train-unity-tiers/', '/train-previews/'];
+const R2_PREFIXES = ['/anime-people/', '/vehicle-models/', '/train-unity-models/', '/train-unity-tiers/', '/train-previews/'];
 
 const MIME_BY_EXT = {
   '.bin': 'application/octet-stream',
@@ -170,6 +173,10 @@ export default {
     // Friendly tab aliases (preserve /en when present)
     if (rest === '/trains' || rest === '/trains/') {
       url.pathname = langBase + '/';
+      return Response.redirect(url.toString(), 308);
+    }
+    if (rest === '/vehicles' || rest === '/vehicles/' || rest === '/cars' || rest === '/cars/') {
+      url.pathname = langBase + '/vehicles.html';
       return Response.redirect(url.toString(), 308);
     }
     if (rest === '/people' || rest === '/people/') {

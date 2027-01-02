@@ -17,6 +17,17 @@ import { exitLightVariantFor, parseExitLightMount, parseExitLightPaletteId, type
 import { counterVariant, counterLength, counterCells } from '../../sim/counters.ts';
 import { hangerPostLength } from '../../sim/hangers.ts';
 import { shelfVariant, shelfCells } from '../../sim/shelves.ts';
+import { parkedSpec } from '../../sim/parkedVehicles.ts';
+import {
+  DEFAULT_PARKING_GATE_WIDTH,
+  isParkingLotType,
+  PARKING_GATE_DEPTH,
+  parkingArrangementFromPaletteId,
+  parkingArrangementSpec,
+  parkingGateWidth,
+  parkingLotCells,
+  parkedVehiclesOnParkingLots,
+} from '../../sim/parkingLot.ts';
 import { treeVariant } from '../../sim/trees.ts';
 import { trafficLightVariantFromPaletteId } from '../../sim/trafficLights.ts';
 import { lawnVariant, sidewalkVariant } from '../../sim/outdoorSurfaces.ts';
@@ -157,6 +168,12 @@ export interface ModuleBuildSettings {
   /** 闸机 only: passage direction mode (`both` default, `in` forward, `out` reverse). */
   gateDir?: GateMode
   /** 疏散指示灯 only: arrow direction (`left` default, `right`, or `both`). */
+  /** 停车场 only: whether to paint stall lines (`true` default). */
+  parkingLines?: boolean
+  /** 停车场道闸 only: lane width (`3 | 4 | 6` m, default `4`). */
+  parkingGateWidth?: 3 | 4 | 6
+  /** 停车场道闸 only: whether the boom arm is raised (`false` default). */
+  parkingGateOpen?: boolean
   exitLightArrow?: ExitLightArrow
   /** Optional centre-vs-edge placement alignment; omitted when matching the piece's default. */
   moduleAlign?: ModuleAlign
@@ -229,6 +246,45 @@ function createModuleRaw(
   if (type.startsWith('building-')) {
     const variant = type.slice('building-'.length)
     return isBuildingVariant(variant) ? { id, type: 'building', x, y, z, rot, cfg: { variant } } : null
+  }
+  if (type.startsWith('parked-')) {
+    const spec = parkedSpec(type);
+    if (!spec) return null;
+    const { variant, w, d } = spec;
+    const [ox, oy] = trackOriginForCentre(rot, x, y, w, d);
+    return { id, type: 'parked-vehicle', x: ox, y: oy, z, rot, w, d, cfg: { variant } };
+  }
+  if (isParkingLotType(type)) {
+    const arrangement = parkingArrangementFromPaletteId(type);
+    const spec = parkingArrangementSpec(arrangement);
+    const [ox, oy] = trackOriginForCentre(rot, x, y, spec.defaultW, spec.defaultD);
+    const lines = settings.parkingLines !== false && spec.supportsLines;
+    return {
+      id,
+      type: 'parking-lot',
+      x: ox,
+      y: oy,
+      z,
+      rot,
+      w: spec.defaultW,
+      d: spec.defaultD,
+      cfg: { arrangement, ...(lines ? {} : { lines: false }) },
+    };
+  }
+  if (type === 'parking-gate') {
+    const w = parkingGateWidth(settings.parkingGateWidth ?? DEFAULT_PARKING_GATE_WIDTH);
+    const [ox, oy] = trackOriginForCentre(rot, x, y, w, PARKING_GATE_DEPTH);
+    return {
+      id,
+      type: 'parking-gate',
+      x: ox,
+      y: oy,
+      z,
+      rot,
+      w,
+      d: PARKING_GATE_DEPTH,
+      cfg: settings.parkingGateOpen ? { open: true } : {},
+    };
   }
   if (type.startsWith('tree-')) {
     const variant = treeVariant(type.slice(5));
@@ -677,9 +733,13 @@ export function footprintCellsOf(type: string, variant?: number, storeyHeight = 
       for (let x = 0; x < mod.w; x++) for (let y = 0; y < mod.h; y++) out.push([x, y]);
       return out;
     }
+    case 'parked-vehicle':
+    case 'parking-gate':
     case 'roof':
     case 'track':
       return trackCells(mod).map(([x, y]) => [x, y] as [number, number]);
+    case 'parking-lot':
+      return parkingLotCells(mod);
     case 'platform-edge':
       return edgeCells(mod).map(([x, y]) => [x, y] as [number, number]);
     case 'exit':
@@ -937,9 +997,12 @@ export function removeModule(state: StationState, id: string): StationState {
     }) };
   }
   const removedPillars = new Set(state.modules.filter(m => m.type === 'pillar' && (m.id === id || m.cfg.bridgeId === id)).map(m => m.id));
+  const removedParkedVehicles = gone?.type === 'parking-lot'
+    ? new Set(parkedVehiclesOnParkingLots(state.modules, [gone]).map(m => m.id))
+    : null;
   const modules = state.modules.filter((m) => {
     const pid = (m.cfg as { pillarId?: string } | undefined)?.pillarId;
-    return m.id !== id && !(m.type === 'pillar' && m.cfg.bridgeId === id) && !(pid && removedPillars.has(pid));
+    return m.id !== id && !(m.type === 'pillar' && m.cfg.bridgeId === id) && !(pid && removedPillars.has(pid)) && !(removedParkedVehicles && removedParkedVehicles.has(m.id));
   }).map((m): Module => {
     if (gone?.type !== 'pillar' || gone.cfg.bridgeId !== m.id || m.type !== 'track') return m;
     // Deleting a generated pier is a persistent choice, carried by its bridge.

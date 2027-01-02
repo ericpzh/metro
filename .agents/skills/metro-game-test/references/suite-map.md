@@ -191,6 +191,7 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | `roads.test.mjs` | Road widths, opposing lanes, long-axis drags, support |
 | `road-document.test.mjs` | Road nodes, splits, merges, one-way flip, migration, undo |
 | `road-network.test.mjs` | Crossroads/T-joins, turns, signals, stop lines, buses |
+| `road-orientation.test.mjs` | Arbitrary-angle roads (`buildAxis`), `0° ↔ 25°` bends & curved arcs/traffic, oblique/rotated crossroads, tight OBB collision/walk-graph, rotated slab support, cross-angle sidewalk/lawn seams & lift |
 | `road-performance.test.mjs` [P] | Road preview preparation without per-m² document rescans |
 | `road-vehicles.test.mjs` [P] | Six vehicles High/Low (<10%), opacity, prepass, disposal |
 

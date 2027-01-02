@@ -7,7 +7,7 @@ import {RoadTrafficSystem} from '../src/render/scene/systems/RoadTrafficSystem.t
 import {roadLaneMovements,roadDriverLaneOrder} from '../src/sim/roadLaneMovements.ts'
 import {roadHash,roadLayout,roadPoint} from '../src/sim/roads.ts'
 import {roadArrowMarking} from '../src/render/models/pieces/RoadArrowMarking.ts'
-import {RoadTraffic} from '../src/sim/roadTraffic.ts'
+import {RoadTraffic, roadFollowGap} from '../src/sim/roadTraffic.ts'
 import {ROAD_TRAFFIC_CAPACITY,ROAD_FOLLOW_GAP} from '../src/sim/constants.ts'
 import {TrafficLightModel} from '../src/render/models/pieces/TrafficLightModel.ts'
 import {RoadModel} from '../src/render/models/pieces/RoadModel.ts'
@@ -118,7 +118,7 @@ test('seeded network traffic turns, queues without overlap, reserves each juncti
     }
     for(let edge=0;edge<n.edges.length;edge++) {
       const cars=traffic.cars.filter(c=>c.edge===edge).sort((x,y)=>x.distance-y.distance)
-      for(let i=1;i<cars.length;i++) assert.ok(cars[i].distance-cars[i-1].distance>=(cars[i].size+cars[i-1].size)/2+ROAD_FOLLOW_GAP-1e-6,'same-lane bodies retain a following gap')
+      for(let i=1;i<cars.length;i++) assert.ok(cars[i].distance-cars[i-1].distance>=(cars[i].size+cars[i-1].size)/2+roadFollowGap(cars[i],cars[i-1])-1e-6,'same-lane bodies retain a following gap')
     }
   }
   assert.ok(turns>0);assert.ok(waits>0)
@@ -126,8 +126,32 @@ test('seeded network traffic turns, queues without overlap, reserves each juncti
   traffic.advance(1000000);assert.ok(traffic.cars.length<=ROAD_TRAFFIC_CAPACITY)
   traffic.advance(0);other.advance(0);assert.deepEqual(traffic.cars,other.cars)
   const saturated=new RoadTraffic(getRoadNetwork([{...a,w:120,d:2000}]),42)
-  saturated.advance(0);assert.equal(saturated.cars.length,ROAD_TRAFFIC_CAPACITY,'a large road cannot grow instance or simulation work beyond 192 cars')
+  saturated.advance(0);assert.equal(saturated.cars.length,ROAD_TRAFFIC_CAPACITY,`a large road cannot grow instance or simulation work beyond ${ROAD_TRAFFIC_CAPACITY} cars`)
   saturated.advance(1);assert.ok(saturated.cars.length<=ROAD_TRAFFIC_CAPACITY)
+})
+
+test('bike-lane crossroads route bikes across green without locking motor junctions', () => {
+  const ns = { id: 'ns', type: 'road', x: 0, y: -40, z: 0, rot: 0, w: 10, d: 90, cfg: { direction: 'two-way', roadside: 'bike-lane' } }
+  const ew = { id: 'ew', type: 'road', x: -40, y: 0, z: 0, rot: 1, w: 90, d: 10, cfg: { direction: 'two-way', roadside: 'bike-lane' } }
+  const net = getRoadNetwork([ns, ew])
+  const bikeConnectors = net.edges.filter(e => e.junction >= 0 && e.laneKind === 'bike')
+  const motorConnectors = net.edges.filter(e => e.junction >= 0 && e.laneKind !== 'bike')
+  assert.ok(bikeConnectors.length >= 4, 'bike lanes connect across the crossroads')
+  assert.ok(motorConnectors.length >= 4, 'motor lanes stay independently connected')
+  const traffic = new RoadTraffic(net, 11)
+  let bikeCrossed = 0
+  for (let tick = 1; tick <= 600; tick++) {
+    traffic.advance(tick / 10)
+    const motorInJunction = traffic.cars.filter(c => net.edges[c.edge].junction >= 0 && net.edges[c.edge].laneKind !== 'bike')
+    assert.ok(motorInJunction.length <= 1, 'exclusive motor junction lock still holds')
+    for (const c of traffic.cars) {
+      if (net.edges[c.edge].junction >= 0 && net.edges[c.edge].laneKind === 'bike') {
+        bikeCrossed++
+        assert.equal(c.held, -1, 'bikes never acquire exclusive motor junction locks')
+      }
+    }
+  }
+  assert.ok(bikeCrossed > 0, 'bike-lane riders cross the intersection on green')
 })
 
 test('road junctions generate roadside poles and zebra ink; traffic-light decor places, saves and picks',()=>{

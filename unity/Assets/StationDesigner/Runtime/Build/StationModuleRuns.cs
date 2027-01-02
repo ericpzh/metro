@@ -60,7 +60,8 @@ namespace Metro.Build {
         /// <summary>Types excluded from generic right-drag line delete (`sim/lineDeletion.ts`).</summary>
         static readonly HashSet<string> LineDeleteExcluded = new HashSet<string>(StringComparer.Ordinal) {
             "shop", "booth", "retail", "track", "platform-edge", "exit", "stair",
-            "escalator", "walkway", "lift", "roof", "road", "tactile", "sidewalk", "lawn",
+            "escalator", "walkway", "lift", "roof", "road", "parking-lot", "parked-vehicle",
+            "tactile", "sidewalk", "lawn",
         };
 
         /// <summary>Clamp a raw <c>lineSpacing</c> setting onto the 0..6 ladder (`sim/lineSpacing.ts`).</summary>

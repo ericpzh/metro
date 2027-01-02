@@ -17,7 +17,14 @@ import { pillarLengthLabel, roofBayVariant, roofWidthLabel } from '../../sim/str
 import { tactileColourCss, tactileColourLabel } from '../../sim/floorDecor.ts'
 import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
 import { forestDensityLabel, isForestBrushPalette } from '../../sim/forestBrush.ts'
-import { roadWidthTickIndex } from '../../sim/roads.ts'
+import { roadsideLabel, roadWidthTickIndex } from '../../sim/roads.ts'
+import {
+  isParkingLotType,
+  parkingArrangementFromPaletteId,
+  parkingArrangementSpec,
+  parkingGateWidthLabel,
+  parkingVehicleDensityLabel,
+} from '../../sim/parkingLot.ts'
 import { trackRunLengthLabel } from '../../sim/track.ts'
 import type { AppState } from './Store.ts'
 import {
@@ -37,7 +44,7 @@ export interface BuilderAttribute {
   shortcut: 'R' | 'Tab' | 'Shift+Tab' | undefined
   activate: () => void
   transform?: boolean
-  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis' | 'stair-lift' | 'lift-style' | 'balustrade-style' | 'forest-density' | 'road-fixtures'
+  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis' | 'stair-lift' | 'lift-style' | 'balustrade-style' | 'forest-density' | 'road-fixtures' | 'road-roadside' | 'parking-lines' | 'parking-density' | 'parking-gate-open'
   /** Optional colour swatch rendered by `Block` instead of a generic style icon. */
   tone?: string
 }
@@ -75,6 +82,16 @@ const BUILDER_STATE_KEYS = [
   'toggleRoadDirection',
   'roadAutoFixtures',
   'toggleRoadAutoFixtures',
+  'roadRoadside',
+  'cycleRoadRoadside',
+  'parkingLines',
+  'toggleParkingLines',
+  'parkingVehicleDensity',
+  'cycleParkingVehicleDensity',
+  'parkingGateWidth',
+  'cycleParkingGateWidth',
+  'parkingGateOpen',
+  'toggleParkingGateOpen',
   'exitWidth',
   'cycleExitWidth',
   'curtainWidth',
@@ -173,6 +190,30 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
     attrs.push({
       ...variant('style', msg(s.roadAutoFixtures ? 'road_auto_fixtures_on' : 'road_auto_fixtures_off'), s.toggleRoadAutoFixtures),
       visual: 'road-fixtures',
+    })
+    attrs.push({
+      ...variant('style', roadsideLabel(s.roadRoadside), s.cycleRoadRoadside),
+      visual: 'road-roadside',
+    })
+  }
+  if (isParkingLotType(type)) {
+    const arr = parkingArrangementFromPaletteId(type)
+    if (parkingArrangementSpec(arr).supportsLines) {
+      attrs.push({
+        ...variant('style', msg(s.parkingLines ? 'parking_lines_on' : 'parking_lines_off'), s.toggleParkingLines),
+        visual: 'parking-lines',
+      })
+    }
+    attrs.push({
+      ...variant('style', parkingVehicleDensityLabel(s.parkingVehicleDensity), s.cycleParkingVehicleDensity),
+      visual: 'parking-density',
+    })
+  }
+  if (type === 'parking-gate') {
+    attrs.push(variant('width', parkingGateWidthLabel(s.parkingGateWidth), s.cycleParkingGateWidth))
+    attrs.push({
+      ...variant('style', msg(s.parkingGateOpen ? 'parking_gate_open' : 'parking_gate_closed'), s.toggleParkingGateOpen),
+      visual: 'parking-gate-open',
     })
   }
   if (isWidthAdjustableExit(type)) {

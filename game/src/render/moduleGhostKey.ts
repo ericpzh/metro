@@ -33,7 +33,9 @@ export function moduleGhostKey(mod: Module): string {
 
 function modelGhostKey(mod: Module): string {
   if (mod.type === 'building') return `building:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant}`
-  if (mod.type === 'road') return `road:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}x${mod.d}:${mod.cfg.direction}:${mod.cfg.from?.join(',')??''}:${mod.cfg.to?.join(',')??''}`
+  if (mod.type === 'road') return `road:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}x${mod.d}:${mod.cfg.direction}:${mod.cfg.roadside ?? 'none'}:${mod.cfg.width??''}:${mod.cfg.angle??''}:${mod.cfg.from?.join(',')??''}:${mod.cfg.to?.join(',')??''}`
+  if (mod.type === 'parking-lot') return `parking-lot:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}x${mod.d}:${mod.cfg.arrangement}:${mod.cfg.lines !== false}`
+  if (mod.type === 'parking-gate') return `parking-gate:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}:${mod.cfg?.open === true}`
   if (mod.type === 'sidewalk') return `sidewalk:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}:${mod.cfg.flat ? 'flat' : 'raised'}`
   if (mod.type === 'lawn') return `lawn:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}:${mod.cfg.flat ? 'flat' : 'raised'}`
   if (mod.type === 'tree') return `tree:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'ash'}`
@@ -56,7 +58,7 @@ function modelGhostKey(mod: Module): string {
   if (mod.type === 'checkout') return `checkout:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'checkout'}:${mod.w ?? 1}`
   if (mod.type === 'tactile' || mod.type === 'floor-mark') return `${mod.type}:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${JSON.stringify(mod.cfg)}`
   if (mod.type === 'roof') return `roof:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w ?? 1}x${mod.d ?? 1}:${mod.cfg.variant ?? ''}:${mod.cfg.plateSnap ?? ''}:${mod.cfg.finish ?? ''}:${mod.cfg.bottomFinish ?? ''}`
-  if (mod.type === 'guidepost' || mod.type === 'busstop' || mod.type === 'light' || mod.type === 'pillar' || mod.type === 'exit') return `${mod.type}:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${JSON.stringify(mod)}`
+  if (mod.type === 'guidepost' || mod.type === 'parked-vehicle' || mod.type === 'busstop' || mod.type === 'light' || mod.type === 'pillar' || mod.type === 'exit') return `${mod.type}:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${JSON.stringify(mod)}`
   if (mod.type === 'psd-end') return `${mod.type}:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.psd}:${JSON.stringify(mod.cfg)}`
   if (mod.type === 'booth') return `booth:${mod.x},${mod.y},${mod.z}:${mod.w}x${mod.h}:${mod.cfg.kind ?? 'ticket'}:${mod.cfg.front ?? 0}`
   const span =

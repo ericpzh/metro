@@ -237,6 +237,10 @@ namespace Metro.View {
         public string RampSoffitFinish = "ceil.steel";
         /// <summary>Finishes whose texture follows the document plane across cell and chunk boundaries.</summary>
         public Func<string, bool> UsesContinuousUv;
+        /// <summary>Derived oriented <c>top</c> and <c>bottom</c> tilings on the native 0° <c>z = 0</c> ground plane.</summary>
+        public StationGroundFaceField GroundFaceField;
+        /// <summary>Authored per-tile finish overrides for derived oriented <c>z = 0</c> ground faces.</summary>
+        public IReadOnlyDictionary<StationGroundFaceKey, StationGroundFaceRecord> GroundFaceFinishes;
     }
 
     /// <summary>Viewer meshing policy for standalone tray presentations (<c>StationExplodedTrayBuilder</c>).</summary>
@@ -266,13 +270,27 @@ namespace Metro.View {
         public readonly StationSurfaceRole Role;
         /// <summary>A 's always-drawn 45 slope (a face of the piece, not the cell).</summary>
         public readonly bool Slope;
+        /// <summary>Derived oriented ground-face axis degrees (1..89), or 0 for ordinary cell faces.</summary>
+        public readonly int GroundFaceAxis;
+        /// <summary>Derived oriented ground-face tile X coordinate when <see cref="HasGroundFace"/> is true.</summary>
+        public readonly int GroundFaceX;
+        /// <summary>Derived oriented ground-face tile Y coordinate when <see cref="HasGroundFace"/> is true.</summary>
+        public readonly int GroundFaceY;
 
-        public StationCellFaceRecord(int x, int y, int z, StationFace face, string finishId, StationSurfaceRole role, bool slope) {
+        public StationCellFaceRecord(int x, int y, int z, StationFace face, string finishId, StationSurfaceRole role, bool slope,
+            int groundFaceAxis = 0, int groundFaceX = 0, int groundFaceY = 0) {
             X = x; Y = y; Z = z; Face = face; FinishId = finishId; Role = role; Slope = slope;
+            GroundFaceAxis = groundFaceAxis; GroundFaceX = groundFaceX; GroundFaceY = groundFaceY;
         }
 
+        public bool HasGroundFace => GroundFaceAxis > 0;
+        public StationGroundFaceKey GroundFaceKey => GroundFaceAxis > 0
+            ? new StationGroundFaceKey(StationFaces.Name(Face), GroundFaceAxis, GroundFaceX, GroundFaceY)
+            : default;
         public StationCellKey CellKey => new StationCellKey(X, Y, Z);
-        public override string ToString() => X + "," + Y + "," + Z + "/" + StationFaces.Name(Face) + ":" + FinishId;
+        public override string ToString() => HasGroundFace
+            ? GroundFaceKey + ":" + FinishId
+            : X + "," + Y + "," + Z + "/" + StationFaces.Name(Face) + ":" + FinishId;
     }
 
     /// <summary>One drawable run of triangles: chunk  storey  role  finish.</summary>
@@ -889,12 +907,16 @@ namespace Metro.View {
     internal interface IMeshCellSource {
         List<MeshSession.Profile> Sections { get; }
         MeshSession.Profile[] BlockProfiles { get; }
-        int FaceRecord(int x, int y, int z, StationFace face, int finishIdx, StationSurfaceRole role, bool slope);
+        int FaceRecord(int x, int y, int z, StationFace face, int finishIdx, StationSurfaceRole role, bool slope,
+            int gfAxis = 0, int gfX = 0, int gfY = 0);
         StationCellFaceRecord GetFaceRecord(int index);
         string FinishId(int index);
         bool UsesContinuousUv(string finishId);
         void FinishIndexes(StationCellKey key, StationSlopeCut cut, out int top, out int bottom,
             out int e, out int w, out int n, out int s, out bool filled);
+        int GroundZ { get; }
+        StationGroundFaceField GroundFaceField { get; }
+        int ResolveGroundFaceFinishIndex(StationGroundFaceTile tile);
         bool IsMasonryRoof(StationCellKey key);
         bool IsWallCell(StationCellKey key);
         bool IsHidden(StationCellKey key);
@@ -941,17 +963,22 @@ namespace Metro.View {
         internal readonly struct FaceRecordKey : IEquatable<FaceRecordKey> {
             readonly long a;
             readonly long b;
+            readonly long c;
 
-            public FaceRecordKey(int x, int y, int z, StationFace face, int finishIndex, StationSurfaceRole role, bool slope) {
+            public FaceRecordKey(int x, int y, int z, StationFace face, int finishIndex, StationSurfaceRole role, bool slope,
+                int gfAxis = 0, int gfX = 0, int gfY = 0) {
                 a = ((long)x << 32) | (uint)y;
                 b = ((long)z << 32) | (((long)(uint)finishIndex & 0xFFFFFFL) << 8) | (((long)role & 0xFL) << 4) | (((long)face & 0x7L) << 1) | (slope ? 1L : 0L);
+                c = gfAxis > 0
+                    ? (((long)gfAxis & 0xFFL) << 56) | (((long)(gfX + 134217728) & 0xFFFFFFFL) << 28) | ((long)(gfY + 134217728) & 0xFFFFFFFL)
+                    : 0L;
             }
 
-            public bool Equals(FaceRecordKey other) => a == other.a && b == other.b;
+            public bool Equals(FaceRecordKey other) => a == other.a && b == other.b && c == other.c;
             public override bool Equals(object obj) => obj is FaceRecordKey other && Equals(other);
             public override int GetHashCode() {
                 unchecked {
-                    long h = a * -7046029254386353131L + b * -4417276706812531889L;
+                    long h = a * -7046029254386353131L + b * -4417276706812531889L + c * -668265263L;
                     return (int)(h ^ (long)((ulong)h >> 32));
                 }
             }
@@ -1187,7 +1214,9 @@ namespace Metro.View {
         }
 
         void MeshGround() {
-            if (groundKeys.Count == 0 && clippedGroundFillers.Count == 0) return;
+            var gfField = input.GroundFaceField;
+            bool hasGf = gfField != null && gfField.HasAny;
+            if (groundKeys.Count == 0 && clippedGroundFillers.Count == 0 && !hasGf) return;
             var band = GroundDisplayBand();
             var ordered = new List<StationCellKey>(groundKeys.Count + 8);
             groundEmitSet = new HashSet<StationCellKey>(groundKeys);
@@ -1212,6 +1241,18 @@ namespace Metro.View {
                     if (!byChunk.ContainsKey(ck)) byChunk[ck] = new List<StationCellKey>(0);
                 }
             }
+            if (hasGf) {
+                if (gfField.Bottom != null) {
+                    foreach (var ck in gfField.Bottom.TilesByChunk.Keys) {
+                        if (!byChunk.ContainsKey(ck)) byChunk[ck] = new List<StationCellKey>(0);
+                    }
+                }
+                if (gfField.Top != null) {
+                    foreach (var ck in gfField.Top.TilesByChunk.Keys) {
+                        if (!byChunk.ContainsKey(ck)) byChunk[ck] = new List<StationCellKey>(0);
+                    }
+                }
+            }
             foreach (var chunk in byChunk) {
                 var builder = new ChunkBuilder(this, chunk.Key.x, chunk.Key.y, band, StationSurfaceRole.Ground);
                 foreach (var key in chunk.Value) {
@@ -1224,6 +1265,7 @@ namespace Metro.View {
                         builder.PlanFillerCell(fl[i]);
                     }
                 }
+                if (hasGf) builder.EmitGroundFaceTiles(chunk.Key.x, chunk.Key.y);
                 builder.Flush();
             }
         }
@@ -1265,13 +1307,31 @@ namespace Metro.View {
         public string FinishId(int index) => index >= 0 && index < finishIds.Count ? finishIds[index] : input.DefaultFinish;
         bool IMeshCellSource.UsesContinuousUv(string finishId) => input.UsesContinuousUv?.Invoke(finishId) == true;
 
-        public int FaceRecord(int x, int y, int z, StationFace face, int finishIdx, StationSurfaceRole role, bool slope) {
-            var key = new FaceRecordKey(x, y, z, face, finishIdx, role, slope);
+        public int FaceRecord(int x, int y, int z, StationFace face, int finishIdx, StationSurfaceRole role, bool slope,
+            int gfAxis = 0, int gfX = 0, int gfY = 0) {
+            var key = new FaceRecordKey(x, y, z, face, finishIdx, role, slope, gfAxis, gfX, gfY);
             if (faceRecordIndex.TryGetValue(key, out var index)) return index;
             index = result.Faces.Count;
-            result.Faces.Add(new StationCellFaceRecord(x, y, z, face, FinishId(finishIdx), role, slope));
+            result.Faces.Add(new StationCellFaceRecord(x, y, z, face, FinishId(finishIdx), role, slope, gfAxis, gfX, gfY));
             faceRecordIndex[key] = index;
             return index;
+        }
+
+        public int GroundZ => input.GroundZ;
+        public StationGroundFaceField GroundFaceField => input.GroundFaceField;
+        public int ResolveGroundFaceFinishIndex(StationGroundFaceTile tile) {
+            if (tile == null) return FinishIndex(input.DefaultFinish);
+            if (input.GroundFaceFinishes != null &&
+                input.GroundFaceFinishes.TryGetValue(tile.Key, out var rec) &&
+                !string.IsNullOrEmpty(rec.Finish)) {
+                return FinishIndex(rec.Finish);
+            }
+            var legacyKey = new StationCellKey((int)Math.Floor(tile.Cx), (int)Math.Floor(tile.Cy), input.GroundZ);
+            if (cells.TryGetValue(legacyKey, out var legacyCell)) {
+                string legacyFin = tile.IsTop ? legacyCell.Finish.Top : legacyCell.Finish.Bottom;
+                if (!string.IsNullOrEmpty(legacyFin)) return FinishIndex(legacyFin);
+            }
+            return FinishIndex(StationGroundFaces.DefaultFinishFor(tile.Face));
         }
 
         public StationCellFaceRecord GetFaceRecord(int index) =>
@@ -1391,12 +1451,13 @@ namespace Metro.View {
                 return builder;
             }
 
-            int Face(int x, int y, int z, StationFace face, int finishIndex, StationSurfaceRole faceRole, bool slope = false) {
+            int Face(int x, int y, int z, StationFace face, int finishIndex, StationSurfaceRole faceRole, bool slope = false,
+                int gfAxis = 0, int gfX = 0, int gfY = 0) {
                 // The old unsplit group's level span came from its **first** face. The role
                 // splits reuse that cell, so a wall or ceiling part of a chunk draws on
                 // exactly the storey the whole chunk used to draw on.
                 if (!anchors.ContainsKey(finishIndex)) anchors[finishIndex] = new StationCellKey(x, y, z);
-                return session.FaceRecord(x, y, z, face, finishIndex, faceRole, slope);
+                return session.FaceRecord(x, y, z, face, finishIndex, faceRole, slope, gfAxis, gfX, gfY);
             }
 
             StationSurfaceRole SurfaceRole(int x, int y, int z, int finishIndex, bool slope, bool top) {
@@ -1644,6 +1705,29 @@ namespace Metro.View {
                 var clipTop = clipTopAll ? null : GatherPolysInBox(x0, y0, x1, y1, z + 1, 1, null, clipTopScratch);
                 bool clipBottomAll = SameFootprintVertical(z - 1, isOver: false);
                 var clipBottom = clipBottomAll ? null : GatherPolysInBox(x0, y0, x1, y1, z - 1, 2, null, clipBottomScratch);
+                var gfField = !usePlanAxis && role == StationSurfaceRole.Ground && z == session.GroundZ ? session.GroundFaceField : null;
+                if (gfField != null) {
+                    if (!clipTopAll && gfField.Top != null) {
+                        var gfTopTiles = gfField.Top.TilesInBox(x0, y0, x1, y1);
+                        if (gfTopTiles.Count > 0) {
+                            clipTop ??= clipTopScratch;
+                            for (int ti = 0; ti < gfTopTiles.Count; ti++) {
+                                var tp = gfTopTiles[ti].Polys;
+                                for (int pi = 0; pi < tp.Length; pi++) clipTop.Add(tp[pi]);
+                            }
+                        }
+                    }
+                    if (!clipBottomAll && gfField.Bottom != null) {
+                        var gfBotTiles = gfField.Bottom.TilesInBox(x0, y0, x1, y1);
+                        if (gfBotTiles.Count > 0) {
+                            clipBottom ??= clipBottomScratch;
+                            for (int ti = 0; ti < gfBotTiles.Count; ti++) {
+                                var tp = gfBotTiles[ti].Polys;
+                                for (int pi = 0; pi < tp.Length; pi++) clipBottom.Add(tp[pi]);
+                            }
+                        }
+                    }
+                }
 
                 bool isWedgeCell = ownShape.IsTriangle && ownShape.Triangle != StationTriangleKind.Plan;
                 var planCut = !isWedgeCell && !tile.DefaultFinish && !tile.HasPatches ? CutAt(x, y, z) : null;
@@ -1924,6 +2008,75 @@ namespace Metro.View {
                     });
             }
 
+            public void EmitGroundFaceTiles(int chunkX, int chunkY) {
+                var gfField = session.GroundFaceField;
+                if (gfField == null || !gfField.HasAny) return;
+                int gz = session.GroundZ;
+                void EmitLayer(StationGroundFaceLayer layer) {
+                    if (layer == null || !layer.TilesByChunk.TryGetValue((chunkX, chunkY), out var tiles) || tiles.Count == 0) return;
+                    bool isTop = string.Equals(layer.Face, StationFinishFace.Top, StringComparison.Ordinal);
+                    var face = isTop ? StationFace.Top : StationFace.Bottom;
+                    int nz = gz + (isTop ? 1 : -1);
+                    double faceZ = isTop ? gz + 1.0 : gz;
+                    double normalZ = isTop ? 1.0 : -1.0;
+                    var occScratch = isTop ? clipTopScratch : clipBottomScratch;
+                    for (int ti = 0; ti < tiles.Count; ti++) {
+                        var t = tiles[ti];
+                        var occ = GatherPolysInBox(t.X0, t.Y0, t.X1, t.Y1, nz, isTop ? 1 : 2, null, occScratch);
+                        IReadOnlyList<PlanPoint[]> visiblePolys = occ.Count > 0
+                            ? (IReadOnlyList<PlanPoint[]>)StationBlockPlans.SubtractPolygons(t.Polys, occ)
+                            : t.Polys;
+                        if (visiblePolys.Count == 0) continue;
+                        var p = t.Plan;
+                        double angle = Math.Atan2(p[3] - p[1], p[2] - p[0]);
+                        double cos = Math.Cos(angle), sin = Math.Sin(angle);
+                        float ftx = (float)cos, fty = (float)sin;
+                        int finishIdx = session.ResolveGroundFaceFinishIndex(t);
+                        var batch = Builder(StationSurfaceRole.Ground, finishIdx);
+                        float ao = isTop ? (float)PlanTopAo(t.Cx, t.Cy, gz, cos, sin) : 0.6f;
+                        int cellX = (int)Math.Floor(t.Cx);
+                        int cellY = (int)Math.Floor(t.Cy);
+                        int faceIdx = Face(cellX, cellY, gz, face, finishIdx, StationSurfaceRole.Ground, false, t.Axis, t.X, t.Y);
+                        void UvAt(double vx, double vy, out double u, out double v) {
+                            if (t.PlanUv == null || t.PlanUv.Length < 2) {
+                                u = vx * cos + vy * sin;
+                                v = vy * cos - vx * sin;
+                                return;
+                            }
+                            double du = vx - t.X - p[0], dv = vy - t.Y - p[1];
+                            u = t.PlanUv[0] + du * cos + dv * sin;
+                            v = t.PlanUv[1] + dv * cos - du * sin;
+                        }
+                        for (int pi = 0; pi < visiblePolys.Count; pi++) {
+                            var poly = visiblePolys[pi];
+                            if (poly == null || poly.Length < 3) continue;
+                            double p0x = poly[0].X, p0y = poly[0].Y;
+                            UvAt(p0x, p0y, out double u0, out double v0);
+                            for (int i = 1; i + 1 < poly.Length; i++) {
+                                double p1x = poly[i].X, p1y = poly[i].Y;
+                                double p2x = poly[i + 1].X, p2y = poly[i + 1].Y;
+                                UvAt(p1x, p1y, out double u1, out double v1);
+                                UvAt(p2x, p2y, out double u2, out double v2);
+                                var axes = batch.FinishAxes ?? (batch.FinishAxes = new List<float>(batch.Uvs.Count + 6));
+                                while (axes.Count < batch.Uvs.Count) axes.Add(0f);
+                                axes.Add(ftx); axes.Add(fty);
+                                axes.Add(ftx); axes.Add(fty);
+                                axes.Add(ftx); axes.Add(fty);
+                                if (isTop) {
+                                    PushTri(batch, p0x, p0y, faceZ, p1x, p1y, faceZ, p2x, p2y, faceZ,
+                                        0, 0, normalZ, ao, u0, v0, u1, v1, u2, v2, faceIdx);
+                                } else {
+                                    PushTri(batch, p0x, p0y, faceZ, p2x, p2y, faceZ, p1x, p1y, faceZ,
+                                        0, 0, normalZ, ao, u0, v0, u2, v2, u1, v1, faceIdx);
+                                }
+                            }
+                        }
+                    }
+                }
+                EmitLayer(gfField.Bottom);
+                EmitLayer(gfField.Top);
+            }
+
             public void Cell(StationCellKey key) {
                 var x = key.X; var y = key.Y; var z = key.Z;
                 if (!Draws(x, y, z)) return;
@@ -1936,9 +2089,13 @@ namespace Metro.View {
                 var cut = CutAt(x, y, z);
                 var filled = session.IsFilled(key);
                 var ownShape = session.ShapeAt(key);
-                if (plans != null && cut == null && !filled &&
+                var gfField = role == StationSurfaceRole.Ground && z == session.GroundZ ? session.GroundFaceField : null;
+                bool hasGroundFaceClip = gfField != null && ownShape.IsFull && session.InsetAt(key).IsFull &&
+                    (gfField.Bottom?.HasTileNear(x, y) == true || gfField.Top?.HasTileNear(x, y) == true);
+                if (cut == null && !filled &&
                     !(ownShape.IsTriangle && ownShape.Triangle != StationTriangleKind.Plan) &&
-                    (plans.HasPlanNear(x, y, z) || plans.HasPlanNear(x, y, z + 1) || plans.HasPlanNear(x, y, z - 1))) {
+                    (hasGroundFaceClip || (plans != null &&
+                        (plans.HasPlanNear(x, y, z) || plans.HasPlanNear(x, y, z + 1) || plans.HasPlanNear(x, y, z - 1))))) {
                     var inset = session.InsetAt(key);
                     double[] planQuad = inset.IsFull
                         ? StationBlockPlans.UnitSquare

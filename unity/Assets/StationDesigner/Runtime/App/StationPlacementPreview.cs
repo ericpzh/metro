@@ -1325,9 +1325,20 @@ namespace Metro.App {
                 StationEditSession.Ghost = Summary("faces");
                 return;
             }
-            if (preview.Cells.Count == 0) return;
+            if (preview.Cells.Count == 0 && preview.GroundFaces.Count == 0) return;
             var material = PaintFaceMaterial(preview);
-            if (preview.Cells.Count > 1 || (index?.PlanIndex != null && index.PlanIndex.HasPlanAt(preview.Cells[0]))) {
+            if (preview.GroundFaces.Count > 0) {
+                BuildBatchedGroundFaces(preview.GroundFaces, material);
+                if (preview.Cells.Count == 0) {
+                    StationEditSession.Ghost = Summary("faces");
+                    return;
+                }
+            }
+            bool singleCellHasGfClip = preview.Cells.Count == 1 &&
+                preview.Cells[0].Z == StationPaintSnapshot.GroundZ &&
+                (preview.Face == StationFace.Top || preview.Face == StationFace.Bottom) &&
+                index?.GroundFaceField?.LayerFor(StationFaces.Name(preview.Face))?.HasTileNear(preview.Cells[0].X, preview.Cells[0].Y) == true;
+            if (preview.Cells.Count > 1 || singleCellHasGfClip || (index?.PlanIndex != null && index.PlanIndex.HasPlanAt(preview.Cells[0]))) {
                 BuildBatchedFaceCells(preview.Cells, preview.Face, material);
                 StationEditSession.Ghost = Summary("faces");
                 return;
@@ -1377,6 +1388,21 @@ namespace Metro.App {
                 return;
             }
             BuildBatchedFaceCells(batch, preview.Face, PaintFaceMaterial(preview));
+            lastFacePreviewVersion = preview.Version;
+            StationEditSession.Ghost = Summary("faces");
+        }
+
+        /// <summary>
+        /// Append one progressive batch of derived oriented <c>z = 0</c> ground-face tiles to the
+        /// active paint preview without clearing or rebuilding earlier batches.
+        /// </summary>
+        public void AppendGroundFaceBatch(StationPaintPreview preview, IReadOnlyList<StationGroundFaceKey> batch) {
+            if (!bound || preview == null || batch == null || batch.Count == 0) return;
+            if (!ReferenceEquals(lastFacePreview, preview)) {
+                ShowFaces(preview);
+                return;
+            }
+            BuildBatchedGroundFaces(batch, PaintFaceMaterial(preview));
             lastFacePreviewVersion = preview.Version;
             StationEditSession.Ghost = Summary("faces");
         }
@@ -1491,16 +1517,80 @@ namespace Metro.App {
             AttachBatchedFaceMesh("paint volume batch", mesh, material);
         }
 
+        StationPaintSnapshot ResolvePaintSnapshotForPreview(StationWorldView world) {
+            if (world != null && Views.StationCellRenderer.TryGetSnapshot(world, out var liveSnap) && liveSnap != null) {
+                return liveSnap;
+            }
+            return index != null ? StationPaintSnapshot.FromIndex(index) : null;
+        }
+
+        static void AppendHorizontalPolygonsPreview(IReadOnlyList<Metro.Sim.PlanPoint[]> polys, bool isTop,
+            List<Vector3> vertices, List<int> triangles) {
+            if (polys == null || polys.Count == 0) return;
+            float faceZ = isTop ? StationPaintSnapshot.GroundZ + 1.008f : StationPaintSnapshot.GroundZ - 0.008f;
+            for (int pi = 0; pi < polys.Count; pi++) {
+                var poly = polys[pi];
+                if (poly == null || poly.Length < 3) continue;
+                int v0 = vertices.Count;
+                for (int i = 0; i < poly.Length; i++) {
+                    vertices.Add(StationCoordinates.Point(new Vector3((float)poly[i].X, (float)poly[i].Y, faceZ)));
+                }
+                for (int i = 1; i + 1 < poly.Length; i++) {
+                    if (isTop) {
+                        triangles.Add(v0); triangles.Add(v0 + i + 1); triangles.Add(v0 + i);
+                    } else {
+                        triangles.Add(v0); triangles.Add(v0 + i); triangles.Add(v0 + i + 1);
+                    }
+                }
+            }
+        }
+
+        void BuildBatchedGroundFaces(IReadOnlyList<StationGroundFaceKey> groundFaces, Material material) {
+            if (groundFaces == null || groundFaces.Count == 0) return;
+            var gfField = index?.GroundFaceField;
+            if (gfField == null) return;
+            var snap = ResolvePaintSnapshotForPreview(CurrentWorld());
+            var vertices = new List<Vector3>(groundFaces.Count * 8);
+            var triangles = new List<int>(groundFaces.Count * 12);
+            for (int i = 0; i < groundFaces.Count; i++) {
+                var gk = groundFaces[i];
+                var layer = gfField.LayerFor(gk.Face);
+                if (layer == null || !layer.ByKey.TryGetValue(gk, out var tile)) continue;
+                IReadOnlyList<Metro.Sim.PlanPoint[]> polys = snap != null
+                    ? (IReadOnlyList<Metro.Sim.PlanPoint[]>)StationFinishEdits.ExposedGroundFacePolys(snap, tile)
+                    : tile.Polys;
+                AppendHorizontalPolygonsPreview(polys, tile.IsTop, vertices, triangles);
+            }
+            if (triangles.Count == 0) return;
+            var mesh = new Mesh { name = "paint ground face batch", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            AttachBatchedFaceMesh("paint ground face batch", mesh, material);
+        }
+
         void BuildBatchedFaceCells(IReadOnlyList<StationCellKey> cells, StationFace face, Material material) {
             var vertices = new List<Vector3>(cells.Count * 24);
             var triangles = new List<int>(cells.Count * 36);
             var world = CurrentWorld();
             var planIndex = index?.PlanIndex;
+            var gfLayer = (face == StationFace.Top || face == StationFace.Bottom)
+                ? index?.GroundFaceField?.LayerFor(StationFaces.Name(face))
+                : null;
+            StationPaintSnapshot gfSnap = null;
             for (int i = 0; i < cells.Count; i++) {
                 var cell = cells[i];
                 if (planIndex != null && planIndex.TryGetPlanCell(cell, out var planRec) && planRec.HasPlan) {
                     AppendPlanFacePreview(planRec, face, 0f, vertices, triangles);
                     continue;
+                }
+                if (gfLayer != null && cell.Z == StationPaintSnapshot.GroundZ && gfLayer.HasTileNear(cell.X, cell.Y)) {
+                    gfSnap ??= ResolvePaintSnapshotForPreview(world);
+                    if (gfSnap != null) {
+                        var polys = StationFinishEdits.ExposedZeroGroundPolys(gfSnap, cell, face);
+                        AppendHorizontalPolygonsPreview(polys, face == StationFace.Top, vertices, triangles);
+                        continue;
+                    }
                 }
                 var shape = EffectiveCellShape(world, cell);
                 if (shape.IsTriangle && shape.Triangle == StationTriangleKind.Plan &&
@@ -2861,6 +2951,11 @@ namespace Metro.App {
                 StationBracketFaces.TryWallFace(module.Config, out face)) {
                 return Quaternion.Euler(0f, -90f * (float)face.Turn, 0f);
             }
+            if (string.Equals(module.Type, "road", StringComparison.Ordinal)) {
+                var roadFrame = StationRoadLayout.Frame(StationRoadRecord.FromFacts(module.Facts));
+                if (!roadFrame.Aligned) return ObbRotation(roadFrame.AlongX, roadFrame.AlongY);
+                return Quaternion.identity;
+            }
             if ((string.Equals(module.Type, "escalator", StringComparison.Ordinal) ||
                  string.Equals(module.Type, "walkway", StringComparison.Ordinal) ||
                  string.Equals(module.Type, "stair", StringComparison.Ordinal)) &&
@@ -2940,11 +3035,20 @@ namespace Metro.App {
             var invRot = Quaternion.Inverse(yawRotation);
             var invRotMatrix = Matrix4x4.Rotate(invRot);
             bool isExit = string.Equals(module.Type, "exit", StringComparison.Ordinal);
+            bool isRoad = string.Equals(module.Type, "road", StringComparison.Ordinal);
             bool any = false;
             var localBounds = default(Bounds);
+            static bool IsRoadFixture(MeshFilter filter) {
+                var piece = filter ? filter.GetComponentInParent<Views.RoadPiece>() : null;
+                if (piece == null) return false;
+                return string.Equals(piece.role, "signal", StringComparison.Ordinal) ||
+                       string.Equals(piece.role, "pedestrian-signal", StringComparison.Ordinal) ||
+                       string.Equals(piece.role, "street-lamp", StringComparison.Ordinal);
+            }
             void EncapsulateFilter(MeshFilter filter) {
                 var mesh = filter ? filter.sharedMesh : null;
                 if (!mesh) return;
+                if (isRoad && IsRoadFixture(filter)) return;
                 if (filter.TryGetComponent<MeshRenderer>(out var mr) && mr.forceRenderingOff) return;
                 if (string.Equals(filter.gameObject.name, "preview-direction-arrow", StringComparison.Ordinal)) return;
                 EncapsulateMeshInFrame(mesh, invRotMatrix * filter.transform.localToWorldMatrix, ref any, ref localBounds);
@@ -3021,6 +3125,15 @@ namespace Metro.App {
                     foreach (var filter in attachedBay.GetComponentsInChildren<MeshFilter>(true)) {
                         EncapsulateFilter(filter);
                     }
+                }
+            }
+            if (!any && string.Equals(module.Type, "road", StringComparison.Ordinal) &&
+                !string.IsNullOrEmpty(module.Id) &&
+                Views.StationRoadRenderer.Current != null &&
+                Views.StationRoadRenderer.Current.TryGetRoadView(module.Id, out var roadViewGo) &&
+                roadViewGo != null) {
+                foreach (var filter in roadViewGo.GetComponentsInChildren<MeshFilter>(true)) {
+                    EncapsulateFilter(filter);
                 }
             }
             if (!any) {
@@ -3704,6 +3817,22 @@ namespace Metro.App {
                 var fixture = Views.StationStreetModuleRenderer.BuildTunnelFixturePreview(facts, transform, material, meshes);
                 TrackOwnedMeshes(meshes, target);
                 target.Add(fixture);
+                return true;
+            }
+
+            if (draft.Type == "parking-lot" || draft.Type == "parking-gate") {
+                var meshes = new List<Mesh>();
+                float lift = draft.Type == "parking-gate"
+                    ? StationOutdoorSurfaceLift.ForIndex(index).LiftOf(facts, record)
+                    : 0f;
+                var parkingGo = Views.StationStreetModuleRenderer.BuildParkingPreview(facts, transform, material, meshes, lift);
+                foreach (var renderer in parkingGo.GetComponentsInChildren<Renderer>(true)) {
+                    if (renderer == null) continue;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                }
+                TrackOwnedMeshes(meshes, target);
+                target.Add(parkingGo);
                 return true;
             }
 

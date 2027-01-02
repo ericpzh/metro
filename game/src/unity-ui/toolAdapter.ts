@@ -79,6 +79,11 @@ export interface ToolAdapterState {
   roadWidth: Setting
   roadDirection: Setting
   roadAutoFixtures?: boolean
+  roadRoadside?: Setting
+  parkingLines?: boolean
+  parkingVehicleDensity?: Setting
+  parkingGateWidth?: Setting
+  parkingGateOpen?: boolean
   lineSpacing: Setting
   zoneBrush: unknown
   facilityRot: Setting
@@ -163,6 +168,11 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     roadWidth: state.roadWidth,
     roadDirection: state.roadDirection,
     roadAutoFixtures: state.roadAutoFixtures ?? true,
+    roadRoadside: state.roadRoadside ?? 'none',
+    parkingLines: state.parkingLines ?? true,
+    parkingVehicleDensity: state.parkingVehicleDensity ?? 'medium',
+    parkingGateWidth: state.parkingGateWidth ?? 4,
+    parkingGateOpen: state.parkingGateOpen ?? false,
     lineSpacing: state.lineSpacing,
     zoneBrush: typeof state.zoneBrush === 'string' ? state.zoneBrush : JSON.stringify(state.zoneBrush ?? null),
     facilityRot: state.facilityRot,

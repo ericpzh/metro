@@ -1,25 +1,36 @@
 import * as THREE from 'three'
-import { ROAD_VEHICLE_VARIANTS, roadVehicleDrawParts } from '../render/models/pieces/RoadVehicleModel.ts'
+import { roadVehicleParts } from '../render/models/pieces/RoadVehicleModel.ts'
 import type { RoadVehicleDetail } from '../render/models/pieces/RoadVehicleModel.ts'
 import { addStationLights, applyStationRenderer } from '../render/scene/lightRig.ts'
+import { PARKED_VEHICLES, hasVehicleMesh } from '../sim/parkedVehicles.ts'
+import { parkedModelReady, preloadParkedModel } from '../render/blenderVehicles.ts'
+
+export async function loadParkedModels() {
+  for (const detail of ['high', 'balanced', 'low'] as const) {
+    await Promise.all(PARKED_VEHICLES.map(({variant}) => preloadParkedModel(variant, detail)))
+    for (const {variant} of PARKED_VEHICLES) {
+      if (hasVehicleMesh(variant, detail) && !parkedModelReady(variant, detail)) throw new Error('Missing Blender model ' + variant)
+    }
+  }
+}
 
 /** Production instanced geometry under the game's lighting, for reference review. */
 export function captureRoadVehicles(rear = false, detail: RoadVehicleDetail = 'high'): { png: string; models: Array<{ variant: string; detail: RoadVehicleDetail; colorTriangles: number; submittedTriangles: number; draws: number }> } {
   const width = 900, height = 360
-  const canvas = document.createElement('canvas'); canvas.width = width * 2; canvas.height = height * 3
+  const canvas = document.createElement('canvas'); canvas.width = width * 2; canvas.height = height * Math.ceil(PARKED_VEHICLES.length / 2)
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = '#e8e5df'; ctx.fillRect(0, 0, canvas.width, canvas.height)
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
   renderer.debug.onShaderError = (gl, program) => { throw new Error(gl.getProgramInfoLog(program) ?? 'vehicle shader failed') }
   applyStationRenderer(renderer, { alpha: 1 }); renderer.setSize(width, height)
   renderer.setClearColor(0xe8e5df)
-  const order = [ROAD_VEHICLE_VARIANTS[2], ROAD_VEHICLE_VARIANTS[3], ROAD_VEHICLE_VARIANTS[0], ROAD_VEHICLE_VARIANTS[1], ROAD_VEHICLE_VARIANTS[4], ROAD_VEHICLE_VARIANTS[5]]
+  const order = PARKED_VEHICLES.map(entry => entry.variant)
   const models = order.map((variant, i) => {
     const scene = new THREE.Scene(); addStationLights(scene)
-    const parts = roadVehicleDrawParts(variant, detail), matrix = new THREE.Matrix4(), group = new THREE.Group()
+    const parts = roadVehicleParts(variant, detail, 'parked'), matrix = new THREE.Matrix4(), group = new THREE.Group()
     for (const { geometry, material } of parts) {
       const mesh = new THREE.InstancedMesh(geometry, material, 1); mesh.setMatrixAt(0, matrix)
-      mesh.renderOrder = material.colorWrite ? 0 : -1; group.add(mesh)
+      group.add(mesh)
     }
     scene.add(group)
     const bounds = new THREE.Box3().setFromObject(group), center = bounds.getCenter(new THREE.Vector3())
@@ -39,7 +50,7 @@ export function captureRoadVehicles(rear = false, detail: RoadVehicleDetail = 'h
     const submittedTriangles = renderer.info.render.triangles
     group.traverse(o => { if (o instanceof THREE.InstancedMesh) o.dispose() })
     for (const { geometry, material } of parts) { geometry.dispose(); material.dispose() }
-    return { variant, detail, colorTriangles: submittedTriangles / 2, submittedTriangles, draws: parts.length }
+    return { variant, detail, colorTriangles: submittedTriangles, submittedTriangles, draws: parts.length }
   })
   renderer.dispose()
   return { png: canvas.toDataURL('image/png'), models }

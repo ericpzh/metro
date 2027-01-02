@@ -199,6 +199,9 @@ namespace Metro.Sim {
         /// <summary>Wall-mounted face pose when placed on a rotated/shaped wall.</summary>
         public bool HasWallFace;
         public double WallFaceX, WallFaceY, WallFaceTurn;
+        /// <summary>Exact fractional road endpoints &amp; width for oriented road walk-graph exclusion.</summary>
+        public bool HasRoadEndpoints;
+        public double RoadFromX, RoadFromY, RoadToX, RoadToY, RoadWidth;
 
         public double EffectiveRotation => HasExactRot ? ExactRot : StationBlockAxis.ModuleRot(Rot, Axis);
     }

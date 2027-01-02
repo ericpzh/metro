@@ -2901,11 +2901,8 @@ namespace Metro.Sim {
                     contrib.IsServerOrPlatformOrExit = true;
                     break;
                 case "road": {
-                    int w = Math.Max(1, module.Width), d = Math.Max(1, module.Depth);
-                    obstacles = new List<long>(w * d);
-                    for (int x = module.X; x < module.X + w; x++)
-                        for (int y = module.Y; y < module.Y + d; y++)
-                            obstacles.Add(Pack3(x, y, module.Z));
+                    obstacles = new List<long>();
+                    StationWalkGraphBuilder.RoadBlockedCells(module, (x, y, z) => obstacles.Add(Pack3(x, y, z)));
                     break;
                 }
                 case "pillar": {

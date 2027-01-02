@@ -84,6 +84,11 @@ namespace Metro.Build {
             if (a == null || b == null || a.Z != b.Z) return false;
             if (!a.IsWellFormed(out _, out _) || !b.IsWellFormed(out _, out _)) return false;
 
+            if (StationRoadLayout.IsAngled(a) || StationRoadLayout.IsAngled(b)) {
+                return StationRoadLayout.PolygonsOverlap(a, b, InkMargin, 0.05) ||
+                       StationRoadLayout.PolygonsOverlap(a, b, 0.05, InkMargin);
+            }
+
             // 1. Authored rectangle touch or overlap (crossings, T-junctions, collinear coalescing, shared caps).
             if (a.X <= b.X + b.W && b.X <= a.X + a.W && a.Y <= b.Y + b.D && b.Y <= a.Y + a.D) {
                 return true;

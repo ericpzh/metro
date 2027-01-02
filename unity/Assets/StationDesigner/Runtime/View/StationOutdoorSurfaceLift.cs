@@ -18,6 +18,10 @@ namespace Metro.View {
     public sealed class StationOutdoorSurfaceLift {
         /// <summary><c>OUTDOOR_SURFACE_HEIGHT</c> (<c>sim/constants.ts</c>), metres.</summary>
         public const float Height = 0.1f;
+        /// <summary><c>PARKING_LOT_HEIGHT</c> (<c>sim/parkingLot.ts</c>), metres.</summary>
+        public const float ParkingHeight = (float)StationParkingLot.ParkingLotHeight;
+        /// <summary>Road deck height for <c>parked-vehicle</c> modules resting on a roadside-parking shoulder.</summary>
+        public const float RoadDeckHeight = 0.025f;
         /// <summary><c>ROOF_THICKNESS</c> (<c>sim/structures.ts</c>), metres (lift for lower/default thin roofs).</summary>
         public const float RoofThickness = 0.25f;
 
@@ -41,11 +45,23 @@ namespace Metro.View {
         static IReadOnlyList<StationModuleRecord> cachedStairs;
         static IReadOnlyList<StationModuleRecord> cachedEscalators;
         static IReadOnlyList<StationModuleRecord> cachedWalkways;
+        readonly struct AngledSurfaceTile {
+            public readonly int CellX, CellY, Z, Axis;
+            public readonly StationBox Box;
+            public AngledSurfaceTile(int cellX, int cellY, int z, int axis) {
+                CellX = cellX; CellY = cellY; Z = z; Axis = axis;
+                Metro.Sim.StationBlockAxis.OrientedCellCenter(cellX, cellY, axis, out double cx, out double cy);
+                Box = StationFootprints.OrientedBox(cx, cy, 0.5, 0.5, z, z + 1, axis / 90.0);
+            }
+        }
+
         static HashSet<StationCellKey> cachedTiles;
+        static Dictionary<int, List<AngledSurfaceTile>> cachedAngledTiles;
         static HashSet<StationCellKey> cachedRoofTiles;
         static StationOutdoorSurfaceLift cachedInstance;
 
         readonly HashSet<StationCellKey> tiles;
+        readonly Dictionary<int, List<AngledSurfaceTile>> angledTiles;
         readonly HashSet<StationCellKey> roofTiles;
         readonly StationIndex sourceIndex;
         readonly IReadOnlyList<ModuleFacts> sourceFacts;
@@ -56,14 +72,18 @@ namespace Metro.View {
 
         StationOutdoorSurfaceLift() { }
 
-        StationOutdoorSurfaceLift(HashSet<StationCellKey> tiles, HashSet<StationCellKey> roofTiles, StationIndex sourceIndex, IReadOnlyList<ModuleFacts> sourceFacts) {
+        StationOutdoorSurfaceLift(HashSet<StationCellKey> tiles, Dictionary<int, List<AngledSurfaceTile>> angledTiles, HashSet<StationCellKey> roofTiles, StationIndex sourceIndex, IReadOnlyList<ModuleFacts> sourceFacts) {
             this.tiles = tiles;
+            this.angledTiles = angledTiles;
             this.roofTiles = roofTiles;
             this.sourceIndex = sourceIndex;
             this.sourceFacts = sourceFacts;
         }
 
-        public bool HasTiles => (tiles != null && tiles.Count > 0) || (roofTiles != null && roofTiles.Count > 0);
+        public bool HasTiles =>
+            (tiles != null && tiles.Count > 0) ||
+            (angledTiles != null && angledTiles.Count > 0) ||
+            (roofTiles != null && roofTiles.Count > 0);
 
         /// <summary>Cached lookup for a committed <see cref="StationIndex"/>.</summary>
         public static StationOutdoorSurfaceLift ForIndex(StationIndex index) {
@@ -72,7 +92,16 @@ namespace Metro.View {
             var sidewalks = index.ModulesOfType("sidewalk");
             var lawns = index.ModulesOfType("lawn");
             var roofs = index.ModulesOfType("roof");
-            if (sidewalks.Count == 0 && lawns.Count == 0 && roofs.Count == 0) {
+            var parkingLots = index.ModulesOfType("parking-lot");
+            var roads = index.ModulesOfType("road");
+            bool hasRoadsideParking = false;
+            for (int i = 0; i < roads.Count; i++) {
+                if (roads[i] != null && string.Equals(roads[i].Config.Text("roadside"), "parking", StringComparison.Ordinal)) {
+                    hasRoadsideParking = true;
+                    break;
+                }
+            }
+            if (sidewalks.Count == 0 && lawns.Count == 0 && roofs.Count == 0 && parkingLots.Count == 0 && !hasRoadsideParking) {
                 ByIndex.Add(index, Empty);
                 return Empty;
             }
@@ -86,6 +115,7 @@ namespace Metro.View {
                                     ReferenceEquals(cachedLawns, lawns) &&
                                     ReferenceEquals(cachedRoofs, roofs);
                 if (sameSurfaces && cachedInstance != null &&
+                    parkingLots.Count == 0 && !hasRoadsideParking &&
                     ReferenceEquals(cachedExits, exits) &&
                     ReferenceEquals(cachedStairs, stairs) &&
                     ReferenceEquals(cachedEscalators, escalators) &&
@@ -93,20 +123,28 @@ namespace Metro.View {
                     built = cachedInstance;
                 } else {
                     HashSet<StationCellKey> set;
+                    Dictionary<int, List<AngledSurfaceTile>> angledSet;
                     HashSet<StationCellKey> roofSet;
                     if (sameSurfaces) {
                         set = cachedTiles;
+                        angledSet = cachedAngledTiles;
                         roofSet = cachedRoofTiles;
                     } else {
                         set = sidewalks.Count + lawns.Count > 0 ? new HashSet<StationCellKey>(sidewalks.Count + lawns.Count) : null;
-                        for (int i = 0; i < sidewalks.Count; i++) {
-                            var m = sidewalks[i];
-                            if (m != null && !StationSurfaceRules.IsFlat(m)) set.Add(new StationCellKey(m.X, m.Y, m.Z));
+                        angledSet = null;
+                        void AddSurfaceTile(StationModuleRecord m) {
+                            if (m == null || StationSurfaceRules.IsFlat(m)) return;
+                            int ax = m.EffectiveAxisDegrees;
+                            if (ax == 0) {
+                                set.Add(new StationCellKey(m.X, m.Y, m.Z));
+                            } else {
+                                angledSet ??= new Dictionary<int, List<AngledSurfaceTile>>();
+                                if (!angledSet.TryGetValue(m.Z, out var list)) angledSet[m.Z] = list = new List<AngledSurfaceTile>();
+                                list.Add(new AngledSurfaceTile(m.X, m.Y, m.Z, ax));
+                            }
                         }
-                        for (int i = 0; i < lawns.Count; i++) {
-                            var m = lawns[i];
-                            if (m != null && !StationSurfaceRules.IsFlat(m)) set.Add(new StationCellKey(m.X, m.Y, m.Z));
-                        }
+                        for (int i = 0; i < sidewalks.Count; i++) AddSurfaceTile(sidewalks[i]);
+                        for (int i = 0; i < lawns.Count; i++) AddSurfaceTile(lawns[i]);
                         roofSet = null;
                         for (int i = 0; i < roofs.Count; i++) {
                             var m = roofs[i];
@@ -126,10 +164,13 @@ namespace Metro.View {
                         cachedLawns = lawns;
                         cachedRoofs = roofs;
                         cachedTiles = set;
+                        cachedAngledTiles = angledSet;
                         cachedRoofTiles = roofSet;
                     }
-                    bool empty = (set == null || set.Count == 0) && (roofSet == null || roofSet.Count == 0);
-                    built = empty ? Empty : new StationOutdoorSurfaceLift(set, roofSet, index, null);
+                    bool empty = (set == null || set.Count == 0) &&
+                                 (angledSet == null || angledSet.Count == 0) &&
+                                 (roofSet == null || roofSet.Count == 0);
+                    built = empty ? Empty : new StationOutdoorSurfaceLift(set, angledSet, roofSet, index, null);
                     cachedExits = exits;
                     cachedStairs = stairs;
                     cachedEscalators = escalators;
@@ -146,13 +187,21 @@ namespace Metro.View {
             if (station == null || station.Count == 0) return Empty;
             if (ByFacts.TryGetValue(station, out var cached)) return cached;
             HashSet<StationCellKey> set = null;
+            Dictionary<int, List<AngledSurfaceTile>> angledSet = null;
             HashSet<StationCellKey> roofSet = null;
             for (int i = 0; i < station.Count; i++) {
                 var m = station[i];
                 if (m == null) continue;
                 if (StationSurfaceRules.IsSurface(m.Type) && !StationSurfaceRules.IsFlat(m)) {
-                    set ??= new HashSet<StationCellKey>();
-                    set.Add(new StationCellKey(m.X, m.Y, m.Z));
+                    int ax = Metro.Sim.StationBlockAxis.AxisDegrees(m.Axis);
+                    if (ax == 0) {
+                        set ??= new HashSet<StationCellKey>();
+                        set.Add(new StationCellKey(m.X, m.Y, m.Z));
+                    } else {
+                        angledSet ??= new Dictionary<int, List<AngledSurfaceTile>>();
+                        if (!angledSet.TryGetValue(m.Z, out var list)) angledSet[m.Z] = list = new List<AngledSurfaceTile>();
+                        list.Add(new AngledSurfaceTile(m.X, m.Y, m.Z, ax));
+                    }
                 } else if (string.Equals(m.Type, "roof", StringComparison.Ordinal) &&
                            !StationRoofRules.IsVariant(m.Config.Text("variant")) &&
                            !string.Equals(m.Config.Text("plateSnap"), "upper", StringComparison.Ordinal)) {
@@ -160,8 +209,10 @@ namespace Metro.View {
                     roofSet.Add(new StationCellKey(m.X, m.Y, StationFootprints.FlatRoofFloorZ(m)));
                 }
             }
-            bool empty = (set == null || set.Count == 0) && (roofSet == null || roofSet.Count == 0);
-            var built = empty ? Empty : new StationOutdoorSurfaceLift(set, roofSet, null, station);
+            bool empty = (set == null || set.Count == 0) &&
+                         (angledSet == null || angledSet.Count == 0) &&
+                         (roofSet == null || roofSet.Count == 0);
+            var built = empty ? Empty : new StationOutdoorSurfaceLift(set, angledSet, roofSet, null, station);
             ByFacts.Add(station, built);
             return built;
         }
@@ -172,7 +223,7 @@ namespace Metro.View {
             var type = m.Type;
             if (string.IsNullOrEmpty(type)) return false;
             if (StationSurfaceRules.IsSurface(type)) return false;
-            if (type == "road" || type == "roof" || type == "track" ||
+            if (type == "road" || type == "parking-lot" || type == "roof" || type == "track" ||
                 type == "stair" || type == "escalator" || type == "walkway" || type == "lift") {
                 return false;
             }
@@ -210,10 +261,42 @@ namespace Metro.View {
 
         /// <summary>Vertical lift in metres (<c>0</c>, <see cref="Height"/>, or <see cref="RoofThickness"/>) for one module.</summary>
         public float LiftOf(ModuleFacts module, StationModuleRecord record = null) {
-            if (!HasTiles || module == null || !IsEligible(module)) return 0f;
-            if (tiles != null && tiles.Count > 0 && HasDirectRaisedSurface(module, record)) return Height;
+            if (module == null || !IsEligible(module)) return 0f;
+            if (((tiles != null && tiles.Count > 0) || (angledTiles != null && angledTiles.Count > 0)) &&
+                HasDirectRaisedSurface(module, record)) return Height;
+            if (HasParkingLotUnder(module, record)) return ParkingHeight;
+            if (module.Type == "parked-vehicle" && HasRoadsideParkingUnder(module, record)) return RoadDeckHeight;
             if (roofTiles != null && roofTiles.Count > 0 && HasRaisedFlatRoof(module, record)) return RoofThickness;
             return 0f;
+        }
+
+        bool HasRoadsideParkingUnder(ModuleFacts module, StationModuleRecord record) {
+            if (sourceIndex == null) return false;
+            var roads = sourceIndex.ModulesOfType("road");
+            if (roads.Count == 0) return false;
+            if (!TryPlanBounds(module, record, out double x0, out double y0, out double x1, out double y1)) return false;
+            for (int i = 0; i < roads.Count; i++) {
+                var r = roads[i];
+                if (r == null || r.Z != module.Z) continue;
+                if (!string.Equals(r.Config.Text("roadside"), "parking", StringComparison.Ordinal)) continue;
+                double rx0 = r.X, ry0 = r.Y, rx1 = r.X + Math.Max(1, r.Width), ry1 = r.Y + Math.Max(1, r.Depth);
+                if (x0 < rx1 - 1e-4 && x1 > rx0 + 1e-4 && y0 < ry1 - 1e-4 && y1 > ry0 + 1e-4) return true;
+            }
+            return false;
+        }
+
+        bool HasParkingLotUnder(ModuleFacts module, StationModuleRecord record) {
+            if (sourceIndex == null) return false;
+            var lots = sourceIndex.ModulesOfType("parking-lot");
+            if (lots.Count == 0) return false;
+            if (!TryPlanBounds(module, record, out double x0, out double y0, out double x1, out double y1)) return false;
+            for (int i = 0; i < lots.Count; i++) {
+                var lot = lots[i];
+                if (lot == null || lot.Z != module.Z) continue;
+                StationParkingLot.WorldBounds(lot, out double lx0, out double ly0, out double lx1, out double ly1);
+                if (x0 < lx1 - 1e-4 && x1 > lx0 + 1e-4 && y0 < ly1 - 1e-4 && y1 > ly0 + 1e-4) return true;
+            }
+            return false;
         }
 
         bool HasRaisedFlatRoof(ModuleFacts module, StationModuleRecord record) {
@@ -233,16 +316,30 @@ namespace Metro.View {
 
         bool HasDirectRaisedSurface(ModuleFacts module, StationModuleRecord record) {
             if (!TryPlanBounds(module, record, out double x0, out double y0, out double x1, out double y1)) return false;
-            int minX = (int)Math.Floor(x0);
-            int maxX = (int)Math.Ceiling(x1);
-            int minY = (int)Math.Floor(y0);
-            int maxY = (int)Math.Ceiling(y1);
             int z = module.Z;
-            for (int x = minX; x < maxX; x++) {
-                for (int y = minY; y < maxY; y++) {
-                    if (tiles.Contains(new StationCellKey(x, y, z)) && !IsOpening(x, y, z)) {
-                        return true;
+            if (tiles != null && tiles.Count > 0) {
+                int minX = (int)Math.Floor(x0);
+                int maxX = (int)Math.Ceiling(x1);
+                int minY = (int)Math.Floor(y0);
+                int maxY = (int)Math.Ceiling(y1);
+                for (int x = minX; x < maxX; x++) {
+                    for (int y = minY; y < maxY; y++) {
+                        if (tiles.Contains(new StationCellKey(x, y, z)) && !IsOpening(x, y, z)) {
+                            return true;
+                        }
                     }
+                }
+            }
+            if (angledTiles != null && angledTiles.TryGetValue(z, out var list) && list.Count > 0) {
+                StationBox modBox;
+                if (record != null && StationFootprints.TryClearance(record, out var clearance, out _) && !clearance.IsEmpty) {
+                    modBox = clearance.WithZ(z, z + 1);
+                } else {
+                    modBox = new StationBox(x0, y0, z, x1, y1, z + 1);
+                }
+                for (int i = 0; i < list.Count; i++) {
+                    var at = list[i];
+                    if (modBox.Overlaps(at.Box, 1e-4) && !IsOpening(at.CellX, at.CellY, z)) return true;
                 }
             }
             return false;
@@ -370,6 +467,7 @@ namespace Metro.View {
                 case "platform-edge":
                     RunBounds(m.X, m.Y, m.Rotation, Math.Max(1, m.Width), 1, out x0, out y0, out x1, out y1);
                     return true;
+                case "parked-vehicle":
                 case "busstop":
                     RunBounds(m.X, m.Y, m.Rotation, Math.Max(1, m.Width), Math.Max(1, m.Depth), out x0, out y0, out x1, out y1);
                     return true;

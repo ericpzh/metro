@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>车辆 — 街景车辆工坊 · 车站设计师</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/src/assets/brand/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/src/assets/brand/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/src/vehicles/style.css" />
+  <style>html[data-i18n-pending] body{visibility:hidden}</style>
+  <script>(()=>{if(/(?:^|\/)en(?:\/|$)/.test(location.pathname)||new URLSearchParams(location.search).get('lang')==='en'){document.documentElement.lang='en';document.documentElement.dataset.i18nPending='1';}})();</script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">车站设计师</span></a>
+      <span class="topbar-sep" aria-hidden="true"></span>
+      <nav>
+        <a href="./">列车</a>
+        <a class="active" href="./vehicles.html">车辆</a>
+        <a href="./anime-people.html">人物</a>
+        <a href="./sounds.html">音效工坊</a>
+      </nav>
+    </div>
+    <div class="topbar-right"></div>
+  </header>
+
+  <main>
+    <section id="tab-inspect" class="workspace">
+      <aside>
+        <div class="block">
+          <div class="block-head">
+            <h2 id="lbl-category">车型分类</h2>
+            <span class="block-meta" id="category-count">30</span>
+          </div>
+          <div class="pill-seg pill-seg-6" id="category-seg" role="group" aria-label="车型分类">
+            <button type="button" class="pill-btn active" data-category="all">全部</button>
+            <button type="button" class="pill-btn" data-category="cars">轿车</button>
+            <button type="button" class="pill-btn" data-category="vans">MPV / 越野</button>
+            <button type="button" class="pill-btn" data-category="buses">公交</button>
+            <button type="button" class="pill-btn" data-category="trucks">货车</button>
+            <button type="button" class="pill-btn" data-category="cycles">两轮车</button>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="block-head">
+            <h2 id="lbl-vehicle">车辆</h2>
+            <span class="block-meta" id="vehicle-index">1 / 30</span>
+          </div>
+          <div class="stepper">
+            <button type="button" class="step-btn" id="btn-prev-vehicle" title="上一辆车 ([)" aria-label="上一辆车 ([)">‹</button>
+            <select id="sel-vehicle" aria-label="车辆"></select>
+            <button type="button" class="step-btn" id="btn-next-vehicle" title="下一辆车 (])" aria-label="下一辆车 (])">›</button>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="block-head">
+            <h2 id="lbl-city">城市风格</h2>
+            <span class="block-meta" id="plate-style-meta">小型纯电新能源</span>
+          </div>
+          <div class="stepper">
+            <button type="button" class="step-btn" id="btn-prev-city" title="上一个城市" aria-label="上一个城市">‹</button>
+            <select id="sel-city" aria-label="城市风格"></select>
+            <button type="button" class="step-btn" id="btn-next-city" title="下一个城市" aria-label="下一个城市">›</button>
+          </div>
+          <div class="plate-row" id="plate-row">
+            <span class="plate-badge plate-ev-small" id="plate-badge">粤A·D00000</span>
+            <button type="button" class="plate-reroll-btn" id="btn-plate-new" title="按当前城市规则随机生成新号牌 (P)">换一副车牌</button>
+          </div>
+        </div>
+
+        <div class="block" id="tier-block">
+          <div class="block-head">
+            <h2 id="lbl-tier">细节级别</h2>
+            <span class="block-meta" id="tier-meta">画质 · 极致</span>
+          </div>
+          <div class="pill-seg pill-seg-4" id="tier-seg" role="group" aria-label="细节级别">
+            <button type="button" class="pill-btn active" data-tier="ultra">极致</button>
+            <button type="button" class="pill-btn" data-tier="high">高</button>
+            <button type="button" class="pill-btn" data-tier="balanced">均衡</button>
+            <button type="button" class="pill-btn" data-tier="low">低</button>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="block-head">
+            <h2 id="lbl-motion">展示模式</h2>
+            <span class="block-meta" id="motion-meta">360° 展台旋转</span>
+          </div>
+          <div class="pill-seg pill-seg-3" id="motion-seg" role="group" aria-label="展示模式">
+            <button type="button" class="pill-btn" data-motion="static">静止</button>
+            <button type="button" class="pill-btn active" data-motion="turntable">旋转</button>
+            <button type="button" class="pill-btn" data-motion="drive">行驶</button>
+          </div>
+        </div>
+
+        <div class="block" id="lighting-block">
+          <div class="block-head">
+            <h2 id="lbl-lighting">光影与照明</h2>
+            <span class="block-meta" id="lighting-meta">棚拍</span>
+          </div>
+          <div class="pill-seg pill-seg-4" id="lighting-seg" role="group" aria-label="光影预设">
+            <button type="button" class="pill-btn active" data-light="studio">棚拍</button>
+            <button type="button" class="pill-btn" data-light="daylight">日光</button>
+            <button type="button" class="pill-btn" data-light="dusk">黄昏</button>
+            <button type="button" class="pill-btn" data-light="night">夜间</button>
+          </div>
+          <div class="lighting-controls-row">
+            <label class="toggle-chip"><input type="checkbox" id="chk-shadows" checked /> <span id="lbl-chk-shadows">实时阴影</span></label>
+            <div class="slider-row sun-slider-row">
+              <input type="range" id="sun-angle-slider" min="0" max="360" step="1" value="42" aria-label="调整主光照射角度" />
+              <span class="slider-val" id="sun-angle-val">42°</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="block">
+          <h2 id="lbl-inspection">显示选项</h2>
+          <div class="toggle-grid">
+            <label class="toggle-chip" id="lbl-wrap-lamps" title="开关前后车灯与夜间光束 (L)"><input type="checkbox" id="chk-lamps" /> <span id="lbl-chk-lamps">车灯照明</span></label>
+            <label class="toggle-chip"><input type="checkbox" id="chk-road" checked /> <span id="lbl-chk-road">路面展台</span></label>
+            <label class="toggle-chip"><input type="checkbox" id="chk-wire" /> <span id="lbl-chk-wire">线框</span></label>
+          </div>
+          <div class="slider-row">
+            <span id="lbl-fov">视野</span>
+            <input type="range" id="fov-slider" min="18" max="75" step="1" value="38" aria-label="调整镜头视野角度" />
+            <span class="slider-val" id="fov-val">38°</span>
+          </div>
+        </div>
+      </aside>
+
+      <section id="stage">
+        <div class="stage-bar">
+          <div class="stage-id-pill">
+            <span class="stage-title" id="stage-title">珠光白 MPV</span>
+            <span class="stage-sub" id="stage-sub"></span>
+          </div>
+          <div class="stage-tools">
+            <span class="meta-pill" id="stats-pill">加载中…</span>
+            <span class="tools-sep" aria-hidden="true"></span>
+            <button type="button" class="meta-btn" id="btn-refresh" title="重新加载当前车辆模型">重新加载</button>
+            <button type="button" class="meta-btn" id="btn-snapshot" title="保存当前视角的 PNG 截图">截图</button>
+            <button type="button" class="meta-btn" id="btn-reset-cam" title="重置视角 (R)">重置视角</button>
+          </div>
+        </div>
+
+        <div class="stage-panes">
+          <div class="viewport-pane" id="view-primary">
+            <div class="status-tag" id="status">WASD / QE 移动 · 拖拽旋转 · 右键平移 · 滚轮缩放</div>
+            <div class="controls-hint" id="controls-hint">WASD / QE 移动 · 空格 暂停/继续</div>
+            <div class="viewport-loading" id="loading-overlay" role="status" aria-live="polite">
+              <div class="loading-spinner" aria-hidden="true"></div>
+              <div id="loading-text">正在准备街景车辆模型…</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cam-dock" id="cam-presets" role="group" aria-label="镜头位置">
+          <button type="button" class="active" data-cam="front-3q">左前 3/4</button>
+          <button type="button" data-cam="rear-3q">右后 3/4</button>
+          <button type="button" data-cam="side">侧视</button>
+          <button type="button" data-cam="front">正面</button>
+          <button type="button" data-cam="rear">车尾</button>
+          <button type="button" data-cam="windshield">前挡与雨刮</button>
+          <button type="button" data-cam="top">俯视</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script type="module" src="/src/vehicles/main.js"></script>
+</body>
+</html>

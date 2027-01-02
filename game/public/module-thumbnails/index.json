@@ -1527,6 +1527,186 @@
       "id": "building-shopfront",
       "file": "building-shopfront.png",
       "bytes": 9330
+    },
+    {
+      "id": "parked-sedan",
+      "file": "parked-sedan.png",
+      "bytes": 9155
+    },
+    {
+      "id": "parked-suv",
+      "file": "parked-suv.png",
+      "bytes": 9252
+    },
+    {
+      "id": "parked-bus-orange",
+      "file": "parked-bus-orange.png",
+      "bytes": 7805
+    },
+    {
+      "id": "parked-bus-mosaic",
+      "file": "parked-bus-mosaic.png",
+      "bytes": 8104
+    },
+    {
+      "id": "parked-box-truck",
+      "file": "parked-box-truck.png",
+      "bytes": 7995
+    },
+    {
+      "id": "parked-flatbed",
+      "file": "parked-flatbed.png",
+      "bytes": 8928
+    },
+    {
+      "id": "parked-moped",
+      "file": "parked-moped.png",
+      "bytes": 7961
+    },
+    {
+      "id": "parked-bicycle",
+      "file": "parked-bicycle.png",
+      "bytes": 7846
+    },
+    {
+      "id": "parked-sedan-red",
+      "file": "parked-sedan-red.png",
+      "bytes": 9134
+    },
+    {
+      "id": "parked-suv-blue",
+      "file": "parked-suv-blue.png",
+      "bytes": 9310
+    },
+    {
+      "id": "parked-taxi",
+      "file": "parked-taxi.png",
+      "bytes": 9298
+    },
+    {
+      "id": "parked-taxi-yellow",
+      "file": "parked-taxi-yellow.png",
+      "bytes": 9336
+    },
+    {
+      "id": "parked-mpv",
+      "file": "parked-mpv.png",
+      "bytes": 9488
+    },
+    {
+      "id": "parked-mpv-black",
+      "file": "parked-mpv-black.png",
+      "bytes": 8887
+    },
+    {
+      "id": "parked-offroad",
+      "file": "parked-offroad.png",
+      "bytes": 9819
+    },
+    {
+      "id": "parked-offroad-green",
+      "file": "parked-offroad-green.png",
+      "bytes": 9483
+    },
+    {
+      "id": "parked-minivan",
+      "file": "parked-minivan.png",
+      "bytes": 10711
+    },
+    {
+      "id": "parked-minivan-blue",
+      "file": "parked-minivan-blue.png",
+      "bytes": 10603
+    },
+    {
+      "id": "parked-bus-red",
+      "file": "parked-bus-red.png",
+      "bytes": 8094
+    },
+    {
+      "id": "parked-box-truck-orange",
+      "file": "parked-box-truck-orange.png",
+      "bytes": 8073
+    },
+    {
+      "id": "parked-flatbed-blue",
+      "file": "parked-flatbed-blue.png",
+      "bytes": 8662
+    },
+    {
+      "id": "parked-mixer",
+      "file": "parked-mixer.png",
+      "bytes": 10397
+    },
+    {
+      "id": "parked-moped-yellow",
+      "file": "parked-moped-yellow.png",
+      "bytes": 8061
+    },
+    {
+      "id": "parked-moped-rider",
+      "file": "parked-moped-rider.png",
+      "bytes": 8851
+    },
+    {
+      "id": "parked-bicycle-red",
+      "file": "parked-bicycle-red.png",
+      "bytes": 7771
+    },
+    {
+      "id": "parked-bicycle-rider",
+      "file": "parked-bicycle-rider.png",
+      "bytes": 8024
+    },
+    {
+      "id": "parked-moped-yellow-rider",
+      "file": "parked-moped-yellow-rider.png",
+      "bytes": 8973
+    },
+    {
+      "id": "parked-moped-mint-rider",
+      "file": "parked-moped-mint-rider.png",
+      "bytes": 8893
+    },
+    {
+      "id": "parked-bicycle-red-rider",
+      "file": "parked-bicycle-red-rider.png",
+      "bytes": 7986
+    },
+    {
+      "id": "parked-bicycle-yellow-rider",
+      "file": "parked-bicycle-yellow-rider.png",
+      "bytes": 8074
+    },
+    {
+      "id": "parking-lot-perpendicular",
+      "file": "parking-lot-perpendicular.png",
+      "bytes": 10879
+    },
+    {
+      "id": "parking-lot-parallel",
+      "file": "parking-lot-parallel.png",
+      "bytes": 9427
+    },
+    {
+      "id": "parking-lot-angled",
+      "file": "parking-lot-angled.png",
+      "bytes": 10008
+    },
+    {
+      "id": "parking-lot-bike",
+      "file": "parking-lot-bike.png",
+      "bytes": 13015
+    },
+    {
+      "id": "parking-lot-plain",
+      "file": "parking-lot-plain.png",
+      "bytes": 10056
+    },
+    {
+      "id": "parking-gate",
+      "file": "parking-gate.png",
+      "bytes": 3256
     }
   ]
 }

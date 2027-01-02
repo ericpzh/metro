@@ -10,7 +10,7 @@ import { gateUsesPrimaryLine, tvmUsesPrimaryLine } from '../sim/concourseEquipme
 const RETAINED = new Set<Module['type']>([
   'sidewalk','lawn','tree','hanger','pillar','roof','gate','fence','escalator',
   'walkway','stair','lift','tvm','vending','bench','shelf','desk','xray-scanner','metal-detector','checkout',
-  'cubicle','sink', 'urinal','mirror','road','bin','extinguisher','light','clock','cctv','billboard',
+  'cubicle','sink', 'urinal','mirror','road','parking-lot','parking-gate','bin','extinguisher','light','clock','cctv','billboard',
   'glass','door','calligraphy','linemap','monitor','traffic-light','street-lamp','rail-signal',
   'tv','sign','retail','shop','booth','track','vent','court', 'ac-unit','electrical-cabinet','tactile',
 ])
@@ -56,6 +56,7 @@ export function presentationKeepIds(before: StationData, after: StationData, edi
         || (gateUsesPrimaryLine(after.cityStyle, variant) && !!edit.labels?.some(l => l.id === first && l.colour !== undefined))
     } else if (m.type === 'guidepost') replace = station || exitNames.has(m.cfg.exitId ?? '')
     else if (m.type === 'busstop') replace = before.name !== after.name || busstopStyleFor(before.cityStyle) !== busstopStyleFor(after.cityStyle)
+    else if (m.type === 'parked-vehicle') replace = before.cityStyle !== after.cityStyle
     else replace = !RETAINED.has(m.type)
     if (!replace) keep.add(m.id)
   }

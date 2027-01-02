@@ -606,6 +606,7 @@ namespace Metro.App.Views {
                 case "sidewalk":
                 case "lawn":
                 case "road":
+                case "parking-lot":
                 case "shop":
                 case "booth":
                 case "retail":

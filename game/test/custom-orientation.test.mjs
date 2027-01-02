@@ -6,7 +6,7 @@ import { manualWall, manualWallPreview } from '../src/build/model/ManualWall.ts'
 import { cloneCell } from '../src/build/model/Cells.ts'
 import { editOutdoorSurfaces } from '../src/build/model/OutdoorSurfaces.ts'
 import { plannedAutoWalls } from '../src/build/model/Floors.ts'
-import { facePresent, fillSurface, surfaceRegion, surfaceRegionProgressive, volumeFaces } from '../src/build/model/Paint.ts'
+import { facePresent, fillSurface, groundFaceFinish, surfaceRegion, surfaceRegionProgressive, volumeFaces } from '../src/build/model/Paint.ts'
 import { connectedRoofs, roofsInRect } from '../src/build/model/RoofPaint.ts'
 import { makeTrack } from '../src/build/rail.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
@@ -1224,47 +1224,64 @@ test('z=0 ceiling flood stays bounded inside 29-deg underground walls, includes 
   state = { ...state, cells: addCells(state.cells, roomFloor, [], axis).cells }
   state = { ...state, cells: addCells(state.cells, wallCoords, [], axis).cells }
 
-  // Anchor at the world centre of the 29° room, projected onto the 0° z=0 street plane.
+  // Anchor at the world centre of the 29° room: the 0 m ceiling follows the 29° grid below it.
   const [anchorX, anchorY] = axisAddress(axis, [5, 3, -5])
   const [cx, cy] = orientedCellCenter(anchorX, anchorY, axis)
   const sx = Math.floor(cx), sy = Math.floor(cy)
+  const anchorGF = { face: 'bottom', axis, x: anchorX, y: anchorY }
 
-  const region = surfaceRegion(state, sx, sy, 0, 'bottom')
+  const region = surfaceRegion(state, sx, sy, 0, 'bottom', undefined, [cx, cy], anchorGF)
   assert.equal(region.overLimit, false, 'z=0 ceiling flood must not leak through 1 m-thick 29° walls')
-  // A 10×6 m room is 60 m²; with clipped border cells it stays well under 120 cells and never escapes.
-  assert.ok(region.cells.length >= 60 && region.cells.length <= 120, `expected bounded room ceiling, got ${region.cells.length}`)
+  // A 10×6 m room is exactly 60 oriented 29° ground-face ceiling tiles with zero leaked 0° cells.
+  assert.equal(region.cells.length, 0, 'oriented 0m room ceiling should not spill onto 0° street cells')
+  assert.equal(region.groundFaces?.length, 60, `expected exact 60 oriented ceiling tiles, got ${region.groundFaces?.length}`)
 
-  // Every interior room centre must be covered by the painted ceiling.
-  const covered = new Set(region.cells.map(([x, y]) => `${x},${y}`))
+  // Every interior room tile must be covered by the painted ceiling.
+  const covered = new Set((region.groundFaces ?? []).map((t) => `${t.axis}:${t.x},${t.y}`))
   for (let u = 0; u < 10; u++) {
     for (let v = 0; v < 6; v++) {
       const [rx, ry] = axisAddress(axis, [u, v, -5])
-      const [wx, wy] = orientedCellCenter(rx, ry, axis)
-      assert.ok(covered.has(`${Math.floor(wx)},${Math.floor(wy)}`), `room cell (${u},${v}) ceiling at (${Math.floor(wx)},${Math.floor(wy)}) must be covered`)
+      assert.ok(covered.has(`${axis}:${rx},${ry}`), `room cell (${u},${v}) ceiling tile (${rx},${ry}) must be covered`)
     }
   }
 
   // A point outside the 29° room must NOT be reached.
   const [outX, outY] = axisAddress(axis, [5, 8, -5])
-  const [owx, owy] = orientedCellCenter(outX, outY, axis)
-  assert.equal(covered.has(`${Math.floor(owx)},${Math.floor(owy)}`), false, 'exterior z=0 ground must not be flooded')
+  assert.equal(covered.has(`${axis}:${outX},${outY}`), false, 'exterior z=0 ground must not be flooded')
 
   // Progressive preview matches full surfaceRegion exactly, and fillSurface paints the ceiling.
-  const streamed = [[sx, sy, 0]]
-  const prog = surfaceRegionProgressive(state, sx, sy, 0, 'bottom', (batch) => streamed.push(...batch))
+  const streamedGF = [anchorGF]
+  const streamedCells = []
+  const prog = surfaceRegionProgressive(
+    state,
+    sx,
+    sy,
+    0,
+    'bottom',
+    (batch, gfBatch) => {
+      streamedCells.push(...batch)
+      if (gfBatch) streamedGF.push(...gfBatch)
+    },
+    undefined,
+    undefined,
+    [cx, cy],
+    anchorGF,
+  )
   assert.equal(prog.overLimit, false)
   assert.equal(prog.anchorExposed, true)
+  assert.equal(streamedCells.length, 0)
   assert.deepEqual(
-    streamed.map((c) => c.join(',')).sort(),
-    region.cells.map((c) => c.join(',')).sort(),
+    streamedGF.map((t) => `${t.axis}:${t.x},${t.y}`).sort(),
+    (region.groundFaces ?? []).map((t) => `${t.axis}:${t.x},${t.y}`).sort(),
     'surfaceRegionProgressive must match surfaceRegion on z=0 over angled walls',
   )
-  const painted = fillSurface(state, sx, sy, 0, 'bottom', 'ceil.baffle#88aacc')
+  const painted = fillSurface(state, sx, sy, 0, 'bottom', 'ceil.baffle#88aacc', undefined, anchorGF)
   assert.notEqual(painted, state)
-  assert.equal(painted.cells.find((c) => c.x === sx && c.y === sy && c.z === 0)?.finish?.bottom, 'ceil.baffle#88aacc')
+  assert.equal(groundFaceFinish(painted, anchorGF), 'ceil.baffle#88aacc')
 
   // Clicking the interior fragment of a z=0 cell straddling the outer 29° wall
-  // must stay bounded inside the room and never leak to exterior ground.
+  // resolves the 29° interior ceiling (60 tiles) and never leaks to exterior ground,
+  // while the exterior 0° fragment stays separate from the interior room.
   const planIdx = stationPlanIndex(state.cells)
   const straddleSquare = [[[7, 3], [8, 3], [8, 4], [7, 4]]]
   const straddleOcc = planIdx.entriesInBox(7, 3, 8, 4, -1).flatMap((e) => e.polys)
@@ -1273,7 +1290,8 @@ test('z=0 ceiling flood stays bounded inside 29-deg underground walls, includes 
   const fragCounts = straddleFrags.map((poly) => {
     let fx = 0, fy = 0
     for (const [px, py] of poly) { fx += px; fy += py }
-    return surfaceRegion(state, 7, 3, 0, 'bottom', undefined, [fx / poly.length, fy / poly.length]).cells.length
+    const res = surfaceRegion(state, 7, 3, 0, 'bottom', undefined, [fx / poly.length, fy / poly.length])
+    return res.cells.length + (res.groundFaces?.length ?? 0)
   })
-  assert.ok(fragCounts.includes(region.cells.length), `interior fragment of straddling cell (7,3,0) should match room count ${region.cells.length}, got ${fragCounts.join(',')}`)
+  assert.ok(fragCounts.includes(60), `interior fragment of straddling cell (7,3,0) should match room count 60, got ${fragCounts.join(',')}`)
 })

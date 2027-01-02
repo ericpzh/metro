@@ -83,6 +83,10 @@ namespace Metro.App {
         public StationSurfaceRole CellRole;
         /// <summary>True when the hit cell triangle is a 45-degree slope face.</summary>
         public bool CellSlope;
+        /// <summary>True when the hit cell triangle belongs to a derived oriented <c>z = 0</c> ground face.</summary>
+        public bool HasGroundFace;
+        /// <summary>Derived oriented <c>z = 0</c> ground-face key when <see cref="HasGroundFace"/> is true.</summary>
+        public StationGroundFaceKey GroundFaceKey;
 
         /// <summary>
         /// The active level's horizontal work-plane fallback at <c>level + 1</c>, kept separate from
@@ -374,14 +378,24 @@ namespace Metro.App {
                     } else {
                         StationFaces.Step(cellHit.Face, out stepX, out stepY, out stepZ);
                     }
-                    hit.CellKey = cellHit.CellKey;
+                    int hitX = cellHit.X, hitY = cellHit.Y, hitZ = cellHit.Z;
+                    if (cellHit.HasGroundFace) {
+                        // Preserve native 0° block coordinates for all non-paint tools based on the exact
+                        // cursor hit point while carrying the derived oriented ground-face key for paint/pick.
+                        hitX = Mathf.FloorToInt((float)docPoint.X);
+                        hitY = Mathf.FloorToInt((float)docPoint.Y);
+                        hitZ = StationPaintSnapshot.GroundZ;
+                        hit.HasGroundFace = true;
+                        hit.GroundFaceKey = cellHit.GroundFaceKey;
+                    }
+                    hit.CellKey = new StationCellKey(hitX, hitY, hitZ);
                     hit.CellFace = cellHit.Face;
                     hit.CellNormal = docNormal;
                     hit.CellFinishId = cellHit.FinishId ?? "";
                     hit.CellRole = cellHit.Role;
                     hit.CellSlope = cellHit.Slope;
                     hit.Cell = StationPlacementHit.FromCellFace(
-                        cellHit.X, cellHit.Y, cellHit.Z, stepX, stepY, stepZ, true, docPoint);
+                        hitX, hitY, hitZ, stepX, stepY, stepZ, true, docPoint);
                     hit.CellDistance = cellHit.Distance;
                     hit.CellNonActiveStorey = IsCellNonActiveStorey(context.Visibility, cellHit.Z, cellHit.Role, level);
                 }

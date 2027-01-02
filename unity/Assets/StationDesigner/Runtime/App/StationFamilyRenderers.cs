@@ -705,37 +705,54 @@ namespace Metro.App {
         public static bool TryCommit(JObject reply, out string code) {
             code = null;
             var writes = reply?["writes"] as JArray;
-            if (writes == null || writes.Count == 0) return true;
+            var gfWrites = reply?["groundFaceWrites"] as JArray;
+            bool hasWrites = writes != null && writes.Count > 0;
+            bool hasGfWrites = gfWrites != null && gfWrites.Count > 0;
+            if (!hasWrites && !hasGfWrites) return true;
             var host = UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
             if (host == null || !host.IsLoaded) { code = "no-session"; return false; }
 
             var patch = new StationCellPatch();
-            foreach (var token in writes) {
-                if (!(token is JObject write)) continue;
-                if (!(write["cell"] is JArray point) || point.Count < 3) continue;
-                int x = (int)point[0], y = (int)point[1], z = (int)point[2];
-                string face = (string)write["face"];
-                if (string.IsNullOrEmpty(face)) continue;
-                var finishToken = write["finish"];
-                string finishVal = finishToken == null || finishToken.Type == JTokenType.Null ? "" : (string)finishToken;
-                bool hasMat = write["materialise"] is JObject;
-                bool matVoid = false;
-                string matZone = null;
-                List<string> matTags = null;
-                if (write["materialise"] is JObject materialise) {
-                    matVoid = string.Equals((string)materialise["fill"], "void", StringComparison.Ordinal);
-                    if (materialise["zone"] != null && materialise["zone"].Type == JTokenType.String)
-                        matZone = (string)materialise["zone"];
-                    if (materialise["tags"] is JArray tagsArr) {
-                        matTags = new List<string>(tagsArr.Count);
-                        foreach (var t in tagsArr) {
-                            if (t != null && t.Type == JTokenType.String) matTags.Add((string)t);
+            if (hasWrites) {
+                foreach (var token in writes) {
+                    if (!(token is JObject write)) continue;
+                    if (!(write["cell"] is JArray point) || point.Count < 3) continue;
+                    int x = (int)point[0], y = (int)point[1], z = (int)point[2];
+                    string face = (string)write["face"];
+                    if (string.IsNullOrEmpty(face)) continue;
+                    var finishToken = write["finish"];
+                    string finishVal = finishToken == null || finishToken.Type == JTokenType.Null ? "" : (string)finishToken;
+                    bool hasMat = write["materialise"] is JObject;
+                    bool matVoid = false;
+                    string matZone = null;
+                    List<string> matTags = null;
+                    if (write["materialise"] is JObject materialise) {
+                        matVoid = string.Equals((string)materialise["fill"], "void", StringComparison.Ordinal);
+                        if (materialise["zone"] != null && materialise["zone"].Type == JTokenType.String)
+                            matZone = (string)materialise["zone"];
+                        if (materialise["tags"] is JArray tagsArr) {
+                            matTags = new List<string>(tagsArr.Count);
+                            foreach (var t in tagsArr) {
+                                if (t != null && t.Type == JTokenType.String) matTags.Add((string)t);
+                            }
                         }
                     }
+                    patch.Writes.Add(StationCellWrite.PaintFace(
+                        new StationCellKey(x, y, z), face, finishVal,
+                        hasMat, matVoid, matZone, matTags));
                 }
-                patch.Writes.Add(StationCellWrite.PaintFace(
-                    new StationCellKey(x, y, z), face, finishVal,
-                    hasMat, matVoid, matZone, matTags));
+            }
+            if (hasGfWrites) {
+                foreach (var token in gfWrites) {
+                    if (!(token is JObject gw)) continue;
+                    string face = (string)gw["face"];
+                    if (string.IsNullOrEmpty(face) || gw["axis"] == null || gw["x"] == null || gw["y"] == null) continue;
+                    int axis = (int)gw["axis"], x = (int)gw["x"], y = (int)gw["y"];
+                    var finishToken = gw["finish"];
+                    string finishVal = finishToken == null || finishToken.Type == JTokenType.Null ? "" : (string)finishToken;
+                    var gk = new StationGroundFaceKey(face, axis, x, y);
+                    if (gk.IsValid) patch.AddGroundFace(gk, finishVal);
+                }
             }
             if (!patch.HasWork) return true;
             if (!StationEditSession.TryApplyCells(host, patch, "paint", null, out var result, out code)) {

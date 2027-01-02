@@ -21,6 +21,8 @@ import type { LiftInterval, LiftSize } from '../../../sim/lifts.ts'
 import type { PillarLength } from '../../../sim/structures.ts'
 import type { WalkwayLength } from '../../../sim/walkways.ts'
 import type { SignBoards } from '../../../sim/sign.ts'
+import type { RoadsideKind } from '../../../sim/roads.ts'
+import type { ParkingGateWidth } from '../../../sim/parkingLot.ts'
 import type { ZoneBrush } from '../catalog.ts'
 import type { PaintMode } from './PaintSlice.ts'
 import type { Tool } from './ToolSlice.ts'
@@ -43,6 +45,10 @@ export interface PickDraft {
   roadWidth: number
   roadDirection: 'one-way' | 'two-way'
   roadAutoFixtures: boolean
+  roadRoadside: RoadsideKind
+  parkingLines: boolean
+  parkingGateWidth: ParkingGateWidth
+  parkingGateOpen: boolean
   moduleRot: number
   moduleAlign: ToolModuleAlign
   moduleSpanAlign: ToolModuleSpanAlign
@@ -133,6 +139,10 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         roadWidth: s.roadWidth,
         roadDirection: s.roadDirection,
         roadAutoFixtures: s.roadAutoFixtures,
+        roadRoadside: s.roadRoadside,
+        parkingLines: s.parkingLines,
+        parkingGateWidth: s.parkingGateWidth,
+        parkingGateOpen: s.parkingGateOpen,
         moduleRot: s.moduleRot,
         moduleAlign: s.moduleAlign,
         moduleSpanAlign: s.moduleSpanAlign,
@@ -204,6 +214,10 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       roadWidth: d.roadWidth,
       roadDirection: d.roadDirection,
       roadAutoFixtures: d.roadAutoFixtures,
+      roadRoadside: d.roadRoadside,
+      parkingLines: d.parkingLines,
+      parkingGateWidth: d.parkingGateWidth,
+      parkingGateOpen: d.parkingGateOpen,
       moduleRot: d.moduleRot,
       moduleAlign: d.moduleAlign,
       moduleSpanAlign: d.moduleSpanAlign,

@@ -954,6 +954,9 @@ export function finishesInUse(data: StationData): Set<FinishId> {
     if (!c.finish) continue
     for (const id of Object.values(c.finish)) if (id) out.add(id)
   }
+  if (data.groundFaces) {
+    for (const gf of data.groundFaces) if (gf.finish) out.add(gf.finish)
+  }
   for (const m of data.modules) {
     if ((m.type === 'stair' || m.type === 'roof' || m.type === 'pillar') && m.cfg.finish) out.add(m.cfg.finish)
     if (m.type === 'roof' && m.cfg.bottomFinish) out.add(m.cfg.bottomFinish)

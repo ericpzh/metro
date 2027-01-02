@@ -86,8 +86,16 @@ namespace Metro.Build {
         public bool HasTo;
         public RoadPosition From;
         public RoadPosition To;
+        /// <summary>Explicit total road width in metres (carriageway + shoulders) for non-cardinal roads.</summary>
+        public bool HasWidth;
+        public double Width;
+        /// <summary>Optional hover-stub heading in degrees (0..180) when From == To on a rotated grid.</summary>
+        public bool HasAngle;
+        public double Angle;
         /// <summary>Whether this road auto-generates roadside traffic signals and street lamps (default true).</summary>
         public bool AutoFixtures = true;
+        /// <summary>Optional curbside shoulder mode: "none", "bike-lane", or "parking".</summary>
+        public string Roadside = "none";
         /// <summary>Stable keys of auto-generated roadside fixtures (lamps/signals) deleted by the player.</summary>
         public string[] RemovedFixtures;
 
@@ -117,15 +125,24 @@ namespace Metro.Build {
         public override string ToString() => $"road {Id} ({X},{Y},{Z:R}) {W}x{D} rot {Rotation} {Direction}";
 
         /// <summary>Stable flat record constructor for tests, the editor adapter and undo snapshots.</summary>
+        public static string NormalizeRoadside(string value) {
+            if (string.Equals(value, "bike-lane", StringComparison.Ordinal)) return "bike-lane";
+            if (string.Equals(value, "parking", StringComparison.Ordinal)) return "parking";
+            return "none";
+        }
+
         public static StationRoadRecord Create(string id, int x, int y, double z, int w, int d, int rotation,
             string direction = "one-way", RoadPosition? from = null, RoadPosition? to = null, string[] removedFixtures = null,
-            bool autoFixtures = true) {
+            bool autoFixtures = true, string roadside = "none", double? width = null, double? angle = null) {
             return new StationRoadRecord {
                 Id = id, Type = "road", X = x, Y = y, Z = z, W = w, D = d,
                 Rotation = ((rotation % 4) + 4) % 4, Direction = string.IsNullOrEmpty(direction) ? "one-way" : direction,
                 HasFrom = from.HasValue, From = from ?? default,
                 HasTo = to.HasValue, To = to ?? default,
+                HasWidth = width.HasValue && width.Value > 0, Width = width ?? 0,
+                HasAngle = angle.HasValue, Angle = angle ?? 0,
                 AutoFixtures = autoFixtures,
+                Roadside = NormalizeRoadside(roadside),
                 RemovedFixtures = removedFixtures != null && removedFixtures.Length > 0 ? (string[])removedFixtures.Clone() : null,
             };
         }
@@ -143,6 +160,7 @@ namespace Metro.Build {
                 W = facts.Width, D = facts.Depth, Rotation = ((facts.Rotation % 4) + 4) % 4,
                 Direction = facts.Config != null && facts.Config.Has("direction") ? facts.Config.Text("direction") : "one-way",
                 AutoFixtures = facts.Config == null || facts.Config.Bool("autoFixtures", true),
+                Roadside = NormalizeRoadside(facts.Config != null && facts.Config.Has("roadside") ? facts.Config.Text("roadside") : "none"),
             };
             if (facts.Config != null && facts.Config.TryNumbers("from", out var from) && from.Length == 2) {
                 record.HasFrom = true;
@@ -151,6 +169,17 @@ namespace Metro.Build {
             if (facts.Config != null && facts.Config.TryNumbers("to", out var to) && to.Length == 2) {
                 record.HasTo = true;
                 record.To = new RoadPosition(to[0], to[1]);
+            }
+            if (facts.Config != null && facts.Config.Has("width")) {
+                double w = facts.Config.Number("width", 0);
+                if (w > 0) {
+                    record.HasWidth = true;
+                    record.Width = w;
+                }
+            }
+            if (facts.Config != null && facts.Config.Has("angle")) {
+                record.HasAngle = true;
+                record.Angle = facts.Config.Number("angle", 0);
             }
             if (facts.Config != null && facts.Config.Has("removedFixtures")) {
                 record.RemovedFixtures = ParseStringArray(facts.Config.Text("removedFixtures"));
@@ -264,12 +293,12 @@ namespace Metro.Build {
             "road-node:" + RoadPosition.Number(z) + ":" + p.Key;
 
         /// <summary>
-        /// Authored endpoints when the document's pair is valid and axis aligned,
+        /// Authored endpoints when the document's pair is present (cardinal or arbitrary angle),
         /// otherwise the source's inset fallback measured from the rectangle.
         /// </summary>
         public static RoadPosition[] Endpoints(StationRoadRecord road) {
             if (road == null) throw new ArgumentNullException(nameof(road));
-            if (road.HasFrom && road.HasTo && (road.From.X == road.To.X || road.From.Y == road.To.Y))
+            if (road.HasFrom && road.HasTo)
                 return new[] { road.From, road.To };
             var layout = StationRoadLayout.Layout(road);
             double inset = Math.Min(layout.Width / 2, layout.Length / 2);
@@ -284,26 +313,71 @@ namespace Metro.Build {
             };
         }
 
-        /// <summary>Port of <c>roadBetween</c>: a rectangle around the two authored endpoints.</summary>
+        /// <summary>Port of <c>roadBetween</c>: cardinal rectangle or oriented AABB + exact width/angle around two endpoints.</summary>
         public static StationRoadRecord Between(RoadPosition from, RoadPosition to, double z, int width,
-            string direction, bool reverse, string id, bool autoFixtures = true) {
-            bool vertical = from.X == to.X;
-            double half = width / 2.0;
-            bool odd = (width & 1) != 0;
-            int x = vertical
-                ? (int)Math.Floor(from.X - half + (odd ? 0.5 : 0.0))
-                : (int)Math.Floor(Math.Min(from.X, to.X) - half);
-            int y = vertical
-                ? (int)Math.Floor(Math.Min(from.Y, to.Y) - half)
-                : (int)Math.Floor(from.Y - half + (odd ? 0.5 : 0.0));
-            int w = vertical
-                ? (odd ? width : (int)Math.Ceiling(from.X + half) - x)
-                : (int)Math.Ceiling(Math.Max(from.X, to.X) + half) - x;
-            int d = vertical
-                ? (int)Math.Ceiling(Math.Max(from.Y, to.Y) + half) - y
-                : (odd ? width : (int)Math.Ceiling(from.Y + half) - y);
-            return StationRoadRecord.Create(id, x, y, z, w, d, (vertical ? 0 : 1) + (reverse ? 2 : 0),
-                direction, from, to, null, autoFixtures);
+            string direction, bool reverse, string id, bool autoFixtures = true, string roadside = "none",
+            int axis = 0, int hoverRot = 0) {
+            string rs = StationRoadRecord.NormalizeRoadside(roadside);
+            int total = width + (rs != "none" ? StationRoadLayout.RoadsideShoulderWidth * 2 : 0);
+            var fromP = new RoadPosition(StationRoadLayout.RoundCoord(from.X), StationRoadLayout.RoundCoord(from.Y));
+            var toP = new RoadPosition(StationRoadLayout.RoundCoord(to.X), StationRoadLayout.RoundCoord(to.Y));
+            double dx = toP.X - fromP.X;
+            double dy = toP.Y - fromP.Y;
+            double centerLen = Math.Sqrt(dx * dx + dy * dy);
+            int normAxis = Metro.Sim.StationBlockAxis.AxisDegrees(axis);
+            bool cardinal = centerLen <= 1e-6
+                ? normAxis == 0
+                : (Math.Abs(dx) <= 1e-6 || Math.Abs(dy) <= 1e-6);
+            if (cardinal) {
+                bool vertical = centerLen <= 1e-6
+                    ? (StationRoadLayout.Turn(hoverRot) % 2 == 0)
+                    : Math.Abs(dx) <= 1e-6;
+                double half = total / 2.0;
+                bool odd = (total & 1) != 0;
+                int x = vertical
+                    ? (int)Math.Floor(fromP.X - half + (odd ? 0.5 : 0.0))
+                    : (int)Math.Floor(Math.Min(fromP.X, toP.X) - half);
+                int y = vertical
+                    ? (int)Math.Floor(Math.Min(fromP.Y, toP.Y) - half)
+                    : (int)Math.Floor(fromP.Y - half + (odd ? 0.5 : 0.0));
+                int w = vertical
+                    ? (odd ? total : (int)Math.Ceiling(fromP.X + half) - x)
+                    : (int)Math.Ceiling(Math.Max(fromP.X, toP.X) + half) - x;
+                int d = vertical
+                    ? (int)Math.Ceiling(Math.Max(fromP.Y, toP.Y) + half) - y
+                    : (odd ? total : (int)Math.Ceiling(fromP.Y + half) - y);
+                return StationRoadRecord.Create(id, x, y, z, w, d, (vertical ? 0 : 1) + (reverse ? 2 : 0),
+                    direction, fromP, toP, null, autoFixtures, rs);
+            }
+
+            double rad = centerLen > 1e-6
+                ? Math.Atan2(dy, dx)
+                : ((normAxis + (StationRoadLayout.Turn(hoverRot) % 2) * 90) * Math.PI) / 180.0;
+            double alongX = Math.Cos(rad), alongY = Math.Sin(rad);
+            double acrossX = alongY, acrossY = -alongX;
+            double h = total * 0.5;
+            double originX = fromP.X - alongX * h - acrossX * h;
+            double originY = fromP.Y - alongY * h - acrossY * h;
+            double length = centerLen + total;
+            double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+            double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+            for (int c = 0; c < 4; c++) {
+                double ac = (c == 1 || c == 2) ? total : 0;
+                double al = (c == 2 || c == 3) ? length : 0;
+                double px = originX + acrossX * ac + alongX * al;
+                double py = originY + acrossY * ac + alongY * al;
+                if (px < minX) minX = px;
+                if (px > maxX) maxX = px;
+                if (py < minY) minY = py;
+                if (py > maxY) maxY = py;
+            }
+            int ax = (int)Math.Floor(minX - 1e-6);
+            int ay = (int)Math.Floor(minY - 1e-6);
+            int aw = Math.Max(1, (int)Math.Ceiling(maxX + 1e-6) - ax);
+            int ad = Math.Max(1, (int)Math.Ceiling(maxY + 1e-6) - ay);
+            double? hoverAngle = centerLen <= 1e-6 ? (double?)StationRoadLayout.RoundCoord(rad * 180.0 / Math.PI) : null;
+            return StationRoadRecord.Create(id, ax, ay, z, aw, ad, reverse ? 2 : 0,
+                direction, fromP, toP, null, autoFixtures, rs, width: total, angle: hoverAngle);
         }
 
         /// <summary>
@@ -344,8 +418,12 @@ namespace Metro.Build {
                 cuts.Add(new List<RoadPosition> { pair[0], pair[1] });
             }
             void AddCut(int index, RoadPosition p) {
-                foreach (var q in cuts[index]) if (q.Equals(p)) return;
-                cuts[index].Add(p);
+                var rp = new RoadPosition(StationRoadLayout.RoundCoord(p.X), StationRoadLayout.RoundCoord(p.Y));
+                foreach (var q in cuts[index]) {
+                    double ddx = q.X - rp.X, ddy = q.Y - rp.Y;
+                    if (ddx * ddx + ddy * ddy < 1e-6) return;
+                }
+                cuts[index].Add(rp);
             }
             for (int i = 0; i < roads.Count; i++)
                 for (int j = i + 1; j < roads.Count; j++) {
@@ -354,25 +432,39 @@ namespace Metro.Build {
                     var b = ends[i][1];
                     var c = ends[j][0];
                     var d = ends[j][1];
-                    bool v = a.X == b.X;
-                    bool w = c.X == d.X;
-                    if (v != w) {
-                        var p = v ? new RoadPosition(a.X, c.Y) : new RoadPosition(c.X, a.Y);
-                        if (BetweenValue(p.X, a.X, b.X) && BetweenValue(p.Y, a.Y, b.Y) &&
-                            BetweenValue(p.X, c.X, d.X) && BetweenValue(p.Y, c.Y, d.Y)) {
+                    double r1x = b.X - a.X, r1y = b.Y - a.Y;
+                    double r2x = d.X - c.X, r2y = d.Y - c.Y;
+                    double denom = r1x * r2y - r1y * r2x;
+                    double len1 = Math.Sqrt(r1x * r1x + r1y * r1y);
+                    double len2 = Math.Sqrt(r2x * r2x + r2y * r2y);
+                    if (len1 > 1e-6 && len2 > 1e-6 && Math.Abs(denom) > 1e-6 * len1 * len2) {
+                        double qpx = c.X - a.X, qpy = c.Y - a.Y;
+                        double t = (qpx * r2y - qpy * r2x) / denom;
+                        double u = (qpx * r1y - qpy * r1x) / denom;
+                        if (t >= -1e-6 && t <= 1 + 1e-6 && u >= -1e-6 && u <= 1 + 1e-6) {
+                            double ct = Math.Max(0, Math.Min(1, t));
+                            var p = new RoadPosition(a.X + ct * r1x, a.Y + ct * r1y);
                             AddCut(i, p);
                             AddCut(j, p);
                         }
-                    } else if (v ? a.X == c.X : a.Y == c.Y) {
-                        foreach (var p in ends[j])
-                            if (BetweenValue(p.X, a.X, b.X) && BetweenValue(p.Y, a.Y, b.Y)) AddCut(i, p);
-                        foreach (var p in ends[i])
-                            if (BetweenValue(p.X, c.X, d.X) && BetweenValue(p.Y, c.Y, d.Y)) AddCut(j, p);
+                    } else {
+                        // Parallel / collinear or point-sized segment: cut where endpoints land on the other segment.
+                        foreach (var p in ends[j]) if (PointOnSegment(p, a, b)) AddCut(i, p);
+                        foreach (var p in ends[i]) if (PointOnSegment(p, c, d)) AddCut(j, p);
                     }
                 }
 
             var nodes = new Dictionary<string, RoadNode>(StringComparer.Ordinal);
-            string Attach(RoadPosition p, double z, string roadId) {
+            string Attach(RoadPosition rawP, double z, string roadId) {
+                var p = new RoadPosition(StationRoadLayout.RoundCoord(rawP.X), StationRoadLayout.RoundCoord(rawP.Y));
+                foreach (var existing in graph.Nodes) {
+                    if (existing.Z != z) continue;
+                    double ddx = existing.X - p.X, ddy = existing.Y - p.Y;
+                    if (ddx * ddx + ddy * ddy <= 1e-6) {
+                        if (!existing.Segments.Contains(roadId)) existing.Segments.Add(roadId);
+                        return existing.Id;
+                    }
+                }
                 var key = NodeId(p, z);
                 if (!nodes.TryGetValue(key, out var node)) {
                     node = new RoadNode { Id = key, X = p.X, Y = p.Y, Z = z };
@@ -387,12 +479,22 @@ namespace Metro.Build {
             for (int i = 0; i < roads.Count; i++) {
                 var r = roads[i];
                 if (!r.IsWellFormed(out _, out _)) continue;
+                var frame = StationRoadLayout.Frame(r);
                 var layout = StationRoadLayout.Layout(r);
                 bool acrossX = layout.AcrossX;
                 int axis = acrossX ? 1 : 0;
                 var points = new List<RoadPosition>(cuts[i]);
-                points.Sort((p, q) => axis == 0 ? p.X.CompareTo(q.X) : p.Y.CompareTo(q.Y));
-                if (points.Count == 2 && points[0].Equals(points[1])) points.RemoveAt(points.Count - 1);
+                if (frame.Aligned) {
+                    points.Sort((p, q) => axis == 0 ? p.X.CompareTo(q.X) : p.Y.CompareTo(q.Y));
+                } else {
+                    var origin = ends[i][0];
+                    points.Sort((p, q) => {
+                        double tp = (p.X - origin.X) * frame.AlongX + (p.Y - origin.Y) * frame.AlongY;
+                        double tq = (q.X - origin.X) * frame.AlongX + (q.Y - origin.Y) * frame.AlongY;
+                        return tp.CompareTo(tq);
+                    });
+                }
+                if (points.Count == 2 && NearPt(points[0], points[1])) points.RemoveAt(points.Count - 1);
                 int partCount = Math.Max(1, points.Count - 1);
                 for (int part = 0; part < partCount; part++) {
                     var from = points[part];
@@ -400,7 +502,7 @@ namespace Metro.Build {
                     int rotation = r.TwoWay ? 0 : r.Rotation;
                     string signature = string.Join(":", new[] {
                         RoadPosition.Number(r.Z), from.Key, to.Key, RoadPosition.Number(layout.Width),
-                        r.Direction ?? "", RoadPosition.Number(rotation),
+                        r.Direction ?? "", RoadPosition.Number(rotation), StationRoadRecord.NormalizeRoadside(r.Roadside),
                     });
                     if (!signatures.Add(signature)) continue;
                     string id = r.Id;
@@ -410,15 +512,15 @@ namespace Metro.Build {
                         id = r.Id + "-segment-" + suffix;
                         ids.Add(id);
                     }
-                    double lo = part == 0 ? (acrossX ? r.Y : r.X) : Math.Floor(from.X * (axis == 0 ? 1 : 0) + from.Y * (axis == 1 ? 1 : 0) - layout.Width / 2);
-                    double hi = part == points.Count - 2 || points.Count == 1
-                        ? (acrossX ? r.Y + r.D : r.X + r.W)
-                        : Math.Ceiling((acrossX ? to.Y : to.X) + layout.Width / 2);
                     bool same = r.HasFrom && r.HasTo && points.Count == 2 &&
-                        r.From.Equals(from) && r.To.Equals(to);
+                        NearPt(r.From, from) && NearPt(r.To, to);
                     StationRoadRecord road;
                     if (same) road = r;
-                    else {
+                    else if (frame.Aligned) {
+                        double lo = part == 0 ? (acrossX ? r.Y : r.X) : Math.Floor((axis == 0 ? from.X : from.Y) - layout.Width / 2);
+                        double hi = part == points.Count - 2 || points.Count == 1
+                            ? (acrossX ? r.Y + r.D : r.X + r.W)
+                            : Math.Ceiling((acrossX ? to.Y : to.X) + layout.Width / 2);
                         road = r.Clone();
                         road.Id = id;
                         if (!acrossX) { road.X = (int)lo; road.W = (int)(hi - lo); }
@@ -427,6 +529,12 @@ namespace Metro.Build {
                         road.HasTo = true;
                         road.From = from;
                         road.To = to;
+                    } else {
+                        road = Between(from, to, r.Z, (int)Math.Round(layout.CarriageWidth),
+                            r.Direction, StationRoadLayout.Turn(r.Rotation) >= 2, id, r.AutoFixtures, r.Roadside);
+                        if (r.RemovedFixtures != null && r.RemovedFixtures.Length > 0) {
+                            road.RemovedFixtures = (string[])r.RemovedFixtures.Clone();
+                        }
                     }
                     graph.Modules.Add(road);
                     var segment = new RoadSegment {
@@ -437,6 +545,21 @@ namespace Metro.Build {
                 }
             }
             return graph;
+        }
+
+        static bool NearPt(RoadPosition a, RoadPosition b) {
+            double dx = a.X - b.X, dy = a.Y - b.Y;
+            return dx * dx + dy * dy < 1e-6;
+        }
+
+        static bool PointOnSegment(RoadPosition p, RoadPosition a, RoadPosition b) {
+            double dx = b.X - a.X, dy = b.Y - a.Y;
+            double len2 = dx * dx + dy * dy;
+            if (len2 < 1e-12) return NearPt(p, a);
+            double cross = Math.Abs((p.X - a.X) * dy - (p.Y - a.Y) * dx);
+            if (cross > 1e-4 * Math.Sqrt(len2)) return false;
+            double t = ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / len2;
+            return t >= -1e-6 && t <= 1 + 1e-6;
         }
 
         static bool BetweenValue(double n, double a, double b) =>
@@ -479,13 +602,26 @@ namespace Metro.Build {
                 var pair = Endpoints(r);
                 var a = pair[0];
                 var b = pair[1];
-                bool vertical = a.X == b.X;
-                int axis = vertical ? 1 : 0;
-                double raw = axis == 0 ? p.X : p.Y;
-                double min = axis == 0 ? Math.Min(a.X, b.X) : Math.Min(a.Y, b.Y);
-                double max = axis == 0 ? Math.Max(a.X, b.X) : Math.Max(a.Y, b.Y);
-                double along = Math.Max(min, Math.Min(max, Math.Round(raw * 2, MidpointRounding.AwayFromZero) / 2));
-                var q = vertical ? new RoadPosition(a.X, along) : new RoadPosition(along, a.Y);
+                RoadPosition q;
+                if (Math.Abs(a.X - b.X) <= 1e-6 || Math.Abs(a.Y - b.Y) <= 1e-6) {
+                    bool vertical = Math.Abs(a.X - b.X) <= 1e-6;
+                    int axis = vertical ? 1 : 0;
+                    double raw = axis == 0 ? p.X : p.Y;
+                    double min = axis == 0 ? Math.Min(a.X, b.X) : Math.Min(a.Y, b.Y);
+                    double max = axis == 0 ? Math.Max(a.X, b.X) : Math.Max(a.Y, b.Y);
+                    double along = Math.Max(min, Math.Min(max, Math.Round(raw * 2, MidpointRounding.AwayFromZero) / 2));
+                    q = vertical ? new RoadPosition(a.X, along) : new RoadPosition(along, a.Y);
+                } else {
+                    double dx = b.X - a.X, dy = b.Y - a.Y;
+                    double segLen = Math.Sqrt(dx * dx + dy * dy);
+                    if (segLen < 1e-6) continue;
+                    double ux = dx / segLen, uy = dy / segLen;
+                    double proj = (p.X - a.X) * ux + (p.Y - a.Y) * uy;
+                    double along = Math.Max(0, Math.Min(segLen, Math.Round(proj * 2, MidpointRounding.AwayFromZero) / 2));
+                    q = new RoadPosition(
+                        StationRoadLayout.RoundCoord(a.X + ux * along),
+                        StationRoadLayout.RoundCoord(a.Y + uy * along));
+                }
                 double distance = Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y));
                 double reach = Math.Max(radius, StationRoadLayout.Layout(r).Width / 2 + .5);
                 if (distance <= reach && distance < projectBest) {
@@ -505,19 +641,30 @@ namespace Metro.Build {
             foreach (var segment in graph.Segments) {
                 var r = segment.Road;
                 if (r.Z != z || (!string.IsNullOrEmpty(sourceId) && segment.SourceId != sourceId && r.Id != sourceId)) continue;
-                if (p.X < r.X || p.X >= r.X + r.W || p.Y < r.Y || p.Y >= r.Y + r.D) continue;
-                var pair = Endpoints(r);
-                var a = pair[0];
-                var b = pair[1];
-                int axis = StationRoadLayout.Layout(r).AcrossX ? 1 : 0;
-                int other = 1 - axis;
-                double pa = axis == 0 ? p.X : p.Y;
-                double ao = axis == 0 ? a.X : a.Y;
-                double bo = axis == 0 ? b.X : b.Y;
-                double po = other == 0 ? p.X : p.Y;
-                double aother = other == 0 ? a.X : a.Y;
-                double outside = Math.Max(Math.Min(ao, bo) - pa, Math.Max(0, pa - Math.Max(ao, bo)));
-                double distance = Math.Abs(po - aother) + outside * 2;
+                var frame = StationRoadLayout.Frame(r);
+                double distance;
+                if (frame.Aligned) {
+                    if (p.X < r.X || p.X >= r.X + r.W || p.Y < r.Y || p.Y >= r.Y + r.D) continue;
+                    var pair = Endpoints(r);
+                    var a = pair[0];
+                    var b = pair[1];
+                    int axis = frame.AcrossX ? 1 : 0;
+                    int other = 1 - axis;
+                    double pa = axis == 0 ? p.X : p.Y;
+                    double ao = axis == 0 ? a.X : a.Y;
+                    double bo = axis == 0 ? b.X : b.Y;
+                    double po = other == 0 ? p.X : p.Y;
+                    double aother = other == 0 ? a.X : a.Y;
+                    double outside = Math.Max(Math.Min(ao, bo) - pa, Math.Max(0, pa - Math.Max(ao, bo)));
+                    distance = Math.Abs(po - aother) + outside * 2;
+                } else {
+                    StationRoadLayout.LocalCoords(frame, p.X, p.Y, out double u, out double v);
+                    if (u < -1e-4 || u > frame.Width + 1e-4 || v < -1e-4 || v > frame.Length + 1e-4) continue;
+                    double vMin = Math.Min(frame.FromAlong, frame.ToAlong);
+                    double vMax = Math.Max(frame.FromAlong, frame.ToAlong);
+                    double outside = Math.Max(vMin - v, Math.Max(0, v - vMax));
+                    distance = Math.Abs(u - frame.Width * 0.5) + outside * 2;
+                }
                 if (distance < best) { best = distance; result = segment; }
             }
             return result;

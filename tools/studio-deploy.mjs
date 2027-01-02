@@ -39,6 +39,7 @@ const MODEL_DIST = resolve(MODEL_DIR, 'dist');
 const STUDIO_DIST = resolve(MODEL_DIR, 'dist-studio');
 const R2_VERSIONS_PATH = resolve(MODEL_DIR, 'worker', 'r2-versions.json');
 const ANIME_PUBLIC = resolve(MODEL_DIR, 'public', 'anime-people');
+const VEHICLE_MODELS_PUBLIC = resolve(MODEL_DIR, 'public', 'vehicle-models');
 const SYNC_CACHE_PATH = resolve(REPO_ROOT, '.preview', 'studio-r2-sync-cache.json');
 const DEFAULT_BUCKET = 'stationdesigner-studio-assets';
 
@@ -197,6 +198,16 @@ export function collectR2AssetEntries() {
     });
   }
 
+  for (const full of walkFiles(VEHICLE_MODELS_PUBLIC)) {
+    const rel = relative(VEHICLE_MODELS_PUBLIC, full).split('\\').join('/');
+    entries.push({
+      key: `vehicle-models/${rel}`,
+      filePath: full,
+      size: statSync(full).size,
+      contentType: MIME[extname(full).toLowerCase()] || 'application/octet-stream',
+    });
+  }
+
   const rendersRoot = resolve(STAGING_ROOT, 'renders');
   for (const part of getAllTrainParts()) {
     const full = resolve(UNITY_MODELS_DIR, part.file);
@@ -259,9 +270,9 @@ function buildStudioDist(skipVite) {
   rmSync(STUDIO_DIST, { recursive: true, force: true });
   mkdirSync(STUDIO_DIST, { recursive: true });
 
-  // Copy everything in model/dist EXCEPT anime-people/ (which is served from R2)
+  // Copy everything in model/dist EXCEPT anime-people/ and vehicle-models/ (which are served from R2)
   for (const entry of readdirSync(MODEL_DIST, { withFileTypes: true })) {
-    if (entry.name === 'anime-people') continue;
+    if (entry.name === 'anime-people' || entry.name === 'vehicle-models') continue;
     cpSync(join(MODEL_DIST, entry.name), join(STUDIO_DIST, entry.name), { recursive: true });
   }
 

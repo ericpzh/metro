@@ -9,7 +9,7 @@ import {
   type StationState,
   type VolumeFaceTarget,
 } from '../../build/model.ts'
-import type { Face } from '../../sim/types.ts'
+import type { Face, GroundFaceTarget } from '../../sim/types.ts'
 
 export type ToPaintPreviewWorker =
   | { type: 'sync'; stationGen: number; station: StationState }
@@ -21,10 +21,11 @@ export type ToPaintPreviewWorker =
       cell: [number, number, number]
       face: Face
       hitPoint?: [number, number]
+      anchorGroundFace?: GroundFaceTarget
     }
 
 export type FromPaintPreviewWorker =
-  | { type: 'batch'; jobId: number; mode: 'surface'; cells: Array<[number, number, number]> }
+  | { type: 'batch'; jobId: number; mode: 'surface'; cells: Array<[number, number, number]>; groundFaces?: GroundFaceTarget[] }
   | { type: 'batch'; jobId: number; mode: 'volume'; targets: VolumeFaceTarget[] }
   | { type: 'done'; jobId: number; mode: 'surface'; overLimit: boolean; anchorExposed: boolean }
   | { type: 'done'; jobId: number; mode: 'volume'; valid: boolean }
@@ -60,12 +61,19 @@ scope.onmessage = (ev: MessageEvent<ToPaintPreviewWorker>) => {
       y,
       z,
       msg.face,
-      (cells) => {
-        scope.postMessage({ type: 'batch', jobId: msg.jobId, mode: 'surface', cells })
+      (cells, groundFaces) => {
+        scope.postMessage({
+          type: 'batch',
+          jobId: msg.jobId,
+          mode: 'surface',
+          cells,
+          ...(groundFaces && groundFaces.length > 0 ? { groundFaces } : {}),
+        })
       },
       undefined,
       undefined,
       msg.hitPoint,
+      msg.anchorGroundFace,
     )
     scope.postMessage({ type: 'done', jobId: msg.jobId, mode: 'surface', overLimit, anchorExposed })
   } else {

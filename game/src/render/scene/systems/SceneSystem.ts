@@ -27,7 +27,7 @@ import { stairLevels } from '../../../sim/stairs.ts'
 import { isWallMounted, moduleEnvelope } from '../../../sim/placement.ts'
 import { DEFAULT_SECTION_AZIMUTH } from '../../section.ts'
 import type { Section } from '../../section.ts'
-import type { CellShape, Face, FinishId, Module, StationData } from '../../../sim/types.ts'
+import type { CellShape, Face, FinishId, GroundFaceTarget, Module, StationData } from '../../../sim/types.ts'
 
 /** Pointer-pick answer: the solid cell hit, or the void cell under the work plane. */
 export interface PickResult {
@@ -51,6 +51,8 @@ export interface PickResult {
   roofSnap?: 'lower' | 'upper'
   /** Virtual street fallback at z = 0 when aiming outside the materialized ground window from another active level. */
   groundPlane?: PickResult
+  /** Derived oriented z = 0 top/bottom ground face under the pointer (for paint/pick tools only; `cell`/`place` stay native 0°). */
+  groundFace?: GroundFaceTarget
 }
 
 export interface SceneStats {

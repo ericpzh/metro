@@ -16,12 +16,7 @@ import validator from 'gltf-validator'
 //
 // Two export concerns are explicit here:
 //
-//  * the road kit mints a *transparent* MeshStandardMaterial per colour bin
-//    (`ROAD_VEHICLE_OPACITY`, depthWrite off) and the game draws those surfaces
-//    over a colourless depth prepass. The prepass is a draw-order device, not
-//    geometry, so only the colour bins are exported; the authored colours,
-//    opacity and material settings are kept and the depth pass stays a runtime
-//    concern (RoadVehicleModel.roadVehicleDrawParts).
+//  * Traffic uses opaque PBR surfaces. The review model freezes wheels at rest.
 //  * the mark canvases are painted by `refreshCityTrainMark`,
 //    `refreshChongqingTrainMark` and `refreshNanjingTrainMark` exactly as the
 //    live scene does. Their canvas encodes are serialised, so two exports keep
@@ -79,7 +74,7 @@ const { GLTFExporter } = await import(pathToFileURL(gameRequire.resolve('three/a
 // identical in every run.
 const { canvasTexture, createModelMaterials, plate } = await import('../../game/src/render/models/PieceBuilder.ts')
 const { roadVehicleParts } = await import('../../game/src/render/models/pieces/RoadVehicleModel.ts')
-const { INK } = await import('../../game/src/render/models/pieces/vehicles/VehicleKit.ts')
+
 const { refreshCityTrainMark, refreshNanjingTrainMark } = await import('../../game/src/render/cityBranding.ts')
 const { refreshChongqingTrainMark } = await import('../../game/src/render/chongqingTrainMark.ts')
 
@@ -90,9 +85,9 @@ const { refreshChongqingTrainMark } = await import('../../game/src/render/chongq
  * same numbers), so a builder change cannot slip through the export.
  */
 const MODELS = [
-  { paletteId: 'vehicle-suv', prefab: 'VehicleSuv', file: 'vehicle-suv.glb', kind: 'vehicle', variant: 'suv', triangles: 6548 },
-  { paletteId: 'vehicle-sedan', prefab: 'VehicleSedan', file: 'vehicle-sedan.glb', kind: 'vehicle', variant: 'sedan', triangles: 6376 },
-  { paletteId: 'vehicle-bus-orange', prefab: 'VehicleBusOrange', file: 'vehicle-bus-orange.glb', kind: 'vehicle', variant: 'bus-orange', triangles: 13254 },
+  { paletteId: 'vehicle-suv', prefab: 'VehicleSuv', file: 'vehicle-suv.glb', kind: 'vehicle', variant: 'suv', triangles: 6524 },
+  { paletteId: 'vehicle-sedan', prefab: 'VehicleSedan', file: 'vehicle-sedan.glb', kind: 'vehicle', variant: 'sedan', triangles: 26728 },
+  { paletteId: 'vehicle-bus-orange', prefab: 'VehicleBusOrange', file: 'vehicle-bus-orange.glb', kind: 'vehicle', variant: 'bus-orange', triangles: 13256 },
   { paletteId: 'vehicle-bus-mosaic', prefab: 'VehicleBusMosaic', file: 'vehicle-bus-mosaic.glb', kind: 'vehicle', variant: 'bus-mosaic', triangles: 13439 },
   { paletteId: 'vehicle-moped', prefab: 'VehicleMoped', file: 'vehicle-moped.glb', kind: 'vehicle', variant: 'moped', triangles: 13772 },
   { paletteId: 'vehicle-bicycle', prefab: 'VehicleBicycle', file: 'vehicle-bicycle.glb', kind: 'vehicle', variant: 'bicycle', triangles: 10700 },
@@ -118,17 +113,6 @@ const MODELS = [
   },
 ]
 
-/** Authored INK colour -> deterministic material suffix. */
-const INK_LABEL = new Map([
-  [INK.paint, 'paint'],
-  [INK.pale, 'pale'],
-  [INK.accent, 'accent'],
-  [INK.glass, 'glass'],
-  [INK.rubber, 'rubber'],
-  [INK.metal, 'metal'],
-  [INK.lamp, 'lamp'],
-  [INK.tail, 'tail'],
-])
 
 const mats = createModelMaterials()
 const paletteNames = new Map(Object.entries(mats).map(([name, material]) => [material, name]))
@@ -182,27 +166,20 @@ for (const spec of MODELS) {
   const alphaMaterials = new Set()
   const textures = new Set()
   let markInfo = null
-  let vehicleOpacity = 0.7
+  let vehicleOpacity = 1
 
   if (spec.kind === 'vehicle') {
     const parts = roadVehicleParts(spec.variant, DETAIL)
-    assert.ok(parts.length > 0 && parts.length <= 8, `${spec.paletteId}: ${parts.length} colour bins`)
+    assert.ok(parts.length > 0 && parts.length <= 10, `${spec.paletteId}: ${parts.length} colour bins`)
     for (const { geometry, material } of parts) {
-      const label = INK_LABEL.get(material.color.getHex())
+      const label = material.name
       assert.ok(label, `${spec.paletteId}: unauthored colour #${material.color.getHexString()}`)
-      const name = nameMaterial(material, `vehicle${label[0].toUpperCase()}${label.slice(1)}`)
-      // glTF carries the muted palette, opacity and each surface's finish.
-      // The game renderers supply the depth pass and the colour draw's depth state.
-      assert.equal(material.isMeshStandardMaterial, true, `${spec.paletteId}: ${name} is not MeshStandardMaterial`)
-      assert.equal(material.color.r, material.color.g, `${spec.paletteId}: ${name} is not neutral grey`)
-      assert.equal(material.transparent, true, `${spec.paletteId}: ${name} lost its transparency`)
-      if (IS_HIGH) {
-        assert.equal(material.opacity, 0.7, `${spec.paletteId}: ${name} opacity ${material.opacity}`)
-      } else {
-        assert.ok(material.opacity > 0 && material.opacity <= 0.7, `${spec.paletteId}: ${name} opacity ${material.opacity}`)
-      }
+      const name = material.name = `vehicle${label[0].toUpperCase()}${label.slice(1)}`
+      assert.equal(material.isMeshStandardMaterial, true)
+      assert.equal(material.transparent, false)
+      assert.equal(material.opacity, 1)
       vehicleOpacity = material.opacity
-      assert.equal(material.depthWrite, false, `${spec.paletteId}: ${name} depth write changed`)
+      assert.equal(material.depthWrite, true)
       assert.equal(material.side, THREE.FrontSide, `${spec.paletteId}: ${name} side changed`)
       const mesh = new THREE.Mesh(geometry, material)
       mesh.name = `${spec.prefab}_${name}`
@@ -210,7 +187,6 @@ for (const spec of MODELS) {
       geometry.userData = {}
       root.add(mesh)
       used.set(material, name)
-      alphaMaterials.add(name)
       triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3
       meshes++
     }
@@ -297,7 +273,7 @@ for (const spec of MODELS) {
     // grounded tyres, a 4.2 m car, a 10 m bus and a 1.9 m cycle.
     assert.ok(Math.abs(bounds.min.z) < 0.001, `${spec.paletteId}: tyres leave the road (min z ${bounds.min.z})`)
     const [min, max] = spec.variant.startsWith('bus') ? [9.5, 10.3]
-      : spec.variant === 'suv' || spec.variant === 'sedan' ? [4, 4.4]
+      : spec.variant === 'suv' ? [4, 4.4] : spec.variant === 'sedan' ? [4.99, 5.01]
       : [1.6, 2.1]
     assert.ok(size.y >= min && size.y <= max, `${spec.paletteId}: length ${size.y.toFixed(3)} m outside ${min}..${max}`)
   }
@@ -351,8 +327,8 @@ for (const spec of MODELS) {
         triangles: spec.triangles,
         colourBins: materials.length,
         opacity: vehicleOpacity,
-        depthWrite: false,
-        materialSettings: 'translucent PBR with smooth glazing, matte tyres and metallic trim; the game renderers draw a colourless depth prepass before the colour bins',
+        depthWrite: true,
+        materialSettings: 'opaque PBR with smooth glazing, matte tyres and metallic trim',
       }
     : {
         city: spec.city,
@@ -383,7 +359,7 @@ for (const spec of MODELS) {
     sha256: createHash('sha256').update(bytes).digest('hex'),
     source: spec.kind === 'vehicle' ? 'game/src/render/models/pieces/RoadVehicleModel.ts' : spec.source,
     provenance: spec.kind === 'vehicle'
-      ? 'Repository procedural Guangzhou road-traffic geometry (VehicleKit / RoadCar / RoadBus / RoadCycle) in the ambient grey palette'
+      ? 'Repository procedural Guangzhou road-traffic geometry (VehicleKit / Fastback / RoadCar / RoadBus / RoadCycle) in full colour'
       : 'Repository-authored city train-mark canvas artwork painted by the live scene materials, mounted here as a cab-front decal fixture',
     licenseRecord: 'Repository-authored procedural geometry and canvas artwork; no third-party assets',
     units: 'metres',
@@ -442,6 +418,7 @@ const summary = {
   sourcePaths: [
     'game/src/render/models/pieces/RoadVehicleModel.ts',
     'game/src/render/models/pieces/vehicles/VehicleKit.ts',
+    'game/src/render/models/pieces/vehicles/Fastback.ts',
     'game/src/render/models/pieces/vehicles/RoadCar.ts',
     'game/src/render/models/pieces/vehicles/RoadBus.ts',
     'game/src/render/models/pieces/vehicles/RoadCycle.ts',
@@ -473,7 +450,7 @@ const summary = {
     textures: 'vehicles have no textures; each train mark carries exactly one canvas: the shared 384 x 150 cab atlas (Guangzhou slot 0, Beijing slot 1), the 512 x 128 Chongqing per-consist badge, or the 256 x 256 Nanjing side decal',
     canvasEncode: 'the palette uses Math.random for the brushed-steel grain (seeded 0x9e3779b9) and the canvas encodes are serialised through one promise queue, so image bufferViews keep traversal order between exports',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
-    depthPrepass: 'roadVehicleDrawParts draws one colourless depth prepass before the colour bins; the prepass is a renderer draw-order device and is deliberately not exported, the material settings that depend on it are recorded per vehicle',
+    depthPrepass: 'Opaque vehicle surfaces write depth directly.',
   },
   assets,
   validation: {

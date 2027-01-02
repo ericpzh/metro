@@ -1,3 +1,6 @@
+import { isTwoWheelerVariant, parkedSpec } from './parkedVehicles.ts'
+import { PARKING_LOT_HEIGHT, parkingGateHeight, parkingLotCells, parkingModuleWorldBounds, roadConnectsToParkingLot } from './parkingLot.ts'
+import { roadFootprintCells, roadFrame, roadLayout, roadLocalCoords, roadPoint } from './roads.ts'
 import { RECHARGE_KIOSK, WALL_RECHARGE } from './ticketMachines.ts'
 import { roadSurfaceReason } from './roadPlacement.ts'
 import { MAX_DRAG_CELLS, ROAD_LANE_WIDTH, STOREY_HEIGHT } from './constants.ts'
@@ -12,7 +15,7 @@ import { firstAuthoredCell, hasAuthoredSolid, solidCellKeySet, solidCellsInBound
 import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './noiseBarriers.ts'
 import { effectiveModuleAlign, effectiveModuleSpanAlign, moduleAlignWorldOffset, type ModuleAlign } from './moduleAlign.ts'
 import { blockIndex, type BlockIndex } from './blockIndex.ts'
-import { isFlatOutdoorSurface, isOutdoorSurface, outdoorSurfaceHeightOf, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from './outdoorSurfaces.ts'
+import { isFlatOutdoorSurface, isOutdoorSurface, outdoorSurfaceHeightOf, outdoorSurfaceIndex, sameOutdoorSurface, surfaceAxisKey, surfaceKey } from './outdoorSurfaces.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 import { hasRoundTunnel, roundTunnelContains, roundTunnels, tunnelBounds, tunnelCellAt, tunnelCells, TUNNEL_FIXTURE_SIZE } from './tunnel.ts'
 export { isOutdoorSurface } from './outdoorSurfaces.ts'
@@ -728,6 +731,23 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       const rx = m.railOffset?.[0] ?? 0, ry = m.railOffset?.[1] ?? 0
       return { x0: m.x + rx, y0: m.y + ry, z0, x1: m.x + 1 + rx, y1: m.y + 1 + ry, z1: z0 + 4 }
     }
+    case 'parked-vehicle': {
+      const top = z0 + (parkedSpec('parked-' + m.cfg.variant)?.height ?? 3.4)
+      if (isTwoWheelerVariant(m.cfg.variant)) {
+        // Tight physical collision envelope (1.90 × 0.78 m) centered inside the 2 × 1 grid cell
+        // so bicycles and mopeds park closely side-by-side at 0.85 m pitch without car-sized clearance.
+        return orientedRectBox(m, 1.9, 0.78, z0, top, (m.w - 1) / 2, (m.d - 1) / 2)
+      }
+      return m.axis || m.railOffset ? orientedRectBox(m, m.w, m.d, z0, top) : cellsAabb(trackCells(m), z0, top)
+    }
+    case 'parking-lot': {
+      const top = z0 + PARKING_LOT_HEIGHT
+      return m.axis || m.railOffset ? orientedRectBox(m, m.w, m.d, z0, top) : cellsAabb(trackCells(m), z0, top)
+    }
+    case 'parking-gate': {
+      const top = z0 + parkingGateHeight(m.cfg?.open)
+      return m.axis || m.railOffset ? orientedRectBox(m, m.w, m.d, z0, top) : cellsAabb(trackCells(m), z0, top)
+    }
     case 'busstop':
       return m.axis || m.railOffset
         ? orientedRectBox(m, m.w ?? 1, m.d ?? 1, z0, z0 + 3)
@@ -1099,11 +1119,34 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
 
 const NO_SURFACE_CELLS: readonly Cell[] = []
 
+function solidPlanFloorAt(cells: readonly Cell[], wx: number, wy: number, z: number): boolean {
+  for (const c of cells) {
+    if (c.fill !== 'solid' || c.z !== z || !c.plan || c.plan.length < 8) continue
+    const px = wx - c.x, py = wy - c.y
+    const p = c.plan
+    let inside = true
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) & 3
+      const ax = p[i * 2]!, ay = p[i * 2 + 1]!
+      const bx = p[j * 2]!, by = p[j * 2 + 1]!
+      if ((bx - ax) * (py - ay) - (by - ay) * (px - ax) < -1e-4) { inside = false; break }
+    }
+    if (inside) return true
+  }
+  return false
+}
+
 /** §4.1/§4.3: exits own their floor and wellways; a finish cannot cap that opening. */
 export function outdoorSurfaceHidden(cells: readonly Cell[], modules: readonly Module[], m: Module): boolean {
   const occupied = blockIndex(cells, modules)
-  return occupied.opening(m.x, m.y, m.z)
-    || (!occupied.solid.has(surfaceKey(m.x, m.y, m.z)) && !occupied.ground(m.x, m.y, m.z))
+  if (occupied.opening(m.x, m.y, m.z)) return true
+  if (occupied.solid.has(surfaceKey(m.x, m.y, m.z)) || occupied.ground(m.x, m.y, m.z)) return false
+  if (m.axis || m.railOffset) {
+    const cx = m.x + 0.5 + (m.railOffset?.[0] ?? 0)
+    const cy = m.y + 0.5 + (m.railOffset?.[1] ?? 0)
+    if (solidPlanFloorAt(cells, cx, cy, m.z)) return false
+  }
+  return true
 }
 
 const flatRoofFloorCache = new WeakMap<readonly Module[], Map<number, number>>()
@@ -1152,20 +1195,77 @@ export function flatRoofFloorAt(modules: readonly Module[], x: number, y: number
   return flatRoofFloorLift(modules, x, y, z) !== null
 }
 
+const parkingSurfaceCache = new WeakMap<readonly Module[], Map<number, Array<{ mod: Extract<Module, { type: 'parking-lot' }>; box: { x0: number; y0: number; x1: number; y1: number } }>>>()
+function parkingLotsAt(modules: readonly Module[], z: number) {
+  let byZ = parkingSurfaceCache.get(modules)
+  if (!byZ) {
+    byZ = new Map()
+    for (const mod of modules) {
+      if (mod.type !== 'parking-lot') continue
+      let list = byZ.get(mod.z)
+      if (!list) { list = []; byZ.set(mod.z, list) }
+      list.push({ mod, box: parkingModuleWorldBounds(mod) })
+    }
+    parkingSurfaceCache.set(modules, byZ)
+  }
+  return byZ.get(z)
+}
+
+function vehicleOnRoadsideParking(road: Extract<Module, { type: 'road' }>, vehicle: Extract<Module, { type: 'parked-vehicle' }>): boolean {
+  if (road.z !== vehicle.z || road.cfg.roadside !== 'parking') return false
+  const layout = roadLayout(road)
+  if (layout.shoulder <= 0) return false
+  const vBox = flatEnvelope(vehicle)
+  if (!vBox) return false
+  const cx = (vBox.x0 + vBox.x1) * 0.5
+  const cy = (vBox.y0 + vBox.y1) * 0.5
+  const [across, along] = roadLocalCoords(roadFrame(road), cx, cy)
+  return along >= 0 && along <= layout.length && (across < layout.carriageStart - 0.1 || across > layout.carriageEnd + 0.1)
+}
+
 /** §4.3/§5: floor equipment follows its raised finish or non-upper thin roof, including existing pieces. */
 export function outdoorSurfaceLift(modules: readonly Module[], m: Module): number {
   if (m.type === 'exit' && isExitHeadHouse(m)) return 0
   if (!modules.length || isOutdoorSurface(m) || isWallMounted(m) || isCeilingHung(m)
-    || ['road', 'roof', 'track', 'stair', 'escalator', 'walkway', 'lift'].includes(m.type)) return 0
+    || ['road', 'parking-lot', 'roof', 'track', 'stair', 'escalator', 'walkway', 'lift'].includes(m.type)) return 0
   const box = flatEnvelope(m)
   if (!box || Math.abs(box.z0 - m.z - 1) > .01) return 0
-  const { tiles } = outdoorSurfaceIndex(modules)
+  const { tiles, angledTilesByZ, roads } = outdoorSurfaceIndex(modules)
   if (tiles.size > 0) {
     for (let x = Math.floor(box.x0); x < Math.ceil(box.x1); x++) {
       for (let y = Math.floor(box.y0); y < Math.ceil(box.y1); y++) {
         const tile = tiles.get(surfaceKey(x, y, m.z))
         if (tile && !isFlatOutdoorSurface(tile) && !blockIndex(NO_SURFACE_CELLS, modules).opening(x, y, m.z)) return OUTDOOR_SURFACE_HEIGHT
       }
+    }
+  }
+  const angledTiles = angledTilesByZ.get(m.z)
+  if (angledTiles && angledTiles.length > 0) {
+    const open = blockIndex(NO_SURFACE_CELLS, modules)
+    for (let i = 0; i < angledTiles.length; i++) {
+      const tile = angledTiles[i]!
+      if (isFlatOutdoorSurface(tile)) continue
+      const tBox = flatEnvelope(tile)
+      if (!tBox) continue
+      if (box.x0 < tBox.x1 && box.x1 > tBox.x0 && box.y0 < tBox.y1 && box.y1 > tBox.y0 &&
+        boxesOverlap({ ...box, z0: tBox.z0, z1: tBox.z1 }, tBox) &&
+        !open.opening(tile.x, tile.y, m.z)) {
+        return OUTDOOR_SURFACE_HEIGHT
+      }
+    }
+  }
+  const lots = parkingLotsAt(modules, m.z)
+  if (lots && lots.length > 0) {
+    for (let i = 0; i < lots.length; i++) {
+      const b = lots[i]!.box
+      if (box.x0 < b.x1 - 1e-4 && box.x1 > b.x0 + 1e-4 && box.y0 < b.y1 - 1e-4 && box.y1 > b.y0 + 1e-4) {
+        return PARKING_LOT_HEIGHT
+      }
+    }
+  }
+  if (m.type === 'parked-vehicle' && roads.length > 0) {
+    for (let i = 0; i < roads.length; i++) {
+      if (vehicleOnRoadsideParking(roads[i]!, m)) return 0.025
     }
   }
   const roofMap = flatRoofFloorMap(modules)
@@ -1198,7 +1298,19 @@ export function moduleEnvelope(m: Module, modules: readonly Module[] = [], cells
 }
 
 function rawModuleEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Module[] = []): ModuleBox | null {
-  if (m.type === 'road') return { x0: m.x, y0: m.y, z0: m.z + 1.01, x1: m.x + m.w, y1: m.y + m.d, z1: m.z + 1.07 }
+  if (m.type === 'road') {
+    const f = roadFrame(m)
+    if (f.aligned) return { x0: m.x, y0: m.y, z0: m.z + 1.01, x1: m.x + m.w, y1: m.y + m.d, z1: m.z + 1.07 }
+    const [cx, cy] = roadPoint(m, f.width * 0.5, f.length * 0.5)
+    const hw = f.length * 0.5, hd = f.width * 0.5
+    const ex = Math.abs(f.alongX) * hw + Math.abs(f.acrossVecX) * hd
+    const ey = Math.abs(f.alongY) * hw + Math.abs(f.acrossVecY) * hd
+    return {
+      x0: cx - ex, y0: cy - ey, z0: m.z + 1.01,
+      x1: cx + ex, y1: cy + ey, z1: m.z + 1.07,
+      obb: { cx, cy, hw, hd, ux: f.alongX, uy: f.alongY },
+    }
+  }
   if (m.type === 'stair' && m.cfg.block) return { x0: m.x, y0: m.y, z0: m.z + 1, x1: m.x + 1, y1: m.y + 1, z1: m.z + 1 + (m.cfg.blockHeight ?? 1) }
   if (m.type === 'lift') return liftEnvelope(m)
   return rampEnvelope(m) ?? flatEnvelope(m, cells, modules)
@@ -1274,7 +1386,7 @@ export function isTrackCell(cells: readonly Cell[], modules: readonly Module[], 
  * one cell per metre).
  */
 export function moduleFootprint(m: Module): Array<[number, number]> {
-  if (m.type === 'road') return Array.from({ length: m.w * m.d }, (_, i) => [m.x + i % m.w, m.y + Math.floor(i / m.w)])
+  if (m.type === 'road') return roadFootprintCells(m)
   switch (m.type) {
     case 'extinguisher': return extinguisherCells(m).map(([x, y]) => [x, y])
     case 'hanger': return hangerCells(m)
@@ -1323,10 +1435,14 @@ export function moduleFootprint(m: Module): Array<[number, number]> {
       return counterCells(m).map(([x, y]) => [x, y])
     case 'bench':
       return benchCells(m).map(([x, y]) => [x, y] as [number, number])
+    case 'parked-vehicle':
+    case 'parking-gate':
     case 'busstop':
     case 'roof':
     case 'track':
       return trackCells(m).map(([x, y]) => [x, y] as [number, number])
+    case 'parking-lot':
+      return parkingLotCells(m)
     case 'lift':
       return liftFootprintCells(m)
     case 'stair':
@@ -1371,6 +1487,9 @@ function baseCells(m: Module): Array<[number, number]> {
     case 'calligraphy':
     case 'linemap':
     case 'monitor':
+    case 'parked-vehicle':
+    case 'parking-lot':
+    case 'parking-gate':
     case 'busstop':
     case 'shelf':
     case 'vending':
@@ -3238,10 +3357,20 @@ export function placementColliders(modules: readonly Module[], candidate: Module
       if (other) out.push(other)
     }
   }
-  const includePaving = isOutdoorSurface(candidate) || candidate.type === 'road'
+  const blocksParkingLot = (x: Module): boolean =>
+    x.type === 'parking-lot' || x.type === 'road' || isOutdoorSurface(x) || x.type === 'track'
+    || (x.type === 'exit' && isExitHeadHouse(x)) || x.type === 'stair' || x.type === 'escalator'
+    || x.type === 'walkway' || x.type === 'lift' || x.type === 'platform-edge'
+  const includePaving = isOutdoorSurface(candidate) || candidate.type === 'road' || candidate.type === 'parking-lot'
   for (const { module: m, boxes, bounds: placedBounds } of collisionCandidates(modules, collisionSearchBounds(candidate, bounds), includePaving, cells)) {
-    if ((isOutdoorSurface(m) && !isOutdoorSurface(candidate) && candidate.type !== 'road')
-      || (isOutdoorSurface(candidate) && !isOutdoorSurface(m) && m.type !== 'road')) continue
+    if ((isOutdoorSurface(m) && !isOutdoorSurface(candidate) && candidate.type !== 'road' && candidate.type !== 'parking-lot')
+      || (isOutdoorSurface(candidate) && !isOutdoorSurface(m) && m.type !== 'road' && m.type !== 'parking-lot')) continue
+    if ((m.type === 'parking-lot' && !blocksParkingLot(candidate))
+      || (candidate.type === 'parking-lot' && !blocksParkingLot(m))) continue
+    if ((m.type === 'parking-lot' && candidate.type === 'road' && roadConnectsToParkingLot(candidate, m))
+      || (candidate.type === 'parking-lot' && m.type === 'road' && roadConnectsToParkingLot(m, candidate))) continue
+    if ((m.type === 'road' && candidate.type === 'parked-vehicle' && vehicleOnRoadsideParking(m, candidate))
+      || (candidate.type === 'road' && m.type === 'parked-vehicle' && vehicleOnRoadsideParking(candidate, m))) continue
     if ((candidate.type === 'street-lamp' && m.type === 'fence')
       || (candidate.type === 'fence' && m.type === 'street-lamp')) continue
     // Portable dividers can stand on the painted court, while its net/posts remain solid.
@@ -3609,7 +3738,7 @@ const MOVABLE_TYPES: ReadonlySet<string> = new Set([
   'urinal',
   'mirror',
   'guidepost',
-  'busstop',
+  'parked-vehicle', 'parking-lot', 'parking-gate', 'busstop',
   'bin',
   'extinguisher',
   'exit-light',
@@ -3831,7 +3960,7 @@ export type EquipmentRefusal =
  */
 const FLOOR_EQUIPMENT_BLOCK_CHECK = new Set([
   'gate', 'tvm', 'vending', 'bench', 'cubicle', 'sink', 'urinal',
-  'bin', 'extinguisher', 'guidepost', 'busstop', 'clock', 'cctv',
+  'bin', 'extinguisher', 'guidepost', 'parked-vehicle', 'busstop', 'clock', 'cctv',
   'tv', 'sign', 'linemap', 'door', 'glass', 'tunnel-fixture', 'exit-light',
 ])
 
@@ -3881,8 +4010,24 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     if (candidate.z < 0) return 'outdoor-below-ground'
     const { x, y, z } = candidate, occupied = blockIndex(cells, modules)
     if (occupied.opening(x, y, z)) return 'opening'
-    if (occupied.solid.has(surfaceKey(x, y, z + 1))) return 'occupied'
-    if (!occupied.solid.has(surfaceKey(x, y, z)) && !occupied.ground(x, y, z) && !exitFloorAt(modules, x, y, z) && flatRoofFloorLift(modules, x, y, z) !== 0) return 'floor'
+    const box = moduleEnvelope(candidate)!
+    const hasAxis = Boolean(candidate.axis || candidate.railOffset)
+    if (hasAxis) {
+      for (const c of solidCellsInBounds(cells, { ...box, z0: z + 1, z1: z + 1.2 })) {
+        if (c.z === z + 1 && boxesOverlap({ ...box, z0: z + 1, z1: z + 1.1 }, cellCollisionBox(c))) return 'occupied'
+      }
+      const cx = x + 0.5 + (candidate.railOffset?.[0] ?? 0)
+      const cy = y + 0.5 + (candidate.railOffset?.[1] ?? 0)
+      const hasFloor = occupied.solid.has(surfaceKey(x, y, z))
+        || solidPlanFloorAt(cells, cx, cy, z)
+        || occupied.ground(x, y, z)
+        || exitFloorAt(modules, x, y, z)
+        || flatRoofFloorLift(modules, x, y, z) === 0
+      if (!hasFloor) return 'floor'
+    } else {
+      if (occupied.solid.has(surfaceKey(x, y, z + 1))) return 'occupied'
+      if (!occupied.solid.has(surfaceKey(x, y, z)) && !occupied.ground(x, y, z) && !exitFloorAt(modules, x, y, z) && flatRoofFloorLift(modules, x, y, z) !== 0) return 'floor'
+    }
     if (occupied.track.has(surfaceKey(x, y, z))) return 'track'
     const index = outdoorSurfaceIndex(modules)
     // §4.3/§9.5: a tile carries **one** finish, and laying the other kind on it is a
@@ -3890,9 +4035,9 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     // candidate before it lays this one (`editOutdoorSurfaces`), so the ghost and the
     // release agree that the tile changes hands. Laying the *same* kind back is that
     // drag's "already here" no-op rather than a replacement, and stays a collision.
-    const existing = index.tiles.get(surfaceKey(x, y, z))
+    const candAxis = candidate.axis ? ((Math.round(candidate.axis) % 90) + 90) % 90 : 0
+    const existing = index.tilesByAxis.get(surfaceAxisKey(x, y, z, candAxis))
     if (existing && existing.id !== candidate.id && sameOutdoorSurface(existing, candidate)) return 'occupied'
-    const box = moduleEnvelope(candidate)!
     if (index.roads.some(road => boxesOverlap(box, moduleEnvelope(road)!))) return 'occupied'
     return ''
   }
@@ -3902,7 +4047,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     if (cells.some(c => c.fill === 'solid' && boxesOverlap(box, cellCollisionBox(c)))) return 'occupied'
   }
   if (candidate.type === 'road') {
-    const width = (candidate.rot ?? 0) % 2 ? candidate.d : candidate.w
+    const width = roadLayout(candidate).width
     if (width < (candidate.cfg.direction === 'two-way' ? ROAD_LANE_WIDTH * 2 : ROAD_LANE_WIDTH)) return 'road-width'
     const surface = roadSurfaceReason(cells, modules, candidate)
     if (surface) return surface
@@ -3917,7 +4062,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     if (placementOnTrack(cells, candidate, modules)) return 'track'
     return placementColliders(modules, candidate, cells).length > 0 ? 'occupied' : ''
   }
-  if (candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'rail-signal' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || candidate.type === 'building' || (candidate.type === 'ac-unit' && !isWallMounted(candidate)) || candidate.type === 'electrical-cabinet' || candidate.type === 'xray-scanner' || candidate.type === 'metal-detector' || isFloorSticker(candidate)) {
+  if (candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'rail-signal' || candidate.type === 'parking-lot' || candidate.type === 'parking-gate' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || candidate.type === 'building' || (candidate.type === 'ac-unit' && !isWallMounted(candidate)) || candidate.type === 'electrical-cabinet' || candidate.type === 'xray-scanner' || candidate.type === 'metal-detector' || isFloorSticker(candidate)) {
     const box = moduleEnvelope(candidate, modules, cells)!
     if (cells.some((c) => c.fill === 'solid' && boxesOverlap(box, cellCollisionBox(c)))) return 'occupied'
   }
@@ -4118,6 +4263,9 @@ const MODULE_TYPE_LABELS: Record<string, string> = {
   mirror: msg('mirror'),
   guidepost: msg('wayfinding_post'),
   road: msg('road'),
+  'parked-vehicle': msg('parked_vehicle'),
+  'parking-lot': msg('parking_lot'),
+  'parking-gate': msg('parking_gate'),
   busstop: msg('bus_stop'),
   bin: msg('bin'),
   extinguisher: msg('extinguisher'),
@@ -4330,6 +4478,7 @@ registerDocumentCache((cells, modules, liveCells, liveModules) => {
     flatRoofFloorCache.delete(modules)
     trackReaders.delete(modules)
     moduleByIdCache.delete(modules)
+    parkingSurfaceCache.delete(modules)
   }
   if (cells !== liveCells) {
     ceilingCells.delete(cells)

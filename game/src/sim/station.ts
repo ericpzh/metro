@@ -38,6 +38,7 @@ import { shelfCells } from './shelves.ts'
 import { vendingCells, vendingSpec } from './vendingMachines.ts'
 import { hangerPostCells } from './hangers.ts'
 import { floorSpeed } from './finishes.ts'
+import { roadFootprintCells } from './roads.ts'
 import { escalatorInclineRun, escalatorRun, escalatorWallWidth, escalatorWidthOf } from './escalators.ts'
 import { exitLandingHeight } from './exitLanding.ts'
 import { walkwayCoveredCells } from './walkways.ts'
@@ -420,7 +421,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       for (const [x, y, z] of footprint) fenceCells.add(packHalfKey(x, y, z))
     }
     if (m.type === 'road') {
-      for (let x = m.x; x < m.x + m.w; x++) for (let y = m.y; y < m.y + m.d; y++) fenceCells.add(packHalfKey(x, y, m.z))
+      for (const [x, y] of roadFootprintCells(m)) fenceCells.add(packHalfKey(x, y, m.z))
     }
     if (m.type === 'pillar') {
       for (let z = m.z; z < m.z + m.cfg.height; z++) fenceCells.add(packHalfKey(m.x, m.y, z))

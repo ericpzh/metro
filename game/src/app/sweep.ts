@@ -68,6 +68,8 @@ const SWEEP_TYPES: ReadonlySet<string> = new Set<string>([
   'urinal',
   'mirror',
   'guidepost',
+  'parked-vehicle',
+  'parking-gate',
   'busstop',
   'bin',
   'extinguisher',
@@ -109,6 +111,7 @@ export function sweepFamily(mod: Module): string | null {
   if (mod.type === 'gate') return mod.cfg.variant === 'new' ? 'gate-new' : 'gate'
   if (mod.type === 'psd-end') return mod.cfg.variant === 'cover' ? `psd-end-cover:${mod.cfg.psd}` : `psd-end:${mod.cfg.psd}`
   if (mod.type === 'floor-mark') return `floor-mark:${mod.cfg.variant}`
+  if (mod.type === 'parked-vehicle') return 'parked-vehicle'
   if (mod.type === 'busstop') return `busstop:${mod.cfg.variant}`
   if (mod.type === 'ac-unit') {
     const id = acUnitPaletteId(mod.cfg?.variant)
@@ -159,7 +162,8 @@ export function sweepFamily(mod: Module): string | null {
 /** True when two modules are the same sweep target. */
 export function sameSweepFamily(a: Module, b: Module): boolean {
   const family = sweepFamily(a)
-  return family !== null && family === sweepFamily(b) && moduleAxisDegrees(a) === moduleAxisDegrees(b)
+  if (family === null || family !== sweepFamily(b)) return false
+  return family === 'parked-vehicle' || moduleAxisDegrees(a) === moduleAxisDegrees(b)
 }
 
 /** Pixel spacing of the drag-path samples that make "passed through" exact. */
@@ -219,7 +223,7 @@ export function sweepThrough(
     const mod = modules.find((m) => m.id === id)
     // Only the same type joins: a drag across the gate line must not sweep up
     // the TVM standing at its end.
-    if (!mod || sweepFamily(mod) !== family || (first && moduleAxisDegrees(mod)!==moduleAxisDegrees(first))) continue
+    if (!mod || sweepFamily(mod) !== family || (family !== 'parked-vehicle' && first && moduleAxisDegrees(mod)!==moduleAxisDegrees(first))) continue
     pending.add(id)
     ids.push(id)
     added++

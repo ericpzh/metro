@@ -20,6 +20,26 @@ export function roadTurn(inAxis: boolean, inSign: number, outAxis: boolean, outS
   return cross > 0 ? 'left' : 'right'
 }
 
+/** General 2D heading turn classification for arbitrary-angle road intersections. */
+export function roadTurn2D(
+  inDx: number,
+  inDy: number,
+  outDx: number,
+  outDy: number,
+  straightCos = 0.985,
+): RoadTurn | null {
+  const inLen = Math.hypot(inDx, inDy)
+  const outLen = Math.hypot(outDx, outDy)
+  if (inLen < 1e-6 || outLen < 1e-6) return null
+  const ax = inDx / inLen, ay = inDy / inLen
+  const bx = outDx / outLen, by = outDy / outLen
+  const dot = ax * bx + ay * by
+  if (dot < -0.85) return null // disallow U-turns (> ~148°)
+  if (dot >= straightCos) return 'straight'
+  const cross = ax * by - ay * bx
+  return cross > 0 ? 'left' : 'right'
+}
+
 /** Increasing lane coordinates run rightward for +Y and leftward for +X. */
 export function roadDriverLaneOrder(axis: boolean, sign: number): number {
   return (axis ? 1 : -1) * sign

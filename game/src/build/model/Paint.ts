@@ -6,7 +6,7 @@ import { DEFAULT_FINISH, finishOf } from '../../sim/finishes.ts';
 import { glassModuleSpec, glassStandsOnFloor } from '../../sim/glassPanels.ts';
 import { GROUND_Z, PAINTED_GROUND, withGround } from '../../sim/ground.ts';
 import { blockIndex } from '../../sim/blockIndex.ts';
-import { axisAddress, shapeFootprints } from '../../sim/blockAxis.ts';
+import { axisAddress, axisDegrees, axisTile, shapeFootprints } from '../../sim/blockAxis.ts';
 import {
   absolutePolygon,
   pointInPolygon,
@@ -17,6 +17,18 @@ import {
   type PlanIndex,
   type PlanPolygon,
 } from '../../sim/blockPlans.ts';
+import {
+  buildGroundFaceField,
+  groundFaceFinishMap,
+  groundFaceKey,
+  groundFaceNeighborCoord,
+  groundFaceTargetKey,
+  groundFaceTileAtWorld,
+  resolveGroundFaceFinish,
+  type GroundFaceField,
+  type GroundFaceLayer,
+  type GroundFaceTile,
+} from '../../sim/groundFaces.ts';
 import { boundaryFace, contactFaceCovered, shapeContains } from '../../sim/contactFinishes.ts';
 import { floorBand } from '../../sim/floors.ts';
 import { effectiveModuleAlign } from '../../sim/moduleAlign.ts';
@@ -33,6 +45,8 @@ import {
   type CellShape,
   type Face,
   type FinishId,
+  type GroundFaceFinish,
+  type GroundFaceTarget,
   type Module,
   type TriSide,
 } from '../../sim/types.ts';
@@ -172,13 +186,14 @@ function gatherPlanOccluders(
 }
 
 function planFaceExposed(
-  planIdx: PlanIndex,
+  planIdx: PlanIndex | undefined,
   thin: ReadonlyMap<string, CellShape>,
   occupied: (x: number, y: number, z: number) => boolean,
   x: number,
   y: number,
   z: number,
   face: Face,
+  gfLayer?: GroundFaceLayer | null,
 ): boolean {
   const { plan, polys, cell } = cellPolysForPaint(planIdx, thin, x, y, z);
   if (polys.length === 0) return false;
@@ -190,9 +205,17 @@ function planFaceExposed(
   }
   if (face === 'top' || face === 'bottom') {
     const nz = z + (face === 'top' ? 1 : -1);
-    const occ = gatherPlanOccluders(planIdx, thin, occupied, x0, y0, x1, y1, nz, face);
-    return subtractPolygons(polys, occ).length > 0;
+    const occ: PlanPolygon[] = planIdx
+      ? gatherPlanOccluders(planIdx, thin, occupied, x0, y0, x1, y1, nz, face)
+      : gatherPlainOccluders(thin, occupied, x0, y0, x1, y1, nz, face);
+    if (gfLayer && z === GROUND_Z && !cell) {
+      for (const tile of gfLayer.tilesInBox(x0, y0, x1, y1)) {
+        for (const poly of tile.polys) occ.push(poly);
+      }
+    }
+    return occ.length > 0 ? subtractPolygons(polys, occ).length > 0 : true;
   }
+  if (!planIdx) return false;
   const occ = gatherPlanOccluders(planIdx, thin, occupied, x0, y0, x1, y1, z, 'side', cell ? undefined : packKey(x, y, z));
   for (const poly of polys) {
     for (let i = 0; i < poly.length; i++) {
@@ -206,6 +229,47 @@ function planFaceExposed(
   return false;
 }
 
+function gatherPlainOccluders(
+  thin: ReadonlyMap<string, CellShape>,
+  occupied: (x: number, y: number, z: number) => boolean,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  nz: number,
+  mode: 'top' | 'bottom',
+): PlanPolygon[] {
+  const out: PlanPolygon[] = [];
+  const bx0 = Math.floor(x0 - 0.05), bx1 = Math.floor(x1 + 0.05);
+  const by0 = Math.floor(y0 - 0.05), by1 = Math.floor(y1 + 0.05);
+  for (let bx = bx0; bx <= bx1; bx++) {
+    for (let by = by0; by <= by1; by++) {
+      if (!occupied(bx, by, nz)) continue;
+      const s = thin.get(cellKey(bx, by, nz));
+      if (s?.kind === 'triangle' && s.triangle !== 'plan') {
+        if (mode === 'top' && s.triangle !== 'upper') continue;
+        if (mode === 'bottom' && s.triangle !== 'lower') continue;
+      }
+      for (const poly of cellPolysForPaint(undefined, thin, bx, by, nz).polys) out.push(poly);
+    }
+  }
+  return out;
+}
+
+function exposedGroundFacePolys(
+  planIdx: PlanIndex | undefined,
+  thin: ReadonlyMap<string, CellShape>,
+  occupied: (x: number, y: number, z: number) => boolean,
+  tile: GroundFaceTile,
+): readonly PlanPolygon[] {
+  const nz = GROUND_Z + (tile.face === 'top' ? 1 : -1);
+  const occ = planIdx
+    ? gatherPlanOccluders(planIdx, thin, occupied, tile.x0, tile.y0, tile.x1, tile.y1, nz, tile.face)
+    : gatherPlainOccluders(thin, occupied, tile.x0, tile.y0, tile.x1, tile.y1, nz, tile.face);
+  if (occ.length === 0) return tile.polys;
+  return subtractPolygons(tile.polys, occ);
+}
+
 export function facePresent(
   solid: ReadonlySet<string>,
   thin: ReadonlyMap<string, CellShape>,
@@ -216,6 +280,7 @@ export function facePresent(
   occupied: (x: number, y: number, z: number) => boolean = (nx, ny, nz) => solid.has(cellKey(nx, ny, nz)),
   slope?: ReadonlyMap<number, SlopeCut>,
   planIndex?: PlanIndex,
+  groundFaceField?: GroundFaceField | null,
 ): boolean {
   const k = cellKey(x, y, z);
   if (!solid.has(k)) return false;
@@ -223,13 +288,23 @@ export function facePresent(
   if (shapeInnerFaceInset(shape, face) > 0) return true;
   if (isTriangleShape(shape) && triangleSlopeFace(shape.triangle, shape.side) === face) return true;
   if (isTriangleShape(shape) && shape.triangle === 'plan' && boundaryFace(shape, face).length === 0) return false;
+  const inPack = Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(z) &&
+    x >= -4095 && x <= 4094 && y >= -4095 && y <= 4094 && z >= -4095 && z <= 4094;
+  const gfLayer = z === GROUND_Z && (face === 'top' || face === 'bottom') ? groundFaceField?.[face] ?? null : null;
+  const nearGf = inPack && !!gfLayer && !planIndex?.planByKey.has(packKey(x, y, z)) && gfLayer.hasTileNear(x, y);
   if (
-    planIndex &&
-    Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(z) &&
-    x >= -4095 && x <= 4094 && y >= -4095 && y <= 4094 && z >= -4095 && z <= 4094 &&
-    (planIndex.planByKey.has(packKey(x, y, z)) || planIndex.hasPlanNear(x, y, z) || planIndex.hasPlanNear(x, y, z + 1) || planIndex.hasPlanNear(x, y, z - 1))
+    inPack && (
+      nearGf || (
+        planIndex && (
+          planIndex.planByKey.has(packKey(x, y, z)) ||
+          planIndex.hasPlanNear(x, y, z) ||
+          planIndex.hasPlanNear(x, y, z + 1) ||
+          planIndex.hasPlanNear(x, y, z - 1)
+        )
+      )
+    )
   ) {
-    return planFaceExposed(planIndex, thin, occupied, x, y, z, face);
+    return planFaceExposed(planIndex, thin, occupied, x, y, z, face, nearGf ? gfLayer : null);
   }
   const step = FACE_STEP[face];
   const nx = x + step[0];
@@ -351,6 +426,170 @@ export function eraseFaces(state: StationState, cells: Array<[number, number, nu
   return changed ? { ...state, cells: next } : state;
 }
 
+/** Paint one or more derived oriented `z = 0` ground-face tiles without touching native `0°` cells. */
+export function paintGroundFaces(
+  state: StationState,
+  targets: readonly GroundFaceTarget[],
+  finish: FinishId,
+): StationState {
+  if (targets.length === 0) return state;
+  const map = new Map<string, GroundFaceFinish>();
+  if (state.groundFaces) {
+    for (const rec of state.groundFaces) {
+      map.set(groundFaceTargetKey(rec), rec);
+    }
+  }
+  let changed = false;
+  for (const t of targets) {
+    if (t.face !== 'top' && t.face !== 'bottom') continue;
+    const axis = axisDegrees(t.axis);
+    if (axis <= 0) continue;
+    const key = groundFaceKey(t.face, axis, t.x, t.y);
+    const prev = map.get(key);
+    if (prev && prev.finish === finish) continue;
+    map.set(key, { face: t.face, axis, x: t.x, y: t.y, finish });
+    changed = true;
+  }
+  if (!changed) return state;
+  return { ...state, groundFaces: [...map.values()] };
+}
+
+/**
+ * Erase one or more derived oriented `z = 0` ground-face tiles back to the
+ * family default. When the underlying `0°` ground cell carries a legacy painted
+ * finish, stores an explicit default override so the tile visually resets to
+ * bare concrete without disturbing any neighbouring `0°` cell.
+ */
+export function eraseGroundFaces(
+  state: StationState,
+  targets: readonly GroundFaceTarget[],
+): StationState {
+  if (targets.length === 0) return state;
+  const gfField = buildGroundFaceField(state.cells, state.modules, state.floors, state.levelBase, state.storeyHeight);
+  const legacyByXY = new Map<number, Cell>();
+  for (const c of state.cells) {
+    if (c.z === GROUND_Z && c.fill === 'solid' && c.finish) {
+      legacyByXY.set(packKey(c.x, c.y, GROUND_Z), c);
+    }
+  }
+  const map = new Map<string, GroundFaceFinish>();
+  if (state.groundFaces) {
+    for (const rec of state.groundFaces) {
+      map.set(groundFaceTargetKey(rec), rec);
+    }
+  }
+  let changed = false;
+  for (const t of targets) {
+    if (t.face !== 'top' && t.face !== 'bottom') continue;
+    const axis = axisDegrees(t.axis);
+    if (axis <= 0) continue;
+    const key = groundFaceKey(t.face, axis, t.x, t.y);
+    const tile = gfField?.[t.face]?.byKey.get(key);
+    const def = DEFAULT_FINISH[t.face];
+    const legacy = tile
+      ? legacyByXY.get(packKey(Math.floor(tile.cx), Math.floor(tile.cy), GROUND_Z))?.finish?.[t.face]
+      : undefined;
+    if (legacy !== undefined && legacy !== def) {
+      const prev = map.get(key);
+      if (prev && prev.finish === def) continue;
+      map.set(key, { face: t.face, axis, x: t.x, y: t.y, finish: def });
+      changed = true;
+    } else if (map.delete(key)) {
+      changed = true;
+    }
+  }
+  if (!changed) return state;
+  const next = [...map.values()];
+  if (next.length === 0) {
+    const { groundFaces: _drop, ...rest } = state;
+    return rest;
+  }
+  return { ...state, groundFaces: next };
+}
+
+/** Atomically paint a mixed set of regular cells and derived oriented `z = 0` ground faces. */
+export function paintSurfaceMixed(
+  state: StationState,
+  cells: Array<[number, number, number]>,
+  groundFaces: readonly GroundFaceTarget[],
+  face: Face,
+  finish: FinishId,
+): StationState {
+  let next = state;
+  if (cells.length > 0) next = paintFaces(next, cells, face, finish);
+  if (groundFaces.length > 0) next = paintGroundFaces(next, groundFaces, finish);
+  return next;
+}
+
+/** Current resolved finish of a derived oriented `z = 0` ground-face tile (for eyedropper). */
+export function groundFaceFinish(state: StationState, target: GroundFaceTarget): FinishId {
+  const gfMap = groundFaceFinishMap(state.groundFaces);
+  const gfField = buildGroundFaceField(state.cells, state.modules, state.floors, state.levelBase, state.storeyHeight);
+  const axis = axisDegrees(target.axis);
+  const key = groundFaceKey(target.face, axis, target.x, target.y);
+  const tile = gfField?.[target.face]?.byKey.get(key);
+  if (!tile) return gfMap.get(key) ?? DEFAULT_FINISH[target.face];
+  return resolveGroundFaceFinish(
+    gfMap,
+    (gx, gy, f) => state.cells.find((c) => c.z === GROUND_Z && c.fill === 'solid' && c.x === gx && c.y === gy)?.finish?.[f],
+    tile,
+  );
+}
+
+/** True when a derived oriented `z = 0` ground-face tile exists and is not fully occluded. */
+export function groundFacePresent(state: StationState, target: GroundFaceTarget): boolean {
+  const gfField = buildGroundFaceField(state.cells, state.modules, state.floors, state.levelBase, state.storeyHeight);
+  const axis = axisDegrees(target.axis);
+  const tile = gfField?.[target.face]?.byKey.get(groundFaceKey(target.face, axis, target.x, target.y));
+  if (!tile) return false;
+  const index = blockIndex(state.cells, state.modules);
+  const planIdx = stationPlanIndex(state.cells);
+  const thin = thinWallSideMap(state.cells, state.modules);
+  const occupied = (px: number, py: number, pz: number): boolean =>
+    index.solid.has(cellKey(px, py, pz)) || index.ground(px, py, pz);
+  return exposedGroundFacePolys(planIdx, thin, occupied, tile).length > 0;
+}
+
+/**
+ * Enumerate exposed derived `z = 0` ground-face tiles in the `anchor.axis`
+ * rectangle spanning from `anchor` to `endWorldPoint` (drag-rectangle paint).
+ */
+export function groundFaceRectTargets(
+  state: StationState,
+  anchor: GroundFaceTarget,
+  endWorldPoint: readonly [number, number],
+  maxCells = MAX_PAINT_CELLS,
+): { targets: GroundFaceTarget[]; dims: [number, number]; overLimit: boolean } {
+  const axis = axisDegrees(anchor.axis);
+  const [au, av] = axisAddress(axis, [anchor.x, anchor.y, GROUND_Z], true);
+  const [ex, ey] = axisTile(axis, endWorldPoint[0], endWorldPoint[1], GROUND_Z);
+  const [bu, bv] = axisAddress(axis, [ex, ey, GROUND_Z], true);
+  const u0 = Math.min(au, bu), u1 = Math.max(au, bu);
+  const v0 = Math.min(av, bv), v1 = Math.max(av, bv);
+  const du = u1 - u0 + 1, dv = v1 - v0 + 1;
+  const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
+  if (du * dv > limit) return { targets: [], dims: [du, dv], overLimit: true };
+  const gfLayer = buildGroundFaceField(state.cells, state.modules, state.floors, state.levelBase, state.storeyHeight)?.[anchor.face] ?? null;
+  if (!gfLayer) return { targets: [], dims: [du, dv], overLimit: false };
+  const index = blockIndex(state.cells, state.modules);
+  const planIdx = stationPlanIndex(state.cells);
+  const thin = thinWallSideMap(state.cells, state.modules);
+  const occupied = (px: number, py: number, pz: number): boolean =>
+    index.solid.has(cellKey(px, py, pz)) || index.ground(px, py, pz);
+  const targets: GroundFaceTarget[] = [];
+  for (let u = u0; u <= u1; u++) {
+    for (let v = v0; v <= v1; v++) {
+      const [tx, ty] = axisAddress(axis, [u, v, GROUND_Z]);
+      const tile = gfLayer.byKey.get(groundFaceKey(anchor.face, axis, tx, ty));
+      if (!tile) continue;
+      if (exposedGroundFacePolys(planIdx, thin, occupied, tile).length > 0) {
+        targets.push({ face: anchor.face, axis, x: tx, y: ty });
+      }
+    }
+  }
+  return { targets, dims: [du, dv], overLimit: false };
+}
+
 /**
  * Paint — or clear — a **stair's walking surface** (§4.3, 材质): its treads, the
  * risers under them and the half-landing platform, which `render/models.ts` draws
@@ -414,6 +653,7 @@ export function paintPillarSurface(state: StationState, id: string, finish: Fini
  */
 export interface SurfaceRegionResult {
   cells: Array<[number, number, number]>;
+  groundFaces?: GroundFaceTarget[];
   overLimit: boolean;
 }
 
@@ -826,28 +1066,48 @@ export function surfaceRegion(
   face: Face,
   maxCells = MAX_PAINT_CELLS,
   hitPoint?: readonly [number, number],
+  anchorGroundFace?: GroundFaceTarget,
 ): SurfaceRegionResult {
-  const result: Array<[number, number, number]> = [[x, y, z]];
+  let resolvedGF = anchorGroundFace;
+  if (!resolvedGF && z === GROUND_Z && (face === 'top' || face === 'bottom')) {
+    const gfLayer = buildGroundFaceField(state.cells, state.modules, state.floors, state.levelBase, state.storeyHeight)?.[face] ?? null;
+    if (gfLayer) {
+      const wx = hitPoint ? hitPoint[0] : x + 0.5;
+      const wy = hitPoint ? hitPoint[1] : y + 0.5;
+      const tile = groundFaceTileAtWorld(gfLayer, wx, wy);
+      if (tile) {
+        resolvedGF = { face: tile.face, axis: tile.axis, x: tile.x, y: tile.y };
+      }
+    }
+  }
+  const result: Array<[number, number, number]> = resolvedGF ? [] : [[x, y, z]];
+  const gfResult: GroundFaceTarget[] = resolvedGF ? [resolvedGF] : [];
   const { overLimit, anchorExposed } = surfaceRegionProgressive(
     state,
     x,
     y,
     z,
     face,
-    (batch) => {
+    (batch, gfBatch) => {
       for (const cell of batch) result.push(cell);
+      if (gfBatch) for (const gf of gfBatch) gfResult.push(gf);
     },
     undefined,
     maxCells,
     hitPoint,
+    resolvedGF,
   );
-  return anchorExposed ? { cells: result, overLimit } : { cells: [], overLimit: false };
+  if (!anchorExposed) return { cells: [], overLimit: false };
+  return gfResult.length > 0
+    ? { cells: result, groundFaces: gfResult, overLimit }
+    : { cells: result, overLimit };
 }
 
 /**
  * Progressive BFS variant of `surfaceRegion` for background hover previews.
- * The caller displays `[x, y, z]` immediately; this walk emits newly discovered
- * cells radiating outward in batches of `PROGRESSIVE_PAINT_BATCH_SIZES`
+ * The caller displays `[x, y, z]` (or `anchorGroundFace`) immediately; this
+ * walk emits newly discovered cells and derived `z = 0` ground-face tiles
+ * radiating outward in batches of `PROGRESSIVE_PAINT_BATCH_SIZES`
  * (10, 50, 100, 200, 500, 1000, ...).
  */
 export function surfaceRegionProgressive(
@@ -856,10 +1116,11 @@ export function surfaceRegionProgressive(
   y: number,
   z: number,
   face: Face,
-  onBatch: (cells: Array<[number, number, number]>) => void,
+  onBatch: (cells: Array<[number, number, number]>, groundFaces?: GroundFaceTarget[]) => void,
   isCancelled?: () => boolean,
   maxCells = MAX_PAINT_CELLS,
   hitPoint?: readonly [number, number],
+  anchorGroundFace?: GroundFaceTarget,
 ): { overLimit: boolean; anchorExposed: boolean } {
   const index = blockIndex(state.cells, state.modules);
   const planIdx = stationPlanIndex(state.cells);
@@ -877,6 +1138,10 @@ export function surfaceRegionProgressive(
   const thin = thinWallSideMap(state.cells, state.modules);
   const step = FACE_STEP[face];
   const vertical = step[2] === 0;
+  const gfField = !vertical && z === GROUND_Z
+    ? buildGroundFaceField(state.cells, state.modules, state.floors, state.levelBase, state.storeyHeight)
+    : null;
+  const gfLayer = gfField ? gfField[face as 'top' | 'bottom'] : null;
   const planSlopeSide = (shape: CellShape | undefined): TriSide | null =>
     shape?.kind === 'triangle' && shape.triangle === 'plan' && triangleSlopeFace('plan', shape.side) === face
       ? shape.side
@@ -909,15 +1174,63 @@ export function surfaceRegionProgressive(
     if (isStairCut(px, py, pz)) return false;
     const levels = ceilingLevels.get(cellKey(px, py, 0));
     if (levels?.some(level => z <= level ? pz > level : pz <= level)) return false;
-    return facePresent(solid, thin, px, py, pz, face, occupied, slope, planIdx);
+    return facePresent(solid, thin, px, py, pz, face, occupied, slope, planIdx, gfField);
   };
   const inset = (px: number, py: number, pz: number): number =>
     shapeInnerFaceInset(thin.get(cellKey(px, py, pz)), face);
-  if (!exposed(x, y, z)) return { overLimit: false, anchorExposed: false };
+
+  const partitions = buildPartitionMap(state.modules);
+  const simpleGfCache = new Map<string, boolean>();
+  const isSimpleUnoccludedGfTile = (tile: GroundFaceTile): boolean => {
+    const tk = groundFaceKey(tile.face, tile.axis, tile.x, tile.y);
+    const cached = simpleGfCache.get(tk);
+    if (cached !== undefined) return cached;
+    if (tile.patches) {
+      simpleGfCache.set(tk, false);
+      return false;
+    }
+    const nz = GROUND_Z + step[2];
+    if (planIdx) {
+      for (const e of planIdx.entriesInBox(tile.x0, tile.y0, tile.x1, tile.y1, nz)) {
+        if (occupied(e.cell.x, e.cell.y, nz)) {
+          simpleGfCache.set(tk, false);
+          return false;
+        }
+      }
+    }
+    const bx0 = Math.floor(tile.x0 - 0.05), bx1 = Math.floor(tile.x1 + 0.05);
+    const by0 = Math.floor(tile.y0 - 0.05), by1 = Math.floor(tile.y1 + 0.05);
+    for (let bx = bx0; bx <= bx1; bx++) {
+      for (let by = by0; by <= by1; by++) {
+        if (occupied(bx, by, nz) || (partitions && partitions.has(cellKey(bx, by, nz)))) {
+          simpleGfCache.set(tk, false);
+          return false;
+        }
+      }
+    }
+    simpleGfCache.set(tk, true);
+    return true;
+  };
+  const gfFragCache = new Map<string, HorizontalFragment[]>();
+  const exposedGfFrags = (tile: GroundFaceTile): HorizontalFragment[] => {
+    const tk = groundFaceKey(tile.face, tile.axis, tile.x, tile.y);
+    const cached = gfFragCache.get(tk);
+    if (cached !== undefined) return cached;
+    if (isSimpleUnoccludedGfTile(tile)) {
+      const frags: HorizontalFragment[] = [{ poly: tile.polys[0]!, bounds: [tile.x0, tile.y0, tile.x1, tile.y1] }];
+      gfFragCache.set(tk, frags);
+      return frags;
+    }
+    const rem = exposedGroundFacePolys(planIdx, thin, occupied, tile);
+    const frags = rem.map((poly) => ({ poly, bounds: polygonBounds(poly) }));
+    gfFragCache.set(tk, frags);
+    return frags;
+  };
+
   const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
-  const anchorKey = cellKey(x, y, z);
-  const seen = new Set<string>([anchorKey]);
-  const seenMask = new Map<string, number>([[anchorKey, 3]]);
+  const seen = new Set<string>();
+  const seenGF = new Set<string>();
+  const seenMask = new Map<string, number>();
   const seenFragMask = new Map<string, number>();
   let seenFragOverflow: Set<string> | undefined;
   const seenFragHas = (k: string, fi: number): boolean =>
@@ -937,15 +1250,18 @@ export function surfaceRegionProgressive(
     return true;
   };
 
-  // Horizontal faces (`top` / `bottom`) near oriented `plan` cells (either on the
-  // same course or on the occluding wall course `pz + step[2]`) must track
-  // connectivity per clipped exposed polygon fragment so a 0° ceiling/floor cell
-  // straddling a 1 m-thick angled wall never bridges across the wall.
+  // Horizontal faces (`top` / `bottom`) near oriented `plan` cells or derived
+  // `z = 0` ground-face tiles must track connectivity per clipped exposed polygon
+  // fragment so a 0° ceiling/floor cell straddling an angled wall never bridges
+  // across the wall and connects cleanly across 0° ↔ rotated ground seams.
   const nearHorizontalPlan = (px: number, py: number, pz: number): boolean =>
-    !vertical && !!planIdx && inPackRange(px) && inPackRange(py) && inPackRange(pz) && (
-      planIdx.planByKey.has(packKey(px, py, pz)) ||
-      planIdx.hasPlanNear(px, py, pz) ||
-      planIdx.hasPlanNear(px, py, pz + step[2])
+    !vertical && inPackRange(px) && inPackRange(py) && inPackRange(pz) && (
+      (pz === GROUND_Z && !!gfLayer && !planIdx?.planByKey.has(packKey(px, py, pz)) && gfLayer.hasTileNear(px, py)) ||
+      (!!planIdx && (
+        planIdx.planByKey.has(packKey(px, py, pz)) ||
+        planIdx.hasPlanNear(px, py, pz) ||
+        planIdx.hasPlanNear(px, py, pz + step[2])
+      ))
     );
   const fragCache = new Map<string, HorizontalFragment[]>();
   const exposedHorizontalFrags = (px: number, py: number, pz: number): HorizontalFragment[] => {
@@ -957,7 +1273,7 @@ export function surfaceRegionProgressive(
       fragCache.set(k, frags);
       return frags;
     }
-    const basePolys = cellPolysForPaint(planIdx!, thin, px, py, pz).polys;
+    const { polys: basePolys, cell } = cellPolysForPaint(planIdx, thin, px, py, pz);
     if (basePolys.length === 0) {
       fragCache.set(k, []);
       return [];
@@ -968,16 +1284,36 @@ export function surfaceRegionProgressive(
       if (px0 < x0) x0 = px0; if (px1 > x1) x1 = px1;
       if (py0 < y0) y0 = py0; if (py1 > y1) y1 = py1;
     }
-    const occ = gatherPlanOccluders(planIdx!, thin, occupied, x0, y0, x1, y1, pz + step[2], face as 'top' | 'bottom');
+    const occ: PlanPolygon[] = planIdx
+      ? gatherPlanOccluders(planIdx, thin, occupied, x0, y0, x1, y1, pz + step[2], face as 'top' | 'bottom')
+      : gatherPlainOccluders(thin, occupied, x0, y0, x1, y1, pz + step[2], face as 'top' | 'bottom');
+    if (pz === GROUND_Z && gfLayer && !cell) {
+      for (const tile of gfLayer.tilesInBox(x0, y0, x1, y1)) {
+        for (const poly of tile.polys) occ.push(poly);
+      }
+    }
     const rem = occ.length > 0 ? subtractPolygons(basePolys, occ) : basePolys;
     const frags = rem.map((poly) => ({ poly, bounds: polygonBounds(poly) }));
     fragCache.set(k, frags);
     return frags;
   };
 
-  const queue: Array<[number, number, number, number]> = [];
-  if (nearHorizontalPlan(x, y, z)) {
-    const startFrags = exposedHorizontalFrags(x, y, z);
+  type QueueItem =
+    | { kind: 'cell'; x: number; y: number; z: number; tag: number }
+    | { kind: 'gf'; tile: GroundFaceTile; fi: number };
+  const queue: QueueItem[] = [];
+
+  if (anchorGroundFace) {
+    if (!gfLayer || anchorGroundFace.face !== face || z !== GROUND_Z) {
+      return { overLimit: false, anchorExposed: false };
+    }
+    const startKey = groundFaceKey(anchorGroundFace.face, axisDegrees(anchorGroundFace.axis), anchorGroundFace.x, anchorGroundFace.y);
+    const startTile = gfLayer.byKey.get(startKey);
+    if (!startTile) return { overLimit: false, anchorExposed: false };
+    const startFrags = exposedGfFrags(startTile);
+    if (startFrags.length === 0) return { overLimit: false, anchorExposed: false };
+    seenGF.add(startKey);
+    const fragKey = `gf:${startKey}`;
     if (hitPoint && startFrags.length > 1) {
       let picked = -1;
       for (let fi = 0; fi < startFrags.length; fi++) {
@@ -997,25 +1333,61 @@ export function surfaceRegionProgressive(
         }
       }
       if (picked >= 0) {
-        markFrag(anchorKey, picked);
-        queue.push([x, y, z, picked]);
+        markFrag(fragKey, picked);
+        queue.push({ kind: 'gf', tile: startTile, fi: picked });
       }
     } else {
       for (let fi = 0; fi < startFrags.length; fi++) {
-        markFrag(anchorKey, fi);
-        queue.push([x, y, z, fi]);
+        markFrag(fragKey, fi);
+        queue.push({ kind: 'gf', tile: startTile, fi });
       }
     }
   } else {
-    queue.push([x, y, z, 0]);
+    if (!exposed(x, y, z)) return { overLimit: false, anchorExposed: false };
+    const anchorKey = cellKey(x, y, z);
+    seen.add(anchorKey);
+    seenMask.set(anchorKey, 3);
+    if (nearHorizontalPlan(x, y, z)) {
+      const startFrags = exposedHorizontalFrags(x, y, z);
+      if (hitPoint && startFrags.length > 1) {
+        let picked = -1;
+        for (let fi = 0; fi < startFrags.length; fi++) {
+          if (pointInPolygon(hitPoint[0], hitPoint[1], startFrags[fi].poly, 1e-3)) {
+            picked = fi;
+            break;
+          }
+        }
+        if (picked < 0) {
+          let bestDist = Infinity;
+          for (let fi = 0; fi < startFrags.length; fi++) {
+            const poly = startFrags[fi].poly;
+            let sx = 0, sy = 0;
+            for (const [px, py] of poly) { sx += px; sy += py; }
+            const d = Math.hypot(hitPoint[0] - sx / poly.length, hitPoint[1] - sy / poly.length);
+            if (d < bestDist) { bestDist = d; picked = fi; }
+          }
+        }
+        if (picked >= 0) {
+          markFrag(anchorKey, picked);
+          queue.push({ kind: 'cell', x, y, z, tag: picked });
+        }
+      } else {
+        for (let fi = 0; fi < startFrags.length; fi++) {
+          markFrag(anchorKey, fi);
+          queue.push({ kind: 'cell', x, y, z, tag: fi });
+        }
+      }
+    } else {
+      queue.push({ kind: 'cell', x, y, z, tag: 0 });
+    }
   }
+
   let head = 0;
   const plane: Array<[number, number, number]> = anchorPlan
     ? anchorPlan === 'n' || anchorPlan === 's'
       ? [[1, 1, 0], [-1, -1, 0], [0, 0, 1], [0, 0, -1]]
       : [[1, -1, 0], [-1, 1, 0], [0, 0, 1], [0, 0, -1]]
     : FACE_PLANE[face];
-  const partitions = buildPartitionMap(state.modules);
   const cellSplit = (px: number, py: number, pz: number, curInset: number): 'x' | 'y' | null => {
     if (curInset > 0 || anchorPlan) return null;
     const ox = px + step[0], oy = py + step[1], oz = pz + step[2];
@@ -1028,51 +1400,171 @@ export function surfaceRegionProgressive(
   let batchIndex = 0;
   let targetBatchSize = progressivePaintBatchSize(batchIndex);
   let batch: Array<[number, number, number]> = [];
+  let gfBatch: GroundFaceTarget[] = [];
+  const flushIfNeeded = (forceLimit: boolean): 'ok' | 'limit' | 'cancel' => {
+    if (forceLimit) {
+      if ((batch.length > 0 || gfBatch.length > 0) && !isCancelled?.()) {
+        onBatch(batch, gfBatch.length > 0 ? gfBatch : undefined);
+      }
+      return 'limit';
+    }
+    if (batch.length + gfBatch.length >= targetBatchSize) {
+      if (isCancelled?.()) return 'cancel';
+      onBatch(batch, gfBatch.length > 0 ? gfBatch : undefined);
+      batchIndex++;
+      targetBatchSize = progressivePaintBatchSize(batchIndex);
+      batch = [];
+      gfBatch = [];
+    }
+    return 'ok';
+  };
   const recordCell = (nx: number, ny: number, nz: number, k: string): 'ok' | 'limit' | 'cancel' => {
     if (seen.has(k)) return 'ok';
     seen.add(k);
     batch.push([nx, ny, nz]);
-    if (seen.size > limit) {
-      if (batch.length > 0 && !isCancelled?.()) onBatch(batch);
-      return 'limit';
-    }
-    if (batch.length >= targetBatchSize) {
-      if (isCancelled?.()) return 'cancel';
-      onBatch(batch);
-      batchIndex++;
-      targetBatchSize = progressivePaintBatchSize(batchIndex);
-      batch = [];
-    }
-    return 'ok';
+    return flushIfNeeded(seen.size + seenGF.size > limit);
   };
+  const recordGF = (tile: GroundFaceTile, tk: string): 'ok' | 'limit' | 'cancel' => {
+    if (seenGF.has(tk)) return 'ok';
+    seenGF.add(tk);
+    gfBatch.push({ face: tile.face, axis: tile.axis, x: tile.x, y: tile.y });
+    return flushIfNeeded(seen.size + seenGF.size > limit);
+  };
+
   while (head < queue.length) {
     if ((head & 63) === 0 && isCancelled?.()) return { overLimit: false, anchorExposed: true };
-    const [cx, cy, cz, curTag] = queue[head++];
+    const item = queue[head++]!;
+    if (item.kind === 'gf') {
+      const tile = item.tile;
+      // Fast O(1) 4-neighbor expansion for unclipped, unoccluded interior tiles.
+      if (isSimpleUnoccludedGfTile(tile)) {
+        let needFullScan = false;
+        for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const [nx, ny] = groundFaceNeighborCoord(tile.axis, tile.x, tile.y, du, dv);
+          const nKey = groundFaceKey(tile.face, tile.axis, nx, ny);
+          const nb = gfLayer!.byKey.get(nKey);
+          if (!nb || !isSimpleUnoccludedGfTile(nb)) {
+            needFullScan = true;
+            continue;
+          }
+          const nFragKey = `gf:${nKey}`;
+          if (seenFragHas(nFragKey, 0)) continue;
+          markFrag(nFragKey, 0);
+          queue.push({ kind: 'gf', tile: nb, fi: 0 });
+          const status = recordGF(nb, nKey);
+          if (status === 'limit') return { overLimit: true, anchorExposed: true };
+          if (status === 'cancel') return { overLimit: false, anchorExposed: true };
+        }
+        if (!needFullScan) continue;
+      }
+      const cFrag = exposedGfFrags(tile)[item.fi];
+      if (!cFrag) continue;
+      const [x0, y0, x1, y1] = cFrag.bounds;
+      // 1. Neighbouring derived ground-face tiles (same axis or another rotated axis at a seam).
+      for (const nb of gfLayer!.tilesInBox(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1)) {
+        if (nb === tile) continue;
+        const nKey = groundFaceKey(nb.face, nb.axis, nb.x, nb.y);
+        const nFragKey = `gf:${nKey}`;
+        const nFrags = exposedGfFrags(nb);
+        for (let nfi = 0; nfi < nFrags.length; nfi++) {
+          if (seenFragHas(nFragKey, nfi) || !horizontalFragmentsShareEdge(cFrag, nFrags[nfi]!)) continue;
+          markFrag(nFragKey, nfi);
+          queue.push({ kind: 'gf', tile: nb, fi: nfi });
+          const status = recordGF(nb, nKey);
+          if (status === 'limit') return { overLimit: true, anchorExposed: true };
+          if (status === 'cancel') return { overLimit: false, anchorExposed: true };
+        }
+      }
+      // 2. Neighbouring 0° or authored `plan` cells at z = GROUND_Z (multi-angle seams).
+      const seenCand = new Set<number>();
+      const candidates: Array<[number, number]> = [];
+      if (planIdx) {
+        for (const e of planIdx.entriesInBox(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, GROUND_Z)) {
+          if (seenCand.has(e.key) || !solid.has(cellKey(e.cell.x, e.cell.y, GROUND_Z))) continue;
+          seenCand.add(e.key);
+          candidates.push([e.cell.x, e.cell.y]);
+        }
+      }
+      for (let bx = Math.floor(x0 - 0.1); bx <= Math.floor(x1 + 0.1); bx++) {
+        for (let by = Math.floor(y0 - 0.1); by <= Math.floor(y1 + 0.1); by++) {
+          const bk = packKey(bx, by, GROUND_Z);
+          if (seenCand.has(bk) || planIdx?.planByKey.has(bk)) continue;
+          if (!solid.has(cellKey(bx, by, GROUND_Z))) continue;
+          seenCand.add(bk);
+          candidates.push([bx, by]);
+        }
+      }
+      for (const [nx, ny] of candidates) {
+        if (!exposed(nx, ny, GROUND_Z) || inset(nx, ny, GROUND_Z) !== 0) continue;
+        const nk = cellKey(nx, ny, GROUND_Z);
+        if (nearHorizontalPlan(nx, ny, GROUND_Z)) {
+          const nFrags = exposedHorizontalFrags(nx, ny, GROUND_Z);
+          for (let nfi = 0; nfi < nFrags.length; nfi++) {
+            if (seenFragHas(nk, nfi) || !horizontalFragmentsShareEdge(cFrag, nFrags[nfi]!)) continue;
+            markFrag(nk, nfi);
+            queue.push({ kind: 'cell', x: nx, y: ny, z: GROUND_Z, tag: nfi });
+            const status = recordCell(nx, ny, GROUND_Z, nk);
+            if (status === 'limit') return { overLimit: true, anchorExposed: true };
+            if (status === 'cancel') return { overLimit: false, anchorExposed: true };
+          }
+        } else {
+          const nFrags = exposedHorizontalFrags(nx, ny, GROUND_Z);
+          if (!nFrags.some((nf) => horizontalFragmentsShareEdge(cFrag, nf))) continue;
+          const prevMask = seenMask.get(nk) ?? 0;
+          if ((prevMask & 3) === 3) continue;
+          seenMask.set(nk, prevMask | 3);
+          queue.push({ kind: 'cell', x: nx, y: ny, z: GROUND_Z, tag: 0 });
+          const status = recordCell(nx, ny, GROUND_Z, nk);
+          if (status === 'limit') return { overLimit: true, anchorExposed: true };
+          if (status === 'cancel') return { overLimit: false, anchorExposed: true };
+        }
+      }
+      continue;
+    }
+
+    const { x: cx, y: cy, z: cz, tag: curTag } = item;
     const curInset = inset(cx, cy, cz);
     if (nearHorizontalPlan(cx, cy, cz)) {
       const cFrag = exposedHorizontalFrags(cx, cy, cz)[curTag];
       if (!cFrag) continue;
       const [x0, y0, x1, y1] = cFrag.bounds;
+      if (cz === GROUND_Z && gfLayer && curInset === 0) {
+        for (const nb of gfLayer.tilesInBox(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1)) {
+          const nKey = groundFaceKey(nb.face, nb.axis, nb.x, nb.y);
+          const nFragKey = `gf:${nKey}`;
+          const nFrags = exposedGfFrags(nb);
+          for (let nfi = 0; nfi < nFrags.length; nfi++) {
+            if (seenFragHas(nFragKey, nfi) || !horizontalFragmentsShareEdge(cFrag, nFrags[nfi]!)) continue;
+            markFrag(nFragKey, nfi);
+            queue.push({ kind: 'gf', tile: nb, fi: nfi });
+            const status = recordGF(nb, nKey);
+            if (status === 'limit') return { overLimit: true, anchorExposed: true };
+            if (status === 'cancel') return { overLimit: false, anchorExposed: true };
+          }
+        }
+      }
       const seenCand = new Set<number>([packKey(cx, cy, cz)]);
       const candidates: Array<[number, number]> = [];
-      for (const e of planIdx!.entriesInBox(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, cz)) {
-        if (seenCand.has(e.key) || !solid.has(cellKey(e.cell.x, e.cell.y, cz))) continue;
-        seenCand.add(e.key);
-        candidates.push([e.cell.x, e.cell.y]);
+      if (planIdx) {
+        for (const e of planIdx.entriesInBox(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, cz)) {
+          if (seenCand.has(e.key) || !solid.has(cellKey(e.cell.x, e.cell.y, cz))) continue;
+          seenCand.add(e.key);
+          candidates.push([e.cell.x, e.cell.y]);
+        }
       }
       for (let bx = Math.floor(x0 - 0.1); bx <= Math.floor(x1 + 0.1); bx++) {
         for (let by = Math.floor(y0 - 0.1); by <= Math.floor(y1 + 0.1); by++) {
           const bk = packKey(bx, by, cz);
-          if (seenCand.has(bk) || planIdx!.planByKey.has(bk)) continue;
+          if (seenCand.has(bk) || planIdx?.planByKey.has(bk)) continue;
           if (!solid.has(cellKey(bx, by, cz))) continue;
           seenCand.add(bk);
           candidates.push([bx, by]);
         }
       }
-      const curIsPlan = planIdx!.planByKey.has(packKey(cx, cy, cz));
+      const curIsPlan = !!planIdx?.planByKey.has(packKey(cx, cy, cz));
       for (const [nx, ny] of candidates) {
         if (!exposed(nx, ny, cz) || curInset !== inset(nx, ny, cz)) continue;
-        if (curInset === 0 && !curIsPlan && !planIdx!.planByKey.has(packKey(nx, ny, cz)) &&
+        if (curInset === 0 && !curIsPlan && !planIdx?.planByKey.has(packKey(nx, ny, cz)) &&
           Math.abs(nx - cx) + Math.abs(ny - cy) === 1 &&
           partitionBlocksEdge(partitions, step, cx, cy, cz, nx - cx, ny - cy, 0)) continue;
         const nk = cellKey(nx, ny, cz);
@@ -1081,7 +1573,7 @@ export function surfaceRegionProgressive(
           for (let nfi = 0; nfi < nFrags.length; nfi++) {
             if (seenFragHas(nk, nfi) || !horizontalFragmentsShareEdge(cFrag, nFrags[nfi])) continue;
             markFrag(nk, nfi);
-            queue.push([nx, ny, cz, nfi]);
+            queue.push({ kind: 'cell', x: nx, y: ny, z: cz, tag: nfi });
             const status = recordCell(nx, ny, cz, nk);
             if (status === 'limit') return { overLimit: true, anchorExposed: true };
             if (status === 'cancel') return { overLimit: false, anchorExposed: true };
@@ -1100,7 +1592,7 @@ export function surfaceRegionProgressive(
           const prevMask = seenMask.get(nk) ?? 0;
           if ((prevMask & bit) === bit) continue;
           seenMask.set(nk, prevMask | bit);
-          queue.push([nx, ny, cz, nextSide]);
+          queue.push({ kind: 'cell', x: nx, y: ny, z: cz, tag: nextSide });
           const status = recordCell(nx, ny, cz, nk);
           if (status === 'limit') return { overLimit: true, anchorExposed: true };
           if (status === 'cancel') return { overLimit: false, anchorExposed: true };
@@ -1115,7 +1607,7 @@ export function surfaceRegionProgressive(
         const k = cellKey(nx, ny, nz);
         if (seen.has(k) || !exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz)) continue;
         seenMask.set(k, 3);
-        queue.push([nx, ny, nz, 0]);
+        queue.push({ kind: 'cell', x: nx, y: ny, z: nz, tag: 0 });
         const status = recordCell(nx, ny, nz, k);
         if (status === 'limit') return { overLimit: true, anchorExposed: true };
         if (status === 'cancel') return { overLimit: false, anchorExposed: true };
@@ -1141,7 +1633,7 @@ export function surfaceRegionProgressive(
         for (let nfi = 0; nfi < nFrags.length; nfi++) {
           if (seenFragHas(k, nfi) || !cFrags.some((cf) => horizontalFragmentsShareEdge(cf, nFrags[nfi]))) continue;
           markFrag(k, nfi);
-          queue.push([nx, ny, nz, nfi]);
+          queue.push({ kind: 'cell', x: nx, y: ny, z: nz, tag: nfi });
           const status = recordCell(nx, ny, nz, k);
           if (status === 'limit') return { overLimit: true, anchorExposed: true };
           if (status === 'cancel') return { overLimit: false, anchorExposed: true };
@@ -1161,13 +1653,15 @@ export function surfaceRegionProgressive(
       const prevMask = seenMask.get(k) ?? 0;
       if ((prevMask & bit) === bit) continue;
       seenMask.set(k, prevMask | bit);
-      queue.push([nx, ny, nz, nextSide]);
+      queue.push({ kind: 'cell', x: nx, y: ny, z: nz, tag: nextSide });
       const status = recordCell(nx, ny, nz, k);
       if (status === 'limit') return { overLimit: true, anchorExposed: true };
       if (status === 'cancel') return { overLimit: false, anchorExposed: true };
     }
   }
-  if (batch.length > 0 && !isCancelled?.()) onBatch(batch);
+  if ((batch.length > 0 || gfBatch.length > 0) && !isCancelled?.()) {
+    onBatch(batch, gfBatch.length > 0 ? gfBatch : undefined);
+  }
   return { overLimit: false, anchorExposed: true };
 }
 
@@ -1179,9 +1673,11 @@ export function fillSurface(
   face: Face,
   finish: FinishId,
   maxCells = MAX_PAINT_CELLS,
+  anchorGroundFace?: GroundFaceTarget,
 ): StationState {
-  const { cells, overLimit } = surfaceRegion(state, x, y, z, face, maxCells);
-  return !overLimit && cells.length > 0 ? paintFaces(state, cells, face, finish) : state;
+  const { cells, groundFaces, overLimit } = surfaceRegion(state, x, y, z, face, maxCells, undefined, anchorGroundFace);
+  if (overLimit || (cells.length === 0 && (!groundFaces || groundFaces.length === 0))) return state;
+  return paintSurfaceMixed(state, cells, groundFaces ?? [], face, finish);
 }
 
 /** One exposed face of a detected rectangular volume (`整块`). */

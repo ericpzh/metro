@@ -1,6 +1,6 @@
 import { INK, VehicleKit, type Point } from './VehicleKit.ts'
 
-export function buildRoadCycle(k: VehicleKit, bike: boolean): void {
+export function buildRoadCycle(k: VehicleKit, bike: boolean, parked = false): void {
   const r = bike ? .33 : .24, axle = bike ? .62 : .65
   for (const y of [-axle, axle]) k.wheel(0, y, r, bike ? .06 : .15, bike)
   if (bike) {
@@ -79,6 +79,11 @@ export function buildRoadCycle(k: VehicleKit, bike: boolean): void {
   if (!k.low) for (const s of [-1, 1]) {
     k.rod(INK.metal, [s * .22, .4, 1.128], [s * .301, .451, 1.125], .01, 5)
   }
+  if (parked) {
+    k.rod(INK.metal, [-.075, -.23, .33], [-.26, -.36, .014], .014)
+    k.box(INK.rubber, [-.26, -.36, .012], [.055, .082, .024])
+    return
+  }
   // Seated rider: bent knees, feet on pedals/deck, hands on the grips.
   const hip = bike ? .98 : .89
   k.ellipsoid(INK.glass, [0, -.22, hip], [.16, .19, .12])
@@ -89,9 +94,9 @@ export function buildRoadCycle(k: VehicleKit, bike: boolean): void {
     k.ellipsoid(INK.rubber, [foot[0], foot[1] + .04, foot[2]], [.075, .14, .045])
     k.rod(INK.accent, [s * .17, -.09, hip + .43], [s * .23, .12, 1.22], .055)
     k.rod(INK.accent, [s * .23, .12, 1.22], [s * .29, .4, 1.13], .045)
-    k.ellipsoid(INK.paint, [s * .29, .4, 1.13], [.045, .055, .04])
+    k.ellipsoid(INK.skin, [s * .29, .4, 1.13], [.045, .055, .04])
   }
   k.ellipsoid(INK.accent, [0, -.16, hip + .27], [.2, .14, .29])
-  k.ellipsoid(INK.paint, [0, -.1, hip + .62], [.115, .12, .15])
+  k.ellipsoid(INK.skin, [0, -.1, hip + .62], [.115, .12, .15])
   k.ellipsoid(INK.pale, [0, -.12, hip + .72], [.15, .15, .11])
 }

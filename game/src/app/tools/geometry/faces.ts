@@ -5,6 +5,7 @@
 import { faceAxis } from '../../../render/pickCell.ts'
 import { facePresent } from '../../../build/model.ts'
 import type { PlanIndex } from '../../../sim/blockPlans.ts'
+import type { GroundFaceField } from '../../../sim/groundFaces.ts'
 import type { SlopeCut } from '../../../sim/openings.ts'
 import type { CellShape, Face } from '../../../sim/types.ts'
 
@@ -89,6 +90,7 @@ export function faceTargets(
   thin: Map<string, CellShape> = new Map(),
   slope?: ReadonlyMap<number, SlopeCut>,
   planIndex?: PlanIndex,
+  groundFaceField?: GroundFaceField | null,
 ): Array<[number, number, number]> {
-  return cells.filter(([x, y, z]) => facePresent(solid, thin, x, y, z, face, undefined, slope, planIndex))
+  return cells.filter(([x, y, z]) => facePresent(solid, thin, x, y, z, face, undefined, slope, planIndex, groundFaceField))
 }

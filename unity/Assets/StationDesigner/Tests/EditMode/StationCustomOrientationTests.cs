@@ -1023,6 +1023,8 @@ namespace Metro.EditModeTests {
                 VirtualGround = true, BuildGround = true, BuildCeilings = true, BuildPlates = true,
                 GroundMargin = 16, LevelBase = loaded.Document.LevelBase, StoreyHeight = loaded.Document.StoreyHeight,
                 Floors = loaded.Document.Floors,
+                GroundFaceField = loaded.Index.GroundFaceField,
+                GroundFaceFinishes = loaded.Index.GroundFaceMap,
             };
             loaded.Index.GetPaddedGroundWindow(16, out int gx0, out int gy0, out int gx1, out int gy1);
             meshInput.HasGroundWindow = true;
@@ -1070,6 +1072,8 @@ namespace Metro.EditModeTests {
                     VirtualGround = true, BuildGround = true, BuildCeilings = true, BuildPlates = true,
                     GroundMargin = 16, LevelBase = edited.Document.LevelBase, StoreyHeight = edited.Document.StoreyHeight,
                     Floors = edited.Document.Floors,
+                    GroundFaceField = edited.Index.GroundFaceField,
+                    GroundFaceFinishes = edited.Index.GroundFaceMap,
                 };
                 edited.Index.GetPaddedGroundWindow(16, out int fx0, out int fy0, out int fx1, out int fy1);
                 freshMeshInput.HasGroundWindow = true;
@@ -1583,35 +1587,37 @@ namespace Metro.EditModeTests {
             StationBlockAxis.OrientedCellCenter(anchorFloor.X, anchorFloor.Y, axis, out double cx, out double cy);
             var seed = new StationCellKey((int)Math.Floor(cx), (int)Math.Floor(cy), 0);
 
-            var region = StationFinishEdits.FloodRegion(snapshot, seed, StationFace.Bottom, out var overLimit);
+            var region = StationFinishEdits.FloodRegion(snapshot, seed, StationFace.Bottom, out var overLimit, out var gfRegion, 0, cx, cy);
             Assert.IsFalse(overLimit, "z=0 ceiling flood must not leak through 1 m-thick 29° walls");
-            Assert.That(region.Count, Is.InRange(60, 120), $"expected bounded room ceiling, got {region.Count}");
+            Assert.AreEqual(0, region.Count, "derived 29° ground faces replace jagged 0° ceiling cells inside the 29° room");
+            Assert.AreEqual(60, gfRegion.Count, $"expected exact 10x6 = 60 oriented 29° ceiling tiles, got {gfRegion.Count}");
 
-            var covered = new HashSet<StationCellKey>(region);
+            var coveredGf = new HashSet<StationGroundFaceKey>(gfRegion);
             for (int u = 0; u < 10; u++) {
                 for (int v = 0; v < 6; v++) {
-                    var rc = StationBlockAxis.AxisAddress(axis, u, v, -5);
-                    StationBlockAxis.OrientedCellCenter(rc.X, rc.Y, axis, out double wx, out double wy);
-                    Assert.IsTrue(covered.Contains(new StationCellKey((int)Math.Floor(wx), (int)Math.Floor(wy), 0)),
-                        $"interior room cell ({u},{v}) ceiling must be covered");
+                    var rc = StationBlockAxis.AxisAddress(axis, u, v, 0);
+                    Assert.IsTrue(coveredGf.Contains(new StationGroundFaceKey("bottom", axis, rc.X, rc.Y)),
+                        $"interior room tile ({u},{v}) ceiling must be covered");
                 }
             }
 
-            var outside = StationBlockAxis.AxisAddress(axis, 5, 8, -5);
-            StationBlockAxis.OrientedCellCenter(outside.X, outside.Y, axis, out double owx, out double owy);
-            Assert.IsFalse(covered.Contains(new StationCellKey((int)Math.Floor(owx), (int)Math.Floor(owy), 0)),
+            var outside = StationBlockAxis.AxisAddress(axis, 5, 8, 0);
+            Assert.IsFalse(coveredGf.Contains(new StationGroundFaceKey("bottom", axis, outside.X, outside.Y)),
                 "exterior z=0 ground must not be flooded");
 
-            var streamed = new List<StationCellKey> { seed };
+            var seedGf = new StationGroundFaceKey("bottom", axis, anchorFloor.X, anchorFloor.Y);
+            var streamedGf = new List<StationGroundFaceKey> { seedGf };
             StationFinishEdits.FloodRegionProgressive(
                 snapshot, seed, StationFace.Bottom,
-                batch => streamed.AddRange(batch),
+                null,
+                batch => streamedGf.AddRange(batch),
                 null,
                 out var progOverLimit,
-                out var anchorExposed);
+                out var anchorExposed,
+                0, cx, cy, seedGf);
             Assert.IsFalse(progOverLimit);
             Assert.IsTrue(anchorExposed);
-            CollectionAssert.AreEquivalent(region, streamed, "FloodRegionProgressive must match FloodRegion");
+            CollectionAssert.AreEquivalent(gfRegion, streamedGf, "FloodRegionProgressive must match FloodRegion");
 
             // Clicking the interior fragment of straddling cell (7,3,0) must stay bounded inside the room.
             var planIdx = snapshot.PlanIndex;
@@ -1627,10 +1633,11 @@ namespace Metro.EditModeTests {
                 double fx = 0, fy = 0;
                 for (int pi = 0; pi < frags[fi].Length; pi++) { fx += frags[fi][pi].X; fy += frags[fi][pi].Y; }
                 fx /= frags[fi].Length; fy /= frags[fi].Length;
-                var fragRegion = StationFinishEdits.FloodRegion(snapshot, new StationCellKey(7, 3, 0), StationFace.Bottom, out var fOver, 0, fx, fy);
-                if (!fOver && fragRegion.Count == region.Count) matchedRoom = true;
+                var fragRegion = StationFinishEdits.FloodRegion(snapshot, new StationCellKey(7, 3, 0), StationFace.Bottom,
+                    out var fOver, out var fGfRegion, 0, fx, fy);
+                if (!fOver && fragRegion.Count == 0 && fGfRegion.Count == gfRegion.Count) matchedRoom = true;
             }
-            Assert.IsTrue(matchedRoom, "interior fragment of straddling cell (7,3,0) must match exact room ceiling count");
+            Assert.IsTrue(matchedRoom, "interior fragment of straddling cell (7,3,0) must match exact 60 oriented room ceiling tiles");
         }
     }
 }

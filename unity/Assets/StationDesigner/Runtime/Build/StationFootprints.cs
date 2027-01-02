@@ -377,10 +377,8 @@ namespace Metro.Build {
             if (m == null) { unsupported = "no module"; return false; }
             switch (m.Type) {
                 case "road": {
-                    var outCells = new List<StationPoint>(m.Width * m.Depth);
-                    for (int i = 0; i < m.Width * m.Depth; i++)
-                        outCells.Add(new StationPoint(m.X + i % m.Width, m.Y + i / m.Width, m.Z));
-                    cells = outCells.ToArray();
+                    var road = StationRoadRecord.FromFacts(m.Facts);
+                    cells = StationRoadLayout.FootprintCells(road).ToArray();
                     return true;
                 }
                 case "extinguisher": cells = ExtinguisherRun(m); return true;
@@ -419,6 +417,9 @@ namespace Metro.Build {
                 case "vending": cells = VendingCells(m); return true;
                 case "checkout": cells = CheckoutCells(m); return true;
                 case "bench": cells = Run(m); return true;
+                case "parked-vehicle":
+                case "parking-lot":
+                case "parking-gate":
                 case "busstop":
                 case "roof":
                 case "track": cells = TrackCells(m); return true;
@@ -1738,13 +1739,25 @@ namespace Metro.Build {
         /// <c>false</c> with a reason. That is an explicit diagnostic, not a
         /// stand-in box.
         /// </summary>
+        /// <summary>Tight oriented world-space clearance box for an authored or derived road segment.</summary>
+        public static StationBox RoadClearance(StationRoadRecord r, double zLo = 1.01, double zHi = 1.07) {
+            if (r == null) return default;
+            var f = StationRoadLayout.Frame(r);
+            if (f.Aligned) {
+                return new StationBox(r.X, r.Y, r.Z + zLo, r.X + Math.Max(1, r.W), r.Y + Math.Max(1, r.D), r.Z + zHi);
+            }
+            var center = StationRoadLayout.Point(r, f.Width * 0.5, f.Length * 0.5);
+            return OrientedBox(center.X, center.Y, f.Length * 0.5, f.Width * 0.5,
+                r.Z + zLo, r.Z + zHi, f.Angle / (Math.PI * 0.5));
+        }
+
         public static bool TryClearance(StationModuleRecord m, out StationBox box, out string unsupported) {
             unsupported = "";
             box = default;
             if (m == null) { unsupported = "no module"; return false; }
             double z0 = m.ExactZ + 1;
             if (m.Type == "road") {
-                box = new StationBox(m.X, m.Y, m.Z + 1.01, m.X + m.Width, m.Y + m.Depth, m.Z + 1.07);
+                box = RoadClearance(StationRoadRecord.FromFacts(m.Facts));
                 return true;
             }
             if (m.Type == "stair" && m.Config.Bool("block")) {
@@ -1813,6 +1826,26 @@ namespace Metro.Build {
                     box = new StationBox(m.X + m.RailOffsetX, m.Y + m.RailOffsetY, z0,
                         m.X + 1 + m.RailOffsetX, m.Y + 1 + m.RailOffsetY, z0 + 4);
                     return true;
+                case "parked-vehicle": {
+                    var pvVariant = m.Config.Text("variant");
+                    if (!ParkedVehicleSpec.TryGet("parked-" + pvVariant, out int parkedRun, out int parkedDepth, out double parkedHeight)) return false;
+                    if (ParkedVehicleSpec.IsTwoWheeler(pvVariant)) {
+                        // Tight physical collision envelope (1.90 x 0.78 m) centered inside the 2 x 1 grid cell
+                        // so bicycles and mopeds park closely side-by-side at 0.85 m pitch without car-sized clearance.
+                        box = OrientedRectBox(m, 1.9, 0.78, z0, z0 + parkedHeight, (parkedRun - 1.0) * 0.5, (parkedDepth - 1.0) * 0.5);
+                        return true;
+                    }
+                    box = OrientedRectBox(m, parkedRun, parkedDepth, z0, z0 + parkedHeight);
+                    return true;
+                }
+                case "parking-lot":
+                    box = OrientedRectBox(m, Math.Max(1, m.Width), Math.Max(1, m.Depth), z0, z0 + StationParkingLot.ParkingLotHeight);
+                    return true;
+                case "parking-gate": {
+                    int gw = StationParkingLot.NormalizeGateWidth(m.Width > 0 ? m.Width : StationParkingLot.DefaultParkingGateWidth);
+                    box = OrientedRectBox(m, gw, StationParkingLot.ParkingGateDepth, z0, z0 + StationParkingLot.GateHeight(m.Config.Bool("open")));
+                    return true;
+                }
                 case "busstop":
                     box = m.Axis != 0 || m.HasRailOffset
                         ? OrientedRectBox(m, Math.Max(1, m.Width), Math.Max(1, m.Depth), z0, z0 + 3)

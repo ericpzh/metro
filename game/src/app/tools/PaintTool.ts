@@ -10,9 +10,15 @@ import {
   cellKey,
   connectedRoofs,
   eraseFaces,
+  eraseGroundFaces,
   faceFinish,
   fillVolume,
+  groundFaceFinish,
+  groundFacePresent,
+  groundFaceRectTargets,
   paintFaces,
+  paintGroundFaces,
+  paintSurfaceMixed,
   paintRoofModules,
   paintRoofSurface,
   paintStairSurface,
@@ -31,12 +37,14 @@ import {
 } from '../../build/model.ts'
 import type { FromPaintPreviewWorker, ToPaintPreviewWorker } from './paintPreviewWorker.ts'
 import { MAX_PAINT_CELLS } from '../../sim/constants.ts'
+import { GROUND_Z } from '../../sim/ground.ts'
+import { buildGroundFaceField, groundFaceTargetKey, type GroundFaceField } from '../../sim/groundFaces.ts'
 import { msg } from '../../sim/i18n.ts'
 import { DEFAULT_ROOF_FINISH, ROOF_THICKNESS, TRUSS_ROOF_BASE } from '../../sim/structures.ts'
 import { DEFAULT_MATERIAL, finishDef } from '../../sim/finishes.ts'
 import { hasRoundTunnel, tunnelBounds } from '../../sim/tunnel.ts'
 import { rotateLocal } from '../../sim/track.ts'
-import type { Face, FinishId, Module } from '../../sim/types.ts'
+import type { Face, FinishId, GroundFaceTarget, Module } from '../../sim/types.ts'
 import type { SceneRenderer } from '../../render/scene.ts'
 import { useStore } from '../store.ts'
 import { dominantFace, faceTargets, planeCellCount, planeCells, planeDimensions } from './geometry/faces.ts'
@@ -52,13 +60,16 @@ interface ProgressivePaintJob {
   mode: 'surface' | 'volume'
   cell: [number, number, number]
   face: Face
+  anchorGroundFace?: GroundFaceTarget
   key: string
   colour: number
   scene: SceneRenderer
   accumulatedCells: Array<[number, number, number]>
+  accumulatedGroundFaces: GroundFaceTarget[]
   accumulatedTargets: VolumeFaceTarget[]
   loadedCellSet: Set<string>
-  pendingSurfaceBatches: Array<Array<[number, number, number]>>
+  loadedGroundFaceSet: Set<string>
+  pendingSurfaceBatches: Array<{ cells: Array<[number, number, number]>; groundFaces?: GroundFaceTarget[] }>
   pendingVolumeBatches: VolumeFaceTarget[][]
   completed: boolean
   overLimit: boolean
@@ -119,6 +130,7 @@ export class PaintTool extends ToolController {
     face: Face
     anchorKey: string
     cellSet: Set<string>
+    groundFaceSet: Set<string>
     result: SurfaceRegionResult
   } | null = null
   private volumeCache: {
@@ -134,6 +146,7 @@ export class PaintTool extends ToolController {
     colour: number
     overLimit?: boolean
     cellSet: Set<string>
+    groundFaceSet?: Set<string>
   } | null = null
   private lastHover: NonNullable<PointerInfo['hit']> | null = null
   private lastTrackHover: { trackId: string; face: Face } | null = null
@@ -183,6 +196,11 @@ export class PaintTool extends ToolController {
     return w
   }
 
+  private groundFieldFor(station: StationState, z: number, face: Face): GroundFaceField | null {
+    if (z !== GROUND_Z || (face !== 'top' && face !== 'bottom')) return null
+    return buildGroundFaceField(station.cells, station.modules, station.floors, station.levelBase, station.storeyHeight)
+  }
+
   private startProgressiveJob(
     scene: SceneRenderer,
     station: StationState,
@@ -194,6 +212,7 @@ export class PaintTool extends ToolController {
     initialCells: Array<[number, number, number]>,
     initialTargets: VolumeFaceTarget[],
     hitPoint?: [number, number],
+    anchorGroundFace?: GroundFaceTarget,
   ): void {
     this.cancelProgressiveJob()
     const job: ProgressivePaintJob = {
@@ -202,12 +221,15 @@ export class PaintTool extends ToolController {
       mode,
       cell,
       face,
+      ...(anchorGroundFace ? { anchorGroundFace } : {}),
       key,
       colour,
       scene,
       accumulatedCells: initialCells.slice(),
+      accumulatedGroundFaces: anchorGroundFace ? [anchorGroundFace] : [],
       accumulatedTargets: initialTargets.slice(),
-      loadedCellSet: new Set([cellKey(cell[0], cell[1], cell[2])]),
+      loadedCellSet: anchorGroundFace ? new Set() : new Set([cellKey(cell[0], cell[1], cell[2])]),
+      loadedGroundFaceSet: anchorGroundFace ? new Set([groundFaceTargetKey(anchorGroundFace)]) : new Set(),
       pendingSurfaceBatches: [],
       pendingVolumeBatches: [],
       completed: false,
@@ -233,6 +255,7 @@ export class PaintTool extends ToolController {
         cell,
         face,
         ...(hitPoint ? { hitPoint } : {}),
+        ...(anchorGroundFace ? { anchorGroundFace } : {}),
       }
       worker.postMessage(searchMsg)
       return
@@ -249,14 +272,21 @@ export class PaintTool extends ToolController {
           y,
           z,
           face,
-          (batch) => {
+          (batch, gfBatch) => {
             if (!job.cancelled) {
-              this.handleWorkerMessage({ type: 'batch', jobId: job.jobId, mode: 'surface', cells: batch })
+              this.handleWorkerMessage({
+                type: 'batch',
+                jobId: job.jobId,
+                mode: 'surface',
+                cells: batch,
+                ...(gfBatch && gfBatch.length > 0 ? { groundFaces: gfBatch } : {}),
+              })
             }
           },
           () => job.cancelled,
           undefined,
           hitPoint,
+          anchorGroundFace,
         )
         this.handleWorkerMessage({
           type: 'done',
@@ -288,8 +318,8 @@ export class PaintTool extends ToolController {
     const job = this.activeJob
     if (!job || job.cancelled || msg.jobId !== job.jobId) return
     if (msg.type === 'batch') {
-      if (msg.mode === 'surface' && msg.cells.length > 0) {
-        job.pendingSurfaceBatches.push(msg.cells)
+      if (msg.mode === 'surface' && (msg.cells.length > 0 || (msg.groundFaces && msg.groundFaces.length > 0))) {
+        job.pendingSurfaceBatches.push({ cells: msg.cells, groundFaces: msg.groundFaces })
       } else if (msg.mode === 'volume' && msg.targets.length > 0) {
         job.pendingVolumeBatches.push(msg.targets)
       }
@@ -333,47 +363,62 @@ export class PaintTool extends ToolController {
     if (job.mode === 'surface') {
       const batch = job.pendingSurfaceBatches.shift()
       if (batch) {
-        job.accumulatedCells.push(...batch)
-        for (const [bx, by, bz] of batch) job.loadedCellSet.add(cellKey(bx, by, bz))
+        if (batch.cells.length > 0) {
+          job.accumulatedCells.push(...batch.cells)
+          for (const [bx, by, bz] of batch.cells) job.loadedCellSet.add(cellKey(bx, by, bz))
+        }
+        if (batch.groundFaces && batch.groundFaces.length > 0) {
+          job.accumulatedGroundFaces.push(...batch.groundFaces)
+          for (const gf of batch.groundFaces) job.loadedGroundFaceSet.add(groundFaceTargetKey(gf))
+        }
         if (typeof job.scene.appendFaceGhost === 'function') {
-          job.scene.appendFaceGhost(batch, job.face, job.colour)
+          job.scene.appendFaceGhost(batch.cells, job.face, job.colour, false, batch.groundFaces)
         } else {
-          job.scene.setFaceGhost(job.accumulatedCells, job.face, job.colour)
+          job.scene.setFaceGhost(job.accumulatedCells, job.face, job.colour, false, job.accumulatedGroundFaces)
         }
         if (job.pendingSurfaceBatches.length > 0 || job.completed) this.schedulePump()
         return
       }
       if (!job.completed) return
       this.activeJob = null
-      const anchorKey = cellKey(job.cell[0], job.cell[1], job.cell[2])
+      const anchorKey = job.anchorGroundFace
+        ? `gf:${groundFaceTargetKey(job.anchorGroundFace)}`
+        : cellKey(job.cell[0], job.cell[1], job.cell[2])
       if (job.overLimit) {
         const red = paintColour(2, st.paintFinish)
-        const exploredCells = job.accumulatedCells.length > 0
+        const exploredCells = job.accumulatedCells.length > 0 || job.accumulatedGroundFaces.length > 0
           ? job.accumulatedCells
-          : faceTargets([job.cell], job.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(job.station.cells))
+          : (job.anchorGroundFace ? [] : faceTargets([job.cell], job.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(job.station.cells), this.groundFieldFor(job.station, job.cell[2], job.face)))
+        const exploredGF = job.accumulatedGroundFaces.length > 0
+          ? job.accumulatedGroundFaces
+          : (job.anchorGroundFace ? [job.anchorGroundFace] : [])
         this.surfaceCache = {
           station: job.station,
           face: job.face,
           anchorKey,
           cellSet: job.loadedCellSet,
-          result: { cells: exploredCells, overLimit: true },
+          groundFaceSet: job.loadedGroundFaceSet,
+          result: { cells: exploredCells, ...(exploredGF.length > 0 ? { groundFaces: exploredGF } : {}), overLimit: true },
         }
-        job.scene.setFaceGhost(exploredCells, job.face, red)
-        this.renderedHover = exploredCells.length > 0
-          ? { station: job.station, mode: 'surface', face: job.face, colour: red, overLimit: true, cellSet: job.loadedCellSet }
+        job.scene.setFaceGhost(exploredCells, job.face, red, false, exploredGF.length > 0 ? exploredGF : undefined)
+        this.renderedHover = exploredCells.length > 0 || exploredGF.length > 0
+          ? { station: job.station, mode: 'surface', face: job.face, colour: red, overLimit: true, cellSet: job.loadedCellSet, groundFaceSet: job.loadedGroundFaceSet }
           : null
       } else {
         const resultCells = job.anchorExposed ? job.accumulatedCells : []
+        const resultGF = job.anchorExposed ? job.accumulatedGroundFaces : []
         const cellSet = job.anchorExposed ? job.loadedCellSet : new Set<string>()
+        const groundFaceSet = job.anchorExposed ? job.loadedGroundFaceSet : new Set<string>()
         this.surfaceCache = {
           station: job.station,
           face: job.face,
           anchorKey,
           cellSet,
-          result: { cells: resultCells, overLimit: false },
+          groundFaceSet,
+          result: { cells: resultCells, ...(resultGF.length > 0 ? { groundFaces: resultGF } : {}), overLimit: false },
         }
         this.renderedHover = job.anchorExposed
-          ? { station: job.station, mode: 'surface', face: job.face, colour: job.colour, cellSet }
+          ? { station: job.station, mode: 'surface', face: job.face, colour: job.colour, cellSet, groundFaceSet }
           : null
       }
       return
@@ -419,20 +464,29 @@ export class PaintTool extends ToolController {
     }
   }
 
-  private cachedSurface(station: StationState, cell: [number, number, number], face: Face, hitPoint?: [number, number]): SurfaceRegionResult {
-    const ck = cellKey(cell[0], cell[1], cell[2])
+  private cachedSurface(
+    station: StationState,
+    cell: [number, number, number],
+    face: Face,
+    hitPoint?: [number, number],
+    anchorGroundFace?: GroundFaceTarget,
+  ): SurfaceRegionResult {
+    const ck = anchorGroundFace ? `gf:${groundFaceTargetKey(anchorGroundFace)}` : cellKey(cell[0], cell[1], cell[2])
+    const gfk = anchorGroundFace ? groundFaceTargetKey(anchorGroundFace) : null
     if (
       this.surfaceCache
       && this.surfaceCache.station === station
       && this.surfaceCache.face === face
-      && (this.surfaceCache.anchorKey === ck || this.surfaceCache.cellSet.has(ck))
+      && (this.surfaceCache.anchorKey === ck || (gfk ? this.surfaceCache.groundFaceSet.has(gfk) : this.surfaceCache.cellSet.has(ck)))
     ) {
       return this.surfaceCache.result
     }
-    const result = surfaceRegion(station, cell[0], cell[1], cell[2], face, undefined, hitPoint)
+    const result = surfaceRegion(station, cell[0], cell[1], cell[2], face, undefined, hitPoint, anchorGroundFace)
     const cellSet = new Set<string>()
     for (const [cx, cy, cz] of result.cells) cellSet.add(cellKey(cx, cy, cz))
-    this.surfaceCache = { station, face, anchorKey: ck, cellSet, result }
+    const groundFaceSet = new Set<string>()
+    if (result.groundFaces) for (const gf of result.groundFaces) groundFaceSet.add(groundFaceTargetKey(gf))
+    this.surfaceCache = { station, face, anchorKey: ck, cellSet, groundFaceSet, result }
     return result
   }
 
@@ -490,7 +544,115 @@ export class PaintTool extends ToolController {
     }
     const face = dominantFace(hit.normal)
     const colour = paintColour(0, st.paintFinish)
+    const gf = hit.groundFace
+    if (gf) {
+      const gfk = groundFaceTargetKey(gf)
+      if (st.paintMode === 'volume') {
+        this.renderedHover = null
+        this.cancelProgressiveJob()
+        if (groundFacePresent(st.station, gf)) {
+          scene.setFaceGhost([], face, paintColour(2, st.paintFinish), false, [gf])
+        } else {
+          scene.clearFaceGhost()
+        }
+        return
+      }
+      if (st.paintMode === 'surface') {
+        const key = `gf:${gfk}`
+        if (
+          this.activeJob
+          && this.activeJob.mode === 'surface'
+          && this.activeJob.station === st.station
+          && this.activeJob.face === face
+          && this.activeJob.loadedGroundFaceSet.has(gfk)
+        ) {
+          if (this.activeJob.colour !== colour) {
+            this.activeJob.colour = colour
+            scene.setFaceGhost(
+              this.activeJob.accumulatedCells,
+              face,
+              colour,
+              false,
+              this.activeJob.accumulatedGroundFaces,
+            )
+          }
+          return
+        }
+        if (
+          this.renderedHover
+          && this.renderedHover.mode === 'surface'
+          && this.renderedHover.station === st.station
+          && this.renderedHover.face === face
+          && (this.renderedHover.overLimit || this.renderedHover.colour === colour)
+          && this.renderedHover.groundFaceSet?.has(gfk)
+        ) {
+          return
+        }
+        if (
+          this.surfaceCache
+          && this.surfaceCache.station === st.station
+          && this.surfaceCache.face === face
+          && (this.surfaceCache.anchorKey === key || this.surfaceCache.groundFaceSet.has(gfk))
+        ) {
+          this.cancelProgressiveJob()
+          const { cells, groundFaces, overLimit } = this.surfaceCache.result
+          const hasAny = cells.length > 0 || (groundFaces && groundFaces.length > 0)
+          if (overLimit) {
+            const red = paintColour(2, st.paintFinish)
+            const expGF = groundFaces && groundFaces.length > 0 ? groundFaces : [gf]
+            scene.setFaceGhost(cells, face, red, false, expGF)
+            this.renderedHover = {
+              station: st.station,
+              mode: 'surface',
+              face,
+              colour: red,
+              overLimit: true,
+              cellSet: this.surfaceCache.cellSet,
+              groundFaceSet: this.surfaceCache.groundFaceSet,
+            }
+          } else {
+            scene.setFaceGhost(
+              cells,
+              face,
+              colour,
+              false,
+              hasAny ? groundFaces : (groundFacePresent(st.station, gf) ? [gf] : undefined),
+            )
+            this.renderedHover = hasAny
+              ? {
+                station: st.station,
+                mode: 'surface',
+                face,
+                colour,
+                cellSet: this.surfaceCache.cellSet,
+                groundFaceSet: this.surfaceCache.groundFaceSet,
+              }
+              : null
+          }
+          return
+        }
+        this.renderedHover = null
+        if (groundFacePresent(st.station, gf)) {
+          scene.setFaceGhost([], face, colour, false, [gf])
+          const hp: [number, number] | undefined = hit.point ? [hit.point[0], hit.point[1]] : undefined
+          this.startProgressiveJob(scene, st.station, 'surface', hit.cell, face, key, colour, [], [], hp, gf)
+        } else {
+          this.cancelProgressiveJob()
+          scene.clearFaceGhost()
+        }
+        return
+      }
+      this.renderedHover = null
+      this.cancelProgressiveJob()
+      if (groundFacePresent(st.station, gf)) {
+        scene.setFaceGhost([], face, colour, false, [gf])
+      } else {
+        scene.clearFaceGhost()
+      }
+      return
+    }
     const ck = cellKey(hit.cell[0], hit.cell[1], hit.cell[2])
+    const gfField = this.groundFieldFor(st.station, hit.cell[2], face)
     if (st.paintMode === 'volume') {
       const key = `${ck}:${face}`
       if (this.activeJob && this.activeJob.mode === 'volume' && this.activeJob.station === st.station && this.activeJob.loadedCellSet.has(ck)) {
@@ -552,7 +714,13 @@ export class PaintTool extends ToolController {
       ) {
         if (this.activeJob.colour !== colour) {
           this.activeJob.colour = colour
-          scene.setFaceGhost(this.activeJob.accumulatedCells, face, colour)
+          scene.setFaceGhost(
+            this.activeJob.accumulatedCells,
+            face,
+            colour,
+            false,
+            this.activeJob.accumulatedGroundFaces.length > 0 ? this.activeJob.accumulatedGroundFaces : undefined,
+          )
         }
         return
       }
@@ -573,30 +741,34 @@ export class PaintTool extends ToolController {
         && (this.surfaceCache.anchorKey === ck || this.surfaceCache.cellSet.has(ck))
       ) {
         this.cancelProgressiveJob()
-        const { cells, overLimit } = this.surfaceCache.result
+        const { cells, groundFaces, overLimit } = this.surfaceCache.result
         if (overLimit) {
           const red = paintColour(2, st.paintFinish)
-          const exploredCells = cells.length > 0
+          const exploredCells = cells.length > 0 || (groundFaces && groundFaces.length > 0)
             ? cells
-            : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells))
-          scene.setFaceGhost(exploredCells, face, red)
-          this.renderedHover = exploredCells.length > 0
-            ? { station: st.station, mode: 'surface', face, colour: red, overLimit: true, cellSet: this.surfaceCache.cellSet }
+            : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField)
+          scene.setFaceGhost(exploredCells, face, red, false, groundFaces)
+          this.renderedHover = exploredCells.length > 0 || (groundFaces && groundFaces.length > 0)
+            ? { station: st.station, mode: 'surface', face, colour: red, overLimit: true, cellSet: this.surfaceCache.cellSet, groundFaceSet: this.surfaceCache.groundFaceSet }
             : null
         } else {
           scene.setFaceGhost(
-            cells.length > 0 ? cells : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)),
+            cells.length > 0 || (groundFaces && groundFaces.length > 0)
+              ? cells
+              : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField),
             face,
             colour,
+            false,
+            groundFaces,
           )
-          this.renderedHover = cells.length > 0
-            ? { station: st.station, mode: 'surface', face, colour, cellSet: this.surfaceCache.cellSet }
+          this.renderedHover = cells.length > 0 || (groundFaces && groundFaces.length > 0)
+            ? { station: st.station, mode: 'surface', face, colour, cellSet: this.surfaceCache.cellSet, groundFaceSet: this.surfaceCache.groundFaceSet }
             : null
         }
         return
       }
       this.renderedHover = null
-      const initial = faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells))
+      const initial = faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField)
       scene.setFaceGhost(initial, face, colour)
       if (initial.length > 0) {
         const hp: [number, number] | undefined = hit.point ? [hit.point[0], hit.point[1]] : undefined
@@ -607,7 +779,7 @@ export class PaintTool extends ToolController {
     } else {
       this.renderedHover = null
       this.cancelProgressiveJob()
-      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), face, colour)
+      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField), face, colour)
     }
   }
 
@@ -821,7 +993,10 @@ export class PaintTool extends ToolController {
     if (!hit.solid) return
     const face = dominantFace(hit.normal)
     if (st.paintMode === 'pick') {
-      st.setPaintFinish(faceFinish(st.station.cells, hit.cell[0], hit.cell[1], hit.cell[2], face))
+      const lifted = hit.groundFace
+        ? groundFaceFinish(st.station, hit.groundFace)
+        : faceFinish(st.station.cells, hit.cell[0], hit.cell[1], hit.cell[2], face)
+      st.setPaintFinish(lifted)
       // 取色 is momentary: hand the brush back in the `N`/`M` mode it was entered
       // with, so eyedropping a whole-surface brush does not drop it to 单块.
       st.resumePaintMode()
@@ -835,36 +1010,70 @@ export class PaintTool extends ToolController {
       face,
       anchor: hit.cell,
       ...(hit.point ? { anchorPoint: [hit.point[0], hit.point[1]] as [number, number] } : {}),
+      ...(hit.groundFace ? { anchorGroundFace: hit.groundFace } : {}),
       sx: info.clientX,
       sy: info.clientY,
       downTime: performance.now(),
     }
+    if (hit.groundFace) {
+      const gf = hit.groundFace
+      if (info.button !== 2 && st.paintMode === 'volume') {
+        if (groundFacePresent(st.station, gf)) scene.setFaceGhost([], face, paintColour(2, st.paintFinish), false, [gf])
+        else scene.clearFaceGhost()
+      } else if (info.button !== 2 && st.paintMode === 'surface') {
+        const hp: [number, number] | undefined = hit.point ? [hit.point[0], hit.point[1]] : undefined
+        const { cells, groundFaces, overLimit } = this.cachedSurface(st.station, hit.cell, face, hp, gf)
+        if (overLimit) {
+          this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
+          scene.setFaceGhost(cells, face, paintColour(2, st.paintFinish), false, groundFaces && groundFaces.length > 0 ? groundFaces : [gf])
+        } else {
+          this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
+          scene.setFaceGhost(
+            cells,
+            face,
+            paintColour(0, st.paintFinish),
+            false,
+            groundFaces && groundFaces.length > 0 ? groundFaces : (groundFacePresent(st.station, gf) ? [gf] : undefined),
+          )
+        }
+      } else {
+        if (groundFacePresent(st.station, gf)) scene.setFaceGhost([], face, paintColour(info.button, st.paintFinish), false, [gf])
+        else scene.clearFaceGhost()
+        this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
+      }
+      return
+    }
+    const gfField = this.groundFieldFor(st.station, hit.cell[2], face)
     if (info.button !== 2 && st.paintMode === 'volume') {
       const vol = this.cachedVolume(st.station, hit.cell)
       if (vol.length > 0 && typeof scene.setMultiFaceGhost === 'function') {
         scene.setMultiFaceGhost(vol, paintColour(0, st.paintFinish))
       } else {
-        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), face, paintColour(2, st.paintFinish))
+        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField), face, paintColour(2, st.paintFinish))
       }
     } else if (info.button !== 2 && st.paintMode === 'surface') {
       const hp: [number, number] | undefined = hit.point ? [hit.point[0], hit.point[1]] : undefined
-      const { cells, overLimit } = this.cachedSurface(st.station, hit.cell, face, hp)
+      const { cells, groundFaces, overLimit } = this.cachedSurface(st.station, hit.cell, face, hp)
       if (overLimit) {
         this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
-        const exploredCells = cells.length > 0
+        const exploredCells = cells.length > 0 || (groundFaces && groundFaces.length > 0)
           ? cells
-          : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells))
-        scene.setFaceGhost(exploredCells, face, paintColour(2, st.paintFinish))
+          : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField)
+        scene.setFaceGhost(exploredCells, face, paintColour(2, st.paintFinish), false, groundFaces)
       } else {
         this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
         scene.setFaceGhost(
-          cells.length > 0 ? cells : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)),
+          cells.length > 0 || (groundFaces && groundFaces.length > 0)
+            ? cells
+            : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField),
           face,
           paintColour(0, st.paintFinish),
+          false,
+          groundFaces,
         )
       }
     } else {
-      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), face, paintColour(info.button, st.paintFinish))
+      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField), face, paintColour(info.button, st.paintFinish))
       this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
     }
   }
@@ -944,13 +1153,35 @@ export class PaintTool extends ToolController {
     }
     this.lastHover = hit
     if (p?.active) {
+      if (p.anchorGroundFace) {
+        const gf = p.anchorGroundFace
+        const endPt: [number, number] = hit.point ? [hit.point[0], hit.point[1]] : [hit.cell[0] + 0.5, hit.cell[1] + 0.5]
+        const rect = groundFaceRectTargets(st.station, gf, endPt)
+        this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_value_m_width_value_m', rect.dims[0], rect.dims[1]))
+        if (rect.overLimit) {
+          this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
+          scene.setFaceGhost([], p.face, paintColour(2, st.paintFinish), false, [gf])
+          scene.setCursor(hit.cell, true)
+          return
+        }
+        this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
+        const key = ['gf', gf.face, gf.axis, gf.x, gf.y, Math.round(endPt[0] * 4), Math.round(endPt[1] * 4), p.button, st.paintFinish].join(':')
+        this.multiPlace.deferPreview(scene, key, () => {
+          if (this.ctx.paint.current !== p) return
+          const r = groundFaceRectTargets(st.station, gf, endPt)
+          scene.setFaceGhost([], p.face, paintColour(p.button, st.paintFinish), false, r.targets)
+        })
+        scene.setCursor(hit.cell, true)
+        return
+      }
+      const gfField = this.groundFieldFor(st.station, p.anchor[2], p.face)
       // The rectangle runs to the cell under the pointer, on the anchor plane.
       const frame = editFrame(st.station.cells,p.anchor,hit.cell)
       const [du, dv] = planeDimensions(frame.a,frame.b,p.face)
       this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_value_m_width_value_m', du, dv))
       if (planeCellCount(frame.a,frame.b,p.face) > MAX_PAINT_CELLS) {
         this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
-        scene.setFaceGhost(faceTargets([p.anchor], p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), p.face, paintColour(2, st.paintFinish))
+        scene.setFaceGhost(faceTargets([p.anchor], p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField), p.face, paintColour(2, st.paintFinish))
         scene.setCursor(hit.cell, true)
         return
       }
@@ -959,7 +1190,7 @@ export class PaintTool extends ToolController {
       this.multiPlace.deferPreview(scene, key, () => {
         if (this.ctx.paint.current !== p) return
         const cells = frame.world(planeCells(frame.a,frame.b,p.face))
-        scene.setFaceGhost(faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells)), p.face, paintColour(p.button, st.paintFinish))
+        scene.setFaceGhost(faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField), p.face, paintColour(p.button, st.paintFinish))
       })
     } else {
       this.renderHoverFace(scene, st, hit)
@@ -999,28 +1230,71 @@ export class PaintTool extends ToolController {
       this.ctx.scene()?.clearFaceGhost()
       const hit = info.hit
       const rect = performance.now() - p.downTime >= LONG_PRESS_MS && isMoved(p, info)
+      const st = useStore.getState()
+      if (p.anchorGroundFace) {
+        const gf = p.anchorGroundFace
+        if (p.button !== 2 && !rect && st.paintMode === 'surface') {
+          const { cells: flood, groundFaces: floodGF, overLimit } = this.cachedSurface(st.station, p.anchor, p.face, p.anchorPoint, gf)
+          if (overLimit) {
+            this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
+            return
+          }
+          this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
+          if (flood.length === 0 && (!floodGF || floodGF.length === 0)) return
+          const next = paintSurfaceMixed(st.station, flood, floodGF ?? [], p.face, st.paintFinish)
+          if (next !== st.station) st.commit(next)
+          return
+        }
+        if (p.button !== 2 && !rect && st.paintMode === 'volume') {
+          this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
+          return
+        }
+        let targets = [gf]
+        if (rect) {
+          const endPt: [number, number] = hit?.point
+            ? [hit.point[0], hit.point[1]]
+            : hit
+              ? [hit.cell[0] + 0.5, hit.cell[1] + 0.5]
+              : p.anchorPoint ?? [p.anchor[0] + 0.5, p.anchor[1] + 0.5]
+          const r = groundFaceRectTargets(st.station, gf, endPt)
+          if (r.overLimit) {
+            this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
+            return
+          }
+          targets = r.targets
+        } else if (!groundFacePresent(st.station, gf)) {
+          targets = []
+        }
+        this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
+        if (targets.length === 0) return
+        const next = p.button === 2
+          ? eraseGroundFaces(st.station, targets)
+          : paintGroundFaces(st.station, targets, st.paintFinish)
+        if (next !== st.station) st.commit(next)
+        return
+      }
       const end = hit ? hit.cell : p.anchor
-      const frame = editFrame(useStore.getState().station.cells,p.anchor,end)
+      const frame = editFrame(st.station.cells,p.anchor,end)
       if (rect && planeCellCount(frame.a,frame.b,p.face) > MAX_PAINT_CELLS) {
         this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
         return
       }
-      const st = useStore.getState()
       if (p.button !== 2 && !rect && st.paintMode === 'surface') {
-        const { cells: flood, overLimit } = this.cachedSurface(st.station, p.anchor, p.face, p.anchorPoint)
+        const { cells: flood, groundFaces: floodGF, overLimit } = this.cachedSurface(st.station, p.anchor, p.face, p.anchorPoint)
         if (overLimit) {
           this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
           return
         }
         this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
-        if (flood.length === 0) return
-        const next = paintFaces(st.station, flood, p.face, st.paintFinish)
+        if (flood.length === 0 && (!floodGF || floodGF.length === 0)) return
+        const next = paintSurfaceMixed(st.station, flood, floodGF ?? [], p.face, st.paintFinish)
         if (next !== st.station) st.commit(next)
         return
       }
       this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
+      const gfField = this.groundFieldFor(st.station, p.anchor[2], p.face)
       const cells = rect ? frame.world(planeCells(frame.a,frame.b,p.face)) : [p.anchor]
-      const targets = faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells))
+      const targets = faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField)
       if (targets.length === 0) return
       const next =
         p.button === 2

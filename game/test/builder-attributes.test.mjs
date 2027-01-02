@@ -623,11 +623,13 @@ test('road tool width ticks map 1 tick = 1 lane per direction and expose auto-fi
 
     // Auto-fixtures toggle defaults on, exposes a style tile, updates preview key + Unity settings, and round-trips via pick/Esc.
     const onAttrs = moduleBuilderAttributes('road', useStore.getState())
-    assert.deepEqual(onAttrs.map(a => a.kind), ['rotation', 'width', 'direction', 'style'])
-    assert.deepEqual(onAttrs.map(a => a.shortcut), ['R', 'Tab', 'Shift+Tab', undefined])
+    assert.deepEqual(onAttrs.map(a => a.kind), ['rotation', 'width', 'direction', 'style', 'style'])
+    assert.deepEqual(onAttrs.map(a => a.shortcut), ['R', 'Tab', 'Shift+Tab', undefined, undefined])
     assert.equal(onAttrs[3].visual, 'road-fixtures')
     assert.equal(onAttrs[3].label, '路灯信号 开')
+    assert.equal(onAttrs[4].label, '无辅道')
     assert.equal(settingsFor(useStore.getState()).roadAutoFixtures, true)
+    assert.equal(settingsFor(useStore.getState()).roadRoadside, 'none')
     const keyOn = placementPreviewKey(useStore.getState())
 
     onAttrs[3].activate()
@@ -635,6 +637,19 @@ test('road tool width ticks map 1 tick = 1 lane per direction and expose auto-fi
     assert.equal(moduleBuilderAttributes('road', useStore.getState())[3].label, '路灯信号 关')
     assert.equal(settingsFor(useStore.getState()).roadAutoFixtures, false)
     assert.notEqual(placementPreviewKey(useStore.getState()), keyOn)
+
+    // Roadside mode cycles 无辅道 -> 非机动车道 -> 路边停车 -> 无辅道.
+    const keyRoadside = placementPreviewKey(useStore.getState())
+    onAttrs[4].activate()
+    assert.equal(useStore.getState().roadRoadside, 'bike-lane')
+    assert.equal(moduleBuilderAttributes('road', useStore.getState())[4].label, '非机动车道')
+    assert.equal(settingsFor(useStore.getState()).roadRoadside, 'bike-lane')
+    assert.notEqual(placementPreviewKey(useStore.getState()), keyRoadside)
+    moduleBuilderAttributes('road', useStore.getState())[4].activate()
+    assert.equal(useStore.getState().roadRoadside, 'parking')
+    assert.equal(moduleBuilderAttributes('road', useStore.getState())[4].label, '路边停车')
+    moduleBuilderAttributes('road', useStore.getState())[4].activate()
+    assert.equal(useStore.getState().roadRoadside, 'none')
 
     // Eyedropper adopts width, direction, and autoFixtures, and Esc restores prior values.
     useStore.setState({ roadDirection: 'two-way', roadWidth: 12, roadAutoFixtures: true })

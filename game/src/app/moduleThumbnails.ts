@@ -10,6 +10,8 @@ import { captureRamp } from './captureRamp.ts'
 // `tools/render-menu-thumbnails.mjs` bakes the palette's fixed views ahead of time;
 // this renderer remains available to the concept-art capture tools as well.
 
+import { parkedSpec } from '../sim/parkedVehicles.ts'
+import { isParkingLotType, parkingArrangementFromPaletteId, planParkingLotVehicles } from '../sim/parkingLot.ts'
 import * as THREE from 'three'
 import { addStationLights, applyStationRenderer } from '../render/scene/lightRig.ts'
 import {
@@ -33,6 +35,8 @@ import { drawStationDisplay, STATION_PLATE, tvLineStatus } from '../render/stati
 import { tvPairSlot } from '../sim/tvs.ts'
 import { drawSignPanel } from '../render/signFace.ts'
 import { loadPictograms } from '../render/pictograms.ts'
+import { PARKED_VEHICLES } from '../sim/parkedVehicles.ts'
+import { preloadParkedModel } from '../render/blenderVehicles.ts'
 import { preloadTreeLeafTextures } from '../render/models/pieces/TreeModel.ts'
 import { DEFAULT_SIGN_MOUNT, makeSignBoards, signMountSpec, signPlate, type SignMount } from '../sim/sign.ts'
 import { DEFAULT_CALLIGRAPHY_AXIS, calligraphyGeometry, parseCalligraphyPaletteId } from '../sim/calligraphy.ts'
@@ -216,6 +220,8 @@ function viewDir(id: string): THREE.Vector3 {
   if (id === 'traffic-light' || id === 'traffic-light-pedestrian') return new THREE.Vector3(0.34, -1, 0.22).normalize()
   if (id.startsWith('traffic-light-arm-')) return new THREE.Vector3(-0.28, -1, 0.24).normalize()
   if (id === 'street-lamp') return new THREE.Vector3(0.65, -0.75, 0.22).normalize()
+  if (id === 'parking-gate') return new THREE.Vector3(0.55, -0.85, 0.36).normalize()
+  if (isParkingLotType(id)) return new THREE.Vector3(0.35, -0.72, 0.85).normalize()
   if (id === 'rail-signal' || id.startsWith('monitor')) return new THREE.Vector3(0.4, -1, 0.45).normalize()
   // The TV's lit screen is on local -y; FRONT sees its blank backing.
   if (id === 'tv') return ISO
@@ -329,6 +335,8 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
   }
   const bay = roofBayVariant(id)
   if (bay) return { id, type: 'roof', x: 0, y: 0, z: 0, w: 4, d: 4, cfg: { variant: bay } }
+  const parked = parkedSpec(id)
+  if (parked) return { id, type: 'parked-vehicle', x: 0, y: 0, z: 0, rot: 0, w: parked.w, d: parked.d, cfg: { variant: parked.variant } }
   switch (id) {
     case 'ticket':
     case 'info':
@@ -468,6 +476,12 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
     case 'traffic-light-arm-12':
     case 'traffic-light-pedestrian':
     case 'street-lamp':
+    case 'parking-gate':
+    case 'parking-lot-perpendicular':
+    case 'parking-lot-parallel':
+    case 'parking-lot-angled':
+    case 'parking-lot-bike':
+    case 'parking-lot-plain':
     case 'rail-signal':
       return createModule(id, 0, 0, 0, id)
     case 'tv':
@@ -967,6 +981,8 @@ export async function renderModulePieces(
   // them for the same reason, because a tile drawn without them shows a board with
   // its marks missing and the tiles are cached for the session.
   await loadPictograms()
+  await Promise.all(PARKED_VEHICLES.filter(({variant}) => !options.ids || options.ids.includes('parked-' + variant))
+    .map(({variant}) => preloadParkedModel(variant, 'high')))
   await preloadTreeLeafTextures(mats)
   const station = syntheticStation()
   station.cityStyle = options.cityStyle
@@ -1503,7 +1519,42 @@ export async function renderModulePieces(
         for (let i = 1; i < (elevations as PieceElevations).liftStoreys!; i++) mod = liftExtendedUp(mod)
       }
       let group: THREE.Object3D | null
-      if (opt.id === 'tree-forest') {
+      if (isParkingLotType(opt.id)) {
+        const arr = parkingArrangementFromPaletteId(opt.id)
+        const dims: Record<string, [number, number]> = {
+          perpendicular: [6, 5],
+          parallel: [6, 3],
+          angled: [9, 5],
+          bike: [3, 2],
+          plain: [4, 4],
+        }
+        const [tw, td] = dims[arr] ?? [6, 5]
+        const sampleLot: Extract<Module, { type: 'parking-lot' }> = {
+          id: `${opt.id}-sample`,
+          type: 'parking-lot',
+          x: 0,
+          y: 0,
+          z: 0,
+          rot: 0,
+          w: tw,
+          d: td,
+          cfg: { arrangement: arr, ...(arr === 'plain' ? { lines: false } : {}) },
+        }
+        const sampleGroup = new THREE.Group()
+        const lotMesh = buildModule(sampleLot, ctx)
+        if (lotMesh) sampleGroup.add(lotMesh)
+        if (arr !== 'plain') {
+          station.modules = [sampleLot]
+          const vehicles = planParkingLotVehicles(sampleLot, arr === 'bike' ? 'medium' : 'sparse', 42, (i) => `${opt.id}-veh-${i}`)
+          const shown = vehicles.slice(0, arr === 'bike' ? 2 : 1)
+          for (const v of shown) {
+            const vm = buildModule(v, ctx)
+            if (vm) sampleGroup.add(vm)
+          }
+          station.modules = []
+        }
+        group = sampleGroup
+      } else if (opt.id === 'tree-forest') {
         const grove = new THREE.Group()
         const cluster: ReadonlyArray<{ x: number; y: number; rot: number; variant?: import('../sim/trees.ts').TreeVariant }> = [
           { x: -0.4, y: 0.9, rot: 0, variant: 'ash-tall' },

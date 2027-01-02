@@ -284,3 +284,112 @@ export function PlatformDoorFlowArt({ flow }: { flow: 'both' | 'left-board' | 'l
     <path d="M12.8 12.6H15.3V11.3L18.0 13.6L15.3 15.9V14.6H12.8Z" fill="currentColor" />
   </svg>
 }
+
+/**
+ * Road roadside shoulder glyph:
+ * - `none`: plain 2-lane carriageway between curbs.
+ * - `bike-lane` (非机动车道): carriageway flanked by shaded non-motorized side lanes with dashed markings.
+ * - `parking` (路边停车): carriageway flanked by curbside parallel parking stalls with parked car silhouettes.
+ */
+export function RoadRoadsideArt({ roadside }: { roadside: 'none' | 'bike-lane' | 'parking' }): React.ReactElement {
+  if (roadside === 'bike-lane') {
+    return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.75" strokeLinejoin="round">
+      {/* Shaded non-motorized side strips */}
+      <rect x="1.8" y="2.0" width="3.8" height="16.0" rx="0.4" fill="#3fc97a" fillOpacity="0.45" stroke="#3fc97a" strokeWidth="0.65" />
+      <rect x="14.4" y="2.0" width="3.8" height="16.0" rx="0.4" fill="#3fc97a" fillOpacity="0.45" stroke="#3fc97a" strokeWidth="0.65" />
+      {/* Dashed non-motorized lane guides */}
+      <path d="M3.7 4.0V7.0M3.7 13.0V16.0M16.3 4.0V7.0M16.3 13.0V16.0" stroke="#e8fff0" strokeWidth="0.65" strokeLinecap="round" />
+      {/* Central motor carriageway */}
+      <path d="M5.9 2.0V18.0M14.1 2.0V18.0" strokeWidth="0.85" />
+      <path d="M10.0 2.6V6.0M10.0 8.3V11.7M10.0 14.0V17.4" strokeWidth="0.85" strokeLinecap="round" opacity="0.85" />
+    </svg>
+  }
+  if (roadside === 'parking') {
+    return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.75" strokeLinejoin="round">
+      {/* Curbside parallel bay frames */}
+      <path d="M1.8 2.0V18.0M18.2 2.0V18.0" strokeWidth="0.65" opacity="0.6" />
+      <path d="M1.8 2.4H5.8M1.8 10.0H5.8M1.8 17.6H5.8" strokeWidth="0.6" opacity="0.75" />
+      <path d="M14.2 2.4H18.2M14.2 10.0H18.2M14.2 17.6H18.2" strokeWidth="0.6" opacity="0.75" />
+      {/* Parked cars inside the parallel curbside stalls */}
+      <rect x="2.5" y="3.5" width="2.6" height="5.4" rx="0.7" fill="currentColor" fillOpacity="0.9" stroke="none" />
+      <rect x="2.5" y="11.1" width="2.6" height="5.4" rx="0.7" fill="currentColor" fillOpacity="0.35" strokeWidth="0.6" />
+      <rect x="14.9" y="3.5" width="2.6" height="5.4" rx="0.7" fill="currentColor" fillOpacity="0.35" strokeWidth="0.6" />
+      <rect x="14.9" y="11.1" width="2.6" height="5.4" rx="0.7" fill="currentColor" fillOpacity="0.9" stroke="none" />
+      {/* Central motor carriageway */}
+      <path d="M6.2 2.0V18.0M13.8 2.0V18.0" strokeWidth="0.8" />
+      <path d="M10.0 2.8V6.0M10.0 8.4V11.6M10.0 14.0V17.2" strokeWidth="0.85" strokeLinecap="round" opacity="0.8" />
+    </svg>
+  }
+  // Plain motor road with no roadside shoulder
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
+    <rect x="5.2" y="2.0" width="9.6" height="16.0" rx="0.5" fill="currentColor" fillOpacity="0.12" strokeWidth="0.9" />
+    <path d="M10.0 3.0V6.2M10.0 8.4V11.6M10.0 13.8V17.0" strokeWidth="0.9" strokeLinecap="round" />
+  </svg>
+}
+
+/** Parking lot stall markings toggle glyph: crisp bays + wheel stops when on, plain unmarked asphalt when off. */
+export function ParkingLinesArt({ enabled }: { enabled: boolean }): React.ReactElement {
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round" strokeLinecap="round">
+    <rect x="2.0" y="2.4" width="16.0" height="15.2" rx="1.0" fill="currentColor" fillOpacity="0.12" strokeDasharray={enabled ? undefined : '2.2 1.6'} opacity={enabled ? 0.95 : 0.6} />
+    {enabled ? <>
+      <path d="M2.2 8.2H17.8M6.0 2.6V8.2M10.0 2.6V8.2M14.0 2.6V8.2" strokeWidth="0.85" />
+      <path d="M2.2 12.2H17.8M6.0 12.2V17.4M10.0 12.2V17.4M14.0 12.2V17.4" strokeWidth="0.85" />
+      {/* Wheel stops inside bays */}
+      <path d="M3.1 4.1H4.9M7.1 4.1H8.9M11.1 4.1H12.9M15.1 4.1H16.9" strokeWidth="0.95" opacity="0.7" />
+      {/* Centre aisle dashes */}
+      <path d="M3.6 10.2H6.4M8.6 10.2H11.4M13.6 10.2H16.4" strokeWidth="0.65" opacity="0.65" />
+    </> : (
+      <path d="M4.6 15.4L15.4 4.6" strokeWidth="1.05" opacity="0.55" />
+    )}
+  </svg>
+}
+
+/** Parking lot vehicle population glyph: 4 stalls with 0, 1, 2, or 4 parked car silhouettes. */
+export function ParkingDensityArt({ density }: { density: 'none' | 'sparse' | 'medium' | 'dense' }): React.ReactElement {
+  const filled = density === 'none'
+    ? [false, false, false, false]
+    : density === 'sparse'
+      ? [true, false, false, false]
+      : density === 'medium'
+        ? [true, false, false, true]
+        : [true, true, true, true]
+  const bays: ReadonlyArray<[number, number]> = [[2.8, 2.8], [10.8, 2.8], [2.8, 10.8], [10.8, 10.8]]
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.75" strokeLinejoin="round">
+    {bays.map(([x, y], i) => (
+      <g key={i}>
+        <rect x={x} y={y} width="6.4" height="6.4" rx="0.7" strokeOpacity="0.55" />
+        {filled[i] ? <>
+          <rect x={x + 1.1} y={y + 1.5} width="4.2" height="3.4" rx="0.85" fill="currentColor" fillOpacity="0.92" stroke="none" />
+          <rect x={x + 1.9} y={y + 2.0} width="2.4" height="2.4" rx="0.3" fill="#0b0f16" fillOpacity="0.45" stroke="none" />
+        </> : null}
+      </g>
+    ))}
+  </svg>
+}
+
+/** Parking barrier gate state glyph: closed horizontal striped boom arm vs raised ~80° open boom arm. */
+export function ParkingGateOpenArt({ open }: { open: boolean }): React.ReactElement {
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round" strokeLinecap="round">
+    {/* Ground baseline */}
+    <path d="M1.6 17.2H18.4" strokeWidth="0.7" opacity="0.5" />
+    {/* Barrier cabinet */}
+    <rect x="2.4" y="10.2" width="3.8" height="7.0" rx="0.5" fill="currentColor" fillOpacity="0.82" />
+    <rect x="2.2" y="9.2" width="4.2" height="1.1" rx="0.3" fill="currentColor" />
+    {/* Status LED */}
+    <circle cx="4.3" cy="11.8" r="0.65" fill={open ? '#3fc97a' : '#ff5247'} stroke="none" />
+    {/* End support fork */}
+    <path d="M16.8 17.2V11.8M15.8 11.8H17.8" strokeWidth="0.85" opacity={open ? 0.55 : 0.9} />
+    {/* Boom arm: horizontal when closed, raised ~80° when open */}
+    {open ? (
+      <g>
+        <path d="M5.6 11.4L7.7 2.6" strokeWidth="1.7" />
+        <path d="M6.0 9.6L6.4 8.0M6.8 6.4L7.2 4.8" stroke="#ff5247" strokeWidth="1.5" />
+      </g>
+    ) : (
+      <g>
+        <path d="M6.2 11.6H17.0" strokeWidth="1.7" />
+        <path d="M7.6 11.6H9.4M11.2 11.6H13.0M14.8 11.6H16.4" stroke="#ff5247" strokeWidth="1.5" />
+      </g>
+    )}
+  </svg>
+}

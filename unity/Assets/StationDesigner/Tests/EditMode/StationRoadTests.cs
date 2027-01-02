@@ -29,7 +29,7 @@ public class StationRoadTests {
         public int trafficCapacity;
     }
     [Serializable] public sealed class RecordDto {
-        public string id, type, direction;
+        public string id, type, direction, roadside;
         public int x, y, w, d, rot;
         public double z, width, length, laneWidth;
         public bool hasFrom, hasTo, acrossX;
@@ -56,9 +56,9 @@ public class StationRoadTests {
         public int verticalGreen, horizontalGreen;
     }
     [Serializable] public sealed class EdgeDto {
-        public string road;
+        public string road, laneKind;
         public int lane, sign, junction;
-        public bool axis, hasControl;
+        public bool axis, hasControl, outerLane, innerFastLane;
         public Vec2 start, end, control;
         public double length;
         public int[] next;
@@ -90,13 +90,13 @@ public class StationRoadTests {
     }
     [Serializable] public sealed class CarDto {
         public int id, edge, previousEdge, held;
-        public double distance, previousDistance, size;
+        public double distance, previousDistance, size, speed, lateralOffset;
         public string kind, variant;
     }
     [Serializable] public sealed class PoseDto {
         public int id, edge;
         public string kind, variant;
-        public double x, y, z, heading;
+        public double x, y, z, heading, lateralOffset;
     }
     [Serializable] public sealed class SignalDto {
         public string junction, phase;
@@ -130,7 +130,7 @@ public class StationRoadTests {
         public CfgInputDto cfg;
     }
     [Serializable] public sealed class CfgInputDto {
-        public string direction;
+        public string direction, roadside;
         public double[] from, to;
     }
     [Serializable] public sealed class OracleDto {
@@ -161,6 +161,7 @@ public class StationRoadTests {
         var record = new StationRoadRecord {
             Id = r.id, Type = "road", X = r.x, Y = r.y, Z = r.z, W = r.w, D = r.d,
             Rotation = ((r.rot % 4) + 4) % 4, Direction = r.cfg?.direction ?? "one-way",
+            Roadside = StationRoadRecord.NormalizeRoadside(r.cfg?.roadside),
         };
         if (r.cfg?.from != null && r.cfg.from.Length == 2) {
             record.HasFrom = true;
@@ -177,6 +178,7 @@ public class StationRoadTests {
         var record = new StationRoadRecord {
             Id = r.id, Type = "road", X = r.x, Y = r.y, Z = r.z, W = r.w, D = r.d,
             Rotation = ((r.rot % 4) + 4) % 4, Direction = r.direction,
+            Roadside = StationRoadRecord.NormalizeRoadside(r.roadside),
             HasFrom = r.hasFrom, HasTo = r.hasTo,
         };
         if (r.hasFrom) record.From = new RoadPosition(r.from.x, r.from.y);
@@ -188,6 +190,7 @@ public class StationRoadTests {
         var record = new StationRoadRecord {
             Id = r.id, Type = "road", X = r.x, Y = r.y, Z = r.z, W = r.w, D = r.d,
             Rotation = ((r.rot % 4) + 4) % 4, Direction = r.cfg?.direction ?? "one-way",
+            Roadside = StationRoadRecord.NormalizeRoadside(r.cfg?.roadside),
         };
         if (r.cfg?.from != null && r.cfg.from.Length == 2) { record.HasFrom = true; record.From = new RoadPosition(r.cfg.from[0], r.cfg.from[1]); }
         if (r.cfg?.to != null && r.cfg.to.Length == 2) { record.HasTo = true; record.To = new RoadPosition(r.cfg.to[0], r.cfg.to[1]); }
@@ -259,13 +262,33 @@ public class StationRoadTests {
     [Test]
     public void TanweiMultiRoadNetworkAndTrafficMatchTheOracle() {
         var records = Oracle.tanwei.records.Select(ToRecord).ToList();
-        Assert.AreEqual(7, records.Count, "Tanwei carries seven authored road records");
+        Assert.AreEqual(10, records.Count, "Tanwei carries ten authored road records");
         Assert.IsTrue(records.Any(r => r.Id == "road-2186-segment-1"), "the shipped demo already contains a split segment");
         var graph = CompareSection(Oracle.tanwei, records, "tanwei", 7654321);
         var network = StationRoadLayout.Network(graph);
         Assert.AreEqual(2, network.Junctions.Count, "Tanwei's crossing forms two controlled junction rectangles");
         Assert.Greater(network.Edges.Count, 20);
         Assert.Greater(network.Edges.Count(e => e.Junction >= 0), 8, "turn connectors are derived for the crossing");
+    }
+
+    [Test]
+    public void BikeLaneAvenueMatchesOracleWithDedicatedBikeEdgesAndTightStaggeredTraffic() {
+        var fixture = Oracle.fixtures.Single(f => f.name == "bike-lane-avenue");
+        var roads = fixture.input.Select(ToRecord).ToList();
+        CompareSection(fixture.expected, roads, fixture.name, 2026);
+        var net = StationRoadLayout.Network(roads);
+        Assert.AreEqual(2, net.Edges.Count(e => e.LaneKind == RoadTrafficLaneKind.Motor), "2 motor carriageway lanes");
+        Assert.AreEqual(2, net.Edges.Count(e => e.LaneKind == RoadTrafficLaneKind.Bike), "2 dedicated shoulder bike-lane edges");
+        var traffic = StationRoadTrafficFor(net, 2026);
+        traffic.Advance(16.2);
+        var motorCars = traffic.Cars.Where(c => traffic.Network.Edges[c.Edge].LaneKind == RoadTrafficLaneKind.Motor).ToList();
+        var bikeCars = traffic.Cars.Where(c => traffic.Network.Edges[c.Edge].LaneKind == RoadTrafficLaneKind.Bike).ToList();
+        Assert.IsNotEmpty(motorCars, "motor lanes carry vehicles");
+        Assert.IsNotEmpty(bikeCars, "bike lanes carry two-wheelers");
+        Assert.IsTrue(motorCars.All(c => c.Kind != RoadVehicleKind.Scooter), "motor lanes on a bike-lane road carry zero two-wheelers");
+        Assert.IsTrue(bikeCars.All(c => c.Kind == RoadVehicleKind.Scooter), "bike lanes carry 100% two-wheelers");
+        Assert.IsTrue(bikeCars.Any(c => Math.Abs(c.LateralOffset) >= 0.25 && Math.Abs(c.LateralOffset) <= 0.50),
+            "bike-lane two-wheelers stagger cleanly within the 2 m shoulder");
     }
 
     [Test]
@@ -635,7 +658,7 @@ public class StationRoadTests {
             Assert.Greater(view.VisibleVehicles, 0, "ambient traffic should pose at least one car");
             Assert.AreEqual(view.VisibleVehicles, view.Cars + view.Buses + view.Scooters);
             foreach (var pose in view.Poses) {
-                Assert.IsTrue(new[] { "suv", "sedan", "bus-orange", "bus-mosaic", "moped", "bicycle" }.Contains(pose.Variant),
+                Assert.IsTrue(Metro.View.RoadVehicleViewKeys.MovingVariants.Contains(pose.Variant),
                     "unexpected variant " + pose.Variant);
                 Assert.AreEqual(1.05, pose.Z, 1e-9, "vehicles ride above the elevation-0 deck");
             }
@@ -942,12 +965,12 @@ public class StationRoadTests {
     /// wrapper maps that to the vehicle-local +Z forward / +Y up convention.
     /// </summary>
     static readonly VehicleExpectation[] Vehicles = {
-        new VehicleExpectation { Variant = "suv", Kind = "car", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleSuv.prefab", Width = 2.19f, Height = 1.742f, Length = 4.249f },
-        new VehicleExpectation { Variant = "sedan", Kind = "car", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleSedan.prefab", Width = 2.19f, Height = 1.475f, Length = 4.249f },
-        new VehicleExpectation { Variant = "bus-orange", Kind = "bus", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleBusOrange.prefab", Width = 2.9f, Height = 3.3015f, Length = 10.1375f },
-        new VehicleExpectation { Variant = "bus-mosaic", Kind = "bus", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleBusMosaic.prefab", Width = 2.9f, Height = 3.3015f, Length = 10.1637f },
-        new VehicleExpectation { Variant = "moped", Kind = "scooter", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleMoped.prefab", Width = .88f, Height = 1.72f, Length = 1.9206f },
-        new VehicleExpectation { Variant = "bicycle", Kind = "scooter", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleBicycle.prefab", Width = .67f, Height = 1.81f, Length = 1.9f },
+        new VehicleExpectation { Variant = "suv", Kind = "car", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleSuv.prefab", Width = 2.2211f, Height = 1.6327f, Length = 4.9869f },
+        new VehicleExpectation { Variant = "sedan", Kind = "car", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleSedan.prefab", Width = 2.2252f, Height = 1.4429f, Length = 4.9884f },
+        new VehicleExpectation { Variant = "bus-orange", Kind = "bus", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleBusOrange.prefab", Width = 2.9900f, Height = 3.2188f, Length = 10.1069f },
+        new VehicleExpectation { Variant = "bus-mosaic", Kind = "bus", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleBusMosaic.prefab", Width = 2.9900f, Height = 3.2188f, Length = 10.0987f },
+        new VehicleExpectation { Variant = "moped", Kind = "scooter", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleMoped.prefab", Width = .8060f, Height = 1.7126f, Length = 1.8611f },
+        new VehicleExpectation { Variant = "bicycle", Kind = "scooter", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleBicycle.prefab", Width = .6928f, Height = 1.7125f, Length = 1.8757f },
     };
 
     static Metro.View.RuntimeCatalogue VehicleCatalogue() {
@@ -999,7 +1022,7 @@ public class StationRoadTests {
             var entry = catalogue.Entries.Single(candidate => candidate.key == key);
             Assert.AreEqual("prefab", entry.kind, key + " kind");
             Assert.AreEqual(expected.PrefabPath, entry.prefabPath, key + " prefab path");
-            Assert.IsNotNull(entry.prefab, key + " has no prefab reference");
+            Assert.IsNotNull(catalogue.VehiclePrefab(expected.Variant), key + " has no prefab reference");
             Assert.AreSame(entry.prefab, catalogue.VehiclePrefab(expected.Variant), key + " resolves by variant");
         }
 
@@ -1023,7 +1046,9 @@ public class StationRoadTests {
                     Assert.Less(Quaternion.Angle(RoadVehicleViews.PoseCorrection(entry.prefab), Quaternion.identity), .01f,
                         expected.Variant + " prefab basis is already +Z forward / +Y up");
 
-                    var renderers = instance.GetComponentsInChildren<Renderer>(true);
+                    // Beam cones and flares extend beyond the physical body.
+                    var renderers = instance.GetComponentsInChildren<Renderer>(true)
+                        .Where(r => r.transform.parent == instance).ToArray();
                     Assert.Greater(renderers.Length, 0, expected.Variant + " has no renderers");
                     var bounds = renderers[0].bounds;
                     for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
@@ -1037,12 +1062,8 @@ public class StationRoadTests {
                         StringAssert.DoesNotContain("Error", renderer.sharedMaterial.shader.name,
                             expected.Variant + " material uses an error shader");
                         var materials = renderer.sharedMaterials;
-                        Assert.AreEqual(2, materials.Length, expected.Variant + " colour bin should have one depth pass");
-                        Assert.AreEqual(Metro.View.StationVisibilityPalette.VehicleDepthShader, materials[1].shader.name);
-                        Assert.Less(materials[1].renderQueue, materials[0].renderQueue,
-                            expected.Variant + " depth should render ahead of every colour bin");
-                        Assert.AreEqual(.7f, materials[0].GetColor("_BaseColor").a, 1e-4f,
-                            expected.Variant + " keeps the ambient opacity");
+                        Assert.AreEqual(1, materials.Length, expected.Variant + " opaque bin");
+                        Assert.AreEqual(1f, materials[0].GetColor("_BaseColor").a, 1e-4f);
                     }
 
                     var front = instance.GetComponentsInChildren<Transform>(true).FirstOrDefault(child => child.name == "Front");
@@ -1212,7 +1233,8 @@ public class StationRoadTests {
                 if (!held.TryGetValue(pose.Id, out var before)) continue;
                 Assert.IsTrue(view.TryGetRenderedVehicle(pose.Id, out var instance));
                 float distance = Vector3.Distance(before.position, instance.localPosition);
-                Assert.LessOrEqual(distance, .61f,
+                // CarSpeed (6.2 m/s) * Step (0.1 s) = 0.62 m per tick.
+                Assert.LessOrEqual(distance, .65f,
                     "vehicle " + pose.Id + " jumped " + distance.ToString("F2", CultureInfo.InvariantCulture) + " m on resume");
                 if (distance > .001f) moved++;
             }
@@ -1265,10 +1287,17 @@ public class StationRoadTests {
                         "vehicle " + pose.Id + " is not inside its lane band");
 
                     Assert.IsTrue(view.TryGetRenderedVehicle(pose.Id, out var instance));
-                    var renderers = instance.GetComponentsInChildren<Renderer>(true);
-                    var bounds = renderers[0].bounds;
-                    for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
-                    Assert.AreEqual((float)pose.Z, bounds.min.y, .003f,
+                    // Beam cones and flares extend beyond the physical body.
+                    var renderers = instance.GetComponentsInChildren<Renderer>(true)
+                        .Where(r => r.transform.parent == instance).ToArray();
+                    // A rotated wheel's bounds include empty corners. Check the actual tread.
+                    float bottom = float.PositiveInfinity;
+                    foreach (var renderer in renderers) {
+                        if (renderer.name != "wheel") continue;
+                        foreach (var vertex in renderer.GetComponent<MeshFilter>().sharedMesh.vertices)
+                            bottom = Mathf.Min(bottom, renderer.transform.TransformPoint(vertex).y);
+                    }
+                    Assert.AreEqual((float)pose.Z, bottom, .003f,
                         "vehicle " + pose.Id + " wheels are not on the traffic deck plane");
                     // Source traffic rides 0.025 m above the drawn asphalt (z + 1.025
                     // in RoadModel.ts); the wheels sit on that plane, not in it.
@@ -1290,10 +1319,12 @@ public class StationRoadTests {
         var reports = new List<string>();
         try {
             var view = BuildVehicleView(root.transform, traffic, empty, reports);
-            Assert.AreEqual(Vehicles.Length, view.MissingPrefabCount, "every vehicle key must be reported once");
-            Assert.AreEqual(Vehicles.Length, reports.Count, "the host must receive one diagnostic per missing key");
-            foreach (var expected in Vehicles) {
-                var key = Metro.View.RoadVehicleViewKeys.ForVariant(expected.Variant);
+            Assert.AreEqual(Metro.View.RoadVehicleViewKeys.MovingVariants.Length, view.MissingPrefabCount,
+                "every moving vehicle key must be reported once");
+            Assert.AreEqual(Metro.View.RoadVehicleViewKeys.MovingVariants.Length, reports.Count,
+                "the host must receive one diagnostic per missing key");
+            foreach (var variant in Metro.View.RoadVehicleViewKeys.MovingVariants) {
+                var key = Metro.View.RoadVehicleViewKeys.ForVariant(variant);
                 Assert.IsTrue(view.MissingPrefabs.Any(name => name.Contains(key)),
                     "missing report does not name " + key);
                 Assert.IsTrue(reports.Any(report => report.Contains(key)),

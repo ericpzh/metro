@@ -148,7 +148,15 @@ namespace Metro.Persistence {
 
         internal JObject WriteTree(DateTimeOffset savedAt) {
             var data = WriteRootHeader(savedAt);
-            data["static"]=new JObject {["cells"]=document["cells"].DeepClone(),["modules"]=document["modules"].DeepClone(),["lines"]=document["lines"].DeepClone()};
+            var stat = new JObject {
+                ["cells"] = document["cells"].DeepClone(),
+                ["modules"] = document["modules"].DeepClone(),
+                ["lines"] = document["lines"].DeepClone(),
+            };
+            if (document["groundFaces"] is JArray gf && gf.Count > 0) {
+                stat["groundFaces"] = gf.DeepClone();
+            }
+            data["static"] = stat;
             return data;
         }
     }

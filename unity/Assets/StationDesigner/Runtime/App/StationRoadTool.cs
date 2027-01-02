@@ -27,7 +27,7 @@ namespace Metro.App {
             code = null;
             if (host == null || host.Index == null) { code = "no-session"; return false; }
             var graph = Graph(host.Index.Document);
-            preview = StationRoadEdits.Preview(graph, request, new SurfaceFacts(host.Index));
+            preview = StationRoadEdits.Preview(graph, request, new SurfaceFacts(host.Index), host.Index.ModulesOfType("parking-lot"));
             if (!preview.Valid) { code = preview.Code; return false; }
             return true;
         }
@@ -41,7 +41,7 @@ namespace Metro.App {
             var graph = Graph(document);
             request.expectedRevision = -1;
             var commit = StationRoadEdits.Commit(graph, request, host.CurrentRevision, document.Modules.Count,
-                ModuleIds(document), new SurfaceFacts(host.Index));
+                ModuleIds(document), new SurfaceFacts(host.Index), host.Index.ModulesOfType("parking-lot"));
             if (!commit.Accepted) {
                 code = string.IsNullOrEmpty(commit.Code) ? "road-refused" : commit.Code;
                 reason = code;
@@ -51,7 +51,53 @@ namespace Metro.App {
                 reason = code;
                 return false;
             }
+            if (string.Equals(commit.Kind, "road.add", StringComparison.Ordinal) &&
+                commit.Record != null &&
+                string.Equals(commit.Record.Roadside, "parking", StringComparison.Ordinal)) {
+                SpawnRoadsideParkedVehicles(host, commit.Record);
+            }
             return true;
+        }
+
+        static void SpawnRoadsideParkedVehicles(StationGameHost host, StationRoadRecord road) {
+            if (host?.Index == null || road == null) return;
+            var nextGraph = Graph(host.Index.Document);
+            var net = StationRoadLayout.Network(nextGraph);
+            var plan = StationRoadDetails.Plan(road, Records(host.Index.Document), net, null, false, host.Index.Document.Modules);
+            if (plan.RoadsideParkingBays.Count == 0) return;
+            int seed = (Environment.TickCount ^ (road.X * 73856093) ^ (road.Y * 19349663)) & 0x7fffffff;
+            if (seed == 0) seed = 1;
+            var patch = new StationCellPatch();
+            int added = 0;
+            int nextNum = host.Index.Document.Modules.Count + 1;
+            int rz = (int)Math.Round(road.Z, MidpointRounding.AwayFromZero);
+            for (int i = 0; i < plan.RoadsideParkingBays.Count; i++) {
+                var bay = plan.RoadsideParkingBays[i];
+                int bx = (int)Math.Floor(bay.X * 10.0 + 0.5);
+                int by = (int)Math.Floor(bay.Y * 10.0 + 0.5);
+                uint h = StationParkingLot.Hash(bx, by, rz, seed, 11);
+                if (((h >> 8) / 16777216.0) >= 0.55) continue;
+                uint vh = StationParkingLot.Hash(bx, by, rz, seed, 12);
+                string variant = StationParkingLot.CarPool[vh % (uint)StationParkingLot.CarPool.Length];
+                var spawn = StationParkingLot.CreateCentredVehicle(variant, 5, 2, (int)Math.Round(road.Z),
+                    bay.X, bay.Y, bay.AngleDeg);
+                while (host.Index.GetModule("parked-vehicle-" + nextNum) != null) nextNum++;
+                string id = "parked-vehicle-" + nextNum++;
+                var draft = new StationEditDraft {
+                    Id = id, Type = "parked-vehicle",
+                    X = spawn.X, Y = spawn.Y, Z = spawn.Z,
+                    Width = spawn.W, Depth = spawn.D, Rotation = spawn.Rot, Axis = spawn.Axis,
+                    HasRailOffset = spawn.HasRailOffset, RailOffsetX = spawn.RailOffsetX, RailOffsetY = spawn.RailOffsetY,
+                };
+                draft.Set("variant", spawn.Variant);
+                if (StationModulePlacement.ValidateDraft(host.Index, draft).Ok) {
+                    patch.AddModule(draft);
+                    added++;
+                }
+            }
+            if (added > 0) {
+                StationEditSession.TryApplyCells(host, patch, "roadside parked vehicles", null, out _, out _);
+            }
         }
 
         static IEnumerable<string> ModuleIds(StationDocument document) {
@@ -78,14 +124,25 @@ namespace Metro.App {
             return graph;
         }
 
-        /// <summary>Placement facts from the committed document: floor, street holes and rail beds.</summary>
-        sealed class SurfaceFacts : IRoadSurfaceContext {
+        /// <summary>Placement facts from the committed document: floor, street holes, rotated slabs and rail beds.</summary>
+        sealed class SurfaceFacts : IRoadPlanSurfaceContext {
             readonly StationIndex index;
             public SurfaceFacts(StationIndex index) { this.index = index; }
 
             public bool IsSolid(int x, int y, double z) {
                 if (z != Math.Floor(z)) return false;
                 var cell = index.GetCell(x, y, (int)z);
+                return cell != null && cell.IsSolid;
+            }
+
+            public bool IsSolidAt(double wx, double wy, double z) {
+                if (z != Math.Floor(z)) return false;
+                int iz = (int)z;
+                var planIdx = index.PlanIndex;
+                if (planIdx != null && planIdx.HasPlans && planIdx.EntryAt(wx, wy, iz, 1e-4) != null) return true;
+                int gx = (int)Math.Floor(wx), gy = (int)Math.Floor(wy);
+                if (planIdx != null && planIdx.HasPlanAt(gx, gy, iz)) return false;
+                var cell = index.GetCell(gx, gy, iz);
                 return cell != null && cell.IsSolid;
             }
 
@@ -113,12 +170,13 @@ namespace Metro.App {
 
             public bool OverlapsModuleEnvelope(StationRoadRecord candidate) {
                 // A road deck may run under nothing: any authored module whose clearance crosses the
-                // candidate's deck refuses it (the source's `equipmentReason`).
+                // candidate's tight oriented deck refuses it (the source's `equipmentReason`).
                 if (candidate == null) return false;
-                var deck = new StationBox(candidate.X, candidate.Y, candidate.Z + 1.01,
-                    candidate.X + Math.Max(1, candidate.W), candidate.Y + Math.Max(1, candidate.D), candidate.Z + 1.07);
+                var deck = StationFootprints.RoadClearance(candidate, 1.01, 1.07);
                 foreach (var module in index.Document.Modules) {
                     if (string.Equals(module.Type, "road", StringComparison.Ordinal)) continue;
+                    if (string.Equals(module.Type, "parking-lot", StringComparison.Ordinal) &&
+                        StationParkingLot.RoadConnectsToParkingLot(candidate, module)) continue;
                     if (!StationFootprints.TryClearance(module, out var box, out _)) continue;
                     if (StationFootprints.OverlapsModuleBody(module, box, deck)) return true;
                 }
@@ -175,7 +233,9 @@ namespace Metro.App {
                 width = Math.Max(1, StationToolSelection.SettingInt("roadWidth", 6)),
                 direction = DirectionSetting(),
                 rot = StationToolSelection.SettingInt("rotation", 0),
+                buildAxis = StationToolSelection.BuildAxis,
                 autoFixtures = StationToolSelection.SettingBool("roadAutoFixtures", true),
+                roadside = StationRoadRecord.NormalizeRoadside(StationToolSelection.Setting("roadRoadside")),
                 pickedId = pickedId,
                 fixtureKey = remove && hit.HasRoadFixture ? hit.RoadFixtureKey : "",
                 expectedRevision = -1,
@@ -214,13 +274,15 @@ namespace Metro.App {
                 width = Math.Max(1, StationToolSelection.SettingInt("roadWidth", 6)),
                 direction = DirectionSetting(),
                 rot = StationToolSelection.SettingInt("rotation", 0),
+                buildAxis = StationToolSelection.BuildAxis,
                 autoFixtures = StationToolSelection.SettingBool("roadAutoFixtures", true),
+                roadside = StationRoadRecord.NormalizeRoadside(StationToolSelection.Setting("roadRoadside")),
                 expectedRevision = -1,
             };
             StationRoadEditService.TryPreview(host, request, out var aimed, out _);
             hasAim = aimed != null && aimed.Candidate != null;
             preview = hasAim ? aimed : null;
-            if (hasAim) StationRoadRenderer.Current?.ShowPreview(aimed);
+            if (hasAim) StationRoadRenderer.Current?.ShowPreview(aimed, StationParkingLot.RoadNodes(host.Index?.ModulesOfType("parking-lot"), request.z));
             else StationRoadRenderer.Current?.ClearPreview();
             StationEditSession.Road = preview;
         }
@@ -235,7 +297,9 @@ namespace Metro.App {
                 gesture.Request.width = Math.Max(1, StationToolSelection.SettingInt("roadWidth", 6));
                 gesture.Request.direction = DirectionSetting();
                 gesture.Request.rot = StationToolSelection.SettingInt("rotation", 0);
+                gesture.Request.buildAxis = StationToolSelection.BuildAxis;
                 gesture.Request.autoFixtures = StationToolSelection.SettingBool("roadAutoFixtures", true);
+                gesture.Request.roadside = StationRoadRecord.NormalizeRoadside(StationToolSelection.Setting("roadRoadside"));
             }
             hasAim = true;
             bool ok = StationRoadEditService.TryPreview(host, gesture.Request, out var aimed, out _);
@@ -246,7 +310,7 @@ namespace Metro.App {
                 // Keep drawing blocked / zero-length road candidates (tinted red when refused,
                 // blue when valid) in parity with Web RoadTool.ts.
                 preview = aimed;
-                StationRoadRenderer.Current?.ShowPreview(aimed);
+                StationRoadRenderer.Current?.ShowPreview(aimed, StationParkingLot.RoadNodes(host.Index?.ModulesOfType("parking-lot"), gesture.Request.z));
             } else {
                 preview = null;
                 StationRoadRenderer.Current?.ClearPreview();

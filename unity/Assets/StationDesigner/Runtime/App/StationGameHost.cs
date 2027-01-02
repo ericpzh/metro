@@ -1454,6 +1454,8 @@ namespace Metro.App {
                    ReferenceEquals(committedRead.LocalParent, previousRead) &&
                    committedRead.LocalDelta != null &&
                    !committedRead.LocalDelta.HasReorderedRecords &&
+                   committedRead.LocalDelta.ChangedGroundFaces.Count == 0 &&
+                   committedRead.LocalDelta.RemovedGroundFaces.Count == 0 &&
                    coordinator.PreviousCommittedRevision >= 0 &&
                    coordinator.PreviousCommittedRevision < CurrentRevision &&
                    StationLocalEdit.CanRepresentHeaderInDelta(previousRead.Envelope, committedRead.Envelope);

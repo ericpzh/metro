@@ -1,13 +1,13 @@
 /**
  * Shared zh / en route detection, language switcher, and message lookup for the
- * Station Designer Studio (Trains, People, Sound studio).
+ * Station Designer Studio (Trains, Vehicles, People, Sound studio).
  * All display strings live in `./i18n/messages.js`.
  *
  * Canonical routes:
- *   Chinese (default): /studio/           /studio/anime-people.html      /studio/sounds.html
- *   English:           /studio/en/        /studio/en/anime-people.html   /studio/en/sounds.html
- *   Local dev:         /                  /anime-people.html             /sounds.html
- *                      /en/               /en/anime-people.html          /en/sounds.html
+ *   Chinese (default): /studio/           /studio/vehicles.html      /studio/anime-people.html      /studio/sounds.html
+ *   English:           /studio/en/        /studio/en/vehicles.html   /studio/en/anime-people.html   /studio/en/sounds.html
+ *   Local dev:         /                  /vehicles.html             /anime-people.html             /sounds.html
+ *                      /en/               /en/vehicles.html          /en/anime-people.html          /en/sounds.html
  */
 import { messages } from './i18n/messages.js';
 
@@ -40,7 +40,11 @@ export function studioLangHref(
   if (rest === '/en' || rest === '/en/') rest = '/';
   else if (rest.startsWith('/en/')) rest = rest.slice(3);
 
-  const file = rest === '/trains.html' ? '/' : rest;
+  const file = rest === '/trains.html'
+    ? '/'
+    : (rest === '/vehicles' || rest === '/vehicles/' || rest === '/cars' || rest === '/cars/')
+      ? '/vehicles.html'
+      : rest;
   const langSegment = targetLang === 'en' ? '/en' : '';
   return `${prefix}${langSegment}${file}${cleanSearch}${hash || ''}`;
 }
@@ -111,6 +115,9 @@ export function initStudioChrome(pageKey) {
     if (href.includes('trains') || href === './') {
       a.textContent = msg('nav_trains');
       a.setAttribute('href', './');
+    } else if (href.includes('vehicles') || href.includes('cars')) {
+      a.textContent = msg('nav_vehicles');
+      a.setAttribute('href', './vehicles.html');
     } else if (href.includes('anime-people')) {
       a.textContent = msg('nav_people');
       a.setAttribute('href', './anime-people.html');
@@ -143,5 +150,6 @@ export function initStudioChrome(pageKey) {
 
   if (pageKey === 'people') document.title = msg('title_people');
   else if (pageKey === 'trains') document.title = msg('title_trains');
+  else if (pageKey === 'vehicles') document.title = msg('title_vehicles');
   else if (pageKey === 'sounds') document.title = msg('title_sounds');
 }

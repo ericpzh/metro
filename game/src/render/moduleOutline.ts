@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { turnoutAt, type TrackModule } from '../sim/track.ts'
+import { roadFrame, type Road } from '../sim/roads.ts'
 
 const _forward = new THREE.Vector3()
 const _side = new THREE.Vector3()
@@ -61,6 +62,11 @@ function expandBoxByGeometry(target: THREE.Box3, geometry: THREE.BufferGeometry,
  * assemblies (such as 30°-pitched escalators) keep their true plan heading.
  */
 export function outlineYaw(root: THREE.Object3D): number {
+  const mod = root.userData.module as { type?: string; diversion?: unknown } | undefined
+  if (mod?.type === 'road') {
+    const f = roadFrame(mod as Road)
+    return !f.aligned ? f.angle : 0
+  }
   _forward.set(1, 0, 0).applyQuaternion(root.quaternion)
   let yaw: number
   if (Math.hypot(_forward.x, _forward.y) > 1e-6) {

@@ -1,3 +1,4 @@
+import { buildParkedVehicle } from './models/pieces/RoadVehicleModel.ts'
 import { outdoorSurfaceLift } from '../sim/placement.ts'
 import { moduleAlignWorldOffset } from '../sim/moduleAlign.ts'
 import { OutdoorSurfaceModel } from './models/pieces/OutdoorSurfaceModel.ts'
@@ -15,6 +16,8 @@ import { withModelDetail } from './models/tierGeometry.ts'
 import type { Module } from '../sim/types.ts'
 import type { ModuleContext } from './models/PieceBuilder.ts'
 import { RoadModel } from './models/pieces/RoadModel.ts'
+import { ParkingLotModel } from './models/pieces/ParkingLotModel.ts'
+import { ParkingGateModel } from './models/pieces/ParkingGateModel.ts'
 import { PillarModel } from './models/pieces/PillarModel.ts'
 import { RoofModel } from './models/pieces/RoofModel.ts'
 import { HangerModel } from './models/pieces/HangerModel.ts'
@@ -76,7 +79,7 @@ export function buildModule(mod: Module, ctx: ModuleContext): THREE.Object3D | n
   if (model) {
     const faceCfg = mod.cfg as { wallFace?: unknown; bracketFace?: unknown } | undefined
     const hasFaceMount = Boolean(faceCfg?.wallFace || faceCfg?.bracketFace)
-    if (!hasFaceMount && mod.axis) {
+    if (!hasFaceMount && mod.axis && mod.type !== 'road') {
       const a = mod.axis*Math.PI/180, c = Math.cos(a), s = Math.sin(a)
       const x = model.position.x-mod.x-.5, y = model.position.y-mod.y-.5
       model.position.x = mod.x+.5+x*c-y*s
@@ -113,6 +116,8 @@ function buildRawModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null 
     case 'building': return new BuildingModel(ctx).build(mod)
     case 'tree': return new TreeModel(ctx).build(mod)
     case 'road': return new RoadModel(ctx).build(mod)
+    case 'parking-lot': return new ParkingLotModel(ctx).build(mod)
+    case 'parking-gate': return new ParkingGateModel(ctx).build(mod)
     case 'hanger': return new HangerModel(ctx).build(mod)
     case 'pillar': return new PillarModel(ctx).build(mod)
     case 'roof': return new RoofModel(ctx).build(mod)
@@ -140,6 +145,7 @@ function buildRawModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null 
     case 'mirror':
       return new MirrorModel(ctx).build(mod)
     case 'guidepost': return new GuidepostModel(ctx).build(mod)
+    case 'parked-vehicle': return buildParkedVehicle(mod, ctx)
     case 'busstop': return new BusstopModel(ctx).build(mod)
     case 'bin':
       return new BinModel(ctx).build(mod)

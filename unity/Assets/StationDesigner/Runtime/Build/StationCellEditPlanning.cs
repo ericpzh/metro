@@ -241,6 +241,21 @@ namespace Metro.Build {
         }
     }
 
+    /// <summary>One sparse finish write (non-empty <see cref="Finish"/>) or delete (empty/null) on a derived oriented <c>z = 0</c> ground-face tile.</summary>
+    public readonly struct StationGroundFaceWrite {
+        public readonly StationGroundFaceKey Key;
+        public readonly string Finish;
+
+        public StationGroundFaceWrite(StationGroundFaceKey key, string finish) {
+            Key = key;
+            Finish = finish ?? "";
+        }
+
+        public bool IsErase => string.IsNullOrEmpty(Finish);
+        public static StationGroundFaceWrite Set(StationGroundFaceKey key, string finish) => new StationGroundFaceWrite(key, finish);
+        public static StationGroundFaceWrite Erase(StationGroundFaceKey key) => new StationGroundFaceWrite(key, "");
+    }
+
     /// <summary>
     /// The complete result of one gesture: the cell writes and the hosted modules it
     /// takes with them. <see cref="Metro.Persistence.StationCellEdits"/> is the only
@@ -248,6 +263,8 @@ namespace Metro.Build {
     /// </summary>
     public sealed class StationCellPatch {
         public readonly List<StationCellWrite> Writes = new List<StationCellWrite>();
+        /// <summary>Sparse finish writes/erases on derived oriented <c>z = 0</c> ground-face tiles.</summary>
+        public readonly List<StationGroundFaceWrite> GroundFaceWrites = new List<StationGroundFaceWrite>();
         /// <summary>Placed modules this patch adds, in candidate order (a run's panels).</summary>
         public readonly List<StationEditDraft> ModuleAdds = new List<StationEditDraft>();
         /// <summary>
@@ -266,8 +283,14 @@ namespace Metro.Build {
         /// <summary>How many records the patch really changes (0 means a no-op).</summary>
         public int Changed;
 
-        public bool HasWork => Writes.Count > 0 || ModuleAdds.Count > 0 || ModuleReplaces.Count > 0 ||
-                               RemoveModuleIds.Count > 0 || LineAdds.Count > 0;
+        public bool HasWork => Writes.Count > 0 || GroundFaceWrites.Count > 0 || ModuleAdds.Count > 0 ||
+                               ModuleReplaces.Count > 0 || RemoveModuleIds.Count > 0 || LineAdds.Count > 0;
+
+        public void AddGroundFace(StationGroundFaceKey key, string finish) {
+            if (!key.IsValid) return;
+            GroundFaceWrites.Add(new StationGroundFaceWrite(key, finish));
+            Changed++;
+        }
 
         public void Add(StationCellWrite write) {
             if (write == null) return;
@@ -1444,7 +1467,7 @@ namespace Metro.Build {
 
         static readonly HashSet<string> Sweepable = new HashSet<string>(StringComparer.Ordinal) {
             "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "floor-mark", "gate", "tvm", "vending", "escalator", "walkway", "lift",
-            "psd-end", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal", "mirror", "guidepost", "busstop", "bin",
+            "psd-end", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal", "mirror", "guidepost", "parked-vehicle", "parking-gate", "busstop", "bin",
             "extinguisher", "exit-light", "vent", "light", "tunnel-fixture", "clock", "cctv", "billboard", "glass", "door", "calligraphy",
             "linemap", "tv", "sign", "tree", "hanger", "pillar", "court", "building",
         };
@@ -1499,6 +1522,7 @@ namespace Metro.Build {
                 case "psd-end": return cfg.Text("variant") == "cover" ? "psd-end-cover:" + cfg.Text("psd") : "psd-end:" + cfg.Text("psd");
                 // These three read the raw `cfg.variant` in the source, default or not.
                 case "floor-mark": return "floor-mark:" + cfg.Text("variant");
+                case "parked-vehicle": return "parked-vehicle";
                 case "busstop": return "busstop:" + cfg.Text("variant");
                 case "ac-unit": {
                     var id = StationFootprints.AcUnitPaletteId(cfg);
@@ -1585,6 +1609,21 @@ namespace Metro.Build {
 
             var queue = new Queue<string>(removed);
             var dependents = new List<string>();
+            var removedLots = new List<StationModuleRecord>();
+            for (int i = 0; i < removed.Count; i++) {
+                var lotMod = index.GetModule(removed[i]);
+                if (lotMod != null && string.Equals(lotMod.Type, "parking-lot", StringComparison.Ordinal))
+                    removedLots.Add(lotMod);
+            }
+            if (removedLots.Count > 0) {
+                var parked = StationParkingLot.ParkedVehiclesOnLots(index.ModulesOfType("parked-vehicle"), removedLots);
+                for (int i = 0; i < parked.Count; i++) {
+                    if (seen.Add(parked[i].Id)) {
+                        dependents.Add(parked[i].Id);
+                        queue.Enqueue(parked[i].Id);
+                    }
+                }
+            }
             while (queue.Count > 0) {
                 var target = queue.Dequeue();
                 foreach (var refId in index.ReferrersOf(target)) {

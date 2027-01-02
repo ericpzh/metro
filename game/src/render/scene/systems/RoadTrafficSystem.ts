@@ -1,3 +1,4 @@
+import { getStainlessOutdoorDaylight } from '../../stainlessSurface.ts'
 import { ROAD_TRAFFIC_CAPACITY, ROAD_STEP } from '../../../sim/constants.ts'
 import * as THREE from 'three'
 import {
@@ -11,9 +12,15 @@ import {
   type SignalLightColor,
 } from '../../../sim/roadNetwork.ts'
 import { RoadTraffic } from '../../../sim/roadTraffic.ts'
-import { roadVehicleDrawParts, roadVehicleVariant, ROAD_VEHICLE_VARIANTS } from '../../models/pieces/RoadVehicleModel.ts'
-import type { RoadVehicleDetail, RoadVehicleVariant } from '../../models/pieces/RoadVehicleModel.ts'
+import {
+  parkedModelReady,
+  preloadMovingFleet,
+  vehicleAmberIsNonEmissive,
+} from '../../blenderVehicles.ts'
+import { roadVehicleParts } from '../../models/pieces/RoadVehicleModel.ts'
+import type { MovingTrafficVariant, RoadVehicleDetail } from '../../models/pieces/RoadVehicleModel.ts'
 import { createPedestrianSignalMaterial, createTrafficCountdownMaterial } from '../../models/pieces/TrafficLightFace.ts'
+import { normalizeCityStyle, type CityStyle } from '../../../sim/cityStyles.ts'
 import type { Module } from '../../../sim/types.ts'
 import { SceneSystem } from './SceneSystem.ts'
 
@@ -39,16 +46,28 @@ function lensSlot(lens: THREE.Mesh, fallbackIndex: number): number {
   return fallbackIndex % 3
 }
 
-/** Ambient traffic and Chinese road/pedestrian signal aspects + countdowns driven by sim time. */
+function disposeVehicleMesh(mesh: THREE.InstancedMesh): void {
+  mesh.dispose()
+  mesh.geometry.dispose()
+  const mat = mesh.material as THREE.MeshStandardMaterial
+  if (mat.map?.userData?.ownedPlateTexture) mat.map.dispose()
+  mat.dispose()
+}
+
+/** Ambient traffic (26 Blender fleet variants) and Chinese road/pedestrian signal aspects + countdowns driven by sim time. */
 export class RoadTrafficSystem extends SceneSystem {
   readonly audioPositions = new Float32Array(64 * 3)
   audioCount = 0
   readonly root = new THREE.Group()
-  private meshes = new Map<RoadVehicleVariant, THREE.InstancedMesh[]>()
+  private meshes = new Map<MovingTrafficVariant, THREE.InstancedMesh[]>()
+  private poolSource = new Map<MovingTrafficVariant, 'blender' | 'procedural'>()
   private loadedDetail: RoadVehicleDetail | null = null
+  private loadedCity: CityStyle | null = null
+  private loadedSeed: number | null = null
   private from = 0
   private to = 0
   private have = false
+  private wheel = new THREE.Matrix4()
   private pose = new THREE.Object3D()
   private roads: Module[] | null = null
   private traffic: RoadTraffic | null = null
@@ -85,6 +104,71 @@ export class RoadTrafficSystem extends SceneSystem {
       mat.clippingPlanes = clip ? [clip] : []
       mat.needsUpdate = true
     }
+  }
+
+  private applyVehicleLampLighting(
+    variant: MovingTrafficVariant,
+    mesh: THREE.InstancedMesh,
+    night: number,
+    clip: THREE.Plane | null,
+  ): void {
+    const mat = mesh.material as THREE.MeshStandardMaterial
+    if (!variant.startsWith('bicycle')) {
+      if (mat.name === 'lamp') {
+        mat.emissive.copy(mat.color)
+        mat.emissiveIntensity = 0.28 + 1.55 * night
+      } else if (mat.name === 'tail') {
+        mat.emissive.copy(mat.color)
+        mat.emissiveIntensity = 0.20 + 1.15 * night
+      } else if (mat.name === 'amber' && !vehicleAmberIsNonEmissive(variant)) {
+        mat.emissive.copy(mat.color)
+        mat.emissiveIntensity = 0.72 * night
+      }
+    }
+    this.applyClip(mat, clip)
+  }
+
+  private unloadVariant(variant: MovingTrafficVariant): void {
+    const list = this.meshes.get(variant)
+    if (!list) return
+    for (const mesh of list) {
+      this.root.remove(mesh)
+      disposeVehicleMesh(mesh)
+    }
+    this.meshes.delete(variant)
+    this.poolSource.delete(variant)
+  }
+
+  private ensureVariantPool(
+    variant: MovingTrafficVariant,
+    detail: RoadVehicleDetail,
+    city: CityStyle,
+    seed: number,
+    night: number,
+    clip: THREE.Plane | null,
+  ): THREE.InstancedMesh[] {
+    const existing = this.meshes.get(variant)
+    if (existing) return existing
+    const isBlender = parkedModelReady(variant, detail)
+    const parts = roadVehicleParts(variant, detail, 'traffic', `${seed}:traffic:${variant}`, city)
+    const list = parts.map(({ geometry, material }) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, CAPACITY)
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      mesh.frustumCulled = false
+      mesh.userData.vehicleVariant = variant
+      mesh.userData.vehicleDetail = detail
+      mesh.userData.vehicleCity = city
+      mesh.userData.vehicleSource = isBlender ? 'blender' : 'procedural'
+      mesh.castShadow = mesh.receiveShadow = true
+      mesh.visible = true
+      mesh.count = 0
+      this.applyVehicleLampLighting(variant, mesh, night, clip)
+      this.root.add(mesh)
+      return mesh
+    })
+    this.meshes.set(variant, list)
+    this.poolSource.set(variant, isBlender ? 'blender' : 'procedural')
+    return list
   }
 
   private ensurePedMats(clip: THREE.Plane | null): NonNullable<RoadTrafficSystem['pedMats']> {
@@ -264,39 +348,47 @@ export class RoadTrafficSystem extends SceneSystem {
       this.traffic.advance(time)
       return
     }
+
     const detail: RoadVehicleDetail = this.ctx.graphicsQuality ?? 'high'
-    if (this.loadedDetail !== detail && this.meshes.size) this.unloadModels()
-    if (!this.meshes.size) {
+    const city: CityStyle = normalizeCityStyle(data.cityStyle ?? data.city)
+    const night = 1 - getStainlessOutdoorDaylight()
+
+    if (this.loadedDetail !== detail || this.loadedCity !== city || this.loadedSeed !== data.seed) {
+      if (this.meshes.size) this.unloadModels()
       this.loadedDetail = detail
-      for (const kind of ROAD_VEHICLE_VARIANTS) {
-        const list = roadVehicleDrawParts(kind, detail).map(({ geometry, material }) => {
-          const mesh = new THREE.InstancedMesh(geometry, material, CAPACITY)
-          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-          mesh.frustumCulled = false
-          mesh.userData.vehicleVariant = kind
-          mesh.userData.vehicleDetail = detail
-          mesh.renderOrder = material.colorWrite ? 0 : -1
-          mesh.visible = true
-          this.root.add(mesh)
-          return mesh
-        })
-        this.meshes.set(kind, list)
+      this.loadedCity = city
+      this.loadedSeed = data.seed
+      void preloadMovingFleet(detail)
+    }
+
+    // Hot-swap only individual procedural fallback pools whose Blender GLB just finished loading.
+    let upgradedAny = false
+    for (const [variant, source] of Array.from(this.poolSource.entries())) {
+      if (source === 'procedural' && parkedModelReady(variant, detail)) {
+        this.unloadVariant(variant)
+        upgradedAny = true
       }
     }
-    for (const list of this.meshes.values()) for (const mesh of list) {
-      mesh.visible = true
-      this.applyClip(mesh.material as THREE.Material, clip)
+    if (upgradedAny) this.root.userData.key = undefined
+
+    for (const [variant, list] of this.meshes) {
+      for (const mesh of list) {
+        mesh.visible = true
+        this.applyVehicleLampLighting(variant, mesh, night, clip)
+      }
     }
+
     // Once interpolation settles, paused views require no further buffer uploads.
-    const key = `${data.seed}|${time}|${this.ctx.activeZ}|${this.ctx.ghost}|${this.ctx.hideGround}|${this.ctx.cutaway}|${detail}`
+    const key = `${data.seed}|${time}|${this.ctx.activeZ}|${this.ctx.ghost}|${this.ctx.hideGround}|${this.ctx.cutaway}|${detail}|${city}`
     if (this.roads === data.modules && this.root.userData.key === key && this.root.userData.visibility === visibility) return
     this.roads = data.modules; this.root.userData.key = key; this.root.userData.visibility = visibility
-    const counts = new Map<RoadVehicleVariant, number>()
+
+    const counts = new Map<MovingTrafficVariant, number>()
     this.traffic.advance(time)
     this.audioCount = 0
     for (const c of this.traffic.cars) {
       const fraction = Math.min(1, Math.max(0, (time - this.traffic.time) / ROAD_STEP))
-      const previous = network.edges[c.previousEdge]
+      const previous = network.edges[c.previousEdge]!
       let edge = c.edge, distance = c.distance
       if (c.previousEdge === c.edge) distance = c.previousDistance + (c.distance - c.previousDistance) * fraction
       else {
@@ -304,21 +396,45 @@ export class RoadTrafficSystem extends SceneSystem {
         if (c.previousDistance + travelled < previous.length) { edge = c.previousEdge; distance = c.previousDistance + travelled }
         else distance = c.previousDistance + travelled - previous.length
       }
-      const e = network.edges[edge]
+      const e = network.edges[edge]!
       if (!visible.has(e.road.id)) continue
-      const t = Math.max(0, Math.min(1, distance / e.length)), [x, y] = roadEdgePoint(e, t)
+      const t = Math.max(0, Math.min(1, distance / e.length)), [ex, ey] = roadEdgePoint(e, t)
       const dx = e.control ? 2 * ((1 - t) * (e.control[0] - e.start[0]) + t * (e.end[0] - e.control[0])) : e.end[0] - e.start[0]
       const dy = e.control ? 2 * ((1 - t) * (e.control[1] - e.start[1]) + t * (e.end[1] - e.control[1])) : e.end[1] - e.start[1]
-      this.pose.position.set(x, y, e.road.z + 1.05)
-      if (this.audioCount < 64) { const o = this.audioCount++ * 3; this.audioPositions[o] = x; this.audioPositions[o + 1] = y; this.audioPositions[o + 2] = e.road.z + 1.05 }
-      this.pose.rotation.set(0, 0, Math.atan2(-dx, dy)); this.pose.updateMatrix()
-      const variant = roadVehicleVariant(c.kind, c.id, data.seed)
+      const tLen = Math.hypot(dx, dy) || 1
+      // Apply perpendicular lateral offset (+ toward driver's right curb = (dy/len, -dx/len)).
+      const x = ex + (dy / tLen) * c.lateralOffset
+      const y = ey + (-dx / tLen) * c.lateralOffset
+      const z = e.road.z + 1.05
+      this.pose.position.set(x, y, z)
+      if (this.audioCount < 64) {
+        const o = this.audioCount++ * 3
+        this.audioPositions[o] = x
+        this.audioPositions[o + 1] = y
+        this.audioPositions[o + 2] = z
+      }
+      this.pose.rotation.set(0, 0, Math.atan2(-dx, dy))
+      this.pose.updateMatrix()
+
+      const variant = c.variant
       const index = counts.get(variant) ?? 0
-      for (const mesh of this.meshes.get(variant)!) mesh.setMatrixAt(index, this.pose.matrix)
+      if (index >= CAPACITY) continue
+      const list = this.ensureVariantPool(variant, detail, city, data.seed, night, clip)
+      const step = c.edge === c.previousEdge ? c.distance - c.previousDistance : previous.length - c.previousDistance + c.distance
+      const travel = c.odometer - (1 - fraction) * step
+      for (const mesh of list) {
+        const axle = mesh.geometry.userData.axle
+        if (axle) {
+          this.wheel.makeRotationX(-travel / axle.radius).setPosition(0, axle.y, axle.radius)
+          mesh.setMatrixAt(index, this.wheel.premultiply(this.pose.matrix))
+        } else {
+          mesh.setMatrixAt(index, this.pose.matrix)
+        }
+      }
       counts.set(variant, index + 1)
     }
-    for (const [kind, list] of this.meshes) {
-      const count = counts.get(kind) ?? 0
+    for (const [variant, list] of this.meshes) {
+      const count = counts.get(variant) ?? 0
       for (const mesh of list) {
         mesh.count = count
         mesh.instanceMatrix.needsUpdate = true
@@ -331,13 +447,14 @@ export class RoadTrafficSystem extends SceneSystem {
     for (const list of this.meshes.values()) {
       for (const mesh of list) {
         this.root.remove(mesh)
-        mesh.dispose()
-        mesh.geometry.dispose()
-        ;(mesh.material as THREE.Material).dispose()
+        disposeVehicleMesh(mesh)
       }
     }
     this.meshes.clear()
+    this.poolSource.clear()
     this.loadedDetail = null
+    this.loadedCity = null
+    this.loadedSeed = null
     this.root.userData.key = undefined
     this.root.userData.visibility = undefined
   }

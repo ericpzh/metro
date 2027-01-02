@@ -88,6 +88,7 @@ test('createStudioViewTracker ignores invalid items and swallows network errors'
   assert.equal(attempted, 0);
 
   tracker.track([{ slot: 'train', category: 'train', modelId: 'A-consist' }]);
+  tracker.track([{ slot: 'vehicle', category: 'vehicle', modelId: 'mpv' }]);
   await new Promise(resolve => setTimeout(resolve, 10));
-  assert.equal(attempted, 1);
+  assert.equal(attempted, 2);
 });

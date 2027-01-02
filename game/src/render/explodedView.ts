@@ -455,7 +455,7 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
     }
     return result
   })
-  const presentation: StationData = { ...data, cells, modules: moved }
+  const presentation: StationData = { ...data, cells, modules: moved, groundFaces: undefined }
   if (ceilingMounts.size) explodedCeilingMounts.set(presentation, ceilingMounts)
   return { frontWalls, data: presentation, levels, offsets, direction }
 }

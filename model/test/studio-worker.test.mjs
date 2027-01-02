@@ -67,6 +67,10 @@ test('studio worker redirects bare /studio and friendly tab aliases', async () =
     ['https://stationdesigner.com/studio/en/index.html', 'https://stationdesigner.com/studio/en/'],
     ['https://stationdesigner.com/studio/trains', 'https://stationdesigner.com/studio/'],
     ['https://stationdesigner.com/studio/en/trains', 'https://stationdesigner.com/studio/en/'],
+    ['https://stationdesigner.com/studio/vehicles', 'https://stationdesigner.com/studio/vehicles.html'],
+    ['https://stationdesigner.com/studio/en/vehicles', 'https://stationdesigner.com/studio/en/vehicles.html'],
+    ['https://stationdesigner.com/studio/cars/', 'https://stationdesigner.com/studio/vehicles.html'],
+    ['https://stationdesigner.com/studio/en/cars/', 'https://stationdesigner.com/studio/en/vehicles.html'],
     ['https://stationdesigner.com/studio/people', 'https://stationdesigner.com/studio/anime-people.html'],
     ['https://stationdesigner.com/studio/en/people', 'https://stationdesigner.com/studio/en/anime-people.html'],
     ['https://stationdesigner.com/studio/sounds/', 'https://stationdesigner.com/studio/sounds.html'],
@@ -109,6 +113,7 @@ test('studio worker serves Trains as default at /studio/, /studio/en/, and worke
 test('studio topbar nav puts Trains first as default route and studioLangHref normalizes trains.html to root', () => {
   const pages = [
     ['trains.html', './'],
+    ['vehicles.html', './vehicles.html'],
     ['anime-people.html', './anime-people.html'],
     ['sounds.html', './sounds.html'],
   ];
@@ -123,14 +128,18 @@ test('studio topbar nav puts Trains first as default route and studioLangHref no
     }));
     assert.deepEqual(
       links.map(l => l.href),
-      ['./', './anime-people.html', './sounds.html'],
-      `Expected Trains, People, Sounds nav order in ${file}`,
+      ['./', './vehicles.html', './anime-people.html', './sounds.html'],
+      `Expected Trains, Vehicles, People, Sounds nav order in ${file}`,
     );
     assert.equal(links.find(l => l.active)?.href, activeHref, `Expected ${activeHref} active in ${file}`);
   }
 
   assert.equal(studioLangHref('en', '/studio/trains.html'), '/studio/en/');
   assert.equal(studioLangHref('zh', '/studio/en/trains.html'), '/studio/');
+  assert.equal(studioLangHref('en', '/studio/vehicles.html'), '/studio/en/vehicles.html');
+  assert.equal(studioLangHref('zh', '/studio/en/vehicles.html'), '/studio/vehicles.html');
+  assert.equal(studioLangHref('en', '/studio/vehicles'), '/studio/en/vehicles.html');
+  assert.equal(studioLangHref('en', '/studio/cars/'), '/studio/en/vehicles.html');
   assert.equal(studioLangHref('en', '/studio/anime-people.html'), '/studio/en/anime-people.html');
   assert.equal(studioLangHref('zh', '/studio/en/anime-people.html'), '/studio/anime-people.html');
 });
@@ -138,6 +147,7 @@ test('studio topbar nav puts Trains first as default route and studioLangHref no
 test('studio 3D tabs show persistent WASD/QE movement hint and bind Space pause/resume', () => {
   const cases = [
     ['trains.html', 'src/trains/main.js', 'trains_controls_hint'],
+    ['vehicles.html', 'src/vehicles/main.js', 'vehicles_controls_hint'],
     ['anime-people.html', 'src/anime-people/main.js', 'people_controls_hint'],
   ];
   for (const [htmlFile, jsFile, key] of cases) {
@@ -145,7 +155,7 @@ test('studio 3D tabs show persistent WASD/QE movement hint and bind Space pause/
     const js = readFileSync(resolve(import.meta.dirname, '..', jsFile), 'utf8');
     assert.match(html, /id="controls-hint"/, `Expected #controls-hint in ${htmlFile}`);
     assert.match(js, new RegExp(`setMsg\\('#controls-hint', '${key}'\\)`), `Expected ${key} wiring in ${jsFile}`);
-    assert.match(js, /e\.code === 'Space'/, `Expected Space shortcut in ${jsFile}`);
+    assert.match(js, /(?:e\.)?code === 'Space'/, `Expected Space shortcut in ${jsFile}`);
     assert.match(messages[key]?.zh || '', /WASD.*QE/);
     assert.match(messages[key]?.en || '', /WASD.*QE/);
   }
@@ -156,6 +166,10 @@ test('studio worker serves R2 assets with proper headers, HEAD, 304, and rejects
     [
       'anime-people/manifest.json',
       { bytes: Buffer.from('{"ok":true}'), etag: '"m1"', contentType: 'application/json; charset=utf-8' },
+    ],
+    [
+      'vehicle-models/ultra/mpv.glb',
+      { bytes: Buffer.from('glTF-veh'), etag: '"v1"', contentType: 'model/gltf-binary' },
     ],
     [
       'train-unity-models/train-a-cab-lead.glb',
@@ -197,6 +211,15 @@ test('studio worker serves R2 assets with proper headers, HEAD, 304, and rejects
   assert.equal(resTierGlb.headers.get('content-type'), 'model/gltf-binary');
   assert.equal(resTierGlb.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   assert.equal(await resTierGlb.text(), 'glTF-low');
+
+  const resVehGlb = await worker.fetch(
+    new Request('https://stationdesigner.com/studio/en/vehicle-models/ultra/mpv.glb?v=789'),
+    env,
+  );
+  assert.equal(resVehGlb.status, 200);
+  assert.equal(resVehGlb.headers.get('content-type'), 'model/gltf-binary');
+  assert.equal(resVehGlb.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.equal(await resVehGlb.text(), 'glTF-veh');
 
   const resPreview = await worker.fetch(
     new Request('https://stationdesigner.com/studio/en/train-previews/train-a-mid/three-quarter.png'),
@@ -308,6 +331,8 @@ test('studio deploy helpers enumerate static train catalog and R2 assets', () =>
 
   const r2Entries = collectR2AssetEntries();
   assert.ok(r2Entries.some(e => e.key === 'anime-people/manifest.json'));
+  assert.ok(r2Entries.some(e => e.key === 'vehicle-models/manifest.json'));
+  assert.ok(r2Entries.some(e => e.key === 'vehicle-models/ultra/mpv.glb'));
   assert.ok(r2Entries.some(e => e.key === 'train-unity-models/train-a-cab-lead.glb'));
   assert.ok(r2Entries.some(e => e.key === 'train-unity-tiers/balanced/train-a-cab-lead.glb'));
   assert.ok(r2Entries.some(e => e.key === 'train-unity-tiers/low/train-a-cab-lead.glb'));

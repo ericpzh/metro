@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { INK, VehicleKit, type Point } from './VehicleKit.ts'
 
-/** Two Guangzhou bus generations: pale/orange and red mosaic in the ambient grey palette. */
+/** Two Guangzhou bus generations: pale/orange and red mosaic. */
 export function buildRoadBus(k: VehicleKit, mosaic: boolean): void {
-  const paint = mosaic ? INK.accent : INK.pale, accent = mosaic ? INK.tail : INK.paint
+  const paint = mosaic ? INK.accent : INK.pale, accent = INK.paint
   const nose = (height: number) => 5.016 - (height - 1.36) * (mosaic ? .091 : .072)
   const rear = (height: number) => -5.014 + (height - 1.36) * .056
   const coach = (y: (z: number) => number, width: number, shoulder: number, roof: number): Point[] => {
@@ -102,10 +102,10 @@ export function buildRoadBus(k: VehicleKit, mosaic: boolean): void {
     [0, .07, .09, .013], [.047, .035, .013, .06], [.047, -.035, .013, .06],
     [0, -.07, .09, .013], [-.047, -.035, .013, .06], [-.047, .035, .013, .06], [0, 0, .09, .013],
   ]
-  const digits = mosaic ? [[0,2,3,5,6], [0,1,2,3,4,5,6], [1,2]] : [[0,1,3,4,6], [1,2], [0,2,3,5,6]]
+  const digits = mosaic ? [[0,2,3,5,6], [0,1,2,3,4,5,6], [1,2]] : [[0,1,3,4,6], [1,2,5,6], [1,2,5,6]]
   digits.forEach((lit, i) => { for (const index of lit) {
-    const [x,z,w,h] = segments[index], cx = (i-1)*.18+x, cz = 2.54+z
-    k.panel(INK.lamp, [display(cx-w/2, cz-h/2, .017), display(cx-w/2, cz+h/2, .017),
+    const [x,z,w,h] = segments[index], cx = (1-i)*.18-x, cz = 2.54+z
+    k.panel(INK.amber, [display(cx-w/2, cz-h/2, .017), display(cx-w/2, cz+h/2, .017),
       display(cx+w/2, cz+h/2, .017), display(cx+w/2, cz-h/2, .017)])
   } })
   k.box(accent, [0, 5.014, .99], [1.95, .025, .5])

@@ -326,6 +326,7 @@ export function drawDrainGrateTexture(g: CanvasRenderingContext2D, w = 128, h = 
 
 export interface RoadMaterialKit {
   asphalt: THREE.MeshStandardMaterial
+  bikeLane: THREE.MeshStandardMaterial
   asphaltPatch: THREE.MeshStandardMaterial
   concretePatch: THREE.MeshStandardMaterial
   tarCrack: THREE.MeshStandardMaterial
@@ -397,6 +398,10 @@ function createRoadMaterialKit(): RoadMaterialKit {
   const asphalt = std(asphaltMap ? 0xffffff : 0x3b3f45, 0.94, 0.0, asphaltMap)
   asphalt.name = 'roadAsphalt'
 
+  // Muted Chinese municipal green-asphalt tint for curbside non-motorized lanes (非机动车道).
+  const bikeLane = std(asphaltMap ? 0x7aa68b : 0x355844, 0.90, 0.0, asphaltMap, -2)
+  bikeLane.name = 'roadBikeLane'
+
   const asphaltPatch = std(asphaltMap ? 0xadb2b9 : 0x2a2e34, 0.88, 0.0, asphaltMap, -7)
   asphaltPatch.name = 'roadAsphaltPatch'
 
@@ -448,6 +453,7 @@ function createRoadMaterialKit(): RoadMaterialKit {
 
   return {
     asphalt,
+    bikeLane,
     asphaltPatch,
     concretePatch,
     tarCrack,
@@ -469,7 +475,7 @@ function createRoadMaterialKit(): RoadMaterialKit {
 
 function disposeRoadMaterialKit(kit: RoadMaterialKit): void {
   const mats: THREE.Material[] = [
-    kit.asphalt, kit.asphaltPatch, kit.concretePatch, kit.tarCrack,
+    kit.asphalt, kit.bikeLane, kit.asphaltPatch, kit.concretePatch, kit.tarCrack,
     kit.wheelWear, kit.wheelWearCore, kit.brakeWear, kit.curbGranite, kit.curbYellow,
     kit.curbBlack, kit.paintWhite, kit.paintYellow, kit.manholeRound,
     kit.manholeRect, kit.drainGrate, kit.ironFrame,
@@ -499,7 +505,7 @@ export function getRoadMaterialKit(mats: Partial<ModelMaterials> | undefined, ow
   const kit = createRoadMaterialKit()
   if (ownFallback) {
     for (const m of [
-      kit.asphalt, kit.asphaltPatch, kit.concretePatch, kit.tarCrack,
+      kit.asphalt, kit.bikeLane, kit.asphaltPatch, kit.concretePatch, kit.tarCrack,
       kit.wheelWear, kit.wheelWearCore, kit.brakeWear, kit.curbGranite, kit.curbYellow,
       kit.curbBlack, kit.paintWhite, kit.paintYellow, kit.manholeRound,
       kit.manholeRect, kit.drainGrate, kit.ironFrame,

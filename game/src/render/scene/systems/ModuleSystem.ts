@@ -142,6 +142,7 @@ export class ModuleSystem extends SceneSystem {
       if (root?.userData.gateCityStyle && root.userData.gateCityStyle !== gateStyleFor(data.cityStyle)) continue
       if (root?.userData.gateLineHex && root.userData.gateLineHex !== primaryStationLineHex(data)) continue
       if (root?.userData.busstopCityStyle && root.userData.busstopCityStyle !== busstopStyleFor(data.cityStyle)) continue
+      if (root?.userData.vehicleCityStyle && root.userData.vehicleCityStyle !== normalizeCityStyle(data.cityStyle)) continue
       if (root?.userData.exitHeaderScale!==undefined && root.userData.exitHeaderScale !== exitHeaderScale(data.cityStyle)) continue
       if (root && repaintArtwork(root,data)) retained.add(mod.id)
     }
@@ -712,7 +713,7 @@ export class ModuleSystem extends SceneSystem {
         }
         for (const mat of droppedMats) {
           const map = (mat as THREE.MeshBasicMaterial).map
-          if (map && !this.plates.ownsTexture(map)) map.dispose()
+          if (map && !this.plates.ownsTexture(map) && !map.userData?.sharedVehicleAtlas) map.dispose()
           mat.dispose()
         }
         if (droppedMats.size > 0) this.ctx.ownedMats = this.ctx.ownedMats.filter(mat => !droppedMats.has(mat))
@@ -1586,7 +1587,7 @@ export class ModuleSystem extends SceneSystem {
       // on: a 电视's lit face wraps the station plate `PlateSystem` retains across
       // rebuilds, and freeing it here would throw away the very redraw the retention
       // was for.
-      if (map && !this.plates.ownsTexture(map)) map.dispose()
+      if (map && !this.plates.ownsTexture(map) && !map.userData?.sharedVehicleAtlas) map.dispose()
       m.dispose()
     }
     this.ctx.ownedMats = this.ctx.ownedMats.filter(m => keptMaterials.has(m))
@@ -1683,7 +1684,7 @@ export class ModuleSystem extends SceneSystem {
       for(const root of kept.values())for(const material of (root.userData.ownedMaterials??[]) as THREE.Material[])materials.delete(material)
       for(const material of materials){
         const map=(material as THREE.MeshBasicMaterial).map
-        if(map&&!this.plates.ownsTexture(map))map.dispose()
+        if(map&&!this.plates.ownsTexture(map)&&!map.userData?.sharedVehicleAtlas)map.dispose()
         material.dispose()
       }
       this.ctx.ownedMats=this.ctx.ownedMats.filter(material=>!materials.has(material))

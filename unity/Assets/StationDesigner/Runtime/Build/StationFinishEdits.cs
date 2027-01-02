@@ -221,6 +221,10 @@ namespace Metro.Build {
         /// <c>Metro.Persistence</c> can keep slope-exposed wall finishes during local edits
         /// without adding a persistence-to-view assembly reference.</summary>
         public static Func<IReadOnlyList<StationModuleRecord>, Dictionary<StationCellKey, StationSlopePatch[]>> SlopePatchesResolver;
+        /// <summary>Optional resolver registered by <c>Metro.View</c>/<c>Metro.App</c> so
+        /// <c>StationGroundFaces</c> can match <c>rampOpeningsInWindow</c> at <c>z = 0</c>
+        /// without adding a build-to-view assembly reference.</summary>
+        public static Func<IReadOnlyList<StationModuleRecord>, int, HashSet<StationCellKey>> RampOpeningsAtLevelResolver;
         // The four quarters, clockwise from the north-west: NW (n), NE (e), SE (s), SW (w).
         public static int CornerMask(StationWallSide side) => side switch {
             StationWallSide.N => 0b0001,
@@ -679,6 +683,10 @@ namespace Metro.Build {
         Dictionary<StationCellKey, StationSlopePatch[]> slopePatches;
         HashSet<StationCellKey> stairCutCells;
         Dictionary<StationCellKey, int> partitions;
+        /// <summary>Derived oriented <c>top</c> and <c>bottom</c> tilings on the native 0° <c>z = 0</c> ground plane.</summary>
+        public StationGroundFaceField GroundFaceField;
+        /// <summary>Authored finish overrides for derived oriented <c>z = 0</c> ground-face tiles.</summary>
+        public readonly Dictionary<StationGroundFaceKey, string> GroundFaceFinishes = new Dictionary<StationGroundFaceKey, string>();
         internal IEnumerable<StationCellKey> SuspendedCeilingKeys => suspendedCeilings;
         public bool IsSuspendedCeiling(StationCellKey key) => suspendedCeilings.Contains(key);
         public StationPlanIndex PlanIndex {
@@ -781,7 +789,8 @@ namespace Metro.Build {
 
         /// <summary>Advance this paint snapshot across a committed local delta in O(|delta|).</summary>
         public void ApplyLocalDelta(StationDocument nextDoc, StationIndexDelta delta,
-            HashSet<StationCellKey> nextGroundHoles, bool hasGroundWindow, int gx0, int gx1, int gy0, int gy1, int revision = -1) {
+            HashSet<StationCellKey> nextGroundHoles, bool hasGroundWindow, int gx0, int gx1, int gy0, int gy1, int revision = -1,
+            StationIndex nextIndex = null) {
             if (nextDoc != null) {
                 LevelBase = nextDoc.LevelBase;
                 StoreyHeight = nextDoc.StoreyHeight;
@@ -792,6 +801,19 @@ namespace Metro.Build {
             if (delta != null) {
                 for (int i = 0; i < delta.RemovedCells.Count; i++) RemoveRecord(delta.RemovedCells[i]);
                 for (int i = 0; i < delta.ChangedCells.Count; i++) Add(delta.ChangedCells[i]);
+                for (int i = 0; i < delta.RemovedGroundFaces.Count; i++) GroundFaceFinishes.Remove(delta.RemovedGroundFaces[i]);
+                for (int i = 0; i < delta.ChangedGroundFaces.Count; i++) {
+                    var rec = delta.ChangedGroundFaces[i];
+                    if (rec.Key.IsValid && !string.IsNullOrEmpty(rec.Finish)) GroundFaceFinishes[rec.Key] = rec.Finish;
+                }
+            } else if (nextDoc != null) {
+                SyncGroundFaceFinishes(nextDoc.GroundFaces);
+            }
+            if (VirtualGround) {
+                if (nextIndex != null) GroundFaceField = nextIndex.GroundFaceField;
+                else if (nextDoc != null) GroundFaceField = new StationIndex(nextDoc).GroundFaceField;
+            } else {
+                GroundFaceField = null;
             }
             if (nextGroundHoles != null) {
                 GroundHoles.Clear();
@@ -810,6 +832,15 @@ namespace Metro.Build {
             return Add(new StationCellRecord(x, y, z, "full", solid ? "solid" : "void", zone, tags, finish, null, null));
         }
 
+        void SyncGroundFaceFinishes(IReadOnlyList<StationGroundFaceRecord> records) {
+            GroundFaceFinishes.Clear();
+            if (records == null) return;
+            for (int i = 0; i < records.Count; i++) {
+                var rec = records[i];
+                if (rec.Key.IsValid && !string.IsNullOrEmpty(rec.Finish)) GroundFaceFinishes[rec.Key] = rec.Finish;
+            }
+        }
+
         /// <summary>Project a read-only document into the brush's view of it.</summary>
         public static StationPaintSnapshot FromDocument(StationDocument document, IEnumerable<StationCellKey> groundHoles = null, int revision = -1, int groundMargin = 16) {
             if (document == null) throw new ArgumentNullException(nameof(document));
@@ -823,14 +854,16 @@ namespace Metro.Build {
             if (groundHoles != null) foreach (var hole in groundHoles) snapshot.GroundHoles.Add(hole);
             snapshot.Index();
             snapshot.RebuildPartitions(document.Modules);
+            snapshot.SyncGroundFaceFinishes(document.GroundFaces);
             if (snapshot.VirtualGround) {
-                StationIndex.ComputePaddedGroundWindow(document, groundMargin,
-                    out int gx0, out int gy0, out int gx1, out int gy1);
+                var idx = new StationIndex(document);
+                idx.GetPaddedGroundWindow(groundMargin, out int gx0, out int gy0, out int gx1, out int gy1);
                 snapshot.HasGroundWindow = true;
                 snapshot.GroundX0 = gx0;
                 snapshot.GroundX1 = gx1;
                 snapshot.GroundY0 = gy0;
                 snapshot.GroundY1 = gy1;
+                snapshot.GroundFaceField = idx.GroundFaceField;
             } else {
                 snapshot.HasGroundWindow = false;
             }
@@ -851,6 +884,7 @@ namespace Metro.Build {
             if (groundHoles != null) foreach (var hole in groundHoles) snapshot.GroundHoles.Add(hole);
             snapshot.Index();
             snapshot.RebuildPartitions(document.Modules);
+            snapshot.SyncGroundFaceFinishes(document.GroundFaces);
             if (snapshot.VirtualGround) {
                 index.GetPaddedGroundWindow(groundMargin, out int gx0, out int gy0, out int gx1, out int gy1);
                 snapshot.HasGroundWindow = true;
@@ -858,6 +892,7 @@ namespace Metro.Build {
                 snapshot.GroundX1 = gx1;
                 snapshot.GroundY0 = gy0;
                 snapshot.GroundY1 = gy1;
+                snapshot.GroundFaceField = index.GroundFaceField;
             } else {
                 snapshot.HasGroundWindow = false;
             }
@@ -939,6 +974,23 @@ namespace Metro.Build {
             return StationFinishIds.DefaultMaterial;
         }
 
+        /// <summary>The finish a derived oriented <c>z = 0</c> ground-face tile currently wears (including legacy 0° inheritance).</summary>
+        public string GroundFaceFinishOf(StationGroundFaceKey key) {
+            if (!key.IsValid) return StationGroundFaces.DefaultFinishFor(key.Face);
+            if (GroundFaceFinishes.TryGetValue(key, out var explicitFin) && !string.IsNullOrEmpty(explicitFin)) {
+                return explicitFin;
+            }
+            var layer = GroundFaceField?.LayerFor(key.Face);
+            if (layer != null && layer.ByKey.TryGetValue(key, out var tile)) {
+                var legacyCell = Find((int)Math.Floor(tile.Cx), (int)Math.Floor(tile.Cy), GroundLevel);
+                if (legacyCell != null && legacyCell.IsSolid &&
+                    legacyCell.Finish.TryGetValue(key.Face, out var legacyFin) && !string.IsNullOrEmpty(legacyFin)) {
+                    return legacyFin;
+                }
+            }
+            return StationGroundFaces.DefaultFinishFor(key.Face);
+        }
+
         /// <summary>Whether a coordinate counts as the generated street for painting.</summary>
         public bool IsGround(StationCellKey key) => IsVirtualGround(key);
     }
@@ -971,6 +1023,12 @@ namespace Metro.Build {
         /// <summary>A drag on the anchor's plane reached this cell (`planeCells`).</summary>
         public bool HasDrag;
         public int ToX, ToY, ToZ;
+        /// <summary>True when the target is a derived oriented <c>z = 0</c> ground-face tile.</summary>
+        public bool HasGroundFace;
+        public StationGroundFaceKey GroundFaceKey;
+        /// <summary>World XY endpoint for an oriented ground-face drag rectangle.</summary>
+        public bool HasDragWorld;
+        public double DragWorldX, DragWorldY;
         /// <summary>The host's committed revision; -1 skips the check.</summary>
         public int ExpectedRevision = -1;
     }
@@ -993,7 +1051,9 @@ namespace Metro.Build {
         public string Code = "ok";
         public StationPaintPick Hit;
         public List<StationCellKey> Region = new List<StationCellKey>();
+        public List<StationGroundFaceKey> GroundFaceRegion = new List<StationGroundFaceKey>();
         public List<StationFaceWrite> Writes = new List<StationFaceWrite>();
+        public List<StationGroundFaceWrite> GroundFaceWrites = new List<StationGroundFaceWrite>();
         public string Finish;
         public StationPaintMode Mode;
         public int ExpectedRevision = -1;
@@ -1041,7 +1101,22 @@ namespace Metro.Build {
                 }
                 text.Append('}');
             }
-            text.Append("]}");
+            text.Append(']');
+            if (GroundFaceWrites.Count > 0) {
+                text.Append(",\"groundFaceWrites\":[");
+                for (var i = 0; i < GroundFaceWrites.Count; i++) {
+                    if (i > 0) text.Append(',');
+                    var gw = GroundFaceWrites[i];
+                    text.Append("{\"face\":").Append(JsonString(gw.Key.Face));
+                    text.Append(",\"axis\":").Append(gw.Key.Axis.ToString(CultureInfo.InvariantCulture));
+                    text.Append(",\"x\":").Append(gw.Key.X.ToString(CultureInfo.InvariantCulture));
+                    text.Append(",\"y\":").Append(gw.Key.Y.ToString(CultureInfo.InvariantCulture));
+                    text.Append(",\"finish\":").Append(JsonString(gw.IsErase ? null : gw.Finish));
+                    text.Append('}');
+                }
+                text.Append(']');
+            }
+            text.Append('}');
             return text.ToString();
         }
 
@@ -1179,8 +1254,130 @@ namespace Metro.Build {
             return outList;
         }
 
+        static List<PlanPoint[]> GatherPlainOccluders(
+            StationPaintSnapshot snapshot, Func<StationCellKey, bool> occupied,
+            double x0, double y0, double x1, double y1, int nz, StationFace modeFace) {
+            var outList = new List<PlanPoint[]>();
+            int bx0 = (int)Math.Floor(x0 - 0.05), bx1 = (int)Math.Floor(x1 + 0.05);
+            int by0 = (int)Math.Floor(y0 - 0.05), by1 = (int)Math.Floor(y1 + 0.05);
+            for (int bx = bx0; bx <= bx1; bx++) {
+                for (int by = by0; by <= by1; by++) {
+                    var bk = new StationCellKey(bx, by, nz);
+                    if (!occupied(bk)) continue;
+                    var s = snapshot.ShapeAt(bk);
+                    if (s.IsTriangle && s.Triangle != StationTriangleKind.Plan) {
+                        if (modeFace == StationFace.Top && s.Triangle != StationTriangleKind.Upper) continue;
+                        if (modeFace == StationFace.Bottom && s.Triangle != StationTriangleKind.Lower) continue;
+                    }
+                    var polys = CellPolysForPaint(snapshot, null, bk).Polys;
+                    for (int i = 0; i < polys.Count; i++) outList.Add(polys[i]);
+                }
+            }
+            return outList;
+        }
+
+        static List<PlanPoint[]> ExposedGroundFacePolysCore(
+            StationPaintSnapshot snapshot, StationPlanIndex planIdx, Func<StationCellKey, bool> occupied,
+            StationGroundFaceTile tile) {
+            if (tile == null || tile.Polys == null || tile.Polys.Length == 0) return new List<PlanPoint[]>(0);
+            var modeFace = tile.IsTop ? StationFace.Top : StationFace.Bottom;
+            int nz = snapshot.GroundLevel + (tile.IsTop ? 1 : -1);
+            var occ = planIdx != null && planIdx.HasPlans
+                ? GatherPlanOccluders(snapshot, planIdx, occupied, tile.X0, tile.Y0, tile.X1, tile.Y1, nz, modeFace)
+                : GatherPlainOccluders(snapshot, occupied, tile.X0, tile.Y0, tile.X1, tile.Y1, nz, modeFace);
+            if (occ.Count == 0) return new List<PlanPoint[]>(tile.Polys);
+            return StationBlockPlans.SubtractPolygons(tile.Polys, occ);
+        }
+
+        /// <summary>Exposed polygons of a derived oriented <c>z = 0</c> ground-face tile (for paint & previews).</summary>
+        public static List<PlanPoint[]> ExposedGroundFacePolys(StationPaintSnapshot snapshot, StationGroundFaceTile tile) {
+            if (snapshot == null || tile == null) return new List<PlanPoint[]>(0);
+            return ExposedGroundFacePolysCore(snapshot, snapshot.PlanIndex,
+                candidate => snapshot.HasExplicitSolid(candidate) || snapshot.IsGroundSurface(candidate), tile);
+        }
+
+        /// <summary>Exposed polygons of a plain 0° <c>z = 0</c> ground cell face after subtracting derived tiles and occluders.</summary>
+        public static List<PlanPoint[]> ExposedZeroGroundPolys(StationPaintSnapshot snapshot, StationCellKey key, StationFace face) {
+            if (snapshot == null || (face != StationFace.Top && face != StationFace.Bottom)) return new List<PlanPoint[]>(0);
+            var planIdx = snapshot.PlanIndex;
+            Func<StationCellKey, bool> occupied = candidate => snapshot.HasExplicitSolid(candidate) || snapshot.IsGroundSurface(candidate);
+            var info = CellPolysForPaint(snapshot, planIdx, key);
+            if (info.Polys.Count == 0) return new List<PlanPoint[]>(0);
+            double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
+            double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
+            for (int i = 0; i < info.Polys.Count; i++) {
+                StationBlockPlans.PolygonBounds(info.Polys[i], out double px0, out double py0, out double px1, out double py1);
+                if (px0 < x0) x0 = px0; if (px1 > x1) x1 = px1;
+                if (py0 < y0) y0 = py0; if (py1 > y1) y1 = py1;
+            }
+            int nz = key.Z + (face == StationFace.Top ? 1 : -1);
+            var occ = planIdx != null && planIdx.HasPlans
+                ? GatherPlanOccluders(snapshot, planIdx, occupied, x0, y0, x1, y1, nz, face)
+                : GatherPlainOccluders(snapshot, occupied, x0, y0, x1, y1, nz, face);
+            var gfLayer = key.Z == snapshot.GroundLevel ? snapshot.GroundFaceField?.LayerFor(StationFaces.Name(face)) : null;
+            if (gfLayer != null && info.Cell == null) {
+                var tiles = gfLayer.TilesInBox(x0, y0, x1, y1);
+                for (int ti = 0; ti < tiles.Count; ti++) {
+                    var tp = tiles[ti].Polys;
+                    for (int pi = 0; pi < tp.Length; pi++) occ.Add(tp[pi]);
+                }
+            }
+            return occ.Count > 0 ? StationBlockPlans.SubtractPolygons(info.Polys, occ) : info.Polys;
+        }
+
+        /// <summary>True when a derived oriented <c>z = 0</c> ground-face tile exists and has exposed area.</summary>
+        public static bool GroundFacePresent(StationPaintSnapshot snapshot, StationGroundFaceKey key) {
+            if (snapshot == null || !key.IsValid) return false;
+            var layer = snapshot.GroundFaceField?.LayerFor(key.Face);
+            if (layer == null || !layer.ByKey.TryGetValue(key, out var tile)) return false;
+            return ExposedGroundFacePolys(snapshot, tile).Count > 0;
+        }
+
+        /// <summary>Enumerate exposed derived <c>z = 0</c> ground-face tiles in the <paramref name="anchor"/> axis drag rectangle.</summary>
+        public static List<StationGroundFaceKey> GroundFaceRectTargets(
+            StationPaintSnapshot snapshot,
+            StationGroundFaceKey anchor,
+            double endWorldX,
+            double endWorldY,
+            out int length,
+            out int width,
+            out bool overLimit,
+            int maxCells = 0) {
+            overLimit = false;
+            int axis = StationBlockAxis.AxisDegrees(anchor.Axis);
+            var aUv = StationBlockAxis.AxisAddress(axis, anchor.X, anchor.Y, StationPaintSnapshot.GroundZ, inverse: true);
+            var endTile = StationBlockAxis.AxisTile(axis, endWorldX, endWorldY, StationPaintSnapshot.GroundZ);
+            var bUv = StationBlockAxis.AxisAddress(axis, endTile.X, endTile.Y, StationPaintSnapshot.GroundZ, inverse: true);
+            int u0 = Math.Min(aUv.X, bUv.X), u1 = Math.Max(aUv.X, bUv.X);
+            int v0 = Math.Min(aUv.Y, bUv.Y), v1 = Math.Max(aUv.Y, bUv.Y);
+            length = u1 - u0 + 1;
+            width = v1 - v0 + 1;
+            int limit = maxCells > 0 ? maxCells : MaxPaintCells;
+            var outList = new List<StationGroundFaceKey>();
+            if ((long)length * width > limit) {
+                overLimit = true;
+                return outList;
+            }
+            var gfLayer = snapshot?.GroundFaceField?.LayerFor(anchor.Face);
+            if (gfLayer == null) return outList;
+            var planIdx = snapshot.PlanIndex;
+            Func<StationCellKey, bool> occupied = candidate => snapshot.HasExplicitSolid(candidate) || snapshot.IsGroundSurface(candidate);
+            for (int u = u0; u <= u1; u++) {
+                for (int v = v0; v <= v1; v++) {
+                    var addr = StationBlockAxis.AxisAddress(axis, u, v, StationPaintSnapshot.GroundZ, inverse: false);
+                    var key = new StationGroundFaceKey(anchor.Face, axis, addr.X, addr.Y);
+                    if (!gfLayer.ByKey.TryGetValue(key, out var tile)) continue;
+                    if (ExposedGroundFacePolysCore(snapshot, planIdx, occupied, tile).Count > 0) {
+                        outList.Add(key);
+                    }
+                }
+            }
+            return outList;
+        }
+
         static bool PlanFaceExposed(StationPaintSnapshot snapshot, StationPlanIndex planIdx,
-            Func<StationCellKey, bool> occupied, StationCellKey key, StationFace face) {
+            Func<StationCellKey, bool> occupied, StationCellKey key, StationFace face,
+            StationGroundFaceLayer gfLayer = null) {
             var info = CellPolysForPaint(snapshot, planIdx, key);
             if (info.Polys.Count == 0) return false;
             double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
@@ -1192,9 +1389,19 @@ namespace Metro.Build {
             }
             if (face == StationFace.Top || face == StationFace.Bottom) {
                 int nz = key.Z + (face == StationFace.Top ? 1 : -1);
-                var occ = GatherPlanOccluders(snapshot, planIdx, occupied, x0, y0, x1, y1, nz, face);
-                return StationBlockPlans.SubtractPolygons(info.Polys, occ).Count > 0;
+                var occ = planIdx != null && planIdx.HasPlans
+                    ? GatherPlanOccluders(snapshot, planIdx, occupied, x0, y0, x1, y1, nz, face)
+                    : GatherPlainOccluders(snapshot, occupied, x0, y0, x1, y1, nz, face);
+                if (gfLayer != null && key.Z == snapshot.GroundLevel && info.Cell == null) {
+                    var tiles = gfLayer.TilesInBox(x0, y0, x1, y1);
+                    for (int ti = 0; ti < tiles.Count; ti++) {
+                        var tp = tiles[ti].Polys;
+                        for (int pi = 0; pi < tp.Length; pi++) occ.Add(tp[pi]);
+                    }
+                }
+                return occ.Count > 0 ? StationBlockPlans.SubtractPolygons(info.Polys, occ).Count > 0 : true;
             }
+            if (planIdx == null || !planIdx.HasPlans) return false;
             var sideOcc = GatherPlanOccluders(snapshot, planIdx, occupied, x0, y0, x1, y1, key.Z, face,
                 info.Cell == null, key);
             for (int pi = 0; pi < info.Polys.Count; pi++) {
@@ -1374,10 +1581,14 @@ namespace Metro.Build {
             if (shape.IsTriangle && StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side) == face) return true;
             if (shape.IsTriangle && shape.Triangle == StationTriangleKind.Plan && StationCellRules.BoundaryFace(shape, face).Count == 0) return false;
             var planIdx = snapshot.PlanIndex;
-            if (planIdx != null && planIdx.HasPlans &&
+            var gfLayer = key.Z == snapshot.GroundLevel && !vertical
+                ? snapshot.GroundFaceField?.LayerFor(StationFaces.Name(face))
+                : null;
+            bool nearGf = gfLayer != null && !(planIdx != null && planIdx.HasPlanAt(key)) && gfLayer.HasTileNear(key.X, key.Y);
+            if (nearGf || (planIdx != null && planIdx.HasPlans &&
                 (planIdx.HasPlanAt(key) || planIdx.HasPlanNear(key.X, key.Y, key.Z) ||
-                 planIdx.HasPlanNear(key.X, key.Y, key.Z + 1) || planIdx.HasPlanNear(key.X, key.Y, key.Z - 1))) {
-                return PlanFaceExposed(snapshot, planIdx, occupied, key, face);
+                 planIdx.HasPlanNear(key.X, key.Y, key.Z + 1) || planIdx.HasPlanNear(key.X, key.Y, key.Z - 1)))) {
+                return PlanFaceExposed(snapshot, planIdx, occupied, key, face, nearGf ? gfLayer : null);
             }
             StationFaces.Step(face, out var dx, out var dy, out var dz);
             var neighbour = new StationCellKey(key.X + dx, key.Y + dy, key.Z + dz);
@@ -1471,8 +1682,32 @@ namespace Metro.Build {
             out bool overLimit,
             int maxCells = 0,
             double? hitWorldX = null,
-            double? hitWorldY = null) {
-            var result = new List<StationCellKey> { anchor };
+            double? hitWorldY = null) =>
+            FloodRegion(snapshot, anchor, face, out overLimit, out _, maxCells, hitWorldX, hitWorldY, null);
+
+        public static List<StationCellKey> FloodRegion(
+            StationPaintSnapshot snapshot,
+            StationCellKey anchor,
+            StationFace face,
+            out bool overLimit,
+            out List<StationGroundFaceKey> groundFaces,
+            int maxCells = 0,
+            double? hitWorldX = null,
+            double? hitWorldY = null,
+            StationGroundFaceKey? anchorGroundFace = null) {
+            StationGroundFaceKey? resolvedGf = anchorGroundFace;
+            if (!resolvedGf.HasValue && snapshot != null && anchor.Z == snapshot.GroundLevel &&
+                (face == StationFace.Top || face == StationFace.Bottom)) {
+                var gfLayer = snapshot.GroundFaceField?.LayerFor(StationFaces.Name(face));
+                if (gfLayer != null) {
+                    double wx = hitWorldX ?? (anchor.X + 0.5);
+                    double wy = hitWorldY ?? (anchor.Y + 0.5);
+                    var tile = gfLayer.TileAtWorld(wx, wy);
+                    if (tile != null) resolvedGf = tile.Key;
+                }
+            }
+            var result = resolvedGf.HasValue ? new List<StationCellKey>() : new List<StationCellKey> { anchor };
+            var gfOut = resolvedGf.HasValue ? new List<StationGroundFaceKey> { resolvedGf.Value } : new List<StationGroundFaceKey>();
             FloodRegionProgressive(
                 snapshot,
                 anchor,
@@ -1480,13 +1715,21 @@ namespace Metro.Build {
                 batch => {
                     if (batch != null && batch.Count > 0) result.AddRange(batch);
                 },
+                gfBatch => {
+                    if (gfBatch != null && gfBatch.Count > 0) gfOut.AddRange(gfBatch);
+                },
                 null,
                 out overLimit,
                 out var anchorExposed,
                 maxCells,
                 hitWorldX,
-                hitWorldY);
-            if (!anchorExposed) result.Clear();
+                hitWorldY,
+                resolvedGf);
+            if (!anchorExposed) {
+                result.Clear();
+                gfOut.Clear();
+            }
+            groundFaces = gfOut;
             return result;
         }
 
@@ -1506,12 +1749,47 @@ namespace Metro.Build {
             out bool anchorExposed,
             int maxCells = 0,
             double? hitWorldX = null,
-            double? hitWorldY = null) {
+            double? hitWorldY = null) =>
+            FloodRegionProgressive(snapshot, anchor, face, onBatch, null, isCancelled, out overLimit, out anchorExposed,
+                maxCells, hitWorldX, hitWorldY, null);
+
+        readonly struct FloodQueueItem {
+            public readonly bool IsGf;
+            public readonly StationCellKey Cell;
+            public readonly int Tag;
+            public readonly StationGroundFaceTile Tile;
+            public readonly int Fi;
+
+            public FloodQueueItem(StationCellKey cell, int tag) {
+                IsGf = false; Cell = cell; Tag = tag; Tile = null; Fi = 0;
+            }
+            public FloodQueueItem(StationGroundFaceTile tile, int fi) {
+                IsGf = true; Cell = default; Tag = 0; Tile = tile; Fi = fi;
+            }
+        }
+
+        public static void FloodRegionProgressive(
+            StationPaintSnapshot snapshot,
+            StationCellKey anchor,
+            StationFace face,
+            Action<List<StationCellKey>> onBatch,
+            Action<List<StationGroundFaceKey>> onGroundFaceBatch,
+            Func<bool> isCancelled,
+            out bool overLimit,
+            out bool anchorExposed,
+            int maxCells = 0,
+            double? hitWorldX = null,
+            double? hitWorldY = null,
+            StationGroundFaceKey? anchorGroundFace = null) {
             overLimit = false;
             anchorExposed = false;
-            if (snapshot == null || !FacePresent(snapshot, anchor, face)) return;
-            var limit = maxCells > 0 ? maxCells : DefaultMaxRegionCells;
+            if (snapshot == null) return;
             var vertical = face != StationFace.Top && face != StationFace.Bottom;
+            var gfLayer = !vertical && anchor.Z == snapshot.GroundLevel
+                ? snapshot.GroundFaceField?.LayerFor(StationFaces.Name(face))
+                : null;
+            if (!anchorGroundFace.HasValue && !FacePresent(snapshot, anchor, face)) return;
+            var limit = maxCells > 0 ? maxCells : DefaultMaxRegionCells;
             var anchorPlanSide = StationWallSide.N;
             var anchorIsPlan = vertical && IsPlanSlope(snapshot.ShapeAt(anchor), face, out anchorPlanSide);
             var ceilings = new HashSet<StationCellKey>();
@@ -1527,7 +1805,7 @@ namespace Metro.Build {
                     levels.Add(key.Z);
                 }
             }
-            var groundIsSurface = face == StationFace.Bottom && anchor.Z == StationPaintSnapshot.GroundZ;
+            var groundIsSurface = face == StationFace.Bottom && anchor.Z == snapshot.GroundLevel;
             bool IsSurface(StationCellKey key) => snapshot.HasExplicitSolid(key) || (groundIsSurface && snapshot.IsGroundSurface(key));
             bool Occupied(StationCellKey key) =>
                 (!ceilings.Contains(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
@@ -1545,12 +1823,61 @@ namespace Metro.Build {
                 }
                 return FacePresentCore(snapshot, key, face, groundIsSurface, Occupied);
             }
-            if (!Exposed(anchor)) return;
-            anchorExposed = true;
-            var seen = new HashSet<StationCellKey> { anchor };
-            var seenMask = new Dictionary<StationCellKey, int> { [anchor] = 3 };
+
+            var planIdx = snapshot.PlanIndex;
+            var simpleGfCache = gfLayer != null ? new Dictionary<StationGroundFaceKey, bool>() : null;
+            bool IsSimpleUnoccludedGfTile(StationGroundFaceTile tile) {
+                if (simpleGfCache.TryGetValue(tile.Key, out var cached)) return cached;
+                if (tile.Patches != null) {
+                    simpleGfCache[tile.Key] = false;
+                    return false;
+                }
+                int nz = snapshot.GroundLevel + stepZ;
+                if (planIdx != null && planIdx.HasPlans) {
+                    foreach (var e in planIdx.EntriesInBox(tile.X0, tile.Y0, tile.X1, tile.Y1, nz)) {
+                        if (Occupied(e.Key)) {
+                            simpleGfCache[tile.Key] = false;
+                            return false;
+                        }
+                    }
+                }
+                int bx0 = (int)Math.Floor(tile.X0 - 0.05), bx1 = (int)Math.Floor(tile.X1 + 0.05);
+                int by0 = (int)Math.Floor(tile.Y0 - 0.05), by1 = (int)Math.Floor(tile.Y1 + 0.05);
+                for (int bxx = bx0; bxx <= bx1; bxx++) {
+                    for (int byy = by0; byy <= by1; byy++) {
+                        var bk = new StationCellKey(bxx, byy, nz);
+                        if (Occupied(bk) || (snapshot.HasPartitions && snapshot.PartitionFlagsAt(bk) != 0)) {
+                            simpleGfCache[tile.Key] = false;
+                            return false;
+                        }
+                    }
+                }
+                simpleGfCache[tile.Key] = true;
+                return true;
+            }
+            var gfFragCache = gfLayer != null ? new Dictionary<StationGroundFaceKey, List<HorizontalFragment>>() : null;
+            List<HorizontalFragment> ExposedGfFrags(StationGroundFaceTile tile) {
+                if (gfFragCache.TryGetValue(tile.Key, out var cached)) return cached;
+                if (IsSimpleUnoccludedGfTile(tile)) {
+                    var simple = new List<HorizontalFragment>(1) { new HorizontalFragment(tile.Polys[0]) };
+                    gfFragCache[tile.Key] = simple;
+                    return simple;
+                }
+                var rem = ExposedGroundFacePolysCore(snapshot, planIdx, Occupied, tile);
+                var frags = new List<HorizontalFragment>(rem.Count);
+                for (int i = 0; i < rem.Count; i++) frags.Add(new HorizontalFragment(rem[i]));
+                gfFragCache[tile.Key] = frags;
+                return frags;
+            }
+
+            var seen = new HashSet<StationCellKey>();
+            var seenGf = new HashSet<StationGroundFaceKey>();
+            var seenMask = new Dictionary<StationCellKey, int>();
             var seenFragMask = new Dictionary<StationCellKey, int>();
             HashSet<(StationCellKey, int)> seenFragOverflow = null;
+            var seenGfFragMask = gfLayer != null ? new Dictionary<StationGroundFaceKey, int>() : null;
+            HashSet<(StationGroundFaceKey, int)> seenGfFragOverflow = null;
+
             bool SeenFragHas(StationCellKey key, int fi) =>
                 fi < 30
                     ? (seenFragMask.TryGetValue(key, out var m) && (m & (1 << fi)) != 0)
@@ -1563,15 +1890,32 @@ namespace Metro.Build {
                     seenFragMask[key] = prev | bit;
                     return true;
                 }
-                if (seenFragOverflow == null) seenFragOverflow = new HashSet<(StationCellKey, int)>();
+                seenFragOverflow ??= new HashSet<(StationCellKey, int)>();
                 return seenFragOverflow.Add((key, fi));
             }
-            var planIdx = snapshot.PlanIndex;
+            bool SeenGfFragHas(StationGroundFaceKey key, int fi) =>
+                fi < 30
+                    ? (seenGfFragMask.TryGetValue(key, out var m) && (m & (1 << fi)) != 0)
+                    : (seenGfFragOverflow != null && seenGfFragOverflow.Contains((key, fi)));
+            bool MarkGfFrag(StationGroundFaceKey key, int fi) {
+                if (fi < 30) {
+                    int bit = 1 << fi;
+                    seenGfFragMask.TryGetValue(key, out var prev);
+                    if ((prev & bit) == bit) return false;
+                    seenGfFragMask[key] = prev | bit;
+                    return true;
+                }
+                seenGfFragOverflow ??= new HashSet<(StationGroundFaceKey, int)>();
+                return seenGfFragOverflow.Add((key, fi));
+            }
+
             bool NearHorizontalPlan(StationCellKey key) =>
-                !vertical && planIdx != null && planIdx.HasPlans && (
-                    planIdx.HasPlanAt(key) ||
-                    planIdx.HasPlanNear(key.X, key.Y, key.Z) ||
-                    planIdx.HasPlanNear(key.X, key.Y, key.Z + stepZ));
+                !vertical && (
+                    (key.Z == snapshot.GroundLevel && gfLayer != null && !(planIdx != null && planIdx.HasPlanAt(key)) && gfLayer.HasTileNear(key.X, key.Y)) ||
+                    (planIdx != null && planIdx.HasPlans && (
+                        planIdx.HasPlanAt(key) ||
+                        planIdx.HasPlanNear(key.X, key.Y, key.Z) ||
+                        planIdx.HasPlanNear(key.X, key.Y, key.Z + stepZ))));
             var fragCache = new Dictionary<StationCellKey, List<HorizontalFragment>>();
             List<HorizontalFragment> ExposedHorizontalFrags(StationCellKey key) {
                 if (fragCache.TryGetValue(key, out var cached)) return cached;
@@ -1582,7 +1926,8 @@ namespace Metro.Build {
                     fragCache[key] = list;
                     return list;
                 }
-                var basePolys = CellPolysForPaint(snapshot, planIdx, key).Polys;
+                var info = CellPolysForPaint(snapshot, planIdx, key);
+                var basePolys = info.Polys;
                 if (basePolys.Count == 0) {
                     var empty = new List<HorizontalFragment>(0);
                     fragCache[key] = empty;
@@ -1595,7 +1940,16 @@ namespace Metro.Build {
                     if (px0 < bx0) bx0 = px0; if (px1 > bx1) bx1 = px1;
                     if (py0 < by0) by0 = py0; if (py1 > by1) by1 = py1;
                 }
-                var occ = GatherPlanOccluders(snapshot, planIdx, Occupied, bx0, by0, bx1, by1, key.Z + stepZ, face);
+                var occ = planIdx != null && planIdx.HasPlans
+                    ? GatherPlanOccluders(snapshot, planIdx, Occupied, bx0, by0, bx1, by1, key.Z + stepZ, face)
+                    : GatherPlainOccluders(snapshot, Occupied, bx0, by0, bx1, by1, key.Z + stepZ, face);
+                if (key.Z == snapshot.GroundLevel && gfLayer != null && info.Cell == null) {
+                    var tiles = gfLayer.TilesInBox(bx0, by0, bx1, by1);
+                    for (int ti = 0; ti < tiles.Count; ti++) {
+                        var tp = tiles[ti].Polys;
+                        for (int pi = 0; pi < tp.Length; pi++) occ.Add(tp[pi]);
+                    }
+                }
                 var rem = occ.Count > 0 ? StationBlockPlans.SubtractPolygons(basePolys, occ) : basePolys;
                 var frags = new List<HorizontalFragment>(rem.Count);
                 for (int i = 0; i < rem.Count; i++) frags.Add(new HorizontalFragment(rem[i]));
@@ -1603,41 +1957,70 @@ namespace Metro.Build {
                 return frags;
             }
 
-            var queue = new Queue<(StationCellKey Cell, int Tag)>();
-            if (NearHorizontalPlan(anchor)) {
-                var startFrags = ExposedHorizontalFrags(anchor);
+            int PickFragForHit(List<HorizontalFragment> frags) {
+                double hx = hitWorldX.Value, hy = hitWorldY.Value;
+                int picked = -1;
+                for (int fi = 0; fi < frags.Count; fi++) {
+                    if (StationBlockPlans.PointInPolygon(hx, hy, frags[fi].Poly, 1e-3)) return fi;
+                }
+                double bestDist = double.PositiveInfinity;
+                for (int fi = 0; fi < frags.Count; fi++) {
+                    var poly = frags[fi].Poly;
+                    double sx = 0, sy = 0;
+                    for (int pi = 0; pi < poly.Length; pi++) { sx += poly[pi].X; sy += poly[pi].Y; }
+                    double dist = Math.Sqrt((hx - sx / poly.Length) * (hx - sx / poly.Length) + (hy - sy / poly.Length) * (hy - sy / poly.Length));
+                    if (dist < bestDist) { bestDist = dist; picked = fi; }
+                }
+                return picked;
+            }
+
+            var queue = new Queue<FloodQueueItem>();
+            if (anchorGroundFace.HasValue) {
+                var startKey = anchorGroundFace.Value;
+                if (gfLayer == null || !string.Equals(startKey.Face, StationFaces.Name(face), StringComparison.Ordinal) ||
+                    !gfLayer.ByKey.TryGetValue(startKey, out var startTile)) {
+                    return;
+                }
+                var startFrags = ExposedGfFrags(startTile);
+                if (startFrags.Count == 0) return;
+                anchorExposed = true;
+                seenGf.Add(startTile.Key);
                 if (hitWorldX.HasValue && hitWorldY.HasValue && startFrags.Count > 1) {
-                    double hx = hitWorldX.Value, hy = hitWorldY.Value;
-                    int picked = -1;
-                    for (int fi = 0; fi < startFrags.Count; fi++) {
-                        if (StationBlockPlans.PointInPolygon(hx, hy, startFrags[fi].Poly, 1e-3)) {
-                            picked = fi;
-                            break;
-                        }
-                    }
-                    if (picked < 0) {
-                        double bestDist = double.PositiveInfinity;
-                        for (int fi = 0; fi < startFrags.Count; fi++) {
-                            var poly = startFrags[fi].Poly;
-                            double sx = 0, sy = 0;
-                            for (int pi = 0; pi < poly.Length; pi++) { sx += poly[pi].X; sy += poly[pi].Y; }
-                            double dist = Math.Sqrt((hx - sx / poly.Length) * (hx - sx / poly.Length) + (hy - sy / poly.Length) * (hy - sy / poly.Length));
-                            if (dist < bestDist) { bestDist = dist; picked = fi; }
-                        }
-                    }
+                    int picked = PickFragForHit(startFrags);
                     if (picked >= 0) {
-                        MarkFrag(anchor, picked);
-                        queue.Enqueue((anchor, picked));
+                        MarkGfFrag(startTile.Key, picked);
+                        queue.Enqueue(new FloodQueueItem(startTile, picked));
                     }
                 } else {
                     for (int fi = 0; fi < startFrags.Count; fi++) {
-                        MarkFrag(anchor, fi);
-                        queue.Enqueue((anchor, fi));
+                        MarkGfFrag(startTile.Key, fi);
+                        queue.Enqueue(new FloodQueueItem(startTile, fi));
                     }
                 }
             } else {
-                queue.Enqueue((anchor, 0));
+                if (!Exposed(anchor)) return;
+                anchorExposed = true;
+                seen.Add(anchor);
+                seenMask[anchor] = 3;
+                if (NearHorizontalPlan(anchor)) {
+                    var startFrags = ExposedHorizontalFrags(anchor);
+                    if (hitWorldX.HasValue && hitWorldY.HasValue && startFrags.Count > 1) {
+                        int picked = PickFragForHit(startFrags);
+                        if (picked >= 0) {
+                            MarkFrag(anchor, picked);
+                            queue.Enqueue(new FloodQueueItem(anchor, picked));
+                        }
+                    } else {
+                        for (int fi = 0; fi < startFrags.Count; fi++) {
+                            MarkFrag(anchor, fi);
+                            queue.Enqueue(new FloodQueueItem(anchor, fi));
+                        }
+                    }
+                } else {
+                    queue.Enqueue(new FloodQueueItem(anchor, 0));
+                }
             }
+
             StationFaces.Plane(face, out var ax, out var ay, out var az, out var bx, out var by, out var bz);
             var steps = anchorIsPlan
                 ? (anchorPlanSide == StationWallSide.N || anchorPlanSide == StationWallSide.S
@@ -1656,51 +2039,177 @@ namespace Metro.Build {
             int batchIndex = 0;
             int targetBatchSize = ProgressiveBatchSize(batchIndex);
             var batch = new List<StationCellKey>(targetBatchSize);
-            int RecordCell(StationCellKey next) {
-                if (!seen.Add(next)) return 0;
-                batch.Add(next);
-                if (seen.Count > limit) {
-                    if (batch.Count > 0 && (isCancelled == null || !isCancelled())) onBatch?.Invoke(batch);
+            var gfBatch = onGroundFaceBatch != null ? new List<StationGroundFaceKey>(targetBatchSize) : null;
+            int FlushIfNeeded(bool forceLimit) {
+                if (forceLimit) {
+                    if (isCancelled == null || !isCancelled()) {
+                        if (batch.Count > 0) onBatch?.Invoke(batch);
+                        if (gfBatch != null && gfBatch.Count > 0) onGroundFaceBatch?.Invoke(gfBatch);
+                    }
                     return 1;
                 }
-                if (batch.Count >= targetBatchSize) {
+                int count = batch.Count + (gfBatch?.Count ?? 0);
+                if (count >= targetBatchSize) {
                     if (isCancelled != null && isCancelled()) return 2;
-                    onBatch?.Invoke(batch);
+                    if (batch.Count > 0) {
+                        onBatch?.Invoke(batch);
+                        batch = new List<StationCellKey>(ProgressiveBatchSize(batchIndex + 1));
+                    }
+                    if (gfBatch != null && gfBatch.Count > 0) {
+                        onGroundFaceBatch?.Invoke(gfBatch);
+                        gfBatch = new List<StationGroundFaceKey>(ProgressiveBatchSize(batchIndex + 1));
+                    }
                     batchIndex++;
                     targetBatchSize = ProgressiveBatchSize(batchIndex);
-                    batch = new List<StationCellKey>(targetBatchSize);
                 }
                 return 0;
             }
+            int RecordCell(StationCellKey next) {
+                if (!seen.Add(next)) return 0;
+                batch.Add(next);
+                return FlushIfNeeded(seen.Count + seenGf.Count > limit);
+            }
+            int RecordGf(StationGroundFaceTile tile) {
+                if (!seenGf.Add(tile.Key)) return 0;
+                gfBatch?.Add(tile.Key);
+                return FlushIfNeeded(seen.Count + seenGf.Count > limit);
+            }
+            int[] gfDu = { 1, -1, 0, 0 };
+            int[] gfDv = { 0, 0, 1, -1 };
             int pops = 0;
             while (queue.Count > 0) {
                 if ((++pops & 63) == 0 && isCancelled != null && isCancelled()) return;
-                var (current, curTag) = queue.Dequeue();
+                var item = queue.Dequeue();
+                if (item.IsGf) {
+                    var tile = item.Tile;
+                    if (IsSimpleUnoccludedGfTile(tile)) {
+                        bool needFullScan = false;
+                        for (int d = 0; d < 4; d++) {
+                            StationGroundFaces.NeighborCoord(tile.Axis, tile.X, tile.Y, gfDu[d], gfDv[d], out int nx, out int ny);
+                            var nKey = new StationGroundFaceKey(tile.Face, tile.Axis, nx, ny);
+                            if (!gfLayer.ByKey.TryGetValue(nKey, out var nb) || !IsSimpleUnoccludedGfTile(nb)) {
+                                needFullScan = true;
+                                continue;
+                            }
+                            if (SeenGfFragHas(nb.Key, 0)) continue;
+                            MarkGfFrag(nb.Key, 0);
+                            queue.Enqueue(new FloodQueueItem(nb, 0));
+                            int gfStatus = RecordGf(nb);
+                            if (gfStatus == 1) { overLimit = true; return; }
+                            if (gfStatus == 2) return;
+                        }
+                        if (!needFullScan) continue;
+                    }
+                    var cFragsGf = ExposedGfFrags(tile);
+                    if (item.Fi < 0 || item.Fi >= cFragsGf.Count) continue;
+                    var cFragGf = cFragsGf[item.Fi];
+                    var gfNeighbors = gfLayer.TilesInBox(cFragGf.X0 - 0.1, cFragGf.Y0 - 0.1, cFragGf.X1 + 0.1, cFragGf.Y1 + 0.1);
+                    for (int ni = 0; ni < gfNeighbors.Count; ni++) {
+                        var nb = gfNeighbors[ni];
+                        if (ReferenceEquals(nb, tile)) continue;
+                        var nFrags = ExposedGfFrags(nb);
+                        for (int nfi = 0; nfi < nFrags.Count; nfi++) {
+                            if (SeenGfFragHas(nb.Key, nfi) || !HorizontalFragmentsShareEdge(cFragGf, nFrags[nfi])) continue;
+                            MarkGfFrag(nb.Key, nfi);
+                            queue.Enqueue(new FloodQueueItem(nb, nfi));
+                            int gfStatus = RecordGf(nb);
+                            if (gfStatus == 1) { overLimit = true; return; }
+                            if (gfStatus == 2) return;
+                        }
+                    }
+                    var seenCandGf = new HashSet<StationCellKey>();
+                    var candGf = new List<StationCellKey>();
+                    if (planIdx != null && planIdx.HasPlans) {
+                        foreach (var e in planIdx.EntriesInBox(cFragGf.X0 - 0.1, cFragGf.Y0 - 0.1, cFragGf.X1 + 0.1, cFragGf.Y1 + 0.1, snapshot.GroundLevel)) {
+                            if (!seenCandGf.Add(e.Key) || !IsSurface(e.Key)) continue;
+                            candGf.Add(e.Key);
+                        }
+                    }
+                    int cx0Gf = (int)Math.Floor(cFragGf.X0 - 0.1), cx1Gf = (int)Math.Floor(cFragGf.X1 + 0.1);
+                    int cy0Gf = (int)Math.Floor(cFragGf.Y0 - 0.1), cy1Gf = (int)Math.Floor(cFragGf.Y1 + 0.1);
+                    for (int gx = cx0Gf; gx <= cx1Gf; gx++) {
+                        for (int gy = cy0Gf; gy <= cy1Gf; gy++) {
+                            var gk = new StationCellKey(gx, gy, snapshot.GroundLevel);
+                            if ((planIdx != null && planIdx.HasPlanAt(gk)) || !seenCandGf.Add(gk) || !IsSurface(gk)) continue;
+                            candGf.Add(gk);
+                        }
+                    }
+                    for (int ci = 0; ci < candGf.Count; ci++) {
+                        var next = candGf[ci];
+                        if (!Exposed(next) || InsetSurface(snapshot.ShapeAt(next), face) != 0d) continue;
+                        if (NearHorizontalPlan(next)) {
+                            var nFrags = ExposedHorizontalFrags(next);
+                            for (int nfi = 0; nfi < nFrags.Count; nfi++) {
+                                if (SeenFragHas(next, nfi) || !HorizontalFragmentsShareEdge(cFragGf, nFrags[nfi])) continue;
+                                MarkFrag(next, nfi);
+                                queue.Enqueue(new FloodQueueItem(next, nfi));
+                                int status = RecordCell(next);
+                                if (status == 1) { overLimit = true; return; }
+                                if (status == 2) return;
+                            }
+                        } else {
+                            var nFrags = ExposedHorizontalFrags(next);
+                            bool touches = false;
+                            for (int nfi = 0; nfi < nFrags.Count; nfi++) {
+                                if (HorizontalFragmentsShareEdge(cFragGf, nFrags[nfi])) { touches = true; break; }
+                            }
+                            if (!touches) continue;
+                            seenMask.TryGetValue(next, out var prevMask);
+                            if ((prevMask & 3) == 3) continue;
+                            seenMask[next] = prevMask | 3;
+                            queue.Enqueue(new FloodQueueItem(next, 0));
+                            int status = RecordCell(next);
+                            if (status == 1) { overLimit = true; return; }
+                            if (status == 2) return;
+                        }
+                    }
+                    continue;
+                }
+
+                var current = item.Cell;
+                int curTag = item.Tag;
                 var inset = InsetSurface(snapshot.ShapeAt(current), face);
                 if (NearHorizontalPlan(current)) {
                     var cFrags = ExposedHorizontalFrags(current);
                     if (curTag < 0 || curTag >= cFrags.Count) continue;
                     var cFrag = cFrags[curTag];
+                    if (current.Z == snapshot.GroundLevel && gfLayer != null && inset == 0d) {
+                        var gfNeighbors = gfLayer.TilesInBox(cFrag.X0 - 0.1, cFrag.Y0 - 0.1, cFrag.X1 + 0.1, cFrag.Y1 + 0.1);
+                        for (int ni = 0; ni < gfNeighbors.Count; ni++) {
+                            var nb = gfNeighbors[ni];
+                            var nFrags = ExposedGfFrags(nb);
+                            for (int nfi = 0; nfi < nFrags.Count; nfi++) {
+                                if (SeenGfFragHas(nb.Key, nfi) || !HorizontalFragmentsShareEdge(cFrag, nFrags[nfi])) continue;
+                                MarkGfFrag(nb.Key, nfi);
+                                queue.Enqueue(new FloodQueueItem(nb, nfi));
+                                int gfStatus = RecordGf(nb);
+                                if (gfStatus == 1) { overLimit = true; return; }
+                                if (gfStatus == 2) return;
+                            }
+                        }
+                    }
                     var seenCand = new HashSet<StationCellKey> { current };
                     var candidates = new List<StationCellKey>();
-                    foreach (var e in planIdx.EntriesInBox(cFrag.X0 - 0.1, cFrag.Y0 - 0.1, cFrag.X1 + 0.1, cFrag.Y1 + 0.1, current.Z)) {
-                        if (!seenCand.Add(e.Key) || !IsSurface(e.Key)) continue;
-                        candidates.Add(e.Key);
+                    if (planIdx != null && planIdx.HasPlans) {
+                        foreach (var e in planIdx.EntriesInBox(cFrag.X0 - 0.1, cFrag.Y0 - 0.1, cFrag.X1 + 0.1, cFrag.Y1 + 0.1, current.Z)) {
+                            if (!seenCand.Add(e.Key) || !IsSurface(e.Key)) continue;
+                            candidates.Add(e.Key);
+                        }
                     }
                     int cx0 = (int)Math.Floor(cFrag.X0 - 0.1), cx1 = (int)Math.Floor(cFrag.X1 + 0.1);
                     int cy0 = (int)Math.Floor(cFrag.Y0 - 0.1), cy1 = (int)Math.Floor(cFrag.Y1 + 0.1);
                     for (int gx = cx0; gx <= cx1; gx++) {
                         for (int gy = cy0; gy <= cy1; gy++) {
                             var gk = new StationCellKey(gx, gy, current.Z);
-                            if (planIdx.HasPlanAt(gk) || !seenCand.Add(gk) || !IsSurface(gk)) continue;
+                            if ((planIdx != null && planIdx.HasPlanAt(gk)) || !seenCand.Add(gk) || !IsSurface(gk)) continue;
                             candidates.Add(gk);
                         }
                     }
-                    bool curIsPlan = planIdx.HasPlanAt(current);
+                    bool curIsPlan = planIdx != null && planIdx.HasPlanAt(current);
                     for (int ci = 0; ci < candidates.Count; ci++) {
                         var next = candidates[ci];
                         if (!Exposed(next) || InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
-                        if (inset == 0d && !curIsPlan && !planIdx.HasPlanAt(next) &&
+                        if (inset == 0d && !curIsPlan && !(planIdx != null && planIdx.HasPlanAt(next)) &&
                             Math.Abs(next.X - current.X) + Math.Abs(next.Y - current.Y) == 1 &&
                             PartitionBlocksEdge(snapshot, stepX, stepY, stepZ, current, next.X - current.X, next.Y - current.Y, 0)) continue;
                         if (NearHorizontalPlan(next)) {
@@ -1708,7 +2217,7 @@ namespace Metro.Build {
                             for (int nfi = 0; nfi < nFrags.Count; nfi++) {
                                 if (SeenFragHas(next, nfi) || !HorizontalFragmentsShareEdge(cFrag, nFrags[nfi])) continue;
                                 MarkFrag(next, nfi);
-                                queue.Enqueue((next, nfi));
+                                queue.Enqueue(new FloodQueueItem(next, nfi));
                                 int fragStatus = RecordCell(next);
                                 if (fragStatus == 1) { overLimit = true; return; }
                                 if (fragStatus == 2) return;
@@ -1731,7 +2240,7 @@ namespace Metro.Build {
                             seenMask.TryGetValue(next, out var prevMask);
                             if ((prevMask & bit) == bit) continue;
                             seenMask[next] = prevMask | bit;
-                            queue.Enqueue((next, nextSide));
+                            queue.Enqueue(new FloodQueueItem(next, nextSide));
                             int flatStatus = RecordCell(next);
                             if (flatStatus == 1) { overLimit = true; return; }
                             if (flatStatus == 2) return;
@@ -1746,7 +2255,7 @@ namespace Metro.Build {
                         var next = planNbs[ni];
                         if (seen.Contains(next) || !Exposed(next) || InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
                         seenMask[next] = 3;
-                        queue.Enqueue((next, 0));
+                        queue.Enqueue(new FloodQueueItem(next, 0));
                         int vertStatus = RecordCell(next);
                         if (vertStatus == 1) { overLimit = true; return; }
                         if (vertStatus == 2) return;
@@ -1775,7 +2284,7 @@ namespace Metro.Build {
                             }
                             if (!touches) continue;
                             MarkFrag(next, nfi);
-                            queue.Enqueue((next, nfi));
+                            queue.Enqueue(new FloodQueueItem(next, nfi));
                             int enterStatus = RecordCell(next);
                             if (enterStatus == 1) { overLimit = true; return; }
                             if (enterStatus == 2) return;
@@ -1795,14 +2304,15 @@ namespace Metro.Build {
                     seenMask.TryGetValue(next, out var prevMask);
                     if ((prevMask & bit) == bit) continue;
                     seenMask[next] = prevMask | bit;
-                    queue.Enqueue((next, nextSide));
+                    queue.Enqueue(new FloodQueueItem(next, nextSide));
                     int stepStatus = RecordCell(next);
                     if (stepStatus == 1) { overLimit = true; return; }
                     if (stepStatus == 2) return;
                 }
             }
-            if (batch.Count > 0 && (isCancelled == null || !isCancelled())) {
-                onBatch?.Invoke(batch);
+            if (isCancelled == null || !isCancelled()) {
+                if (batch.Count > 0) onBatch?.Invoke(batch);
+                if (gfBatch != null && gfBatch.Count > 0) onGroundFaceBatch?.Invoke(gfBatch);
             }
         }
 
@@ -2301,18 +2811,31 @@ namespace Metro.Build {
             };
             var anchor = new StationCellKey(request.X, request.Y, request.Z);
             result.Hit = new StationPaintPick(request.X, request.Y, request.Z, request.Face,
-                snapshot.FinishOf(anchor, request.Face));
+                request.HasGroundFace
+                    ? snapshot.GroundFaceFinishOf(request.GroundFaceKey)
+                    : snapshot.FinishOf(anchor, request.Face));
             if (request.ExpectedRevision >= 0 && snapshot.Revision >= 0 && request.ExpectedRevision != snapshot.Revision) {
                 result.Code = "revision-mismatch";
                 result.Message = "expected revision " + request.ExpectedRevision + ", committed " + snapshot.Revision;
                 return result;
             }
-            if (!FacePresent(snapshot, anchor, request.Face)) {
+            if (request.HasGroundFace) {
+                if (!GroundFacePresent(snapshot, request.GroundFaceKey)) {
+                    result.Code = "face-not-present";
+                    result.Message = "no exposed ground face at " + request.GroundFaceKey;
+                    return result;
+                }
+                if (request.Mode == StationPaintMode.Volume) {
+                    result.Code = "not-a-block";
+                    result.Message = "ground face is not part of a rectangular block volume";
+                    return result;
+                }
+            } else if (!FacePresent(snapshot, anchor, request.Face)) {
                 result.Code = "face-not-present";
                 result.Message = "no exposed " + StationFaces.Name(request.Face) + " face at " + anchor;
                 return result;
             }
-            if (request.Mode == StationPaintMode.Volume) {
+            if (!request.HasGroundFace && request.Mode == StationPaintMode.Volume) {
                 var volume = VolumeFaces(snapshot, anchor, out var volOverLimit);
                 if (volOverLimit) {
                     result.Code = "over-limit";
@@ -2335,20 +2858,35 @@ namespace Metro.Build {
                 return result;
             }
             List<StationCellKey> region;
+            List<StationGroundFaceKey> gfRegion = null;
             if (request.Mode == StationPaintMode.Surface) {
-                region = FloodRegion(snapshot, anchor, request.Face, out var surfaceOverLimit);
+                region = FloodRegion(snapshot, anchor, request.Face, out var surfaceOverLimit, out gfRegion,
+                    anchorGroundFace: request.HasGroundFace ? request.GroundFaceKey : (StationGroundFaceKey?)null);
                 if (surfaceOverLimit) {
                     result.Code = "over-limit";
                     result.Message = "surface exceeds maximum of " + MaxPaintCells + " cells";
                     return result;
                 }
-                if (region.Count == 0) {
+                if (region.Count == 0 && (gfRegion == null || gfRegion.Count == 0)) {
                     // The source's `fillSurface` returns the same station, so the brush
                     // paints nothing: a visible surface the walk cannot start on (the
                     // street's top under a whole-surface brush) is a no-op, not a refusal.
                     result.Accepted = true;
                     result.Code = "no-change";
                     return result;
+                }
+            } else if (request.HasGroundFace) {
+                region = new List<StationCellKey>(0);
+                if (request.HasDragWorld) {
+                    gfRegion = GroundFaceRectTargets(snapshot, request.GroundFaceKey,
+                        request.DragWorldX, request.DragWorldY, out _, out _, out var rectOverLimit);
+                    if (rectOverLimit) {
+                        result.Code = "over-limit";
+                        result.Message = "drag rectangle exceeds maximum of " + MaxPaintCells + " cells";
+                        return result;
+                    }
+                } else {
+                    gfRegion = new List<StationGroundFaceKey> { request.GroundFaceKey };
                 }
             } else if (request.HasDrag) {
                 var end = new StationCellKey(request.ToX, request.ToY, request.ToZ);
@@ -2363,6 +2901,7 @@ namespace Metro.Build {
                 region = new List<StationCellKey> { anchor };
             }
             result.Region = region;
+            if (gfRegion != null && gfRegion.Count > 0) result.GroundFaceRegion = gfRegion;
             foreach (var cell in region) {
                 if (request.Mode == StationPaintMode.Erase) {
                     // A hole is not a surface and a face with no override already wears
@@ -2380,8 +2919,39 @@ namespace Metro.Build {
                     ground ? (request.Face == StationFace.Bottom ? "outside" : null) : null,
                     paintGround ? new[] { "painted-ground" } : null));
             }
+            if (gfRegion != null) {
+                for (int gi = 0; gi < gfRegion.Count; gi++) {
+                    var gk = gfRegion[gi];
+                    if (request.Mode == StationPaintMode.Erase) {
+                        string defFin = StationGroundFaces.DefaultFinishFor(gk.Face);
+                        var gfLayer = snapshot.GroundFaceField?.LayerFor(gk.Face);
+                        string legacyFin = null;
+                        if (gfLayer != null && gfLayer.ByKey.TryGetValue(gk, out var tile)) {
+                            var legacyCell = snapshot.Find((int)Math.Floor(tile.Cx), (int)Math.Floor(tile.Cy), snapshot.GroundLevel);
+                            if (legacyCell != null && legacyCell.IsSolid &&
+                                legacyCell.Finish.TryGetValue(gk.Face, out var lf) && !string.IsNullOrEmpty(lf)) {
+                                legacyFin = lf;
+                            }
+                        }
+                        if (legacyFin != null && !string.Equals(legacyFin, defFin, StringComparison.Ordinal)) {
+                            if (!string.Equals(snapshot.GroundFaceFinishOf(gk), defFin, StringComparison.Ordinal)) {
+                                result.GroundFaceWrites.Add(StationGroundFaceWrite.Set(gk, defFin));
+                            }
+                        } else if (snapshot.GroundFaceFinishes.ContainsKey(gk)) {
+                            result.GroundFaceWrites.Add(StationGroundFaceWrite.Erase(gk));
+                        }
+                        continue;
+                    }
+                    if (snapshot.GroundFaceFinishes.TryGetValue(gk, out var curExplicit)) {
+                        if (string.Equals(curExplicit, request.Finish, StringComparison.Ordinal)) continue;
+                    } else if (string.Equals(snapshot.GroundFaceFinishOf(gk), request.Finish, StringComparison.Ordinal)) {
+                        continue;
+                    }
+                    result.GroundFaceWrites.Add(StationGroundFaceWrite.Set(gk, request.Finish));
+                }
+            }
             result.Accepted = true;
-            result.Code = result.Writes.Count == 0 ? "no-change" : "ok";
+            result.Code = (result.Writes.Count == 0 && result.GroundFaceWrites.Count == 0) ? "no-change" : "ok";
             return result;
         }
 

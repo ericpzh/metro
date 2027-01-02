@@ -8,7 +8,7 @@
  *   - disabled (null) elsewhere
  */
 
-const VALID_CATEGORIES = new Set(['hair', 'outfit', 'staff', 'train']);
+const VALID_CATEGORIES = new Set(['hair', 'outfit', 'staff', 'train', 'vehicle']);
 const MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const DEFAULT_DEBOUNCE_MS = 600;
 

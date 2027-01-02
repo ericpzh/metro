@@ -221,6 +221,9 @@ namespace Metro.View {
                     var variant = cfg.Text("variant");
                     return First(variant.Length > 0 ? "building-" + variant : "", "building-short");
                 }
+                case "parked-vehicle": return Key("parked-" + cfg.Text("variant"));
+                case "parking-lot": return new ModuleVisual("parking-lot", ModuleViewKind.Generated, "");
+                case "parking-gate": return new ModuleVisual("parking-gate", ModuleViewKind.Generated, "");
                 case "busstop": {
                     var variant = cfg.Text("variant");
                     var baseKey = variant == "long" || (variant.Length == 0 && module.Width >= 8) ? "busstop-long" : "busstop-short";

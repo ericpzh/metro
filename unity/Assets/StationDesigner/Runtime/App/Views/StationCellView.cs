@@ -165,6 +165,10 @@ namespace Metro.App.Views {
         public readonly string FinishId;
         public readonly StationSurfaceRole Role;
         public readonly bool Slope;
+        /// <summary>Derived oriented ground-face axis degrees (1..89), or 0 for ordinary cell faces.</summary>
+        public readonly int GroundFaceAxis;
+        public readonly int GroundFaceX;
+        public readonly int GroundFaceY;
         /// <summary>World-space hit point and the mesh's own (flat) normal.</summary>
         public readonly Vector3 Point;
         public readonly Vector3 Normal;
@@ -172,15 +176,21 @@ namespace Metro.App.Views {
         public readonly StationCellGroupView Group;
 
         public StationCellPickHit(int x, int y, int z, StationFace face, string finishId, StationSurfaceRole role, bool slope,
-            Vector3 point, Vector3 normal, float distance, StationCellGroupView group) {
+            Vector3 point, Vector3 normal, float distance, StationCellGroupView group,
+            int groundFaceAxis = 0, int groundFaceX = 0, int groundFaceY = 0) {
             X = x; Y = y; Z = z; Face = face; FinishId = finishId; Role = role; Slope = slope;
             Point = point; Normal = normal; Distance = distance; Group = group;
+            GroundFaceAxis = groundFaceAxis; GroundFaceX = groundFaceX; GroundFaceY = groundFaceY;
         }
 
+        public bool HasGroundFace => GroundFaceAxis > 0;
+        public StationGroundFaceKey GroundFaceKey => GroundFaceAxis > 0
+            ? new StationGroundFaceKey(StationFaces.Name(Face), GroundFaceAxis, GroundFaceX, GroundFaceY)
+            : default;
         public StationCellKey CellKey => new StationCellKey(X, Y, Z);
         /// <summary>The document-axis cell and face, for `StationFinishEdits`.</summary>
         public StationPaintPick Pick => new StationPaintPick(X, Y, Z, Face, FinishId);
-        public override string ToString() => Pick + " (" + Role + (Slope ? " slope" : "") + ")";
+        public override string ToString() => (HasGroundFace ? GroundFaceKey + ":" + FinishId : Pick.ToString()) + " (" + Role + (Slope ? " slope" : "") + ")";
     }
 
     /// <summary>
@@ -1018,7 +1028,8 @@ namespace Metro.App.Views {
                         record = faceIndex >= 0 && faceIndex < faces.Count ? faces[faceIndex] : default;
                     }
                     hit = new StationCellPickHit(record.X, record.Y, record.Z, record.Face, record.FinishId, record.Role,
-                        record.Slope, worldPoint, normal, distance, group);
+                        record.Slope, worldPoint, normal, distance, group,
+                        record.GroundFaceAxis, record.GroundFaceX, record.GroundFaceY);
                 }
             }
             return found;
@@ -1163,6 +1174,7 @@ namespace Metro.App.Views {
         public sealed class StagedCellRendererDelta : IStationLocalRendererStage {
             readonly CellState state;
             readonly StationDocument nextDoc;
+            readonly StationIndex nextIndex;
             readonly StationIndexDelta delta;
             readonly StationCellMeshWorkspace.StagedChunkMesh stagedMesh;
             readonly StationCellView.StagedCellChunkSwap stagedSwap;
@@ -1171,11 +1183,13 @@ namespace Metro.App.Views {
             internal StagedCellRendererDelta(
                 CellState state,
                 StationDocument nextDoc,
+                StationIndex nextIndex,
                 StationIndexDelta delta,
                 StationCellMeshWorkspace.StagedChunkMesh stagedMesh,
                 StationCellView.StagedCellChunkSwap stagedSwap) {
                 this.state = state;
                 this.nextDoc = nextDoc;
+                this.nextIndex = nextIndex;
                 this.delta = delta;
                 this.stagedMesh = stagedMesh;
                 this.stagedSwap = stagedSwap;
@@ -1198,7 +1212,8 @@ namespace Metro.App.Views {
                     stagedMesh.GroundX1,
                     stagedMesh.GroundY0,
                     stagedMesh.GroundY1,
-                    -1);
+                    -1,
+                    nextIndex);
                 if (delta != null && delta.ChangedModules.Count + delta.RemovedModules.Count > 0) {
                     var nextCuts = StationRampOpenings.RampSlopeCuts(nextDoc?.Modules);
                     state.Snapshot?.SetSlopePatches(StationRampOpenings.SlopePatchesFromCuts(nextCuts));
@@ -1275,7 +1290,7 @@ namespace Metro.App.Views {
                 fallbackReason = "no-cell-workspace";
                 return false;
             }
-            if (!context.CellsChanged && context.TouchedModuleIds.Count == 0) {
+            if (!context.CellsChanged && !context.GroundFacesChanged && context.TouchedModuleIds.Count == 0) {
                 StationEditTrace.AddRebuiltChunks(0, state.View.ChunkCount);
                 if (!StationFloors.SequenceEqual(context.PrevDocument?.Floors, context.NextDocument?.Floors)) {
                     stage = new CellFloorsMetadataStage(state.Workspace, context.NextDocument?.Floors);
@@ -1321,12 +1336,14 @@ namespace Metro.App.Views {
         [UnityEditor.InitializeOnLoadMethod]
         static void RegisterSlopePatchesInEditor() {
             StationCellRules.SlopePatchesResolver = StationRampOpenings.BuildSlopePatches;
+            StationCellRules.RampOpeningsAtLevelResolver = StationRampOpenings.RampOpeningsAtLevel;
         }
 #endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Register() {
             StationCellRules.SlopePatchesResolver = StationRampOpenings.BuildSlopePatches;
+            StationCellRules.RampOpeningsAtLevelResolver = StationRampOpenings.RampOpeningsAtLevel;
             StationRenderers.Add(new StationCellRenderer());
             StationCommandHandlers.Add(new StationFinishPaintHandler());
         }
@@ -1385,7 +1402,7 @@ namespace Metro.App.Views {
                 stagedMesh.RebuiltChunkCount,
                 Math.Max(0, totalChunksBefore - stagedMesh.RebuiltChunkCount));
             var stagedSwap = state.View.StageChunkSwap(stagedMesh, stagingParent);
-            return new StagedCellRendererDelta(state, nextDoc, delta, stagedMesh, stagedSwap);
+            return new StagedCellRendererDelta(state, nextDoc, nextIndex, delta, stagedMesh, stagedSwap);
         }
 
         /// <summary>Pick against the cell view registered for <paramref name="world"/>.</summary>
@@ -1742,6 +1759,11 @@ namespace Metro.App.Views {
             }
             if (input.VirtualGround) {
                 input.GroundCuts = StationCellMesher.ComputeTrackGroundCuts(document.Modules, StationPaintSnapshot.GroundZ);
+                if (input.BuildGround) {
+                    var gfIndex = stationIndex ?? new StationIndex(document);
+                    input.GroundFaceField = gfIndex.GroundFaceField;
+                    input.GroundFaceFinishes = gfIndex.GroundFaceMap;
+                }
             }
             var platformInsets = StationPlatformInsets.For(document.Modules);
             foreach (var pair in platformInsets) input.Insets[pair.Key] = pair.Value;
@@ -1858,15 +1880,26 @@ namespace Metro.App.Views {
                     FillPalette(payload);
                     return true;
                 case "material.pick": {
-                    if (!TryCell(payload, out var x, out var y, out var z) || !TryFace(payload, out var face)) {
-                        rejectCode = "bad-payload";
-                        rejectReason = "material.pick needs cell:[x,y,z] and face.";
-                        return false;
-                    }
                     var renderer = StationCellRenderer.Current;
                     if (renderer?.Snapshot == null) {
                         rejectCode = "no-session";
                         rejectReason = "No committed station is loaded.";
+                        return false;
+                    }
+                    if (TryGroundFace(payload, out var pickGf)) {
+                        string gfFinish = renderer.Snapshot.GroundFaceFinishOf(pickGf);
+                        StationFaces.TryParse(pickGf.Face, out var gfFace);
+                        var gfPick = new StationPaintPick(pickGf.X, pickGf.Y, StationPaintSnapshot.GroundZ, gfFace, gfFinish);
+                        selectedFinish = gfFinish;
+                        payload.RemoveAll();
+                        payload["finish"] = gfFinish;
+                        payload["hit"] = HitJson(gfPick);
+                        payload["mode"] = ModeName(paintMode);
+                        return true;
+                    }
+                    if (!TryCell(payload, out var x, out var y, out var z) || !TryFace(payload, out var face)) {
+                        rejectCode = "bad-payload";
+                        rejectReason = "material.pick needs cell:[x,y,z] and face.";
                         return false;
                     }
                     var pick = new StationPaintPick(x, y, z, face, renderer.Snapshot.FinishOf(new StationCellKey(x, y, z), face));
@@ -1910,11 +1943,20 @@ namespace Metro.App.Views {
                 X = x, Y = y, Z = z, Face = face, Finish = finish, Mode = mode,
                 ExpectedRevision = command.ExpectedRevision ?? -1,
             };
+            if (TryGroundFace(payload, out var paintGf)) {
+                request.HasGroundFace = true;
+                request.GroundFaceKey = paintGf;
+            }
             if (payload["dragTo"] is JArray drag && drag.Count == 3) {
                 request.HasDrag = true;
                 request.ToX = (int)drag[0];
                 request.ToY = (int)drag[1];
                 request.ToZ = (int)drag[2];
+            }
+            if (payload["dragWorld"] is JArray dragWorld && dragWorld.Count >= 2) {
+                request.HasDragWorld = true;
+                request.DragWorldX = (double)dragWorld[0];
+                request.DragWorldY = (double)dragWorld[1];
             }
             var result = StationFinishEdits.Paint(renderer.Snapshot, request);
             if (!result.Accepted) {
@@ -1922,13 +1964,14 @@ namespace Metro.App.Views {
                 rejectReason = string.IsNullOrEmpty(result.Message) ? "The paint action was refused." : result.Message;
                 return false;
             }
+            bool hasChanges = result.Writes.Count > 0 || result.GroundFaceWrites.Count > 0;
             var reply = JObject.Parse(result.ToPayloadJson());
-            reply["requiresCommit"] = result.Writes.Count > 0;
+            reply["requiresCommit"] = hasChanges;
             reply["finish"] = result.Finish;
             reply["mode"] = ModeName(mode);
             payload.RemoveAll();
             foreach (var property in reply.Properties()) payload[property.Name] = property.Value;
-            if (result.Writes.Count > 0) Select(result.Finish ?? selectedFinish, mode);
+            if (hasChanges) Select(result.Finish ?? selectedFinish, mode);
             // Plan 11 E3: apply the writes through the host's atomic edit transaction so a
             // paint commits one revision instead of returning "not yet applied".
             if (!StationPaintCommit.TryCommit(payload, out var commitCode)) {
@@ -1988,6 +2031,15 @@ namespace Metro.App.Views {
             if (payload["x"] == null || payload["y"] == null || payload["z"] == null) return false;
             x = (int)payload["x"]; y = (int)payload["y"]; z = (int)payload["z"];
             return true;
+        }
+
+        static bool TryGroundFace(JObject payload, out StationGroundFaceKey key) {
+            key = default;
+            if (!(payload["groundFace"] is JObject gf)) return false;
+            var face = (string)gf["face"];
+            if (string.IsNullOrEmpty(face) || gf["axis"] == null || gf["x"] == null || gf["y"] == null) return false;
+            key = new StationGroundFaceKey(face, (int)gf["axis"], (int)gf["x"], (int)gf["y"]);
+            return key.IsValid;
         }
 
         static bool TryFace(JObject payload, out StationFace face) {

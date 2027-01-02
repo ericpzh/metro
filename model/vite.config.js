@@ -273,6 +273,18 @@ function rewriteStudioRoute(req, res, next) {
   res.end();
   return;
  }
+ if (pathname === '/vehicles' || pathname === '/vehicles/' || pathname === '/cars' || pathname === '/cars/') {
+  res.statusCode = 308;
+  res.setHeader('Location', '/vehicles.html' + search);
+  res.end();
+  return;
+ }
+ if (pathname === '/en/vehicles' || pathname === '/en/vehicles/' || pathname === '/en/cars' || pathname === '/en/cars/') {
+  res.statusCode = 308;
+  res.setHeader('Location', '/en/vehicles.html' + search);
+  res.end();
+  return;
+ }
  if (pathname === '/' || pathname === '/en/') {
   req.url = '/trains.html' + search;
   next();
@@ -291,6 +303,7 @@ const rootToTrains={
  configureServer(server){
   server.watcher.add(resolve(REPO_ROOT,'unity','Assets','StationDesigner','Resources','TrainCityLiveries.json'));
   server.watcher.add(resolve(REPO_ROOT,'game','src','render'));
+  server.watcher.add(resolve(REPO_ROOT,'game','src','sim','parkedVehicles.ts'));
   server.middlewares.use(rewriteStudioRoute);
   attachBlenderMiddleware(server);
  },
@@ -305,5 +318,5 @@ export default defineConfig({
  resolve:{dedupe:['three']},
  server:{host:'127.0.0.1',port:5175,strictPort:true,fs:{allow:[fileURLToPath(new URL('..',import.meta.url))]}},
  preview:{host:'127.0.0.1',port:4175,strictPort:true},
- build:{outDir:'dist',assetsInlineLimit:0,target:'es2022',rollupOptions:{input:{sounds:'sounds.html',animePeople:'anime-people.html',trains:'trains.html'}}},
+ build:{outDir:'dist',assetsInlineLimit:0,target:'es2022',rollupOptions:{input:{sounds:'sounds.html',animePeople:'anime-people.html',trains:'trains.html',vehicles:'vehicles.html'}}},
 });

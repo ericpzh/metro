@@ -38,6 +38,9 @@ namespace Metro.Build {
         public readonly List<string> RemovedModules = new List<string>();
         /// <summary>Every module record the edit added or replaced, by its (unique) id.</summary>
         public readonly List<StationModuleRecord> ChangedModules = new List<StationModuleRecord>();
+        public readonly List<StationGroundFaceKey> RemovedGroundFaces = new List<StationGroundFaceKey>();
+        /// <summary>Every derived <c>z = 0</c> ground-face finish record the edit added or updated.</summary>
+        public readonly List<StationGroundFaceRecord> ChangedGroundFaces = new List<StationGroundFaceRecord>();
 
         public readonly Dictionary<StationCellKey, int> CellPageIds = new Dictionary<StationCellKey, int>();
         public readonly Dictionary<string, int> ModulePageIds = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -197,9 +200,12 @@ namespace Metro.Build {
         readonly List<StationDiagnostic> diagnostics;
         readonly StationBounds bounds;
         readonly int[] axisCounts;
+        readonly Dictionary<StationGroundFaceKey, StationGroundFaceRecord> groundFaceFinishes;
         int[] cachedDirections;
         StationPlanIndex cachedPlanIndex;
         bool planIndexReady;
+        StationGroundFaceField cachedGroundFaceField;
+        bool groundFaceFieldReady;
 
         public StationIndex(StationDocument document) : this(document, true) { }
 
@@ -305,6 +311,15 @@ namespace Metro.Build {
             var lineIds = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < lines.Count; i++) lineIds.Add(lines[i].Id);
             Lines = lines;
+
+            var gfList = document.GroundFaces;
+            if (gfList != null && gfList.Count > 0) {
+                groundFaceFinishes = new Dictionary<StationGroundFaceKey, StationGroundFaceRecord>(gfList.Count);
+                for (int i = 0; i < gfList.Count; i++) {
+                    var rec = gfList[i];
+                    if (rec != null && rec.IsValid) groundFaceFinishes[rec.Key] = rec;
+                }
+            }
 
             tracksByLine = BuildTracksByLine(modulesByType);
             unsupportedBridgePillarColumns = ComputeUnsupportedBridgePillarColumns(modulesByType);
@@ -611,10 +626,27 @@ namespace Metro.Build {
             bounds = ComputeBounds(axisX, axisY, axisZ);
             Levels = axisZ.IsEmpty ? EmptyLevels : axisZ.Values;
             axisCounts = nextAxisCounts;
+            if (delta.RemovedGroundFaces.Count == 0 && delta.ChangedGroundFaces.Count == 0) {
+                groundFaceFinishes = previous.groundFaceFinishes;
+            } else {
+                var nextGf = previous.groundFaceFinishes != null
+                    ? new Dictionary<StationGroundFaceKey, StationGroundFaceRecord>(previous.groundFaceFinishes)
+                    : new Dictionary<StationGroundFaceKey, StationGroundFaceRecord>(delta.ChangedGroundFaces.Count);
+                for (int i = 0; i < delta.RemovedGroundFaces.Count; i++) nextGf.Remove(delta.RemovedGroundFaces[i]);
+                for (int i = 0; i < delta.ChangedGroundFaces.Count; i++) {
+                    var rec = delta.ChangedGroundFaces[i];
+                    if (rec != null && rec.IsValid) nextGf[rec.Key] = rec;
+                }
+                groundFaceFinishes = nextGf.Count > 0 ? nextGf : null;
+            }
             if (!hasCellChanges && !hasModuleChanges) cachedDirections = previous.cachedDirections;
             if (previous.planIndexReady) {
                 cachedPlanIndex = StationPlanIndex.ApplyDelta(previous.cachedPlanIndex, delta);
                 planIndexReady = true;
+            }
+            if (previous.groundFaceFieldReady && StationGroundFaces.CanReuseAcrossDelta(previous, this, delta)) {
+                cachedGroundFaceField = previous.cachedGroundFaceField;
+                groundFaceFieldReady = true;
             }
         }
 
@@ -641,9 +673,12 @@ namespace Metro.Build {
             diagnostics = template.diagnostics;
             bounds = template.bounds;
             axisCounts = template.axisCounts;
+            groundFaceFinishes = template.groundFaceFinishes;
             cachedDirections = template.cachedDirections;
             cachedPlanIndex = template.cachedPlanIndex;
             planIndexReady = template.planIndexReady;
+            cachedGroundFaceField = template.cachedGroundFaceField;
+            groundFaceFieldReady = template.groundFaceFieldReady;
             Lines = reboundDocument.Lines ?? Array.Empty<StationLineRecord>();
             Levels = template.Levels;
         }
@@ -1002,6 +1037,29 @@ namespace Metro.Build {
                 }
                 return cachedPlanIndex;
             }
+        }
+        /// <summary>Cached derived oriented <c>top</c>/<c>bottom</c> ground-face field for <c>z = 0</c>, or null on pure-0° stations.</summary>
+        public StationGroundFaceField GroundFaceField {
+            get {
+                if (!groundFaceFieldReady) {
+                    cachedGroundFaceField = StationGroundFaces.Build(this);
+                    groundFaceFieldReady = true;
+                }
+                return cachedGroundFaceField;
+            }
+        }
+        static readonly IReadOnlyDictionary<StationGroundFaceKey, StationGroundFaceRecord> EmptyGroundFaceMap =
+            new ReadOnlyDictionary<StationGroundFaceKey, StationGroundFaceRecord>(
+                new Dictionary<StationGroundFaceKey, StationGroundFaceRecord>());
+        public IReadOnlyDictionary<StationGroundFaceKey, StationGroundFaceRecord> GroundFaceMap =>
+            groundFaceFinishes != null ? (IReadOnlyDictionary<StationGroundFaceKey, StationGroundFaceRecord>)groundFaceFinishes : EmptyGroundFaceMap;
+        public bool TryGetGroundFaceFinish(StationGroundFaceKey key, out string finish) {
+            if (groundFaceFinishes != null && groundFaceFinishes.TryGetValue(key, out var rec) && rec != null) {
+                finish = rec.Finish;
+                return true;
+            }
+            finish = null;
+            return false;
         }
         /// <summary>Sorted unique construction grid directions `[0, 89]` present in this station.</summary>
         public int[] Directions {

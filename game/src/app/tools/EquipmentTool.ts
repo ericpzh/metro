@@ -32,6 +32,7 @@ import { STAIR_WIDTH_NARROW } from '../../sim/stairs.ts'
 import { acceptsLiftBay, exitFloorAt, exitForAttachedLift, exitLiftBayHeight, exitRunSnap, isExitHeadHouse, isSnapRamp, snapExitToRamp, snapLiftToExitBay, sortedExits } from '../../sim/exits.ts'
 import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
 import { isForestBrushPalette } from '../../sim/forestBrush.ts'
+import { isParkingLotType } from '../../sim/parkingLot.ts'
 import { glassModuleSpec, glassStandsOnFloor } from '../../sim/glassPanels.ts'
 import { liftExtendedDown, liftExtendedUp, liftModule, type LiftModule } from '../../sim/lifts.ts'
 import {
@@ -74,6 +75,7 @@ import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
 import { TactileTool } from './TactileTool.ts'
 import { TileEquipmentTool } from './TileEquipmentTool.ts'
 import { ForestTool } from './ForestTool.ts'
+import { ParkingLotTool } from './ParkingLotTool.ts'
 import { snapBoardingMark, snapFloorMarkRun } from '../../sim/floorDecor.ts'
 import { ToolController } from './ToolController.ts'
 import type { AreaDrag, HoverTile, PointerInfo } from './ToolContext.ts'
@@ -115,6 +117,7 @@ export class EquipmentTool extends ToolController {
     if (useStore.getState().moduleType === 'road' || this.ctx.drag.current?.road) { new RoadTool(this.ctx).onDown(info); return }
     if (useStore.getState().moduleType.startsWith('tactile-')) { new TactileTool(this.ctx).onDown(info); return }
     if (isForestBrushPalette(useStore.getState().moduleType) || this.ctx.drag.current?.forest) { new ForestTool(this.ctx).onDown(info); return }
+    if (isParkingLotType(useStore.getState().moduleType) || this.ctx.drag.current?.parkingLot) { new ParkingLotTool(this.ctx).onDown(info); return }
     if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || isOutdoorSurfacePalette(useStore.getState().moduleType))) { new TileEquipmentTool(this.ctx).onDown(info); return }
     const scene = this.ctx.scene()
     if (!scene) return
@@ -277,6 +280,7 @@ export class EquipmentTool extends ToolController {
           return
         }
         const pointed = deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight, hit.solid ? hit.normal : undefined)
+        if (pointed?.type === 'parked-vehicle' && new DeleteTool(this.ctx).beginModuleSweep(info, pointed)) return
         if (pointed && pointed.type !== 'shop' && pointed.type !== 'booth' && pointed.type !== 'retail') {
           this.removePlacedModule(pointed)
           return
@@ -291,6 +295,7 @@ export class EquipmentTool extends ToolController {
         return
       }
       const pointed = deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight, hit.solid ? hit.normal : undefined)
+      if (pointed?.type === 'parked-vehicle' && new DeleteTool(this.ctx).beginModuleSweep(info, pointed)) return
       if (pointed) {
         this.removePlacedModule(pointed)
         return
@@ -329,6 +334,7 @@ export class EquipmentTool extends ToolController {
     if (useStore.getState().moduleType === 'road' || this.ctx.drag.current?.road) { new RoadTool(this.ctx).onMove(info); return }
     if (useStore.getState().moduleType.startsWith('tactile-') || this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).onMove(info); return }
     if (isForestBrushPalette(useStore.getState().moduleType) || this.ctx.drag.current?.forest) { new ForestTool(this.ctx).onMove(info); return }
+    if (isParkingLotType(useStore.getState().moduleType) || this.ctx.drag.current?.parkingLot) { new ParkingLotTool(this.ctx).onMove(info); return }
     if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || isOutdoorSurfacePalette(useStore.getState().moduleType)) || this.ctx.drag.current?.roof) { new TileEquipmentTool(this.ctx).onMove(info); return }
     const scene = this.ctx.scene()
     if (!scene) return
@@ -477,6 +483,7 @@ export class EquipmentTool extends ToolController {
     if (useStore.getState().moduleType === 'road' || this.ctx.drag.current?.road) { new RoadTool(this.ctx).onUp(info); return }
     if (this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).onUp(info); return }
     if (this.ctx.drag.current?.forest) { new ForestTool(this.ctx).onUp(info); return }
+    if (this.ctx.drag.current?.parkingLot) { new ParkingLotTool(this.ctx).onUp(info); return }
     if (this.ctx.drag.current?.roof) { new TileEquipmentTool(this.ctx).onUp(info); return }
     if (this.ctx.drag.current?.decorLine) { this.finishLine(info); return }
     // The viewport routes only 围栏 runs here; any other drag release belongs
@@ -693,6 +700,9 @@ export class EquipmentTool extends ToolController {
       return
     }
     if (pointed && !isLineDeletable(pointed)) {
+      if (pointed.type === 'parked-vehicle') {
+        if (new DeleteTool(this.ctx).beginModuleSweep(info, pointed)) return
+      }
       if (pointed.type === 'road') {
         const roadFixture = this.pickRoadFixtureAt(info)
         if (roadFixture && (scene.isModuleVisible?.(roadFixture.roadId) ?? true)) {
@@ -702,6 +712,9 @@ export class EquipmentTool extends ToolController {
       }
       this.removePlacedModule(pointed)
       return
+    }
+    if (!pointed && st.moduleType.startsWith('parked-')) {
+      if (new DeleteTool(this.ctx).beginModuleSweep(info, undefined, 'parked-vehicle')) return
     }
     this.startLineRemove(info, hit, pointed)
   }
@@ -1060,7 +1073,9 @@ export class EquipmentTool extends ToolController {
     }
     const st = useStore.getState()
     const type = drag.lineType ?? st.moduleType
-    const lineAxisDeg = drag.mode === 'add' && !drag.lineWall && !isWallMountedType(type) ? st.buildAxis : 0
+    const lineAxisDeg = drag.mode === 'add'
+      ? (!drag.lineWall && !isWallMountedType(type) ? st.buildAxis : 0)
+      : (drag.eraseAxis ?? 0)
     const target: LineCell = lineAxisDeg && hit.point
       ? axisTile(lineAxisDeg, hit.point[0], hit.point[1], drag.anchor[2])
       : this.lineTargetFrom(drag, hit.cell)
@@ -1422,6 +1437,9 @@ export class EquipmentTool extends ToolController {
           calligraphyColour: st.calligraphyColour,
           gateDir: st.gateDir,
           exitLightArrow: st.exitLightArrow,
+          parkingLines: st.parkingLines,
+          parkingGateWidth: st.parkingGateWidth,
+          parkingGateOpen: st.parkingGateOpen,
           moduleAlign: resolveToolModuleAlign(placementType, st.moduleAlign),
           moduleSpanAlign: resolveToolModuleSpanAlign(placementType, st.moduleSpanAlign),
         },
@@ -1750,6 +1768,7 @@ export class EquipmentTool extends ToolController {
     if (st.moduleType === 'road') { new RoadTool(this.ctx).refreshHover(); return }
     if (useStore.getState().moduleType.startsWith('tactile-') || this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).refreshHover(); return }
     if (isForestBrushPalette(st.moduleType) || this.ctx.drag.current?.forest) { new ForestTool(this.ctx).refreshHover(); return }
+    if (isParkingLotType(st.moduleType) || this.ctx.drag.current?.parkingLot) { new ParkingLotTool(this.ctx).refreshHover(); return }
     if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || isOutdoorSurfacePalette(useStore.getState().moduleType))) { new TileEquipmentTool(this.ctx).refreshHover(); return }
     const scene = this.ctx.scene()
     const h = this.ctx.hover.current

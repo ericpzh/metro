@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { roadFromDrag, roadLayout, roadInkIntervals, roadContainsPoint, roadMoveClear } from '../src/sim/roads.ts'
 import {getRoadNetwork,roadLaneSign,roadEdgePoint} from '../src/sim/roadNetwork.ts'
-import {RoadTraffic} from '../src/sim/roadTraffic.ts'
-import { PASSENGER_OPACITY, ROAD_TRAFFIC_SPACING } from '../src/sim/constants.ts'
+import {RoadTraffic, roadFollowGap} from '../src/sim/roadTraffic.ts'
+import { MOVING_TRAFFIC_VARIANTS, isTwoWheelerVariant } from '../src/sim/parkedVehicles.ts'
+import { ROAD_TRAFFIC_SPACING, ROAD_FOLLOW_GAP_BIKE, ROAD_FOLLOW_GAP_MOTOR, ROAD_FOLLOW_GAP_HEAVY, ROAD_FOLLOW_GAP_MIXED } from '../src/sim/constants.ts'
 import { equipmentReason, moduleFootprint } from '../src/sim/placement.ts'
 import { groundWindow } from '../src/sim/ground.ts'
 import { addEquipment, createModule, toState } from '../src/build/model.ts'
@@ -57,29 +58,119 @@ test('crossings and T junctions remove all lane and edge ink only on the shared 
   assert.deepEqual(roadInkIntervals(a,[t],.16),[[0,40]])
   assert.deepEqual(roadInkIntervals(a,[t],5.84),[[0,10],[16,40]])
 })
-test('ambient traffic is seeded, follows lane directions, stays inside its road and uses the requested vehicle mix and density', () => {
-  const a=road(12,120),kinds=new Set(),counts={car:0,bus:0,scooter:0},candidates=1200,n=getRoadNetwork([a])
+test('ambient traffic is seeded, follows lane directions, stays inside its road and uses the realistic urban vehicle mix', () => {
+  const a=road(12,120),kinds=new Set(),variants=new Set(),counts={car:0,bus:0,scooter:0},candidates=1200,n=getRoadNetwork([a])
   for(let lane=0;lane<4;lane++)assert.equal(roadLaneSign(a,lane),lane<2?-1:1)
   for(let seed=0;seed<50;seed++) {
     const traffic=new RoadTraffic(n,seed),same=new RoadTraffic(n,seed)
     traffic.advance(100);same.advance(100);assert.deepEqual(traffic.cars,same.cars)
     for(const c of traffic.cars) {
-      kinds.add(c.kind);counts[c.kind]++
+      kinds.add(c.kind);variants.add(c.variant);counts[c.kind]++
       const e=n.edges[c.edge],[x,y]=roadEdgePoint(e,c.distance/e.length)
       assert.ok(x>=0&&x<=12);assert.ok(y>=c.size/2&&y<=120-c.size/2)
+      if (c.kind === 'scooter') {
+        assert.equal(e.outerLane, true, 'mixed-road scooters stay on the outer curbside lane')
+        assert.equal(c.lateralOffset, 0.72, 'mixed-road scooters hug the right curb')
+      } else {
+        assert.equal(c.lateralOffset, 0, 'motor vehicles travel centered in their lane')
+      }
     }
   }
   assert.equal(kinds.size,3)
+  assert.ok(variants.size >= 20, `diverse Blender fleet spawns in traffic (${variants.size}/${MOVING_TRAFFIC_VARIANTS.length})`)
   const spawned=counts.car+counts.bus+counts.scooter
   assert.ok(spawned/candidates >= .45 && spawned/candidates <= .55)
-  assert.ok(counts.bus/spawned >= .07 && counts.bus/spawned <= .13)
-  assert.ok(counts.scooter/spawned >= .55 && counts.scooter/spawned <= .65)
+  assert.ok(counts.car/spawned >= .72 && counts.car/spawned <= .88, `passenger+commercial share (${(counts.car/spawned).toFixed(3)})`)
+  assert.ok(counts.bus/spawned >= .08 && counts.bus/spawned <= .16, `city bus share (${(counts.bus/spawned).toFixed(3)})`)
+  assert.ok(counts.scooter/spawned >= .04 && counts.scooter/spawned <= .13, `curbside two-wheeler share (${(counts.scooter/spawned).toFixed(3)})`)
   for(const kind of kinds) {
     const parts = roadVehicleParts(kind)
     const bounds = new THREE.Box3()
     for(const part of parts) { part.geometry.computeBoundingBox(); bounds.union(part.geometry.boundingBox); part.geometry.dispose();part.material.dispose() }
     assert.ok(bounds.max.z > 1.4 && bounds.max.y-bounds.min.y > 1.5,kind)
   }
+})
+
+test('bike-lane roads separate two-wheelers onto tight shoulder lanes and respect road/lane role weights', () => {
+  // 1. Dedicated bike-lane road (12 m carriage + 2×2 m bike shoulders = 16 m total)
+  const bikeRoad = { id: 'bike-ave', type: 'road', x: 0, y: 0, z: 0, rot: 0, w: 16, d: 120, cfg: { direction: 'two-way', roadside: 'bike-lane' } }
+  const net = getRoadNetwork([bikeRoad])
+  const bikeEdges = net.edges.filter(e => e.laneKind === 'bike')
+  const motorEdges = net.edges.filter(e => e.laneKind !== 'bike')
+  assert.equal(bikeEdges.length, 2, 'roadside bike-lane emits 2 shoulder bike edges')
+  assert.equal(motorEdges.length, 4, '12 m carriageway keeps 4 motor lanes')
+
+  let bikeCount = 0, mopedCount = 0, bicycleCount = 0, motorScooters = 0, minBikeGap = Infinity
+  for (let seed = 0; seed < 30; seed++) {
+    const traffic = new RoadTraffic(net, seed)
+    traffic.advance(60)
+    traffic.advance(75)
+    for (const c of traffic.cars) {
+      const e = net.edges[c.edge]
+      if (e.laneKind === 'bike') {
+        bikeCount++
+        assert.equal(c.kind, 'scooter', 'bike lane carries only two-wheelers')
+        assert.ok(isTwoWheelerVariant(c.variant))
+        assert.ok(c.variant.endsWith('-rider'), 'moving two-wheelers always use rider models')
+        assert.ok(Math.abs(c.lateralOffset) >= 0.29 && Math.abs(c.lateralOffset) <= 0.47, `staggered inside 2 m shoulder (${c.lateralOffset})`)
+        if (c.variant.startsWith('moped')) mopedCount++
+        else bicycleCount++
+      } else if (c.kind === 'scooter') {
+        motorScooters++
+      }
+    }
+    for (let edgeIdx = 0; edgeIdx < net.edges.length; edgeIdx++) {
+      const cars = traffic.cars.filter(c => c.edge === edgeIdx).sort((a, b) => a.distance - b.distance)
+      for (let i = 1; i < cars.length; i++) {
+        const clearance = cars[i].distance - cars[i - 1].distance - (cars[i].size + cars[i - 1].size) / 2
+        const expectedGap = roadFollowGap(cars[i], cars[i - 1])
+        assert.ok(clearance >= expectedGap - 1e-6, `clearance ${clearance.toFixed(3)} >= ${expectedGap}`)
+        if (net.edges[edgeIdx].laneKind === 'bike') minBikeGap = Math.min(minBikeGap, clearance)
+      }
+    }
+  }
+  assert.equal(motorScooters, 0, 'motor lanes on a bike-lane road spawn 0 scooters')
+  assert.ok(bikeCount > 300, `tight bike-lane spacing spawns dense two-wheeler stream (${bikeCount})`)
+  assert.ok(mopedCount / bikeCount > 0.5 && mopedCount / bikeCount < 0.74, `moped share ~62% (${(mopedCount / bikeCount).toFixed(2)})`)
+  assert.ok(bicycleCount / bikeCount > 0.26 && bicycleCount / bikeCount < 0.5, `bicycle share ~38% (${(bicycleCount / bikeCount).toFixed(2)})`)
+  assert.ok(minBikeGap < ROAD_FOLLOW_GAP_MOTOR, `bikes ride closer than car separation (min gap ${minBikeGap.toFixed(2)} m)`)
+  assert.equal(roadFollowGap({ kind: 'scooter', variant: 'moped-rider' }, { kind: 'scooter', variant: 'bicycle-rider' }), ROAD_FOLLOW_GAP_BIKE)
+  assert.equal(roadFollowGap({ kind: 'car', variant: 'sedan' }, { kind: 'scooter', variant: 'moped-rider' }), ROAD_FOLLOW_GAP_MIXED)
+  assert.equal(roadFollowGap({ kind: 'car', variant: 'sedan' }, { kind: 'car', variant: 'suv' }), ROAD_FOLLOW_GAP_MOTOR)
+  assert.equal(roadFollowGap({ kind: 'bus', variant: 'bus-orange' }, { kind: 'car', variant: 'sedan' }), ROAD_FOLLOW_GAP_HEAVY)
+
+  // 2. Narrow 3 m 1-lane street: 0 heavy trucks (flatbed/mixer), <= 8% buses
+  const narrow = road(3, 120, 'one-way')
+  const narrowNet = getRoadNetwork([narrow])
+  let narrowTotal = 0, narrowHeavy = 0, narrowBus = 0
+  for (let seed = 0; seed < 80; seed++) {
+    const t = new RoadTraffic(narrowNet, seed)
+    t.advance(80)
+    for (const c of t.cars) {
+      narrowTotal++
+      if (c.variant === 'mixer' || c.variant.startsWith('flatbed')) narrowHeavy++
+      if (c.kind === 'bus') narrowBus++
+    }
+  }
+  assert.equal(narrowHeavy, 0, 'narrow 3 m 1-lane street spawns 0 heavy trucks')
+  assert.ok(narrowBus / narrowTotal <= 0.09, `narrow street keeps bus share low (${(narrowBus / narrowTotal).toFixed(3)})`)
+
+  // 3. Wide 18 m two-way arterial (3 lanes/dir): innermost fast lane spawns 0 buses and 0 mixers
+  const wide = road(18, 120, 'two-way')
+  const wideNet = getRoadNetwork([wide])
+  let fastCars = 0, fastBusOrMixer = 0
+  for (let seed = 0; seed < 60; seed++) {
+    const t = new RoadTraffic(wideNet, seed)
+    t.advance(80)
+    for (const c of t.cars) {
+      const e = wideNet.edges[c.edge]
+      if (!e.innerFastLane) continue
+      fastCars++
+      if (c.kind === 'bus' || c.variant === 'mixer') fastBusOrMixer++
+    }
+  }
+  assert.ok(fastCars > 50)
+  assert.equal(fastBusOrMixer, 0, 'innermost fast lane of 3+ lane arterial spawns 0 buses and 0 mixers')
 })
 test('road model emits textured asphalt, GB 5768.3 markings, curbs, wear, patches and utility covers; saved geometry round trips', () => {
   const a = road(12), white = new THREE.MeshStandardMaterial({color:0xffffff}),owned=[]
@@ -228,10 +319,10 @@ test('multi-lane road traffic is staggered across lanes', () => {
   }
   assert.ok(seen.size > 1, 'boundary spawns do not all land on the same tick')
 })
-test('every vehicle material is grayscale with the same opacity as passengers', () => {
+test('vehicle paint is chromatic and all exterior surfaces write opaque depth', () => {
   for(const kind of ['car','bus','bike','scooter']) for(const {geometry,material} of roadVehicleParts(kind)) {
-    assert.equal(material.color.r,material.color.g);assert.equal(material.color.g,material.color.b)
-    assert.equal(material.opacity,PASSENGER_OPACITY);assert.equal(material.transparent,true);assert.equal(material.depthWrite,false)
+    if (material.name === 'paint') assert.ok(material.color.getHSL({}).s > .5)
+    assert.equal(material.opacity,1);assert.equal(material.transparent,false);assert.equal(material.depthWrite,true)
     geometry.dispose();material.dispose()
   }
 })

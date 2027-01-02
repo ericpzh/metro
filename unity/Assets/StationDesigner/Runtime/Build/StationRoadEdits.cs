@@ -24,7 +24,9 @@ namespace Metro.Build {
         public int width = 6;
         public string direction = "one-way";
         public int rot;
+        public int buildAxis;
         public bool autoFixtures = true;
+        public string roadside = "none";
         public string pickedId;
         public string fixtureKey;
         public int expectedRevision = -1;
@@ -90,30 +92,205 @@ namespace Metro.Build {
                 Math.Round(point[1], MidpointRounding.AwayFromZero));
         }
 
-        public static RoadEditPreview Preview(RoadGraph graph, RoadEditRequest request, IRoadSurfaceContext surfaces = null) {
+        public static RoadEditPreview Preview(RoadGraph graph, RoadEditRequest request, IRoadSurfaceContext surfaces = null,
+            IReadOnlyList<StationModuleRecord> parkingLots = null) {
             if (graph == null) throw new ArgumentNullException(nameof(graph));
             if (request == null) return RoadEditPreview.Invalid("bad-request");
             bool remove = string.Equals(request.mode, "delete", StringComparison.OrdinalIgnoreCase);
             if (remove) return PreviewDelete(graph, request);
-            return PreviewAdd(graph, request, surfaces);
+            return PreviewAdd(graph, request, surfaces, parkingLots);
         }
 
-        static RoadEditPreview PreviewAdd(RoadGraph graph, RoadEditRequest request, IRoadSurfaceContext surfaces) {
+        static RoadPosition SnapToBuildAxisGrid(double x, double y, int axis) {
+            int norm = Metro.Sim.StationBlockAxis.AxisDegrees(axis);
+            if (norm == 0) {
+                return new RoadPosition(Math.Round(x, MidpointRounding.AwayFromZero),
+                    Math.Round(y, MidpointRounding.AwayFromZero));
+            }
+            double rad = norm * Metro.Sim.StationBlockAxis.DegToRad;
+            double c = Math.Cos(rad), s = Math.Sin(rad);
+            double u = Math.Round(x * c + y * s, MidpointRounding.AwayFromZero);
+            double v = Math.Round(-x * s + y * c, MidpointRounding.AwayFromZero);
+            return new RoadPosition(
+                StationRoadLayout.RoundCoord(u * c - v * s),
+                StationRoadLayout.RoundCoord(u * s + v * c));
+        }
+
+        static bool TryIntersectRayWithRoadCenterline(RoadPosition origin, double dx, double dy,
+            StationRoadRecord road, out RoadPosition hit) {
+            hit = default;
+            var ends = StationRoadDocument.Endpoints(road);
+            var a = ends[0];
+            var b = ends[1];
+            double sx = b.X - a.X, sy = b.Y - a.Y;
+            double det = dx * sy - dy * sx;
+            if (Math.Abs(det) < 1e-4) return false;
+            double qpx = a.X - origin.X, qpy = a.Y - origin.Y;
+            double t = (qpx * sy - qpy * sx) / det;
+            double u = (qpx * dy - qpy * dx) / det;
+            if (u < -1e-4 || u > 1 + 1e-4 || Math.Abs(t) < 0.5) return false;
+            hit = new RoadPosition(
+                StationRoadLayout.RoundCoord(origin.X + t * dx),
+                StationRoadLayout.RoundCoord(origin.Y + t * dy));
+            return true;
+        }
+
+        static RoadEditPreview PreviewAdd(RoadGraph graph, RoadEditRequest request, IRoadSurfaceContext surfaces,
+            IReadOnlyList<StationModuleRecord> parkingLots) {
             if (request.from == null || request.from.Length < 2) return RoadEditPreview.Invalid("bad-request");
-            var raw = GridPoint(request.from, default);
+            int axis = Metro.Sim.StationBlockAxis.AxisDegrees(request.buildAxis);
             double z = request.z;
-            var startSnap = StationRoadDocument.Snap(graph, raw, z, NodeSnapRadius);
-            var start = startSnap.Point;
-            var targetSnap = request.to != null && request.to.Length >= 2
-                ? StationRoadDocument.Snap(graph, GridPoint(request.to, raw), z, NodeSnapRadius)
-                : startSnap;
-            var target = targetSnap.Point;
-            bool vertical = Math.Abs(target.Y - start.Y) >= Math.Abs(target.X - start.X);
-            var end = vertical ? new RoadPosition(start.X, target.Y) : new RoadPosition(target.X, start.Y);
-            bool reverse = (vertical ? end.Y < start.Y : end.X < start.X) != (StationRoadLayout.Turn(request.rot) >= 2);
-            var candidate = StationRoadDocument.Between(start, end, z,
-                Math.Max(1, request.width), string.IsNullOrEmpty(request.direction) ? "one-way" : request.direction,
-                reverse, "road-preview", request.autoFixtures);
+            int totalW = StationRoadLayout.TotalWidth(Math.Max(1, request.width), request.roadside);
+            var rawFrom = new RoadPosition(request.from[0], request.from[1]);
+            var startQuery = axis != 0 ? rawFrom : GridPoint(request.from, default);
+            var startSnap = StationRoadDocument.Snap(graph, startQuery, z, NodeSnapRadius);
+            bool startOnRoad = startSnap.Node != null || startSnap.Road != null;
+            var start = startOnRoad ? startSnap.Point : SnapToBuildAxisGrid(rawFrom.X, rawFrom.Y, axis);
+            double startRoadNodeDist = startSnap.Node != null
+                ? Math.Sqrt((request.from[0] - startSnap.Node.X) * (request.from[0] - startSnap.Node.X) + (request.from[1] - startSnap.Node.Y) * (request.from[1] - startSnap.Node.Y))
+                : double.PositiveInfinity;
+            bool hasStartLotNode = false;
+            StationParkingLot.ParkingRoadNode startLotNode = default;
+            if (parkingLots != null && parkingLots.Count > 0 &&
+                StationParkingLot.TrySnapNode(parkingLots, request.from[0], request.from[1], z, NodeSnapRadius, out var sLot)) {
+                double dLot = Math.Sqrt((request.from[0] - sLot.X) * (request.from[0] - sLot.X) + (request.from[1] - sLot.Y) * (request.from[1] - sLot.Y));
+                if (dLot < startRoadNodeDist) {
+                    hasStartLotNode = true;
+                    startLotNode = sLot;
+                    start = new RoadPosition(sLot.X, sLot.Y);
+                    startOnRoad = false;
+                }
+            }
+            bool isHoverPoint = request.to == null || request.to.Length < 2 ||
+                (Math.Abs(request.to[0] - request.from[0]) <= 1e-6 && Math.Abs(request.to[1] - request.from[1]) <= 1e-6);
+            string dir = string.IsNullOrEmpty(request.direction) ? "one-way" : request.direction;
+            int width = Math.Max(1, request.width);
+            int effectiveRot = request.rot;
+
+            StationRoadRecord candidate = null;
+            RoadPosition end = default;
+            if (isHoverPoint) {
+                if (!startOnRoad && parkingLots != null && parkingLots.Count > 0 &&
+                    StationParkingLot.TrySnapRoadHoverToParkingLots(parkingLots, z, request.from[0], request.from[1], totalW,
+                        out double hx, out double hy, out int hRot, axis)) {
+                    start = new RoadPosition(hx, hy);
+                    if (hRot >= 0) effectiveRot = hRot;
+                }
+                end = start;
+                candidate = StationRoadDocument.Between(start, start, z, width, dir,
+                    StationRoadLayout.Turn(effectiveRot) >= 2, "road-preview",
+                    request.autoFixtures, request.roadside, axis, effectiveRot);
+            } else {
+                var rawTo = new RoadPosition(request.to[0], request.to[1]);
+                var targetQuery = axis != 0 ? rawTo : GridPoint(request.to, rawFrom);
+                var targetSnap = StationRoadDocument.Snap(graph, targetQuery, z, NodeSnapRadius);
+                var target = (targetSnap.HasNode || targetSnap.Road != null)
+                    ? targetSnap.Point
+                    : SnapToBuildAxisGrid(rawTo.X, rawTo.Y, axis);
+
+                bool startIsNode = false;
+                for (int i = 0; i < graph.Nodes.Count; i++) {
+                    var n = graph.Nodes[i];
+                    if (n.Z == z && Math.Sqrt((n.X - start.X) * (n.X - start.X) + (n.Y - start.Y) * (n.Y - start.Y)) < 0.05) {
+                        startIsNode = true;
+                        break;
+                    }
+                }
+                double targetDist = Math.Sqrt((targetSnap.Point.X - start.X) * (targetSnap.Point.X - start.X) +
+                                              (targetSnap.Point.Y - start.Y) * (targetSnap.Point.Y - start.Y));
+                bool directNodeConnect = targetSnap.HasNode && targetDist >= 1.0 && (
+                    axis != 0 ||
+                    (targetSnap.Road != null && StationRoadLayout.IsAngled(targetSnap.Road)) ||
+                    (startIsNode && Math.Sqrt((rawTo.X - targetSnap.Node.X) * (rawTo.X - targetSnap.Node.X) +
+                                              (rawTo.Y - targetSnap.Node.Y) * (rawTo.Y - targetSnap.Node.Y)) <= 1.25));
+
+                int rotTurn = StationRoadLayout.Turn(effectiveRot);
+                bool snappedParkingEnd = false;
+                if (parkingLots != null && parkingLots.Count > 0 &&
+                    StationParkingLot.TrySnapNode(parkingLots, request.to[0], request.to[1], z, NodeSnapRadius, out var targetLotNode)) {
+                    double tDist = Math.Sqrt((targetLotNode.X - start.X) * (targetLotNode.X - start.X) + (targetLotNode.Y - start.Y) * (targetLotNode.Y - start.Y));
+                    double rNodeDist = targetSnap.Node != null
+                        ? Math.Sqrt((request.to[0] - targetSnap.Node.X) * (request.to[0] - targetSnap.Node.X) + (request.to[1] - targetSnap.Node.Y) * (request.to[1] - targetSnap.Node.Y))
+                        : double.PositiveInfinity;
+                    double lNodeDist = Math.Sqrt((request.to[0] - targetLotNode.X) * (request.to[0] - targetLotNode.X) + (request.to[1] - targetLotNode.Y) * (request.to[1] - targetLotNode.Y));
+                    if (tDist >= 1.0 && lNodeDist <= rNodeDist) {
+                        double ddx = targetLotNode.X - start.X, ddy = targetLotNode.Y - start.Y;
+                        end = StationParkingLot.NodeRoadEndpoint(targetLotNode, -ddx / tDist, -ddy / tDist, totalW);
+                        if (hasStartLotNode) start = StationParkingLot.NodeRoadEndpoint(startLotNode, ddx / tDist, ddy / tDist, totalW);
+                        double fdx = end.X - start.X, fdy = end.Y - start.Y;
+                        bool cardinal = Math.Abs(fdx) <= 1e-6 || Math.Abs(fdy) <= 1e-6;
+                        bool reverse = cardinal
+                            ? ((Math.Abs(fdx) <= 1e-6 ? fdy < 0 : fdx < 0) != (rotTurn >= 2))
+                            : (rotTurn >= 2);
+                        candidate = StationRoadDocument.Between(start, end, z, width, dir, reverse,
+                            "road-preview", request.autoFixtures, request.roadside, axis, effectiveRot);
+                        snappedParkingEnd = true;
+                    }
+                }
+                if (snappedParkingEnd) {
+                } else if (directNodeConnect || (targetSnap.HasNode && hasStartLotNode && targetDist >= 1.0)) {
+                    end = targetSnap.Point;
+                    if (hasStartLotNode) {
+                        double sd = Math.Sqrt((end.X - start.X) * (end.X - start.X) + (end.Y - start.Y) * (end.Y - start.Y));
+                        if (sd > 1e-6) start = StationParkingLot.NodeRoadEndpoint(startLotNode, (end.X - start.X) / sd, (end.Y - start.Y) / sd, totalW);
+                    }
+                    double dx = end.X - start.X, dy = end.Y - start.Y;
+                    bool cardinal = Math.Abs(dx) <= 1e-6 || Math.Abs(dy) <= 1e-6;
+                    bool reverse = cardinal
+                        ? ((Math.Abs(dx) <= 1e-6 ? dy < 0 : dx < 0) != (rotTurn >= 2))
+                        : (rotTurn >= 2);
+                    candidate = StationRoadDocument.Between(start, end, z, width, dir, reverse,
+                        "road-preview", request.autoFixtures, request.roadside, axis, effectiveRot);
+                } else if (axis == 0) {
+                    bool vertical = Math.Abs(target.Y - start.Y) >= Math.Abs(target.X - start.X);
+                    end = vertical ? new RoadPosition(start.X, target.Y) : new RoadPosition(target.X, start.Y);
+                    if (parkingLots != null && parkingLots.Count > 0) {
+                        if (hasStartLotNode) {
+                            double dirX = vertical ? 0 : (end.X >= start.X ? 1 : -1);
+                            double dirY = vertical ? (end.Y >= start.Y ? 1 : -1) : 0;
+                            start = StationParkingLot.NodeRoadEndpoint(startLotNode, dirX, dirY, totalW);
+                            end = vertical ? new RoadPosition(start.X, end.Y) : new RoadPosition(end.X, start.Y);
+                        } else {
+                            StationParkingLot.SnapRoadSegmentToParkingLots(parkingLots, z, ref start, ref end, totalW, startOnRoad);
+                        }
+                    }
+                    if (targetSnap.Road != null && !targetSnap.HasNode && StationRoadLayout.IsAngled(targetSnap.Road) &&
+                        TryIntersectRayWithRoadCenterline(start, vertical ? 0 : 1, vertical ? 1 : 0, targetSnap.Road, out var txHit)) {
+                        double dxH = txHit.X - rawTo.X, dyH = txHit.Y - rawTo.Y;
+                        if (Math.Sqrt(dxH * dxH + dyH * dyH) <= NodeSnapRadius) end = txHit;
+                    }
+                    bool reverse = (vertical ? end.Y < start.Y : end.X < start.X) != (rotTurn >= 2);
+                    candidate = StationRoadDocument.Between(start, end, z, width, dir, reverse,
+                        "road-preview", request.autoFixtures, request.roadside, 0, effectiveRot);
+                } else {
+                    double rad = axis * Metro.Sim.StationBlockAxis.DegToRad;
+                    double ux = Math.Cos(rad), uy = Math.Sin(rad);
+                    double vx = -uy, vy = ux;
+                    double dx = target.X - start.X, dy = target.Y - start.Y;
+                    double du = dx * ux + dy * uy;
+                    double dv = dx * vx + dy * vy;
+                    bool useV = Math.Abs(dv) > Math.Abs(du);
+                    double dirX = useV ? vx : ux;
+                    double dirY = useV ? vy : uy;
+                    double rawProj = useV ? dv : du;
+                    double outSign = rawProj >= 0 ? 1.0 : -1.0;
+                    if (hasStartLotNode) {
+                        start = StationParkingLot.NodeRoadEndpoint(startLotNode, dirX * outSign, dirY * outSign, totalW);
+                    }
+                    double along = Math.Round((target.X - start.X) * dirX + (target.Y - start.Y) * dirY, MidpointRounding.AwayFromZero);
+                    end = new RoadPosition(
+                        StationRoadLayout.RoundCoord(start.X + dirX * along),
+                        StationRoadLayout.RoundCoord(start.Y + dirY * along));
+                    if (targetSnap.Road != null && !targetSnap.HasNode &&
+                        TryIntersectRayWithRoadCenterline(start, dirX, dirY, targetSnap.Road, out var txHit)) {
+                        double dxH = txHit.X - rawTo.X, dyH = txHit.Y - rawTo.Y;
+                        if (Math.Sqrt(dxH * dxH + dyH * dyH) <= NodeSnapRadius) end = txHit;
+                    }
+                    candidate = StationRoadDocument.Between(start, end, z, width, dir, rotTurn >= 2,
+                        "road-preview", request.autoFixtures, request.roadside, axis, effectiveRot);
+                }
+            }
+
             var layout = StationRoadLayout.Layout(candidate);
             var preview = new RoadEditPreview {
                 Candidate = candidate,
@@ -146,7 +323,7 @@ namespace Metro.Build {
             StationRoadRecord picked = null;
             if (!string.IsNullOrEmpty(request.pickedId)) picked = graph.Segment(request.pickedId)?.Road;
             double z = picked?.Z ?? request.z;
-            var p = GridPoint(request.from, default);
+            var p = new RoadPosition(request.from[0], request.from[1]);
             var segment = StationRoadDocument.SegmentAt(graph, p, z, request.pickedId);
             if (segment == null) return RoadEditPreview.Invalid("no-road-to-remove");
             var layout = StationRoadLayout.Layout(segment.Road);
@@ -165,13 +342,14 @@ namespace Metro.Build {
         }
 
         public static RoadEditCommit Commit(RoadGraph graph, RoadEditRequest request, int actualRevision,
-            int stationModuleCount, IEnumerable<string> allModuleIds = null, IRoadSurfaceContext surfaces = null) {
+            int stationModuleCount, IEnumerable<string> allModuleIds = null, IRoadSurfaceContext surfaces = null,
+            IReadOnlyList<StationModuleRecord> parkingLots = null) {
             if (graph == null) throw new ArgumentNullException(nameof(graph));
             if (request == null) return RoadEditCommit.Reject("road.add", "bad-request", "missing payload", actualRevision);
             bool remove = string.Equals(request.mode, "delete", StringComparison.OrdinalIgnoreCase);
             string kind = remove ? "road.delete" : "road.add";
             if (!RevisionOk(request.expectedRevision, actualRevision, out var reject, kind)) return reject;
-            var preview = Preview(graph, request, surfaces);
+            var preview = Preview(graph, request, surfaces, parkingLots);
             if (!preview.Valid) return RoadEditCommit.Reject(kind, preview.Code, preview.Code, actualRevision);
             var previous = new List<StationRoadRecord>(graph.Authored);
             var next = new List<StationRoadRecord>(graph.Authored);
@@ -203,7 +381,7 @@ namespace Metro.Build {
                     };
                 }
                 var segment = StationRoadDocument.SegmentAt(graph,
-                    GridPoint(request.from, default), request.z, request.pickedId);
+                    new RoadPosition(request.from[0], request.from[1]), request.z, request.pickedId);
                 if (segment == null) return RoadEditCommit.Reject(kind, "no-road-to-remove", "no road here", actualRevision);
                 record = segment.Road;
                 sourceId = segment.SourceId;

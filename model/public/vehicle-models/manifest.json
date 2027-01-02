@@ -1,0 +1,2988 @@
+{
+  "version": 1,
+  "assetPrefix": "vehicle-models",
+  "defaultVehicle": "mpv",
+  "defaultCity": "guangzhou",
+  "defaultTier": "ultra",
+  "tiers": [
+    "ultra",
+    "high",
+    "balanced",
+    "low"
+  ],
+  "categories": [
+    {
+      "id": "cars",
+      "count": 6
+    },
+    {
+      "id": "vans",
+      "count": 6
+    },
+    {
+      "id": "buses",
+      "count": 3
+    },
+    {
+      "id": "trucks",
+      "count": 5
+    },
+    {
+      "id": "cycles",
+      "count": 10
+    }
+  ],
+  "baseCount": 16,
+  "variantCount": 30,
+  "bases": {
+    "sedan": {
+      "body": "sedan",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.225,
+        "length": 4.988,
+        "height": 1.443
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/sedan.glb",
+          "bytes": 3592952,
+          "triangles": 186968,
+          "meshes": 19,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "paint",
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "amber",
+            "plate",
+            "glass",
+            "leather",
+            "lamp",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.225,
+            "length": 4.988,
+            "height": 1.798
+          }
+        },
+        "high": {
+          "file": "high/sedan.glb",
+          "bytes": 955392,
+          "triangles": 47134,
+          "meshes": 18,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "amber",
+            "plate",
+            "glass",
+            "lamp",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.225,
+            "length": 4.988,
+            "height": 1.443
+          }
+        },
+        "balanced": {
+          "file": "balanced/sedan.glb",
+          "bytes": 370616,
+          "triangles": 17041,
+          "meshes": 18,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "amber",
+            "plate",
+            "glass",
+            "lamp",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.225,
+            "length": 4.988,
+            "height": 1.443
+          }
+        },
+        "low": {
+          "file": "low/sedan.glb",
+          "bytes": 119484,
+          "triangles": 4393,
+          "meshes": 18,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "amber",
+            "plate",
+            "glass",
+            "lamp",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.225,
+            "length": 4.988,
+            "height": 1.442
+          }
+        }
+      }
+    },
+    "suv": {
+      "body": "suv",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.221,
+        "length": 4.987,
+        "height": 1.633
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/suv.glb",
+          "bytes": 3659380,
+          "triangles": 190664,
+          "meshes": 19,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "paint",
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "amber",
+            "plate",
+            "glass",
+            "leather",
+            "tail",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.221,
+            "length": 4.987,
+            "height": 2.021
+          }
+        },
+        "high": {
+          "file": "high/suv.glb",
+          "bytes": 953320,
+          "triangles": 47174,
+          "meshes": 18,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "amber",
+            "plate",
+            "glass",
+            "tail",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.221,
+            "length": 4.987,
+            "height": 1.633
+          }
+        },
+        "balanced": {
+          "file": "balanced/suv.glb",
+          "bytes": 373128,
+          "triangles": 17093,
+          "meshes": 18,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "amber",
+            "plate",
+            "glass",
+            "tail",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.221,
+            "length": 4.987,
+            "height": 1.633
+          }
+        },
+        "low": {
+          "file": "low/suv.glb",
+          "bytes": 120816,
+          "triangles": 4443,
+          "meshes": 18,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "amber",
+            "plate",
+            "glass",
+            "tail",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.221,
+            "length": 4.987,
+            "height": 1.633
+          }
+        }
+      }
+    },
+    "taxi": {
+      "body": "taxi",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.225,
+        "length": 4.906,
+        "height": 1.664
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/taxi.glb",
+          "bytes": 3806792,
+          "triangles": 197252,
+          "meshes": 20,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "paint",
+            "trim",
+            "contrast",
+            "rubber",
+            "rotor",
+            "metal",
+            "lamp",
+            "plate",
+            "glass",
+            "leather",
+            "pale",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.225,
+            "length": 4.906,
+            "height": 2.009
+          }
+        },
+        "high": {
+          "file": "high/taxi.glb",
+          "bytes": 966456,
+          "triangles": 47236,
+          "meshes": 19,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "trim",
+            "contrast",
+            "rubber",
+            "rotor",
+            "metal",
+            "lamp",
+            "plate",
+            "glass",
+            "pale",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.225,
+            "length": 4.906,
+            "height": 1.664
+          }
+        },
+        "balanced": {
+          "file": "balanced/taxi.glb",
+          "bytes": 379036,
+          "triangles": 17103,
+          "meshes": 19,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "trim",
+            "contrast",
+            "rubber",
+            "rotor",
+            "metal",
+            "lamp",
+            "plate",
+            "glass",
+            "pale",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.225,
+            "length": 4.906,
+            "height": 1.663
+          }
+        },
+        "low": {
+          "file": "low/taxi.glb",
+          "bytes": 125316,
+          "triangles": 4470,
+          "meshes": 19,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "trim",
+            "contrast",
+            "rubber",
+            "rotor",
+            "metal",
+            "lamp",
+            "plate",
+            "glass",
+            "pale",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.219,
+            "length": 4.906,
+            "height": 1.663
+          }
+        }
+      }
+    },
+    "mpv": {
+      "body": "mpv",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.175,
+        "length": 4.966,
+        "height": 1.712
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/mpv.glb",
+          "bytes": 3908952,
+          "triangles": 202980,
+          "meshes": 18,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "trim",
+            "paint",
+            "glass",
+            "rubber",
+            "rotor",
+            "metal",
+            "plate",
+            "tail",
+            "leather",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.175,
+            "length": 4.966,
+            "height": 2.063
+          }
+        },
+        "high": {
+          "file": "high/mpv.glb",
+          "bytes": 947148,
+          "triangles": 46809,
+          "meshes": 17,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "paint",
+            "glass",
+            "rubber",
+            "rotor",
+            "metal",
+            "plate",
+            "tail",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.175,
+            "length": 4.966,
+            "height": 1.712
+          }
+        },
+        "balanced": {
+          "file": "balanced/mpv.glb",
+          "bytes": 373068,
+          "triangles": 16963,
+          "meshes": 17,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "paint",
+            "glass",
+            "rubber",
+            "rotor",
+            "metal",
+            "plate",
+            "tail",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.175,
+            "length": 4.966,
+            "height": 1.712
+          }
+        },
+        "low": {
+          "file": "low/mpv.glb",
+          "bytes": 120504,
+          "triangles": 4453,
+          "meshes": 17,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "paint",
+            "glass",
+            "rubber",
+            "rotor",
+            "metal",
+            "plate",
+            "tail",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.171,
+            "length": 4.966,
+            "height": 1.712
+          }
+        }
+      }
+    },
+    "offroad": {
+      "body": "offroad",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.218,
+        "length": 4.903,
+        "height": 1.947
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/offroad.glb",
+          "bytes": 3857776,
+          "triangles": 196068,
+          "meshes": 20,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "rubber",
+            "metal",
+            "rotor",
+            "trim",
+            "contrast",
+            "paint",
+            "plate",
+            "leather",
+            "lamp",
+            "tail",
+            "amber",
+            "glass"
+          ],
+          "bounds": {
+            "width": 2.218,
+            "length": 4.904,
+            "height": 2.351
+          }
+        },
+        "high": {
+          "file": "high/offroad.glb",
+          "bytes": 1039696,
+          "triangles": 47430,
+          "meshes": 19,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "rubber",
+            "trim",
+            "metal",
+            "rotor",
+            "contrast",
+            "paint",
+            "plate",
+            "lamp",
+            "tail",
+            "amber",
+            "glass"
+          ],
+          "bounds": {
+            "width": 2.218,
+            "length": 4.903,
+            "height": 1.947
+          }
+        },
+        "balanced": {
+          "file": "balanced/offroad.glb",
+          "bytes": 402952,
+          "triangles": 17173,
+          "meshes": 19,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "rubber",
+            "trim",
+            "metal",
+            "rotor",
+            "contrast",
+            "paint",
+            "plate",
+            "lamp",
+            "tail",
+            "amber",
+            "glass"
+          ],
+          "bounds": {
+            "width": 2.218,
+            "length": 4.901,
+            "height": 1.943
+          }
+        },
+        "low": {
+          "file": "low/offroad.glb",
+          "bytes": 215264,
+          "triangles": 6052,
+          "meshes": 19,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "rubber",
+            "trim",
+            "metal",
+            "rotor",
+            "contrast",
+            "paint",
+            "plate",
+            "lamp",
+            "tail",
+            "amber",
+            "glass"
+          ],
+          "bounds": {
+            "width": 2.218,
+            "length": 4.893,
+            "height": 1.932
+          }
+        }
+      }
+    },
+    "minivan": {
+      "body": "minivan",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.083,
+        "length": 4.855,
+        "height": 2.164
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/minivan.glb",
+          "bytes": 3541428,
+          "triangles": 183510,
+          "meshes": 20,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "contrast",
+            "rubber",
+            "rotor",
+            "metal",
+            "trim",
+            "amber",
+            "tail",
+            "paint",
+            "lamp",
+            "glass",
+            "plate",
+            "leather"
+          ],
+          "bounds": {
+            "width": 2.083,
+            "length": 4.855,
+            "height": 2.484
+          }
+        },
+        "high": {
+          "file": "high/minivan.glb",
+          "bytes": 919172,
+          "triangles": 45805,
+          "meshes": 19,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "contrast",
+            "rubber",
+            "amber",
+            "tail",
+            "rotor",
+            "trim",
+            "metal",
+            "paint",
+            "lamp",
+            "glass",
+            "plate"
+          ],
+          "bounds": {
+            "width": 2.083,
+            "length": 4.855,
+            "height": 2.164
+          }
+        },
+        "balanced": {
+          "file": "balanced/minivan.glb",
+          "bytes": 358096,
+          "triangles": 16611,
+          "meshes": 19,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "contrast",
+            "rubber",
+            "amber",
+            "tail",
+            "rotor",
+            "trim",
+            "metal",
+            "paint",
+            "lamp",
+            "glass",
+            "plate"
+          ],
+          "bounds": {
+            "width": 2.083,
+            "length": 4.854,
+            "height": 2.164
+          }
+        },
+        "low": {
+          "file": "low/minivan.glb",
+          "bytes": 119072,
+          "triangles": 4283,
+          "meshes": 19,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "contrast",
+            "rubber",
+            "amber",
+            "tail",
+            "rotor",
+            "trim",
+            "metal",
+            "paint",
+            "lamp",
+            "glass",
+            "plate"
+          ],
+          "bounds": {
+            "width": 2.083,
+            "length": 4.855,
+            "height": 2.163
+          }
+        }
+      }
+    },
+    "bus-orange": {
+      "body": "bus-orange",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.99,
+        "length": 10.107,
+        "height": 3.219
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/bus-orange.glb",
+          "bytes": 2351620,
+          "triangles": 115284,
+          "meshes": 20,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "rubber",
+            "trim",
+            "rotor",
+            "metal",
+            "tail",
+            "paint",
+            "pale",
+            "glass",
+            "amber",
+            "plate",
+            "lamp",
+            "accent"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.107,
+            "height": 3.679
+          }
+        },
+        "high": {
+          "file": "high/bus-orange.glb",
+          "bytes": 990308,
+          "triangles": 46095,
+          "meshes": 17,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "rubber",
+            "trim",
+            "metal",
+            "tail",
+            "paint",
+            "pale",
+            "glass",
+            "amber",
+            "plate",
+            "lamp",
+            "accent"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.107,
+            "height": 3.219
+          }
+        },
+        "balanced": {
+          "file": "balanced/bus-orange.glb",
+          "bytes": 402548,
+          "triangles": 16698,
+          "meshes": 17,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "rubber",
+            "trim",
+            "metal",
+            "tail",
+            "paint",
+            "pale",
+            "glass",
+            "amber",
+            "plate",
+            "lamp",
+            "accent"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.107,
+            "height": 3.219
+          }
+        },
+        "low": {
+          "file": "low/bus-orange.glb",
+          "bytes": 132148,
+          "triangles": 4205,
+          "meshes": 17,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "rubber",
+            "trim",
+            "metal",
+            "tail",
+            "paint",
+            "pale",
+            "glass",
+            "amber",
+            "plate",
+            "lamp",
+            "accent"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.104,
+            "height": 3.219
+          }
+        }
+      }
+    },
+    "bus-mosaic": {
+      "body": "bus-mosaic",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.99,
+        "length": 10.099,
+        "height": 3.219
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/bus-mosaic.glb",
+          "bytes": 2389048,
+          "triangles": 117064,
+          "meshes": 20,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "paint",
+            "rubber",
+            "accent",
+            "trim",
+            "rotor",
+            "metal",
+            "tail",
+            "glass",
+            "amber",
+            "plate",
+            "lamp",
+            "pale"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.099,
+            "height": 3.679
+          }
+        },
+        "high": {
+          "file": "high/bus-mosaic.glb",
+          "bytes": 1006924,
+          "triangles": 46838,
+          "meshes": 17,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "rubber",
+            "accent",
+            "trim",
+            "metal",
+            "tail",
+            "glass",
+            "amber",
+            "plate",
+            "lamp",
+            "pale"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.099,
+            "height": 3.219
+          }
+        },
+        "balanced": {
+          "file": "balanced/bus-mosaic.glb",
+          "bytes": 408036,
+          "triangles": 17001,
+          "meshes": 17,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "rubber",
+            "accent",
+            "trim",
+            "metal",
+            "tail",
+            "glass",
+            "amber",
+            "plate",
+            "lamp",
+            "pale"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.099,
+            "height": 3.219
+          }
+        },
+        "low": {
+          "file": "low/bus-mosaic.glb",
+          "bytes": 138140,
+          "triangles": 4306,
+          "meshes": 17,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "paint",
+            "rubber",
+            "accent",
+            "trim",
+            "metal",
+            "tail",
+            "glass",
+            "amber",
+            "plate",
+            "lamp",
+            "pale"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.096,
+            "height": 3.219
+          }
+        }
+      }
+    },
+    "bus-red": {
+      "body": "bus-red",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.99,
+        "length": 10.099,
+        "height": 3.219
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/bus-red.glb",
+          "bytes": 2369348,
+          "triangles": 116456,
+          "meshes": 21,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "rubber",
+            "trim",
+            "rotor",
+            "metal",
+            "tail",
+            "pale",
+            "accent",
+            "contrast",
+            "glass",
+            "amber",
+            "paint",
+            "plate",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.099,
+            "height": 3.679
+          }
+        },
+        "high": {
+          "file": "high/bus-red.glb",
+          "bytes": 997632,
+          "triangles": 46564,
+          "meshes": 18,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "rubber",
+            "trim",
+            "metal",
+            "tail",
+            "pale",
+            "accent",
+            "contrast",
+            "glass",
+            "amber",
+            "paint",
+            "plate",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.099,
+            "height": 3.219
+          }
+        },
+        "balanced": {
+          "file": "balanced/bus-red.glb",
+          "bytes": 404016,
+          "triangles": 16868,
+          "meshes": 18,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "rubber",
+            "trim",
+            "metal",
+            "tail",
+            "pale",
+            "accent",
+            "contrast",
+            "glass",
+            "amber",
+            "paint",
+            "plate",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.099,
+            "height": 3.219
+          }
+        },
+        "low": {
+          "file": "low/bus-red.glb",
+          "bytes": 134748,
+          "triangles": 4227,
+          "meshes": 18,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "rubber",
+            "trim",
+            "metal",
+            "tail",
+            "pale",
+            "accent",
+            "contrast",
+            "glass",
+            "amber",
+            "paint",
+            "plate",
+            "lamp"
+          ],
+          "bounds": {
+            "width": 2.99,
+            "length": 10.099,
+            "height": 3.219
+          }
+        }
+      }
+    },
+    "box-truck": {
+      "body": "box-truck",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.26,
+        "length": 5.971,
+        "height": 3.128
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/box-truck.glb",
+          "bytes": 2473068,
+          "triangles": 123306,
+          "meshes": 20,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "amber",
+            "tail",
+            "lamp",
+            "pale",
+            "contrast",
+            "glass",
+            "plate",
+            "paint"
+          ],
+          "bounds": {
+            "width": 2.26,
+            "length": 5.971,
+            "height": 3.493
+          }
+        },
+        "high": {
+          "file": "high/box-truck.glb",
+          "bytes": 1034368,
+          "triangles": 49188,
+          "meshes": 20,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "rubber",
+            "metal",
+            "amber",
+            "tail",
+            "rotor",
+            "lamp",
+            "pale",
+            "contrast",
+            "glass",
+            "plate",
+            "paint"
+          ],
+          "bounds": {
+            "width": 2.26,
+            "length": 5.971,
+            "height": 3.128
+          }
+        },
+        "balanced": {
+          "file": "balanced/box-truck.glb",
+          "bytes": 422824,
+          "triangles": 17812,
+          "meshes": 20,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "rubber",
+            "metal",
+            "amber",
+            "tail",
+            "rotor",
+            "lamp",
+            "pale",
+            "contrast",
+            "glass",
+            "plate",
+            "paint"
+          ],
+          "bounds": {
+            "width": 2.26,
+            "length": 5.967,
+            "height": 3.128
+          }
+        },
+        "low": {
+          "file": "low/box-truck.glb",
+          "bytes": 134024,
+          "triangles": 4459,
+          "meshes": 20,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "rubber",
+            "metal",
+            "amber",
+            "tail",
+            "rotor",
+            "lamp",
+            "pale",
+            "contrast",
+            "glass",
+            "plate",
+            "paint"
+          ],
+          "bounds": {
+            "width": 2.26,
+            "length": 5.951,
+            "height": 3.128
+          }
+        }
+      }
+    },
+    "flatbed": {
+      "body": "flatbed",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.414,
+        "length": 5.977,
+        "height": 2.431
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/flatbed.glb",
+          "bytes": 2305016,
+          "triangles": 113942,
+          "meshes": 20,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "contrast",
+            "pale",
+            "glass",
+            "paint",
+            "plate",
+            "lamp",
+            "amber",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.414,
+            "length": 5.977,
+            "height": 2.811
+          }
+        },
+        "high": {
+          "file": "high/flatbed.glb",
+          "bytes": 989084,
+          "triangles": 45560,
+          "meshes": 20,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "contrast",
+            "pale",
+            "glass",
+            "paint",
+            "plate",
+            "lamp",
+            "amber",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.414,
+            "length": 5.977,
+            "height": 2.431
+          }
+        },
+        "balanced": {
+          "file": "balanced/flatbed.glb",
+          "bytes": 413596,
+          "triangles": 16500,
+          "meshes": 20,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "contrast",
+            "pale",
+            "glass",
+            "paint",
+            "plate",
+            "lamp",
+            "amber",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.414,
+            "length": 5.973,
+            "height": 2.431
+          }
+        },
+        "low": {
+          "file": "low/flatbed.glb",
+          "bytes": 134572,
+          "triangles": 4169,
+          "meshes": 20,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "contrast",
+            "pale",
+            "glass",
+            "paint",
+            "plate",
+            "lamp",
+            "amber",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.414,
+            "length": 5.958,
+            "height": 2.431
+          }
+        }
+      }
+    },
+    "mixer": {
+      "body": "mixer",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 2.763,
+        "length": 8.617,
+        "height": 3.801
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/mixer.glb",
+          "bytes": 2714248,
+          "triangles": 136648,
+          "meshes": 25,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "trim",
+            "rubber",
+            "rotor",
+            "metal",
+            "paint",
+            "glass",
+            "accent",
+            "contrast",
+            "pale",
+            "plate",
+            "lamp",
+            "amber",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.763,
+            "length": 8.617,
+            "height": 4.276
+          }
+        },
+        "high": {
+          "file": "high/mixer.glb",
+          "bytes": 1037660,
+          "triangles": 49165,
+          "meshes": 21,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "rubber",
+            "metal",
+            "paint",
+            "glass",
+            "accent",
+            "contrast",
+            "pale",
+            "plate",
+            "lamp",
+            "amber",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.763,
+            "length": 8.617,
+            "height": 3.801
+          }
+        },
+        "balanced": {
+          "file": "balanced/mixer.glb",
+          "bytes": 424704,
+          "triangles": 17808,
+          "meshes": 21,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "rubber",
+            "metal",
+            "paint",
+            "glass",
+            "accent",
+            "contrast",
+            "pale",
+            "plate",
+            "lamp",
+            "amber",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.763,
+            "length": 8.613,
+            "height": 3.801
+          }
+        },
+        "low": {
+          "file": "low/mixer.glb",
+          "bytes": 141432,
+          "triangles": 4704,
+          "meshes": 21,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "rubber",
+            "metal",
+            "paint",
+            "glass",
+            "accent",
+            "contrast",
+            "pale",
+            "plate",
+            "lamp",
+            "amber",
+            "tail"
+          ],
+          "bounds": {
+            "width": 2.763,
+            "length": 8.61,
+            "height": 3.734
+          }
+        }
+      }
+    },
+    "moped": {
+      "body": "moped",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 0.806,
+        "length": 1.861,
+        "height": 1.392
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/moped.glb",
+          "bytes": 628156,
+          "triangles": 32020,
+          "meshes": 17,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable"
+          ],
+          "materials": [
+            "trim",
+            "tail",
+            "metal",
+            "rotor",
+            "paint",
+            "rubber",
+            "amber",
+            "lamp",
+            "glass"
+          ],
+          "bounds": {
+            "width": 0.806,
+            "length": 1.861,
+            "height": 1.627
+          }
+        },
+        "high": {
+          "file": "high/moped.glb",
+          "bytes": 280264,
+          "triangles": 14173,
+          "meshes": 9,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "tail",
+            "metal",
+            "rotor",
+            "paint",
+            "rubber",
+            "amber",
+            "lamp",
+            "glass"
+          ],
+          "bounds": {
+            "width": 0.806,
+            "length": 1.861,
+            "height": 1.392
+          }
+        },
+        "balanced": {
+          "file": "balanced/moped.glb",
+          "bytes": 118528,
+          "triangles": 5405,
+          "meshes": 9,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "tail",
+            "metal",
+            "rotor",
+            "paint",
+            "rubber",
+            "amber",
+            "lamp",
+            "glass"
+          ],
+          "bounds": {
+            "width": 0.801,
+            "length": 1.861,
+            "height": 1.392
+          }
+        }
+      }
+    },
+    "moped-rider": {
+      "body": "moped-rider",
+      "hasRider": true,
+      "riderAtlas": "moped-rider.png",
+      "dimensions": {
+        "width": 0.806,
+        "length": 1.861,
+        "height": 1.713
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/moped-rider.glb",
+          "bytes": 1814772,
+          "triangles": 58350,
+          "meshes": 20,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "trim",
+            "tail",
+            "metal",
+            "rotor",
+            "pale",
+            "paint",
+            "rubber",
+            "amber",
+            "lamp",
+            "glass",
+            "hair",
+            "rider"
+          ],
+          "bounds": {
+            "width": 0.806,
+            "length": 1.861,
+            "height": 1.948
+          }
+        },
+        "high": {
+          "file": "high/moped-rider.glb",
+          "bytes": 613132,
+          "triangles": 26841,
+          "meshes": 20,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "tail",
+            "metal",
+            "rotor",
+            "pale",
+            "paint",
+            "rubber",
+            "amber",
+            "lamp",
+            "glass",
+            "hair",
+            "rider"
+          ],
+          "bounds": {
+            "width": 0.806,
+            "length": 1.861,
+            "height": 1.713
+          }
+        },
+        "balanced": {
+          "file": "balanced/moped-rider.glb",
+          "bytes": 261036,
+          "triangles": 9971,
+          "meshes": 20,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "tail",
+            "metal",
+            "rotor",
+            "pale",
+            "paint",
+            "rubber",
+            "amber",
+            "lamp",
+            "glass",
+            "hair",
+            "rider"
+          ],
+          "bounds": {
+            "width": 0.806,
+            "length": 1.861,
+            "height": 1.713
+          }
+        },
+        "low": {
+          "file": "low/moped-rider.glb",
+          "bytes": 108144,
+          "triangles": 2978,
+          "meshes": 20,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "tail",
+            "metal",
+            "rotor",
+            "pale",
+            "paint",
+            "rubber",
+            "amber",
+            "lamp",
+            "glass",
+            "hair",
+            "rider"
+          ],
+          "bounds": {
+            "width": 0.787,
+            "length": 1.841,
+            "height": 1.712
+          }
+        }
+      }
+    },
+    "bicycle": {
+      "body": "bicycle",
+      "hasRider": false,
+      "riderAtlas": null,
+      "dimensions": {
+        "width": 0.693,
+        "length": 1.876,
+        "height": 1.148
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/bicycle.glb",
+          "bytes": 368512,
+          "triangles": 18652,
+          "meshes": 14,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable"
+          ],
+          "materials": [
+            "trim",
+            "paint",
+            "pale",
+            "rubber",
+            "tail",
+            "lamp",
+            "rotor",
+            "metal"
+          ],
+          "bounds": {
+            "width": 0.693,
+            "length": 1.876,
+            "height": 1.476
+          }
+        },
+        "high": {
+          "file": "high/bicycle.glb",
+          "bytes": 165116,
+          "triangles": 8081,
+          "meshes": 8,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "paint",
+            "pale",
+            "rubber",
+            "tail",
+            "lamp",
+            "rotor",
+            "metal"
+          ],
+          "bounds": {
+            "width": 0.693,
+            "length": 1.876,
+            "height": 1.148
+          }
+        },
+        "balanced": {
+          "file": "balanced/bicycle.glb",
+          "bytes": 74492,
+          "triangles": 3212,
+          "meshes": 8,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "paint",
+            "pale",
+            "rubber",
+            "tail",
+            "lamp",
+            "rotor",
+            "metal"
+          ],
+          "bounds": {
+            "width": 0.688,
+            "length": 1.876,
+            "height": 1.147
+          }
+        }
+      }
+    },
+    "bicycle-rider": {
+      "body": "bicycle-rider",
+      "hasRider": true,
+      "riderAtlas": "bicycle-rider.png",
+      "dimensions": {
+        "width": 0.693,
+        "length": 1.876,
+        "height": 1.713
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "tierStats": {
+        "ultra": {
+          "file": "ultra/bicycle-rider.glb",
+          "bytes": 1655444,
+          "triangles": 44288,
+          "meshes": 15,
+          "upAxis": "Y",
+          "clips": [
+            "Turntable",
+            "Drive"
+          ],
+          "materials": [
+            "trim",
+            "paint",
+            "pale",
+            "rubber",
+            "tail",
+            "lamp",
+            "metal",
+            "hair",
+            "rider"
+          ],
+          "bounds": {
+            "width": 0.693,
+            "length": 1.876,
+            "height": 2.041
+          }
+        },
+        "high": {
+          "file": "high/bicycle-rider.glb",
+          "bytes": 462064,
+          "triangles": 19676,
+          "meshes": 15,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "paint",
+            "pale",
+            "rubber",
+            "tail",
+            "lamp",
+            "metal",
+            "hair",
+            "rider"
+          ],
+          "bounds": {
+            "width": 0.693,
+            "length": 1.876,
+            "height": 1.713
+          }
+        },
+        "balanced": {
+          "file": "balanced/bicycle-rider.glb",
+          "bytes": 196080,
+          "triangles": 7127,
+          "meshes": 15,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "paint",
+            "pale",
+            "rubber",
+            "tail",
+            "lamp",
+            "metal",
+            "hair",
+            "rider"
+          ],
+          "bounds": {
+            "width": 0.688,
+            "length": 1.876,
+            "height": 1.712
+          }
+        },
+        "low": {
+          "file": "low/bicycle-rider.glb",
+          "bytes": 80824,
+          "triangles": 2084,
+          "meshes": 15,
+          "upAxis": "Z",
+          "clips": [],
+          "materials": [
+            "trim",
+            "paint",
+            "pale",
+            "rubber",
+            "tail",
+            "lamp",
+            "metal",
+            "hair",
+            "rider"
+          ],
+          "bounds": {
+            "width": 0.687,
+            "length": 1.876,
+            "height": 1.709
+          }
+        }
+      }
+    }
+  },
+  "vehicles": [
+    {
+      "variant": "sedan",
+      "body": "sedan",
+      "category": "cars",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "ev-small",
+      "paintOverride": false,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 1.5
+      },
+      "dimensions": {
+        "width": 2.225,
+        "length": 4.988,
+        "height": 1.443
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "sedan-red",
+      "body": "sedan",
+      "category": "cars",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "gas-small",
+      "paintOverride": true,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 1.5
+      },
+      "dimensions": {
+        "width": 2.225,
+        "length": 4.988,
+        "height": 1.443
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "suv",
+      "body": "suv",
+      "category": "cars",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "phev-small",
+      "paintOverride": false,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 1.75
+      },
+      "dimensions": {
+        "width": 2.221,
+        "length": 4.987,
+        "height": 1.633
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "suv-blue",
+      "body": "suv",
+      "category": "cars",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "gas-small",
+      "paintOverride": true,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 1.75
+      },
+      "dimensions": {
+        "width": 2.221,
+        "length": 4.987,
+        "height": 1.633
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "taxi",
+      "body": "taxi",
+      "category": "cars",
+      "isBus": false,
+      "isTaxi": true,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "ev-small",
+      "paintOverride": false,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 1.7
+      },
+      "dimensions": {
+        "width": 2.225,
+        "length": 4.906,
+        "height": 1.664
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "taxi-yellow",
+      "body": "taxi",
+      "category": "cars",
+      "isBus": false,
+      "isTaxi": true,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "ev-small",
+      "paintOverride": true,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 1.7
+      },
+      "dimensions": {
+        "width": 2.225,
+        "length": 4.906,
+        "height": 1.664
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "mpv",
+      "body": "mpv",
+      "category": "vans",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "ev-small",
+      "paintOverride": false,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 1.85
+      },
+      "dimensions": {
+        "width": 2.175,
+        "length": 4.966,
+        "height": 1.712
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "mpv-black",
+      "body": "mpv",
+      "category": "vans",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "ev-small",
+      "paintOverride": true,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 1.85
+      },
+      "dimensions": {
+        "width": 2.175,
+        "length": 4.966,
+        "height": 1.712
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "offroad",
+      "body": "offroad",
+      "category": "vans",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "phev-small",
+      "paintOverride": false,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 2.1
+      },
+      "dimensions": {
+        "width": 2.218,
+        "length": 4.903,
+        "height": 1.947
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "offroad-green",
+      "body": "offroad",
+      "category": "vans",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "gas-small",
+      "paintOverride": true,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 2.1
+      },
+      "dimensions": {
+        "width": 2.218,
+        "length": 4.903,
+        "height": 1.947
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "minivan",
+      "body": "minivan",
+      "category": "vans",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "gas-small",
+      "paintOverride": false,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 2.25
+      },
+      "dimensions": {
+        "width": 2.083,
+        "length": 4.855,
+        "height": 2.164
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "minivan-blue",
+      "body": "minivan",
+      "category": "vans",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "gas-small",
+      "paintOverride": true,
+      "footprint": {
+        "w": 5,
+        "d": 2,
+        "height": 2.25
+      },
+      "dimensions": {
+        "width": 2.083,
+        "length": 4.855,
+        "height": 2.164
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "bus-orange",
+      "body": "bus-orange",
+      "category": "buses",
+      "isBus": true,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "ev-large",
+      "paintOverride": false,
+      "footprint": {
+        "w": 11,
+        "d": 3,
+        "height": 3.4
+      },
+      "dimensions": {
+        "width": 2.99,
+        "length": 10.107,
+        "height": 3.219
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "bus-mosaic",
+      "body": "bus-mosaic",
+      "category": "buses",
+      "isBus": true,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "ev-large",
+      "paintOverride": false,
+      "footprint": {
+        "w": 11,
+        "d": 3,
+        "height": 3.4
+      },
+      "dimensions": {
+        "width": 2.99,
+        "length": 10.099,
+        "height": 3.219
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "bus-red",
+      "body": "bus-red",
+      "category": "buses",
+      "isBus": true,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "ev-large",
+      "paintOverride": false,
+      "footprint": {
+        "w": 11,
+        "d": 3,
+        "height": 3.4
+      },
+      "dimensions": {
+        "width": 2.99,
+        "length": 10.099,
+        "height": 3.219
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "box-truck",
+      "body": "box-truck",
+      "category": "trucks",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "ev-small",
+      "paintOverride": false,
+      "footprint": {
+        "w": 6,
+        "d": 3,
+        "height": 3.2
+      },
+      "dimensions": {
+        "width": 2.26,
+        "length": 5.971,
+        "height": 3.128
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "box-truck-orange",
+      "body": "box-truck",
+      "category": "trucks",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "gas-large",
+      "paintOverride": true,
+      "footprint": {
+        "w": 6,
+        "d": 3,
+        "height": 3.2
+      },
+      "dimensions": {
+        "width": 2.26,
+        "length": 5.971,
+        "height": 3.128
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "flatbed",
+      "body": "flatbed",
+      "category": "trucks",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "gas-large",
+      "paintOverride": false,
+      "footprint": {
+        "w": 6,
+        "d": 3,
+        "height": 2.5
+      },
+      "dimensions": {
+        "width": 2.414,
+        "length": 5.977,
+        "height": 2.431
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "flatbed-blue",
+      "body": "flatbed",
+      "category": "trucks",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "gas-large",
+      "paintOverride": true,
+      "footprint": {
+        "w": 6,
+        "d": 3,
+        "height": 2.5
+      },
+      "dimensions": {
+        "width": 2.414,
+        "length": 5.977,
+        "height": 2.431
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "mixer",
+      "body": "mixer",
+      "category": "trucks",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": false,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": "ev-large",
+      "paintOverride": false,
+      "footprint": {
+        "w": 9,
+        "d": 3,
+        "height": 4
+      },
+      "dimensions": {
+        "width": 2.763,
+        "length": 8.617,
+        "height": 3.801
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "moped",
+      "body": "moped",
+      "category": "cycles",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": true,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": null,
+      "paintOverride": false,
+      "footprint": {
+        "w": 2,
+        "d": 1,
+        "height": 1.52
+      },
+      "dimensions": {
+        "width": 0.806,
+        "length": 1.861,
+        "height": 1.392
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced"
+      ],
+      "clips": [
+        "Turntable"
+      ]
+    },
+    {
+      "variant": "moped-yellow",
+      "body": "moped",
+      "category": "cycles",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": true,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": null,
+      "paintOverride": true,
+      "footprint": {
+        "w": 2,
+        "d": 1,
+        "height": 1.52
+      },
+      "dimensions": {
+        "width": 0.806,
+        "length": 1.861,
+        "height": 1.392
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced"
+      ],
+      "clips": [
+        "Turntable"
+      ]
+    },
+    {
+      "variant": "moped-rider",
+      "body": "moped-rider",
+      "category": "cycles",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": true,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": true,
+      "riderAtlas": "moped-rider.png",
+      "plateStyle": null,
+      "paintOverride": false,
+      "footprint": {
+        "w": 2,
+        "d": 1,
+        "height": 1.9
+      },
+      "dimensions": {
+        "width": 0.806,
+        "length": 1.861,
+        "height": 1.713
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "moped-mint-rider",
+      "body": "moped-rider",
+      "category": "cycles",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": true,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": true,
+      "riderAtlas": "moped-rider.png",
+      "plateStyle": null,
+      "paintOverride": true,
+      "footprint": {
+        "w": 2,
+        "d": 1,
+        "height": 1.9
+      },
+      "dimensions": {
+        "width": 0.806,
+        "length": 1.861,
+        "height": 1.713
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "moped-yellow-rider",
+      "body": "moped-rider",
+      "category": "cycles",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": true,
+      "isBicycle": false,
+      "hasLamps": true,
+      "hasRider": true,
+      "riderAtlas": "moped-rider.png",
+      "plateStyle": null,
+      "paintOverride": true,
+      "footprint": {
+        "w": 2,
+        "d": 1,
+        "height": 1.9
+      },
+      "dimensions": {
+        "width": 0.806,
+        "length": 1.861,
+        "height": 1.713
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "bicycle",
+      "body": "bicycle",
+      "category": "cycles",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": true,
+      "isBicycle": true,
+      "hasLamps": false,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": null,
+      "paintOverride": false,
+      "footprint": {
+        "w": 2,
+        "d": 1,
+        "height": 1.2
+      },
+      "dimensions": {
+        "width": 0.693,
+        "length": 1.876,
+        "height": 1.148
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced"
+      ],
+      "clips": [
+        "Turntable"
+      ]
+    },
+    {
+      "variant": "bicycle-red",
+      "body": "bicycle",
+      "category": "cycles",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": true,
+      "isBicycle": true,
+      "hasLamps": false,
+      "hasRider": false,
+      "riderAtlas": null,
+      "plateStyle": null,
+      "paintOverride": true,
+      "footprint": {
+        "w": 2,
+        "d": 1,
+        "height": 1.2
+      },
+      "dimensions": {
+        "width": 0.693,
+        "length": 1.876,
+        "height": 1.148
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced"
+      ],
+      "clips": [
+        "Turntable"
+      ]
+    },
+    {
+      "variant": "bicycle-rider",
+      "body": "bicycle-rider",
+      "category": "cycles",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": true,
+      "isBicycle": true,
+      "hasLamps": false,
+      "hasRider": true,
+      "riderAtlas": "bicycle-rider.png",
+      "plateStyle": null,
+      "paintOverride": false,
+      "footprint": {
+        "w": 2,
+        "d": 1,
+        "height": 1.9
+      },
+      "dimensions": {
+        "width": 0.693,
+        "length": 1.876,
+        "height": 1.713
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "bicycle-yellow-rider",
+      "body": "bicycle-rider",
+      "category": "cycles",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": true,
+      "isBicycle": true,
+      "hasLamps": false,
+      "hasRider": true,
+      "riderAtlas": "bicycle-rider.png",
+      "plateStyle": null,
+      "paintOverride": true,
+      "footprint": {
+        "w": 2,
+        "d": 1,
+        "height": 1.9
+      },
+      "dimensions": {
+        "width": 0.693,
+        "length": 1.876,
+        "height": 1.713
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    },
+    {
+      "variant": "bicycle-red-rider",
+      "body": "bicycle-rider",
+      "category": "cycles",
+      "isBus": false,
+      "isTaxi": false,
+      "isCycle": true,
+      "isBicycle": true,
+      "hasLamps": false,
+      "hasRider": true,
+      "riderAtlas": "bicycle-rider.png",
+      "plateStyle": null,
+      "paintOverride": true,
+      "footprint": {
+        "w": 2,
+        "d": 1,
+        "height": 1.9
+      },
+      "dimensions": {
+        "width": 0.693,
+        "length": 1.876,
+        "height": 1.713
+      },
+      "tiers": [
+        "ultra",
+        "high",
+        "balanced",
+        "low"
+      ],
+      "clips": [
+        "Turntable",
+        "Drive"
+      ]
+    }
+  ]
+}

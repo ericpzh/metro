@@ -75,6 +75,11 @@ namespace Metro.App.Views {
         }
 
         sealed class Slot {
+            public Transform[] Wheels;
+            public void Roll(double metres) {
+                foreach (var wheel in Wheels)
+                    wheel.localRotation = Quaternion.Euler((float)(metres / wheel.localPosition.y * Mathf.Rad2Deg), 0, 0);
+            }
             public Transform Instance;
             public StationVisibilityTarget Target;
             public readonly int[] BandSlot = new int[1];
@@ -83,6 +88,7 @@ namespace Metro.App.Views {
             public bool ActiveThisSample;
             public bool IsPrefab;
             public string Variant = "";
+            public int SlotOrdinal;
             public RoadVehiclePose Pose;
         }
 
@@ -116,6 +122,11 @@ namespace Metro.App.Views {
         StationWorldView world;
         bool low;
         bool multiComponent;
+        string cityStyle = "guangzhou";
+        StreetVehicleStyling.Scope stylingScope;
+        int nextSlotOrdinal;
+
+        public string CityStyle => cityStyle;
 
         public StationRoadTraffic Traffic { get; private set; }
         /// <summary>The catalogue the prefabs were resolved from; null means explicit fallback.</summary>
@@ -187,13 +198,13 @@ namespace Metro.App.Views {
         }
 
         void ResolveAllPrefabs(RuntimeCatalogue catalogue, Action<string, string> reportMissing) {
-            for (int i = 0; i < RoadVehicleViewKeys.Variants.Length; i++) {
-                var variant = RoadVehicleViewKeys.Variants[i];
-                var key = RoadVehicleViewKeys.All[i];
+            for (int i = 0; i < RoadVehicleViewKeys.MovingVariants.Length; i++) {
+                var variant = RoadVehicleViewKeys.MovingVariants[i];
+                var key = RoadVehicleViewKeys.ForVariant(variant);
                 if (ResolvePrefab(variant) != null) continue;
                 var detail = catalogue == null
                     ? $"{key} ({variant}): no runtime catalogue was supplied"
-                    : $"{key} ({variant}): catalogue has no prefab for {RoadVehicleViewKeys.PrefabPath(key)}";
+                    : $"{key} ({variant}): StreetFleet resource missing for {key}";
                 missingPrefabs.Add($"{key} ({variant})");
                 Debug.LogWarning("RoadVehicleViews: " + detail + "; using the generated fallback body.");
                 reportMissing?.Invoke("missing-vehicle-prefab", detail);
@@ -272,6 +283,7 @@ namespace Metro.App.Views {
                 slot.ActiveThisSample = true;
                 slot.Instance.localPosition = new Vector3((float)pose.X, (float)pose.Z, (float)pose.Y);
                 slot.Instance.localRotation = Quaternion.Euler(0, (float)(-pose.Heading * 180.0 / Math.PI), 0) * pool.PoseCorrection;
+                slot.Roll(pose.Odometer);
                 if (!slot.Instance.gameObject.activeSelf) slot.Instance.gameObject.SetActive(true);
                 var key = slot.Instance.GetComponent<RoadVehicleKey>();
                 if (key) { key.vehicleId = pose.Id; key.variant = variant; }
@@ -347,6 +359,37 @@ namespace Metro.App.Views {
             if (world != null) world.VisibilityApplied -= RefreshWorldCounts;
             world = stationWorld;
             if (world != null) world.VisibilityApplied += RefreshWorldCounts;
+            if (world?.Document != null && !string.IsNullOrEmpty(world.Document.City)) {
+                SetCityStyle(world.Document.City);
+            }
+        }
+
+        StreetVehicleStyling.Scope EnsureStylingScope() {
+            stylingScope ??= new StreetVehicleStyling.Scope();
+            return stylingScope;
+        }
+
+        /// <summary>
+        /// Switch the city style for all moving traffic vehicles in-place (updating city-researched
+        /// transit bus liveries and city-prefixed Chinese license plates without resetting traffic).
+        /// </summary>
+        public void SetCityStyle(string city) {
+            var normalized = StreetVehicleCitySpec.NormalizeCity(city);
+            if (string.Equals(cityStyle, normalized, StringComparison.Ordinal)) return;
+            cityStyle = normalized;
+            var scope = EnsureStylingScope();
+            void RestylePool(Pool pool) {
+                for (int i = 0; i < pool.Slots.Count; i++) {
+                    var slot = pool.Slots[i];
+                    if (slot?.Instance == null || !slot.IsPrefab) continue;
+                    string seed = "traffic-" + (Math.Abs(slot.SlotOrdinal) % StreetVehicleStyling.TrafficPlatePoolSize);
+                    StreetVehicleStyling.Apply(slot.Instance.gameObject, slot.Variant, cityStyle, seed, scope, world);
+                }
+            }
+            foreach (var pool in pools.Values) RestylePool(pool);
+            foreach (var comp in componentPools.Values) {
+                foreach (var pool in comp.Pools.Values) RestylePool(pool);
+            }
         }
 
         Material[] EnsurePaints() {
@@ -396,16 +439,20 @@ namespace Metro.App.Views {
         }
 
         Slot CreateSlot(string variant, Transform parent, GameObject prefab, Quaternion correction) {
-            var instance = InstantiateVehicle(variant, parent, prefab, correction);
+            int ordinal = nextSlotOrdinal++;
+            var instance = InstantiateVehicle(variant, parent, prefab, correction, ordinal);
             var target = instance.GetComponent<StationVisibilityTarget>() ?? instance.gameObject.AddComponent<StationVisibilityTarget>();
             target.Configure(StationPartRole.Vehicle, Array.Empty<int>(), isParked: true, isGradeOwned: true);
             target.Refresh();
             target.Apply(StationDrawMode.Hidden, null);
             return new Slot {
+                Wheels = Array.FindAll(instance.GetComponentsInChildren<Transform>(true),
+                    t => t.name == "wheel" && t.localPosition.y > 0),
                 Instance = instance,
                 Target = target,
                 IsPrefab = prefab != null,
                 Variant = variant,
+                SlotOrdinal = ordinal,
             };
         }
 
@@ -418,17 +465,19 @@ namespace Metro.App.Views {
             if (parent == null) throw new ArgumentNullException(nameof(parent));
             var prefab = ResolvePrefab(variant);
             var instance = InstantiateVehicle(variant, parent, prefab,
-                prefab != null ? PoseCorrection(prefab) : Quaternion.identity);
+                prefab != null ? PoseCorrection(prefab) : Quaternion.identity, nextSlotOrdinal++);
             instance.gameObject.SetActive(true);
             return instance;
         }
 
-        Transform InstantiateVehicle(string variant, Transform parent, GameObject prefab, Quaternion correction) {
+        Transform InstantiateVehicle(string variant, Transform parent, GameObject prefab, Quaternion correction, int slotOrdinal = 0) {
             Transform instance;
             if (prefab != null) {
                 var go = UnityEngine.Object.Instantiate(prefab, parent, false);
                 StationCommonMaterials.UpgradePrefabHierarchy(go, prefab.name);
                 ApplyVehicleMaterials(go);
+                string seed = "traffic-" + (Math.Abs(slotOrdinal) % StreetVehicleStyling.TrafficPlatePoolSize);
+                StreetVehicleStyling.Apply(go, variant, cityStyle, seed, EnsureStylingScope(), world, recapture: false);
                 go.name = "vehicle " + variant;
                 // The promoted family is authored in metres; never scale the whole prefab.
                 go.transform.localScale = Vector3.one;
@@ -517,7 +566,8 @@ namespace Metro.App.Views {
         }
 
         static void AttachVehicleLampRig(Transform vehicleRoot, string variant) {
-            if (vehicleRoot == null || string.Equals(variant, "bicycle", StringComparison.Ordinal)) return;
+            if (vehicleRoot == null || string.IsNullOrEmpty(variant) ||
+                variant.StartsWith("bicycle", StringComparison.Ordinal)) return;
             if (!EnsureVehicleLampMaterials()) return;
 
             var rig = new GameObject("VehicleLampRig").transform;
@@ -551,25 +601,38 @@ namespace Metro.App.Views {
                 var rearFace = Quaternion.LookRotation(Vector3.back, Vector3.up);
                 for (int s = -1; s <= 1; s += 2) {
                     string tag = s < 0 ? "L" : "R";
-                    var hp = new Vector3(s * 0.86f, 0.90f, 5.04f);
-                    var tp = new Vector3(s * 0.90f, 0.96f, -5.04f);
+                    var hp = new Vector3(s * 0.88f, 0.65f, 5.02f);
+                    var tp = new Vector3(s * 0.92f, 0.88f, -5.02f);
                     AddLampPart("HeadBeam " + tag, busHeadConeMesh, vehicleHeadBeamMat, hp, headRot, Vector3.one);
                     AddLampPart("HeadFlare " + tag, flareQuad, vehicleHeadFlareMat, hp, frontFace, new Vector3(0.72f, 0.50f, 1f));
                     AddLampPart("TailBeam " + tag, vehicleTailConeMesh, vehicleTailBeamMat, tp, tailRot, Vector3.one);
                     AddLampPart("TailFlare " + tag, flareQuad, vehicleTailFlareMat, tp, rearFace, new Vector3(0.54f, 0.34f, 1f));
                 }
             } else if (kind == "car") {
-                carHeadConeMesh ??= TrainLampRig.BuildConeMesh("car-head-beam", 0.08f, 0.62f, 5.6f, 18, 5);
+                bool heavyTruck = variant == "mixer" || variant.StartsWith("box-truck", StringComparison.Ordinal) ||
+                    variant.StartsWith("flatbed", StringComparison.Ordinal);
+                var headCone = heavyTruck
+                    ? (busHeadConeMesh ??= TrainLampRig.BuildConeMesh("bus-head-beam", 0.10f, 0.76f, 7.0f, 18, 5))
+                    : (carHeadConeMesh ??= TrainLampRig.BuildConeMesh("car-head-beam", 0.08f, 0.62f, 5.6f, 18, 5));
                 vehicleTailConeMesh ??= TrainLampRig.BuildConeMesh("vehicle-tail-beam", 0.06f, 0.34f, 1.45f, 14, 3);
                 var headRot = Quaternion.LookRotation(new Vector3(0f, -0.07f, 1f).normalized, Vector3.up);
                 var tailRot = Quaternion.LookRotation(new Vector3(0f, -0.04f, -1f).normalized, Vector3.up);
                 var frontFace = Quaternion.LookRotation(Vector3.forward, Vector3.up);
                 var rearFace = Quaternion.LookRotation(Vector3.back, Vector3.up);
+                float hx = 0.72f, hy = 0.76f, hz = 2.42f, tx = 0.68f, ty = 0.82f, tz = -2.49f;
+                if (variant == "mixer") { hx = 0.84f; hy = 0.96f; hz = 4.35f; tx = 0.82f; ty = 0.88f; tz = -3.96f; }
+                else if (variant.StartsWith("box-truck", StringComparison.Ordinal)) { hx = 0.72f; hy = 0.72f; hz = 3.00f; tx = 0.84f; ty = 0.84f; tz = -2.88f; }
+                else if (variant.StartsWith("flatbed", StringComparison.Ordinal)) { hx = 0.76f; hy = 0.66f; hz = 2.98f; tx = 0.78f; ty = 0.72f; tz = -2.92f; }
+                else if (variant.StartsWith("mpv", StringComparison.Ordinal)) { hx = 0.76f; hy = 0.80f; hz = 2.41f; tx = 0.74f; ty = 0.95f; tz = -2.38f; }
+                else if (variant.StartsWith("offroad", StringComparison.Ordinal)) { hx = 0.76f; hy = 1.04f; hz = 2.42f; tx = 0.78f; ty = 0.95f; tz = -2.32f; }
+                else if (variant.StartsWith("minivan", StringComparison.Ordinal)) { hx = 0.64f; hy = 0.72f; hz = 2.40f; tx = 0.68f; ty = 0.82f; tz = -2.40f; }
+                else if (variant.StartsWith("suv", StringComparison.Ordinal)) { hx = 0.72f; hy = 0.90f; hz = 2.42f; tx = 0.70f; ty = 0.95f; tz = -2.49f; }
+                else if (variant.StartsWith("taxi", StringComparison.Ordinal)) { hx = 0.70f; hy = 0.74f; hz = 2.36f; tx = 0.68f; ty = 0.80f; tz = -2.40f; }
                 for (int s = -1; s <= 1; s += 2) {
                     string tag = s < 0 ? "L" : "R";
-                    var hp = new Vector3(s * 0.58f, 0.68f, 2.10f);
-                    var tp = new Vector3(s * 0.58f, 0.74f, -2.10f);
-                    AddLampPart("HeadBeam " + tag, carHeadConeMesh, vehicleHeadBeamMat, hp, headRot, Vector3.one);
+                    var hp = new Vector3(s * hx, hy, hz);
+                    var tp = new Vector3(s * tx, ty, tz);
+                    AddLampPart("HeadBeam " + tag, headCone, vehicleHeadBeamMat, hp, headRot, Vector3.one);
                     AddLampPart("HeadFlare " + tag, flareQuad, vehicleHeadFlareMat, hp, frontFace, new Vector3(0.60f, 0.42f, 1f));
                     AddLampPart("TailBeam " + tag, vehicleTailConeMesh, vehicleTailBeamMat, tp, tailRot, Vector3.one);
                     AddLampPart("TailFlare " + tag, flareQuad, vehicleTailFlareMat, tp, rearFace, new Vector3(0.48f, 0.30f, 1f));
@@ -578,8 +641,8 @@ namespace Metro.App.Views {
                 // Moped / e-scooter: single front headlight beam & flare + single rear red taillight flare.
                 mopedHeadConeMesh ??= TrainLampRig.BuildConeMesh("moped-head-beam", 0.05f, 0.38f, 3.4f, 14, 4);
                 var headRot = Quaternion.LookRotation(new Vector3(0f, -0.09f, 1f).normalized, Vector3.up);
-                var hp = new Vector3(0f, 0.84f, 0.69f);
-                var tp = new Vector3(0f, 0.72f, -0.69f);
+                var hp = new Vector3(0f, 0.82f, 0.62f);
+                var tp = new Vector3(0f, 0.78f, -0.94f);
                 AddLampPart("HeadBeam", mopedHeadConeMesh, vehicleHeadBeamMat, hp, headRot, Vector3.one);
                 AddLampPart("HeadFlare", flareQuad, vehicleHeadFlareMat, hp, Quaternion.LookRotation(Vector3.forward, Vector3.up), new Vector3(0.38f, 0.30f, 1f));
                 AddLampPart("TailFlare", flareQuad, vehicleTailFlareMat, tp, Quaternion.LookRotation(Vector3.back, Vector3.up), new Vector3(0.28f, 0.22f, 1f));
@@ -657,10 +720,15 @@ namespace Metro.App.Views {
 
         Transform BuildGeneratedBody(string variant, Transform parent) {
             var data = new VehicleMesh { Low = low };
-            bool suv = variant == "suv";
-            bool bus = variant == "bus-orange" || variant == "bus-mosaic";
-            bool bicycle = variant == "bicycle";
-            if (suv || variant == "sedan") {
+            string v = variant ?? "";
+            bool bus = v.StartsWith("bus-", StringComparison.Ordinal);
+            bool bicycle = v.StartsWith("bicycle", StringComparison.Ordinal);
+            bool moped = v.StartsWith("moped", StringComparison.Ordinal);
+            bool suv = v.StartsWith("suv", StringComparison.Ordinal) || v.StartsWith("mpv", StringComparison.Ordinal) ||
+                v.StartsWith("offroad", StringComparison.Ordinal) || v.StartsWith("minivan", StringComparison.Ordinal) ||
+                v.StartsWith("box-truck", StringComparison.Ordinal) || v.StartsWith("flatbed", StringComparison.Ordinal) ||
+                v == "mixer";
+            if (!bus && !bicycle && !moped) {
                 float roof = suv ? 1.64f : 1.43f, belt = suv ? 1.03f : .88f;
                 data.Box(Ink.Paint, new Vector3(0, belt * .62f, 0), new Vector3(1.72f, belt * .62f, 4.2f));
                 data.Box(Ink.Glass, new Vector3(0, (belt + roof) / 2, -.16f), new Vector3(1.5f, roof - belt, 2.3f));
@@ -717,9 +785,12 @@ namespace Metro.App.Views {
             return root;
         }
 
-        static string KindOf(string variant) =>
-            variant != null && variant.StartsWith("bus", StringComparison.Ordinal) ? "bus"
-            : variant == "suv" || variant == "sedan" ? "car" : "scooter";
+        static string KindOf(string variant) {
+            if (string.IsNullOrEmpty(variant)) return "car";
+            if (variant.StartsWith("bus-", StringComparison.Ordinal)) return "bus";
+            if (variant.StartsWith("bicycle", StringComparison.Ordinal) || variant.StartsWith("moped", StringComparison.Ordinal)) return "scooter";
+            return "car";
+        }
 
         /// <summary>Poses every vehicle for the current station clock; reused transforms only.</summary>
         public void Render(double simTimeSeconds) {
@@ -763,6 +834,7 @@ namespace Metro.App.Views {
                 slot.ActiveThisSample = true;
                 slot.Instance.localPosition = new Vector3((float)pose.X, (float)pose.Z, (float)pose.Y);
                 slot.Instance.localRotation = Quaternion.Euler(0, (float)(-pose.Heading * 180.0 / Math.PI), 0) * pool.PoseCorrection;
+                slot.Roll(pose.Odometer);
                 if (!slot.Instance.gameObject.activeSelf) slot.Instance.gameObject.SetActive(true);
                 var key = slot.Instance.GetComponent<RoadVehicleKey>();
                 if (key) { key.vehicleId = pose.Id; key.variant = variant; }
@@ -835,8 +907,8 @@ namespace Metro.App.Views {
                         case RoadVehicleKind.Bus: Buses++; break;
                         default: Scooters++; break;
                     }
-                    if (slot.Variant == "bicycle") Bicycles++;
-                    else if (slot.Variant == "moped") Mopeds++;
+                    if (slot.Variant != null && slot.Variant.StartsWith("bicycle", StringComparison.Ordinal)) Bicycles++;
+                    else if (slot.Variant != null && slot.Variant.StartsWith("moped", StringComparison.Ordinal)) Mopeds++;
                 }
             }
             if (multiComponent) {
@@ -890,6 +962,7 @@ namespace Metro.App.Views {
                 }
                 instance.localPosition = new Vector3((float)pose.X, (float)pose.Z, (float)pose.Y);
                 instance.localRotation = Quaternion.Euler(0, (float)(-pose.Heading * 180.0 / Math.PI), 0) * pool.PoseCorrection;
+                slot.Roll(pose.Odometer);
                 var key = instance.GetComponent<RoadVehicleKey>();
                 if (key) { key.vehicleId = pose.Id; key.variant = variant; }
                 if (pool.Prefab != null) PrefabVehicleViews++;
@@ -899,8 +972,8 @@ namespace Metro.App.Views {
                     case RoadVehicleKind.Bus: Buses++; break;
                     default: Scooters++; break;
                 }
-                if (variant == "bicycle") Bicycles++;
-                else if (variant == "moped") Mopeds++;
+                if (variant.StartsWith("bicycle", StringComparison.Ordinal)) Bicycles++;
+                else if (variant.StartsWith("moped", StringComparison.Ordinal)) Mopeds++;
             }
             Riders = Mopeds + Bicycles;
             VisibleVehicles = poses.Count;
@@ -994,6 +1067,10 @@ namespace Metro.App.Views {
             for (int i = 0; i < ownedMaterials.Count; i++) DestroyNow(ownedMaterials[i]);
             ownedMeshes.Clear();
             ownedMaterials.Clear();
+            if (stylingScope != null) {
+                stylingScope.Dispose();
+                stylingScope = null;
+            }
         }
 
         static void DestroyNow(UnityEngine.Object value) {

@@ -727,8 +727,8 @@ export type LiftDoorSide = 'front' | 'back' | 'both' | 'none'
 export type StairLiftSide = 'none' | 'left' | 'right'
 
 type ModuleRaw =
-  | (ModuleBase & { type: 'sidewalk'; cfg: { variant?: SidewalkVariant; flat?: boolean } })
-  | (ModuleBase & { type: 'lawn'; cfg: { variant?: LawnVariant; flat?: boolean } })
+  | (ModuleBase & { type: 'sidewalk'; cfg: { variant?: SidewalkVariant; flat?: boolean; patches?: number[][] } })
+  | (ModuleBase & { type: 'lawn'; cfg: { variant?: LawnVariant; flat?: boolean; patches?: number[][] } })
   | (ModuleBase & { type: 'tree'; cfg: { variant?: TreeVariant } })
     | (ModuleBase & { type: 'hanger'; w: 3 | 4 | 5 | 6 | 7 | 8; cfg: { mount: 'roof' | 'post' } })
   | (ModuleBase & { type: 'pillar'; cfg: { size: 'slim' | 'thick'; height: number; finish?: FinishId; bridgeId?: string } })
@@ -848,7 +848,7 @@ type ModuleRaw =
    * cosmetic: it is no server and no stop, so it never changes the crowd.
    */
   | (ModuleBase & { type: 'guidepost'; cfg: { exitId?: string } })
-  | (ModuleBase & { type: 'road'; w: number; d: number; cfg: { direction: 'one-way' | 'two-way'; from?: [number,number]; to?: [number,number]; autoFixtures?: boolean; removedFixtures?: string[] } })
+  | (ModuleBase & { type: 'road'; w: number; d: number; cfg: { direction: 'one-way' | 'two-way'; from?: [number,number]; to?: [number,number]; width?: number; angle?: number; autoFixtures?: boolean; removedFixtures?: string[]; roadside?: 'none' | 'bike-lane' | 'parking' } })
   | (ModuleBase & { type: 'busstop'; w: number; d: number; cfg: { variant: 'short' | 'long'; poster?: string } })
   | (ModuleBase & { type: 'bin'; cfg: Record<string, never> })
   /**
@@ -978,6 +978,9 @@ type ModuleRaw =
    */
   | (ModuleBase & { type: 'monitor'; w: number; cfg: { mount: 'ceiling' | 'wall'; wallFace?: import('./bracketFaces.ts').BracketFace } })
   | (ModuleBase & { type: 'traffic-light'; cfg: { variant?: TrafficLightVariant } })
+  | (ModuleBase & { type: 'parked-vehicle'; w: number; d: number; cfg: { variant: import('./parkedVehicles.ts').ParkedVariant } })
+  | (ModuleBase & { type: 'parking-lot'; w: number; d: number; cfg: { arrangement: import('./parkingLot.ts').ParkingArrangement; lines?: boolean } })
+  | (ModuleBase & { type: 'parking-gate'; w: number; d: number; cfg: { open?: boolean } })
   | (ModuleBase & { type: 'street-lamp'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'rail-signal'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'tv'; cfg: { poster?: string } })
@@ -1116,6 +1119,19 @@ export interface LineDef {
   stations: string[]
 }
 
+export interface GroundFaceTarget {
+  face: 'top' | 'bottom'
+  /** Orientation angle in whole degrees [1, 89]. */
+  axis: number
+  /** Integer cell address in `axisAddress(axis, [u, v, 0])` coordinates. */
+  x: number
+  y: number
+}
+
+export interface GroundFaceFinish extends GroundFaceTarget {
+  finish: FinishId
+}
+
 export interface StationData {
   skyStyle?: import('./skyStyles.ts').SkyStyle
   /** City field used by authored demo documents. */
@@ -1137,6 +1153,12 @@ export interface StationData {
   cells: Cell[]
   modules: Module[]
   lines: LineDef[]
+  /**
+   * Sparse finish overrides on derived oriented `z = 0` ground faces (where the
+   * 0 m ground slab retains native 0° structure, while its bottom face follows
+   * the rotated grid below it and/or its top face follows the rotated grid above it).
+   */
+  groundFaces?: GroundFaceFinish[]
   /**
    * The station's **operating hours** (§9.6C 营业时间). Optional on the wire — a save or
    * a demo file written before the window existed has none, and loads with

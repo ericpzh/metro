@@ -143,6 +143,8 @@ namespace Metro.View {
         MeshPlanIndex fillerPlanIndex;
         MeshPlanIndex groundPlanIndex;
         int planCellCount;
+        StationGroundFaceField groundFaceField;
+        IReadOnlyDictionary<StationGroundFaceKey, StationGroundFaceRecord> groundFaceFinishes;
 
         readonly Dictionary<long, List<int>> columnZs = new Dictionary<long, List<int>>();
         readonly Dictionary<(int cx, int cy), HashSet<StationCellKey>> chunkCells = new Dictionary<(int cx, int cy), HashSet<StationCellKey>>();
@@ -254,6 +256,8 @@ namespace Metro.View {
             if (input.GroundCuts != null && input.GroundCuts.Count > 0) {
                 ws.trackGroundCuts = new List<PlanPoint[]>(input.GroundCuts);
             }
+            ws.groundFaceField = ws.virtualGround && ws.buildGround ? input.GroundFaceField : null;
+            ws.groundFaceFinishes = input.GroundFaceFinishes;
             ws.RebuildGroundClippedIndices();
             return ws;
         }
@@ -492,6 +496,18 @@ namespace Metro.View {
                         set.Add(new ChunkBandKey(FloorChunk(kv.Key.X), FloorChunk(kv.Key.Y), gBand, true));
                     }
                 }
+                if (groundFaceField != null && groundFaceField.HasAny) {
+                    if (groundFaceField.Bottom != null) {
+                        foreach (var ck in groundFaceField.Bottom.TilesByChunk.Keys) {
+                            set.Add(new ChunkBandKey(ck.Cx, ck.Cy, gBand, true));
+                        }
+                    }
+                    if (groundFaceField.Top != null) {
+                        foreach (var ck in groundFaceField.Top.TilesByChunk.Keys) {
+                            set.Add(new ChunkBandKey(ck.Cx, ck.Cy, gBand, true));
+                        }
+                    }
+                }
             }
             var list = new List<ChunkBandKey>(set);
             list.Sort(CompareChunkKeys);
@@ -650,13 +666,17 @@ namespace Metro.View {
                     }
                 }
             }
-            if (visits.Count == 0 && chunkFillers == null) return;
+            bool hasGroundFaceTiles = groundFaceField != null && (
+                (groundFaceField.Bottom != null && groundFaceField.Bottom.TilesByChunk.ContainsKey((cx, cy))) ||
+                (groundFaceField.Top != null && groundFaceField.Top.TilesByChunk.ContainsKey((cx, cy))));
+            if (visits.Count == 0 && chunkFillers == null && !hasGroundFaceTiles) return;
             visits.Sort(CompareCellKeys);
             var builder = new MeshSession.ChunkBuilder(this, cx, cy, band, StationSurfaceRole.Ground);
             for (int i = 0; i < visits.Count; i++) builder.Cell(visits[i]);
             if (chunkFillers != null) {
                 for (int i = 0; i < chunkFillers.Count; i++) builder.PlanFillerCell(chunkFillers[i]);
             }
+            if (hasGroundFaceTiles) builder.EmitGroundFaceTiles(cx, cy);
             builder.Flush();
         }
 
@@ -690,6 +710,8 @@ namespace Metro.View {
             var prevRamps = preparedRamps;
             bool prevHadPlanCells = planCellCount > 0 || (trackGroundCuts != null && trackGroundCuts.Count > 0);
             var prevTrackGroundCuts = trackGroundCuts;
+            var prevGroundFaceField = groundFaceField;
+            var prevGroundFaceFinishes = groundFaceFinishes;
             bool prevExplicitGroundWindow = explicitGroundWindow;
             int prevExplicitGx0 = explicitGx0, prevExplicitGx1 = explicitGx1;
             int prevExplicitGy0 = explicitGy0, prevExplicitGy1 = explicitGy1;
@@ -748,6 +770,8 @@ namespace Metro.View {
                     foreach (var kv in prevInsets) insets[kv.Key] = kv.Value;
                 }
                 trackGroundCuts = prevTrackGroundCuts;
+                groundFaceField = prevGroundFaceField;
+                groundFaceFinishes = prevGroundFaceFinishes;
                 if (groundClipRebuilt) RebuildGroundClippedIndices();
                 else RefreshGroundPlanIndex();
             }
@@ -1084,6 +1108,10 @@ namespace Metro.View {
                     RefreshGroundPlanIndex();
                 }
 
+                groundFaceField = virtualGround && buildGround ? nextIndex.GroundFaceField : null;
+                groundFaceFinishes = nextIndex.GroundFaceMap;
+                bool gfFieldChanged = !ReferenceEquals(prevGroundFaceField, groundFaceField);
+
                 // 3. Expand dirty coordinates into dirty ChunkBandKeys.
                 List<ChunkBandKey> dirtyChunkKeys;
                 if (gridShifted) {
@@ -1185,6 +1213,36 @@ namespace Metro.View {
                         }
                     }
 
+                    // Derived oriented z = 0 ground-face finish edits and field changes.
+                    if (virtualGround && buildGround) {
+                        int gBandGf = GroundDisplayBand();
+                        void DirtyGroundWorldHalo(double wx, double wy, int radius) {
+                            int ix = (int)Math.Floor(wx);
+                            int iy = (int)Math.Floor(wy);
+                            int cx0 = FloorChunk(ix - radius), cx1 = FloorChunk(ix + radius);
+                            int cy0 = FloorChunk(iy - radius), cy1 = FloorChunk(iy + radius);
+                            for (int cx = cx0; cx <= cx1; cx += StationCellMesher.ChunkSize) {
+                                for (int cy = cy0; cy <= cy1; cy += StationCellMesher.ChunkSize) {
+                                    dirtySet.Add(new ChunkBandKey(cx, cy, gBandGf, true));
+                                }
+                            }
+                        }
+                        for (int i = 0; i < delta.RemovedGroundFaces.Count; i++) {
+                            var gk = delta.RemovedGroundFaces[i];
+                            StationBlockAxis.OrientedCellCenter(gk.X, gk.Y, gk.Axis, out double wx, out double wy);
+                            DirtyGroundWorldHalo(wx, wy, 2);
+                        }
+                        for (int i = 0; i < delta.ChangedGroundFaces.Count; i++) {
+                            var gr = delta.ChangedGroundFaces[i];
+                            StationBlockAxis.OrientedCellCenter(gr.X, gr.Y, gr.Axis, out double wx, out double wy);
+                            DirtyGroundWorldHalo(wx, wy, 2);
+                        }
+                        if (gfFieldChanged) {
+                            DirtyChangedGroundFaceLayerChunks(prevGroundFaceField?.Bottom, groundFaceField?.Bottom, gBandGf, dirtySet);
+                            DirtyChangedGroundFaceLayerChunks(prevGroundFaceField?.Top, groundFaceField?.Top, gBandGf, dirtySet);
+                        }
+                    }
+
                     dirtyChunkKeys = new List<ChunkBandKey>(dirtySet);
                     dirtyChunkKeys.Sort(CompareChunkKeys);
                 }
@@ -1278,6 +1336,49 @@ namespace Metro.View {
                 foreach (var hole in ramps.AtLevel(groundLevel)) holes.Add(hole);
             }
             return holes;
+        }
+
+        static bool SameGroundFaceTileList(List<StationGroundFaceTile> a, List<StationGroundFaceTile> b) {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null || a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++) {
+                var ta = a[i];
+                var tb = b[i];
+                if (ta.Key != tb.Key || !SamePatches(ta.Patches, tb.Patches)) return false;
+            }
+            return true;
+        }
+
+        static void DirtyChangedGroundFaceLayerChunks(
+            StationGroundFaceLayer prevLayer,
+            StationGroundFaceLayer nextLayer,
+            int gBand,
+            HashSet<ChunkBandKey> dirtySet) {
+            if (ReferenceEquals(prevLayer, nextLayer)) return;
+            void AddChunkWithHalo(int cx, int cy) {
+                dirtySet.Add(new ChunkBandKey(cx, cy, gBand, true));
+                // Include immediate neighbor chunks because a derived tile whose centroid sits
+                // inside (cx, cy) can clip 0° cells across the chunk border.
+                dirtySet.Add(new ChunkBandKey(cx - StationCellMesher.ChunkSize, cy, gBand, true));
+                dirtySet.Add(new ChunkBandKey(cx + StationCellMesher.ChunkSize, cy, gBand, true));
+                dirtySet.Add(new ChunkBandKey(cx, cy - StationCellMesher.ChunkSize, gBand, true));
+                dirtySet.Add(new ChunkBandKey(cx, cy + StationCellMesher.ChunkSize, gBand, true));
+            }
+            if (prevLayer != null) {
+                foreach (var kv in prevLayer.TilesByChunk) {
+                    if (nextLayer == null || !nextLayer.TilesByChunk.TryGetValue(kv.Key, out var nextTiles) ||
+                        !SameGroundFaceTileList(kv.Value, nextTiles)) {
+                        AddChunkWithHalo(kv.Key.Cx, kv.Key.Cy);
+                    }
+                }
+            }
+            if (nextLayer != null) {
+                foreach (var kv in nextLayer.TilesByChunk) {
+                    if (prevLayer == null || !prevLayer.TilesByChunk.ContainsKey(kv.Key)) {
+                        AddChunkWithHalo(kv.Key.Cx, kv.Key.Cy);
+                    }
+                }
+            }
         }
 
         static bool SameInset(StationCellInset a, StationCellInset b) =>
@@ -1563,13 +1664,31 @@ namespace Metro.View {
         public string FinishId(int index) => index >= 0 && index < finishIds.Count ? finishIds[index] : defaultFinish;
         bool IMeshCellSource.UsesContinuousUv(string finishId) => usesContinuousUv?.Invoke(finishId) == true;
 
-        public int FaceRecord(int x, int y, int z, StationFace face, int finishIdx, StationSurfaceRole role, bool slope) {
-            var key = new MeshSession.FaceRecordKey(x, y, z, face, finishIdx, role, slope);
+        public int FaceRecord(int x, int y, int z, StationFace face, int finishIdx, StationSurfaceRole role, bool slope,
+            int gfAxis = 0, int gfX = 0, int gfY = 0) {
+            var key = new MeshSession.FaceRecordKey(x, y, z, face, finishIdx, role, slope, gfAxis, gfX, gfY);
             if (faceRecordIndex.TryGetValue(key, out int idx)) return idx;
             idx = batchFaces.Count;
-            batchFaces.Add(new StationCellFaceRecord(x, y, z, face, FinishId(finishIdx), role, slope));
+            batchFaces.Add(new StationCellFaceRecord(x, y, z, face, FinishId(finishIdx), role, slope, gfAxis, gfX, gfY));
             faceRecordIndex[key] = idx;
             return idx;
+        }
+
+        int IMeshCellSource.GroundZ => groundZ;
+        StationGroundFaceField IMeshCellSource.GroundFaceField => groundFaceField;
+        public int ResolveGroundFaceFinishIndex(StationGroundFaceTile tile) {
+            if (tile == null) return FinishIndex(defaultFinish);
+            if (groundFaceFinishes != null &&
+                groundFaceFinishes.TryGetValue(tile.Key, out var rec) &&
+                !string.IsNullOrEmpty(rec.Finish)) {
+                return FinishIndex(rec.Finish);
+            }
+            var legacyKey = new StationCellKey((int)Math.Floor(tile.Cx), (int)Math.Floor(tile.Cy), groundZ);
+            if (authoredCells.TryGetValue(legacyKey, out var legacyCell)) {
+                string legacyFin = tile.IsTop ? legacyCell.Finish.Top : legacyCell.Finish.Bottom;
+                if (!string.IsNullOrEmpty(legacyFin)) return FinishIndex(legacyFin);
+            }
+            return FinishIndex(StationGroundFaces.DefaultFinishFor(tile.Face));
         }
 
         public StationCellFaceRecord GetFaceRecord(int index) =>

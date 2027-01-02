@@ -12,12 +12,21 @@ import { platformBlockInsets, type BlockInset } from '../../platformBlockInsets.
 import { buildSolidSet, CHUNK, meshChunk } from '../../chunkMesher.ts'
 import type { ChunkGeometry } from '../../chunkMesher.ts'
 import type { PlanCell } from '../../planFaces.ts'
+import { orientedCellCenter } from '../../../sim/blockAxis.ts'
 import { buildPlanIndex, cellWorldPolygons, overlayPlanIndex, polygonBounds, stationPlanIndex as cachedStationPlanIndex, subtractPolygons, type PlanIndex, type PlanPolygon } from '../../../sim/blockPlans.ts'
 import { railPoint, trackDepth, turnoutAt } from '../../../sim/track.ts'
 import { finishDef, finishMapOf } from '../../../sim/finishes.ts'
 import { floorBand, floorHeightAt, floorsEqual } from '../../../sim/floors.ts'
 import { isFullStoreyColumn, taggedWallKeys } from '../../../sim/wallDef.ts'
 import { GROUND_Z, withGround, groundWindow } from '../../../sim/ground.ts'
+import {
+  buildGroundFaceField,
+  groundFaceFinishMap,
+  groundFaceKey,
+  resolveGroundFaceFinish,
+  type GroundFaceField,
+  type GroundFaceTile,
+} from '../../../sim/groundFaces.ts'
 import { trackBedKeys, moduleEnvelope } from '../../../sim/placement.ts'
 import { OPENING_CEILING, rampFillKeys, stationRampSlopeCuts, thinWallCells } from '../../../sim/openings.ts'
 import { stairTurnCells } from '../../../sim/stairs.ts'
@@ -282,6 +291,51 @@ export class ChunkSystem extends SceneSystem {
       this.localChunks = new Set()
       return
     }
+    // Pure oriented ground-face paint edit: cells and modules are identical, so
+    // only the affected z = 0 ground chunks need remeshing.
+    if (
+      !groundOnly && previous && this.chunkCache.size > 0 &&
+      previous.cells === data.cells && previous.modules === data.modules &&
+      previous.groundFaces !== data.groundFaces &&
+      previous.levelBase === data.levelBase && previous.storeyHeight === data.storeyHeight &&
+      floorsEqual(previous.floors, data.floors)
+    ) {
+      const prevMap = groundFaceFinishMap(previous.groundFaces)
+      const nextMap = groundFaceFinishMap(data.groundFaces)
+      const gBand = floorBand(GROUND_Z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+      const localChunks = new Set<number>()
+      const localBands = new Map<number, Set<number> | null>()
+      const addGfHalo = (x: number, y: number, axis: number): void => {
+        const [wx, wy] = orientedCellCenter(x, y, axis)
+        for (let dx = -2; dx <= 2; dx += 2) {
+          for (let dy = -2; dy <= 2; dy += 2) {
+            const cx = Math.floor((wx + dx) / CHUNK) * CHUNK
+            const cy = Math.floor((wy + dy) / CHUNK) * CHUNK
+            const col = chunkColumn(cx, cy)
+            localChunks.add(col)
+            this.chunkOrigins.set(col, [cx, cy])
+            let bands = localBands.get(col)
+            if (!bands) localBands.set(col, bands = new Set([gBand]))
+            else bands.add(gBand)
+          }
+        }
+      }
+      for (const gf of previous.groundFaces ?? []) {
+        const k = groundFaceKey(gf.face, gf.axis, gf.x, gf.y)
+        if (nextMap.get(k) !== gf.finish) addGfHalo(gf.x, gf.y, gf.axis)
+      }
+      for (const gf of data.groundFaces ?? []) {
+        const k = groundFaceKey(gf.face, gf.axis, gf.x, gf.y)
+        if (prevMap.get(k) !== gf.finish) addGfHalo(gf.x, gf.y, gf.axis)
+      }
+      if (localChunks.size <= 256) {
+        this.localChunks = localChunks
+        this.localLevels = new Set([gBand])
+        this.localBands = localBands
+        this.ctx.stationData = data
+        return
+      }
+    }
     // Structural edits still prepare the exact complete derived state. Afterwards
     // compare those inputs so remote chunk caches need no station-wide rehash.
     const structural = !groundOnly && previous && this.chunkCache.size > 0 &&
@@ -373,12 +427,20 @@ export class ChunkSystem extends SceneSystem {
         const localBands = new Map<number, Set<number> | null>()
         const localOrigins = new Map<number, [number, number]>()
         const gBand = floorBand(GROUND_Z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+        const belowMinZ = floorBand(GROUND_Z - 1, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+        const aboveMaxZ = Math.max(GROUND_Z + 1, gBand + floorHeightAt(GROUND_Z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight))
         const planIdxNow = cachedStationPlanIndex(data.cells)
         const planIdxPrev = previous ? cachedStationPlanIndex(previous.cells) : undefined
+        const prevGfField = previous
+          ? buildGroundFaceField(previous.cells, previous.modules, previous.floors, previous.levelBase, previous.storeyHeight)
+          : null
+        const nextGfField = buildGroundFaceField(data.cells, data.modules, data.floors, data.levelBase, data.storeyHeight)
+        const gfFieldChanged = prevGfField !== nextGfField
         const addAuthoredHalo = (c: Cell): void => {
           for (let dz = -2; dz <= 1; dz++) localLevels.add(floorBand(c.z + dz, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight))
-          if (c.z >= GROUND_Z - 1 && c.z <= GROUND_Z + 2) localLevels.add(gBand)
           const nearPlan = Boolean(c.plan || planIdxNow?.hasPlanNear(c.x, c.y, c.z) || planIdxPrev?.hasPlanNear(c.x, c.y, c.z))
+          const affectsGroundFaces = gfFieldChanged && c.z >= belowMinZ && c.z <= aboveMaxZ
+          if ((c.z >= GROUND_Z - 1 && c.z <= GROUND_Z + 2) || affectsGroundFaces) localLevels.add(gBand)
           const radius = nearPlan ? 3 : 2
           for (let dx = -radius; dx <= radius; dx++) for (let dy = -radius; dy <= radius; dy++) {
             const x = Math.floor((c.x + dx) / CHUNK) * CHUNK, y = Math.floor((c.y + dy) / CHUNK) * CHUNK
@@ -388,12 +450,34 @@ export class ChunkSystem extends SceneSystem {
             if (bands === undefined) localBands.set(column, bands = new Set())
             if (bands) {
               for (let dz = -2; dz <= 1; dz++) bands.add(floorBand(c.z + dz, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight))
-              if (c.z >= GROUND_Z - 1 && c.z <= GROUND_Z + 2) bands.add(gBand)
+              if ((c.z >= GROUND_Z - 1 && c.z <= GROUND_Z + 2) || affectsGroundFaces) bands.add(gBand)
             }
           }
         }
         for (const c of edit.removed) addAuthoredHalo(c)
         for (const c of edit.added) addAuthoredHalo(c)
+        if (previous && previous.groundFaces !== data.groundFaces) {
+          const prevGf = groundFaceFinishMap(previous.groundFaces)
+          const nextGf = groundFaceFinishMap(data.groundFaces)
+          const addGfCol = (gx: number, gy: number, axis: number): void => {
+            const [wx, wy] = orientedCellCenter(gx, gy, axis)
+            localLevels.add(gBand)
+            for (let dx = -2; dx <= 2; dx += 2) for (let dy = -2; dy <= 2; dy += 2) {
+              const cx = Math.floor((wx + dx) / CHUNK) * CHUNK, cy = Math.floor((wy + dy) / CHUNK) * CHUNK
+              const column = chunkColumn(cx, cy)
+              localChunks.add(column); localOrigins.set(column, [cx, cy])
+              let bands = localBands.get(column)
+              if (bands === undefined) localBands.set(column, bands = new Set())
+              if (bands) bands.add(gBand)
+            }
+          }
+          for (const gf of previous.groundFaces ?? []) {
+            if (nextGf.get(groundFaceKey(gf.face, gf.axis, gf.x, gf.y)) !== gf.finish) addGfCol(gf.x, gf.y, gf.axis)
+          }
+          for (const gf of data.groundFaces ?? []) {
+            if (prevGf.get(groundFaceKey(gf.face, gf.axis, gf.x, gf.y)) !== gf.finish) addGfCol(gf.x, gf.y, gf.axis)
+          }
+        }
         if (groundRemoved.length > 0 || groundAdded.length > 0) {
           const groundBand = gBand
           localLevels.add(groundBand)
@@ -941,6 +1025,32 @@ export class ChunkSystem extends SceneSystem {
     const stationPlanIndex: PlanIndex | null = this.ctx.stationData
       ? (cachedStationPlanIndex(this.ctx.stationData.cells) ?? null)
       : (buildPlanIndex(allCells, CHUNK) ?? null)
+    const groundFaceField: GroundFaceField | null = this.ctx.stationData
+      ? buildGroundFaceField(
+          this.ctx.stationData.cells,
+          this.ctx.stationData.modules,
+          this.ctx.floors,
+          this.ctx.levelBase,
+          this.ctx.storeyHeight,
+          nextWindow ?? undefined,
+        )
+      : null
+    const groundFaceFinishes = groundFaceFinishMap(this.ctx.stationData?.groundFaces)
+    const groundTilesForChunk = (cx: number, cy: number): GroundFaceTile[] | undefined => {
+      if (!groundFaceField) return undefined
+      const col = packKey(cx, cy, 0)
+      const bot = groundFaceField.bottom?.tilesByChunk.get(col)
+      const top = groundFaceField.top?.tilesByChunk.get(col)
+      if (!bot && !top) return undefined
+      if (bot && !top) return bot as GroundFaceTile[]
+      if (!bot && top) return top as GroundFaceTile[]
+      return [...bot!, ...top!]
+    }
+    const chunkHasGroundFaceOverlap = (cx: number, cy: number): boolean => {
+      if (!groundFaceField) return false
+      const col = packKey(cx, cy, 0)
+      return groundFaceField.bottom?.chunks.has(col) === true || groundFaceField.top?.chunks.has(col) === true
+    }
     // At grade (z = 0), authored `plan` blocks and angled track beds carve exact
     // diagonal footprints out of the virtual street plane so there are zero
     // overlapping street z-fights and zero sawtooth gaps along angled edges.
@@ -1249,6 +1359,32 @@ export class ChunkSystem extends SceneSystem {
             }
           }
         }
+        if (pass === 'g' && groundFaceField) {
+          const legacyCellFinish = (gx: number, gy: number, f: 'top' | 'bottom') =>
+            this.ctx.finishes.get(packKey(gx, gy, GROUND_Z))?.[f]
+          const hashLayer = (layer: GroundFaceField['bottom']): void => {
+            if (!layer) return
+            const overlap = layer.tilesInBox(cx - 1, cy - 1, cx + CHUNK + 1, cy + CHUNK + 1)
+            h = Math.imul(h ^ overlap.length, 16777619)
+            for (let i = 0; i < overlap.length; i++) {
+              const t = overlap[i]!
+              h = Math.imul(h ^ t.axis, 16777619)
+              h = Math.imul(h ^ t.x, 16777619)
+              h = Math.imul(h ^ t.y, 16777619)
+              for (const poly of t.polys) {
+                h = Math.imul(h ^ poly.length, 16777619)
+                for (const pt of poly) {
+                  h = Math.imul(h ^ Math.round(pt[0] * 1e4), 16777619)
+                  h = Math.imul(h ^ Math.round(pt[1] * 1e4), 16777619)
+                }
+              }
+              const fin = resolveGroundFaceFinish(groundFaceFinishes, legacyCellFinish, t)
+              for (let j = 0; j < fin.length; j++) h = Math.imul(h ^ fin.charCodeAt(j), 16777619)
+            }
+          }
+          hashLayer(groundFaceField.bottom)
+          hashLayer(groundFaceField.top)
+        }
       }
       const result = `${address}|${n}:${h >>> 0}`
       computedKeys.set(address, result)
@@ -1310,7 +1446,22 @@ export class ChunkSystem extends SceneSystem {
           }
         }
       }
-      for (const [k, list] of groupByChunk(groundCells)) {
+      const groundKeepChunks = groupByChunk(groundCells)
+      if (groundFaceField) {
+        const ensureChunk = (layer: GroundFaceField['bottom']): void => {
+          if (!layer) return
+          for (const ck of layer.tilesByChunk.keys()) {
+            const cx = Math.floor(ck / 67108864) - 4096
+            const cy = Math.floor((ck % 67108864) / 8192) - 4096
+            if (local && !local.has(chunkColumn(cx, cy))) continue
+            const k = `${cx},${cy}`
+            if (!groundKeepChunks.has(k)) groundKeepChunks.set(k, [])
+          }
+        }
+        ensureChunk(groundFaceField.bottom)
+        ensureChunk(groundFaceField.top)
+      }
+      for (const [k, list] of groundKeepChunks) {
         const [cx, cy] = k.split(',').map(Number)
         const key = chunkKey(gBand, cx, cy, 'g', list, groundEmit, this.ctx.solid)
         if (reuse.has(key)) keep.add(key)
@@ -1359,6 +1510,20 @@ export class ChunkSystem extends SceneSystem {
         if (!entry) byChunk.set(k, (entry = { cx, cy, cells: [] }))
         entry.cells.push(c)
       }
+      if (pass === 'g' && groundFaceField) {
+        const ensureMeshChunk = (layer: GroundFaceField['bottom']): void => {
+          if (!layer) return
+          for (const ck of layer.tilesByChunk.keys()) {
+            const cx = Math.floor(ck / 67108864) - 4096
+            const cy = Math.floor((ck % 67108864) / 8192) - 4096
+            if (local && !local.has(chunkColumn(cx, cy))) continue
+            const k = `${cx},${cy}`
+            if (!byChunk.has(k)) byChunk.set(k, { cx, cy, cells: [] })
+          }
+        }
+        ensureMeshChunk(groundFaceField.bottom)
+        ensureMeshChunk(groundFaceField.top)
+      }
       for (const { cx, cy, cells: chunkCells } of byChunk.values()) {
         if(pass==='g')chunkCells.sort((a,b)=>a.x-b.x||a.y-b.y||a.z-b.z)
         const key = chunkKey(levelZ, cx, cy, pass, chunkCells, emit, solid, cover)
@@ -1402,9 +1567,13 @@ export class ChunkSystem extends SceneSystem {
         }
         const nonOccluding = { has: (k: number): boolean => isNonOccluding(pass, k) }
         const activePlanIndex = pass === 'g' ? groundPlanIndex : stationPlanIndex
-        const build=()=>meshChunk(solid, this.ctx.finishes, cx, cy, levelZ, levelZ, emit, this.ctx.hiddenCells, chunkCells, this.ctx.thinSides, this.ctx.slopeCuts, this.ctx.slopeFills, cover, this.platformInsets, nonOccluding, wallCells, undefined, activePlanIndex)
+        const gfTiles = pass === 'g' ? groundTilesForChunk(cx, cy) : undefined
+        const gfInput = pass === 'g' && groundFaceField && (gfTiles || chunkHasGroundFaceOverlap(cx, cy))
+          ? { field: groundFaceField, finishes: groundFaceFinishes, tiles: gfTiles }
+          : null
+        const build=()=>meshChunk(solid, this.ctx.finishes, cx, cy, levelZ, levelZ, emit, this.ctx.hiddenCells, chunkCells, this.ctx.thinSides, this.ctx.slopeCuts, this.ctx.slopeFills, cover, this.platformInsets, nonOccluding, wallCells, undefined, activePlanIndex, gfInput)
         let chunk:ChunkGeometry
-        if(pass==='g'&&nextWindow&&!chunkCells.some(c=>(c as Cell).plan)&&!groundPlanIndex?.hasPlanNearChunk(cx,cy,GROUND_Z))chunk=this.plainGround(chunkCells,cx,cy,nextWindow,build)
+        if(pass==='g'&&nextWindow&&!gfInput&&!chunkCells.some(c=>(c as Cell).plan)&&!groundPlanIndex?.hasPlanNearChunk(cx,cy,GROUND_Z))chunk=this.plainGround(chunkCells,cx,cy,nextWindow,build)
         else {this.meshedCellVisits+=chunkCells.length;chunk=build()}
         if (chunk.triangles === 0) continue
         this.ctx.lastChunkMs = Math.max(this.ctx.lastChunkMs, chunk.ms)

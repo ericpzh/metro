@@ -45,8 +45,60 @@ namespace Metro.Persistence {
             var delta = new StationIndexDelta();
             if (!TryProjectCells(committed.Document, committed.Index, patch, delta, out var cellPages, out code)) return null;
             if (!TryProjectPatchModules(committed.Document, committed.Index, patch, delta, out var modulePages, out code)) return null;
+            var groundFaces = ProjectGroundFaces(committed.Document, patch, delta);
 
-            return BuildResult(committed, rootHeader, savedAt, cellPages, modulePages, delta, sourceId, out code);
+            return BuildResult(committed, rootHeader, savedAt, cellPages, modulePages, delta, sourceId, out code, groundFaces);
+        }
+
+        static IReadOnlyList<StationGroundFaceRecord> ProjectGroundFaces(
+            StationDocument previous, StationCellPatch patch, StationIndexDelta delta) {
+            if (patch == null || patch.GroundFaceWrites.Count == 0) return previous.GroundFaces;
+            var existing = previous.GroundFaces;
+            var map = new Dictionary<StationGroundFaceKey, StationGroundFaceRecord>(
+                (existing?.Count ?? 0) + patch.GroundFaceWrites.Count);
+            var order = new List<StationGroundFaceKey>(
+                (existing?.Count ?? 0) + patch.GroundFaceWrites.Count);
+            if (existing != null) {
+                for (int i = 0; i < existing.Count; i++) {
+                    var rec = existing[i];
+                    if (rec == null || !rec.IsValid) continue;
+                    if (!map.ContainsKey(rec.Key)) order.Add(rec.Key);
+                    map[rec.Key] = rec;
+                }
+            }
+            bool anyChange = false;
+            var removed = new HashSet<StationGroundFaceKey>();
+            var changed = new Dictionary<StationGroundFaceKey, StationGroundFaceRecord>();
+            for (int i = 0; i < patch.GroundFaceWrites.Count; i++) {
+                var w = patch.GroundFaceWrites[i];
+                if (!w.Key.IsValid) continue;
+                bool hadPrev = map.TryGetValue(w.Key, out var prevRec);
+                if (string.IsNullOrEmpty(w.Finish)) {
+                    if (hadPrev) {
+                        map.Remove(w.Key);
+                        changed.Remove(w.Key);
+                        removed.Add(w.Key);
+                        anyChange = true;
+                    }
+                } else {
+                    if (hadPrev && string.Equals(prevRec.Finish, w.Finish, StringComparison.Ordinal)) continue;
+                    var nextRec = new StationGroundFaceRecord(w.Key.Face, w.Key.Axis, w.Key.X, w.Key.Y, w.Finish);
+                    if (!hadPrev) order.Add(w.Key);
+                    map[w.Key] = nextRec;
+                    removed.Remove(w.Key);
+                    changed[w.Key] = nextRec;
+                    anyChange = true;
+                }
+            }
+            if (!anyChange) return previous.GroundFaces;
+            foreach (var k in removed) delta.RemovedGroundFaces.Add(k);
+            foreach (var rec in changed.Values) delta.ChangedGroundFaces.Add(rec);
+            if (map.Count == 0) return Array.Empty<StationGroundFaceRecord>();
+            var list = new List<StationGroundFaceRecord>(map.Count);
+            for (int i = 0; i < order.Count; i++) {
+                if (map.TryGetValue(order[i], out var rec)) list.Add(rec);
+            }
+            return list.AsReadOnly();
         }
 
         // ------------------------------------------------------------- module edits
@@ -286,7 +338,8 @@ namespace Metro.Persistence {
                 null,
                 doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                rawRootJson, savedLevel: previous.SavedLevel, floors: floors, skyStyle: nextSkyStyle ?? previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis);
+                rawRootJson, savedLevel: previous.SavedLevel, floors: floors, skyStyle: nextSkyStyle ?? previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis,
+                groundFaces: previous.GroundFaces);
             StationDocumentReader.RegisterRootHeader(document, rootHeader);
 
             var index = committed.Index.RebindDocument(document);
@@ -399,6 +452,19 @@ namespace Metro.Persistence {
                 } else {
                     inverse.RemovedModules.Add(id);
                 }
+            }
+
+            var seenGF = new HashSet<StationGroundFaceKey>();
+            for (int i = 0; i < forwardDelta.RemovedGroundFaces.Count; i++) {
+                var key = forwardDelta.RemovedGroundFaces[i];
+                if (!seenGF.Add(key)) continue;
+                if (beforeIndex.GroundFaceMap.TryGetValue(key, out var prior)) inverse.ChangedGroundFaces.Add(prior);
+            }
+            for (int i = 0; i < forwardDelta.ChangedGroundFaces.Count; i++) {
+                var key = forwardDelta.ChangedGroundFaces[i].Key;
+                if (!seenGF.Add(key)) continue;
+                if (beforeIndex.GroundFaceMap.TryGetValue(key, out var prior)) inverse.ChangedGroundFaces.Add(prior);
+                else inverse.RemovedGroundFaces.Add(key);
             }
             return inverse;
         }
@@ -809,10 +875,12 @@ namespace Metro.Persistence {
 
         static StationReadResult BuildResult(StationReadResult committed, JObject rootHeader, string savedAt,
             StationRecordPages<StationCellRecord> cellPages, StationRecordPages<StationModuleRecord> modulePages,
-            StationIndexDelta delta, string sourceId, out string code) {
+            StationIndexDelta delta, string sourceId, out string code,
+            IReadOnlyList<StationGroundFaceRecord> nextGroundFaces = null) {
             using var buildSample = StationEditTrace.Measure("StationEdit.Build");
             code = null;
             var previous = committed.Document;
+            var groundFaces = nextGroundFaces ?? previous.GroundFaces;
             var rawRootJson = StationDocumentReader.CanonicalRootJson(rootHeader);
 
             var document = new StationDocument(
@@ -824,7 +892,8 @@ namespace Metro.Persistence {
                 null,
                 doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis);
+                rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis,
+                groundFaces: groundFaces);
             StationDocumentReader.RegisterRootHeader(document, rootHeader);
 
             if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out var index, out var rejection)) {
@@ -844,7 +913,8 @@ namespace Metro.Persistence {
                     null,
                     doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                     doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis);
+                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis,
+                    groundFaces: groundFaces);
                 StationDocumentReader.RegisterRootHeader(document, rootHeader);
                 if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out index, out rejection)) {
                     code = rejection?.Code ?? "local-index-failed";
@@ -864,7 +934,8 @@ namespace Metro.Persistence {
                     null,
                     doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                     doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis);
+                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle, savedBuildAxis: previous.SavedBuildAxis,
+                    groundFaces: groundFaces);
                 StationDocumentReader.RegisterRootHeader(document, rootHeader);
                 if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out index, out rejection)) {
                     code = rejection?.Code ?? "local-index-failed";
@@ -1249,11 +1320,11 @@ namespace Metro.Persistence {
             }
             if (a["static"] is JObject sa && b["static"] is JObject sb) {
                 foreach (var prop in sa.Properties()) {
-                    if (prop.Name == "cells" || prop.Name == "modules" || prop.Name == "lines") continue;
+                    if (prop.Name == "cells" || prop.Name == "modules" || prop.Name == "lines" || prop.Name == "groundFaces") continue;
                     if (!JToken.DeepEquals(prop.Value, sb[prop.Name])) return false;
                 }
                 foreach (var prop in sb.Properties()) {
-                    if (prop.Name == "cells" || prop.Name == "modules" || prop.Name == "lines") continue;
+                    if (prop.Name == "cells" || prop.Name == "modules" || prop.Name == "lines" || prop.Name == "groundFaces") continue;
                     if (!JToken.DeepEquals(sa[prop.Name], prop.Value)) return false;
                 }
             }
@@ -1296,6 +1367,15 @@ namespace Metro.Persistence {
                 if (prior == null || !string.Equals(prior.RawJson, mod.RawJson, StringComparison.Ordinal)) {
                     delta.ChangedModules.Add(mod);
                     if (target.TryGetModulePage(mod.Id, out _, out int p)) delta.ModulePageIds[mod.Id] = p;
+                }
+            }
+            foreach (var kv in current.GroundFaceMap) {
+                if (!target.GroundFaceMap.ContainsKey(kv.Key)) delta.RemovedGroundFaces.Add(kv.Key);
+            }
+            foreach (var kv in target.GroundFaceMap) {
+                if (!current.GroundFaceMap.TryGetValue(kv.Key, out var prior) ||
+                    !string.Equals(prior.Finish, kv.Value.Finish, StringComparison.Ordinal)) {
+                    delta.ChangedGroundFaces.Add(kv.Value);
                 }
             }
             return delta;

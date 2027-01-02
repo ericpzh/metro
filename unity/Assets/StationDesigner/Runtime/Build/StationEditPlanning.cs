@@ -320,6 +320,12 @@ namespace Metro.Build {
         public string CalligraphyColour = "";
         /// <summary>PSD end panel height (`half` | `full`, `psdEndHeight`).</summary>
         public string PsdEndHeight = "";
+        /// <summary>Parking lot lines toggle (`parkingLines`, default true).</summary>
+        public bool ParkingLines = true;
+        /// <summary>Parking gate width (`3 | 4 | 6`, `parkingGateWidth`).</summary>
+        public int ParkingGateWidth = 4;
+        /// <summary>Parking gate boom open toggle (`parkingGateOpen`).</summary>
+        public bool ParkingGateOpen;
         /// <summary>Optional alignment override (`default` | `center` | `edge` | `front`, `moduleAlign`).</summary>
         public string ModuleAlign = "";
         /// <summary>Optional lateral half-block span alignment for signs (`default` | `cell` | `seam`, `moduleSpanAlign`).</summary>
@@ -657,6 +663,11 @@ namespace Metro.Build {
                 // Street tree / shrub variants (`sim/trees.ts`): one plan cell, variant selects species.
                 parsed.Type = "tree";
                 parsed.Variant = id == "tree" || id == "tree-ash" ? "" : id.Substring("tree-".Length);
+            } else if (ParkedVehicleSpec.TryGet(id, out int parkedWidth, out _, out _)) {
+                parsed.Type = "parked-vehicle";
+                parsed.Variant = id.Substring("parked-".Length);
+                parsed.Width = parkedWidth;
+                parsed.Centred = true;
             } else if (id == "busstop-short" || id == "busstop-long") {
                 // A bus shelter: four or eight cells along its run by two deep, centred on the
                 // aim like a track piece.
@@ -675,6 +686,17 @@ namespace Metro.Build {
             } else if (id == "ac-unit" || id == "ac-unit-compact") {
                 parsed.Type = "ac-unit";
                 parsed.Variant = id == "ac-unit-compact" ? "compact" : "";
+            } else if (StationParkingLot.IsParkingLotPalette(id)) {
+                var arr = StationParkingLot.ArrangementFromPaletteId(id);
+                var def = StationParkingLot.DefaultSize(arr);
+                parsed.Type = "parking-lot";
+                parsed.Variant = StationParkingLot.ArrangementKey(arr);
+                parsed.Width = def.DefaultW;
+                parsed.Centred = true;
+            } else if (id == "parking-gate") {
+                parsed.Type = "parking-gate";
+                parsed.Width = StationParkingLot.DefaultParkingGateWidth;
+                parsed.Centred = true;
             } else if (id == "rail-signal" || id == "street-lamp") {
                 parsed.Type = id;
             } else if (id == "shelf" || id.StartsWith("shelf-", StringComparison.Ordinal)) {
@@ -1189,14 +1211,16 @@ namespace Metro.Build {
                     candidate.Width = 2;
                     candidate.Set("mount", family.Variant.Length == 0 ? "wall" : family.Variant);
                     break;
+                case "parked-vehicle":
                 case "busstop": {
                     // `createModule`'s bus-shelter branch: 4 or 8 cells along the run, 2 deep,
                     // centred on the aim.
-                    int run = family.Width >= 8 ? 8 : 4;
+                    int run = family.Width;
+                    int bedDepth = ParkedVehicleSpec.TryGet("parked-" + family.Variant, out _, out int parkedDepth, out _) ? parkedDepth : 2;
                     candidate.Width = run;
-                    candidate.Depth = 2;
+                    candidate.Depth = bedDepth;
                     candidate.Set("variant", family.Variant.Length == 0 ? "short" : family.Variant);
-                    StationFootprints.RotateLocal(candidate.Rotation, 0, -Math.Floor((2 - 1) / 2.0),
+                    StationFootprints.RotateLocal(candidate.Rotation, 0, -Math.Floor((bedDepth - 1) / 2.0),
                         out var bdx, out var bdy);
                     if (normAxis != 0) {
                         StationBlockAxis.AxisStep(candidate.X, candidate.Y, candidate.Z, normAxis,
@@ -1205,6 +1229,22 @@ namespace Metro.Build {
                         candidate.X += (int)Math.Round(bdx);
                         candidate.Y += (int)Math.Round(bdy);
                     }
+                    break;
+                }
+                case "parking-lot": {
+                    var arr = StationParkingLot.ParseArrangement(family.Variant);
+                    var def = StationParkingLot.DefaultSize(arr);
+                    candidate.Width = request.Width > 0 ? request.Width : def.DefaultW;
+                    candidate.Depth = def.DefaultD;
+                    candidate.Set("arrangement", StationParkingLot.ArrangementKey(arr));
+                    if (!StationParkingLot.LinesEnabled(arr, request.ParkingLines)) candidate.Set(false, "lines");
+                    break;
+                }
+                case "parking-gate": {
+                    int gw = StationParkingLot.NormalizeGateWidth(request.ParkingGateWidth > 0 ? request.ParkingGateWidth : StationParkingLot.DefaultParkingGateWidth);
+                    candidate.Width = gw;
+                    candidate.Depth = StationParkingLot.ParkingGateDepth;
+                    if (request.ParkingGateOpen) candidate.Set(true, "open");
                     break;
                 }
                 case "psd-end":
@@ -1356,7 +1396,7 @@ namespace Metro.Build {
         static readonly HashSet<string> BlockChecked = new HashSet<string>(StringComparer.Ordinal) {
             "gate", "tvm", "vending", "bench", "cubicle", "sink", "urinal",
             "bin", "extinguisher", "exit-light", "guidepost", "clock", "cctv", "tv", "sign", "linemap", "door", "glass",
-            "tree", "desk", "busstop",
+            "tree", "desk", "parked-vehicle", "busstop",
             "tactile", "floor-mark", "court", "building", "stair", "roof",
             "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "rail-signal", "traffic-light", "street-lamp",
             "shelf", "checkout",
@@ -1367,6 +1407,20 @@ namespace Metro.Build {
         /// <summary>Resolve one request against the committed document.</summary>
         public static StationPlacementPlan Resolve(StationIndex index, StationPlacementRequest request) =>
             ResolveCore(index, request, null);
+
+        /// <summary>Validate an already-constructed <see cref="StationEditDraft"/> against the committed document.</summary>
+        public static StationPlacementPlan ValidateDraft(StationIndex index, StationEditDraft candidate) {
+            var plan = new StationPlacementPlan();
+            if (index == null) { plan.Reason = "no-document"; return plan; }
+            if (candidate == null) { plan.Reason = "bad-request"; return plan; }
+            plan.Candidate = candidate;
+            plan.CellX = candidate.X;
+            plan.CellY = candidate.Y;
+            plan.CellZ = candidate.Z;
+            plan.Reason = Validate(index, candidate, null, plan.ColliderIds, plan.UnverifiedIds, null);
+            plan.SupportId = Support(index, candidate);
+            return plan;
+        }
 
         /// <summary>
         /// Resolve one batch tile using a collider candidate list prefiltered once for the
@@ -1697,7 +1751,7 @@ namespace Metro.Build {
             "tree", "monitor", "traffic-light", "street-lamp", "rail-signal", "hanger", "court", "building", "ac-unit",
             "electrical-cabinet", "xray-scanner", "metal-detector", "tactile", "floor-mark", "gate", "psd-end", "fence", "tvm",
             "vending", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal", "mirror",
-            "guidepost", "busstop", "bin", "extinguisher", "exit-light", "vent", "light", "clock", "cctv", "tunnel-fixture",
+            "guidepost", "parked-vehicle", "busstop", "bin", "extinguisher", "exit-light", "vent", "light", "clock", "cctv", "tunnel-fixture",
             "billboard", "glass", "door", "calligraphy", "linemap", "tv", "sign", "exit",
             "pillar", "stair", "escalator", "walkway"
         };
@@ -2118,6 +2172,7 @@ namespace Metro.Build {
                 case "calligraphy":
                 case "linemap":
                 case "monitor":
+                case "parked-vehicle":
                 case "busstop":
                 case "shelf":
                 case "vending":
@@ -2319,8 +2374,10 @@ namespace Metro.Build {
             foreach (var pair in index.ModulesByTypeMap) {
                 string placedType = pair.Key;
                 bool placedOutdoor = IsOutdoorSurface(placedType);
-                if (placedOutdoor && !candidateOutdoor && candidateType != "road") continue;
-                if (candidateOutdoor && !placedOutdoor && placedType != "road") continue;
+                if (placedOutdoor && !candidateOutdoor && candidateType != "road" && candidateType != "parking-lot") continue;
+                if (candidateOutdoor && !placedOutdoor && placedType != "road" && placedType != "parking-lot") continue;
+                if (placedType == "parking-lot" && !BlocksParkingLot(candidateType)) continue;
+                if (candidateType == "parking-lot" && !BlocksParkingLot(placedType)) continue;
                 if ((candidateType == "street-lamp" && placedType == "fence") ||
                     (candidateType == "fence" && placedType == "street-lamp")) continue;
                 bool coarseBounded = IsCoarseBoundedType(placedType);
@@ -2329,6 +2386,8 @@ namespace Metro.Build {
                     var placed = bucket[pi];
                     if (placed == null) continue;
                     if (!string.IsNullOrEmpty(excludeId) && string.Equals(placed.Id, excludeId, StringComparison.Ordinal)) continue;
+                    if (candidateType == "parked-vehicle" && placedType == "road" &&
+                        VehicleOnRoadsideParkingBounds(runBounds, placed)) continue;
                     if (candidateCover && placedType == "psd-end" && placed.Config.Text("variant") == "cover") continue;
                     if (coarseBounded) {
                         int span = Math.Max(Math.Max(placed.Width, placed.Depth), 1) + 4;
@@ -2454,14 +2513,28 @@ namespace Metro.Build {
                 foreach (var pair in index.ModulesByTypeMap) {
                     string placedType = pair.Key;
                     bool placedOutdoor = IsOutdoorSurface(placedType);
-                    if (placedOutdoor && !candidateOutdoor && candidate.Type != "road") continue;
-                    if (candidateOutdoor && !placedOutdoor && placedType != "road") continue;
+                    if (placedOutdoor && !candidateOutdoor && candidate.Type != "road" && candidate.Type != "parking-lot") continue;
+                    if (candidateOutdoor && !placedOutdoor && placedType != "road" && placedType != "parking-lot") continue;
+                    if (placedType == "parking-lot" && !BlocksParkingLot(candidate.Type)) continue;
+                    if (candidate.Type == "parking-lot" && !BlocksParkingLot(placedType)) continue;
                     if ((candidate.Type == "street-lamp" && placedType == "fence") ||
                         (candidate.Type == "fence" && placedType == "street-lamp")) continue;
                     bool coarseBounded = IsCoarseBoundedType(placedType);
                     var bucket = pair.Value;
                     for (int pi = 0; pi < bucket.Length; pi++) {
-                        CheckPlaced(bucket[pi], coarseBounded);
+                        var placed = bucket[pi];
+                        if (placed != null && ((candidate.Type == "parked-vehicle" && placedType == "road" &&
+                            VehicleOnRoadsideParkingBounds(box, placed)) ||
+                            (candidate.Type == "road" && placedType == "parked-vehicle" &&
+                            StationFootprints.TryClearance(placed, index, out var pBox, out _) &&
+                            VehicleOnRoadsideParkingBounds(pBox, candidate)) ||
+                            (candidate.Type == "road" && placedType == "parking-lot" &&
+                            StationParkingLot.RoadConnectsToParkingLot(StationRoadRecord.FromFacts(candidate.Facts), placed)) ||
+                            (candidate.Type == "parking-lot" && placedType == "road" &&
+                            StationParkingLot.RoadConnectsToParkingLot(StationRoadRecord.FromFacts(placed.Facts), candidate)))) {
+                            continue;
+                        }
+                        CheckPlaced(placed, coarseBounded);
                     }
                 }
             }
@@ -2585,8 +2658,28 @@ namespace Metro.Build {
             type == "rail-signal" || type == "ac-unit" || type == "tree" ||
             type == "metal-detector" || type == "xray-scanner" || type == "checkout" ||
             type == "pillar" || type == "sign" || type == "billboard" || type == "glass" ||
-            type == "electrical-cabinet" || type == "busstop" || type == "hanger" ||
+            type == "electrical-cabinet" || type == "parked-vehicle" || type == "parking-lot" || type == "parking-gate" || type == "busstop" || type == "hanger" ||
             type == "noise-barrier" || type == "booth" || type == "sidewalk" || type == "lawn";
+
+        static bool BlocksParkingLot(string type) =>
+            type == "parking-lot" || type == "road" || type == "sidewalk" || type == "lawn" ||
+            type == "track" || type == "exit" || type == "stair" || type == "escalator" ||
+            type == "walkway" || type == "lift" || type == "platform-edge";
+
+        static bool VehicleOnRoadsideParkingBounds(StationBox vehBox, StationModuleRecord road) {
+            if (road == null || !string.Equals(road.Type, "road", StringComparison.Ordinal)) return false;
+            if (!string.Equals(road.Config.Text("roadside"), "parking", StringComparison.Ordinal)) return false;
+            var rec = StationRoadRecord.FromFacts(road.Facts);
+            var layout = StationRoadLayout.Layout(rec);
+            if (layout.Shoulder <= 0) return false;
+            double vCx = (vehBox.X0 + vehBox.X1) * 0.5;
+            double vCy = (vehBox.Y0 + vehBox.Y1) * 0.5;
+            double cross = layout.AcrossX ? vCx - rec.X : vCy - rec.Y;
+            double along = layout.AcrossX ? vCy - rec.Y : vCx - rec.X;
+            if (along < -0.25 || along > layout.Length + 0.25) return false;
+            return (cross >= -0.15 && cross <= layout.CarriageStart + 0.25) ||
+                   (cross >= layout.CarriageEnd - 0.25 && cross <= layout.Width + 0.15);
+        }
 
         static bool IsFloorSticker(string type) => type == "tactile" || type == "floor-mark";
 

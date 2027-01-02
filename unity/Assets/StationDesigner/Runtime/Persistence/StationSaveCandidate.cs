@@ -41,8 +41,10 @@ namespace Metro.Persistence {
             if (!(data?["cells"] is JArray rawCells)) throw new FormatException("Missing station cells");
             var modules=data["modules"]?.Type == JTokenType.Null ? null : data["modules"];
             var lines=data["lines"]?.Type == JTokenType.Null ? null : data["lines"];
+            var rawGroundFaces = data["groundFaces"] as JArray;
             if (modules != null && !(modules is JArray) || lines != null && !(lines is JArray)) throw new FormatException("Invalid station arrays");
             var linesJson = (lines ?? new JArray()).ToString(Formatting.None);
+            var normalizedGroundFaces = NormalizeGroundFacesJson(rawGroundFaces);
             StationGridRepair.RepairArrays(rawCells, (modules as JArray) ?? new JArray(), consumeInput,
                 out var keptCells, out var keptModules, out int droppedCells, out int droppedModules);
             if (consumeInput) source.Remove("static");
@@ -101,7 +103,57 @@ namespace Metro.Persistence {
             if (savedLevel.HasValue) candidate["activeLevel"] = savedLevel.Value;
             if (savedBuildAxis.HasValue) candidate["buildAxis"] = savedBuildAxis.Value;
             if (customFloors != null) candidate["floors"] = FloorsToJson(customFloors);
+            if (normalizedGroundFaces != null && normalizedGroundFaces.Count > 0) candidate["groundFaces"] = normalizedGroundFaces;
             return new StationSaveCandidate(candidate,droppedCells,droppedModules);
+        }
+
+        internal static JArray NormalizeGroundFacesJson(JArray raw) {
+            if (raw == null || raw.Count == 0) return null;
+            var byKey = new Dictionary<StationGroundFaceKey, StationGroundFaceRecord>(raw.Count);
+            var order = new List<StationGroundFaceKey>(raw.Count);
+            for (int i = 0; i < raw.Count; i++) {
+                if (!(raw[i] is JObject obj)) continue;
+                string face = obj["face"]?.Type == JTokenType.String ? (string)obj["face"] : "";
+                if (!TryReadExactInt(obj["axis"], out int axis)) continue;
+                if (!TryReadExactInt(obj["x"], out int x)) continue;
+                if (!TryReadExactInt(obj["y"], out int y)) continue;
+                string finish = obj["finish"]?.Type == JTokenType.String ? (string)obj["finish"] : "";
+                var rec = new StationGroundFaceRecord(face, axis, x, y, finish);
+                if (!rec.IsValid) continue;
+                if (!byKey.ContainsKey(rec.Key)) order.Add(rec.Key);
+                byKey[rec.Key] = rec;
+            }
+            if (byKey.Count == 0) return null;
+            var outArr = new JArray();
+            for (int i = 0; i < order.Count; i++) {
+                var rec = byKey[order[i]];
+                outArr.Add(new JObject {
+                    ["face"] = rec.Face,
+                    ["axis"] = rec.Axis,
+                    ["x"] = rec.X,
+                    ["y"] = rec.Y,
+                    ["finish"] = rec.Finish,
+                });
+            }
+            return outArr;
+        }
+
+        static bool TryReadExactInt(JToken tok, out int value) {
+            value = 0;
+            if (tok == null) return false;
+            if (tok.Type == JTokenType.Integer) {
+                long lv = (long)tok;
+                if (lv < int.MinValue || lv > int.MaxValue) return false;
+                value = (int)lv;
+                return true;
+            }
+            if (tok.Type == JTokenType.Float) {
+                double dv = (double)tok;
+                if (double.IsNaN(dv) || double.IsInfinity(dv) || Math.Truncate(dv) != dv || dv < int.MinValue || dv > int.MaxValue) return false;
+                value = (int)dv;
+                return true;
+            }
+            return false;
         }
 
         internal static IReadOnlyList<StationFloorDef> TryReadFloors(JToken token) {

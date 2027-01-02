@@ -1,3 +1,4 @@
+using Metro.Build;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -66,10 +67,12 @@ namespace Metro.View {
             }
         }
 
+        readonly Dictionary<string, Entry> parked = new Dictionary<string, Entry>();
+
         public bool Has(string key) {
             if (string.IsNullOrEmpty(key)) return false;
             EnsureIndex();
-            return index.ContainsKey(key);
+            return index.ContainsKey(key) || ParkedVehicleSpec.TryGet(key, out _, out _, out _) || RoadVehicleViewKeys.IsVehicleKey(key);
         }
 
         public bool TryGet(string key, out Entry entry) => TryGet(key, ModelDetailTiers.Active, out entry);
@@ -78,9 +81,21 @@ namespace Metro.View {
             entry = null;
             if (string.IsNullOrEmpty(key)) return false;
             EnsureIndex();
-            if (!index.TryGetValue(key, out entry) || entry == null) return false;
-            ResolveEntryPrefab(entry, tier);
-            return true;
+            if (ParkedVehicleSpec.TryGet(key, out _, out _, out _)) {
+                if (!parked.TryGetValue(key, out entry)) parked[key] = entry = new Entry { key = key, resourceName = key };
+                ResolveEntryPrefab(entry, tier);
+                return entry.prefab != null;
+            }
+            if (index.TryGetValue(key, out entry) && entry != null) {
+                ResolveEntryPrefab(entry, tier);
+                return true;
+            }
+            if (entries != null && entries.Length > 0 && RoadVehicleViewKeys.IsVehicleKey(key)) {
+                if (!parked.TryGetValue(key, out entry)) parked[key] = entry = new Entry { key = key, resourceName = key };
+                ResolveEntryPrefab(entry, tier);
+                return entry.prefab != null;
+            }
+            return false;
         }
 
         public GameObject Prefab(string key) => Prefab(key, ModelDetailTiers.Active);
@@ -91,13 +106,17 @@ namespace Metro.View {
         static void ResolveEntryPrefab(Entry entry, ModelDetailTier tier) {
             if (entry == null || string.IsNullOrEmpty(entry.resourceName)) return;
             if (entry.prefab != null && (!entry.loadedFromResources || entry.loadedTier == tier)) return;
-            entry.prefab = ModelDetailTiers.LoadPrefab(entry.resourceName, tier);
+            if (entry.key.StartsWith("parked-", StringComparison.Ordinal) || RoadVehicleViewKeys.IsVehicleKey(entry.key)) {
+                var folder = tier == ModelDetailTier.Ultra ? "High" : ModelDetailTiers.FolderName(tier);
+                entry.prefab = Resources.Load<GameObject>("StreetFleet/" + folder + "/" + entry.key);
+            } else entry.prefab = ModelDetailTiers.LoadPrefab(entry.resourceName, tier);
             entry.loadedTier = tier;
             entry.loadedFromResources = entry.prefab != null;
         }
 
         /// <summary>Drop cached Resources-loaded prefabs so <see cref="Resources.UnloadUnusedAssets"/> can reclaim the previous tier.</summary>
         public void ReleaseLoadedPrefabs() {
+            parked.Clear();
             if (entries == null) return;
             for (int i = 0; i < entries.Length; i++) {
                 var entry = entries[i];
@@ -138,22 +157,33 @@ namespace Metro.View {
         public const string Moped = "vehicle.moped";
         public const string Bicycle = "vehicle.bicycle";
 
-        /// <summary>Every promoted variant in the source declaration order.</summary>
+        /// <summary>The six legacy promoted variants serialized at the tail of RuntimeCatalogue.asset.</summary>
         public static readonly string[] Variants = { "suv", "sedan", "bus-orange", "bus-mosaic", "moped", "bicycle" };
 
-        /// <summary>The six keys in the same order as <see cref="Variants"/>.</summary>
+        /// <summary>The six legacy keys in the same order as <see cref="Variants"/>.</summary>
         public static readonly string[] All = { Suv, Sedan, BusOrange, BusMosaic, Moped, Bicycle };
 
+        /// <summary>All 26 Blender street-fleet moving traffic variants resolved from Resources/StreetFleet.</summary>
+        public static readonly string[] MovingVariants = {
+            "sedan", "sedan-red", "suv", "suv-blue", "taxi", "taxi-yellow",
+            "mpv", "mpv-black", "offroad", "offroad-green", "minivan", "minivan-blue",
+            "bus-orange", "bus-red", "bus-mosaic",
+            "box-truck", "box-truck-orange", "flatbed", "flatbed-blue", "mixer",
+            "moped-rider", "moped-yellow-rider", "moped-mint-rider",
+            "bicycle-rider", "bicycle-red-rider", "bicycle-yellow-rider",
+        };
+
+        static readonly HashSet<string> KnownMovingVariants = new HashSet<string>(MovingVariants, StringComparer.Ordinal) {
+            "moped", "bicycle",
+        };
+
         public static bool TryForVariant(string variant, out string key) {
-            switch (variant) {
-                case "suv": key = Suv; return true;
-                case "sedan": key = Sedan; return true;
-                case "bus-orange": key = BusOrange; return true;
-                case "bus-mosaic": key = BusMosaic; return true;
-                case "moped": key = Moped; return true;
-                case "bicycle": key = Bicycle; return true;
-                default: key = ""; return false;
+            if (!string.IsNullOrEmpty(variant) && KnownMovingVariants.Contains(variant)) {
+                key = "vehicle." + variant;
+                return true;
             }
+            key = "";
+            return false;
         }
 
         public static string ForVariant(string variant) => TryForVariant(variant, out var key) ? key : "";
@@ -171,7 +201,10 @@ namespace Metro.View {
             }
         }
 
-        public static bool IsVehicleKey(string key) => Array.IndexOf(All, key) >= 0;
+        public static bool IsVehicleKey(string key) {
+            if (string.IsNullOrEmpty(key) || !key.StartsWith("vehicle.", StringComparison.Ordinal)) return false;
+            return KnownMovingVariants.Contains(key.Substring("vehicle.".Length));
+        }
     }
 
     /// <summary>A key set the resolver can ask about, so resolver tests need no asset.</summary>

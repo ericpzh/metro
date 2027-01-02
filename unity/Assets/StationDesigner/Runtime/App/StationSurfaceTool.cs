@@ -203,7 +203,8 @@ namespace Metro.App {
                 var held = (hit != null && hit.HasModule && hit.ModuleWins && hit.Module != null &&
                     StationSurfaceRules.IsSurface(hit.Module.Type))
                     ? hit.Module
-                    : StationSurfacePlanner.ModuleAt(host.Index, cell.X, cell.Y, cell.Z);
+                    : StationSurfacePlanner.ModuleAt(host.Index, cell.X, cell.Y, cell.Z, gestureAxis)
+                        ?? StationSurfacePlanner.ModuleAt(host.Index, cell.X, cell.Y, cell.Z);
                 if (held == null || !string.Equals(held.Type, surfaceType, StringComparison.Ordinal)) {
                     preview = new StationSurfacePreview { Anchor = cell, Type = surfaceType, Variant = variant, Flat = flat, Erase = true, Notice = "no-surface" };
                     StationEditSession.Surface = preview;

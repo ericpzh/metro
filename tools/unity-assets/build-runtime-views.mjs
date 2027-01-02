@@ -214,6 +214,14 @@ export async function build() {
       add({ key: option.id, kind: 'generated', generator: 'forest-brush', palette: true, status: 'DONE' })
       continue
     }
+    if (option.type === 'parking-lot') {
+      add({ key: option.id, kind: 'generated', generator: 'parking-lot', palette: true, status: 'DONE' })
+      continue
+    }
+    if (option.type === 'parking-gate') {
+      add({ key: option.id, kind: 'generated', generator: 'parking-gate', palette: true, status: 'DONE' })
+      continue
+    }
     const row = rowPrefab(option.id === 'clock-countdown' ? 'clock-digital' : option.id)
     const entry = { key: option.id, kind: 'prefab', prefab: row.prefab, palette: true, status: PARTIAL.has(option.id) ? 'PARTIAL' : row.status }
     const generated = GENERATED[option.id]

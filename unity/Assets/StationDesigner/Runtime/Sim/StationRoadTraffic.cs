@@ -9,6 +9,77 @@ namespace Metro.Sim {
 
     public enum RoadVehicleKind { Car, Bus, Scooter }
 
+    public enum RoadTrafficLaneKind { Motor = 0, Bike = 1 }
+
+    public readonly struct MovingTrafficSpec {
+        public readonly string Variant;
+        public readonly RoadVehicleKind Kind;
+        public readonly double Size;
+        public readonly double Speed;
+        public readonly bool Heavy;
+
+        public MovingTrafficSpec(string variant, RoadVehicleKind kind, double size, double speed, bool heavy) {
+            Variant = variant;
+            Kind = kind;
+            Size = size;
+            Speed = speed;
+            Heavy = heavy;
+        }
+    }
+
+    public static class RoadTrafficSpecs {
+        public const double CarSpeed = 6.2;
+        public const double HeavySpeed = 5.2;
+        public const double MopedSpeed = 4.8;
+        public const double BikeSpeed = 3.4;
+
+        /// <summary>All 26 Blender street-fleet variants active in moving traffic (1:1 with <c>MOVING_TRAFFIC_SPECS</c>).</summary>
+        public static readonly MovingTrafficSpec[] All = {
+            // Passenger cars (12)
+            new MovingTrafficSpec("sedan",                RoadVehicleKind.Car,     5.00,  CarSpeed,   false),
+            new MovingTrafficSpec("sedan-red",            RoadVehicleKind.Car,     5.00,  CarSpeed,   false),
+            new MovingTrafficSpec("suv",                  RoadVehicleKind.Car,     5.00,  CarSpeed,   false),
+            new MovingTrafficSpec("suv-blue",             RoadVehicleKind.Car,     5.00,  CarSpeed,   false),
+            new MovingTrafficSpec("taxi",                 RoadVehicleKind.Car,     4.95,  CarSpeed,   false),
+            new MovingTrafficSpec("taxi-yellow",          RoadVehicleKind.Car,     4.95,  CarSpeed,   false),
+            new MovingTrafficSpec("mpv",                  RoadVehicleKind.Car,     5.00,  CarSpeed,   false),
+            new MovingTrafficSpec("mpv-black",            RoadVehicleKind.Car,     5.00,  CarSpeed,   false),
+            new MovingTrafficSpec("offroad",              RoadVehicleKind.Car,     4.95,  CarSpeed,   false),
+            new MovingTrafficSpec("offroad-green",        RoadVehicleKind.Car,     4.95,  CarSpeed,   false),
+            new MovingTrafficSpec("minivan",              RoadVehicleKind.Car,     4.90,  CarSpeed,   false),
+            new MovingTrafficSpec("minivan-blue",         RoadVehicleKind.Car,     4.90,  CarSpeed,   false),
+            // City transit buses (3)
+            new MovingTrafficSpec("bus-orange",           RoadVehicleKind.Bus,     10.15, HeavySpeed, true),
+            new MovingTrafficSpec("bus-red",              RoadVehicleKind.Bus,     10.15, HeavySpeed, true),
+            new MovingTrafficSpec("bus-mosaic",           RoadVehicleKind.Bus,     10.15, HeavySpeed, true),
+            // Commercial trucks (5)
+            new MovingTrafficSpec("box-truck",            RoadVehicleKind.Car,     6.00,  HeavySpeed, false),
+            new MovingTrafficSpec("box-truck-orange",     RoadVehicleKind.Car,     6.00,  HeavySpeed, false),
+            new MovingTrafficSpec("flatbed",              RoadVehicleKind.Car,     6.00,  HeavySpeed, true),
+            new MovingTrafficSpec("flatbed-blue",         RoadVehicleKind.Car,     6.00,  HeavySpeed, true),
+            new MovingTrafficSpec("mixer",                RoadVehicleKind.Car,     8.65,  HeavySpeed, true),
+            // Two-wheelers with riders (6)
+            new MovingTrafficSpec("moped-rider",          RoadVehicleKind.Scooter, 1.90,  MopedSpeed, false),
+            new MovingTrafficSpec("moped-yellow-rider",   RoadVehicleKind.Scooter, 1.90,  MopedSpeed, false),
+            new MovingTrafficSpec("moped-mint-rider",     RoadVehicleKind.Scooter, 1.90,  MopedSpeed, false),
+            new MovingTrafficSpec("bicycle-rider",        RoadVehicleKind.Scooter, 1.90,  BikeSpeed,  false),
+            new MovingTrafficSpec("bicycle-red-rider",    RoadVehicleKind.Scooter, 1.90,  BikeSpeed,  false),
+            new MovingTrafficSpec("bicycle-yellow-rider", RoadVehicleKind.Scooter, 1.90,  BikeSpeed,  false),
+        };
+
+        public static readonly string[] Variants = All.Select(s => s.Variant).ToArray();
+
+        static readonly Dictionary<string, MovingTrafficSpec> ByVariant =
+            All.ToDictionary(s => s.Variant, StringComparer.Ordinal);
+
+        public static MovingTrafficSpec Get(string variant) =>
+            !string.IsNullOrEmpty(variant) && ByVariant.TryGetValue(variant, out var spec) ? spec : All[0];
+
+        public static bool IsTwoWheeler(string variant) =>
+            !string.IsNullOrEmpty(variant) &&
+            (variant.StartsWith("bicycle", StringComparison.Ordinal) || variant.StartsWith("moped", StringComparison.Ordinal));
+    }
+
     public sealed class RoadTrafficTail {
         public int Junction;
         public double Remaining;
@@ -27,6 +98,12 @@ namespace Metro.Sim {
         public int Junction = -1;
         public bool HasControl;
         public double ControlX, ControlY;
+        public RoadTrafficLaneKind LaneKind = RoadTrafficLaneKind.Motor;
+        public bool OuterLane;
+        public bool InnerFastLane;
+        public int LanesPerDir = 1;
+        public string Roadside = "none";
+        public double CarriageWidth = 6;
     }
 
     public sealed class RoadTrafficJunction {
@@ -153,15 +230,20 @@ namespace Metro.Sim {
     public sealed class RoadTrafficCar {
         public int Id;
         public int Edge;
+        public double Odometer;
         public double Distance;
         public int PreviousEdge;
         public double PreviousDistance;
         public RoadVehicleKind Kind;
+        public string Variant;
         public double Size;
+        public double Speed = RoadTrafficSpecs.CarSpeed;
+        /// <summary>Perpendicular lateral offset in metres (+ toward driver's right curb, - toward left).</summary>
+        public double LateralOffset;
         public int Held = -1;
         public readonly List<RoadTrafficTail> Tails = new List<RoadTrafficTail>();
 
-        public override string ToString() => $"{Id} edge{Edge} d{Distance:R}";
+        public override string ToString() => $"{Id} {Variant} edge{Edge} d{Distance:R}";
     }
 
     /// <summary>One interpolated vehicle pose in document axes (x plan, y plan, z elevation).</summary>
@@ -176,15 +258,17 @@ namespace Metro.Sim {
         /// <summary>The source road's saved elevation (`road.z`), the pose's own storey.</summary>
         public double RoadZ;
         public double X, Y, Z;
+        public double LateralOffset;
         /// <summary>Document-plane heading: atan2(-dx, dy), as the source model faces +Y.</summary>
+        public double Odometer;
         public double Heading;
     }
 
     /// <summary>
-    /// Port of <c>game/src/sim/roadTraffic.ts</c>. Deterministic across ticks and
-    /// seeks; the only clock input is the station sim time. <c>elapsedSeconds</c>
-    /// is the caller's own monotonic tick used to observe pause/resume; it never
-    /// changes choices or phases (those read <c>simTimeSeconds</c>).
+    /// Exact C# port of <c>game/src/sim/roadTraffic.ts</c>. Deterministic across ticks and
+    /// seeks; the only clock input is the station sim time. Supports dedicated non-motorized
+    /// <c>bike-lane</c> edges, tight two-wheeler separation and lateral staggering, and all 26
+    /// moving Blender street-fleet variants.
     /// </summary>
     public sealed class StationRoadTraffic {
         public const double Step = .1;
@@ -192,10 +276,147 @@ namespace Metro.Sim {
         public const double Spacing = 20;
         public const double Density = .5;
         public const double Speed = 6;
-        public const int Capacity = 192;
-        public const double FollowGap = 2;
+        public const int Capacity = 320;
+        public const double FollowGap = 2.2;
+        public const double FollowGapMotor = 2.2;
+        public const double FollowGapHeavy = 2.5;
+        public const double FollowGapMixed = 1.4;
+        public const double FollowGapBike = 0.75;
+        public const double BikeTrafficSpacing = 4.5;
+        public const double BikeTrafficDensity = 0.68;
+        public const long BikeSpawnPeriod = 14;
+        public const double CarSpeed = RoadTrafficSpecs.CarSpeed;
+        public const double HeavySpeed = RoadTrafficSpecs.HeavySpeed;
+        public const double MopedSpeed = RoadTrafficSpecs.MopedSpeed;
+        public const double BikeSpeed = RoadTrafficSpecs.BikeSpeed;
         public const double CrosswalkDepth = 2;
-        const double BusLength = 10;
+        const double BusLength = 10.15;
+
+        // 100-weight deterministic tables matching game/src/sim/roadTraffic.ts 1:1.
+        static readonly (string Variant, int Weight)[] TwoWheelerWeights = {
+            ("moped-rider", 22),
+            ("moped-mint-rider", 22),
+            ("moped-yellow-rider", 18),
+            ("bicycle-rider", 15),
+            ("bicycle-yellow-rider", 13),
+            ("bicycle-red-rider", 10),
+        };
+
+        static readonly (string Variant, int Weight)[] MotorStandardWeights = {
+            ("sedan", 16),
+            ("sedan-red", 7),
+            ("suv", 14),
+            ("suv-blue", 7),
+            ("taxi", 8),
+            ("taxi-yellow", 6),
+            ("mpv", 6),
+            ("mpv-black", 4),
+            ("offroad", 3),
+            ("offroad-green", 2),
+            ("minivan", 2),
+            ("minivan-blue", 1),
+            ("bus-orange", 6),
+            ("bus-mosaic", 4),
+            ("bus-red", 3),
+            ("box-truck", 5),
+            ("box-truck-orange", 2),
+            ("flatbed", 2),
+            ("flatbed-blue", 1),
+            ("mixer", 1),
+        };
+
+        static readonly (string Variant, int Weight)[] MotorFastWeights = {
+            ("sedan", 20),
+            ("sedan-red", 10),
+            ("suv", 17),
+            ("suv-blue", 9),
+            ("taxi", 10),
+            ("taxi-yellow", 7),
+            ("mpv", 7),
+            ("mpv-black", 4),
+            ("offroad", 3),
+            ("offroad-green", 2),
+            ("minivan", 1),
+            ("box-truck", 5),
+            ("box-truck-orange", 2),
+            ("flatbed", 2),
+            ("flatbed-blue", 1),
+        };
+
+        static readonly (string Variant, int Weight)[] MotorNarrowWeights = {
+            ("sedan", 19),
+            ("sedan-red", 9),
+            ("suv", 16),
+            ("suv-blue", 8),
+            ("taxi", 10),
+            ("taxi-yellow", 7),
+            ("mpv", 6),
+            ("mpv-black", 4),
+            ("offroad", 3),
+            ("offroad-green", 2),
+            ("minivan", 2),
+            ("minivan-blue", 1),
+            ("bus-orange", 2),
+            ("bus-mosaic", 2),
+            ("bus-red", 1),
+            ("box-truck", 5),
+            ("box-truck-orange", 3),
+        };
+
+        static string PickWeighted((string Variant, int Weight)[] table, uint roll100) {
+            int acc = 0;
+            for (int i = 0; i < table.Length; i++) {
+                acc += table[i].Weight;
+                if (roll100 < (uint)acc) return table[i].Variant;
+            }
+            return table[table.Length - 1].Variant;
+        }
+
+        /// <summary>Deterministic lane- and road-aware traffic variant selection (1:1 with <c>pickTrafficVariant</c>).</summary>
+        public static string PickTrafficVariant(RoadTrafficEdge edge, int id, int seed) {
+            string seedStr = seed.ToString(CultureInfo.InvariantCulture);
+            uint roll = RoadTrafficSignals.Hash(seedStr + ":variant:" + id) % 100u;
+            if (edge.LaneKind == RoadTrafficLaneKind.Bike) {
+                return PickWeighted(TwoWheelerWeights, roll);
+            }
+            if (!string.Equals(edge.Roadside, "bike-lane", StringComparison.Ordinal) && edge.OuterLane) {
+                uint twoWheelerPct = string.Equals(edge.Roadside, "parking", StringComparison.Ordinal) ? 10u : 16u;
+                if (RoadTrafficSignals.Hash(seedStr + ":twowheel:" + id) % 100u < twoWheelerPct) {
+                    return PickWeighted(TwoWheelerWeights, roll);
+                }
+            }
+            if (edge.CarriageWidth < 6.0) {
+                return PickWeighted(MotorNarrowWeights, roll);
+            }
+            if (edge.InnerFastLane) {
+                return PickWeighted(MotorFastWeights, roll);
+            }
+            return PickWeighted(MotorStandardWeights, roll);
+        }
+
+        /// <summary>Pair-aware bumper-to-bumper following gap in metres (1:1 with <c>roadFollowGap</c>).</summary>
+        public static double FollowGapFor(RoadTrafficCar leader, RoadTrafficCar follower) {
+            bool lBike = leader.Kind == RoadVehicleKind.Scooter;
+            bool fBike = follower.Kind == RoadVehicleKind.Scooter;
+            if (lBike && fBike) return FollowGapBike;
+            if (lBike || fBike) return FollowGapMixed;
+            if (RoadTrafficSpecs.Get(leader.Variant).Heavy || RoadTrafficSpecs.Get(follower.Variant).Heavy) {
+                return FollowGapHeavy;
+            }
+            return FollowGapMotor;
+        }
+
+        /// <summary>Perpendicular lateral offset in metres (+ toward right curb, - toward left).</summary>
+        public static double TrafficLateralOffset(RoadTrafficEdge edge, RoadVehicleKind kind, int id, int seed) {
+            if (edge.LaneKind == RoadTrafficLaneKind.Bike) {
+                int sub = id % 2 == 0 ? -1 : 1;
+                string seedStr = seed.ToString(CultureInfo.InvariantCulture);
+                double jitter = ((int)(RoadTrafficSignals.Hash(seedStr + ":lat:" + id) % 17u) - 8) * 0.01;
+                return Math.Floor((sub * 0.38 + jitter) * 1000.0 + 0.5) / 1000.0;
+            }
+            if (kind == RoadVehicleKind.Scooter) return 0.72;
+            return 0.0;
+        }
 
         readonly List<RoadTrafficCar> cars = new List<RoadTrafficCar>();
         readonly Dictionary<int, int> locks = new Dictionary<int, int>();
@@ -222,6 +443,10 @@ namespace Metro.Sim {
                 edge.Junction * 2 + (edge.Axis && !network.Junctions[edge.Junction].Uncontrolled ? 1 : 0);
             foreach (int entry in network.Entries) {
                 var reachable = new HashSet<int>();
+                if (network.Edges[entry].LaneKind == RoadTrafficLaneKind.Bike) {
+                    routes.Add(reachable);
+                    continue;
+                }
                 var visited = new HashSet<int>();
                 var pending = new Stack<int>();
                 pending.Push(entry);
@@ -229,6 +454,7 @@ namespace Metro.Sim {
                     int index = pending.Pop();
                     if (!visited.Add(index)) continue;
                     var edge = network.Edges[index];
+                    if (edge.LaneKind == RoadTrafficLaneKind.Bike) continue;
                     if (edge.Junction >= 0) {
                         int approach = ApproachIndex(edge);
                         reachable.Add(approach);
@@ -243,8 +469,10 @@ namespace Metro.Sim {
             var periods = new long[feeders.Length];
             for (int i = 0; i < periods.Length; i++) {
                 var junction = network.Junctions[i / 2];
-                // One reservation serves the crossing from the stop line until the rear clears.
-                double headway = (longest[i] + BusLength + CrosswalkDepth + 1.5 + FollowGap) / Speed + 2 * Step;
+                // One motor reservation serves the crossing from the stop line until the rear clears.
+                double heavyHeadway = (longest[i] + BusLength + CrosswalkDepth + 1.5 + FollowGapHeavy) / HeavySpeed + 2 * Step;
+                double bikeHeadway = (longest[i] + 1.9 + CrosswalkDepth + 1.5 + FollowGapMixed) / BikeSpeed + 2 * Step;
+                double headway = Math.Max(heavyHeadway, bikeHeadway);
                 int green = i % 2 == 1 ? junction.VerticalGreen : junction.HorizontalGreen;
                 bool continuous = junction.Uncontrolled || junction.VerticalGreen == 0 || junction.HorizontalGreen == 0;
                 int cycle = junction.VerticalGreen + junction.HorizontalGreen + 2 * (RoadTrafficSignals.AmberSeconds + RoadTrafficSignals.ClearSeconds);
@@ -252,11 +480,14 @@ namespace Metro.Sim {
                 periods[i] = (long)Math.Ceiling(1.25 * feeders[i] * secondsPerVehicle / Step);
             }
 
-            long defaultPeriod = (long)Math.Round(Spacing / (Speed * Step) / Density);
+            long defaultPeriod = (long)Math.Floor(Spacing / (Speed * Step) / Density + 0.5);
             var groups = new Dictionary<long, List<int>>();
             for (int index = 0; index < routes.Count; index++) {
-                long period = defaultPeriod;
-                foreach (int approach in routes[index]) period = Math.Max(period, periods[approach]);
+                var entryEdge = network.Edges[network.Entries[index]];
+                long period = entryEdge.LaneKind == RoadTrafficLaneKind.Bike ? BikeSpawnPeriod : defaultPeriod;
+                if (entryEdge.LaneKind != RoadTrafficLaneKind.Bike) {
+                    foreach (int approach in routes[index]) period = Math.Max(period, periods[approach]);
+                }
                 if (!groups.TryGetValue(period, out var group)) groups.Add(period, group = new List<int>());
                 group.Add(index);
             }
@@ -269,6 +500,10 @@ namespace Metro.Sim {
             }
             var seedSpacing = new double[network.Edges.Count];
             for (int i = 0; i < network.Edges.Count; i++) {
+                if (network.Edges[i].LaneKind == RoadTrafficLaneKind.Bike) {
+                    seedSpacing[i] = BikeTrafficSpacing;
+                    continue;
+                }
                 long period = defaultPeriod;
                 foreach (int next in network.Edges[i].Next) {
                     var connector = network.Edges[next];
@@ -289,13 +524,23 @@ namespace Metro.Sim {
         public long Tick => tick;
         public IReadOnlyList<RoadTrafficCar> Cars => cars;
 
-        RoadTrafficCar MakeCar(int edge, double distance) {
+        RoadTrafficCar MakeCar(int edgeIndex, double distance) {
             int id = serial++;
-            uint roll = RoadTrafficSignals.Hash(SeedString + ":kind:" + id) % 10;
-            var kind = roll == 0 ? RoadVehicleKind.Bus : roll <= 6 ? RoadVehicleKind.Scooter : RoadVehicleKind.Car;
+            var e = Network.Edges[edgeIndex];
+            string variant = PickTrafficVariant(e, id, Seed);
+            var spec = RoadTrafficSpecs.Get(variant);
+            double lateralOffset = TrafficLateralOffset(e, spec.Kind, id, Seed);
             return new RoadTrafficCar {
-                Id = id, Edge = edge, Distance = distance, PreviousEdge = edge, PreviousDistance = distance,
-                Kind = kind, Size = kind == RoadVehicleKind.Bus ? BusLength : kind == RoadVehicleKind.Car ? 4.2 : 1.9,
+                Id = id,
+                Edge = edgeIndex,
+                Distance = distance,
+                PreviousEdge = edgeIndex,
+                PreviousDistance = distance,
+                Kind = spec.Kind,
+                Variant = variant,
+                Size = spec.Size,
+                Speed = spec.Speed,
+                LateralOffset = lateralOffset,
                 Held = -1,
             };
         }
@@ -333,15 +578,37 @@ namespace Metro.Sim {
             serial = 0;
             tick = (long)Math.Floor(time / Step);
             Time = tick * Step;
-            for (int i = 0; i < Network.Edges.Count && cars.Count < Capacity; i++) {
+            bool hasBikeEdges = false;
+            for (int i = 0; i < Network.Edges.Count; i++) {
                 var e = Network.Edges[i];
-                if (e.Junction >= 0) continue;
-                // Stagger cars across the lanes of one road so multi-lane traffic does
-                // not line up in lockstep.
+                if (e.Junction < 0 && e.LaneKind == RoadTrafficLaneKind.Bike) { hasBikeEdges = true; break; }
+            }
+            int motorCap = hasBikeEdges ? (int)Math.Floor(Capacity * 0.7) : Capacity;
+
+            // Pass 1: seed motor carriageways so dense bike lanes never starve car/bus lanes.
+            for (int i = 0; i < Network.Edges.Count && cars.Count < motorCap; i++) {
+                var e = Network.Edges[i];
+                if (e.Junction >= 0 || e.LaneKind == RoadTrafficLaneKind.Bike) continue;
                 double laneOffset = e.Lane * 2;
-                for (double d = Spacing / 2 + laneOffset; d < e.Length - 5 && cars.Count < Capacity; d += seedSpacing[i]) {
+                for (double d = Spacing / 2 + laneOffset; d < e.Length - 5 && cars.Count < motorCap; d += seedSpacing[i]) {
                     var c = MakeCar(i, d);
                     if (RoadTrafficSignals.Hash(SeedString + ":spawn:" + c.Id) % 100 < Density * 100) cars.Add(c);
+                }
+            }
+
+            // Pass 2: seed dedicated bike lanes with tight two-wheeler spacing & organic clump jitter.
+            if (hasBikeEdges) {
+                for (int i = 0; i < Network.Edges.Count && cars.Count < Capacity; i++) {
+                    var e = Network.Edges[i];
+                    if (e.Junction >= 0 || e.LaneKind != RoadTrafficLaneKind.Bike) continue;
+                    double laneOffset = (e.Lane < 0 ? 0 : 1) * 1.4;
+                    for (double d = 2.2 + laneOffset; d < e.Length - 2.5 && cars.Count < Capacity; d += seedSpacing[i]) {
+                        int dKey = (int)Math.Floor(d * 10.0 + 0.5);
+                        double jitter = ((int)(RoadTrafficSignals.Hash(SeedString + ":bpos:" + i + ":" + dKey) % 15u) - 7) * 0.1;
+                        double pos = Math.Max(1.2, Math.Min(e.Length - 1.2, d + jitter));
+                        var c = MakeCar(i, pos);
+                        if (RoadTrafficSignals.Hash(SeedString + ":spawn:" + c.Id) % 100 < BikeTrafficDensity * 100) cars.Add(c);
+                    }
                 }
             }
         }
@@ -370,6 +637,7 @@ namespace Metro.Sim {
                     if (processed.Contains(c.Id)) continue;
                     processed.Add(c.Id);
                     var e = Network.Edges[c.Edge];
+                    bool isBikeEdge = e.LaneKind == RoadTrafficLaneKind.Bike;
                     double old = c.Distance;
                     double limit = e.Length - c.Size / 2;
                     int choice = e.Next.Length > 0
@@ -383,28 +651,32 @@ namespace Metro.Sim {
                             if (car.Edge != choice || dead.Contains(car)) continue;
                             if (tail == null || car.Distance < tail.Distance) tail = car;
                         }
-                        bool room = tail == null || tail.Distance - tail.Size / 2 > c.Size / 2 + FollowGap;
+                        double nextGap = tail != null ? FollowGapFor(tail, c) : FollowGapBike;
+                        bool room = tail == null || tail.Distance - tail.Size / 2 > c.Size / 2 + nextGap;
                         int j = next.Junction;
+                        bool nextIsBike = next.LaneKind == RoadTrafficLaneKind.Bike;
                         if (j >= 0) limit -= CrosswalkDepth + 1.5;
                         var junction = j >= 0 ? Network.Junctions[j] : null;
                         bool signal = j < 0 || c.Held == j ||
                             RoadTrafficSignals.Phase(junction.Uncontrolled, junction.Id,
                                 junction.VerticalGreen, junction.HorizontalGreen, e.Axis, Time) == RoadTrafficSignalPhase.Green;
-                        bool reserved = j < 0 || !locks.ContainsKey(j) || locks[j] == c.Id;
+                        // Dedicated bike lanes obey signals cleanly without locking or starving motor intersections.
+                        bool reserved = j < 0 || isBikeEdge || nextIsBike || !locks.ContainsKey(j) || locks[j] == c.Id;
                         canLeave = room && signal && reserved;
                         if (canLeave) limit = e.Length;
                     } else {
                         limit = e.Length + c.Size / 2;
                     }
                     if (leader != null)
-                        limit = Math.Min(limit, leader.Distance - (leader.Size + c.Size) / 2 - FollowGap);
-                    c.Distance = Math.Max(old, Math.Min(old + Speed * Step, limit));
-                    if (next != null && next.Junction >= 0 && canLeave &&
+                        limit = Math.Min(limit, leader.Distance - (leader.Size + c.Size) / 2 - FollowGapFor(leader, c));
+                    c.Distance = Math.Max(old, Math.Min(old + c.Speed * Step, limit));
+                    if (next != null && next.Junction >= 0 && !isBikeEdge && next.LaneKind != RoadTrafficLaneKind.Bike && canLeave &&
                         c.Distance > e.Length - c.Size / 2 - CrosswalkDepth - 1.5) {
                         locks[next.Junction] = c.Id;
                         c.Held = next.Junction;
                     }
                     double moved = c.Distance - old;
+                    c.Odometer += moved;
                     for (int t = c.Tails.Count - 1; t >= 0; t--) {
                         var tail = c.Tails[t];
                         tail.Remaining -= moved;
@@ -420,11 +692,11 @@ namespace Metro.Sim {
                         } else {
                             c.Distance -= e.Length;
                             c.Edge = choice;
-                            if (e.Junction >= 0 && next.Junction < 0) {
-                                c.Tails.Add(new RoadTrafficTail { Junction = e.Junction, Remaining = c.Size / 2 + FollowGap });
+                            if (e.Junction >= 0 && next.Junction < 0 && !isBikeEdge) {
+                                c.Tails.Add(new RoadTrafficTail { Junction = e.Junction, Remaining = c.Size / 2 + FollowGapMotor });
                                 c.Held = -1;
                             }
-                            if (next.Junction >= 0) {
+                            if (next.Junction >= 0 && !isBikeEdge && next.LaneKind != RoadTrafficLaneKind.Bike) {
                                 locks[next.Junction] = c.Id;
                                 c.Held = next.Junction;
                             }
@@ -436,36 +708,46 @@ namespace Metro.Sim {
                 }
             }
             if (dead.Count > 0) cars.RemoveAll(dead.Contains);
-            // Spawns occur at network boundaries only; interior road seams never
-            // emit cars.
+            // Spawns occur at network boundaries only; interior road seams never emit cars.
             for (int ei = 0; ei < Network.Entries.Count; ei++) {
                 int entry = Network.Entries[ei];
                 var (period, offset) = spawnSchedule[ei];
                 if (tick % period != offset) continue;
                 if (cars.Count >= Capacity) break;
                 var e = Network.Edges[entry];
-                var c = MakeCar(entry, 5);
-                if (e.Length < c.Size) continue;
-                bool blocked = cars.Any(a => a.Edge == entry && a.Distance < (a.Size + c.Size) / 2 + FollowGap + 5);
+                bool isBike = e.LaneKind == RoadTrafficLaneKind.Bike;
+                double spawnDist = isBike ? 1.8 : 5;
+                var c = MakeCar(entry, spawnDist);
+                if (e.Length < c.Size + (isBike ? 1.0 : 0)) continue;
+                double entryPad = isBike ? 0.8 : 5;
+                bool blocked = cars.Any(a => a.Edge == entry && a.Distance < (a.Size + c.Size) / 2 + FollowGapFor(a, c) + entryPad);
                 if (blocked) continue;
                 cars.Add(c);
             }
         }
 
-        /// <summary>Package appearance; stable across frames and seeks, never consumes traffic RNG.</summary>
+        /// <summary>Stable Blender fleet variant for <paramref name="car"/>.</summary>
         public string VariantOf(RoadTrafficCar car) {
+            if (car == null) return "sedan";
+            if (!string.IsNullOrEmpty(car.Variant)) {
+                // Honour explicit moving variant assigned during MakeCar; fall back only if a bare test car left default "sedan" with Bus/Scooter kind.
+                if (car.Kind == RoadVehicleKind.Car ||
+                    (car.Kind == RoadVehicleKind.Bus && car.Variant.StartsWith("bus-", StringComparison.Ordinal)) ||
+                    (car.Kind == RoadVehicleKind.Scooter && RoadTrafficSpecs.IsTwoWheeler(car.Variant))) {
+                    return car.Variant;
+                }
+            }
             bool alternate = RoadTrafficSignals.Hash(SeedString + ":vehicle:" + car.Id) % 2 == 1;
             switch (car.Kind) {
                 case RoadVehicleKind.Car: return alternate ? "sedan" : "suv";
                 case RoadVehicleKind.Bus: return alternate ? "bus-mosaic" : "bus-orange";
-                default: return alternate ? "bicycle" : "moped";
+                default: return alternate ? "bicycle-rider" : "moped-rider";
             }
         }
 
         /// <summary>
         /// Interpolated poses at <paramref name="simTimeSeconds"/>, exactly the
-        /// renderer's previous/current blend. The source clamps the blend to one
-        /// step and wraps a vehicle across its edge when it has just changed edges.
+        /// renderer's previous/current blend including perpendicular lateral staggering.
         /// </summary>
         public void Sample(double simTimeSeconds, List<RoadVehiclePose> output) {
             if (output == null) throw new ArgumentNullException(nameof(output));
@@ -495,10 +777,17 @@ namespace Metro.Sim {
                 double dy = e.HasControl
                     ? 2 * ((1 - t) * (e.ControlY - e.StartY) + t * (e.EndY - e.ControlY))
                     : e.EndY - e.StartY;
+                double dLen = Math.Sqrt(dx * dx + dy * dy);
+                double latX = dLen > 1e-9 && c.LateralOffset != 0 ? (dy / dLen) * c.LateralOffset : 0;
+                double latY = dLen > 1e-9 && c.LateralOffset != 0 ? (-dx / dLen) * c.LateralOffset : 0;
                 output.Add(new RoadVehiclePose {
                     Id = c.Id, Edge = edge, PreviousEdge = c.PreviousEdge, Kind = c.Kind,
-                    Variant = VariantOf(c), X = p.X, Y = p.Y, Z = e.RoadZ + 1.05,
+                    Variant = VariantOf(c),
+                    X = p.X + latX, Y = p.Y + latY, Z = e.RoadZ + 1.05,
+                    LateralOffset = c.LateralOffset,
                     RoadId = e.RoadId ?? "", RoadZ = e.RoadZ,
+                    Odometer = c.Odometer - (1 - fraction) * (c.Distance - c.PreviousDistance +
+                        (c.Edge == c.PreviousEdge ? 0 : previous.Length)),
                     Heading = Math.Atan2(-dx, dy),
                 });
             }

@@ -39,9 +39,10 @@ namespace Metro.Build {
         public readonly double Y;
         public readonly double Scale;
         public readonly bool Primary;
+        public readonly double? AngleRad;
 
-        public RoadArrowPlan(int lane, int sign, bool axis, List<RoadTurn> turns, double x, double y, double scale, bool primary) {
-            Lane = lane; Sign = sign; Axis = axis; Turns = turns; X = x; Y = y; Scale = scale; Primary = primary;
+        public RoadArrowPlan(int lane, int sign, bool axis, List<RoadTurn> turns, double x, double y, double scale, bool primary, double? angleRad = null) {
+            Lane = lane; Sign = sign; Axis = axis; Turns = turns; X = x; Y = y; Scale = scale; Primary = primary; AngleRad = angleRad;
         }
     }
 
@@ -52,9 +53,10 @@ namespace Metro.Build {
         public readonly double X;
         public readonly double Y;
         public readonly double Scale;
+        public readonly double? AngleRad;
 
-        public RoadDiamondPlan(int lane, int sign, bool axis, double x, double y, double scale) {
-            Lane = lane; Sign = sign; Axis = axis; X = x; Y = y; Scale = scale;
+        public RoadDiamondPlan(int lane, int sign, bool axis, double x, double y, double scale, double? angleRad = null) {
+            Lane = lane; Sign = sign; Axis = axis; X = x; Y = y; Scale = scale; AngleRad = angleRad;
         }
     }
 
@@ -97,9 +99,9 @@ namespace Metro.Build {
         public readonly string Variant;
         public readonly double X;
         public readonly double Y;
-        public readonly int Rot;
+        public readonly double Rot;
 
-        public RoadSignalPlan(int junctionIndex, bool axis, string key, double x, double y, int rot, string variant = "pole", string fixtureKey = null) {
+        public RoadSignalPlan(int junctionIndex, bool axis, string key, double x, double y, double rot, string variant = "pole", string fixtureKey = null) {
             JunctionIndex = junctionIndex; Axis = axis; Key = key; FixtureKey = fixtureKey ?? key; Variant = variant ?? "pole"; X = x; Y = y; Rot = rot;
         }
     }
@@ -112,9 +114,9 @@ namespace Metro.Build {
         public readonly string FixtureKey;
         public readonly double X;
         public readonly double Y;
-        public readonly int Rot;
+        public readonly double Rot;
 
-        public RoadPedestrianSignalPlan(int junctionIndex, bool axis, string key, double x, double y, int rot, string fixtureKey = null) {
+        public RoadPedestrianSignalPlan(int junctionIndex, bool axis, string key, double x, double y, double rot, string fixtureKey = null) {
             JunctionIndex = junctionIndex; Axis = axis; Key = key; FixtureKey = fixtureKey ?? key; X = x; Y = y; Rot = rot;
         }
     }
@@ -123,9 +125,9 @@ namespace Metro.Build {
         public readonly string Key;
         public readonly double X;
         public readonly double Y;
-        public readonly int Rot;
+        public readonly double Rot;
 
-        public RoadStreetLampPlan(string key, double x, double y, int rot) {
+        public RoadStreetLampPlan(string key, double x, double y, double rot) {
             Key = key; X = x; Y = y; Rot = rot;
         }
     }
@@ -197,9 +199,37 @@ namespace Metro.Build {
         }
     }
 
+    public readonly struct RoadParkingBayPlan {
+        public readonly double X, Y, AngleDeg;
+        public readonly int SideIdx;
+        public RoadParkingBayPlan(double x, double y, double angleDeg, int sideIdx) {
+            X = x; Y = y; AngleDeg = angleDeg; SideIdx = sideIdx;
+        }
+    }
+
+    public readonly struct RoadBendJointPlan {
+        public readonly double Cx, Cy;
+        public readonly double StartAngle, SweepAngle;
+        public readonly double RadiusA, RadiusB;
+        public readonly double EdgeInsetA, EdgeInsetB;
+        public readonly bool DoubleYellow;
+
+        public RoadBendJointPlan(double cx, double cy, double startAngle, double sweepAngle,
+            double radiusA, double radiusB, double edgeInsetA, double edgeInsetB, bool doubleYellow) {
+            Cx = cx; Cy = cy; StartAngle = startAngle; SweepAngle = sweepAngle;
+            RadiusA = radiusA; RadiusB = radiusB; EdgeInsetA = edgeInsetA; EdgeInsetB = edgeInsetB;
+            DoubleYellow = doubleYellow;
+        }
+    }
+
     public sealed class RoadDetailPlan {
+        public double DeckLo;
+        public double DeckHi;
+        public readonly List<RoadBendJointPlan> BendJoints = new List<RoadBendJointPlan>();
         public readonly List<RoadStrip> WhiteStrips = new List<RoadStrip>();
         public readonly List<RoadStrip> YellowStrips = new List<RoadStrip>();
+        public readonly List<RoadStrip> BikeLanes = new List<RoadStrip>();
+        public readonly List<RoadParkingBayPlan> RoadsideParkingBays = new List<RoadParkingBayPlan>();
         public readonly List<RoadSegmentRibbon> GuideArcs = new List<RoadSegmentRibbon>();
         public readonly List<RoadCurbStrip> Curbs = new List<RoadCurbStrip>();
         public readonly List<RoadCrosswalkStripePlan> CrosswalkStripes = new List<RoadCrosswalkStripePlan>();
@@ -315,35 +345,161 @@ namespace Metro.Build {
             return false;
         }
 
+        static double RotFromFacing(double vx, double vy) {
+            double theta = Math.Atan2(vx, -vy);
+            double turns = ((theta / (Math.PI * 0.5)) % 4.0 + 4.0) % 4.0;
+            double rounded = Math.Round(turns);
+            return Math.Abs(turns - rounded) < 1e-4 ? ((int)rounded % 4 + 4) % 4 : turns;
+        }
+
+        struct BendArmInfo {
+            public StationRoadRecord Road;
+            public double Theta;
+            public double Width;
+            public double EdgeInset;
+            public int Lanes;
+            public bool TwoWay;
+        }
+
         public static RoadDetailPlan Plan(
             StationRoadRecord r,
             IReadOnlyList<StationRoadRecord> neighbours,
             RoadNetwork network,
             IReadOnlyList<RoadJunctionSide> junctionSides = null,
-            bool preview = false) {
+            bool preview = false,
+            IReadOnlyList<StationModuleRecord> allModules = null) {
             var plan = new RoadDetailPlan();
+            var frame = StationRoadLayout.Frame(r);
             var layout = StationRoadLayout.Layout(r);
+            bool aligned = layout.Aligned;
             bool acrossX = layout.AcrossX;
             double width = layout.Width;
             double length = layout.Length;
             int lanes = layout.Lanes;
             double laneWidth = layout.LaneWidth;
-            double worldOrigin = acrossX ? r.Y : r.X;
-            double worldCross = acrossX ? r.X : r.Y;
+            string roadside = layout.Roadside;
+            double shoulder = layout.Shoulder;
+            double carriageStart = layout.CarriageStart;
+            double carriageEnd = layout.CarriageEnd;
+            var trim = StationRoadLayout.TrimBounds(r, neighbours);
+            double deckLo = trim.Lo;
+            double deckHi = trim.Hi;
+            plan.DeckLo = deckLo;
+            plan.DeckHi = deckHi;
+            double worldOrigin = aligned ? (acrossX ? r.Y : r.X) : (frame.OriginX * frame.AlongX + frame.OriginY * frame.AlongY);
+            double worldCross = aligned ? (acrossX ? r.X : r.Y) : (frame.OriginX * frame.AcrossVecX + frame.OriginY * frame.AcrossVecY);
+            double? inkTrimLo = (!aligned || trim.Lo > 1e-6 || trim.Hi < length - 1e-6) ? (double?)deckLo : null;
+            double? inkTrimHi = inkTrimLo.HasValue ? (double?)deckHi : null;
             string zStr = StationRoadLayout.Number(r.Z);
+
+            List<(double Lo, double Hi)> Ink(double across, double margin = 0) =>
+                StationRoadLayout.InkIntervals(r, neighbours, across, margin, inkTrimLo, inkTrimHi);
+
+            // Emit smooth circular-arc corner wedges at any trimmed node where two adjacent arms
+            // form a reflex outer sector (delta > pi) — covers 2-arm bends, 3-arm curved T/Y junctions,
+            // and N-arm oblique intersections in both placed geometry and hover/drag previews.
+            if ((trim.TrimFrom || trim.TrimTo) && neighbours != null) {
+                static bool NearNode(RoadPosition a, RoadPosition b) {
+                    double dx = a.X - b.X, dy = a.Y - b.Y;
+                    return dx * dx + dy * dy < 0.05 * 0.05;
+                }
+                bool isPlaced = false;
+                for (int ni = 0; ni < neighbours.Count; ni++) {
+                    var nm = neighbours[ni];
+                    if (nm != null && nm.Type == "road" && string.Equals(nm.Id, r.Id, StringComparison.Ordinal)) { isPlaced = true; break; }
+                }
+                var candidateEnds = new List<RoadPosition>(2);
+                if (trim.TrimFrom) candidateEnds.Add(frame.From);
+                if (trim.TrimTo) candidateEnds.Add(frame.To);
+                for (int ce = 0; ce < candidateEnds.Count; ce++) {
+                    var pt = candidateEnds[ce];
+                    var arms = new List<BendArmInfo>(4);
+                    void PushArm(StationRoadRecord road, double dx, double dy) {
+                        double len = Math.Sqrt(dx * dx + dy * dy);
+                        if (len < 1e-6) return;
+                        var l = StationRoadLayout.Layout(road);
+                        arms.Add(new BendArmInfo {
+                            Road = road,
+                            Theta = Math.Atan2(dy / len, dx / len),
+                            Width = l.Width,
+                            EdgeInset = l.Shoulder > 0 ? l.CarriageStart : EdgeInset,
+                            Lanes = l.Lanes,
+                            TwoWay = road.TwoWay,
+                        });
+                    }
+                    void AddRoadArms(StationRoadRecord road) {
+                        var rf = StationRoadLayout.Frame(road);
+                        bool atFrom = NearNode(pt, rf.From);
+                        bool atTo = NearNode(pt, rf.To);
+                        if (atFrom && atTo) return;
+                        if (atFrom) { PushArm(road, rf.To.X - rf.From.X, rf.To.Y - rf.From.Y); return; }
+                        if (atTo) { PushArm(road, rf.From.X - rf.To.X, rf.From.Y - rf.To.Y); return; }
+                        StationRoadLayout.LocalCoords(rf, pt.X, pt.Y, out double u, out double v);
+                        double rMin = Math.Min(rf.FromAlong, rf.ToAlong);
+                        double rMax = Math.Max(rf.FromAlong, rf.ToAlong);
+                        if (Math.Abs(u - rf.Width * 0.5) < 0.15 && v > rMin + 0.05 && v < rMax - 0.05) {
+                            PushArm(road, rf.AlongX, rf.AlongY);
+                            PushArm(road, -rf.AlongX, -rf.AlongY);
+                        }
+                    }
+                    AddRoadArms(r);
+                    for (int ni = 0; ni < neighbours.Count; ni++) {
+                        var m = neighbours[ni];
+                        if (m == null || m.Type != "road" || m.Id == r.Id || m.Z != r.Z) continue;
+                        AddRoadArms(m);
+                    }
+                    if (arms.Count < 2) continue;
+                    arms.Sort((a, b) => a.Theta.CompareTo(b.Theta));
+                    for (int i = 0; i < arms.Count; i++) {
+                        var armA = arms[i];
+                        var armB = arms[(i + 1) % arms.Count];
+                        double delta = armB.Theta - armA.Theta;
+                        if (delta <= 0) delta += Math.PI * 2.0;
+                        if (delta <= Math.PI + 0.03) continue;
+                        if (StationRoadLayout.Frame(armA.Road).Aligned && StationRoadLayout.Frame(armB.Road).Aligned) continue;
+                        bool owns = isPlaced
+                            ? string.Equals(armA.Road.Id, r.Id, StringComparison.Ordinal)
+                            : (string.Equals(armA.Road.Id, r.Id, StringComparison.Ordinal) ||
+                               string.Equals(armB.Road.Id, r.Id, StringComparison.Ordinal));
+                        if (!owns) continue;
+                        plan.BendJoints.Add(new RoadBendJointPlan(
+                            pt.X, pt.Y,
+                            armA.Theta + Math.PI * 0.5,
+                            delta - Math.PI,
+                            armA.Width * 0.5,
+                            armB.Width * 0.5,
+                            armA.EdgeInset,
+                            armB.EdgeInset,
+                            arms.Count == 2 && armA.TwoWay && armA.Lanes >= 4 && armB.TwoWay && armB.Lanes >= 4));
+                    }
+                }
+            }
 
             List<(double Lo, double Hi)> ControlledJunctionCuts(double margin) {
                 var cuts = new List<(double Lo, double Hi)>();
                 if (network == null) return cuts;
+                var p0 = StationRoadLayout.Point(r, width * 0.5, 0);
+                var p1 = StationRoadLayout.Point(r, width * 0.5, length);
                 for (int i = 0; i < network.Junctions.Count; i++) {
                     var j = network.Junctions[i];
                     if (j.Uncontrolled || j.Z != r.Z) continue;
-                    double c0 = acrossX ? j.X0 : j.Y0;
-                    double c1 = acrossX ? j.X1 : j.Y1;
-                    if (c1 <= worldCross + 0.01 || c0 >= worldCross + width - 0.01) continue;
-                    double a0 = (acrossX ? j.Y0 : j.X0) - worldOrigin - margin;
-                    double a1 = (acrossX ? j.Y1 : j.X1) - worldOrigin + margin;
-                    if (a1 > 0 && a0 < length) cuts.Add((Math.Max(0, a0), Math.Min(length, a1)));
+                    if (aligned && j.Poly == null) {
+                        double c0 = acrossX ? j.X0 : j.Y0;
+                        double c1 = acrossX ? j.X1 : j.Y1;
+                        if (c1 <= worldCross + 0.01 || c0 >= worldCross + width - 0.01) continue;
+                        double a0 = (acrossX ? j.Y0 : j.X0) - worldOrigin - margin;
+                        double a1 = (acrossX ? j.Y1 : j.X1) - worldOrigin + margin;
+                        if (a1 > 0 && a0 < length) cuts.Add((Math.Max(0, a0), Math.Min(length, a1)));
+                    } else {
+                        var poly = j.Poly ?? new[] {
+                            new RoadPosition(j.X0, j.Y0), new RoadPosition(j.X1, j.Y0),
+                            new RoadPosition(j.X1, j.Y1), new RoadPosition(j.X0, j.Y1),
+                        };
+                        if (!StationRoadLayout.ClipSegmentToPolygon(p0.X, p0.Y, p1.X, p1.Y, poly, out double t0, out double t1)) continue;
+                        double a0 = t0 * length - margin;
+                        double a1 = t1 * length + margin;
+                        if (a1 > 0 && a0 < length) cuts.Add((Math.Max(0, a0), Math.Min(length, a1)));
+                    }
                 }
                 return MergeIntervals(cuts);
             }
@@ -360,25 +516,42 @@ namespace Metro.Build {
             var crosswalkMouths = new List<(double Lo, double Hi)>();
             var arrowKeepouts = new List<(int Lane, double Lo, double Hi)>();
 
-            if (!preview && network != null) {
-                var sides = junctionSides ?? StationRoadLayout.JunctionSides(network);
-                for (int sIdx = 0; sIdx < sides.Count; sIdx++) {
-                    var side = sides[sIdx];
+            var allSides = !preview && network != null ? (junctionSides ?? StationRoadLayout.JunctionSides(network)) : null;
+            var sideByJunctionOut = new Dictionary<string, RoadJunctionSide>(StringComparer.Ordinal);
+
+            if (!preview && network != null && allSides != null) {
+                for (int sIdx = 0; sIdx < allSides.Count; sIdx++) {
+                    var side = allSides[sIdx];
                     var junction = network.Junctions[side.Junction];
                     if (junction.Uncontrolled || junction.Z != r.Z || side.Road != r.Id) continue;
-                    double along = side.Boundary + side.Out * (StationRoadLayout.CrosswalkDepth / 2.0 + 0.8);
-                    double localAlong = along - worldOrigin;
+                    sideByJunctionOut[side.Junction + ":" + side.Out] = side;
+                    bool useLocal = !aligned || junction.Poly != null;
+                    double localAlong = useLocal && side.HasBoundaryLocal
+                        ? side.BoundaryLocal + side.Out * (StationRoadLayout.CrosswalkDepth / 2.0 + 0.8)
+                        : side.Boundary + side.Out * (StationRoadLayout.CrosswalkDepth / 2.0 + 0.8) - worldOrigin;
+                    double along = aligned ? localAlong + worldOrigin : localAlong;
                     crosswalkMouths.Add((localAlong - 1.25, localAlong + 1.25));
-                    double roadAcross = side.Axis ? r.X : r.Y;
-                    double roadWidth = side.Axis ? r.W : r.D;
+                    double roadAcross = aligned ? (acrossX ? r.X : r.Y) : 0;
+                    double roadWidth = width;
                     for (double across = 0.4; across < roadWidth - 0.3; across += 1.0) {
                         plan.CrosswalkStripes.Add(new RoadCrosswalkStripePlan(across, localAlong, CrosswalkBarWidth, CrosswalkBarDepth));
                     }
                     for (int end = 0; end < 2; end++) {
-                        double pedSide = end == 0 ? roadAcross - 0.5 : roadAcross + roadWidth + 0.5;
-                        int pedRot = side.Axis ? (end == 0 ? 1 : 3) : (end == 0 ? 2 : 0);
-                        double pedX = side.Axis ? pedSide : along;
-                        double pedY = side.Axis ? along : pedSide;
+                        double pedX, pedY, pedRot;
+                        if (aligned) {
+                            double pedSide = end == 0 ? roadAcross - 0.5 : roadAcross + roadWidth + 0.5;
+                            pedRot = acrossX ? (end == 0 ? 1 : 3) : (end == 0 ? 2 : 0);
+                            pedX = acrossX ? pedSide : along;
+                            pedY = acrossX ? along : pedSide;
+                        } else {
+                            double acrossPos = end == 0 ? -0.5 : roadWidth + 0.5;
+                            var pedPt = StationRoadLayout.Point(r, acrossPos, localAlong);
+                            pedX = pedPt.X;
+                            pedY = pedPt.Y;
+                            pedRot = end == 0
+                                ? RotFromFacing(frame.AcrossVecX, frame.AcrossVecY)
+                                : RotFromFacing(-frame.AcrossVecX, -frame.AcrossVecY);
+                        }
                         string pedFixtureKey = "ped:" + (side.Axis ? 1 : 0) + ":" + side.Out + ":" + end + ":" +
                             Round100(pedX) + ":" + Round100(pedY);
                         plan.PedestrianSignals.Add(new RoadPedestrianSignalPlan(
@@ -405,9 +578,25 @@ namespace Metro.Build {
                     var junction = network.Junctions[connector.Junction];
                     if (junction.Uncontrolled) continue;
 
-                    double junctionAlong = (edge.Axis ? edge.End.Y : edge.End.X) - worldOrigin;
+                    double dirX = edge.HasDir ? edge.DirX : (acrossX ? 0 : edge.Sign);
+                    double dirY = edge.HasDir ? edge.DirY : (acrossX ? edge.Sign : 0);
+                    double? headingRad = aligned ? (double?)null : Math.Atan2(-dirX, dirY);
+                    sideByJunctionOut.TryGetValue(connector.Junction + ":" + (-edge.Sign), out var matchedSide);
+                    bool useLocal = !aligned || junction.Poly != null;
+                    double rawEndLocal;
+                    if (aligned) rawEndLocal = (acrossX ? edge.End.Y : edge.End.X) - worldOrigin;
+                    else StationRoadLayout.LocalCoords(frame, edge.End.X, edge.End.Y, out _, out rawEndLocal);
+                    double junctionAlong = useLocal && matchedSide != null && matchedSide.HasBoundaryLocal
+                        ? matchedSide.BoundaryLocal
+                        : rawEndLocal;
+                    double startLocal;
+                    if (aligned) startLocal = (acrossX ? edge.Start.Y : edge.Start.X) - worldOrigin;
+                    else StationRoadLayout.LocalCoords(frame, edge.Start.X, edge.Start.Y, out _, out startLocal);
+                    double approachLen = useLocal
+                        ? Math.Max(0, (junctionAlong - startLocal) * edge.Sign)
+                        : edge.Length;
                     double stopEdgeAlong = junctionAlong - edge.Sign * JunctionMargin;
-                    double usableLen = edge.Length - JunctionMargin;
+                    double usableLen = approachLen - JunctionMargin;
 
                     if (usableLen > 3.0) {
                         double solidLen = Math.Min(
@@ -430,85 +619,99 @@ namespace Metro.Build {
                         double b0 = stopEdgeAlong - edge.Sign * 0.35;
                         double b1 = b0 - edge.Sign * brakeLen;
                         plan.BrakingPads.Add(new RoadWearStrip(
-                            (edge.Lane + 0.5) * laneWidth,
+                            carriageStart + (edge.Lane + 0.5) * laneWidth,
                             Math.Min(b0, b1),
                             Math.Max(b0, b1),
                             Math.Min(1.75, laneWidth * 0.58)));
                     }
 
                     var turns = StationRoadLayout.EdgeMovements(network, edge);
-                    if (edge.Length > StationRoadLayout.CrosswalkDepth + 3.0) {
-                        double setback = Math.Min(7.2, edge.Length - 1.5);
-                        double distance = Math.Min(setback, (edge.Length + StationRoadLayout.CrosswalkDepth + 1.5) / 2.0);
-                        double ax = edge.End.X - (edge.Axis ? 0 : edge.Sign * distance);
-                        double ay = edge.End.Y - (edge.Axis ? edge.Sign * distance : 0);
-                        double scale = Math.Min(1.0, Math.Min(laneWidth / 3.0, (edge.Length - StationRoadLayout.CrosswalkDepth - 1.5) / 3.2));
-                        plan.Arrows.Add(new RoadArrowPlan(edge.Lane, edge.Sign, edge.Axis, turns, ax, ay, scale, true));
+                    double laneAcross = carriageStart + (edge.Lane + 0.5) * laneWidth;
+                    if (approachLen > StationRoadLayout.CrosswalkDepth + 3.0) {
+                        double setback = Math.Min(7.2, approachLen - 1.5);
+                        double distance = Math.Min(setback, (approachLen + StationRoadLayout.CrosswalkDepth + 1.5) / 2.0);
                         double arrowLocal = junctionAlong - edge.Sign * distance;
+                        var aPt = useLocal
+                            ? StationRoadLayout.Point(r, laneAcross, arrowLocal)
+                            : new RoadPosition(edge.End.X - dirX * distance, edge.End.Y - dirY * distance);
+                        double scale = Math.Min(1.0, Math.Min(laneWidth / 3.0, (approachLen - StationRoadLayout.CrosswalkDepth - 1.5) / 3.2));
+                        plan.Arrows.Add(new RoadArrowPlan(edge.Lane, edge.Sign, acrossX, turns, aPt.X, aPt.Y, scale, true, headingRad));
                         arrowKeepouts.Add((edge.Lane, arrowLocal - 2.4, arrowLocal + 2.4));
 
                         double lastArrowDist = distance;
-                        if (edge.Length > 26.0 && distance + 10.5 <= edge.Length - 6.0) {
+                        if (approachLen > 26.0 && distance + 10.5 <= approachLen - 6.0) {
                             double repeatDist = distance + 10.5;
-                            double rx = edge.End.X - (edge.Axis ? 0 : edge.Sign * repeatDist);
-                            double ry = edge.End.Y - (edge.Axis ? edge.Sign * repeatDist : 0);
-                            double rScale = Math.Min(1.0, laneWidth / 3.0);
-                            plan.Arrows.Add(new RoadArrowPlan(edge.Lane, edge.Sign, edge.Axis, turns, rx, ry, rScale, false));
                             double rLocal = junctionAlong - edge.Sign * repeatDist;
+                            var rPt = useLocal
+                                ? StationRoadLayout.Point(r, laneAcross, rLocal)
+                                : new RoadPosition(edge.End.X - dirX * repeatDist, edge.End.Y - dirY * repeatDist);
+                            double rScale = Math.Min(1.0, laneWidth / 3.0);
+                            plan.Arrows.Add(new RoadArrowPlan(edge.Lane, edge.Sign, acrossX, turns, rPt.X, rPt.Y, rScale, false, headingRad));
                             arrowKeepouts.Add((edge.Lane, rLocal - 2.4, rLocal + 2.4));
                             lastArrowDist = repeatDist;
                         }
 
-                        if (edge.Length > 20.0) {
-                            double diamondDist = Math.Min(edge.Length - 4.8, Math.Max(15.5, lastArrowDist + 6.8));
-                            if (diamondDist >= lastArrowDist + 5.2 && diamondDist <= edge.Length - 4.2) {
-                                double dx = edge.End.X - (edge.Axis ? 0 : edge.Sign * diamondDist);
-                                double dy = edge.End.Y - (edge.Axis ? edge.Sign * diamondDist : 0);
-                                double dScale = Math.Min(1.0, laneWidth / 3.0);
-                                plan.Diamonds.Add(new RoadDiamondPlan(edge.Lane, edge.Sign, edge.Axis, dx, dy, dScale));
+                        if (approachLen > 20.0) {
+                            double diamondDist = Math.Min(approachLen - 4.8, Math.Max(15.5, lastArrowDist + 6.8));
+                            if (diamondDist >= lastArrowDist + 5.2 && diamondDist <= approachLen - 4.2) {
                                 double dLocal = junctionAlong - edge.Sign * diamondDist;
+                                var dPt = useLocal
+                                    ? StationRoadLayout.Point(r, laneAcross, dLocal)
+                                    : new RoadPosition(edge.End.X - dirX * diamondDist, edge.End.Y - dirY * diamondDist);
+                                double dScale = Math.Min(1.0, laneWidth / 3.0);
+                                plan.Diamonds.Add(new RoadDiamondPlan(edge.Lane, edge.Sign, acrossX, dPt.X, dPt.Y, dScale, headingRad));
                                 arrowKeepouts.Add((edge.Lane, dLocal - 2.2, dLocal + 2.2));
                             }
                         }
                     }
 
-                    string key = connector.Junction + ":" + edge.Axis + ":" + edge.Sign;
+                    string key = connector.Junction + ":" + (acrossX ? 1 : 0) + ":" + edge.Sign;
                     if (!approaches.Add(key)) continue;
 
-                    double approachAlong = (edge.Axis ? edge.End.Y : edge.End.X) - edge.Sign * (StationRoadLayout.CrosswalkDepth / 2.0 + 0.8);
-                    double roadAcross = edge.Axis ? r.X : r.Y;
-                    double roadWidth = edge.Axis ? r.W : r.D;
-                    double stop = approachAlong - edge.Sign * StopLineOffset;
+                    double stopLocal = junctionAlong - edge.Sign * (StationRoadLayout.CrosswalkDepth / 2.0 + 0.8 + StopLineOffset);
+                    double roadAcross = aligned ? (acrossX ? r.X : r.Y) : 0;
+                    double roadWidth = width;
+                    double stop = aligned ? stopLocal + worldOrigin : stopLocal;
                     double stopWidth = r.TwoWay ? roadWidth / 2.0 : roadWidth;
                     bool isHighHalf = r.TwoWay && edge.Lane >= lanes / 2;
                     double stopAcross = roadAcross + (isHighHalf ? roadWidth / 2.0 : 0) + stopWidth / 2.0;
-                    double curbTrim = EdgeInset - LineWidth / 2.0;
+                    double curbTrim = (shoulder > 0 ? carriageStart : EdgeInset) - LineWidth / 2.0;
                     double centreTrim = r.TwoWay
                         ? (lanes >= 4 ? DoubleYellowOffset + DoubleYellowWidth / 2.0 : LineWidth / 2.0)
                         : curbTrim;
                     double barLo = isHighHalf ? roadWidth / 2.0 + centreTrim : curbTrim;
                     double barHi = r.TwoWay && !isHighHalf ? roadWidth / 2.0 - centreTrim : roadWidth - curbTrim;
                     plan.StopLines.Add(new RoadStopLinePlan(
-                        edge.Axis, edge.Sign, stopAcross, stopWidth, stop,
-                        (barLo + barHi) / 2.0, stop - worldOrigin, Math.Max(0.5, barHi - barLo), StopLineWidth));
+                        acrossX, edge.Sign, stopAcross, stopWidth, stop,
+                        (barLo + barHi) / 2.0, stopLocal, Math.Max(0.5, barHi - barLo), StopLineWidth));
 
+                    bool rightSideIsHigh = edge.Sign * frame.RightSign > 0;
                     if (usableLen > 3.0) {
                         double curbLen = Math.Min(9.0, Math.Max(3.0, usableLen * 0.35));
                         double c0 = junctionAlong - edge.Sign * 3.05;
                         double c1 = c0 - edge.Sign * curbLen;
                         var iv = (Math.Min(c0, c1), Math.Max(c0, c1));
-                        if (edge.Sign * (edge.Axis ? 1 : -1) > 0) noParkingHighCurb.Add(iv);
+                        if (rightSideIsHigh) noParkingHighCurb.Add(iv);
                         else noParkingLowCurb.Add(iv);
                     }
 
-                    double sigSide = roadAcross + (edge.Sign * (edge.Axis ? 1 : -1) > 0 ? roadWidth + 0.5 : -0.5);
-                    int sigRot = edge.Axis ? (edge.Sign > 0 ? 0 : 2) : (edge.Sign > 0 ? 3 : 1);
-                    double sigX = edge.Axis ? sigSide : stop;
-                    double sigY = edge.Axis ? stop : sigSide;
-                    string sigFixtureKey = "sig:" + (edge.Axis ? 1 : 0) + ":" + edge.Sign + ":" +
+                    double sigX, sigY, sigRot;
+                    if (aligned) {
+                        double sigSide = roadAcross + (rightSideIsHigh ? roadWidth + 0.5 : -0.5);
+                        sigRot = acrossX ? (edge.Sign > 0 ? 0 : 2) : (edge.Sign > 0 ? 3 : 1);
+                        sigX = acrossX ? sigSide : stop;
+                        sigY = acrossX ? stop : sigSide;
+                    } else {
+                        double sideAcross = rightSideIsHigh ? roadWidth + 0.5 : -0.5;
+                        var sigPt = StationRoadLayout.Point(r, sideAcross, stopLocal);
+                        sigX = sigPt.X;
+                        sigY = sigPt.Y;
+                        sigRot = RotFromFacing(-dirX, -dirY);
+                    }
+                    string sigFixtureKey = "sig:" + (acrossX ? 1 : 0) + ":" + edge.Sign + ":" +
                         Round100(sigX) + ":" + Round100(sigY);
                     plan.Signals.Add(new RoadSignalPlan(
-                        connector.Junction, edge.Axis, key,
+                        connector.Junction, edge.Axis, connector.Junction + ":" + edge.Axis + ":" + edge.Sign,
                         sigX,
                         sigY,
                         sigRot,
@@ -517,76 +720,93 @@ namespace Metro.Build {
                 }
 
                 // GB 5768.3 路口导向线 (intersection curved dashed left-turn guide arcs) on wide
-                // controlled boulevards (>= 12 m x 12 m), emitted once by the vertical (AcrossX) road.
-                if (acrossX) {
-                    var ownedJunctions = new HashSet<int>();
-                    for (int sIdx = 0; sIdx < sides.Count; sIdx++) {
-                        var side = sides[sIdx];
-                        if (side.Road != r.Id) continue;
-                        var j = network.Junctions[side.Junction];
-                        if (!j.Uncontrolled && j.Z == r.Z && (j.X1 - j.X0) >= 11.9 && (j.Y1 - j.Y0) >= 11.9) {
-                            ownedJunctions.Add(side.Junction);
+                // controlled boulevards (>= 12 m x 12 m), emitted once per junction by a canonical road.
+                var ownedJunctions = new HashSet<int>();
+                for (int sIdx = 0; sIdx < allSides.Count; sIdx++) {
+                    var side = allSides[sIdx];
+                    if (side.Road != r.Id) continue;
+                    var j = network.Junctions[side.Junction];
+                    if (j.Uncontrolled || j.Z != r.Z || (j.X1 - j.X0) < 11.9 || (j.Y1 - j.Y0) < 11.9) continue;
+                    if (j.Poly == null) {
+                        if (acrossX) ownedJunctions.Add(side.Junction);
+                    } else {
+                        string minId = r.Id;
+                        for (int s2 = 0; s2 < allSides.Count; s2++) {
+                            if (allSides[s2].Junction == side.Junction &&
+                                string.CompareOrdinal(allSides[s2].Road, minId) < 0) {
+                                minId = allSides[s2].Road;
+                            }
                         }
+                        if (string.Equals(minId, r.Id, StringComparison.Ordinal)) ownedJunctions.Add(side.Junction);
                     }
-                    foreach (int jIdx in ownedJunctions) {
-                        var seenConnectors = new HashSet<string>(StringComparer.Ordinal);
-                        for (int eIdx = 0; eIdx < network.Edges.Count; eIdx++) {
-                            var edge = network.Edges[eIdx];
-                            if (edge.Junction != jIdx || !edge.HasControl) continue;
-                            var exit = edge.Next.Count > 0 ? network.Edges[edge.Next[0]] : null;
-                            if (exit == null || edge.Axis == exit.Axis) continue;
-                            int cross = (edge.Axis ? -1 : 1) * edge.Sign * exit.Sign;
-                            if (cross <= 0) continue;
-                            string cKey = $"{edge.Start.X:F2},{edge.Start.Y:F2}->{edge.End.X:F2},{edge.End.Y:F2}";
-                            if (!seenConnectors.Add(cKey)) continue;
+                }
+                foreach (int jIdx in ownedJunctions) {
+                    var seenConnectors = new HashSet<string>(StringComparer.Ordinal);
+                    for (int eIdx = 0; eIdx < network.Edges.Count; eIdx++) {
+                        var edge = network.Edges[eIdx];
+                        if (edge.Junction != jIdx || !edge.HasControl) continue;
+                        var exit = edge.Next.Count > 0 ? network.Edges[edge.Next[0]] : null;
+                        if (exit == null) continue;
+                        bool isLeft;
+                        if (edge.HasDir || exit.HasDir) {
+                            double inDx = edge.HasDir ? edge.DirX : (edge.Axis ? 0 : edge.Sign);
+                            double inDy = edge.HasDir ? edge.DirY : (edge.Axis ? edge.Sign : 0);
+                            double outDx = exit.HasDir ? exit.DirX : (exit.Axis ? 0 : exit.Sign);
+                            double outDy = exit.HasDir ? exit.DirY : (exit.Axis ? exit.Sign : 0);
+                            isLeft = StationRoadLayout.Turn2D(inDx, inDy, outDx, outDy) == RoadTurn.Left;
+                        } else {
+                            isLeft = edge.Axis != exit.Axis && ((edge.Axis ? -1 : 1) * edge.Sign * exit.Sign > 0);
+                        }
+                        if (!isLeft) continue;
+                        string cKey = $"{edge.Start.X:F2},{edge.Start.Y:F2}->{edge.End.X:F2},{edge.End.Y:F2}";
+                        if (!seenConnectors.Add(cKey)) continue;
 
-                            double shiftRight = laneWidth * 0.5;
-                            const int samples = 32;
-                            var pxArr = new double[samples + 1];
-                            var pyArr = new double[samples + 1];
-                            var cum = new double[samples + 1];
-                            for (int s = 0; s <= samples; s++) {
-                                double t = (double)s / samples;
-                                double u = 1.0 - t;
-                                double px = u * u * edge.Start.X + 2 * u * t * edge.Control.X + t * t * edge.End.X;
-                                double py = u * u * edge.Start.Y + 2 * u * t * edge.Control.Y + t * t * edge.End.Y;
-                                double tx = 2 * (u * (edge.Control.X - edge.Start.X) + t * (edge.End.X - edge.Control.X));
-                                double ty = 2 * (u * (edge.Control.Y - edge.Start.Y) + t * (edge.End.Y - edge.Control.Y));
-                                double tLen = Math.Sqrt(tx * tx + ty * ty);
-                                if (tLen < 1e-6) tLen = 1.0;
-                                double gx = px + (ty / tLen) * shiftRight;
-                                double gy = py + (-tx / tLen) * shiftRight;
-                                pxArr[s] = gx;
-                                pyArr[s] = gy;
-                                if (s > 0) {
-                                    double dx = gx - pxArr[s - 1], dy = gy - pyArr[s - 1];
-                                    cum[s] = cum[s - 1] + Math.Sqrt(dx * dx + dy * dy);
+                        double shiftRight = laneWidth * 0.5;
+                        const int samples = 32;
+                        var pxArr = new double[samples + 1];
+                        var pyArr = new double[samples + 1];
+                        var cum = new double[samples + 1];
+                        for (int s = 0; s <= samples; s++) {
+                            double t = (double)s / samples;
+                            double u = 1.0 - t;
+                            double px = u * u * edge.Start.X + 2 * u * t * edge.Control.X + t * t * edge.End.X;
+                            double py = u * u * edge.Start.Y + 2 * u * t * edge.Control.Y + t * t * edge.End.Y;
+                            double tx = 2 * (u * (edge.Control.X - edge.Start.X) + t * (edge.End.X - edge.Control.X));
+                            double ty = 2 * (u * (edge.Control.Y - edge.Start.Y) + t * (edge.End.Y - edge.Control.Y));
+                            double tLen = Math.Sqrt(tx * tx + ty * ty);
+                            if (tLen < 1e-6) tLen = 1.0;
+                            double gx = px + (ty / tLen) * shiftRight;
+                            double gy = py + (-tx / tLen) * shiftRight;
+                            pxArr[s] = gx;
+                            pyArr[s] = gy;
+                            if (s > 0) {
+                                double dx = gx - pxArr[s - 1], dy = gy - pyArr[s - 1];
+                                cum[s] = cum[s - 1] + Math.Sqrt(dx * dx + dy * dy);
+                            }
+                        }
+                        double total = cum[samples];
+                        const double dash = 0.90, gap = 0.90, pitch = dash + gap;
+                        (double X, double Y) SampleAt(double dist) {
+                            for (int s = 1; s <= samples; s++) {
+                                if (cum[s] >= dist) {
+                                    double seg = cum[s] - cum[s - 1];
+                                    double f = seg > 1e-5 ? (dist - cum[s - 1]) / seg : 0;
+                                    return (
+                                        pxArr[s - 1] + (pxArr[s] - pxArr[s - 1]) * f,
+                                        pyArr[s - 1] + (pyArr[s] - pyArr[s - 1]) * f);
                                 }
                             }
-                            double total = cum[samples];
-                            const double dash = 0.90, gap = 0.90, pitch = dash + gap;
-                            (double X, double Y) SampleAt(double dist) {
-                                for (int s = 1; s <= samples; s++) {
-                                    if (cum[s] >= dist) {
-                                        double seg = cum[s] - cum[s - 1];
-                                        double f = seg > 1e-5 ? (dist - cum[s - 1]) / seg : 0;
-                                        return (
-                                            pxArr[s - 1] + (pxArr[s] - pxArr[s - 1]) * f,
-                                            pyArr[s - 1] + (pyArr[s] - pyArr[s - 1]) * f);
-                                    }
-                                }
-                                return (pxArr[samples], pyArr[samples]);
-                            }
-                            for (double d = 1.0; d < total - 1.0; d += pitch) {
-                                double d0 = d, d1 = Math.Min(total - 1.0, d + dash);
-                                if (d1 - d0 < 0.35) continue;
-                                double dm = (d0 + d1) * 0.5;
-                                var p0 = SampleAt(d0);
-                                var pm = SampleAt(dm);
-                                var p1 = SampleAt(d1);
-                                plan.GuideArcs.Add(new RoadSegmentRibbon(p0.X, p0.Y, pm.X, pm.Y, 0.13));
-                                plan.GuideArcs.Add(new RoadSegmentRibbon(pm.X, pm.Y, p1.X, p1.Y, 0.13));
-                            }
+                            return (pxArr[samples], pyArr[samples]);
+                        }
+                        for (double d = 1.0; d < total - 1.0; d += pitch) {
+                            double d0 = d, d1 = Math.Min(total - 1.0, d + dash);
+                            if (d1 - d0 < 0.35) continue;
+                            double dm = (d0 + d1) * 0.5;
+                            var p0 = SampleAt(d0);
+                            var pm = SampleAt(dm);
+                            var p1 = SampleAt(d1);
+                            plan.GuideArcs.Add(new RoadSegmentRibbon(p0.X, p0.Y, pm.X, pm.Y, 0.13));
+                            plan.GuideArcs.Add(new RoadSegmentRibbon(pm.X, pm.Y, p1.X, p1.Y, 0.13));
                         }
                     }
                 }
@@ -599,15 +819,35 @@ namespace Metro.Build {
             var mergedNoParkLow = MergeIntervals(noParkingLowCurb);
             var mergedNoParkHigh = MergeIntervals(noParkingHighCurb);
 
-            List<(double Lo, double Hi)> EdgeIntervals(double across) =>
-                StationRoadLayout.InkIntervals(r, neighbours, across, JunctionMargin);
+            var parkingMouthsLow = MergeIntervals(StationParkingLot.RoadEdgeIntervals(r, allModules, 0));
+            var parkingMouthsHigh = MergeIntervals(StationParkingLot.RoadEdgeIntervals(r, allModules, 1));
+            var parkingLampCutsLow = new List<(double Lo, double Hi)>();
+            for (int i = 0; i < parkingMouthsLow.Count; i++)
+                parkingLampCutsLow.Add((Math.Max(0, parkingMouthsLow[i].Lo - 1.25), Math.Min(length, parkingMouthsLow[i].Hi + 1.25)));
+            var parkingLampCutsHigh = new List<(double Lo, double Hi)>();
+            for (int i = 0; i < parkingMouthsHigh.Count; i++)
+                parkingLampCutsHigh.Add((Math.Max(0, parkingMouthsHigh[i].Lo - 1.25), Math.Min(length, parkingMouthsHigh[i].Hi + 1.25)));
+
+            List<(double Lo, double Hi)> EdgeIntervals(double across) => Ink(across, JunctionMargin);
             List<(double Lo, double Hi)> InteriorIntervals(double across) =>
                 SubtractIntervals(EdgeIntervals(across), interiorJunctionCuts);
 
             // 1. Longitudinal road markings (GB 5768.3).
-            foreach (double edgeAcross in new[] { EdgeInset, width - EdgeInset }) {
-                foreach (var sp in EdgeIntervals(edgeAcross)) {
+            double edgeLow = shoulder > 0 ? carriageStart : EdgeInset;
+            double edgeHigh = shoulder > 0 ? carriageEnd : width - EdgeInset;
+            var edgePairs = new[] { (Across: edgeLow, Mouths: parkingMouthsLow), (Across: edgeHigh, Mouths: parkingMouthsHigh) };
+            for (int ep = 0; ep < edgePairs.Length; ep++) {
+                double edgeAcross = edgePairs[ep].Across;
+                var mouths = edgePairs[ep].Mouths;
+                var baseSpans = EdgeIntervals(edgeAcross);
+                foreach (var sp in SubtractIntervals(baseSpans, mouths)) {
                     if (sp.Hi - sp.Lo > 0.05) plan.WhiteStrips.Add(new RoadStrip(edgeAcross, sp.Lo, sp.Hi, LineWidth));
+                }
+                foreach (var sp in IntersectIntervals(baseSpans, mouths)) {
+                    for (double t = sp.Lo + 0.2; t < sp.Hi - 0.2; t += 1.6) {
+                        double t1 = Math.Min(sp.Hi - 0.2, t + 0.8);
+                        if (t1 - t > 0.15) plan.WhiteStrips.Add(new RoadStrip(edgeAcross, t, t1, LineWidth));
+                    }
                 }
             }
 
@@ -637,7 +877,7 @@ namespace Metro.Build {
                         EmitDashed(plan.YellowStrips, across, LineWidth, dashedSpans, worldOrigin);
                     }
                 } else {
-                    double across = lane * laneWidth;
+                    double across = carriageStart + lane * laneWidth;
                     var baseSpans = InteriorIntervals(across);
                     var solidMask = r.TwoWay ? (lane < lanes / 2 ? mergedSolidLow : mergedSolidHigh) : mergedSolidAll;
                     foreach (var sp in IntersectIntervals(baseSpans, solidMask)) {
@@ -652,7 +892,8 @@ namespace Metro.Build {
             for (int s = 0; s < 2; s++) {
                 double across = s == 0 ? CurbWidth / 2.0 : width - CurbWidth / 2.0;
                 var noPark = s == 0 ? mergedNoParkLow : mergedNoParkHigh;
-                var rawSpans = StationRoadLayout.InkIntervals(r, neighbours, across, 0);
+                var mouths = s == 0 ? parkingMouthsLow : parkingMouthsHigh;
+                var rawSpans = SubtractIntervals(Ink(across, 0), mouths);
                 foreach (var sp in IntersectIntervals(rawSpans, mergedMouths)) {
                     plan.Curbs.Add(new RoadCurbStrip(across, sp.Lo, sp.Hi, CurbWidth, RoadCurbKind.Ramp));
                 }
@@ -675,14 +916,71 @@ namespace Metro.Build {
                 }
             }
 
+            // 2b. Optional curbside non-motorized lane (非机动车道) or parallel roadside parking bays (路边停车).
+            if (shoulder > 0) {
+                double innerPad = CurbWidth + 0.04;
+                double outerPad = LineWidth * 0.5 + 0.04;
+                double bandW = Math.Max(0.8, shoulder - innerPad - outerPad);
+                for (int sideIdx = 0; sideIdx < 2; sideIdx++) {
+                    double centreAcross = sideIdx == 0 ? innerPad + bandW * 0.5 : width - innerPad - bandW * 0.5;
+                    double curbAcross = sideIdx == 0 ? CurbWidth + 0.06 : width - CurbWidth - 0.06;
+                    double innerAcross = sideIdx == 0 ? carriageStart - 0.08 : carriageEnd + 0.08;
+                    var mouths = sideIdx == 0 ? parkingMouthsLow : parkingMouthsHigh;
+                    var noPark = sideIdx == 0 ? mergedNoParkLow : mergedNoParkHigh;
+                    var baseSpans = SubtractIntervals(
+                        SubtractIntervals(Ink(centreAcross, JunctionMargin + 0.5), mergedMouths),
+                        mouths);
+                    if (roadside == "bike-lane") {
+                        for (int i = 0; i < baseSpans.Count; i++) {
+                            var sp = baseSpans[i];
+                            if (sp.Hi - sp.Lo < 0.8) continue;
+                            plan.BikeLanes.Add(new RoadStrip(centreAcross, sp.Lo, sp.Hi, bandW));
+                            for (double t = sp.Lo + 1.5; t < sp.Hi - 1.5; t += 7.0) {
+                                double t1 = Math.Min(sp.Hi - 1.0, t + 1.4);
+                                if (t1 - t > 0.4) plan.WhiteStrips.Add(new RoadStrip(centreAcross, t, t1, 0.14));
+                            }
+                        }
+                    } else if (roadside == "parking") {
+                        var parkSpans = SubtractIntervals(baseSpans, noPark);
+                        const double bayLen = 6.0;
+                        for (int i = 0; i < parkSpans.Count; i++) {
+                            var sp = parkSpans[i];
+                            double spanLen = sp.Hi - sp.Lo;
+                            if (spanLen < bayLen) continue;
+                            int count = (int)Math.Floor(spanLen / bayLen);
+                            double start = sp.Lo + (spanLen - count * bayLen) * 0.5;
+                            double barAcross = (curbAcross + innerAcross) * 0.5;
+                            double barWidth = Math.Abs(innerAcross - curbAcross);
+                            for (int b = 0; b <= count; b++) {
+                                double along = start + b * bayLen;
+                                plan.WhiteStrips.Add(new RoadStrip(barAcross, along - 0.065, along + 0.065, barWidth));
+                                if (b < count) plan.WhiteStrips.Add(new RoadStrip(innerAcross, along, along + 0.85, 0.12));
+                                if (b > 0) plan.WhiteStrips.Add(new RoadStrip(innerAcross, along - 0.85, along, 0.12));
+                            }
+                            for (int b = 0; b < count; b++) {
+                                double alongMid = start + (b + 0.5) * bayLen;
+                                var pt = StationRoadLayout.Point(r, centreAcross, alongMid);
+                                int flowSign = r.TwoWay
+                                    ? (sideIdx == 0 ? -1 : 1) * frame.RightSign
+                                    : (StationRoadLayout.Turn(r.Rotation) >= 2 ? -1 : 1);
+                                double angleDeg = aligned
+                                    ? (acrossX ? (flowSign > 0 ? 90 : 270) : (flowSign > 0 ? 0 : 180))
+                                    : ((Math.Atan2(frame.AlongY * flowSign, frame.AlongX * flowSign) * 180.0 / Math.PI) + 360.0) % 360.0;
+                                plan.RoadsideParkingBays.Add(new RoadParkingBayPlan(pt.X, pt.Y, angleDeg, sideIdx));
+                            }
+                        }
+                    }
+                }
+            }
+
             if (preview) return plan;
 
             // 3. Lane-aligned tire wheel tracks (车辙轮迹).
             for (int lane = 0; lane < lanes; lane++) {
-                double centre = (lane + 0.5) * laneWidth;
+                double centre = carriageStart + (lane + 0.5) * laneWidth;
                 double trackOffset = Math.Min(0.74, laneWidth * 0.25);
                 double trackWidth = Math.Min(0.50, laneWidth * 0.17);
-                var spans = SubtractIntervals(StationRoadLayout.InkIntervals(r, neighbours, centre, 0.25), interiorJunctionTightCuts);
+                var spans = SubtractIntervals(Ink(centre, 0.25), interiorJunctionTightCuts);
                 for (int i = 0; i < spans.Count; i++) {
                     if (spans[i].Hi - spans[i].Lo < 1.5) continue;
                     plan.WheelTracks.Add(new RoadWearStrip(centre - trackOffset, spans[i].Lo, spans[i].Hi, trackWidth));
@@ -694,7 +992,9 @@ namespace Metro.Build {
             const int grateSpacing = 16;
             for (int sideIdx = 0; sideIdx < 2; sideIdx++) {
                 double across = sideIdx == 0 ? CurbWidth + 0.22 : width - CurbWidth - 0.22;
-                var spans = StationRoadLayout.InkIntervals(r, neighbours, across, JunctionMargin + 0.8);
+                var spans = SubtractIntervals(
+                    Ink(across, JunctionMargin + 0.8),
+                    sideIdx == 0 ? parkingMouthsLow : parkingMouthsHigh);
                 int firstBucket = (int)Math.Floor((worldOrigin - 4) / grateSpacing);
                 int lastBucket = (int)Math.Ceiling((worldOrigin + length + 4) / grateSpacing);
                 for (int b = firstBucket; b <= lastBucket; b++) {
@@ -706,7 +1006,7 @@ namespace Metro.Build {
             }
 
             var openMidSpans = SubtractIntervals(
-                StationRoadLayout.InkIntervals(r, neighbours, width / 2.0, JunctionMargin + 1.2),
+                Ink(width / 2.0, JunctionMargin + 1.2),
                 interiorDetailCuts);
             int crossBucket = (int)Math.Round((worldCross + width / 2.0) / 4.0, MidpointRounding.AwayFromZero);
             string orientStr = acrossX ? "1" : "0";
@@ -722,7 +1022,7 @@ namespace Metro.Build {
                 bool isConcrete = roll < 0.34;
                 bool isTrench = isConcrete && roll < 0.14 && width >= 6;
                 int laneIdx = (int)Math.Floor(HashFloat(key + ":lane") * Math.Max(1, lanes));
-                double laneCentre = (laneIdx + 0.5) * laneWidth;
+                double laneCentre = carriageStart + (laneIdx + 0.5) * laneWidth;
                 double alongWorld = b * patchStep + 3.0 + HashFloat(key + ":al") * (patchStep - 6.0);
                 double along = alongWorld - worldOrigin;
                 double acrossSize = isTrench
@@ -739,7 +1039,7 @@ namespace Metro.Build {
                 double across = Math.Max(0.55 + acrossSize / 2.0, Math.Min(width - 0.55 - acrossSize / 2.0, laneCentre + jitter));
                 if (along - alongSize / 2.0 < 1.0 || along + alongSize / 2.0 > length - 1.0) continue;
                 var laneSpans = SubtractIntervals(
-                    StationRoadLayout.InkIntervals(r, neighbours, across, JunctionMargin + 1.4),
+                    Ink(across, JunctionMargin + 1.4),
                     interiorDetailCuts);
                 if (!ContainsInIntervals(laneSpans, along - alongSize / 2.0, along + alongSize / 2.0)) continue;
                 plan.Patches.Add(new RoadPatchPlan(
@@ -826,7 +1126,7 @@ namespace Metro.Build {
                 }
                 if (hitsPatch) continue;
                 var spans = SubtractIntervals(
-                    StationRoadLayout.InkIntervals(r, neighbours, across, JunctionMargin + 1.4),
+                    Ink(across, JunctionMargin + 1.4),
                     interiorDetailCuts);
                 if (!ContainsInIntervals(spans, along - 0.8, along + 0.8)) continue;
                 var pt = StationRoadLayout.Point(r, across, along);
@@ -856,7 +1156,7 @@ namespace Metro.Build {
                 }
                 if (nearManhole) continue;
                 var spans = SubtractIntervals(
-                    StationRoadLayout.InkIntervals(r, neighbours, across, JunctionMargin + 1.4),
+                    Ink(across, JunctionMargin + 1.4),
                     interiorDetailCuts);
                 if (!ContainsInIntervals(spans, along - 0.9, along + 0.9)) continue;
                 var pt = StationRoadLayout.Point(r, across, along);
@@ -882,10 +1182,14 @@ namespace Metro.Build {
             for (int sideIdx = 0; sideIdx < 2; sideIdx++) {
                 double curbAcross = sideIdx == 0 ? CurbWidth / 2.0 : width - CurbWidth / 2.0;
                 var curbSpans = SubtractIntervals(
-                    StationRoadLayout.InkIntervals(r, neighbours, curbAcross, JunctionMargin + 0.8),
-                    mergedMouths);
+                    SubtractIntervals(Ink(curbAcross, JunctionMargin + 0.8), mergedMouths),
+                    sideIdx == 0 ? parkingLampCutsLow : parkingLampCutsHigh);
                 double poleAcross = sideIdx == 0 ? -StreetLampSetback : width + StreetLampSetback;
-                int lampRot = acrossX ? (sideIdx == 0 ? 1 : 3) : (sideIdx == 0 ? 2 : 0);
+                double lampRot = aligned
+                    ? (acrossX ? (sideIdx == 0 ? 1 : 3) : (sideIdx == 0 ? 2 : 0))
+                    : (sideIdx == 0
+                        ? RotFromFacing(frame.AcrossVecX, frame.AcrossVecY)
+                        : RotFromFacing(-frame.AcrossVecX, -frame.AcrossVecY));
                 double phase = lanes <= 2 ? (sideIdx == 0 ? StreetLampPitch * 0.5 : 0.0) : StreetLampPitch * 0.5;
                 for (int b = firstLamp; b <= lastLamp; b++) {
                     double along = b * StreetLampPitch + phase - worldOrigin;

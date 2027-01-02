@@ -195,6 +195,7 @@ namespace Metro.App {
             Delta = delta;
             StagingRoot = stagingRoot;
             CellsChanged = delta.RemovedCells.Count > 0 || delta.ChangedCells.Count > 0;
+            GroundFacesChanged = delta.RemovedGroundFaces.Count > 0 || delta.ChangedGroundFaces.Count > 0;
 
             TouchedModuleIds = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < delta.RemovedModules.Count; i++) {
@@ -331,6 +332,7 @@ namespace Metro.App {
         public StationIndexDelta Delta { get; }
         public Transform StagingRoot { get; }
         public bool CellsChanged { get; }
+        public bool GroundFacesChanged { get; }
         public bool CeilingSupportChanged => TouchedCeilingColumns.Count > 0;
         public bool CityChanged { get; }
         public bool NameChanged { get; }

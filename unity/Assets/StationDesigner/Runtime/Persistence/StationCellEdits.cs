@@ -55,6 +55,9 @@ namespace Metro.Persistence {
                     if (!ApplyWrite(cells, write)) { code = "bad-cell-write"; return false; }
                 }
             }
+            if (patch.GroundFaceWrites.Count > 0) {
+                ApplyGroundFaceWrites(state, patch.GroundFaceWrites);
+            }
             if (patch.ModuleReplaces.Count > 0) {
                 if (!(state["modules"] is JArray placed)) {
                     placed = new JArray();
@@ -101,6 +104,52 @@ namespace Metro.Persistence {
                     return line;
             }
             return null;
+        }
+
+        static void ApplyGroundFaceWrites(JObject state, List<StationGroundFaceWrite> writes) {
+            if (state == null || writes == null || writes.Count == 0) return;
+            var map = new Dictionary<StationGroundFaceKey, StationGroundFaceRecord>();
+            var order = new List<StationGroundFaceKey>();
+            if (state["groundFaces"] is JArray existing) {
+                for (int i = 0; i < existing.Count; i++) {
+                    if (!(existing[i] is JObject obj)) continue;
+                    var rec = new StationGroundFaceRecord(
+                        (string)obj["face"],
+                        (int?)obj["axis"] ?? 0,
+                        (int?)obj["x"] ?? 0,
+                        (int?)obj["y"] ?? 0,
+                        (string)obj["finish"]);
+                    if (!rec.IsValid) continue;
+                    if (!map.ContainsKey(rec.Key)) order.Add(rec.Key);
+                    map[rec.Key] = rec;
+                }
+            }
+            for (int i = 0; i < writes.Count; i++) {
+                var w = writes[i];
+                if (!w.Key.IsValid) continue;
+                if (string.IsNullOrEmpty(w.Finish)) {
+                    map.Remove(w.Key);
+                } else {
+                    if (!map.ContainsKey(w.Key)) order.Add(w.Key);
+                    map[w.Key] = new StationGroundFaceRecord(w.Key.Face, w.Key.Axis, w.Key.X, w.Key.Y, w.Finish);
+                }
+            }
+            if (map.Count == 0) {
+                state.Remove("groundFaces");
+                return;
+            }
+            var arr = new JArray();
+            for (int i = 0; i < order.Count; i++) {
+                if (!map.TryGetValue(order[i], out var rec)) continue;
+                arr.Add(new JObject {
+                    ["face"] = rec.Face,
+                    ["axis"] = rec.Axis,
+                    ["x"] = rec.X,
+                    ["y"] = rec.Y,
+                    ["finish"] = rec.Finish,
+                });
+            }
+            state["groundFaces"] = arr;
         }
 
         /// <summary>One added line as a saved v1 line record (`defaultLine`'s own fields).</summary>

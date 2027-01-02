@@ -10,7 +10,8 @@ import { benchSpec } from '../../sim/benches.ts'
 import { electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
 import { acUnitPaletteId } from '../../sim/acUnits.ts'
 import { trafficLightPaletteId } from '../../sim/trafficLights.ts'
-import { roadWidthsFor, roadWidthTickIndex } from '../../sim/roads.ts'
+import { isRoadAngled, roadFrame, roadLayout, roadsideOf, roadWidthsFor, roadWidthTickIndex } from '../../sim/roads.ts'
+import { parkingGateWidth, parkingLotLinesEnabled, parkingLotPaletteId } from '../../sim/parkingLot.ts'
 import { treePaletteId } from '../../sim/trees.ts'
 import { lawnPaletteId, sidewalkPaletteId } from '../../sim/outdoorSurfaces.ts'
 import { normalizeCalligraphyColour } from '../../sim/calligraphy.ts'
@@ -44,8 +45,10 @@ import { stairLengthOf } from '../../sim/stairs.ts'
 // belong to the piece, so there is no bare face to lift there. The old stair-
 // finish eyedropper moved with it — painting a stair still works from 材质.
 
-import { cellKey, faceFinish, facePresent, SUSPENDED_CEILING } from '../../build/model.ts'
+import { cellKey, faceFinish, facePresent, groundFaceFinish, groundFacePresent, SUSPENDED_CEILING } from '../../build/model.ts'
 import { stationPlanIndex } from '../../sim/blockPlans.ts'
+import { GROUND_Z } from '../../sim/ground.ts'
+import { buildGroundFaceField } from '../../sim/groundFaces.ts'
 import { railModuleAt } from '../../build/rail.ts'
 import { bridgeStopperEnd, platformAlightSide, platformBoardSide, supportedTrackRunLength, trackBedStyle, trackCatenaryStyle } from '../../sim/track.ts'
 import { glassSpec } from '../../sim/glassPanels.ts'
@@ -104,6 +107,15 @@ export function paletteIdForModule(mod: Module): string | null {
       id = `hanger-${mod.cfg.mount}`
       break
     case 'road': id = 'road'; break
+    case 'parking-lot':
+      id = parkingLotPaletteId(mod.cfg.arrangement)
+      break
+    case 'parking-gate':
+      id = 'parking-gate'
+      break
+    case 'parked-vehicle':
+      id = 'parked-' + mod.cfg.variant
+      break
     case 'busstop':
       id = `busstop-${mod.cfg.variant}`
       break
@@ -315,12 +327,26 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'calligraphy') useStore.setState({ calligraphyAxis: mod.cfg.axis === 'v' ? 'v' : 'h', calligraphyEnglish: !!mod.cfg.showEnglish, calligraphyColour: normalizeCalligraphyColour(mod.cfg.colour) })
   if (mod.type === 'road') {
     const roadDirection = mod.cfg.direction === 'one-way' ? 'one-way' : 'two-way'
-    const rawWidth = (mod.rot ?? 0) % 2 ? mod.d : mod.w
-    const roadWidth = roadWidthsFor(roadDirection)[roadWidthTickIndex(rawWidth, roadDirection)]
+    const carriage = roadLayout(mod).carriageWidth
+    const roadWidth = roadWidthsFor(roadDirection)[roadWidthTickIndex(carriage, roadDirection)]
     useStore.setState({
       roadDirection,
       roadWidth,
       roadAutoFixtures: mod.cfg.autoFixtures !== false,
+      roadRoadside: roadsideOf(mod.cfg.roadside),
+    })
+    if (isRoadAngled(mod)) {
+      const deg = ((Math.round((roadFrame(mod).angle * 180) / Math.PI) % 90) + 90) % 90
+      if (deg > 0) st.setBuildAxis(deg)
+    }
+  }
+  if (mod.type === 'parking-lot') {
+    useStore.setState({ parkingLines: parkingLotLinesEnabled(mod.cfg) })
+  }
+  if (mod.type === 'parking-gate') {
+    useStore.setState({
+      parkingGateWidth: parkingGateWidth(mod.w),
+      parkingGateOpen: mod.cfg?.open === true,
     })
   }
   if (mod.type === 'checkout') st.setCounterLength(mod.w ?? 1)
@@ -493,7 +519,16 @@ export class PickTool extends ToolController {
         return
       }
       const face = dominantFace(hit.normal)
-      if (!facePresent(this.ctx.solids(), this.ctx.thins(), x, y, z, face, undefined, this.ctx.slopes?.(), stationPlanIndex(st.station.cells))) return
+      if (hit.groundFace) {
+        if (!groundFacePresent(st.station, hit.groundFace)) return
+        const finish = groundFaceFinish(st.station, hit.groundFace)
+        adoptPickedFace(hit.cell, finish)
+        return
+      }
+      const gfField = z === GROUND_Z && (face === 'top' || face === 'bottom')
+        ? buildGroundFaceField(st.station.cells, st.station.modules, st.station.floors, st.station.levelBase, st.station.storeyHeight)
+        : null
+      if (!facePresent(this.ctx.solids(), this.ctx.thins(), x, y, z, face, undefined, this.ctx.slopes?.(), stationPlanIndex(st.station.cells), gfField)) return
       const finish = faceFinish(st.station.cells, x, y, z, face)
       // A face is a pick like any other — it hands the tool and the brush over —
       // so it notes the state it stands on for Esc as well.

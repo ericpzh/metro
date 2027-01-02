@@ -18,7 +18,8 @@ export function modulesIdentical(a: readonly Module[], b: readonly Module[]): bo
  * routing the same way paint does. */
 export function isCosmeticStationEdit(before: StationData, after: StationData): boolean {
   if (before.cells.length !== after.cells.length) return false
-  const { cells: _a, modules: _am, ...a } = before, { cells: _b, modules: _bm, ...b } = after
+  const { cells: _a, modules: _am, groundFaces: _agf, ...a } = before
+  const { cells: _b, modules: _bm, groundFaces: _bgf, ...b } = after
   if (JSON.stringify(a) !== JSON.stringify(b)) return false
   if (!modulesIdentical(_am, _bm)) return isSimInertDecorEdit(before, after)
   if (before.cells === after.cells) return true

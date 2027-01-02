@@ -64,6 +64,7 @@ export function roadArrowMarking(
   axis: boolean,
   sign: number,
   scale = 1,
+  angleRad?: number,
 ): THREE.Mesh {
   const vertices: number[] = []
   const uvs: number[] = []
@@ -84,7 +85,7 @@ export function roadArrowMarking(
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = 'road-direction-arrow'
   mesh.position.set(x, y, z)
-  mesh.rotation.z = axis ? (sign > 0 ? 0 : Math.PI) : (sign > 0 ? -Math.PI / 2 : Math.PI / 2)
+  mesh.rotation.z = angleRad !== undefined ? angleRad : (axis ? (sign > 0 ? 0 : Math.PI) : (sign > 0 ? -Math.PI / 2 : Math.PI / 2))
   return mesh
 }
 
@@ -100,6 +101,7 @@ export function roadWarningDiamondMarking(
   axis: boolean,
   sign: number,
   scale = 1,
+  angleRad?: number,
 ): THREE.Mesh {
   const outer: readonly (readonly [number, number])[] = [
     [0, 1.40], [0.58, 0], [0, -1.40], [-0.58, 0],
@@ -128,6 +130,6 @@ export function roadWarningDiamondMarking(
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = 'road-warning-diamond'
   mesh.position.set(x, y, z)
-  mesh.rotation.z = axis ? (sign > 0 ? 0 : Math.PI) : (sign > 0 ? -Math.PI / 2 : Math.PI / 2)
+  mesh.rotation.z = angleRad !== undefined ? angleRad : (axis ? (sign > 0 ? 0 : Math.PI) : (sign > 0 ? -Math.PI / 2 : Math.PI / 2))
   return mesh
 }

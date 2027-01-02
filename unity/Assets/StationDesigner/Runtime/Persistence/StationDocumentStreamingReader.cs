@@ -80,6 +80,7 @@ namespace Metro.Persistence {
             public StationCellRecord[] Cells;
             public StationModuleRecord[] Modules;
             public StationLineRecord[] Lines;
+            public StationGroundFaceRecord[] GroundFaces;
             public JObject RootHeader;
             public string RawRootJson;
             public string Name, NameEn, City, FormattedSavedAt;
@@ -103,6 +104,8 @@ namespace Metro.Persistence {
             List<StreamedCell> rawCells = null;
             List<StationModuleRecord> modules = null;
             JArray rawLines = null;
+            Dictionary<StationGroundFaceKey, StationGroundFaceRecord> rawGroundFaces = null;
+            List<StationGroundFaceKey> rawGroundFaceOrder = null;
             bool hasStatic = false;
             bool hasCells = false;
             int droppedCells = 0;
@@ -186,6 +189,59 @@ namespace Metro.Persistence {
                                 if (reader.TokenType != JsonToken.StartArray)
                                     throw Reject("parse-failed", StationRecordKind.Document, "", "", "Invalid station arrays");
                                 rawLines = JArray.Load(reader);
+                            } else if (string.Equals(staticKey, "groundFaces", StringComparison.Ordinal)) {
+                                if (reader.TokenType == JsonToken.StartArray) {
+                                    rawGroundFaces ??= new Dictionary<StationGroundFaceKey, StationGroundFaceRecord>();
+                                    rawGroundFaceOrder ??= new List<StationGroundFaceKey>();
+                                    while (reader.Read()) {
+                                        if (reader.TokenType == JsonToken.EndArray) break;
+                                        if (reader.TokenType != JsonToken.StartObject) {
+                                            reader.Skip();
+                                            continue;
+                                        }
+                                        string gfFace = "";
+                                        int gfAxis = 0, gfX = 0, gfY = 0;
+                                        bool hasAxis = false, hasX = false, hasY = false;
+                                        string gfFinish = "";
+                                        while (reader.Read()) {
+                                            if (reader.TokenType == JsonToken.EndObject) break;
+                                            if (reader.TokenType != JsonToken.PropertyName) continue;
+                                            var gfProp = (string)reader.Value;
+                                            if (!reader.Read()) break;
+                                            switch (gfProp) {
+                                                case "face":
+                                                    if (reader.TokenType == JsonToken.String) gfFace = interner.Intern((string)reader.Value);
+                                                    else reader.Skip();
+                                                    break;
+                                                case "axis":
+                                                    hasAxis = TryReadInt(reader, out gfAxis, out _);
+                                                    break;
+                                                case "x":
+                                                    hasX = TryReadInt(reader, out gfX, out _);
+                                                    break;
+                                                case "y":
+                                                    hasY = TryReadInt(reader, out gfY, out _);
+                                                    break;
+                                                case "finish":
+                                                    if (reader.TokenType == JsonToken.String) gfFinish = interner.Intern((string)reader.Value);
+                                                    else reader.Skip();
+                                                    break;
+                                                default:
+                                                    reader.Skip();
+                                                    break;
+                                            }
+                                        }
+                                        if (hasAxis && hasX && hasY) {
+                                            var rec = new StationGroundFaceRecord(gfFace, gfAxis, gfX, gfY, gfFinish);
+                                            if (rec.IsValid) {
+                                                if (!rawGroundFaces.ContainsKey(rec.Key)) rawGroundFaceOrder.Add(rec.Key);
+                                                rawGroundFaces[rec.Key] = rec;
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    reader.Skip();
+                                }
                             } else {
                                 reader.Skip();
                             }
@@ -317,10 +373,17 @@ namespace Metro.Persistence {
 
             markLoad?.Invoke("repair.end");
 
+            StationGroundFaceRecord[] groundFacesArr = null;
+            if (rawGroundFaces != null && rawGroundFaces.Count > 0) {
+                groundFacesArr = new StationGroundFaceRecord[rawGroundFaceOrder.Count];
+                for (int i = 0; i < rawGroundFaceOrder.Count; i++) groundFacesArr[i] = rawGroundFaces[rawGroundFaceOrder[i]];
+            }
+
             return new StreamedSave {
                 Cells = cells,
                 Modules = modules.ToArray(),
                 Lines = lines,
+                GroundFaces = groundFacesArr,
                 RootHeader = rootHeader,
                 RawRootJson = rawRootJson,
                 Name = StationDocumentReader.Str(nameToken),

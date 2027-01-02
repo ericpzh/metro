@@ -776,8 +776,9 @@ namespace Metro.EditModeTests {
                     list.Sort((a, b) => a.Distance.CompareTo(b.Distance));
                     for (int i = 1; i < list.Count; i++) {
                         double gap = list[i].Distance - list[i - 1].Distance - (list[i].Size + list[i - 1].Size) * 0.5;
-                        Assert.GreaterOrEqual(gap, StationRoadTraffic.FollowGap - 0.05,
-                            $"tick {tick} edge {kv.Key}: follow gap violated ({gap:0.###} m)");
+                        double minGap = StationRoadTraffic.FollowGapFor(list[i], list[i - 1]);
+                        Assert.GreaterOrEqual(gap, minGap - 0.05,
+                            $"tick {tick} edge {kv.Key}: follow gap violated ({gap:0.###} m < {minGap:0.###} m)");
                     }
                 }
             }
@@ -900,7 +901,7 @@ namespace Metro.EditModeTests {
             }
             CollectionAssert.AreEquivalent(new[] { "suv", "sedan" }, carVariants, "car variants");
             CollectionAssert.AreEquivalent(new[] { "bus-orange", "bus-mosaic" }, busVariants, "bus variants");
-            CollectionAssert.AreEquivalent(new[] { "moped", "bicycle" }, scooterVariants, "scooter variants");
+            CollectionAssert.AreEquivalent(new[] { "moped-rider", "bicycle-rider" }, scooterVariants, "scooter variants");
 
             // 2. Initial Reset stagger across parallel lanes (laneOffset = e.Lane * 2).
             traffic.Advance(0.0);

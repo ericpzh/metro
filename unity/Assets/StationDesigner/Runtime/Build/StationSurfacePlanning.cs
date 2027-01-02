@@ -173,28 +173,53 @@ namespace Metro.Build {
         /// <summary>The shared 10,000-cell budget every rectangular drag respects (plan 27 §3).</summary>
         public const int MaxCells = StationCellPlanner.MaxDragCells;
 
-        static readonly ConditionalWeakTable<StationIndex, Dictionary<StationCellKey, StationModuleRecord>> SurfaceMapCache =
+        readonly struct SurfaceAxisKey : IEquatable<SurfaceAxisKey> {
+            public readonly int X, Y, Z, Axis;
+            public SurfaceAxisKey(int x, int y, int z, int axis) { X = x; Y = y; Z = z; Axis = axis; }
+            public bool Equals(SurfaceAxisKey other) => X == other.X && Y == other.Y && Z == other.Z && Axis == other.Axis;
+            public override bool Equals(object obj) => obj is SurfaceAxisKey other && Equals(other);
+            public override int GetHashCode() {
+                unchecked {
+                    int h = X;
+                    h = (h * 397) ^ Y;
+                    h = (h * 397) ^ Z;
+                    h = (h * 397) ^ Axis;
+                    return h;
+                }
+            }
+        }
+
+        static readonly ConditionalWeakTable<StationIndex, Dictionary<SurfaceAxisKey, StationModuleRecord>> SurfaceMapCache =
+            new ConditionalWeakTable<StationIndex, Dictionary<SurfaceAxisKey, StationModuleRecord>>();
+
+        static readonly ConditionalWeakTable<StationIndex, Dictionary<StationCellKey, StationModuleRecord>> SurfaceCellMapCache =
             new ConditionalWeakTable<StationIndex, Dictionary<StationCellKey, StationModuleRecord>>();
 
-        static Dictionary<StationCellKey, StationModuleRecord> SurfaceMapOf(StationIndex index) {
+        static Dictionary<SurfaceAxisKey, StationModuleRecord> SurfaceMapOf(StationIndex index) {
             if (index == null) return null;
             if (SurfaceMapCache.TryGetValue(index, out var cached)) return cached;
             var sidewalks = index.ModulesOfType("sidewalk");
             var lawns = index.ModulesOfType("lawn");
-            var map = new Dictionary<StationCellKey, StationModuleRecord>(sidewalks.Count + lawns.Count);
+            var map = new Dictionary<SurfaceAxisKey, StationModuleRecord>(sidewalks.Count + lawns.Count);
+            var byCell = new Dictionary<StationCellKey, StationModuleRecord>(sidewalks.Count + lawns.Count);
             for (int i = 0; i < sidewalks.Count; i++) {
                 var m = sidewalks[i];
                 if (m == null) continue;
-                var key = new StationCellKey(m.X, m.Y, m.Z);
+                var key = new SurfaceAxisKey(m.X, m.Y, m.Z, m.EffectiveAxisDegrees);
                 if (!map.ContainsKey(key)) map[key] = m;
+                var ck = new StationCellKey(m.X, m.Y, m.Z);
+                if (!byCell.ContainsKey(ck)) byCell[ck] = m;
             }
             for (int i = 0; i < lawns.Count; i++) {
                 var m = lawns[i];
                 if (m == null) continue;
-                var key = new StationCellKey(m.X, m.Y, m.Z);
+                var key = new SurfaceAxisKey(m.X, m.Y, m.Z, m.EffectiveAxisDegrees);
                 if (!map.ContainsKey(key)) map[key] = m;
+                var ck = new StationCellKey(m.X, m.Y, m.Z);
+                if (!byCell.ContainsKey(ck)) byCell[ck] = m;
             }
             SurfaceMapCache.Add(index, map);
+            if (!SurfaceCellMapCache.TryGetValue(index, out _)) SurfaceCellMapCache.Add(index, byCell);
             return map;
         }
 
@@ -206,9 +231,19 @@ namespace Metro.Build {
 
         /// <summary>The surface module at one coordinate (for an erase pick), or null.</summary>
         public static StationModuleRecord ModuleAt(StationIndex index, int x, int y, int z) {
+            if (index == null) return null;
+            SurfaceMapOf(index);
+            if (SurfaceCellMapCache.TryGetValue(index, out var byCell) &&
+                byCell.TryGetValue(new StationCellKey(x, y, z), out var mod)) return mod;
+            return null;
+        }
+
+        /// <summary>The surface module at one coordinate and build-grid axis, or null.</summary>
+        public static StationModuleRecord ModuleAt(StationIndex index, int x, int y, int z, int axis) {
             var map = SurfaceMapOf(index);
             if (map == null) return null;
-            return map.TryGetValue(new StationCellKey(x, y, z), out var mod) ? mod : null;
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            return map.TryGetValue(new SurfaceAxisKey(x, y, z, normAxis), out var mod) ? mod : null;
         }
 
         /// <summary>
@@ -244,7 +279,7 @@ namespace Metro.Build {
             string prefix = idPrefix ?? plan.Type;
             foreach (var cell in cells) {
                 if (!seen.Add(cell)) continue;
-                held.TryGetValue(cell, out var existing);
+                held.TryGetValue(new SurfaceAxisKey(cell.X, cell.Y, cell.Z, normAxis), out var existing);
                 if (remove) {
                     if (existing != null && string.Equals(existing.Type, plan.Type, StringComparison.Ordinal) &&
                         existing.EffectiveAxisDegrees == normAxis) {

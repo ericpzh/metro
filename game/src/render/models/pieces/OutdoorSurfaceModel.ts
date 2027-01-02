@@ -338,6 +338,9 @@ export class OutdoorSurfaceModel extends PieceBuilder {
     mesh.name = 'raised-surface'; mesh.userData.sharedGeometry = true
     mesh.userData.staticInstances = true
     group.add(mesh)
-    return placeLocal(group, mod)
+    const placed = placeLocal(group, mod)
+    // Tiny deterministic elevation tie-break eliminates Z-fighting where rotated and 0° paving meet.
+    if (mod.axis) placed.position.z += mod.axis * 0.000015
+    return placed
   }
 }

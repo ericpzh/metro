@@ -37,6 +37,8 @@ const LINE_DELETE_EXCLUDED: ReadonlySet<string> = new Set([
   'lift',
   'roof',
   'road',
+  'parking-lot',
+  'parked-vehicle',
   'tactile',
   'sidewalk',
   'lawn',

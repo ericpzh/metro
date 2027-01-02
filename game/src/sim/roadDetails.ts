@@ -5,10 +5,21 @@
 
 import { ROAD_CROSSWALK_DEPTH } from './constants.ts'
 import type { Module } from './types.ts'
-import { roadHash, roadInkIntervals, roadLayout, roadPoint, type Road } from './roads.ts'
+import {
+  roadClipSegmentToPolygon,
+  roadFrame,
+  roadHash,
+  roadInkIntervals,
+  roadLayout,
+  roadLocalCoords,
+  roadPoint,
+  roadTrimBounds,
+  type Road,
+} from './roads.ts'
 import { roadEdgeMovements, roadJunctionSides, type RoadNetwork } from './roadNetwork.ts'
-import type { RoadTurn } from './roadLaneMovements.ts'
+import { roadTurn2D, type RoadTurn } from './roadLaneMovements.ts'
 import { roadApproachTrafficLightVariant, type TrafficLightVariant } from './trafficLights.ts'
+import { createCentredParkedVehicle, PARKING_CAR_POOL, parkingHash, parkingRoadEdgeIntervals } from './parkingLot.ts'
 
 export const ROAD_CURB_WIDTH = 0.14
 export const ROAD_CURB_HEIGHT = 0.07
@@ -61,6 +72,8 @@ export interface RoadArrowPlan {
   y: number
   scale: number
   primary: boolean
+  /** Exact travel heading angle in radians (0 = +Y, -π/2 = +X); omitted on aligned roads. */
+  angleRad?: number
 }
 
 export interface RoadDiamondPlan {
@@ -70,6 +83,8 @@ export interface RoadDiamondPlan {
   x: number
   y: number
   scale: number
+  /** Exact travel heading angle in radians (0 = +Y, -π/2 = +X); omitted on aligned roads. */
+  angleRad?: number
 }
 
 export interface RoadCrosswalkPlan {
@@ -180,9 +195,36 @@ export interface RoadWearStrip {
   strength: number
 }
 
+export interface RoadParkingBay {
+  x: number
+  y: number
+  angleDeg: number
+  sideIdx: 0 | 1
+}
+
+export interface RoadBendJointPlan {
+  cx: number
+  cy: number
+  /** Starting angle on outer arc (radians, CCW from +X). */
+  startAngle: number
+  /** Signed sweep angle from arm A outer edge to arm B outer edge (radians). */
+  sweepAngle: number
+  radiusA: number
+  radiusB: number
+  edgeInsetA: number
+  edgeInsetB: number
+  /** Emit a small double-yellow corner arc when a 4+ lane two-way road bends. */
+  doubleYellow: boolean
+}
+
 export interface RoadPlan {
+  deckLo: number
+  deckHi: number
+  bendJoints: RoadBendJointPlan[]
   whiteStrips: RoadStrip[]
   yellowStrips: RoadStrip[]
+  bikeLanes: RoadStrip[]
+  roadsideParkingBays: RoadParkingBay[]
   guideArcs: RoadGuideArcDash[]
   curbs: RoadCurbStrip[]
   crosswalks: RoadCrosswalkPlan[]
@@ -273,12 +315,23 @@ export function planRoadDetails(
   network: RoadNetwork | null,
   preview = false,
 ): RoadPlan {
-  const { acrossX, width, length, lanes, laneWidth } = roadLayout(r)
-  const worldOrigin = acrossX ? r.y : r.x
-  const worldCross = acrossX ? r.x : r.y
+  const frame = roadFrame(r)
+  const { aligned, acrossX, width, length, lanes, laneWidth, roadside, shoulder, carriageStart, carriageEnd } = roadLayout(r)
+  const trim = roadTrimBounds(r, neighbours)
+  const deckLo = trim.lo
+  const deckHi = trim.hi
+  const worldOrigin = aligned ? (acrossX ? r.y : r.x) : (frame.originX * frame.alongX + frame.originY * frame.alongY)
+  const worldCross = aligned ? (acrossX ? r.x : r.y) : (frame.originX * frame.acrossVecX + frame.originY * frame.acrossVecY)
+  const inkTrimLo = !aligned || trim.lo > 1e-6 || trim.hi < length - 1e-6 ? deckLo : undefined
+  const inkTrimHi = inkTrimLo !== undefined ? deckHi : undefined
+  const ink = (across: number, margin = 0): Interval[] =>
+    roadInkIntervals(r, neighbours, across, margin, inkTrimLo, inkTrimHi)
 
+  const bendJoints: RoadBendJointPlan[] = []
   const whiteStrips: RoadStrip[] = []
   const yellowStrips: RoadStrip[] = []
+  const bikeLanes: RoadStrip[] = []
+  const roadsideParkingBays: RoadParkingBay[] = []
   const guideArcs: RoadGuideArcDash[] = []
   const curbs: RoadCurbStrip[] = []
   const crosswalks: RoadCrosswalkPlan[] = []
@@ -295,20 +348,121 @@ export function planRoadDetails(
   const manholes: RoadManholePlan[] = []
   const drainGrates: RoadDrainGratePlan[] = []
 
+  // Emit smooth circular-arc corner wedges at any trimmed node where two adjacent arms
+  // form a reflex outer sector (Δθ > π) — covers 2-arm bends, 3-arm curved T/Y junctions,
+  // and N-arm oblique intersections in both placed geometry and hover/drag previews.
+  if (trim.trimFrom || trim.trimTo) {
+    const nearNode = (a: readonly [number, number], b: readonly [number, number]) =>
+      Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05
+    const isPlaced = neighbours.some(m => m.type === 'road' && m.id === r.id)
+    const candidateEnds: Array<[number, number]> = []
+    if (trim.trimFrom) candidateEnds.push(frame.from)
+    if (trim.trimTo) candidateEnds.push(frame.to)
+    for (const pt of candidateEnds) {
+      interface ArmInfo {
+        road: Road
+        theta: number
+        width: number
+        edgeInset: number
+        lanes: number
+        twoWay: boolean
+      }
+      const arms: ArmInfo[] = []
+      const pushArm = (road: Road, dx: number, dy: number) => {
+        const len = Math.hypot(dx, dy)
+        if (len < 1e-6) return
+        const l = roadLayout(road)
+        arms.push({
+          road,
+          theta: Math.atan2(dy / len, dx / len),
+          width: l.width,
+          edgeInset: l.shoulder > 0 ? l.carriageStart : ROAD_EDGE_INSET,
+          lanes: l.lanes,
+          twoWay: road.cfg.direction === 'two-way',
+        })
+      }
+      const addRoadArms = (road: Road) => {
+        const rf = roadFrame(road)
+        const atFrom = nearNode(pt, rf.from)
+        const atTo = nearNode(pt, rf.to)
+        if (atFrom && atTo) return
+        if (atFrom) {
+          pushArm(road, rf.to[0] - rf.from[0], rf.to[1] - rf.from[1])
+          return
+        }
+        if (atTo) {
+          pushArm(road, rf.from[0] - rf.to[0], rf.from[1] - rf.to[1])
+          return
+        }
+        // Through-road passing across pt contributes two opposite outgoing arms.
+        const [u, v] = roadLocalCoords(rf, pt[0], pt[1])
+        const rMin = Math.min(rf.fromAlong, rf.toAlong)
+        const rMax = Math.max(rf.fromAlong, rf.toAlong)
+        if (Math.abs(u - rf.width * 0.5) < 0.15 && v > rMin + 0.05 && v < rMax - 0.05) {
+          pushArm(road, rf.alongX, rf.alongY)
+          pushArm(road, -rf.alongX, -rf.alongY)
+        }
+      }
+      addRoadArms(r)
+      for (const m of neighbours) {
+        if (m.type !== 'road' || m.id === r.id || m.z !== r.z) continue
+        addRoadArms(m)
+      }
+      if (arms.length < 2) continue
+      arms.sort((a, b) => a.theta - b.theta)
+      for (let i = 0; i < arms.length; i++) {
+        const armA = arms[i]!
+        const armB = arms[(i + 1) % arms.length]!
+        let delta = armB.theta - armA.theta
+        if (delta <= 0) delta += Math.PI * 2
+        if (delta <= Math.PI + 0.03) continue
+        if (roadFrame(armA.road).aligned && roadFrame(armB.road).aligned) continue
+        // Placed roads (and their hover/delete highlights) let armA own the wedge uniquely;
+        // unplaced drag previews draw the wedge if either bounding arm is the preview candidate.
+        const owns = isPlaced
+          ? armA.road.id === r.id
+          : (armA.road.id === r.id || armB.road.id === r.id)
+        if (!owns) continue
+        bendJoints.push({
+          cx: pt[0],
+          cy: pt[1],
+          startAngle: armA.theta + Math.PI * 0.5,
+          sweepAngle: delta - Math.PI,
+          radiusA: armA.width * 0.5,
+          radiusB: armB.width * 0.5,
+          edgeInsetA: armA.edgeInset,
+          edgeInsetB: armB.edgeInset,
+          doubleYellow: arms.length === 2 && armA.twoWay && armA.lanes >= 4 && armB.twoWay && armB.lanes >= 4,
+        })
+      }
+    }
+  }
+
   // Collect controlled junction footprints touching this road so half-depth T-stems
   // still clear interior lane markings, centreline, wear and utility covers across
   // the full junction box (while leaving the continuous far-side curb & edge line intact).
   const controlledJunctionCuts = (margin: number): Interval[] => {
     if (!network) return []
     const cuts: Interval[] = []
+    const [p0x, p0y] = roadPoint(r, width * 0.5, 0)
+    const [p1x, p1y] = roadPoint(r, width * 0.5, length)
     for (const j of network.junctions) {
       if (j.uncontrolled || j.z !== r.z) continue
-      const c0 = acrossX ? j.x0 : j.y0
-      const c1 = acrossX ? j.x1 : j.y1
-      if (c1 <= worldCross + 0.01 || c0 >= worldCross + width - 0.01) continue
-      const a0 = (acrossX ? j.y0 : j.x0) - worldOrigin - margin
-      const a1 = (acrossX ? j.y1 : j.x1) - worldOrigin + margin
-      if (a1 > 0 && a0 < length) cuts.push([Math.max(0, a0), Math.min(length, a1)])
+      if (aligned && !j.poly) {
+        const c0 = acrossX ? j.x0 : j.y0
+        const c1 = acrossX ? j.x1 : j.y1
+        if (c1 <= worldCross + 0.01 || c0 >= worldCross + width - 0.01) continue
+        const a0 = (acrossX ? j.y0 : j.x0) - worldOrigin - margin
+        const a1 = (acrossX ? j.y1 : j.x1) - worldOrigin + margin
+        if (a1 > 0 && a0 < length) cuts.push([Math.max(0, a0), Math.min(length, a1)])
+      } else {
+        const poly = j.poly ?? [[j.x0, j.y0], [j.x1, j.y0], [j.x1, j.y1], [j.x0, j.y1]]
+        const clipped = roadClipSegmentToPolygon(p0x, p0y, p1x, p1y, poly)
+        if (!clipped) continue
+        const a0 = clipped[0] * length - margin
+        const a1 = clipped[1] * length + margin
+        if (a1 > 0 && a0 < length) cuts.push([Math.max(0, a0), Math.min(length, a1)])
+      }
     }
     return mergeIntervals(cuts)
   }
@@ -327,26 +481,48 @@ export function planRoadDetails(
   const crosswalkMouths: Interval[] = []
   const arrowKeepouts: Array<{ lane: number; lo: number; hi: number }> = []
 
+  const rotFromFacing = (vx: number, vy: number): number => {
+    const theta = Math.atan2(vx, -vy)
+    const turns = ((theta / (Math.PI / 2)) % 4 + 4) % 4
+    return Math.abs(turns - Math.round(turns)) < 1e-4 ? Math.round(turns) % 4 : turns
+  }
+
+  const allSides = !preview && network ? roadJunctionSides(network) : []
+  const sideByJunctionOut = new Map<string, (typeof allSides)[number]>()
+
   if (!preview && network) {
-    for (const side of roadJunctionSides(network)) {
+    for (const side of allSides) {
       const junction = network.junctions[side.junction]
       if (junction.uncontrolled || junction.z !== r.z || side.road !== r.id) continue
-      const along = side.boundary + side.out * (ROAD_CROSSWALK_DEPTH / 2 + 0.8)
-      const localAlong = along - worldOrigin
+      sideByJunctionOut.set(`${side.junction}:${side.out}`, side)
+      const useLocal = !aligned || !!junction.poly
+      const localAlong = useLocal && side.boundaryLocal !== undefined
+        ? side.boundaryLocal + side.out * (ROAD_CROSSWALK_DEPTH / 2 + 0.8)
+        : side.boundary + side.out * (ROAD_CROSSWALK_DEPTH / 2 + 0.8) - worldOrigin
+      const along = aligned ? localAlong + worldOrigin : localAlong
       crosswalkMouths.push([localAlong - 1.25, localAlong + 1.25])
-      const roadAcross = side.axis ? r.x : r.y
-      const roadWidth = side.axis ? r.w : r.d
+      const roadAcross = aligned ? (acrossX ? r.x : r.y) : 0
+      const roadWidth = width
       const stripes: RoadCrosswalkPlan['stripes'] = []
       for (let across = 0.4; across < roadWidth - 0.3; across += 1) {
         stripes.push({ across, alongLocal: localAlong, width: ROAD_CROSSWALK_BAR_WIDTH, depth: ROAD_CROSSWALK_BAR_DEPTH })
       }
-      crosswalks.push({ axis: side.axis, out: side.out, along, across: roadAcross, width: roadWidth, stripes })
+      crosswalks.push({ axis: acrossX, out: side.out, along, across: roadAcross, width: roadWidth, stripes })
       // Paired Chinese pedestrian crossing signals (人行横道灯) flanking each controlled zebra crossing.
       for (let end = 0; end < 2; end++) {
-        const pedSide = end === 0 ? roadAcross - 0.5 : roadAcross + roadWidth + 0.5
-        const pedRot = side.axis ? (end === 0 ? 1 : 3) : (end === 0 ? 2 : 0)
-        const cx = side.axis ? pedSide : along
-        const cy = side.axis ? along : pedSide
+        let cx: number, cy: number, pedRot: number
+        if (aligned) {
+          const pedSide = end === 0 ? roadAcross - 0.5 : roadAcross + roadWidth + 0.5
+          pedRot = acrossX ? (end === 0 ? 1 : 3) : (end === 0 ? 2 : 0)
+          cx = acrossX ? pedSide : along
+          cy = acrossX ? along : pedSide
+        } else {
+          const acrossPos = end === 0 ? -0.5 : roadWidth + 0.5
+          ;[cx, cy] = roadPoint(r, acrossPos, localAlong)
+          pedRot = end === 0
+            ? rotFromFacing(frame.acrossVecX, frame.acrossVecY)
+            : rotFromFacing(-frame.acrossVecX, -frame.acrossVecY)
+        }
         pedestrianSignals.push({
           junctionIndex: side.junction,
           axis: !side.axis,
@@ -367,9 +543,25 @@ export function planRoadDetails(
       const junction = network.junctions[connector.junction]
       if (junction.uncontrolled) continue
 
-      const junctionAlong = (e.axis ? e.end[1] : e.end[0]) - worldOrigin
+      const dirX = e.dir ? e.dir[0] : (acrossX ? 0 : e.sign)
+      const dirY = e.dir ? e.dir[1] : (acrossX ? e.sign : 0)
+      const headingRad = aligned ? undefined : Math.atan2(-dirX, dirY)
+      const matchedSide = sideByJunctionOut.get(`${connector.junction}:${-e.sign}`)
+      const useLocal = !aligned || !!junction.poly
+      const rawEndLocal = aligned
+        ? (acrossX ? e.end[1] : e.end[0]) - worldOrigin
+        : roadLocalCoords(frame, e.end[0], e.end[1])[1]
+      const junctionAlong = useLocal && matchedSide?.boundaryLocal !== undefined
+        ? matchedSide.boundaryLocal
+        : rawEndLocal
+      const startLocal = aligned
+        ? (acrossX ? e.start[1] : e.start[0]) - worldOrigin
+        : roadLocalCoords(frame, e.start[0], e.start[1])[1]
+      const approachLen = useLocal
+        ? Math.max(0, (junctionAlong - startLocal) * e.sign)
+        : e.length
       const stopEdgeAlong = junctionAlong - e.sign * ROAD_JUNCTION_MARGIN
-      const usableLen = e.length - ROAD_JUNCTION_MARGIN
+      const usableLen = approachLen - ROAD_JUNCTION_MARGIN
 
       // Channelized approach solid line (导向车道线) & braking wear pad.
       if (usableLen > 3.0) {
@@ -395,7 +587,7 @@ export function planRoadDetails(
         const b0 = stopEdgeAlong - e.sign * 0.35
         const b1 = b0 - e.sign * brakeLen
         brakingPads.push({
-          across: (e.lane + 0.5) * laneWidth,
+          across: carriageStart + (e.lane + 0.5) * laneWidth,
           lo: Math.min(b0, b1),
           hi: Math.max(b0, b1),
           width: Math.min(1.75, laneWidth * 0.58),
@@ -405,94 +597,107 @@ export function planRoadDetails(
 
       // Directional arrows (GB 5768.3 导向箭头) + repeat upstream arrow + warning diamond (◇).
       const turns = roadEdgeMovements(network, e)
-      if (e.length > ROAD_CROSSWALK_DEPTH + 3) {
-        const setback = Math.min(7.2, e.length - 1.5)
-        const distance = Math.min(setback, (e.length + ROAD_CROSSWALK_DEPTH + 1.5) / 2)
-        const x = e.end[0] - (e.axis ? 0 : e.sign * distance)
-        const y = e.end[1] - (e.axis ? e.sign * distance : 0)
-        const scale = Math.min(1, laneWidth / 3, (e.length - ROAD_CROSSWALK_DEPTH - 1.5) / 3.2)
-        arrows.push({ lane: e.lane, sign: e.sign, axis: e.axis, turns, x, y, scale, primary: true })
+      const laneAcross = carriageStart + (e.lane + 0.5) * laneWidth
+      if (approachLen > ROAD_CROSSWALK_DEPTH + 3) {
+        const setback = Math.min(7.2, approachLen - 1.5)
+        const distance = Math.min(setback, (approachLen + ROAD_CROSSWALK_DEPTH + 1.5) / 2)
         const arrowLocal = junctionAlong - e.sign * distance
+        const [x, y] = useLocal
+          ? roadPoint(r, laneAcross, arrowLocal)
+          : [e.end[0] - dirX * distance, e.end[1] - dirY * distance]
+        const scale = Math.min(1, laneWidth / 3, (approachLen - ROAD_CROSSWALK_DEPTH - 1.5) / 3.2)
+        arrows.push({ lane: e.lane, sign: e.sign, axis: acrossX, turns, x, y, scale, primary: true, ...(headingRad !== undefined ? { angleRad: headingRad } : {}) })
         arrowKeepouts.push({ lane: e.lane, lo: arrowLocal - 2.4, hi: arrowLocal + 2.4 })
 
         let lastArrowDist = distance
-        if (e.length > 26 && distance + 10.5 <= e.length - 6.0) {
+        if (approachLen > 26 && distance + 10.5 <= approachLen - 6.0) {
           const repeatDist = distance + 10.5
-          const rx = e.end[0] - (e.axis ? 0 : e.sign * repeatDist)
-          const ry = e.end[1] - (e.axis ? e.sign * repeatDist : 0)
-          const rScale = Math.min(1, laneWidth / 3)
-          arrows.push({ lane: e.lane, sign: e.sign, axis: e.axis, turns, x: rx, y: ry, scale: rScale, primary: false })
           const rLocal = junctionAlong - e.sign * repeatDist
+          const [rx, ry] = useLocal
+            ? roadPoint(r, laneAcross, rLocal)
+            : [e.end[0] - dirX * repeatDist, e.end[1] - dirY * repeatDist]
+          const rScale = Math.min(1, laneWidth / 3)
+          arrows.push({ lane: e.lane, sign: e.sign, axis: acrossX, turns, x: rx, y: ry, scale: rScale, primary: false, ...(headingRad !== undefined ? { angleRad: headingRad } : {}) })
           arrowKeepouts.push({ lane: e.lane, lo: rLocal - 2.4, hi: rLocal + 2.4 })
           lastArrowDist = repeatDist
         }
 
         // GB 5768.3 crosswalk advance warning diamond (人行横道预告标线 ◇).
-        if (e.length > 20) {
-          const diamondDist = Math.min(e.length - 4.8, Math.max(15.5, lastArrowDist + 6.8))
-          if (diamondDist >= lastArrowDist + 5.2 && diamondDist <= e.length - 4.2) {
-            const dx = e.end[0] - (e.axis ? 0 : e.sign * diamondDist)
-            const dy = e.end[1] - (e.axis ? e.sign * diamondDist : 0)
-            const dScale = Math.min(1, laneWidth / 3)
-            diamonds.push({ lane: e.lane, sign: e.sign, axis: e.axis, x: dx, y: dy, scale: dScale })
+        if (approachLen > 20) {
+          const diamondDist = Math.min(approachLen - 4.8, Math.max(15.5, lastArrowDist + 6.8))
+          if (diamondDist >= lastArrowDist + 5.2 && diamondDist <= approachLen - 4.2) {
             const dLocal = junctionAlong - e.sign * diamondDist
+            const [dx, dy] = useLocal
+              ? roadPoint(r, laneAcross, dLocal)
+              : [e.end[0] - dirX * diamondDist, e.end[1] - dirY * diamondDist]
+            const dScale = Math.min(1, laneWidth / 3)
+            diamonds.push({ lane: e.lane, sign: e.sign, axis: acrossX, x: dx, y: dy, scale: dScale, ...(headingRad !== undefined ? { angleRad: headingRad } : {}) })
             arrowKeepouts.push({ lane: e.lane, lo: dLocal - 2.2, hi: dLocal + 2.2 })
           }
         }
       }
 
-      const key = `${connector.junction}:${e.axis}:${e.sign}`
+      const key = `${connector.junction}:${acrossX ? 1 : 0}:${e.sign}`
       if (approaches.has(key)) continue
       approaches.add(key)
 
-      const along = (e.axis ? e.end[1] : e.end[0]) - e.sign * (ROAD_CROSSWALK_DEPTH / 2 + 0.8)
-      const roadAcross = e.axis ? r.x : r.y
-      const roadWidth = e.axis ? r.w : r.d
-      const stop = along - e.sign * ROAD_STOP_LINE_OFFSET
+      const stopLocal = junctionAlong - e.sign * (ROAD_CROSSWALK_DEPTH / 2 + 0.8 + ROAD_STOP_LINE_OFFSET)
+      const roadAcross = aligned ? (acrossX ? r.x : r.y) : 0
+      const roadWidth = width
+      const stop = aligned ? stopLocal + worldOrigin : stopLocal
       const stopWidth = r.cfg.direction === 'two-way' ? roadWidth / 2 : roadWidth
       const isHighHalf = r.cfg.direction === 'two-way' && e.lane >= lanes / 2
       const stopAcross = roadAcross + (isHighHalf ? roadWidth / 2 : 0) + stopWidth / 2
       // Visual stop bar trims flush with the white carriageway edge line & yellow centreline.
-      const curbTrim = ROAD_EDGE_INSET - ROAD_LINE_WIDTH / 2
+      const curbTrim = (shoulder > 0 ? carriageStart : ROAD_EDGE_INSET) - ROAD_LINE_WIDTH / 2
       const centreTrim = r.cfg.direction === 'two-way'
         ? (lanes >= 4 ? ROAD_DOUBLE_YELLOW_OFFSET + ROAD_DOUBLE_YELLOW_WIDTH / 2 : ROAD_LINE_WIDTH / 2)
         : curbTrim
       const barLo = isHighHalf ? roadWidth / 2 + centreTrim : curbTrim
       const barHi = r.cfg.direction === 'two-way' && !isHighHalf ? roadWidth / 2 - centreTrim : roadWidth - curbTrim
       stopLines.push({
-        axis: e.axis,
+        axis: acrossX,
         sign: e.sign,
         across: stopAcross,
         width: stopWidth,
         along: stop,
         drawAcrossLocal: (barLo + barHi) / 2,
-        drawAlongLocal: stop - worldOrigin,
+        drawAlongLocal: stopLocal,
         drawWidth: Math.max(0.5, barHi - barLo),
         drawDepth: ROAD_STOP_LINE_WIDTH,
       })
 
       // Yellow-black no-parking approach curb on the arriving right-hand roadside.
+      const rightSideIsHigh = e.sign * frame.rightSign > 0
       if (usableLen > 3.0) {
         const curbLen = Math.min(9.0, Math.max(3.0, usableLen * 0.35))
         const c0 = junctionAlong - e.sign * 3.05
         const c1 = c0 - e.sign * curbLen
         const interval: Interval = [Math.min(c0, c1), Math.max(c0, c1)]
-        if (e.sign * (e.axis ? 1 : -1) > 0) noParkingHighCurb.push(interval)
+        if (rightSideIsHigh) noParkingHighCurb.push(interval)
         else noParkingLowCurb.push(interval)
       }
 
-      const side = roadAcross + (e.sign * (e.axis ? 1 : -1) > 0 ? roadWidth + 0.5 : -0.5)
-      const cx = e.axis ? side : stop
-      const cy = e.axis ? stop : side
+      let cx: number, cy: number, sigRot: number
+      if (aligned) {
+        const side = roadAcross + (rightSideIsHigh ? roadWidth + 0.5 : -0.5)
+        cx = acrossX ? side : stop
+        cy = acrossX ? stop : side
+        sigRot = acrossX ? (e.sign > 0 ? 0 : 2) : (e.sign > 0 ? 3 : 1)
+      } else {
+        const sideAcross = rightSideIsHigh ? roadWidth + 0.5 : -0.5
+        ;[cx, cy] = roadPoint(r, sideAcross, stopLocal)
+        sigRot = rotFromFacing(-dirX, -dirY)
+      }
       signals.push({
         junctionIndex: connector.junction,
         axis: e.axis,
-        key,
-        fixtureKey: `sig:${e.axis ? 1 : 0}:${e.sign}:${Math.round(cx * 100)}:${Math.round(cy * 100)}`,
+        key: `${connector.junction}:${e.axis}:${e.sign}`,
+        fixtureKey: `sig:${acrossX ? 1 : 0}:${e.sign}:${Math.round(cx * 100)}:${Math.round(cy * 100)}`,
         variant: roadApproachTrafficLightVariant(stopWidth),
         x: cx - 0.5,
         y: cy - 0.5,
-        rot: e.axis ? (e.sign > 0 ? 0 : 2) : (e.sign > 0 ? 3 : 1),
+        rot: sigRot,
       })
     }
   }
@@ -505,15 +710,21 @@ export function planRoadDetails(
   const mergedNoParkHigh = mergeIntervals(noParkingHighCurb)
 
   // GB 5768.3 路口导向线 (intersection curved dashed left-turn guide arcs) on wide
-  // controlled boulevards (>= 12 m × 12 m). Emitted once per junction by the vertical
-  // (acrossX) road so intersecting roads never duplicate junction-interior markings.
-  if (!preview && network && acrossX) {
+  // controlled boulevards (>= 12 m × 12 m). Emitted once per junction by a single canonical road.
+  if (!preview && network) {
     const ownedJunctions = new Set<number>()
-    for (const side of roadJunctionSides(network)) {
+    for (const side of allSides) {
       if (side.road !== r.id) continue
       const j = network.junctions[side.junction]
-      if (!j.uncontrolled && j.z === r.z && (j.x1 - j.x0) >= 11.9 && (j.y1 - j.y0) >= 11.9) {
-        ownedJunctions.add(side.junction)
+      if (j.uncontrolled || j.z !== r.z || (j.x1 - j.x0) < 11.9 || (j.y1 - j.y0) < 11.9) continue
+      if (!j.poly) {
+        if (acrossX) ownedJunctions.add(side.junction)
+      } else {
+        let minId = r.id
+        for (const s2 of allSides) {
+          if (s2.junction === side.junction && s2.road < minId) minId = s2.road
+        }
+        if (minId === r.id) ownedJunctions.add(side.junction)
       }
     }
     for (const jIdx of ownedJunctions) {
@@ -522,9 +733,16 @@ export function planRoadDetails(
         if (e.junction !== jIdx || !e.control) continue
         // Only draw guide arcs for left turns (classic Chinese 路口左转导向线).
         const exit = e.next.length ? network.edges[e.next[0]] : null
-        if (!exit || e.axis === exit.axis) continue
-        const cross = (e.axis ? -1 : 1) * e.sign * exit.sign
-        if (cross <= 0) continue // skip tight right turns
+        if (!exit) continue
+        const isLeft = (e.dir || exit.dir)
+          ? roadTurn2D(
+            (e.dir ?? [e.axis ? 0 : e.sign, e.axis ? e.sign : 0])[0],
+            (e.dir ?? [e.axis ? 0 : e.sign, e.axis ? e.sign : 0])[1],
+            (exit.dir ?? [exit.axis ? 0 : exit.sign, exit.axis ? exit.sign : 0])[0],
+            (exit.dir ?? [exit.axis ? 0 : exit.sign, exit.axis ? exit.sign : 0])[1],
+          ) === 'left'
+          : (e.axis !== exit.axis && (e.axis ? -1 : 1) * e.sign * exit.sign > 0)
+        if (!isLeft) continue // skip tight right turns
         const key = `${e.start[0].toFixed(2)},${e.start[1].toFixed(2)}->${e.end[0].toFixed(2)},${e.end[1].toFixed(2)}`
         if (seenConnectors.has(key)) continue
         seenConnectors.add(key)
@@ -580,15 +798,33 @@ export function planRoadDetails(
     }
   }
 
+  // Driveway mouths where abutting or cross-angle parking lots/gates meet this road's edge.
+  const parkingMouthsLow = mergeIntervals(parkingRoadEdgeIntervals(frame, r.z, deckLo, deckHi, neighbours, 0))
+  const parkingMouthsHigh = mergeIntervals(parkingRoadEdgeIntervals(frame, r.z, deckLo, deckHi, neighbours, 1))
+  const parkingLampCutsLow = mergeIntervals(parkingMouthsLow.map(([a, b]): Interval => [Math.max(0, a - 1.25), Math.min(length, b + 1.25)]))
+  const parkingLampCutsHigh = mergeIntervals(parkingMouthsHigh.map(([a, b]): Interval => [Math.max(0, a - 1.25), Math.min(length, b + 1.25)]))
+
   // 1. Longitudinal road markings (GB 5768.3).
   const edgeIntervals = (across: number): Interval[] =>
-    roadInkIntervals(r, neighbours, across, ROAD_JUNCTION_MARGIN)
+    ink(across, ROAD_JUNCTION_MARGIN)
   const interiorIntervals = (across: number): Interval[] =>
     subtractIntervals(edgeIntervals(across), interiorJunctionCuts)
 
-  for (const edgeAcross of [ROAD_EDGE_INSET, width - ROAD_EDGE_INSET]) {
-    for (const [lo, hi] of edgeIntervals(edgeAcross)) {
+  const edgeLow = shoulder > 0 ? carriageStart : ROAD_EDGE_INSET
+  const edgeHigh = shoulder > 0 ? carriageEnd : width - ROAD_EDGE_INSET
+  for (const [edgeAcross, mouths] of [[edgeLow, parkingMouthsLow], [edgeHigh, parkingMouthsHigh]] as const) {
+    const base = edgeIntervals(edgeAcross)
+    for (const [lo, hi] of subtractIntervals(base, mouths)) {
       if (hi - lo > 0.05) whiteStrips.push({ across: edgeAcross, lo, hi, width: ROAD_LINE_WIDTH })
+    }
+    // GB 5768.3 short dashed driveway entry line across abutting parking lot mouths.
+    for (const [lo, hi] of intersectIntervals(base, mouths)) {
+      const pitch = 1.6
+      const dash = 0.8
+      for (let t = lo + 0.2; t < hi - 0.2; t += pitch) {
+        const t1 = Math.min(hi - 0.2, t + dash)
+        if (t1 - t > 0.15) whiteStrips.push({ across: edgeAcross, lo: t, hi: t1, width: ROAD_LINE_WIDTH })
+      }
     }
   }
 
@@ -625,7 +861,7 @@ export function planRoadDetails(
     } else {
       // Same-direction lane divider: solid 导向车道线 on controlled arriving approaches,
       // GB 5768.3 2 m / 4 m white dashes everywhere else.
-      const across = lane * laneWidth
+      const across = carriageStart + lane * laneWidth
       const baseSpans = interiorIntervals(across)
       const solidMask = r.cfg.direction === 'two-way'
         ? (lane < lanes / 2 ? mergedSolidLow : mergedSolidHigh)
@@ -640,12 +876,12 @@ export function planRoadDetails(
   }
 
   // 2. Granite curbstones, barrier-free crosswalk ramps, and approach no-parking stripes.
-  const curbSides: Array<{ across: number; noPark: Interval[] }> = [
-    { across: ROAD_CURB_WIDTH / 2, noPark: mergedNoParkLow },
-    { across: width - ROAD_CURB_WIDTH / 2, noPark: mergedNoParkHigh },
+  const curbSides: Array<{ across: number; noPark: Interval[]; parkingMouths: Interval[] }> = [
+    { across: ROAD_CURB_WIDTH / 2, noPark: mergedNoParkLow, parkingMouths: parkingMouthsLow },
+    { across: width - ROAD_CURB_WIDTH / 2, noPark: mergedNoParkHigh, parkingMouths: parkingMouthsHigh },
   ]
   for (const side of curbSides) {
-    const rawSpans = roadInkIntervals(r, neighbours, side.across, 0)
+    const rawSpans = subtractIntervals(ink(side.across, 0), side.parkingMouths)
     const rampSpans = intersectIntervals(rawSpans, mergedMouths)
     for (const [lo, hi] of rampSpans) {
       curbs.push({ across: side.across, lo, hi, width: ROAD_CURB_WIDTH, kind: 'ramp' })
@@ -676,19 +912,100 @@ export function planRoadDetails(
     }
   }
 
+  // 2b. Optional curbside non-motorized lane (非机动车道) or parallel roadside parking bays (路边停车).
+  if (shoulder > 0) {
+    const innerPad = ROAD_CURB_WIDTH + 0.04
+    const outerPad = ROAD_LINE_WIDTH * 0.5 + 0.04
+    const bandW = Math.max(0.8, shoulder - innerPad - outerPad)
+    const sides: Array<{ sideIdx: 0 | 1; centreAcross: number; curbAcross: number; innerAcross: number; mouths: Interval[]; noPark: Interval[] }> = [
+      {
+        sideIdx: 0,
+        centreAcross: innerPad + bandW * 0.5,
+        curbAcross: ROAD_CURB_WIDTH + 0.06,
+        innerAcross: carriageStart - 0.08,
+        mouths: parkingMouthsLow,
+        noPark: mergedNoParkLow,
+      },
+      {
+        sideIdx: 1,
+        centreAcross: width - innerPad - bandW * 0.5,
+        curbAcross: width - ROAD_CURB_WIDTH - 0.06,
+        innerAcross: carriageEnd + 0.08,
+        mouths: parkingMouthsHigh,
+        noPark: mergedNoParkHigh,
+      },
+    ]
+    for (const s of sides) {
+      const base = subtractIntervals(
+        subtractIntervals(
+          ink(s.centreAcross, ROAD_JUNCTION_MARGIN + 0.5),
+          mergedMouths,
+        ),
+        s.mouths,
+      )
+      if (roadside === 'bike-lane') {
+        for (const [lo, hi] of base) {
+          if (hi - lo < 0.8) continue
+          bikeLanes.push({ across: s.centreAcross, lo, hi, width: bandW })
+          // Subtle white non-motorized guide dashes down the bike-lane centreline.
+          const step = 7.0
+          for (let t = lo + 1.5; t < hi - 1.5; t += step) {
+            const t1 = Math.min(hi - 1.0, t + 1.4)
+            if (t1 - t > 0.4) whiteStrips.push({ across: s.centreAcross, lo: t, hi: t1, width: 0.14 })
+          }
+        }
+      } else if (roadside === 'parking') {
+        const parkSpans = subtractIntervals(base, s.noPark)
+        const bayLen = 6.0
+        for (const [lo, hi] of parkSpans) {
+          const spanLen = hi - lo
+          if (spanLen < bayLen) continue
+          const count = Math.floor(spanLen / bayLen)
+          const start = lo + (spanLen - count * bayLen) * 0.5
+          for (let b = 0; b <= count; b++) {
+            const along = start + b * bayLen
+            // Transverse stall divider bar from curb to carriage edge.
+            const barAcross = (s.curbAcross + s.innerAcross) * 0.5
+            const barWidth = Math.abs(s.innerAcross - s.curbAcross)
+            whiteStrips.push({ across: barAcross, lo: along - 0.065, hi: along + 0.065, width: barWidth })
+            // T/L corner ticks along the carriageway side of each bay.
+            if (b < count) {
+              whiteStrips.push({ across: s.innerAcross, lo: along, hi: along + 0.85, width: 0.12 })
+            }
+            if (b > 0) {
+              whiteStrips.push({ across: s.innerAcross, lo: along - 0.85, hi: along, width: 0.12 })
+            }
+          }
+          for (let b = 0; b < count; b++) {
+            const alongMid = start + (b + 0.5) * bayLen
+            const [bx, by] = roadPoint(r, s.centreAcross, alongMid)
+            const flowSign = r.cfg.direction === 'two-way'
+              ? (s.sideIdx === 0 ? -1 : 1) * frame.rightSign
+              : ((r.rot ?? 0) >= 2 ? -1 : 1)
+            const angleDeg = aligned
+              ? (acrossX ? (flowSign > 0 ? 90 : 270) : (flowSign > 0 ? 0 : 180))
+              : (((Math.atan2(frame.alongY * flowSign, frame.alongX * flowSign) * 180) / Math.PI) % 360 + 360) % 360
+            roadsideParkingBays.push({ x: bx, y: by, angleDeg, sideIdx: s.sideIdx })
+          }
+        }
+      }
+    }
+  }
+
   if (preview) {
     return {
-      whiteStrips, yellowStrips, guideArcs, curbs, crosswalks, stopLines, arrows, diamonds, signals,
+      deckLo, deckHi, bendJoints,
+      whiteStrips, yellowStrips, bikeLanes, roadsideParkingBays, guideArcs, curbs, crosswalks, stopLines, arrows, diamonds, signals,
       pedestrianSignals, streetLamps, wheelTracks, brakingPads, patches, cracks, manholes, drainGrates,
     }
   }
 
   // 3. Lane-aligned tire wheel tracks (车辙轮迹), clipped clear of controlled intersections.
   for (let lane = 0; lane < lanes; lane++) {
-    const centre = (lane + 0.5) * laneWidth
+    const centre = carriageStart + (lane + 0.5) * laneWidth
     const trackOffset = Math.min(0.74, laneWidth * 0.25)
     const trackWidth = Math.min(0.50, laneWidth * 0.17)
-    const spans = subtractIntervals(roadInkIntervals(r, neighbours, centre, 0.25), interiorJunctionTightCuts)
+    const spans = subtractIntervals(ink(centre, 0.25), interiorJunctionTightCuts)
     for (const [lo, hi] of spans) {
       if (hi - lo < 1.5) continue
       wheelTracks.push(
@@ -702,7 +1019,10 @@ export function planRoadDetails(
   const grateSpacing = 16
   for (const sideIdx of [0, 1]) {
     const across = sideIdx === 0 ? ROAD_CURB_WIDTH + 0.22 : width - ROAD_CURB_WIDTH - 0.22
-    const spans = roadInkIntervals(r, neighbours, across, ROAD_JUNCTION_MARGIN + 0.8)
+    const spans = subtractIntervals(
+      ink(across, ROAD_JUNCTION_MARGIN + 0.8),
+      sideIdx === 0 ? parkingMouthsLow : parkingMouthsHigh,
+    )
     const firstBucket = Math.floor((worldOrigin - 4) / grateSpacing)
     const lastBucket = Math.ceil((worldOrigin + length + 4) / grateSpacing)
     for (let b = firstBucket; b <= lastBucket; b++) {
@@ -717,7 +1037,7 @@ export function planRoadDetails(
   // Safe interior carriageway spans (clear of crossings, T-junction boxes, crosswalks
   // and stop lines) for repair patches, tar-sealed cracks, and municipal utility covers.
   const openMidSpans = subtractIntervals(
-    roadInkIntervals(r, neighbours, width / 2, ROAD_JUNCTION_MARGIN + 1.2),
+    ink(width / 2, ROAD_JUNCTION_MARGIN + 1.2),
     interiorDetailCuts,
   )
   const crossBucket = Math.round((worldCross + width / 2) / 4)
@@ -734,7 +1054,7 @@ export function planRoadDetails(
     const isConcrete = roll < 0.34
     const isTrench = isConcrete && roll < 0.14 && width >= 6
     const laneIdx = Math.floor(hashFloat(key + ':lane') * Math.max(1, lanes))
-    const laneCentre = (laneIdx + 0.5) * laneWidth
+    const laneCentre = carriageStart + (laneIdx + 0.5) * laneWidth
     const alongWorld = b * patchStep + 3.0 + hashFloat(key + ':al') * (patchStep - 6.0)
     const along = alongWorld - worldOrigin
     const acrossSize = isTrench
@@ -751,7 +1071,7 @@ export function planRoadDetails(
     const across = Math.max(0.55 + acrossSize / 2, Math.min(width - 0.55 - acrossSize / 2, laneCentre + jitter))
     if (along - alongSize / 2 < 1.0 || along + alongSize / 2 > length - 1.0) continue
     const laneSpans = subtractIntervals(
-      roadInkIntervals(r, neighbours, across, ROAD_JUNCTION_MARGIN + 1.4),
+      ink(across, ROAD_JUNCTION_MARGIN + 1.4),
       interiorDetailCuts,
     )
     if (!containsInIntervals(laneSpans, along - alongSize / 2, along + alongSize / 2)) continue
@@ -798,7 +1118,7 @@ export function planRoadDetails(
   }
 
   const hitsArrowKeepout = (across: number, along: number, pad: number): boolean => {
-    const lane = Math.min(lanes - 1, Math.max(0, Math.floor(across / laneWidth)))
+    const lane = Math.min(lanes - 1, Math.max(0, Math.floor((across - carriageStart) / laneWidth)))
     for (const k of arrowKeepouts) {
       if (k.lane === lane && along + pad >= k.lo && along - pad <= k.hi) return true
     }
@@ -818,9 +1138,9 @@ export function planRoadDetails(
     if (along < 2.0 || along > length - 2.0) continue
     const laneIdx = roadHash(key + ':lane') % Math.max(1, lanes)
     const sideOffset = (roadHash(key + ':side') & 1) === 0 ? -0.55 : 0.55
-    let across = (laneIdx + 0.5) * laneWidth + sideOffset
+    let across = carriageStart + (laneIdx + 0.5) * laneWidth + sideOffset
     // Keep clear of curbs and the two-way yellow centreline.
-    across = Math.max(1.05, Math.min(width - 1.05, across))
+    across = Math.max(carriageStart + 0.9, Math.min(carriageEnd - 0.9, across))
     if (r.cfg.direction === 'two-way' && Math.abs(across - width / 2) < 0.78) {
       across = across < width / 2 ? width / 2 - 0.85 : width / 2 + 0.85
     }
@@ -828,7 +1148,7 @@ export function planRoadDetails(
     if (hitsArrowKeepout(across, along, 0.85)) continue
     if (patches.some(p => Math.abs(p.across - across) < p.acrossSize / 2 + 0.65 && Math.abs(p.along - along) < p.alongSize / 2 + 0.65)) continue
     const spans = subtractIntervals(
-      roadInkIntervals(r, neighbours, across, ROAD_JUNCTION_MARGIN + 1.4),
+      ink(across, ROAD_JUNCTION_MARGIN + 1.4),
       interiorDetailCuts,
     )
     if (!containsInIntervals(spans, along - 0.8, along + 0.8)) continue
@@ -863,7 +1183,7 @@ export function planRoadDetails(
     if (hitsArrowKeepout(across, along, 0.9)) continue
     if (manholes.some(m => Math.hypot(m.across - across, m.along - along) < 1.9)) continue
     const spans = subtractIntervals(
-      roadInkIntervals(r, neighbours, across, ROAD_JUNCTION_MARGIN + 1.4),
+      ink(across, ROAD_JUNCTION_MARGIN + 1.4),
       interiorDetailCuts,
     )
     if (!containsInIntervals(spans, along - 0.9, along + 0.9)) continue
@@ -901,15 +1221,22 @@ export function planRoadDetails(
   for (const sideIdx of [0, 1]) {
     const curbAcross = sideIdx === 0 ? ROAD_CURB_WIDTH / 2 : width - ROAD_CURB_WIDTH / 2
     const curbSpans = subtractIntervals(
-      roadInkIntervals(r, neighbours, curbAcross, ROAD_JUNCTION_MARGIN + 0.8),
-      mergedMouths,
+      subtractIntervals(
+        ink(curbAcross, ROAD_JUNCTION_MARGIN + 0.8),
+        mergedMouths,
+      ),
+      sideIdx === 0 ? parkingLampCutsLow : parkingLampCutsHigh,
     )
     const poleAcross = sideIdx === 0 ? -ROAD_STREET_LAMP_SETBACK : width + ROAD_STREET_LAMP_SETBACK
-    const rot = acrossX ? (sideIdx === 0 ? 1 : 3) : (sideIdx === 0 ? 2 : 0)
+    const rot = aligned
+      ? (acrossX ? (sideIdx === 0 ? 1 : 3) : (sideIdx === 0 ? 2 : 0))
+      : (sideIdx === 0
+        ? rotFromFacing(frame.acrossVecX, frame.acrossVecY)
+        : rotFromFacing(-frame.acrossVecX, -frame.acrossVecY))
     const phase = lanes <= 2 ? (sideIdx === 0 ? lampPitch * 0.5 : 0) : lampPitch * 0.5
     for (let b = firstLamp; b <= lastLamp; b++) {
       const along = b * lampPitch + phase - worldOrigin
-      if (along < 2.0 || along > length - 2.0) continue
+      if (along < deckLo + 2.0 || along > deckHi - 2.0) continue
       if (!containsInIntervals(curbSpans, along - 1.2, along + 1.2)) continue
       const [x, y] = roadPoint(r, poleAcross, along)
       if (nearSignal(x, y)) continue
@@ -932,8 +1259,13 @@ export function planRoadDetails(
   const finalStreetLamps = !autoFixtures ? [] : removed ? streetLamps.filter(l => !removed.has(l.key)) : streetLamps
 
   return {
+    deckLo,
+    deckHi,
+    bendJoints,
     whiteStrips,
     yellowStrips,
+    bikeLanes,
+    roadsideParkingBays,
     guideArcs,
     curbs,
     crosswalks,
@@ -950,4 +1282,32 @@ export function planRoadDetails(
     manholes,
     drainGrates,
   }
+}
+
+/**
+ * Deterministically populate curbside parallel parking bays on a `roadside: 'parking'`
+ * road with realistic `parked-vehicle` modules (~55% fill rate).
+ */
+export function planRoadsideParkedVehicles(
+  road: Road,
+  neighbours: readonly Module[],
+  network: RoadNetwork | null,
+  seed: number,
+  nextId: (index: number) => string,
+  fillRate = 0.55,
+): Array<Extract<Module, { type: 'parked-vehicle' }>> {
+  if (road.cfg.roadside !== 'parking' || fillRate <= 0) return []
+  const plan = planRoadDetails(road, neighbours, network, false)
+  if (!plan.roadsideParkingBays.length) return []
+  const out: Array<Extract<Module, { type: 'parked-vehicle' }>> = []
+  let serial = 0
+  for (let i = 0; i < plan.roadsideParkingBays.length; i++) {
+    const bay = plan.roadsideParkingBays[i]!
+    const roll = ((parkingHash(Math.round(bay.x * 10), Math.round(bay.y * 10), road.z, seed, 11) >>> 8) / 16777216)
+    if (roll >= fillRate) continue
+    const idx = parkingHash(Math.round(bay.x * 10), Math.round(bay.y * 10), road.z, seed, 12) % PARKING_CAR_POOL.length
+    const variant = PARKING_CAR_POOL[idx]!
+    out.push(createCentredParkedVehicle(nextId(serial++), variant, 5, 2, road.z, bay.x, bay.y, bay.angleDeg))
+  }
+  return out
 }

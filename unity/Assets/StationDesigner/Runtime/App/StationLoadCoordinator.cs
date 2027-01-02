@@ -1766,6 +1766,16 @@ namespace Metro.App {
                 fact.ToY = (int)Math.Round(module.To.Value.Y);
                 fact.ToZ = (int)Math.Round(module.To.Value.Z);
             }
+            if (fact.Type == "road") {
+                var roadRec = StationRoadRecord.FromFacts(module.Facts);
+                var roadEp = StationRoadDocument.Endpoints(roadRec);
+                fact.HasRoadEndpoints = true;
+                fact.RoadFromX = roadEp[0].X;
+                fact.RoadFromY = roadEp[0].Y;
+                fact.RoadToX = roadEp[1].X;
+                fact.RoadToY = roadEp[1].Y;
+                fact.RoadWidth = StationRoadLayout.Layout(roadRec).Width;
+            }
             if (fact.Type == "lift") {
                 fact.Width = cfg.Number("size", 2) == 3 ? 3 : 2;
                 var riseObject = SafeLine("{\"rises\":" + cfg.Json("rises") + "}");
@@ -2339,7 +2349,7 @@ namespace Metro.App {
         static readonly HashSet<string> InertModuleTypes = new HashSet<string>(StringComparer.Ordinal) {
             "urinal", "mirror", "tactile", "floor-mark", "billboard", "calligraphy", "linemap",
             "sign", "tv", "monitor", "clock", "cctv", "light", "vent", "traffic-light", "street-lamp", "rail-signal",
-            "guidepost", "busstop", "bin",
+            "guidepost", "parked-vehicle", "busstop", "bin",
             "extinguisher", "exit-light", "sidewalk", "lawn", "tree", "building", "tunnel-fixture",
         };
 

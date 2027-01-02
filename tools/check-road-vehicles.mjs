@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { serveDir, withPage, waitFor } from './browser-harness.mjs'
 
+import { PARKED_VEHICLES } from '../game/src/sim/parkedVehicles.ts'
 const output = resolve('.preview/road-vehicles'); mkdirSync(output, { recursive: true })
 const server = await serveDir(resolve('game/dist'), 0)
 let page
@@ -13,8 +14,8 @@ try {
   const reports = []
   for (const detail of ['high', 'low']) for (const rear of [false, true]) {
     const result = await page.evaluate(`window.__roadVehicles.captureRoadVehicles(${rear}, '${detail}')`)
-    assert.equal(result.models.length, 6)
-    for (const m of result.models) { assert.ok(m.submittedTriangles > 0, m.variant); assert.ok(m.draws <= 9, m.variant) }
+    assert.equal(result.models.length, PARKED_VEHICLES.length)
+    for (const m of result.models) { assert.ok(m.submittedTriangles > 0, m.variant); assert.ok(m.draws <= 12, m.variant) }
     writeFileSync(resolve(output, `${detail}-${rear ? 'rear' : 'front'}.png`), Buffer.from(result.png.split(',')[1], 'base64'))
     reports.push(...result.models)
     console.log(result.models)

@@ -8,8 +8,9 @@ import { hangerCells, hangerRoofZ } from '../sim/hangers.ts'
 import { boothHeaderHang } from '../sim/booths.ts'
 import { resolveCeilingMount, outdoorSurfaceHidden, moduleEnvelope } from '../sim/placement.ts'
 import { bridgeBarrierCaps, neighboringGantryPosts } from './models/pieces/TrackGantry.ts'
-import { roadInkIntervals, roadLayout } from '../sim/roads.ts'
+import { roadFrame, roadInkIntervals, roadLayout, roadTrimBounds } from '../sim/roads.ts'
 import { ROAD_CURB_WIDTH, ROAD_DOUBLE_YELLOW_OFFSET, ROAD_EDGE_INSET, ROAD_JUNCTION_MARGIN } from '../sim/roadDetails.ts'
+import { parkingRoadEdgeIntervals, planParkingDriveways } from '../sim/parkingLot.ts'
 import { getRoadNetwork, roadEdgeMovements, roadJunctionSides } from '../sim/roadNetwork.ts'
 import { stairFlights, stairFlightSlides, stairTreadWidth, stairWallSides, stairLandingWalls } from '../sim/stairs.ts'
 import { DEFAULT_MATERIAL } from '../sim/finishes.ts'
@@ -94,15 +95,33 @@ export function roadModelInputs(data: StationData, mod: Extract<Module, { type: 
     } else across.push(lane * laneWidth)
   }
   const curbAcross = [ROAD_CURB_WIDTH / 2, width - ROAD_CURB_WIDTH / 2]
+  const trim = roadTrimBounds(mod, data.modules)
+  const frame = roadFrame(mod)
+  const incidentArms = (trim.trimFrom || trim.trimTo)
+    ? data.modules.filter((m): m is Extract<Module, { type: 'road' }> => m.type === 'road' && m.id !== mod.id && m.z === mod.z).map(m => {
+      const mf = roadFrame(m)
+      return [m.id, mf.from, mf.to, mf.width, m.cfg.direction]
+    })
+    : null
   const network = getRoadNetwork(data.modules)
-  return [across.map(x => roadInkIntervals(mod, data.modules, x, ROAD_JUNCTION_MARGIN)),
-    curbAcross.map(x => roadInkIntervals(mod, data.modules, x, 0)),
+  return [across.map(x => roadInkIntervals(mod, data.modules, x, ROAD_JUNCTION_MARGIN, trim.lo, trim.hi)),
+    curbAcross.map(x => roadInkIntervals(mod, data.modules, x, 0, trim.lo, trim.hi)),
+    trim,
+    incidentArms,
+    frame.angle,
+    parkingRoadEdgeIntervals(frame, mod.z, trim.lo, trim.hi, data.modules, 0),
+    parkingRoadEdgeIntervals(frame, mod.z, trim.lo, trim.hi, data.modules, 1),
+    mod.cfg.roadside ?? 'none',
     roadJunctionSides(network).filter(s => s.road === mod.id).map(({ junction, ...side }) => [side, network.junctions[junction]]),
     network.edges.filter(e => e.road.id === mod.id && e.junction < 0).map(e => {
       const connector = e.next.map(n => network.edges[n]).find(n => n.junction >= 0)
       return connector ? [e.lane, e.sign, e.axis, e.start, e.end, e.length,
         network.junctions[connector.junction], roadEdgeMovements(network, e)] : null
     })]
+}
+
+export function parkingLotModelInputs(data: StationData, mod: Extract<Module, { type: 'parking-lot' }>): unknown {
+  return planParkingDriveways(mod, data.modules)
 }
 
 registerDocumentCache((_cells, modules, _liveCells, liveModules) => {

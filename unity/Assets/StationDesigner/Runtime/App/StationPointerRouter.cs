@@ -158,7 +158,7 @@ namespace Metro.App {
         public static bool AnyEditGestureActive() =>
             StationCellTool.HasGesture || StationPaintTool.HasGesture || StationZoneTool.HasGesture ||
             StationSurfaceTool.HasGesture || StationRoofTool.HasGesture || StationForestTool.HasGesture ||
-            StationRoadTool.HasGesture || StationEditSession.HasCarried;
+            StationParkingLotTool.HasGesture || StationRoadTool.HasGesture || StationEditSession.HasCarried;
 
         /// <summary>
         /// Both build buttons held at once (`pointerInput.ts`'s chord). The browser cannot
@@ -224,6 +224,7 @@ namespace Metro.App {
             StationSurfaceTool.Cancel();
             StationRoofTool.Cancel();
             StationForestTool.Cancel();
+            StationParkingLotTool.Cancel();
             StationPillarTool.Cancel();
             StationLiftTool.Cancel();
             StationRoadTool.Cancel();
@@ -554,6 +555,35 @@ namespace Metro.App {
                             }
                         }
                     }
+                } else if (StationParkingLotTool.HasGesture) {
+                    bool wasParkingRemove = StationParkingLotTool.IsRemoving;
+                    if (staleTool || staleRevision) {
+                        StationParkingLotTool.Cancel();
+                        editHost.Preview?.ClearGhost();
+                        editHost.Preview?.ClearCells();
+                        reason = staleTool ? "stale-tool" : "stale-revision";
+                    } else if (camera != null) {
+                        var releaseHit = StationEditScene.PickRay(host, host.Coordinator?.World, camera, ray,
+                            activeLevel, visibility, false, out _, out _);
+                        committed = StationParkingLotTool.Finish(host, releaseHit, pointer, ray, out code, out reason);
+                        if (committed) {
+                            editHost.Bind(host);
+                            AfterCommit(host, editHost, "");
+                            if (wasParkingRemove) {
+                                editHost.Preview?.ClearGhost();
+                                editHost.Preview?.ClearCells();
+                            }
+                            if (StationEditSession.HasPointer) host.RequestHoverRefresh();
+                        } else {
+                            if (!string.IsNullOrEmpty(reason) && code == null) reply["reason"] = reason;
+                            if (wasParkingRemove) {
+                                editHost.Preview?.ClearGhost();
+                                editHost.Preview?.ClearCells();
+                            } else {
+                                DrawParkingLotPreview(host, editHost);
+                            }
+                        }
+                    }
                 } else if (StationRoofTool.HasGesture) {
                     // A 屋顶 area/bay gesture commits on the release (`TileEquipmentTool.onUp`):
                     // the batch the ghost drew is the batch one revision lays.
@@ -704,6 +734,10 @@ namespace Metro.App {
                         StationForestTool.AimAt(host, null, ray, pointer);
                         StationForestTool.Publish();
                         DrawForestPreview(host, editHost);
+                    } else if (StationParkingLotTool.HasGesture && StationParkingLotTool.IsRemoving) {
+                        StationParkingLotTool.AimAt(host, null, ray, pointer);
+                        StationParkingLotTool.Publish();
+                        DrawParkingLotPreview(host, editHost);
                     } else if (StationRoofTool.HasGesture && StationRoofTool.IsRemoving) {
                         StationRoofTool.AimAt(host, null, ray, pointer);
                         StationRoofTool.Publish();
@@ -715,7 +749,7 @@ namespace Metro.App {
                         editHost.Preview?.ClearGhost();
                         editHost.Preview?.ShowSurface(StationSurfaceTool.Preview);
                         reply["surface"] = StationEditSession.Surface != null ? StationEditSession.Surface.ToJson() : null;
-                    } else if (StationPaintTool.HasGesture && StationPaintTool.IsRoofGesture) {
+                    } else if (StationPaintTool.HasGesture && (StationPaintTool.IsRoofGesture || StationPaintTool.IsGroundFaceGesture)) {
                         StationPaintTool.Aim(host, null, pointer, false, ray);
                         StationPaintTool.Publish();
                         editHost.EnsureBound(host);
@@ -745,6 +779,7 @@ namespace Metro.App {
                 if (string.Equals(tool, "paint", StringComparison.Ordinal)) StationPaintTool.Leave();
                 if (StationRoofTool.IsArmed()) StationRoofTool.Miss();
                 if (StationForestTool.IsArmed()) StationForestTool.Miss();
+                if (StationParkingLotTool.IsArmed()) StationParkingLotTool.Miss();
                 if (StationPillarTool.IsArmed()) StationPillarTool.Miss();
                 if (StationLiftTool.IsArmed()) StationLiftTool.Miss();
                 if (!AnyEditGestureActive()) ForgetPress();
@@ -905,6 +940,22 @@ namespace Metro.App {
             StationEditSession.Ghost = editHost.Preview?.Summary("forest");
         }
 
+        static void DrawParkingLotPreview(StationGameHost host, StationEditHost editHost) {
+            if (editHost == null) return;
+            editHost.EnsureBound(host);
+            if (StationParkingLotTool.IsRemoving) {
+                var ids = new List<string>(StationParkingLotTool.Accepted.Count);
+                for (int i = 0; i < StationParkingLotTool.Accepted.Count; i++) {
+                    var id = StationParkingLotTool.Accepted[i]?.Candidate?.Id;
+                    if (!string.IsNullOrEmpty(id)) ids.Add(id);
+                }
+                editHost.Preview?.ShowModuleRemove(ids, "parking-lot");
+            } else {
+                editHost.Preview?.ShowModules(StationParkingLotTool.Accepted, StationParkingLotTool.Refused);
+            }
+            StationEditSession.Ghost = editHost.Preview?.Summary("parking-lot");
+        }
+
         static void DrawRoofPreview(StationGameHost host, StationEditHost editHost) {
             if (editHost == null) return;
             editHost.EnsureBound(host);
@@ -971,8 +1022,7 @@ namespace Metro.App {
                 editHost.Preview?.ShowModuleRemove(new[] { roadPreview.SourceId }, "road");
             } else {
                 var r = roadPreview.Candidate;
-                var box = new StationBox(r.X, r.Y, r.Z + 1.0,
-                    r.X + Math.Max(1, r.W), r.Y + Math.Max(1, r.D), r.Z + 1.07);
+                var box = StationFootprints.RoadClearance(r, 1.0, 1.07);
                 editHost.Preview?.ShowBoxRemove(box, "road");
             }
             StationEditSession.Ghost = editHost.Preview?.Summary("road");
@@ -1000,6 +1050,7 @@ namespace Metro.App {
             StationSurfaceTool.Cancel();
             StationRoofTool.Cancel();
             StationForestTool.Cancel();
+            StationParkingLotTool.Cancel();
             StationPillarTool.Cancel();
             StationLiftTool.Cancel();
             if (StationEditSession.HasCarried) CancelMove(host, editHost);
@@ -1246,7 +1297,21 @@ namespace Metro.App {
                     var targetMod = hit.EquipmentModule(host.Index);
                     if (!StationModuleRuns.IsVariantMatchedRun(moduleType) &&
                         targetMod != null && !StationModuleRuns.IsLineDeletable(targetMod)) {
+                        if (string.Equals(targetMod.Type, "parked-vehicle", StringComparison.Ordinal) &&
+                            StationCellTool.Begin(host, hit, "delete", 2, pointer, out reason)) {
+                            StationCellTool.Publish();
+                            DrawCells(host, editHost);
+                            reply["cells"] = StationCellTool.Preview.ToJson();
+                            return;
+                        }
                         Delete(host, editHost, hit, reply, out code, out reason);
+                        return;
+                    }
+                    if (targetMod == null && moduleType.StartsWith("parked-", StringComparison.Ordinal) &&
+                        StationCellTool.BeginEmptySweep(host, hit, 2, pointer, "parked-vehicle", out reason)) {
+                        StationCellTool.Publish();
+                        DrawCells(host, editHost);
+                        reply["cells"] = StationCellTool.Preview.ToJson();
                         return;
                     }
                     if (StationCellTool.BeginModuleRun(host, hit, pointer, 2, null, null, out reason)) {
@@ -1480,6 +1545,15 @@ namespace Metro.App {
                         DrawForestPreview(host, editHost);
                         return;
                     }
+                    if (StationParkingLotTool.IsArmed()) {
+                        if (!StationParkingLotTool.Begin(host, hit, pointer, ray, pointer.Button, out reason)) {
+                            if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
+                            return;
+                        }
+                        StationParkingLotTool.Publish();
+                        DrawParkingLotPreview(host, editHost);
+                        return;
+                    }
                     // A 屋顶 tile arms an area/bay gesture that commits on the release, and a
                     // 支柱 press over an existing post grows it in place (plan 28 §3).
                     if (StationRoofTool.IsArmed()) {
@@ -1504,6 +1578,14 @@ namespace Metro.App {
                         }
                     }
                     if (pointer.Button == 2) {
+                        var rightCar = hit.EquipmentModule(host.Index);
+                        if (rightCar != null && string.Equals(rightCar.Type, "parked-vehicle", StringComparison.Ordinal) &&
+                            StationCellTool.Begin(host, hit, "delete", 2, pointer, out reason)) {
+                            StationCellTool.Publish();
+                            DrawCells(host, editHost);
+                            reply["cells"] = StationCellTool.Preview.ToJson();
+                            return;
+                        }
                         Delete(host, editHost, hit, reply, out code, out reason);
                         return;
                     }
@@ -1547,6 +1629,10 @@ namespace Metro.App {
                         editHost.Preview?.ClearCells();
                     } else if (StationForestTool.HasGesture) {
                         familyCommitted = StationForestTool.Finish(host, hit, pointer, ray, out code, out reason);
+                        editHost.Preview?.ClearGhost();
+                        editHost.Preview?.ClearCells();
+                    } else if (StationParkingLotTool.HasGesture) {
+                        familyCommitted = StationParkingLotTool.Finish(host, hit, pointer, ray, out code, out reason);
                         editHost.Preview?.ClearGhost();
                         editHost.Preview?.ClearCells();
                     } else if (StationRoofTool.HasGesture) {
@@ -1696,6 +1782,20 @@ namespace Metro.App {
                 if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
                 return;
             }
+            if (string.Equals(tool, "module", StringComparison.Ordinal) && StationParkingLotTool.IsArmed()) {
+                if (StationParkingLotTool.Begin(host, hit, pointer, ray, 2, out reason)) {
+                    bool lifted = StationParkingLotTool.Finish(host, hit, pointer, ray, out code, out reason);
+                    if (lifted) {
+                        editHost.Bind(host);
+                        AfterCommit(host, editHost, "");
+                    } else if (!string.IsNullOrEmpty(reason)) {
+                        reply["reason"] = reason;
+                    }
+                    return;
+                }
+                if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
+                return;
+            }
             if (string.Equals(tool, "module", StringComparison.Ordinal) && StationRoofTool.IsArmed()) {
                 // A right **tap** on a 屋顶 piece lifts the piece under the pointer (`TileEquipmentTool`
                 // arms its remove gesture on the secondary press and releases it on the tap).
@@ -1805,6 +1905,12 @@ namespace Metro.App {
                 DrawForestPreview(host, editHost);
                 return;
             }
+            if (StationParkingLotTool.HasGesture) {
+                StationParkingLotTool.AimAt(host, hit, ray, pointer);
+                StationParkingLotTool.Publish();
+                DrawParkingLotPreview(host, editHost);
+                return;
+            }
             if (StationRoofTool.HasGesture) {
                 // A 屋顶/楼梯 area gesture armed by 删除 (or by the 屋顶 palette) keeps its
                 // remove/add plan through the whole drag (plan 30 §2).
@@ -1845,6 +1951,12 @@ namespace Metro.App {
                 StationForestTool.AimAt(host, hit, ray, pointer);
                 StationForestTool.Publish();
                 DrawForestPreview(host, editHost);
+                return;
+            }
+            if (string.Equals(tool, "module", StringComparison.Ordinal) && StationParkingLotTool.IsArmed()) {
+                StationParkingLotTool.AimAt(host, hit, ray, pointer);
+                StationParkingLotTool.Publish();
+                DrawParkingLotPreview(host, editHost);
                 return;
             }
             if (string.Equals(tool, "module", StringComparison.Ordinal) && StationRoofTool.IsArmed()) {
@@ -2023,8 +2135,26 @@ namespace Metro.App {
                 var face = ResolvePickFace(hit);
                 StationPaintSnapshot snapshot = null;
                 if (world != null) StationCellRenderer.TryGetSnapshot(world, out snapshot);
-                if (snapshot == null && index?.Document != null) {
-                    snapshot = StationPaintSnapshot.FromDocument(index.Document, null, host.CurrentRevision);
+                if (snapshot == null && index != null) {
+                    snapshot = StationPaintSnapshot.FromIndex(index, null, host.CurrentRevision);
+                }
+                if (snapshot != null && hit.HasGroundFace && StationFinishEdits.GroundFacePresent(snapshot, hit.GroundFaceKey)) {
+                    var finish = snapshot.GroundFaceFinishOf(hit.GroundFaceKey);
+                    StationEditSession.SelectCell(cell);
+                    ClearSelectionHighlight(editHost);
+                    StationEditSession.PreserveNextToolChangeSelection = true;
+                    StationEditSession.Picked = new JObject {
+                        ["seq"] = StationEditSession.NextPickSeq(),
+                        ["kind"] = "face",
+                        ["moduleId"] = "",
+                        ["type"] = "",
+                        ["cell"] = new JArray(cell.X, cell.Y, cell.Z),
+                        ["face"] = StationFaces.Name(face),
+                        ["finish"] = finish,
+                        ["armable"] = true,
+                        ["reason"] = "",
+                    };
+                    return;
                 }
                 if (snapshot != null && StationFinishEdits.FacePresent(snapshot, cell, face)) {
                     var finish = snapshot.FinishOf(cell, face);
@@ -2224,6 +2354,13 @@ namespace Metro.App {
                 lineId, curtainHeight, mirrorHeight, doorHeight);
             if (carried == null && (toolType == "exit" || toolType == "exit-uncovered-2" || toolType == "exit-doorway-1"))
                 request.ExitWidth = StationToolSelection.SettingInt("exitWidth", 0);
+            if (carried == null && string.Equals(toolType, "parking-gate", StringComparison.Ordinal)) {
+                request.ParkingGateWidth = StationToolSelection.SettingInt("parkingGateWidth", StationParkingLot.DefaultParkingGateWidth);
+                request.ParkingGateOpen = StationToolSelection.SettingBool("parkingGateOpen", false);
+            }
+            if (carried == null && StationParkingLot.IsParkingLotPalette(toolType)) {
+                request.ParkingLines = StationToolSelection.SettingBool("parkingLines", true);
+            }
             if (carried == null && string.Equals(toolType, "roof", StringComparison.Ordinal)) {
                 // The 屋顶 tile's 贴顶 toggle pins the thin slab to the lower or upper half of
                 // the cell it was dropped on (`roofPlateSnap`).
@@ -2850,10 +2987,15 @@ namespace Metro.App {
                 return;
             }
             if (string.Equals(target.Type, "track", StringComparison.Ordinal) ||
+                string.Equals(target.Type, "parking-lot", StringComparison.Ordinal) ||
                 StationFacilityRules.IsFacility(target.Type) ||
                 (string.Equals(target.Type, "stair", StringComparison.Ordinal) && !target.Config.Bool("block"))) {
                 var patch = new StationCellPatch();
-                StationCellTool.AppendModuleRemoval(host.Index, target, patch);
+                var seenRemoved = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var removeId in StationModuleTeardown.Expand(host.Index, new[] { target.Id })) {
+                    if (!host.Index.TryGetModule(removeId, out var depMod) || depMod == null) continue;
+                    StationCellTool.AppendModuleRemoval(host.Index, depMod, patch, seenRemoved);
+                }
                 if (!patch.HasWork && patch.RemoveModuleIds.Count == 0) {
                     reason = "nothing-to-delete";
                     return;
@@ -3391,6 +3533,21 @@ namespace Metro.App {
                     if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
                     if (id.Length > 0) {
                         if (host.Index != null && host.Index.TryGetModule(id, out var targetMod) &&
+                            string.Equals(targetMod?.Type, "parking-lot", StringComparison.Ordinal)) {
+                            var lotPatch = new StationCellPatch();
+                            var seenLot = new HashSet<string>(StringComparer.Ordinal);
+                            foreach (var removeId in StationModuleTeardown.Expand(host.Index, new[] { id })) {
+                                if (!host.Index.TryGetModule(removeId, out var depMod) || depMod == null) continue;
+                                StationCellTool.AppendModuleRemoval(host.Index, depMod, lotPatch, seenLot);
+                            }
+                            if (!StationEditSession.TryApplyCells(host, lotPatch, "delete", command.Id, out _, out rejectCode)) {
+                                rejectReason = rejectCode;
+                                return false;
+                            }
+                            StationEditSession.ClearSelection();
+                            return true;
+                        }
+                        if (host.Index != null && host.Index.TryGetModule(id, out targetMod) &&
                             string.Equals(targetMod?.Type, "platform-edge", StringComparison.Ordinal)) {
                             var psdPatch = new StationCellPatch();
                             if (!StationRailPlanner.PlanRemovePsd(host.Index, targetMod, psdPatch)) {
@@ -4106,6 +4263,10 @@ namespace Metro.App {
                     return string.IsNullOrEmpty(mount) ? "" : "hanger-" + mount;
                 }
                 case "road": return "road";
+                case "parking-lot":
+                    return "parking-lot-" + StationParkingLot.ArrangementKey(StationParkingLot.ParseArrangement(module.Config.Text("arrangement")));
+                case "parking-gate": return "parking-gate";
+                case "parked-vehicle": return "parked-" + module.Config.Text("variant");
                 case "busstop": {
                     var variant = module.Config.Text("variant");
                     return string.IsNullOrEmpty(variant) ? "" : "busstop-" + variant;

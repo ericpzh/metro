@@ -3,20 +3,20 @@ import { INK, VehicleKit, type Point } from './VehicleKit.ts'
 
 type BodySection = [y: number, halfWidth: number, bottom: number, shoulder: number, crown: number]
 
-/** A higher, square-backed crossover and a low sedan with a separate rear deck. */
-export function buildRoadCar(k: VehicleKit, suv: boolean): void {
-  const paint = suv ? INK.paint : INK.pale
-  const roof = suv ? 1.65 : 1.42, belt = suv ? 1.05 : .94
-  const radius = suv ? .35 : .32
+/** Square-backed crossover with roof rails. */
+export function buildRoadCar(k: VehicleKit): void {
+  const paint = INK.paint
+  const roof = 1.65, belt = 1.05
+  const radius = .35
   const body: BodySection[] = [
-    [-2.1, .73, .43, .86, suv ? .98 : .94],
-    [-1.91, .86, .46, .91, suv ? 1.02 : .98],
+    [-2.1, .73, .43, .86, .98],
+    [-1.91, .86, .46, .91, 1.02],
     [-1.3, .91, radius * 2 + .035, belt - .05, belt],
     [-.48, .9, .57, belt - .025, belt],
     [.55, .895, .55, belt - .025, belt],
     [1.3, .905, radius * 2 + .035, belt - .08, belt - .045],
-    [1.87, .84, .4, .79, suv ? .91 : .85],
-    [2.09, .715, .43, .69, suv ? .80 : .75],
+    [1.87, .84, .4, .79, .91],
+    [2.09, .715, .43, .69, .80],
   ]
   const sections = k.low ? body.filter((_, i) => i !== 3 && i !== 4) : body
   k.shell(paint, sections.map(([y, half, bottom, shoulder, crown]) => k.low
@@ -27,8 +27,8 @@ export function buildRoadCar(k: VehicleKit, suv: boolean): void {
         [-half * .53, y, crown], [-half * .84, y, crown - .02], [-half, y, shoulder],
         [-half * .96, y, Math.min(shoulder - .009, bottom + .07)]]))
 
-  const rear = suv ? -1.93 : -1.5, roofRear = suv ? -1.53 : -.76, roofFront = suv ? .43 : .31
-  const glassFront = suv ? 1.02 : 1.14
+  const rear = -1.93, roofRear = -1.53, roofFront = .43
+  const glassFront = 1.02
   k.loft(INK.glass, [[rear, .72, belt - .055, belt + .015], [roofRear, .683, belt - .04, roof],
     [roofFront, .64, belt - .04, roof - .02], [glassFront, .77, belt - .055, belt + .02]])
   k.loft(paint, [[roofRear - .06, .65, roof - .07, roof - .025], [roofRear + .12, .69, roof - .035, roof + .055],
@@ -55,29 +55,27 @@ export function buildRoadCar(k: VehicleKit, suv: boolean): void {
     }
     k.add(paint, geometry)
     for (const y of [-1.3, 1.3]) {
-      k.wheel(side * .824, y, radius, suv ? .205 : .192)
+      k.wheel(side * .824, y, radius, .205)
       if (k.low) continue
       for (let i = 0; i < 10; i++) {
         const edge = (step: number, r: number): Point =>
           [side * .912, y + Math.cos(step * Math.PI / 10) * r, radius + Math.sin(step * Math.PI / 10) * r]
-        k.sidePanel(suv ? INK.rubber : paint, side,
+        k.sidePanel(INK.rubber, side,
           [edge(i + 1, radius + .079), edge(i, radius + .079), edge(i, radius + .053), edge(i + 1, radius + .053)])
       }
     }
-    k.box(INK.rubber, [side * .88, 0, .40], [.035, 1.74, suv ? .13 : .07])
+    k.box(INK.rubber, [side * .88, 0, .40], [.035, 1.74, .13])
     k.ellipsoid(paint, [side * .985, .73, belt + .05], [.11, .116, .057])
     k.rod(paint, [side * .66, roofFront, roof - .035], [side * .776, glassFront, belt + .014], .029)
-    k.rod(paint, [side * .68, roofRear, roof - .04], [side * .74, rear, belt], suv ? .067 : .043)
+    k.rod(paint, [side * .68, roofRear, roof - .04], [side * .74, rear, belt], .067)
     k.rod(INK.rubber, [side * .75, -.38, belt], [side * .67, -.38, roof + .001], .025)
     if (!k.low) {
       k.box(INK.glass, [side * 1.003, .638, belt + .052], [.14, .012, .061])
-      for (const y of [-.8, .22]) k.box(INK.accent, [side * .904, y, belt - .13], [.022, .16, .027])
-      k.rod(INK.accent, [side * .901, -.40, .48], [side * .903, -.38, belt - .053], .008, 4)
+      for (const y of [-.8, .22]) k.box(INK.metal, [side * .904, y, belt - .13], [.022, .16, .027])
+      k.rod(INK.metal, [side * .901, -.40, .48], [side * .903, -.38, belt - .053], .008, 4)
       k.rod(INK.metal, [side * .74, rear + .11, belt + .021], [side * .764, glassFront - .12, belt + .021], .012, 5)
-      if (suv) {
-        k.rod(INK.accent, [side * .53, -1.37, roof + .07], [side * .53, .21, roof + .07], .021)
-        for (const y of [-1.35, .19]) k.box(INK.accent, [side * .53, y, roof + .057], [.075, .15, .07])
-      }
+      k.rod(INK.metal, [side * .53, -1.37, roof + .07], [side * .53, .21, roof + .07], .021)
+      for (const y of [-1.35, .19]) k.box(INK.metal, [side * .53, y, roof + .057], [.075, .15, .07])
     }
 
     // Lens strips taper onto the shoulder and turn around the corners.
@@ -102,10 +100,8 @@ export function buildRoadCar(k: VehicleKit, suv: boolean): void {
     }
   }
 
-  k.box(INK.glass, [0, 2.101, .539], [suv ? 1.19 : 1.06, .028, suv ? .20 : .16])
-  for (const z of k.low ? [] : [.483, .515, .56, .594]) k.box(INK.accent, [0, 2.117, z], [.99, .012, .01])
-  k.box(INK.metal, [0, 2.127, .577], [.35, .014, .096])
-  k.box(INK.metal, [0, -2.106, .659], [.37, .016, .109])
+  k.box(INK.glass, [0, 2.101, .539], [1.19, .028, .20])
+  for (const z of k.low ? [] : [.483, .515, .56, .594]) k.box(INK.metal, [0, 2.117, z], [.99, .012, .01])
   k.box(INK.rubber, [0, -2.041, .445], [1.32, .127, .095])
   if (!k.low) k.rod(INK.rubber, [-.48, .92, belt + .025], [.19, 1.037, belt + .024], .012, 5)
 }

@@ -68,6 +68,7 @@ async function boot() {
   const params = new URLSearchParams(location.search)
   if (params.has('capture-road-vehicles')) {
     const capture = await import('./app/captureRoadVehicles.ts')
+    await capture.loadParkedModels()
     Object.assign(window, { __roadVehicles: capture, __roadVehiclesReady: true })
     return
   }

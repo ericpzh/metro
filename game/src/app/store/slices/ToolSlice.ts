@@ -28,7 +28,17 @@ import { nextTrackRunLength, supportedTrackRunLength } from '../../../sim/track.
 import { nextPillarLength, nextRoofWidth, supportedRoofWidth, PILLAR_LENGTH_DEFAULT, type PillarLength } from '../../../sim/structures.ts'
 import { LINE_SPACING_DEFAULT, lineSpacing as lineSpacingValue, nextLineSpacing, type LineSpacing } from '../../../sim/lineSpacing.ts'
 import { FOREST_DENSITY_DEFAULT, forestDensity as forestDensityValue, nextForestDensity, type ForestDensity } from '../../../sim/forestBrush.ts'
-import { roadWidthsFor, roadWidthTickIndex } from '../../../sim/roads.ts'
+import { nextRoadside, roadsideOf, roadWidthsFor, roadWidthTickIndex, type RoadsideKind } from '../../../sim/roads.ts'
+import {
+  DEFAULT_PARKING_GATE_WIDTH,
+  DEFAULT_PARKING_VEHICLE_DENSITY,
+  nextParkingGateWidth,
+  nextParkingVehicleDensity,
+  parkingGateWidth as parkingGateWidthValue,
+  parkingVehicleDensity as parkingVehicleDensityValue,
+  type ParkingGateWidth,
+  type ParkingVehicleDensity,
+} from '../../../sim/parkingLot.ts'
 import { DEFAULT_ZONE_BRUSH, isBenchType, isRotatableType, isStairType, type CutMode, type ZoneBrush } from '../catalog.ts'
 import type { AppState } from '../Store.ts'
 import { nextDirection, stationDirections } from '../../../sim/buildDirections.ts'
@@ -66,6 +76,21 @@ export interface ToolSlice {
   roadAutoFixtures: boolean
   toggleRoadAutoFixtures: () => void
   setRoadAutoFixtures: (on: boolean) => void
+  roadRoadside: RoadsideKind
+  cycleRoadRoadside: () => void
+  setRoadRoadside: (kind: RoadsideKind) => void
+  parkingLines: boolean
+  toggleParkingLines: () => void
+  setParkingLines: (on: boolean) => void
+  parkingVehicleDensity: ParkingVehicleDensity
+  cycleParkingVehicleDensity: () => void
+  setParkingVehicleDensity: (density: ParkingVehicleDensity) => void
+  parkingGateWidth: ParkingGateWidth
+  cycleParkingGateWidth: () => void
+  setParkingGateWidth: (width: ParkingGateWidth) => void
+  parkingGateOpen: boolean
+  toggleParkingGateOpen: () => void
+  setParkingGateOpen: (open: boolean) => void
   /** Quarter-turn applied to the equipment being placed: 0..3. */
   moduleRot: number
   /** Centre-vs-edge placement override (`default` keeps each piece's own default). */
@@ -379,6 +404,11 @@ export const INITIAL_TOOL_STATE = {
   roadWidth: 6,
   roadDirection: 'two-way' as 'one-way' | 'two-way',
   roadAutoFixtures: true,
+  roadRoadside: 'none' as RoadsideKind,
+  parkingLines: true,
+  parkingVehicleDensity: DEFAULT_PARKING_VEHICLE_DENSITY as ParkingVehicleDensity,
+  parkingGateWidth: DEFAULT_PARKING_GATE_WIDTH as ParkingGateWidth,
+  parkingGateOpen: false,
   moduleRot: 0,
   moduleAlign: 'default' as ToolModuleAlign,
   moduleSpanAlign: 'default' as ToolModuleSpanAlign,
@@ -463,6 +493,16 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   }),
   toggleRoadAutoFixtures: () => set(s => ({ roadAutoFixtures: !s.roadAutoFixtures })),
   setRoadAutoFixtures: (on) => set({ roadAutoFixtures: !!on }),
+  cycleRoadRoadside: () => set(s => ({ roadRoadside: nextRoadside(s.roadRoadside) })),
+  setRoadRoadside: (kind) => set({ roadRoadside: roadsideOf(kind) }),
+  toggleParkingLines: () => set(s => ({ parkingLines: !s.parkingLines })),
+  setParkingLines: (on) => set({ parkingLines: !!on }),
+  cycleParkingVehicleDensity: () => set(s => ({ parkingVehicleDensity: nextParkingVehicleDensity(s.parkingVehicleDensity) })),
+  setParkingVehicleDensity: (density) => set({ parkingVehicleDensity: parkingVehicleDensityValue(density) }),
+  cycleParkingGateWidth: () => set(s => ({ parkingGateWidth: nextParkingGateWidth(s.parkingGateWidth) })),
+  setParkingGateWidth: (width) => set({ parkingGateWidth: parkingGateWidthValue(width) }),
+  toggleParkingGateOpen: () => set(s => ({ parkingGateOpen: !s.parkingGateOpen })),
+  setParkingGateOpen: (open) => set({ parkingGateOpen: !!open }),
   setModuleAlign: (align) => set({ moduleAlign: align === 'center' || align === 'edge' || align === 'front' ? align : 'default' }),
   toggleModuleAlign: () => set((s) => ({
     moduleAlign: nextModuleAlign(resolveToolModuleAlign(s.moduleType, s.moduleAlign)),

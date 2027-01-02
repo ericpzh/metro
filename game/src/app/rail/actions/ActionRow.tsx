@@ -40,7 +40,7 @@ import { LuArrowUpToLine } from 'react-icons/lu'
 import { LuArrowDownToLine } from 'react-icons/lu'
 import { armedCut, lineTileLabel } from '../helpers.ts'
 import type { BuilderAttribute } from '../../store/builderAttributes.ts'
-import { BalustradeStyleArt, DimensionArt, DirectionArt, ForestDensityArt, LiftSizeArt, LiftStyleArt, RoadFixturesArt, SlabThicknessArt, StoreyArt } from '../shared/AttributeArt.tsx'
+import { BalustradeStyleArt, DimensionArt, DirectionArt, ForestDensityArt, LiftSizeArt, LiftStyleArt, ParkingDensityArt, ParkingGateOpenArt, ParkingLinesArt, RoadFixturesArt, RoadRoadsideArt, SlabThicknessArt, StoreyArt } from '../shared/AttributeArt.tsx'
 import { dimensionMarkAlign } from '../shared/dimensionMark.ts'
 import { dimensionSelection } from '../shared/dimensionSelection.ts'
 import { Block } from '../shared/Block.tsx'
@@ -198,6 +198,10 @@ function BuilderAttributeTile({ attribute, moduleType, state }: { attribute: Bui
     : attribute.visual === 'slab-thickness' ? <SlabThicknessArt flat={state.sidewalkFlat} />
     : attribute.visual === 'forest-density' ? <ForestDensityArt density={state.forestDensity} />
     : attribute.visual === 'road-fixtures' ? <RoadFixturesArt enabled={state.roadAutoFixtures} />
+    : attribute.visual === 'road-roadside' ? <RoadRoadsideArt roadside={state.roadRoadside} />
+    : attribute.visual === 'parking-lines' ? <ParkingLinesArt enabled={state.parkingLines} />
+    : attribute.visual === 'parking-density' ? <ParkingDensityArt density={state.parkingVehicleDensity} />
+    : attribute.visual === 'parking-gate-open' ? <ParkingGateOpenArt open={state.parkingGateOpen} />
     : attribute.visual === 'lift-style' ? <LiftStyleArt style={state.liftStyle} />
     : attribute.visual === 'balustrade-style' ? <BalustradeStyleArt kind={moduleType === 'walkway' ? 'walkway' : 'escalator'} style={state.balustradeStyle} />
     : attribute.visual === 'calligraphy-axis' ? <CalligraphyAxisArt axis={state.calligraphyAxis} />

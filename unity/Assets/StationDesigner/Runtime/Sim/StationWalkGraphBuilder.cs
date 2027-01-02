@@ -337,6 +337,40 @@ namespace Metro.Sim {
             return toPaid ? 1 : -1;
         }
 
+        /// <summary>Emit cells covered by a road (exact oriented OBB for angled roads, full AABB for cardinal roads).</summary>
+        internal static void RoadBlockedCells(StationModuleFact module, Action<int, int, int> emit) {
+            int w = Math.Max(1, module.Width);
+            int d = Math.Max(1, module.Depth);
+            if (!module.HasRoadEndpoints ||
+                Math.Abs(module.RoadToX - module.RoadFromX) <= 1e-6 ||
+                Math.Abs(module.RoadToY - module.RoadFromY) <= 1e-6) {
+                for (int x = module.X; x < module.X + w; x++)
+                    for (int y = module.Y; y < module.Y + d; y++)
+                        emit(x, y, module.Z);
+                return;
+            }
+            double dx = module.RoadToX - module.RoadFromX;
+            double dy = module.RoadToY - module.RoadFromY;
+            double centerLen = Math.Sqrt(dx * dx + dy * dy);
+            if (centerLen < 1e-6) return;
+            double alongX = dx / centerLen, alongY = dy / centerLen;
+            double acrossX = alongY, acrossY = -alongX;
+            double roadW = module.RoadWidth > 0 ? module.RoadWidth : Math.Min(w, d);
+            double half = roadW * 0.5;
+            double originX = module.RoadFromX - alongX * half - acrossX * half;
+            double originY = module.RoadFromY - alongY * half - acrossY * half;
+            double length = centerLen + roadW;
+            for (int x = module.X; x < module.X + w; x++) {
+                for (int y = module.Y; y < module.Y + d; y++) {
+                    double rx = (x + 0.5) - originX;
+                    double ry = (y + 0.5) - originY;
+                    double u = rx * acrossX + ry * acrossY;
+                    double v = rx * alongX + ry * alongY;
+                    if (u >= 0 && u < roadW && v >= 0 && v < length) emit(x, y, module.Z);
+                }
+            }
+        }
+
         /// <summary>Whether a gate with <paramref name="mode"/> (-1 out, 0 both, +1 in) allows <paramref name="dir"/>.</summary>
         public static bool GateAllows(int mode, int dir) =>
             dir == 0 || mode == 0 || (mode > 0 ? dir == 1 : dir == -1);
@@ -517,9 +551,8 @@ namespace Metro.Sim {
                             fenceCells.Add(StationWalkGraph.CellKey(x, y, z)));
                         break;
                     case "road":
-                        for (int x = module.X; x < module.X + Math.Max(1, module.Width); x++)
-                            for (int y = module.Y; y < module.Y + Math.Max(1, module.Depth); y++)
-                                fenceCells.Add(StationWalkGraph.CellKey(x, y, module.Z));
+                        RoadBlockedCells(module, (x, y, z) =>
+                            fenceCells.Add(StationWalkGraph.CellKey(x, y, z)));
                         break;
                     case "pillar":
                         for (int z = module.Z; z < module.Z + Math.Max(1, module.Height); z++)

@@ -17,6 +17,7 @@ import {
 import { RoadTraffic } from '../../game/src/sim/roadTraffic.ts'
 import {
   ROAD_NODE_SNAP_RADIUS, ROAD_CROSSWALK_DEPTH, ROAD_STEP,
+  ROAD_TRAFFIC_CAPACITY, ROAD_FOLLOW_GAP_MOTOR,
 } from '../../game/src/sim/constants.ts'
 
 const args = new Map()
@@ -35,6 +36,7 @@ function record(r) {
   return {
     id: r.id, type: r.type, x: r.x, y: r.y, z: r.z, w: r.w, d: r.d, rot: r.rot ?? 0,
     direction: r.cfg?.direction ?? 'one-way',
+    roadside: r.cfg?.roadside ?? 'none',
     hasFrom: Array.isArray(r.cfg?.from), from: Array.isArray(r.cfg?.from) ? point(r.cfg.from) : { x: 0, y: 0 },
     hasTo: Array.isArray(r.cfg?.to), to: Array.isArray(r.cfg?.to) ? point(r.cfg.to) : { x: 0, y: 0 },
     acrossX: layout.acrossX, width: layout.width, length: layout.length,
@@ -63,6 +65,9 @@ function networkJson(modules) {
     junctions: net.junctions.map(j => ({ ...j })),
     edges: net.edges.map(e => ({
       road: e.road.id, lane: e.lane, sign: e.sign, axis: e.axis,
+      laneKind: e.laneKind ?? 'motor',
+      outerLane: !!e.outerLane,
+      innerFastLane: !!e.innerFastLane,
       start: point(e.start), end: point(e.end), length: e.length,
       next: [...e.next], junction: e.junction,
       hasControl: !!e.control, control: e.control ? point(e.control) : { x: 0, y: 0 },
@@ -111,7 +116,7 @@ function trafficJson(modules, seed, times) {
     const cars = traffic.cars.map(c => ({
       id: c.id, edge: c.edge, distance: c.distance, previousEdge: c.previousEdge,
       previousDistance: c.previousDistance, kind: c.kind, size: c.size, held: c.held,
-      variant: roadVehicleVariant(c.kind, c.id, seed),
+      variant: c.variant, speed: c.speed, lateralOffset: c.lateralOffset,
     }))
     const fraction = Math.min(1, Math.max(0, (time - traffic.time) / ROAD_STEP))
     const poses = []
@@ -126,11 +131,14 @@ function trafficJson(modules, seed, times) {
       }
       const e = net.edges[edge]
       const t = Math.max(0, Math.min(1, distance / e.length))
-      const [x, y] = roadEdgePoint(e, t)
+      const [bx, by] = roadEdgePoint(e, t)
       const dx = e.control ? 2 * ((1 - t) * (e.control[0] - e.start[0]) + t * (e.end[0] - e.control[0])) : e.end[0] - e.start[0]
       const dy = e.control ? 2 * ((1 - t) * (e.control[1] - e.start[1]) + t * (e.end[1] - e.control[1])) : e.end[1] - e.start[1]
-      poses.push({ id: c.id, edge, kind: c.kind, variant: roadVehicleVariant(c.kind, c.id, seed),
-        x, y, z: e.road.z + 1.05, heading: Math.atan2(-dx, dy) })
+      const dLen = Math.hypot(dx, dy)
+      const latX = dLen > 1e-9 && c.lateralOffset ? (dy / dLen) * c.lateralOffset : 0
+      const latY = dLen > 1e-9 && c.lateralOffset ? (-dx / dLen) * c.lateralOffset : 0
+      poses.push({ id: c.id, edge, kind: c.kind, variant: c.variant, lateralOffset: c.lateralOffset,
+        x: bx + latX, y: by + latY, z: e.road.z + 1.05, heading: Math.atan2(-dx, dy) })
     }
     runs.push({
       time, trafficTime: traffic.time,
@@ -180,19 +188,20 @@ const tanweiLoaded = parse(tanweiSerialized)
 if (!tanweiLoaded.ok) throw Error(`Tanwei demo did not round-trip: ${tanweiLoaded.error}`)
 const tanweiModules = tanweiLoaded.state.modules
 
-function between(from, to, z, width, direction, reverse, id) {
-  return { id, type: 'road', ...roadBetweenShell(from, to, z, width, direction, reverse) }
+function between(from, to, z, width, direction, reverse, id, roadside = 'none') {
+  return { id, type: 'road', ...roadBetweenShell(from, to, z, width, direction, reverse, roadside) }
 }
 // Mirror roadBetween without importing it twice: keep the oracle on the real function.
 import { roadBetween } from '../../game/src/sim/roadDocument.ts'
-function roadBetweenShell(from, to, z, width, direction, reverse) {
-  const r = roadBetween(from, to, z, width, direction, reverse, '__shell')
+function roadBetweenShell(from, to, z, width, direction, reverse, roadside = 'none') {
+  const r = roadBetween(from, to, z, width, direction, reverse, '__shell', true, roadside)
   delete r.id
   return r
 }
 
 const crossX = between([0, 0], [40, 0], 0, 6, 'one-way', false, 'cross-x')
 const crossY = between([20, -20], [20, 20], 0, 8, 'two-way', false, 'cross-y')
+const bikeAve = between([0, 0], [60, 0], 0, 6, 'two-way', false, 'bike-ave', 'bike-lane')
 const lower = between([-20, 0], [20, 0], 0, 6, 'one-way', false, 'over-lower')
 const upper = between([-20, 0], [20, 0], 4, 6, 'one-way', false, 'over-upper')
 const legacy = { id: 'legacy-road', type: 'road', x: 0, y: 0, z: 0, w: 8, d: 30, rot: 0, cfg: { direction: 'one-way' } }
@@ -205,6 +214,13 @@ const fixtures = [
     modules: [crossX, crossY],
     probes: [[0, 0, 0, 3], [19, 0, 0, 3], [20, 2, 0, 3], [40.4, 0.4, 0, 3], [20, -20, 0, 3]],
     trafficSeed: 4242, trafficTimes: [0, 3.2, 9.9, 52.4, 97.3],
+  },
+  {
+    name: 'bike-lane-avenue',
+    description: 'Two-way avenue with dedicated bike-lane shoulders: motor-only carriageway and tight staggered two-wheeler streams.',
+    modules: [bikeAve],
+    probes: [[0, 0, 0, 3], [30, 0, 0, 3], [60, 0, 0, 3]],
+    trafficSeed: 2026, trafficTimes: [0, 4.5, 16.2],
   },
   {
     name: 'overpass',
@@ -233,8 +249,8 @@ const rawHashes = ['7654321:kind:0', '7654321:spawn:0', '7654321:0:0', '0:0:0:0:
 const hashes = rawHashes.map(input => ({ input, hash: roadHash(input) }))
 const constants = {
   nodeSnapRadius: ROAD_NODE_SNAP_RADIUS, crosswalkDepth: ROAD_CROSSWALK_DEPTH, step: ROAD_STEP,
-  laneWidth: 3, trafficSpacing: 20, trafficDensity: .5, trafficSpeed: 6, trafficCapacity: 192,
-  maxCatchup: 60, signalGreen: 12, signalAmber: 3, signalClear: 5, followGap: 2,
+  laneWidth: 3, trafficSpacing: 20, trafficDensity: .5, trafficSpeed: 6, trafficCapacity: ROAD_TRAFFIC_CAPACITY,
+  maxCatchup: 60, signalGreen: 12, signalAmber: 3, signalClear: 5, followGap: ROAD_FOLLOW_GAP_MOTOR,
 }
 
 const oracle = {
@@ -253,6 +269,7 @@ for (const fixture of fixtures) {
   fixture.expected = section(fixture.modules, fixture.probes, fixture.trafficSeed, fixture.trafficTimes)
   delete fixture.modules
   fixture.input = fixture.name === 'rotated-crossing' ? [crossX, crossY]
+    : fixture.name === 'bike-lane-avenue' ? [bikeAve]
     : fixture.name === 'overpass' ? [lower, upper]
     : fixture.name === 'legacy-no-endpoints' ? [legacy] : [fractional]
 }

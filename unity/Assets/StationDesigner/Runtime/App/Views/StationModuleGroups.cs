@@ -38,7 +38,7 @@ namespace Metro.App.Views {
 
         /// <summary>Types drawn by `StationStreetModuleRenderer` (prefabs + the track run).</summary>
         static readonly HashSet<string> street = new HashSet<string>(StringComparer.Ordinal) {
-            "exit", "guidepost", "vent", "rail-signal", "traffic-light", "street-lamp", "track", "busstop", "tunnel-fixture",
+            "exit", "guidepost", "vent", "rail-signal", "traffic-light", "street-lamp", "track", "parked-vehicle", "parking-lot", "parking-gate", "busstop", "tunnel-fixture",
         };
 
         /// <summary>Types drawn by `StationEquipmentModuleRenderer` (one prefab instance each).</summary>
@@ -141,6 +141,8 @@ namespace Metro.App.Views {
             public StationRailSignalArtwork.Scope RailSignals;
             /// <summary>This world's live standalone traffic-light (交通信号灯) aspect and countdown bindings.</summary>
             public StationTrafficLightArtwork.Scope TrafficLights;
+            /// <summary>This world's city-styled parked-vehicle bus livery &amp; Chinese license plate cache.</summary>
+            public StreetVehicleStyling.Scope StreetVehicles;
             /// <summary>
             /// This world's station finish library, acquired only when a head-house floor needs
             /// the source's `floor.concrete` finish (18 §6). Owned by this world, so a staged
@@ -760,6 +762,10 @@ namespace Metro.App.Views {
                 if (state.TrafficLights != null) {
                     state.TrafficLights.Dispose();
                     state.TrafficLights = null;
+                }
+                if (state.StreetVehicles != null) {
+                    state.StreetVehicles.Dispose();
+                    state.StreetVehicles = null;
                 }
                 state.Meshes.Clear();
                 state.Materials.Clear();
@@ -3258,6 +3264,11 @@ namespace Metro.App.Views {
             return state.TrafficLights;
         }
 
+        static StreetVehicleStyling.Scope StreetVehiclesForWorld(WorldState state) {
+            if (state.StreetVehicles == null) state.StreetVehicles = new StreetVehicleStyling.Scope();
+            return state.StreetVehicles;
+        }
+
         static void ApplyRailSignalsFromHost(StationWorldView world, WorldState state) {
             if (state?.RailSignals == null || state.RailSignals.Entries.Count == 0) return;
             var host = StationGameHost.ResolveActive();
@@ -3303,6 +3314,9 @@ namespace Metro.App.Views {
                     prefabPath = entry.prefabPath ?? "";
                 }
                 StationExitArtwork.Bind(world?.Document, null, () => FacesForWorld(world, state), root, module, station, prefabPath);
+            } else if (string.Equals(module.Type, "parked-vehicle", StringComparison.Ordinal)) {
+                StreetVehicleStyling.Apply(root, module.Config.Text("variant"), world?.Document?.City,
+                    module.Id, StreetVehiclesForWorld(state), world);
             }
         }
 
@@ -3315,6 +3329,8 @@ namespace Metro.App.Views {
         static bool IsCustomStreet(string type) =>
             string.Equals(type, "track", StringComparison.Ordinal) ||
             string.Equals(type, "tunnel-fixture", StringComparison.Ordinal) ||
+            string.Equals(type, "parking-lot", StringComparison.Ordinal) ||
+            string.Equals(type, "parking-gate", StringComparison.Ordinal) ||
             string.Equals(type, "exit", StringComparison.Ordinal) ||
             string.Equals(type, "guidepost", StringComparison.Ordinal);
 
@@ -3553,6 +3569,12 @@ namespace Metro.App.Views {
                 if (stop == null || string.IsNullOrEmpty(stop.Id) || removedIds.Contains(stop.Id)) continue;
                 dirtyIds.Add(stop.Id);
             }
+            var parkedVehicles = context.NextIndex.ModulesOfType("parked-vehicle");
+            for (int i = 0; i < parkedVehicles.Count; i++) {
+                var pv = parkedVehicles[i];
+                if (pv == null || string.IsNullOrEmpty(pv.Id) || removedIds.Contains(pv.Id)) continue;
+                dirtyIds.Add(pv.Id);
+            }
         }
 
         protected override void BuildGroup(StationViewBuildContext context, ModuleFacts[] station, WorldState state) {
@@ -3577,6 +3599,11 @@ namespace Metro.App.Views {
                 if (module.Type == "tunnel-fixture") {
                     RegisterTrackItem(context, state, cache, StageTunnelFixture(context.Document, context.Shader,
                         context.RoleRoot(Role), context.Root, module, state, cache));
+                    continue;
+                }
+                if (module.Type == "parking-lot" || module.Type == "parking-gate") {
+                    RegisterTrackItem(context, state, cache, StageParkingModule(context.Document, context.Index,
+                        context.Shader, context.RoleRoot(Role), context.Root, module));
                     continue;
                 }
                 // RCA 15 §6.1: an exit head-house's floor is built from the shared opening
@@ -3614,6 +3641,9 @@ namespace Metro.App.Views {
                         StationTrafficLightArtwork.Bind(TrafficLightsForWorld(state), module, built.View);
                     } else if (string.Equals(module.Type, "busstop", StringComparison.Ordinal)) {
                         StationExitArtwork.Bind(context, () => FacesFor(context, state), built.View, module, station, entry.prefabPath);
+                    } else if (string.Equals(module.Type, "parked-vehicle", StringComparison.Ordinal)) {
+                        StreetVehicleStyling.Apply(built.View, module.Config.Text("variant"), context.Document?.City,
+                            module.Id, StreetVehiclesForWorld(state), context.World);
                     }
                 }
             }
@@ -3760,6 +3790,11 @@ namespace Metro.App.Views {
                     } else if (string.Equals(oldMod.Type, "exit", StringComparison.Ordinal)) {
                         (changedExitIds ??= new HashSet<string>(StringComparer.Ordinal)).Add(id);
                     }
+                } else if (string.Equals(oldMod.Type, "road", StringComparison.Ordinal)) {
+                    var lots = context.NextIndex.ModulesOfType("parking-lot");
+                    for (int li = 0; li < lots.Count; li++) {
+                        if (lots[li] != null && !string.IsNullOrEmpty(lots[li].Id)) customDirtyIds.Add(lots[li].Id);
+                    }
                 } else if (string.Equals(oldMod.Type, "platform-edge", StringComparison.Ordinal)) {
                     MarkTracksForEdge(oldMod);
                 } else if (string.Equals(oldMod.Type, "stair", StringComparison.Ordinal) ||
@@ -3797,6 +3832,11 @@ namespace Metro.App.Views {
                         }
                     } else if (string.Equals(mod.Type, "exit", StringComparison.Ordinal)) {
                         (changedExitIds ??= new HashSet<string>(StringComparer.Ordinal)).Add(mod.Id);
+                    }
+                } else if (string.Equals(mod.Type, "road", StringComparison.Ordinal)) {
+                    var lots = context.NextIndex.ModulesOfType("parking-lot");
+                    for (int li = 0; li < lots.Count; li++) {
+                        if (lots[li] != null && !string.IsNullOrEmpty(lots[li].Id)) customDirtyIds.Add(lots[li].Id);
                     }
                 } else if (string.Equals(mod.Type, "platform-edge", StringComparison.Ordinal)) {
                     if (prevMod != null) MarkTracksForEdge(prevMod);
@@ -4046,6 +4086,10 @@ namespace Metro.App.Views {
                     } else if (module.Type == "tunnel-fixture") {
                         var item = StageTunnelFixture(context.NextDocument, context.World.Shader,
                             context.StagingRoot, context.World.Root, module, state, cache);
+                        (stagedItems ??= new List<StagedStreetItem>()).Add(item);
+                    } else if (module.Type == "parking-lot" || module.Type == "parking-gate") {
+                        var item = StageParkingModule(context.NextDocument, context.NextIndex, context.World.Shader,
+                            context.StagingRoot, context.World.Root, module);
                         (stagedItems ??= new List<StagedStreetItem>()).Add(item);
                     } else if (string.Equals(module.Type, "exit", StringComparison.Ordinal)) {
                         if (catalogue == null) {
@@ -5013,6 +5057,10 @@ namespace Metro.App.Views {
                 state.Meshes.AddRange(item.Meshes);
                 if (!string.IsNullOrEmpty(module.Id)) cache.MeshesByModuleId[module.Id] = item.Meshes;
             }
+            if (item.Materials != null && item.Materials.Count > 0) {
+                state.Materials.AddRange(item.Materials);
+                if (!string.IsNullOrEmpty(module.Id)) cache.MaterialsByModuleId[module.Id] = item.Materials;
+            }
             context.World.RegisterModule(Role, module.Id, item.Built.View, item.Record.Part,
                 item.Record.HasBounds ? item.Record.Bounds : (StationBox?)null,
                 item.Record.LevelMin, item.Record.LevelMax, item.Record.LevelBands);
@@ -5086,6 +5134,39 @@ namespace Metro.App.Views {
             AddTunnelParts(root.transform, StationTunnelMeshes.Fixture(module.Config.Text("variant")),
                 TrackPreviewPalette.Uniform(ghost), meshes);
             return root;
+        }
+
+        StagedStreetItem StageParkingModule(StationDocument document, StationIndex index, Shader shader, Transform parent,
+            Transform worldRoot, ModuleFacts module) {
+            var meshes = new List<Mesh>();
+            var materials = new List<Material>();
+            float lift = module.Type == "parking-gate"
+                ? (index != null ? StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module) : 0f)
+                : 0f;
+            var root = module.Type == "parking-lot"
+                ? StationParkingLotView.BuildParkingLot(module, parent, shader, meshes, materials, null, document?.Modules)
+                : StationParkingLotView.BuildParkingGate(module, parent, shader, meshes, materials, null, lift);
+            var bands = StationModuleLevels.Of(module, StationLevelGrid.FromDocument(document));
+            int band = bands.Length > 0 ? bands[0] : module.Z;
+            bool hasBounds = TryDocumentBounds(root.transform, worldRoot, out var bounds);
+            return new StagedStreetItem {
+                Module = module,
+                Built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = root, Key = "generated:" + module.Type },
+                Record = new StationViewRecord {
+                    Role = Role, ModuleId = module.Id, Part = module.Type, View = root,
+                    Bounds = hasBounds ? bounds : BoxOf(module), HasBounds = true,
+                    LevelMin = band, LevelMax = band, LevelBands = bands,
+                },
+                Meshes = meshes,
+                Materials = materials,
+            };
+        }
+
+        public static GameObject BuildParkingPreview(ModuleFacts module, Transform parent, Material ghost,
+            List<Mesh> meshes, float lift = 0f) {
+            return module.Type == "parking-lot"
+                ? StationParkingLotView.BuildParkingLot(module, parent, null, meshes, null, ghost)
+                : StationParkingLotView.BuildParkingGate(module, parent, null, meshes, null, ghost, lift);
         }
 
         StagedStreetItem StageTrackRunItem(

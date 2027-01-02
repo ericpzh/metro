@@ -1,5 +1,5 @@
 import { editOutdoorSurfaces } from '../../build/model/OutdoorSurfaces.ts'
-import { isOutdoorSurfacePalette, outdoorSurfaceIndex, outdoorSurfaceTypeOf, sameOutdoorSurface, surfaceKey } from '../../sim/outdoorSurfaces.ts'
+import { isOutdoorSurfacePalette, joinOutdoorSurfacePlans, outdoorSurfaceIndex, outdoorSurfaceTypeOf, sameOutdoorSurface, surfaceAxisKey, type OutdoorSurfaceModule } from '../../sim/outdoorSurfaces.ts'
 import { msg } from '../../sim/i18n.ts'
 // Roof bays and small stair blocks share the block tool's rectangular gesture
 // and equipment's placement verdict.
@@ -52,9 +52,9 @@ function tileIndex(modules: readonly Module[]): Map<string, Module> {
   return index
 }
 
-function pieceAt(modules: readonly Module[], x: number, y: number, z: number, type: string): Module | undefined {
+function pieceAt(modules: readonly Module[], x: number, y: number, z: number, type: string, axis = 0): Module | undefined {
   if (isOutdoorSurfacePalette(type)) {
-    const held = outdoorSurfaceIndex(modules).tiles.get(surfaceKey(x, y, z))
+    const held = outdoorSurfaceIndex(modules).tilesByAxis.get(surfaceAxisKey(x, y, z, axis))
     return held?.type === outdoorSurfaceTypeOf(type) ? held : undefined
   }
   return tileIndex(modules).get(`${type === 'stair-block' ? 'stair' : 'roof'}:${x},${y},${z}`)
@@ -200,13 +200,17 @@ export class TileEquipmentTool extends ToolController {
         return
       }
       if (isOutdoorSurfacePalette(type) && drag.mode === 'add' && st.lineSpacing > 0) {
-        const axis = lineAxis(drag.anchor, target)
-        this.ctx.showMeasure(info.clientX, info.clientY, `${Math.abs(target[axis] - drag.anchor[axis]) + 1} m`)
+        const la = axis ? axisAddress(axis, drag.anchor, true) : drag.anchor
+        const lb = axis ? axisAddress(axis, target, true) : target
+        const lAxis = lineAxis(la, lb)
+        this.ctx.showMeasure(info.clientX, info.clientY, `${Math.abs(lb[lAxis] - la[lAxis]) + 1} m`)
         return
       }
       if (isOutdoorSurfacePalette(type)) {
-        const dx = Math.abs(target[0] - drag.anchor[0]) + 1
-        const dy = Math.abs(target[1] - drag.anchor[1]) + 1
+        const la = axis ? axisAddress(axis, drag.anchor, true) : drag.anchor
+        const lb = axis ? axisAddress(axis, target, true) : target
+        const dx = Math.abs(lb[0] - la[0]) + 1
+        const dy = Math.abs(lb[1] - la[1]) + 1
         this.ctx.showMeasure(info.clientX, info.clientY, msg('length_value_m_width_value_m', dx, dy))
         return
       }
@@ -317,13 +321,25 @@ export class TileEquipmentTool extends ToolController {
         ? { ...made, cfg: { ...made.cfg, plateSnap: snap } }
         : made
       if (!mod) continue
-      const roof = pieceAt(st.station.modules, mod.x, mod.y, z, type)
+      const roof = pieceAt(st.station.modules, mod.x, mod.y, z, type, st.buildAxis)
       if (roof?.x === mod.x && roof.y === mod.y && (!isOutdoorSurfacePalette(type) || sameOutdoorSurface(roof, mod))) continue
       mods.push(mod)
     }
+    let previewMods = mods
     const check = type === 'stair-block' ? null : checkModulePlacements(st.station, mods.map((module) => ({ id: module.id, module, layer: true })))
+    if (!removing && isOutdoorSurfacePalette(type) && mods.length) {
+      const surfaceTiles = outdoorSurfaceIndex(st.station.modules).tilesByAxis
+      const accepted = mods.filter(m => !check?.refused.has(m.id)) as OutdoorSurfaceModule[]
+      const replacedIds = new Set<string>()
+      for (const m of accepted) {
+        const held = surfaceTiles.get(surfaceAxisKey(m.x, m.y, m.z, st.buildAxis))
+        if (held) replacedIds.add(held.id)
+      }
+      joinOutdoorSurfacePlans(st.station.modules, accepted, cells, st.buildAxis, replacedIds)
+      previewMods = mods.filter(m => !((m.type === 'sidewalk' || m.type === 'lawn') && m.cfg.patches && m.cfg.patches.length === 0))
+    }
     scene.setGhost([], 'add')
-    scene.setModulePreview(mods.length ? mods : null, removing || Boolean(check?.refused.size))
+    scene.setModulePreview(previewMods.length ? previewMods : null, removing || Boolean(check?.refused.size))
     scene.setCollisionHighlight(removing ? null : check?.colliderIds ?? null)
     scene.setCursor(null)
   }
