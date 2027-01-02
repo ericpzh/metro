@@ -287,8 +287,34 @@ public class StationRoadTests {
         Assert.IsNotEmpty(bikeCars, "bike lanes carry two-wheelers");
         Assert.IsTrue(motorCars.All(c => c.Kind != RoadVehicleKind.Scooter), "motor lanes on a bike-lane road carry zero two-wheelers");
         Assert.IsTrue(bikeCars.All(c => c.Kind == RoadVehicleKind.Scooter), "bike lanes carry 100% two-wheelers");
-        Assert.IsTrue(bikeCars.Any(c => Math.Abs(c.LateralOffset) >= 0.25 && Math.Abs(c.LateralOffset) <= 0.50),
-            "bike-lane two-wheelers stagger cleanly within the 2 m shoulder");
+        Assert.IsTrue(bikeCars.Any(c => Math.Abs(c.LateralOffset) >= 0.39 && Math.Abs(c.LateralOffset) <= 0.49),
+            "bike-lane two-wheelers occupy two parallel sub-streams cleanly within the 2 m shoulder");
+        Assert.IsTrue(bikeCars.Any(c => c.SubStream == 0) && bikeCars.Any(c => c.SubStream == 1),
+            "both left and right bike-lane sub-streams are populated");
+        int sideBySidePairs = 0;
+        for (int s = 0; s < 20; s++) {
+            var t = StationRoadTrafficFor(net, 2026 + s);
+            t.Advance(60);
+            t.Advance(75);
+            foreach (var group in t.Cars.Where(c => t.Network.Edges[c.Edge].LaneKind == RoadTrafficLaneKind.Bike).GroupBy(c => c.Edge)) {
+                var s0 = group.Where(c => c.SubStream == 0).OrderBy(c => c.Distance).ToList();
+                var s1 = group.Where(c => c.SubStream == 1).OrderBy(c => c.Distance).ToList();
+                foreach (var stream in new[] { s0, s1 }) {
+                    for (int i = 1; i < stream.Count; i++) {
+                        double clearance = stream[i].Distance - stream[i - 1].Distance - (stream[i].Size + stream[i - 1].Size) / 2.0;
+                        Assert.GreaterOrEqual(clearance, StationRoadTraffic.FollowGapFor(stream[i], stream[i - 1]) - 1e-6);
+                    }
+                }
+                foreach (var a in s0) foreach (var b in s1) {
+                    if (Math.Abs(a.Distance - b.Distance) < (a.Size + b.Size) / 2.0) {
+                        sideBySidePairs++;
+                        Assert.GreaterOrEqual(Math.Abs(a.LateralOffset - b.LateralOffset), 0.78 - 1e-6,
+                            "side-by-side riders keep safe handlebar clearance");
+                    }
+                }
+            }
+        }
+        Assert.Greater(sideBySidePairs, 0, "bikes & mopeds ride side-by-side 2-abreast inside the 2 m bike lane");
     }
 
     [Test]

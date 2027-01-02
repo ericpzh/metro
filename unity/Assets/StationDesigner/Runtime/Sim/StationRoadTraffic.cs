@@ -240,6 +240,8 @@ namespace Metro.Sim {
         public double Speed = RoadTrafficSpecs.CarSpeed;
         /// <summary>Perpendicular lateral offset in metres (+ toward driver's right curb, - toward left).</summary>
         public double LateralOffset;
+        /// <summary>Independent sub-stream within a dedicated bike lane (0 = left/inner, 1 = right/outer; always 0 on motor lanes).</summary>
+        public int SubStream;
         public int Held = -1;
         public readonly List<RoadTrafficTail> Tails = new List<RoadTrafficTail>();
 
@@ -407,12 +409,13 @@ namespace Metro.Sim {
         }
 
         /// <summary>Perpendicular lateral offset in metres (+ toward right curb, - toward left).</summary>
-        public static double TrafficLateralOffset(RoadTrafficEdge edge, RoadVehicleKind kind, int id, int seed) {
+        public static double TrafficLateralOffset(RoadTrafficEdge edge, RoadVehicleKind kind, int id, int seed, int subStream = -1) {
             if (edge.LaneKind == RoadTrafficLaneKind.Bike) {
-                int sub = id % 2 == 0 ? -1 : 1;
+                int s = subStream >= 0 ? subStream : (id % 2);
+                int side = s == 0 ? -1 : 1;
                 string seedStr = seed.ToString(CultureInfo.InvariantCulture);
-                double jitter = ((int)(RoadTrafficSignals.Hash(seedStr + ":lat:" + id) % 17u) - 8) * 0.01;
-                return Math.Floor((sub * 0.38 + jitter) * 1000.0 + 0.5) / 1000.0;
+                double jitter = ((int)(RoadTrafficSignals.Hash(seedStr + ":lat:" + id) % 11u) - 5) * 0.01;
+                return Math.Floor((side * 0.44 + jitter) * 1000.0 + 0.5) / 1000.0;
             }
             if (kind == RoadVehicleKind.Scooter) return 0.72;
             return 0.0;
@@ -524,12 +527,13 @@ namespace Metro.Sim {
         public long Tick => tick;
         public IReadOnlyList<RoadTrafficCar> Cars => cars;
 
-        RoadTrafficCar MakeCar(int edgeIndex, double distance) {
+        RoadTrafficCar MakeCar(int edgeIndex, double distance, int forcedSubStream = -1) {
             int id = serial++;
             var e = Network.Edges[edgeIndex];
             string variant = PickTrafficVariant(e, id, Seed);
             var spec = RoadTrafficSpecs.Get(variant);
-            double lateralOffset = TrafficLateralOffset(e, spec.Kind, id, Seed);
+            int subStream = e.LaneKind == RoadTrafficLaneKind.Bike ? (forcedSubStream >= 0 ? forcedSubStream : id % 2) : 0;
+            double lateralOffset = TrafficLateralOffset(e, spec.Kind, id, Seed, subStream);
             return new RoadTrafficCar {
                 Id = id,
                 Edge = edgeIndex,
@@ -541,6 +545,7 @@ namespace Metro.Sim {
                 Size = spec.Size,
                 Speed = spec.Speed,
                 LateralOffset = lateralOffset,
+                SubStream = subStream,
                 Held = -1,
             };
         }
@@ -596,18 +601,21 @@ namespace Metro.Sim {
                 }
             }
 
-            // Pass 2: seed dedicated bike lanes with tight two-wheeler spacing & organic clump jitter.
+            // Pass 2: seed dedicated bike lanes across 2 parallel sub-streams (true 2-abreast riding & overtaking).
             if (hasBikeEdges) {
                 for (int i = 0; i < Network.Edges.Count && cars.Count < Capacity; i++) {
                     var e = Network.Edges[i];
                     if (e.Junction >= 0 || e.LaneKind != RoadTrafficLaneKind.Bike) continue;
                     double laneOffset = (e.Lane < 0 ? 0 : 1) * 1.4;
-                    for (double d = 2.2 + laneOffset; d < e.Length - 2.5 && cars.Count < Capacity; d += seedSpacing[i]) {
+                    double step = seedSpacing[i] * 1.4;
+                    for (double d = 2.2 + laneOffset; d < e.Length - 2.5 && cars.Count < Capacity; d += step) {
                         int dKey = (int)Math.Floor(d * 10.0 + 0.5);
-                        double jitter = ((int)(RoadTrafficSignals.Hash(SeedString + ":bpos:" + i + ":" + dKey) % 15u) - 7) * 0.1;
-                        double pos = Math.Max(1.2, Math.Min(e.Length - 1.2, d + jitter));
-                        var c = MakeCar(i, pos);
-                        if (RoadTrafficSignals.Hash(SeedString + ":spawn:" + c.Id) % 100 < BikeTrafficDensity * 100) cars.Add(c);
+                        for (int sub = 0; sub < 2 && cars.Count < Capacity; sub++) {
+                            double jitter = ((int)(RoadTrafficSignals.Hash(SeedString + ":bpos:" + i + ":" + dKey + ":" + sub) % 15u) - 7) * 0.1;
+                            double pos = Math.Max(1.2, Math.Min(e.Length - 1.2, d + sub * 0.6 + jitter));
+                            var c = MakeCar(i, pos, sub);
+                            if (RoadTrafficSignals.Hash(SeedString + ":spawn:" + c.Id) % 100 < BikeTrafficDensity * 100) cars.Add(c);
+                        }
                     }
                 }
             }
@@ -630,6 +638,7 @@ namespace Metro.Sim {
             var processed = new HashSet<int>();
             foreach (var bucket in buckets) {
                 RoadTrafficCar leader = null;
+                RoadTrafficCar bikeLeader0 = null, bikeLeader1 = null;
                 // Cars arriving during this bucket's turn are appended; visit the same
                 // original range without copying the lane queue.
                 for (int i = 0, count = bucket.Count; i < count; i++) {
@@ -638,6 +647,7 @@ namespace Metro.Sim {
                     processed.Add(c.Id);
                     var e = Network.Edges[c.Edge];
                     bool isBikeEdge = e.LaneKind == RoadTrafficLaneKind.Bike;
+                    var activeLeader = isBikeEdge ? (c.SubStream == 0 ? bikeLeader0 : bikeLeader1) : leader;
                     double old = c.Distance;
                     double limit = e.Length - c.Size / 2;
                     int choice = e.Next.Length > 0
@@ -647,8 +657,10 @@ namespace Metro.Sim {
                     bool canLeave = next == null;
                     if (next != null) {
                         RoadTrafficCar tail = null;
+                        bool matchStream = isBikeEdge && next.LaneKind == RoadTrafficLaneKind.Bike;
                         foreach (var car in buckets[choice]) {
                             if (car.Edge != choice || dead.Contains(car)) continue;
+                            if (matchStream && car.SubStream != c.SubStream) continue;
                             if (tail == null || car.Distance < tail.Distance) tail = car;
                         }
                         double nextGap = tail != null ? FollowGapFor(tail, c) : FollowGapBike;
@@ -667,8 +679,8 @@ namespace Metro.Sim {
                     } else {
                         limit = e.Length + c.Size / 2;
                     }
-                    if (leader != null)
-                        limit = Math.Min(limit, leader.Distance - (leader.Size + c.Size) / 2 - FollowGapFor(leader, c));
+                    if (activeLeader != null)
+                        limit = Math.Min(limit, activeLeader.Distance - (activeLeader.Size + c.Size) / 2 - FollowGapFor(activeLeader, c));
                     c.Distance = Math.Max(old, Math.Min(old + c.Speed * Step, limit));
                     if (next != null && next.Junction >= 0 && !isBikeEdge && next.LaneKind != RoadTrafficLaneKind.Bike && canLeave &&
                         c.Distance > e.Length - c.Size / 2 - CrosswalkDepth - 1.5) {
@@ -702,6 +714,8 @@ namespace Metro.Sim {
                             }
                             buckets[choice].Add(c);
                         }
+                    } else if (isBikeEdge) {
+                        if (c.SubStream == 0) bikeLeader0 = c; else bikeLeader1 = c;
                     } else {
                         leader = c;
                     }
@@ -720,7 +734,7 @@ namespace Metro.Sim {
                 var c = MakeCar(entry, spawnDist);
                 if (e.Length < c.Size + (isBike ? 1.0 : 0)) continue;
                 double entryPad = isBike ? 0.8 : 5;
-                bool blocked = cars.Any(a => a.Edge == entry && a.Distance < (a.Size + c.Size) / 2 + FollowGapFor(a, c) + entryPad);
+                bool blocked = cars.Any(a => a.Edge == entry && (!isBike || a.SubStream == c.SubStream) && a.Distance < (a.Size + c.Size) / 2 + FollowGapFor(a, c) + entryPad);
                 if (blocked) continue;
                 cars.Add(c);
             }

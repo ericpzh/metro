@@ -374,16 +374,25 @@ def _bus_arch_panel(s, mat, y_ax, r_wheel, arch_r, y_lo, y_hi, z_sill, z_top,
     arc_pts = [_bus_flank(s, arc_y(i / n_arc), arc_z(i / n_arc)) for i in range(n_arc + 1)]
     full_arc = [_bus_flank(s, y_ax - arch_r, z_sill + 0.008)] + arc_pts + [_bus_flank(s, y_ax + arch_r, z_sill + 0.008)]
     pipe('rubber', full_arc, 0.014, 10, 'Arch rubber trim', taper_ends=True)
-    # Deep recessed inner liner & solid dark wheelhouse backing tucked 12mm inboard so zero sliver peeks out!
-    liner_depth = 0.48
-    n_f = len(full_arc) - 1
+    # Deep recessed inner liner expanded radially (+35 mm behind outer skin) & dropped to sill -> ZERO arch pinholes!
+    arch_in = arch_r + 0.035
+    liner_depth = 0.52
+    in_pts = [
+        (s * (_bus_flank(1, y_ax - arch_in * cos(pi * i / n_arc),
+                         max(z_sill + 0.004, r_wheel + arch_in * sin(pi * i / n_arc)))[0] - 0.014),
+         y_ax - arch_in * cos(pi * i / n_arc),
+         max(z_sill + 0.004, r_wheel + arch_in * sin(pi * i / n_arc)))
+        for i in range(n_arc + 1)
+    ]
+    in_arc = [(in_pts[0][0], y_ax - arch_in, z_sill + 0.004)] + in_pts + [(in_pts[-1][0], y_ax + arch_in, z_sill + 0.004)]
+    n_f = len(in_arc) - 1
     grid('Wheel arch liner', 'rubber', n_f, 2,
-         lambda u, v: (full_arc[round(u * n_f)][0] - s * (0.012 + liner_depth * v),
-                       full_arc[round(u * n_f)][1],
-                       max(z_sill + 0.012, full_arc[round(u * n_f)][2])),
+         lambda u, v: (in_arc[round(u * n_f)][0] - s * liner_depth * v,
+                       in_arc[round(u * n_f)][1],
+                       in_arc[round(u * n_f)][2]),
          flip=(s > 0))
-    inner_x = full_arc[0][0] - s * (liner_depth + 0.002)
-    inner_ring = [(inner_x, p[1], max(z_sill + 0.012, p[2])) for p in full_arc]
+    inner_x = in_arc[0][0] - s * (liner_depth - 0.002)
+    inner_ring = [(inner_x, p[1], p[2]) for p in in_arc]
     face = list(range(len(inner_ring)))
     mesh('Wheelhouse backing', 'rubber', inner_ring, [face if s < 0 else face[::-1]], False)
 
@@ -393,17 +402,19 @@ def _bus_door(y_center, width=1.18, z_sill=0.28, z_top=2.56, x_body=1.240):
     y0, y1 = y_center - width * 0.5, y_center + width * 0.5
     recess_x = x_body - 0.075
     leaf_x = x_body - 0.010  # Flush with body plane (never sticking out like bolted coffins!)
+    z_hdr_top = z_top + 0.055  # Solidly overlaps bus cantrail (>= 2.615m) without protruding above!
 
-    # Recessed dark doorway pocket walls (stepwell, lintel, jambs).
-    box('trim', (recess_x, y_center, (z_sill + z_top) * 0.5), (0.04, width + 0.04, z_top - z_sill + 0.02),
+    # Recessed dark doorway pocket walls (stepwell, lintel, jambs — wide overlap into adjacent bays!).
+    box('trim', (recess_x, y_center, (z_sill + z_hdr_top) * 0.5), (0.045, width + 0.14, z_hdr_top - z_sill + 0.03),
         .005, name='Doorway pocket')
     # Stainless illuminated step threshold inside doorway.
     box('metal', (x_body - 0.04, y_center, z_sill + 0.022), (0.08, width - 0.02, 0.036), .006, name='Door threshold')
-    # Outer crisp black frame surround flush with body.
+    # Outer crisp black frame surround flush with body (clean overlap with side windows/panels, zero skirt poke!).
     for ys_side in (y0, y1):
-        box('trim', (x_body - 0.016, ys_side, (z_sill + z_top) * 0.5), (0.038, 0.036, z_top - z_sill + 0.02),
-            .005, name='Door jamb')
-    box('trim', (x_body - 0.016, y_center, z_top), (0.038, width + 0.036, 0.045), .005, name='Door header')
+        box('trim', (x_body - 0.024, ys_side, (z_sill + z_hdr_top) * 0.5),
+            (0.044, 0.044, z_hdr_top - z_sill + 0.02), .005, name='Door jamb')
+    box('trim', (x_body - 0.018, y_center, (z_top - 0.015 + z_hdr_top) * 0.5),
+        (0.042, width + 0.08, z_hdr_top - (z_top - 0.015)), .005, name='Door header')
 
     # Twin flush bi-fold leaves separated by a crisp 24 mm vertical rubber center seal.
     gap = 0.024
@@ -633,23 +644,40 @@ def bus(variant):
             [(Y_REAR + 0.08, mid_d0 - 0.02), (mid_d1 + 0.02, frt_d0 - 0.02)] if curb
             else [(Y_REAR + 0.08, Y_FRONT - 0.06)]
         )
-        # Continuous slim black waist beltline strip & upper window header surround.
+        # Continuous slim black waist beltline strip & upper window header surround (overlapping jambs -> ZERO slits!).
         for ya, yb in win_spans:
             yc, wl = (ya + yb) * 0.5, yb - ya
             # Black perimeter glazing reveal frame sitting flush with side wall.
-            box('trim', (s * (X_BODY - 0.008), yc, Z_BELT + 0.025), (0.024, wl + 0.02, 0.055), .006, name='Window sill')
-            box('trim', (s * (X_BODY - 0.008), yc, Z_WIN_TOP + 0.028), (0.026, wl + 0.02, 0.065), .006, name='Window header')
-            # Tinted flush glass panel slightly recessed inside frame (real depth!).
-            box('glass', (s * (X_BODY - 0.012), yc, (Z_BELT + 0.05 + Z_WIN_TOP) * 0.5),
-                (0.018, wl - 0.02, Z_WIN_TOP - Z_BELT - 0.05), .005, name='Side glazing')
+            box('trim', (s * (X_BODY - 0.008), yc, Z_BELT + 0.025), (0.028, wl + 0.08, 0.062), .006, name='Window sill')
+            box('trim', (s * (X_BODY - 0.008), yc, Z_WIN_TOP + 0.032), (0.030, wl + 0.08, 0.082), .006, name='Window header')
+            # Tinted flush glass panel overlapping cleanly into perimeter mullions & door jambs (ZERO vertical gaps!).
+            box('glass', (s * (X_BODY - 0.012), yc, (Z_BELT + 0.04 + Z_WIN_TOP + 0.01) * 0.5),
+                (0.022, wl + 0.05, Z_WIN_TOP - Z_BELT - 0.01), .004, name='Side glazing')
             # Flush slim horizontal hopper/vent transom bar.
-            box('trim', (s * (X_BODY - 0.002), yc, 2.22), (0.012, wl - 0.01, 0.028), .003, name='Transom bar')
+            box('trim', (s * (X_BODY - 0.002), yc, 2.22), (0.012, wl + 0.02, 0.028), .003, name='Transom bar')
+            # End-cap vertical glazing frame seals at both bay ends (seals rear/front pillar & door bay joints!).
+            for y_end in (ya, yb):
+                box('trim', (s * (X_BODY - 0.012), y_end, (Z_BELT + Z_WIN_TOP + 0.04) * 0.5),
+                    (0.032, 0.056, Z_WIN_TOP - Z_BELT + 0.06), .004, name='Window end mullion')
 
-        # Rear corner pillar + front A-pillar side cheeks (flush on side surface).
+        # Rear corner pillar + front A-pillar side cheeks (clamped strictly inside front/rear wrap rake -> ZERO corner fin!).
         rear_pil_mat = 'paint' if orange else 'trim'
-        _bus_side_rect(s, rear_pil_mat, Y_REAR, Y_REAR + 0.14 if orange else Y_REAR + 0.08,
-                       Z_BELT, Z_WIN_TOP + 0.06, 'Rear corner pillar', 2, 6)
-        _bus_side_rect(s, 'trim', Y_FRONT - 0.07, Y_FRONT, Z_BELT, Z_WIN_TOP + 0.06, 'Front pillar cheek', 2, 6)
+        _bus_side_rect(s, rear_pil_mat, Y_REAR + 0.015, Y_REAR + 0.16 if orange else Y_REAR + 0.11,
+                       Z_BELT - 0.01, Z_WIN_TOP + 0.045, 'Rear corner pillar', 2, 6)
+        # Front A-pillar side cheek tapers along exact front_pt(+-1, z) rake -> 0mm gap & 0mm fin!
+        grid('Front pillar cheek', 'trim', 2, 8,
+             lambda u, v, s=s: _bus_flank(
+                 s,
+                 lerp(Y_FRONT - 0.11,
+                      Y_FRONT - 0.012 - 0.085 * (smoothstep(Z_BELT, Z_ROOF, lerp(Z_BELT - 0.01, Z_WIN_TOP + 0.045, v)) ** 1.3),
+                      u),
+                 lerp(Z_BELT - 0.01, Z_WIN_TOP + 0.045, v),
+             ), flip=(s < 0))
+        # Internal dark corner baffle posts tucked strictly inboard & below Z_CANT (zero cantrail poke, zero corner sky sliver!).
+        box('trim', (s * (X_BODY - 0.105), Y_FRONT - 0.15, (Z_SILL + 0.08 + Z_WIN_TOP + 0.05) * 0.5),
+            (0.09, 0.14, (Z_WIN_TOP + 0.05) - (Z_SILL + 0.08)), .01, name='Front corner baffle')
+        box('trim', (s * (X_BODY - 0.105), Y_REAR + 0.13, (Z_SILL + 0.08 + Z_WIN_TOP + 0.05) * 0.5),
+            (0.09, 0.14, (Z_WIN_TOP + 0.05) - (Z_SILL + 0.08)), .01, name='Rear corner baffle')
 
         # Clean flush vertical window mullions + internal vertical passenger grab stanchions.
         mullions = (-3.42, -2.04, 1.98) if curb else (-3.42, -2.04, -0.68, 0.68, 2.02, 3.36)
@@ -694,7 +722,7 @@ def bus(variant):
     _bus_door(0.03, width=1.18, z_sill=Z_SILL + 0.01, z_top=Z_WIN_TOP, x_body=X_BODY)
     _bus_door(4.03, width=1.18, z_sill=Z_SILL + 0.01, z_top=Z_WIN_TOP, x_body=X_BODY)
 
-    # 5. Smooth gently crowned roof deck + sculpted aerodynamic HVAC / battery pod.
+    # 5. Smooth gently crowned roof deck + solid interior roof ceiling bulkhead + sculpted HVAC pod.
     def roof_pt(u, v):
         t = u * 2.0 - 1.0  # -1..+1 across width
         y = lerp(Y_REAR, Y_FRONT, v)
@@ -702,31 +730,37 @@ def bus(variant):
         crown = 0.042 * (1.0 - t * t)
         return (x_edge * t, y, Z_ROOF + crown)
 
-    grid('Roof deck', roof_mat, 16, 20, roof_pt)
+    grid('Roof deck', roof_mat, 24, 24, roof_pt)
+    # Solid opaque interior roof ceiling bulkhead tucked strictly inside rounded cantrail & front/rear brow corners!
+    box('trim', (0.0, (Y_REAR + Y_FRONT) * 0.5, Z_ROOF - 0.038),
+        (_bus_flank(1, 0.0, Z_ROOF)[0] * 1.78, (Y_FRONT - Y_REAR) - 0.16, 0.055), .012, name='Roof inner bulkhead')
+    # Narrower center-brow ceiling bridge sealing front & rear curved brow interiors well clear of rounded outer corners.
+    box('trim', (0.0, (Y_REAR + Y_FRONT) * 0.5 + 0.02, Z_ROOF - 0.038),
+        (1.56, (Y_FRONT - Y_REAR) + 0.10, 0.055), .012, name='Brow inner bulkhead')
 
     # Sculpted aerodynamic tapered fiberglass roof battery / HVAC pod (Ref: 721 & 25_ZK!).
     # Low-profile sloped nose & rear fairings, rounded beveled shoulders, recessed cooling fan wells.
     pod_y0, pod_y1 = -3.35, 1.95
     pod_w0 = 0.94  # half-width at base
-    pod_z0 = Z_ROOF + 0.015
-    pod_h = 0.305  # peak z ≈ 3.20 m (< 3.40 m)
+    pod_z0 = Z_ROOF - 0.012  # Embeds cleanly into crowned roof deck -> zero hovering edge!
+    pod_h = 0.332  # peak z ≈ 3.20 m (< 3.40 m)
 
     def pod_pt(u, v):
         # u: -1..+1 transverse, v: 0..1 longitudinal
         t = u * 2.0 - 1.0
         y = lerp(pod_y0, pod_y1, v)
-        # Smooth aerodynamic slope at front (v near 1) & rear (v near 0).
+        # Smooth aerodynamic slope plunging cleanly INTO the roof deck at front (v=1) & rear (v=0) -> ZERO hovering lip!
         l_prof = smoothstep(0.0, 0.16, v) * smoothstep(0.0, 0.22, 1.0 - v)
         # Flat-topped trapezoid with softly rounded shoulders across width.
         abs_t = abs(t)
         w_prof = 1.0 - smoothstep(0.70, 1.0, abs_t) ** 1.4
-        z = pod_z0 + pod_h * (0.18 + 0.82 * l_prof) * (w_prof ** 0.55)
+        z = pod_z0 + pod_h * (l_prof ** 0.65) * (w_prof ** 0.55)
         x = t * pod_w0 * (0.86 + 0.14 * l_prof)
         return (x, y, z)
 
     grid('HVAC fairing', pod_mat, 24, 32, pod_pt)
-    # Close front/rear subtle underside skirts of pod so zero gap appears on crowned roof.
-    box(pod_mat, (0, (pod_y0 + pod_y1) * 0.5, pod_z0 + 0.06), (pod_w0 * 1.72, pod_y1 - pod_y0 - 0.55, 0.12),
+    # Solid inner pod core closing underside cleanly on crowned roof.
+    box(pod_mat, (0, (pod_y0 + pod_y1) * 0.5, pod_z0 + 0.055), (pod_w0 * 1.66, pod_y1 - pod_y0 - 0.65, 0.11),
         .03, name='HVAC core')
     # Recessed dark cooling fan wells & circular condenser grilles inset cleanly on top of pod.
     for fy in (-2.05, -0.95, 0.15):
@@ -786,15 +820,31 @@ def bus(variant):
     ws_mask_mesh = grid('Front windscreen mask', 'trim', 40, 12,
                         lambda u, v: front_pt(u * 2.0 - 1.0, lerp(ws_bot_z(u * 2.0 - 1.0), brow_z, v)),
                         flip=True)
-    # Top front roof brow [brow_z, Z_ROOF] + smooth curved brow-to-roof transition cap!
-    brow_shell = Coachwork()
-    brow_shell.patch(40, 6, lambda u, v: front_pt(u * 2.0 - 1.0, lerp(brow_z, Z_ROOF, v)), flip=True)
-    brow_shell.patch(40, 6, lambda u, v: (
-        front_pt(u * 2.0 - 1.0, Z_ROOF)[0],
-        lerp(Y_FRONT, front_pt(u * 2.0 - 1.0, Z_ROOF)[1], v),
-        Z_ROOF + 0.042 * (1.0 - (u * 2.0 - 1.0) ** 2) * (1.0 - v * 0.65),
-    ), flip=False)
-    brow_ob = brow_shell.finish(name='Front roof brow', mat=brow_mat, subsurf=1)
+    # Top front roof brow [brow_z, Z_ROOF] seamlessly curving into crowned Roof deck (ZERO roof-to-brow daylight slit!).
+    def _front_brow_pt(u, v):
+        t = -1.0 if u <= 0.0 else (1.0 if u >= 1.0 else u * 2.0 - 1.0)
+        crown = 0.042 * (1.0 - t * t)
+        z_sh = Z_ROOF - 0.055
+        p_sh = front_pt(t, z_sh)
+        p_top = front_pt(t, Z_ROOF)
+        x_rf = _bus_flank(1, Y_FRONT, Z_ROOF)[0] * t
+        if v <= 0.40:
+            # Lower vertical brow face tucked 8mm cleanly behind top of ws_mask_mesh.
+            return front_pt(t, lerp(brow_z - 0.008, z_sh, v / 0.40))
+        y_rf = min(Y_FRONT, p_sh[1])
+        if v <= 0.85:
+            # Smooth quarter-ellipse fillet sweeping from vertical brow into exact Roof deck crown!
+            a = (v - 0.40) / 0.45  # 0..1
+            ang = a * pi * 0.5
+            x = lerp(p_sh[0], x_rf, smoothstep(0.0, 1.0, a))
+            y = lerp(p_sh[1], y_rf, 1.0 - cos(ang))
+            z = lerp(z_sh, Z_ROOF + crown, sin(ang))
+            return (x, y, z)
+        # 6cm rear overlap flange tucking smoothly into Roof deck (zero open edge even under LOD decimation!).
+        b = (v - 0.85) / 0.15
+        return (x_rf, lerp(y_rf, y_rf - 0.06, b), Z_ROOF + crown - 0.004 * b)
+
+    brow_ob = grid('Front roof brow', brow_mat, 40, 16, _front_brow_pt, flip=True)
 
     fsurf = Surface([bump_mesh, nose_mesh, ws_mask_mesh, brow_ob])
 
@@ -928,14 +978,27 @@ def bus(variant):
                  lambda u, v: rear_pt(u * 2.0 - 1.0, lerp(Z_SILL, 0.56, v)), flip=False)
     r_mid = grid('Rear body panel', rear_mat, 36, 14,
                  lambda u, v: rear_pt(u * 2.0 - 1.0, lerp(0.56, 2.64, v)), flip=False)
-    r_brow_cw = Coachwork()
-    r_brow_cw.patch(36, 6, lambda u, v: rear_pt(u * 2.0 - 1.0, lerp(2.64, Z_ROOF, v)), flip=False)
-    r_brow_cw.patch(36, 5, lambda u, v: (
-        rear_pt(u * 2.0 - 1.0, Z_ROOF)[0],
-        lerp(rear_pt(u * 2.0 - 1.0, Z_ROOF)[1], Y_REAR, v),
-        Z_ROOF + 0.042 * (1.0 - (u * 2.0 - 1.0) ** 2) * (0.35 + 0.65 * v),
-    ), flip=False)
-    r_brow = r_brow_cw.finish(name='Rear roof brow', mat=rear_brow_mat, subsurf=1)
+    # Top rear roof brow [2.64, Z_ROOF] seamlessly curving into crowned Roof deck (ZERO roof-to-brow daylight slit!).
+    def _rear_brow_pt(u, v):
+        t = -1.0 if u <= 0.0 else (1.0 if u >= 1.0 else u * 2.0 - 1.0)
+        crown = 0.042 * (1.0 - t * t)
+        z_sh = Z_ROOF - 0.055
+        p_sh = rear_pt(t, z_sh)
+        x_rf = _bus_flank(1, Y_REAR, Z_ROOF)[0] * t
+        if v <= 0.40:
+            return rear_pt(t, lerp(2.632, z_sh, v / 0.40))
+        y_rf = max(Y_REAR, p_sh[1])
+        if v <= 0.85:
+            a = (v - 0.40) / 0.45
+            ang = a * pi * 0.5
+            x = lerp(p_sh[0], x_rf, smoothstep(0.0, 1.0, a))
+            y = lerp(p_sh[1], y_rf, 1.0 - cos(ang))
+            z = lerp(z_sh, Z_ROOF + crown, sin(ang))
+            return (x, y, z)
+        b = (v - 0.85) / 0.15
+        return (x_rf, lerp(y_rf, y_rf + 0.06, b), Z_ROOF + crown - 0.004 * b)
+
+    r_brow = grid('Rear roof brow', rear_brow_mat, 36, 16, _rear_brow_pt, flip=False)
     rsurf = Surface([r_bot, r_mid, r_brow])
 
     # Crisp rectangular rear window mask, flush glass & rear route LED box (ZERO edge scallops or trapezoid warp!).
@@ -1014,6 +1077,12 @@ def _build_cab_shell(y_back, y_nose, x_half, z_sill, z_belt, z_roof,
     """Build a 100% watertight, vertex-welded forward-control truck cab Coachwork shell
     (zero T-junction corner cracks, zero jagged glass corners!) plus flush glazing."""
 
+    def _elerp(a, b, f):
+        return a if f <= 0.0 else (b if f >= 1.0 else a + (b - a) * f)
+
+    def _sarc(f, p=1.0):
+        return 0.0 if (f <= 0.0 or f >= 1.0) else (sin(pi * f) ** p)
+
     def nose_y(t, z):
         abs_t = abs(t)
         corner = 0.145 * (abs_t ** corner_pow) + 0.022 * (t * t)
@@ -1040,7 +1109,7 @@ def _build_cab_shell(y_back, y_nose, x_half, z_sill, z_belt, z_roof,
 
     def side_bulge(y, z):
         uy = clamp((y - y_rear_join) / max(1e-4, y_front_join(z) - y_rear_join), 0.0, 1.0)
-        return 0.022 * (sin(pi * uy) ** 0.75)
+        return 0.022 * _sarc(uy, 0.75)
 
     def side_x(s, y, z):
         return s * (corner_x(z) + side_bulge(y, z))
@@ -1050,88 +1119,100 @@ def _build_cab_shell(y_back, y_nose, x_half, z_sill, z_belt, z_roof,
     m_lo, m_hi = 6, 14
     n_x, n_y_top = 32, 18
 
-    # Front face split at z_arch_top so EVERY corner vertex welds 1-to-1 with side walls (zero cracks!).
+    # Front face split at z_arch_top so EVERY corner vertex welds bit-for-bit with roof & side walls!
     for za, zb, mv in ((z_sill, z_arch_top, m_lo), (z_arch_top, z_roof, m_hi)):
-        cab.patch(n_x, mv, lambda u, v, za=za, zb=zb: (
-            corner_x(lerp(za, zb, v)) * (u * 2.0 - 1.0),
-            nose_y(u * 2.0 - 1.0, lerp(za, zb, v)),
-            lerp(za, zb, v),
-        ), flip=True)
-        # Rear wall split at same z_arch_top for 1-to-1 welding.
-        cab.patch(n_x, mv, lambda u, v, za=za, zb=zb: (
-            corner_x(lerp(za, zb, v)) * (u * 2.0 - 1.0),
-            y_back + 0.025 * (abs(u * 2.0 - 1.0) ** 6.0),
-            lerp(za, zb, v),
-        ), flip=False)
+        def _front_pt(u, v, za=za, zb=zb):
+            z = _elerp(za, zb, v)
+            t = -1.0 if u <= 0.0 else (1.0 if u >= 1.0 else u * 2.0 - 1.0)
+            return (corner_x(z) * t, nose_y(t, z), z)
 
-    # Gently crowned cab roof sharing exact vertices with front, rear, and both upper side walls!
+        def _rear_pt(u, v, za=za, zb=zb):
+            z = _elerp(za, zb, v)
+            t = -1.0 if u <= 0.0 else (1.0 if u >= 1.0 else u * 2.0 - 1.0)
+            y = y_rear_join if abs(t) >= 1.0 else (y_back + 0.025 * (abs(t) ** 6.0))
+            return (corner_x(z) * t, y, z)
+
+        cab.patch(n_x, mv, _front_pt, flip=True)
+        cab.patch(n_x, mv, _rear_pt, flip=False)
+
+    # Gently crowned C-inf cab roof sharing bit-for-bit exact perimeter vertices with front, rear & sides!
     def roof_fn(u, v):
-        t = u * 2.0 - 1.0
-        y0 = y_back + 0.025 * (abs(t) ** 6.0)
+        t = -1.0 if u <= 0.0 else (1.0 if u >= 1.0 else u * 2.0 - 1.0)
+        y0 = y_rear_join if abs(t) >= 1.0 else (y_back + 0.025 * (abs(t) ** 6.0))
         y1 = nose_y(t, z_roof)
-        y = lerp(y0, y1, v)
-        x_lim = corner_x(z_roof) + 0.022 * (sin(pi * v) ** 0.75) * (abs(t) ** 2.0)
-        cz = roof_crown * (1.0 - t * t) * (sin(pi * v) ** 0.55)
+        y = _elerp(y0, y1, v)
+        x_lim = corner_x(z_roof) + 0.022 * _sarc(v, 0.75) * (abs(t) ** 2.0)
+        cz = roof_crown * (1.0 - t * t) * _sarc(v, 1.0)
         return (x_lim * t, y, z_roof + cz)
 
     cab.patch(n_x, n_y_top, roof_fn, flip=False)
 
     # Left & right cab side panels with integrated front wheel-arch cutouts!
     for s in SIDES:
-        # Upper side wall [z_arch_top, z_roof] with n_y_top longitudinal steps (welds 1-to-1 to roof & corners!).
-        cab.patch(n_y_top, m_hi, lambda u, v, s=s: (
-            side_x(s, lerp(y_rear_join, y_front_join(lerp(z_arch_top, z_roof, v)), u),
-                   lerp(z_arch_top, z_roof, v)),
-            lerp(y_rear_join, y_front_join(lerp(z_arch_top, z_roof, v)), u),
-            lerp(z_arch_top, z_roof, v),
-        ), flip=(s < 0))
+        # Upper side wall [z_arch_top, z_roof] welds bit-for-bit with roof, front, and rear walls!
+        def _side_hi_pt(u, v, s=s):
+            z = _elerp(z_arch_top, z_roof, v)
+            y = _elerp(y_rear_join, y_front_join(z), u)
+            x = s * (corner_x(z) + 0.022 * _sarc(u, 0.75))
+            return (x, y, z)
+
+        cab.patch(n_y_top, m_hi, _side_hi_pt, flip=(s < 0))
 
         # Lower side wall behind front wheel arch: [y_rear_join, y_ax - arch_r]
         if y_ax - arch_r > y_rear_join + 0.02:
             cab.patch(8, m_lo, lambda u, v, s=s: (
-                side_x(s, lerp(y_rear_join, y_ax - arch_r, u), lerp(z_sill, z_arch_top, v)),
-                lerp(y_rear_join, y_ax - arch_r, u),
-                lerp(z_sill, z_arch_top, v),
+                side_x(s, _elerp(y_rear_join, y_ax - arch_r, u), _elerp(z_sill, z_arch_top, v)),
+                _elerp(y_rear_join, y_ax - arch_r, u),
+                _elerp(z_sill, z_arch_top, v),
             ), flip=(s < 0))
         # Lower side wall ahead of front wheel arch: [y_ax + arch_r, y_front_join]
         cab.patch(8, m_lo, lambda u, v, s=s: (
-            side_x(s, lerp(y_ax + arch_r, y_front_join(lerp(z_sill, z_arch_top, v)), u),
-                   lerp(z_sill, z_arch_top, v)),
-            lerp(y_ax + arch_r, y_front_join(lerp(z_sill, z_arch_top, v)), u),
-            lerp(z_sill, z_arch_top, v),
+            side_x(s, _elerp(y_ax + arch_r, y_front_join(_elerp(z_sill, z_arch_top, v)), u),
+                   _elerp(z_sill, z_arch_top, v)),
+            _elerp(y_ax + arch_r, y_front_join(_elerp(z_sill, z_arch_top, v)), u),
+            _elerp(z_sill, z_arch_top, v),
         ), flip=(s < 0))
         # Arched crown strip directly over the wheel cutout [y_ax - arch_r, y_ax + arch_r].
         cab.patch(28, 5, lambda u, v, s=s: (
             side_x(s, y_ax - arch_r * cos(pi * u),
-                   lerp(max(z_sill, r_wheel + arch_r * sin(pi * u)), z_arch_top, v)),
+                   _elerp(max(z_sill, r_wheel + arch_r * sin(pi * u)), z_arch_top, v)),
             y_ax - arch_r * cos(pi * u),
-            lerp(max(z_sill, r_wheel + arch_r * sin(pi * u)), z_arch_top, v),
+            _elerp(max(z_sill, r_wheel + arch_r * sin(pi * u)), z_arch_top, v),
         ), flip=(s < 0))
 
-    # Subtle architectural edge creases at roof header & A-pillar shoulders.
-    cab.crease(lambda p: p.z > z_roof - 0.05, weight=0.45)
-
+    # Smooth uncreased Subsurf roof-to-brow transition (avoiding Z-threshold T-creases
+    # that create scalloped pinches along the curved front cab brow).
     cab_ob = cab.finish(name=name, mat=mat, subsurf=1)
     csurf = Surface(cab_ob)
 
-    # Opaque semi-circular wheel-well liner tucked 20mm inboard & strictly >= z_sill + 0.014 (zero protruding box!).
+    # Opaque semi-circular wheel-well liner expanded radially (+38mm behind cab skin) & dropped to sill -> ZERO arch pinholes!
     for s in SIDES:
         n_w = 32
-        z_wl = z_sill + 0.014
-        x_wl = x_half - 0.022
-        arc = [(s * x_wl, y_ax - arch_r * cos(pi * k / n_w),
-                max(z_wl, r_wheel + arch_r * sin(pi * k / n_w))) for k in range(n_w + 1)]
-        arc = [(s * x_wl, y_ax - arch_r, z_wl)] + arc + [(s * x_wl, y_ax + arch_r, z_wl)]
+        z_wl = z_sill + 0.004
+        x_wl = x_half - 0.024
+        arch_in = arch_r + 0.038
+        y_lo_lim = y_rear_join + 0.030
+        y_hi_lim = y_front_join(z_sill) - 0.030
+        arc = [(s * x_wl,
+                clamp(y_ax - arch_in * cos(pi * k / n_w), y_lo_lim, y_hi_lim),
+                max(z_wl, r_wheel + arch_in * sin(pi * k / n_w))) for k in range(n_w + 1)]
+        arc = [(s * x_wl, arc[0][1], z_wl)] + arc + [(s * x_wl, arc[-1][1], z_wl)]
         nf = len(arc) - 1
         grid('Cab wheel well', 'rubber', nf, 2,
-             lambda u, v, arc=arc, s=s: (arc[round(u * nf)][0] - s * 0.40 * v,
+             lambda u, v, arc=arc, s=s: (arc[round(u * nf)][0] - s * 0.44 * v,
                                          arc[round(u * nf)][1],
                                          arc[round(u * nf)][2]),
              flip=(s > 0))
-        in_x = s * (x_wl - 0.40)
+        in_x = s * (x_wl - 0.438)
         ring = [(in_x, p[1], p[2]) for p in arc]
         f_idx = list(range(len(ring)))
         mesh('Cab wheelhouse backing', 'rubber', ring, [f_idx if s < 0 else f_idx[::-1]], False)
+
+    # Solid opaque dark cab underfloor bulkhead sealing open cab bottom behind steer wheels (0% underside sky bleed!).
+    y_pan_lo = y_rear_join + 0.04
+    y_pan_hi = y_front_join(z_sill) - 0.04
+    box('rubber', (0.0, (y_pan_lo + y_pan_hi) * 0.5, z_sill + 0.042),
+        ((x_half - 0.055) * 2.0, max(0.30, y_pan_hi - y_pan_lo), 0.068), .012, name='Cab underfloor')
 
     # Razor-clean flush curved front windscreen (origin 0.05m ahead of nose_y so ray hit ALWAYS < 0.51m standoff!).
     ws_z0 = z_belt + 0.055

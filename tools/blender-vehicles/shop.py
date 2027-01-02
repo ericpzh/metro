@@ -1153,52 +1153,81 @@ def brake_caliper(s, x_wheel_abs, y, r, w, mat='amber', front=True):
     box(mat, (cal_x, cal_y, r + 0.008), (.042, .076, r * 0.52), .016, name='Fixed caliper')
 
 
-def wheel_well(s, y, r, a, floor, x_outer, depth=0.34, mat='rubber', steps=40, surf=None):
-    """Opaque wheel-well liner tucked strictly INSIDE coachwork and strictly >= floor + 0.014."""
-    z_base = max(floor + 0.014, 0.03)
-    arc = []
+def wheel_well(s, y, r, a, floor, x_outer, depth=0.34, mat='rubber', steps=40, surf=None, radial_pad=0.048):
+    """Watertight U-shaped wheel-well liner tucked radially behind the fender arch & down to the sill.
+
+    Oversizes the barrel radius by `radial_pad` (+48 mm) behind the arch cutout while staying
+    strictly >= 12 mm inboard of evaluated `surf` (and clamped above rising bumper valances),
+    eliminating all oblique wheel-arch daylight crescents without ever poking through paint.
+    """
+    floor_val = floor(y) if callable(floor) else float(floor)
+    z_base = max(floor_val + 0.010, 0.03)
+    a_well = a + radial_pad
+    leg_steps = 4
+
+    def _leg_floor(y_leg):
+        if surf is None:
+            return z_base
+        _, _, ok0 = surf._project_raw((s * 1.4, y_leg, z_base), direction=(-s, 0.0, 0.0))
+        if ok0:
+            return z_base
+        for step_k in range(1, 24):
+            zt = z_base + step_k * 0.008
+            if zt >= r:
+                break
+            _, _, ok2 = surf._project_raw((s * 1.4, y_leg, zt), direction=(-s, 0.0, 0.0))
+            if ok2:
+                return min(r, zt + 0.006)
+        return r
+
+    # Continuous U-arch profile: front bottom -> front springline -> upper semicircle -> rear springline -> rear bottom.
+    z_front_bot = _leg_floor(y + a_well)
+    z_rear_bot = _leg_floor(y - a_well)
+    raw_yz = []
+    if r > z_front_bot + 0.010:
+        for k in range(leg_steps):
+            t = k / leg_steps
+            raw_yz.append((y + a_well, lerp(z_front_bot, r, t)))
     for k in range(steps + 1):
         ang = pi * k / steps
-        py = y + a * cos(ang)
-        pz = max(z_base, r + a * sin(ang))
-        # Taper outer lip inward near the lower rocker tuck so liner never pokes through sills.
-        low_tuck = 0.036 * smoothstep(r + a * 0.25, z_base, pz)
-        xo = x_outer - 0.018 - low_tuck
+        raw_yz.append((y + a_well * cos(ang), max(z_base, r + a_well * sin(ang))))
+    if r > z_rear_bot + 0.010:
+        for k in range(1, leg_steps + 1):
+            t = k / leg_steps
+            raw_yz.append((y - a_well, lerp(r, z_rear_bot, t)))
+
+    arc = []
+    for py, pz in raw_yz:
+        low_tuck = 0.032 * smoothstep(r + a * 0.25, z_base, pz)
+        xo = x_outer - 0.014 - low_tuck
         if surf is not None:
             loc, _, ok = surf._project_raw((s * 1.4, py, pz), direction=(-s, 0.0, 0.0))
             if ok:
-                xo = min(xo, abs(loc.x) - 0.016)
+                xo = min(x_outer - 0.010, abs(loc.x) - 0.012)
+            else:
+                xo = min(xo, x_outer - depth * 0.45)
+        xo = max(xo, x_outer - depth + 0.03)
         arc.append((s * xo, py, pz))
 
     inner_x = x_outer - depth
-    grid('Wheel well', mat, steps, 2,
-         lambda u, v: (lerp(arc[round(u * steps)][0], s * inner_x, v), *arc[round(u * steps)][1:]), s < 0)
+    n_arc = len(arc) - 1
+    grid('Wheel well', mat, n_arc, 2,
+         lambda u, v: (lerp(arc[round(u * n_arc)][0], s * inner_x, v), *arc[round(u * n_arc)][1:]), s < 0)
 
-    loop_n = len(arc) + 2
-    wall_verts = [(s * inner_x, p[1], max(z_base, p[2])) for p in arc] + [
-        (s * inner_x, y - a, z_base),
-        (s * inner_x, y + a, z_base),
-        (s * inner_x, y, z_base + (r + a - z_base) * 0.45),
-    ]
+    # Full inner wheelhouse bulkhead sealing the entire U-arch down to z_base.
+    z_wall_bot = max(floor_val + 0.004, 0.025)
+    wall_ring = [(s * inner_x, p[1], p[2]) for p in arc]
+    if wall_ring[-1][2] > z_wall_bot + 0.004:
+        wall_ring.append((s * inner_x, y - a_well, z_wall_bot))
+    if wall_ring[0][2] > z_wall_bot + 0.004:
+        wall_ring.append((s * inner_x, y + a_well, z_wall_bot))
+    loop_n = len(wall_ring)
+    wall_verts = wall_ring + [(s * inner_x, y, z_wall_bot + (r + a_well - z_wall_bot) * 0.45)]
     wall_faces = [
         (loop_n, k, (k + 1) % loop_n) if s > 0 else (loop_n, (k + 1) % loop_n, k)
         for k in range(loop_n)
     ]
     mesh('Inner arch', mat, wall_verts, wall_faces, False)
-
-    # Compact recessed splash guards strictly inboard of the lower rocker tuck and strictly above z_base.
-    guard_outer = x_outer - 0.062
-    if surf is not None:
-        for sign in SIDES:
-            loc, _, ok = surf._project_raw((s * 1.4, y + sign * (a + 0.012), z_base + 0.04), direction=(-s, 0.0, 0.0))
-            if ok:
-                guard_outer = min(guard_outer, abs(loc.x) - 0.022)
-    guard_w = max(0.08, guard_outer - inner_x)
-    guard_cx = inner_x + guard_w * 0.5
-    guard_h = max(0.04, r - z_base)
-    for sign in SIDES:
-        box(mat, (s * guard_cx, y + sign * (a + 0.008), z_base + guard_h * 0.5),
-            (guard_w, 0.018, guard_h), 0.005, name='Splash guard')
 
 
 def arch_flare(surf, s, y, a, r, width=0.036, proud=0.012, sink=0.012, mat='trim',

@@ -99,47 +99,65 @@ def _rounded_rect_uv(u0, u1, v0, v1, ru, rv, arc_segs=6):
 
 def _wheel_well_grounded(s, y, r, a, floor, x_outer, depth=0.33, squared=False, mat='rubber',
                          steps=36, x_fn=None, surf=None):
-    """Opaque wheel-well liner tucked strictly INSIDE evaluated Coachwork and strictly above lower sill."""
-    z_lo = max(floor + 0.026, 0.045)
-    arc_top = []
+    """Full U-shaped opaque wheel-well drum radially oversized +32mm behind Coachwork arch & lower legs (0 sky pixels!)."""
+    z_lo = max(floor + 0.010, 0.040)
+    # Oversize liner drum radially by +32mm behind the solid fender skin so ZERO daylight slit can leak past the cutout!
+    a_liner = a + 0.032
+    leg_dy = a_liner * (1.08 if squared else 1.0)
+    raw_pts = []
+    # Front vertical leg from lower sill up to wheel centerline (strictly 32mm ahead of arch cutout, inside solid fender!).
+    leg_steps = 6
+    for k in range(leg_steps):
+        t = k / leg_steps
+        raw_pts.append((y + leg_dy, lerp(z_lo, r, t)))
+    # Upper arch sweep from +Y to -Y.
     for k in range(steps + 1):
         ang = pi * k / steps
         cy = cos(ang)
         sz = sin(ang)
         if squared:
-            dy = a * (0.94 * cy + 0.14 * (cy ** 3))
-            dz = a * _soft_min(0.96, 1.22 * sz, 0.08)
+            dy = a_liner * (0.94 * cy + 0.14 * (cy ** 3))
+            dz = a_liner * _soft_min(0.96, 1.22 * sz, 0.08)
         else:
-            dy = a * cy
-            dz = a * sz
-        py = y + dy
-        pz = max(z_lo, r + dz)
-        low_tuck = 0.042 * smoothstep(r + a * 0.25, z_lo, pz)
-        xk = ((x_fn(py, pz) - 0.020) if x_fn is not None else (x_outer - 0.020)) - low_tuck
+            dy = a_liner * cy
+            dz = a_liner * sz
+        raw_pts.append((y + dy, max(z_lo, r + dz)))
+    # Rear vertical leg from wheel centerline down to lower sill (strictly 32mm aft of arch cutout, inside solid fender!).
+    for k in range(1, leg_steps + 1):
+        t = k / leg_steps
+        raw_pts.append((y - leg_dy, lerp(r, z_lo, t)))
+
+    arc_outer = []
+    for py, pz in raw_pts:
+        low_tuck = 0.008 * smoothstep(r + a * 0.15, z_lo, pz)
+        xk = ((x_fn(py, pz) - 0.012) if x_fn is not None else (x_outer - 0.012)) - low_tuck
         if surf is not None:
             loc, _, ok = surf._project_raw((s * 1.4, py, pz), direction=(-s, 0.0, 0.0))
             if ok:
-                xk = min(xk, abs(loc.x) - 0.022)
-        arc_top.append((s * xk, py, pz))
+                # Keep outer rim 11-19mm strictly inboard of evaluated painted skin (ZERO poke-through, ZERO sky slit!).
+                xk = min(xk, abs(loc.x) - (0.011 + low_tuck))
+        arc_outer.append((s * xk, py, pz))
+
+    n_u = len(arc_outer) - 1
     inner_x = x_outer - depth
-    grid('Wheel well', mat, steps, 2,
-         lambda u, v: (lerp(arc_top[round(u * steps)][0], s * inner_x, v), *arc_top[round(u * steps)][1:]), s < 0)
-    grid('Inner arch wall', mat, steps, 1,
-         lambda u, v: (s * inner_x, arc_top[round(u * steps)][1], lerp(z_lo, arc_top[round(u * steps)][2], v)), s > 0)
-    # Recessed splash baffles strictly inboard of the lower rocker tuck and strictly above z_lo (zero protruding box!).
-    guard_outer = x_outer - 0.072
+    grid('Wheel well', mat, n_u, 2,
+         lambda u, v: (lerp(arc_outer[round(u * n_u)][0], s * inner_x, v), *arc_outer[round(u * n_u)][1:]), s < 0)
+    grid('Inner arch wall', mat, n_u, 1,
+         lambda u, v: (s * inner_x, arc_outer[round(u * n_u)][1], lerp(z_lo, arc_outer[round(u * n_u)][2], v)), s > 0)
+    # Recessed lower end caps bridging inner wall to lower sill tuck cleanly behind the U-drum legs.
+    guard_outer = x_outer - 0.048
     if surf is not None:
         for sign in SIDES:
-            for z_probe in (z_lo + 0.02, r - 0.04):
-                loc, _, ok = surf._project_raw((s * 1.4, y + sign * (a + 0.014), z_probe), direction=(-s, 0.0, 0.0))
+            for z_probe in (z_lo + 0.02, r - 0.03):
+                loc, _, ok = surf._project_raw((s * 1.4, y + sign * leg_dy, z_probe), direction=(-s, 0.0, 0.0))
                 if ok:
-                    guard_outer = min(guard_outer, abs(loc.x) - 0.032)
+                    guard_outer = min(guard_outer, abs(loc.x) - 0.024)
     guard_w = max(0.08, guard_outer - inner_x)
     guard_cx = inner_x + guard_w * 0.5
-    guard_h = max(0.04, r - z_lo)
+    guard_h = max(0.06, (r + 0.04) - z_lo)
     for sign in SIDES:
-        box(mat, (s * guard_cx, y + sign * (a + 0.010), z_lo + guard_h * 0.5),
-            (guard_w, 0.018, guard_h), 0.005, name='Splash baffle')
+        box(mat, (s * guard_cx, y + sign * (leg_dy + 0.008), z_lo + guard_h * 0.5),
+            (guard_w, 0.020, guard_h), 0.005, name='Splash baffle')
 
 
 def _build_coachwork_shell(rear, nose, ys, r, a, floor, belt_fn, side_fn, deck_fn,
@@ -686,27 +704,6 @@ def build_mpv():
         hood_pts = [(s * lerp(0.70, 0.61, i / 18), lerp(cowl - 0.02, 2.12, i / 18), 1.35) for i in range(19)]
         surf.shutline(hood_pts, width=0.0040, proud=0.0018, sink=0.0080, samples=28, direction=(0.0, 0.0, -1.0), name='Hood shutline')
 
-        # Continuous horizontal lower door-bottom sill shutline cleanly above rocker chrome (zero dangling door bottoms!).
-        z_door_bot = 0.278
-        lower_door_seam = [(s * 1.2, lerp(-1.07, 0.94, i / 28), z_door_bot) for i in range(29)]
-        surf.shutline(lower_door_seam, width=0.0040, proud=0.0018, sink=0.0080, samples=0, direction=(-s, 0.0, 0.0), name='Lower door sill seam')
-
-        fender_seam = [(s * 1.2, 0.94 + 0.024 * sin(pi * i / 14), lerp(z_door_bot, belt(0.94) + 0.008, i / 14)) for i in range(15)]
-        surf.shutline(fender_seam, width=0.0040, proud=0.0018, sink=0.0080, samples=24, direction=(-s, 0.0, 0.0), name='Front door seam')
-
-        mid_seam = [(s * 1.2, -0.04, lerp(z_door_bot, belt(-0.04) + 0.008, i / 16)) for i in range(17)]
-        surf.shutline(mid_seam, width=0.0040, proud=0.0018, sink=0.0080, samples=24, direction=(-s, 0.0, 0.0), name='Mid door seam')
-
-        # Smooth, dogleg-free rear door seam sweeping cleanly around the rear wheel arch from sill to beltline!
-        rear_seam = []
-        for i in range(25):
-            t = i / 24
-            zz = lerp(z_door_bot, belt(-1.34) + 0.008, t)
-            # Smooth S-curve staying cleanly ahead of the rear wheel arch lip (ys[0] = -1.51, a = 0.405).
-            yy = lerp(-1.07, -1.34, smoothstep(0.22, 0.96, t) ** 1.15)
-            rear_seam.append((s * 1.2, yy, zz))
-        surf.shutline(rear_seam, width=0.0040, proud=0.0018, sink=0.0080, samples=0, direction=(-s, 0.0, 0.0), name='Rear door seam')
-
         door_handle(surf, s, 0.16, 0.880, style='pull', mat='paint')
         door_handle(surf, s, -0.86, 0.908, style='pull', mat='paint')
 
@@ -752,7 +749,38 @@ def build_mpv():
 
     base_ring = gh_ring_pts(0.0, 0.004)
     tucked = [(x * 0.992, y, z - 0.14) for x, y, z in base_ring]
-    _band('Belt return', 'paint', [tucked, gh_ring_pts(0.012, 0.001)], 0, 160)
+    belt_ret_ob = _band('Belt return', 'paint', [tucked, gh_ring_pts(0.025, 0.001)], 0, 160)
+    # Composite Coachwork + Belt return surface so vertical door seams tuck dead-flush INTO Lower window chrome!
+    mpv_door_surf = Surface([skin, belt_ret_ob])
+    z_door_bot = 0.278
+    for s in SIDES:
+        lower_door_seam = [(s * 1.2, lerp(-1.07, 0.94, i / 28), z_door_bot) for i in range(29)]
+        mpv_door_surf.shutline(lower_door_seam, width=0.0040, proud=0.0018, sink=0.0080, samples=0,
+                               direction=(-s, 0.0, 0.0), name='Lower door sill seam')
+
+        def _mpv_vert_zs(y_top):
+            zb = belt(y_top)
+            zt = gh_z(y_top, 0.020)
+            return ([lerp(z_door_bot, zb - 0.015, i / 14) for i in range(15)]
+                    + [lerp(zb - 0.015, zt, i / 8) for i in range(1, 9)])
+
+        f_zs = _mpv_vert_zs(0.94)
+        fender_seam = [(s * 1.2, 0.94 + 0.024 * sin(pi * clamp((zz - z_door_bot) / max(0.1, f_zs[-1] - z_door_bot))), zz) for zz in f_zs]
+        mpv_door_surf.shutline(fender_seam, width=0.0040, proud=0.0018, sink=0.0080, samples=0,
+                               direction=(-s, 0.0, 0.0), name='Front door seam')
+
+        mid_seam = [(s * 1.2, -0.04, zz) for zz in _mpv_vert_zs(-0.04)]
+        mpv_door_surf.shutline(mid_seam, width=0.0040, proud=0.0018, sink=0.0080, samples=0,
+                               direction=(-s, 0.0, 0.0), name='Mid door seam')
+
+        r_zs = _mpv_vert_zs(-1.34)
+        rear_seam = [
+            (s * 1.2, lerp(-1.07, -1.34, smoothstep(0.22, 0.94, clamp((zz - z_door_bot) / max(0.1, r_zs[-1] - z_door_bot))) ** 1.15), zz)
+            for zz in r_zs
+        ]
+        mpv_door_surf.shutline(rear_seam, width=0.0040, proud=0.0018, sink=0.0080, samples=0,
+                               direction=(-s, 0.0, 0.0), name='Rear door seam')
+
     # Keep lower glass seal strictly along side glass & rear backlight (never peeking below front A-pillar corners!).
     lo_seal = gh_ring_pts(0.01, 0.002)
     pipe('rubber', lo_seal[:113], 0.010, 10, 'Lower glass seal', closed=False)
@@ -762,11 +790,13 @@ def build_mpv():
     cowl_info = _windshield_cowl(surf, ws_surf, panes, mat='rubber', cowl_v=0.068, fwd_depth=0.058)
 
     for s in SIDES:
-        # Front quarter-window vertical mullion stops cleanly at v=0.38 where it meets the inner A-pillar edge (ZERO speck!).
+        # Front quarter-window vertical mullion terminates dead-flush under slanted Upper window chrome (ZERO gap, ZERO overhang!).
         def q_mullion(u, v, s=s):
-            vf = v * 0.38
+            y_base = 0.72 + 0.038 * (u - 0.5)
+            vf_top = clamp((1.33 - rad - y_base - 0.018) / 1.07, 0.28, 0.44)
+            vf = v * vf_top
             hx, _, _ = gh_frame(vf)
-            yy = 0.72 + 0.038 * (u - 0.5) - 0.06 * vf
+            yy = y_base - 0.06 * vf
             return (s * (hx + 0.004), yy, gh_z(yy, vf))
         grid('Quarter mullion', 'trim', 4, 10, q_mullion, s < 0)
 
@@ -890,6 +920,8 @@ def build_mpv():
     wiper(rw_pts, (0.02, gh_frame(0.02)[1] - 0.008, gh_z(gh_frame(0.02)[1], 0.02)), surf=bl_surf, scale=0.78)
 
     _cabin_interior(y_dash=0.90, seat_ys=(-1.42, -0.45, 0.28), half_w=w - 0.14, z_floor=floor, z_belt=0.95)
+    # Opaque dark cabin headliner strictly inside roof dome (prevents backface-culled sky bleed through single-sided roof!).
+    box('trim', (0.0, -0.92, 1.592), (1.22, 1.94, 0.024), .010, name='Cabin headliner')
 
 
 # ---------------------------------------------------------------------------
@@ -994,10 +1026,10 @@ def build_minivan():
         else:
             f = (at - 0.78) / 0.22
             x = sign * (w + 0.04)
-            y = lerp(nose - 0.14, ys[1] + a + 0.008, f)
+            y = lerp(nose - 0.14, ys[1] + a + 0.006, f)
         return (x, y, lerp(floor - 0.012, 0.678, v))
 
-    fg_ob, _, _ = surf.applique('Front grey bumper', 'contrast', 72, 10, front_bumper_wrap,
+    fg_ob, _, _ = surf.applique('Front grey bumper', 'contrast', 72, 12, front_bumper_wrap,
                                 proud=0.0028, sink=0.016, bevel=True, direction=None)
 
     # 2. ONE continuous smooth-corner wraparound rear lower panel + bumper (ZERO corner streak, ZERO ridge!).
@@ -1016,36 +1048,32 @@ def build_minivan():
         else:
             f = (at - 0.78) / 0.22
             x = sign * (w + 0.04)
-            y = lerp(rear + 0.12, ys[0] - a - 0.008, f)
+            y = lerp(rear + 0.12, ys[0] - a - 0.006, f)
         return (x, y, lerp(floor - 0.012, 0.915, v))
 
-    rg_ob, _, _ = surf.applique('Rear grey lower', 'contrast', 72, 12, rear_lower_wrap,
+    rg_ob, _, _ = surf.applique('Rear grey lower', 'contrast', 72, 14, rear_lower_wrap,
                                 proud=0.0026, sink=0.016, bevel=True, direction=None)
 
-    # 3. Seamless mid-side grey panels + clean non-pinching arch-top bridges + lower grey sill trim!
+    # 3. Seamless mid-side grey panels (crisp bottom edge, zero scallop Z-shimmer, zero arch overlap ticks!).
     grey_side_obs = []
     for s in SIDES:
         mg_ob, _, _ = surf.applique(
-            'Mid side grey', 'contrast', 34, 12,
-            lambda u, v, s=s: (s * 1.2, lerp(ys[0] + a + 0.008, ys[1] - a - 0.008, u),
+            'Mid side grey', 'contrast', 34, 14,
+            lambda u, v, s=s: (s * 1.2, lerp(ys[0] + a + 0.006, ys[1] - a - 0.006, u),
                                lerp(floor - 0.012, 0.915, v)),
             proud=0.0026, sink=0.014, bevel=False, direction=(-s, 0.0, 0.0),
         )
         grey_side_obs.append(mg_ob)
-        # Clean flush lower rocker cladding covering the curved sill roll (eliminates white bottom stripe!).
-        rock_pts = [(s * 1.2, lerp(ys[0] + a + 0.012, ys[1] - a - 0.012, i / 24), floor + 0.018) for i in range(25)]
-        surf.trim_strip(rock_pts, width=0.042, proud=0.0045, sink=0.014, samples=0,
-                        mat='contrast', name='Lower grey rocker', direction=(-s, 0.0, 0.0), taper_ends=True, profile='blade')
         for yc in ys:
-            # Arch bridge stays cleanly above z = r + 0.012 (tucked inside arch flare lip -> ZERO pinched diagonal fold!).
-            y0, y1 = yc - a - 0.014, yc + a + 0.014
+            # Arch bridge sits 0.6mm strictly beneath adjacent panels (proud=0.0020 < 0.0026) under Van arch lip -> ZERO chevron ticks!
+            y0, y1 = yc - a - 0.012, yc + a + 0.012
             ag_ob, _, _ = surf.applique(
                 'Arch bridge grey', 'contrast', 26, 8,
                 lambda u, v, s=s, y0=y0, y1=y1: (
                     s * 1.2, lerp(y0, y1, u),
                     lerp(max(r + 0.012, _arch_height(lerp(y0, y1, u), ys, r, a) + 0.002), 0.915, v),
                 ),
-                proud=0.0026, sink=0.014, bevel=False, direction=(-s, 0.0, 0.0),
+                proud=0.0020, sink=0.014, bevel=False, direction=(-s, 0.0, 0.0),
             )
             grey_side_obs.append(ag_ob)
 
@@ -1171,32 +1199,19 @@ def build_minivan():
         ext_surf.trim_strip(pts_st, width=0.014, proud=0.0026, sink=0.006, samples=0,
                             mat='metal', name='Coach stripe', direction=(-s, 0.0, 0.0), taper_ends=True, profile='flat')
 
-        # Continuous horizontal lower door sill shutline connecting front arch -> B-pillar -> sliding door -> rear arch!
-        z_van_sill = 0.275
-        van_lower_seam = [(s * 1.2, lerp(ys[0] + a + 0.018, ys[1] - a - 0.018, i / 28), z_van_sill) for i in range(29)]
-        ext_surf.shutline(van_lower_seam, width=0.0044, proud=0.0024, sink=0.0085, samples=0, direction=(-s, 0.0, 0.0), name='Van lower sill seam')
-
-        # Front cab door leading edge terminates cleanly on top of the front bumper split (z=0.678) & A-pillar beltline!
-        front_van_seam = [(s * 1.2, 1.78, lerp(0.678, belt(1.78) + 0.008, i / 12)) for i in range(13)]
-        ext_surf.shutline(front_van_seam, width=0.0044, proud=0.0024, sink=0.0085, samples=20, direction=(-s, 0.0, 0.0), name='Van front door seam')
-
-        # Mid (B-pillar) and rear sliding-door seams connect cleanly from lower sill seam UP into window beltline!
-        for y_seam in (0.56, -0.94):
-            pts_d = [(s * 1.2, y_seam, lerp(z_van_sill, belt(y_seam) + 0.008, i / 16)) for i in range(17)]
-            ext_surf.shutline(pts_d, width=0.0044, proud=0.0024, sink=0.0085, samples=24, direction=(-s, 0.0, 0.0), name='Van door seam')
-
         door_handle(ext_surf, s, 0.72, 0.975, style='pull', mat='trim')
         door_handle(ext_surf, s, 0.38, 0.975, style='pull', mat='trim')
 
-        # Proper Jinbei Haise upright rectangular van mirror on clean twin-bar stalk at door front corner (W ≈ 2.04m).
-        m_base, _ = surf.project((s * 1.2, 1.56, 1.125), direction=(-s, 0.0, 0.0))
-        m_head = Vector((m_base.x + s * 0.135, m_base.y - 0.030, m_base.z + 0.088))
-        pipe('trim', [m_base - Vector((s * 0.02, 0, 0.015)),
-                      m_base + Vector((s * 0.07, -0.01, 0.010)),
-                      m_head - Vector((s * 0.01, 0, 0.060))], 0.016, 10, 'Van mirror lower arm')
-        pipe('trim', [m_base + Vector((-s * 0.03, 0.03, 0.095)),
-                      m_base + Vector((s * 0.07, 0.01, 0.098)),
-                      m_head + Vector((-s * 0.01, 0, 0.040))], 0.013, 8, 'Van mirror upper arm')
+        # Proper Jinbei Haise upright rectangular van mirror projected strictly below belt(1.56)=1.094 (W ≈ 2.08m!).
+        m_base, _ = surf.project((s * 1.2, 1.56, 1.035), direction=(-s, 0.0, 0.0))
+        m_head = Vector((m_base.x + s * 0.135, m_base.y - 0.030, m_base.z + 0.178))
+        pipe('trim', [m_base - Vector((s * 0.025, 0, 0.005)),
+                      m_base + Vector((s * 0.075, -0.015, 0.035)),
+                      m_head - Vector((s * 0.010, 0, 0.060))], 0.016, 10, 'Van mirror lower arm')
+        # Upper arm tucks cleanly into the solid painted A-pillar corner (y=1.70, z=1.225).
+        pipe('trim', [Vector((s * 0.785, 1.70, 1.225)),
+                      Vector((m_base.x + s * 0.075, m_base.y + 0.010, 1.225)),
+                      m_head + Vector((-s * 0.010, 0, 0.042))], 0.013, 8, 'Van mirror upper arm')
         box('trim', m_head, (0.118, 0.084, 0.178), 0.032, name='Van mirror housing')
         box('metal', m_head + Vector((0, -0.041, 0.0)), (0.096, 0.010, 0.148), 0.005, name='Van mirror glass')
 
@@ -1234,17 +1249,19 @@ def build_minivan():
         _band('Van corner pillar', 'paint', panes, start_idx + 70, 10)
 
     base_ring = van_ring(0.0, 0.004)
-    _band('Van belt return', 'paint', [[(x * 0.992, y, z - 0.14) for x, y, z in base_ring], van_ring(0.015, 0.001)], 0, 160)
+    van_belt_ret = _band('Van belt return', 'paint', [[(x * 0.992, y, z - 0.14) for x, y, z in base_ring], van_ring(0.024, 0.001)], 0, 160)
     van_ws_surf = Surface(van_ws_obj)
     van_cowl = _windshield_cowl(surf, van_ws_surf, panes, mat='rubber', cowl_v=0.062, fwd_depth=0.046)
 
+    van_pil_obs = []
+    van_hdr_obs = []
     for s in SIDES:
         for y_pil, pw in ((0.56, 0.135), (-0.72, 0.125), (-2.07, 0.28)):
             def van_pil(u, v, y_pil=y_pil, pw=pw, s=s):
                 hx, y_lo, y_hi = van_gh_frame(v)
                 yy = clamp(y_pil + pw * (u - 0.5), y_lo + 0.02, y_hi - 0.04)
                 return (s * (hx + 0.006), yy, van_gh_z(yy, v))
-            grid('Van pillar', 'paint', 4, 14, van_pil, s < 0)
+            van_pil_obs.append(grid('Van pillar', 'paint', 4, 14, van_pil, s < 0))
 
         # Sliding window mullions strictly bounded INSIDE glass opening [0.068..0.928] (ZERO overshooting needles!).
         for y_mul in (-0.08, -1.36):
@@ -1255,10 +1272,43 @@ def build_minivan():
         for v_end, z_off in ((0.0, 0.042), (1.0, -0.046)):
             hx, y_lo, y_hi = van_gh_frame(v_end)
             y_a, y_b = y_lo + 0.12, y_hi - 0.12
-            grid('Van window header', 'paint', 28, 3,
+            van_hdr_obs.append(grid('Van window header', 'paint', 28, 3,
                  lambda u, t, s=s, hx=hx, y_a=y_a, y_b=y_b, v_end=v_end, z_off=z_off: (
                      s * (hx + 0.005), lerp(y_a, y_b, u), van_gh_z(lerp(y_a, y_b, u), v_end) + z_off * t
-                 ), (s < 0) if v_end == 0.0 else (s > 0))
+                 ), (s < 0) if v_end == 0.0 else (s > 0)))
+
+    # Connected van door shutlines projected over composite Coachwork + cladding + beltline + B-pillar (ZERO top or sill gaps!).
+    van_door_surf = Surface([skin, van_belt_ret, *van_pil_obs, *van_hdr_obs, fg_ob, rg_ob, *grey_side_obs])
+    z_van_sill = 0.275
+    for s in SIDES:
+        van_lower_seam = [(s * 1.2, lerp(ys[0] + a + 0.006, ys[1] - a - 0.006, i / 28), z_van_sill) for i in range(29)]
+        van_door_surf.shutline(van_lower_seam, width=0.0044, proud=0.0024, sink=0.0085, samples=0,
+                               direction=(-s, 0.0, 0.0), name='Van lower sill seam')
+
+        front_van_seam = (
+            [(s * 1.2, 1.78, lerp(0.678, belt(1.78) - 0.010, i / 12)) for i in range(13)]
+            + [(s * 1.2, 1.78, lerp(belt(1.78) - 0.010, van_gh_z(1.78, 0.068), i / 6)) for i in range(1, 7)]
+        )
+        van_door_surf.shutline(front_van_seam, width=0.0044, proud=0.0024, sink=0.0085, samples=0,
+                               direction=(-s, 0.0, 0.0), name='Van front door seam')
+
+        # B-pillar cab/sliding door seam extends cleanly up the painted B-pillar right into the roof drip rail!
+        b_seam = (
+            [(s * 1.2, 0.56, lerp(z_van_sill, belt(0.56) - 0.010, i / 14)) for i in range(15)]
+            + [(s * 1.2, 0.56, lerp(belt(0.56) - 0.010, win_top - 0.004, i / 14)) for i in range(1, 15)]
+        )
+        van_door_surf.shutline(b_seam, width=0.0044, proud=0.0024, sink=0.0085, samples=0,
+                               direction=(-s, 0.0, 0.0), name='Van door seam')
+
+        # Rear sliding door seam tucks dead-flush INTO Side window gasket bottom edge!
+        r_seam = (
+            [(s * 1.2, -0.94, lerp(z_van_sill, belt(-0.94) - 0.010, i / 14)) for i in range(15)]
+            + [(s * 1.2, -0.94, lerp(belt(-0.94) - 0.010, van_gh_z(-0.94, 0.068), i / 6)) for i in range(1, 7)]
+        )
+        van_door_surf.shutline(r_seam, width=0.0044, proud=0.0024, sink=0.0085, samples=0,
+                               direction=(-s, 0.0, 0.0), name='Van door seam')
+
+    for s in SIDES:
 
         for y_back, y_fwd in ((-1.94, -0.79), (-0.65, 0.49)):
             loop = []
@@ -1354,6 +1404,8 @@ def build_minivan():
         wiper(blade, van_cowl['pivot_pt'](piv_x), surf=van_ws_surf, scale=0.96)
 
     _cabin_interior(y_dash=1.62, seat_ys=(-1.55, -0.62, 0.35, 1.05), half_w=w - 0.13, z_floor=floor, z_belt=1.08)
+    # Opaque dark cabin headliner strictly inside high-roof dome (prevents backface-culled sky bleed through single-sided roof!).
+    box('trim', (0.0, -0.52, 1.84), (1.36, 3.16, 0.036), .012, name='Cabin headliner')
 
 
 # ---------------------------------------------------------------------------
@@ -1616,11 +1668,13 @@ def build_offroad():
             _full_arch_flare(surf, s, y, a, r, floor, width=0.054, proud=0.018, sink=0.014,
                              mat='trim', squared=True, name='Squared arch flare')
 
-        # Split factory door rub strips per door (front & rear doors) so door shutlines never snag on raised trim!
-        for y_a, y_b in ((-0.955, -0.085), (-0.035, 0.835)):
-            rub_pts = [(s * 1.25, lerp(y_a, y_b, i / 14), 0.465) for i in range(15)]
-            surf.trim_strip(rub_pts, width=0.066, proud=0.011, sink=0.010, samples=0,
-                            mat='trim', name='Door rub strip', direction=(-s, 0.0, 0.0), taper_ends=True, profile='blade')
+        # Split factory beveled door rub pads per door (crisp clean edges, zero pinched notches, zero seam overlap!).
+        for y_a, y_b in ((-0.950, -0.088), (-0.032, 0.830)):
+            surf.applique(
+                'Door rub strip', 'trim', 16, 4,
+                lambda u, v, s=s, y_a=y_a, y_b=y_b: (s * 1.25, lerp(y_a, y_b, u), lerp(0.432, 0.498, v)),
+                proud=0.010, sink=0.014, bevel=True, direction=(-s, 0.0, 0.0),
+            )
         # Running board aligned cleanly to meet front & rear squared arch flare lower legs!
         box('trim', (s * (w - 0.006), -0.01, floor + 0.042), (0.095, 1.92, 0.088), .024, name='Side step')
         box('metal', (s * (w + 0.036), -0.01, floor + 0.042), (0.022, 1.86, 0.028), .008, name='Side step trim')
@@ -1631,15 +1685,6 @@ def build_offroad():
             lambda u, v, s=s: (s * 1.25, lerp(0.89, 1.08, u), lerp(0.955, 1.000, v)),
             proud=0.006, sink=0.012, bevel=True, direction=(-s, 0.0, 0.0),
         )
-
-        # Continuous lower door-bottom sill shutline above running board connecting all 3 vertical door seams!
-        z_ti7_sill = 0.365
-        ti7_lower_seam = [(s * 1.25, lerp(-0.98, 0.86, i / 28), z_ti7_sill) for i in range(29)]
-        surf.shutline(ti7_lower_seam, width=0.0044, proud=0.0020, sink=0.0080, samples=0, direction=(-s, 0.0, 0.0), name='Lower door sill seam')
-
-        for y_seam in (0.86, -0.06, -0.98):
-            pts_d = [(s * 1.25, y_seam, lerp(z_ti7_sill, belt(y_seam) + 0.012, i / 16)) for i in range(17)]
-            surf.shutline(pts_d, width=0.0044, proud=0.0020, sink=0.0080, samples=24, direction=(-s, 0.0, 0.0), name='Door shutline')
 
         door_handle(surf, s, 0.08, 1.01, style='pull', mat='paint')
         door_handle(surf, s, -0.82, 1.01, style='pull', mat='paint')
@@ -1700,8 +1745,28 @@ def build_offroad():
             ti7_bl_obj = g_ob
         _band('Ti7 corner pillar', 'trim', panes, start_idx + 70, 10)
 
+    # Inset corner-pillar seam backing overlapping 2 columns into adjacent glass on all 4 corners (eliminates quantization pinholes!).
+    ti7_back_rows = [ti7_ring(lerp(-0.02, 1.02, j / 16), -0.005) for j in range(17)]
+    for b_start in (30, 68, 110, 148):
+        _band('Ti7 pillar seal', 'trim', ti7_back_rows, b_start, 14)
+
     base_ring = ti7_ring(0.0, 0.004)
-    _band('Ti7 belt return', 'paint', [[(x * 0.992, y, z - 0.14) for x, y, z in base_ring], ti7_ring(0.015, 0.001)], 0, 160)
+    ti7_belt_ret = _band('Ti7 belt return', 'paint', [[(x * 0.992, y, z - 0.14) for x, y, z in base_ring], ti7_ring(0.024, 0.001)], 0, 160)
+    # Composite Coachwork + Belt return surface so vertical door seams tuck dead-flush INTO Beltline weatherstrip!
+    ti7_door_surf = Surface([skin, ti7_belt_ret])
+    z_ti7_sill = 0.365
+    for s in SIDES:
+        ti7_lower_seam = [(s * 1.25, lerp(-0.98, 0.86, i / 28), z_ti7_sill) for i in range(29)]
+        ti7_door_surf.shutline(ti7_lower_seam, width=0.0044, proud=0.0020, sink=0.0080, samples=0,
+                               direction=(-s, 0.0, 0.0), name='Lower door sill seam')
+        for y_seam in (0.86, -0.06, -0.98):
+            zb = belt(y_seam)
+            zt = ti7_gh_z(y_seam, 0.014)
+            zs = [lerp(z_ti7_sill, zb - 0.015, i / 14) for i in range(15)] + [lerp(zb - 0.015, zt, i / 8) for i in range(1, 9)]
+            pts_d = [(s * 1.25, y_seam, zz) for zz in zs]
+            ti7_door_surf.shutline(pts_d, width=0.0044, proud=0.0020, sink=0.0080, samples=0,
+                                   direction=(-s, 0.0, 0.0), name='Door shutline')
+
     ti7_lo_seal = ti7_ring(0.01, 0.003)
     pipe('rubber', ti7_lo_seal[:113], 0.012, 10, 'Beltline weatherstrip', closed=False)
     pipe('rubber', ti7_ring(0.99, 0.003), 0.011, 10, 'Header weatherstrip', closed=True)
@@ -1783,6 +1848,8 @@ def build_offroad():
     wiper(rw_pts, (0.02, ti7_gh_frame(0.02)[1] - 0.008, ti7_gh_z(ti7_gh_frame(0.02)[1], 0.02)), surf=ti7_bl_surf, scale=0.78)
 
     _cabin_interior(y_dash=0.68, seat_ys=(-1.25, -0.18), half_w=w - 0.15, z_floor=floor, z_belt=1.10)
+    # Opaque dark cabin headliner strictly inside boxy roof crown (prevents backface-culled sky bleed through single-sided roof!).
+    box('trim', (0.0, -0.86, 1.822), (1.42, 2.30, 0.022), .010, name='Cabin headliner')
 
 
 # ---------------------------------------------------------------------------

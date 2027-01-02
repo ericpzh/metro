@@ -35,6 +35,8 @@ export interface RoadCar {
   speed: number
   /** Perpendicular lateral offset in metres (+ toward driver's right curb, - toward left). */
   lateralOffset: number
+  /** Independent sub-stream within a dedicated bike lane (0 = left/inner, 1 = right/outer; always 0 on motor lanes). */
+  subStream: number
   held: number
   tails: Array<{ junction: number; remaining: number }>
 }
@@ -171,11 +173,17 @@ export function roadFollowGap(
 }
 
 /** Perpendicular lateral offset in metres (+ toward right curb, - toward left). */
-export function trafficLateralOffset(edge: RoadEdge, kind: RoadCar['kind'], id: number, seed: number): number {
+export function trafficLateralOffset(
+  edge: RoadEdge,
+  kind: RoadCar['kind'],
+  id: number,
+  seed: number,
+  subStream = id % 2,
+): number {
   if (edge.laneKind === 'bike') {
-    const sub = id % 2 === 0 ? -1 : 1
-    const jitter = ((roadHash(`${seed}:lat:${id}`) % 17) - 8) * 0.01
-    return Math.round((sub * 0.38 + jitter) * 1000) / 1000
+    const side = subStream === 0 ? -1 : 1
+    const jitter = ((roadHash(`${seed}:lat:${id}`) % 11) - 5) * 0.01
+    return Math.round((side * 0.44 + jitter) * 1000) / 1000
   }
   if (kind === 'scooter') return 0.72
   return 0
@@ -268,12 +276,13 @@ export class RoadTraffic {
     this.buckets = network.edges.map(() => [])
     this.schedule = trafficSchedule(network)
   }
-  private car(edgeIndex: number, distance: number): RoadCar {
+  private car(edgeIndex: number, distance: number, forcedSubStream = -1): RoadCar {
     const id = this.serial++
     const e = this.network.edges[edgeIndex]!
     const variant = pickTrafficVariant(e, id, this.seed)
     const spec = movingTrafficSpec(variant)
-    const lateralOffset = trafficLateralOffset(e, spec.kind, id, this.seed)
+    const subStream = e.laneKind === 'bike' ? (forcedSubStream >= 0 ? forcedSubStream : id % 2) : 0
+    const lateralOffset = trafficLateralOffset(e, spec.kind, id, this.seed, subStream)
     return {
       id,
       odometer: 0,
@@ -286,6 +295,7 @@ export class RoadTraffic {
       size: spec.size,
       speed: spec.speed,
       lateralOffset,
+      subStream,
       held: -1,
       tails: [],
     }
@@ -310,17 +320,20 @@ export class RoadTraffic {
       }
     }
 
-    // Pass 2: seed dedicated bike lanes with tight two-wheeler spacing & organic clump jitter.
+    // Pass 2: seed dedicated bike lanes across 2 parallel sub-streams (true 2-abreast riding & overtaking).
     if (hasBikeEdges) {
       for (let i = 0; i < this.network.edges.length && this.cars.length < ROAD_TRAFFIC_CAPACITY; i++) {
         const e = this.network.edges[i]!
         if (e.junction >= 0 || e.laneKind !== 'bike') continue
         const laneOffset = (e.lane < 0 ? 0 : 1) * 1.4
-        for (let d = 2.2 + laneOffset; d < e.length - 2.5 && this.cars.length < ROAD_TRAFFIC_CAPACITY; d += this.schedule.seedSpacing[i]!) {
-          const jitter = ((roadHash(`${this.seed}:bpos:${i}:${Math.round(d * 10)}`) % 15) - 7) * 0.1
-          const pos = Math.max(1.2, Math.min(e.length - 1.2, d + jitter))
-          const c = this.car(i, pos)
-          if (roadHash(`${this.seed}:spawn:${c.id}`) % 100 < ROAD_BIKE_TRAFFIC_DENSITY * 100) this.cars.push(c)
+        const step = this.schedule.seedSpacing[i]! * 1.4
+        for (let d = 2.2 + laneOffset; d < e.length - 2.5 && this.cars.length < ROAD_TRAFFIC_CAPACITY; d += step) {
+          for (let sub = 0; sub < 2 && this.cars.length < ROAD_TRAFFIC_CAPACITY; sub++) {
+            const jitter = ((roadHash(`${this.seed}:bpos:${i}:${Math.round(d * 10)}:${sub}`) % 15) - 7) * 0.1
+            const pos = Math.max(1.2, Math.min(e.length - 1.2, d + sub * 0.6 + jitter))
+            const c = this.car(i, pos, sub)
+            if (roadHash(`${this.seed}:spawn:${c.id}`) % 100 < ROAD_BIKE_TRAFFIC_DENSITY * 100) this.cars.push(c)
+          }
         }
       }
     }
@@ -339,6 +352,7 @@ export class RoadTraffic {
     const processed = new Set<number>()
     for (const b of this.buckets) {
       let leader: RoadCar | undefined
+      const bikeLeaders: [RoadCar | undefined, RoadCar | undefined] = [undefined, undefined]
       // Cars arriving during this bucket's turn are appended. Visit the same
       // original range without copying the lane queue.
       for (let i = 0, count = b.length; i < count; i++) {
@@ -347,14 +361,16 @@ export class RoadTraffic {
         processed.add(c.id)
         const e = edges[c.edge]!, old = c.distance
         const isBikeEdge = e.laneKind === 'bike'
+        const activeLeader = isBikeEdge ? bikeLeaders[c.subStream] : leader
         let limit = e.length - c.size / 2
         const choice = e.next.length ? e.next[roadHash(`${this.seed}:${c.id}:${c.edge}`) % e.next.length]! : -1
         const next = choice >= 0 ? edges[choice] : undefined
         let canLeave = !next
         if (next) {
           let tail: RoadCar | undefined
+          const matchStream = isBikeEdge && next.laneKind === 'bike'
           for (const car of this.buckets[choice]!) {
-            if (car.edge === choice && !dead.has(car) && (!tail || car.distance < tail.distance)) tail = car
+            if (car.edge === choice && !dead.has(car) && (!matchStream || car.subStream === c.subStream) && (!tail || car.distance < tail.distance)) tail = car
           }
           const nextGap = tail ? roadFollowGap(tail, c) : ROAD_FOLLOW_GAP_BIKE
           const room = !tail || tail.distance - tail.size / 2 > c.size / 2 + nextGap
@@ -367,8 +383,8 @@ export class RoadTraffic {
           canLeave = room && signal && reserved
           if (canLeave) limit = e.length
         } else limit = e.length + c.size / 2
-        if (leader) {
-          limit = Math.min(limit, leader.distance - (leader.size + c.size) / 2 - roadFollowGap(leader, c))
+        if (activeLeader) {
+          limit = Math.min(limit, activeLeader.distance - (activeLeader.size + c.size) / 2 - roadFollowGap(activeLeader, c))
         }
         c.distance = Math.max(old, Math.min(old + c.speed * ROAD_STEP, limit))
         if (next && next.junction >= 0 && !isBikeEdge && next.laneKind !== 'bike' && canLeave && c.distance > e.length - c.size / 2 - ROAD_CROSSWALK_DEPTH - 1.5) {
@@ -400,7 +416,11 @@ export class RoadTraffic {
             }
             this.buckets[choice]!.push(c)
           }
-        } else leader = c
+        } else if (isBikeEdge) {
+          bikeLeaders[c.subStream] = c
+        } else {
+          leader = c
+        }
       }
     }
     if (dead.size) this.cars = this.cars.filter(c => !dead.has(c))
@@ -416,7 +436,7 @@ export class RoadTraffic {
       const c = this.car(entry, spawnDist)
       if (e.length < c.size + (isBike ? 1.0 : 0)) continue
       const entryPad = isBike ? 0.8 : 5
-      if (this.cars.some(a => a.edge === entry && a.distance < (a.size + c.size) / 2 + roadFollowGap(a, c) + entryPad)) continue
+      if (this.cars.some(a => a.edge === entry && (!isBike || a.subStream === c.subStream) && a.distance < (a.size + c.size) / 2 + roadFollowGap(a, c) + entryPad)) continue
       this.cars.push(c)
     }
   }

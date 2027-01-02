@@ -63,10 +63,12 @@ export const VEHICLE_LIGHTING_PRESETS = Object.freeze({
       amberEmissive: 1.35,
       headSpotIntensity: 7.5,
       headSpotDistance: 16,
-      headSpotAngle: 0.46,
-      tailSpotIntensity: 2.2,
-      tailSpotDistance: 6.5,
-      beamOpacity: 0.03,
+      headSpotAngle: 0.52,
+      tailSpotIntensity: 1.6,
+      tailSpotDistance: 6.0,
+      beamOpacity: 0.04,
+      headGlowOpacity: 0.25,
+      tailGlowOpacity: 0.22,
       taxiRoofGlow: 0.5,
     }),
   }),
@@ -118,10 +120,12 @@ export const VEHICLE_LIGHTING_PRESETS = Object.freeze({
       amberEmissive: 1.2,
       headSpotIntensity: 4.5,
       headSpotDistance: 14,
-      headSpotAngle: 0.46,
-      tailSpotIntensity: 1.5,
-      tailSpotDistance: 6.0,
+      headSpotAngle: 0.50,
+      tailSpotIntensity: 1.1,
+      tailSpotDistance: 5.5,
       beamOpacity: 0.02,
+      headGlowOpacity: 0.18,
+      tailGlowOpacity: 0.16,
       taxiRoofGlow: 0.35,
     }),
   }),
@@ -171,12 +175,14 @@ export const VEHICLE_LIGHTING_PRESETS = Object.freeze({
       headEmissive: 3.4,
       tailEmissive: 2.9,
       amberEmissive: 2.2,
-      headSpotIntensity: 28.0,
+      headSpotIntensity: 26.0,
       headSpotDistance: 24,
-      headSpotAngle: 0.52,
-      tailSpotIntensity: 8.5,
-      tailSpotDistance: 9.5,
-      beamOpacity: 0.11,
+      headSpotAngle: 0.62,
+      tailSpotIntensity: 3.4,
+      tailSpotDistance: 8.0,
+      beamOpacity: 0.18,
+      headGlowOpacity: 0.62,
+      tailGlowOpacity: 0.55,
       taxiRoofGlow: 1.4,
     }),
   }),
@@ -226,12 +232,14 @@ export const VEHICLE_LIGHTING_PRESETS = Object.freeze({
       headEmissive: 4.8,
       tailEmissive: 2.8,
       amberEmissive: 2.6,
-      headSpotIntensity: 68.0,
+      headSpotIntensity: 58.0,
       headSpotDistance: 24,
-      headSpotAngle: 0.56,
-      tailSpotIntensity: 16.0,
-      tailSpotDistance: 8.5,
-      beamOpacity: 0.18,
+      headSpotAngle: 0.68,
+      tailSpotIntensity: 5.5,
+      tailSpotDistance: 7.5,
+      beamOpacity: 0.48,
+      headGlowOpacity: 0.95,
+      tailGlowOpacity: 0.88,
       taxiRoofGlow: 2.6,
     }),
   }),
@@ -370,7 +378,9 @@ export function computeVehicleLampRig(bounds, variant, measured = null) {
       hasLamps: false,
       headSpots: [],
       beams: [],
+      headGlows: [],
       tailSpots: [],
+      tailGlows: [],
       taxiRoofGlow: null,
     };
   }
@@ -386,10 +396,10 @@ export function computeVehicleLampRig(bounds, variant, measured = null) {
     ? 3.8
     : lampClass === 'heavy'
       ? 6.4
-      : 5.2;
+      : 5.0;
 
-  const nearRadius = lampClass === 'moped' ? 0.065 : 0.095;
-  const farRadius = lampClass === 'moped' ? 0.62 : 0.86;
+  const nearRadius = lampClass === 'moped' ? 0.08 : 0.13;
+  const farRadius = lampClass === 'moped' ? 0.68 : 0.98;
 
   // Determine headlamp origin points (front of vehicle faces -Z)
   let headOrigins = [];
@@ -414,7 +424,7 @@ export function computeVehicleLampRig(bounds, variant, measured = null) {
     ];
   }
 
-  const throwDist = lampClass === 'moped' ? 4.8 : lampClass === 'heavy' ? 8.2 : 6.6;
+  const throwDist = lampClass === 'moped' ? 4.4 : lampClass === 'heavy' ? 7.2 : 5.6;
   const headSpots = headOrigins.map(o => ({
     position: { x: o.x, y: o.y, z: o.z },
     target: { x: o.x * 0.88, y: 0.0, z: o.z - throwDist },
@@ -428,8 +438,21 @@ export function computeVehicleLampRig(bounds, variant, measured = null) {
     length: beamLength,
     nearRadius,
     farRadius,
-    pitchDownRad: lampClass === 'heavy' ? 0.095 : 0.08,
+    pitchDownRad: lampClass === 'heavy' ? 0.13 : 0.12,
     opacityScale: lampClass === 'moped' ? 0.8 : 1.0,
+  }));
+
+  const headGlowW = lampClass === 'moped' ? 0.44 : lampClass === 'heavy' ? 0.78 : 0.68;
+  const headGlowH = lampClass === 'moped' ? 0.34 : lampClass === 'heavy' ? 0.52 : 0.42;
+  const headGlows = headOrigins.map(o => ({
+    position: {
+      x: o.x + (Math.abs(o.x) > 0.1 ? Math.sign(o.x) * 0.035 : 0),
+      y: o.y,
+      z: o.z - 0.055,
+    },
+    scaleX: headGlowW,
+    scaleY: headGlowH,
+    opacityScale: lampClass === 'moped' ? 0.85 : 1.0,
   }));
 
   // Rear crimson taillight ground glow (aimed outward toward +Z so it never leaks inside)
@@ -443,25 +466,50 @@ export function computeVehicleLampRig(bounds, variant, measured = null) {
     tailOrigins = [{ x: tp.x, y: tp.y, z: tp.z + 0.05 }];
   } else if (measured?.tailLeft && measured?.tailRight) {
     tailOrigins = [
-      { x: measured.tailLeft.x, y: measured.tailLeft.y, z: measured.tailLeft.z + 0.06 },
-      { x: measured.tailRight.x, y: measured.tailRight.y, z: measured.tailRight.z + 0.06 },
+      { x: measured.tailLeft.x, y: measured.tailLeft.y, z: measured.tailLeft.z + 0.05 },
+      { x: measured.tailRight.x, y: measured.tailRight.y, z: measured.tailRight.z + 0.05 },
     ];
   } else {
     const offsetX = Math.max(0.28, sx * 0.34);
     const tailY = min.y + Math.min(0.95, Math.max(0.55, sy * 0.48));
     tailOrigins = [
-      { x: cx - offsetX, y: tailY, z: rearZ + 0.06 },
-      { x: cx + offsetX, y: tailY, z: rearZ + 0.06 },
+      { x: cx - offsetX, y: tailY, z: rearZ + 0.05 },
+      { x: cx + offsetX, y: tailY, z: rearZ + 0.05 },
     ];
   }
 
-  const tailThrow = lampClass === 'moped' ? 2.0 : 2.5;
+  const tailThrow = lampClass === 'moped' ? 2.05 : 2.15;
   const tailSpots = tailOrigins.map(o => ({
     position: { x: o.x, y: o.y, z: o.z },
     target: { x: o.x, y: 0.0, z: o.z + tailThrow },
-    intensityScale: lampClass === 'moped' ? 0.55 : 0.75,
+    intensityScale: lampClass === 'moped' ? 0.48 : 0.58,
     distanceScale: lampClass === 'moped' ? 0.68 : 1.0,
   }));
+
+  const tailGlowW = lampClass === 'moped' ? 0.38 : lampClass === 'heavy' ? 0.58 : 0.64;
+  const tailGlowH = lampClass === 'moped' ? 0.28 : lampClass === 'heavy' ? 0.44 : 0.30;
+  const tailGlows = tailOrigins.map(o => ({
+    position: {
+      x: o.x + (Math.abs(o.x) > 0.1 ? Math.sign(o.x) * 0.025 : 0),
+      y: o.y,
+      z: o.z + 0.045,
+    },
+    scaleX: tailGlowW,
+    scaleY: tailGlowH,
+    opacityScale: lampClass === 'moped' ? 0.85 : 0.95,
+  }));
+  if (!isSingle && tailOrigins.length === 2 && lampClass === 'car') {
+    tailGlows.push({
+      position: {
+        x: (tailOrigins[0].x + tailOrigins[1].x) * 0.5,
+        y: (tailOrigins[0].y + tailOrigins[1].y) * 0.5,
+        z: Math.max(tailOrigins[0].z, tailOrigins[1].z) + 0.055,
+      },
+      scaleX: Math.max(1.05, Math.abs(tailOrigins[1].x - tailOrigins[0].x) * 0.95),
+      scaleY: 0.24,
+      opacityScale: 0.68,
+    });
+  }
 
   const taxiRoofGlow = lampClass === 'taxi'
     ? {
@@ -476,7 +524,9 @@ export function computeVehicleLampRig(bounds, variant, measured = null) {
     hasLamps: true,
     headSpots,
     beams,
+    headGlows,
     tailSpots,
+    tailGlows,
     taxiRoofGlow,
   };
 }

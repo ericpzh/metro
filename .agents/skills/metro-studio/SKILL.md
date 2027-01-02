@@ -1,16 +1,17 @@
 ---
 name: metro-studio
-description: Work on the Station Designer Studio web app (model/ Vite + Three.js showcase at 127.0.0.1:5175 and https://stationdesigner.com/studio/) — People tab (anime-people.html), Train Studio (trains.html, lighting/shadows, PSD, Station Run, 4-LOD viewer, Model Library), Sound Studio (sounds.html, live mixer, spatial ambience), shared bilingual i18n, and Cloudflare Worker + R2 deployment (model/worker/, sync:studio:r2, deploy:studio). Route anime-people baking/rigging pipelines to metro-model.
+description: Work on the Station Designer Studio web app (model/ Vite + Three.js showcase at 127.0.0.1:5175 and https://stationdesigner.com/studio/) — Train Studio (trains.html, lighting/shadows, PSD, Station Run, 4-LOD viewer, Model Library), Vehicle Studio (vehicles.html, 16 Blender street-fleet models / 30 variants, 12-city plates & bus liveries, night lighting + lens bloom), People tab (anime-people.html), Sound Studio (sounds.html, live mixer, spatial ambience), shared bilingual i18n, and Cloudflare Worker + R2 deployment (model/worker/, sync:studio:r2, deploy:studio). Route anime-people baking/rigging pipelines to metro-model.
 ---
 
 # Station Designer Studio (`model/`)
 
-`model/` is a standalone Vite + Three.js web app hosting three aligned studio tabs
-in order **Trains → People → Sound Studio** (`model/vite.config.js`, dev
+`model/` is a standalone Vite + Three.js web app hosting four aligned studio tabs
+in order **Trains → Vehicles → People → Sound Studio** (`model/vite.config.js`, dev
 `127.0.0.1:5175`, preview `127.0.0.1:4175`, with `/` routed to `trains.html`,
-`/en/` mirrored for English, `/trains` → `/`, `/people` → `/anime-people.html`,
-started by `npm start` or standalone via `npm run dev:model`) and deployed as a
-public read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
+`/en/` mirrored for English, `/trains` → `/`, `/vehicles` → `/vehicles.html`,
+`/people` → `/anime-people.html`, started by `npm start` or standalone via
+`npm run dev:model`) and deployed as a public read-only showcase at
+`https://stationdesigner.com/studio/` (Chinese) and
 `https://stationdesigner.com/studio/en/` (English) via `model/wrangler.jsonc` +
 `model/worker/index.js` + `model/worker/r2-versions.json` + Cloudflare Edge Cache
 (`caches.default`) + R2 bucket `stationdesigner-studio-assets`.
@@ -24,18 +25,18 @@ public read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   `trains.html` to `/`), `msg(key, vars)`, `setMsg`, `setMsgAttr`,
   `markStudioLocaleReady()`, and `localeCompare` (guarding `location` for Node
   tests).
-- Both 3D tabs (`trains.html`, `anime-people.html`) show a persistent
+- All three 3D tabs (`trains.html`, `vehicles.html`, `anime-people.html`) show a persistent
   bottom-right `#controls-hint` (`WASD / QE` movement + `Space` pause/resume,
   hidden on mobile) independent of transient `#status` messages, and bind
   `Space` (ignoring key repeat and text inputs; working with range scrubbers
   focused) to pause/resume playback (`togglePlay()` in People; pausing an active
-  door cycle or toggling Station Run in Trains).
-- Static HTML in all three tabs (`anime-people.html`, `trains.html`, `sounds.html`)
-  defaults to `zh-CN` Chinese markup so default `/studio/` routes paint Chinese
+  door cycle or toggling Station Run in Trains; toggling turntable spin in Vehicles).
+- Static HTML in all four tabs (`anime-people.html`, `trains.html`, `vehicles.html`,
+  `sounds.html`) defaults to `zh-CN` Chinese markup so default `/studio/` routes paint Chinese
   immediately with zero English flash; a synchronous `<head>` script sets
   `data-i18n-pending="1"` (hiding `body`) only on `/en/` or `?lang=en` until
   `apply*Locale()` + `markStudioLocaleReady()` run before any `await`.
-- All three tabs link their stylesheet directly in `<head>` (including
+- All four tabs link their stylesheet directly in `<head>` (including
   `sounds.html` → `/src/sound-preview/style.css`; never import CSS only from JS)
   to prevent Vite dev-mode FOUC on the default Chinese route.
 - Shared **L4 floating architectural wayfinding theme** lives in
@@ -151,7 +152,32 @@ Dedicated **Blender 5.3** rolling-stock train studio (`model/src/trains/`):
   cutaway roof & track/platform guides, mobile-responsive layout, and the
   **Model Library (36)** board (`model/src/trains/workbench.js`).
 
-## 3. Sound Studio (`model/sounds.html` & `model/src/sound-preview/`)
+## 3. Vehicle Studio (`model/vehicles.html`)
+
+Dedicated **Blender 5.3** street-vehicle showcase (`model/src/vehicles/main.js`,
+`catalog.js`, `viewer.js`, `lighting.js`, `style.css`):
+
+- **Models & 4-LOD selector (defaults to `Ultra`):** Showcases all 16 Blender
+  street-fleet base models across 30 variants (passenger sedans/SUVs/MPVs/off-road/minivans,
+  taxis, 3 transit bus liveries, box/flatbed/mixer trucks, and unoccupied + rider
+  mopeds & bicycles) loaded from `/vehicle-models/{tier}/` (locally staged from
+  `game/public/vehicles/` / `blender/vehicles/` in dev and served from R2
+  `vehicle-models/*` on hosted `/studio/`).
+- **12-city plates & bus liveries:** Live 12-city style switcher applying
+  GA 36-2018 EV/PHEV/Gas/Large-EV/Diesel license plates (`generateCityPlate`
+  from `game/src/sim/parkedVehicles.ts`, with one-click plate reroll) and
+  12-city researched transit bus liveries (`busLiveryForCity`).
+- **Lighting & Night mode (`model/src/vehicles/lighting.js`, `viewer.js`):**
+  4 presets (`studio` / `daylight` / `dusk` / `night`), real-time Shadows toggle,
+  and vehicle headlamps/taillamps. In `night`/`dusk` lighting, active headlight
+  and taillight lenses switch emissives to `toneMapped = false` (preventing
+  ACES Filmic peach desaturation), mount additive radial lens bloom halo sprites
+  directly on the physical lamp housings, project visible volumetric headlight
+  cones, and balance front/rear floor spotlights (`tailSpotIntensity: 5.5`) so
+  ground illumination clearly originates from glowing vehicle lenses. Verified
+  by `model/test/vehicle-studio.test.mjs`.
+
+## 4. Sound Studio (`model/sounds.html` & `model/src/sound-preview/`)
 
 - **01 Interactions (`effects.js`):** Six selected cues (`Place`, `Pick`, `Move`,
   `Select`, `Delete`, `Refused`) with cached filter/envelope/pitch/RMS tuning.
@@ -178,8 +204,9 @@ Dedicated **Blender 5.3** rolling-stock train studio (`model/src/trains/`):
   and appending `?v=<12-char-sha256>` for immutable Cloudflare Edge + browser
   caching).
 - `npm run sync:studio:r2` uploads changed `anime-people/*`,
-  `train-unity-models/*`, `train-unity-tiers/{balanced,low}/*`, and
-  `train-previews/*` to R2 `stationdesigner-studio-assets` and updates tracked
+  `train-unity-models/*`, `train-unity-tiers/{ultra,balanced,low}/*`,
+  `train-previews/*`, and `vehicle-models/*` (65 files across 4 tiers + manifest)
+  to R2 `stationdesigner-studio-assets` and updates tracked
   `model/worker/r2-versions.json`. Commit `model/worker/r2-versions.json` + push
   for Cloudflare Workers Builds auto-deploy, or run `npm run deploy:studio`.
 
@@ -192,7 +219,7 @@ Run from the repository root:
 | Install / dev / build / preview | `npm run setup:model` · `npm run dev:model` · `npm run build:model` · `npm run preview:model` |
 | Build / sync R2 / deploy `/studio` | `npm run build:studio` · `npm run sync:studio:r2` · `npm run deploy:studio` |
 | Run all `model/` unit tests | `npm --prefix model test` |
-| Focused Train Studio tests | `node --test model/test/train-*.test.mjs model/test/studio-worker.test.mjs` |
+| Focused Train & Vehicle Studio tests | `node --test model/test/train-*.test.mjs model/test/vehicle-studio.test.mjs model/test/studio-worker.test.mjs` |
 | Sound Studio browser check (needs `build:model`) | `node tools/check-sound-preview.mjs` |
 
 ## Sibling Skill Routing

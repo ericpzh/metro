@@ -41,14 +41,120 @@ def _hex_width(v, hw_bot, hw_mid, hw_top, v_knee=0.38):
     return base - soft
 
 
+def _sealed_wheel_well(s, y, r, a, floor, floor_at, x_outer, depth=0.34, mat='rubber', steps=44, surf=None):
+    """100% daylight-proof recessed wheel-well drum + vertical front/rear wheelhouse walls
+    tucked strictly inboard of evaluated Coachwork (>= 20 mm) and overlapping radially
+    (a + 0.022) behind the rolled 68 mm fender flange -> ZERO sky crescent AND ZERO protrusion!
+    """
+    a_well = a + 0.024
+    z_base_f = max(floor_at(y + a) + 0.015, floor + 0.015, 0.03)
+    z_base_r = max(floor_at(y - a) + 0.015, floor + 0.015, 0.03)
+    z_base = min(z_base_f, z_base_r)
+
+    def _safe_x(py, pz, margin=0.020):
+        xo = x_outer - margin
+        if surf is not None:
+            loc, _, ok = surf._project_raw((s * 1.4, py, pz), direction=(-s, 0.0, 0.0))
+            if ok:
+                xo = min(xo, abs(loc.x) - margin)
+        return max(x_outer - depth + 0.04, xo)
+
+    # Semicircular drum + downward front/rear leg extensions behind the vertical rocker return flanges.
+    arc = []
+    # Front leg bottom -> z = r
+    for k in range(5):
+        pz = lerp(z_base_f, r, k / 5)
+        py = y + a_well
+        arc.append((s * _safe_x(py, pz, 0.022), py, pz))
+    # Upper arch ang in [0, pi]
+    for k in range(steps + 1):
+        ang = pi * k / steps
+        py = y + a_well * cos(ang)
+        pz = max(z_base, r + a_well * sin(ang))
+        arc.append((s * _safe_x(py, pz, 0.018), py, pz))
+    # Rear leg z = r -> bottom
+    for k in range(1, 6):
+        pz = lerp(r, z_base_r, k / 5)
+        py = y - a_well
+        arc.append((s * _safe_x(py, pz, 0.022), py, pz))
+
+    inner_x = x_outer - depth
+    n_arc = len(arc) - 1
+    grid('Wheel well', mat, n_arc, 2,
+         lambda u, v: (lerp(arc[round(u * n_arc)][0], s * inner_x, v), *arc[round(u * n_arc)][1:]), s < 0)
+
+    # Flat inner backing bulkhead closing the wheelhouse inboard (strictly >= z_base).
+    wall_verts = [(s * inner_x, p[1], p[2]) for p in arc] + [
+        (s * inner_x, y, z_base + (r + a_well - z_base) * 0.45),
+    ]
+    c_idx = len(arc)
+    wall_faces = [
+        (c_idx, k, (k + 1) % len(arc)) if s > 0 else (c_idx, (k + 1) % len(arc), k)
+        for k in range(len(arc))
+    ]
+    mesh('Inner arch', mat, wall_verts, wall_faces, False)
+
+    # Solid recessed front/rear lower mud-shield boxes strictly inboard of tucked rocker and above z_base.
+    for sign, zb in ((1, z_base_f), (-1, z_base_r)):
+        py_g = y + sign * (a + 0.018)
+        g_outer = min(_safe_x(py_g, zb + 0.03, 0.026), _safe_x(py_g, r - 0.02, 0.026))
+        g_w = max(0.08, g_outer - inner_x)
+        g_cx = inner_x + g_w * 0.5
+        g_h = max(0.04, r + 0.015 - zb)
+        box(mat, (s * g_cx, py_g, zb + g_h * 0.5), (g_w, 0.020, g_h), 0.004, name='Splash guard')
+
+
 def _door_shutlines(surf, s, z_sill, front_pts, mid_pts, rear_pts,
                     width=0.0044, proud=0.0024, sink=0.0080, name='Door shutline'):
-    """Build a continuous, closed-bottom door outline (front cut -> rounded corner ->
-    continuous lower door-bottom sill -> rounded corner -> rear wheel-arch cut) plus
-    the B-pillar vertical cut landing in a clean T-junction on the sill line.
+    """Build ONE continuous, closed-bottom door outline (over-shoulder belt wrap ->
+    front cut -> rounded corner -> continuous lower door-bottom sill -> rounded corner ->
+    rear wheel-arch cut -> over-shoulder belt wrap) plus ONE continuous B-pillar cut
+    (sill T-junction -> over-shoulder belt wrap).
 
-    Zero dangling bottom stubs, zero J-hooks, zero top stripe snags.
+    Each vertical seam merges smoothly over the top beltline shoulder in a single ribbon:
+    zero separate stubs, zero fork/double-line, zero dangling ends, zero hooks.
     """
+    from shop import _build_ribbon
+
+    def _shoulder_tail(p_end, p_prev, steps=8):
+        """Walk monotonically up and inward around the convex rounded beltline shoulder
+        into the black lower window seal (zero foldback, zero chord burial, zero gap).
+        """
+        dz = max(1e-4, p_end.z - p_prev.z)
+        dy_dz = clamp((p_end.y - p_prev.y) / dz, -1.6, 1.6)
+        out = []
+        r_arc = 0.028
+        for k in range(1, steps + 1):
+            ang = (pi * 0.5) * (k / steps)
+            qx = p_end.x - s * r_arc * (1.0 - cos(ang))
+            qz = p_end.z + r_arc * sin(ang)
+            qy = p_end.y + dy_dz * (r_arc * sin(ang) * 0.75)
+            loc, n = surf.closest((qx, qy, qz), 0.0)
+            prev_p = out[-1][0] if out else p_end
+            if (loc - prev_p).length > 5e-4 and abs(loc.x) <= abs(prev_p.x) + 0.002 and loc.z >= prev_p.z - 0.002:
+                out.append((loc, n))
+        last_p = out[-1][0] if out else p_end
+        for k in range(1, 5):
+            qx = last_p.x - s * (0.012 * k)
+            qy = last_p.y + dy_dz * (0.002 * k)
+            loc, n, ok = surf._project_raw((qx, qy, last_p.z + 0.12), direction=(0.0, 0.0, -1.0))
+            prev_p = out[-1][0] if out else p_end
+            if ok and (loc - prev_p).length > 5e-4:
+                out.append((loc, n))
+        return out
+
+    def _smooth_normals(pn, iters=3):
+        if len(pn) < 3:
+            return pn
+        norms = [n.copy() for _, n in pn]
+        for _ in range(iters):
+            nxt = list(norms)
+            for i in range(1, len(pn) - 1):
+                acc = norms[i] * 0.5 + (norms[i - 1] + norms[i + 1]) * 0.25
+                nxt[i] = acc.normalized() if acc.length_squared > 1e-12 else norms[i]
+            norms = nxt
+        return [(pn[i][0], norms[i]) for i in range(len(pn))]
+
     r_c = 0.030
     f_dense = catmull_rom([(0.0, y, z) for y, z in front_pts], 18)
     r_dense = catmull_rom([(0.0, y, z) for y, z in rear_pts], 18)
@@ -56,7 +162,6 @@ def _door_shutlines(surf, s, z_sill, front_pts, mid_pts, rear_pts,
     y_fb = f_dense[-1][1]
     y_rb = r_dense[0][1]
 
-    # Trim front/rear leg endpoints slightly above z_sill to insert smooth quarter-circle corner fillets.
     f_leg = [(y, z) for _, y, z in f_dense if z >= z_sill + r_c]
     if not f_leg or f_leg[-1][1] > z_sill + r_c + 0.005:
         f_leg.append((y_fb, z_sill + r_c))
@@ -65,42 +170,39 @@ def _door_shutlines(surf, s, z_sill, front_pts, mid_pts, rear_pts,
     if not r_leg or r_leg[0][1] > z_sill + r_c + 0.005:
         r_leg.insert(0, (y_rb, z_sill + r_c))
 
-    # Front bottom fillet: vertical down at y_fb -> horizontal back at z_sill.
     f_fillet = [
         (y_fb - r_c * (1.0 - cos(pi * 0.5 * k / 6)), z_sill + r_c * (1.0 - sin(pi * 0.5 * k / 6)))
         for k in range(1, 7)
     ]
-    # Continuous horizontal lower door-bottom sill line from front fillet to rear fillet.
     y_s0 = y_fb - r_c
     y_s1 = y_rb + r_c
     n_sill = 24
     sill_seg = [(lerp(y_s0, y_s1, k / n_sill), z_sill) for k in range(1, n_sill)]
-    # Rear bottom fillet: horizontal back at z_sill -> sweeping up into rear arch cut.
     r_fillet = [
         (y_rb + r_c * (1.0 - sin(pi * 0.5 * k / 6)), z_sill + r_c * (1.0 - cos(pi * 0.5 * k / 6)))
         for k in range(0, 6)
     ]
 
     outer_yz = f_leg + f_fillet + sill_seg + r_fillet + r_leg
-    surf.shutline([(s * 1.4, py, pz) for py, pz in outer_yz],
-                  width=width, proud=proud, sink=sink, samples=0,
-                  direction=(-s, 0.0, 0.0), name=name)
+    outer_pn = surf.curve([(s * 1.4, py, pz) for py, pz in outer_yz],
+                          samples=0, offset=0.0, direction=(-s, 0.0, 0.0),
+                          smooth_iters=3, closed=False, normal_smooth=3)
+    # Prepend front over-shoulder wrap & append rear over-shoulder wrap into ONE seamless ribbon!
+    front_wrap = list(reversed(_shoulder_tail(outer_pn[0][0], outer_pn[2][0])))
+    rear_wrap = _shoulder_tail(outer_pn[-1][0], outer_pn[-3][0])
+    outer_merged = _smooth_normals(front_wrap + outer_pn + rear_wrap, iters=3)
+    _build_ribbon(name, 'trim', outer_merged, width=width, proud=proud, sink=sink,
+                  taper_ends=False, closed=False, profile='shutline')
 
-    # B-pillar vertical cut: starts cleanly on the sill line (2 mm overlap -> zero crack) up to beltline.
+    # B-pillar vertical cut: ONE seamless ribbon from sill T-junction straight over beltline shoulder!
     mid_full = [(mid_pts[0][0], z_sill - 0.002)] + list(mid_pts[1:])
-    surf.shutline([(s * 1.4, py, pz) for py, pz in mid_full],
-                  width=width, proud=proud, sink=sink, samples=28,
-                  direction=(-s, 0.0, 0.0), name=name + ' B')
-
-    # Wrap all 3 vertical door seams smoothly over the rounded top beltline shoulder right under the window seal!
-    for y_top, z_top in (front_pts[0], mid_pts[-1], rear_pts[-1]):
-        shoulder_pts = [
-            (s * 0.94, y_top, z_top - 0.018),
-            (s * 0.91, y_top, z_top + 0.008),
-            (s * 0.85, y_top, z_top + 0.018),
-        ]
-        surf.shutline(shoulder_pts, width=width, proud=proud, sink=sink, samples=10,
-                      direction=(-s * 0.42, 0.0, -0.91), name=name + ' belt wrap')
+    mid_pn = surf.curve([(s * 1.4, py, pz) for py, pz in mid_full],
+                        samples=28, offset=0.0, direction=(-s, 0.0, 0.0),
+                        smooth_iters=3, closed=False, normal_smooth=3)
+    mid_wrap = _shoulder_tail(mid_pn[-1][0], mid_pn[-3][0])
+    mid_merged = _smooth_normals(mid_pn + mid_wrap, iters=3)
+    _build_ribbon(name + ' B', 'trim', mid_merged, width=width, proud=proud, sink=sink,
+                  taper_ends=False, closed=False, profile='shutline')
 
 
 def _car_mirror(s, mount_pt, suv=False, cap_mat='paint', trim_mat='trim', signal_mat='lamp'):
@@ -335,9 +437,9 @@ def _build_body_shell(spec):
                 return wall_pt(*flank_pts[j][:6], lerp(z_lo, r, v), mirror_x=s)
             skin.patch(nj, n_lower, f_rocker, flip=(s < 0))
 
-        # Rolled 2.8 cm inward wheel-opening return flange welded watertight to upper & rocker panels:
-        # eliminates Subsurf diagonal pull-back notches at (ay +/- a, z = r) and gives real rolled-lip depth!
-        flange_in = 0.028
+        # Rolled 6.8 cm inward wheel-opening return flange welded watertight to upper & rocker panels:
+        # eliminates Subsurf rocker notches AND overlaps 4.6 cm behind the recessed wheel-well drum (0 sky crescent!).
+        flange_in = 0.068
         for i0, i1, ay in arch_intervals:
             def f_leg_rear(u, v, i0=i0, s=s):
                 z_lo = floor_at(flank_pts[i0][1])
@@ -496,12 +598,12 @@ def _build_cabin(spec, surf):
         c_mat = spec.get('c_pillar_mat', 'paint')
         c_lean = spec.get('c_lean', 0.24)
         def c_pil(u, v):
-            y_lo = lerp(cy0, cy1, u)
-            y_hi = lerp(cy0 + c_lean * 0.50, cy1 + c_lean, u)
+            y_lo = lerp(min(cy0, y_back - 0.012), cy1, u)
+            y_hi = lerp(min(cy0, y_back - 0.012) + c_lean * 0.50, cy1 + c_lean, u)
             y = lerp(y_lo, y_hi, v)
-            x, _, z = glass_side(y, v)
-            thick = 0.011 * (0.55 + 0.45 * sin(pi * u))
-            return (s * (x + thick), y, z + 0.006 * v)
+            x, _, z = glass_side(clamp(y, y_back, y_fwd), v)
+            thick = 0.012 * (0.55 + 0.45 * sin(pi * u))
+            return (s * (x + thick), y, z + 0.012 * v)
         grid('C pillar', c_mat, 12, 14, c_pil, s < 0)
 
         if spec.get('suv_floating_d'):
@@ -646,25 +748,58 @@ def _build_cabin(spec, surf):
                 pipe('metal', chr_lo, 0.0048, 8, 'Chrome beltline',
                      taper_ends=True, tuck=0.011, tuck_dir=(-s, 0.0, 0.0))
 
+    def _sealed_roof_sheet(name, mat, n, m, pt_fn, drop=0.017):
+        """Build a roof sheet with watertight downturned front/rear/side hems plunging
+        below Greenhouse glass so grazing front/rear/side views never see an open slit.
+        """
+        P = [[Vector(pt_fn(i / n, j / m)) for i in range(n + 1)] for j in range(m + 1)]
+        w = n + 1
+        verts = [p for row in P for p in row]
+        faces = [(j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i)
+                 for j in range(m) for i in range(n)]
+        # Verify top face points +Z.
+        mf = faces[(m // 2) * n + (n // 2)]
+        if (verts[mf[1]] - verts[mf[0]]).cross(verts[mf[2]] - verts[mf[0]]).z < 0.0:
+            faces = [tuple(reversed(f)) for f in faces]
+        # Downturned front (j=m) & rear (j=0) hems plunging -drop cleanly inside Greenhouse glass.
+        def _hem(edge_indices, flip_hem):
+            start = len(verts)
+            for idx in edge_indices:
+                p = verts[idx]
+                verts.append(Vector((p.x, p.y, p.z - drop)))
+            for k in range(len(edge_indices) - 1):
+                a0, b0 = edge_indices[k], edge_indices[k + 1]
+                a1, b1 = start + k, start + k + 1
+                faces.append((a0, a1, b1, b0) if flip_hem else (a0, b0, b1, a1))
+        # Rear edge (j=0, i=0..n): outward normal is -Y -> (a0, b0, b1, a1) has (+X)x(-Z)=+Y, so flip=True -> -Y!
+        _hem([i for i in range(n + 1)], flip_hem=True)
+        # Front edge (j=m, i=0..n): outward normal is +Y -> flip=False!
+        _hem([m * w + i for i in range(n + 1)], flip_hem=False)
+        # Left edge (i=0, j=0..m): outward normal is -X -> (+Y)x(-Z)=-X -> flip=False!
+        _hem([j * w for j in range(m + 1)], flip_hem=False)
+        # Right edge (i=n, j=0..m): outward normal is +X -> flip=True!
+        _hem([j * w + n for j in range(m + 1)], flip_hem=True)
+        return mesh(name, mat, verts, faces, smooth=True)
+
     def roof_pt(u, v):
         t = 2.0 * u - 1.0
         y0 = roof_y0 + 0.05 * t * t
         y1 = roof_y1 - 0.07 * t * t
         y = lerp(y0, y1, v)
-        x, _, z = glass_top(y, t * 0.98)
+        x, _, z = glass_top(y, t * 1.005)
         return (x, y, z + 0.009)
 
     if has_pano:
-        grid('Roof header front', 'paint', 28, 6, lambda u, v: roof_pt(u, lerp(0.84, 1.0, v)))
-        grid('Roof header rear', 'paint', 28, 6, lambda u, v: roof_pt(u, lerp(0.0, 0.16, v)))
+        _sealed_roof_sheet('Roof header front', 'paint', 28, 6, lambda u, v: roof_pt(u, lerp(0.84, 1.0, v)))
+        _sealed_roof_sheet('Roof header rear', 'paint', 28, 6, lambda u, v: roof_pt(u, lerp(0.0, 0.16, v)))
         def pano_pt(u, v):
-            t = (2.0 * u - 1.0) * 0.78
-            y = lerp(roof_y0 + 0.18, roof_y1 - 0.18, v)
+            t = (2.0 * u - 1.0) * 0.80
+            y = lerp(roof_y0 + 0.16, roof_y1 - 0.16, v)
             x, _, z = glass_top(y, t)
             return (x, y, z + 0.007)
-        grid('Panoramic roof', 'glass', 24, 20, pano_pt)
+        _sealed_roof_sheet('Panoramic roof', 'glass', 24, 20, pano_pt, drop=0.014)
     else:
-        grid('Roof skin', 'paint', 36, 32, roof_pt)
+        _sealed_roof_sheet('Roof skin', 'paint', 36, 32, roof_pt)
 
     # Flush, low-profile tapered roof ditch channels tucked seamlessly into the roof skin (zero floating rods!).
     for s in SIDES:
@@ -677,10 +812,14 @@ def _build_cabin(spec, surf):
         pipe('trim', ditch, 0.0032, 8, 'Roof ditch',
              taper_ends=True, tuck=0.012, tuck_dir=(0.0, 0.0, -1.0))
 
-    # Flush matte-rubber upper windscreen header & rear backlight seals (tapered & tucked flush, never proud!).
-    pts_top_g = [glass_top(roof_y1 - 0.03, (i / 24.0) * 0.88) for i in range(-24, 25)]
-    pipe('rubber', [(p[0], p[1], p[2] + 0.0054) for p in pts_top_g], 0.0044, 8, 'Glass gasket',
+    # Flush matte-rubber upper windscreen & rear header seals seated cleanly along roof hems.
+    pts_top_g = [glass_top(roof_y1 - 0.07 * ((i / 24.0) * 0.90) ** 2, (i / 24.0) * 0.90) for i in range(-24, 25)]
+    pipe('rubber', [(p[0], p[1] + 0.004, p[2] + 0.0036) for p in pts_top_g], 0.0046, 8, 'Glass gasket',
          taper_ends=True, tuck=0.010, tuck_dir=(0.0, 0.0, -1.0))
+    if not spec.get('roof_spoiler'):
+        pts_rear_hdr = [glass_top(roof_y0 + 0.05 * ((i / 24.0) * 0.90) ** 2, (i / 24.0) * 0.90) for i in range(-24, 25)]
+        pipe('rubber', [(p[0], p[1] - 0.004, p[2] + 0.0036) for p in pts_rear_hdr], 0.0044, 8, 'Rear roof gasket',
+             taper_ends=True, tuck=0.010, tuck_dir=(0.0, 0.0, -1.0))
     rear_seal_pts = []
     y_rs = y_back + 0.035
     for i in range(-24, 25):
@@ -769,32 +908,94 @@ def _build_cabin(spec, surf):
     ]
     wiper(blade_R, piv_R, mat='trim', blade_mat='rubber', surf=glass_surf, scale=1.0)
 
-    # Integrated contoured SUV rear roof spoiler (clean upright Gurney lip -> outward -Y/+Z normal!) + low rear wiper.
+    # Integrated contoured SUV rear roof spoiler (closed solid manifold fused into roof/cantrail, ZERO daylight gap!).
     if spec.get('roof_spoiler'):
         sp_y0, sp_y1 = spec['roof_spoiler']
+        sp_y1_ext = sp_y1 + 0.040
+        nu_s, nv_s = 26, 8
+
         def sp_top(u, v):
             t = 2.0 * u - 1.0
-            y = lerp(sp_y0, sp_y1, v)
+            y = lerp(sp_y0, sp_y1_ext, v)
             x_e, _, z_e = glass_side(sp_y1, 1.0)
             zr = section(sp_y1)[2]
-            w_sp = x_e * lerp(0.90, 0.96, v)
-            z_crown = zr + 0.010 - (zr - z_e) * (t * t) * 0.85 - 0.018 * (1.0 - v) ** 1.35
+            w_sp = x_e * lerp(0.955, 1.008, v)
+            z_crown = zr + 0.010 - (zr - z_e) * (t * t) * 0.84 - 0.018 * (1.0 - v) ** 1.35
             return (w_sp * t, y, z_crown)
 
         def sp_bot(u, v):
             x, y, z = sp_top(u, v)
-            thick = 0.032 * (0.50 + 0.50 * smoothstep(0.0, 0.65, v))
-            # Slightly proud lower lip (-0.003 at v=0) keeps trailing edge upright/upturned (avg_n.y ~ -0.98, avg_n.z > +0.15)!
-            return (x * 0.97, y - 0.003 * (1.0 - v), z - thick)
+            thick = 0.036 * (0.55 + 0.45 * smoothstep(0.0, 0.65, v))
+            z_drop = thick + 0.022 * smoothstep(0.70, 1.0, v)
+            return (x * lerp(0.975, 0.996, v), y - 0.003 * (1.0 - v), z - z_drop)
 
-        grid('Roof spoiler top', 'paint', 26, 8, sp_top, flip=False)
-        grid('Roof spoiler bottom', 'trim', 26, 8, sp_bot, flip=True)
-        grid('Roof spoiler lip', 'paint', 26, 2,
-             lambda u, v: tuple(Vector(sp_bot(u, 0.0)).lerp(Vector(sp_top(u, 0.0)), v)), flip=False)
+        # Single closed manifold spoiler body (top + bottom + rear lip + front bulkhead + left/right endcaps -> vol6 > 0!).
+        w_s = nu_s + 1
+        st_verts = [Vector(sp_top(i / nu_s, j / nv_s)) for j in range(nv_s + 1) for i in range(w_s)]
+        sb_verts = [Vector(sp_bot(i / nu_s, j / nv_s)) for j in range(nv_s + 1) for i in range(w_s)]
+        b_off = len(st_verts)
+        sp_verts = st_verts + sb_verts
+        sp_faces = []
+        for j in range(nv_s):
+            for i in range(nu_s):
+                a0, b0, c0, d0 = j * w_s + i, j * w_s + i + 1, (j + 1) * w_s + i + 1, (j + 1) * w_s + i
+                sp_faces.append((a0, b0, c0, d0))
+                sp_faces.append((b_off + d0, b_off + c0, b_off + b0, b_off + a0))
+        for i in range(nu_s):
+            sp_faces.append((i, b_off + i, b_off + i + 1, i + 1))
+            r0 = nv_s * w_s + i
+            sp_faces.append((r0 + 1, b_off + r0 + 1, b_off + r0, r0))
+        for j in range(nv_s):
+            l0, l1 = j * w_s, (j + 1) * w_s
+            sp_faces.append((l1, b_off + l1, b_off + l0, l0))
+            rr0, rr1 = j * w_s + nu_s, (j + 1) * w_s + nu_s
+            sp_faces.append((rr0, b_off + rr0, b_off + rr1, rr1))
+        sp_vol6 = sum(sp_verts[f[0]].dot(sp_verts[f[1]].cross(sp_verts[f[2]]))
+                      + sp_verts[f[0]].dot(sp_verts[f[2]].cross(sp_verts[f[3]])) for f in sp_faces)
+        if sp_vol6 < 0.0:
+            sp_faces = [tuple(reversed(f)) for f in sp_faces]
+        mesh('Roof spoiler', 'paint', sp_verts, sp_faces, smooth=True)
+
+        # Solid closed dark aero side-blades sealing the overhanging spoiler corners down into the D-pillar glass edge!
         for s in SIDES:
             u_s = 1.0 if s > 0 else 0.0
-            grid('Spoiler winglet', 'trim', 8, 2,
-                 lambda u, v, u_s=u_s: tuple(Vector(sp_bot(u_s, u)).lerp(Vector(sp_top(u_s, u)), v)), flip=(s < 0))
+            na_b, nb_b = 8, 3
+            w_b = na_b + 1
+            out_b, in_b = [], []
+            for j in range(nb_b + 1):
+                vf = j / nb_b
+                for i in range(w_b):
+                    uf = i / na_b
+                    p_sp = Vector(sp_bot(u_s, uf))
+                    y_f = lerp(sp_y0 + 0.02, sp_y1_ext, uf)
+                    x_g, _, z_g = glass_side(clamp(y_f, y_back, y_fwd), lerp(0.62, 0.98, uf))
+                    p_gl = Vector((s * (x_g - 0.004), y_f, z_g - 0.010))
+                    pt = p_gl.lerp(p_sp, vf)
+                    out_b.append(pt)
+                    in_b.append(Vector((pt.x - s * 0.024, pt.y, pt.z)))
+            bo_b = len(out_b)
+            bv = out_b + in_b
+            bf = []
+            for j in range(nb_b):
+                for i in range(na_b):
+                    a0, b0, c0, d0 = j * w_b + i, j * w_b + i + 1, (j + 1) * w_b + i + 1, (j + 1) * w_b + i
+                    bf.append((a0, b0, c0, d0))
+                    bf.append((bo_b + d0, bo_b + c0, bo_b + b0, bo_b + a0))
+            for i in range(na_b):
+                bf.append((i, bo_b + i, bo_b + i + 1, i + 1))
+                r0 = nb_b * w_b + i
+                bf.append((r0 + 1, bo_b + r0 + 1, bo_b + r0, r0))
+            for j in range(nb_b):
+                l0, l1 = j * w_b, (j + 1) * w_b
+                bf.append((l1, bo_b + l1, bo_b + l0, l0))
+                rr0, rr1 = j * w_b + na_b, (j + 1) * w_b + na_b
+                bf.append((rr0, bo_b + rr0, bo_b + rr1, rr1))
+            bvol = sum(bv[f[0]].dot(bv[f[1]].cross(bv[f[2]]))
+                       + bv[f[0]].dot(bv[f[2]].cross(bv[f[3]])) for f in bf)
+            if bvol < 0.0:
+                bf = [tuple(reversed(f)) for f in bf]
+            mesh('Spoiler side blade', 'trim', bv, bf, smooth=True)
+
         chmsl_pts = [tuple(Vector(sp_bot(0.36 + 0.28 * i / 12, 0.08)) + Vector((0, -0.008, 0.012))) for i in range(13)]
         pipe('tail', chmsl_pts, 0.0075, 8, 'High brake lamp')
 
@@ -863,6 +1064,7 @@ def _build_sedan():
         for s in SIDES:
             brake_caliper(s, x_wheel, ay, r, w_tyre, mat='amber', front=(ay > 0))
     box('rubber', (0.0, 0.0, floor + 0.070), (1.24, 4.10, 0.12), 0.040, name='Undertray')
+    box('rubber', (0.0, -0.01, floor + 0.062), (1.66, (axles[1] - a) - (axles[0] + a) - 0.04, 0.09), 0.020, name='Sill floorpan')
 
     sections = [
         (-2.473, 0.868, 0.930, 0.918, 0.000),
@@ -928,7 +1130,7 @@ def _build_sedan():
 
     for s in SIDES:
         for ay in axles:
-            wheel_well(s, ay, r, a, floor, x_outer=0.922, depth=0.33, surf=surf)
+            _sealed_wheel_well(s, ay, r, a, floor, floor_at, x_outer=0.922, depth=0.33, surf=surf)
             arch_flare(surf, s, ay, a, r, width=0.024, proud=0.0075, sink=0.012,
                        mat='paint', name='Arch lip', floor=floor_at, taper_ends=True)
 
@@ -1114,6 +1316,7 @@ def _build_suv():
         for s in SIDES:
             brake_caliper(s, x_wheel, ay, r, w_tyre, mat='amber', front=(ay > 0))
     box('rubber', (0.0, 0.0, floor + 0.078), (1.28, 4.10, 0.13), 0.044, name='Undertray')
+    box('rubber', (0.0, 0.0, floor + 0.068), (1.68, (axles[1] - a) - (axles[0] + a) - 0.04, 0.09), 0.020, name='Sill floorpan')
 
     sections = [
         (-2.473, 0.884, 1.075, 1.062, 0.000),
@@ -1178,7 +1381,7 @@ def _build_suv():
     suv_ext_objs = []
     for s in SIDES:
         for ay in axles:
-            wheel_well(s, ay, r, a, floor, x_outer=0.930, depth=0.34, surf=surf)
+            _sealed_wheel_well(s, ay, r, a, floor, floor_at, x_outer=0.930, depth=0.34, surf=surf)
             arch_flare(surf, s, ay, a, r, width=0.044, proud=0.0135, sink=0.014,
                        mat='trim', squared=False, name='SUV arch cladding', floor=floor_at, taper_ends=True)
         y0_sk, y1_sk = axles[0] + a - 0.010, axles[1] - a + 0.010
@@ -1387,6 +1590,7 @@ def _build_taxi():
         for s in SIDES:
             brake_caliper(s, x_wheel, ay, r, w_tyre, mat='rotor', front=(ay > 0))
     box('rubber', (0.0, 0.0, floor + 0.068), (1.22, 3.94, 0.12), 0.038, name='Undertray')
+    box('rubber', (0.0, 0.0, floor + 0.060), (1.64, (axles[1] - a) - (axles[0] + a) - 0.04, 0.09), 0.020, name='Sill floorpan')
 
     sections = [
         (-2.405, 0.860, 0.945, 0.934, 0.000),
@@ -1554,7 +1758,7 @@ def _build_taxi():
     surf_taxi_skirts = Surface([body] + taxi_ext_objs)
     for s in SIDES:
         for ay in axles:
-            wheel_well(s, ay, r, a, floor, x_outer=0.912, depth=0.33, surf=surf)
+            _sealed_wheel_well(s, ay, r, a, floor, floor_at, x_outer=0.912, depth=0.33, surf=surf)
             z_sp = _split_z_at(ay)
             a_mid = a + 0.010
             sin_sp = clamp((z_sp - r) / a_mid, 0.0, 0.99)
@@ -1569,20 +1773,20 @@ def _build_taxi():
             y_f_leg = ay + a_mid
             z_f_bot = floor_at(y_f_leg) + 0.008
             pts_lo_f = [(s * 1.4, y_f_leg, lerp(z_f_bot, r, k / 8)) for k in range(8)] + [
-                (s * 1.4, ay + a_mid * cos(lerp(0.0, ang_sp + 0.02, k / 10)),
-                 r + a_mid * sin(lerp(0.0, ang_sp + 0.02, k / 10))) for k in range(11)
+                (s * 1.4, ay + a_mid * cos(lerp(0.0, ang_sp + 0.03, k / 10)),
+                 r + a_mid * sin(lerp(0.0, ang_sp + 0.03, k / 10))) for k in range(11)
             ]
-            surf_taxi_skirts.trim_strip(pts_lo_f, width=0.022, proud=0.0060, sink=0.012, samples=0,
+            surf_taxi_skirts.trim_strip(pts_lo_f, width=0.022, proud=0.0054, sink=0.012, samples=0,
                                         mat='contrast', name='Taxi arch lip lower F', direction=(-s, 0.0, 0.0),
                                         taper_ends=False, profile='blade')
             # Rear lower arch lip (`contrast`): extends smoothly from pi - ang_sp -> z = r -> floor_at(y_rear_leg)!
             y_r_leg = ay - a_mid
             z_r_bot = floor_at(y_r_leg) + 0.008
             pts_lo_r = [
-                (s * 1.4, ay + a_mid * cos(lerp(pi - ang_sp - 0.02, pi, k / 10)),
-                 r + a_mid * sin(lerp(pi - ang_sp - 0.02, pi, k / 10))) for k in range(11)
+                (s * 1.4, ay + a_mid * cos(lerp(pi - ang_sp - 0.03, pi, k / 10)),
+                 r + a_mid * sin(lerp(pi - ang_sp - 0.03, pi, k / 10))) for k in range(11)
             ] + [(s * 1.4, y_r_leg, lerp(r, z_r_bot, k / 8)) for k in range(1, 9)]
-            surf_taxi_skirts.trim_strip(pts_lo_r, width=0.022, proud=0.0060, sink=0.012, samples=0,
+            surf_taxi_skirts.trim_strip(pts_lo_r, width=0.022, proud=0.0054, sink=0.012, samples=0,
                                         mat='contrast', name='Taxi arch lip lower R', direction=(-s, 0.0, 0.0),
                                         taper_ends=False, profile='blade')
 

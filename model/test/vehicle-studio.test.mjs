@@ -65,7 +65,9 @@ test('computeVehicleLampRig configures dual car/bus beams, taxi roof glow, singl
   assert.equal(sedanRig.lampClass, 'car');
   assert.equal(sedanRig.headSpots.length, 2);
   assert.equal(sedanRig.beams.length, 2);
+  assert.equal(sedanRig.headGlows.length, 2);
   assert.equal(sedanRig.tailSpots.length, 2);
+  assert.ok(sedanRig.tailGlows.length >= 2);
   assert.equal(sedanRig.taxiRoofGlow, null);
   // Headlights aim forward toward -Z and down toward the ground
   for (const hs of sedanRig.headSpots) {

@@ -108,7 +108,7 @@ export class VehicleViewport {
     this.roadVisible = true;
     this._wireframe = false;
 
-    this.motionMode = 'turntable'; // 'static' | 'turntable' | 'drive'
+    this.motionMode = 'static'; // 'static' | 'turntable' | 'drive'
     this.motionPaused = false;
     this._turntableYaw = 0;
     this._roadScrollZ = 0;
@@ -155,6 +155,10 @@ export class VehicleViewport {
     this._headSpotLights = [];
     this._tailSpotLights = [];
     this._beamCones = [];
+    this._headGlowSprites = [];
+    this._tailGlowSprites = [];
+    this._headGlowTexture = null;
+    this._tailGlowTexture = null;
     this._taxiRoofLight = null;
     this._lampMaterials = { head: [], tail: [], amber: [] };
     this._plateMaterials = [];
@@ -292,6 +296,59 @@ export class VehicleViewport {
     if (edges[1]) edges[1].position.x = laneHalfW;
   }
 
+  _getGlowTexture(kind) {
+    if (kind === 'head' && this._headGlowTexture) return this._headGlowTexture;
+    if (kind === 'tail' && this._tailGlowTexture) return this._tailGlowTexture;
+    if (typeof document === 'undefined') return null;
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const half = size * 0.5;
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    if (kind === 'head') {
+      grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+      grad.addColorStop(0.18, 'rgba(235, 246, 255, 0.78)');
+      grad.addColorStop(0.45, 'rgba(185, 222, 255, 0.28)');
+      grad.addColorStop(0.75, 'rgba(145, 198, 255, 0.06)');
+      grad.addColorStop(1.0, 'rgba(145, 198, 255, 0.0)');
+    } else {
+      grad.addColorStop(0.0, 'rgba(255, 92, 92, 1.0)');
+      grad.addColorStop(0.20, 'rgba(255, 24, 34, 0.78)');
+      grad.addColorStop(0.48, 'rgba(230, 8, 20, 0.28)');
+      grad.addColorStop(0.76, 'rgba(195, 0, 12, 0.06)');
+      grad.addColorStop(1.0, 'rgba(180, 0, 10, 0.0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    if (kind === 'head') this._headGlowTexture = tex;
+    else this._tailGlowTexture = tex;
+    return tex;
+  }
+
+  _createLampGlowSprite(kind) {
+    const tex = this._getGlowTexture(kind);
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      color: kind === 'head' ? 0xf6fbff : 0xff1a28,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthTest: true,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.name = kind === 'head' ? 'vehicle-headlight-glow' : 'vehicle-taillight-glow';
+    sprite.renderOrder = 2;
+    return sprite;
+  }
+
   _createHeadlightBeamCone(length = 8.6, nearRadius = 0.095, farRadius = 1.38) {
     const geo = new THREE.CylinderGeometry(nearRadius, farRadius, length, 24, 1, true);
     // Align cone so narrow tip sits at local origin and opens forward along -Z
@@ -302,8 +359,9 @@ export class VehicleViewport {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      toneMapped: false,
       uniforms: {
-        uColor: { value: new THREE.Color(0xeef5ff) },
+        uColor: { value: new THREE.Color(0xeef6ff) },
         uOpacity: { value: 0 },
       },
       vertexShader: `
@@ -332,10 +390,10 @@ export class VehicleViewport {
         varying float vCamDist;
         varying float vWorldY;
         void main() {
-          float axial = pow(clamp(vUv.y, 0.0, 1.0), 1.65) * (1.0 - smoothstep(0.92, 1.0, vUv.y));
-          float edge = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.35);
-          float camFade = smoothstep(1.2, 3.2, vCamDist);
-          float groundFade = smoothstep(0.03, 0.36, vWorldY);
+          float axial = pow(clamp(vUv.y, 0.0, 1.0), 0.95) * (1.0 - smoothstep(0.96, 1.0, vUv.y));
+          float edge = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.05);
+          float camFade = smoothstep(0.40, 1.35, vCamDist);
+          float groundFade = smoothstep(0.0, 0.08, vWorldY);
           float alpha = axial * edge * camFade * groundFade * uOpacity;
           gl_FragColor = vec4(uColor, alpha);
         }
@@ -354,9 +412,17 @@ export class VehicleViewport {
       item.mesh.geometry?.dispose?.();
       item.mesh.material?.dispose?.();
     }
+    for (const item of this._headGlowSprites) {
+      item.sprite.material?.dispose?.();
+    }
+    for (const item of this._tailGlowSprites) {
+      item.sprite.material?.dispose?.();
+    }
     this._headSpotLights = [];
     this._tailSpotLights = [];
     this._beamCones = [];
+    this._headGlowSprites = [];
+    this._tailGlowSprites = [];
     this._taxiRoofLight = null;
     this.lampRigGroup.clear();
   }
@@ -374,12 +440,16 @@ export class VehicleViewport {
     const frontCutZ = b.min.z + Math.min(0.75, size.z * 0.24);
     const rearCutZ = b.max.z - Math.min(0.75, size.z * 0.24);
     const maxLampY = b.min.y + Math.min(1.42, Math.max(0.95, size.y * 0.78));
+    // Exclude low rear bumper reflectors (y < ~0.52 m on cars/vans) when finding primary taillight bars
+    const minPrimaryTailY = b.min.y + Math.min(0.58, size.y * 0.38);
 
     const headLeft = new THREE.Box3();
     const headRight = new THREE.Box3();
     const headAll = new THREE.Box3();
     const tailLeft = new THREE.Box3();
     const tailRight = new THREE.Box3();
+    const tailLeftFallback = new THREE.Box3();
+    const tailRightFallback = new THREE.Box3();
     const tailAll = new THREE.Box3();
     const v = new THREE.Vector3();
     const toLocal = new THREE.Matrix4();
@@ -403,8 +473,13 @@ export class VehicleViewport {
         }
         if (hasTail && v.z >= rearCutZ && v.y <= maxLampY) {
           tailAll.expandByPoint(v);
-          if (v.x < -0.08) tailLeft.expandByPoint(v);
-          else if (v.x > 0.08) tailRight.expandByPoint(v);
+          if (v.x < -0.08) {
+            tailLeftFallback.expandByPoint(v);
+            if (v.y >= minPrimaryTailY) tailLeft.expandByPoint(v);
+          } else if (v.x > 0.08) {
+            tailRightFallback.expandByPoint(v);
+            if (v.y >= minPrimaryTailY) tailRight.expandByPoint(v);
+          }
         }
       }
     });
@@ -414,8 +489,8 @@ export class VehicleViewport {
       headLeft: centerOf(headLeft),
       headRight: centerOf(headRight),
       headCenter: centerOf(headAll),
-      tailLeft: centerOf(tailLeft),
-      tailRight: centerOf(tailRight),
+      tailLeft: centerOf(tailLeft) || centerOf(tailLeftFallback),
+      tailRight: centerOf(tailRight) || centerOf(tailRightFallback),
       tailCenter: centerOf(tailAll),
     };
   }
@@ -427,7 +502,7 @@ export class VehicleViewport {
     this._activeHasLamps = rig.hasLamps;
 
     for (const spec of rig.headSpots) {
-      const spot = new THREE.SpotLight(0xf2f7ff, 0, 26, 0.56, 0.85, 1.35);
+      const spot = new THREE.SpotLight(0xf2f7ff, 0, 26, 0.68, 0.92, 1.35);
       spot.position.set(spec.position.x, spec.position.y, spec.position.z);
       spot.target.position.set(spec.target.x, spec.target.y, spec.target.z);
       spot.castShadow = false;
@@ -444,14 +519,30 @@ export class VehicleViewport {
       this._beamCones.push({ mesh: cone, spec });
     }
 
+    for (const spec of rig.headGlows || []) {
+      const sprite = this._createLampGlowSprite('head');
+      sprite.position.set(spec.position.x, spec.position.y, spec.position.z);
+      sprite.scale.set(spec.scaleX, spec.scaleY, 1);
+      this.lampRigGroup.add(sprite);
+      this._headGlowSprites.push({ sprite, spec });
+    }
+
     for (const spec of rig.tailSpots) {
-      const spot = new THREE.SpotLight(0xff1218, 0, 10, 0.78, 0.82, 1.45);
+      const spot = new THREE.SpotLight(0xff1420, 0, 10, 0.85, 0.95, 1.55);
       spot.position.set(spec.position.x, spec.position.y, spec.position.z);
       spot.target.position.set(spec.target.x, spec.target.y, spec.target.z);
       spot.castShadow = false;
       this.lampRigGroup.add(spot);
       this.lampRigGroup.add(spot.target);
       this._tailSpotLights.push({ light: spot, spec });
+    }
+
+    for (const spec of rig.tailGlows || []) {
+      const sprite = this._createLampGlowSprite('tail');
+      sprite.position.set(spec.position.x, spec.position.y, spec.position.z);
+      sprite.scale.set(spec.scaleX, spec.scaleY, 1);
+      this.lampRigGroup.add(sprite);
+      this._tailGlowSprites.push({ sprite, spec });
     }
 
     if (rig.taxiRoofGlow) {
@@ -472,16 +563,28 @@ export class VehicleViewport {
 
     for (const mat of this._lampMaterials.head) {
       if (mat.emissive) mat.emissive.copy(active ? HEAD_EMISSIVE_COLOR : BLACK_COLOR);
-      if ('emissiveIntensity' in mat) mat.emissiveIntensity = active ? lp.headEmissive : 0;
+      if ('emissiveIntensity' in mat) mat.emissiveIntensity = active ? Math.min(2.2, lp.headEmissive * 0.45) : 0;
+      if (mat.toneMapped !== !active) {
+        mat.toneMapped = !active;
+        mat.needsUpdate = true;
+      }
     }
     for (const mat of this._lampMaterials.tail) {
       if (mat.emissive) mat.emissive.copy(active ? TAIL_EMISSIVE_COLOR : BLACK_COLOR);
-      if ('emissiveIntensity' in mat) mat.emissiveIntensity = active ? lp.tailEmissive : 0;
+      if ('emissiveIntensity' in mat) mat.emissiveIntensity = active ? Math.min(1.55, lp.tailEmissive * 0.52) : 0;
+      if (mat.toneMapped !== !active) {
+        mat.toneMapped = !active;
+        mat.needsUpdate = true;
+      }
     }
     for (const mat of this._lampMaterials.amber) {
       const glowAmber = active && !skipAmberEmissive;
       if (mat.emissive) mat.emissive.copy(glowAmber ? AMBER_EMISSIVE_COLOR : BLACK_COLOR);
-      if ('emissiveIntensity' in mat) mat.emissiveIntensity = glowAmber ? lp.amberEmissive : 0;
+      if ('emissiveIntensity' in mat) mat.emissiveIntensity = glowAmber ? Math.min(1.6, lp.amberEmissive * 0.62) : 0;
+      if (mat.toneMapped !== !glowAmber) {
+        mat.toneMapped = !glowAmber;
+        mat.needsUpdate = true;
+      }
     }
 
     for (const item of this._headSpotLights) {
@@ -500,11 +603,23 @@ export class VehicleViewport {
       }
     }
 
+    for (const item of this._headGlowSprites) {
+      const opacity = active ? (lp.headGlowOpacity ?? 0.8) * item.spec.opacityScale : 0;
+      item.sprite.visible = opacity > 0.01;
+      item.sprite.material.opacity = opacity;
+    }
+
     for (const item of this._tailSpotLights) {
       const intensity = active ? lp.tailSpotIntensity * item.spec.intensityScale : 0;
       item.light.intensity = intensity;
       item.light.distance = lp.tailSpotDistance * item.spec.distanceScale;
       item.light.visible = intensity > 0.01;
+    }
+
+    for (const item of this._tailGlowSprites) {
+      const opacity = active ? (lp.tailGlowOpacity ?? 0.75) * item.spec.opacityScale : 0;
+      item.sprite.visible = opacity > 0.01;
+      item.sprite.material.opacity = opacity;
     }
 
     if (this._taxiRoofLight) {
@@ -640,7 +755,7 @@ export class VehicleViewport {
   }
 
   setMotionMode(mode) {
-    const next = (mode === 'static' || mode === 'turntable' || mode === 'drive') ? mode : 'turntable';
+    const next = (mode === 'static' || mode === 'turntable' || mode === 'drive') ? mode : 'static';
     this.motionMode = next;
     if (next !== 'turntable') {
       this._turntableYaw = 0;

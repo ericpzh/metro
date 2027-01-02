@@ -97,7 +97,7 @@ function initVehicleStudioApp() {
     tier: query.tier || 'ultra',
     effectiveTier: query.tier || 'ultra',
     tierFallback: false,
-    motion: query.motion || 'turntable',
+    motion: query.motion || 'static',
     paused: false,
     lighting: initialPreset.id,
     lamps: query.lamps !== undefined ? query.lamps : Boolean(initialPreset.autoLamps),

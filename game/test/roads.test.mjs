@@ -100,7 +100,7 @@ test('bike-lane roads separate two-wheelers onto tight shoulder lanes and respec
   assert.equal(bikeEdges.length, 2, 'roadside bike-lane emits 2 shoulder bike edges')
   assert.equal(motorEdges.length, 4, '12 m carriageway keeps 4 motor lanes')
 
-  let bikeCount = 0, mopedCount = 0, bicycleCount = 0, motorScooters = 0, minBikeGap = Infinity
+  let bikeCount = 0, mopedCount = 0, bicycleCount = 0, motorScooters = 0, minBikeGap = Infinity, sideBySidePairs = 0
   for (let seed = 0; seed < 30; seed++) {
     const traffic = new RoadTraffic(net, seed)
     traffic.advance(60)
@@ -112,7 +112,8 @@ test('bike-lane roads separate two-wheelers onto tight shoulder lanes and respec
         assert.equal(c.kind, 'scooter', 'bike lane carries only two-wheelers')
         assert.ok(isTwoWheelerVariant(c.variant))
         assert.ok(c.variant.endsWith('-rider'), 'moving two-wheelers always use rider models')
-        assert.ok(Math.abs(c.lateralOffset) >= 0.29 && Math.abs(c.lateralOffset) <= 0.47, `staggered inside 2 m shoulder (${c.lateralOffset})`)
+        assert.ok(c.subStream === 0 || c.subStream === 1, 'bike-lane rider belongs to sub-stream 0 or 1')
+        assert.ok(Math.abs(c.lateralOffset) >= 0.39 && Math.abs(c.lateralOffset) <= 0.49, `staggered inside 2 m shoulder (${c.lateralOffset})`)
         if (c.variant.startsWith('moped')) mopedCount++
         else bicycleCount++
       } else if (c.kind === 'scooter') {
@@ -120,17 +121,34 @@ test('bike-lane roads separate two-wheelers onto tight shoulder lanes and respec
       }
     }
     for (let edgeIdx = 0; edgeIdx < net.edges.length; edgeIdx++) {
-      const cars = traffic.cars.filter(c => c.edge === edgeIdx).sort((a, b) => a.distance - b.distance)
-      for (let i = 1; i < cars.length; i++) {
-        const clearance = cars[i].distance - cars[i - 1].distance - (cars[i].size + cars[i - 1].size) / 2
-        const expectedGap = roadFollowGap(cars[i], cars[i - 1])
-        assert.ok(clearance >= expectedGap - 1e-6, `clearance ${clearance.toFixed(3)} >= ${expectedGap}`)
-        if (net.edges[edgeIdx].laneKind === 'bike') minBikeGap = Math.min(minBikeGap, clearance)
+      const isBikeEdge = net.edges[edgeIdx].laneKind === 'bike'
+      const edgeCars = traffic.cars.filter(c => c.edge === edgeIdx)
+      const streams = isBikeEdge ? [0, 1] : [0]
+      for (const stream of streams) {
+        const cars = edgeCars.filter(c => !isBikeEdge || c.subStream === stream).sort((a, b) => a.distance - b.distance)
+        for (let i = 1; i < cars.length; i++) {
+          const clearance = cars[i].distance - cars[i - 1].distance - (cars[i].size + cars[i - 1].size) / 2
+          const expectedGap = roadFollowGap(cars[i], cars[i - 1])
+          assert.ok(clearance >= expectedGap - 1e-6, `clearance ${clearance.toFixed(3)} >= ${expectedGap}`)
+          if (isBikeEdge) minBikeGap = Math.min(minBikeGap, clearance)
+        }
+      }
+      if (isBikeEdge) {
+        const s0 = edgeCars.filter(c => c.subStream === 0)
+        const s1 = edgeCars.filter(c => c.subStream === 1)
+        for (const a of s0) for (const b of s1) {
+          if (Math.abs(a.distance - b.distance) < (a.size + b.size) / 2) {
+            sideBySidePairs++
+            assert.ok(Math.abs(a.lateralOffset - b.lateralOffset) >= 0.78 - 1e-6,
+              `side-by-side riders keep safe handlebar clearance (${Math.abs(a.lateralOffset - b.lateralOffset).toFixed(3)} m)`)
+          }
+        }
       }
     }
   }
   assert.equal(motorScooters, 0, 'motor lanes on a bike-lane road spawn 0 scooters')
   assert.ok(bikeCount > 300, `tight bike-lane spacing spawns dense two-wheeler stream (${bikeCount})`)
+  assert.ok(sideBySidePairs > 0, `bikes & mopeds ride side-by-side 2-abreast inside the 2 m bike lane (${sideBySidePairs} pairs)`)
   assert.ok(mopedCount / bikeCount > 0.5 && mopedCount / bikeCount < 0.74, `moped share ~62% (${(mopedCount / bikeCount).toFixed(2)})`)
   assert.ok(bicycleCount / bikeCount > 0.26 && bicycleCount / bikeCount < 0.5, `bicycle share ~38% (${(bicycleCount / bikeCount).toFixed(2)})`)
   assert.ok(minBikeGap < ROAD_FOLLOW_GAP_MOTOR, `bikes ride closer than car separation (min gap ${minBikeGap.toFixed(2)} m)`)

@@ -1531,32 +1531,32 @@
     {
       "id": "parked-sedan",
       "file": "parked-sedan.png",
-      "bytes": 9155
+      "bytes": 9146
     },
     {
       "id": "parked-suv",
       "file": "parked-suv.png",
-      "bytes": 9252
+      "bytes": 9352
     },
     {
       "id": "parked-bus-orange",
       "file": "parked-bus-orange.png",
-      "bytes": 7805
+      "bytes": 7725
     },
     {
       "id": "parked-bus-mosaic",
       "file": "parked-bus-mosaic.png",
-      "bytes": 8104
+      "bytes": 7881
     },
     {
       "id": "parked-box-truck",
       "file": "parked-box-truck.png",
-      "bytes": 7995
+      "bytes": 8077
     },
     {
       "id": "parked-flatbed",
       "file": "parked-flatbed.png",
-      "bytes": 8928
+      "bytes": 8780
     },
     {
       "id": "parked-moped",
@@ -1571,72 +1571,72 @@
     {
       "id": "parked-sedan-red",
       "file": "parked-sedan-red.png",
-      "bytes": 9134
+      "bytes": 9107
     },
     {
       "id": "parked-suv-blue",
       "file": "parked-suv-blue.png",
-      "bytes": 9310
+      "bytes": 9414
     },
     {
       "id": "parked-taxi",
       "file": "parked-taxi.png",
-      "bytes": 9298
+      "bytes": 9314
     },
     {
       "id": "parked-taxi-yellow",
       "file": "parked-taxi-yellow.png",
-      "bytes": 9336
+      "bytes": 9342
     },
     {
       "id": "parked-mpv",
       "file": "parked-mpv.png",
-      "bytes": 9488
+      "bytes": 9411
     },
     {
       "id": "parked-mpv-black",
       "file": "parked-mpv-black.png",
-      "bytes": 8887
+      "bytes": 8811
     },
     {
       "id": "parked-offroad",
       "file": "parked-offroad.png",
-      "bytes": 9819
+      "bytes": 9802
     },
     {
       "id": "parked-offroad-green",
       "file": "parked-offroad-green.png",
-      "bytes": 9483
+      "bytes": 9456
     },
     {
       "id": "parked-minivan",
       "file": "parked-minivan.png",
-      "bytes": 10711
+      "bytes": 10691
     },
     {
       "id": "parked-minivan-blue",
       "file": "parked-minivan-blue.png",
-      "bytes": 10603
+      "bytes": 10549
     },
     {
       "id": "parked-bus-red",
       "file": "parked-bus-red.png",
-      "bytes": 8094
+      "bytes": 7939
     },
     {
       "id": "parked-box-truck-orange",
       "file": "parked-box-truck-orange.png",
-      "bytes": 8073
+      "bytes": 8183
     },
     {
       "id": "parked-flatbed-blue",
       "file": "parked-flatbed-blue.png",
-      "bytes": 8662
+      "bytes": 8593
     },
     {
       "id": "parked-mixer",
       "file": "parked-mixer.png",
-      "bytes": 10397
+      "bytes": 10346
     },
     {
       "id": "parked-moped-yellow",

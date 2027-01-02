@@ -224,7 +224,21 @@ inner corners/collinear width steps, `lampBlockedByAsphalt` lamp filtering, Lian
 street details (granite & yellow-black no-parking curbs, barrier-free crosswalk ramps,
 wheel-track wear, braking pads, concrete/asphalt repair patches, tar cracks, round/rect
 manholes, and gutter drain grates), and `sim/roadTraffic.ts` runs fixed-step (`0.1 s`) metered
-vehicle simulation with exclusive junction reservations. `sim/roadPlacement.ts`
+vehicle simulation (`ROAD_TRAFFIC_CAPACITY = 320`) with exclusive junction reservations,
+dedicated `bike-lane` edges (100% `TWO_WHEELER_WEIGHTS` across 2 parallel independent
+sub-streams `subStream ∈ {0, 1}` at `±0.44 ± 0.05 m` — `>= 0.78 m` handlebar clearance inside
+the `2 m` shoulder — enabling true 2-abreast riding, moped-passes-bicycle overtaking, and
+2-wide red-light queuing at `68%` seed density, `6.3 m` per-stream seed pitch),
+curb-lane two-wheeler share on roads without bike lanes (`10%` with roadside parking, `16%`
+otherwise, offset `+0.72 m` to curb), lane-aware motor weights (`MOTOR_NARROW_WEIGHTS` for
+`< 6 m`, `MOTOR_FAST_WEIGHTS` for innermost 3+ lane, `MOTOR_STANDARD_WEIGHTS` otherwise), and
+pair-aware following gaps (`0.75 m` bike-bike, `1.40 m` mixed, `2.20 m` motor, `2.50 m` heavy).
+`sim/parkedVehicles.ts` defines all 30 parked / 26 moving street-fleet variants, 12-city
+GA 36-2018 license plate generation (`generateCityPlate` via deterministic FNV-1a + Mulberry32
+`plateRng`), and 12-city transit bus liveries (`CITY_BUS_LIVERIES`); `sim/parkingLot.ts` and
+`sim/roadDetails.ts` populate car stalls (`PARKING_CAR_POOL`, 20 entries) and tight `0.85 m`-pitch
+bike stalls (`PARKING_BIKE_POOL`, 10 entries, `1.90 × 0.78 m` OBB) via `parkingHash`.
+`sim/roadPlacement.ts`
 (`roadSurfaceReason`) allows roads at any height (underground, grade, or elevated) wherever the
 footprint has a complete solid floor (or unexcavated `z = 0` street) and 4 m clear headroom
 (`dz = 1..4`, counting unexcavated `z = 0` virtual street as solid for `z = -4..-1`). Roads
