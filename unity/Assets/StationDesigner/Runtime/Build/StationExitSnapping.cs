@@ -151,6 +151,10 @@ namespace Metro.Build {
                 lift.Y = exit.Y + (int)Math.Min(ay, by);
                 lift.Z = exit.Z;
                 lift.ExactZ = null;
+                lift.Axis = 0;
+                lift.HasRailOffset = false;
+                lift.RailOffsetX = 0;
+                lift.RailOffsetY = 0;
                 int armed = NormRot(lift.Rotation);
                 int intoHall = NormRot(exit.Rotation + SharedLiftTurn(side) + 2);
                 lift.Rotation = armed == intoHall ? NormRot(armed + 1) : armed;

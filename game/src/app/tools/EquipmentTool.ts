@@ -1375,6 +1375,7 @@ export class EquipmentTool extends ToolController {
       : type === 'tv-double' ? 'tv'
       : type
     let mod: Module | null
+    let snappedToExitBay = false
     if (type === 'walkway') {
       // A 自动步道 is level, so it never snaps into an exit bay (whose run descends a
       // storey): the cell is its near landing, the run runs along the placement
@@ -1397,6 +1398,7 @@ export class EquipmentTool extends ToolController {
       const length = this.rampLengthFor(type)
       const spec = this.rampSnapSpec(type)
       const snap = exitRunSnap(st.station.modules, cell[0], cell[1], cell[2], spec.run, spec.rise, type === 'escalator' ? st.escalatorWidth : Math.max(1, Math.round(st.stairWidth / STAIR_WIDTH_NARROW)))
+      snappedToExitBay = !!snap
       mod = type === 'escalator'
         ? escalatorModule(snap ? snap.base : { x: cell[0], y: cell[1], z: cell[2] }, snap ? snap.rot : placementRot, st.escalatorDir, id, st.escalatorWidth, length, st.station.storeyHeight, st.escalatorSpan)
         : snap
@@ -1447,7 +1449,7 @@ export class EquipmentTool extends ToolController {
     }
     if (mod?.type === 'calligraphy') mod.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()
     if (mod?.type === 'pillar') mod.cfg.height = st.pillarLength
-    if (st.buildAxis && mod && !wallFaceOf(mod) &&
+    if (st.buildAxis && mod && !snappedToExitBay && !wallFaceOf(mod) &&
         mod.type !== 'road' && mod.type !== 'track' && mod.type !== 'platform-edge' &&
         mod.type !== 'shop' && mod.type !== 'retail' &&
         !(mod.type === 'exit' && isExitHeadHouse(mod))) {
@@ -1865,7 +1867,7 @@ export class EquipmentTool extends ToolController {
         mods = [lift]
       }
     } else if (placeable) {
-      const placeCell: [number, number, number] = st.buildAxis && h.point && st.moduleType !== 'psd-end-cover' && !this.isStraightRamp(st.moduleType) && !isHeadHouseExitType(st.moduleType) && st.moduleType !== 'walkway'
+      const placeCell: [number, number, number] = st.buildAxis && h.point && st.moduleType !== 'psd-end-cover' && !snap && !isHeadHouseExitType(st.moduleType)
         ? axisTile(st.buildAxis, h.point[0], h.point[1], h.cell[2])
         : h.cell
       mods = st.moduleType === 'psd-end-cover'
@@ -1955,7 +1957,11 @@ export class EquipmentTool extends ToolController {
       return
     }
     let at = moduleAim(st.station, type, { cell, place, solid })
-    if (st.buildAxis && near && !targetRamp && !this.isStraightRamp(type) && !isHeadHouseExitType(type) && type !== 'walkway' && type !== 'lift') {
+    const snapSpec = this.isStraightRamp(type) ? this.rampSnapSpec(type) : null
+    const hasExitSnap = snapSpec
+      ? !!exitRunSnap(st.station.modules, at[0], at[1], at[2], snapSpec.run, snapSpec.rise, type === 'escalator' ? st.escalatorWidth : Math.max(1, Math.round(st.stairWidth / STAIR_WIDTH_NARROW)))
+      : false
+    if (st.buildAxis && near && !targetRamp && !hasExitSnap && !isHeadHouseExitType(type) && type !== 'lift') {
       at = axisTile(st.buildAxis, near[0], near[1], at[2])
     }
     const mods = this.buildPlacementModules(type, at, nextModuleId(st.station.modules, type), targetRamp, undefined, directTarget)
@@ -1996,8 +2002,15 @@ export class EquipmentTool extends ToolController {
     const target = st.station.modules.find(m => m.id === hit.moduleId)
     const exit = target?.type === 'exit' && acceptsLiftBay(target) ? target : undefined
     const point = hit.point ? [hit.point[0], hit.point[1]] as const : undefined
-    const snapped = snapLiftToExitBay(lift, st.station.modules, exit?.id, point)
-    if (st.buildAxis && !snapped.cfg.exitId) Object.assign(snapped, orientedModuleAnchor(snapped.x, snapped.y, st.buildAxis))
+    let snapped = snapLiftToExitBay(lift, st.station.modules, exit?.id, point)
+    if (st.buildAxis && !snapped.cfg.exitId) {
+      const [ax, ay, az] = hit.point ? axisTile(st.buildAxis, hit.point[0], hit.point[1], z) : [x, y, z]
+      if (ax !== snapped.x || ay !== snapped.y) {
+        snapped = liftModule({ x: ax, y: ay, z: az }, st.moduleRot, id, st.liftInterval, st.liftSize)
+        snapped.cfg.style = st.liftStyle
+      }
+      Object.assign(snapped, orientedModuleAnchor(snapped.x, snapped.y, st.buildAxis))
+    }
     return snapped
   }
 

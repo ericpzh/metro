@@ -51,6 +51,7 @@ namespace Metro.Build {
         IStationPreparedReservations WithDelta(StationIndex nextIndex, StationIndexDelta delta);
         IStationPreparedReservations WithoutModules(HashSet<string> removedModuleIds);
         HashSet<StationCellKey> OpeningsAt(int z);
+        bool IsOpeningAt(int x, int y, int z, int axis);
     }
 
     /// <summary>One block candidate's verdict.</summary>
@@ -977,7 +978,16 @@ namespace Metro.Build {
             autoFloorsByLevel.TryGetValue(z, out var set) && set.Contains((x, y));
 
         /// <summary>True for a cell a reserved opening holds (`reservedOpening`).</summary>
-        public bool IsOpening(int x, int y, int z) {
+        public bool IsOpening(int x, int y, int z, int axis = 0) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            if (normAxis != 0) {
+                StationBlockAxis.OrientedCellCenter(x, y, normAxis, out double wx, out double wy);
+                int fx = (int)Math.Floor(wx), fy = (int)Math.Floor(wy);
+                if (exitFloors.Contains(new StationCellKey(fx, fy, z))) return true;
+                if (preparedReservations != null) return preparedReservations.IsOpeningAt(x, y, z, normAxis);
+                var orientedOpenings = OpeningsAt(z);
+                return orientedOpenings != null && orientedOpenings.Contains(new StationCellKey(fx, fy, z));
+            }
             if (exitFloors.Contains(new StationCellKey(x, y, z))) return true;
             var openings = OpeningsAt(z);
             return openings != null && openings.Contains(new StationCellKey(x, y, z));
@@ -1113,6 +1123,40 @@ namespace Metro.Build {
                 }
             }
             return outIds;
+        }
+
+        /// <summary>The pieces overlapping one oriented cell OBB at <paramref name="axis"/> degrees, in document order.</summary>
+        public List<string> EquipmentBlockersAtOriented(int x, int y, int z, int axis) {
+            var outIds = new List<string>();
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            if (normAxis == 0) return EquipmentBlockersAt(x, y, z);
+            if (!equipmentCandidatesByZ.TryGetValue(z, out var candidates) || candidates.Count == 0) return outIds;
+            StationBlockAxis.OrientedCellCenter(x, y, normAxis, out double cx, out double cy);
+            var cell = StationFootprints.OrientedBox(cx, cy, 0.5, 0.5, z, z + 1, normAxis / 90.0);
+            for (int i = 0; i < candidates.Count; i++) {
+                var module = candidates[i];
+                if (excludedModuleIds != null && excludedModuleIds.Contains(module.Id)) continue;
+                if (string.Equals(module.Type, "hanger", StringComparison.Ordinal)) {
+                    foreach (var body in StationHangerRules.ConflictBoxes(module)) {
+                        if (cell.Overlaps(body)) {
+                            if (!outIds.Contains(module.Id)) outIds.Add(module.Id);
+                            break;
+                        }
+                    }
+                    continue;
+                }
+                if (!StationFootprints.TryClearance(module, Index, out var box, out _)) continue;
+                if (!cell.Overlaps(box)) continue;
+                if (!outIds.Contains(module.Id)) outIds.Add(module.Id);
+            }
+            return outIds;
+        }
+
+        public bool IsTrackCellAtAxis(int x, int y, int z, int axis) {
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            if (normAxis == 0) return IsTrackCell(x, y, z);
+            StationBlockAxis.OrientedCellCenter(x, y, normAxis, out double wx, out double wy);
+            return IsTrackCell((int)Math.Floor(wx), (int)Math.Floor(wy), z);
         }
 
         /// <summary>Every floor cell of the patch a wall ring must treat as covered ground.</summary>
@@ -2148,12 +2192,12 @@ namespace Metro.Build {
             foreach (var cell in run) {
                 var key = new StationCellKey(cell.X, cell.Y, cell.Z);
                 if (added.Contains(key)) continue;
-                if (!BlockReason(world, cell.X, cell.Y, cell.Z).Ok) continue;
+                if (!BlockReason(world, cell.X, cell.Y, cell.Z, normAxis).Ok) continue;
                 if (world.IsSolid(cell.X, cell.Y, cell.Z)) {
                     if (!side.HasValue) continue;
                     // A cut may join a cut cell whose quarters it leaves free; a full block or a
                     // wedge is simply already there.
-                    var verdict = CutCourseReason(world, cell.X, cell.Y, cell.Z, StationCellShape.Half(side.Value));
+                    var verdict = CutCourseReason(world, cell.X, cell.Y, cell.Z, StationCellShape.Half(side.Value), normAxis);
                     if (verdict.Verdict != StationCutVerdict.Merge) continue;
                     added.Add(key);
                     patch.Add(StationCellWrite.AddTags(key, new[] { WallTag, tag }));
@@ -2198,10 +2242,17 @@ namespace Metro.Build {
         /// applies, in its own order: a reserved opening, a piece of equipment, a rail bed
         /// (`sim/placement.ts:blockReason`).
         /// </summary>
-        public static StationBlockCheck BlockReason(StationCellEditWorld world, int x, int y, int z) {
+        public static StationBlockCheck BlockReason(StationCellEditWorld world, int x, int y, int z, int axis = 0) {
             var key = new StationCellKey(x, y, z);
             if (world == null) return new StationBlockCheck(key, true, StationBlockRefusal.None, null);
-            if (world.IsOpening(x, y, z)) return new StationBlockCheck(key, false, StationBlockRefusal.Opening, null);
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
+            if (world.IsOpening(x, y, z, normAxis)) return new StationBlockCheck(key, false, StationBlockRefusal.Opening, null);
+            if (normAxis != 0) {
+                var blockers = world.EquipmentBlockersAtOriented(x, y, z, normAxis);
+                if (blockers.Count > 0) return new StationBlockCheck(key, false, StationBlockRefusal.Equipment, blockers);
+                if (world.IsTrackCellAtAxis(x, y, z, normAxis)) return new StationBlockCheck(key, false, StationBlockRefusal.Track, null);
+                return new StationBlockCheck(key, true, StationBlockRefusal.None, null);
+            }
             if (world.IsEquipmentBlocked(key)) {
                 return new StationBlockCheck(key, false, StationBlockRefusal.Equipment, world.EquipmentBlockersAt(x, y, z));
             }
@@ -2216,9 +2267,9 @@ namespace Metro.Build {
         /// (`(mask &amp; ~existingMask) != 0`), letting two perpendicular thin walls meet as a
         /// 3-quarter L-corner (`cutCourseReason`).
         /// </summary>
-        public static StationCutCheck CutCourseReason(StationCellEditWorld world, int x, int y, int z, StationCellShape shape) {
+        public static StationCutCheck CutCourseReason(StationCellEditWorld world, int x, int y, int z, StationCellShape shape, int axis = 0) {
             var key = new StationCellKey(x, y, z);
-            var block = BlockReason(world, x, y, z);
+            var block = BlockReason(world, x, y, z, axis);
             if (!block.Ok) return new StationCutCheck(key, StationCutVerdict.Refuse, block.Refusal, block.Blockers);
             if (!world.IsSolid(x, y, z)) return new StationCutCheck(key, StationCutVerdict.Add, StationBlockRefusal.None, null);
             var record = world.Index.GetCell(key);
@@ -2232,9 +2283,10 @@ namespace Metro.Build {
         }
 
         /// <summary>The block tool's preview over a whole candidate list (`checkBlockCells`).</summary>
-        public static StationCellCheck CheckBlockCells(StationCellEditWorld world, IReadOnlyList<StationCellKey> cells) {
+        public static StationCellCheck CheckBlockCells(StationCellEditWorld world, IReadOnlyList<StationCellKey> cells, int axis = 0) {
             var check = new StationCellCheck();
             var seen = new HashSet<StationCellKey>();
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
             foreach (var cell in cells) {
                 check.Cells.Add(cell);
                 if (!seen.Add(cell)) continue;
@@ -2244,7 +2296,7 @@ namespace Metro.Build {
                     check.Ignored.Add(cell);
                     continue;
                 }
-                var verdict = BlockReason(world, cell.X, cell.Y, cell.Z);
+                var verdict = BlockReason(world, cell.X, cell.Y, cell.Z, normAxis);
                 if (!verdict.Ok) {
                     check.Blocked.Add(cell);
                     if (check.Reason.Length == 0) check.Reason = verdict.Reason;
@@ -2259,9 +2311,10 @@ namespace Metro.Build {
 
         /// <summary>The cut tool's preview over a whole candidate list (`checkCutCells`).</summary>
         public static StationCellCheck CheckCutCells(StationCellEditWorld world, IReadOnlyList<StationCellKey> cells,
-            StationCellShape shape) {
+            StationCellShape shape, int axis = 0) {
             var check = new StationCellCheck { Shape = shape };
             var seen = new HashSet<StationCellKey>();
+            int normAxis = StationBlockAxis.AxisDegrees(axis);
             foreach (var cell in cells) {
                 check.Cells.Add(cell);
                 if (!seen.Add(cell)) continue;
@@ -2271,7 +2324,7 @@ namespace Metro.Build {
                     check.Ignored.Add(cell);
                     continue;
                 }
-                var verdict = CutCourseReason(world, cell.X, cell.Y, cell.Z, shape);
+                var verdict = CutCourseReason(world, cell.X, cell.Y, cell.Z, shape, normAxis);
                 if (verdict.Verdict == StationCutVerdict.Skip) {
                     check.Ignored.Add(cell);
                     continue;
@@ -2304,7 +2357,7 @@ namespace Metro.Build {
                 int x = cell.X, y = cell.Y, z = cell.Z;
                 var key = new StationCellKey(x, y, z);
                 if (world.IsSolid(x, y, z) || added.Contains(key) || world.IsGround(x, y, z)) continue;
-                if (!BlockReason(world, x, y, z).Ok) continue;
+                if (!BlockReason(world, x, y, z, normAxis).Ok) continue;
                 added.Add(key);
                 if (z == StationFootprints.GroundZ && world.IsVoid(x, y, z)) {
                     patch.Add(StationCellWrite.Drop(key));
@@ -2350,7 +2403,7 @@ namespace Metro.Build {
                 var key = new StationCellKey(x, y, z);
                 if (world.IsSolid(x, y, z) || added.Contains(key)) continue;
                 if (world.IsGround(x, y, z)) continue;
-                if (!BlockReason(world, x, y, z).Ok) continue;
+                if (!BlockReason(world, x, y, z, normAxis).Ok) continue;
                 added.Add(key);
                 levels.Add(z);
                 if (needPlans) {
@@ -2433,9 +2486,9 @@ namespace Metro.Build {
             foreach (var cell in cells) {
                 var key = new StationCellKey(cell.X, cell.Y, cell.Z);
                 if (added.Contains(key)) continue;
-                if (!BlockReason(world, cell.X, cell.Y, cell.Z).Ok) continue;
+                if (!BlockReason(world, cell.X, cell.Y, cell.Z, normAxis).Ok) continue;
                 if (world.IsSolid(cell.X, cell.Y, cell.Z)) {
-                    var verdict = CutCourseReason(world, cell.X, cell.Y, cell.Z, shape);
+                    var verdict = CutCourseReason(world, cell.X, cell.Y, cell.Z, shape, normAxis);
                     if (verdict.Verdict != StationCutVerdict.Merge) continue;
                     added.Add(key);
                     patch.Add(StationCellWrite.AddTags(key, new[] { tag }));
@@ -2480,7 +2533,7 @@ namespace Metro.Build {
                 int x = cell.X, y = cell.Y, z = cell.Z;
                 var key = new StationCellKey(x, y, z);
                 if (world.IsSolid(x, y, z) || added.Contains(key) || world.IsGround(x, y, z)) continue;
-                if (!BlockReason(world, x, y, z).Ok) continue;
+                if (!BlockReason(world, x, y, z, normAxis).Ok) continue;
                 added.Add(key);
                 if (needPlans) {
                     placed.Add(StationCellPlanDraft.Oriented(x, y, z, normAxis, SuspendedCeilingTag));
@@ -2556,7 +2609,7 @@ namespace Metro.Build {
                 for (int dz = 1; dz <= wallH; dz++) {
                     var wall = new StationCellKey(x, y, z + dz);
                     if (world.IsSolid(wall.X, wall.Y, wall.Z)) continue;
-                    if (!BlockReason(world, wall.X, wall.Y, wall.Z).Ok) continue;
+                    if (!BlockReason(world, wall.X, wall.Y, wall.Z, normAxis).Ok) continue;
                     if (!outCells.Contains(wall)) outCells.Add(wall);
                 }
             }
@@ -2811,14 +2864,14 @@ namespace Metro.Build {
                        ((removedSolid == null || !removedSolid.Contains(key)) && world.IsSolid(x, y, z));
             }
 
-            bool IsCourseAllowed(StationCellKey course) {
+            bool IsCourseAllowed(StationCellKey course, int colAxis) {
                 if (!editsWallZs.Contains(course.Z)) return false;
-                if (world.IsOpening(course.X, course.Y, course.Z)) return false;
-                if (world.IsEquipmentBlocked(course)) return false;
-                if (world.IsTrackFootprint(course) ||
-                    world.IsTrackFootprint(new StationCellKey(course.X, course.Y, course.Z + 1))) return false;
+                if (world.IsOpening(course.X, course.Y, course.Z, colAxis)) return false;
+                if (colAxis != 0 ? world.EquipmentBlockersAtOriented(course.X, course.Y, course.Z, colAxis).Count > 0 : world.IsEquipmentBlocked(course)) return false;
+                if (colAxis == 0 && (world.IsTrackFootprint(course) ||
+                    world.IsTrackFootprint(new StationCellKey(course.X, course.Y, course.Z + 1)))) return false;
                 if ((removedSolid == null || !removedSolid.Contains(course)) &&
-                    world.IsTrackCell(course.X, course.Y, course.Z)) return false;
+                    world.IsTrackCellAtAxis(course.X, course.Y, course.Z, colAxis)) return false;
                 return true;
             }
 
@@ -2878,9 +2931,13 @@ namespace Metro.Build {
                 int fh = WallHeightFor(floor);
                 foreach (var xy in afterEdges) {
                     if (beforeEdges != null && beforeEdges.Contains(xy) && !world.IsPlatformDoor(xy.X, xy.Y, floor)) continue;
+                    var floorKey = new StationCellKey(xy.X, xy.Y, floor);
+                    int colAxis = profiles.TryGetValue(floorKey, out var prof) ? prof.Axis
+                        : (addedPlans != null && addedPlans.TryGetValue(floorKey, out var ap) ? ap.Axis
+                        : (world.Index?.GetCell(floorKey)?.Axis ?? 0));
                     for (int dz = 1; dz <= fh; dz++) {
                         var course = new StationCellKey(xy.X, xy.Y, floor + dz);
-                        if (IsCourseAllowed(course)) gained.Add(course);
+                        if (IsCourseAllowed(course, colAxis)) gained.Add(course);
                     }
                 }
                 if (beforeEdges != null) {

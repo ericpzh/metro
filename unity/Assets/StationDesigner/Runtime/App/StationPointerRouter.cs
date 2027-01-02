@@ -2616,21 +2616,20 @@ namespace Metro.App {
                 ? StationFootprints.IsWallMounted(carried)
                 : (StationModuleFamilies.IsWallPalette(toolType) ||
                    (StationModuleFamilies.IsDualSurfacePalette(toolType) && placementHit.HasCell && placementHit.Solid && StationWallAim.IsSide(placementHit)));
+            bool inExitFloor = placementHit.HasCell && world?.Index != null &&
+                StationFootprints.IsExitFloorAt(world.Index, placementHit.X, placementHit.Y, placementHit.Z);
             bool supportsAxisTile = buildAxis != 0 && placementHit.HasCell && !isWallTarget &&
                 !string.Equals(toolType, "psd-end-cover", StringComparison.Ordinal) &&
-                !string.Equals(pieceType, "escalator", StringComparison.Ordinal) &&
-                !string.Equals(pieceType, "walkway", StringComparison.Ordinal) &&
-                !string.Equals(pieceType, "lift", StringComparison.Ordinal) &&
                 !string.Equals(pieceType, "road", StringComparison.Ordinal) &&
                 !string.Equals(pieceType, "track", StringComparison.Ordinal) &&
                 !string.Equals(pieceType, "platform-edge", StringComparison.Ordinal) &&
                 !string.Equals(pieceType, "shop", StringComparison.Ordinal) &&
-                !string.Equals(pieceType, "booth", StringComparison.Ordinal) &&
                 !string.Equals(pieceType, "retail", StringComparison.Ordinal) &&
-                !(string.Equals(pieceType, "stair", StringComparison.Ordinal) &&
-                  !string.Equals(toolType, "stair-block", StringComparison.Ordinal) &&
-                  !(carried != null && carried.Config.Bool("block"))) &&
                 !aimingExit &&
+                !(inExitFloor && (string.Equals(pieceType, "escalator", StringComparison.Ordinal) ||
+                                  string.Equals(pieceType, "stair", StringComparison.Ordinal) ||
+                                  string.Equals(pieceType, "lift", StringComparison.Ordinal))) &&
+                !(string.Equals(pieceType, "lift", StringComparison.Ordinal) && targetModuleId.Length > 0) &&
                 !(string.Equals(pieceType, "door", StringComparison.Ordinal) && targetModuleId.Length > 0) &&
                 !(string.Equals(toolType, "curtain-wall", StringComparison.Ordinal) && targetModuleId.Length > 0);
             if (supportsAxisTile) {

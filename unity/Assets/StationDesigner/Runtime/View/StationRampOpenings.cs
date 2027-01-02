@@ -630,6 +630,19 @@ namespace Metro.View {
                 return false;
             }
 
+            public bool IsOpeningAt(int x, int y, int z, int axis) {
+                int normAxis = Metro.Sim.StationBlockAxis.AxisDegrees(axis);
+                if (normAxis == 0) return AtLevel(z).Contains(new StationCellKey(x, y, z));
+                if (ramps.Count == 0) return false;
+                Metro.Sim.StationBlockAxis.OrientedCellCenter(x, y, normAxis, out double wx, out double wy);
+                var candidates = NearbyRamps(ramps, buckets, (int)Math.Floor(wx), (int)Math.Floor(wy));
+                if (candidates == null || candidates.Count == 0) return false;
+                for (int i = 0; i < candidates.Count; i++) {
+                    if (IntrudesWorld(x, y, z, wx, wy, candidates[i])) return true;
+                }
+                return false;
+            }
+
             public HashSet<StationCellKey> AtLevel(int z) {
                 if (cacheByLevel.TryGetValue(z, out var cached)) return cached;
                 var holes = new HashSet<StationCellKey>();
@@ -730,7 +743,7 @@ namespace Metro.View {
             if (ramps.Count == 0) return holes;
             for (int i = 0; i < ramps.Count; i++) {
                 var r = ramps[i];
-                if (r.LiftSize > 0) {
+                if (r.LiftSize > 0 && r.Axis == 0) {
                     int lo = RoundCell(Math.Min(r.From.Z, r.To.Z));
                     int hi = RoundCell(Math.Max(r.From.Z, r.To.Z));
                     if (z <= lo || z >= hi) continue;
@@ -745,10 +758,15 @@ namespace Metro.View {
                     }
                     continue;
                 }
-                int x0 = Math.Max(minX, (int)Math.Floor(Math.Min(r.From.X, r.To.X)) - 2);
-                int x1 = Math.Min(maxX, (int)Math.Ceiling(Math.Max(r.From.X, r.To.X)) + 2);
-                int y0 = Math.Max(minY, (int)Math.Floor(Math.Min(r.From.Y, r.To.Y)) - 2);
-                int y1 = Math.Min(maxY, (int)Math.Ceiling(Math.Max(r.From.Y, r.To.Y)) + 2);
+                double lx0 = r.LiftSize > 0 ? r.From.X : Math.Min(r.From.X, r.To.X) - 2.0;
+                double lx1 = r.LiftSize > 0 ? r.From.X + r.LiftSize : Math.Max(r.From.X, r.To.X) + 2.0;
+                double ly0 = r.LiftSize > 0 ? r.From.Y : Math.Min(r.From.Y, r.To.Y) - 2.0;
+                double ly1 = r.LiftSize > 0 ? r.From.Y + r.LiftSize : Math.Max(r.From.Y, r.To.Y) + 2.0;
+                OrientedBounds(r, lx0, ly0, lx1, ly1, out double wx0, out double wy0, out double wx1, out double wy1);
+                int x0 = Math.Max(minX, (int)Math.Floor(wx0) - (r.Axis != 0 ? 1 : 0));
+                int x1 = Math.Min(maxX, (int)Math.Ceiling(wx1) + (r.Axis != 0 ? 1 : 0));
+                int y0 = Math.Max(minY, (int)Math.Floor(wy0) - (r.Axis != 0 ? 1 : 0));
+                int y1 = Math.Min(maxY, (int)Math.Ceiling(wy1) + (r.Axis != 0 ? 1 : 0));
                 for (int x = x0; x <= x1; x++) {
                     for (int y = y0; y <= y1; y++) {
                         if (Intrudes(x, y, z, r)) holes.Add(new StationCellKey(x, y, z));
@@ -1011,23 +1029,24 @@ namespace Metro.View {
                 string.Equals(m.Config.Text("size"), "large", StringComparison.Ordinal))
                 ? 3 : 2;
 
-        static bool Intrudes(int cx, int cy, int cz, RampSegment r) {
+        static bool Intrudes(int cx, int cy, int cz, RampSegment r) =>
+            IntrudesWorld(cx, cy, cz, cx + .5, cy + .5, r);
+
+        static bool IntrudesWorld(int cx, int cy, int cz, double wx, double wy, RampSegment r) {
             if (r.LiftSize > 0) {
                 int lo = RoundCell(Math.Min(r.From.Z, r.To.Z));
                 int hi = RoundCell(Math.Max(r.From.Z, r.To.Z));
                 if (cz <= lo || cz >= hi) return false;
                 if (r.Axis == 0) {
-                    int lx = RoundCell(r.From.X);
-                    int ly = RoundCell(r.From.Y);
-                    return cx >= lx && cx < lx + r.LiftSize &&
-                           cy >= ly && cy < ly + r.LiftSize;
+                    return wx > r.From.X + 1e-4 && wx < r.From.X + r.LiftSize - 1e-4 &&
+                           wy > r.From.Y + 1e-4 && wy < r.From.Y + r.LiftSize - 1e-4;
                 }
-                Metro.Sim.StationBlockAxis.InverseOrientedModulePoint(r.AnchorX, r.AnchorY, r.Axis, r.OffsetX, r.OffsetY, cx + .5, cy + .5, out double ilx, out double ily);
+                Metro.Sim.StationBlockAxis.InverseOrientedModulePoint(r.AnchorX, r.AnchorY, r.Axis, r.OffsetX, r.OffsetY, wx, wy, out double ilx, out double ily);
                 return ilx > r.From.X + 1e-4 && ilx < r.From.X + r.LiftSize - 1e-4 &&
                        ily > r.From.Y + 1e-4 && ily < r.From.Y + r.LiftSize - 1e-4;
             }
             if (r.GroundCells != null && r.GroundCells.Contains(new StationCellKey(cx, cy, cz))) return false;
-            return Within(cx, cy, cz, r, r.CoreHalf);
+            return WithinWorld(wx, wy, cz, r, r.CoreHalf);
         }
 
         static bool TryOutwardSide(int cx, int cy, RampSegment r, out StationWallSide side) =>

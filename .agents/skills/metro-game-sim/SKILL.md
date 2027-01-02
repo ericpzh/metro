@@ -87,10 +87,18 @@ npm test           # node --test "test/**/*.test.mjs"
   `rotateAxisVector`, `orientedModulePoint`, `inverseOrientedModulePoint`), including oriented
   vertical equipment (`escalator`, `walkway`, `stair`, `lift`, `booth` across `lifts.ts`,
   `stairs.ts`, `booths.ts`, `openings.ts`, `station.ts`, `world/World.ts`, `walkMode.ts`, and
-  `placement.ts`), cross-angle auto-connecting `tactile` (`sim/floorDecor.ts`), `fence` /
-  `fence ↔ gate` / `noise-barrier` (`sim/fences.ts`), and floor-standing `glass` curtains
-  (`sim/placement.ts`), and wall-mounted families resolving exact rotated wall planes on `plan`
-  cells via `sim/bracketFaces.ts`. `clearTrackBedCells` (`build/model/State.ts`) and
+  `placement.ts` — following `buildAxis + 0/90/180/270°` on both fresh placement in
+  `EquipmentTool.ts` and Move in `MoveController.ts` / `movedModule` except when snapped to
+  an axis-0 exit bay, with oriented landing/belt floor checks via `stationPlanIndex` in
+  `escalatorBasesSolid` and `moduleFloorOk`), cross-angle auto-connecting `tactile`
+  (`sim/floorDecor.ts`), `fence` / `fence ↔ gate` / `noise-barrier` (`sim/fences.ts`), and
+  floor-standing `glass` curtains (`sim/placement.ts`), and wall-mounted families resolving
+  exact rotated wall planes on `plan` cells via `sim/bracketFaces.ts`. Oriented wall/block
+  validation (`blockReason`, `cutCourseReason`, `BlockIndex.opening`, `rampOpeningAt`,
+  `flatEnvelope`) accepts `axis`, evaluating ramp openings at `orientedCellCenter`, testing
+  equipment blockers via SAT OBB (`orientedCellBox`), and emitting tight OBBs for angled
+  `platform-edge` modules so oriented walls beside angled stairs/escalators/PSDs are never
+  falsely blocked by 3-shear lattice sawtooth offsets. `clearTrackBedCells` (`build/model/State.ts`) and
   `commitTrackRaw` (`build/rail.ts`) test oriented cells by true world center
   (`orientedCellCenter` → `trackCellAt`) so angled tracks never dig adjacent oriented
   platform-edge blocks. `generatedGround` (`sim/ground.ts`) reuses a 1-slot `lastGeneratedTail`

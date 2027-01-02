@@ -142,7 +142,7 @@ export function plannedAutoWalls(
       // opening and never rises through a piece of equipment. The patch is
       // preview-only, so the rule reads the station as it stands — a wall column
       // grows into void, and what refuses it is what is already there.
-      if (!blockReason([], modules, x, y, z + dz, occupiedAt).ok) continue;
+      if (!blockReason([], modules, x, y, z + dz, occupiedAt, axis).ok) continue;
       out.push([x, y, z + dz]);
     }
   }
@@ -495,7 +495,8 @@ function reconcileEditedAutoWalls(
   if (gainedCols.length > 0) {
     const occupiedAt = baseIndex ?? blockIndex(after.cells, after.modules);
     for (const [x, y, wz] of gainedCols) {
-      if (!blockReason(after.cells, after.modules, x, y, wz, occupiedAt).ok) continue;
+      const colAxis = profiles.get(packKey(x, y, wz))?.axis ?? 0;
+      if (!blockReason(after.cells, after.modules, x, y, wz, occupiedAt, colAxis).ok) continue;
       const k = cellKey(x, y, wz);
       gained.set(k, [x, y, wz]);
       lost.delete(k);
@@ -569,7 +570,8 @@ export function syncAutoWalls(state: StationState, editedFloors?: ReadonlySet<nu
       const wallH = floorH(z);
       for (const [x, y] of edges.values()) {
         for (let dz = 1; dz <= wallH; dz++) {
-          if (!blockReason(state.cells, state.modules, x, y, z + dz, occupiedAt).ok) continue;
+          const colAxis = profiles.get(packKey(x, y, z + dz))?.axis ?? 0;
+          if (!blockReason(state.cells, state.modules, x, y, z + dz, occupiedAt, colAxis).ok) continue;
           wanted.set(cellKey(x, y, z + dz), [x, y, z + dz]);
         }
       }
@@ -639,7 +641,7 @@ export function addFloor(
     // around a reserved opening, a piece of equipment or a rail's dug bed rather
     // than pouring a block into any of them. The wall ring then wraps the whole
     // patch+track footprint (see `syncAutoWalls`).
-    if (!blockReason(state.cells, state.modules, x, y, z, level).ok) continue;
+    if (!blockReason(state.cells, state.modules, x, y, z, level, axis).ok) continue;
     laidKeys.add(k);
     laid.push({ ...orientedCell(x, y, z, axis), tags: [AUTO_FLOOR] });
   }

@@ -312,6 +312,7 @@ export function addWalls(
   triangle: { kind: TriangleKind; side: TriSide } | null = null,
   corner: WallSide | null = null,
   center: CenterWallAxis | 'corner' | null = null,
+  axis = 0,
 ): { state: StationState; changed: number; blocked: number } {
   // "Already there" means already **solid**, exactly as `addCells` reads it: a
   // `void` record is the street's own dug hole, and a wall course laid over it
@@ -365,7 +366,7 @@ export function addWalls(
     if (addedKeys.has(k)) continue;
     // One rule set for every course, whatever laid it: a wall may no more fill a
     // reserved opening or a cell a piece of equipment holds than a block may.
-    if (!blockReason(state.cells, state.modules, x, y, z, level).ok) {
+    if (!blockReason(state.cells, state.modules, x, y, z, level, axis).ok) {
       blocked++;
       continue;
     }

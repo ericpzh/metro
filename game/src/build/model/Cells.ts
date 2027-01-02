@@ -169,7 +169,7 @@ export function addCells(
     // no-op, not a duplicate record — the document stays the delta from the
     // plane, so saves never carry the horizon.
     if (level.solid.has(cellKey(x, y, z)) || addedKeys.has(cellKey(x, y, z)) || level.ground(x, y, z)) continue;
-    if (!blockReason(cells, modules, x, y, z, level).ok) {
+    if (!blockReason(cells, modules, x, y, z, level, axis).ok) {
       blocked++;
       continue;
     }

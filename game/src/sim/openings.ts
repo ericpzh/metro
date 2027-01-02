@@ -38,8 +38,8 @@ import { exitFloorAt } from './exits.ts'
 import { virtualSolidAt } from './ground.ts'
 import { liftFootprintCells, liftSizeOf } from './lifts.ts'
 import { stairTreadWidth, stairRunBlocks, stairOnBlockGrid, stairFlightSlides, stairFlights, stairLandings, stairTreadTrim } from './stairs.ts'
-import { inverseOrientedModulePoint, orientedModuleCell, orientedModulePoint } from './blockAxis.ts'
-import { cellWorldCentroid } from './blockPlans.ts'
+import { axisDegrees, inverseOrientedModulePoint, orientedCellCenter, orientedModuleCell, orientedModulePoint } from './blockAxis.ts'
+import { cellWorldCentroid, pointInPolygon, stationPlanIndex } from './blockPlans.ts'
 
 /** Headroom above the walking line that must be clear, metres. */
 const HEADROOM = 1.3
@@ -873,7 +873,7 @@ interface Ramp {
 }
 
 function cellLocalCentre(c: Cell, r: Ramp): [number, number] {
-  const [wx, wy] = c.plan ? cellWorldCentroid(c) : [c.x + 0.5, c.y + 0.5]
+  const [wx, wy] = c.plan ? cellWorldCentroid(c) : c.axis ? orientedCellCenter(c.x, c.y, c.axis) : [c.x + 0.5, c.y + 0.5]
   if (!r.axis) return [wx, wy]
   return inverseOrientedModulePoint(
     { x: r.anchorX!, y: r.anchorY!, axis: r.axis, railOffset: [r.offsetX ?? 0, r.offsetY ?? 0] },
@@ -889,8 +889,27 @@ function cellLocalCentre(c: Cell, r: Ramp): [number, number] {
  */
 export function escalatorBasesSolid(cells: readonly Cell[], modules: readonly Module[], m: Module): boolean {
   if (m.type !== 'escalator') return true
+  const planIdx = stationPlanIndex(cells)
   const has = (p: Vec3i): boolean => {
     const [ox, oy, oz] = orientedModuleCell(m, p.x, p.y, p.z)
+    if (m.axis || planIdx) {
+      const [wx, wy] = m.axis
+        ? orientedCellCenter(ox, oy, m.axis)
+        : [ox + 0.5 + (m.railOffset?.[0] ?? 0), oy + 0.5 + (m.railOffset?.[1] ?? 0)]
+      if (planIdx) {
+        const list = planIdx.buckets.get(packKey(Math.floor(wx), Math.floor(wy), oz))
+        if (list) {
+          for (const e of list) {
+            for (const poly of e.polys) if (pointInPolygon(wx, wy, poly, 1e-4)) return true
+          }
+        }
+      }
+      const fx = Math.floor(wx), fy = Math.floor(wy)
+      if (!planIdx?.planByKey.has(packKey(fx, fy, oz)) &&
+        (cells.some((c) => c.fill === 'solid' && c.x === fx && c.y === fy && c.z === oz) ||
+          exitFloorAt(modules, fx, fy, oz) ||
+          virtualSolidAt(cells, modules, fx, fy, oz))) return true
+    }
     return cells.some((c) => c.fill === 'solid' && c.x === ox && c.y === oy && c.z === oz) ||
       exitFloorAt(modules, ox, oy, oz) ||
       virtualSolidAt(cells, modules, ox, oy, oz)
@@ -906,7 +925,9 @@ export function escalatorBasesSolid(cells: readonly Cell[], modules: readonly Mo
  * flush return run is carved and reserved where its treads really stand.
  */
 function rampSegments(m: Module): Ramp[] | null {
-  if (m.type === 'stair' && m.cfg.block) return null
+  const type = m.type
+  if (type !== 'escalator' && type !== 'walkway' && type !== 'lift' && type !== 'stair') return null
+  if (type === 'stair' && m.cfg.block) return null
   const bodyHalf = rampBodyHalf(m)
   const railHalf = rampCorridorHalf(m)
   const coreHalf = rampLaneHalf(m)
@@ -1155,10 +1176,12 @@ function nearbyRamps(ramps: readonly Ramp[]): (x: number, y: number) => readonly
  * whether a cell retains ground. Even a cell crossing the walking line can
  * retain a wedge: both the brush and the carve preserve that volume.
  */
-export function rampOpeningAt(modules: readonly Module[], x: number, y: number, z: number): boolean {
+export function rampOpeningAt(modules: readonly Module[], x: number, y: number, z: number, axis = 0): boolean {
   if (modules.length === 0) return false
-  const cell: Cell = { x, y, z, fill: 'solid' }
-  for (const r of nearbyRamps(rampList(modules))(x, y)) {
+  const normAxis = axis ? axisDegrees(axis) : 0
+  const cell: Cell = normAxis ? { x, y, z, fill: 'solid', axis: normAxis } : { x, y, z, fill: 'solid' }
+  const [bx, by] = normAxis ? orientedCellCenter(x, y, normAxis) : [x, y]
+  for (const r of nearbyRamps(rampList(modules))(bx, by)) {
     if (intrudes(cell, r)) return true
   }
   return false

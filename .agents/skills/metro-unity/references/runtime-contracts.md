@@ -571,8 +571,13 @@ Unity mirrors Web's full custom-orientation pipeline across all layers:
   oriented fences, tactiles, noise barriers, curtains/doors/stacking, floor marks, hangers,
   roofs, outdoor surfaces, contact shadows, bulb/surface lights, CCTV, staff, activities,
   audio occluder, oriented vertical equipment (`escalator`, `walkway`, multi-flight `stair`,
-  `lift`, and `booth` across `StationEditPlanning.CanOrientCandidate`, `StationFootprints`,
-  `StationRampOpenings`, `StationRampCarve`, `VerticalModuleViews`, `StationLoadCoordinator`,
+  `lift`, and `booth` across `StationEditPlanning.CanOrientCandidate` / `TryCreate` applying
+  `ApplyOrientedAnchor` on non-exit-bay ramps / `StationPointerRouter` `AxisTile` snapping /
+  `StationExitSnapping.TrySnapLift` clearing `Axis` on axis-0 exit bays, `StationFootprints`
+  oriented `WalkwayFloorOk` / `ModuleFloorOk` and tight angled `platform-edge` OBB in
+  `TryClearance`, `StationRampOpenings` axis-aware `IsOpeningAt`, `StationCellEditPlanning`
+  axis-aware `BlockReason` / `CutCourseReason` / `EquipmentBlockersAtOriented` SAT OBB checks,
+  `StationRampCarve`, `VerticalModuleViews`, `StationLoadCoordinator`,
   `StationWalkGraphBuilder`/`Workspace`, `StationServiceRuntime` oriented lift doors/cabin
   slots and `edge.ExactRot` inland vectors, `StationActivityStops`, and `StationWalkPhysics`
   OBB/flight/belt/lift physics), polygon-aware walk graph seam traversal + angled one-way gates,

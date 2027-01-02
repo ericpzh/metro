@@ -114,7 +114,7 @@ function planManualWall(state: StationState, bases: Tile[], axis: number) {
     const k = packKey(x, y, z)
     if (seen.has(k)) continue
     seen.add(k)
-    if (!blockReason(state.cells, state.modules, x, y, z, level).ok) {
+    if (!blockReason(state.cells, state.modules, x, y, z, level, axis).ok) {
       blocked++
       continue
     }

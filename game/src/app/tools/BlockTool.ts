@@ -263,7 +263,7 @@ export class BlockTool extends ToolController {
     const scene = this.ctx.scene()
     if (!scene) return newPreview()
     const st = useStore.getState()
-    const check = checkBlockCells(st.station, cells)
+    const check = checkBlockCells(st.station, cells, st.buildAxis)
     scene.setGhost(check.acceptedCells, 'add', undefined, undefined, check.blockedCells, st.buildAxis, cells)
     scene.setCollisionHighlight(check.colliderIds.length > 0 ? check.colliderIds : null)
     return check
@@ -313,7 +313,7 @@ export class BlockTool extends ToolController {
       }
       this.multiPlace.setNotice(false)
       const cells = [...footprint.cells, ...footprint.autoWalls]
-      const check = checkBlockCells(st.station, cells)
+      const check = checkBlockCells(st.station, cells, st.buildAxis)
       this.blockedPreview = check.blockedCells[0] ? {
         station: st.station, key, autoWalls: st.autoWalls, suspendedCeiling: st.suspendedCeiling,
         cell: check.blockedCells[0],
@@ -359,7 +359,7 @@ export class BlockTool extends ToolController {
     // a detached candidate and show only its changes, leaving the document intact.
     if ((st.buildAxis || stationPlanIndex(st.station.cells)) &&
         st.station.cells.some(c=>c.z===z && c.tags?.includes('auto-floor') && (c.axis??0)!==st.buildAxis)) {
-      const check = checkBlockCells(st.station, cells)
+      const check = checkBlockCells(st.station, cells, st.buildAxis)
       const next = addFloor(st.station, check.acceptedCells, st.buildAxis, cells)
       const { tiles, hidden } = floorPreviewDelta(st.station, next, z)
       const autoWalls = tiles.filter(c=>c.z!==z).map((c):[number,number,number]=>[c.x,c.y,c.z])
@@ -408,7 +408,7 @@ export class BlockTool extends ToolController {
         const line =
           rect && shape && side !== null ? orientedCutLine(d.anchor, target, d.z, side, st.buildAxis) : [d.anchor]
         const station = st.station
-        const { state: next, changed, blocked } = addWalls(station, line, shapeWallSide(shape), 1, triangle, shape?.kind === 'corner' ? shape.side : null, shapeCenterArg(shape))
+        const { state: next, changed, blocked } = addWalls(station, line, shapeWallSide(shape), 1, triangle, shape?.kind === 'corner' ? shape.side : null, shapeCenterArg(shape), st.buildAxis)
         if (changed > 0) st.commit(orientAdded(station, next, st.buildAxis, line))
         // The cut piece answers to the same block verdict, so name the same
         // conflict the red ghost boxed rather than a bare `equipment`. A cut cell
@@ -417,7 +417,7 @@ export class BlockTool extends ToolController {
         // the `changed === 0` branch below says so.
         const label = triangle ? msg('wedge') : (shape?.kind === 'corner' || shape?.kind === 'center-corner') ? msg('half_wall_corner') : msg('half_wall')
         if (blocked > 0 && shape !== null) {
-          const check = checkCutCells(station, line, shape)
+          const check = checkCutCells(station, line, shape, st.buildAxis)
           const reason = [...check.refused.values()][0]
           if (reason === 'occupied') st.setNotice(msg('cannot_place_value_here_a_block_already_exists', label))
           else st.setNotice(previewNotice(station, check))
@@ -436,7 +436,7 @@ export class BlockTool extends ToolController {
         // The preview the release must agree with: `pendingCells` has already dropped
         // the cells that are not candidates (solid ground, a rail bed), and
         // `checkBlockCells` names the refused ones so the notice can say why.
-        const check = checkBlockCells(st.station, cells)
+        const check = checkBlockCells(st.station, cells, st.buildAxis)
         if (st.suspendedCeiling) {
           const result = addSuspendedCeiling(st.station, cells, st.buildAxis)
           if (result.changed > 0) st.commit(result.state)
@@ -502,7 +502,7 @@ export class BlockTool extends ToolController {
     // how a 薄墙角 turns a 半墙 it shares a cell with — the preview accepts that cell
     // and draws only the new piece, because the old one is already standing there.
     if (shape === null) return this.showAddGhost(bases)
-    const check = checkCutCells(st.station, bases, shape)
+    const check = checkCutCells(st.station, bases, shape, st.buildAxis)
     scene.setGhost(check.acceptedCells, 'add', undefined, thinGhost(check.acceptedCells, shape, st.station.cells), check.blockedCells, st.buildAxis, bases)
     scene.setCollisionHighlight(check.colliderIds.length > 0 ? check.colliderIds : null)
     return check

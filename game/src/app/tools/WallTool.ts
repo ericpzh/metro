@@ -77,7 +77,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
     // The whole run, every course: a course the station already holds is not a
     // candidate, and a course a piece holds is refused and drawn as a red box with
     // the offending piece highlighted (`checkBlockCells` keeps both lists).
-    const check = shape ? checkCutCells(st.station, cells, shape) : checkBlockCells(st.station, cells)
+    const check = shape ? checkCutCells(st.station, cells, shape, st.buildAxis) : checkBlockCells(st.station, cells, st.buildAxis)
     if (!shape && (st.buildAxis || plannedCells(st.station.cells)?.size)) {
       const { tiles, hidden } = manualWallPreview(st.station, bases, st.buildAxis)
       scene.setGhost(tiles.map(c=>[c.x,c.y,c.z]),'add',undefined,undefined,check.blockedCells,st.buildAxis,cells,{tiles,hidden})
@@ -241,14 +241,14 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
       const corner = shape?.kind === 'corner' ? shape.side : null
       const full = !shape && !d.single
       const { state: next, changed, blocked } = full ? manualWall(st.station,line,st.buildAxis)
-        : addWalls(st.station, line, shapeWallSide(shape), d.single === true ? 1 : undefined, triangle, corner, shapeCenterArg(shape))
+        : addWalls(st.station, line, shapeWallSide(shape), d.single === true ? 1 : undefined, triangle, corner, shapeCenterArg(shape), st.buildAxis)
       const courses = d.single === true ? line : storeyWallRun(line, st.station.levelBase, st.station.storeyHeight, st.station.floors)
       if (changed > 0) st.commit(full ? next : orientAdded(st.station, next, st.buildAxis, courses))
       // Name the conflict the red boxes showed — the piece, the corridor, the
       // rail bed — from the same preview the ghost drew.
       if (blocked > 0) {
         const courses = d.single === true ? [d.anchor] : storeyWallRun(line, st.station.levelBase, st.station.storeyHeight, st.station.floors)
-        const check = shape ? checkCutCells(st.station, courses, shape) : checkBlockCells(st.station, courses)
+        const check = shape ? checkCutCells(st.station, courses, shape, st.buildAxis) : checkBlockCells(st.station, courses, st.buildAxis)
         st.setNotice(previewNotice(st.station, check))
       }
       else if (changed === 0) st.setNotice(msg('cannot_place_a_wall_here_a_wall_already_exists'))

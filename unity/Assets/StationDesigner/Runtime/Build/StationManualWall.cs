@@ -208,7 +208,7 @@ namespace Metro.Build {
             if (stroke.Count == 0) return res;
 
             bool anyExistingPlan = index.PlanIndex != null && index.PlanIndex.HasPlans;
-            var check = StationCellPlanner.CheckBlockCells(world ?? StationCellEditWorld.Build(index), stroke);
+            var check = StationCellPlanner.CheckBlockCells(world ?? StationCellEditWorld.Build(index), stroke, normAxis);
             if (check.Accepted.Count == 0) return res;
 
             if (normAxis == 0 && !anyExistingPlan) {

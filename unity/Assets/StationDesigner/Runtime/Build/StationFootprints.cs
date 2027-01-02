@@ -821,8 +821,29 @@ namespace Metro.Build {
             int z = m.Z;
             int dx = Math.Sign(x1 - x0), dy = Math.Sign(y1 - y0);
             int x = x0, y = y0;
+            var planIdx = index.PlanIndex;
             for (int guard = 0; guard <= Math.Abs(x1 - x0) + Math.Abs(y1 - y0) + 1; guard++) {
-                if (!IsSolidAt(index, x, y, z)) return false;
+                int cx = x, cy = y;
+                if (m.Axis != 0) {
+                    StationBlockAxis.OrientedModuleCell(m.X, m.Y, m.Axis, x, y, z, out cx, out cy);
+                }
+                bool ok = IsSolidAt(index, cx, cy, z);
+                if (!ok && (m.Axis != 0 || (planIdx != null && planIdx.HasPlans))) {
+                    double wx, wy;
+                    if (m.Axis != 0) {
+                        StationBlockAxis.OrientedCellCenter(cx, cy, m.Axis, out wx, out wy);
+                    } else {
+                        wx = cx + 0.5 + m.RailOffsetX;
+                        wy = cy + 0.5 + m.RailOffsetY;
+                    }
+                    if (planIdx != null && planIdx.HasPlans && planIdx.EntryAt(wx, wy, z, 1e-4) != null) {
+                        ok = true;
+                    } else {
+                        int fx = (int)Math.Floor(wx), fy = (int)Math.Floor(wy);
+                        if (planIdx == null || !planIdx.HasPlanAt(fx, fy, z)) ok = IsSolidAt(index, fx, fy, z);
+                    }
+                }
+                if (!ok) return false;
                 if (x == x1 && y == y1) return true;
                 x += dx;
                 y += dy;
@@ -1053,7 +1074,7 @@ namespace Metro.Build {
             }
             bool FloorAt(StationPoint cell) {
                 int x = (int)Math.Round(cell.X), y = (int)Math.Round(cell.Y);
-                if (planIdx != null && planIdx.HasPlans) {
+                if (module.Axis != 0 || (planIdx != null && planIdx.HasPlans)) {
                     double wx, wy;
                     if (module.Axis != 0) {
                         StationBlockAxis.OrientedCellCenter(x, y, module.Axis, out wx, out wy);
@@ -2266,12 +2287,13 @@ namespace Metro.Build {
                     var psd = m.Config.Text("psd");
                     if (psd == "none") { box = default; return true; }
                     double height = psd == "half" ? PsdHalfHeight : PsdFullHeight;
-                    var run = EdgeCells(m);
-                    var b = StationBox.FromCells(run, z0, z0 + height);
-                    if (!StationBlockAxis.IsInteger(m.ExactRotation) || m.HasRailOffset) {
-                        box = b;
+                    if (!StationBlockAxis.IsInteger(m.ExactRotation) || m.Axis != 0 || m.HasRailOffset) {
+                        int w = m.Width > 0 ? m.Width : 1;
+                        box = OrientedRectBox(m, w, 1.0 - 0.32, z0, z0 + height, (w - 1.0) * 0.5, 0.0);
                         return true;
                     }
+                    var run = EdgeCells(m);
+                    var b = StationBox.FromCells(run, z0, z0 + height);
                     box = b.Width <= 1.0001
                         ? new StationBox(b.X0 + 0.16, b.Y0, b.Z0, b.X1 - 0.16, b.Y1, b.Z1)
                         : new StationBox(b.X0, b.Y0 + 0.16, b.Z0, b.X1, b.Y1 - 0.16, b.Z1);

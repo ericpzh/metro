@@ -93,9 +93,9 @@ function addPreview(out: PlacementPreview, id: string, ok: boolean, reason: stri
  */
 const lastBlockPreview = new WeakMap<BlockIndex, { key: string; preview: PlacementPreview }>()
 
-export function checkBlockCells(station: PlacementDoc, cells: Array<[number, number, number]>): PlacementPreview {
+export function checkBlockCells(station: PlacementDoc, cells: Array<[number, number, number]>, axis = 0): PlacementPreview {
   const occupied = blockIndex(station.cells, station.modules)
-  const key = cells.map(c => c.join(',')).join('|')
+  const key = `${axis}|${cells.map(c => c.join(',')).join('|')}`
   const cached = lastBlockPreview.get(occupied)
   if (cached?.key === key) return cached.preview
   const out = newPreview()
@@ -108,7 +108,7 @@ export function checkBlockCells(station: PlacementDoc, cells: Array<[number, num
     // The street is already floor: like any held cell it is neither accepted
     // nor refused, so a drag across virgin ground draws no red boxes.
     if (held.has(k) || occupied.ground(x, y, z)) continue
-    const check = blockReason(station.cells, station.modules, x, y, z, occupied)
+    const check = blockReason(station.cells, station.modules, x, y, z, occupied, axis)
     addPreview(out, k, check.ok, check.reason, [x, y, z], check.blockers)
   }
   lastBlockPreview.set(occupied, { key, preview: out })
@@ -123,9 +123,9 @@ export function checkBlockCells(station: PlacementDoc, cells: Array<[number, num
  */
 const lastCutPreview = new WeakMap<BlockIndex, { key: string; preview: PlacementPreview }>()
 
-export function checkCutCells(station: PlacementDoc, cells: Array<[number, number, number]>, shape: CellShape): PlacementPreview {
+export function checkCutCells(station: PlacementDoc, cells: Array<[number, number, number]>, shape: CellShape, axis = 0): PlacementPreview {
   const occupied = blockIndex(station.cells, station.modules)
-  const shapeKey = `${shape.kind}:${shape.kind === 'triangle' ? `${shape.triangle}:${shape.side}` : shape.kind === 'cuts' ? shape.mask : shape.kind === 'center-half' ? shape.axis : shape.kind === 'center-corner' ? 'c' : shape.side}`
+  const shapeKey = `${axis}|${shape.kind}:${shape.kind === 'triangle' ? `${shape.triangle}:${shape.side}` : shape.kind === 'cuts' ? shape.mask : shape.kind === 'center-half' ? shape.axis : shape.kind === 'center-corner' ? 'c' : shape.side}`
   const key = `${shapeKey}|${cells.map(c => c.join(',')).join('|')}`
   const cached = lastCutPreview.get(occupied)
   if (cached?.key === key) return cached.preview
@@ -139,7 +139,7 @@ export function checkCutCells(station: PlacementDoc, cells: Array<[number, numbe
     // is the air cell above the hit), so a cell the street itself holds is no
     // candidate — the same rule the block preview uses.
     if (occupied.ground(x, y, z) && !occupied.solid.has(k)) continue
-    const check = cutCourseReason(station.cells, station.modules, x, y, z, shape, occupied)
+    const check = cutCourseReason(station.cells, station.modules, x, y, z, shape, occupied, axis)
     if (check.verdict === 'skip') continue
     if (check.verdict === 'refuse') {
       out.cells.push([x, y, z])

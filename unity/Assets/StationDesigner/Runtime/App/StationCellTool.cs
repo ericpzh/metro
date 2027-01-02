@@ -1432,8 +1432,8 @@ namespace Metro.App {
                     Kind = "wall",
                     Cursor = hoverCell,
                     BuildAxis = buildAxis,
-                    Check = settings.Shape.IsFull ? StationCellPlanner.CheckBlockCells(worldRef, column)
-                        : StationCellPlanner.CheckCutCells(worldRef, column, settings.Shape),
+                    Check = settings.Shape.IsFull ? StationCellPlanner.CheckBlockCells(worldRef, column, buildAxis)
+                        : StationCellPlanner.CheckCutCells(worldRef, column, settings.Shape, buildAxis),
                     Shape = settings.Shape,
                 };
                 if (settings.Shape.IsFull && (buildAxis != 0 || (worldRef.Index?.PlanIndex != null && worldRef.Index.PlanIndex.HasPlans))) {
@@ -1480,7 +1480,7 @@ namespace Metro.App {
                 Kind = "add",
                 Cursor = hoverCell,
                 BuildAxis = buildAxis,
-                Check = StationCellPlanner.CheckBlockCells(worldRef, cells),
+                Check = StationCellPlanner.CheckBlockCells(worldRef, cells, buildAxis),
                 Length = 1,
                 Width = 1,
             };
@@ -1753,7 +1753,7 @@ namespace Metro.App {
                 Length = length,
                 Width = width,
             };
-            add.Check = StationCellPlanner.CheckBlockCells(worldRef, cellsPlain);
+            add.Check = StationCellPlanner.CheckBlockCells(worldRef, cellsPlain, axis);
             return add;
         }
 
@@ -1805,8 +1805,8 @@ namespace Metro.App {
                 Kind = "wall",
                 Cursor = runLine.Count > 0 ? runLine[runLine.Count - 1] : cursor,
                 BuildAxis = buildAxis,
-                Check = current.Shape.IsFull ? StationCellPlanner.CheckBlockCells(worldRef, courses)
-                    : StationCellPlanner.CheckCutCells(worldRef, courses, current.Shape),
+                Check = current.Shape.IsFull ? StationCellPlanner.CheckBlockCells(worldRef, courses, buildAxis)
+                    : StationCellPlanner.CheckCutCells(worldRef, courses, current.Shape, buildAxis),
                 Shape = current.Shape,
                 Length = current.Dragging ? wallLen : 1,
                 Width = current.Dragging ? wallWid : 1,
@@ -2076,7 +2076,7 @@ namespace Metro.App {
                 Kind = "cut",
                 Cursor = cells.Count > 0 ? cells[0] : default,
                 BuildAxis = buildAxis,
-                Check = StationCellPlanner.CheckCutCells(worldRef, cells, shape),
+                Check = StationCellPlanner.CheckCutCells(worldRef, cells, shape, buildAxis),
                 Shape = shape,
             };
         }
@@ -2086,7 +2086,7 @@ namespace Metro.App {
                 Kind = "ceiling",
                 Cursor = cells.Count > 0 ? cells[0] : default,
                 BuildAxis = buildAxis,
-                Check = StationCellPlanner.CheckBlockCells(worldRef, cells),
+                Check = StationCellPlanner.CheckBlockCells(worldRef, cells, buildAxis),
             };
         }
 
@@ -2498,6 +2498,9 @@ namespace Metro.App {
 
         public HashSet<StationCellKey> OpeningsAt(int z) =>
             prepared != null ? prepared.AtLevel(z) : new HashSet<StationCellKey>();
+
+        public bool IsOpeningAt(int x, int y, int z, int axis) =>
+            prepared != null && prepared.IsOpeningAt(x, y, z, axis);
 
         public HashSet<StationCellKey> OpeningsAtLevel(int z, IReadOnlyList<StationModuleRecord> modules) =>
             Metro.View.StationRampOpenings.RampOpeningsAtLevel(modules, z);

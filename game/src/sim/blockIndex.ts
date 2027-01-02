@@ -1,6 +1,7 @@
 import type { Cell, Module } from './types.ts'
 import { blockedCellsByLevel, trackBedKeys, type BlockCheck } from './placement.ts'
-import { rampOpeningsInWindow } from './openings.ts'
+import { rampOpeningAt, rampOpeningsInWindow } from './openings.ts'
+import { axisDegrees, orientedCellCenter } from './blockAxis.ts'
 import { exitFootprintCells, isExitHeadHouse } from './exits.ts'
 import { tunnelCells } from './tunnel.ts'
 import { registerDocumentCache } from './documentCaches.ts'
@@ -9,7 +10,7 @@ import { trackCutsGround } from './ground.ts'
 export interface BlockIndex {
   (z: number): Set<string>
   track: Set<string>
-  opening: (x: number, y: number, z: number) => boolean
+  opening: (x: number, y: number, z: number, axis?: number) => boolean
   ground: (x: number, y: number, z: number) => boolean
   solid: Set<string>
   checks: Map<string, BlockCheck>
@@ -53,7 +54,13 @@ export function blockIndex(cells: readonly Cell[], modules: readonly Module[]): 
     for (const [x, y, z] of exitFootprintCells(mod)) exits.add(`${x},${y},${z}`)
   }
   const openings = new Map<number, Set<string>>()
-  index.opening = (x, y, z) => {
+  index.opening = (x, y, z, axis = 0) => {
+    const normAxis = axis ? axisDegrees(axis) : 0
+    if (normAxis) {
+      const [wx, wy] = orientedCellCenter(x, y, normAxis)
+      if (exits.has(`${Math.floor(wx)},${Math.floor(wy)},${z}`)) return true
+      return rampOpeningAt(modules, x, y, z, normAxis)
+    }
     if (exits.has(`${x},${y},${z}`)) return true
     let at = openings.get(z)
     if (!at) {
